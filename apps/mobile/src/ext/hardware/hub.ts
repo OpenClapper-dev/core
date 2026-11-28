@@ -4,7 +4,7 @@ import { log } from "../../log";
 import { Hub, type FixtureStatus, type Presence } from "./bt/hubCore";
 import { getFixtures } from "./library";
 import { driverFor, setDriverLog, setMeshAccess } from "./bt/registry";
-import { getMeshNetworks, networkKeys, saveMeshNetwork, seqFor } from "./meshNetworks";
+import { getMeshNetworks, groupStore, networkKeys, saveMeshNetwork, seqFor } from "./meshNetworks";
 
 setDriverLog(log);
 setMeshAccess({
@@ -12,7 +12,7 @@ setMeshAccess({
     const n = getMeshNetworks().find((x) => x.id === networkId);
     const keys = n && networkKeys(n);
     if (!n || !keys) return null;
-    return { keys, seq: seqFor(networkId), onIvIndex: (iv) => { const cur = getMeshNetworks().find((x) => x.id === networkId); if (cur) void saveMeshNetwork({ ...cur, ivIndex: iv }); } };
+    return { keys, seq: seqFor(networkId), groups: groupStore(networkId), onIvIndex: (iv) => { const cur = getMeshNetworks().find((x) => x.id === networkId); if (cur) void saveMeshNetwork({ ...cur, ivIndex: iv }); } };
   },
 });
 

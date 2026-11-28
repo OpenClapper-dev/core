@@ -385,3 +385,65 @@ test("an intensity joins its light's queued white: one write per light (#426)", 
     ["b", { op: "cct", kelvin: 4200, gm: 0, intensity: 0.35 }],
   ]);
 });
+
+/** Three lights on one mesh link whose driver can serve several with one write (Session.round): equal commands go together. */
+function sharingWorld() {
+  const time = fakeTime();
+  const writes: { at: number; ids: string[]; cmd: Command }[] = [];
+  const prepared: string[][][] = [];
+  const driver: Driver = {
+    id: "mesh",
+    linkKey: (f) => (f.kindId === "mc" ? "mesh:1" : f.address),
+    rate: { minIntervalMs: 120, gatherMs: 10 },
+    whiteCarriesIntensity: true,
+    addressesFor: (_key, fs) => fs.map((f) => f.address),
+    open: async () => ({
+      send: async () => { throw new Error("not through send"); },
+      round: async (turn, heads) => {
+        const same = heads.filter((h) => JSON.stringify(h.cmd) === JSON.stringify(turn.cmd));
+        writes.push({ at: time.now, ids: [turn.fixture.id, ...same.map((h) => h.fixture.id)], cmd: turn.cmd });
+        return [turn, ...same];
+      },
+      prepare: async (sets) => { prepared.push(sets.map((s) => s.map((f) => f.id))); },
+      close: async () => {},
+    }),
+  };
+  const fixtures = [fixture("a", "AA:00:00:00:00:01", "mc"), fixture("b", "AA:00:00:00:00:02", "mc"), fixture("c", "AA:00:00:00:00:03", "mc"), fixture("x", "AA:00:00:00:00:09", "other")];
+  const hub = new Hub({
+    fixtures: () => fixtures,
+    driverFor: (k) => (k === "mc" || k === "other" ? driver : undefined),
+    connect: async (address) => new FakeLink(address),
+    timers: time,
+    clock: { now: () => time.now, wait: (ms) => new Promise((r) => time.setTimeout(r, ms)) },
+    log: () => {},
+  });
+  return { hub, time, writes, prepared };
+}
+
+test("a driver that serves several lights with one write: the commands of one moment go out together (#426)", async () => {
+  const { hub, time, writes } = sharingWorld();
+  hub.acquire(["a", "b", "c"], "sequence");
+  await time.advance(0);
+  // One keyframe on three lights, as the flow player sends it: a and b the same white and brightness, c another white.
+  const all = [
+    hub.send("a", { op: "cct", kelvin: 4000, gm: 0 }), hub.send("a", { op: "intensity", value: 0.3 }),
+    hub.send("b", { op: "cct", kelvin: 4000, gm: 0 }), hub.send("b", { op: "intensity", value: 0.3 }),
+    hub.send("c", { op: "cct", kelvin: 5600, gm: 0 }), hub.send("c", { op: "intensity", value: 0.3 }),
+  ];
+  await time.advance(1000);
+  await Promise.all(all);
+  // The first write waits 10 ms: a's intensity joins its white, and b's command is there to go along.
+  assert.deepEqual(writes, [
+    { at: 10, ids: ["a", "b"], cmd: { op: "cct", kelvin: 4000, gm: 0, intensity: 0.3 } },
+    { at: 130, ids: ["c"], cmd: { op: "cct", kelvin: 5600, gm: 0, intensity: 0.3 } },
+  ]);
+  assert.deepEqual(["a", "b", "c"].map((id) => hub.status(id).state), [4000, 4000, 5600].map((kelvin) => ({ cct: { kelvin, gm: 0 }, hsi: undefined, effect: null, intensity: 0.3 })));
+});
+
+test("prepare: each set goes to the link its lights share; a light alone on a link, or unknown, needs nothing", async () => {
+  const { hub, time, prepared } = sharingWorld();
+  hub.acquire(["a", "b", "c", "x"], "sequence");
+  await time.advance(0);
+  await hub.prepare([["a", "b", "c"], ["a", "x"], ["b", "c", "gone"], ["x"]], 500);
+  assert.deepEqual(prepared, [[["a", "b", "c"], ["b", "c"]]]);
+});

@@ -40,7 +40,7 @@ The general file route renames a device and puts it to sleep; it keeps the kind,
 
 ## Mesh networks
 
-The phone provisions Aputure lights into a Bluetooth Mesh network of its own; the keys stay on the phone. The extension's own table `hw_mesh_networks` (per account) keeps the network's counters, which phone sends in it (`holder`: one at a time, or sequence numbers repeat and lights drop them), the sequence floor, and a **key backup** the phone sealed with a passphrase (scrypt + AES-GCM, `keySeal.ts`), which the server cannot read.
+The phone provisions Aputure lights into a Bluetooth Mesh network of its own; the keys stay on the phone. The extension's own table `hw_mesh_networks` (per account) keeps the network's counters, which phone sends in it (`holder`: one at a time, or sequence numbers repeat and lights drop them), the sequence floor, and a **key backup** the phone sealed with a passphrase (scrypt + AES-GCM, `keySeal.ts`), which the server cannot read. Which lights listen to which group address (#426, so that lights changing together get one message, [lights](lights.md)) is kept on the phone only: the phone can make it again from the lights.
 
 ## The phone link channel `hardware` (`packages/ext-hardware/src/protocol.ts`)
 

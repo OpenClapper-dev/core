@@ -36,9 +36,24 @@ export interface Link {
   close(): Promise<void>;
 }
 
+/** A command waiting for a fixture. */
+export interface Due { fixture: Fixture; cmd: Command }
+
 /** A driver's live handle on one link. */
 export interface Session {
   send(fixture: Fixture, cmd: Command): Promise<void>;
+  /**
+   * One write for the command in turn that may serve other fixtures of the link too (#426: a mesh group reaches
+   * several lights at the same moment). `heads`: the first waiting command of every other fixture. Returns the
+   * commands that are done; one left out is offered again (it needs another write, or was not part of this one).
+   * With it, the hub writes through rounds instead of `send`.
+   */
+  round?(turn: Due, heads: readonly Due[]): Promise<readonly Due[]>;
+  /**
+   * These sets of fixtures are about to change together (a flow is starting): get ready to reach each set at once.
+   * Resolves when that is done, or after `timeoutMs`; the commands work either way.
+   */
+  prepare?(sets: Fixture[][], timeoutMs: number): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -50,8 +65,11 @@ export interface Driver {
    * ("mesh:<networkId>"), shared by every light of that network through one proxy node.
    */
   linkKey(fixture: Fixture): string;
-  /** Pause between two writes on one link; a newer command of the same op replaces a queued one. */
-  rate: { minIntervalMs: number };
+  /**
+   * Pause between two writes on one link; a newer command of the same op replaces a queued one. `gatherMs`: a
+   * command waits this long first, so the commands of one moment for several fixtures can share a write (`Session.round`).
+   */
+  rate: { minIntervalMs: number; gatherMs?: number };
   /** Addresses to try for a link, best first (a mesh link can use any node of its network). */
   addressesFor(linkKey: string, fixtures: Fixture[]): string[];
   open(link: Link, fixtures: Fixture[], sink: (fixtureId: string, t: Telemetry) => void): Promise<Session>;

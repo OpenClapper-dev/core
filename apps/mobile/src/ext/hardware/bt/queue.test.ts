@@ -130,3 +130,67 @@ test("a replacement keeps its place unless that would send it before a later com
   await Promise.all(all);
   assert.deepEqual(sent, ["A:intensity=0.1", "B:intensity=0.1", "A:intensity=0.3", "B:power=off", "B:cct=5600"]);
 });
+
+/** A link whose write can serve several fixtures: commands are "<fixture>=<value>", and equal values go together. */
+function sharing(minIntervalMs: number, clock: ReturnType<typeof fakeClock>, gatherMs = 10) {
+  const writes: [number, string[]][] = [];
+  const value = (c: string) => c.split("=")[1];
+  const q = new CommandQueue<string>(minIntervalMs, clock, {
+    gatherMs,
+    round: async (turn, heads) => {
+      const together = [turn, ...heads.filter((h) => value(h) === value(turn))];
+      writes.push([clock.t, together]);
+      return together;
+    },
+  });
+  const push = (f: string, v: string, key = "intensity") => q.push(f, `${f}:${key}`, async () => { throw new Error("not through run"); }, `${f}=${v}`);
+  return { q, writes, push };
+}
+
+test("a round writes for every fixture whose command is the same, after gathering the commands of one moment (#426)", async () => {
+  const clock = fakeClock();
+  const { writes, push } = sharing(120, clock);
+  await Promise.all([push("A", "0.1"), push("B", "0.1"), push("C", "0.4"), push("D", "0.1")]);
+  // Without the 10 ms, A would have been written alone before B was pushed.
+  assert.deepEqual(writes, [[10, ["A=0.1", "B=0.1", "D=0.1"]], [130, ["C=0.4"]]]);
+});
+
+test("a command a round leaves undone stays first in its line and is offered again", async () => {
+  const clock = fakeClock();
+  const offered: string[] = [];
+  const q = new CommandQueue<{ id: string; left: number }>(60, clock, {
+    round: async (turn) => { offered.push(`${turn.id}:${turn.left}`); return --turn.left > 0 ? [] : [turn]; },
+  });
+  const a = q.push("A", "A:cct", async () => {}, { id: "A.cct", left: 2 });
+  const rest = [q.push("A", "A:power", async () => {}, { id: "A.power", left: 1 }), q.push("B", "B:cct", async () => {}, { id: "B.cct", left: 1 })];
+  await Promise.all([a, ...rest]);
+  // A's white needs two writes: B has its turn in between, and A's power waits behind the white.
+  assert.deepEqual(offered, ["A.cct:2", "B.cct:1", "A.cct:1", "A.power:1"]);
+});
+
+test("a command replaced while its write runs: the newer one stays and is written in its turn", async () => {
+  const clock = fakeClock();
+  const writes: string[][] = [];
+  let release!: () => void;
+  const q = new CommandQueue<string>(60, clock, {
+    gatherMs: 10,
+    round: (turn, heads) => new Promise((resolve) => { writes.push([turn, ...heads]); release = () => resolve([turn, ...heads]); }),
+  });
+  const run = async () => {};
+  const all = [q.push("B", "B:intensity", run, "B=0.1"), q.push("C", "C:intensity", run, "C=0.1")];
+  await settle(); // the write for B, with C's command, is on its way
+  all.push(q.push("C", "C:intensity", run, "C=0.7"));
+  release();
+  await settle();
+  release();
+  await Promise.all(all);
+  assert.deepEqual(writes, [["B=0.1", "C=0.1"], ["C=0.7"]]);
+});
+
+test("a round that fails rejects the command in turn only", async () => {
+  const clock = fakeClock();
+  const q = new CommandQueue<string>(60, clock, { gatherMs: 10, round: async (turn, heads) => { if (turn === "A") throw new Error("gatt 133"); return [turn, ...heads]; } });
+  const a = q.push("A", "A:i", async () => {}, "A"), b = q.push("B", "B:i", async () => {}, "B");
+  await assert.rejects(a, /gatt 133/);
+  await b;
+});

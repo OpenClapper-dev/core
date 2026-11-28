@@ -13,6 +13,7 @@ import { askBluetooth } from "./ble/permissions";
 import { suggestKinds } from "./bt/registry";
 import { hub, watchAppState } from "./hub";
 import { getDevices, getFixtures, onDevicesChange, onSleepSent, syncDevices } from "./library";
+import { forgetGroups, getMeshNetworks } from "./meshNetworks";
 import { provisionFixture } from "./provisionFlow";
 
 /**
@@ -92,7 +93,7 @@ function handle(r: HardwareRequest) {
     case "scan": if (r.on) void startScan(); else stopScan("idle"); return;
     case "provision": void provision(r.device, !!r.fresh); return;
     case "proxy.ask": case "proxy.take": return;
-    case "claim": claims.set(r.client, { claim: { hand: r.hand, flows: r.flows }, at: Date.now() }); reconcile(); return;
+    case "claim": claims.set(r.client, { claim: { hand: r.hand, flows: r.flows }, at: Date.now() }); together(r.flows); reconcile(); return;
     case "command": {
       if (!getDevices().some((d) => d.id === r.device)) { log("warn", "proxy: command for an unknown device", { device: r.device }); return; }
       const c = keptDark(r.device, r.command);
@@ -153,8 +154,13 @@ export function claim(source: string, c: Partial<HardwareClaim> | null) {
   if (c) local.set(source, c); else local.delete(source);
   if (JSON.stringify(c) !== was) sendClaim();
 }
+/** A flow's lights are about to be driven (Live, playing): where one message can reach them all, get that ready (#426). */
+function together(flows: HardwareClaim["flows"] | undefined) {
+  const sets = (flows ?? []).map((f) => f.devices).filter((d) => d.length > 1);
+  if (sets.length) void hub.prepare(sets, 0);
+}
 function sendClaim() {
-  if (running) reconcile();
+  if (running) { together(localClaim().flows); reconcile(); }
   else sendLink({ ch: HARDWARE_CHANNEL, type: "claim", client: CLIENT, ...localClaim() });
 }
 // Claims are sent again while they hold anything, so the proxy can forget a client that went away.
@@ -283,6 +289,9 @@ async function provision(deviceId: string, fresh: boolean) {
 export function reconnectAll() {
   if (!running || paused) return;
   hub.reconnectAll();
+  // The lights' groups (#426) start afresh too: should the phone's table ever differ from what a light listens to,
+  // this puts it right (every light's list is emptied and made again, in the background).
+  for (const n of getMeshNetworks()) forgetGroups(n.id);
 }
 
 /** Holds every awake device until stopped; a change of the device list re-leases. */

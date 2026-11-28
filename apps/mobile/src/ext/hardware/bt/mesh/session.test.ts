@@ -53,3 +53,11 @@ test("silence is repeated with fresh sequence numbers, then given up", async () 
   await mute.s.start();
   await assert.rejects(mute.s.request({ dst: LIGHT, access: compositionDataGet(0), key: { kind: "device", key: DEV_KEY } }, () => true, 50, 2), MeshTimeout);
 });
+
+test("two messages sent at the same moment do not mix their parts (at MTU 23 each takes two writes)", async () => {
+  const { node, s } = setup();
+  await s.start();
+  const get = { dst: LIGHT, access: compositionDataGet(0), key: { kind: "device" as const, key: DEV_KEY } };
+  await Promise.all([s.send(get), s.send(get), s.send(get)]);
+  assert.equal(node.received.filter((r) => r.access.opcode === OP.COMPOSITION_DATA_GET).length, 3);
+});

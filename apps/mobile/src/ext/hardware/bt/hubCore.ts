@@ -1,6 +1,6 @@
 import type { LightState, LinkState } from "@openclapper/ext-hardware";
 import { CommandQueue, type Clock } from "./queue.ts";
-import type { Command, Driver, Fixture, Link, Session, Telemetry } from "./types.ts";
+import type { Command, Driver, Due, Fixture, Link, Session, Telemetry } from "./types.ts";
 
 export type { LinkState };
 
@@ -66,7 +66,7 @@ interface LinkRec {
   error: string | null;
   link: Link | null;
   session: Session | null;
-  queue: CommandQueue | null;
+  queue: CommandQueue<Item> | null;
   /** The commands still in the queue, by queue key: an intensity can join a queued white (Driver.whiteCarriesIntensity). */
   waiting: Map<string, Command>;
   offDisconnect: (() => void) | null;
@@ -79,6 +79,9 @@ interface LinkRec {
   silentTimer?: unknown;
   silentSeen?: string;
 }
+
+/** A command in a link's queue: what a round (Session.round) gets, with the key it waits under. */
+interface Item extends Due { key: string }
 
 /** How often a ready link with Driver.answers re-checks which of its fixtures are silent. */
 export const SILENT_CHECK_MS = 2000;
@@ -200,7 +203,46 @@ export class Hub {
       await rec.session.send(f, c);
       this.states.set(fixtureId, applyCommand(this.states.get(fixtureId) ?? {}, c));
       this.notify();
-    });
+    }, { fixture: f, cmd: c, key });
+  }
+
+  /**
+   * One write of a link whose driver can serve several fixtures with it (Session.round). A command stays in
+   * `waiting` until it is done, so an intensity still joins a white that had only its first half written.
+   */
+  private async round(rec: LinkRec, waiting: Map<string, Command>, turn: Item, heads: readonly Item[]): Promise<readonly Item[]> {
+    let done: readonly Due[];
+    try {
+      if (!rec.session?.round) throw new Error("not connected");
+      done = await rec.session.round(turn, heads);
+    } catch (e) {
+      if (waiting.get(turn.key) === turn.cmd) waiting.delete(turn.key);
+      throw e;
+    }
+    const items = [turn, ...heads].filter((i) => done.includes(i));
+    for (const i of items) {
+      if (waiting.get(i.key) === i.cmd) waiting.delete(i.key);
+      this.states.set(i.fixture.id, applyCommand(this.states.get(i.fixture.id) ?? {}, i.cmd));
+    }
+    if (items.length) this.notify();
+    return items;
+  }
+
+  /**
+   * Fixtures that are about to change together (a flow starts, #426): their drivers get ready to reach each set at
+   * once, where they can. Resolves when they are, or after `timeoutMs`; sending works either way.
+   */
+  async prepare(sets: string[][], timeoutMs: number): Promise<void> {
+    const byLink = new Map<LinkRec, Fixture[][]>();
+    for (const ids of sets) {
+      const here = new Map<LinkRec, Fixture[]>();
+      for (const id of ids) {
+        const f = this.fixture(id), r = f && this.resolve(id), rec = r ? this.links.get(r.key) : undefined;
+        if (f && rec?.state === "ready" && rec.session?.prepare) here.set(rec, [...(here.get(rec) ?? []), f]);
+      }
+      for (const [rec, fs] of here) if (fs.length > 1) byLink.set(rec, [...(byLink.get(rec) ?? []), fs]);
+    }
+    await Promise.all([...byLink].map(([rec, fs]) => rec.session!.prepare!(fs, timeoutMs).catch((e) => this.d.log("info", "fixture link: prepare failed", { link: rec.key, error: message(e) }))));
   }
 
   status(fixtureId: string): FixtureStatus {
@@ -351,7 +393,10 @@ export class Hub {
         if (gen !== rec.gen) { void session.close().catch(() => {}); void link.close().catch(() => {}); return; }
         rec.link = link;
         rec.session = session;
-        rec.queue = new CommandQueue(rec.driver.rate.minIntervalMs, this.d.clock);
+        const waiting = rec.waiting;
+        rec.queue = new CommandQueue<Item>(rec.driver.rate.minIntervalMs, this.d.clock, session.round
+          ? { gatherMs: rec.driver.rate.gatherMs, round: (turn, heads) => this.round(rec, waiting, turn, heads) }
+          : {});
         rec.offDisconnect = link.onDisconnect((e) => this.onDisconnect(rec, gen, e));
         this.d.log("info", "fixture link ready", { link: rec.key, address, mtu: link.mtu });
         rec.readyAt = this.d.clock.now();
