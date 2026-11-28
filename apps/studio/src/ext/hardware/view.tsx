@@ -220,7 +220,13 @@ export function Toolbar({ files, ctx }: { files: FileRec[]; ctx: HardwareCtx }) 
   const s = ctx.state;
   return (
     <>
-      <span className={cx("lay-pill", s ? "is-preview" : "is-none")} title="The device that holds the Bluetooth connections (Hardware on the device, its proxy switch)"><i />{s ? `Proxy: ${s.phone.name || "a device"}` : "No proxy"}</span>
+      {/* Which device holds the connections (#426): one, picked from the connected phones and tablets; it takes them, the other lets go. */}
+      <span className={cx("lay-pick", s ? "is-preview" : ctx.link.phones.length ? "is-connected" : "is-none")} title="The device that holds the Bluetooth connections (Hardware on the device, its proxy switch). Pick another to hand them over: the app has to be open there"><i />
+        <Select size="sm" aria-label="Device that holds the connections" value={s?.phone.id ?? ""}
+          onChange={(v: string) => { request({ type: "proxy.ask", phone: v || null }); toast(v ? "Asked the device to hold the connections" : "Asked the device to let go", { tone: "info" }); }}
+          options={[{ value: "", label: s ? "Let go of the connections" : ctx.link.phones.length ? "No proxy · pick a device" : "No proxy · no device connected" },
+            ...ctx.link.phones.filter((x): x is { id: string; name: string } => !!x.id).map((x) => ({ value: x.id, label: `${x.id === s?.phone.id ? "Proxy:" : "Hold on"} ${x.name || "a device"}` }))]} />
+      </span>
       <Button size="sm" variant="quiet" icon="refresh" disabled={!s} title="Drops every connection and connects again, one by one; the lights keep their state" onClick={() => { request({ type: "reconnect" }); toast("Reconnecting, one device at a time", { tone: "info" }); }}>Reconnect all</Button>
       <Button size="sm" variant="secondary" icon="plus" onClick={() => setAdding(true)}>Add a device</Button>
       {adding && <AddDevice files={files} ctx={ctx} onClose={() => setAdding(false)} />}

@@ -9,6 +9,11 @@
 .lay-pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-disabled); }
 .lay-pill.is-connected i { background: var(--warning); }
 .lay-pill.is-preview i { background: var(--success); }
+/* A connection picked from the connected devices (#426): its state as a dot before the list. */
+.lay-pick { display: inline-flex; align-items: center; gap: 6px; }
+.lay-pick > i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-disabled); flex: none; }
+.lay-pick.is-connected > i { background: var(--warning); }
+.lay-pick.is-preview > i { background: var(--success); }
 .lay-pill:hover:not(:disabled) { background: var(--surface-hover); }
 
 .lay-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-6); overflow: auto; background: var(--surface-sunken); }

@@ -61,7 +61,9 @@ function open() {
   s.onmessage = (e) => {
     let m: Msg;
     try { m = JSON.parse(String(e.data)) as Msg; } catch { return; }
-    if (m.ch === "layout" && m.type === "preview") previewLayout.set({ layout: m.layout, orientation: m.orientation === "landscape" ? "landscape" : "portrait", grid: m.grid === true });
+    // A preview for another phone (#426): not shown here, and one shown here ends.
+    if (m.ch === "layout" && m.type === "preview" && typeof m.target === "string" && m.target !== device.get().file?.id) { if (previewLayout.get()) previewLayout.set(null); }
+    else if (m.ch === "layout" && m.type === "preview") previewLayout.set({ layout: m.layout, orientation: m.orientation === "landscape" ? "landscape" : "portrait", grid: m.grid === true });
     else if (m.ch === "layout" && m.type === "stop") previewLayout.set(null);
     else if (m.ch === "link" && m.type === "readout") void syncDevice().then(hello);
     else if (m.ch === "link" && m.type === "presence") setStatus({ studios: typeof m.studios === "number" ? m.studios : null });

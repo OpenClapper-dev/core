@@ -12,8 +12,8 @@ import type { Ctx, Env } from "./index.ts";
  *   `{ type: "readout" }` (register again now: the device file is read again); room → Studio tabs
  *   `{ type: "presence", phones: [{ id, name }], previewing }` on every change; room → phones `{ type: "presence", studios }`
  *   (how many Studio tabs are open).
- * - `layout`: Studio → phones `{ type: "preview", layout, orientation, device? }` (a camera layout shown on the
- *   phone without saving it; validated; kept for a phone that connects later), `{ type: "stop" }`; phone → Studio
+ * - `layout`: Studio → phones `{ type: "preview", layout, orientation, device?, target?, grid? }` (a camera layout shown on
+ *   the phone `target` names without saving it, #426: the others leave it; validated; kept for a phone that connects later), `{ type: "stop" }`; phone → Studio
  *   `{ type: "exit" }` (the person left the preview on the phone). The last Studio tab gone ends a preview.
  *
  * Any other channel is an extension's: its messages go unread from the Studio to the phones, and from a phone to the
@@ -21,7 +21,7 @@ import type { Ctx, Env } from "./index.ts";
  */
 type Role = "phone" | "studio";
 interface Hello { id: string; name: string }
-interface Preview { ch: "layout"; type: "preview"; layout: unknown; orientation: "portrait" | "landscape"; device: string | null }
+interface Preview { ch: "layout"; type: "preview"; layout: unknown; orientation: "portrait" | "landscape"; device: string | null; target: string | null; grid?: boolean }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CHANNEL = /^[a-z][a-z0-9-]{1,30}$/;
 /** Larger messages are dropped unread: a layout is far smaller, and the room's storage takes at most 128 KiB per value. */
@@ -69,7 +69,9 @@ export class PreviewRoom extends DurableObject<Env> {
       if (from === "studio" && msg.type === "preview") {
         if (!msg.layout || typeof msg.layout !== "object" || layoutError(msg.layout as Record<string, unknown>) || (msg.orientation !== "portrait" && msg.orientation !== "landscape")) return;
         const device = typeof msg.device === "string" && UUID.test(msg.device) ? msg.device : null;
-        const p: Preview = { ch: "layout", type: "preview", layout: msg.layout, orientation: msg.orientation, device };
+        // The phone it is for (#426): only that one shows it; another one showing it leaves it.
+        const target = typeof msg.target === "string" && UUID.test(msg.target) ? msg.target : null;
+        const p: Preview = { ch: "layout", type: "preview", layout: msg.layout, orientation: msg.orientation, device, target, ...(msg.grid === true ? { grid: true } : {}) };
         await this.ctx.storage.put("preview", p);
         this.send("phone", p);
         await this.presence();
