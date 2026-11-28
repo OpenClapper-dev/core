@@ -116,8 +116,10 @@ function App() {
   }
 
   const bar = portrait ? Math.max(insets.bottom, 8) : Math.max(insets.right, 8);
+  // Held in landscape the status bar stays on top and a tablet's (or a gesture) navigation bar at the bottom (#426):
+  // the screen and the tab bar beside it keep clear of both, as they do of the bars upright.
   return (
-    <View style={{ flex: 1, flexDirection: portrait ? "column" : "row", backgroundColor: bg.surface }}>
+    <View style={{ flex: 1, flexDirection: portrait ? "column" : "row", backgroundColor: bg.surface, ...(portrait ? {} : { paddingTop: insets.top, paddingBottom: insets.bottom }) }}>
       <StatusBar style={themeName === "dark" ? "light" : "dark"} />
       <View style={{ flex: 1, backgroundColor: bg.bg, paddingTop: portrait ? insets.top : 0, paddingLeft: portrait ? 0 : insets.left }}>
         {tabs.filter((t) => opened.includes(t.id) || t.id === current.id).map((t) => (
@@ -127,7 +129,7 @@ function App() {
         ))}
       </View>
       <TabBar tabs={tabs} value={current.id} onChange={go} side={!portrait} pad={bar} />
-      <ToastHost bottom={portrait ? SIZE.tabBar + bar : 16} />
+      <ToastHost bottom={portrait ? SIZE.tabBar + bar : 16 + insets.bottom} />
       <ConfirmHost />
     </View>
   );

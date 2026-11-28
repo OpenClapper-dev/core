@@ -10,7 +10,7 @@ One app, five installs side by side, each with its own package id, storage and i
 
 ## Shell (`apps/mobile/App.tsx`, `src/shell/`)
 
-- **One tab bar for every app**: under the screen held upright, at its right edge held in landscape. The app turns with the device.
+- **One tab bar for every app**: under the screen held upright, at its right edge held in landscape. The app turns with the device. Either way the screen and the tab bar keep clear of the system bars (the status bar on top, the navigation or gesture bar at the bottom or side; #426: in landscape they used to run under both).
 - **Tabs per device**: the device file's `tabs` (below), in its order, without apps this build does not have (they stay in the file, for a later build or the Studio), and Setup always last. A new device starts with Camera, Media, Shots, Setup. Apps stay mounted once opened, so switching tabs keeps their state.
 - **Gates** (`shell/Gates.tsx`, `shell/signin.ts`): without a session the app opens on the sign-in gate: sign in (email and password, the Studio's account, client `mobile`, a bearer token in the keystore, `src/auth.ts`) or continue without an account. Whoever continued without is not asked again at every start; a request answered with 401 shows the gate again. An app that works inside a project shows the project list in its place until one is chosen; Setup is always reachable.
 - **Android back**: a sheet or a page of an app goes back first (`shell/back.ts`), then the first tab, then out of the app.
