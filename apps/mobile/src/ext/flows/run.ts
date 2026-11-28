@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { flowBodyOf, FLOWS_CHANNEL, FlowPlayer, parseFlowRequest, RUN_REPORT_MS, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
+import { flowBodyOf, FLOWS_CHANNEL, FlowPlayer, parseFlowRequest, RUN_REPORT_MS, syncSets, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
 import { getFile } from "../../api";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
@@ -14,6 +14,8 @@ import { claim, onLetGo, proxyRunning } from "../hardware/proxy";
  */
 const FETCH_TRIES = 4;
 const FETCH_GAP_MS = 400;
+/** How long a run waits for its lights to be reachable together (mesh groups, #426) before it starts anyway. */
+const PREPARE_MS = 2500;
 
 let flow: Flow | null = null;
 let state: RunState = { type: "state", phase: "idle", flow: null, atMs: 0 };
@@ -63,6 +65,9 @@ async function run(id: string, revision: string, fromMs: number) {
   }
   if (mine !== gen) return;
   if (!got) { set({ phase: "error", error: "The device got another version of the flow than was saved; try again." }); return; }
+  // Lights that change together are made reachable with one message first, so the first keyframe is together too.
+  await hub.prepare(syncSets(got), PREPARE_MS);
+  if (mine !== gen) return;
   flow = got;
   const from = Math.min(Math.max(0, fromMs), got.durationMs);
   log("info", "run: playing", { flow: got.id, revision, from });

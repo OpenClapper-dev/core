@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { LightCommand } from "@openclapper/ext-hardware";
 import { NATIVE_FADES, START_KEYFRAME, type Flow } from "./flow.ts";
-import { FlowPlayer } from "./player.ts";
+import { FlowEmitter, FlowPlayer } from "./player.ts";
 
 function clock() {
   let now = 0;
@@ -83,4 +83,26 @@ test("a locked parameter sends the start keyframe's value only (#426)", () => {
   // White follows the keyframe; intensity stays at the start's 20 %.
   assert.deepEqual(sent.filter((x) => x.op === "intensity").map((x) => (x as { value: number }).value), [0.2]);
   assert.ok(sent.some((x) => x.op === "cct" && x.kelvin === 5600));
+});
+
+test("pre-roll: lights that come on at one keyframe in different colours get their colours while dark, then the same message (#426)", () => {
+  const track = (device: string, hue: number) => ({ id: device, name: device, model: "aputure-mc", device, keyframes: [
+    { id: START_KEYFRAME, at: 0, power: true, intensity: 0, hue: 0, sat: 1 },
+    { id: "k", at: 2000, intensity: 0.1, hue, sat: 1 },
+  ] });
+  const flow: Flow = { id: "s", name: "S", durationMs: 4000, loop: false, updatedAt: "", tracks: [track("a", 120), track("b", 240)] };
+  const emitter = new FlowEmitter();
+  const sent: [string, LightCommand][] = [];
+  const send = (id: string, cmd: LightCommand) => { sent.push([id, cmd]); };
+  emitter.emit(flow, 0, true, send);
+  assert.deepEqual(sent, [
+    ["a", { op: "power", on: true }], ["a", { op: "hsi", h: 120, s: 1, i: 0 }],
+    ["b", { op: "power", on: true }], ["b", { op: "hsi", h: 240, s: 1, i: 0 }],
+  ]);
+  sent.length = 0;
+  emitter.emit(flow, 1900, true, send);
+  assert.deepEqual(sent, [], "nothing changes while they wait");
+  emitter.emit(flow, 2000, true, send);
+  // Only the brightness differs from what each light has: the driver sends it as one message for both.
+  assert.deepEqual(sent, [["a", { op: "hsi", h: 120, s: 1, i: 0.1 }], ["b", { op: "hsi", h: 240, s: 1, i: 0.1 }]]);
 });

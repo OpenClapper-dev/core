@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { commandsFor, ease, inFade, nativeFades, nativeStep, parseFlowTracks, playedKeyframes, sampleTrack, START_KEYFRAME, startKeyframe, type Keyframe } from "./flow.ts";
+import { commandsFor, ease, inFade, nativeFades, nativeStep, parseFlowTracks, playedKeyframes, prerolled, sampleTrack, START_KEYFRAME, startKeyframe, syncSets, type FlowTrack, type Keyframe } from "./flow.ts";
 
 const kf = (at: number, x: Omit<Keyframe, "id" | "at">, id = `k${at}`): Keyframe => ({ id, at, ...x });
 const start = (x: Omit<Keyframe, "id" | "at">) => kf(0, x, START_KEYFRAME);
@@ -166,4 +166,43 @@ test("version 3: the light's locks become a hierarchy", async () => {
   assert.deepEqual(b.tracks[0].locked, ["light", "kelvin", "intensity"]);
   assert.deepEqual(b.tracks[1].locked, ["light", "hue", "sat"]);
   assert.equal(b.tracks[2].locked, undefined);
+});
+
+test("pre-roll: a light that is on but dark already takes the next keyframe's look when the track jumps there (#426)", () => {
+  const ks = [start({ power: true, intensity: 0.5, hue: 0, sat: 1 }), kf(1000, { intensity: 0 }), kf(3000, { intensity: 0.1, hue: 240, sat: 0.8 }), kf(5000, { kelvin: 3200, gm: 0 })];
+  assert.deepEqual(prerolled(ks, 500), sampleTrack(ks, 500), "lit: as the track says");
+  assert.deepEqual(prerolled(ks, 1000), { power: true, intensity: 0, mode: "colour", hue: 240, sat: 0.8 });
+  assert.deepEqual(prerolled(ks, 2900), { power: true, intensity: 0, mode: "colour", hue: 240, sat: 0.8 });
+  // At the keyframe only the brightness is left to change: the same message for lights of any colour.
+  assert.deepEqual(commandsFor(commandsFor(null, prerolled(ks, 2900)).sent, prerolled(ks, 3000)).commands.map((c) => c.op), ["hsi"]);
+  assert.deepEqual(prerolled(ks, 3000), sampleTrack(ks, 3000), "lit again: the white at 5 s is not taken early");
+});
+
+test("pre-roll: not across a fade, not while the light is off, not into or out of an effect", () => {
+  const fade = [start({ power: true, intensity: 0, hue: 0, sat: 1 }), kf(2000, { intensity: 1, hue: 120, fadeIn: "linear" })];
+  assert.deepEqual(prerolled(fade, 0), sampleTrack(fade, 0));
+  const off = [start({ power: false, intensity: 0, hue: 0, sat: 1 }), kf(2000, { power: true, intensity: 1, hue: 120 })];
+  assert.deepEqual(prerolled(off, 500), sampleTrack(off, 500));
+  const fx = [start({ power: true, intensity: 0, hue: 0, sat: 1 }), kf(2000, { intensity: 1, effect: { id: "fire" } })];
+  assert.deepEqual(prerolled(fx, 500), sampleTrack(fx, 500));
+  const last = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 })];
+  assert.deepEqual(prerolled(last, 500), sampleTrack(last, 500), "no keyframe after");
+});
+
+test("sync sets: the lights that get the same change, or the same brightness, at the same moment; the most frequent first", () => {
+  const track = (device: string | null, keyframes: Keyframe[], more: Partial<FlowTrack> = {}): FlowTrack => ({ id: `t-${device}`, name: "T", model: "aputure-mc", device, keyframes, ...more });
+  const dark = { power: true, intensity: 0 };
+  const flow = { durationMs: 10_000, tracks: [
+    // a and b do the same throughout; c has another colour but comes up with them and fades with them.
+    track("a", [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 }), kf(6000, { intensity: 1, fadeIn: "linear" })]),
+    track("b", [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 }), kf(6000, { intensity: 1, fadeIn: "linear" })]),
+    track("c", [start({ ...dark, hue: 240, sat: 1 }), kf(2000, { intensity: 0.5 }), kf(6000, { intensity: 1, fadeIn: "linear" })]),
+    // d changes alone; e is muted; a track without a device plays nothing.
+    track("d", [start({ power: true, intensity: 0.3, kelvin: 4000, gm: 0 }), kf(4000, { intensity: 0.7 })]),
+    track("e", [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 })], { muted: true }),
+    track(null, [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 })]),
+  ] };
+  assert.deepEqual(syncSets(flow), [["a", "b", "c"], ["a", "b"]]);
+  assert.deepEqual(syncSets(flow, 1), [["a", "b", "c"]]);
+  assert.deepEqual(syncSets({ durationMs: 1000, tracks: [flow.tracks[3]] }), []);
 });
