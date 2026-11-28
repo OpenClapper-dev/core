@@ -7,6 +7,7 @@ import { canCall } from "../../api";
 import { device } from "../../device";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
+import { toast } from "../../ui";
 import { adapterState, scan } from "./ble/link";
 import { askBluetooth } from "./ble/permissions";
 import { suggestKinds } from "./bt/registry";
@@ -90,6 +91,7 @@ function handle(r: HardwareRequest) {
     case "reconnect": reconnectAll(); return;
     case "scan": if (r.on) void startScan(); else stopScan("idle"); return;
     case "provision": void provision(r.device, !!r.fresh); return;
+    case "proxy.ask": case "proxy.take": return;
     case "claim": claims.set(r.client, { claim: { hand: r.hand, flows: r.flows }, at: Date.now() }); reconcile(); return;
     case "command": {
       if (!getDevices().some((d) => d.id === r.device)) { log("warn", "proxy: command for an unknown device", { device: r.device }); return; }
@@ -112,6 +114,14 @@ onChannel(HARDWARE_CHANNEL, (m) => {
   }
   if (m.type === "scan.state") { if (!running) { scanState = m as unknown as HardwareScan; changed(); } return; }
   if (m.type === "provision.state") { if (!running) { provisionState = m as unknown as HardwareProvision; changed(); } return; }
+  // One phone holds the connections (#426): asked from the Studio, or another phone took them over.
+  if (m.type === "proxy.ask" || m.type === "proxy.take") {
+    const r = parseHardwareRequest(m), me = device.get().file?.id;
+    if (!r || (r.type !== "proxy.ask" && r.type !== "proxy.take")) return;
+    if (r.phone === me) { if (r.type === "proxy.ask" && !running) startProxy(); }
+    else if (running) { stopProxy(); toast(r.phone ? "Another device holds the connections now" : "The Studio let go of the connections here"); }
+    return;
+  }
   if (!running) return;
   const r = parseHardwareRequest(m);
   if (!r) { log("warn", "proxy: request refused", { type: m.type }); return; }
@@ -293,6 +303,9 @@ export function startProxy(): () => void {
   ];
   log("info", "proxy on", { devices: getDevices().length });
   sendNow();
+  // The only one (#426): a phone that held them lets go.
+  const me = device.get().file?.id;
+  if (me) sendLink({ ch: HARDWARE_CHANNEL, type: "proxy.take", phone: me });
   return stopProxy;
 }
 

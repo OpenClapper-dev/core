@@ -22,6 +22,12 @@ export type HardwareRequest =
   | { type: "reconnect" }
   | { type: "scan"; on: boolean }
   | { type: "provision"; device: string; fresh?: boolean }
+  /**
+   * One phone holds the connections (#426): `proxy.ask` (the Studio) asks that phone to hold them (null: none), the
+   * others let go; `proxy.take` (a phone switching its proxy on) tells the others to let go.
+   */
+  | { type: "proxy.ask"; phone: string | null }
+  | { type: "proxy.take"; phone: string }
   /** What a client holds (passive.ts), by its own random id: its hand control, its flows' lights. */
   | ({ type: "claim"; client: string } & HardwareClaim);
 
@@ -47,6 +53,8 @@ export function parseHardwareRequest(v: unknown): HardwareRequest | null {
   switch (m.type) {
     case "hello": case "sync": case "reconnect": return { type: m.type };
     case "scan": return typeof m.on === "boolean" ? { type: "scan", on: m.on } : null;
+    case "proxy.ask": return m.phone === null || (typeof m.phone === "string" && UUID.test(m.phone)) ? { type: "proxy.ask", phone: m.phone as string | null } : null;
+    case "proxy.take": return typeof m.phone === "string" && UUID.test(m.phone) ? { type: "proxy.take", phone: m.phone } : null;
     case "claim": { if (typeof m.client !== "string" || !/^[A-Za-z0-9_-]{6,64}$/.test(m.client)) return null; const c = parseClaim(m); return c ? { type: "claim", client: m.client, ...c } : null; }
     case "provision": return typeof m.device === "string" && UUID.test(m.device) ? { type: "provision", device: m.device, ...(m.fresh === true ? { fresh: true } : {}) } : null;
     case "command": {

@@ -92,15 +92,20 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
 
   // The live preview: while the Studio previews, every change goes to the phone.
   const [previewing, setPreviewing] = useState(false);
-  const phone = link.phones[0];
+  // Which phone the live preview goes to (#426): picked, never the first that happens to be connected.
+  const [target, setTarget] = useState<string | null>(null);
+  const phones = link.phones.filter((x): x is { id: string; name: string } => !!x.id);
+  const phone = phones.find((x) => x.id === target) ?? null;
   // For previewing only, never part of the layout (#426): which device's camera and lenses, which optics preset's
   // focal lengths, and the grid that outlines every bar (also on the device's live preview).
   const [asDevice, setAsDevice] = useKept("asDevice");
   const [withPreset, setWithPreset] = useKept("withPreset");
   const [grid, setGrid] = useKept("grid");
-  const preview = () => sendLink({ ch: "layout", type: "preview", layout: latest.current, orientation: key, device: body.device, grid });
+  const preview = () => sendLink({ ch: "layout", type: "preview", layout: latest.current, orientation: key, device: body.device, grid, target });
   useEffect(() => { if (!link.previewing && previewing) setPreviewing(false); }, [link.previewing]);
-  useEffect(() => { if (previewing && !wrong) preview(); }, [previewing, body, key, grid]);
+  useEffect(() => { if (previewing && !wrong) preview(); }, [previewing, body, key, grid, target]);
+  // The phone it went to left the link: the preview ends here too.
+  useEffect(() => { if (previewing && target && !phones.some((x) => x.id === target)) { sendLink({ ch: "layout", type: "stop" }); setPreviewing(false); } }, [phones.map((x) => x.id).join(","), previewing, target]);
   useEffect(() => () => { if (previewing) sendLink({ ch: "layout", type: "stop" }); }, [previewing]);
   const pillState = !link.open || !link.phones.length ? "none" : previewing ? "preview" : "connected";
 
@@ -304,7 +309,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
       </PropertyList>
     ) },
   ];
-  const pillText = pillState === "none" ? (link.open ? "No device connected" : "Device link offline") : pillState === "connected" ? `${phone?.name || "A device"} connected` : `Previewing on ${phone?.name || "the phone"}`;
+  const nameOf = (x: { name: string }) => x.name || "A device";
   return (
     <div className="oc-app">
       <Toolbar>
@@ -318,8 +323,13 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
           options={[{ value: "", label: "Sample focal lengths" }, ...presets.map((p) => ({ value: p.id, label: `With ${p.name}` }))]} />
         <Button size="sm" variant="quiet" icon="grid" selected={grid} onClick={() => setGrid(!grid)} title="Outline every bar, here and on the device's live preview">Grid</Button>
         <ToolbarSpacer />
-        <button type="button" className={cx("lay-pill", `is-${pillState}`)} disabled={pillState === "none" || !!wrong} title={pillState === "none" ? "Open the app on a phone signed in to this account" : previewing ? "Stop the preview on the phone" : "Show this layout on the phone while you change it"}
-          onClick={() => { if (previewing) { sendLink({ ch: "layout", type: "stop" }); setPreviewing(false); } else setPreviewing(true); }}><i />{pillText}</button>
+        {/* The live preview's device (#426): one, picked from the connected phones and tablets; off ends it. */}
+        <span className={cx("lay-pick", `is-${pillState}`)} title={pillState === "none" ? "Open the app on a phone or tablet signed in to this account" : "Show this layout live on the device picked while you change it"}><i />
+          <Select size="sm" aria-label="Live preview on a device" disabled={pillState === "none" || !!wrong} value={previewing && phone ? phone.id : ""}
+            onChange={(v: string) => { if (!v) { sendLink({ ch: "layout", type: "stop" }); setPreviewing(false); setTarget(null); } else { setTarget(v); setPreviewing(true); } }}
+            options={[{ value: "", label: pillState === "none" ? (link.open ? "No device connected" : "Device link offline") : previewing ? "Stop the preview" : `Not previewing · ${phones.length} connected` },
+              ...phones.map((x) => ({ value: x.id, label: `${previewing && x.id === target ? "Previewing on" : "Preview on"} ${nameOf(x)}` }))]} />
+        </span>
         <Button size="sm" icon="copy" onClick={() => void duplicate(body, name)}>Duplicate</Button>
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "reset", label: "Reset to the Viewfinder", icon: "undo", disabled: locked }, { id: "delete", label: "Delete…", icon: "trash", danger: true, disabled: locked }, { separator: true }, { id: "panels", label: "Panels back to their places", icon: "refresh" }]}
           onSelect={(x) => { if (x === "panels") resetPanels(); else if (x === "reset") change({ ...copyLayout(BUILTIN_LAYOUTS.viewfinder.body), device: body.device }); else void remove(); }} />

@@ -173,7 +173,7 @@ function Camera({ active }: { active: boolean }) {
         style={({ pressed }) => [s.shutter, { width: sizes.shutter, height: sizes.shutter, borderRadius: sizes.shutter / 2 }, pressed && { transform: [{ scale: 0.94 }] }, (!ready || busy) && { opacity: 0.6 }]}><View style={[s.shutterInner, { width: sizes.shutter - 16, height: sizes.shutter - 16, borderRadius: (sizes.shutter - 16) / 2 }]} /></Pressable>
     );
     if (i.control === "lenses") {
-      if (lensList.length < 2) return null;
+      // Shown with one lens too, as the Studio draws it (#426): a layout that wants no lens control leaves it out.
       const strip = lensList.map((l) => <CamButton key={l.id} label={`Lens ${l.name}${l.focal35 ? `, ${l.focal35} mm` : ""}`} on={l.id === lens?.id} onPress={() => lensChoice.set(l.id)} text={lensLabel(l)} />);
       if (i.display === "stepped") return <Stepped key="lenses" vertical={vertical} value={lens ? lensLabel(lens) : "–"} label="Lens" onStep={(d) => { const k = lensList.findIndex((l) => l.id === lens?.id), n = lensList[k + d]; if (n) lensChoice.set(n.id); }} />;
       return i.size === "fill"
