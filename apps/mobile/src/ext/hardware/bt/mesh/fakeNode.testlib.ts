@@ -27,6 +27,10 @@ export interface FakeNodeOptions {
   status?: Uint8Array;
   /** Reported to a battery request (type 0x0a). */
   battery?: Uint8Array;
+  /** How many group addresses the light keeps (a real one's limit is not known); one more answers "insufficient resources". */
+  maxSubscriptions?: number;
+  /** Does not answer subscription changes while true (a light that is off). */
+  deaf?: () => boolean;
 }
 
 export class FakeProxyNode {
@@ -36,6 +40,10 @@ export class FakeProxyNode {
   readonly binds: string[] = [];
   /** Telink 0x26 payloads received, as hex. */
   readonly telink: string[] = [];
+  /** Where each of them was sent: the light's own address or a group it subscribes to. */
+  readonly telinkTo: number[] = [];
+  /** The group addresses the light listens to (its subscription list). */
+  readonly subscriptions: number[] = [];
   private notify: ((b: Uint8Array) => void) | null = null;
   private readonly keys: Keys;
   private readonly seq = new SeqAllocator({ load: () => ({ next: 0, reserved: 1000 }), save: () => {} });
@@ -87,10 +95,11 @@ export class FakeProxyNode {
     }
     if (p.type !== PDU.NETWORK) return;
     const r = this.inbox.push(p.payload);
-    if (!r || r.dst !== this.o.unicast) return;
+    if (!r || (r.dst !== this.o.unicast && !this.subscriptions.includes(r.dst))) return;
     this.received.push(r);
     if (this.drop > 0) { this.drop--; return; }
     if (r.access.opcode === 0x26) {
+      this.telinkTo.push(r.dst);
       this.telink.push(Array.from(r.access.params, (x) => x.toString(16).padStart(2, "0")).join(""));
       // A status request (type 0x0e) is answered with the light's state, under the AppKey.
       const page = r.access.params[9] === 0x0e ? this.o.status : r.access.params[9] === 0x0a ? this.o.battery : undefined;
@@ -112,9 +121,32 @@ export class FakeProxyNode {
         this.appKeys.push({ key: this.appKey, aid: k4(this.appKey) });
         return accessPdu(OP.APPKEY_STATUS, bytes([0], p.subarray(0, 3)));
       }
+      case OP.MODEL_SUB_ADD: case OP.MODEL_SUB_DELETE: {
+        if (this.o.deaf?.()) return null;
+        const address = p[2] | (p[3] << 8), at = this.subscriptions.indexOf(address);
+        let status = 0;
+        if (r.access.opcode === OP.MODEL_SUB_DELETE) { if (at >= 0) this.subscriptions.splice(at, 1); }
+        else if (at < 0) { if (this.subscriptions.length >= (this.o.maxSubscriptions ?? 8)) status = 0x05; else this.subscriptions.push(address); }
+        return accessPdu(OP.MODEL_SUB_STATUS, bytes([status], p));
+      }
+      case OP.MODEL_SUB_DELETE_ALL: {
+        if (this.o.deaf?.()) return null;
+        this.subscriptions.length = 0;
+        return accessPdu(OP.MODEL_SUB_STATUS, bytes([0], p.subarray(0, 2), [0, 0], p.subarray(2)));
+      }
       case OP.MODEL_APP_BIND: this.binds.push(Array.from(p.subarray(4), (x) => x.toString(16).padStart(2, "0")).join("")); return accessPdu(OP.MODEL_APP_STATUS, bytes([0], p));
       default: return null;
     }
   }
 }
 
+
+/** One connection for several lights of a network: every write reaches each of them, as the proxy relays it over the air. */
+export function meshLink(nodes: FakeProxyNode[]): Link {
+  const links = nodes.map((n) => n.link());
+  return {
+    ...links[0],
+    write: async (s, c, b, r) => { for (const l of links) await l.write(s, c, b, r); },
+    notify: async (s, c, cb) => { const stops = await Promise.all(links.map((l) => l.notify(s, c, cb))); return () => { for (const stop of stops) stop(); }; },
+  };
+}

@@ -1,5 +1,5 @@
 import { controlCommand, fixtureKind, modelOf, type LightCommand, type Value } from "@openclapper/ext-hardware";
-import { commandsFor, inFade, nativeStep, playedKeyframes, sampleControls, sampleTrack, FLOW_TICK_MS, NATIVE_FADES, type Flow, type SequenceSample } from "./flow.ts";
+import { commandsFor, inFade, nativeStep, playedKeyframes, prerolled, sampleControls, FLOW_TICK_MS, NATIVE_FADES, type Flow, type SequenceSample } from "./flow.ts";
 
 /**
  * Playing a flow (docs/features/flows.md; #304, shared since #321): the Studio's preview through the proxy and the
@@ -9,7 +9,8 @@ import { commandsFor, inFade, nativeStep, playedKeyframes, sampleControls, sampl
 export type SendLight = (device: string, cmd: LightCommand) => void;
 
 /**
- * Samples every assigned, unmuted track at t and sends the difference to what its light last got.
+ * Samples every assigned, unmuted track at t and sends the difference to what its light last got. A light that is
+ * dark before a jump already gets the next keyframe's white or colour (`prerolled`, #426).
  * While playing with NATIVE_FADES on, a light that fades by itself gets one native fade per tile and nothing in between;
  * a light with switchable smoothing (NEEWER) jumps at keyframes and smooths inside fades.
  */
@@ -51,7 +52,7 @@ export class FlowEmitter {
       const ks = playedKeyframes(tr);
       const step = playback && NATIVE_FADES && caps?.fade
         ? nativeStep(ks, t, prev, this.fadeKeys.get(tr.id) ?? null)
-        : { ...commandsFor(prev, sampleTrack(ks, t)), key: null };
+        : { ...commandsFor(prev, prerolled(ks, t)), key: null };
       if (caps?.smoothing) {
         const smooth = !playback || inFade(ks, t);
         if (this.smoothSent.get(tr.id) !== smooth) { this.smoothSent.set(tr.id, smooth); send(tr.device, { op: "smooth", on: smooth }); }

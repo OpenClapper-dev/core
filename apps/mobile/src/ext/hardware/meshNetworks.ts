@@ -6,6 +6,7 @@ import { scopedKey } from "../../kv";
 import { log } from "../../log";
 import { persisted } from "../../store";
 import { hexOf, k2, k4, ofHex } from "./bt/mesh/crypto";
+import type { GroupStore, GroupTable } from "./bt/mesh/groups";
 import { SeqAllocator, type SeqState } from "./bt/mesh/seq";
 import type { NetworkKeys } from "./bt/mesh/session";
 
@@ -100,8 +101,23 @@ export const heldElsewhere = (n: MeshNetwork) => n.holder != null && n.holder !=
 /** This phone has the keys and may use them. */
 export const heldHere = (n: MeshNetwork) => hasKeys(n.id) && !heldElsewhere(n);
 
+const savedGroups = persisted<Record<string, GroupTable>>("hardware.meshGroups.v1", {}, (v) => !!v && typeof v === "object" && !Array.isArray(v));
+/**
+ * Which lights of a network listen to which group address (#426, bt/mesh/groups.ts), as this phone set it up. Only
+ * true while this phone is the one that sends in the network: another phone makes its own groups and empties the
+ * lights' lists first, so the table is dropped whenever the network is seen in another phone's hands or taken back.
+ */
+export const groupStore = (networkId: string): GroupStore => ({
+  load: () => savedGroups.get()[networkId] ?? null,
+  save: (t) => savedGroups.set((all) => ({ ...all, [networkId]: t })),
+});
+export function forgetGroups(networkId: string) {
+  if (networkId in savedGroups.get()) savedGroups.set((all) => { const next = { ...all }; delete next[networkId]; return next; });
+}
+
 /** Replaces the local record without pushing (the server's answer to a claim). */
 export function adoptMeshNetwork(n: MeshNetwork) {
+  if (heldElsewhere(n)) forgetGroups(n.id);
   commit(networks.some((x) => x.id === n.id) ? networks.map((x) => (x.id === n.id ? n : x)) : [...networks, n]);
 }
 
@@ -139,6 +155,7 @@ export async function syncMeshNetworks() {
   try {
     const server = await meshApi.list();
     const mine = networks.filter((x) => !x.synced && !server.some((s) => s.id === x.id));
+    for (const n of server) if (heldElsewhere(n)) forgetGroups(n.id);
     commit([...server, ...mine]);
   } catch (err) {
     log("info", "mesh network sync skipped", { error: err });

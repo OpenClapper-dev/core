@@ -299,6 +299,28 @@ export function sampleTrack(keyframes: readonly Keyframe[], t: number): Sequence
   return out;
 }
 
+/**
+ * What a light is sent at `t` (#426, pre-roll): the track's state, except that a light that is on but dark (0 %)
+ * already takes the white or colour of the next keyframe when the track jumps there. Lights are told one after the
+ * other, and only a message that is the same for several can reach them at the same moment; with the looks set while
+ * nothing shows, the keyframe itself is one brightness for all of them. Not across a fade (its colours are seen on
+ * the way), not while an effect runs, and not while the light is off: whether it takes a colour then is not known.
+ */
+export function prerolled(keyframes: readonly Keyframe[], t: number): SequenceSample {
+  const s = sampleTrack(keyframes, t);
+  if (s.power === false || s.intensity !== 0 || s.effect?.id) return s;
+  const ks = sorted(keyframes);
+  let i = -1;
+  while (i + 1 < ks.length && ks[i + 1].at <= t) i++;
+  const next = i + 1;
+  if (i < 0 || next >= ks.length || fadeInto(ks, next)) return s;
+  const b = heldAt(ks, next);
+  if (!b.mode || b.effect?.id) return s;
+  const out: SequenceSample = { ...s, mode: b.mode };
+  for (const f of ["kelvin", "gm", "hue", "sat"] as const) if (b[f] !== undefined) out[f] = b[f];
+  return out;
+}
+
 /** A camera track's controls at `t`: every value the keyframes up to `t` set (they jump). */
 export function sampleControls(keyframes: readonly Keyframe[], t: number): Record<string, Value> {
   const out: Record<string, Value> = {};
@@ -350,6 +372,47 @@ export function commandsFor(prev: SequenceSample | null, next: SequenceSample): 
     if (n.intensity !== undefined && n.intensity !== p.intensity) cmds.push({ op: "intensity", value: n.intensity });
   }
   return { commands: cmds, sent: n };
+}
+
+/**
+ * The sets of devices that change together somewhere in a flow, the most frequent first (#426): lights that get the
+ * same commands at a keyframe or in a fade's step, and lights that go to the same brightness there. Before a flow
+ * plays, the device that holds the lights gets ready to reach each set with one message (the hub's `prepare`), so
+ * the first keyframe is already together. Looked at where something can change: at every keyframe and one step into
+ * every fade.
+ */
+export function syncSets(flow: Pick<Flow, "tracks" | "durationMs">, max = 8): string[][] {
+  const tracks = flow.tracks.flatMap((tr) => (tr.device && !tr.muted && modelOf(tr.model)?.type !== "camera" ? [{ device: tr.device, ks: playedKeyframes(tr) }] : []));
+  const times = new Set<number>();
+  for (const tr of tracks) {
+    for (const k of tr.ks) {
+      const at = Math.ceil(k.at / FLOW_TICK_MS) * FLOW_TICK_MS;
+      if (at <= flow.durationMs) times.add(at);
+      if (at + FLOW_TICK_MS <= flow.durationMs) times.add(at + FLOW_TICK_MS);
+    }
+  }
+  const seen = new Map<string, { devices: string[]; n: number }>();
+  const count = (classes: Map<string, Set<string>>) => {
+    for (const set of classes.values()) {
+      if (set.size < 2) continue;
+      const devices = [...set].sort(), key = devices.join(" ");
+      seen.set(key, { devices, n: (seen.get(key)?.n ?? 0) + 1 });
+    }
+  };
+  const put = (classes: Map<string, Set<string>>, key: string, device: string) => { classes.set(key, (classes.get(key) ?? new Set()).add(device)); };
+  for (const t of times) {
+    const same = new Map<string, Set<string>>(), level = new Map<string, Set<string>>();
+    for (const tr of tracks) {
+      const before = t >= FLOW_TICK_MS ? commandsFor(null, prerolled(tr.ks, t - FLOW_TICK_MS)).sent : null;
+      const step = commandsFor(before, prerolled(tr.ks, t));
+      if (!step.commands.length) continue;
+      put(same, JSON.stringify(step.commands), tr.device);
+      if (step.sent.intensity !== undefined && step.sent.intensity !== before?.intensity) put(level, String(step.sent.intensity), tr.device);
+    }
+    count(same);
+    count(level);
+  }
+  return [...seen.values()].sort((a, b) => b.n - a.n || b.devices.length - a.devices.length).slice(0, max).map((x) => x.devices);
 }
 
 /** Whether `t` lies inside a fade tile (any kind): lights with switchable smoothing smooth there and jump elsewhere. */

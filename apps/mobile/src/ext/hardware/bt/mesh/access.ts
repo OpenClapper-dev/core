@@ -10,6 +10,10 @@ export const OP = {
   COMPOSITION_DATA_STATUS: 0x02,
   APPKEY_STATUS: 0x8003,
   COMPOSITION_DATA_GET: 0x8008,
+  MODEL_SUB_ADD: 0x801b,
+  MODEL_SUB_DELETE: 0x801c,
+  MODEL_SUB_DELETE_ALL: 0x801d,
+  MODEL_SUB_STATUS: 0x801f,
   MODEL_APP_BIND: 0x803d,
   MODEL_APP_STATUS: 0x803e,
   TELINK: 0x26,
@@ -88,5 +92,26 @@ export function bindTargets(c: Composition, primary: number): { element: number;
     .map((model) => ({ element: primary + i, model })));
 }
 
-/** Status of AppKey Add / Model App Bind: 0 = success (§4.3.5). */
-export const statusOf = (a: Access) => (a.opcode === OP.APPKEY_STATUS || a.opcode === OP.MODEL_APP_STATUS ? a.params[0] : null);
+/** Status of AppKey Add / Model App Bind / a subscription change: 0 = success (§4.3.5). */
+export const statusOf = (a: Access) => (a.opcode === OP.APPKEY_STATUS || a.opcode === OP.MODEL_APP_STATUS || a.opcode === OP.MODEL_SUB_STATUS ? a.params[0] : null);
+
+/**
+ * Group addresses (§3.4.2.4) and a model's subscription list (§4.3.2.19 on, #426): a light acts on a message to a
+ * group address once one of its models subscribes to it, so one message reaches several lights at the same moment.
+ * The maker's app (Sidus Link 2.0.50) subscribes the generic on/off server, and the light lightness server when it
+ * sits on another element; the Telink light command (0x26) to that address then reaches the light.
+ */
+export const GENERIC_ONOFF_SERVER = 0x1000, LIGHT_LIGHTNESS_SERVER = 0x1300;
+export const isGroupAddress = (a: number) => a >= 0xc000 && a <= 0xfeff;
+const modelBytes = (m: ModelId) => ("sig" in m ? le16(m.sig) : [...le16(m.company), ...le16(m.model)]);
+
+export const modelSubscriptionAdd = (elementAddress: number, address: number, m: ModelId) =>
+  accessPdu(OP.MODEL_SUB_ADD, bytes(le16(elementAddress), le16(address), modelBytes(m)));
+export const modelSubscriptionDelete = (elementAddress: number, address: number, m: ModelId) =>
+  accessPdu(OP.MODEL_SUB_DELETE, bytes(le16(elementAddress), le16(address), modelBytes(m)));
+/** Empties the model's list: what the light listens to is then only what the phone adds from here on. */
+export const modelSubscriptionDeleteAll = (elementAddress: number, m: ModelId) =>
+  accessPdu(OP.MODEL_SUB_DELETE_ALL, bytes(le16(elementAddress), modelBytes(m)));
+
+/** The configuration statuses the phone acts on (§4.3.5). */
+export const CONFIG_STATUS = { SUCCESS: 0x00, INVALID_MODEL: 0x02, INSUFFICIENT_RESOURCES: 0x05 } as const;

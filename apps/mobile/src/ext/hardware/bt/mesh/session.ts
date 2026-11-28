@@ -47,6 +47,7 @@ export class MeshSession {
   private beaconSeen: (() => void) | null = null;
   private filterSeen: (() => void) | null = null;
   private stopNotify: (() => void) | null = null;
+  private writing: Promise<void> = Promise.resolve();
 
   constructor(link: Link, net: NetworkKeys, seq: SeqAllocator, o: SessionOptions = {}) {
     this.link = link;
@@ -110,8 +111,15 @@ export class MeshSession {
     });
   }
 
-  private async writeProxy(type: number, payload: Uint8Array) {
-    for (const chunk of proxyChunks(type, payload, this.link.mtu)) await this.link.write(PROXY_SERVICE, PROXY_DATA_IN, chunk, false);
+  /**
+   * One PDU at a time: at a small MTU a PDU takes several writes, and two senders at once (a light command and a
+   * status request, or a group being set up, #426) would mix their parts into something the proxy drops.
+   */
+  private writeProxy(type: number, payload: Uint8Array): Promise<void> {
+    const write = async () => { for (const chunk of proxyChunks(type, payload, this.link.mtu)) await this.link.write(PROXY_SERVICE, PROXY_DATA_IN, chunk, false); };
+    const done = this.writing.then(write, write);
+    this.writing = done.catch(() => {});
+    return done;
   }
 
   private onChunk(b: Uint8Array) {

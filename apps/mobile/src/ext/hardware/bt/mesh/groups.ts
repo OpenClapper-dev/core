@@ -1,0 +1,265 @@
+import { CONFIG_STATUS, GENERIC_ONOFF_SERVER, LIGHT_LIGHTNESS_SERVER, modelSubscriptionAdd, modelSubscriptionDelete, modelSubscriptionDeleteAll } from "./access.ts";
+
+/**
+ * Groups of lights that act at the same moment (#426). A mesh message to a light's own address reaches one light;
+ * the phone sends one per write, so N lights changing together lit up one after the other. A message to a group
+ * address reaches every light subscribed to it at once: this is how the maker's app moves several lights with one
+ * slider (Sidus Link 2.0.50: group addresses 0xC000–0xC0FF, 0xC000 its "All"; each light subscribed when it is
+ * paired or put into a group).
+ *
+ * Nobody manages these groups: the phone makes one for every set of lights that get the same value together, when
+ * it has seen the set twice or was told a flow needs it (`prepare`). A group works from its second listening light
+ * on and for those that listen; the others still get their own message until they are subscribed. The table (which
+ * address is for which lights, who listens) is kept on the phone. A light the phone has no record of has its list
+ * emptied first, so after a lost table (a reinstall and a key restore) nothing stale answers a reused address.
+ */
+export interface SyncGroup {
+  address: number;
+  /** The lights it is for, by primary address, ascending. */
+  members: number[];
+  /** Those of them that confirmed the subscription. */
+  subscribed: number[];
+  usedAt: number;
+  /** Given up for a newer set: not sent to any more; kept until every light confirmed it left. */
+  retired?: boolean;
+}
+
+export interface GroupTable {
+  groups: SyncGroup[];
+  /** Lights whose list the phone emptied, so it knows everything they listen to; `model`: whose list (0: the light has none). */
+  nodes: Record<string, { model: number }>;
+}
+
+export interface GroupStore { load(): GroupTable | null; save(t: GroupTable): void }
+
+/** The maker's range for groups; 0xC000 is its "All" and is left alone. */
+export const GROUP_FIRST = 0xc001, GROUP_LAST = 0xc0ff;
+/**
+ * Groups kept per network. How many addresses one light can hold is not known (the maker's app does not say); a
+ * light that answers "insufficient resources" makes the least recently used of its groups give way.
+ */
+export const GROUPS_MAX = 8;
+/** A set not asked for by a flow becomes a group when it was seen this often: a one-off overlap makes none. */
+export const SEEN_BEFORE_GROUP = 2;
+
+export interface GroupsOptions {
+  store: GroupStore;
+  /** A configuration message to a light, with its device key: resolves with the status (0: done), rejects when it does not answer. */
+  configure(unicast: number, access: Uint8Array): Promise<number>;
+  /** Whether the light answered lately: one that is off is not asked. */
+  reachable(unicast: number): boolean;
+  now(): number;
+  wait(ms: number): Promise<void>;
+  log?: (level: "debug" | "info" | "warn", event: string, data?: unknown) => void;
+  max?: number;
+  /** Pause between two configuration messages: they share the link with the light commands. */
+  gapMs?: number;
+  /** A light that did not answer is left alone this long, or until it is heard again. */
+  retryMs?: number;
+}
+
+const keyOf = (members: number[]) => members.join(",");
+const normal = (members: number[]) => [...new Set(members)].sort((a, b) => a - b);
+
+export class SyncGroups {
+  private table: GroupTable;
+  private readonly o: GroupsOptions;
+  private readonly seen = new Map<string, number>();
+  private readonly notBefore = new Map<number, number>();
+  private readonly waiters = new Set<() => void>();
+  private working = false;
+  private closed = false;
+
+  constructor(o: GroupsOptions) {
+    this.o = o;
+    const t = o.store.load();
+    this.table = t && Array.isArray(t.groups) && t.nodes && typeof t.nodes === "object" ? { groups: t.groups.map((g) => ({ ...g })), nodes: { ...t.nodes } } : { groups: [], nodes: {} };
+  }
+
+  /** The groups as stored (the tests and the debug log read them). */
+  get groups(): readonly SyncGroup[] { return this.table.groups; }
+
+  /**
+   * One address that reaches `primary` and as many of `others` as possible at once, with the lights that listen to it
+   * (all of them among these); null when there is none yet. Notes the whole set: seen often enough, it gets its own group.
+   */
+  lookup(primary: number, others: number[]): { address: number; listening: number[] } | null {
+    const set = normal([primary, ...others]);
+    if (set.length < 2) return null;
+    const key = keyOf(set);
+    if (!this.table.groups.some((g) => !g.retired && keyOf(g.members) === key)) {
+      const n = (this.seen.get(key) ?? 0) + 1;
+      this.seen.set(key, n);
+      if (n >= SEEN_BEFORE_GROUP) { this.seen.delete(key); this.make(set); }
+    }
+    let best: SyncGroup | null = null;
+    for (const g of this.table.groups) {
+      if (g.retired || g.subscribed.length < 2 || !g.subscribed.includes(primary) || !g.members.every((m) => set.includes(m))) continue;
+      if (!best || g.subscribed.length > best.subscribed.length) best = g;
+    }
+    if (!best) return null;
+    best.usedAt = this.o.now();
+    if (best.subscribed.length < best.members.length) this.kick();
+    return { address: best.address, listening: [...best.subscribed] };
+  }
+
+  /** A flow is about to need these sets (the first is the most important): make their groups now. */
+  prepare(sets: number[][]) {
+    const wanted = sets.map(normal).filter((s) => s.length >= 2).slice(0, this.o.max ?? GROUPS_MAX);
+    // Later sets count as used longer ago: they are made after the first and give way before it.
+    const now = this.o.now();
+    wanted.forEach((set, i) => this.make(set, now - i));
+  }
+
+  /** Whether every light of every set that can be reached listens to its group: nothing left to wait for. */
+  ready(sets: number[][]): boolean {
+    return sets.every((s) => {
+      const set = normal(s);
+      if (set.length < 2) return true;
+      const g = this.table.groups.find((x) => !x.retired && keyOf(x.members) === keyOf(set));
+      return !!g && g.members.every((m) => g.subscribed.includes(m) || !this.askable(m));
+    });
+  }
+
+  /** Resolves when `ready(sets)` or after `timeoutMs`, whichever comes first. */
+  whenReady(sets: number[][], timeoutMs: number): Promise<boolean> {
+    if (this.ready(sets)) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let over = false;
+      const check = () => { if (over || !(this.ready(sets) || this.closed)) return; over = true; this.waiters.delete(check); resolve(this.ready(sets)); };
+      this.waiters.add(check);
+      void this.o.wait(timeoutMs).then(() => { if (over) return; over = true; this.waiters.delete(check); resolve(this.ready(sets)); });
+    });
+  }
+
+  /** A light answered again: what waited for it goes on. */
+  heard(unicast: number) {
+    this.notBefore.delete(unicast);
+    this.kick();
+  }
+
+  close() { this.closed = true; for (const w of [...this.waiters]) w(); }
+
+  /** Not after close: a step that was on its way must not bring back a table the app has dropped since. */
+  private save() { if (this.closed) return; this.o.store.save({ groups: this.table.groups.map((g) => ({ ...g })), nodes: { ...this.table.nodes } }); }
+
+  private make(set: number[], now = this.o.now()) {
+    const key = keyOf(set);
+    const have = this.table.groups.find((g) => !g.retired && keyOf(g.members) === key);
+    if (have) { have.usedAt = now; this.kick(); return; }
+    const active = this.table.groups.filter((g) => !g.retired);
+    if (active.length >= (this.o.max ?? GROUPS_MAX)) this.retire(active.reduce((a, b) => (b.usedAt < a.usedAt ? b : a)));
+    const address = this.freeAddress();
+    if (address == null) { this.o.log?.("warn", "mesh groups: no free address", { members: set }); return; }
+    this.table.groups.push({ address, members: set, subscribed: [], usedAt: now });
+    this.o.log?.("info", "mesh groups: new group", { address: address.toString(16), members: set });
+    this.save();
+    this.kick();
+  }
+
+  private retire(g: SyncGroup) {
+    this.o.log?.("info", "mesh groups: group given up", { address: g.address.toString(16), members: g.members });
+    if (g.subscribed.length) g.retired = true;
+    else this.table.groups = this.table.groups.filter((x) => x !== g);
+  }
+
+  private freeAddress(): number | null {
+    for (let a = GROUP_FIRST; a <= GROUP_LAST; a++) if (!this.table.groups.some((g) => g.address === a)) return a;
+    return null;
+  }
+
+  private askable(unicast: number) {
+    if (this.table.nodes[String(unicast)]?.model === 0) return false;
+    return this.o.reachable(unicast) && (this.notBefore.get(unicast) ?? 0) <= this.o.now();
+  }
+
+  /** The next thing to do: a subscription a newer group waits for, else a light to take out of a group given up. */
+  private next(): { g: SyncGroup; unicast: number; add: boolean } | null {
+    const byUse = [...this.table.groups].sort((a, b) => b.usedAt - a.usedAt);
+    for (const g of byUse) {
+      if (g.retired) continue;
+      const unicast = g.members.find((m) => !g.subscribed.includes(m) && this.askable(m));
+      if (unicast !== undefined) return { g, unicast, add: true };
+    }
+    for (const g of byUse) {
+      if (!g.retired) continue;
+      const unicast = g.subscribed.find((m) => this.askable(m));
+      if (unicast !== undefined) return { g, unicast, add: false };
+    }
+    return null;
+  }
+
+  private kick() {
+    if (this.working || this.closed || !this.next()) return;
+    this.working = true;
+    // Something may have become possible while the last step ran (a light heard again): look once more.
+    void this.work().finally(() => { this.working = false; for (const w of [...this.waiters]) w(); this.kick(); });
+  }
+
+  private async work() {
+    for (let job = this.next(); job && !this.closed; job = this.next()) {
+      try {
+        if (job.add) await this.subscribe(job.g, job.unicast); else await this.leave(job.g, job.unicast);
+      } catch (e) {
+        // No answer: the light is off or out of reach. Its own messages still reach it when it is back.
+        this.notBefore.set(job.unicast, this.o.now() + (this.o.retryMs ?? 20_000));
+        this.o.log?.("debug", "mesh groups: no answer", { unicast: job.unicast, error: e instanceof Error ? e.message : String(e) });
+      }
+      for (const w of [...this.waiters]) w();
+      await this.o.wait(this.o.gapMs ?? 150);
+    }
+  }
+
+  /** Whose list the phone uses on this light, after emptying it once: the on/off server's, else the lightness server's. */
+  private async modelOf(unicast: number): Promise<number> {
+    const known = this.table.nodes[String(unicast)];
+    if (known) return known.model;
+    let model = 0;
+    for (const m of [GENERIC_ONOFF_SERVER, LIGHT_LIGHTNESS_SERVER]) {
+      const st = await this.o.configure(unicast, modelSubscriptionDeleteAll(unicast, { sig: m }));
+      if (st === CONFIG_STATUS.SUCCESS) { model = m; break; }
+    }
+    this.table.nodes[String(unicast)] = { model };
+    // Its list is empty now, whatever the table said.
+    for (const g of this.table.groups) g.subscribed = g.subscribed.filter((x) => x !== unicast);
+    this.dropEmpty();
+    if (!model) this.o.log?.("warn", "mesh groups: this light takes no subscription; it keeps its own messages", { unicast });
+    this.save();
+    return model;
+  }
+
+  private async subscribe(g: SyncGroup, unicast: number) {
+    const model = await this.modelOf(unicast);
+    if (!model) return;
+    let st = await this.o.configure(unicast, modelSubscriptionAdd(unicast, g.address, { sig: model }));
+    if (st === CONFIG_STATUS.INSUFFICIENT_RESOURCES) {
+      // The light's list is full: its least recently used other group gives way, here first.
+      const old = this.table.groups.filter((x) => x !== g && x.subscribed.includes(unicast)).reduce<SyncGroup | null>((a, b) => (!a || b.usedAt < a.usedAt ? b : a), null);
+      if (old) {
+        old.retired = true;
+        await this.leave(old, unicast);
+        st = await this.o.configure(unicast, modelSubscriptionAdd(unicast, g.address, { sig: model }));
+      }
+    }
+    if (st !== CONFIG_STATUS.SUCCESS) {
+      this.notBefore.set(unicast, this.o.now() + 10 * (this.o.retryMs ?? 20_000));
+      this.o.log?.("warn", "mesh groups: subscription refused", { unicast, address: g.address.toString(16), status: st });
+      return;
+    }
+    if (!g.subscribed.includes(unicast)) g.subscribed = normal([...g.subscribed, unicast]);
+    this.o.log?.("debug", "mesh groups: subscribed", { unicast, address: g.address.toString(16), listening: g.subscribed.length, of: g.members.length });
+    this.save();
+  }
+
+  private async leave(g: SyncGroup, unicast: number) {
+    const model = this.table.nodes[String(unicast)]?.model || GENERIC_ONOFF_SERVER;
+    const st = await this.o.configure(unicast, modelSubscriptionDelete(unicast, g.address, { sig: model }));
+    if (st !== CONFIG_STATUS.SUCCESS) this.o.log?.("warn", "mesh groups: unsubscribing refused", { unicast, address: g.address.toString(16), status: st });
+    g.subscribed = g.subscribed.filter((x) => x !== unicast);
+    this.dropEmpty();
+    this.save();
+  }
+
+  /** A group given up that nobody listens to any more is gone; its address is free again. */
+  private dropEmpty() { this.table.groups = this.table.groups.filter((g) => !g.retired || g.subscribed.length > 0); }
+}

@@ -4,7 +4,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { scopedKey } from "../../kv";
 import { log } from "../../log";
 import { deriveRecoveryKey, open, seal, sealedParams, type RecoveryKey } from "./bt/keySeal";
-import { adoptMeshNetwork, deviceId, getMeshNetworks, heldHere, importSecrets, meshApi, onSecretsChanged, saveMeshNetwork, secretsJson, seqFor, type MeshNetwork } from "./meshNetworks";
+import { adoptMeshNetwork, deviceId, forgetGroups, getMeshNetworks, heldHere, importSecrets, meshApi, onSecretsChanged, saveMeshNetwork, secretsJson, seqFor, type MeshNetwork } from "./meshNetworks";
 
 /**
  * Mesh key recovery (#303). With a recovery passphrase set, every change to a network's keys goes to
@@ -98,6 +98,8 @@ export async function takeBack(n: MeshNetwork) {
 
 /** Skips this phone's sequence numbers past the last holder's, then records the new holder and floor. */
 async function startAbove(claimed: MeshNetwork) {
+  // Another phone may have set the lights' groups up its own way since: start them afresh.
+  forgetGroups(claimed.id);
   const seq = seqFor(claimed.id);
   const start = Math.max(seq.reserved, claimed.seqFloor) + RESTORE_MARGIN;
   seq.skipTo(start);

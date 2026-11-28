@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appKeyAdd, bindTargets, compositionDataGet, modelAppBind, OP, packKeyIndexes, parseAccess, parseComposition } from "./access.ts";
+import { appKeyAdd, bindTargets, compositionDataGet, isGroupAddress, modelAppBind, modelSubscriptionAdd, modelSubscriptionDelete, modelSubscriptionDeleteAll, OP, packKeyIndexes, parseAccess, parseComposition, statusOf } from "./access.ts";
 import { hexOf, k2, k4, ofHex } from "./crypto.ts";
 import { encodeAccessMessage, Inbox } from "./message.ts";
 import { addAddresses, parseFilterStatus, parseSecureBeacon, PDU, proxyChunks, ProxyReassembler, setFilterType } from "./proxy.ts";
@@ -26,6 +26,16 @@ test("access: AppKey Add as in §8.3.6 (indexes 0x456 and 0x123)", () => {
   assert.equal(hexOf(modelAppBind(0x0002, 0, { company: 0x0211, model: 0x0001 })), "803d0200000011020100");
   assert.deepEqual(parseAccess(ofHex("8003000000")), { opcode: OP.APPKEY_STATUS, params: ofHex("000000") });
   assert.equal(parseAccess(ofHex("26aabb"))?.opcode, OP.TELINK);
+});
+
+test("access: a model's subscription to a group address (Mesh Profile §4.3.2.19 on), little-endian fields", () => {
+  // Element 0x0002, group 0xC001, the generic on/off server: as the maker's app subscribes a light to a group.
+  assert.equal(hexOf(modelSubscriptionAdd(0x0002, 0xc001, { sig: 0x1000 })), "801b020001c00010");
+  assert.equal(hexOf(modelSubscriptionDelete(0x0002, 0xc001, { sig: 0x1000 })), "801c020001c00010");
+  assert.equal(hexOf(modelSubscriptionDeleteAll(0x0002, { sig: 0x1000 })), "801d02000010");
+  assert.equal(hexOf(modelSubscriptionAdd(0x0002, 0xc001, { company: 0x0211, model: 0x0001 })), "801b020001c011020100");
+  assert.equal(statusOf(parseAccess(ofHex("801f05020001c00010"))!), 0x05);
+  assert.deepEqual([0xbfff, 0xc000, 0xc0ff, 0xfeff, 0xffff].map(isGroupAddress), [false, true, true, true, false]);
 });
 
 test("composition data: elements, SIG and vendor models; configuration models are not bound", () => {

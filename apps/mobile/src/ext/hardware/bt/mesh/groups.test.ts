@@ -1,0 +1,132 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { OP, parseAccess } from "./access.ts";
+import { GROUP_FIRST, SyncGroups, type GroupTable } from "./groups.ts";
+
+/** Lights with a subscription list each, answering the phone's configuration messages. */
+function lights(o: { max?: number; lightMax?: number; off?: Set<number>; saved?: GroupTable | null } = {}) {
+  const lists = new Map<number, number[]>();
+  const asked: string[] = [];
+  const store = { saved: o.saved ?? null as GroupTable | null };
+  const clock = { t: 1000 };
+  const off = o.off ?? new Set<number>();
+  const groups = new SyncGroups({
+    store: { load: () => store.saved, save: (t) => { store.saved = JSON.parse(JSON.stringify(t)) as GroupTable; } },
+    async configure(unicast, access) {
+      if (off.has(unicast)) throw new Error("no answer");
+      const a = parseAccess(access)!, p = a.params, list = lists.get(unicast) ?? [];
+      lists.set(unicast, list);
+      if (a.opcode === OP.MODEL_SUB_DELETE_ALL) { asked.push(`${unicast} clear`); list.length = 0; return 0; }
+      const address = p[2] | (p[3] << 8);
+      if (a.opcode === OP.MODEL_SUB_ADD) {
+        asked.push(`${unicast} +${address.toString(16)}`);
+        if (list.includes(address)) return 0;
+        if (list.length >= (o.lightMax ?? 8)) return 0x05;
+        list.push(address);
+        return 0;
+      }
+      asked.push(`${unicast} -${address.toString(16)}`);
+      if (list.includes(address)) list.splice(list.indexOf(address), 1);
+      return 0;
+    },
+    reachable: (u) => !off.has(u),
+    now: () => clock.t++,
+    // The pause between two steps passes at once; a timeout never does.
+    wait: (ms) => (ms >= 1000 ? new Promise<void>(() => {}) : new Promise<void>((r) => setImmediate(r))),
+    max: o.max,
+  });
+  const settle = async () => { for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r)); };
+  return { groups, lists, asked, store, off, settle };
+}
+
+test("a set of lights seen twice gets a group; each light's list is emptied once, then it subscribes", async () => {
+  const l = lights();
+  assert.equal(l.groups.lookup(2, [5, 8]), null);
+  await l.settle();
+  assert.deepEqual(l.asked, [], "a one-off overlap makes no group");
+  assert.equal(l.groups.lookup(8, [5, 2]), null, "the same set in any order; nobody listens yet");
+  await l.settle();
+  assert.deepEqual(l.asked, ["2 clear", `2 +${GROUP_FIRST.toString(16)}`, "5 clear", `5 +${GROUP_FIRST.toString(16)}`, "8 clear", `8 +${GROUP_FIRST.toString(16)}`]);
+  assert.deepEqual(l.groups.lookup(5, [2, 8]), { address: GROUP_FIRST, listening: [2, 5, 8] });
+  assert.deepEqual(l.store.saved?.groups[0].subscribed, [2, 5, 8], "kept on the phone");
+});
+
+test("a group works for the lights that listen; one that is off keeps its own messages until it is back", async () => {
+  const l = lights({ off: new Set([8]) });
+  l.groups.prepare([[2, 5, 8]]);
+  await l.settle();
+  assert.deepEqual(l.groups.lookup(2, [5, 8]), { address: GROUP_FIRST, listening: [2, 5] });
+  assert.equal(l.groups.lookup(8, [2, 5]), null, "the light in turn does not listen: it gets its own message");
+  assert.equal(l.groups.ready([[2, 5, 8]]), true, "nothing left to wait for while it is off");
+  l.off.delete(8);
+  l.groups.heard(8);
+  await l.settle();
+  assert.deepEqual(l.groups.lookup(8, [2, 5]), { address: GROUP_FIRST, listening: [2, 5, 8] });
+});
+
+test("a smaller group serves a larger set meanwhile; never a group with a light outside the set", async () => {
+  const l = lights();
+  l.groups.prepare([[2, 5]]);
+  await l.settle();
+  assert.deepEqual(l.groups.lookup(2, [5, 8]), { address: GROUP_FIRST, listening: [2, 5] });
+  assert.equal(l.groups.lookup(2, [8]), null, "the group of 2 and 5 would move 5 too");
+});
+
+test("prepared sets are ready when every reachable light listens; waiting ends then or at the timeout", async () => {
+  const l = lights();
+  l.groups.prepare([[2, 5], [5, 8, 9]]);
+  assert.equal(l.groups.ready([[2, 5], [5, 8, 9]]), false);
+  assert.equal(await l.groups.whenReady([[2, 5], [5, 8, 9]], 60_000), true);
+  assert.deepEqual(l.lists.get(5), [GROUP_FIRST, GROUP_FIRST + 1]);
+  assert.deepEqual(l.asked.filter((a) => a.endsWith("clear")), ["2 clear", "5 clear", "8 clear", "9 clear"], "once per light");
+});
+
+test("more sets than groups: the least recently used gives way and its lights leave it", async () => {
+  const l = lights({ max: 2 });
+  l.groups.prepare([[2, 5]]);
+  await l.settle();
+  l.groups.prepare([[5, 8]]);
+  await l.settle();
+  l.groups.lookup(2, [5]); // used now: [5, 8] is the older one
+  l.groups.prepare([[2, 8]]);
+  await l.settle();
+  // The new group took the next address while the old one still had listeners; that one is free now.
+  assert.deepEqual(l.groups.groups.map((g) => [g.address, g.members.join("+")]), [[GROUP_FIRST, "2+5"], [GROUP_FIRST + 2, "2+8"]]);
+  assert.deepEqual([l.lists.get(2), l.lists.get(5), l.lists.get(8)], [[GROUP_FIRST, GROUP_FIRST + 2], [GROUP_FIRST], [GROUP_FIRST + 2]]);
+});
+
+test("a group given up keeps its address until a light that is off has left it", async () => {
+  const l = lights({ max: 1 });
+  l.groups.prepare([[2, 5]]);
+  await l.settle();
+  l.off.add(5);
+  l.groups.prepare([[2, 8]]);
+  await l.settle();
+  assert.deepEqual(l.groups.groups.map((g) => [g.address, !!g.retired, g.subscribed.join("+")]), [[GROUP_FIRST, true, "5"], [GROUP_FIRST + 1, false, "2+8"]]);
+  assert.equal(l.groups.lookup(5, [2]), null, "a group given up is not sent to");
+  l.off.delete(5);
+  l.groups.heard(5);
+  await l.settle();
+  assert.deepEqual(l.groups.groups.map((g) => g.address), [GROUP_FIRST + 1]);
+  assert.deepEqual(l.lists.get(5), []);
+});
+
+test("a light whose list is full: its least recently used group gives way", async () => {
+  const l = lights({ lightMax: 1 });
+  l.groups.prepare([[2, 5]]);
+  await l.settle();
+  l.groups.prepare([[2, 8]]);
+  await l.settle();
+  assert.deepEqual(l.lists.get(2), [GROUP_FIRST + 1]);
+  assert.deepEqual(l.groups.lookup(2, [8]), { address: GROUP_FIRST + 1, listening: [2, 8] });
+  assert.equal(l.groups.lookup(2, [5]), null);
+});
+
+test("a table from the phone's store is used as it is; a light it does not know is emptied first", async () => {
+  const saved: GroupTable = { groups: [{ address: GROUP_FIRST, members: [2, 5], subscribed: [2, 5], usedAt: 1 }], nodes: { "2": { model: 0x1000 }, "5": { model: 0x1000 } } };
+  const l = lights({ saved });
+  assert.deepEqual(l.groups.lookup(2, [5]), { address: GROUP_FIRST, listening: [2, 5] });
+  l.groups.prepare([[2, 9]]);
+  await l.settle();
+  assert.deepEqual(l.asked, [`2 +${(GROUP_FIRST + 1).toString(16)}`, "9 clear", `9 +${(GROUP_FIRST + 1).toString(16)}`], "2 is known: not emptied again");
+});
