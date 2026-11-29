@@ -3,7 +3,7 @@ import { bytes } from "../mesh/crypto.ts";
 import { SyncGroups, type GroupStore } from "../mesh/groups.ts";
 import { MeshSession, type NetworkKeys } from "../mesh/session.ts";
 import type { SeqAllocator } from "../mesh/seq.ts";
-import { batteryRequest, cct, curve, effect, effectOff, RUN_ONCE, hsi, intensity, parseBattery, parseEffect, parseStatus, power, programFade, statusRequest, TELINK_OPCODE } from "../codecs/sidus.ts";
+import { batteryRequest, cct, curve, effect, effectOff, programFlash, RUN_ONCE, hsi, intensity, parseBattery, parseEffect, parseStatus, power, programFade, statusRequest, TELINK_OPCODE } from "../codecs/sidus.ts";
 import type { Command, Driver, Due, Fixture, Link, Session, Telemetry } from "../types.ts";
 import type { EffectId, EffectSettings, LightState } from "@openclapper/ext-hardware";
 
@@ -198,6 +198,17 @@ export function sidusMesh(o: SidusOptions): Driver {
               running.set(f.id, null);
               set({ intensity: cmd.intensity, ...(white ? { kelvin: white.kelvin, gm: white.gm, look: whiteKey(white.kelvin, white.gm) } : { look: colourKey(cmd.colour!.h, cmd.colour!.s) }) });
             }, { times: 1 }) };
+          }
+          // The test of leaving a Fade in (#426): the look is the running effect's white or colour, else the last one set.
+          case "fxExit": {
+            const c = fx?.settings?.color;
+            const white = c && "kelvin" in c ? { kelvin: c.kelvin, gm: 0 } : c ? undefined : { kelvin: s.kelvin, gm: s.gm };
+            const colour = c && "h" in c ? { h: c.h, s: c.s } : undefined;
+            const v = cmd.level;
+            const after = () => { set({ intensity: v, look: null }); };
+            if (cmd.via === "intensity") return { share: false, full: frame(intensity(v), after) };
+            if (cmd.via === "flash") return { share: false, full: frame(programFlash({ intensity: v, white, colour }), () => { running.set(f.id, null); after(); }) };
+            return { share: false, full: frame(intensity(v), after, { after: () => toLight(f, colour ? hsi(colour.h, colour.s, v) : cct(white!.kelvin, v, white!.gm)).then(() => { running.set(f.id, null); }) }) };
           }
           // Once only: a repeat would strike twice.
           case "trigger": return fx ? { share: true, full: frame(effect(fx.id, s.intensity, fx.settings, true), () => {}, { times: 1 }) } : null;

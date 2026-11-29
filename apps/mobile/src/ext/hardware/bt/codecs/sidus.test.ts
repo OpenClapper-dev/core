@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { EFFECTS } from "@openclapper/ext-hardware";
-import { batteryRequest, cct, curve, effect, effectOff, hsi, intensity, parseBattery, parseEffect, parseStatus, power, programFade, statusRequest } from "./sidus.ts";
+import { batteryRequest, cct, curve, effect, effectOff, hsi, intensity, parseBattery, parseEffect, parseStatus, power, programFade, programFlash, statusRequest } from "./sidus.ts";
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 const ofHex = (s: string) => Uint8Array.from(s.match(/../g)!, (h) => parseInt(h, 16));
@@ -171,4 +171,16 @@ test("Fade in (#426) is Program Continue: from dark to the light's intensity, it
   const o = { color: { h: 200, s: 0.8 }, fadeIn: 2.5, choice: 3, hold: 10, fadeOut: 4 };
   assert.equal(hex(effect("fade_in", 1, o)), hex(programFade({ intensity: 1, fadeInMs: 2500, curve: "s", colour: { h: 200, s: 0.8 }, holdMs: 10_000, fadeOutMs: 4000, fadeOutCurve: "s" })));
   assert.equal(effect("fade_in", 1, o)[9], 0x95);
+});
+
+test("program flash (#426 test) matches Sidus Link's ProgramFlashProtocol, white and colour", () => {
+  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  // What Sidus Link sends to stop a Program: white 5600 K, G/M neutral, no flashes, frequency 1, 0 %.
+  const stop = sidusPack([[0, 8], [0, 16], [0, 1], [0, 10], [1, 5], [10, 7], [560, 10], [0, 10], [0, 2], [0, 3], [19, 7], [1, 1]]);
+  assert.equal(hex(programFlash({ intensity: 0, white: { kelvin: 5600, gm: 0 } })), hex(stop));
+  // At 30 %, 3200 K; above 10 000 K the flag and the offset.
+  assert.equal(hex(programFlash({ intensity: 0.3, white: { kelvin: 3200, gm: 0 } })), hex(sidusPack([[0, 8], [0, 16], [0, 1], [0, 10], [1, 5], [10, 7], [320, 10], [300, 10], [0, 2], [0, 3], [19, 7], [1, 1]])));
+  assert.equal(hex(programFlash({ intensity: 1, white: { kelvin: 12000, gm: 0 } })), hex(sidusPack([[0, 8], [0, 16], [1, 1], [0, 10], [1, 5], [10, 7], [200, 10], [1000, 10], [0, 2], [0, 3], [19, 7], [1, 1]])));
+  // Colour: hue 200, saturation 80 %, at 50 %.
+  assert.equal(hex(programFlash({ intensity: 0.5, colour: { h: 200, s: 0.8 } })), hex(sidusPack([[0, 8], [0, 18], [0, 10], [1, 5], [80, 7], [200, 9], [500, 10], [1, 2], [1, 3], [19, 7], [1, 1]])));
 });

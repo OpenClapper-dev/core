@@ -328,6 +328,35 @@ export function programFade(o: {
   return finish(p, PROGRAM_CONTINUE);
 }
 const PROGRAM_CONTINUE = 0x95;
+
+/**
+ * Program → Flash (type 0x13; Sidus Link 2.0.50's ProgramFlashProtocol): `times` flashes at `frequency`, at an
+ * intensity, in white (K, G/M) or colour. Sidus Link stops a Program with no flashes at 0 %, staying in program mode;
+ * #426 tries it at a level, to leave a Fade in without the light dropping out. White: K flag at 24, times 25 (10 bits),
+ * frequency 35 (5), G/M 40 (7, 10 neutral), kelvin/10 at 47 (10); colour: times 26, frequency 36, saturation 41 (7),
+ * hue 48 (9), base type 1 at 67 and light type 1 at 69; intensity at 57 (10) in both.
+ */
+export function programFlash(o: { intensity: number; times?: number; frequency?: number; white?: { kelvin: number; gm: number }; colour?: { h: number; s: number } }) {
+  const p = new Uint8Array(10);
+  if (o.colour) {
+    setBits(p, 26, 10, clamp(Math.round(o.times ?? 0), 0, 1023));
+    setBits(p, 36, 5, clamp(Math.round(o.frequency ?? 1), 0, 31));
+    setBits(p, 41, 7, clamp(Math.round(o.colour.s * 100), 0, 100));
+    setBits(p, 48, 9, clamp(Math.round(o.colour.h), 0, 360));
+    setBits(p, 67, 2, 1);
+    setBits(p, 69, 3, 1);
+  } else {
+    const w = o.white ?? { kelvin: 5600, gm: 0 };
+    let t = clamp(Math.round(w.kelvin / 10), 80, 2000);
+    if (t > 1000) { setBits(p, 24, 1, 1); t -= 1000; }
+    setBits(p, 25, 10, clamp(Math.round(o.times ?? 0), 0, 1023));
+    setBits(p, 35, 5, clamp(Math.round(o.frequency ?? 1), 0, 31));
+    setBits(p, 40, 7, clamp(Math.round(w.gm) + 10, 0, 20));
+    setBits(p, 47, 10, t);
+  }
+  setBits(p, 57, 10, Math.round(clamp(o.intensity, 0, 1) * 1000));
+  return finish(p, 0x93);
+}
 /** Fade in's curve choice, in Sidus Link's order. */
 const PROGRAM_CURVES: readonly Curve[] = ["linear", "exp", "log", "s"];
 /** Effects the light runs once from the start: a repeat of the message would start them again. */

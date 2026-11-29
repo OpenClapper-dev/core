@@ -7,8 +7,8 @@ import {
   AppIcon, Banner, BatteryBar, Button, ConnectionMark, DeviceCard, Dialog, DropdownMenu, EmptyState, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
 } from "@openclapper/design";
 import {
-  CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, modelName, modelOf, stateValue, CCU_PARAMS,
-  type FixtureLive, type HardwareBody, type HardwareType, type Model, type ScannedDevice,
+  CATALOGUE, PROVISION_STAGE_LABELS, fixtureKind, TYPE_LABELS, controlGroups, formatValue, modelName, modelOf, stateValue, CCU_PARAMS,
+  type FixtureLive, type HardwareBody, type LightCommand, type HardwareType, type Model, type ScannedDevice,
 } from "@openclapper/ext-hardware";
 import { ApiError, send, type FileRec } from "../../api";
 import * as store from "../../files";
@@ -138,6 +138,28 @@ async function remove(d: FileRec) {
 }
 
 /** Everything a device exposes, its readings, pairing, power, sleep, name. */
+/**
+ * A test (#426): which message takes an MC out of a Fade in that holds (stays on) without the light dropping out
+ * for a moment, as the white command does. Start Fade in (stays on) under Effects, then try one.
+ */
+function FadeInExitTest({ ready, send: go }: { ready: boolean; send: (cmd: LightCommand) => void }) {
+  const [level, setLevel] = useState("30");
+  const pct = Number(level), ok = Number.isFinite(pct) && pct >= 0 && pct <= 100;
+  const exit = (via: "intensity" | "flash" | "white") => go({ op: "fxExit", via, level: pct / 100 });
+  return (
+    <section className="hw-group">
+      <h4>Leave Fade in (test)</h4>
+      <div className="hw-row">
+        <TextInput size="sm" value={level} aria-label="Level in %" inputMode="decimal" suffix="%" onInput={(e) => setLevel(e.currentTarget.value)} />
+        <Button size="sm" variant="secondary" disabled={!ready || !ok} onClick={() => exit("intensity")}>A · Brightness only</Button>
+        <Button size="sm" variant="secondary" disabled={!ready || !ok} onClick={() => exit("flash")}>B · Program Flash</Button>
+        <Button size="sm" variant="secondary" disabled={!ready || !ok} onClick={() => exit("white")}>C · Brightness, then white</Button>
+      </div>
+      <p className="st-note">Start Fade in (Fade out 0: it stays on) under Effects, wait until it is up, then press one: does the light go to the level without dropping out? A sends the plain intensity message; B Program → Flash with no flashes at the level (the maker's app stops a Program this way, at 0 %); C the intensity, then the white or colour. Between tries, start the Fade in again.</p>
+    </section>
+  );
+}
+
 function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; onClose: () => void }) {
   const b = bodyOf(d), m = modelOf(b.model)!;
   const l = liveOf(ctx, d.id), link = linkOf(d, ctx);
@@ -171,6 +193,8 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
           </div>
         </section>
       )}
+
+      {m.transport === "mesh" && b.mesh && fixtureKind(m.id)?.caps.fade && <FadeInExitTest ready={ready} send={(cmd) => command(d.id, cmd)} />}
 
       {groups.map((g) => (
         <section key={g.group} className={cx("hw-group", shut.has(g.group) && "is-shut")}>

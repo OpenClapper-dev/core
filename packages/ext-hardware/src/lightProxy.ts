@@ -26,6 +26,12 @@ export type LightCommand =
    * `caps.fade`). White or colour optional: without them it keeps its light and fades only intensity.
    */
   | { op: "fade"; ms: number; curve: Curve; intensity: number; white?: { kelvin: number; gm: number }; colour?: { h: number; s: number } }
+  /**
+   * A test (#426): leaving a Fade in that holds, to `level`, without the light dropping out. `intensity`: the plain
+   * intensity message; `flash`: Program → Flash with no flashes at that level (stays in program mode); `white`: the
+   * intensity first, then the white or colour. Kinds with `caps.fade`.
+   */
+  | { op: "fxExit"; via: "intensity" | "flash" | "white"; level: number }
   /** A camera control message (#318), for kinds with `caps.camera`. */
   | { op: "ccu"; message: CcuMessage }
   | { op: "status" };
@@ -142,6 +148,7 @@ export function parseLightCommand(v: unknown): LightCommand | null {
       if (col != null) { if (typeof col !== "object" || !num(col.h, 0, 360) || !num(col.s, 0, 1)) return null; out.colour = { h: col.h, s: col.s }; }
       return out;
     }
+    case "fxExit": return (c.via === "intensity" || c.via === "flash" || c.via === "white") && num(c.level, 0, 1) ? { op: "fxExit", via: c.via, level: c.level } : null;
     case "status": return { op: "status" };
     default: return null;
   }
