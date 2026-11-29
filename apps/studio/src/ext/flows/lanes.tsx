@@ -314,7 +314,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
               <button type="button" className="fl-swatch is-none" aria-label="No colour" onClick={() => p.onTrack(tr.id, (t) => { const n = { ...t }; delete n.color; return n; })} />
             </div>
           </Popover>
-          <Button size="sm" variant="quiet" icon="more" label="Track" disabled={p.locked} onClick={() => p.onPickTrack(tr.id)} />
+          <Button size="sm" variant="quiet" icon="trash" label="Remove the track…" disabled={p.locked} onClick={() => p.onRemoveTrack(tr.id)} />
         </div>
         <span className="fl-resize" onPointerDown={resize} title="Drag to make this track taller or lower" />
       </div>
