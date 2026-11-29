@@ -29,6 +29,8 @@ export interface LanesProps {
   /** A keyframe's margin dragged (half seconds; 0 removes it), from the tracks as the drag began. */
   onMargin: (trackId: string, kfId: string, side: "before" | "after", ms: number, base: FlowTrack[]) => void;
   onLevel: (trackId: string, kfId: string, level: number) => void;
+  /** A keyframe drag kept to one axis (#426): "time" moves only in time, "level" only the intensity. */
+  axisFocus?: "time" | "level" | null;
   /** Several selected light keyframes dragged up or down (#426): all their intensities shifted by `delta`, from the tracks as the drag began. */
   onShift: (keys: string[], delta: number, base: FlowTrack[]) => void;
   /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to, from the tracks as the drag began. */
@@ -140,8 +142,8 @@ export function Lanes(p: LanesProps) {
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
       moved = true;
       // Each lands on the half-second grid (one kept from before snaps once moved), within the flow.
-      if (origin.size) { const d = Math.min(dMax, Math.max(dMin, (ev.clientX - x0) * perPx)); p.onMoveAll(new Map([...origin].map(([k, o]) => [k, Math.min(flow.durationMs - (o.reach - o.at), Math.max(o.min, snap(o.at + d)))])), base); }
-      if (graphLane && plevel !== null) {
+      if (origin.size && p.axisFocus !== "level") { const d = Math.min(dMax, Math.max(dMin, (ev.clientX - x0) * perPx)); p.onMoveAll(new Map([...origin].map(([k, o]) => [k, Math.min(flow.durationMs - (o.reach - o.at), Math.max(o.min, snap(o.at + d)))])), base); }
+      if (graphLane && plevel !== null && p.axisFocus !== "time") {
         const r = graphLane.querySelector<SVGElement>(".fl-graph")?.getBoundingClientRect() ?? graphLane.getBoundingClientRect();
         const level = snapLevel(plevel, 1 - (ev.clientY - r.top) / r.height, p.levelStep);
         if (together) p.onShift(group, level - plevel, shiftBase); else p.onLevel(ptid, pkid, level);

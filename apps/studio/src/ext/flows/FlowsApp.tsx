@@ -25,7 +25,7 @@ import { claim as claimDevices, command as sendCommand, setBusyDevices, useHardw
 import { CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, NothingChosen, SelectionInspect, TrackInspect } from "./inspect";
 import { keyOf, Lanes, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
-import { keepShown, useFlowView, useKeyframeSize, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
+import { keepShown, useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
 import { LightInspect, ObjectInspect, ObjectsInspect, PaperDialog, PlacePalette, placeLight, StagePane, type StageDrawing, type StagePhoto, type StageSel, type StageTool } from "./stage";
 import { imageUrl } from "../../media";
@@ -244,6 +244,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const [kfSize, setKfSize] = useKeyframeSize();
   const [view, setView] = useFlowView();
   const [levelStep, setLevelStep] = useLevelStep();
+  const [axisFocus, setAxisFocus] = useAxisFocus();
   const hidesOf = usePanelHides();
   const [trackHeight, setTrackHeight] = useTrackHeight();
   const [zoom, setZoom] = useZoom();
@@ -481,7 +482,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
 
   // ---------- The stage ----------
   const lanes = (
-    <Lanes flow={flow} zoom={zoom} mode={mode} kfSize={kfSize} view={view} levelStep={levelStep} trackHeight={trackHeight} heights={heights} devices={devices} liveOf={(id) => hw.state?.devices.find((d) => d.id === id)}
+    <Lanes flow={flow} zoom={zoom} mode={mode} kfSize={kfSize} view={view} levelStep={levelStep} axisFocus={axisFocus} trackHeight={trackHeight} heights={heights} devices={devices} liveOf={(id) => hw.state?.devices.find((d) => d.id === id)}
       playhead={runsThis ? runAt : playhead} playing={playing || runsThis} locked={readonly} sel={sel} tile={tile}
       onSeek={(t) => { if (!playing && !runsThis) setPlayhead(t); }} onAdd={addKeyframe}
       onSelect={(keys, add) => select(keys, add)} onToggle={(key) => { const n = new Set(sel); if (n.has(key)) n.delete(key); else n.add(key); setTile(null); setSel(n); }}
@@ -582,6 +583,12 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
       <div className="fl-size" role="group" aria-label="Intensity snap while dragging" title="An intensity drag stops on this grid">
         <small className="fl-size__label">Snap</small>
         <Segmented label="Intensity snap while dragging" value={String(levelStep)} onChange={(v: string) => setLevelStep(Number(v) as LevelStep)} options={LEVEL_STEPS.map((n) => ({ value: String(n), label: `${n} %` }))} />
+      </div>
+      {/* A keyframe drag kept to one axis (#426), as the two buttons on the device do. */}
+      <div className="fl-size" role="group" aria-label="Keep a keyframe drag to one axis" title="A keyframe drag changes only this; none chosen: time and intensity">
+        <small className="fl-size__label">Drag</small>
+        <Button size="sm" variant={axisFocus === "time" ? "secondary" : "quiet"} selected={axisFocus === "time"} icon="arrows-horizontal" onClick={() => setAxisFocus(axisFocus === "time" ? null : "time")}>Time</Button>
+        <Button size="sm" variant={axisFocus === "level" ? "secondary" : "quiet"} selected={axisFocus === "level"} icon="arrows-vertical" onClick={() => setAxisFocus(axisFocus === "level" ? null : "level")}>Intensity</Button>
       </div>
     </div>
   );

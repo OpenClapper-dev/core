@@ -20,6 +20,9 @@ export const useZoom = () => useLocal<number>("flows.zoom.v1", 1, (v) => typeof 
 export const useTrackHeight = () => useLocal<number>("flows.trackHeight.v1", 64, (v) => typeof v === "number" && v >= 40 && v <= 240);
 /** What an intensity drag snaps to, in percent (#426): 1 keeps the old feel; any percent can still be typed in. */
 export const useLevelStep = () => useLocal<LevelStep>("flows.levelStep.v1", 1, (v) => (LEVEL_STEPS as readonly unknown[]).includes(v));
+/** A keyframe drag kept to one axis (#426, as on the device): "time" moves only its time, "level" only its intensity; null: both. */
+export type AxisFocus = "time" | "level" | null;
+export const useAxisFocus = () => useLocal<AxisFocus>("flows.axisFocus.v1", null, (v) => v === null || v === "time" || v === "level");
 
 /**
  * The stage above the lanes (#426): shown or not, its height (px), dragged at the divider, and which of a flow's
