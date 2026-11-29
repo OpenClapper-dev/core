@@ -79,8 +79,8 @@ function reference(id: string, i1000: number): string {
 }
 
 test("effects: all 15 match the reference table, decode back, and stop as the reference's packet", () => {
-  // The MC's own first-generation set; NEEWER's (nw_…) are its own codec's.
-  const MC = EFFECTS.filter((e) => !e.id.startsWith("nw_"));
+  // The MC's own first-generation set; NEEWER's (nw_…) are its own codec's, Fade in is Program Continue (tested below).
+  const MC = EFFECTS.filter((e) => !e.id.startsWith("nw_") && e.id !== "fade_in");
   assert.equal(MC.length, 15);
   for (const { id } of MC) {
     for (const [i, i1000] of [[1, 1000], [0.5, 500], [0.05, 50]] as const) {
@@ -161,4 +161,14 @@ test("program continue (native fade, #289) matches Sidus Link's ProgramContinueP
   // Colour: hue 240, saturation 70 %, 30 %, expo over 12.5 s, hold 3 s, fade out log over 2 s.
   const colour = sidusPack([[0, 8], [0, 1], [2, 3], [20, 8], [30, 10], [1, 3], [125, 8], [70, 7], [240, 9], [300, 10], [1, 2], [1, 3], [21, 7], [1, 1]]);
   assert.deepEqual(programFade({ intensity: 0.3, fadeInMs: 12_500, curve: "exp", colour: { h: 240, s: 0.7 }, holdMs: 3000, fadeOutMs: 2000, fadeOutCurve: "log" }), colour);
+});
+
+test("Fade in (#426) is Program Continue: from dark to the light's intensity, its white or colour, then holds or fades back", () => {
+  const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  // Defaults: white 5600 K, 3 s linear, stays on.
+  assert.equal(hex(effect("fade_in", 0.6)), hex(programFade({ intensity: 0.6, fadeInMs: 3000, curve: "linear", white: { kelvin: 5600, gm: 0 }, holdMs: null, fadeOutMs: 0, fadeOutCurve: "linear" })));
+  // Colour, S-curve, 2.5 s up, 10 s held, 4 s down.
+  const o = { color: { h: 200, s: 0.8 }, fadeIn: 2.5, choice: 3, hold: 10, fadeOut: 4 };
+  assert.equal(hex(effect("fade_in", 1, o)), hex(programFade({ intensity: 1, fadeInMs: 2500, curve: "s", colour: { h: 200, s: 0.8 }, holdMs: 10_000, fadeOutMs: 4000, fadeOutCurve: "s" })));
+  assert.equal(effect("fade_in", 1, o)[9], 0x95);
 });

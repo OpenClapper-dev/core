@@ -3,7 +3,7 @@ import { bytes } from "../mesh/crypto.ts";
 import { SyncGroups, type GroupStore } from "../mesh/groups.ts";
 import { MeshSession, type NetworkKeys } from "../mesh/session.ts";
 import type { SeqAllocator } from "../mesh/seq.ts";
-import { batteryRequest, cct, curve, effect, effectOff, hsi, intensity, parseBattery, parseEffect, parseStatus, power, programFade, statusRequest, TELINK_OPCODE } from "../codecs/sidus.ts";
+import { batteryRequest, cct, curve, effect, effectOff, RUN_ONCE, hsi, intensity, parseBattery, parseEffect, parseStatus, power, programFade, statusRequest, TELINK_OPCODE } from "../codecs/sidus.ts";
 import type { Command, Driver, Due, Fixture, Link, Session, Telemetry } from "../types.ts";
 import type { EffectId, EffectSettings, LightState } from "@openclapper/ext-hardware";
 
@@ -162,7 +162,7 @@ export function sidusMesh(o: SidusOptions): Driver {
           case "power": return { share: true, full: frame(power(cmd.on), () => set({ on: cmd.on, ...(cmd.on ? {} : { look: null }) })) };
           case "intensity":
             return fx
-              ? { share: true, full: frame(effect(fx.id, cmd.value, fx.settings), () => set({ intensity: cmd.value })) }
+              ? { share: true, full: frame(effect(fx.id, cmd.value, fx.settings), () => set({ intensity: cmd.value }), RUN_ONCE.includes(fx.id) ? { times: 1 } : {}) }
               : { share: true, v: cmd.value, full: frame(intensity(cmd.value), () => set({ intensity: cmd.value })) };
           // White or colour leaves a running effect, as in the maker's app.
           case "cct": case "hsi": {
@@ -186,7 +186,7 @@ export function sidusMesh(o: SidusOptions): Driver {
             };
           }
           case "effect":
-            if (cmd.effect) { const id = cmd.effect; return { share: true, full: frame(effect(id, s.intensity, cmd.settings), () => { running.set(f.id, { id, settings: cmd.settings }); set({ look: null }); }) }; }
+            if (cmd.effect) { const id = cmd.effect; return { share: true, full: frame(effect(id, s.intensity, cmd.settings), () => { running.set(f.id, { id, settings: cmd.settings }); set({ look: null }); }, RUN_ONCE.includes(id) ? { times: 1 } : {}) }; }
             // The light returns to white: ask what it shows now.
             return { share: true, full: frame(effectOff(), () => { running.set(f.id, null); set({ look: null }); }, { after: () => toLight(f, statusRequest(), 1) }) };
           case "status": return { share: false, full: frame(statusRequest(), () => {}, { times: 1 }) };

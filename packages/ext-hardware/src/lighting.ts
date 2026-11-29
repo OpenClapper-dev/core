@@ -19,6 +19,8 @@ export const EFFECTS = [
   { id: "explosion", name: "Explosion" }, { id: "faulty_bulb", name: "Faulty bulb" }, { id: "pulsing", name: "Pulsing" },
   { id: "welding", name: "Welding" }, { id: "cop_car", name: "Cop car" }, { id: "color_chase", name: "Color chase" },
   { id: "party_lights", name: "Party lights" }, { id: "fireworks", name: "Fireworks" },
+  // The MC's Program → Continue (#426): fade up from dark, hold, fade out, run by the light.
+  { id: "fade_in", name: "Fade in" },
   // NEEWER's FS series (scene class 5 in NEEWER 5.8.0; #206): their own set, ids prefixed nw_.
   { id: "nw_flash", name: "Flash" }, { id: "nw_paparazzi", name: "Paparazzi" }, { id: "nw_bad_bulb", name: "Defective bulb" },
   { id: "nw_explosion", name: "Explosion" }, { id: "nw_welding", name: "Welding" }, { id: "nw_cct_flicker", name: "White flicker" },
@@ -48,8 +50,12 @@ export interface EffectSettings {
   kelvin?: number;
   /** 0..1: Party lights. */
   saturation?: number;
-  /** Index into the effect's choice list: TV and Fire tone, Cop car colours, Fireworks kind. */
+  /** Index into the effect's choice list: TV and Fire tone, Cop car colours, Fireworks kind, Fade in's curve. */
   choice?: number;
+  /** Fade in (#426), in seconds: up from dark (0.1..25.5), then hold (0..102) and down to dark (0..25.5; 0: it stays on). */
+  fadeIn?: number;
+  hold?: number;
+  fadeOut?: number;
 }
 /** 11 on a frequency or speed scale: the light varies it at random. */
 export const EFFECT_RANDOM = 11;
@@ -60,7 +66,8 @@ export type EffectOptionSpec =
   | { key: "intensityRange" | "kelvinRange"; label: string }
   | { key: "frequency" | "speed"; label: string; max: 10 | 11; cycles?: boolean }
   | { key: "color" | "kelvin" | "saturation"; label: string }
-  | { key: "choice"; label: string; values: readonly string[] };
+  | { key: "choice"; label: string; values: readonly string[] }
+  | { key: "fadeIn" | "hold" | "fadeOut"; label: string };
 
 /**
  * Each MC effect's options and the defaults Sidus Link's presets send (from its 2.0.42 effect
@@ -76,6 +83,11 @@ export const EFFECT_OPTIONS: Partial<Record<EffectId, { options: readonly Effect
   cop_car: { options: [{ key: "choice", label: "Colours", values: ["Red", "Blue", "Red + blue", "Blue + white", "Red + blue + white"] }, { key: "frequency", label: "Flash", max: 10, cycles: true }], defaults: { choice: 2, frequency: 5 } },
   party_lights: { options: [{ key: "saturation", label: "Saturation" }, { key: "frequency", label: "Speed", max: 11 }], defaults: { saturation: 1, frequency: 5 } },
   fireworks: { options: [{ key: "choice", label: "Kind", values: ["White", "Colour", "Multi"] }, { key: "frequency", label: "Frequency", max: 11 }], defaults: { choice: 0, frequency: 5 } },
+  // Program → Continue (Sidus Link 2.0.50's ProgramContinueProtocol): the curve choice in its order (linear, exp, log, S).
+  fade_in: {
+    options: [{ key: "color", label: "Colour" }, { key: "fadeIn", label: "Fade in" }, { key: "choice", label: "Curve", values: ["Linear", "Exponential", "Logarithmic", "S-curve"] }, { key: "fadeOut", label: "Fade out" }, { key: "hold", label: "Hold before fading out" }],
+    defaults: { color: { kelvin: 5600 }, fadeIn: 3, choice: 0, fadeOut: 0, hold: 0 },
+  },
 };
 const NW_RATE = { key: "frequency", label: "Speed", max: 10 } as const;
 const NW_WHITE = { key: "kelvin", label: "White" } as const;
@@ -103,13 +115,13 @@ export const EFFECTS_WITH_OPTIONS = Object.keys(EFFECT_OPTIONS) as EffectId[];
 /** An effect's options with its defaults filled in. */
 export const effectSettingsOf = (id: EffectId, s?: EffectSettings): EffectSettings => ({ ...EFFECT_OPTIONS[id]?.defaults, ...s });
 /** Lightning can strike once on demand (Sidus Link's Trigger button). */
-export const TRIGGER_EFFECTS: readonly EffectId[] = ["lightning"];
+export const TRIGGER_EFFECTS: readonly EffectId[] = ["lightning", "fade_in"];
 
 /**
  * The effects the MC offers (owner's MC, 2026-11-07): the other six first-generation effects are
  * not on it. Kept in the order of EFFECTS.
  */
-const MC_EFFECTS: readonly EffectId[] = ["paparazzi", "lightning", "tv", "fire", "pulsing", "faulty_bulb", "cop_car", "party_lights", "fireworks"];
+const MC_EFFECTS: readonly EffectId[] = ["paparazzi", "lightning", "tv", "fire", "pulsing", "faulty_bulb", "cop_car", "party_lights", "fireworks", "fade_in"];
 /** The FS series' twelve, in NEEWER's order. */
 const NW_EFFECTS: readonly EffectId[] = ["nw_flash", "nw_paparazzi", "nw_bad_bulb", "nw_explosion", "nw_welding", "nw_cct_flicker", "nw_cct_pulse", "nw_candle", "nw_cct_loop", "nw_intensity_loop", "nw_tv", "nw_fireworks"];
 

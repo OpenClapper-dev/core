@@ -185,7 +185,7 @@ export function withoutLight(s: FlowStage, trackId: string): FlowStage {
  */
 export type EffectFamily = "pulse" | "strobe" | "flicker" | "flash";
 export const EFFECT_FAMILY: Record<EffectId, EffectFamily> = {
-  pulsing: "pulse", color_chase: "pulse", nw_cct_pulse: "pulse", nw_cct_loop: "pulse", nw_intensity_loop: "pulse",
+  pulsing: "pulse", color_chase: "pulse", fade_in: "pulse", nw_cct_pulse: "pulse", nw_cct_loop: "pulse", nw_intensity_loop: "pulse",
   strobe: "strobe", club_lights: "strobe", paparazzi: "strobe", cop_car: "strobe", party_lights: "strobe", nw_flash: "strobe", nw_paparazzi: "strobe",
   tv: "flicker", candle: "flicker", fire: "flicker", faulty_bulb: "flicker", welding: "flicker", nw_tv: "flicker", nw_candle: "flicker", nw_bad_bulb: "flicker", nw_cct_flicker: "flicker", nw_welding: "flicker",
   lightning: "flash", explosion: "flash", fireworks: "flash", nw_explosion: "flash", nw_fireworks: "flash",

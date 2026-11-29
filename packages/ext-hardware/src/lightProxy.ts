@@ -96,6 +96,9 @@ function parseSettings(v: unknown): EffectSettings | null {
   const s = v as Record<string, unknown>, out: EffectSettings = {};
   for (const k of ["frequency", "speed"] as const) if (s[k] != null) { if (!num(s[k], 1, 11)) return null; out[k] = s[k]; }
   if (s.ember != null) { if (!num(s.ember, 1, 10)) return null; out.ember = s.ember; }
+  if (s.fadeIn != null) { if (!num(s.fadeIn, 0.1, 25.5)) return null; out.fadeIn = s.fadeIn; }
+  if (s.fadeOut != null) { if (!num(s.fadeOut, 0, 25.5)) return null; out.fadeOut = s.fadeOut; }
+  if (s.hold != null) { if (!num(s.hold, 0, 102)) return null; out.hold = s.hold; }
   for (const k of ["intensityMin", "intensityMax"] as const) if (s[k] != null) { if (!num(s[k], 0, 1)) return null; out[k] = s[k]; }
   if (s.kelvinMax != null) { if (!num(s.kelvinMax, 1000, 20000)) return null; out.kelvinMax = s.kelvinMax; }
   if (s.kelvin != null) { if (!num(s.kelvin, 1000, 20000)) return null; out.kelvin = s.kelvin; }
