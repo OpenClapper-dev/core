@@ -482,7 +482,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
 
   // ---------- The stage ----------
   const lanes = (
-    <Lanes flow={flow} zoom={zoom} mode={mode} kfSize={kfSize} view={view} levelStep={levelStep} axisFocus={axisFocus} trackHeight={trackHeight} heights={heights} devices={devices} liveOf={(id) => hw.state?.devices.find((d) => d.id === id)}
+    <Lanes flow={flow} zoom={zoom} mode={mode} kfSize={kfSize} view={view} levelStep={levelStep} axisFocus={axisFocus} trackHeight={trackHeight} heights={heights} devices={devices} proxy={proxy} liveOf={(id) => hw.state?.devices.find((d) => d.id === id)}
       playhead={runsThis ? runAt : playhead} playing={playing || runsThis} locked={readonly} sel={sel} tile={tile}
       onSeek={(t) => { if (!playing && !runsThis) setPlayhead(t); }} onAdd={addKeyframe}
       onSelect={(keys, add) => select(keys, add)} onToggle={(key) => { const n = new Set(sel); if (n.has(key)) n.delete(key); else n.add(key); setTile(null); setSel(n); }}

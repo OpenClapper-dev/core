@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { PanResponder, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Polygon, Polyline } from "react-native-svg";
-import { effectName, modelOf } from "@openclapper/ext-hardware";
+import { effectName, modelOf, type LinkGlance, type PowerGlance } from "@openclapper/ext-hardware";
 import { fmtSeconds, graphLine, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
 import { catColor, Icon, makeStyles, num, type, useTheme } from "../../../ui";
 
@@ -27,11 +27,11 @@ const pad = (dot: number) => dot / 2 + 4;
  * In Insert mode a tap on a lane adds a keyframe and a tap on the strip a marker; keyframes and markers are dragged
  * in Select and Insert, never in Edit, where a tap is for opening what it hits.
  */
-export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, laneHeight, levelStep, axisFocus, onPick, onSeek, onAddKeyframe, onAddMarker, onMoveMarker, onMoveKeyframe, onRun, onAddTrack, deviceName }: {
+export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, laneHeight, levelStep, axisFocus, onPick, onSeek, onAddKeyframe, onAddMarker, onMoveMarker, onMoveKeyframe, onRun, onAddTrack, deviceName, deviceGlance }: {
   body: FlowBody; zoom: number; mode: Mode; playhead: number; pick: Pick; locked: boolean; view: FlowView; kfSize: KeyframeSize; laneHeight: number; /** Intensity drags snap to this many percent. */ levelStep: number; axisFocus?: AxisFocus;
   onPick: (p: Pick) => void; onSeek: (t: number) => void; onAddKeyframe: (track: string, t: number) => void; onAddMarker: (t: number) => void; /** A marker dragged to a time (snapped). */ onMoveMarker: (id: string, t: number) => void;
   /** A keyframe dragged: to a time, and with the graph to a level (0..1; undefined: unchanged). */ onMoveKeyframe: (track: string, kf: Keyframe, t: number, level?: number) => void;
-  /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to. */ onRun: (track: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }) => void; onAddTrack: () => void; deviceName: (id: string | null) => string;
+  /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to. */ onRun: (track: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }) => void; onAddTrack: () => void; deviceName: (id: string | null) => string; /** The track's device at a glance (#426): its connection and what it runs on; null: none assigned, or gone. */ deviceGlance: (id: string | null) => { link: LinkGlance; power: PowerGlance } | null;
 }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -56,7 +56,21 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
             return (
               <Pressable key={t.id} onPress={() => onPick({ kind: "track", id: t.id })} style={[s.labelCell, s.trackLabel, { height: laneHeight, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, on && s.labelOn]}>
                 <Text style={s.name} numberOfLines={1}>{t.name}</Text>
-                <Text style={s.dim} numberOfLines={1}>{t.muted ? "Muted · " : ""}{deviceName(t.device)}</Text>
+                {(() => {
+                  // The device at a glance (#426): a dot for the connection, then the battery's charge or the socket.
+                  const g = deviceGlance(t.device);
+                  const tone = g ? (g.link.tone === "ok" ? c.ok : g.link.tone === "warn" ? c.warn : g.link.tone === "danger" ? c.danger : c.textDisabled) : null;
+                  const charge = g?.power.kind === "battery" ? g.power.charge : undefined;
+                  const batCol = charge === undefined ? c.textDim : charge <= 15 ? c.danger : charge <= 30 ? c.warn : c.ok;
+                  return (
+                    <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
+                      {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
+                      <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.muted ? "Muted · " : ""}{deviceName(t.device)}</Text>
+                      {g?.power.kind === "battery" && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "—" : `${Math.round(charge)}`}</Text></>}
+                      {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
+                    </View>
+                  );
+                })()}
               </Pressable>
             );
           })}
@@ -276,6 +290,10 @@ const useStyles = makeStyles((c) => ({
   labelOn: { backgroundColor: c.surfaceSunken },
   name: { ...type("small", "semibold"), color: c.text },
   dim: { ...type("caption"), color: c.textDim },
+  devRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  devDot: { width: 8, height: 8, borderRadius: 4 },
+  devName: { flex: 1, minWidth: 0 },
+  devNum: { ...num },
   scroll: { flex: 1 },
   ruler: { borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   tick: { position: "absolute", top: 0, bottom: 0, borderLeftWidth: 1, borderLeftColor: c.border, paddingLeft: 3 },
