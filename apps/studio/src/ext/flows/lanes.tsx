@@ -29,6 +29,10 @@ export interface LanesProps {
   /** A keyframe's margin dragged (half seconds; 0 removes it), from the tracks as the drag began. */
   onMargin: (trackId: string, kfId: string, side: "before" | "after", ms: number, base: FlowTrack[]) => void;
   onLevel: (trackId: string, kfId: string, level: number) => void;
+  /** A keyframe drag kept to one axis (#426): "time" moves only in time, "level" only the intensity. */
+  axisFocus?: "time" | "level" | null;
+  /** Several selected light keyframes dragged up or down (#426): all their intensities shifted by `delta`, from the tracks as the drag began. */
+  onShift: (keys: string[], delta: number, base: FlowTrack[]) => void;
   /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to, from the tracks as the drag began. */
   onRun: (trackId: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }, base: FlowTrack[]) => void;
   onTile: (trackId: string, toId: string) => void; onPickTrack: (trackId: string) => void;
@@ -100,7 +104,8 @@ export function Lanes(p: LanesProps) {
   };
 
   // A press on a keyframe or marker: Shift toggles it; else it (with the rest of the selection) drags in time. With the
-  // intensity graph shown, a light keyframe also drags up and down for its intensity (the start one only that).
+  // intensity graph shown, a light keyframe also drags up and down for its intensity (the start one only that); with
+  // several selected, all their intensities shift by the same step (#426).
   const pressKf = (e: PointerEvent, key: string) => {
     e.stopPropagation();
     if (e.button !== 0 || p.locked) return;
@@ -126,16 +131,22 @@ export function Lanes(p: LanesProps) {
     const pkf = ptrack?.keyframes.find((x) => x.id === pkid);
     const plevel = graphLane && ptrack && pkf ? keyframeLevel(playedKeyframes(ptrack), pkf) : null;
     const x0 = e.clientX, y0 = e.clientY, perPx = msPerPx(), base = flow.tracks;
+    // Several keyframes selected: the dragged one leads, the others follow by the same step; it takes part even where
+    // it sets no intensity of its own yet (from the level it shows, as a drag of it alone would set).
+    const together = group.filter((k) => !markOf(k)).length > 1;
+    const shiftBase = together && plevel !== null && pkf && pkf.intensity === undefined
+      ? base.map((t) => (t.id === ptid ? { ...t, keyframes: t.keyframes.map((k) => (k.id === pkid ? { ...k, intensity: plevel } : k)) } : t)) : base;
     const dMin = origin.size ? Math.max(...[...origin.values()].map((o) => o.min - o.at)) : 0, dMax = origin.size ? Math.min(...[...origin.values()].map((o) => flow.durationMs - o.reach)) : 0;
     let moved = false;
     gesture((ev) => {
       if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return;
       moved = true;
       // Each lands on the half-second grid (one kept from before snaps once moved), within the flow.
-      if (origin.size) { const d = Math.min(dMax, Math.max(dMin, (ev.clientX - x0) * perPx)); p.onMoveAll(new Map([...origin].map(([k, o]) => [k, Math.min(flow.durationMs - (o.reach - o.at), Math.max(o.min, snap(o.at + d)))])), base); }
-      if (graphLane && plevel !== null) {
+      if (origin.size && p.axisFocus !== "level") { const d = Math.min(dMax, Math.max(dMin, (ev.clientX - x0) * perPx)); p.onMoveAll(new Map([...origin].map(([k, o]) => [k, Math.min(flow.durationMs - (o.reach - o.at), Math.max(o.min, snap(o.at + d)))])), base); }
+      if (graphLane && plevel !== null && p.axisFocus !== "time") {
         const r = graphLane.querySelector<SVGElement>(".fl-graph")?.getBoundingClientRect() ?? graphLane.getBoundingClientRect();
-        p.onLevel(ptid, pkid, snapLevel(plevel, 1 - (ev.clientY - r.top) / r.height, p.levelStep));
+        const level = snapLevel(plevel, 1 - (ev.clientY - r.top) / r.height, p.levelStep);
+        if (together) p.onShift(group, level - plevel, shiftBase); else p.onLevel(ptid, pkid, level);
       }
     }, () => { if (!moved && picked) p.onMarkerPick(picked); });
   };

@@ -2,14 +2,14 @@
 // fade tile, a marker, a track, or several things at once. The panel keeps its width whatever it shows.
 import type { ComponentChildren } from "preact";
 import { Button, Checkbox, EmptyState, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
-import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type Value } from "@openclapper/ext-hardware";
-import { FLOW_CAMERA_CONTROLS, FLOW_MAX_MS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides } from "@openclapper/ext-flows";
+import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
+import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, FLOW_MAX_MS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides } from "@openclapper/ext-flows";
 import { ColourSwatch } from "../hardware/ColourSwatch";
 import { Draft } from "./draft";
 import { CURVE_LABELS } from "./lanes";
 
-function Range({ label, value, min, max, step, format, onChange, disabled }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void; disabled?: boolean }) {
-  return <label className="hw-ctl hw-ctl--range"><small>{label}<b>{format(value)}</b></small><Slider value={value} min={min} max={max} step={step} disabled={disabled} onChange={onChange} aria-label={label} /></label>;
+function Range({ label, value, min, max, step, format, onChange, disabled, mixed }: { label: string; value: number; min: number; max: number; step: number; format: (v: number) => string; onChange: (v: number) => void; disabled?: boolean; /** Several keyframes differ (#426): the label says so; moving it sets all. */ mixed?: boolean }) {
+  return <label className="hw-ctl hw-ctl--range"><small>{label}<b>{mixed ? "Mixed" : format(value)}</b></small><Slider value={value} min={min} max={max} step={step} disabled={disabled} onChange={onChange} aria-label={label} /></label>;
 }
 /**
  * A lock on the start keyframe (#426): locked, this value holds for the whole track and no other keyframe can set
@@ -34,8 +34,8 @@ function Channel({ label, on, fixed, toggle, lock, children }: { label: string; 
 }
 /** A slider with the start keyframe's lock beside it. */
 const Locked = ({ lock, children }: { lock?: ComponentChildren; children: ComponentChildren }) => (lock ? <div className="fl-lockrow">{children}{lock}</div> : <>{children}</>);
-const Seconds = ({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (ms: number) => void }) => (
-  <label className="hw-ctl"><small>{label} (s)</small><NumberInput size="sm" value={value / 1000} step={SNAP_MS / 1000} min={min / 1000} max={max / 1000} onChange={(v: number) => { if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, snap(v * 1000)))); }} /></label>
+const Seconds = ({ label, value, min, max, onChange, disabled, title }: { label: string; /** null: several keyframes differ (#426), an empty field saying Mixed. */ value: number | null; min: number; max: number; onChange: (ms: number) => void; disabled?: boolean; title?: string }) => (
+  <label className="hw-ctl" title={title}><small>{label} (s)</small><NumberInput size="sm" value={value === null ? null : value / 1000} placeholder={value === null ? "Mixed" : undefined} disabled={disabled} step={SNAP_MS / 1000} min={min / 1000} max={max / 1000} onChange={(v: number) => { if (Number.isFinite(v)) onChange(Math.min(max, Math.max(min, snap(v * 1000)))); }} /></label>
 );
 
 /**
@@ -249,12 +249,112 @@ export function TrackInspect({ tr, custom, onChange, onRemove, onHeight }: { tr:
   );
 }
 
-export function SelectionInspect({ n, onDelete }: { n: number; onDelete: () => void }) {
+/**
+ * Several things chosen (#426): what their keyframes can set together (batchOffer: the smallest common set), with the
+ * single keyframe's controls; a value that differs says Mixed and setting it sets all. Markers only move and delete.
+ */
+export function SelectionInspect({ n, offer, levelStep, durationMs, onChange, onDelete }: { n: number; offer: BatchOffer; /** The editor's intensity snap, the step of − and +. */ levelStep: number; durationMs: number; onChange: (fn: (b: FlowBody) => FlowBody) => void; onDelete: () => void }) {
+  const { items, at, power, intensity, fade, light, effect, curve } = offer;
+  const all: KeyRef[] = items.map((x) => ({ trackId: x.track.id, id: x.kf.id }));
+  const set = (patch: Partial<Keyframe>) => onChange((b) => batchSet(b, all, patch));
+  const unset = (...fields: (keyof Keyframe)[]) => onChange((b) => batchUnset(b, all, fields));
+  const fades = fade ? items.filter((x) => fade.refs.some((r) => r.trackId === x.track.id && r.id === x.kf.id)).map((x) => x.kf) : [];
+  const fading = fades.every((k) => k.fadeIn) ? "fade" : fades.every((k) => !k.fadeIn) ? "jump" : "";
+  const curves = new Set(fades.map((k) => k.fadeIn)), fadeCurve = curves.size === 1 ? [...curves][0] : undefined;
+  const m = effect ? modelOf(effect.model) : undefined;
+  const fx = effect && !effect.mixed && effect.set === "all" ? effect.id ?? null : undefined;
+  const fxKfs = items.map((x) => x.kf);
+  // The effect's options where all run the same one: each option Mixed where they differ, set on each one's own settings.
+  const fxOpts = fx && m ? effectOptions(m, fx).filter((o) => fxKfs.every((k) => optionShown(o, effectSettingsOf(fx, k.effect?.settings)))
+    && !(effect!.holds.length && ["colorMode", "kelvin", "colorKelvin", "colorHue", "colorSat"].includes(o.control.id))) : [];
+  const valuesOf = (read: (s: EffectSettings) => number) => fxKfs.map((k) => read(effectSettingsOf(fx!, k.effect?.settings)));
+  const offered = !!(at || power || intensity || fade || light || effect || curve);
   return (
     <div className="fl-inspect">
       <strong>{n} selected</strong>
-      <p className="fl-note">Keyframes and markers: drag one of them to move them all; Delete removes them. Start keyframes stay where they are.</p>
+      {at && <Seconds label="Set all to" value={at.mixed ? null : at.value ?? null} min={SNAP_MS} max={durationMs} disabled={!at.ok} title={at.reason} onChange={(ms) => onChange((b) => batchTime(b, at.refs, ms))} />}
+      {at && !at.ok && <p className="fl-note">{at.reason}</p>}
+      {power && <BatchChannel label="Power" v={power} toggle={(on) => (on ? set({ power: true }) : unset("power"))}>
+        <Segmented label="Power" value={power.mixed ? "" : power.value ? "on" : "off"} onChange={(v: string) => set({ power: v === "on" })} options={[{ value: "off", label: "Off" }, { value: "on", label: "On" }]} />
+      </BatchChannel>}
+      {intensity && <BatchChannel label="Intensity" v={intensity} toggle={(on) => (on ? set({ intensity: 0.5 }) : unset("intensity"))}>
+        {/* The same value for all, typed: what the slider does too, but plain to see while they differ. */}
+        <label className="hw-ctl"><small>Set all to (%)</small><NumberInput size="sm" value={intensity.mixed || intensity.value === undefined ? null : Math.round(intensity.value * 100)} placeholder={intensity.mixed ? "Mixed" : undefined} step={1} min={0} max={100} onChange={(v: number) => { if (Number.isFinite(v)) set({ intensity: Math.min(100, Math.max(0, Math.round(v))) / 100 }); }} /></label>
+        <div className="fl-lockrow">
+          <Range label="Intensity" mixed={intensity.mixed} value={Math.round((intensity.value ?? items.find((x) => x.kf.intensity !== undefined)?.kf.intensity ?? 0.5) * 100)} min={0} max={100} step={1} format={(x) => `${x} %`} onChange={(x) => set({ intensity: x / 100 })} />
+          <span className="fl-shift">
+            <Button size="sm" variant="quiet" icon="minus" label={`Lower all by ${levelStep} % (the editor's snap), keeping their differences`} onClick={() => onChange((b) => shiftIntensity(b, all, -levelStep / 100))} />
+            <Button size="sm" variant="quiet" icon="plus" label={`Raise all by ${levelStep} % (the editor's snap), keeping their differences`} onClick={() => onChange((b) => shiftIntensity(b, all, levelStep / 100))} />
+          </span>
+        </div>
+      </BatchChannel>}
+      {light && (
+        <div className="fl-chan">
+          <div className="fl-chan__head"><strong>Light</strong></div>
+          <Segmented label="White or colour" value={light.mode ?? ""} onChange={(v: string) => onChange((b) => batchLight(b, all, v as LightMode, light.kelvin))}
+            options={light.modes.map((x) => ({ value: x, label: x === "leave" ? "As before" : x === "white" ? "White" : "Colour" }))} />
+          {!light.mode && <p className="fl-note">Mixed: choose one to set it on all.</p>}
+          {light.mode === "white" && <>
+            {light.kelvin && <Range label="White" mixed={light.kelvin.mixed} value={light.kelvin.value ?? light.kelvin.min} min={light.kelvin.min} max={light.kelvin.max} step={100} format={(x) => `${x} K`} onChange={(x) => set({ kelvin: x })} />}
+            {light.gm && <Range label="Green / magenta" mixed={light.gm.mixed} value={light.gm.value ?? 0} min={light.gm.min} max={light.gm.max} step={1} format={(x) => (x > 0 ? `+${x} M` : x < 0 ? `${-x} G` : "neutral")} onChange={(x) => set({ gm: x })} />}
+          </>}
+          {light.mode === "colour" && light.hue && light.sat && (() => {
+            const h = light.hue.value ?? 0, sv = light.sat.value ?? 1;
+            return (
+              <div className="fl-colour">
+                <div className="fl-colour__sliders">
+                  <Range label="Hue" mixed={light.hue.mixed} value={Math.round(h)} min={0} max={360} step={1} format={(x) => `${x}°`} onChange={(x) => set({ hue: x })} />
+                  <Range label="Saturation" mixed={light.sat.mixed} value={Math.round(sv * 100)} min={0} max={100} step={1} format={(x) => `${x} %`} onChange={(x) => set({ sat: x / 100 })} />
+                </div>
+                <ColourSwatch className="fl-colour__swatch" align="end" hue={h} sat={sv} onChange={(hue, sat) => set({ hue, sat })} />
+              </div>
+            );
+          })()}
+        </div>
+      )}
+      {effect && m && (
+        <BatchChannel label="Effect" v={{ ...effect, fixed: false }} toggle={(on) => onChange((b) => batchEffect(b, all, () => (on ? { id: effect.ids[0], settings: effectSettingsOf(effect.ids[0]) } : undefined)))}>
+          <Select size="sm" aria-label="Effect" value={fx === undefined ? "mixed" : fx ?? "off"} onChange={(v: string) => { const id = v === "off" ? null : (v as EffectId); onChange((b) => batchEffect(b, all, () => (id ? { id, settings: effectSettingsOf(id) } : { id: null }))); }}
+            options={[...(fx === undefined ? [{ value: "mixed", label: "Mixed", disabled: true }] : []), { value: "off", label: "Off (stop)" },
+              ...effect.ids.map((id) => { const no = effect.holds.some((h) => !effectHolds(id, h)); return { value: id, label: no ? `${effectName(id)}: cannot show a locked light` : effectName(id), disabled: no && id !== fx }; })]} />
+          {fx && effect.holds.length > 0 && <p className="fl-note">The light is locked on a track: the effect's light options are set on each keyframe.</p>}
+          {fx && EFFECT_OPTIONS[fx] && fxOpts.map((o) => {
+            const vs = valuesOf(o.read), mixed = vs.some((v) => v !== vs[0]);
+            const write = (v: number) => onChange((b) => batchEffect(b, all, (e) => ({ id: fx, settings: o.write(effectSettingsOf(fx, e?.settings), v) })));
+            return o.control.kind === "choice"
+              ? <label key={o.control.id} className="hw-ctl"><small>{o.control.label}</small><Select size="sm" value={mixed ? "mixed" : String(vs[0])} onChange={(v: string) => write(Number(v))}
+                options={[...(mixed ? [{ value: "mixed", label: "Mixed", disabled: true }] : []), ...o.control.options.map((x) => ({ value: String(x.value), label: x.label }))]} /></label>
+              : o.control.kind === "range" ? <Range key={o.control.id} label={o.control.label} mixed={mixed} value={o.control.id === "colorSat" ? vs[0] * 100 : vs[0]} min={o.control.id === "colorSat" ? 0 : o.control.min} max={o.control.id === "colorSat" ? 100 : o.control.max} step={o.control.id === "colorSat" ? 1 : o.control.step}
+                format={(v) => (o.control.id === "colorSat" ? `${Math.round(v)} %` : (o.control as { max: number }).max === 11 && v === 11 ? "Random" : formatValue((o.control as { format: "plain" }).format, v))} onChange={(v) => write(o.control.id === "colorSat" ? v / 100 : v)} /> : null;
+          })}
+        </BatchChannel>
+      )}
+      {curve && <BatchChannel label="Dimming curve" v={curve} toggle={(on) => (on ? set({ curve: "linear" }) : unset("curve"))}>
+        <Select size="sm" aria-label="Dimming curve" value={curve.mixed ? "mixed" : curve.value ?? "linear"} onChange={(v: string) => set({ curve: v as Curve })}
+          options={[...(curve.mixed ? [{ value: "mixed", label: "Mixed", disabled: true }] : []), ...CURVES.map((c) => ({ value: c, label: CURVE_LABELS[c] }))]} />
+      </BatchChannel>}
+      {fade && (
+        <div className="fl-chan">
+          <div className="fl-chan__head"><strong>Into the keyframes</strong></div>
+          <Segmented label="Transition" value={fading} onChange={(v: string) => onChange((b) => batchFade(b, fade.refs, v === "fade" ? "linear" : null, true))} options={[{ value: "jump", label: "Jump" }, { value: "fade", label: "Fade" }]} />
+          {fading === "fade" && <Segmented label="Fade curve" value={fadeCurve ?? ""} onChange={(c: string) => onChange((b) => batchFade(b, fade.refs, c as Curve))} options={CURVES.map((c) => ({ value: c, label: CURVE_LABELS[c] }))} />}
+          {(!fading || (fading === "fade" && !fadeCurve)) && <p className="fl-note">Mixed: choose one to set it on all.</p>}
+          {fade.refs.length < items.length && <p className="fl-note">{fade.refs.length} of {items.length} can fade: not a start keyframe, nor one right after a Fade in.</p>}
+        </div>
+      )}
+      {offered && offer.notes.map((x) => <p key={x} className="fl-note">{x}</p>)}
+      <p className="fl-note">{offered ? "What all of them can take is shown; a value that differs says Mixed until it is set. " : ""}Drag one of them to move them all; Delete removes them. Start keyframes stay where they are.</p>
       <div><Button size="sm" variant="danger" icon="trash" onClick={onDelete}>Delete</Button></div>
+    </div>
+  );
+}
+
+/** A value several keyframes may set: checked when all set it, half when some do; checking sets it on all. */
+function BatchChannel<T>({ label, v, toggle, children }: { label: string; v: Shared<T>; toggle: (on: boolean) => void; children: ComponentChildren }) {
+  return (
+    <div className="fl-chan">
+      <div className="fl-chan__head">{v.fixed ? <strong>{label}</strong> : <Checkbox checked={v.set === "all"} indeterminate={v.set === "some"} onChange={() => toggle(v.set !== "all")}>{label}</Checkbox>}</div>
+      {(v.fixed || v.set !== "none") && children}
     </div>
   );
 }
