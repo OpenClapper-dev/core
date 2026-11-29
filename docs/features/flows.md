@@ -36,7 +36,7 @@ One player for the Studio and the phone, so a flow plays the same wherever it ru
 
 ### Fade in on a track (#426)
 
-The MC's **Fade in** effect is not a state like the other effects but a run the light makes by itself: up from dark, and with a fade out held and back down ([lights](lights.md)). A run starts at the keyframe that sets Fade in, and again at every keyframe that changes the intensity or switches the light on while Fade in is the effect (the effect carries the intensity, so the light starts it again from dark).
+The MC's **Fade in** effect is not a state like the other effects but a run the light makes by itself: up from dark, and with a fade out held and back down ([lights](lights.md)). It is a **one-shot**: a run starts at the keyframe that sets Fade in and only there. Unlike the other effects it is not held by the keyframes after it; the next keyframe takes the light back with a white or colour command at its intensity (which ends the effect on the light, as in the maker's app): the track's white or colour from before the Fade in unless that keyframe sets one, and at 0 % after a run that faded out unless it sets an intensity. (Held like the others, every later intensity change would have sent the effect again, and the light would have started it again from dark.)
 
 On the lanes (Studio and device) a run is edited the way the light runs it, whether the intensity graph is on or off:
 - the **parent** keyframe, where it starts, sits at 0 %: the light starts from dark. Moving it moves the whole run; it is not dragged up or down.
