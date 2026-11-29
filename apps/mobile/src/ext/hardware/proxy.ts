@@ -178,6 +178,7 @@ function keptDark(id: string, c: LightCommand): LightCommand | null {
   if (c.op === "intensity") { if (m === "passive") lastLevel.set(id, c.value); return null; }
   if (c.op === "hsi") return { ...c, i: 0 };
   if (c.op === "fade") return { ...c, intensity: 0 };
+  if (c.op === "meshFade") return { ...c, level: 0 };
   return c;
 }
 

@@ -7,8 +7,8 @@ import {
   AppIcon, Banner, BatteryBar, Button, ConnectionMark, DeviceCard, Dialog, DropdownMenu, EmptyState, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
 } from "@openclapper/design";
 import {
-  CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, modelName, modelOf, stateValue, CCU_PARAMS,
-  type FixtureLive, type HardwareBody, type HardwareType, type Model, type ScannedDevice,
+  CATALOGUE, MESH_FADE_MAX_MS, PROVISION_STAGE_LABELS, fixtureKind, TYPE_LABELS, controlGroups, formatValue, modelName, modelOf, stateValue, CCU_PARAMS,
+  type FixtureLive, type HardwareBody, type LightCommand, type HardwareType, type Model, type ScannedDevice,
 } from "@openclapper/ext-hardware";
 import { ApiError, send, type FileRec } from "../../api";
 import * as store from "../../files";
@@ -138,6 +138,30 @@ async function remove(d: FileRec) {
 }
 
 /** Everything a device exposes, its readings, pairing, power, sleep, name. */
+/**
+ * A test (#426): does the MC fade by itself, from where it is, on a standard mesh lightness change with a transition
+ * time? Sends one; what the light answers goes to the proxy device's debug log.
+ */
+function MeshFadeTest({ ready, send: go }: { ready: boolean; send: (cmd: LightCommand) => void }) {
+  const [level, setLevel] = useState("50");
+  const [secs, setSecs] = useState("3");
+  const [via, setVia] = useState<"lightness" | "level">("lightness");
+  const pct = Number(level), s = Number(secs);
+  const ok = Number.isFinite(pct) && pct >= 0 && pct <= 100 && Number.isFinite(s) && s >= 0 && s * 1000 <= MESH_FADE_MAX_MS;
+  return (
+    <section className="hw-group">
+      <h4>Standard transition (test)</h4>
+      <div className="hw-row">
+        <Select size="sm" aria-label="Message" value={via} onChange={(v: string) => setVia(v as "lightness" | "level")} options={[{ value: "lightness", label: "Light Lightness Set" }, { value: "level", label: "Generic Level Set" }]} />
+        <TextInput size="sm" value={level} aria-label="Level in %" inputMode="decimal" suffix="%" onInput={(e) => setLevel(e.currentTarget.value)} />
+        <TextInput size="sm" value={secs} aria-label="Transition in seconds" inputMode="decimal" suffix="s" onInput={(e) => setSecs(e.currentTarget.value)} />
+        <Button size="sm" variant="secondary" disabled={!ready || !ok} onClick={() => go({ op: "meshFade", via, level: pct / 100, ms: Math.round(s * 1000) })}>Send</Button>
+      </div>
+      <p className="st-note">The standard Bluetooth Mesh message, not the maker's. Try 20 % over 3 s, then 50 % over 3 s: does it fade, from where it is, and start at once? Up to 6.2 s in tenths, up to 62 s in whole seconds. The light's answer is in the proxy device's debug log (mesh: standard …).</p>
+    </section>
+  );
+}
+
 function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; onClose: () => void }) {
   const b = bodyOf(d), m = modelOf(b.model)!;
   const l = liveOf(ctx, d.id), link = linkOf(d, ctx);
@@ -171,6 +195,8 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
           </div>
         </section>
       )}
+
+      {m.transport === "mesh" && b.mesh && fixtureKind(m.id)?.caps.fade && <MeshFadeTest ready={ready} send={(cmd) => command(d.id, cmd)} />}
 
       {groups.map((g) => (
         <section key={g.group} className={cx("hw-group", shut.has(g.group) && "is-shut")}>

@@ -1,4 +1,5 @@
-import { OP } from "../mesh/access.ts";
+import { genericLevelSet, lightnessGet, lightnessSet, OP } from "../mesh/access.ts";
+import { hexOf } from "../mesh/crypto.ts";
 import { bytes } from "../mesh/crypto.ts";
 import { SyncGroups, type GroupStore } from "../mesh/groups.ts";
 import { MeshSession, type NetworkKeys } from "../mesh/session.ts";
@@ -109,6 +110,11 @@ export function sidusMesh(o: SidusOptions): Driver {
         },
       }) : null;
 
+      // The test of standard transitions (#426): what the light answers to them goes to the debug log.
+      const stopSigLog = session.onMessage((r) => {
+        if (r.access.opcode === OP.LIGHTNESS_STATUS || r.access.opcode === OP.GENERIC_LEVEL_STATUS) o.log?.("info", "mesh: standard lightness status", { src: r.src, opcode: r.access.opcode.toString(16), params: hexOf(r.access.params) });
+      });
+      let tid = 0;
       const stopListening = session.onMessage((r) => {
         const f = byUnicast.get(r.src);
         if (!f || r.access.opcode !== TELINK_OPCODE) return;
@@ -199,6 +205,17 @@ export function sidusMesh(o: SidusOptions): Driver {
               set({ intensity: cmd.intensity, ...(white ? { kelvin: white.kelvin, gm: white.gm, look: whiteKey(white.kelvin, white.gm) } : { look: colourKey(cmd.colour!.h, cmd.colour!.s) }) });
             }, { times: 1 }) };
           }
+          // The test of standard transitions: the same transaction id on the repeat, so the light counts it once; then ask the level.
+          case "meshFade": {
+            const id = tid = (tid + 1) & 0xff;
+            const m = cmd;
+            return { share: false, full: { payload: new Uint8Array(0), times: 0, done: true, apply: () => {}, after: async () => {
+              const access = m.via === "lightness" ? lightnessSet(m.level, id, m.ms) : genericLevelSet(m.level, id, m.ms);
+              o.log?.("info", "mesh: standard transition sent", { dst: f.mesh!.unicast, via: m.via, level: m.level, ms: m.ms, access: hexOf(access) });
+              for (let i = 0; i < repeats; i++) { if (i) await wait(o.repeatGapMs ?? 40); await session.send({ dst: f.mesh!.unicast, access, key: app }); }
+              await session.send({ dst: f.mesh!.unicast, access: lightnessGet(), key: app });
+            } } };
+          }
           // Once only: a repeat would strike twice.
           case "trigger": return fx ? { share: true, full: frame(effect(fx.id, s.intensity, fx.settings, true), () => {}, { times: 1 }) } : null;
           default: throw new Error("unknown command");
@@ -274,7 +291,7 @@ export function sidusMesh(o: SidusOptions): Driver {
           groups.prepare(wanted);
           await groups.whenReady(wanted, timeoutMs);
         },
-        async close() { stopEvery(timer); stopEvery(silentTimer); stopListening(); groups?.close(); await session.close(); },
+        async close() { stopEvery(timer); stopEvery(silentTimer); stopListening(); stopSigLog(); groups?.close(); await session.close(); },
       };
     },
   };

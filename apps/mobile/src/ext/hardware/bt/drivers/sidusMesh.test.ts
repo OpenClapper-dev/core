@@ -336,3 +336,18 @@ test("through the hub: three lights in three colours come on at one keyframe wit
   release();
   hub.suspend();
 });
+
+test("the standard transition test: Light Lightness Set twice with one transaction id, then Lightness Get, to the light's own address", async () => {
+  const { node, driver } = setup();
+  const light = mc("MC 3", 3);
+  const s = await driver.open(node.link(), [light], () => {});
+  await new Promise((r) => setTimeout(r, 10));
+  const before = node.received.length;
+  await s.send(light, { op: "meshFade", via: "lightness", level: 0.5, ms: 3000 });
+  await s.send(light, { op: "meshFade", via: "level", level: 1, ms: 1000 });
+  assert.deepEqual(node.received.slice(before).map((r) => [r.dst, hex(Uint8Array.from([r.access.opcode >> 8, r.access.opcode & 0xff, ...r.access.params]))]), [
+    [3, "824d0080011e00"], [3, "824d0080011e00"], [3, "824b"],
+    [3, "8207ff7f020a00"], [3, "8207ff7f020a00"], [3, "824b"],
+  ]);
+  await s.close();
+});

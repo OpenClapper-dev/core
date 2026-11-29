@@ -10,6 +10,11 @@ export const OP = {
   COMPOSITION_DATA_STATUS: 0x02,
   APPKEY_STATUS: 0x8003,
   COMPOSITION_DATA_GET: 0x8008,
+  GENERIC_LEVEL_SET_UNACK: 0x8207,
+  GENERIC_LEVEL_STATUS: 0x8208,
+  LIGHTNESS_GET: 0x824b,
+  LIGHTNESS_SET_UNACK: 0x824d,
+  LIGHTNESS_STATUS: 0x824e,
   MODEL_SUB_ADD: 0x801b,
   MODEL_SUB_DELETE: 0x801c,
   MODEL_SUB_DELETE_ALL: 0x801d,
@@ -112,6 +117,34 @@ export const modelSubscriptionDelete = (elementAddress: number, address: number,
 /** Empties the model's list: what the light listens to is then only what the phone adds from here on. */
 export const modelSubscriptionDeleteAll = (elementAddress: number, m: ModelId) =>
   accessPdu(OP.MODEL_SUB_DELETE_ALL, bytes(le16(elementAddress), modelBytes(m)));
+
+/**
+ * A transition time (Mesh Model §3.1.3): 6 bits of steps and 2 bits of step length (0.1 s, 1 s, 10 s, 10 min), the
+ * shortest step length that holds `ms`, rounded to a step. Up to 6.2 s in tenths, up to 62 s in seconds.
+ */
+export function transitionTime(ms: number): number {
+  const units = [100, 1000, 10_000, 600_000];
+  for (let r = 0; r < units.length; r++) {
+    const steps = Math.round(ms / units[r]);
+    if (steps <= 62) return (r << 6) | steps;
+  }
+  return (3 << 6) | 62;
+}
+
+/**
+ * Standard lightness changes with a transition (#426, a test on the MC): Light Lightness Set Unacknowledged (§6.3.1.3,
+ * lightness 0–65535) or Generic Level Set Unacknowledged (§3.2.2.3, level −32768–32767), each with a transaction id
+ * (a repeat with the same one within 6 s counts as the same message), the transition time and no delay.
+ */
+export function lightnessSet(level: number, tid: number, ms: number) {
+  const v = Math.round(Math.min(1, Math.max(0, level)) * 0xffff);
+  return accessPdu(OP.LIGHTNESS_SET_UNACK, [...le16(v), tid & 0xff, transitionTime(ms), 0]);
+}
+export function genericLevelSet(level: number, tid: number, ms: number) {
+  const v = Math.round(Math.min(1, Math.max(0, level)) * 0xffff) - 0x8000;
+  return accessPdu(OP.GENERIC_LEVEL_SET_UNACK, [...le16(v & 0xffff), tid & 0xff, transitionTime(ms), 0]);
+}
+export const lightnessGet = () => accessPdu(OP.LIGHTNESS_GET);
 
 /** The configuration statuses the phone acts on (§4.3.5). */
 export const CONFIG_STATUS = { SUCCESS: 0x00, INVALID_MODEL: 0x02, INSUFFICIENT_RESOURCES: 0x05 } as const;

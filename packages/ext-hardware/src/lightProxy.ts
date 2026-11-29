@@ -26,9 +26,18 @@ export type LightCommand =
    * `caps.fade`). White or colour optional: without them it keeps its light and fades only intensity.
    */
   | { op: "fade"; ms: number; curve: Curve; intensity: number; white?: { kelvin: number; gm: number }; colour?: { h: number; s: number } }
+  /**
+   * A test (#426): a standard Bluetooth Mesh lightness change with a transition time, which by the standard fades from
+   * the light's current level (Light Lightness Set or Generic Level Set, unacknowledged). Whether the MC's firmware acts
+   * on it is what the test finds out; the maker's app never sends it. Kinds with `caps.fade`.
+   */
+  | { op: "meshFade"; via: "lightness" | "level"; level: number; ms: number }
   /** A camera control message (#318), for kinds with `caps.camera`. */
   | { op: "ccu"; message: CcuMessage }
   | { op: "status" };
+
+/** The longest standard mesh transition: 62 steps of 1 s (Mesh Model §3.1.3). */
+export const MESH_FADE_MAX_MS = 62_000;
 
 /** The longest native fade: the MC counts tenths of a second in 8 bits. */
 export const FADE_MAX_MS = 25_500;
@@ -139,6 +148,7 @@ export function parseLightCommand(v: unknown): LightCommand | null {
       if (col != null) { if (typeof col !== "object" || !num(col.h, 0, 360) || !num(col.s, 0, 1)) return null; out.colour = { h: col.h, s: col.s }; }
       return out;
     }
+    case "meshFade": return (c.via === "lightness" || c.via === "level") && num(c.level, 0, 1) && num(c.ms, 0, MESH_FADE_MAX_MS) ? { op: "meshFade", via: c.via, level: c.level, ms: c.ms } : null;
     case "status": return { op: "status" };
     default: return null;
   }

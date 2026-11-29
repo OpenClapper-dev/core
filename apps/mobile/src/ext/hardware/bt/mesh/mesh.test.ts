@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appKeyAdd, bindTargets, compositionDataGet, isGroupAddress, modelAppBind, modelSubscriptionAdd, modelSubscriptionDelete, modelSubscriptionDeleteAll, OP, packKeyIndexes, parseAccess, parseComposition, statusOf } from "./access.ts";
+import { genericLevelSet, lightnessSet, transitionTime, appKeyAdd, bindTargets, compositionDataGet, isGroupAddress, modelAppBind, modelSubscriptionAdd, modelSubscriptionDelete, modelSubscriptionDeleteAll, OP, packKeyIndexes, parseAccess, parseComposition, statusOf } from "./access.ts";
 import { hexOf, k2, k4, ofHex } from "./crypto.ts";
 import { encodeAccessMessage, Inbox } from "./message.ts";
 import { addAddresses, parseFilterStatus, parseSecureBeacon, PDU, proxyChunks, ProxyReassembler, setFilterType } from "./proxy.ts";
@@ -147,4 +147,13 @@ test("sequence numbers: a restore skips ahead, saved first, never back", () => {
   assert.deepEqual(s.saved, { next: 1 << 20, reserved: 1 << 20 });
   assert.equal(a.take(), 1 << 20);
   assert.throws(() => a.skipTo(0x1000000), /used up/);
+});
+
+test("standard lightness with a transition (#426 test): Mesh Model §3.1.3 transition times, §6.3.1.3 and §3.2.2.3 layouts", () => {
+  assert.deepEqual([0, 100, 3000, 6200, 6300, 62_000, 63_000].map(transitionTime), [0x00, 0x01, 0x1e, 0x3e, 0x46, 0x7e, 0x86]);
+  // 50 % over 3 s, transaction 7: lightness 0x8000 little-endian, then tid, transition, delay.
+  assert.equal(hexOf(lightnessSet(0.5, 7, 3000)), "824d0080071e00");
+  assert.equal(hexOf(lightnessSet(1, 8, 0)), "824dffff080000");
+  assert.equal(hexOf(genericLevelSet(0, 9, 1000)), "8207008009 0a00".replace(" ", ""));
+  assert.equal(hexOf(genericLevelSet(1, 9, 1000)), "8207ff7f090a00");
 });
