@@ -1,7 +1,7 @@
 // Editing a flow (docs/features/flows.md): the changes both editors make, as pure functions on the body, so the
 // Studio's and the phone's editors follow the same rules. Ids come from the caller (each client has its own UUIDs).
 import { fixtureKind, modelOf } from "@openclapper/ext-hardware";
-import { sampleTrack, START_KEYFRAME, startKeyframe, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, LIGHT_SUBLOCKS, type LockParam } from "./flow.ts";
+import { effectRuns, runLength, sampleTrack, START_KEYFRAME, startKeyframe, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, LIGHT_SUBLOCKS, type LockParam } from "./flow.ts";
 import type { FlowBody } from "./index.ts";
 import { withoutLight } from "./stage.ts";
 
@@ -101,8 +101,15 @@ export function setMargin(b: FlowBody, trackId: string, id: string, side: "befor
   return k ? setKeyframe(b, trackId, { ...k, [side === "before" ? "marginBeforeMs" : "marginAfterMs"]: ms }) : b;
 }
 
-/** The least distance between two keyframes next to each other on a track: the larger of the margins facing each other. */
-export const gapBetween = (a: Keyframe, b: Keyframe) => Math.max(a.marginAfterMs ?? 0, b.marginBeforeMs ?? 0);
+/**
+ * The least distance between two keyframes next to each other on a track: the larger of the margins facing each other,
+ * and the run of a Fade in the first one starts (#426, `runs`: the track's, from `runsOf`).
+ */
+export const gapBetween = (a: Keyframe, b: Keyframe, runs?: ReadonlyMap<string, number>) => gapOf(a, b, runs);
+const gapOf = (a: Keyframe, b: Keyframe, runs?: ReadonlyMap<string, number>) => Math.max(a.marginAfterMs ?? 0, b.marginBeforeMs ?? 0, runs?.get(a.id) ?? 0);
+/** The time each Fade in run keeps for itself, by the keyframe that starts it, up to the next half second (#426). */
+export const runsOf = (keyframes: readonly Keyframe[]): Map<string, number> =>
+  new Map(effectRuns(keyframes).map((r) => [r.id, Math.ceil(runLength(r) / SNAP_MS) * SNAP_MS]));
 
 /** A move asked for: a keyframe of a track to a time (snapped by the caller). */
 export interface KeyframeMove { trackId: string; id: string; at: number }
@@ -152,6 +159,8 @@ export function moveKeyframes(b: FlowBody, moves: readonly KeyframeMove[]): Flow
 /** One track's keyframes with `moved` at their times and the pushes they cause, or null when that does not fit. */
 function resolve(keyframes: readonly Keyframe[], moved: ReadonlyMap<string, number>, durationMs: number): Keyframe[] | null {
   const pos = new Map(keyframes.map((k) => [k.id, moved.get(k.id) ?? k.at]));
+  const runs = runsOf(keyframes);
+  const gapBetween = (a: Keyframe, b: Keyframe) => gapOf(a, b, runs);
   // A moved one stays within the flow and off 0 (where it was may be off that, from before #426).
   for (const k of keyframes) { const at = moved.get(k.id); if (at !== undefined && at !== k.at && (at < SNAP_MS || at > durationMs)) return null; }
   // The order they stood in; a moved keyframe passes a neighbour only where no margin faces between them.

@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { PanResponder, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
-import Svg, { Polyline } from "react-native-svg";
+import Svg, { Polygon, Polyline } from "react-native-svg";
 import { effectName, modelOf } from "@openclapper/ext-hardware";
-import { fmtSeconds, graphLine, keyframeLevel, lightColour, playedKeyframes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
+import { fmtSeconds, graphLine, keyframeLevel, lightColour, playedKeyframes, runBands, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
 import { catColor, Icon, makeStyles, num, type, useTheme } from "../../../ui";
 
 /** What is chosen in the lanes: one keyframe, the fade into one, a marker, or a track. */
@@ -150,10 +150,23 @@ function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, i
           k.marginAfterMs ? band(`ma${k.id}`, k.at, Math.min(duration, k.at + k.marginAfterMs)) : null,
         ];
       })}
+      {/* Fade in (#426): the light's own run, up, held and down; no other keyframe goes inside it. */}
+      {!camera && runBands(played, duration).map((r) => {
+        const w = Math.max(1, x(r.from + r.width) - x(r.from)), rc = r.colour ?? col;
+        const pts = r.points.split(" ").map((pt) => { const [px, py] = pt.split(",").map(Number); return `${((px / r.width) * w).toFixed(1)},${(py * h).toFixed(1)}`; }).join(" ");
+        return (
+          <View key={`run${r.id}`} pointerEvents="none" style={[s.run, { left: x(r.from), width: w, height: h, borderColor: rc }, r.open && { opacity: 0.75 }]}>
+            <Svg width={w} height={h}><Polygon points={pts} fill={rc} fillOpacity={0.3} stroke={rc} strokeWidth={1.5} /></Svg>
+            <Text style={s.runLabel} numberOfLines={1}>{r.label}</Text>
+          </View>
+        );
+      })}
       {graph && <Svg pointerEvents="none" width={width} height={h} style={{ position: "absolute", left: 0, top: 0 }}><Polyline points={line} fill="none" stroke={col} strokeWidth={2} /></Svg>}
       {kfs.map((k, i) => {
         if (i === 0 || camera) return null;
         const from = kfs[i - 1], on = pick?.kind === "fade" && pick.track === t.id && pick.id === k.id;
+        // Out of a Fade in it jumps (#426): a fade would start the effect again every 0.1 s.
+        if (sampleTrack(played, from.at).effect?.id === "fade_in") return null;
         return (
           <Pressable key={`f${k.id}`} onPress={() => onPick({ kind: "fade", track: t.id, id: k.id })} hitSlop={{ top: 8, bottom: 8 }}
             style={[s.gap, { top: h - GAP_H - 4, left: x(from.at) + dot / 2, width: Math.max(0, x(k.at) - x(from.at) - dot) }, k.fadeIn ? { backgroundColor: col, opacity: 0.55 } : { borderColor: col }, on && s.gapOn]} />
@@ -233,6 +246,8 @@ const useStyles = makeStyles((c) => ({
   markerText: { ...type("caption", "semibold"), color: c.text },
   lane: { borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   margin: { position: "absolute", top: 0, bottom: 0, borderLeftWidth: 1, borderRightWidth: 1, borderStyle: "dashed" },
+  run: { position: "absolute", top: 0, borderLeftWidth: 1.5, overflow: "hidden" },
+  runLabel: { position: "absolute", ...type("caption"), fontSize: 10, left: 4, bottom: 2, right: 4, color: c.textDim },
   gap: { position: "absolute", height: GAP_H, borderRadius: GAP_H / 2, borderWidth: 1, borderStyle: "dashed" },
   gapOn: { borderWidth: 2, borderStyle: "solid", borderColor: c.text },
   dot: { position: "absolute", borderWidth: 3 },

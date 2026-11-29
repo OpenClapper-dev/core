@@ -7,7 +7,7 @@ import { Button, Icon, Popover, Select, cx } from "@openclapper/design";
 import { effectName, fixtureKind, modelOf, type FixtureLive } from "@openclapper/ext-hardware";
 import { fmtSeconds, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
-import { graphPoints, keyframeLevel, lightColour, shortLabel, type FlowView } from "./view";
+import { graphPoints, keyframeLevel, lightColour, runBands, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
 
 export const CURVE_LABELS = { linear: "Linear", exp: "Expo", log: "Log", s: "S-curve" } as const;
@@ -285,6 +285,13 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
           k.marginBeforeMs ? <span key={`mb-${k.id}`} className={cx("fl-margin", p.sel.has(keyOf(tr.id, k.id)) && "is-selected")} style={{ left: pct(Math.max(0, k.at - k.marginBeforeMs)), width: pct(Math.min(k.at, k.marginBeforeMs)) }} /> : null,
           k.marginAfterMs ? <span key={`ma-${k.id}`} className={cx("fl-margin", p.sel.has(keyOf(tr.id, k.id)) && "is-selected")} style={{ left: pct(k.at), width: pct(Math.min(flow.durationMs - k.at, k.marginAfterMs)) }} /> : null,
         ])}
+        {/* Fade in (#426): the light's own run, up, held and down; no other keyframe goes inside it. */}
+        {!camera && runBands(played, flow.durationMs).map((r) => (
+          <div key={`run-${r.id}`} className={cx("fl-run", r.open && "is-open")} style={{ left: pct(r.from), width: pct(r.width), ...(r.colour ? { "--run-c": r.colour } : {}) }} title={`${r.label}: the light runs it by itself; keyframes stay out of it`}>
+            <svg viewBox={`0 0 ${r.width} 1`} preserveAspectRatio="none" aria-hidden="true"><polygon points={r.points} vector-effect="non-scaling-stroke" /></svg>
+            <span className="fl-run__label">{r.label}</span>
+          </div>
+        ))}
         {p.view.graph && !camera && (
           <svg className="fl-graph" viewBox={`0 0 ${flow.durationMs} 1`} preserveAspectRatio="none" aria-hidden="true">
             <polyline points={graphPoints(played, flow.durationMs)} vector-effect="non-scaling-stroke" />
@@ -295,6 +302,8 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
           const on = p.tile?.trackId === tr.id && p.tile.toId === k.id;
           // Stepped or run by the light is a distinction only while native fades are on (off since #426).
           const native = NATIVE_FADES && !!kind?.caps.fade;
+          // Out of a Fade in it jumps (#426): a fade would start the effect again every 0.1 s.
+          if (sampleTrack(played, from.at).effect?.id === "fade_in") return null;
           return (
             <button key={`gap-${k.id}`} type="button" className={cx("fl-gap", k.fadeIn && "is-fade", k.fadeIn && native && k.fadeStepped && "is-stepped", on && "is-selected")} style={{ left: pct(from.at), width: pct(k.at - from.at) }}
               title={k.fadeIn ? `Fade ${fmtSeconds(from.at)}–${fmtSeconds(k.at)} (${CURVE_LABELS[k.fadeIn]})${native ? (k.fadeStepped ? ": in steps every 0.1 s" : ": the light runs it by itself") : ""}` : "Jump here; click to fade instead"}
