@@ -4,7 +4,7 @@ import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
 import { CATALOGUE, modelOf } from "@openclapper/ext-hardware";
 import {
-  addKeyframe, addMarker, addTrack, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam,
+  addKeyframe, addMarker, addTrack, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
 import { ApiError, authHeaders, canCall, lockFile, unlockFile } from "../../../api";
@@ -276,6 +276,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           return m.end !== undefined ? { ...m, at, end: at + len } : { ...m, at };
         }))}
         onMoveKeyframe={(trackId, k, t, level) => change((b) => setKeyframe(b, trackId, { ...k, at: t, ...(level !== undefined ? { intensity: Math.round(level * 100) / 100, ...(level > 0 && k.power === false ? { power: true } : {}) } : {}) }))}
+        onRun={(trackId, runId, patch) => change((b) => setRun(b, trackId, runId, patch))}
         onAddTrack={() => setSheet("track")} />
       </View>
       )}

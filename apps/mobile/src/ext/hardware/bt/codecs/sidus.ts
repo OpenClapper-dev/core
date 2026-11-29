@@ -230,6 +230,15 @@ const LAYOUTS: Partial<Record<EffectId, Layout>> = {
  * Sidus Link's defaults), or the app's preset. `trigger` fires one Lightning strike now.
  */
 export function effect(id: EffectId, i: number, settings?: EffectSettings, trigger = false) {
+  // Fade in (#426) is Program → Continue: up from dark to the light's intensity, then hold or fade back to dark.
+  if (id === "fade_in") {
+    const s = effectSettingsOf(id, settings), c = s.color;
+    return programFade({
+      intensity: i, fadeInMs: (s.fadeIn ?? 3) * 1000, curve: PROGRAM_CURVES[s.choice ?? 0] ?? "linear",
+      ...(c && "h" in c ? { colour: { h: c.h, s: c.s } } : { white: { kelvin: c && "kelvin" in c ? c.kelvin : 5600, gm: 0 } }),
+      holdMs: (s.fadeOut ?? 0) > 0 ? (s.hold ?? 0) * 1000 : null, fadeOutMs: (s.fadeOut ?? 0) * 1000, fadeOutCurve: PROGRAM_CURVES[s.choice ?? 0] ?? "linear",
+    });
+  }
   const gen1 = GEN1[id];
   if (!gen1) throw new Error(`the MC has no ${id}`);
   const layout = LAYOUTS[id];
@@ -319,3 +328,7 @@ export function programFade(o: {
   return finish(p, PROGRAM_CONTINUE);
 }
 const PROGRAM_CONTINUE = 0x95;
+/** Fade in's curve choice, in Sidus Link's order. */
+const PROGRAM_CURVES: readonly Curve[] = ["linear", "exp", "log", "s"];
+/** Effects the light runs once from the start: a repeat of the message would start them again. */
+export const RUN_ONCE: readonly EffectId[] = ["fade_in"];

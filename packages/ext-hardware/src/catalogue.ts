@@ -47,7 +47,7 @@ export type Control =
   | Base & { kind: "effect" }
   /** A camera's monitoring per output (LCD, HDMI): the tools and overlays as a table. Drawn by hand on each client. */
   | Base & { kind: "outputs" };
-export type Format = "percent" | "kelvin" | "signed" | "plain" | "degrees" | "focus";
+export type Format = "percent" | "kelvin" | "signed" | "plain" | "degrees" | "focus" | "seconds";
 
 /** A value a device reports. */
 export interface StateSpec { id: string; label: string; format: "charge" | "percent" | "volts" | "amps" | "watts" | "minutes" | "text" | "flag" }
@@ -85,7 +85,7 @@ function lightControls(k: FixtureKind): Control[] {
   }
   if (c.hsi) out.push({ id: "colour", label: "Colour", group: "Light", kind: "colour" });
   if (c.effects?.length) out.push({ id: "effect", label: "Effect", group: "Effects", kind: "effect" });
-  if (c.effects?.some((e) => TRIGGER_EFFECTS.includes(e))) out.push({ id: "trigger", label: "Strike now", group: "Effects", kind: "button", icon: "sun-high", hint: "Lightning strikes once." });
+  if (c.effects?.some((e) => TRIGGER_EFFECTS.includes(e))) out.push({ id: "trigger", label: c.effects.includes("fade_in") ? "Strike / start again" : "Strike now", group: "Effects", kind: "button", icon: "sun-high", hint: c.effects.includes("fade_in") ? "Lightning strikes once; Fade in starts again from dark." : "Lightning strikes once." });
   if (c.curves) out.push({ id: "curve", label: "Dimming curve", group: "Settings", kind: "choice", display: "segmented", options: CURVES.map((v, i) => ({ value: i, label: CURVE_LABELS[v] })) });
   if (c.smoothing) out.push({ id: "smooth", label: "Smooth changes", group: "Settings", kind: "switch", hint: "The light eases between values by itself; off, it takes them at once." });
   return out;
@@ -339,6 +339,7 @@ export function formatValue(format: Format | StateSpec["format"], v: Value | und
     case "kelvin": return `${Math.round(v)} K`;
     case "signed": return v > 0 ? `+${v}` : String(v);
     case "degrees": return `${v}°`;
+    case "seconds": return `${Number.isInteger(v) ? v : v.toFixed(1)} s`;
     case "focus": return v <= 0.001 ? "near" : v >= 0.999 ? "far" : `${Math.round(v * 100)} %`;
     case "volts": return `${v.toFixed(1)} V`;
     case "amps": return `${v.toFixed(2)} A`;

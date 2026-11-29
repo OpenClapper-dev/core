@@ -1,4 +1,4 @@
-import { CAMERA_CONTROLS, FADE_MAX_MS, holdEffect, modelOf, type Curve, type LightHold, type EffectId, type EffectSettings, type LightCommand, type Value } from "@openclapper/ext-hardware";
+import { CAMERA_CONTROLS, FADE_MAX_MS, effectSettingsOf, holdEffect, modelOf, type Curve, type LightHold, type EffectId, type EffectSettings, type LightCommand, type Value } from "@openclapper/ext-hardware";
 import type { FlowStage } from "./stage.ts";
 
 /**
@@ -264,8 +264,72 @@ function heldAt(ks: readonly Keyframe[], i: number): SequenceSample {
   return out;
 }
 
-/** The fade into keyframe `i` (from i − 1), if one is set and the gap is long enough to fade. */
-const fadeInto = (ks: readonly Keyframe[], i: number) => (i > 0 && ks[i].fadeIn && ks[i].at - ks[i - 1].at >= 1 ? ks[i].fadeIn! : null);
+/**
+ * The fade into keyframe `i` (from i − 1), if one is set and the gap is long enough to fade. Not out of a Fade in
+ * (#426): every step would start the effect again from dark, so it jumps there.
+ */
+const fadeInto = (ks: readonly Keyframe[], i: number) =>
+  (i > 0 && ks[i].fadeIn && ks[i].at - ks[i - 1].at >= 1 && heldAt(ks, i - 1).effect?.id !== "fade_in" ? ks[i].fadeIn! : null);
+
+/**
+ * A Fade in run (#426): the MC's effect that rises from dark to the light's intensity, holds and may fade back out by
+ * itself. It starts at the keyframe that sets it, and again at every keyframe that changes the intensity or switches
+ * the light on while it is the effect (the effect carries the intensity, so the light starts it again). Keyframes are
+ * kept out of a run (edit.ts) and do not fade out of one.
+ */
+export interface EffectRun {
+  /** The keyframe that starts it. */
+  id: string;
+  /** The keyframe that set the effect and holds its times (the same one, unless a later intensity change started it again). */
+  sourceId: string;
+  from: number;
+  inMs: number;
+  /** Only with a fade out: how long it holds before. */
+  holdMs: number;
+  /** 0: it stays on. */
+  outMs: number;
+  curve: Curve;
+  /** The level it rises to. */
+  level: number;
+}
+const PROGRAM_CURVES: readonly Curve[] = ["linear", "exp", "log", "s"];
+/** How long a run takes: up, and with a fade out the hold and the way down too. */
+export const runLength = (r: EffectRun) => r.inMs + (r.outMs ? r.holdMs + r.outMs : 0);
+
+/** A track's Fade in runs, in time order. */
+export function effectRuns(keyframes: readonly Keyframe[]): EffectRun[] {
+  const ks = sorted(keyframes), out: EffectRun[] = [];
+  let prev: SequenceSample = {}, source = "";
+  for (let i = 0; i < ks.length; i++) {
+    const k = ks[i], held = heldAt(ks, i);
+    if (k.effect !== undefined) source = k.id;
+    if (held.effect?.id === "fade_in" && held.power !== false
+      && (k.effect?.id === "fade_in" || (k.intensity !== undefined && k.intensity !== prev.intensity) || (k.power === true && prev.power === false))) {
+      const s = effectSettingsOf("fade_in", held.effect.settings);
+      out.push({
+        id: k.id, sourceId: source || k.id, from: k.at, inMs: Math.round((s.fadeIn ?? 3) * 1000), holdMs: Math.round((s.hold ?? 0) * 1000), outMs: Math.round((s.fadeOut ?? 0) * 1000),
+        curve: PROGRAM_CURVES[s.choice ?? 0] ?? "linear", level: held.intensity ?? 0.5,
+      });
+    }
+    prev = held;
+  }
+  return out;
+}
+
+/** The level a run shows `ms` after it started (0..1, of the light's full output). */
+export function runLevel(r: EffectRun, ms: number): number {
+  if (ms < r.inMs) return r.level * ease(r.curve, ms / r.inMs);
+  if (!r.outMs || ms < r.inMs + r.holdMs) return r.level;
+  const down = ms - r.inMs - r.holdMs;
+  return down >= r.outMs ? 0 : r.level * (1 - ease(r.curve, down / r.outMs));
+}
+
+/** What a track shows at `t` while a Fade in runs (the last run started at or before `t`, while it is the effect), or null. */
+export function runLevelAt(keyframes: readonly Keyframe[], t: number): number | null {
+  const r = effectRuns(keyframes).filter((x) => x.from <= t).at(-1);
+  if (!r || sampleTrack(keyframes, t).effect?.id !== "fade_in") return null;
+  return runLevel(r, t - r.from);
+}
 
 /**
  * The state of a track at `t` ms: what the last keyframe at or before `t` left, or, inside a fade, every

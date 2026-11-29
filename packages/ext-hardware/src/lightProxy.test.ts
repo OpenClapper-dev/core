@@ -16,6 +16,9 @@ describe("parseLightCommand", () => {
     assert.deepEqual(parseLightCommand({ op: "fade", ms: 5000, curve: "s", intensity: 1, white: { kelvin: 5600, gm: 0 } }), { op: "fade", ms: 5000, curve: "s", intensity: 1, white: { kelvin: 5600, gm: 0 } });
     assert.equal(parseLightCommand({ op: "fade", ms: 30_000, curve: "s", intensity: 1 }), null);
     assert.equal(parseLightCommand({ op: "fade", ms: 1000, curve: "s", intensity: 1, colour: { h: 400, s: 1 } }), null);
+    assert.deepEqual(parseLightCommand({ op: "effect", effect: "fade_in", settings: { fadeIn: 2.5, hold: 10, fadeOut: 4, choice: 3 } }), { op: "effect", effect: "fade_in", settings: { fadeIn: 2.5, hold: 10, fadeOut: 4, choice: 3 } });
+    assert.equal(parseLightCommand({ op: "effect", effect: "fade_in", settings: { fadeIn: 0 } }), null);
+    assert.equal(parseLightCommand({ op: "effect", effect: "fade_in", settings: { hold: 200 } }), null);
   });
 
   test("camera control messages (#318): known types, values in range", () => {

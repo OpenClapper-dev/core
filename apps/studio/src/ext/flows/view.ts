@@ -2,7 +2,7 @@
 // labels of what a keyframe sets; and the view switches and keyframe size, kept per browser.
 import { useState } from "preact/hooks";
 import { DEFAULT_VIEW, LEVEL_STEPS, type FlowView, type LevelStep } from "@openclapper/ext-flows";
-export { graphPoints, keyframeLevel, lightColour, shortLabel, VIEW_LABELS, type FlowView } from "@openclapper/ext-flows";
+export { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, VIEW_LABELS, type FlowView } from "@openclapper/ext-flows";
 
 /** A per-browser setting (a viewer's convenience, not the flow's). */
 function useLocal<T>(key: string, fallback: T, valid: (v: unknown) => boolean): [T, (v: T) => void] {

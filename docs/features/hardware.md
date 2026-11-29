@@ -10,7 +10,7 @@ Brand → model → type. Each model declares what it exposes, as data, so the S
 
 | Model | Type | Reached | Controls | State | Feeds | Relations |
 | --- | --- | --- | --- | --- | --- | --- |
-| Aputure MC | Light | Bluetooth Mesh (the phone's network) | Power, intensity, white 3200–6500 K, colour, 9 effects with options, Lightning's strike, dimming curve | Charge, time left, voltage, on external power | | Its own battery |
+| Aputure MC | Light | Bluetooth Mesh (the phone's network) | Power, intensity, white 3200–6500 K, colour, 10 effects with options (9 built in, Fade in), Lightning's strike and Fade in's start again, dimming curve | Charge, time left, voltage, on external power | | Its own battery |
 | NEEWER FS230B | Light (COB) | Bluetooth | Power, intensity, white 2700–6500 K, 12 effects with options, dimming curve, smooth changes | | | Runs on a socket or a battery |
 | NEEWER FS300B | Light (COB) | Bluetooth | As the FS230B, plus green/magenta | | | Runs on a socket or a battery |
 | NEEWER PS099S | Battery | Bluetooth | | Charge, time left (estimated), voltage, current, output, feeding a load | | Powers one light |

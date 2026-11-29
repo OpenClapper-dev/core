@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import { PanResponder, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
-import Svg, { Polyline } from "react-native-svg";
+import Svg, { Polygon, Polyline } from "react-native-svg";
 import { effectName, modelOf } from "@openclapper/ext-hardware";
-import { fmtSeconds, graphLine, keyframeLevel, lightColour, playedKeyframes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
+import { fmtSeconds, graphLine, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
 import { catColor, Icon, makeStyles, num, type, useTheme } from "../../../ui";
 
 /** What is chosen in the lanes: one keyframe, the fade into one, a marker, or a track. */
@@ -27,10 +27,11 @@ const pad = (dot: number) => dot / 2 + 4;
  * In Insert mode a tap on a lane adds a keyframe and a tap on the strip a marker; keyframes and markers are dragged
  * in Select and Insert, never in Edit, where a tap is for opening what it hits.
  */
-export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, laneHeight, levelStep, axisFocus, onPick, onSeek, onAddKeyframe, onAddMarker, onMoveMarker, onMoveKeyframe, onAddTrack, deviceName }: {
+export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, laneHeight, levelStep, axisFocus, onPick, onSeek, onAddKeyframe, onAddMarker, onMoveMarker, onMoveKeyframe, onRun, onAddTrack, deviceName }: {
   body: FlowBody; zoom: number; mode: Mode; playhead: number; pick: Pick; locked: boolean; view: FlowView; kfSize: KeyframeSize; laneHeight: number; /** Intensity drags snap to this many percent. */ levelStep: number; axisFocus?: AxisFocus;
   onPick: (p: Pick) => void; onSeek: (t: number) => void; onAddKeyframe: (track: string, t: number) => void; onAddMarker: (t: number) => void; /** A marker dragged to a time (snapped). */ onMoveMarker: (id: string, t: number) => void;
-  /** A keyframe dragged: to a time, and with the graph to a level (0..1; undefined: unchanged). */ onMoveKeyframe: (track: string, kf: Keyframe, t: number, level?: number) => void; onAddTrack: () => void; deviceName: (id: string | null) => string;
+  /** A keyframe dragged: to a time, and with the graph to a level (0..1; undefined: unchanged). */ onMoveKeyframe: (track: string, kf: Keyframe, t: number, level?: number) => void;
+  /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to. */ onRun: (track: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }) => void; onAddTrack: () => void; deviceName: (id: string | null) => string;
 }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -69,7 +70,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
               {markers.map((m) => <MarkerChip key={m.id} m={m} x={x} drags={drags} onDrop={(dx) => onMoveMarker(m.id, at(x(m.at) + dx))} on={pick?.kind === "marker" && pick.id === m.id} onPress={() => onPick({ kind: "marker", id: m.id })} />)}
             </Pressable>
             {body.tracks.map((t) => (
-              <Lane key={t.id} t={t} x={x} at={at} width={width} h={laneHeight} dot={DOT_SIZES[kfSize]} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(t.id, kf, time, level)} />
+              <Lane key={t.id} t={t} x={x} at={at} width={width} h={laneHeight} dot={DOT_SIZES[kfSize]} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(t.id, kf, time, level)} onRun={(id, patch) => onRun(t.id, id, patch)} />
             ))}
             <View pointerEvents="none" style={[s.playhead, { left: x(playhead) }]} />
           </View>
@@ -123,9 +124,10 @@ function MarkerChip({ m, x, on, drags, onPress, onDrop }: { m: FlowMarker; x: (t
  * keyframes sit at their level on the line and dragging up or down sets it; light colour fills a dot with what the
  * light shows there; value labels and badges say what a keyframe sets.
  */
-function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, insert, drags, pick, onPick, onAdd, onMove }: {
+function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, insert, drags, pick, onPick, onAdd, onMove, onRun }: {
   t: FlowTrack; x: (t: number) => number; at: (px: number) => number; width: number; h: number; dot: number; view: FlowView; levelStep: number; axisFocus?: AxisFocus; duration: number; insert: boolean; /** Keyframes may be dragged (not in Edit mode, not read-only). */ drags: boolean; pick: Pick;
   onPick: (p: Pick) => void; onAdd: (t: number) => void; onMove: (kf: Keyframe, t: number, level?: number) => void;
+  onRun: (runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }) => void;
 }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -138,6 +140,9 @@ function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, i
   const graph = view.graph && !camera;
   const room = Math.max(1, h - 2 * pad(dot));
   const yOf = (level: number) => (graph ? pad(dot) + (1 - level) * room : h / 2);
+  // A Fade in's parent, curve and children always have heights (#426), with the graph on or off.
+  const shapes = camera ? [] : runShapes(played, duration);
+  const yRun = (level: number) => pad(dot) + (1 - level) * room;
   const line = graph ? graphLine(played, duration).map(([time, y]) => `${x(time).toFixed(1)},${(pad(dot) + y * room).toFixed(1)}`).join(" ") : "";
   return (
     <Pressable style={[s.lane, { height: h, backgroundColor: c.surfaceSunken }, t.muted && { opacity: 0.4 }]} onPress={(e) => { if (insert) onAdd(at(e.nativeEvent.locationX)); else onPick(null); }}>
@@ -150,10 +155,37 @@ function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, i
           k.marginAfterMs ? band(`ma${k.id}`, k.at, Math.min(duration, k.at + k.marginAfterMs)) : null,
         ];
       })}
+      {/* Fade in (#426): the stretch it keeps free, its curve as the light runs it, and its child keyframes. */}
+      {shapes.map((r) => <View key={`run${r.id}`} pointerEvents="none" style={[s.run, { left: x(r.from), width: Math.max(0, x(Math.min(duration, r.until)) - x(r.from)), backgroundColor: col }]}><Text style={s.runLabel} numberOfLines={1}>{r.label}</Text></View>)}
+      {shapes.length > 0 && (
+        <Svg pointerEvents="none" width={width} height={h} style={{ position: "absolute", left: 0, top: 0 }}>
+          {shapes.map((r) => {
+            const pts = r.curve.map(([tt, y]) => `${x(tt).toFixed(1)},${(pad(dot) + y * room).toFixed(1)}`).join(" ");
+            const rc = r.colour ?? col, base = (pad(dot) + room).toFixed(1);
+            return [
+              <Polygon key={`f${r.id}`} points={`${x(r.from).toFixed(1)},${base} ${pts} ${x(r.curve[r.curve.length - 1][0]).toFixed(1)},${base}`} fill={rc} fillOpacity={0.22} />,
+              <Polyline key={`l${r.id}`} points={pts} fill="none" stroke={rc} strokeWidth={2} />,
+            ];
+          })}
+        </Svg>
+      )}
+      {drags && shapes.flatMap((r) => {
+        const time = (px: number) => at(px);
+        return [
+          <Child key={`cp${r.id}`} left={x(r.peak)} top={yRun(r.level)} color={col} kind="peak"
+            onDrop={(dx, dy) => onRun(r.id, { ...(dx ? { fadeIn: Math.max(0.5, (time(x(r.peak) + dx) - r.from) / 1000) } : {}), ...(dy ? { level: snapLevel(r.level, r.level - dy / room, levelStep) } : {}) })} />,
+          r.holdEnd !== null ? <Child key={`ch${r.id}`} left={x(r.holdEnd) + (r.holdEnd === r.peak ? 12 : 0)} top={yRun(r.level)} color={col} kind="time"
+            onDrop={(dx) => onRun(r.id, { hold: Math.max(0, (time(x(r.holdEnd!) + dx) - r.peak) / 1000) })} /> : null,
+          <Child key={`co${r.id}`} left={x(r.outEnd) + (r.open ? 12 : 0)} top={yRun(0)} color={col} kind={r.open ? "ghost" : "time"}
+            onDrop={(dx) => onRun(r.id, { fadeOut: Math.max(0, (time(x(r.outEnd) + dx) - (r.holdEnd ?? r.peak)) / 1000), ...(r.holdEnd === null ? { hold: 0 } : {}) })} />,
+        ];
+      })}
       {graph && <Svg pointerEvents="none" width={width} height={h} style={{ position: "absolute", left: 0, top: 0 }}><Polyline points={line} fill="none" stroke={col} strokeWidth={2} /></Svg>}
       {kfs.map((k, i) => {
         if (i === 0 || camera) return null;
         const from = kfs[i - 1], on = pick?.kind === "fade" && pick.track === t.id && pick.id === k.id;
+        // Out of a Fade in it jumps (#426): a fade would start the effect again every 0.1 s.
+        if (sampleTrack(played, from.at).effect?.id === "fade_in") return null;
         return (
           <Pressable key={`f${k.id}`} onPress={() => onPick({ kind: "fade", track: t.id, id: k.id })} hitSlop={{ top: 8, bottom: 8 }}
             style={[s.gap, { top: h - GAP_H - 4, left: x(from.at) + dot / 2, width: Math.max(0, x(k.at) - x(from.at) - dot) }, k.fadeIn ? { backgroundColor: col, opacity: 0.55 } : { borderColor: col }, on && s.gapOn]} />
@@ -161,17 +193,38 @@ function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, i
       })}
       {kfs.map((k) => {
         const level = camera ? 0.5 : keyframeLevel(played, k);
+        const runStart = shapes.some((r) => r.id === k.id);
         const fill = view.fill && !camera ? lightColour(sampleTrack(played, k.at)) : null;
         const label = view.labels || camera ? shortLabel(t.model, played.find((x) => x.id === k.id) ?? k, !view.badges) : "";
         return (
-          <Dot key={k.id} k={k} left={x(k.at)} top={yOf(level)} size={dot} color={col} fill={fill} camera={camera} graph={graph} room={room} level={level} levelStep={levelStep}
-            fixTime={k.id === START_KEYFRAME || axisFocus === "level"} fixLevel={axisFocus === "time" || (levelLocked && k.id !== START_KEYFRAME)}
+          <Dot key={k.id} k={k} left={x(k.at)} top={runStart ? yRun(level) : yOf(level)} size={dot} color={col} fill={fill} camera={camera} graph={graph} room={room} level={level} levelStep={levelStep}
+            fixTime={k.id === START_KEYFRAME || axisFocus === "level"} fixLevel={axisFocus === "time" || runStart || (levelLocked && k.id !== START_KEYFRAME)}
             label={label} badge={view.badges && k.effect?.id ? effectName(k.effect.id) : null} off={view.badges && k.power === false}
             on={pick?.kind === "kf" && pick.track === t.id && pick.id === k.id} locked={!drags}
             onPress={() => onPick({ kind: "kf", track: t.id, id: k.id })} onDrop={(dx, dl) => onMove(k, dx === 0 ? k.at : at(x(k.at) + dx), dl === null ? undefined : snapLevel(level, level + dl, levelStep))} />
         );
       })}
     </Pressable>
+  );
+}
+
+/** A Fade in's child keyframe (#426): the peak moves in time and level, the others in time; applied on release. */
+function Child({ left, top, color, kind, onDrop }: { left: number; top: number; color: string; kind: "peak" | "time" | "ghost"; onDrop: (dx: number, dy: number) => void }) {
+  const { c } = useTheme();
+  const [drag, setDrag] = useState({ dx: 0, dy: 0 });
+  const r = useRef({ onDrop, kind });
+  r.current = { onDrop, kind };
+  const pan = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (_e, g) => setDrag({ dx: g.dx, dy: r.current.kind === "peak" ? g.dy : 0 }),
+    onPanResponderRelease: (_e, g) => { setDrag({ dx: 0, dy: 0 }); if (Math.abs(g.dx) + Math.abs(g.dy) > 4) r.current.onDrop(g.dx, r.current.kind === "peak" ? g.dy : 0); },
+    onPanResponderTerminate: () => setDrag({ dx: 0, dy: 0 }),
+  })).current;
+  const size = 18;
+  return (
+    <View {...pan.panHandlers} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+      style={{ position: "absolute", left: left + drag.dx - size / 2, top: top + drag.dy - size / 2, width: size, height: size, borderRadius: kind === "peak" ? size / 2 : 3, borderWidth: 2, borderColor: color, borderStyle: kind === "ghost" ? "dashed" : "solid", backgroundColor: c.surface, zIndex: 3 }} />
   );
 }
 
@@ -233,6 +286,8 @@ const useStyles = makeStyles((c) => ({
   markerText: { ...type("caption", "semibold"), color: c.text },
   lane: { borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   margin: { position: "absolute", top: 0, bottom: 0, borderLeftWidth: 1, borderRightWidth: 1, borderStyle: "dashed" },
+  run: { position: "absolute", top: 0, bottom: 0, opacity: 0.12 },
+  runLabel: { position: "absolute", ...type("caption"), fontSize: 10, left: 4, bottom: 2, right: 4, color: c.text },
   gap: { position: "absolute", height: GAP_H, borderRadius: GAP_H / 2, borderWidth: 1, borderStyle: "dashed" },
   gapOn: { borderWidth: 2, borderStyle: "solid", borderColor: c.text },
   dot: { position: "absolute", borderWidth: 3 },

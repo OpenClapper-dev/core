@@ -77,6 +77,17 @@
 /* A keyframe's margins (#426): a band under the marker strip, hatched in the track's colour; its trim handles. */
 .fl-margin { position: absolute; top: 14px; bottom: 0; pointer-events: none; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--track-c) 22%, transparent) 0 4px, transparent 4px 8px); border-inline: var(--border-w) dashed color-mix(in srgb, var(--track-c) 60%, transparent); }
 .fl-margin.is-selected { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--accent) 28%, transparent) 0 4px, transparent 4px 8px); border-color: var(--accent); }
+/* Fade in (#426): the stretch it keeps free, its curve in the light's colour (content, like a keyframe's fill), its child keyframes. */
+.fl-run { position: absolute; top: 14px; bottom: 0; pointer-events: none; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--track-c) 12%, transparent) 0 4px, transparent 4px 8px); }
+.fl-run__label { position: absolute; left: var(--space-2); bottom: 2px; font-size: var(--font-size-2xs); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: calc(100% - var(--space-2)); }
+.fl-run-curve g { --run-c: var(--track-c); }
+.fl-run-curve polygon { fill: color-mix(in srgb, var(--run-c) 22%, transparent); stroke: none; }
+.fl-run-curve polyline { fill: none; stroke: var(--run-c); stroke-width: 2; }
+.fl-child { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--surface); border: 2px solid var(--track-c); cursor: move; z-index: 3; touch-action: none; }
+.fl-child.is-time { border-radius: 2px; cursor: ew-resize; }
+.fl-child.is-tight { margin-left: 3px; }
+.fl-child.is-ghost { border-style: dashed; margin-left: 5px; opacity: 0.8; }
+.is-locked .fl-child { pointer-events: none; }
 .fl-trim { position: absolute; top: calc(50% - 2px); width: 6px; height: calc(var(--kf) + 10px); margin: calc(var(--kf) / -2 - 5px) 0 0 -3px; border-radius: 3px; background: var(--accent); border: var(--border-w) solid var(--surface); cursor: ew-resize; z-index: 3; touch-action: none; }
 .fl-trim.is-zero.is-before { margin-left: calc(var(--kf) / -2 - 12px); }
 .fl-trim.is-zero.is-after { margin-left: calc(var(--kf) / 2 + 6px); }

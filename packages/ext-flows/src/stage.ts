@@ -5,7 +5,7 @@
 // (sampled exactly as the player samples), its shape per fixture model, its beam, and the motion of an effect.
 import { canvasObjectError, type CanvasObject, type ObjKind } from "@openclapper/model";
 import { effectLight, effectName, modelOf, type EffectId } from "@openclapper/ext-hardware";
-import { playedKeyframes, sampleTrack, type FlowTrack } from "./flow.ts";
+import { playedKeyframes, runLevelAt, sampleTrack, type FlowTrack } from "./flow.ts";
 import { lightColour } from "./look.ts";
 
 /**
@@ -180,14 +180,16 @@ export function withoutLight(s: FlowStage, trackId: string): FlowStage {
 // ---------- What a widget shows ----------
 
 /**
- * An effect on the stage is one of four motions (#426): a sketch of what the light does, not of how it looks. Keyed
+ * An effect on the stage is one of five motions (#426; "swell": none, Fade in's level shows it): a sketch of what the light does, not of how it looks. Keyed
  * by every effect id, so a new effect cannot be added without one.
  */
-export type EffectFamily = "pulse" | "strobe" | "flicker" | "flash";
+export type EffectFamily = "pulse" | "strobe" | "flicker" | "flash" | "swell";
 export const EFFECT_FAMILY: Record<EffectId, EffectFamily> = {
   pulsing: "pulse", color_chase: "pulse", nw_cct_pulse: "pulse", nw_cct_loop: "pulse", nw_intensity_loop: "pulse",
   strobe: "strobe", club_lights: "strobe", paparazzi: "strobe", cop_car: "strobe", party_lights: "strobe", nw_flash: "strobe", nw_paparazzi: "strobe",
   tv: "flicker", candle: "flicker", fire: "flicker", faulty_bulb: "flicker", welding: "flicker", nw_tv: "flicker", nw_candle: "flicker", nw_bad_bulb: "flicker", nw_cct_flicker: "flicker", nw_welding: "flicker",
+  // Fade in's shape is its level (widgetState), not a motion on top (#426).
+  fade_in: "swell",
   lightning: "flash", explosion: "flash", fireworks: "flash", nw_explosion: "flash", nw_fireworks: "flash",
 };
 
@@ -211,8 +213,9 @@ export interface WidgetState {
  * locks applied). A track without a device shows too: the stage is for prototyping before lights are assigned.
  */
 export function widgetState(tr: Pick<FlowTrack, "keyframes" | "locked" | "muted">, t: number): WidgetState {
-  const s = sampleTrack(playedKeyframes(tr), t);
-  const muted = !!tr.muted, level = Math.min(1, Math.max(0, s.intensity ?? 0));
+  const ks = playedKeyframes(tr), s = sampleTrack(ks, t);
+  // A Fade in shows its shape (#426): rising, held, falling.
+  const muted = !!tr.muted, level = Math.min(1, Math.max(0, runLevelAt(ks, t) ?? s.intensity ?? 0));
   const on = !muted && s.power !== false && level > 0.001;
   const fx = s.effect?.id ? { id: s.effect.id, name: effectName(s.effect.id), family: EFFECT_FAMILY[s.effect.id] ?? "flicker" } : null;
   const colour = lightColour(s);
@@ -229,6 +232,7 @@ const MOTION: Record<EffectFamily, { periodMs: number; steps: readonly [number, 
   pulse: { periodMs: 1400, steps: [[0, 1], [0.5, 0.18], [1, 1]] },
   strobe: { periodMs: 240, steps: [[0, 1], [0.5, 0], [1, 0]], hold: true },
   flicker: { periodMs: 900, steps: [[0, 1], [0.07, 0.5], [0.12, 0.95], [0.2, 0.35], [0.26, 1], [0.48, 0.7], [0.52, 1], [0.7, 0.45], [0.74, 0.9], [1, 1]] },
+  swell: { periodMs: 1000, steps: [[0, 1], [1, 1]] },
   flash: { periodMs: 2600, steps: [[0, 0.15], [0.04, 1], [0.08, 0.2], [0.11, 1], [0.16, 0.15], [1, 0.15]] },
 };
 /** How much of the beam shows at a moment (`ms`: any running clock) while an effect of this family runs. */

@@ -10,7 +10,7 @@ import type { LightCommand } from "./lightProxy.ts";
 /** One option as a control; `read`/`write` map it onto the effect's settings. */
 export interface EffectOption { control: Control; read(s: EffectSettings): number; write(s: EffectSettings, v: number): EffectSettings }
 
-const range = (id: string, label: string, min: number, max: number, step: number, format: "plain" | "percent" | "kelvin" | "steps" | "degrees"): Control =>
+const range = (id: string, label: string, min: number, max: number, step: number, format: "plain" | "percent" | "kelvin" | "steps" | "degrees" | "seconds"): Control =>
   ({ id, label, group: "Effect", kind: "range", min, max, step, format: format === "steps" ? "plain" : format, ...(format === "steps" && max === 11 ? { hint: "11: the light varies it at random." } : {}) } as Control);
 
 /** The options of an effect on a model (the white range is the model's). */
@@ -45,6 +45,15 @@ export function effectOptions(m: Model, effect: EffectId): EffectOption[] {
       case "choice":
         out.push({ control: { id: "choice", label: o.label, group: "Effect", kind: "choice", display: o.values.length > 3 ? "select" : "segmented", options: o.values.map((label, value) => ({ value, label })) }, read: (s) => s.choice ?? 0, write: (s, v) => ({ ...s, choice: v }) });
         break;
+      case "fadeIn":
+        out.push({ control: range("fadeIn", o.label, 0.1, 25.5, 0.1, "seconds"), read: (s) => s.fadeIn ?? 3, write: (s, v) => ({ ...s, fadeIn: v }) });
+        break;
+      case "fadeOut":
+        out.push({ control: { ...range("fadeOut", o.label, 0, 25.5, 0.1, "seconds"), hint: "0: it stays on." } as Control, read: (s) => s.fadeOut ?? 0, write: (s, v) => ({ ...s, fadeOut: v }) });
+        break;
+      case "hold":
+        out.push({ control: range("hold", o.label, 0, 102, 1, "seconds"), read: (s) => s.hold ?? 0, write: (s, v) => ({ ...s, hold: v }) });
+        break;
       case "color":
         // White at a temperature, or a colour: a choice, then the values of the one chosen.
         out.push({ control: { id: "colorMode", label: o.label, group: "Effect", kind: "choice", display: "segmented", options: [{ value: 0, label: "White" }, { value: 1, label: "Colour" }] },
@@ -60,7 +69,7 @@ export function effectOptions(m: Model, effect: EffectId): EffectOption[] {
 
 /** Which colour options show: those of the colour mode chosen. */
 export const optionShown = (o: EffectOption, s: EffectSettings) =>
-  o.control.id === "colorKelvin" ? !!s.color && "kelvin" in s.color : o.control.id === "colorHue" || o.control.id === "colorSat" ? !s.color || !("kelvin" in s.color) : true;
+  o.control.id === "hold" ? (s.fadeOut ?? 0) > 0 : o.control.id === "colorKelvin" ? !!s.color && "kelvin" in s.color : o.control.id === "colorHue" || o.control.id === "colorSat" ? !s.color || !("kelvin" in s.color) : true;
 
 /** The command that runs an effect with its settings (defaults filled in), or stops it. */
 export const effectCommand = (effect: EffectId | null, settings?: EffectSettings): LightCommand =>

@@ -26,10 +26,11 @@ test("BLE addresses as Android reports them", () => {
   assert.ok(!isBleAddress(null));
 });
 
-test("the MC offers nine of the fifteen effects, all of them known ids", async () => {
+test("the MC offers nine of the fifteen first-generation effects and Fade in, all of them known ids", async () => {
   const { EFFECTS } = await import("./lighting.ts");
   const mc = fixtureKind("aputure-mc")!;
-  assert.equal(mc.caps.effects?.length, 9);
+  assert.equal(mc.caps.effects?.length, 10);
+  assert.ok(mc.caps.effects!.includes("fade_in"));
   assert.ok(mc.caps.effects!.every((id) => EFFECTS.some((e) => e.id === id)));
   assert.ok(!mc.caps.effects!.includes("strobe"));
 });

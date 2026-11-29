@@ -173,3 +173,50 @@ test("setting a margin or a time through setKeyframe pushes the same way", () =>
   // A keyframe added inside a margin pushes that neighbour away (here a, back to 4 s from it).
   assert.deepEqual(times(addKeyframe(m, "t", 7000, "x").body), { [START_KEYFRAME]: 0, a: 3, n: 9, x: 7 });
 });
+
+/** A track whose keyframe "f" at 2 s starts a Fade in (up 3 s, hold 5 s, down 3 s: 11 s); "n" is the next keyframe. */
+function fadeTrack(n: number, settings: Record<string, number> = { fadeIn: 3, hold: 5, fadeOut: 3 }): FlowBody {
+  const b = track({ [START_KEYFRAME]: [0], f: [2], n: [n / 1000] });
+  return patchTrack(b, b.tracks[0].id, (t) => ({ ...t, keyframes: t.keyframes.map((k) => (k.id === "f" ? { ...k, intensity: 0.8, effect: { id: "fade_in" as const, settings } } : k)) }));
+}
+
+test("a Fade in keeps its run for itself: what comes into it is pushed past, like a margin (#426)", () => {
+  // The next keyframe dragged into the run (2–13 s) pushes the Fade in back, as a margin does, until it cannot go further.
+  const b = fadeTrack(20_000);
+  assert.deepEqual(times(moveKeyframes(b, [{ trackId: b.tracks[0].id, id: "n", at: 6000 }])), { [START_KEYFRAME]: 0, f: 0.5, n: 11.5 });
+  // Moving the Fade in towards the next keyframe pushes it along.
+  assert.deepEqual(times(moveKeyframes(b, [{ trackId: b.tracks[0].id, id: "f", at: 12_000 }])), { [START_KEYFRAME]: 0, f: 12, n: 23 });
+  // A run of 3.2 s keeps 3.5 s (the next half second).
+  const short = fadeTrack(20_000, { fadeIn: 3.2 });
+  assert.deepEqual(times(moveKeyframes(short, [{ trackId: short.tracks[0].id, id: "n", at: 4000 }])), { [START_KEYFRAME]: 0, f: 0.5, n: 4 }, "3.5 s apart");
+});
+
+test("lengthening a Fade in pushes the next keyframe; one that cannot fit is refused", () => {
+  const b = fadeTrack(14_000);
+  const tid = b.tracks[0].id, f = b.tracks[0].keyframes.find((k) => k.id === "f")!;
+  const longer = setKeyframe(b, tid, { ...f, effect: { id: "fade_in", settings: { fadeIn: 3, hold: 10, fadeOut: 3 } } });
+  assert.deepEqual(times(longer), { [START_KEYFRAME]: 0, f: 2, n: 18 });
+  // 2 s + 25.5 + 102 + 25.5 s is past the 30 s flow: nothing changes.
+  const tooLong = setKeyframe(b, tid, { ...f, effect: { id: "fade_in", settings: { fadeIn: 25.5, hold: 102, fadeOut: 25.5 } } });
+  assert.equal(tooLong, b);
+  // A keyframe added inside the run lands after it, or not at all when it would leave the flow.
+  assert.equal(addKeyframe(b, tid, 5000, "x").keyframe, null);
+});
+
+test("a Fade in edited through its child keyframes: peak in time and level, end of hold, end of fade out (#426)", async () => {
+  const { setRun } = await import("./edit.ts");
+  const b = fadeTrack(20_000);
+  const tid = b.tracks[0].id;
+  const fx = (x: FlowBody) => x.tracks[0].keyframes.find((k) => k.id === "f")!;
+  // The peak to 4 s after the start and 50 %: the fade in and the level the run rises to.
+  const peak = setRun(b, tid, "f", { fadeIn: 4, level: 0.5 });
+  assert.deepEqual([fx(peak).intensity, fx(peak).effect?.settings?.fadeIn], [0.5, 4]);
+  // The hold and the fade out: in tenths, within what the light takes.
+  const out = setRun(peak, tid, "f", { hold: 2.04, fadeOut: 4 });
+  assert.deepEqual([fx(out).effect?.settings?.hold, fx(out).effect?.settings?.fadeOut], [2, 4]);
+  assert.equal(fx(setRun(peak, tid, "f", { fadeIn: 0.01 })).effect?.settings?.fadeIn, 0.1, "at least a tenth");
+  // Back to the hold: no fade out, it stays on.
+  assert.equal(fx(setRun(out, tid, "f", { fadeOut: 0 })).effect?.settings?.fadeOut, 0);
+  // Longer than the next keyframe allows: it is pushed (2 + 25.5 + 5 + 3 s → next at 36 s: off the 30 s flow, refused).
+  assert.equal(setRun(b, tid, "f", { fadeIn: 25.5 }), b);
+});

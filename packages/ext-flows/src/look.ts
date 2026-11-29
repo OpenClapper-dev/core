@@ -1,7 +1,7 @@
 // What a flow's lanes show (docs/features/flows.md): a light's colour, the intensity graph, short labels of what a
 // keyframe sets, and the view switches. Shared by the Studio's and the device's editors.
 import { effectLight, effectName, hsiCss, modelOf, type HeldLight } from "@openclapper/ext-hardware";
-import { sampleTrack, type Keyframe, type SequenceSample } from "./flow.ts";
+import { effectRuns, runLength, runLevel, runLevelAt, sampleTrack, type EffectRun, type Keyframe, type SequenceSample } from "./flow.ts";
 
 export interface FlowView { graph: boolean; fill: boolean; labels: boolean; badges: boolean; /** The lights' name tags on the stage (#426). */ tags: boolean }
 export const VIEW_LABELS: Record<keyof FlowView, string> = { graph: "Intensity graph", fill: "Light colour", labels: "Value labels", badges: "Effect and power badges", tags: "Light labels on the stage" };
@@ -37,7 +37,7 @@ export function heldColour(l: HeldLight): string {
 }
 
 /** The level the graph shows at t: off counts as 0. */
-const levelAt = (ks: readonly Keyframe[], t: number) => { const s = sampleTrack(ks, t); return s.power === false ? 0 : s.intensity ?? 0; };
+const levelAt = (ks: readonly Keyframe[], t: number) => { const s = sampleTrack(ks, t); return s.power === false ? 0 : runLevelAt(ks, t) ?? s.intensity ?? 0; };
 /** The level a keyframe sits at in the graph. */
 export const keyframeLevel = (ks: readonly Keyframe[], k: Keyframe) => levelAt(ks, k.at);
 
@@ -47,18 +47,56 @@ export function graphLine(keyframes: readonly Keyframe[], durationMs: number): [
   if (!ks.length) return [];
   const pts: [number, number][] = [];
   const push = (t: number) => pts.push([t, 1 - levelAt(ks, t)]);
+  // A Fade in's shape (#426): up, held and down, inside the time it keeps for itself.
+  const runs = new Map(effectRuns(ks).map((r) => [r.id, r]));
   for (let i = 0; i < ks.length; i++) {
     const k = ks[i], next = ks[i + 1];
     if (i > 0 && !k.fadeIn) pts.push([k.at, 1 - levelAt(ks, Math.max(0, k.at - 1))]);
     push(k.at);
     const end = next ? next.at : durationMs;
-    if (next?.fadeIn) for (let j = 1; j < 24; j++) push(k.at + ((end - k.at) * j) / 24);
+    const run = runs.get(k.id);
+    if (run) {
+      const len = Math.min(runLength(run), end - k.at), parts = [run.inMs, run.outMs ? run.holdMs : 0, run.outMs];
+      let t0 = k.at;
+      for (const part of parts) { for (let j = 1; j <= 12 && part > 0; j++) { const t = t0 + (part * j) / 12; if (t <= k.at + len) push(t); } t0 += part; }
+      if (k.at + len < end) push(end);
+    } else if (next?.fadeIn) for (let j = 1; j < 24; j++) push(k.at + ((end - k.at) * j) / 24);
     else if (!next) push(end);
   }
   return pts;
 }
 /** The same as SVG points ("t,y …"). */
 export const graphPoints = (keyframes: readonly Keyframe[], durationMs: number): string => graphLine(keyframes, durationMs).map(([t, y]) => `${t},${y.toFixed(4)}`).join(" ");
+
+/**
+ * A Fade in run on its lane (#426): its parent keyframe sits at 0 (the light starts from dark) and three child
+ * keyframes shape it: the peak (time and level), the end of the hold (time; at the peak's level) and the end of the
+ * fade out (time; at 0). One that stays on has no hold or fade out: `outEnd` is then a handle under the peak that,
+ * dragged later, adds a fade out. `curve`: the run's level as points [t, y] (y = 1 − level) with its own curve, as
+ * the intensity graph draws it, up to where it ends or, staying on, to the next keyframe. `until`: the end of the
+ * stretch that keeps other keyframes out.
+ */
+export interface RunShape {
+  id: string; sourceId: string; from: number; until: number; level: number;
+  peak: number; holdEnd: number | null; outEnd: number; open: boolean;
+  colour: string | null; label: string; curve: [number, number][];
+}
+const secs = (ms: number) => `${ms % 1000 === 0 ? ms / 1000 : (ms / 1000).toFixed(1)} s`;
+export function runShapes(keyframes: readonly Keyframe[], durationMs: number): RunShape[] {
+  const ks = [...keyframes].sort((a, b) => a.at - b.at);
+  return effectRuns(ks).map((r: EffectRun) => {
+    const len = runLength(r), next = ks.find((k) => k.at > r.from)?.at ?? durationMs;
+    const end = Math.min(durationMs, r.outMs ? r.from + len : Math.max(next, r.from + r.inMs));
+    const curve: [number, number][] = [];
+    for (let j = 0; j <= 48; j++) { const t = r.from + ((end - r.from) * j) / 48; curve.push([t, 1 - runLevel(r, t - r.from)]); }
+    const label = r.outMs ? `Fade in ${secs(r.inMs)} · hold ${secs(r.holdMs)} · out ${secs(r.outMs)}` : `Fade in ${secs(r.inMs)} · stays on`;
+    return {
+      id: r.id, sourceId: r.sourceId, from: r.from, until: r.from + len, level: r.level,
+      peak: r.from + r.inMs, holdEnd: r.outMs ? r.from + r.inMs + r.holdMs : null, outEnd: r.outMs ? r.from + len : r.from + r.inMs, open: !r.outMs,
+      colour: lightColour(sampleTrack(ks, r.from)), label, curve,
+    };
+  });
+}
 
 /** What a camera keyframe sets, in the catalogue's words ("Record · ISO 1600"). */
 export function cameraLabel(model: string, k: Keyframe): string {
