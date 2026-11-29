@@ -10,7 +10,7 @@ import {
   cx, dockMove, dockShow, useDockLayout, type DockPanel,
 } from "@openclapper/design";
 import { CATALOGUE, fixtureKind, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
-import { addKeyframe as addKeyframeTo, copyStage, resizeStage, emptyStage, flowBodyOf, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_NAME_MAX, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
+import { addKeyframe as addKeyframeTo, copyStage, resizeStage, emptyStage, flowBodyOf, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_NAME_MAX, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
@@ -497,6 +497,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         };
       })}
       onMargin={(trackId, id, side, ms, base) => change((b) => setMargin({ ...b, tracks: b.tracks.map((t) => (t.id === trackId ? base.find((x) => x.id === t.id) ?? t : t)) }, trackId, id, side, ms))}
+      onRun={(trackId, runId, patch, base) => change((b) => setRun({ ...b, tracks: b.tracks.map((t) => (t.id === trackId ? base.find((x) => x.id === t.id) ?? t : t)) }, trackId, runId, patch))}
       onLevel={(trackId, kfId, level) => patchTrack(trackId, (t) => ({ ...t, keyframes: t.keyframes.map((k) => (k.id === kfId ? { ...k, intensity: level } : k)) }))}
       onTile={(trackId, toId) => {
         const k = latest.current.tracks.find((t) => t.id === trackId)?.keyframes.find((x) => x.id === toId);

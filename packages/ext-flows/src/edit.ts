@@ -1,6 +1,7 @@
 // Editing a flow (docs/features/flows.md): the changes both editors make, as pure functions on the body, so the
 // Studio's and the phone's editors follow the same rules. Ids come from the caller (each client has its own UUIDs).
 import { fixtureKind, modelOf } from "@openclapper/ext-hardware";
+import { effectSettingsOf } from "@openclapper/ext-hardware";
 import { effectRuns, runLength, sampleTrack, START_KEYFRAME, startKeyframe, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, LIGHT_SUBLOCKS, type LockParam } from "./flow.ts";
 import type { FlowBody } from "./index.ts";
 import { withoutLight } from "./stage.ts";
@@ -99,6 +100,35 @@ export function setKeyframe(b: FlowBody, trackId: string, k: Keyframe): FlowBody
 export function setMargin(b: FlowBody, trackId: string, id: string, side: "before" | "after", ms: number): FlowBody {
   const k = b.tracks.find((x) => x.id === trackId)?.keyframes.find((x) => x.id === id);
   return k ? setKeyframe(b, trackId, { ...k, [side === "before" ? "marginBeforeMs" : "marginAfterMs"]: ms }) : b;
+}
+
+/**
+ * A Fade in run edited through its child keyframes (#426): the peak (`fadeIn` and the `level` it rises to), the end
+ * of the hold (`hold`) and the end of the fade out (`fadeOut`; 0: it stays on), in seconds. The times go into the
+ * keyframe that set the effect, the level into the one that starts the run; the light can do nothing else (the hold
+ * keeps the peak's level, the fade out ends at 0). Neighbours are pushed as by any change; refused when they cannot fit.
+ */
+export function setRun(b: FlowBody, trackId: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }): FlowBody {
+  const t = b.tracks.find((x) => x.id === trackId);
+  const run = t && effectRuns(t.keyframes).find((r) => r.id === runId);
+  if (!t || !run) return b;
+  let next = b;
+  const tenth = (v: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, v)) * 10) / 10;
+  if (patch.level !== undefined) {
+    const k = t.keyframes.find((x) => x.id === runId);
+    if (k) next = setKeyframe(next, trackId, { ...k, intensity: Math.min(1, Math.max(0, patch.level)) });
+  }
+  if (patch.fadeIn !== undefined || patch.hold !== undefined || patch.fadeOut !== undefined) {
+    const src = next.tracks.find((x) => x.id === trackId)?.keyframes.find((x) => x.id === run.sourceId);
+    if (src?.effect?.id === "fade_in") {
+      const s = { ...effectSettingsOf("fade_in", src.effect.settings) };
+      if (patch.fadeIn !== undefined) s.fadeIn = tenth(patch.fadeIn, 0.1, 25.5);
+      if (patch.hold !== undefined) s.hold = tenth(patch.hold, 0, 102);
+      if (patch.fadeOut !== undefined) s.fadeOut = tenth(patch.fadeOut, 0, 25.5);
+      next = setKeyframe(next, trackId, { ...src, effect: { id: "fade_in", settings: s } });
+    }
+  }
+  return next;
 }
 
 /**

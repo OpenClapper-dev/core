@@ -224,3 +224,16 @@ test("Fade in runs: started by the keyframe that sets it and by later intensity 
   const on = effectRuns([start({ power: true, intensity: 0 }), kf(1000, { intensity: 1, effect: { id: "fade_in", settings: { fadeIn: 2 } } })])[0];
   assert.equal(runLevel(on, 60_000), 1);
 });
+
+test("a Fade in's shape: the parent at 0, the peak, the end of the hold and of the fade out, its curve (#426)", async () => {
+  const { runShapes } = await import("./look.ts");
+  const ks = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 }), kf(1000, { intensity: 0.4, effect: { id: "fade_in", settings: { fadeIn: 2, hold: 3, fadeOut: 1, choice: 3 } } }), kf(10_000, { effect: { id: null } })];
+  const [r] = runShapes(ks, 20_000);
+  assert.deepEqual({ from: r.from, peak: r.peak, holdEnd: r.holdEnd, outEnd: r.outEnd, until: r.until, level: r.level, open: r.open }, { from: 1000, peak: 3000, holdEnd: 6000, outEnd: 7000, until: 7000, level: 0.4, open: false });
+  // The curve: from 0 at the parent, S-shaped up (halfway in time is halfway up for an S), held, down to 0.
+  const at = (t: number) => 1 - r.curve.reduce((a, b) => (Math.abs(b[0] - t) < Math.abs(a[0] - t) ? b : a))[1];
+  assert.deepEqual([at(1000), Math.round(at(2000) * 100) / 100, at(4500), at(7000)], [0, 0.2, 0.4, 0]);
+  // Staying on: no hold, the fade-out handle under the peak.
+  const [on] = runShapes([ks[0], kf(1000, { intensity: 0.4, effect: { id: "fade_in", settings: { fadeIn: 2 } } })], 20_000);
+  assert.deepEqual([on.holdEnd, on.outEnd, on.open], [null, 3000, true]);
+});

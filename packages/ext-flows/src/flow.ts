@@ -280,6 +280,8 @@ const fadeInto = (ks: readonly Keyframe[], i: number) =>
 export interface EffectRun {
   /** The keyframe that starts it. */
   id: string;
+  /** The keyframe that set the effect and holds its times (the same one, unless a later intensity change started it again). */
+  sourceId: string;
   from: number;
   inMs: number;
   /** Only with a fade out: how long it holds before. */
@@ -297,14 +299,15 @@ export const runLength = (r: EffectRun) => r.inMs + (r.outMs ? r.holdMs + r.outM
 /** A track's Fade in runs, in time order. */
 export function effectRuns(keyframes: readonly Keyframe[]): EffectRun[] {
   const ks = sorted(keyframes), out: EffectRun[] = [];
-  let prev: SequenceSample = {};
+  let prev: SequenceSample = {}, source = "";
   for (let i = 0; i < ks.length; i++) {
     const k = ks[i], held = heldAt(ks, i);
+    if (k.effect !== undefined) source = k.id;
     if (held.effect?.id === "fade_in" && held.power !== false
       && (k.effect?.id === "fade_in" || (k.intensity !== undefined && k.intensity !== prev.intensity) || (k.power === true && prev.power === false))) {
       const s = effectSettingsOf("fade_in", held.effect.settings);
       out.push({
-        id: k.id, from: k.at, inMs: Math.round((s.fadeIn ?? 3) * 1000), holdMs: Math.round((s.hold ?? 0) * 1000), outMs: Math.round((s.fadeOut ?? 0) * 1000),
+        id: k.id, sourceId: source || k.id, from: k.at, inMs: Math.round((s.fadeIn ?? 3) * 1000), holdMs: Math.round((s.hold ?? 0) * 1000), outMs: Math.round((s.fadeOut ?? 0) * 1000),
         curve: PROGRAM_CURVES[s.choice ?? 0] ?? "linear", level: held.intensity ?? 0.5,
       });
     }

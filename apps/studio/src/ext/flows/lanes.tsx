@@ -5,9 +5,9 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, Icon, Popover, Select, cx } from "@openclapper/design";
 import { effectName, fixtureKind, modelOf, type FixtureLive } from "@openclapper/ext-hardware";
-import { fmtSeconds, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
+import { effectRuns, fmtSeconds, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
-import { graphPoints, keyframeLevel, lightColour, runBands, shortLabel, type FlowView } from "./view";
+import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
 
 export const CURVE_LABELS = { linear: "Linear", exp: "Expo", log: "Log", s: "S-curve" } as const;
@@ -29,6 +29,8 @@ export interface LanesProps {
   /** A keyframe's margin dragged (half seconds; 0 removes it), from the tracks as the drag began. */
   onMargin: (trackId: string, kfId: string, side: "before" | "after", ms: number, base: FlowTrack[]) => void;
   onLevel: (trackId: string, kfId: string, level: number) => void;
+  /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to, from the tracks as the drag began. */
+  onRun: (trackId: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }, base: FlowTrack[]) => void;
   onTile: (trackId: string, toId: string) => void; onPickTrack: (trackId: string) => void;
   onTrack: (trackId: string, fn: (t: FlowTrack) => FlowTrack) => void; onRemoveTrack: (trackId: string) => void; onMoveTrack: (trackId: string, before: string | null) => void;
   onHeight: (trackId: string, h: number) => void;
@@ -117,7 +119,9 @@ export function Lanes(p: LanesProps) {
     const [ptid, pkid] = picked ? ["", ""] : splitKey(key);
     const ptrack = flow.tracks.find((t) => t.id === ptid);
     // A locked intensity (#426) is the start keyframe's: only there does a drag up or down set it.
-    const graphLane = p.view.graph && ptrack && modelOf(ptrack.model)?.type === "light" && (pkid === START_KEYFRAME || !ptrack.locked?.includes("intensity")) ? (e.currentTarget as HTMLElement).closest<HTMLElement>(".fl-lane") : null;
+    // A Fade in's parent sits at 0 (#426): its level is the peak child's.
+    const runStart = !!ptrack && effectRuns(playedKeyframes(ptrack)).some((r) => r.id === pkid);
+    const graphLane = p.view.graph && !runStart && ptrack && modelOf(ptrack.model)?.type === "light" && (pkid === START_KEYFRAME || !ptrack.locked?.includes("intensity")) ? (e.currentTarget as HTMLElement).closest<HTMLElement>(".fl-lane") : null;
     // Where the intensity starts: the snap goes from there (the View's intensity snap, #426).
     const pkf = ptrack?.keyframes.find((x) => x.id === pkid);
     const plevel = graphLane && ptrack && pkf ? keyframeLevel(playedKeyframes(ptrack), pkf) : null;
@@ -249,6 +253,22 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
     p.gesture((ev) => { const t = p.timeAt(ev.clientX); p.onMargin(tr.id, k.id, side, Math.max(0, side === "before" ? k.at - t : t - k.at), base); });
   };
 
+  // A Fade in's child keyframes (#426): the peak in time and level, the end of the hold and of the fade out in time.
+  const shapes = camera ? [] : runShapes(played, flow.durationMs);
+  const child = (e: PointerEvent, r: (typeof shapes)[number], which: "peak" | "hold" | "out") => {
+    e.stopPropagation();
+    if (e.button !== 0 || p.locked) return;
+    const base = flow.tracks, area = (e.currentTarget as HTMLElement).closest(".fl-lane")?.querySelector<SVGElement>(".fl-run-curve")?.getBoundingClientRect();
+    const level0 = r.level;
+    p.gesture((ev) => {
+      const t = p.timeAt(ev.clientX);
+      if (which === "peak") p.onRun(tr.id, r.id, { fadeIn: Math.max(SNAP_MS, t - r.from) / 1000, ...(area ? { level: snapLevel(level0, 1 - (ev.clientY - area.top) / area.height, p.levelStep) } : {}) }, base);
+      else if (which === "hold") p.onRun(tr.id, r.id, { hold: Math.max(0, t - r.peak) / 1000 }, base);
+      else p.onRun(tr.id, r.id, { fadeOut: Math.max(0, t - (r.holdEnd ?? r.peak)) / 1000, ...(r.holdEnd === null ? { hold: 0 } : {}) }, base);
+    });
+  };
+  const yOf = (level: number) => `calc(var(--g-top) + ${(1 - level).toFixed(4)} * var(--g-h))`;
+
   return (
     <div className={cx("fl-row", drag === "from" && "is-dragged")} data-row={tr.id} style={{ minHeight: `${height}px`, ...(tr.color !== undefined ? { "--track-c": `var(--cat-${tr.color + 1})` } : {}) }}>
       <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked")}>
@@ -285,13 +305,27 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
           k.marginBeforeMs ? <span key={`mb-${k.id}`} className={cx("fl-margin", p.sel.has(keyOf(tr.id, k.id)) && "is-selected")} style={{ left: pct(Math.max(0, k.at - k.marginBeforeMs)), width: pct(Math.min(k.at, k.marginBeforeMs)) }} /> : null,
           k.marginAfterMs ? <span key={`ma-${k.id}`} className={cx("fl-margin", p.sel.has(keyOf(tr.id, k.id)) && "is-selected")} style={{ left: pct(k.at), width: pct(Math.min(flow.durationMs - k.at, k.marginAfterMs)) }} /> : null,
         ])}
-        {/* Fade in (#426): the light's own run, up, held and down; no other keyframe goes inside it. */}
-        {!camera && runBands(played, flow.durationMs).map((r) => (
-          <div key={`run-${r.id}`} className={cx("fl-run", r.open && "is-open")} style={{ left: pct(r.from), width: pct(r.width), ...(r.colour ? { "--run-c": r.colour } : {}) }} title={`${r.label}: the light runs it by itself; keyframes stay out of it`}>
-            <svg viewBox={`0 0 ${r.width} 1`} preserveAspectRatio="none" aria-hidden="true"><polygon points={r.points} vector-effect="non-scaling-stroke" /></svg>
+        {/* Fade in (#426): the stretch it keeps free, its curve as the light runs it, and its child keyframes. */}
+        {shapes.map((r) => (
+          <span key={`run-${r.id}`} className="fl-run" style={{ left: pct(r.from), width: pct(Math.max(0, Math.min(flow.durationMs, r.until) - r.from)) }} title={`${r.label}: the light runs it by itself; keyframes stay out of it`}>
             <span className="fl-run__label">{r.label}</span>
-          </div>
+          </span>
         ))}
+        {shapes.length > 0 && (
+          <svg className="fl-graph fl-run-curve" viewBox={`0 0 ${flow.durationMs} 1`} preserveAspectRatio="none" aria-hidden="true">
+            {shapes.map((r) => (
+              <g key={r.id} style={r.colour ? { "--run-c": r.colour } : undefined}>
+                <polygon points={`${r.from},1 ${r.curve.map(([t, y]) => `${t},${y.toFixed(4)}`).join(" ")} ${r.curve[r.curve.length - 1][0]},1`} />
+                <polyline points={r.curve.map(([t, y]) => `${t},${y.toFixed(4)}`).join(" ")} vector-effect="non-scaling-stroke" />
+              </g>
+            ))}
+          </svg>
+        )}
+        {shapes.flatMap((r) => [
+          <span key={`cp-${r.id}`} className="fl-child" style={{ left: pct(r.peak), top: yOf(r.level) }} title={`Fade in: ${fmtSeconds(r.peak - r.from)} up to ${Math.round(r.level * 100)} % (drag)`} onPointerDown={(e) => child(e, r, "peak")} />,
+          r.holdEnd !== null ? <span key={`ch-${r.id}`} className={cx("fl-child", "is-time", r.holdEnd === r.peak && "is-tight")} style={{ left: pct(r.holdEnd), top: yOf(r.level) }} title={`End of the hold: ${fmtSeconds(r.holdEnd - r.peak)} (drag sideways)`} onPointerDown={(e) => child(e, r, "hold")} /> : null,
+          <span key={`co-${r.id}`} className={cx("fl-child", "is-time", r.open && "is-ghost")} style={{ left: pct(r.outEnd), top: yOf(0) }} title={r.open ? "Drag later to fade out" : `End of the fade out: ${fmtSeconds(r.outEnd - (r.holdEnd ?? r.peak))} (drag sideways; back to the hold: stays on)`} onPointerDown={(e) => child(e, r, "out")} />,
+        ])}
         {p.view.graph && !camera && (
           <svg className="fl-graph" viewBox={`0 0 ${flow.durationMs} 1`} preserveAspectRatio="none" aria-hidden="true">
             <polyline points={graphPoints(played, flow.durationMs)} vector-effect="non-scaling-stroke" />
@@ -314,7 +348,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
         })}
         {ks.map((k) => {
           const key = keyOf(tr.id, k.id);
-          const top = p.view.graph && !camera ? `calc(var(--g-top) + ${(1 - keyframeLevel(played, k)).toFixed(4)} * var(--g-h))` : undefined;
+          const top = (p.view.graph || shapes.some((r) => r.id === k.id)) && !camera ? `calc(var(--g-top) + ${(1 - keyframeLevel(played, k)).toFixed(4)} * var(--g-h))` : undefined;
           const fill = p.view.fill && !camera ? lightColour(sampleTrack(played, k.at)) : null;
           const label = p.view.labels || camera ? shortLabel(tr.model, playedOf(k), !p.view.badges) : "";
           return [

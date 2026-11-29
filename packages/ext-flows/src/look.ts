@@ -1,7 +1,7 @@
 // What a flow's lanes show (docs/features/flows.md): a light's colour, the intensity graph, short labels of what a
 // keyframe sets, and the view switches. Shared by the Studio's and the device's editors.
 import { effectLight, effectName, hsiCss, modelOf, type HeldLight } from "@openclapper/ext-hardware";
-import { effectRuns, runLength, runLevelAt, sampleTrack, type EffectRun, type Keyframe, type SequenceSample } from "./flow.ts";
+import { effectRuns, runLength, runLevel, runLevelAt, sampleTrack, type EffectRun, type Keyframe, type SequenceSample } from "./flow.ts";
 
 export interface FlowView { graph: boolean; fill: boolean; labels: boolean; badges: boolean; /** The lights' name tags on the stage (#426). */ tags: boolean }
 export const VIEW_LABELS: Record<keyof FlowView, string> = { graph: "Intensity graph", fill: "Light colour", labels: "Value labels", badges: "Effect and power badges", tags: "Light labels on the stage" };
@@ -69,23 +69,32 @@ export function graphLine(keyframes: readonly Keyframe[], durationMs: number): [
 export const graphPoints = (keyframes: readonly Keyframe[], durationMs: number): string => graphLine(keyframes, durationMs).map(([t, y]) => `${t},${y.toFixed(4)}`).join(" ");
 
 /**
- * A Fade in run as a band on its lane (#426): from where it starts, how wide, its outline as points in a box of
- * `width` × 1 (0 at the top: full), the light's colour and a label. With a fade out it is the run (up, held, down);
- * one that stays on rises and then runs on flat to the next keyframe (`open`: drawn fading out).
+ * A Fade in run on its lane (#426): its parent keyframe sits at 0 (the light starts from dark) and three child
+ * keyframes shape it: the peak (time and level), the end of the hold (time; at the peak's level) and the end of the
+ * fade out (time; at 0). One that stays on has no hold or fade out: `outEnd` is then a handle under the peak that,
+ * dragged later, adds a fade out. `curve`: the run's level as points [t, y] (y = 1 − level) with its own curve, as
+ * the intensity graph draws it, up to where it ends or, staying on, to the next keyframe. `until`: the end of the
+ * stretch that keeps other keyframes out.
  */
-export interface RunBand { id: string; from: number; width: number; points: string; open: boolean; colour: string | null; label: string }
+export interface RunShape {
+  id: string; sourceId: string; from: number; until: number; level: number;
+  peak: number; holdEnd: number | null; outEnd: number; open: boolean;
+  colour: string | null; label: string; curve: [number, number][];
+}
 const secs = (ms: number) => `${ms % 1000 === 0 ? ms / 1000 : (ms / 1000).toFixed(1)} s`;
-export function runBands(keyframes: readonly Keyframe[], durationMs: number): RunBand[] {
+export function runShapes(keyframes: readonly Keyframe[], durationMs: number): RunShape[] {
   const ks = [...keyframes].sort((a, b) => a.at - b.at);
   return effectRuns(ks).map((r: EffectRun) => {
     const len = runLength(r), next = ks.find((k) => k.at > r.from)?.at ?? durationMs;
     const end = Math.min(durationMs, r.outMs ? r.from + len : Math.max(next, r.from + r.inMs));
-    const width = Math.max(1, end - r.from), top = 1 - r.level;
-    const points = r.outMs
-      ? `0,1 ${r.inMs},${top} ${r.inMs + r.holdMs},${top} ${len},1`
-      : `0,1 ${Math.min(r.inMs, width)},${top} ${width},${top} ${width},1`;
+    const curve: [number, number][] = [];
+    for (let j = 0; j <= 48; j++) { const t = r.from + ((end - r.from) * j) / 48; curve.push([t, 1 - runLevel(r, t - r.from)]); }
     const label = r.outMs ? `Fade in ${secs(r.inMs)} · hold ${secs(r.holdMs)} · out ${secs(r.outMs)}` : `Fade in ${secs(r.inMs)} · stays on`;
-    return { id: r.id, from: r.from, width, points, open: !r.outMs, colour: lightColour(sampleTrack(ks, r.from)), label };
+    return {
+      id: r.id, sourceId: r.sourceId, from: r.from, until: r.from + len, level: r.level,
+      peak: r.from + r.inMs, holdEnd: r.outMs ? r.from + r.inMs + r.holdMs : null, outEnd: r.outMs ? r.from + len : r.from + r.inMs, open: !r.outMs,
+      colour: lightColour(sampleTrack(ks, r.from)), label, curve,
+    };
   });
 }
 
