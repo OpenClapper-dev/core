@@ -83,7 +83,8 @@ export function batchOffer(b: FlowBody, keys: Iterable<string>, hides: (model: s
   const ks = items.map((x) => x.kf);
 
   const moving = items.filter((x) => x.kf.id !== START_KEYFRAME);
-  if (moving.length && !items.some((x) => hides(x.track.model).fields.includes("at"))) {
+  // Also where the account leaves the time out of a keyframe's panel: bringing several to one time has no other way.
+  if (moving.length) {
     const perTrack = new Map<string, number>();
     for (const x of moving) perTrack.set(x.track.id, (perTrack.get(x.track.id) ?? 0) + 1);
     const crowded = [...perTrack].filter(([, n]) => n > 1).map(([id]) => b.tracks.find((t) => t.id === id)?.name ?? id);

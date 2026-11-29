@@ -272,12 +272,14 @@ export function SelectionInspect({ n, offer, levelStep, durationMs, onChange, on
   return (
     <div className="fl-inspect">
       <strong>{n} selected</strong>
-      {at && <Seconds label="At" value={at.mixed ? null : at.value ?? null} min={SNAP_MS} max={durationMs} disabled={!at.ok} title={at.reason} onChange={(ms) => onChange((b) => batchTime(b, at.refs, ms))} />}
+      {at && <Seconds label="Set all to" value={at.mixed ? null : at.value ?? null} min={SNAP_MS} max={durationMs} disabled={!at.ok} title={at.reason} onChange={(ms) => onChange((b) => batchTime(b, at.refs, ms))} />}
       {at && !at.ok && <p className="fl-note">{at.reason}</p>}
       {power && <BatchChannel label="Power" v={power} toggle={(on) => (on ? set({ power: true }) : unset("power"))}>
         <Segmented label="Power" value={power.mixed ? "" : power.value ? "on" : "off"} onChange={(v: string) => set({ power: v === "on" })} options={[{ value: "off", label: "Off" }, { value: "on", label: "On" }]} />
       </BatchChannel>}
       {intensity && <BatchChannel label="Intensity" v={intensity} toggle={(on) => (on ? set({ intensity: 0.5 }) : unset("intensity"))}>
+        {/* The same value for all, typed: what the slider does too, but plain to see while they differ. */}
+        <label className="hw-ctl"><small>Set all to (%)</small><NumberInput size="sm" value={intensity.mixed || intensity.value === undefined ? null : Math.round(intensity.value * 100)} placeholder={intensity.mixed ? "Mixed" : undefined} step={1} min={0} max={100} onChange={(v: number) => { if (Number.isFinite(v)) set({ intensity: Math.min(100, Math.max(0, Math.round(v))) / 100 }); }} /></label>
         <div className="fl-lockrow">
           <Range label="Intensity" mixed={intensity.mixed} value={Math.round((intensity.value ?? items.find((x) => x.kf.intensity !== undefined)?.kf.intensity ?? 0.5) * 100)} min={0} max={100} step={1} format={(x) => `${x} %`} onChange={(x) => set({ intensity: x / 100 })} />
           <span className="fl-shift">

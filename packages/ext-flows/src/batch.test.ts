@@ -78,7 +78,8 @@ test("a parameter hidden for one model is not offered", () => {
   const o = batchOffer(b, keys(b), hides);
   assert.equal(o.curve, undefined);
   assert.ok(o.power);
-  assert.equal(batchOffer(b, keys(b), () => ({ params: [], fields: ["at"] })).at, undefined);
+  // Left out of a keyframe's panel: still offered for several, the only way to bring them to one time.
+  assert.ok(batchOffer(b, keys(b), () => ({ params: [], fields: ["at"] })).at);
 });
 
 test("several keyframes of one track: the time is shown but cannot be set for all", () => {
