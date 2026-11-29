@@ -302,6 +302,15 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     el.onpointermove = (ev) => setStageLayout({ ...stageLayout, on: true, h: Math.round(Math.min(max, Math.max(140, h0 + ev.clientY - y0))) });
     el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; el.onpointerup = null; el.onpointercancel = null; el.classList.remove("is-drag"); };
   };
+  /** Asked first (#426): a track goes with all its keyframes; undo brings it back. */
+  const askRemoveTrack = async (id: string) => {
+    const t = latest.current.tracks.find((x) => x.id === id);
+    if (!t || readonly) return;
+    const n = t.keyframes.length;
+    if (!(await confirm({ danger: true, title: `Remove “${t.name}”?`, message: `Its ${n} keyframe${n === 1 ? "" : "s"} go with it; its markers stay as the flow's. Undo brings it back.`, confirmLabel: "Remove" }))) return;
+    removeTrackAll(id);
+    setTrackPick((x) => (x === id ? null : x));
+  };
   const removeTrackAll = (id: string) => change((b) => ({ ...b, tracks: b.tracks.filter((t) => t.id !== id), markers: (b.markers ?? []).map((m) => (m.trackId === id ? { id: m.id, at: m.at, name: m.name, ...(m.end !== undefined ? { end: m.end } : {}) } : m)), ...(b.stages ? { stages: b.stages.map((s) => withoutLight(s, id)) } : {}) }));
 
   // The stage picker and its menu (#426): perspectives on the same tracks; the shown one is this browser's.
@@ -476,13 +485,13 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
       onStepped={(st) => patchTrack(tileTrack.id, (t) => ({ ...t, keyframes: t.keyframes.map((k) => { if (k.id !== tileKf.id) return k; const n = { ...k }; if (st) n.fadeStepped = true; else delete n.fadeStepped; return n; }) }))} />
     : marker ? <MarkerInspect key={marker.id} m={marker} flow={flow} onChange={(fn) => patchMarker(marker.id, fn)} onDelete={() => { change((b) => ({ ...b, markers: (b.markers ?? []).filter((m) => m.id !== marker.id) })); setSel(new Set()); }} />
     : pickedTrack ? <TrackInspect tr={pickedTrack} custom={heights[pickedTrack.id] !== undefined} onChange={(fn) => patchTrack(pickedTrack.id, fn)} onHeight={() => setHeights((h) => { const n = { ...h }; delete n[pickedTrack.id]; return n; })}
-      onRemove={() => { removeTrackAll(pickedTrack.id); setTrackPick(null); }} />
+      onRemove={() => void askRemoveTrack(pickedTrack.id)} />
     : sel.size > 1 ? <SelectionInspect n={sel.size} offer={batchOffer(body, sel, hidesOf)} levelStep={levelStep} durationMs={body.durationMs} onChange={change} onDelete={() => deleteSelected()} />
     : <NothingChosen />;
 
   // ---------- The stage ----------
   const lanes = (
-    <Lanes flow={flow} zoom={zoom} mode={mode} kfSize={kfSize} view={view} levelStep={levelStep} axisFocus={axisFocus} trackHeight={trackHeight} heights={heights} devices={devices} liveOf={(id) => hw.state?.devices.find((d) => d.id === id)}
+    <Lanes flow={flow} zoom={zoom} mode={mode} kfSize={kfSize} view={view} levelStep={levelStep} axisFocus={axisFocus} trackHeight={trackHeight} heights={heights} devices={devices} proxy={proxy} liveOf={(id) => hw.state?.devices.find((d) => d.id === id)}
       playhead={runsThis ? runAt : playhead} playing={playing || runsThis} locked={readonly} sel={sel} tile={tile}
       onSeek={(t) => { if (!playing && !runsThis) setPlayhead(t); }} onAdd={addKeyframe}
       onSelect={(keys, add) => select(keys, add)} onToggle={(key) => { const n = new Set(sel); if (n.has(key)) n.delete(key); else n.add(key); setTile(null); setSel(n); }}
@@ -507,7 +516,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         setSel(new Set()); setTrackPick(null); setTile({ trackId, toId });
       }}
       onPickTrack={(id) => { setSel(new Set()); setTile(null); setTrackPick(id); }}
-      onTrack={patchTrack} onRemoveTrack={removeTrackAll}
+      onTrack={patchTrack} onRemoveTrack={(id) => void askRemoveTrack(id)}
       onMoveTrack={(id, before) => change((b) => { const t = b.tracks.find((x) => x.id === id)!; const rest = b.tracks.filter((x) => x.id !== id); const i = before ? rest.findIndex((x) => x.id === before) : rest.length; return { ...b, tracks: [...rest.slice(0, i), t, ...rest.slice(i)] }; })}
       onHeight={(id, h) => setHeights((x) => ({ ...x, [id]: h }))}
       onMarkerAdd={addMarker} onMarkerPick={(id) => pickMarker(id)} onMarkerResize={(id, edge, at) => patchMarker(id, (m) => ({ ...m, [edge]: at }))} marked={stageSel?.kind === "light" ? stageSel.track : null} />

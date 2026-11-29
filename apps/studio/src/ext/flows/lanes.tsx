@@ -3,8 +3,8 @@
 // set), its markers, the intensity graph; a selection box drawn over the lanes. One component for the Studio and the
 // phone's web view: pointer events, so a finger works like the mouse.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, Icon, Popover, Select, cx } from "@openclapper/design";
-import { effectName, fixtureKind, modelOf, type FixtureLive } from "@openclapper/ext-hardware";
+import { BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx } from "@openclapper/design";
+import { effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
 import { effectRuns, fmtSeconds, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
@@ -20,7 +20,7 @@ export const markOf = (k: string) => (k.startsWith("@m/") ? k.slice(3) : null);
 
 export interface LanesProps {
   flow: Flow; /** The time axis stretched this many times the window's width (1: fits). */ zoom: number; mode: "select" | "insert"; kfSize: "s" | "m" | "l"; view: FlowView; /** Intensity drags snap to this many percent. */ levelStep: LevelStep; trackHeight: number; heights: Record<string, number>;
-  devices: FileRec[]; liveOf: (id: string) => FixtureLive | undefined; playhead: number; playing: boolean; locked: boolean;
+  devices: FileRec[]; liveOf: (id: string) => FixtureLive | undefined; /** A phone holds the connections now: without one no device is connected. */ proxy: boolean; playhead: number; playing: boolean; locked: boolean;
   sel: ReadonlySet<string>; tile: { trackId: string; toId: string } | null;
   onSeek: (t: number) => void; onAdd: (trackId: string, at: number) => void;
   onSelect: (keys: string[], add: boolean) => void; onToggle: (key: string) => void;
@@ -233,6 +233,10 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
   const taken = new Set(flow.tracks.filter((t) => t.id !== tr.id && t.device).map((t) => t.device!));
   const options = p.devices.filter((d) => (d.body as { model?: unknown }).model === tr.model && !taken.has(d.id)).map((d) => ({ value: d.id, label: d.name }));
   const missing = tr.device && !options.some((o) => o.value === tr.device) ? [{ value: tr.device, label: "A device that is gone" }] : [];
+  // The device at a glance (#426): its connection, and the battery it runs on or the socket.
+  const dev = tr.device ? p.devices.find((d) => d.id === tr.device) : undefined;
+  const link = dev ? linkGlance(dev, p.liveOf(dev.id), p.proxy) : null;
+  const power = dev ? powerGlance(dev, p.devices, p.liveOf) : null;
   const height = p.heights[tr.id] ?? p.trackHeight + (p.view.graph && !camera ? 48 : 0);
   const [drag, setDrag] = useState<"from" | "over" | null>(null);
 
@@ -292,6 +296,12 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
           <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} disabled={p.locked}
             onChange={(id: string) => p.onTrack(tr.id, (t) => ({ ...t, device: id || null }))}
             options={[{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options]} />
+          {link && power && <span className="fl-label__state">
+            <ConnectionMark tone={link.tone} label={link.label} />
+            {power.kind === "battery" && <span className="fl-label__power" title={`${power.from ? `Runs on ${power.from}` : "Its own battery"}${power.plugged ? ", on external power" : ""}${power.charge === undefined ? ": charge not known yet" : ""}`}>
+              <Icon name={power.plugged ? "battery-charging" : "battery"} size={14} /><BatteryBar charge={power.charge} label={power.from ? `Battery ${power.from}` : "Charge"} /></span>}
+            {power.kind === "socket" && <span className="fl-label__power" title="Runs on a socket (no battery set for it in Devices)"><Icon name="plug" size={14} />Socket</span>}
+          </span>}
         </div>
         <div className="fl-label__actions">
           <Button size="sm" variant={tr.muted ? "secondary" : "quiet"} icon="bulb" label={tr.muted ? "Unmute the track" : "Mute the track (left out of playback and Live)"} aria-pressed={!!tr.muted} disabled={p.locked} onClick={() => p.onTrack(tr.id, (t) => ({ ...t, muted: !t.muted }))} />
@@ -304,7 +314,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
               <button type="button" className="fl-swatch is-none" aria-label="No colour" onClick={() => p.onTrack(tr.id, (t) => { const n = { ...t }; delete n.color; return n; })} />
             </div>
           </Popover>
-          <Button size="sm" variant="quiet" icon="more" label="Track" disabled={p.locked} onClick={() => p.onPickTrack(tr.id)} />
+          <Button size="sm" variant="quiet" icon="trash" label="Remove the track…" disabled={p.locked} onClick={() => p.onRemoveTrack(tr.id)} />
         </div>
         <span className="fl-resize" onPointerDown={resize} title="Drag to make this track taller or lower" />
       </div>

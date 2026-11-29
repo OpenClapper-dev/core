@@ -23,6 +23,8 @@
 .fl-name { flex: 1; min-width: 0; font: var(--weight-semibold) var(--font-size-sm)/1.2 var(--font-sans); color: var(--text); background: transparent; border: var(--border-w) solid transparent; border-radius: var(--radius-xs); padding: 2px 4px; }
 .fl-name:hover, .fl-name:focus { border-color: var(--border-control); outline: none; }
 .fl-label__kind { font-size: var(--font-size-2xs); color: var(--text-secondary); padding-left: 4px; }
+.fl-label__state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); padding-left: 4px; font-size: var(--font-size-2xs); color: var(--text-secondary); min-width: 0; }
+.fl-label__power { display: inline-flex; align-items: center; gap: var(--space-1); }
 .fl-label__actions { display: flex; flex-direction: column; }
 .fl-resize { position: absolute; left: 0; right: 0; bottom: -3px; height: 6px; cursor: ns-resize; z-index: 4; }
 .fl-ruler, .fl-lane, .fl-marks { position: relative; }

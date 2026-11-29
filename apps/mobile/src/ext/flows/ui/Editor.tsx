@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View, useWindowDimensions } from "react-native";
 import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
-import { CATALOGUE, modelOf } from "@openclapper/ext-hardware";
+import { CATALOGUE, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
 import {
   addKeyframe, addMarker, addTrack, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
@@ -185,6 +185,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   };
   const setKf = (k: Keyframe) => track && change((b) => setKeyframe(b, track.id, k));
   const deviceName = (id: string | null) => (id ? devices.find((d) => d.id === id)?.name ?? "Gone" : "No device");
+  const liveOf = (id: string) => hw.state?.devices.find((x) => x.id === id);
+  const deviceGlance = (id: string | null) => { const d = id ? devices.find((x) => x.id === id) : undefined; return d ? { link: linkGlance(d, liveOf(d.id), !!hw.state), power: powerGlance(d, devices, liveOf) } : null; };
   const camera = track ? modelOf(track.model)?.type === "camera" : false;
 
   const inspector = locked ? null
@@ -266,7 +268,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         <MiniScrubber body={body} t={playhead} onSeek={(t) => { setPlayhead(t); if (playing) player.current?.play(t); }} />
       </> : (
       <View style={{ flex: 1 }} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
-      <Lanes body={body} zoom={zoom} view={view} kfSize={dv.kfSize} levelStep={dv.levelStep ?? 1} axisFocus={dv.axisFocus} laneHeight={dv.height} mode={mode} playhead={playhead} pick={pick} locked={locked} deviceName={deviceName}
+      <Lanes body={body} zoom={zoom} view={view} kfSize={dv.kfSize} levelStep={dv.levelStep ?? 1} axisFocus={dv.axisFocus} laneHeight={dv.height} mode={mode} playhead={playhead} pick={pick} locked={locked} deviceName={deviceName} deviceGlance={deviceGlance}
         onPick={(p) => choose(p, p?.kind === "track" || mode === "edit")} onSeek={(t) => { if (!playing) setPlayhead(t); }}
         onAddKeyframe={(trackId, t) => { const r = addKeyframe(latest.current.body, trackId, t, randomUUID()); if (r.keyframe) { change(() => r.body); choose({ kind: "kf", track: trackId, id: r.keyframe.id }); if (!playing) setPlayhead(r.keyframe.at); } }}
         onAddMarker={(t) => { const r = addMarker(latest.current.body, t, randomUUID()); change(() => r.body); choose({ kind: "marker", id: r.marker.id }); }}
