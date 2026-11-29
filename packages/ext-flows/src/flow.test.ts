@@ -207,24 +207,32 @@ test("sync sets: the lights that get the same change, or the same brightness, at
   assert.deepEqual(syncSets({ durationMs: 1000, tracks: [flow.tracks[3]] }), []);
 });
 
-test("Fade in runs: started by the keyframe that sets it and by later intensity changes; their shape; no fade out of one (#426)", async () => {
+test("Fade in is a one-shot: one run at its keyframe; the next keyframe takes the light back with a white or colour (#426)", async () => {
   const { effectRuns, runLevel, runLevelAt } = await import("./flow.ts");
   const fx = { id: "fade_in" as const, settings: { fadeIn: 2, hold: 1, fadeOut: 2, choice: 0 } };
-  const ks = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 }), kf(1000, { intensity: 0.8, effect: fx }), kf(8000, { intensity: 0.4 }), kf(12_000, { intensity: 0.2, fadeIn: "linear" }), kf(14_000, { effect: { id: null } })];
+  const ks = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 }), kf(1000, { intensity: 0.8, effect: fx }), kf(8000, { intensity: 0.4 }), kf(12_000, { intensity: 0.2, fadeIn: "linear" })];
   const runs = effectRuns(ks);
-  assert.deepEqual(runs.map((r) => [r.id, r.from, r.level]), [["k1000", 1000, 0.8], ["k8000", 8000, 0.4], ["k12000", 12_000, 0.2]]);
+  assert.deepEqual(runs.map((r) => [r.id, r.from, r.level]), [["k1000", 1000, 0.8]], "later intensity changes start no run");
   const r = runs[0];
   assert.deepEqual([0, 1000, 2000, 2500, 4000, 5000, 6000].map((ms) => Math.round(runLevel(r, ms) * 100) / 100), [0, 0.4, 0.8, 0.8, 0.4, 0, 0]);
   assert.equal(runLevelAt(ks, 2000), 0.4);
   assert.equal(runLevelAt(ks, 500), null, "before it");
-  assert.equal(runLevelAt(ks, 15_000), null, "after the effect stopped");
-  // The fade into 12 s starts from a Fade in keyframe: it jumps there instead of starting the effect every 0.1 s.
-  assert.equal(sampleTrack(ks, 11_000).intensity, 0.4);
-  // With no fade out it stays on.
-  const on = effectRuns([start({ power: true, intensity: 0 }), kf(1000, { intensity: 1, effect: { id: "fade_in", settings: { fadeIn: 2 } } })])[0];
-  assert.equal(runLevel(on, 60_000), 1);
+  assert.equal(runLevelAt(ks, 9000), null, "after the next keyframe: the light is back to normal");
+  // At 8 s the effect is gone: the track's white again, at the keyframe's intensity; sent as a white, which ends the effect.
+  assert.deepEqual(sampleTrack(ks, 8000), { power: true, intensity: 0.4, mode: "white", kelvin: 4000, gm: 0 });
+  const before = commandsFor(null, sampleTrack(ks, 7900)).sent;
+  assert.deepEqual(commandsFor(before, sampleTrack(ks, 8000)).commands, [{ op: "cct", kelvin: 4000, gm: 0 }, { op: "intensity", value: 0.4 }]);
+  // A normal fade from there on.
+  assert.equal(sampleTrack(ks, 10_000).intensity, 0.30000000000000004);
+  // After a run that faded out, a keyframe that sets no intensity keeps the light dark; staying on, at its level.
+  const out = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 }), kf(1000, { intensity: 0.8, effect: fx }), kf(8000, { kelvin: 3200 })];
+  assert.equal(sampleTrack(out, 8000).intensity, 0);
+  const stays = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 }), kf(1000, { intensity: 0.8, effect: { id: "fade_in", settings: { fadeIn: 2 } } }), kf(8000, { kelvin: 3200 })];
+  assert.equal(sampleTrack(stays, 8000).intensity, 0.8);
+  // A fade out of the run's keyframe is not played: it jumps.
+  const fadeAfter = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 }), kf(1000, { intensity: 0.8, effect: fx }), kf(10_000, { intensity: 0.2, fadeIn: "linear" })];
+  assert.equal(sampleTrack(fadeAfter, 9000).intensity, 0.8);
 });
-
 test("a Fade in's shape: the parent at 0, the peak, the end of the hold and of the fade out, its curve (#426)", async () => {
   const { runShapes } = await import("./look.ts");
   const ks = [start({ power: true, intensity: 0, kelvin: 4000, gm: 0 }), kf(1000, { intensity: 0.4, effect: { id: "fade_in", settings: { fadeIn: 2, hold: 3, fadeOut: 1, choice: 3 } } }), kf(10_000, { effect: { id: null } })];

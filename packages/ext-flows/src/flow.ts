@@ -254,6 +254,12 @@ function heldAt(ks: readonly Keyframe[], i: number): SequenceSample {
   const out: SequenceSample = {};
   for (let j = 0; j <= i; j++) {
     const k = ks[j];
+    // Fade in is a one-shot (#426): it is not held past its keyframe. The next one takes the light back with a white
+    // or colour (commandsFor sends one, which ends the effect on the light), at 0 after a run that faded out.
+    if (out.effect?.id === "fade_in") {
+      if ((effectSettingsOf("fade_in", out.effect.settings).fadeOut ?? 0) > 0) out.intensity = 0;
+      delete out.effect;
+    }
     if (k.power !== undefined) out.power = k.power;
     if (k.intensity !== undefined) out.intensity = k.intensity;
     if (k.kelvin !== undefined) { out.mode = "white"; out.kelvin = k.kelvin; out.gm = k.gm ?? out.gm ?? 0; }
@@ -273,14 +279,13 @@ const fadeInto = (ks: readonly Keyframe[], i: number) =>
 
 /**
  * A Fade in run (#426): the MC's effect that rises from dark to the light's intensity, holds and may fade back out by
- * itself. It starts at the keyframe that sets it, and again at every keyframe that changes the intensity or switches
- * the light on while it is the effect (the effect carries the intensity, so the light starts it again). Keyframes are
- * kept out of a run (edit.ts) and do not fade out of one.
+ * itself. It starts at the keyframe that sets it and only there: a one-shot, not held by the keyframes after it (see
+ * heldAt). Keyframes are kept out of a run (edit.ts) and do not fade out of one.
  */
 export interface EffectRun {
   /** The keyframe that starts it. */
   id: string;
-  /** The keyframe that set the effect and holds its times (the same one, unless a later intensity change started it again). */
+  /** The keyframe that holds its times: the one that starts it (a one-shot). */
   sourceId: string;
   from: number;
   inMs: number;
@@ -299,19 +304,15 @@ export const runLength = (r: EffectRun) => r.inMs + (r.outMs ? r.holdMs + r.outM
 /** A track's Fade in runs, in time order. */
 export function effectRuns(keyframes: readonly Keyframe[]): EffectRun[] {
   const ks = sorted(keyframes), out: EffectRun[] = [];
-  let prev: SequenceSample = {}, source = "";
   for (let i = 0; i < ks.length; i++) {
     const k = ks[i], held = heldAt(ks, i);
-    if (k.effect !== undefined) source = k.id;
-    if (held.effect?.id === "fade_in" && held.power !== false
-      && (k.effect?.id === "fade_in" || (k.intensity !== undefined && k.intensity !== prev.intensity) || (k.power === true && prev.power === false))) {
+    if (k.effect?.id === "fade_in" && held.effect?.id === "fade_in" && held.power !== false) {
       const s = effectSettingsOf("fade_in", held.effect.settings);
       out.push({
-        id: k.id, sourceId: source || k.id, from: k.at, inMs: Math.round((s.fadeIn ?? 3) * 1000), holdMs: Math.round((s.hold ?? 0) * 1000), outMs: Math.round((s.fadeOut ?? 0) * 1000),
+        id: k.id, sourceId: k.id, from: k.at, inMs: Math.round((s.fadeIn ?? 3) * 1000), holdMs: Math.round((s.hold ?? 0) * 1000), outMs: Math.round((s.fadeOut ?? 0) * 1000),
         curve: PROGRAM_CURVES[s.choice ?? 0] ?? "linear", level: held.intensity ?? 0.5,
       });
     }
-    prev = held;
   }
   return out;
 }
