@@ -19,11 +19,11 @@ import { ControlView, useHeld } from "./Controls";
 import { claim, command, isBusy, request, useHardware, type HardwareCtx } from "./link";
 
 export const TYPE_LOOK: Record<HardwareType, { icon: IconName; color: number }> = { light: { icon: "light-fixture", color: 3 }, battery: { icon: "battery", color: 4 }, camera: { icon: "video", color: 1 }, transmitter: { icon: "antenna", color: 8 } };
-const bodyOf = (d: FileRec) => d.body as unknown as HardwareBody;
-const liveOf = (ctx: HardwareCtx, id: string): FixtureLive | undefined => ctx.state?.devices.find((x) => x.id === id);
+export const bodyOf = (d: FileRec) => d.body as unknown as HardwareBody;
+export const liveOf = (ctx: HardwareCtx, id: string): FixtureLive | undefined => ctx.state?.devices.find((x) => x.id === id);
 
 /** How a device's connection reads, in colour. */
-function linkOf(d: FileRec, ctx: HardwareCtx): { tone: Tone; label: string } {
+export function linkOf(d: FileRec, ctx: HardwareCtx): { tone: Tone; label: string } {
   const b = bodyOf(d), m = modelOf(b.model), l = liveOf(ctx, d.id);
   if (b.asleep) return { tone: "off", label: "Asleep · not connecting" };
   if (m?.transport === "wifi") return { tone: "off", label: "On the device only" };

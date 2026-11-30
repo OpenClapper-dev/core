@@ -1,8 +1,18 @@
 // The Hardware extension in the Studio (docs/features/hardware.md): its devices in the Devices app, and its phone app
 // as a tab a phone can show. Imported only by src/extensions.ts.
 import { HARDWARE_TYPES } from "@openclapper/ext-hardware";
+import { registerApp } from "../../apps/registry";
 import { registerDeviceView, registerPhoneTab } from "../../devices";
+import { registerFileLook } from "../../fileKinds";
+import { RemotesApp } from "./RemotesApp";
 import { Card, Toolbar, cells, useContext } from "./view";
 
 registerDeviceView({ extension: "hardware", kinds: HARDWARE_TYPES, useContext, Card, cells, Toolbar });
 registerPhoneTab({ id: "hardware", label: "Hardware", icon: "light-fixture", extension: "hardware" });
+// Remotes (#426): a remote control built from chosen controls of the account's devices; a file of the account home.
+registerApp({
+  id: "remotes", name: "Remotes", glyph: "sliders", color: 9, tier: "extension", extension: "hardware", singleton: true, opens: ["remote"],
+  defaultSize: { w: 1180, h: 760 }, minSize: { w: 820, h: 480 }, component: RemotesApp,
+  fromRoute: (rest) => ({ resource: rest ? { type: "remote", id: rest } : null }), about: "Remote controls built from your devices' controls",
+});
+registerFileLook("remote", { glyph: "sliders", color: 9 });

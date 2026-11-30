@@ -82,3 +82,80 @@ test("passive mode: what holds a light, and what is left at 0", async () => {
   assert.equal(parseClaim({ hand: "yes", flows: [] }), null);
   assert.equal(parseClaim({ hand: false, flows: [{ devices: ["x"], passive: false }] }), null);
 });
+
+test("a remote: panes of chosen controls, checked for shape; a tool is one switch for the outputs picked", async () => {
+  const { remoteError, toolValue, toolCommands, toolLabel } = await import("./remote.ts");
+  const { holdModes } = await import("./passive.ts");
+  const dev = "11111111-1111-4111-8111-111111111111";
+  const ok = { panes: [{ id: "p1", device: dev, items: [{ control: "record" }, { control: "iso" }, { tool: "false-colour", outputs: ["hdmi"] }] }, { id: "p2", device: null, title: "Key", items: [] }] };
+  assert.equal(remoteError(ok), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso" }, { control: "iso" }] }] })!, /once/);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ tool: "false-colour", outputs: [] }] }] })!, /outputs/);
+  assert.match(remoteError({ panes: [{ id: "p1", device: "x", items: [] }] })!, /device/);
+  // Half the width: a flag on a control or a tool.
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", half: true }, { tool: "zebra", outputs: ["lcd"], half: true }] }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", half: "yes" }] }] })!, /half/);
+  // A choice with only some of its options: checked, and shown as buttons when few.
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", only: [100, 1250] }] }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", only: [] }] }] })!, /only/);
+  const { remoteControl } = await import("./remote.ts");
+  const iso = { id: "iso", label: "ISO", group: "Exposure", kind: "choice" as const, display: "select" as const, options: [100, 400, 1250, 3200].map((v) => ({ value: v, label: String(v) })) };
+  const few = remoteControl(iso, { control: "iso", only: [100, 1250] }) as typeof iso;
+  assert.deepEqual([few.options.map((o) => o.value), few.display], [[100, 1250], "segmented"]);
+  assert.equal(remoteControl(iso, { control: "iso" }), iso);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [] }, { id: "p1", device: dev, items: [] }] })!, /its own/);
+  const it = { tool: "false-colour" as const, outputs: ["lcd" as const, "hdmi" as const] };
+  assert.equal(toolLabel(it), "False colour");
+  assert.equal(toolLabel({ tool: "false-colour", outputs: ["hdmi"] }), "False colour · HDMI");
+  // Unknown until set; on only when on every output picked; switching keeps the output's other tools.
+  assert.equal(toolValue(undefined, it), undefined);
+  const live = { telemetry: { camera: { outputs: { "4.1": { 1: 0x1 | 0x4, 2: 0x1 } } } } } as never;
+  assert.equal(toolValue(live, it), false);
+  assert.equal(toolValue(live, { tool: "false-colour", outputs: ["lcd"] }), true);
+  const cmds = toolCommands(live, it, true) as { op: string; message: { data: number[] } }[];
+  assert.deepEqual(cmds.map((c) => c.message.data), [[0x5, 1], [0x5, 2]]);
+  // A device on an open remote is held by hand, others stay passive.
+  assert.deepEqual([...holdModes([{ id: dev }, { id: "22222222-2222-4222-8222-222222222222" }], [{ hand: false, flows: [], hands: [dev] }]).values()], ["hand", "passive"]);
+});
+
+test("a remote's group of switches: one on at a time, bits of one parameter in one message", async () => {
+  const { remoteError, pickCommands, pickValue } = await import("./remote.ts");
+  const { modelOf } = await import("./catalogue.ts");
+  const dev = "11111111-1111-4111-8111-111111111111", cam = modelOf("bmd-pocket-6k")!;
+  const pick = [{ control: "grid-thirds" }, { control: "grid-cross" }, { control: "grid-dot" }];
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick, label: "Grid", half: true }] }] }), null);
+  // A switch is on a pane once, alone or in a group.
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick }, { control: "grid-cross" }] }] })!, /once/);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick: [] }] }] })!, /pick/);
+  // Thirds is on: picking Cross leaves only Cross, in one message of the overlays parameter.
+  const live = { telemetry: { camera: { params: { "3.3": [2, 80, 0, 1] } } } } as never;
+  assert.equal(pickValue(cam, live, pick), 0);
+  const cmds = pickCommands(cam, live, pick, 1) as { message: { category: number; parameter: number; data: number[] } }[];
+  assert.equal(cmds.length, 1);
+  assert.deepEqual([cmds[0].message.category, cmds[0].message.parameter, cmds[0].message.data], [3, 3, [2, 80, 0, 2]]);
+  // Off: none of them.
+  assert.deepEqual((pickCommands(cam, live, pick, -1) as typeof cmds)[0].message.data, [2, 80, 0, 0]);
+  // An off button: grid and false colour off together, whatever else is on the pane; one message per parameter.
+  const { offCommands } = await import("./remote.ts");
+  const clean = [{ control: "grid-thirds" }, { control: "grid-cross" }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }];
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick }, { off: clean, label: "Clean feed" }] }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ off: clean }] }] })!, /label/);
+  const off = offCommands(cam, { telemetry: { camera: { params: { "3.3": [2, 80, 0, 3] }, outputs: { "4.1": { 2: 0x4 | 0x1 } } } } } as never, clean) as typeof cmds;
+  assert.deepEqual(off.map((c) => c.message.data), [[2, 80, 0, 0], [0x1, 2]]);
+  // An off button names a group of its pane as a whole; pressed again, what was on comes back.
+  const { offSwitches, switchesOn, onCommands } = await import("./remote.ts");
+  const pane = { items: [{ pick, label: "Grid", id: "g1" }, { off: [{ group: "g1" }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }], label: "Clean feed" }] };
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, ...pane }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ off: [{ group: "gone" }], label: "X" }] }] })!, /group/);
+  const members = offSwitches(pane as never, pane.items[1].off as never);
+  assert.deepEqual(members.map((x) => ("control" in x ? x.control : x.tool)), ["grid-thirds", "grid-cross", "grid-dot", "false-colour"]);
+  const was = { telemetry: { camera: { params: { "3.3": [2, 80, 0, 2] }, outputs: { "4.1": { 2: 0x4 } } } } } as never;
+  const on = switchesOn(cam, was, members);
+  assert.deepEqual(on.map((x) => ("control" in x ? x.control : x.tool)), ["grid-cross", "false-colour"]);
+  const dark = { telemetry: { camera: { params: { "3.3": [2, 80, 0, 0] }, outputs: { "4.1": { 2: 0 } } } } } as never;
+  assert.deepEqual((onCommands(cam, dark, on) as typeof cmds).map((c) => c.message.data), [[2, 80, 0, 2], [0x4, 2]]);
+  // Tools in a group: false colour on HDMI on, focus assist off, one message for the output's tools.
+  const tools = [{ tool: "focus-assist" as const, outputs: ["hdmi" as const] }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }];
+  const t = pickCommands(cam, { telemetry: { camera: { params: {}, outputs: { "4.1": { 2: 0x2 | 0x1 } } } } } as never, tools, 1) as typeof cmds;
+  assert.deepEqual(t.map((c) => c.message.data), [[0x4 | 0x1, 2]]);
+});

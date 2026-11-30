@@ -93,7 +93,7 @@ function handle(r: HardwareRequest) {
     case "scan": if (r.on) void startScan(); else stopScan("idle"); return;
     case "provision": void provision(r.device, !!r.fresh); return;
     case "proxy.ask": case "proxy.take": return;
-    case "claim": claims.set(r.client, { claim: { hand: r.hand, flows: r.flows }, at: Date.now() }); together(r.flows); reconcile(); return;
+    case "claim": claims.set(r.client, { claim: { hand: r.hand, flows: r.flows, hands: r.hands }, at: Date.now() }); together(r.flows); reconcile(); return;
     case "command": {
       if (!getDevices().some((d) => d.id === r.device)) { log("warn", "proxy: command for an unknown device", { device: r.device }); return; }
       const c = keptDark(r.device, r.command);
@@ -144,7 +144,7 @@ let modes = new Map<string, HoldMode>();
 const lastLevel = new Map<string, number>(), zeroAt = new Map<string, number>(), restore = new Set<string>();
 let startedAt = 0;
 
-const localClaim = (): HardwareClaim => ({ hand: [...local.values()].some((c) => c.hand), flows: [...local.values()].flatMap((c) => c.flows ?? []) });
+const localClaim = (): HardwareClaim => ({ hand: [...local.values()].some((c) => c.hand), flows: [...local.values()].flatMap((c) => c.flows ?? []), hands: [...new Set([...local.values()].flatMap((c) => c.hands ?? []))] });
 /**
  * What a screen of this phone holds (`source`: which screen), or null when it lets go: hand control (the Hardware
  * tab in front), a flow's lights (Live, playing or running; `passive`: put to 0). Goes to the proxy at once.

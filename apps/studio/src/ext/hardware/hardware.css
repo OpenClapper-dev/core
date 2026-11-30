@@ -48,3 +48,50 @@
 .hw-pick__now > span { color: var(--text-secondary); }
 /* Keep on (#426, passive mode): the switch and what it means now. */
 .hw-keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+/* Remotes (#426): the list, the panes being edited, the remote itself live. */
+.hw-remotes { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(360px, 1fr) minmax(280px, 360px); }
+.hw-remotes > * { min-width: 0; min-height: 0; overflow: auto; }
+.hw-remotes__list { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-right: var(--border-w) solid var(--border-divider); }
+.hw-remotes__none { grid-column: 2 / -1; display: grid; place-items: center; }
+.hw-remotes__edit { display: flex; flex-direction: column; }
+.hw-remotes__panes { display: grid; gap: var(--space-4); padding: var(--space-4); align-content: start; }
+.hw-remotes__live { padding: var(--space-4); border-left: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); display: grid; gap: var(--space-3); align-content: start; }
+.hw-remotes__live h4 { margin: 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.hw-remote { display: grid; gap: var(--space-4); }
+.hw-rpane { display: grid; gap: var(--space-3); padding: var(--space-4); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); }
+.hw-rpane > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.hw-rpane--edit > header { justify-content: flex-start; flex-wrap: wrap; }
+.hw-rpane--edit > header > .oc-input:nth-of-type(1) { flex: 1; min-width: 120px; }
+.hw-ritem { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--surface-sunken); }
+.hw-ritem__name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); font-weight: var(--weight-medium); }
+.hw-ritem__name small { color: var(--text-secondary); font-weight: var(--weight-regular); }
+.hw-ctl.is-unknown { opacity: .7; }
+/* A row dragged by its grip (#426): the one taken dimmed, a line where it goes. */
+.hw-ritem__grip { display: inline-grid; place-items: center; width: 20px; align-self: stretch; color: var(--text-secondary); cursor: grab; touch-action: none; }
+.hw-ritem__grip:active { cursor: grabbing; }
+.hw-ritem.is-dragged { opacity: .5; }
+.hw-ritem.is-drop-top { box-shadow: inset 0 3px 0 var(--accent); }
+.hw-ritem.is-drop-bottom { box-shadow: inset 0 -3px 0 var(--accent); }
+.hw-ritem.is-drop-left { box-shadow: inset 3px 0 0 var(--accent); }
+.hw-ritem.is-drop-right { box-shadow: inset -3px 0 0 var(--accent); }
+/* A pane's controls (#426): each the whole width, or half so two share a row. */
+.hw-rgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-4); align-items: end; }
+.hw-rcell { grid-column: span 2; min-width: 0; }
+.hw-rcell.is-half { grid-column: span 1; }
+.hw-rcell .hw-ctl, .hw-rcell .hw-ctl--range, .hw-rcell .oc-selectbox { width: 100%; }
+/* The editor's panes are laid out as the remote (#426): a control the whole width, or two halves sharing a row. */
+.hw-rgrid--edit { align-items: stretch; gap: var(--space-2); }
+.hw-rgrid--edit > .hw-ritem { grid-column: span 2; flex-wrap: wrap; padding-block: var(--space-1); }
+.hw-rgrid--edit > .hw-ritem.is-half { grid-column: span 1; }
+.hw-rgrid--edit .hw-ritem__name { flex-wrap: wrap; row-gap: 0; }
+/* The options a choice offers on a remote (#426): a list of ticks. */
+.hw-ronly { display: grid; gap: var(--space-2); min-width: 200px; max-height: 320px; overflow: auto; padding: var(--space-2); }
+/* A group of switches in the editor (#426): its heading, its buttons as chips, one more to add. */
+.hw-rpick { align-items: center; flex-wrap: wrap; gap: var(--space-2); font-weight: var(--weight-regular); }
+.hw-rpick__one { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-h-sm); padding: 0 var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--font-size-sm); white-space: nowrap; }
+.hw-rpick__one > button { display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.hw-rpick__one > button:hover { background: var(--surface-hover); color: var(--text); }
+.hw-rpick > small { color: var(--text-secondary); }
+.hw-rcell > .oc-btn { width: 100%; }
+.hw-rpane--edit .hw-row { flex-wrap: wrap; }
+.hw-rpick__one.is-group { border-color: var(--accent); background: var(--accent-tint); font-weight: var(--weight-medium); }
