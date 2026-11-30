@@ -97,4 +97,4 @@ A camera layout can place **Hardware** (`registerCameraControl`). On the phone i
 
 ## On the server
 
-Routes in `apps/worker/src/ext/hardware/routes.ts` ([api](../api.md), "Hardware"); table `hw_mesh_networks` (migration `0009_hardware.sql`).
+Routes in `apps/worker/src/ext/hardware/routes.ts` ([api](../api.md), "Hardware"); table `hw_mesh_networks` (in the baseline migration).
