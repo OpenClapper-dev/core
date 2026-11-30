@@ -5,8 +5,8 @@
  * with the controls picked from its catalogue model, in the owner's order. Made and edited in the Studio.
  */
 import { registerFileType, type FileType } from "@openclapper/model";
-import { CCU_TYPE } from "./cameraControl.ts";
-import { OUTPUT_ROWS, OUTPUTS, outputBits, type Control, type Model } from "./catalogue.ts";
+import { CCU_TYPE, type CameraTelemetry } from "./cameraControl.ts";
+import { OUTPUT_ROWS, OUTPUTS, controlCommand, controlValue, outputBits, type Control, type Model } from "./catalogue.ts";
 import type { FixtureLive, LightCommand } from "./lightProxy.ts";
 
 /** A camera's monitoring tools and overlays a remote can switch (the rows of the outputs table), by a stable id. */
@@ -24,10 +24,21 @@ export type RemoteItem = ({
   control: string;
   /** For a control that is a choice (#426): the options offered on the remote, by value (ISO 100 and 1250 of the camera's twenty). Absent: all. */
   only?: number[];
-} | { tool: RemoteToolId; outputs: RemoteOutputId[] }) & {
+} | { tool: RemoteToolId; outputs: RemoteOutputId[] } | {
+  /**
+   * Switches that exclude each other, as one control (#426): one button each and Off; picking one switches the
+   * others off (the camera's grid: thirds, cross or centre dot). Each a switch of the device or one of its tools.
+   */
+  pick: RemoteSwitch[];
+  /** Its heading; absent: none. */
+  label?: string;
+}) & {
   /** Half the pane's width (#426): two such in a row share it, so a pane takes less room. Absent: the whole width. */
   half?: true;
 };
+/** An on/off thing of a device: a control that is a switch, or a monitoring tool on the outputs picked. */
+export type RemoteSwitch = { control: string } | { tool: RemoteToolId; outputs: RemoteOutputId[] };
+export const REMOTE_PICK_MAX = 8;
 export interface RemotePane {
   id: string;
   /** The device it controls; null until one is picked. */
@@ -42,6 +53,17 @@ export const REMOTE_PANES_MAX = 6, REMOTE_ITEMS_MAX = 40;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** A switch's key on its pane (each is on a pane once, alone or in a group). */
+export const switchKey = (sw: RemoteSwitch) => ("tool" in sw ? `t:${sw.tool}` : `c:${sw.control}`);
+/** Null when it is a switch reference of the right shape. */
+function switchError(v: unknown): string | null {
+  if (!isRecord(v)) return "is a control or a tool";
+  if (typeof v.control === "string") return Object.keys(v).length === 1 && /^[a-z0-9][a-z0-9-]{0,39}$/i.test(v.control) ? null : "is { control }";
+  if (Object.keys(v).some((k) => k !== "tool" && k !== "outputs") || !REMOTE_TOOLS.some((t) => t.id === v.tool)) return "names a control or a tool";
+  if (!Array.isArray(v.outputs) || !v.outputs.length || new Set(v.outputs).size !== v.outputs.length || v.outputs.some((o) => !OUTPUTS.some((x) => x.id === o))) return "lists its outputs, at least one, each once";
+  return null;
+}
 
 /** Null when the body is a valid remote. A control is checked for its shape only: the device (and so its model) may change or go. */
 export function remoteError(input: object): string | null {
@@ -62,7 +84,17 @@ export function remoteError(input: object): string | null {
       const where = `${at}.items[${j}]`;
       if (!isRecord(it)) return `${where} is a control or a tool`;
       if (it.half !== undefined && it.half !== true) return `${where}.half is true or absent`;
-      if (typeof it.control === "string") {
+      if (Array.isArray(it.pick)) {
+        if (Object.keys(it).some((k) => k !== "pick" && k !== "label" && k !== "half")) return `${where} is { pick, label? }`;
+        if (it.label !== undefined && (typeof it.label !== "string" || !it.label.trim() || it.label.length > 30)) return `${where}.label is 1 to 30 characters`;
+        if (!it.pick.length || it.pick.length > REMOTE_PICK_MAX) return `${where}.pick lists 1 to ${REMOTE_PICK_MAX} switches`;
+        for (const [k, sw] of it.pick.entries()) {
+          const e = switchError(sw), key = e ? "" : switchKey(sw as RemoteSwitch);
+          if (e) return `${where}.pick[${k}] ${e}`;
+          if (seen.has(key)) return `${where}.pick[${k}]: a control or tool is on a pane once`;
+          seen.add(key);
+        }
+      } else if (typeof it.control === "string") {
         if (Object.keys(it).some((k) => k !== "control" && k !== "half" && k !== "only") || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(it.control)) return `${where}.control is a control's id`;
         if (it.only !== undefined && (!Array.isArray(it.only) || !it.only.length || it.only.length > 200 || new Set(it.only).size !== it.only.length || it.only.some((v) => typeof v !== "number" || !Number.isFinite(v)))) return `${where}.only lists option values, at least one, each once`;
         if (seen.has(`c:${it.control}`)) return `${where}: a control is on a pane once`;
@@ -116,4 +148,57 @@ export function toolCommands(live: FixtureLive | undefined, it: Extract<RemoteIt
     const out = OUTPUTS.find((x) => x.id === o)!, was = outputBits(live, t.key, out.bit) ?? 0, bits = on ? was | t.bit : was & ~t.bit;
     return { op: "ccu", message: { category: t.key === "4.1" ? 4 : 3, parameter: t.key === "4.1" ? 1 : 0, type: CCU_TYPE.int16, operation: 0, data: [bits, out.bit] } } as LightCommand;
   });
+}
+
+/* ---------- A group of switches that exclude each other (#426). ---------- */
+
+/** The switches a pane can group from a model: its switch controls. (Its tools come with their outputs.) */
+export const remoteSwitches = (m: Model) => remoteControls(m).filter((c) => c.kind === "switch");
+/** A switch's label in a group. */
+export function switchLabel(m: Model, sw: RemoteSwitch): string {
+  return "tool" in sw ? toolLabel(sw) : m.controls.find((c) => c.id === sw.control)?.label ?? sw.control;
+}
+/** Whether a switch is on (undefined: a tool not set from here yet). */
+function switchOn(m: Model, live: FixtureLive | undefined, sw: RemoteSwitch): boolean | undefined {
+  if ("tool" in sw) return toolValue(live, sw);
+  const c = m.controls.find((x) => x.id === sw.control);
+  return c ? !!controlValue(m, c, live) : false;
+}
+/** Which of a group is on: its place in the group, -1 for none (Off). The first one on counts when several are. */
+export const pickValue = (m: Model, live: FixtureLive | undefined, pick: readonly RemoteSwitch[]): number => pick.findIndex((sw) => switchOn(m, live, sw) === true);
+
+/** A message taken into the state it will lead to, so the next one of the same parameter builds on it. */
+function after(live: FixtureLive | undefined, cmd: LightCommand): FixtureLive | undefined {
+  if (cmd.op !== "ccu" || !Array.isArray(cmd.message.data)) return live;
+  const key = `${cmd.message.category}.${cmd.message.parameter}`, data = cmd.message.data as number[];
+  const cam = (live?.telemetry?.camera ?? { params: {} }) as CameraTelemetry;
+  const next = key === "4.1" || key === "3.0"
+    ? { ...cam, outputs: { ...cam.outputs, [key]: { ...cam.outputs?.[key], [data[1]]: data[0] } } }
+    : { ...cam, params: { ...cam.params, [key]: data } };
+  return { ...(live as FixtureLive), telemetry: { ...live?.telemetry, camera: next } as FixtureLive["telemetry"] };
+}
+/**
+ * The messages that leave exactly one of a group on (`index`), or none (-1): the others off first, then the one
+ * picked. Switches that are bits of one parameter (the grid's) end up as one message with the final bits.
+ */
+export function pickCommands(m: Model, live: FixtureLive | undefined, pick: readonly RemoteSwitch[], index: number): LightCommand[] {
+  const out = new Map<string, LightCommand>();
+  let state = live;
+  const send = (cmds: (LightCommand | null)[]) => {
+    for (const c of cmds) {
+      if (!c) continue;
+      const key = c.op === "ccu" ? `${c.message.category}.${c.message.parameter}${c.message.category === 4 && c.message.parameter === 1 || c.message.category === 3 && c.message.parameter === 0 ? `@${(c.message.data as number[])[1]}` : ""}` : `${c.op}:${out.size}`;
+      // The last message of a parameter carries what the earlier ones set: one is enough.
+      out.delete(key); out.set(key, c);
+      state = after(state, c);
+    }
+  };
+  const set = (sw: RemoteSwitch, on: boolean) => {
+    if ("tool" in sw) { send(toolCommands(state, sw, on)); return; }
+    const c = m.controls.find((x) => x.id === sw.control);
+    if (c) send([controlCommand(m, c, on, state)]);
+  };
+  pick.forEach((sw, i) => { if (i !== index) set(sw, false); });
+  if (index >= 0 && pick[index]) set(pick[index], true);
+  return [...out.values()];
 }

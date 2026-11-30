@@ -1,7 +1,7 @@
 // A remote as it is used (#426, packages/ext-hardware/src/remote.ts): its panes, each one device with the controls
 // picked for it, live. The Studio draws it in the Remotes app beside the editor; the device has its own (ui/Remote.tsx).
-import { ConnectionMark, EmptyState, Switch, cx } from "@openclapper/design";
-import { modelOf, remoteControl, remoteControls, toolCommands, toolLabel, toolValue, type RemoteBody, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { ConnectionMark, EmptyState, Segmented, Switch, cx } from "@openclapper/design";
+import { modelOf, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type RemoteBody, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
 import type { FileRec } from "../../api";
 import { ControlView, useHeld } from "./Controls";
 import { command, isBusy, type HardwareCtx } from "./link";
@@ -13,6 +13,13 @@ function Pane({ pane, devices, ctx }: { pane: RemotePane; devices: FileRec[]; ct
   if (!d || !m) return <section className="hw-rpane"><header><strong>{pane.title ?? "No device"}</strong></header><p className="hw-note">{pane.device ? "Its device is gone: pick another in the Remotes app." : "No device picked yet."}</p></section>;
   const live = liveOf(ctx, d.id), link = linkOf(d, ctx), ready = live?.link === "ready" && !isBusy(d.id);
   const row = (it: RemoteItem) => {
+    if ("pick" in it) {
+      // Switches that exclude each other: one button each and Off.
+      const key = `pick:${it.pick.map(switchKey).join(",")}`, v = Number(held.get(key, pickValue(m, live, it.pick)));
+      return <div key={key} className={cx("hw-rcell", it.half && "is-half")}><div className="hw-ctl">{it.label && <small>{it.label}</small>}
+        <Segmented label={it.label ?? "One of"} value={String(v)} disabled={!ready} onChange={(x: string) => { const i = Number(x); held.set(key, i); for (const c of pickCommands(m, live, it.pick, i)) command(d.id, c); }}
+          options={[{ value: "-1", label: "Off" }, ...it.pick.map((sw, i) => ({ value: String(i), label: switchLabel(m, sw) }))]} /></div></div>;
+    }
     if ("tool" in it) {
       // The camera does not report its tools: unknown until switched from here.
       const v = held.get(`tool:${it.tool}`, toolValue(live, it));

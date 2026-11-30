@@ -5,8 +5,8 @@ import "./hardware.css";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, Checkbox, EmptyState, Icon, List, ListRow, Popover, Select, Spinner, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
 import {
-  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_PANES_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, toolLabel,
-  type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteToolId,
+  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, remoteSwitches, switchKey, switchLabel, toolLabel,
+  type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
 } from "@openclapper/ext-hardware";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
@@ -136,10 +136,31 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
           {!body.panes.length && <EmptyState icon="sliders" title="No panes yet">A pane is one device with the controls you pick for it. Add one, then pick its device.</EmptyState>}
           {body.panes.map((p, pi) => {
             const d = devices.find((x) => x.id === p.device), m = d ? modelOf(bodyOf(d).model) : undefined;
-            const has = (it: RemoteItem) => p.items.some((x) => ("tool" in it ? "tool" in x && x.tool === it.tool : "control" in x && x.control === it.control));
+            // What is on the pane already, alone or in a group: each control and tool once.
+            const keyOf = (it: RemoteItem) => ("pick" in it ? `g:${switchKey(it.pick[0])}` : switchKey(it));
+            const onPane = new Set(p.items.flatMap((x) => ("pick" in x ? x.pick.map(switchKey) : [switchKey(x)])));
             const full = p.items.length >= REMOTE_ITEMS_MAX;
-            const controls = m ? remoteControls(m).filter((c) => !has({ control: c.id })) : [];
-            const tools = m && remoteHasTools(m) ? REMOTE_TOOLS.filter((t) => !has({ tool: t.id as RemoteToolId, outputs: [] })) : [];
+            const controls = m ? remoteControls(m).filter((c) => !onPane.has(`c:${c.id}`)) : [];
+            const tools = m && remoteHasTools(m) ? REMOTE_TOOLS.filter((t) => !onPane.has(`t:${t.id}`)) : [];
+            // The switches a group can take (#426): those not on the pane yet, and those on it alone (they move in).
+            const alone = new Set(p.items.flatMap((x) => ("pick" in x ? [] : [switchKey(x)])));
+            const switches: { key: string; label: string; sw: RemoteSwitch }[] = m ? [
+              ...remoteSwitches(m).filter((c) => !onPane.has(`c:${c.id}`) || alone.has(`c:${c.id}`)).map((c) => ({ key: `c:${c.id}`, label: `${c.group} · ${c.label}`, sw: { control: c.id } })),
+              ...(remoteHasTools(m) ? REMOTE_TOOLS.filter((t) => !onPane.has(`t:${t.id}`) || alone.has(`t:${t.id}`)).map((t) => {
+                const was = p.items.find((x) => "tool" in x && x.tool === t.id) as Extract<RemoteItem, { tool: string }> | undefined;
+                return { key: `t:${t.id}`, label: `Monitoring · ${t.label}`, sw: { tool: t.id as RemoteToolId, outputs: was?.outputs ?? OUTPUTS.map((o) => o.id) } };
+              }) : []),
+            ] : [];
+            /** A switch into a group (a new one, or the group at `into`); one on the pane alone moves in. */
+            const group = (key: string, into: number | null) => {
+              const sw = switches.find((x) => x.key === key)?.sw;
+              if (!sw) return;
+              patch(p.id, (x) => {
+                const target = into === null ? null : x.items[into];
+                const items = x.items.map((y) => (y === target && "pick" in y ? { ...y, pick: [...y.pick, sw] } : y)).filter((y) => "pick" in y || switchKey(y) !== key);
+                return { ...x, items: into === null ? [...items, { pick: [sw] }] : items };
+              });
+            };
             return (
               <section key={p.id} className="hw-rpane hw-rpane--edit">
                 <header>
@@ -157,10 +178,23 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
                     const c = "control" in it ? m && remoteControls(m).find((x) => x.id === it.control) : null;
                     const dr = drag?.pane === p.id ? drag : null, dp = dr?.drop;
                     return (
-                      <div key={"tool" in it ? `t:${it.tool}` : `c:${it.control}`} className={cx("hw-ritem", it.half && "is-half", dr?.from === i && "is-dragged",
+                      <div key={keyOf(it)} className={cx("hw-ritem", it.half && "is-half", dr?.from === i && "is-dragged",
                         dp?.kind === "side" && dp.target === i && `is-drop-${dp.side}`, dp?.kind === "row" && dp.mark === i && `is-drop-${dp.edge}`)}>
                         <span className="hw-ritem__grip" title="Drag: onto the left or right half of another to share its row, onto a row's top or bottom edge for a row of its own" onPointerDown={grab(p.id, i)}><Icon name="grip" size={14} /></span>
-                        <span className="hw-ritem__name">{"tool" in it ? toolLabel(it) : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>
+                        {"pick" in it ? (
+                          <span className="hw-ritem__name hw-rpick">
+                            <TextInput size="sm" aria-label="Group heading" placeholder="Heading" maxLength={30} value={it.label ?? ""} style={{ width: 110 }}
+                              onInput={(e) => { const t = e.currentTarget.value; patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => { if (k !== i || !("pick" in y)) return y; const { label: _was, ...rest } = y; return t.trim() ? { ...rest, label: t } : rest; }) })); }} />
+                            <span className="hw-rpick__one">Off</span>
+                            {it.pick.map((sw, k) => (
+                              <span key={switchKey(sw)} className="hw-rpick__one">{m ? switchLabel(m, sw) : switchKey(sw)}
+                                <button type="button" aria-label="Take it out of the group" title="Take it out of the group" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.flatMap((y, j) => (j !== i || !("pick" in y) ? [y] : y.pick.length === 1 ? [] : [{ ...y, pick: y.pick.filter((_, q) => q !== k) }])) }))}><Icon name="close" size={10} /></button>
+                              </span>
+                            ))}
+                            <Select size="sm" aria-label="Add a switch to the group" value="" disabled={it.pick.length >= REMOTE_PICK_MAX || !switches.length} onChange={(v: string) => { if (v) group(v, i); }}
+                              options={[{ value: "", label: "Add…" }, ...switches.map((x) => ({ value: x.key, label: x.label }))]} />
+                          </span>
+                        ) : <span className="hw-ritem__name">{"tool" in it ? toolLabel(it) : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>}
                         {"tool" in it && OUTPUTS.map((o) => (
                           <Checkbox key={o.id} checked={it.outputs.includes(o.id)} disabled={it.outputs.length === 1 && it.outputs.includes(o.id)}
                             onChange={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "tool" in y ? { ...y, outputs: (y.outputs.includes(o.id) ? y.outputs.filter((z) => z !== o.id) : OUTPUTS.map((z) => z.id).filter((z) => z === o.id || y.outputs.includes(z))) as RemoteOutputId[] } : y)) }))}>{o.label}</Checkbox>
@@ -188,6 +222,8 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
                   <div className="hw-row">
                     <Select size="sm" aria-label="Add a control" value="" disabled={full || !controls.length} onChange={(v: string) => { if (v) patch(p.id, (x) => ({ ...x, items: [...x.items, { control: v }] })); }}
                       options={[{ value: "", label: controls.length ? "Add a control…" : "Every control is on it" }, ...controls.map((c) => ({ value: c.id, label: `${c.group} · ${c.label}` }))]} />
+                    <Select size="sm" aria-label="Add a group of switches" value="" disabled={full || !switches.length} title="Switches that exclude each other, as one control: one button each and Off" onChange={(v: string) => { if (v) group(v, null); }}
+                      options={[{ value: "", label: switches.length ? "Add a group of switches…" : "No switch to group" }, ...switches.map((x) => ({ value: x.key, label: x.label }))]} />
                     {remoteHasTools(m) && <Select size="sm" aria-label="Add a monitoring tool" value="" disabled={full || !tools.length} onChange={(v: string) => { if (v) patch(p.id, (x) => ({ ...x, items: [...x.items, { tool: v as RemoteToolId, outputs: OUTPUTS.map((o) => o.id) }] })); }}
                       options={[{ value: "", label: tools.length ? "Add a monitoring tool…" : "Every tool is on it" }, ...tools.map((t) => ({ value: t.id, label: t.label }))]} />}
                   </div>

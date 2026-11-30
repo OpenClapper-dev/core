@@ -117,3 +117,26 @@ test("a remote: panes of chosen controls, checked for shape; a tool is one switc
   // A device on an open remote is held by hand, others stay passive.
   assert.deepEqual([...holdModes([{ id: dev }, { id: "22222222-2222-4222-8222-222222222222" }], [{ hand: false, flows: [], hands: [dev] }]).values()], ["hand", "passive"]);
 });
+
+test("a remote's group of switches: one on at a time, bits of one parameter in one message", async () => {
+  const { remoteError, pickCommands, pickValue } = await import("./remote.ts");
+  const { modelOf } = await import("./catalogue.ts");
+  const dev = "11111111-1111-4111-8111-111111111111", cam = modelOf("bmd-pocket-6k")!;
+  const pick = [{ control: "grid-thirds" }, { control: "grid-cross" }, { control: "grid-dot" }];
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick, label: "Grid", half: true }] }] }), null);
+  // A switch is on a pane once, alone or in a group.
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick }, { control: "grid-cross" }] }] })!, /once/);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick: [] }] }] })!, /pick/);
+  // Thirds is on: picking Cross leaves only Cross, in one message of the overlays parameter.
+  const live = { telemetry: { camera: { params: { "3.3": [2, 80, 0, 1] } } } } as never;
+  assert.equal(pickValue(cam, live, pick), 0);
+  const cmds = pickCommands(cam, live, pick, 1) as { message: { category: number; parameter: number; data: number[] } }[];
+  assert.equal(cmds.length, 1);
+  assert.deepEqual([cmds[0].message.category, cmds[0].message.parameter, cmds[0].message.data], [3, 3, [2, 80, 0, 2]]);
+  // Off: none of them.
+  assert.deepEqual((pickCommands(cam, live, pick, -1) as typeof cmds)[0].message.data, [2, 80, 0, 0]);
+  // Tools in a group: false colour on HDMI on, focus assist off, one message for the output's tools.
+  const tools = [{ tool: "focus-assist" as const, outputs: ["hdmi" as const] }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }];
+  const t = pickCommands(cam, { telemetry: { camera: { params: {}, outputs: { "4.1": { 2: 0x2 | 0x1 } } } } } as never, tools, 1) as typeof cmds;
+  assert.deepEqual(t.map((c) => c.message.data), [[0x4 | 0x1, 2]]);
+});

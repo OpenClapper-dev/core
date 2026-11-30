@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { modelOf, remoteControl, remoteControls, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
-import { Hint, makeStyles, Toggle, type } from "../../../ui";
+import { modelOf, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { Hint, makeStyles, Seg, Toggle, type } from "../../../ui";
 import { useDevices, type HardwareDevice } from "../library";
 import { claim, command, useHardware } from "../proxy";
 import type { PhoneRemote } from "../remotes";
@@ -36,6 +36,17 @@ function Pane({ pane, d, live, proxy, grow }: { pane: RemotePane; d: HardwareDev
   if (!d || !m) return <View style={[s.pane, grow && s.grow]}><Text style={s.name}>{pane.title ?? "No device"}</Text><Hint>{pane.device ? "Its device is gone: pick another in the Studio." : "No device picked yet."}</Hint></View>;
   const link = linkOf(d, live, proxy), ready = live?.link === "ready";
   const row = (it: RemoteItem) => {
+    if ("pick" in it) {
+      // Switches that exclude each other: one button each and Off.
+      const key = `pick:${it.pick.map(switchKey).join(",")}`, v = Number(held.get(key, pickValue(m, live, it.pick)));
+      return (
+        <View key={key} style={[it.half ? s.half : s.whole, s.pick]}>
+          {!!it.label && <Text style={s.pickLabel}>{it.label}</Text>}
+          <Seg block accessibilityLabel={it.label ?? "One of"} value={String(v)} disabled={!ready} onChange={(x) => { const i = Number(x); held.set(key, i); for (const c of pickCommands(m, live, it.pick, i)) command(d.id, c); }}
+            options={[{ id: "-1", label: "Off" }, ...it.pick.map((sw, i) => ({ id: String(i), label: switchLabel(m, sw) }))]} />
+        </View>
+      );
+    }
     if ("tool" in it) {
       // The camera does not report its tools: unknown until switched from here.
       const v = held.get(`tool:${it.tool}`, toolValue(live, it));
@@ -64,6 +75,8 @@ const useStyles = makeStyles((c) => ({
   grid: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", marginHorizontal: -6, rowGap: 8 },
   whole: { width: "100%", paddingHorizontal: 6 },
   half: { width: "50%", paddingHorizontal: 6 },
+  pick: { gap: 4 },
+  pickLabel: { ...type("caption"), color: c.textDim },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   name: { ...type("label"), color: c.text, flexShrink: 1 },
 }));
