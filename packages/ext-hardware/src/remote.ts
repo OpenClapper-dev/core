@@ -1,0 +1,101 @@
+/**
+ * A remote (#426): a remote control the owner builds from chosen controls of their devices, to have at hand beside
+ * something else (a flow on the tablet: the camera's record, ISO and false colour while setting the exposure). A
+ * file of the account home, like the devices it controls and a camera layout. It has panes; a pane is one device
+ * with the controls picked from its catalogue model, in the owner's order. Made and edited in the Studio.
+ */
+import { registerFileType, type FileType } from "@openclapper/model";
+import { CCU_TYPE } from "./cameraControl.ts";
+import { OUTPUT_ROWS, OUTPUTS, outputBits, type Model } from "./catalogue.ts";
+import type { FixtureLive, LightCommand } from "./lightProxy.ts";
+
+/** A camera's monitoring tools and overlays a remote can switch (the rows of the outputs table), by a stable id. */
+export const REMOTE_TOOLS = [
+  { id: "zebra", row: 0 }, { id: "focus-assist", row: 1 }, { id: "false-colour", row: 2 }, { id: "status", row: 3 }, { id: "guides", row: 4 },
+].map((t) => ({ id: t.id, ...OUTPUT_ROWS[t.row] }));
+export type RemoteToolId = "zebra" | "focus-assist" | "false-colour" | "status" | "guides";
+export type RemoteOutputId = (typeof OUTPUTS)[number]["id"];
+
+/**
+ * One thing on a pane: a control of the device's model (its catalogue id), or one of a camera's monitoring tools as
+ * a single switch for the outputs picked (the catalogue has them as a table, tool × output).
+ */
+export type RemoteItem = { control: string } | { tool: RemoteToolId; outputs: RemoteOutputId[] };
+export interface RemotePane {
+  id: string;
+  /** The device it controls; null until one is picked. */
+  device: string | null;
+  /** Its heading; absent: the device's name. */
+  title?: string;
+  items: RemoteItem[];
+}
+export interface RemoteBody { panes: RemotePane[] }
+
+export const REMOTE_PANES_MAX = 6, REMOTE_ITEMS_MAX = 40;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ID = /^[A-Za-z0-9_-]{1,40}$/;
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Null when the body is a valid remote. A control is checked for its shape only: the device (and so its model) may change or go. */
+export function remoteError(input: object): string | null {
+  const b = input as Record<string, unknown>;
+  for (const k of Object.keys(b)) if (k !== "panes") return `a remote has no "${k}"`;
+  if (!Array.isArray(b.panes) || b.panes.length > REMOTE_PANES_MAX) return `panes is a list of at most ${REMOTE_PANES_MAX}`;
+  const ids = new Set<string>();
+  for (const [i, p] of b.panes.entries()) {
+    const at = `panes[${i}]`;
+    if (!isRecord(p) || Object.keys(p).some((k) => !["id", "device", "title", "items"].includes(k))) return `${at} is { id, device, title?, items }`;
+    if (typeof p.id !== "string" || !ID.test(p.id) || ids.has(p.id)) return `${at}.id is 1 to 40 letters, digits, - or _, its own`;
+    ids.add(p.id);
+    if (p.device !== null && (typeof p.device !== "string" || !UUID.test(p.device))) return `${at}.device is a device's id or null`;
+    if (p.title !== undefined && (typeof p.title !== "string" || !p.title.trim() || p.title.length > 60)) return `${at}.title is 1 to 60 characters`;
+    if (!Array.isArray(p.items) || p.items.length > REMOTE_ITEMS_MAX) return `${at}.items is a list of at most ${REMOTE_ITEMS_MAX}`;
+    const seen = new Set<string>();
+    for (const [j, it] of p.items.entries()) {
+      const where = `${at}.items[${j}]`;
+      if (!isRecord(it)) return `${where} is a control or a tool`;
+      if (typeof it.control === "string") {
+        if (Object.keys(it).length !== 1 || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(it.control)) return `${where}.control is a control's id`;
+        if (seen.has(`c:${it.control}`)) return `${where}: a control is on a pane once`;
+        seen.add(`c:${it.control}`);
+      } else {
+        if (Object.keys(it).some((k) => k !== "tool" && k !== "outputs") || !REMOTE_TOOLS.some((t) => t.id === it.tool)) return `${where}.tool is one of ${REMOTE_TOOLS.map((t) => t.id).join(", ")}`;
+        if (!Array.isArray(it.outputs) || !it.outputs.length || new Set(it.outputs).size !== it.outputs.length || it.outputs.some((o) => !OUTPUTS.some((x) => x.id === o))) return `${where}.outputs lists ${OUTPUTS.map((o) => o.id).join(", ")}, at least one, each once`;
+        if (seen.has(`t:${String(it.tool)}`)) return `${where}: a tool is on a pane once`;
+        seen.add(`t:${String(it.tool)}`);
+      }
+    }
+  }
+  return null;
+}
+
+export const emptyRemote = (): RemoteBody => ({ panes: [] });
+export const REMOTE: FileType = {
+  type: "remote", label: "Remote", plural: "Remotes", roots: ["home"], version: 1,
+  empty: () => emptyRemote() as unknown as Record<string, unknown>,
+  check: (body) => remoteError(body),
+};
+registerFileType(REMOTE);
+
+/** What a pane can take from a model: its controls (not the outputs table, which comes as tools), and for a camera with one the tools. */
+export const remoteControls = (m: Model) => m.controls.filter((c) => c.kind !== "outputs");
+export const remoteHasTools = (m: Model) => m.controls.some((c) => c.kind === "outputs");
+/** A tool's label on a pane: "False colour · HDMI", or without outputs when it switches them all. */
+export function toolLabel(it: Extract<RemoteItem, { tool: string }>): string {
+  const t = REMOTE_TOOLS.find((x) => x.id === it.tool)!;
+  return it.outputs.length === OUTPUTS.length ? t.label : `${t.label} · ${it.outputs.map((o) => OUTPUTS.find((x) => x.id === o)!.label).join(" + ")}`;
+}
+/** A tool's switch: on when it is on every output picked; unknown (the camera does not report these) until set from here. */
+export function toolValue(live: FixtureLive | undefined, it: Extract<RemoteItem, { tool: string }>): boolean | undefined {
+  const t = REMOTE_TOOLS.find((x) => x.id === it.tool)!;
+  const bits = it.outputs.map((o) => outputBits(live, t.key, OUTPUTS.find((x) => x.id === o)!.bit));
+  return bits.some((b) => b === undefined) ? undefined : bits.every((b) => (b! & t.bit) !== 0);
+}
+/** The commands that switch a tool on or off on each output picked (one per output; the other tools of the output keep their state). */
+export function toolCommands(live: FixtureLive | undefined, it: Extract<RemoteItem, { tool: string }>, on: boolean): LightCommand[] {
+  const t = REMOTE_TOOLS.find((x) => x.id === it.tool)!;
+  return it.outputs.map((o) => {
+    const out = OUTPUTS.find((x) => x.id === o)!, was = outputBits(live, t.key, out.bit) ?? 0, bits = on ? was | t.bit : was & ~t.bit;
+    return { op: "ccu", message: { category: t.key === "4.1" ? 4 : 3, parameter: t.key === "4.1" ? 1 : 0, type: CCU_TYPE.int16, operation: 0, data: [bits, out.bit] } } as LightCommand;
+  });
+}

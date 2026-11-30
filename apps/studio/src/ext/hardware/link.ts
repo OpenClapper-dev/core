@@ -28,7 +28,7 @@ export const request = (r: HardwareRequest) => sendLink({ ch: HARDWARE_CHANNEL, 
 /* Passive mode (#426, ext-hardware passive.ts): what this tab holds goes to the proxy phone, again every CLAIM_EVERY_MS. */
 const CLIENT = `studio-${Math.random().toString(36).slice(2, 12)}`;
 const held = new Map<string, Partial<HardwareClaim>>();
-const ours = (): HardwareClaim => ({ hand: [...held.values()].some((c) => c.hand), flows: [...held.values()].flatMap((c) => c.flows ?? []) });
+const ours = (): HardwareClaim => ({ hand: [...held.values()].some((c) => c.hand), flows: [...held.values()].flatMap((c) => c.flows ?? []), hands: [...new Set([...held.values()].flatMap((c) => c.hands ?? []))] });
 const sendClaim = () => request({ type: "claim", client: CLIENT, ...ours() });
 /** What a part of this tab holds (`source`), or null when it lets go: hand control (the Devices app), a flow's lights. */
 export function claim(source: string, c: Partial<HardwareClaim> | null) {

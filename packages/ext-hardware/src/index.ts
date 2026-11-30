@@ -25,4 +25,5 @@ export * from "./device.ts";
 export * from "./protocol.ts";
 export * from "./effects.ts";
 export * from "./passive.ts";
+export * from "./remote.ts";
 export * from "./status.ts";

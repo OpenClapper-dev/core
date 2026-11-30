@@ -82,3 +82,27 @@ test("passive mode: what holds a light, and what is left at 0", async () => {
   assert.equal(parseClaim({ hand: "yes", flows: [] }), null);
   assert.equal(parseClaim({ hand: false, flows: [{ devices: ["x"], passive: false }] }), null);
 });
+
+test("a remote: panes of chosen controls, checked for shape; a tool is one switch for the outputs picked", async () => {
+  const { remoteError, toolValue, toolCommands, toolLabel } = await import("./remote.ts");
+  const { holdModes } = await import("./passive.ts");
+  const dev = "11111111-1111-4111-8111-111111111111";
+  const ok = { panes: [{ id: "p1", device: dev, items: [{ control: "record" }, { control: "iso" }, { tool: "false-colour", outputs: ["hdmi"] }] }, { id: "p2", device: null, title: "Key", items: [] }] };
+  assert.equal(remoteError(ok), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso" }, { control: "iso" }] }] })!, /once/);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ tool: "false-colour", outputs: [] }] }] })!, /outputs/);
+  assert.match(remoteError({ panes: [{ id: "p1", device: "x", items: [] }] })!, /device/);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [] }, { id: "p1", device: dev, items: [] }] })!, /its own/);
+  const it = { tool: "false-colour" as const, outputs: ["lcd" as const, "hdmi" as const] };
+  assert.equal(toolLabel(it), "False colour");
+  assert.equal(toolLabel({ tool: "false-colour", outputs: ["hdmi"] }), "False colour · HDMI");
+  // Unknown until set; on only when on every output picked; switching keeps the output's other tools.
+  assert.equal(toolValue(undefined, it), undefined);
+  const live = { telemetry: { camera: { outputs: { "4.1": { 1: 0x1 | 0x4, 2: 0x1 } } } } } as never;
+  assert.equal(toolValue(live, it), false);
+  assert.equal(toolValue(live, { tool: "false-colour", outputs: ["lcd"] }), true);
+  const cmds = toolCommands(live, it, true) as { op: string; message: { data: number[] } }[];
+  assert.deepEqual(cmds.map((c) => c.message.data), [[0x5, 1], [0x5, 2]]);
+  // A device on an open remote is held by hand, others stay passive.
+  assert.deepEqual([...holdModes([{ id: dev }, { id: "22222222-2222-4222-8222-222222222222" }], [{ hand: false, flows: [], hands: [dev] }]).values()], ["hand", "passive"]);
+});
