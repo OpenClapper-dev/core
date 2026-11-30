@@ -40,7 +40,8 @@ Every setting is a GitHub variable or secret: your copy of the repository → Se
 | `CLOUDFLARE_API_TOKEN` | secret | Required: the token of step 1. |
 | `CLOUDFLARE_ACCOUNT_ID` | secret | Required: your account id. |
 | `D1_DATABASE_NAME`, `R2_BUCKET` | variable | Default `openclapper-db`, `openclapper-media`. |
-| `D1_DATABASE_ID` | variable | Optional: found by name otherwise (the first run creates the database). |
+| `D1_DATABASE_ID` | variable | Optional: pins the database, which must then be the one of that name; without it the database is found by name. Worth setting for production; leave it out for an instance that Clone instance replaces (a recreated database has a new id). |
+| `D1_LOCATION` | variable | Optional: a location hint (`weur`, `enam`…) for a database that Bootstrap instance or Clone instance creates. |
 | `APP_WORKER_NAME`, `ADMIN_WORKER_NAME` | variable | Default `openclapper-api`, `openclapper-admin`; they become `<name>.<your-subdomain>.workers.dev`. |
 | `APP_DOMAIN`, `ADMIN_DOMAIN` | variable | Optional custom domains, e.g. `app.example.com` and `admin.example.com`. The zone must be in the same Cloudflare account; the deploy attaches them, and the workers.dev addresses keep working beside them. Universal SSL covers the zone and its first-level subdomains, so `staging-admin.example.com` works and `staging.admin.example.com` does not. |
 | `APP_URL` | variable | The app's address, which the phone builds talk to: `https://<APP_DOMAIN>` or the workers.dev address ([the phone](#the-phone)). |
@@ -52,18 +53,20 @@ Every setting is a GitHub variable or secret: your copy of the repository → Se
 
 ## 3. Deploy
 
-- **GitHub**: Actions → Deploy server → Run workflow. The first run:
-  1. creates the D1 database and the R2 bucket;
-  2. applies every migration;
-  3. builds the Studio;
-  4. deploys the app Worker;
-  5. deploys the admin plane (locked until step 4).
+- **GitHub**, two workflows:
+  1. Actions → **Bootstrap instance** → Run workflow, once: it creates the D1 database and the R2 bucket your settings name. What exists already is left alone and nothing is ever deleted, so a second run changes nothing. Its summary names the database's id, which you can pin as the `D1_DATABASE_ID` variable.
+  2. Actions → **Deploy server** → Run workflow, now and for every update. It:
+     1. finds the database and the bucket, and stops when one is missing;
+     2. applies every migration;
+     3. builds the Studio;
+     4. deploys the app Worker;
+     5. deploys the admin plane (locked until step 4).
 
-  The log names the D1 id it found or created; you can pin it as the `D1_DATABASE_ID` variable.
+  Deploy server never creates a database or a bucket. With a mistyped name it would otherwise bind the Workers to a new, empty one and report success; now it fails and says which name it did not find. After deleting a database or bucket on purpose (to start an instance over), run Bootstrap instance again.
 - **Your machine**: not part of this repository's setup. If you deploy without GitHub, export the same names as in the table yourself (`pnpm install` first), then run the steps of the workflow:
 
   ```sh
-  node scripts/deploy-config.mjs --provision   # once: creates D1 and R2 when missing
+  node scripts/bootstrap-instance.mjs          # once: creates D1 and R2 when missing
   pnpm -C apps/worker migrate:remote
   pnpm -C apps/worker run deploy
   pnpm -C apps/admin run deploy
@@ -105,7 +108,7 @@ A second instance (a staging copy to try a release on, say) is the same setup ag
 
 - Make one **GitHub environment** per instance (Settings → Environments: `production`, `staging`) and give each the variables and secrets of step 2 under the same names; an environment's values win over the repository's, so shared ones (the API token, the signing key) can stay repository secrets. Environments in a private repository need a paid GitHub plan; in a public one they are free.
 - Give the second one `INSTANCE_LABEL=staging`: the Studio puts it in front of the tab title and shows it as a badge in the taskbar and on sign-in, the admin board in its header. Production has no label and shows nothing.
-- Run Deploy server and Build phone app with the `environment` input set. To try another version than the one the run starts from (a branch), set `ref`.
+- Run Bootstrap instance (once), Deploy server and Build phone app with the `environment` input set. To try another version than the one the run starts from (a branch), set `ref`.
 - A deployment repository that holds this one as a submodule calls the workflows with `path`, `environment` and `ref` (`secrets: inherit`). The job names the environment itself, since GitHub does not hand environment secrets from a caller to a reusable workflow. With `ref`, the workflow's steps come from the ref in the caller's `uses:` line and the code from `ref`, checked out in full instead of the submodule: a staging caller tracks `@main` for both.
 - **Copy one instance into another** (staging ← production, to try a migration or a refactor on real data): the **Clone instance** workflow, run in the target's environment with `confirm` set to the target's database name. It replaces the target completely: the R2 bucket is synced with deletion (compared by checksum, custom metadata kept), then the D1 database is deleted, created again by name and filled with the source's export (reordered so every table exists before its rows and every row after the rows it references; an optional reference in a cycle or to its own table is set afterwards, since a remote import does not run in one transaction). Sessions are not copied, so everyone signs in again there; accounts, password hashes and all data are production's. The source is only read. Deploy the target right after: it applies newer migrations on top, and until then its Workers point at the deleted database. The target's environment needs:
   - `SOURCE_D1_DATABASE_NAME`, `SOURCE_R2_BUCKET` (variables), and no `D1_DATABASE_ID` (the recreated database has a new id; the deploy finds it by name); optionally `D1_LOCATION` (`weur`…, the source's location).

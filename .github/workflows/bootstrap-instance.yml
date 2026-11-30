@@ -1,0 +1,110 @@
+# Creates what an instance needs in its Cloudflare account before its first deploy: the D1 database and
+# the R2 bucket its settings name (scripts/bootstrap-instance.mjs). Run it once per instance, and again
+# after one of the two was deleted on purpose; what exists is left alone, nothing is deleted. Deploy
+# server never creates them: it stops when one is missing. The run's summary lists what was found or
+# created and what is left to do by hand. Settings, `environment`, `path` and `ref` as in Deploy
+# server: docs/self-hosting.md.
+name: Bootstrap instance
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: A GitHub environment whose variables and secrets to use (empty = the repository's)
+        type: string
+        default: ""
+      ref:
+        description: A branch, tag or commit whose script to run instead of the one this run starts from (empty = that one)
+        type: string
+        default: ""
+  workflow_call:
+    inputs:
+      path:
+        description: Where this repository is checked out in the calling one (a submodule)
+        type: string
+        default: "."
+      environment:
+        description: The calling repository's GitHub environment (production, staging…); empty = its repository settings
+        type: string
+        default: ""
+      ref:
+        description: Run the script of this branch, tag or commit of this repository instead of the pinned submodule
+        type: string
+        default: ""
+    # All optional here, so that they may come from the environment instead (checked in the first step).
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
+
+# The same group as Deploy server: never while a deploy of the instance runs.
+concurrency:
+  group: openclapper-deploy-${{ inputs.environment || 'default' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  bootstrap:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.path || '.' }}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_NAME: ${{ vars.D1_DATABASE_NAME }}
+      D1_LOCATION: ${{ vars.D1_LOCATION }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+    steps:
+      - name: Settings
+        working-directory: .
+        run: |
+          echo "Environment: ${{ inputs.environment || '(repository settings)' }}; version: ${{ inputs.ref || '(pinned)' }}"
+          for v in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+            [ -n "${!v}" ] || { echo "::error::Set the $v secret (in the repository or the environment; docs/self-hosting.md)"; exit 1; }
+          done
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Run on this repository itself with a ref: check that out, in full. As a submodule with a
+          # ref, the next step replaces the submodule.
+          ref: ${{ (inputs.path || '.') == '.' && inputs.ref || '' }}
+          fetch-depth: ${{ inputs.ref != '' && '0' || '1' }}
+          submodules: ${{ inputs.ref == '' }}
+
+      - name: Source of the submodule
+        if: inputs.ref != '' && (inputs.path || '.') != '.'
+        id: core
+        working-directory: .
+        run: |
+          url=$(git config -f .gitmodules --get "submodule.${{ inputs.path }}.url")
+          repo=$(printf '%s' "$url" | sed -E 's#^(git@github\.com:|https://github\.com/)##; s#\.git$##')
+          echo "repository=$repo" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: inputs.ref != '' && (inputs.path || '.') != '.'
+        with:
+          repository: ${{ steps.core.outputs.repository }}
+          ref: ${{ inputs.ref }}
+          path: ${{ inputs.path }}
+          fetch-depth: 0
+
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          package_json_file: ${{ inputs.path || '.' }}/package.json
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: ${{ inputs.path || '.' }}/.nvmrc
+          cache: pnpm
+          cache-dependency-path: ${{ inputs.path || '.' }}/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Create the D1 database and the R2 bucket where missing
+        run: node scripts/bootstrap-instance.mjs
