@@ -72,3 +72,8 @@
 .hw-ritem.is-dragged { opacity: .5; }
 .hw-ritem.is-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .hw-ritem.is-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+/* A pane's controls (#426): each the whole width, or half so two share a row. */
+.hw-rgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3) var(--space-4); align-items: end; }
+.hw-rcell { grid-column: span 2; min-width: 0; }
+.hw-rcell.is-half { grid-column: span 1; }
+.hw-rcell .hw-ctl, .hw-rcell .hw-ctl--range, .hw-rcell .oc-selectbox { width: 100%; }

@@ -39,16 +39,17 @@ function Pane({ pane, d, live, proxy, grow }: { pane: RemotePane; d: HardwareDev
     if ("tool" in it) {
       // The camera does not report its tools: unknown until switched from here.
       const v = held.get(`tool:${it.tool}`, toolValue(live, it));
-      return <Toggle key={`t:${it.tool}`} label={toolLabel(it)} meta={v === undefined ? "Unknown until switched from here" : undefined} value={!!v} disabled={!ready}
-        onChange={(on) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }} />;
+      return <View key={`t:${it.tool}`} style={it.half ? s.half : s.whole}><Toggle label={toolLabel(it)} meta={v === undefined ? "Unknown until switched from here" : undefined} value={!!v} disabled={!ready}
+        onChange={(on) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }} /></View>;
     }
     const c = remoteControls(m).find((x) => x.id === it.control);
-    return c ? <ControlView key={c.id} m={m} c={c} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /> : null;
+    return c ? <View key={c.id} style={it.half ? s.half : s.whole}><ControlView m={m} c={c} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></View> : null;
   };
   return (
     <View style={[s.pane, grow && s.grow]}>
       <View style={s.head}><Text style={s.name} numberOfLines={1}>{pane.title ?? d.name}</Text><LinkMark tone={link.tone} label={link.label} /></View>
-      {pane.items.map(row)}
+      {/* Each control the whole width, or half so two share a row (#426). */}
+      <View style={s.grid}>{pane.items.map(row)}</View>
       {!pane.items.length && <Hint>No controls picked yet.</Hint>}
     </View>
   );
@@ -60,6 +61,9 @@ const useStyles = makeStyles((c) => ({
   side: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start" },
   pane: { gap: 8, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: c.borderSubtle, backgroundColor: c.surface },
   grow: { flex: 1, minWidth: 260 },
+  grid: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-end", marginHorizontal: -6, rowGap: 8 },
+  whole: { width: "100%", paddingHorizontal: 6 },
+  half: { width: "50%", paddingHorizontal: 6 },
   head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
   name: { ...type("label"), color: c.text, flexShrink: 1 },
 }));

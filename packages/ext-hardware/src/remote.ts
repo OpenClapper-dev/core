@@ -20,7 +20,10 @@ export type RemoteOutputId = (typeof OUTPUTS)[number]["id"];
  * One thing on a pane: a control of the device's model (its catalogue id), or one of a camera's monitoring tools as
  * a single switch for the outputs picked (the catalogue has them as a table, tool × output).
  */
-export type RemoteItem = { control: string } | { tool: RemoteToolId; outputs: RemoteOutputId[] };
+export type RemoteItem = ({ control: string } | { tool: RemoteToolId; outputs: RemoteOutputId[] }) & {
+  /** Half the pane's width (#426): two such in a row share it, so a pane takes less room. Absent: the whole width. */
+  half?: true;
+};
 export interface RemotePane {
   id: string;
   /** The device it controls; null until one is picked. */
@@ -54,12 +57,13 @@ export function remoteError(input: object): string | null {
     for (const [j, it] of p.items.entries()) {
       const where = `${at}.items[${j}]`;
       if (!isRecord(it)) return `${where} is a control or a tool`;
+      if (it.half !== undefined && it.half !== true) return `${where}.half is true or absent`;
       if (typeof it.control === "string") {
-        if (Object.keys(it).length !== 1 || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(it.control)) return `${where}.control is a control's id`;
+        if (Object.keys(it).some((k) => k !== "control" && k !== "half") || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(it.control)) return `${where}.control is a control's id`;
         if (seen.has(`c:${it.control}`)) return `${where}: a control is on a pane once`;
         seen.add(`c:${it.control}`);
       } else {
-        if (Object.keys(it).some((k) => k !== "tool" && k !== "outputs") || !REMOTE_TOOLS.some((t) => t.id === it.tool)) return `${where}.tool is one of ${REMOTE_TOOLS.map((t) => t.id).join(", ")}`;
+        if (Object.keys(it).some((k) => k !== "tool" && k !== "outputs" && k !== "half") || !REMOTE_TOOLS.some((t) => t.id === it.tool)) return `${where}.tool is one of ${REMOTE_TOOLS.map((t) => t.id).join(", ")}`;
         if (!Array.isArray(it.outputs) || !it.outputs.length || new Set(it.outputs).size !== it.outputs.length || it.outputs.some((o) => !OUTPUTS.some((x) => x.id === o))) return `${where}.outputs lists ${OUTPUTS.map((o) => o.id).join(", ")}, at least one, each once`;
         if (seen.has(`t:${String(it.tool)}`)) return `${where}: a tool is on a pane once`;
         seen.add(`t:${String(it.tool)}`);

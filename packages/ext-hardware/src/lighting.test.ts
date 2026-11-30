@@ -92,6 +92,9 @@ test("a remote: panes of chosen controls, checked for shape; a tool is one switc
   assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso" }, { control: "iso" }] }] })!, /once/);
   assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ tool: "false-colour", outputs: [] }] }] })!, /outputs/);
   assert.match(remoteError({ panes: [{ id: "p1", device: "x", items: [] }] })!, /device/);
+  // Half the width: a flag on a control or a tool.
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", half: true }, { tool: "zebra", outputs: ["lcd"], half: true }] }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", half: "yes" }] }] })!, /half/);
   assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [] }, { id: "p1", device: dev, items: [] }] })!, /its own/);
   const it = { tool: "false-colour" as const, outputs: ["lcd" as const, "hdmi" as const] };
   assert.equal(toolLabel(it), "False colour");

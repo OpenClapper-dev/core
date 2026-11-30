@@ -16,16 +16,16 @@ function Pane({ pane, devices, ctx }: { pane: RemotePane; devices: FileRec[]; ct
     if ("tool" in it) {
       // The camera does not report its tools: unknown until switched from here.
       const v = held.get(`tool:${it.tool}`, toolValue(live, it));
-      return <div key={`t:${it.tool}`} className={cx("hw-ctl hw-ctl--switch", v === undefined && "is-unknown")} title={v === undefined ? "Unknown until switched from here: the camera does not report it" : undefined}>
-        <Switch checked={!!v} disabled={!ready} onChange={(on: boolean) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }}>{toolLabel(it)}</Switch></div>;
+      return <div key={`t:${it.tool}`} className={cx("hw-rcell", it.half && "is-half")}><div className={cx("hw-ctl hw-ctl--switch", v === undefined && "is-unknown")} title={v === undefined ? "Unknown until switched from here: the camera does not report it" : undefined}>
+        <Switch checked={!!v} disabled={!ready} onChange={(on: boolean) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }}>{toolLabel(it)}</Switch></div></div>;
     }
     const c = remoteControls(m).find((x) => x.id === it.control);
-    return c ? <ControlView key={c.id} m={m} c={c} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /> : null;
+    return c ? <div key={c.id} className={cx("hw-rcell", it.half && "is-half")}><ControlView m={m} c={c} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></div> : null;
   };
   return (
     <section className="hw-rpane">
       <header><strong>{pane.title ?? d.name}</strong><ConnectionMark tone={link.tone} label={link.label} /></header>
-      {pane.items.map(row)}
+      <div className="hw-rgrid">{pane.items.map(row)}</div>
       {!pane.items.length && <p className="hw-note">No controls picked yet.</p>}
     </section>
   );
