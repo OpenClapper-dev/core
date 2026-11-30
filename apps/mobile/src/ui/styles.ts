@@ -7,6 +7,7 @@ export const useStyles = makeStyles((c) => ({
   sheet: { backgroundColor: c.surfaceRaised, borderTopLeftRadius: RADIUS.lg, borderTopRightRadius: RADIUS.lg, borderTopWidth: BORDER.control, borderColor: c.borderStrong, elevation: 12, overflow: "hidden" },
   sheetBody: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32, gap: 12 },
   sheetFooter: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 32, borderTopWidth: BORDER.control, borderTopColor: c.border, backgroundColor: c.surfaceRaised, gap: 8 },
+  grabArea: { alignSelf: "stretch", paddingBottom: 8 },
   grab: { width: 44, height: 5, borderRadius: 3, backgroundColor: c.border, alignSelf: "center", marginTop: 10, marginBottom: 2 },
   sheetHeader: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingBottom: 8, minHeight: 56, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   sheetTitle: { ...type("title", "bold"), color: c.text },
