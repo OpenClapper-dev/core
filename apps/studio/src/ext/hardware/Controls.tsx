@@ -2,7 +2,7 @@
 // the same list in its touch form. A value set here shows at once and wins over the device's reports for
 // REPORT_HOLD_MS, so a slider does not jump back while the device catches up.
 import { useRef, useState } from "preact/hooks";
-import { Button, Chip, NumberInput, Segmented, Select, Slider, Switch, TextInput, cx, type IconName } from "@openclapper/design";
+import { Button, Chip, NumberInput, Segmented, Select, Slider, Switch, cx, type IconName } from "@openclapper/design";
 import {
   OUTPUT_ROWS, OUTPUTS, REPORT_HOLD_MS, controlCommand, controlValue, effectCommand, effectOptions, effectsOf, formatValue, optionShown, outputBits, outputCommand,
   type Control, type EffectId, type EffectSettings, type FixtureLive, type LightCommand, type Model, type Value,
@@ -27,7 +27,6 @@ export function ControlView({ m, c, live, send, held, disabled }: { m: Model; c:
     case "range": return <Range label={c.label} hint={c.hint} value={Number(value ?? c.min)} min={c.min} max={c.max} step={c.step} format={(v) => formatValue(c.format, v)} disabled={disabled} onChange={set} />;
     case "choice": return <Choice label={c.label} options={c.options} display={c.display} value={value === undefined ? null : Number(value)} disabled={disabled} onChange={set} />;
     case "number": return <label className="hw-ctl" title={c.hint}><small>{c.unit ? `${c.label} (${c.unit})` : c.label}</small><NumberInput size="sm" value={Number(value ?? c.min)} min={c.min} max={c.max} disabled={disabled} onChange={(v: number) => { if (Number.isFinite(v) && v >= c.min && v <= c.max) set(Math.round(v)); }} /></label>;
-    case "text": return <TextCtl label={c.label} max={c.maxLength} value={String(value ?? "")} disabled={disabled} onChange={set} />;
     case "button": return <div className="hw-ctl hw-ctl--button" title={c.hint}><Button size="sm" variant={c.tone === "primary" ? "primary" : c.tone === "danger" ? "danger" : "secondary"} icon={c.icon as IconName | undefined} disabled={disabled} onClick={() => set(true)}>{c.label}</Button></div>;
     case "colour": return <Colour live={live} send={send} held={held} disabled={disabled} />;
     case "effect": return <Effects m={m} live={live} send={send} disabled={disabled} />;
@@ -53,12 +52,6 @@ function Choice({ label, options, display, value, onChange, disabled }: { label:
         options={[...(value === null ? [{ value: "", label: "Not reported" }] : !known ? [{ value: String(value), label: `Other (${value})` }] : []), ...options.map((o) => ({ value: String(o.value), label: o.label }))]} />
     </div>
   );
-}
-
-function TextCtl({ label, max, value, onChange, disabled }: { label: string; max: number; value: string; onChange: (v: string) => void; disabled: boolean }) {
-  const [text, setText] = useState<string | null>(null);
-  const commit = () => { if (text !== null && text !== value) onChange(text.slice(0, max)); setText(null); };
-  return <label className="hw-ctl"><small>{label}</small><TextInput size="sm" maxLength={max} value={text ?? value} disabled={disabled} onInput={(e) => setText(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") commit(); }} /></label>;
 }
 
 /** A light's colour: hue and saturation at its intensity (the MC's HSI). */

@@ -49,10 +49,8 @@ test("every camera control binds to the protocol, as the old panel sent it", () 
   assert.deepEqual(ccu("codec", 2 * 16 + 1).data, [2, 1]);
   assert.equal(controlValue(m, c("codec"), live({ "10.0": [3, 7] })), 55);
   assert.deepEqual(ccu("grid-cross", true, { "3.3": [5, 80, 90, 1] }).data, [5, 80, 90, 3]);
-  assert.deepEqual(ccu("scene", "12A").data, "12A");
-  assert.deepEqual(ccu("good-take", true), { category: 12, parameter: 4, type: 0, operation: 0, data: [] });
   assert.deepEqual(outputCommand(undefined, "4.1", 1, 2).message.data, [1, 2]);
-  assert.deepEqual(controlGroups(m, "everywhere").map((g) => g.group), ["Camera", "Exposure", "White balance", "Lens", "Image and codec", "Monitoring", "Colour correction", "Audio", "Slate", "Tally"]);
+  assert.deepEqual(controlGroups(m, "everywhere").map((g) => g.group), ["Camera", "Exposure", "White balance", "Lens", "Image and codec", "Monitoring", "Colour correction", "Audio", "Tally"]);
 });
 
 test("values read as the person expects", () => {

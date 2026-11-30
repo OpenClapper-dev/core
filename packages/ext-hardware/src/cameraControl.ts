@@ -113,12 +113,8 @@ export const CCU_PARAMS: Record<string, { name: string; type: CcuType }> = {
   "7.0": { name: "Real time clock", type: 3 }, "7.1": { name: "Language", type: 5 }, "7.2": { name: "Timezone", type: 3 }, "7.3": { name: "Location", type: 4 },
   "8.0": { name: "Lift", type: 128 }, "8.1": { name: "Gamma", type: 128 }, "8.2": { name: "Gain", type: 128 }, "8.3": { name: "Offset", type: 128 },
   "8.4": { name: "Contrast", type: 128 }, "8.5": { name: "Luma mix", type: 128 }, "8.6": { name: "Colour (hue, saturation)", type: 128 }, "8.7": { name: "Reset colour correction", type: 0 },
-  "10.0": { name: "Codec", type: 1 }, "10.1": { name: "Transport", type: 1 }, "10.2": { name: "Playback control", type: 1 }, "10.3": { name: "Still capture", type: 0 },
+  "10.0": { name: "Codec", type: 1 }, "10.1": { name: "Transport", type: 1 }, "10.2": { name: "Playback control", type: 1 },
   "11.0": { name: "Pan/tilt velocity", type: 128 }, "11.1": { name: "Memory preset", type: 1 },
-  "12.0": { name: "Reel", type: 2 }, "12.1": { name: "Scene tags", type: 1 }, "12.2": { name: "Scene", type: 5 }, "12.3": { name: "Take", type: 1 },
-  "12.4": { name: "Good take", type: 0 }, "12.5": { name: "Camera id", type: 5 }, "12.6": { name: "Camera operator", type: 5 }, "12.7": { name: "Director", type: 5 },
-  "12.8": { name: "Project name", type: 5 }, "12.9": { name: "Lens type", type: 5 }, "12.10": { name: "Lens iris", type: 5 }, "12.11": { name: "Lens focal length", type: 5 },
-  "12.12": { name: "Lens distance", type: 5 }, "12.13": { name: "Lens filter", type: 5 }, "12.14": { name: "Slate mode", type: 1 }, "12.15": { name: "Slate target", type: 5 },
 };
 
 /** Exposure and focus tools (4.1) bits; protocol v1.6.2's second value names the outputs (TARGET_DISPLAYS). */

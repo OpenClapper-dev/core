@@ -38,7 +38,7 @@ Commands are `ccu` messages (a `LightCommand` op, validated by `parseLightComman
 
 Devices → the camera: connection, status flags, timecode, then every control, set from what the camera reports where it reports it:
 
-- **Record / still**: `10.1` transport (mode 2 = record, 0 = preview), `10.3`. The banner says "Recording" from the camera's report.
+- **Record**: `10.1` transport (mode 2 = record, 0 = preview). The banner says "Recording" from the camera's report.
 - **Exposure**: ISO `1.14`, shutter angle `1.11` (×100) or speed `1.12` (1/x), auto exposure mode `1.10`.
 - **White balance**: K and tint `1.2`, auto `1.3` and restore `1.4`.
 - **Lens** (electronic lenses): iris `0.3`, focus `0.0`, zoom `0.8` (normalised 0..1), autofocus `0.1`, auto iris `0.5`, OIS `0.6`.
@@ -50,7 +50,6 @@ Devices → the camera: connection, status flags, timecode, then every control, 
   The camera does not report `4.1`/`3.0`, and the protocol has no way to ask, so the switches show what was set through the phone. The phone keeps that per camera and output across reconnects and Studio reloads, until the app restarts (`CameraTelemetry.outputs`); an output not set since then is dimmed as unknown. A change made on the camera itself is not seen. Everything else the camera reports on connecting (its initial payload) and on every change. Also here: zebra and peaking level, focus assist method and colour, frame guide style/opacity/safe area/grid `3.3`, display brightness, colour bars (30 s).
 - **Colour correction**: lift, gamma, gain, offset (RGB + luma), contrast, hue/saturation, luma mix, reset (group 8).
 - **Audio**: input type, input levels, headphone and speaker levels, phantom power (group 2).
-- **Slate**: scene, take, reel, shot tag, INT/EXT, day/night, good take, camera id, operator, director, project (group 12).
 - **Tally brightness**.
 
 Below: every reported parameter by name, and the raw incoming log. The at-a-glance tile shows the timecode.

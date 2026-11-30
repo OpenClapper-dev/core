@@ -29,7 +29,6 @@ export function ControlView({ m, c, live, send, held, disabled }: { m: Model; c:
     case "range": return <View><Slider label={c.label} value={Number(value ?? c.min)} min={c.min} max={c.max} step={c.step} format={(v) => formatValue(c.format, v)} disabled={disabled} onChange={set} />{c.hint ? <Hint>{c.hint}</Hint> : null}</View>;
     case "choice": return <Choice label={c.label} options={c.options} display={c.display} value={value === undefined ? null : Number(value)} disabled={disabled} onChange={set} />;
     case "number": return <NumberRow label={c.label} unit={c.unit} min={c.min} max={c.max} value={Number(value ?? c.min)} disabled={disabled} onChange={set} hint={c.hint} />;
-    case "text": return <TextRow label={c.label} max={c.maxLength} value={String(value ?? "")} disabled={disabled} onChange={set} />;
     case "button": return <Button kind={c.tone === "danger" ? "danger" : c.tone === "primary" ? "primary" : "secondary"} icon={(c.icon ?? undefined) as IconName | undefined} label={c.label} disabled={disabled} onPress={() => set(true)} />;
     case "colour": return <Colour live={live} send={send} held={held} disabled={disabled} />;
     case "effect": return <Effects m={m} live={live} send={send} disabled={disabled} />;
@@ -64,12 +63,6 @@ function NumberRow({ label, unit, min, max, value, onChange, disabled, hint }: {
       {hint ? <Hint>{hint}</Hint> : null}
     </View>
   );
-}
-
-function TextRow({ label, max, value, onChange, disabled }: { label: string; max: number; value: string; onChange: (v: string) => void; disabled: boolean }) {
-  const [text, setText] = useState<string | null>(null);
-  const commit = () => { if (text !== null && text !== value) onChange(text.slice(0, max)); setText(null); };
-  return <Row label={label}><Input editable={!disabled} maxLength={max} value={text ?? value} onChangeText={setText} onEndEditing={commit} onSubmitEditing={commit} accessibilityLabel={label} /></Row>;
 }
 
 /** A light's colour: hue and saturation at its intensity (the MC's HSI). */
