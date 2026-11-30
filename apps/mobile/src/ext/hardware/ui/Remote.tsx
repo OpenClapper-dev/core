@@ -1,0 +1,65 @@
+import { useEffect } from "react";
+import { ScrollView, Text, View } from "react-native";
+import { modelOf, remoteControls, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { Hint, makeStyles, Toggle, type } from "../../../ui";
+import { useDevices, type HardwareDevice } from "../library";
+import { claim, command, useHardware } from "../proxy";
+import type { PhoneRemote } from "../remotes";
+import { ControlView, useHeld } from "./Controls";
+import { LinkMark, linkOf } from "./parts";
+
+/**
+ * A remote in use (#426): its panes, each one device with the controls picked for it in the Studio, live. A general
+ * part: Flows shows it beside a flow or over it. While shown, the devices on it are held by hand (passive mode), so a
+ * light on it that no flow drives answers its slider.
+ */
+export function RemoteView({ remote, side }: { remote: PhoneRemote; /** Panes side by side (room across) or one under the other. */ side?: boolean }) {
+  const s = useStyles();
+  const devices = useDevices();
+  const { state } = useHardware();
+  const onIt = remote.body.panes.flatMap((p) => (p.device ? [p.device] : [])).join(",");
+  useEffect(() => { claim("remote", onIt ? { hands: onIt.split(",") } : null); return () => claim("remote", null); }, [onIt]);
+  const live = (id: string): FixtureLive | undefined => state?.devices.find((x) => x.id === id);
+  return (
+    <ScrollView style={s.fill} contentContainerStyle={[s.panes, side && s.side]}>
+      {remote.body.panes.map((p) => <Pane key={p.id} pane={p} d={devices.find((x) => x.id === p.device)} live={p.device ? live(p.device) : undefined} proxy={!!state?.proxy} grow={!!side} />)}
+      {!remote.body.panes.length && <Hint>Nothing on this remote yet: add panes and controls in the Studio (Remotes).</Hint>}
+      {!state?.proxy && <Hint>No device holds the connections: the controls answer once one does (Hardware).</Hint>}
+    </ScrollView>
+  );
+}
+
+function Pane({ pane, d, live, proxy, grow }: { pane: RemotePane; d: HardwareDevice | undefined; live: FixtureLive | undefined; proxy: boolean; grow: boolean }) {
+  const s = useStyles();
+  const held = useHeld();
+  const m = d ? modelOf(d.body.model) : undefined;
+  if (!d || !m) return <View style={[s.pane, grow && s.grow]}><Text style={s.name}>{pane.title ?? "No device"}</Text><Hint>{pane.device ? "Its device is gone: pick another in the Studio." : "No device picked yet."}</Hint></View>;
+  const link = linkOf(d, live, proxy), ready = live?.link === "ready";
+  const row = (it: RemoteItem) => {
+    if ("tool" in it) {
+      // The camera does not report its tools: unknown until switched from here.
+      const v = held.get(`tool:${it.tool}`, toolValue(live, it));
+      return <Toggle key={`t:${it.tool}`} label={toolLabel(it)} meta={v === undefined ? "Unknown until switched from here" : undefined} value={!!v} disabled={!ready}
+        onChange={(on) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }} />;
+    }
+    const c = remoteControls(m).find((x) => x.id === it.control);
+    return c ? <ControlView key={c.id} m={m} c={c} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /> : null;
+  };
+  return (
+    <View style={[s.pane, grow && s.grow]}>
+      <View style={s.head}><Text style={s.name} numberOfLines={1}>{pane.title ?? d.name}</Text><LinkMark tone={link.tone} label={link.label} /></View>
+      {pane.items.map(row)}
+      {!pane.items.length && <Hint>No controls picked yet.</Hint>}
+    </View>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  fill: { flex: 1 },
+  panes: { padding: 8, gap: 8 },
+  side: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start" },
+  pane: { gap: 8, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: c.borderSubtle, backgroundColor: c.surface },
+  grow: { flex: 1, minWidth: 260 },
+  head: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  name: { ...type("label"), color: c.text, flexShrink: 1 },
+}));

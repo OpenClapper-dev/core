@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Text, View, useWindowDimensions } from "react-native";
+import { PanResponder, Text, View, useWindowDimensions } from "react-native";
 import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
 import { CATALOGUE, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
@@ -15,6 +15,9 @@ import { Banner, Block, Button, Chip, Header, Hint, IconButton, Input, ListRow, 
 import { hub } from "../../hardware/hub";
 import { useDevices } from "../../hardware/library";
 import { claim, proxyRunning, startProxy, useHardware } from "../../hardware/proxy";
+import { loadRemotes, useRemotes } from "../../hardware/remotes";
+import { linkOf } from "../../hardware/ui/parts";
+import { RemoteView } from "../../hardware/ui/Remote";
 import { loadFlows, saveFlow, usePendingOf, type LocalFlow } from "../store";
 import { CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, TrackInspect } from "./Inspect";
 import { Customize, usePanelHides } from "./Customize";
@@ -30,6 +33,11 @@ interface DeviceView {
   /** A keyframe drag kept to one axis (#426): "time" moves only its time, "level" only its intensity. (axisLock, the inverse, is left behind.) */ axisFocus?: AxisFocus;
   /** Track view (the lanes) or Stage view (#426, read only), kept on the device. */ pane?: "track" | "stage";
   /** The stage shown per flow (flow id → stage id; #426), when a flow has several. */ stages?: Record<string, string>;
+  /**
+   * The remote beside or over the flow (#426, Hardware's remotes): which one, beside the flow (split, a share of the
+   * room, before or after it) or over it (float), and whether it shows.
+   */
+  remote?: { id: string | null; mode: "split" | "float"; first: boolean; size: number; open: boolean };
   /** How this device turns a stage on screen, per flow and stage ("flow/stage" → degrees; #426): its own, not the Studio's. */ turns?: Record<string, number>;
 }
 const deviceView = persisted<DeviceView>("flows.view.v1", { view: DEFAULT_VIEW, kfSize: "m", zoom: 1, height: 64 },
@@ -48,6 +56,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   // Upright (portrait) the bar takes two rows; on its side one (#426).
   const win = useWindowDimensions();
   const upright = win.height > win.width;
+  const uprightRef = useRef(upright); uprightRef.current = upright;
   const [body, setBody] = useState<FlowBody>(flow.body);
   const [name, setName] = useState(flow.name);
   const [pick, setPick] = useState<Pick>(null);
@@ -65,7 +74,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [live, setLive] = useState(true);
-  const [sheet, setSheet] = useState<"flow" | "track" | "view" | "customize" | "stages" | null>(null);
+  const [sheet, setSheet] = useState<"flow" | "track" | "view" | "customize" | "stages" | "remote" | null>(null);
   const [lock, setLock] = useState<Lock>({ state: "asking" });
   const devices = useDevices();
   const hw = useHardware();
@@ -119,6 +128,25 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const stages = body.stages ?? [], shownStage = stageOf(stages, dv.stages?.[flow.id]);
   const turnKey = `${flow.id}/${shownStage?.id ?? "none"}`, turn = dv.turns?.[turnKey] ?? 0;
   const turnBy = (d: number) => setDv({ turns: { ...dv.turns, [turnKey]: (((turn + d) % 360) + 360) % 360 } });
+  // A remote at hand (#426): the camera's or a light's chosen controls beside the flow, or over it for a moment.
+  const remotes = useRemotes();
+  const rv = dv.remote ?? { id: null, mode: "split" as const, first: false, size: 0.36, open: false };
+  const setRv = (patch: Partial<typeof rv>) => setDv({ remote: { ...rv, ...patch } });
+  const remote = remotes.find((x) => x.id === rv.id) ?? null;
+  const splitOn = !!remote && rv.open && rv.mode === "split", floatOn = !!remote && rv.open && rv.mode === "float";
+  const splitRoom = useRef(0), sizeAt = useRef(rv.size), rvRef = useRef(rv);
+  rvRef.current = rv;
+  // The border between the flow and the remote, dragged: the remote's share of the room, a fifth to seven tenths.
+  const divider = useMemo(() => PanResponder.create({
+    onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => { sizeAt.current = rvRef.current.size; },
+    onPanResponderMove: (_e, g) => {
+      const along = uprightRef.current ? g.dy : g.dx, d = splitRoom.current ? along / splitRoom.current : 0;
+      const size = Math.min(0.7, Math.max(0.2, sizeAt.current + (rvRef.current.first ? d : -d)));
+      deviceView.set((x) => ({ ...x, remote: { ...rvRef.current, size: Math.round(size * 100) / 100 } }));
+    },
+  }).panHandlers, []);
+  const remoteStatus = (x: (typeof remotes)[number]) => x.body.panes.map((pn) => { const d = devices.find((y) => y.id === pn.device); return d ? `${d.name}: ${linkOf(d, hw.state?.devices.find((y) => y.id === d.id), !!hw.state?.proxy).label}` : "no device"; }).join(" · ") || "Nothing on it yet";
   const showStage = (id: string) => setDv({ stages: Object.fromEntries([...Object.entries(dv.stages ?? {}).filter(([k]) => k !== flow.id).slice(-49), [flow.id, id]]) });
   // Read-only, it shows the flow as its editor last saved it.
   useEffect(() => { if (lock.state === "theirs") { setBody(flow.body); setName(flow.name); } }, [flow.body, flow.name, lock.state]);
@@ -200,11 +228,28 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   function unpick() { setPick(null); setOpen(false); }
   const pickTitle = pick?.kind === "kf" ? `${kf?.id === START_KEYFRAME ? "Start" : "Keyframe"} · ${track?.name ?? ""}` : pick?.kind === "fade" ? `Into ${fmtSeconds(kf?.at ?? 0)} · ${track?.name ?? ""}` : pick?.kind === "marker" ? "Marker" : pick?.kind === "track" ? "Track" : "";
 
+  const remotePane = remote && (
+    <View style={[s.remoteSide, upright ? { height: `${rv.size * 100}%` } : { width: `${rv.size * 100}%` }, !upright && s.remoteRow, rv.first && (upright ? s.remoteFirstCol : s.remoteFirstRow)]}>
+      <View {...divider} style={[s.divider, upright ? s.dividerH : s.dividerV]} accessibilityLabel="Drag to share the room between the flow and the remote"><View style={upright ? s.gripH : s.gripV} /></View>
+      <View style={s.fill}>
+        <View style={s.remoteHead}>
+          <Text style={s.remoteName} numberOfLines={1}>{remote.name}</Text>
+          <IconButton icon="settings" label="Another remote, or where it shows" onPress={() => { void loadRemotes(); setSheet("remote"); }} />
+          <IconButton icon="close" label="Hide the remote" onPress={() => setRv({ open: false })} />
+        </View>
+        <RemoteView remote={remote} side={upright} />
+      </View>
+    </View>
+  );
   const status = lock.state === "theirs" ? `${lock.by} is editing it: read-only here` : lock.state === "offline" ? (unsent ? "Offline · changes kept here" : "Offline · editing here") : unsent ? "Saving…" : "Saved";
   return (
     <View style={s.screen}>
       <Header title={name || "Flow"} sub={`${fmtSeconds(body.durationMs)} · ${status}`} onBack={back}
         actions={[{ icon: "settings", label: "Flow settings", onPress: () => setSheet("flow") }]} />
+      {/* The flow and, beside it, a remote (#426): above or below it held upright, left or right in landscape. */}
+      <View style={[s.split, !upright && s.splitRow]} onLayout={(e) => { splitRoom.current = upright ? e.nativeEvent.layout.height : e.nativeEvent.layout.width; }}>
+      {splitOn && rv.first && remotePane}
+      <View style={s.flowSide}>
       {/* The bar (#426): in landscape one row; upright two: Track/Stage, the modes and View spread over the first,
           the axis focus at the left and playing at the right of the second. */}
       <View style={[s.bar, upright && s.barUpright]}>
@@ -226,6 +271,9 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
             <Chip label={`${turn}°`} check={false} selected={turn !== 0} disabled={turn === 0} onPress={() => turnBy(-turn)} />
             <IconButton icon="rotate-cw" label="Turn the stage right" onPress={() => turnBy(15)} />
           </View>}
+          {/* A remote (#426): a tap shows or hides the one chosen; none chosen yet, it asks which. */}
+          <IconButton icon="sliders" label={remote ? (rv.open ? `Hide the remote ${remote.name}` : `Show the remote ${remote.name}`) : "Open a remote"} on={!!remote && rv.open}
+            onPress={() => { if (remote) setRv({ open: !rv.open }); else { void loadRemotes(); setSheet("remote"); } }} />
         </View>
         <View style={[s.barRow, s.spread, !upright && s.grow]}>
           {/* Axis focus for dragging a keyframe (#426): Time on, a drag moves only the time; Intensity on, only the intensity; one at a time. */}
@@ -282,7 +330,25 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         onAddTrack={() => setSheet("track")} />
       </View>
       )}
+      </View>
+      {splitOn && !rv.first && remotePane}
+      </View>
       <Sheet visible={open && !!inspector} title={pickTitle} onClose={() => setOpen(false)} height={0.6}>{inspector}</Sheet>
+      {/* The remote over the flow: opened for a change, closed again. */}
+      <Sheet visible={floatOn} title={remote?.name ?? "Remote"} onClose={() => setRv({ open: false })} leadLabel="Change" onLead={() => { setRv({ open: false }); setSheet("remote"); }} height={0.62} scroll={false}>
+        {remote && floatOn && <RemoteView remote={remote} side={!upright} />}
+      </Sheet>
+      <Sheet visible={sheet === "remote"} title="Remote" sub="A remote from the Studio's Remotes app, at hand with the flow" onClose={() => setSheet(null)} height={0.7}>
+        <View style={s.form}>
+          <Seg accessibilityLabel="Where the remote shows" block value={rv.mode} onChange={(v) => setRv({ mode: v as "split" | "float" })} options={[{ id: "split", label: "Beside the flow" }, { id: "float", label: "Over the flow" }]} />
+          {rv.mode === "split" && <Seg accessibilityLabel="Before or after the flow" block value={rv.first ? "first" : "last"} onChange={(v) => setRv({ first: v === "first" })} options={[{ id: "first", label: upright ? "Above the flow" : "Left of the flow" }, { id: "last", label: upright ? "Below the flow" : "Right of the flow" }]} />}
+        </View>
+        <SheetList flushTop={false}>
+          {remotes.map((x) => <ListRow key={x.id} icon="sliders" title={x.name} meta={remoteStatus(x)} selected={x.id === rv.id && rv.open} onPress={() => { setRv({ id: x.id, open: true }); setSheet(null); }} />)}
+          {rv.open && <ListRow icon="close" title="Close the remote" onPress={() => { setRv({ open: false }); setSheet(null); }} />}
+        </SheetList>
+        {!remotes.length && <Hint>No remotes yet: make one in the Studio (Remotes), from the controls of your devices.</Hint>}
+      </Sheet>
       <Sheet visible={sheet === "track"} title="Add a track" onClose={() => setSheet(null)} height={0.7}>
         <SheetList>
           {CATALOGUE.filter((m) => m.type === "light" || m.type === "camera").map((m) => (
@@ -325,6 +391,22 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
 
 const useStyles = makeStyles((c) => ({
   screen: { flex: 1, backgroundColor: c.bg },
+  // The flow and a remote beside it (#426): a column held upright, a row in landscape; the remote keeps its share.
+  split: { flex: 1, flexDirection: "column" },
+  splitRow: { flexDirection: "row" },
+  flowSide: { flex: 1, minWidth: 0, minHeight: 0 },
+  fill: { flex: 1, minWidth: 0, minHeight: 0 },
+  remoteSide: { flexDirection: "column", backgroundColor: c.surfaceSunken },
+  remoteRow: { flexDirection: "row" },
+  remoteFirstCol: { flexDirection: "column-reverse" },
+  remoteFirstRow: { flexDirection: "row-reverse" },
+  divider: { alignItems: "center", justifyContent: "center", backgroundColor: c.surface, borderColor: c.borderSubtle },
+  dividerH: { height: 22, borderTopWidth: 1, borderBottomWidth: 1 },
+  dividerV: { width: 22, borderLeftWidth: 1, borderRightWidth: 1 },
+  gripH: { width: 44, height: 4, borderRadius: 2, backgroundColor: c.border },
+  gripV: { width: 4, height: 44, borderRadius: 2, backgroundColor: c.border },
+  remoteHead: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 12, paddingRight: 4, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
+  remoteName: { ...type("label", "semibold"), color: c.text, flex: 1 },
   bar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   barUpright: { flexDirection: "column", alignItems: "stretch", flexWrap: "nowrap" },
   barRow: { flexDirection: "row", alignItems: "center", gap: 4 },

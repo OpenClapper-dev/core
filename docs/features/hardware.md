@@ -57,6 +57,16 @@ On set the lights stay rigged and connected; whatever nothing holds goes dark to
 
 The proxy waits 6 s after it starts for the claims before it puts anything to 0. Each light's state carries how it is held (`hold`: flow, hand, flowOff, passive).
 
+## Remotes (`packages/ext-hardware/src/remote.ts`, #426)
+
+A **remote** is a remote control the owner builds from chosen controls of their devices, to have at hand beside something else: on the tablet beside a flow, the camera's record, ISO, shutter angle, white balance and false colour while setting the exposure; or a light that is not in the flow.
+
+- **A file of the account home** (type `remote`, like the devices and the camera layouts; body version 1): `{ panes: [{ id, device, title?, items }] }`, at most 6 panes of 40 items. A pane is one device (`device`: its id, null until picked) with a heading (absent: the device's name) and its items in order. An item is `{ control }` (a control of the device's catalogue model, by its id, once per pane) or `{ tool, outputs }`: one of a camera's monitoring tools (`zebra`, `focus-assist`, `false-colour`, `status`, `guides`: the rows of the outputs table) as **one switch** for the outputs picked (`lcd`, `hdmi`; at least one). Checked for shape (`remoteError`); which controls the device's model has is the client's to resolve, so a device changed or gone does not break the file (an unknown control is left out).
+- **A tool's switch** (`toolValue`, `toolCommands`): on when the tool is on on every output picked; unknown until switched from here (the camera does not report its tools); switching sends one message per output and keeps that output's other tools.
+- **The Studio's Remotes app** (`RemotesApp.tsx`, an app of the extension): the list with **New remote**; the remote's panes (pick the device, a heading, **Add a control…** by group, for a camera **Add a monitoring tool…** with its outputs ticked, order with the arrows, take off, **Add a pane**, move and remove panes); and **the remote, live** beside them (`RemoteView.tsx`): it works from the Studio too. Saved half a second after a change.
+- **On the device** (`remotes.ts`, `ui/Remote.tsx`): the remotes are kept on the device (read with every sync and when the list opens). `RemoteView` is a general part; Flows shows it ([flows](flows.md)).
+- **Passive mode**: the devices on a remote that is open (in the Studio's app, on the device) are held by hand (`hands` in the claim), so a light on it that no flow drives answers its slider.
+
 ## In the Studio (`apps/studio/src/ext/hardware/`)
 
 The Devices app is the core's (`apps/studio/src/apps/DevicesApp.tsx`); the extension registers how its kinds show (`registerDeviceView` in `apps/studio/src/devices.ts`) and its phone app as a tab a phone can take (`registerPhoneTab`). With the extension off, its devices are left out and a line says how many need it.
