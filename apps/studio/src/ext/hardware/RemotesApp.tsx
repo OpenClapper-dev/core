@@ -76,27 +76,48 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
     try { await store.bin("home", [file.id]); onGone(); } catch (e) { toastError(e); }
   };
   const patch = (id: string, fn: (p: RemotePane) => RemotePane) => change({ panes: body.panes.map((p) => (p.id === id ? fn(p) : p)) });
-  // A row dragged by its grip to another place on its pane: which, and before which row it would go (the count: at the end).
-  const [drag, setDrag] = useState<{ pane: string; from: number; at: number } | null>(null);
+  // A control dragged by its grip (#426): the editor lays a pane out as the remote does, so where it is dropped is how
+  // it will sit. On the left or right half of another: the two share that row. On a row's top or bottom edge: a row
+  // of its own, there.
+  type Drop = { kind: "side"; target: number; side: "left" | "right" } | { kind: "row"; at: number; mark: number; edge: "top" | "bottom" };
+  const [drag, setDrag] = useState<{ pane: string; from: number; drop: Drop | null } | null>(null);
+  /** The rows a pane's items make: two halves in a row share one, anything else has its own. */
+  const rowsOf = (items: RemoteItem[]) => { const out: number[][] = []; for (let i = 0; i < items.length; i++) { if (items[i].half && items[i + 1]?.half) { out.push([i, i + 1]); i++; } else out.push([i]); } return out; };
   const grab = (pane: string, from: number) => (e: PointerEvent) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    const rows = [...((e.currentTarget as HTMLElement).closest(".hw-rpane")?.querySelectorAll<HTMLElement>(".hw-ritem") ?? [])];
-    let at = from;
+    const cells = [...((e.currentTarget as HTMLElement).closest(".hw-rpane")?.querySelectorAll<HTMLElement>(".hw-ritem") ?? [])];
+    const items = latest.current.panes.find((x) => x.id === pane)?.items ?? [], rows = rowsOf(items);
+    let drop: Drop | null = null;
     const move = (m: PointerEvent) => {
-      // Before the first row whose middle lies below the pointer.
-      const i = rows.findIndex((el) => { const b = el.getBoundingClientRect(); return m.clientY < b.top + b.height / 2; });
-      at = i < 0 ? rows.length : i;
-      setDrag({ pane, from, at });
+      const boxes = cells.map((el) => el.getBoundingClientRect());
+      let k = boxes.findIndex((b) => m.clientX >= b.left && m.clientX <= b.right && m.clientY >= b.top && m.clientY <= b.bottom);
+      // Below the last one: at the end, a row of its own.
+      if (k < 0 && boxes.length && m.clientY > boxes[boxes.length - 1].bottom) { drop = { kind: "row", at: items.length, mark: items.length - 1, edge: "bottom" }; setDrag({ pane, from, drop }); return; }
+      if (k < 0 || k === from) { drop = null; setDrag({ pane, from, drop }); return; }
+      const b = boxes[k], y = (m.clientY - b.top) / b.height, row = rows.find((r) => r.includes(k))!;
+      drop = y < 0.25 ? { kind: "row", at: row[0], mark: k, edge: "top" } : y > 0.75 ? { kind: "row", at: row[row.length - 1] + 1, mark: k, edge: "bottom" }
+        : { kind: "side", target: k, side: m.clientX < b.left + b.width / 2 ? "left" : "right" };
+      setDrag({ pane, from, drop });
     };
     const up = () => {
       removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
       setDrag(null);
-      const to = at > from ? at - 1 : at;
-      if (to !== from) patch(pane, (x) => { const items = [...x.items], [it] = items.splice(from, 1); items.splice(to, 0, it); return { ...x, items }; });
+      const d = drop;
+      if (!d) return;
+      patch(pane, (x) => {
+        const list = [...x.items], [it] = list.splice(from, 1);
+        const { half: _was, ...whole } = it;
+        if (d.kind === "row") { list.splice(d.at > from ? d.at - 1 : d.at, 0, whole as RemoteItem); return { ...x, items: list }; }
+        // Beside the target: both take half the width.
+        const t = d.target > from ? d.target - 1 : d.target;
+        list[t] = { ...list[t], half: true };
+        list.splice(d.side === "left" ? t : t + 1, 0, { ...whole, half: true } as RemoteItem);
+        return { ...x, items: list };
+      });
     };
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
-    setDrag({ pane, from, at });
+    setDrag({ pane, from, drop });
   };
   const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; return n; };
 
@@ -130,23 +151,26 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
                   <Button size="sm" variant="quiet" icon="trash" label="Remove the pane" onClick={() => change({ panes: body.panes.filter((x) => x.id !== p.id) })} />
                 </header>
                 {p.device && !d && <p className="hw-note">Its device is gone: pick another (the controls start over).</p>}
-                {p.items.map((it, i) => {
-                  const c = "control" in it ? m && remoteControls(m).find((x) => x.id === it.control) : null;
-                  return (
-                    <div key={"tool" in it ? `t:${it.tool}` : `c:${it.control}`} className={cx("hw-ritem", drag?.pane === p.id && drag.from === i && "is-dragged", drag?.pane === p.id && drag.at === i && "is-drop-before", drag?.pane === p.id && drag.at === p.items.length && i === p.items.length - 1 && "is-drop-after")}>
-                      <span className="hw-ritem__grip" title="Drag to put it elsewhere on the pane" onPointerDown={grab(p.id, i)}><Icon name="grip" size={14} /></span>
-                      <span className="hw-ritem__name">{"tool" in it ? toolLabel(it) : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>
-                      {"tool" in it && OUTPUTS.map((o) => (
-                        <Checkbox key={o.id} checked={it.outputs.includes(o.id)} disabled={it.outputs.length === 1 && it.outputs.includes(o.id)}
-                          onChange={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "tool" in y ? { ...y, outputs: (y.outputs.includes(o.id) ? y.outputs.filter((z) => z !== o.id) : OUTPUTS.map((z) => z.id).filter((z) => z === o.id || y.outputs.includes(z))) as RemoteOutputId[] } : y)) }))}>{o.label}</Checkbox>
-                      ))}
-                      <Button size="sm" variant={it.half ? "secondary" : "quiet"} selected={!!it.half} title={it.half ? "Half the width: shares its row with a half one beside it. Click for the whole width" : "The whole width. Click for half, to share a row"} onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => { if (k !== i) return y; const { half: _was, ...rest } = y; return (y.half ? rest : { ...rest, half: true }) as RemoteItem; }) }))}>½</Button>
-                      <Button size="sm" variant="quiet" icon="arrow-up" label="Earlier" disabled={i === 0} onClick={() => patch(p.id, (x) => ({ ...x, items: move(x.items, i, -1) }))} />
-                      <Button size="sm" variant="quiet" icon="arrow-down" label="Later" disabled={i === p.items.length - 1} onClick={() => patch(p.id, (x) => ({ ...x, items: move(x.items, i, 1) }))} />
-                      <Button size="sm" variant="quiet" icon="close" label="Take it off the pane" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.filter((_, k) => k !== i) }))} />
-                    </div>
-                  );
-                })}
+                {/* Laid out as the remote lays them out: a control the whole width, or two halves sharing a row. */}
+                <div className="hw-rgrid hw-rgrid--edit">
+                  {p.items.map((it, i) => {
+                    const c = "control" in it ? m && remoteControls(m).find((x) => x.id === it.control) : null;
+                    const dr = drag?.pane === p.id ? drag : null, dp = dr?.drop;
+                    return (
+                      <div key={"tool" in it ? `t:${it.tool}` : `c:${it.control}`} className={cx("hw-ritem", it.half && "is-half", dr?.from === i && "is-dragged",
+                        dp?.kind === "side" && dp.target === i && `is-drop-${dp.side}`, dp?.kind === "row" && dp.mark === i && `is-drop-${dp.edge}`)}>
+                        <span className="hw-ritem__grip" title="Drag: onto the left or right half of another to share its row, onto a row's top or bottom edge for a row of its own" onPointerDown={grab(p.id, i)}><Icon name="grip" size={14} /></span>
+                        <span className="hw-ritem__name">{"tool" in it ? toolLabel(it) : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>
+                        {"tool" in it && OUTPUTS.map((o) => (
+                          <Checkbox key={o.id} checked={it.outputs.includes(o.id)} disabled={it.outputs.length === 1 && it.outputs.includes(o.id)}
+                            onChange={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "tool" in y ? { ...y, outputs: (y.outputs.includes(o.id) ? y.outputs.filter((z) => z !== o.id) : OUTPUTS.map((z) => z.id).filter((z) => z === o.id || y.outputs.includes(z))) as RemoteOutputId[] } : y)) }))}>{o.label}</Checkbox>
+                        ))}
+                        <Button size="sm" variant={it.half ? "secondary" : "quiet"} selected={!!it.half} title={it.half ? "Half the width. Click for the whole width" : "The whole width. Click for half"} onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => { if (k !== i) return y; const { half: _was, ...rest } = y; return (y.half ? rest : { ...rest, half: true }) as RemoteItem; }) }))}>½</Button>
+                        <Button size="sm" variant="quiet" icon="close" label="Take it off the pane" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.filter((_, k) => k !== i) }))} />
+                      </div>
+                    );
+                  })}
+                </div>
                 {m && (
                   <div className="hw-row">
                     <Select size="sm" aria-label="Add a control" value="" disabled={full || !controls.length} onChange={(v: string) => { if (v) patch(p.id, (x) => ({ ...x, items: [...x.items, { control: v }] })); }}
