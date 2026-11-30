@@ -135,6 +135,13 @@ test("a remote's group of switches: one on at a time, bits of one parameter in o
   assert.deepEqual([cmds[0].message.category, cmds[0].message.parameter, cmds[0].message.data], [3, 3, [2, 80, 0, 2]]);
   // Off: none of them.
   assert.deepEqual((pickCommands(cam, live, pick, -1) as typeof cmds)[0].message.data, [2, 80, 0, 0]);
+  // An off button: grid and false colour off together, whatever else is on the pane; one message per parameter.
+  const { offCommands } = await import("./remote.ts");
+  const clean = [{ control: "grid-thirds" }, { control: "grid-cross" }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }];
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ pick }, { off: clean, label: "Clean feed" }] }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ off: clean }] }] })!, /label/);
+  const off = offCommands(cam, { telemetry: { camera: { params: { "3.3": [2, 80, 0, 3] }, outputs: { "4.1": { 2: 0x4 | 0x1 } } } } } as never, clean) as typeof cmds;
+  assert.deepEqual(off.map((c) => c.message.data), [[2, 80, 0, 0], [0x1, 2]]);
   // Tools in a group: false colour on HDMI on, focus assist off, one message for the output's tools.
   const tools = [{ tool: "focus-assist" as const, outputs: ["hdmi" as const] }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }];
   const t = pickCommands(cam, { telemetry: { camera: { params: {}, outputs: { "4.1": { 2: 0x2 | 0x1 } } } } } as never, tools, 1) as typeof cmds;

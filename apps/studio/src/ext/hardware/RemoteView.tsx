@@ -1,7 +1,7 @@
 // A remote as it is used (#426, packages/ext-hardware/src/remote.ts): its panes, each one device with the controls
 // picked for it, live. The Studio draws it in the Remotes app beside the editor; the device has its own (ui/Remote.tsx).
-import { ConnectionMark, EmptyState, Segmented, Switch, cx } from "@openclapper/design";
-import { modelOf, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type RemoteBody, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { Button, ConnectionMark, EmptyState, Segmented, Switch, cx } from "@openclapper/design";
+import { modelOf, offCommands, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type RemoteBody, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
 import type { FileRec } from "../../api";
 import { ControlView, useHeld } from "./Controls";
 import { command, isBusy, type HardwareCtx } from "./link";
@@ -13,6 +13,11 @@ function Pane({ pane, devices, ctx }: { pane: RemotePane; devices: FileRec[]; ct
   if (!d || !m) return <section className="hw-rpane"><header><strong>{pane.title ?? "No device"}</strong></header><p className="hw-note">{pane.device ? "Its device is gone: pick another in the Remotes app." : "No device picked yet."}</p></section>;
   const live = liveOf(ctx, d.id), link = linkOf(d, ctx), ready = live?.link === "ready" && !isBusy(d.id);
   const row = (it: RemoteItem) => {
+    if ("off" in it) {
+      // Several things off at once (a clean feed).
+      return <div key={`off:${it.label}`} className={cx("hw-rcell", it.half && "is-half")}><Button size="sm" variant="secondary" icon="eye-off" disabled={!ready} title={`Switches off: ${it.off.map((sw) => switchLabel(m, sw)).join(", ")}`}
+        onClick={() => { for (const c of offCommands(m, live, it.off)) command(d.id, c); }}>{it.label}</Button></div>;
+    }
     if ("pick" in it) {
       // Switches that exclude each other: one button each and Off.
       const key = `pick:${it.pick.map(switchKey).join(",")}`, v = Number(held.get(key, pickValue(m, live, it.pick)));

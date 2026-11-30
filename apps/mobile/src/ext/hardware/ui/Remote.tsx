@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { modelOf, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
-import { Hint, makeStyles, Seg, Toggle, type } from "../../../ui";
+import { modelOf, offCommands, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { Button, Hint, makeStyles, Seg, Toggle, type } from "../../../ui";
 import { useDevices, type HardwareDevice } from "../library";
 import { claim, command, useHardware } from "../proxy";
 import type { PhoneRemote } from "../remotes";
@@ -36,6 +36,10 @@ function Pane({ pane, d, live, proxy, grow }: { pane: RemotePane; d: HardwareDev
   if (!d || !m) return <View style={[s.pane, grow && s.grow]}><Text style={s.name}>{pane.title ?? "No device"}</Text><Hint>{pane.device ? "Its device is gone: pick another in the Studio." : "No device picked yet."}</Hint></View>;
   const link = linkOf(d, live, proxy), ready = live?.link === "ready";
   const row = (it: RemoteItem) => {
+    if ("off" in it) {
+      // Several things off at once (a clean feed).
+      return <View key={`off:${it.label}`} style={it.half ? s.half : s.whole}><Button kind="secondary" icon="eye-off" label={it.label} disabled={!ready} onPress={() => { for (const c of offCommands(m, live, it.off)) command(d.id, c); }} /></View>;
+    }
     if ("pick" in it) {
       // Switches that exclude each other: one button each and Off.
       const key = `pick:${it.pick.map(switchKey).join(",")}`, v = Number(held.get(key, pickValue(m, live, it.pick)));

@@ -32,13 +32,20 @@ export type RemoteItem = ({
   pick: RemoteSwitch[];
   /** Its heading; absent: none. */
   label?: string;
+} | {
+  /**
+   * A button that switches several things off at once (#426: "Clean feed" for focus assist, false colour, the status
+   * overlay and the grid). Each a switch of the device or one of its tools, also ones that are on the pane themselves.
+   */
+  off: RemoteSwitch[];
+  label: string;
 }) & {
   /** Half the pane's width (#426): two such in a row share it, so a pane takes less room. Absent: the whole width. */
   half?: true;
 };
 /** An on/off thing of a device: a control that is a switch, or a monitoring tool on the outputs picked. */
 export type RemoteSwitch = { control: string } | { tool: RemoteToolId; outputs: RemoteOutputId[] };
-export const REMOTE_PICK_MAX = 8;
+export const REMOTE_PICK_MAX = 8, REMOTE_OFF_MAX = 20;
 export interface RemotePane {
   id: string;
   /** The device it controls; null until one is picked. */
@@ -84,7 +91,18 @@ export function remoteError(input: object): string | null {
       const where = `${at}.items[${j}]`;
       if (!isRecord(it)) return `${where} is a control or a tool`;
       if (it.half !== undefined && it.half !== true) return `${where}.half is true or absent`;
-      if (Array.isArray(it.pick)) {
+      if (Array.isArray(it.off)) {
+        if (Object.keys(it).some((k) => k !== "off" && k !== "label" && k !== "half")) return `${where} is { off, label }`;
+        if (typeof it.label !== "string" || !it.label.trim() || it.label.length > 30) return `${where}.label is 1 to 30 characters`;
+        if (!it.off.length || it.off.length > REMOTE_OFF_MAX) return `${where}.off lists 1 to ${REMOTE_OFF_MAX} switches`;
+        const mine = new Set<string>();
+        for (const [k, sw] of it.off.entries()) {
+          const e = switchError(sw), key = e ? "" : switchKey(sw as RemoteSwitch);
+          if (e) return `${where}.off[${k}] ${e}`;
+          if (mine.has(key)) return `${where}.off[${k}]: once in a button`;
+          mine.add(key);
+        }
+      } else if (Array.isArray(it.pick)) {
         if (Object.keys(it).some((k) => k !== "pick" && k !== "label" && k !== "half")) return `${where} is { pick, label? }`;
         if (it.label !== undefined && (typeof it.label !== "string" || !it.label.trim() || it.label.length > 30)) return `${where}.label is 1 to 30 characters`;
         if (!it.pick.length || it.pick.length > REMOTE_PICK_MAX) return `${where}.pick lists 1 to ${REMOTE_PICK_MAX} switches`;
@@ -164,6 +182,8 @@ function switchOn(m: Model, live: FixtureLive | undefined, sw: RemoteSwitch): bo
   const c = m.controls.find((x) => x.id === sw.control);
   return c ? !!controlValue(m, c, live) : false;
 }
+/** The messages of an off button: every one of its switches off (bits of one parameter as one message). */
+export const offCommands = (m: Model, live: FixtureLive | undefined, off: readonly RemoteSwitch[]): LightCommand[] => pickCommands(m, live, off, -1);
 /** Which of a group is on: its place in the group, -1 for none (Off). The first one on counts when several are. */
 export const pickValue = (m: Model, live: FixtureLive | undefined, pick: readonly RemoteSwitch[]): number => pick.findIndex((sw) => switchOn(m, live, sw) === true);
 
