@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { modelOf, remoteControls, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { modelOf, remoteControl, remoteControls, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
 import { Hint, makeStyles, Toggle, type } from "../../../ui";
 import { useDevices, type HardwareDevice } from "../library";
 import { claim, command, useHardware } from "../proxy";
@@ -43,7 +43,7 @@ function Pane({ pane, d, live, proxy, grow }: { pane: RemotePane; d: HardwareDev
         onChange={(on) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }} /></View>;
     }
     const c = remoteControls(m).find((x) => x.id === it.control);
-    return c ? <View key={c.id} style={it.half ? s.half : s.whole}><ControlView m={m} c={c} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></View> : null;
+    return c ? <View key={c.id} style={it.half ? s.half : s.whole}><ControlView m={m} c={remoteControl(c, it)} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></View> : null;
   };
   return (
     <View style={[s.pane, grow && s.grow]}>

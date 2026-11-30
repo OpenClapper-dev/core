@@ -95,6 +95,14 @@ test("a remote: panes of chosen controls, checked for shape; a tool is one switc
   // Half the width: a flag on a control or a tool.
   assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", half: true }, { tool: "zebra", outputs: ["lcd"], half: true }] }] }), null);
   assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", half: "yes" }] }] })!, /half/);
+  // A choice with only some of its options: checked, and shown as buttons when few.
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", only: [100, 1250] }] }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ control: "iso", only: [] }] }] })!, /only/);
+  const { remoteControl } = await import("./remote.ts");
+  const iso = { id: "iso", label: "ISO", group: "Exposure", kind: "choice" as const, display: "select" as const, options: [100, 400, 1250, 3200].map((v) => ({ value: v, label: String(v) })) };
+  const few = remoteControl(iso, { control: "iso", only: [100, 1250] }) as typeof iso;
+  assert.deepEqual([few.options.map((o) => o.value), few.display], [[100, 1250], "segmented"]);
+  assert.equal(remoteControl(iso, { control: "iso" }), iso);
   assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [] }, { id: "p1", device: dev, items: [] }] })!, /its own/);
   const it = { tool: "false-colour" as const, outputs: ["lcd" as const, "hdmi" as const] };
   assert.equal(toolLabel(it), "False colour");

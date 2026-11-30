@@ -3,7 +3,7 @@
 // and the remote itself beside them, live: it works from here too. Saved a moment after each change.
 import "./hardware.css";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, Checkbox, EmptyState, Icon, List, ListRow, Select, Spinner, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
+import { Button, Checkbox, EmptyState, Icon, List, ListRow, Popover, Select, Spinner, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
 import {
   OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_PANES_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, toolLabel,
   type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteToolId,
@@ -165,6 +165,19 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
                           <Checkbox key={o.id} checked={it.outputs.includes(o.id)} disabled={it.outputs.length === 1 && it.outputs.includes(o.id)}
                             onChange={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "tool" in y ? { ...y, outputs: (y.outputs.includes(o.id) ? y.outputs.filter((z) => z !== o.id) : OUTPUTS.map((z) => z.id).filter((z) => z === o.id || y.outputs.includes(z))) as RemoteOutputId[] } : y)) }))}>{o.label}</Checkbox>
                         ))}
+                        {/* A choice (#426): which of its options the remote offers; all by default. */}
+                        {"control" in it && c?.kind === "choice" && (() => {
+                          const all = c.options.map((o) => o.value), on = it.only ?? all;
+                          const setOnly = (next: number[]) => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => { if (k !== i || !("control" in y)) return y; const { only: _was, ...rest } = y; return next.length === all.length ? rest : { ...rest, only: next }; }) }));
+                          return (
+                            <Popover align="end" trigger={<Button size="sm" variant={it.only ? "secondary" : "quiet"} iconAfter="chevron-down" title="Which of its options the remote offers">{it.only ? `${on.length} of ${all.length}` : "All options"}</Button>}>
+                              <div className="hw-ronly">
+                                <div className="hw-row"><Button size="sm" variant="quiet" disabled={!it.only} onClick={() => setOnly(all)}>All</Button><Button size="sm" variant="quiet" disabled={on.length === 1} title="Leaves one ticked: then tick the ones you want" onClick={() => setOnly([on[0]])}>Clear</Button><small className="hw-note">Up to four show as buttons.</small></div>
+                                {c.options.map((o) => <Checkbox key={o.value} checked={on.includes(o.value)} disabled={on.length === 1 && on.includes(o.value)} onChange={() => setOnly(all.filter((v) => (v === o.value ? !on.includes(v) : on.includes(v))))}>{o.label}</Checkbox>)}
+                              </div>
+                            </Popover>
+                          );
+                        })()}
                         <Button size="sm" variant={it.half ? "secondary" : "quiet"} selected={!!it.half} title={it.half ? "Half the width. Click for the whole width" : "The whole width. Click for half"} onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => { if (k !== i) return y; const { half: _was, ...rest } = y; return (y.half ? rest : { ...rest, half: true }) as RemoteItem; }) }))}>½</Button>
                         <Button size="sm" variant="quiet" icon="close" label="Take it off the pane" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.filter((_, k) => k !== i) }))} />
                       </div>

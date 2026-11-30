@@ -84,3 +84,5 @@
 .hw-rgrid--edit > .hw-ritem { grid-column: span 2; flex-wrap: wrap; padding-block: var(--space-1); }
 .hw-rgrid--edit > .hw-ritem.is-half { grid-column: span 1; }
 .hw-rgrid--edit .hw-ritem__name { flex-wrap: wrap; row-gap: 0; }
+/* The options a choice offers on a remote (#426): a list of ticks. */
+.hw-ronly { display: grid; gap: var(--space-2); min-width: 200px; max-height: 320px; overflow: auto; padding: var(--space-2); }

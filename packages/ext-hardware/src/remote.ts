@@ -6,7 +6,7 @@
  */
 import { registerFileType, type FileType } from "@openclapper/model";
 import { CCU_TYPE } from "./cameraControl.ts";
-import { OUTPUT_ROWS, OUTPUTS, outputBits, type Model } from "./catalogue.ts";
+import { OUTPUT_ROWS, OUTPUTS, outputBits, type Control, type Model } from "./catalogue.ts";
 import type { FixtureLive, LightCommand } from "./lightProxy.ts";
 
 /** A camera's monitoring tools and overlays a remote can switch (the rows of the outputs table), by a stable id. */
@@ -20,7 +20,11 @@ export type RemoteOutputId = (typeof OUTPUTS)[number]["id"];
  * One thing on a pane: a control of the device's model (its catalogue id), or one of a camera's monitoring tools as
  * a single switch for the outputs picked (the catalogue has them as a table, tool × output).
  */
-export type RemoteItem = ({ control: string } | { tool: RemoteToolId; outputs: RemoteOutputId[] }) & {
+export type RemoteItem = ({
+  control: string;
+  /** For a control that is a choice (#426): the options offered on the remote, by value (ISO 100 and 1250 of the camera's twenty). Absent: all. */
+  only?: number[];
+} | { tool: RemoteToolId; outputs: RemoteOutputId[] }) & {
   /** Half the pane's width (#426): two such in a row share it, so a pane takes less room. Absent: the whole width. */
   half?: true;
 };
@@ -59,7 +63,8 @@ export function remoteError(input: object): string | null {
       if (!isRecord(it)) return `${where} is a control or a tool`;
       if (it.half !== undefined && it.half !== true) return `${where}.half is true or absent`;
       if (typeof it.control === "string") {
-        if (Object.keys(it).some((k) => k !== "control" && k !== "half") || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(it.control)) return `${where}.control is a control's id`;
+        if (Object.keys(it).some((k) => k !== "control" && k !== "half" && k !== "only") || !/^[a-z0-9][a-z0-9-]{0,39}$/i.test(it.control)) return `${where}.control is a control's id`;
+        if (it.only !== undefined && (!Array.isArray(it.only) || !it.only.length || it.only.length > 200 || new Set(it.only).size !== it.only.length || it.only.some((v) => typeof v !== "number" || !Number.isFinite(v)))) return `${where}.only lists option values, at least one, each once`;
         if (seen.has(`c:${it.control}`)) return `${where}: a control is on a pane once`;
         seen.add(`c:${it.control}`);
       } else {
@@ -84,6 +89,15 @@ registerFileType(REMOTE);
 /** What a pane can take from a model: its controls (not the outputs table, which comes as tools), and for a camera with one the tools. */
 export const remoteControls = (m: Model) => m.controls.filter((c) => c.kind !== "outputs");
 export const remoteHasTools = (m: Model) => m.controls.some((c) => c.kind === "outputs");
+/**
+ * A control as a remote's item shows it: a choice keeps only the options picked for it (the value it has now shows
+ * as it does anywhere, also when it is not one of them); a few options are buttons, more a list.
+ */
+export function remoteControl(c: Control, it: Extract<RemoteItem, { control: string }>): Control {
+  if (c.kind !== "choice" || !it.only) return c;
+  const options = c.options.filter((o) => it.only!.includes(o.value));
+  return options.length ? { ...c, options, display: options.length <= 4 ? "segmented" : "select" } : c;
+}
 /** A tool's label on a pane: "False colour · HDMI", or without outputs when it switches them all. */
 export function toolLabel(it: Extract<RemoteItem, { tool: string }>): string {
   const t = REMOTE_TOOLS.find((x) => x.id === it.tool)!;

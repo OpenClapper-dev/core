@@ -1,7 +1,7 @@
 // A remote as it is used (#426, packages/ext-hardware/src/remote.ts): its panes, each one device with the controls
 // picked for it, live. The Studio draws it in the Remotes app beside the editor; the device has its own (ui/Remote.tsx).
 import { ConnectionMark, EmptyState, Switch, cx } from "@openclapper/design";
-import { modelOf, remoteControls, toolCommands, toolLabel, toolValue, type RemoteBody, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { modelOf, remoteControl, remoteControls, toolCommands, toolLabel, toolValue, type RemoteBody, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
 import type { FileRec } from "../../api";
 import { ControlView, useHeld } from "./Controls";
 import { command, isBusy, type HardwareCtx } from "./link";
@@ -20,7 +20,7 @@ function Pane({ pane, devices, ctx }: { pane: RemotePane; devices: FileRec[]; ct
         <Switch checked={!!v} disabled={!ready} onChange={(on: boolean) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }}>{toolLabel(it)}</Switch></div></div>;
     }
     const c = remoteControls(m).find((x) => x.id === it.control);
-    return c ? <div key={c.id} className={cx("hw-rcell", it.half && "is-half")}><ControlView m={m} c={c} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></div> : null;
+    return c ? <div key={c.id} className={cx("hw-rcell", it.half && "is-half")}><ControlView m={m} c={remoteControl(c, it)} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></div> : null;
   };
   return (
     <section className="hw-rpane">
