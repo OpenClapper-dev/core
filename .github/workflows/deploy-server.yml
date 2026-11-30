@@ -1,5 +1,6 @@
 # Deploys OpenClapper to a Cloudflare account: migrates D1, then the app Worker (API + Studio) and,
-# once its Access application exists, the admin plane. Self-hosters run it on their copy of this
+# once its Access application exists, the admin plane. The account's D1 database and R2 bucket must
+# exist (Bootstrap instance makes them, once). Self-hosters run it on their copy of this
 # repository (Actions → Deploy server → Run workflow); another repository can call it with this one as a
 # submodule (`path`). Every setting comes from the run's GitHub variables and secrets, never from a
 # file: docs/self-hosting.md.
@@ -126,8 +127,10 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Deploy configs (creates the D1 database and R2 bucket on the first run)
-        run: node scripts/deploy-config.mjs --provision
+      # Finds the instance's D1 database and R2 bucket and stops when one is missing: creating them is
+      # the Bootstrap instance workflow, once per instance, never a deploy.
+      - name: Deploy configs
+        run: node scripts/deploy-config.mjs
 
       - name: Migrate D1
         working-directory: ${{ inputs.path || '.' }}/apps/worker

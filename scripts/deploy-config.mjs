@@ -3,16 +3,19 @@
 // gitignored) from the tracked local-dev configs plus one deployment's settings. The tracked configs
 // name no Cloudflare account, database or Access app, so the same repository deploys anywhere.
 //
-//   node scripts/deploy-config.mjs [--provision]
+//   node scripts/deploy-config.mjs
+//
+// It finds the instance's D1 database and R2 bucket in the account and stops when one is missing: it
+// never creates them. A deploy that created what it cannot find would turn a wrong name into a new,
+// empty instance. Creating is scripts/bootstrap-instance.mjs, once per instance.
 //
 // Settings come from the environment only, never from a file: a deployment sets them as GitHub
 // variables and secrets (the Deploy server workflow exports them), or exports the same names itself
 // (docs/self-hosting.md). An empty variable counts as unset.
 //   CLOUDFLARE_ACCOUNT_ID   required
-//   D1_DATABASE_ID          required, unless --provision finds or creates the database by name
-//   D1_DATABASE_NAME        default openclapper-db
-//   D1_LOCATION             optional location hint when --provision creates the database (weur, enam…)
-//   R2_BUCKET               default openclapper-media (--provision creates it when missing)
+//   D1_DATABASE_NAME        default openclapper-db; the database is found by this name
+//   D1_DATABASE_ID          optional: pins the database; it must then be the one of that name
+//   R2_BUCKET               default openclapper-media
 //   APP_WORKER_NAME         default openclapper-api
 //   ADMIN_WORKER_NAME       default openclapper-admin
 //   APP_DOMAIN              optional: a custom domain for the app Worker (a zone in the same account)
@@ -29,9 +32,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { hasBucket, listBuckets, listDatabases, resolveDatabase, wranglerFor } from "./instance-resources.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const provision = process.argv.includes("--provision");
 
 // GitHub passes an unset variable as "", so empty means unset.
 const env = Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== ""));
@@ -54,26 +57,12 @@ function parseJsonc(text) {
 const accountId = setting("CLOUDFLARE_ACCOUNT_ID") ?? fail("CLOUDFLARE_ACCOUNT_ID is not set");
 const dbName = setting("D1_DATABASE_NAME", "openclapper-db");
 const bucket = setting("R2_BUCKET", "openclapper-media");
-const wrangler = (...args) => execFileSync("npx", ["wrangler", ...args], { cwd: join(root, "apps/worker"), env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: accountId }, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+const wrangler = wranglerFor(accountId);
 
-let dbId = setting("D1_DATABASE_ID");
-if (provision) {
-  if (!dbId) {
-    const found = JSON.parse(wrangler("d1", "list", "--json")).find((d) => d.name === dbName);
-    if (found) dbId = found.uuid;
-    else {
-      console.log(`deploy-config: creating D1 database ${dbName}`);
-      wrangler("d1", "create", dbName, ...(env.D1_LOCATION ? ["--location", env.D1_LOCATION] : []));
-      dbId = JSON.parse(wrangler("d1", "list", "--json")).find((d) => d.name === dbName)?.uuid;
-    }
-  }
-  const buckets = wrangler("r2", "bucket", "list");
-  if (!new RegExp(`name:\\s+${bucket}\\s*$`, "m").test(buckets)) {
-    console.log(`deploy-config: creating R2 bucket ${bucket}`);
-    wrangler("r2", "bucket", "create", bucket);
-  }
-}
-if (!dbId) fail("D1_DATABASE_ID is not set (or run with --provision)");
+let dbId;
+try { dbId = resolveDatabase(listDatabases(wrangler), { id: setting("D1_DATABASE_ID"), name: dbName }); } catch (e) { fail(e.message); }
+if (!hasBucket(listBuckets(wrangler), bucket)) fail(`there is no R2 bucket ${bucket} in this account: run Bootstrap instance once (docs/self-hosting.md), or correct R2_BUCKET`);
+console.log(`deploy-config: D1 database ${dbName} (${dbId}), R2 bucket ${bucket}`);
 
 let commit = "unknown";
 try { commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { cwd: root, encoding: "utf8" }).trim(); } catch { /* not a git checkout */ }
