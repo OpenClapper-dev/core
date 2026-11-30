@@ -1,0 +1,146 @@
+// The Remotes app (#426, docs/features/hardware.md "Remotes"): remotes are made here, a remote control built from
+// chosen controls of the account's devices. A list, the remote's panes (a device and its controls each, in order),
+// and the remote itself beside them, live: it works from here too. Saved a moment after each change.
+import "./hardware.css";
+import { useEffect, useRef, useState } from "preact/hooks";
+import { Button, Checkbox, EmptyState, Icon, List, ListRow, Select, Spinner, TextInput, Toolbar, ToolbarSpacer } from "@openclapper/design";
+import {
+  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_PANES_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, toolLabel,
+  type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteToolId,
+} from "@openclapper/ext-hardware";
+import * as api from "../../api";
+import type { FileRec } from "../../api";
+import type { AppProps } from "../../apps/registry";
+import * as store from "../../files";
+import { confirm, toastError } from "../../hosts";
+import { RemoteView } from "./RemoteView";
+import { claim, useHardware } from "./link";
+import { bodyOf } from "./view";
+
+const SAVE_AFTER_MS = 500;
+const uid = () => `p${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const isHardware = (f: FileRec) => f.type === "device" && !!modelOf((f.body as { model?: unknown } | undefined)?.model);
+
+export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
+  const { files } = store.useRoot("home");
+  const [cur, setCur] = useState<string | null>(() => win.resource?.id ?? null);
+  const remotes = (files ?? []).filter((f) => f.type === "remote").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const file = remotes.find((r) => r.id === cur) ?? remotes[0] ?? null;
+  useEffect(() => { setTitle(file ? `Remotes · ${file.name}` : "Remotes"); setRoute(file?.id ?? ""); }, [file?.id, file?.name]);
+  if (!files) return <div className="oc-app st-center"><Spinner /></div>;
+  const devices = files.filter(isHardware).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const create = async () => {
+    try { const made = await store.create("home", "remote", { name: `Remote ${remotes.length + 1}`, body: emptyRemote() as unknown as Record<string, unknown> }); setCur((made as FileRec).id); } catch (e) { toastError(e); }
+  };
+  return (
+    <div className="oc-app">
+      <div className="hw-remotes">
+        <aside className="hw-remotes__list">
+          <Button size="sm" variant="quiet" icon="plus" onClick={() => void create()}>New remote</Button>
+          <List>{remotes.map((r) => <ListRow key={r.id} icon="sliders" selected={r.id === file?.id} onClick={() => setCur(r.id)} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{r.name}</ListRow>)}</List>
+          <p className="hw-note">A remote is a control you build from your devices' controls: the camera's record, ISO and false colour, a light's intensity. Open it on the tablet beside a flow (Flows, the remote button).</p>
+        </aside>
+        {file ? <Editor key={file.id} file={file} devices={devices} onGone={() => setCur(null)} />
+          : <div className="hw-remotes__none"><EmptyState icon="sliders" title="No remote yet"><Button variant="primary" icon="plus" onClick={() => void create()}>New remote</Button></EmptyState></div>}
+      </div>
+    </div>
+  );
+}
+
+function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; onGone: () => void }) {
+  const [body, setBody] = useState<RemoteBody>(() => ({ panes: [], ...(file.body as unknown as Partial<RemoteBody>) }));
+  const [name, setName] = useState(file.name);
+  const [status, setStatus] = useState<"saved" | "waiting">("saved");
+  const latest = useRef(body);
+  latest.current = body;
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ctx = useHardware();
+  const save = async () => {
+    pending.current = null;
+    if (remoteError(latest.current)) return;
+    try { await api.putFile(file.id, { body: latest.current }); setStatus("saved"); void store.loadRoot("home"); } catch (e) { toastError(e); }
+  };
+  useEffect(() => () => { if (pending.current) { clearTimeout(pending.current); void save(); } }, []);
+  const change = (next: RemoteBody) => {
+    latest.current = next; setBody(next); setStatus("waiting");
+    if (pending.current) clearTimeout(pending.current);
+    pending.current = setTimeout(() => void save(), SAVE_AFTER_MS);
+  };
+  // Open here, the devices on it are held by hand (passive mode): they answer the controls beside the editor.
+  const onIt = body.panes.flatMap((p) => (p.device ? [p.device] : [])).join(",");
+  useEffect(() => { claim("remotes", onIt ? { hands: onIt.split(",") } : null); return () => claim("remotes", null); }, [onIt]);
+
+  const rename = () => { const to = name.trim(); if (!to || to === file.name) { setName(file.name); return; } void store.rename(file, to).catch(toastError); };
+  const remove = async () => {
+    if (!(await confirm({ title: `Delete “${file.name}”?`, message: "It goes to the recycle bin.", confirmLabel: "Delete", danger: true }))) return;
+    try { await store.bin("home", [file.id]); onGone(); } catch (e) { toastError(e); }
+  };
+  const patch = (id: string, fn: (p: RemotePane) => RemotePane) => change({ panes: body.panes.map((p) => (p.id === id ? fn(p) : p)) });
+  const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; return n; };
+
+  return (
+    <>
+      <main className="hw-remotes__edit">
+        <Toolbar>
+          <Icon name="sliders" size={20} />
+          <TextInput size="sm" value={name} aria-label="Name" maxLength={120} style={{ width: 220 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+          <span className="hw-note">{status === "waiting" ? "Changed" : "Saved"}</span>
+          <ToolbarSpacer />
+          <Button size="sm" variant="secondary" icon="plus" disabled={body.panes.length >= REMOTE_PANES_MAX} onClick={() => change({ panes: [...body.panes, { id: uid(), device: null, items: [] }] })}>Add a pane</Button>
+          <Button size="sm" variant="danger" icon="trash" onClick={() => void remove()}>Delete…</Button>
+        </Toolbar>
+        <div className="hw-remotes__panes">
+          {!body.panes.length && <EmptyState icon="sliders" title="No panes yet">A pane is one device with the controls you pick for it. Add one, then pick its device.</EmptyState>}
+          {body.panes.map((p, pi) => {
+            const d = devices.find((x) => x.id === p.device), m = d ? modelOf(bodyOf(d).model) : undefined;
+            const has = (it: RemoteItem) => p.items.some((x) => ("tool" in it ? "tool" in x && x.tool === it.tool : "control" in x && x.control === it.control));
+            const full = p.items.length >= REMOTE_ITEMS_MAX;
+            const controls = m ? remoteControls(m).filter((c) => !has({ control: c.id })) : [];
+            const tools = m && remoteHasTools(m) ? REMOTE_TOOLS.filter((t) => !has({ tool: t.id as RemoteToolId, outputs: [] })) : [];
+            return (
+              <section key={p.id} className="hw-rpane hw-rpane--edit">
+                <header>
+                  <Select size="sm" aria-label="Device" value={p.device ?? ""} onChange={(v: string) => patch(p.id, (x) => ({ ...x, device: v || null, items: v === x.device ? x.items : [] }))}
+                    options={[{ value: "", label: "Pick a device…" }, ...devices.map((x) => ({ value: x.id, label: `${x.name} · ${modelName(modelOf(bodyOf(x).model)!)}` }))]} />
+                  <TextInput size="sm" aria-label="Pane heading" placeholder={d?.name ?? "Heading"} maxLength={60} value={p.title ?? ""} onInput={(e) => { const t = e.currentTarget.value; patch(p.id, ({ title: _was, ...x }) => (t.trim() ? { ...x, title: t } : x)); }} />
+                  <Button size="sm" variant="quiet" icon="arrow-up" label="Pane earlier" disabled={pi === 0} onClick={() => change({ panes: move(body.panes, pi, -1) })} />
+                  <Button size="sm" variant="quiet" icon="arrow-down" label="Pane later" disabled={pi === body.panes.length - 1} onClick={() => change({ panes: move(body.panes, pi, 1) })} />
+                  <Button size="sm" variant="quiet" icon="trash" label="Remove the pane" onClick={() => change({ panes: body.panes.filter((x) => x.id !== p.id) })} />
+                </header>
+                {p.device && !d && <p className="hw-note">Its device is gone: pick another (the controls start over).</p>}
+                {p.items.map((it, i) => {
+                  const c = "control" in it ? m && remoteControls(m).find((x) => x.id === it.control) : null;
+                  return (
+                    <div key={"tool" in it ? `t:${it.tool}` : `c:${it.control}`} className="hw-ritem">
+                      <span className="hw-ritem__name">{"tool" in it ? toolLabel(it) : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>
+                      {"tool" in it && OUTPUTS.map((o) => (
+                        <Checkbox key={o.id} checked={it.outputs.includes(o.id)} disabled={it.outputs.length === 1 && it.outputs.includes(o.id)}
+                          onChange={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "tool" in y ? { ...y, outputs: (y.outputs.includes(o.id) ? y.outputs.filter((z) => z !== o.id) : OUTPUTS.map((z) => z.id).filter((z) => z === o.id || y.outputs.includes(z))) as RemoteOutputId[] } : y)) }))}>{o.label}</Checkbox>
+                      ))}
+                      <Button size="sm" variant="quiet" icon="arrow-up" label="Earlier" disabled={i === 0} onClick={() => patch(p.id, (x) => ({ ...x, items: move(x.items, i, -1) }))} />
+                      <Button size="sm" variant="quiet" icon="arrow-down" label="Later" disabled={i === p.items.length - 1} onClick={() => patch(p.id, (x) => ({ ...x, items: move(x.items, i, 1) }))} />
+                      <Button size="sm" variant="quiet" icon="close" label="Take it off the pane" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.filter((_, k) => k !== i) }))} />
+                    </div>
+                  );
+                })}
+                {m && (
+                  <div className="hw-row">
+                    <Select size="sm" aria-label="Add a control" value="" disabled={full || !controls.length} onChange={(v: string) => { if (v) patch(p.id, (x) => ({ ...x, items: [...x.items, { control: v }] })); }}
+                      options={[{ value: "", label: controls.length ? "Add a control…" : "Every control is on it" }, ...controls.map((c) => ({ value: c.id, label: `${c.group} · ${c.label}` }))]} />
+                    {remoteHasTools(m) && <Select size="sm" aria-label="Add a monitoring tool" value="" disabled={full || !tools.length} onChange={(v: string) => { if (v) patch(p.id, (x) => ({ ...x, items: [...x.items, { tool: v as RemoteToolId, outputs: OUTPUTS.map((o) => o.id) }] })); }}
+                      options={[{ value: "", label: tools.length ? "Add a monitoring tool…" : "Every tool is on it" }, ...tools.map((t) => ({ value: t.id, label: t.label }))]} />}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      </main>
+      <aside className="hw-remotes__live">
+        <h4>The remote, live</h4>
+        <RemoteView body={body} devices={devices} ctx={ctx} />
+        {!ctx.state && <p className="hw-note">No device holds the connections: the controls answer once one does (Devices, or Hardware on the device).</p>}
+      </aside>
+    </>
+  );
+}

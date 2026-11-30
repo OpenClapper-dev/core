@@ -48,3 +48,21 @@
 .hw-pick__now > span { color: var(--text-secondary); }
 /* Keep on (#426, passive mode): the switch and what it means now. */
 .hw-keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+/* Remotes (#426): the list, the panes being edited, the remote itself live. */
+.hw-remotes { flex: 1; min-height: 0; display: grid; grid-template-columns: 240px minmax(360px, 1fr) minmax(280px, 360px); }
+.hw-remotes > * { min-width: 0; min-height: 0; overflow: auto; }
+.hw-remotes__list { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-right: var(--border-w) solid var(--border-divider); }
+.hw-remotes__none { grid-column: 2 / -1; display: grid; place-items: center; }
+.hw-remotes__edit { display: flex; flex-direction: column; }
+.hw-remotes__panes { display: grid; gap: var(--space-4); padding: var(--space-4); align-content: start; }
+.hw-remotes__live { padding: var(--space-4); border-left: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); display: grid; gap: var(--space-3); align-content: start; }
+.hw-remotes__live h4 { margin: 0; font-size: var(--font-size-sm); color: var(--text-secondary); }
+.hw-remote { display: grid; gap: var(--space-4); }
+.hw-rpane { display: grid; gap: var(--space-3); padding: var(--space-4); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); }
+.hw-rpane > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.hw-rpane--edit > header { justify-content: flex-start; flex-wrap: wrap; }
+.hw-rpane--edit > header > .oc-input:nth-of-type(1) { flex: 1; min-width: 120px; }
+.hw-ritem { display: flex; align-items: center; gap: var(--space-3); min-height: var(--control-h); padding: 0 var(--space-2); border-radius: var(--radius-xs); background: var(--surface-sunken); }
+.hw-ritem__name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); font-weight: var(--weight-medium); }
+.hw-ritem__name small { color: var(--text-secondary); font-weight: var(--weight-regular); }
+.hw-ctl.is-unknown { opacity: .7; }
