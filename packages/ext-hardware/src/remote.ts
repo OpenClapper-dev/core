@@ -32,12 +32,15 @@ export type RemoteItem = ({
   pick: RemoteSwitch[];
   /** Its heading; absent: none. */
   label?: string;
+  /** Its own id on the pane, once an off button names it. */
+  id?: string;
 } | {
   /**
    * A button that switches several things off at once (#426: "Clean feed" for focus assist, false colour, the status
-   * overlay and the grid). Each a switch of the device or one of its tools, also ones that are on the pane themselves.
+   * overlay and the grid). Each a switch of the device or one of its tools, also ones that are on the pane themselves,
+   * or a group of the pane as a whole (by its id: whatever the group holds then). Pressed again, what was on comes back.
    */
-  off: RemoteSwitch[];
+  off: RemoteOffMember[];
   label: string;
 }) & {
   /** Half the pane's width (#426): two such in a row share it, so a pane takes less room. Absent: the whole width. */
@@ -45,6 +48,8 @@ export type RemoteItem = ({
 };
 /** An on/off thing of a device: a control that is a switch, or a monitoring tool on the outputs picked. */
 export type RemoteSwitch = { control: string } | { tool: RemoteToolId; outputs: RemoteOutputId[] };
+/** What an off button switches off: a switch, or a group of its pane (all of the group's switches). */
+export type RemoteOffMember = RemoteSwitch | { group: string };
 export const REMOTE_PICK_MAX = 8, REMOTE_OFF_MAX = 20;
 export interface RemotePane {
   id: string;
@@ -86,7 +91,8 @@ export function remoteError(input: object): string | null {
     if (p.device !== null && (typeof p.device !== "string" || !UUID.test(p.device))) return `${at}.device is a device's id or null`;
     if (p.title !== undefined && (typeof p.title !== "string" || !p.title.trim() || p.title.length > 60)) return `${at}.title is 1 to 60 characters`;
     if (!Array.isArray(p.items) || p.items.length > REMOTE_ITEMS_MAX) return `${at}.items is a list of at most ${REMOTE_ITEMS_MAX}`;
-    const seen = new Set<string>();
+    const seen = new Set<string>(), groups = new Set<string>();
+    for (const it of p.items) if (isRecord(it) && Array.isArray(it.pick) && typeof it.id === "string") { if (!ID.test(it.id) || groups.has(it.id)) return `${at}: a group's id is 1 to 40 letters, digits, - or _, its own`; groups.add(it.id); }
     for (const [j, it] of p.items.entries()) {
       const where = `${at}.items[${j}]`;
       if (!isRecord(it)) return `${where} is a control or a tool`;
@@ -97,13 +103,19 @@ export function remoteError(input: object): string | null {
         if (!it.off.length || it.off.length > REMOTE_OFF_MAX) return `${where}.off lists 1 to ${REMOTE_OFF_MAX} switches`;
         const mine = new Set<string>();
         for (const [k, sw] of it.off.entries()) {
+          if (isRecord(sw) && typeof sw.group === "string") {
+            if (Object.keys(sw).length !== 1 || !groups.has(sw.group)) return `${where}.off[${k}] names a group of this pane`;
+            if (mine.has(`g:${sw.group}`)) return `${where}.off[${k}]: once in a button`;
+            mine.add(`g:${sw.group}`);
+            continue;
+          }
           const e = switchError(sw), key = e ? "" : switchKey(sw as RemoteSwitch);
           if (e) return `${where}.off[${k}] ${e}`;
           if (mine.has(key)) return `${where}.off[${k}]: once in a button`;
           mine.add(key);
         }
       } else if (Array.isArray(it.pick)) {
-        if (Object.keys(it).some((k) => k !== "pick" && k !== "label" && k !== "half")) return `${where} is { pick, label? }`;
+        if (Object.keys(it).some((k) => k !== "pick" && k !== "label" && k !== "half" && k !== "id")) return `${where} is { pick, label?, id? }`;
         if (it.label !== undefined && (typeof it.label !== "string" || !it.label.trim() || it.label.length > 30)) return `${where}.label is 1 to 30 characters`;
         if (!it.pick.length || it.pick.length > REMOTE_PICK_MAX) return `${where}.pick lists 1 to ${REMOTE_PICK_MAX} switches`;
         for (const [k, sw] of it.pick.entries()) {
@@ -182,8 +194,21 @@ function switchOn(m: Model, live: FixtureLive | undefined, sw: RemoteSwitch): bo
   const c = m.controls.find((x) => x.id === sw.control);
   return c ? !!controlValue(m, c, live) : false;
 }
+/** The switches an off button stands for on its pane: its own, and those of the groups it names (as they are now), each once. */
+export function offSwitches(pane: Pick<RemotePane, "items">, off: readonly RemoteOffMember[]): RemoteSwitch[] {
+  const out = new Map<string, RemoteSwitch>();
+  for (const x of off) {
+    const list = "group" in x ? (pane.items.find((it): it is Extract<RemoteItem, { pick: RemoteSwitch[] }> => "pick" in it && it.id === x.group)?.pick ?? []) : [x];
+    for (const sw of list) out.set(switchKey(sw), sw);
+  }
+  return [...out.values()];
+}
+/** Those of some switches that are on now (a tool not set from here yet counts as off): what an off button brings back. */
+export const switchesOn = (m: Model, live: FixtureLive | undefined, list: readonly RemoteSwitch[]): RemoteSwitch[] => list.filter((sw) => switchOn(m, live, sw) === true);
 /** The messages of an off button: every one of its switches off (bits of one parameter as one message). */
-export const offCommands = (m: Model, live: FixtureLive | undefined, off: readonly RemoteSwitch[]): LightCommand[] => pickCommands(m, live, off, -1);
+export const offCommands = (m: Model, live: FixtureLive | undefined, off: readonly RemoteSwitch[]): LightCommand[] => setSwitches(m, live, off.map((sw) => [sw, false]));
+/** The messages that switch these on again (an off button pressed a second time). */
+export const onCommands = (m: Model, live: FixtureLive | undefined, on: readonly RemoteSwitch[]): LightCommand[] => setSwitches(m, live, on.map((sw) => [sw, true]));
 /** Which of a group is on: its place in the group, -1 for none (Off). The first one on counts when several are. */
 export const pickValue = (m: Model, live: FixtureLive | undefined, pick: readonly RemoteSwitch[]): number => pick.findIndex((sw) => switchOn(m, live, sw) === true);
 
@@ -202,6 +227,10 @@ function after(live: FixtureLive | undefined, cmd: LightCommand): FixtureLive | 
  * picked. Switches that are bits of one parameter (the grid's) end up as one message with the final bits.
  */
 export function pickCommands(m: Model, live: FixtureLive | undefined, pick: readonly RemoteSwitch[], index: number): LightCommand[] {
+  return setSwitches(m, live, [...pick.flatMap((sw, i): [RemoteSwitch, boolean][] => (i === index ? [] : [[sw, false]])), ...(index >= 0 && pick[index] ? [[pick[index], true] as [RemoteSwitch, boolean]] : [])]);
+}
+/** The messages that set these switches, in order, each building on the ones before: one message per parameter in the end. */
+function setSwitches(m: Model, live: FixtureLive | undefined, changes: readonly (readonly [RemoteSwitch, boolean])[]): LightCommand[] {
   const out = new Map<string, LightCommand>();
   let state = live;
   const send = (cmds: (LightCommand | null)[]) => {
@@ -218,7 +247,6 @@ export function pickCommands(m: Model, live: FixtureLive | undefined, pick: read
     const c = m.controls.find((x) => x.id === sw.control);
     if (c) send([controlCommand(m, c, on, state)]);
   };
-  pick.forEach((sw, i) => { if (i !== index) set(sw, false); });
-  if (index >= 0 && pick[index]) set(pick[index], true);
+  for (const [sw, on] of changes) set(sw, on);
   return [...out.values()];
 }

@@ -142,6 +142,18 @@ test("a remote's group of switches: one on at a time, bits of one parameter in o
   assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ off: clean }] }] })!, /label/);
   const off = offCommands(cam, { telemetry: { camera: { params: { "3.3": [2, 80, 0, 3] }, outputs: { "4.1": { 2: 0x4 | 0x1 } } } } } as never, clean) as typeof cmds;
   assert.deepEqual(off.map((c) => c.message.data), [[2, 80, 0, 0], [0x1, 2]]);
+  // An off button names a group of its pane as a whole; pressed again, what was on comes back.
+  const { offSwitches, switchesOn, onCommands } = await import("./remote.ts");
+  const pane = { items: [{ pick, label: "Grid", id: "g1" }, { off: [{ group: "g1" }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }], label: "Clean feed" }] };
+  assert.equal(remoteError({ panes: [{ id: "p1", device: dev, ...pane }] }), null);
+  assert.match(remoteError({ panes: [{ id: "p1", device: dev, items: [{ off: [{ group: "gone" }], label: "X" }] }] })!, /group/);
+  const members = offSwitches(pane as never, pane.items[1].off as never);
+  assert.deepEqual(members.map((x) => ("control" in x ? x.control : x.tool)), ["grid-thirds", "grid-cross", "grid-dot", "false-colour"]);
+  const was = { telemetry: { camera: { params: { "3.3": [2, 80, 0, 2] }, outputs: { "4.1": { 2: 0x4 } } } } } as never;
+  const on = switchesOn(cam, was, members);
+  assert.deepEqual(on.map((x) => ("control" in x ? x.control : x.tool)), ["grid-cross", "false-colour"]);
+  const dark = { telemetry: { camera: { params: { "3.3": [2, 80, 0, 0] }, outputs: { "4.1": { 2: 0 } } } } } as never;
+  assert.deepEqual((onCommands(cam, dark, on) as typeof cmds).map((c) => c.message.data), [[2, 80, 0, 2], [0x4, 2]]);
   // Tools in a group: false colour on HDMI on, focus assist off, one message for the output's tools.
   const tools = [{ tool: "focus-assist" as const, outputs: ["hdmi" as const] }, { tool: "false-colour" as const, outputs: ["hdmi" as const] }];
   const t = pickCommands(cam, { telemetry: { camera: { params: {}, outputs: { "4.1": { 2: 0x2 | 0x1 } } } } } as never, tools, 1) as typeof cmds;

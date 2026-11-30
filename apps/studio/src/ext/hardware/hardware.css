@@ -94,3 +94,4 @@
 .hw-rpick > small { color: var(--text-secondary); }
 .hw-rcell > .oc-btn { width: 100%; }
 .hw-rpane--edit .hw-row { flex-wrap: wrap; }
+.hw-rpick__one.is-group { border-color: var(--accent); background: var(--accent-tint); font-weight: var(--weight-medium); }

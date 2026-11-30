@@ -5,7 +5,7 @@ import "./hardware.css";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, Checkbox, EmptyState, Icon, List, ListRow, Popover, Select, Spinner, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
 import {
-  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, remoteSwitches, switchKey, switchLabel, toolLabel,
+  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
   type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
 } from "@openclapper/ext-hardware";
 import * as api from "../../api";
@@ -75,7 +75,12 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
     if (!(await confirm({ title: `Delete “${file.name}”?`, message: "It goes to the recycle bin.", confirmLabel: "Delete", danger: true }))) return;
     try { await store.bin("home", [file.id]); onGone(); } catch (e) { toastError(e); }
   };
-  const patch = (id: string, fn: (p: RemotePane) => RemotePane) => change({ panes: body.panes.map((p) => (p.id === id ? fn(p) : p)) });
+  /** A pane after a change: an off button drops a group that is gone, and goes when nothing is left on it. */
+  const tidy = (p: RemotePane): RemotePane => {
+    const ids = new Set(p.items.flatMap((x) => ("pick" in x && x.id ? [x.id] : [])));
+    return { ...p, items: p.items.flatMap((x): RemoteItem[] => { if (!("off" in x)) return [x]; const off = x.off.filter((y) => !("group" in y) || ids.has(y.group)); return off.length ? [{ ...x, off }] : []; }) };
+  };
+  const patch = (id: string, fn: (p: RemotePane) => RemotePane) => change({ panes: latest.current.panes.map((p) => (p.id === id ? tidy(fn(p)) : p)) });
   // A control dragged by its grip (#426): the editor lays a pane out as the remote does, so where it is dropped is how
   // it will sit. On the left or right half of another: the two share that row. On a row's top or bottom edge: a row
   // of its own, there.
@@ -192,16 +197,36 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
                             <TextInput size="sm" aria-label="Button label" placeholder="Label" maxLength={30} value={it.label} style={{ width: 120 }}
                               onInput={(e) => { const t = e.currentTarget.value; patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "off" in y ? { ...y, label: t.trim() ? t : "Off" } : y)) })); }} />
                             <small>switches off</small>
-                            {it.off.map((sw, k) => (
-                              <span key={switchKey(sw)} className="hw-rpick__one">{m ? switchLabel(m, sw) : switchKey(sw)}
-                                <button type="button" aria-label="Take it off the button" title="Take it off the button" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.flatMap((y, j) => (j !== i || !("off" in y) ? [y] : y.off.length === 1 ? [] : [{ ...y, off: y.off.filter((_, q) => q !== k) }])) }))}><Icon name="close" size={10} /></button>
-                              </span>
-                            ))}
-                            {(() => { const left = allSwitches.filter((x) => !it.off.some((y) => switchKey(y) === x.key)); return (
-                              <Select size="sm" aria-label="Add a switch to the button" value="" disabled={it.off.length >= REMOTE_OFF_MAX || !left.length}
-                                onChange={(v: string) => { const sw = left.find((x) => x.key === v)?.sw; if (sw) patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "off" in y ? { ...y, off: [...y.off, sw] } : y)) })); }}
-                                options={[{ value: "", label: "Add…" }, ...left.map((x) => ({ value: x.key, label: x.label }))]} />
-                            ); })()}
+                            {it.off.map((sw, k) => {
+                              const g = "group" in sw ? p.items.find((x): x is Extract<RemoteItem, { pick: RemoteSwitch[] }> => "pick" in x && x.id === sw.group) : null;
+                              return (
+                                <span key={"group" in sw ? `g:${sw.group}` : switchKey(sw)} className={cx("hw-rpick__one", g && "is-group")} title={g && m ? `The group: ${g.pick.map((x) => switchLabel(m, x)).join(", ")}` : undefined}>
+                                  {"group" in sw ? <><Icon name="layers" size={12} />{g?.label ?? (g && m ? g.pick.map((x) => switchLabel(m, x)).join(" / ") : "Group")}</> : m ? switchLabel(m, sw) : switchKey(sw)}
+                                  <button type="button" aria-label="Take it off the button" title="Take it off the button" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.flatMap((y, j) => (j !== i || !("off" in y) ? [y] : y.off.length === 1 ? [] : [{ ...y, off: y.off.filter((_, q) => q !== k) }])) }))}><Icon name="close" size={10} /></button>
+                                </span>
+                              );
+                            })}
+                            {(() => {
+                              // The pane's groups first (each as a whole), then the switches not on the button yet, alone or through a group.
+                              const named = new Set(it.off.flatMap((y) => ("group" in y ? [y.group] : [])));
+                              const covered = new Set(offSwitches(p, it.off).map(switchKey));
+                              const groupsLeft = p.items.flatMap((x, gi) => ("pick" in x && !(x.id && named.has(x.id)) ? [{ gi, label: x.label ?? (m ? x.pick.map((y) => switchLabel(m, y)).join(" / ") : "Group") }] : []));
+                              const left = allSwitches.filter((x) => !covered.has(x.key));
+                              const add = (v: string) => {
+                                if (v.startsWith("group:")) {
+                                  const gi = Number(v.slice(6));
+                                  // The group gets its id when it is first named.
+                                  patch(p.id, (x) => { const g = x.items[gi]; if (!g || !("pick" in g)) return x; const id = g.id ?? uid(); return { ...x, items: x.items.map((y, k) => (k === gi ? { ...g, id } : k === i && "off" in y ? { ...y, off: [...y.off.filter((z) => "group" in z || !g.pick.some((q) => switchKey(q) === switchKey(z))), { group: id }] } : y)) }; });
+                                  return;
+                                }
+                                const sw = left.find((x) => x.key === v)?.sw;
+                                if (sw) patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "off" in y ? { ...y, off: [...y.off, sw] } : y)) }));
+                              };
+                              return (
+                                <Select size="sm" aria-label="Add to the button" value="" disabled={it.off.length >= REMOTE_OFF_MAX || (!left.length && !groupsLeft.length)} onChange={(v: string) => { if (v) add(v); }}
+                                  options={[{ value: "", label: "Add…" }, ...groupsLeft.map((x) => ({ value: `group:${x.gi}`, label: `Group · ${x.label}` })), ...left.map((x) => ({ value: x.key, label: x.label }))]} />
+                              );
+                            })()}
                           </span>
                         ) : "pick" in it ? (
                           <span className="hw-ritem__name hw-rpick">
@@ -246,8 +271,14 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
                       options={[{ value: "", label: controls.length ? "Add a control…" : "Every control is on it" }, ...controls.map((c) => ({ value: c.id, label: `${c.group} · ${c.label}` }))]} />
                     <Select size="sm" aria-label="Add a group of switches" value="" disabled={full || !switches.length} title="Switches that exclude each other, as one control: one button each and Off" onChange={(v: string) => { if (v) group(v, null); }}
                       options={[{ value: "", label: switches.length ? "Add a group of switches…" : "No switch to group" }, ...switches.map((x) => ({ value: x.key, label: x.label }))]} />
-                    <Select size="sm" aria-label="Add an off button" value="" disabled={full || !allSwitches.length} title="A button that switches several things off at once, like a clean feed" onChange={(v: string) => { const sw = allSwitches.find((x) => x.key === v)?.sw; if (sw) patch(p.id, (x) => ({ ...x, items: [...x.items, { off: [sw], label: "All off" }] })); }}
-                      options={[{ value: "", label: allSwitches.length ? "Add an off button…" : "Nothing to switch off" }, ...allSwitches.map((x) => ({ value: x.key, label: x.label }))]} />
+                    <Select size="sm" aria-label="Add an off button" value="" disabled={full || !allSwitches.length} title="A button that switches several things off at once, like a clean feed; pressed again, what was on comes back"
+                      onChange={(v: string) => {
+                        if (v.startsWith("group:")) { const gi = Number(v.slice(6)); patch(p.id, (x) => { const g = x.items[gi]; if (!g || !("pick" in g)) return x; const id = g.id ?? uid(); return { ...x, items: [...x.items.map((y, k) => (k === gi ? { ...g, id } : y)), { off: [{ group: id }], label: "All off" }] }; }); return; }
+                        const sw = allSwitches.find((x) => x.key === v)?.sw; if (sw) patch(p.id, (x) => ({ ...x, items: [...x.items, { off: [sw], label: "All off" }] }));
+                      }}
+                      options={[{ value: "", label: allSwitches.length ? "Add an off button…" : "Nothing to switch off" },
+                        ...p.items.flatMap((x, gi) => ("pick" in x ? [{ value: `group:${gi}`, label: `Group · ${x.label ?? x.pick.map((y) => switchLabel(m, y)).join(" / ")}` }] : [])),
+                        ...allSwitches.map((x) => ({ value: x.key, label: x.label }))]} />
                     {remoteHasTools(m) && <Select size="sm" aria-label="Add a monitoring tool" value="" disabled={full || !tools.length} onChange={(v: string) => { if (v) patch(p.id, (x) => ({ ...x, items: [...x.items, { tool: v as RemoteToolId, outputs: OUTPUTS.map((o) => o.id) }] })); }}
                       options={[{ value: "", label: tools.length ? "Add a monitoring tool…" : "Every tool is on it" }, ...tools.map((t) => ({ value: t.id, label: t.label }))]} />}
                   </div>

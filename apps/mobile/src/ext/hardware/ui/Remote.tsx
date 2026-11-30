@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { ScrollView, Text, View } from "react-native";
-import { modelOf, offCommands, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane } from "@openclapper/ext-hardware";
+import { modelOf, offCommands, offSwitches, onCommands, switchesOn, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane, type RemoteSwitch } from "@openclapper/ext-hardware";
+import { persisted } from "../../../store";
 import { Button, Hint, makeStyles, Seg, Toggle, type } from "../../../ui";
 import { useDevices, type HardwareDevice } from "../library";
 import { claim, command, useHardware } from "../proxy";
@@ -22,23 +23,33 @@ export function RemoteView({ remote, side }: { remote: PhoneRemote; /** Panes si
   const live = (id: string): FixtureLive | undefined => state?.devices.find((x) => x.id === id);
   return (
     <ScrollView style={s.fill} contentContainerStyle={[s.panes, side && s.side]}>
-      {remote.body.panes.map((p) => <Pane key={p.id} pane={p} d={devices.find((x) => x.id === p.device)} live={p.device ? live(p.device) : undefined} proxy={!!state?.proxy} grow={!!side} />)}
+      {remote.body.panes.map((p) => <Pane key={p.id} pane={p} remoteId={remote.id} d={devices.find((x) => x.id === p.device)} live={p.device ? live(p.device) : undefined} proxy={!!state?.proxy} grow={!!side} />)}
       {!remote.body.panes.length && <Hint>Nothing on this remote yet: add panes and controls in the Studio (Remotes).</Hint>}
       {!state?.proxy && <Hint>No device holds the connections: the controls answer once one does (Hardware).</Hint>}
     </ScrollView>
   );
 }
 
-function Pane({ pane, d, live, proxy, grow }: { pane: RemotePane; d: HardwareDevice | undefined; live: FixtureLive | undefined; proxy: boolean; grow: boolean }) {
+/** What each off button switched off that was on (by remote, pane and label), while it is pressed: kept on the device. */
+const offKept = persisted<Record<string, RemoteSwitch[]>>("hardware.remoteOff.v1", {}, (v) => typeof v === "object" && v !== null && !Array.isArray(v));
+
+function Pane({ pane, remoteId, d, live, proxy, grow }: { pane: RemotePane; remoteId: string; d: HardwareDevice | undefined; live: FixtureLive | undefined; proxy: boolean; grow: boolean }) {
   const s = useStyles();
   const held = useHeld();
+  offKept.use();
   const m = d ? modelOf(d.body.model) : undefined;
   if (!d || !m) return <View style={[s.pane, grow && s.grow]}><Text style={s.name}>{pane.title ?? "No device"}</Text><Hint>{pane.device ? "Its device is gone: pick another in the Studio." : "No device picked yet."}</Hint></View>;
   const link = linkOf(d, live, proxy), ready = live?.link === "ready";
   const row = (it: RemoteItem) => {
     if ("off" in it) {
-      // Several things off at once (a clean feed).
-      return <View key={`off:${it.label}`} style={it.half ? s.half : s.whole}><Button kind="secondary" icon="eye-off" label={it.label} disabled={!ready} onPress={() => { for (const c of offCommands(m, live, it.off)) command(d.id, c); }} /></View>;
+      // Several things off at once (a clean feed). What was on is kept on the device, and a second press brings it
+      // back; best effort: what is switched meanwhile is not followed.
+      const key = `${remoteId}/${pane.id}/${it.label}`, kept = offKept.get()[key], members = offSwitches(pane, it.off);
+      const press = () => {
+        if (kept) { for (const c of onCommands(m, live, kept)) command(d.id, c); offKept.set((all) => { const { [key]: _was, ...rest } = all; void _was; return rest; }); }
+        else { const on = switchesOn(m, live, members); for (const c of offCommands(m, live, members)) command(d.id, c); offKept.set((all) => ({ ...all, [key]: on })); }
+      };
+      return <View key={`off:${it.label}`} style={it.half ? s.half : s.whole}><Button kind={kept ? "primary" : "secondary"} icon={kept ? "eye-off" : "eye"} label={kept ? `${it.label} · on` : it.label} disabled={!ready} onPress={press} /></View>;
     }
     if ("pick" in it) {
       // Switches that exclude each other: one button each and Off.
