@@ -136,7 +136,7 @@ Domain pieces that draw photos (`Framed`, `FramedThumb`, `ShotCard`) stay next t
 | `navigation.tsx` | `Seg` |
 | `data.tsx` | `StateMarker`, `SeqBadge`, `PhotoTag`, `ListRow` |
 | `feedback.tsx` | `Banner`, `Empty`, `Skeleton`, `ErrorText`, `useRefreshControl` |
-| `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle and opens at its own height again, #426), `SheetList` (edge-to-edge rows), `SheetSearch` |
+| `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle; with `keep` (a name) that height is kept on the device and used when it opens again, #426), `SheetList` (edge-to-edge rows), `SheetSearch` |
 | `dialogs.tsx` | `confirm`, `notice`, `ConfirmHost`, `toast`, `ToastHost`, `useToastOffset` |
 | `chrome.tsx` | `AppHeader`, `PushScreen`, `Block`, `OfflineBanner`, `SyncIcon`, `SyncCard`, `Badge`, `FieldRow`, `ActionBar` |
 | `styles.ts` | The one style sheet behind the primitives |

@@ -333,12 +333,12 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </View>
       {splitOn && !rv.first && remotePane}
       </View>
-      <Sheet visible={open && !!inspector} title={pickTitle} onClose={() => setOpen(false)} height={0.6}>{inspector}</Sheet>
+      <Sheet visible={open && !!inspector} title={pickTitle} onClose={() => setOpen(false)} height={0.6} keep="flows.inspect">{inspector}</Sheet>
       {/* The remote over the flow: opened for a change, closed again. */}
-      <Sheet visible={floatOn} title={remote?.name ?? "Remote"} onClose={() => setRv({ open: false })} leadLabel="Change" onLead={() => { setRv({ open: false }); setSheet("remote"); }} height={0.62} scroll={false}>
+      <Sheet visible={floatOn} title={remote?.name ?? "Remote"} onClose={() => setRv({ open: false })} leadLabel="Change" onLead={() => { setRv({ open: false }); setSheet("remote"); }} height={0.62} keep="flows.remote" scroll={false}>
         {remote && floatOn && <RemoteView remote={remote} side={!upright} />}
       </Sheet>
-      <Sheet visible={sheet === "remote"} title="Remote" sub="A remote from the Studio's Remotes app, at hand with the flow" onClose={() => setSheet(null)} height={0.7}>
+      <Sheet visible={sheet === "remote"} title="Remote" sub="A remote from the Studio's Remotes app, at hand with the flow" onClose={() => setSheet(null)} height={0.7} keep="flows.remotes">
         <View style={s.form}>
           <Seg accessibilityLabel="Where the remote shows" block value={rv.mode} onChange={(v) => setRv({ mode: v as "split" | "float" })} options={[{ id: "split", label: "Beside the flow" }, { id: "float", label: "Over the flow" }]} />
           {rv.mode === "split" && <Seg accessibilityLabel="Before or after the flow" block value={rv.first ? "first" : "last"} onChange={(v) => setRv({ first: v === "first" })} options={[{ id: "first", label: upright ? "Above the flow" : "Left of the flow" }, { id: "last", label: upright ? "Below the flow" : "Right of the flow" }]} />}
@@ -349,7 +349,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         </SheetList>
         {!remotes.length && <Hint>No remotes yet: make one in the Studio (Remotes), from the controls of your devices.</Hint>}
       </Sheet>
-      <Sheet visible={sheet === "track"} title="Add a track" onClose={() => setSheet(null)} height={0.7}>
+      <Sheet visible={sheet === "track"} title="Add a track" onClose={() => setSheet(null)} height={0.7} keep="flows.track">
         <SheetList>
           {CATALOGUE.filter((m) => m.type === "light" || m.type === "camera").map((m) => (
             <ListRow key={m.id} icon={m.type === "camera" ? "video" : "light-fixture"} title={`${m.brand} ${m.model}`} meta={devices.filter((d) => d.body.model === m.id).map((d) => d.name).join(", ") || undefined}
@@ -357,7 +357,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           ))}
         </SheetList>
       </Sheet>
-      <Sheet visible={sheet === "stages"} title="Stages" onClose={() => setSheet(null)} height={0.6}>
+      <Sheet visible={sheet === "stages"} title="Stages" onClose={() => setSheet(null)} height={0.6} keep="flows.stages">
         <SheetList>
           {stages.map((x) => <ListRow key={x.id} icon="frame" title={x.name} meta={`${x.lights.length} ${x.lights.length === 1 ? "light" : "lights"} placed`} selected={x.id === shownStage?.id} onPress={() => { showStage(x.id); setSheet(null); }} />)}
         </SheetList>
@@ -373,7 +373,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           <Button kind="secondary" icon="sliders" label="Customize keyframes and lights" onPress={() => setSheet("customize")} />
         </View>
       </Sheet>
-      <Sheet visible={sheet === "customize"} title="Customize" onClose={() => setSheet(null)} height={0.8}>
+      <Sheet visible={sheet === "customize"} title="Customize" onClose={() => setSheet(null)} height={0.8} keep="flows.customize">
         <Customize models={[...new Set(body.tracks.map((t) => t.model))]} />
       </Sheet>
       <Sheet visible={sheet === "flow"} title="Flow" onClose={() => setSheet(null)}>

@@ -4,7 +4,11 @@ import type { TextInputProps } from "react-native";
 import { Input } from "./forms";
 import { Modal, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { persisted } from "../store";
 import { useStyles } from "./styles";
+
+/** The height each named sheet was last dragged to, as a share of the screen (#426): it opens at that height again. */
+const keptHeights = persisted<Record<string, number>>("sheetHeights.v1", {}, (v) => typeof v === "object" && v !== null && !Array.isArray(v));
 
 interface SheetProps {
   visible: boolean;
@@ -20,6 +24,8 @@ interface SheetProps {
   onLead?: () => void;
   /** Its height as a share of the screen (0.7, 0.86 …), to start with: dragged by its handle it grows (#426); omitted = fits the content. */
   height?: number;
+  /** A name for this sheet (with `height`): the height it is dragged to is kept on the device under it and used when it opens again. */
+  keep?: string;
   /** Pinned under the content (Save, Done (n)). */
   footer?: ReactNode;
   /** false when the child scrolls itself (a FlatList). */
@@ -31,20 +37,28 @@ interface SheetProps {
  * edge, grab handle, the head pinned. Scrim tap and Android back close it. Max 560 dp wide. It keeps clear of the
  * system bars (#426: it ran under the navigation bar), and one with a height is dragged taller by its handle.
  */
-export function Sheet({ visible, title, sub, onClose, children, doneLabel = "Done", onDone, leadLabel, onLead, height, footer, scroll = true }: SheetProps) {
+export function Sheet({ visible, title, sub, onClose, children, doneLabel = "Done", onDone, leadLabel, onLead, height, keep, footer, scroll = true }: SheetProps) {
   const s = useStyles();
   const { width, height: screen } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // Dragged by its handle: taller than it opens, up to the top; back to its own height each time it opens.
+  // Dragged by its handle: taller than its own height, up to the top. A named sheet opens at the height it was left
+  // at; one without a name at its own height each time.
   const [tall, setTall] = useState<number | null>(null);
-  const live = useRef({ height: height ?? 0, tall, screen, from: 0 });
-  live.current = { ...live.current, height: height ?? 0, tall, screen };
-  useEffect(() => { if (!visible) setTall(null); }, [visible]);
+  const live = useRef({ height: height ?? 0, tall, screen, from: 0, keep });
+  live.current = { ...live.current, height: height ?? 0, tall, screen, keep };
+  useEffect(() => { setTall(visible && keep ? keptHeights.get()[keep] ?? null : null); }, [visible, keep]);
   const top = 1 - (insets.top + 12) / Math.max(1, screen);
   const drag = useMemo(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true, onMoveShouldSetPanResponder: () => true,
     onPanResponderGrant: () => { live.current.from = live.current.tall ?? live.current.height; },
-    onPanResponderMove: (_e, g) => { const x = live.current; setTall(Math.max(x.height, x.from - g.dy / Math.max(1, x.screen))); },
+    onPanResponderMove: (_e, g) => { const x = live.current; const t = Math.max(x.height, x.from - g.dy / Math.max(1, x.screen)); x.tall = t; setTall(t); },
+    onPanResponderRelease: () => {
+      const x = live.current;
+      if (!x.keep || x.tall === null) return;
+      // Back at its own height: nothing kept.
+      const t = Math.round(x.tall * 100) / 100, key = x.keep;
+      keptHeights.set((all) => { const n = { ...all }; if (t <= x.height + 0.005) delete n[key]; else n[key] = t; return n; });
+    },
   }).panHandlers, []);
   const share = height ? Math.min(top, tall ?? height) : 0;
   const body = scroll
