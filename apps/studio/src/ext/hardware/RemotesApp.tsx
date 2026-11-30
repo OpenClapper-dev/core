@@ -3,7 +3,7 @@
 // and the remote itself beside them, live: it works from here too. Saved a moment after each change.
 import "./hardware.css";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, Checkbox, EmptyState, Icon, List, ListRow, Select, Spinner, TextInput, Toolbar, ToolbarSpacer } from "@openclapper/design";
+import { Button, Checkbox, EmptyState, Icon, List, ListRow, Select, Spinner, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
 import {
   OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_PANES_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, toolLabel,
   type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteToolId,
@@ -76,6 +76,28 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
     try { await store.bin("home", [file.id]); onGone(); } catch (e) { toastError(e); }
   };
   const patch = (id: string, fn: (p: RemotePane) => RemotePane) => change({ panes: body.panes.map((p) => (p.id === id ? fn(p) : p)) });
+  // A row dragged by its grip to another place on its pane: which, and before which row it would go (the count: at the end).
+  const [drag, setDrag] = useState<{ pane: string; from: number; at: number } | null>(null);
+  const grab = (pane: string, from: number) => (e: PointerEvent) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const rows = [...((e.currentTarget as HTMLElement).closest(".hw-rpane")?.querySelectorAll<HTMLElement>(".hw-ritem") ?? [])];
+    let at = from;
+    const move = (m: PointerEvent) => {
+      // Before the first row whose middle lies below the pointer.
+      const i = rows.findIndex((el) => { const b = el.getBoundingClientRect(); return m.clientY < b.top + b.height / 2; });
+      at = i < 0 ? rows.length : i;
+      setDrag({ pane, from, at });
+    };
+    const up = () => {
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      setDrag(null);
+      const to = at > from ? at - 1 : at;
+      if (to !== from) patch(pane, (x) => { const items = [...x.items], [it] = items.splice(from, 1); items.splice(to, 0, it); return { ...x, items }; });
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+    setDrag({ pane, from, at });
+  };
   const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; return n; };
 
   return (
@@ -111,7 +133,8 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
                 {p.items.map((it, i) => {
                   const c = "control" in it ? m && remoteControls(m).find((x) => x.id === it.control) : null;
                   return (
-                    <div key={"tool" in it ? `t:${it.tool}` : `c:${it.control}`} className="hw-ritem">
+                    <div key={"tool" in it ? `t:${it.tool}` : `c:${it.control}`} className={cx("hw-ritem", drag?.pane === p.id && drag.from === i && "is-dragged", drag?.pane === p.id && drag.at === i && "is-drop-before", drag?.pane === p.id && drag.at === p.items.length && i === p.items.length - 1 && "is-drop-after")}>
+                      <span className="hw-ritem__grip" title="Drag to put it elsewhere on the pane" onPointerDown={grab(p.id, i)}><Icon name="grip" size={14} /></span>
                       <span className="hw-ritem__name">{"tool" in it ? toolLabel(it) : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>
                       {"tool" in it && OUTPUTS.map((o) => (
                         <Checkbox key={o.id} checked={it.outputs.includes(o.id)} disabled={it.outputs.length === 1 && it.outputs.includes(o.id)}

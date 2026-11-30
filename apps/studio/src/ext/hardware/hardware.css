@@ -66,3 +66,9 @@
 .hw-ritem__name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); font-weight: var(--weight-medium); }
 .hw-ritem__name small { color: var(--text-secondary); font-weight: var(--weight-regular); }
 .hw-ctl.is-unknown { opacity: .7; }
+/* A row dragged by its grip (#426): the one taken dimmed, a line where it goes. */
+.hw-ritem__grip { display: inline-grid; place-items: center; width: 20px; align-self: stretch; color: var(--text-secondary); cursor: grab; touch-action: none; }
+.hw-ritem__grip:active { cursor: grabbing; }
+.hw-ritem.is-dragged { opacity: .5; }
+.hw-ritem.is-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.hw-ritem.is-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
