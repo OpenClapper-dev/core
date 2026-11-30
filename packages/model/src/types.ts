@@ -278,8 +278,8 @@ export const FILTER: FileType = {
 /**
  * A shot (04-shots.md): an intent, a file with properties and a content list ("content" references, in
  * order). Its progressions are files of their own inside it (#426 feedback 4).
- * Version 2: the body went from {} to { progression }. Version 3: back to {}; migration 0013 moved every
- * stored progression into a progression file, so an older body has nothing left to keep.
+ * Version 2: the body went from {} to { progression }. Version 3: back to {}: a progression is a file,
+ * so an older body has nothing left to keep.
  */
 export const SHOT: FileType = {
   type: "shot", label: "Shot", plural: "Shots", roots: ["project"], refs: ["content"], version: 3, lockable: true,

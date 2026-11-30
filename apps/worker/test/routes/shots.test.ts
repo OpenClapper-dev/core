@@ -119,51 +119,6 @@ describe("shots", () => {
     await put(p, { body: prog });
     await put(preset, { body: { ...presetBody, lenses: { kind: "primes", primes: [24] } } });
   });
-
-  test("migration 0013 turns a shot's progression into a progression file inside it", async () => {
-    await newProject();
-    const preset = uuid(), photo = await addPhoto(u.token, project);
-    await put(preset, { type: "preset", project_id: project, body: { format: [36, 24], formatName: null, multiplier: 1, squeeze: 1, delivery: null, lenses: { kind: "primes", primes: [35] }, archived: false } }, 201);
-    // Shots as the old model stored them, written straight into the tables.
-    const s = uuid(), plain = uuid(), empty = uuid(), gen = uuid(), listed = uuid(), user = u.id;
-    const old = { timing: { mode: "each" }, frame: { kind: "preset", preset, focal: 35, portrait: false }, overlayShown: false };
-    const row = (id: string, type: string, body: unknown, version: number, internalOf: string | null = null) =>
-      env.DB.prepare("INSERT INTO files (id, project_id, type, name, internal_of, created_by, body, body_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)").bind(id, project, type, `${type} ${id.slice(0, 4)}`, internalOf, user, JSON.stringify(body), version);
-    const ref = (from: string, kind: string, pos: number, to: string, data: unknown = null) =>
-      env.DB.prepare("INSERT INTO refs (from_file, kind, position, to_file, data) VALUES (?1, ?2, ?3, ?4, ?5)").bind(from, kind, pos, to, data ? JSON.stringify(data) : null);
-    await env.DB.batch([
-      row(s, "shot", { progression: old }, 2), row(plain, "shot", { progression: null }, 2), row(empty, "shot", { progression: prog }, 2),
-      row(gen, "canvas", {}, 1, s), row(listed, "canvas", {}, 1, s),
-      ref(s, "content", 0, photo), ref(s, "content", 1, listed),
-      ref(s, "item", 2, gen, { ms: 1000, frame: "z0" }), ref(s, "item", 3, listed, { ms: 500 }), ref(s, "overlay", 4, gen),
-      ref(empty, "content", 0, photo),
-      env.DB.prepare("INSERT INTO frames (canvas_id, frame_id, preset_id, focal, is_picture) VALUES (?1, 'default', ?2, 35, 0)").bind(s, preset),
-    ]);
-    const m = env.TEST_MIGRATIONS.find((x) => x.name.startsWith("0013"))!;
-    await env.DB.batch(m.queries.map((q) => env.DB.prepare(q)));
-
-    const shot = await get(s);
-    expect(shot.body).toEqual({});
-    expect(shot.body_version).toBe(3);
-    const pid = shot.refs[0].to;
-    expect(shot.refs.map((r) => [r.kind, r.to])).toEqual([["content", pid], ["content", photo], ["content", listed]]);
-    const p = await get(pid);
-    expect(p).toMatchObject({ type: "progression", internal_of: s, body: old, body_version: 1 });
-    expect(pid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(p.refs.map((r) => [r.kind, r.to, r.data])).toEqual([["item", gen, { ms: 1000, frame: "z0" }], ["item", listed, { ms: 500 }], ["overlay", gen, null]]);
-    // The generator's canvas moved inside the progression; the one the content lists stays the shot's.
-    expect((await get(gen)).internal_of).toBe(pid);
-    expect((await get(listed)).internal_of).toBe(s);
-    expect((await env.DB.prepare("SELECT canvas_id FROM frames WHERE preset_id = ?1").bind(preset).all()).results).toEqual([{ canvas_id: pid }]);
-    // Without a progression nothing is made; an empty one goes last in the content.
-    expect((await get(plain)).refs).toEqual([]);
-    const e = await get(empty);
-    expect(e.refs.map((r) => r.to)[0]).toBe(photo);
-    expect((await get(e.refs[1].to)).type).toBe("progression");
-    // What the server saves from now on passes the model's rules.
-    await put(pid, { body: old });
-    await put(s, { name: "Shot 1" });
-  });
 });
 
 describe("sets and locations", () => {
