@@ -39,7 +39,6 @@ export type Control =
   | Base & { kind: "range"; min: number; max: number; step: number; format: Format }
   | Base & { kind: "choice"; options: readonly { value: number; label: string }[]; display: "select" | "segmented" }
   | Base & { kind: "number"; min: number; max: number; unit?: string }
-  | Base & { kind: "text"; maxLength: number }
   | Base & { kind: "button"; icon?: string; tone?: "primary" | "danger" | "secondary" }
   /** A light's colour: hue 0..360 and saturation 0..1, at the light's intensity. Drawn by hand on each client. */
   | Base & { kind: "colour" }
@@ -118,8 +117,6 @@ export interface CcuBinding {
   off?: readonly number[];
   /** A button sends this data (void commands: []). */
   data?: readonly number[];
-  /** A text parameter (scene, names). */
-  text?: boolean;
 }
 
 const ISO = [100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000, 25600];
@@ -134,7 +131,7 @@ export const CODECS: { label: string; v: [number, number] }[] = [
 type CamControl = Control & { ccu?: CcuBinding };
 const cam = (c: CamControl) => c;
 const ccu = (c: number, p: number, type: CcuType, defaults: readonly number[], more: Partial<CcuBinding> = {}): CcuBinding => ({ c, p, type, defaults, ...more });
-const F = CCU_TYPE.fixed16, I8 = CCU_TYPE.int8, I16 = CCU_TYPE.int16, I32 = CCU_TYPE.int32, B = CCU_TYPE.bool, S = CCU_TYPE.string;
+const F = CCU_TYPE.fixed16, I8 = CCU_TYPE.int8, I16 = CCU_TYPE.int16, I32 = CCU_TYPE.int32, B = CCU_TYPE.bool;
 
 const CC_PARTS = ([["lift", "Lift", 0, -2, 2, 0], ["gamma", "Gamma", 1, -4, 4, 0], ["gain", "Gain", 2, 0, 15.99, 1], ["offset", "Offset", 3, -8, 8, 0]] as const)
   .flatMap(([id, name, p, lo, hi, def]) => (["Red", "Green", "Blue", "Luma"] as const).map((ch, i) => cam({
@@ -143,7 +140,6 @@ const CC_PARTS = ([["lift", "Lift", 0, -2, 2, 0], ["gamma", "Gamma", 1, -4, 4, 0
 
 export const CAMERA_CONTROLS: readonly CamControl[] = [
   cam({ id: "record", label: "Record", group: "Camera", kind: "switch", ccu: ccu(10, 1, I8, [0, 0, 0, 0, 0], { index: 0, on: [2, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] }) }),
-  cam({ id: "still", label: "Still", group: "Camera", kind: "button", icon: "camera", tone: "secondary", ccu: ccu(10, 3, B, [], { data: [] }) }),
   cam({ id: "iso", label: "ISO", group: "Exposure", kind: "choice", display: "select", options: ISO.map((v) => ({ value: v, label: String(v) })), ccu: ccu(1, 14, I32, [800]) }),
   cam({ id: "angle", label: "Shutter angle", group: "Exposure", kind: "choice", display: "select", options: ANGLES.map((v) => ({ value: v, label: `${v}°` })), ccu: ccu(1, 11, I32, [18000], { scale: 100 }) }),
   cam({ id: "speed", label: "Shutter speed", group: "Exposure", kind: "number", min: 1, max: 10000, unit: "1/x", hint: "The camera uses angle or speed as set in its menu.", ccu: ccu(1, 12, I32, [50]) }),
@@ -187,15 +183,6 @@ export const CAMERA_CONTROLS: readonly CamControl[] = [
   cam({ id: "phones-mix", label: "Headphone mix", group: "Audio", kind: "range", min: 0, max: 1, step: 0.01, format: "percent", ccu: ccu(2, 2, F, [0.5]) }),
   cam({ id: "speaker", label: "Speaker level", group: "Audio", kind: "range", min: 0, max: 1, step: 0.01, format: "percent", ccu: ccu(2, 3, F, [0.5]) }),
   cam({ id: "phantom", label: "Phantom power", group: "Audio", kind: "switch", ccu: ccu(2, 6, B, [0]) }),
-  cam({ id: "scene", label: "Scene", group: "Slate", kind: "text", maxLength: 5, ccu: ccu(12, 2, S, [], { text: true }) }),
-  cam({ id: "take", label: "Take", group: "Slate", kind: "number", min: 1, max: 99, ccu: ccu(12, 3, I8, [1, -1], { index: 0 }) }),
-  cam({ id: "reel", label: "Reel", group: "Slate", kind: "number", min: 0, max: 999, ccu: ccu(12, 0, I16, [1]) }),
-  cam({ id: "shot-tag", label: "Shot", group: "Slate", kind: "choice", display: "select", options: opts(["None", "WS", "CU", "MS", "BCU", "MCU", "ECU"], -1), ccu: ccu(12, 1, I8, [-1, 0, 1], { index: 0 }) }),
-  cam({ id: "int-ext", label: "Interior or exterior", group: "Slate", kind: "choice", display: "segmented", options: [{ value: 1, label: "INT" }, { value: 0, label: "EXT" }], ccu: ccu(12, 1, I8, [-1, 0, 1], { index: 1 }) }),
-  cam({ id: "day-night", label: "Day or night", group: "Slate", kind: "choice", display: "segmented", options: [{ value: 1, label: "Day" }, { value: 0, label: "Night" }], ccu: ccu(12, 1, I8, [-1, 0, 1], { index: 2 }) }),
-  cam({ id: "good-take", label: "Good take", group: "Slate", kind: "button", icon: "star", tone: "secondary", ccu: ccu(12, 4, B, [], { data: [] }) }),
-  ...([["camera-id", "Camera id", 5, 28], ["operator", "Operator", 6, 28], ["director", "Director", 7, 27], ["project", "Project", 8, 28]] as const).map(([id, label, p, max]) =>
-    cam({ id, label, group: "Slate", kind: "text", maxLength: max, ccu: ccu(12, p, S, [], { text: true }) })),
   cam({ id: "tally", label: "Tally brightness", group: "Tally", kind: "range", min: 0, max: 1, step: 0.01, format: "percent", ccu: ccu(5, 0, F, [1]) }),
 ];
 
@@ -221,7 +208,7 @@ export const CATALOGUE: readonly Model[] = [
   fromKind("neewer-fs230b", "light", { takesBattery: true, pairing: "Switch the light on; close the NEEWER app on other phones." }),
   fromKind("neewer-fs300b", "light", { takesBattery: true, pairing: "Switch the light on; close the NEEWER app on other phones." }),
   fromKind("neewer-ps099s", "battery", { powers: true, pairing: "Switch the battery's display on so it advertises." }),
-  fromKind("bmd-pocket-6k", "camera", { folded: ["Lens", "Image and codec", "Colour correction", "Audio", "Slate", "Tally"], pairing: "Bluetooth on in the camera's Setup menu. The first connection shows a 6-digit PIN on the camera; type it into the pairing dialog on the phone." }),
+  fromKind("bmd-pocket-6k", "camera", { folded: ["Lens", "Image and codec", "Colour correction", "Audio", "Tally"], pairing: "Bluetooth on in the camera's Setup menu. The first connection shows a 6-digit PIN on the camera; type it into the pairing dialog on the phone." }),
   {
     id: "hollyland-mars-400s-pro", brand: "Hollyland", model: "Mars 400S Pro", type: "transmitter", transport: "wifi", controls: [], states: [{ id: "stream", label: "Picture", format: "text" }],
     feeds: [{ id: "picture", label: "Picture", where: "phone" }],
@@ -259,7 +246,6 @@ export function controlValue(m: Model, c: Control, live: FixtureLive | undefined
   const bind = (c as CamControl).ccu;
   if (bind) {
     const raw = live?.telemetry?.camera?.params[`${bind.c}.${bind.p}`];
-    if (bind.text) return typeof raw === "string" ? raw : "";
     if (bind.data) return undefined;
     const arr = Array.isArray(raw) ? raw : bind.defaults;
     if (c.id === "codec") return (arr[0] ?? 3) * 16 + (arr[1] ?? 0);
@@ -285,7 +271,6 @@ export function controlCommand(m: Model, c: Control, value: Value, live: Fixture
   const bind = (c as CamControl).ccu;
   if (bind) {
     const message = (data: number[] | string) => ({ op: "ccu" as const, message: { category: bind.c, parameter: bind.p, type: bind.type, operation: 0 as const, data } });
-    if (bind.text) return message(String(value).slice(0, 60));
     if (bind.data) return message([...bind.data]);
     if (c.id === "codec") { const n = Number(value); return message([Math.floor(n / 16), n % 16]); }
     const raw = live?.telemetry?.camera?.params[`${bind.c}.${bind.p}`];
