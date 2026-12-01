@@ -7,13 +7,13 @@ import {
   AppIcon, Banner, BatteryBar, Button, ConnectionMark, DeviceCard, Dialog, DropdownMenu, EmptyState, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
 } from "@openclapper/design";
 import {
-  CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, modelName, modelOf, reconnectScope, stateValue, CCU_PARAMS,
+  CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, groupDevices, modelName, modelOf, reconnectScope, stateValue, CCU_PARAMS,
   type FixtureLive, type HardwareBody, type HardwareType, type Model, type ScannedDevice,
 } from "@openclapper/ext-hardware";
-import { ApiError, send, type FileRec } from "../../api";
+import { ApiError, putFile, send, type FileRec } from "../../api";
 import * as store from "../../files";
 import { confirm, toast, toastError } from "../../hosts";
-import type { DeviceCells } from "../../devices";
+import type { DeviceCells, DeviceFilter, DeviceSection } from "../../devices";
 import { usePrefs } from "../../prefs";
 import { ControlView, useHeld } from "./Controls";
 import { claim, command, isBusy, request, useHardware, type HardwareCtx } from "./link";
@@ -138,6 +138,22 @@ function DeviceMenu({ d, all, ctx, onOpen }: { d: FileRec; all: FileRec[]; ctx: 
       items={[{ id: "open", label: "Open", icon: "external" }, ...(re ? [{ id: "reconnect", label: re.label, icon: "refresh" as const }] : []), { id: "sleep", label: b.asleep ? "Wake" : "Sleep", icon: b.asleep ? "sun" : "moon" }, { separator: true }, { id: "remove", label: "Remove…", icon: "trash", danger: true }]}
       onSelect={(x) => { if (x === "open") onOpen(); else if (x === "reconnect") re?.run(); else if (x === "sleep") void sleep(d, ctx); else void remove(d); }} />
   );
+}
+
+/** The list by kind, filtered (#520, `groupDevices`): connected is what the connection mark calls Connected. */
+export const arrange = (devices: FileRec[], _all: FileRec[], ctx: HardwareCtx, filter: DeviceFilter): DeviceSection[] => groupDevices(devices, (d) => linkOf(d, ctx).tone === "ok", filter);
+
+/** Sleep or wake a whole group (#520): those not yet so, saved together, then the proxy reads its list again once. */
+export async function setAsleep(devices: FileRec[], asleep: boolean) {
+  const todo = devices.filter((d) => !!bodyOf(d).asleep !== asleep);
+  if (!todo.length) return;
+  const done = await Promise.allSettled(todo.map((d) => putFile(d.id, { body: { ...d.body, asleep } })));
+  await store.loadRoot("home");
+  request({ type: "sync" });
+  const failed = done.filter((x): x is PromiseRejectedResult => x.status === "rejected");
+  const ok = todo.length - failed.length;
+  if (ok) toast(`${ok} device${ok === 1 ? "" : "s"} ${asleep ? "asleep" : "woken"}`, { tone: "info" });
+  if (failed.length) toastError(failed[0].reason);
 }
 
 async function sleep(d: FileRec, _ctx: HardwareCtx) {

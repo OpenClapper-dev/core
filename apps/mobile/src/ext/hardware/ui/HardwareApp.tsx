@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
-import { controlGroups, modelName, modelOf, type FixtureLive } from "@openclapper/ext-hardware";
+import { controlGroups, groupDevices, groupSleepActions, isFiltering, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
 import { useLinkStatus } from "../../../link";
 import { useBack } from "../../../shell/back";
 import { persisted } from "../../../store";
-import { Block, Button, Empty, Header, Hint, makeStyles, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
+import { canCall } from "../../../api";
+import { Block, Button, Chip, ChipRow, Empty, Header, Hint, Input, makeStyles, num, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
 import { usePrefs } from "../../../prefs";
-import { syncDevices, useDevices, type HardwareDevice } from "../library";
+import { setAsleep, syncDevices, useDevices, type HardwareDevice } from "../library";
 import { syncMeshNetworks } from "../meshNetworks";
 import { claim, command, hello, reconnectAll, request, startProxy, stopProxy, useHardware } from "../proxy";
 import { AddDevice } from "./AddDevice";
@@ -18,6 +19,15 @@ import { BatteryBar, KeepOn, LinkMark, ReconnectButton, SleepButton, TypeTag, ch
 
 /** How the list shows, kept on this device. */
 const view = persisted<"table" | "cards">("hardware.view.v1", "table");
+/** Grouped by kind (#520), kept on this device like the view. */
+const grouped = persisted<boolean>("hardware.grouped.v1", true, (x) => typeof x === "boolean");
+
+/** Sleep or wake a whole group (#520): those not yet so, at once on this phone (library.ts setAsleep), one toast. */
+function sleepGroup(g: DeviceGroup<HardwareDevice>, asleep: boolean) {
+  const todo = g.devices.filter((d) => !!d.body.asleep !== asleep);
+  for (const d of todo) setAsleep(d, asleep);
+  if (todo.length) toast(`${g.label}: ${todo.length} ${asleep ? "asleep" : "woken"}${canCall() ? "" : " · saved to the server when it answers"}`, "neutral");
+}
 
 /**
  * Hardware on the phone and tablet (docs/features/hardware.md, U6 "On the device"): the account's lights, batteries,
@@ -30,6 +40,9 @@ export function HardwareApp({ active }: { active: boolean }) {
   const { state, running } = useHardware();
   const link = useLinkStatus();
   const v = view.use();
+  const byKind = grouped.use();
+  const [filter, setFilter] = useState<DeviceFilter>({});
+  const pick = <K extends "link" | "sleep">(k: K, x: DeviceFilter[K]) => setFilter((f) => ({ ...f, [k]: f[k] === x ? undefined : x }));
   const [page, setPage] = useState<string | null>(null);
   useBack(page ? () => setPage(null) : null, active);
   useEffect(() => { void syncDevices(); hello(); }, []);
@@ -40,6 +53,13 @@ export function HardwareApp({ active }: { active: boolean }) {
   const refresh = async () => { hello(); await syncMeshNetworks(); await syncDevices(); if (state?.proxy) request({ type: "sync" }); };
 
   const open = page ? devices.find((d) => d.id === page) : undefined;
+  // Connected is what the row's mark calls Connected (#520).
+  const groups = groupDevices(devices, (d) => linkOf(d, live(d.id), !!state?.proxy).tone === "ok", filter);
+  const passed = new Set(groups.flatMap((g) => g.devices.map((d) => d.id)));
+  const shown = devices.filter((d) => passed.has(d.id));
+  const item = (d: HardwareDevice) => (v === "table"
+    ? <TableRow key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />
+    : <Card key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />);
   if (page === "add") return <AddDevice back={() => setPage(null)} opened={(id) => setPage(id)} />;
   if (page === "keys") return <KeyBackup back={() => setPage(null)} />;
   if (open) return <DeviceScreen d={open} back={() => setPage(null)} />;
@@ -54,11 +74,22 @@ export function HardwareApp({ active }: { active: boolean }) {
       </Block>
       <Block>
         <Seg block accessibilityLabel="View" value={v} onChange={(x) => view.set(x)} options={[{ id: "table", label: "Table" }, { id: "cards", label: "Cards" }]} />
+        {devices.length > 0 && (
+          <>
+            <Input value={filter.query ?? ""} onChangeText={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Search by name" accessibilityLabel="Search devices by name" autoCorrect={false} returnKeyType="search" />
+            <ChipRow>
+              <Chip label="Connected" selected={filter.link === "connected"} onPress={() => pick("link", "connected")} />
+              <Chip label="Not connected" selected={filter.link === "not"} onPress={() => pick("link", "not")} />
+              <Chip label="Awake" selected={filter.sleep === "awake"} onPress={() => pick("sleep", "awake")} />
+              <Chip label="Asleep" selected={filter.sleep === "asleep"} onPress={() => pick("sleep", "asleep")} />
+              <Chip label="By kind" icon="list" selected={byKind} onPress={() => grouped.set(!byKind)} />
+            </ChipRow>
+          </>
+        )}
       </Block>
       {!devices.length && <Block><Empty icon="light-fixture" title="No devices yet" body="Add lights, a battery, a camera or a transmitter." /><Button icon="plus" label="Add a device" onPress={() => setPage("add")} /></Block>}
-      {v === "table"
-        ? devices.map((d) => <TableRow key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />)
-        : devices.map((d) => <Card key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />)}
+      {devices.length > 0 && !shown.length && <Block><Empty icon="search" title="No device matches" body={isFiltering(filter) ? "Nothing passes the search and filters." : undefined} /><Button kind="secondary" icon="close" label="Clear the filters" onPress={() => setFilter({})} /></Block>}
+      {byKind ? groups.map((g) => <View key={g.key}><GroupHead g={g} />{g.devices.map(item)}</View>) : shown.map(item)}
       {running && devices.some((d) => !d.body.asleep) && (
         <Block>
           <Button kind="secondary" icon="refresh" label="Reconnect all" onPress={() => { reconnectAll(); toast("Reconnecting, one device at a time"); }} />
@@ -68,6 +99,22 @@ export function HardwareApp({ active }: { active: boolean }) {
     </Screen>
   );
 
+}
+
+/** A group's heading (#520): its name and count, Sleep all while any is awake, Wake all while any sleeps. */
+function GroupHead({ g }: { g: DeviceGroup<HardwareDevice> }) {
+  const s = useStyles();
+  const a = groupSleepActions(g);
+  return (
+    <View style={s.groupHead} accessibilityRole="header">
+      <View style={s.groupTitle}>
+        <Text style={s.groupName} numberOfLines={1}>{g.label}</Text>
+        <Text style={s.groupCount}>{g.asleep ? `${g.devices.length} · ${g.asleep === g.devices.length ? "all asleep" : `${g.asleep} asleep`}` : String(g.devices.length)}</Text>
+      </View>
+      {a.sleep && <Button kind="ghost" icon="moon" label="Sleep all" onPress={() => sleepGroup(g, true)} />}
+      {a.wake && <Button kind="ghost" icon="sun" label="Wake all" onPress={() => sleepGroup(g, false)} />}
+    </View>
+  );
 }
 
 function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onPress: () => void }) {
@@ -128,4 +175,8 @@ const useStyles = makeStyles((c) => ({
   rowSide: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 },
   name: { ...type("label"), color: c.text, flexShrink: 1 },
   meta: { ...type("caption"), color: c.textDim },
+  groupHead: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.border },
+  groupTitle: { flex: 1, minWidth: 120, flexDirection: "row", alignItems: "baseline", gap: 8 },
+  groupName: { ...type("label", "bold"), color: c.text, flexShrink: 1 },
+  groupCount: { ...type("caption"), color: c.textDim, ...num },
 }));
