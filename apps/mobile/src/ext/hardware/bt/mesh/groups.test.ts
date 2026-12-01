@@ -122,11 +122,36 @@ test("a light whose list is full: its least recently used group gives way", asyn
   assert.equal(l.groups.lookup(2, [5]), null);
 });
 
-test("a table from the phone's store is used as it is; a light it does not know is emptied first", async () => {
+test("a table from the phone's store is asked again before it is used; a light it does not know is emptied first", async () => {
   const saved: GroupTable = { groups: [{ address: GROUP_FIRST, members: [2, 5], subscribed: [2, 5], usedAt: 1 }], nodes: { "2": { model: 0x1000 }, "5": { model: 0x1000 } } };
   const l = lights({ saved });
+  // #514: the lights lost their lists (here: never had them); the table alone must not make the phone send to the group.
+  assert.equal(l.groups.lookup(2, [5]), null);
+  await l.settle();
+  assert.deepEqual(l.asked, [`2 +${GROUP_FIRST.toString(16)}`, `5 +${GROUP_FIRST.toString(16)}`], "each asked again, not emptied");
+  assert.deepEqual(l.lists.get(5), [GROUP_FIRST], "the lost subscription is back");
   assert.deepEqual(l.groups.lookup(2, [5]), { address: GROUP_FIRST, listening: [2, 5] });
+  l.asked.length = 0;
   l.groups.prepare([[2, 9]]);
   await l.settle();
   assert.deepEqual(l.asked, [`2 +${(GROUP_FIRST + 1).toString(16)}`, "9 clear", `9 +${(GROUP_FIRST + 1).toString(16)}`], "2 is known: not emptied again");
+});
+
+test("a light heard again after a silence is asked again and gets its own messages meanwhile", async () => {
+  const l = lights();
+  l.groups.prepare([[2, 5, 7]]);
+  await l.settle();
+  assert.deepEqual(l.groups.lookup(2, [5, 7])?.listening, [2, 5, 7]);
+  // 7 was switched off and on and lost its list.
+  l.lists.set(7, []);
+  l.off.add(7);
+  l.groups.heard(7, true);
+  await l.settle();
+  assert.deepEqual(l.groups.lookup(2, [5, 7])?.listening, [2, 5], "not counted while it has not answered");
+  assert.deepEqual(l.groups.view(), [{ address: GROUP_FIRST, members: [2, 5, 7], listening: [2, 5] }]);
+  l.off.delete(7);
+  l.groups.heard(7);
+  await l.settle();
+  assert.deepEqual(l.lists.get(7), [GROUP_FIRST]);
+  assert.deepEqual(l.groups.lookup(2, [5, 7])?.listening, [2, 5, 7]);
 });

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Text, View, useWindowDimensions } from "react-native";
 import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
-import { CATALOGUE, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
+import { CATALOGUE, groupsGlance, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
 import {
   addKeyframe, addMarker, addTrack, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
@@ -11,10 +11,10 @@ import { ApiError, authHeaders, canCall, lockFile, unlockFile } from "../../../a
 import { API_URL } from "../../../config";
 import { log } from "../../../log";
 import { useBack } from "../../../shell/back";
-import { Banner, Block, Button, Chip, Header, Hint, IconButton, Input, ListRow, makeStyles, Seg, Sheet, SheetList, Slider, Toggle, type, useTheme } from "../../../ui";
+import { Banner, Block, Button, Chip, Header, Hint, IconButton, Input, ListRow, makeStyles, Seg, Sheet, SheetList, Slider, toast, Toggle, type, useTheme } from "../../../ui";
 import { hub } from "../../hardware/hub";
 import { useDevices } from "../../hardware/library";
-import { claim, proxyRunning, startProxy, useHardware } from "../../hardware/proxy";
+import { claim, proxyRunning, reconnectAll, request, startProxy, useHardware } from "../../hardware/proxy";
 import { loadRemotes, useRemotes } from "../../hardware/remotes";
 import { linkOf } from "../../hardware/ui/parts";
 import { RemoteView } from "../../hardware/ui/Remote";
@@ -74,7 +74,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [live, setLive] = useState(true);
-  const [sheet, setSheet] = useState<"flow" | "track" | "view" | "customize" | "stages" | "remote" | null>(null);
+  const [sheet, setSheet] = useState<"flow" | "track" | "view" | "customize" | "stages" | "remote" | "groups" | null>(null);
   const [lock, setLock] = useState<Lock>({ state: "asking" });
   const devices = useDevices();
   const hw = useHardware();
@@ -289,6 +289,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           </View>
           {/* Passive (#426): on its own at the very right, apart from the playing controls. */}
           <IconButton icon="moon" label={passive ? "Passive: the flow's lights are at 0. Tap to let the flow drive them again" : "Passive: put the flow's lights to 0"} on={passive} onPress={() => setPassive(!passive)} />
+          {/* The connections from here (#514): the lights' groups, with Reconnect all. */}
+          <IconButton icon="group" label="The groups this flow's lights move through at once, and Reconnect all" onPress={() => setSheet("groups")} />
         </View>
       </View>
       {!stageOn && <>
@@ -356,6 +358,22 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
               onPress={() => { const id = randomUUID(); change((b) => addTrack(b, m.id, id)); setSheet(null); }} />
           ))}
         </SheetList>
+      </Sheet>
+      <Sheet visible={sheet === "groups"} title="Light groups" onClose={() => setSheet(null)} height={0.6}>
+        <View style={s.form}>
+          <Hint>Lights that change together get one message through a group, so they move at the same moment. The device that holds the connections makes the groups by itself and asks every light again after connecting.</Hint>
+          <Button kind="secondary" icon="refresh" label="Reconnect all" disabled={!hw.state} onPress={() => { if (proxyRunning()) reconnectAll(); else request({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
+          {!hw.state ? <Hint>No device holds the connections now.</Hint> : (() => {
+            const gs = groupsGlance(hw.state.groups, body.tracks.flatMap((t) => (t.device ? [t.device] : [])), (id) => devices.find((d) => d.id === id)?.name);
+            if (!gs.length) return <Hint>None for this flow's lights yet: they are made when the flow runs, or when lights change together twice.</Hint>;
+            return gs.map((g) => (
+              <SheetList key={g.address}>
+                <ListRow icon="group" title={`Group ${g.address}`} meta={g.all ? "All listening" : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening`} />
+                {g.lights.map((x) => <ListRow key={x.id} icon={x.listening ? "check" : "hourglass"} title={x.name} meta={x.listening ? undefined : "Not confirmed: gets its own messages"} />)}
+              </SheetList>
+            ));
+          })()}
+        </View>
       </Sheet>
       <Sheet visible={sheet === "stages"} title="Stages" onClose={() => setSheet(null)} height={0.6} keep="flows.stages">
         <SheetList>

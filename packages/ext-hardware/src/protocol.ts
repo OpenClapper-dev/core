@@ -39,7 +39,14 @@ export interface HardwareState {
   /** The proxy switch is on: the phone holds every awake device and takes commands. */
   proxy: boolean;
   devices: FixtureLive[];
+  /** The groups the phone moves several lights through at once (#514, the Aputure mesh), as it has them now. */
+  groups?: LightGroup[];
 }
+/**
+ * Lights that get one message together (mesh/groups.ts on the phone): made by the phone for lights that change
+ * together. `listening`: those that confirmed it in this connection; the others get their own messages meanwhile.
+ */
+export interface LightGroup { address: number; members: string[]; listening: string[] }
 export interface HardwareScan { type: "scan.state"; phase: "idle" | "scanning" | "done" | "error"; message?: string; found: ScannedDevice[] }
 export interface HardwareProvision { type: "provision.state"; device: string; phase: "running" | "done" | "error"; stage: ProvisionStage | null; resume: boolean; error?: string }
 export type HardwareReport = HardwareState | HardwareScan | HardwareProvision;

@@ -42,6 +42,8 @@ interface Shown { intensity: number; kelvin: number; gm: number; look: string | 
 const SILENT_ASK_MS = 10_000;
 /** A light heard within this long can be asked to join a group (the driver's `answers.staleMs`). */
 const REACHABLE_MS = 150_000;
+/** A light heard again after this long was off meanwhile (the battery poll hears each one every minute). */
+const BACK_AFTER_MS = 90_000;
 /** A light's report does not change what the phone thinks it shows this soon after a write to it: it may be of a value already left. */
 const REPORT_HOLD_MS = 1500;
 
@@ -112,8 +114,10 @@ export function sidusMesh(o: SidusOptions): Driver {
       const stopListening = session.onMessage((r) => {
         const f = byUnicast.get(r.src);
         if (!f || r.access.opcode !== TELINK_OPCODE) return;
+        // Silent for longer than its polls leave it (it was off): its groups are asked again (#514).
+        const before = heard.get(f.id);
         heard.set(f.id, now());
-        groups?.heard(r.src);
+        groups?.heard(r.src, before !== undefined && now() - before >= BACK_AFTER_MS);
         const bat = parseBattery(r.access.params);
         if (bat) { sink(f.id, { at: Date.now(), battery: bat.charge, volts: bat.volts, minutesLeft: bat.minutesLeft, plugged: bat.plugged }); return; }
         const quiet = now() - (wroteAt.get(f.id) ?? Number.NEGATIVE_INFINITY) >= REPORT_HOLD_MS;
@@ -273,6 +277,10 @@ export function sidusMesh(o: SidusOptions): Driver {
           const wanted = sets.map((s) => s.flatMap((f) => (f.mesh && byUnicast.has(f.mesh.unicast) ? [f.mesh.unicast] : [])));
           groups.prepare(wanted);
           await groups.whenReady(wanted, timeoutMs);
+        },
+        groups() {
+          const id = (u: number) => byUnicast.get(u)?.id;
+          return (groups?.view() ?? []).map((g) => ({ address: g.address, members: g.members.flatMap((u) => id(u) ?? []), listening: g.listening.flatMap((u) => id(u) ?? []) }));
         },
         async close() { stopEvery(timer); stopEvery(silentTimer); stopListening(); groups?.close(); await session.close(); },
       };

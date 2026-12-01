@@ -1,8 +1,8 @@
 // What is chosen in a flow's lanes (docs/features/flows.md, "In the Studio"): a keyframe of a light or a camera, a
 // fade tile, a marker, a track, or several things at once. The panel keeps its width whatever it shows.
 import type { ComponentChildren } from "preact";
-import { Button, Checkbox, EmptyState, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
-import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
+import { Button, Checkbox, ConnectionMark, EmptyState, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
+import { groupsGlance, CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
 import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, FLOW_MAX_MS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides } from "@openclapper/ext-flows";
 import { ColourSwatch } from "../hardware/ColourSwatch";
 import { Draft } from "./draft";
@@ -355,6 +355,27 @@ function BatchChannel<T>({ label, v, toggle, children }: { label: string; v: Sha
     <div className="fl-chan">
       <div className="fl-chan__head">{v.fixed ? <strong>{label}</strong> : <Checkbox checked={v.set === "all"} indeterminate={v.set === "some"} onChange={() => toggle(v.set !== "all")}>{label}</Checkbox>}</div>
       {(v.fixed || v.set !== "none") && children}
+    </div>
+  );
+}
+
+/**
+ * The groups the phone moves this flow's lights through at once (#514): made by the phone for lights that change
+ * together; a light that has not confirmed its group gets its own messages, a moment after the others.
+ */
+export function LightGroups({ groups, proxy }: { groups: ReturnType<typeof groupsGlance>; proxy: boolean }) {
+  return (
+    <div className="fl-groups">
+      <strong>Light groups</strong>
+      <p className="fl-note">Lights that change together get one message through a group, so they move at the same moment. The device that holds the connections makes the groups by itself and asks every light again after connecting.</p>
+      {!proxy ? <p className="fl-note">No device holds the connections now.</p>
+        : !groups.length ? <p className="fl-note">None for this flow's lights yet: they are made when the flow runs, or when lights change together twice.</p>
+        : groups.map((g) => (
+          <div key={g.address} className="fl-groups__one">
+            <small>Group {g.address} · {g.all ? "all listening" : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening`}</small>
+            <ul>{g.lights.map((x) => <li key={x.id}><ConnectionMark tone={x.listening ? "ok" : "warn"} label={x.listening ? x.name : `${x.name} · not confirmed, gets its own messages`} /></li>)}</ul>
+          </div>
+        ))}
     </div>
   );
 }

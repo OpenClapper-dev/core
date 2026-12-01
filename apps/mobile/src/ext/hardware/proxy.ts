@@ -58,7 +58,7 @@ export const proxyRunning = () => running;
 export function snapshot(): HardwareState {
   const f = device.get().file;
   const devices: FixtureLive[] = running ? getFixtures().map((x) => ({ id: x.id, ...hub.status(x.id), asleep: !!x.asleep, ...(modes.get(x.id) ? { hold: modes.get(x.id) } : {}) })) : [];
-  return { type: "state", phone: { id: f?.id ?? "", name: f?.name ?? "" }, proxy: running, devices };
+  return { type: "state", phone: { id: f?.id ?? "", name: f?.name ?? "" }, proxy: running, devices, ...(running ? { groups: hub.groups() } : {}) };
 }
 /** The state to show: this phone's when it is the proxy, else the last report of another phone that is. */
 export const currentState = (): HardwareState | null => (running ? snapshot() : remote?.proxy ? remote : null);

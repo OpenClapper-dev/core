@@ -12,12 +12,18 @@ import { CONFIG_STATUS, GENERIC_ONOFF_SERVER, LIGHT_LIGHTNESS_SERVER, modelSubsc
  * on and for those that listen; the others still get their own message until they are subscribed. The table (which
  * address is for which lights, who listens) is kept on the phone. A light the phone has no record of has its list
  * emptied first, so after a lost table (a reinstall and a key restore) nothing stale answers a reused address.
+ *
+ * The table is what the phone believes, not what a light does: a light that lost its list while the table still named
+ * it got no group message and so no flow, though it answered its own (found on 12 lights, #514). So a group is sent
+ * to only for the lights that confirmed it in this connection: after every connect, and when a light is heard again
+ * after a silence (switched off and on), each is asked once more (adding a subscription it has changes nothing) and
+ * gets its own messages until it answered.
  */
 export interface SyncGroup {
   address: number;
   /** The lights it is for, by primary address, ascending. */
   members: number[];
-  /** Those of them that confirmed the subscription. */
+  /** Those of them the phone subscribed (they confirmed it then); whether they still listen is asked again per connection. */
   subscribed: number[];
   usedAt: number;
   /** Given up for a newer set: not sent to any more; kept until every light confirmed it left. */
@@ -67,6 +73,8 @@ export class SyncGroups {
   private readonly seen = new Map<string, number>();
   private readonly notBefore = new Map<number, number>();
   private readonly waiters = new Set<() => void>();
+  /** "address:light" confirmed in this connection: only these count as listening. */
+  private readonly confirmed = new Set<string>();
   private working = false;
   private closed = false;
 
@@ -78,6 +86,14 @@ export class SyncGroups {
 
   /** The groups as stored (the tests and the debug log read them). */
   get groups(): readonly SyncGroup[] { return this.table.groups; }
+
+  /** The lights of a group that listen to it for sure: subscribed and confirmed in this connection. */
+  private listening(g: SyncGroup): number[] { return g.subscribed.filter((m) => this.confirmed.has(`${g.address}:${m}`)); }
+
+  /** The groups in use, for showing them: their lights and which of them listen now. */
+  view(): { address: number; members: number[]; listening: number[] }[] {
+    return this.table.groups.filter((g) => !g.retired).map((g) => ({ address: g.address, members: [...g.members], listening: this.listening(g) }));
+  }
 
   /**
    * One address that reaches `primary` and as many of `others` as possible at once, with the lights that listen to it
@@ -93,14 +109,18 @@ export class SyncGroups {
       if (n >= SEEN_BEFORE_GROUP) { this.seen.delete(key); this.make(set); }
     }
     let best: SyncGroup | null = null;
+    let bestListening: number[] = [];
     for (const g of this.table.groups) {
-      if (g.retired || g.subscribed.length < 2 || !g.subscribed.includes(primary) || !g.members.every((m) => set.includes(m))) continue;
-      if (!best || g.subscribed.length > best.subscribed.length) best = g;
+      if (g.retired || !g.members.every((m) => set.includes(m))) continue;
+      const l = this.listening(g);
+      if (l.length < 2 || !l.includes(primary)) continue;
+      if (!best || l.length > bestListening.length) { best = g; bestListening = l; }
     }
-    if (!best) return null;
+    // A group of this set that is not confirmed yet (just connected): ask on.
+    if (!best) { this.kick(); return null; }
     best.usedAt = this.o.now();
-    if (best.subscribed.length < best.members.length) this.kick();
-    return { address: best.address, listening: [...best.subscribed] };
+    if (bestListening.length < best.members.length) this.kick();
+    return { address: best.address, listening: bestListening };
   }
 
   /** A flow is about to need these sets (the first is the most important): make their groups now. */
@@ -117,7 +137,7 @@ export class SyncGroups {
       const set = normal(s);
       if (set.length < 2) return true;
       const g = this.table.groups.find((x) => !x.retired && keyOf(x.members) === keyOf(set));
-      return !!g && g.members.every((m) => g.subscribed.includes(m) || !this.askable(m));
+      return !!g && g.members.every((m) => this.confirmed.has(`${g.address}:${m}`) || !this.askable(m));
     });
   }
 
@@ -132,9 +152,17 @@ export class SyncGroups {
     });
   }
 
-  /** A light answered again: what waited for it goes on. */
-  heard(unicast: number) {
+  /**
+   * A light answered again: what waited for it goes on. `back`: after a silence (it was off): what it listens to is
+   * not taken for granted any more; it is asked again and gets its own messages meanwhile.
+   */
+  heard(unicast: number, back = false) {
     this.notBefore.delete(unicast);
+    if (back) {
+      let had = false;
+      for (const key of [...this.confirmed]) if (key.endsWith(`:${unicast}`)) { this.confirmed.delete(key); had = true; }
+      if (had) this.o.log?.("info", "mesh groups: a light is back, asking it again", { unicast });
+    }
     this.kick();
   }
 
@@ -178,7 +206,7 @@ export class SyncGroups {
     const byUse = [...this.table.groups].sort((a, b) => b.usedAt - a.usedAt);
     for (const g of byUse) {
       if (g.retired) continue;
-      const unicast = g.members.find((m) => !g.subscribed.includes(m) && this.askable(m));
+      const unicast = g.members.find((m) => !this.confirmed.has(`${g.address}:${m}`) && this.askable(m));
       if (unicast !== undefined) return { g, unicast, add: true };
     }
     for (const g of byUse) {
@@ -222,6 +250,7 @@ export class SyncGroups {
     this.table.nodes[String(unicast)] = { model };
     // Its list is empty now, whatever the table said.
     for (const g of this.table.groups) g.subscribed = g.subscribed.filter((x) => x !== unicast);
+    for (const key of [...this.confirmed]) if (key.endsWith(`:${unicast}`)) this.confirmed.delete(key);
     this.dropEmpty();
     if (!model) this.o.log?.("warn", "mesh groups: this light takes no subscription; it keeps its own messages", { unicast });
     this.save();
@@ -246,8 +275,10 @@ export class SyncGroups {
       this.o.log?.("warn", "mesh groups: subscription refused", { unicast, address: g.address.toString(16), status: st });
       return;
     }
-    if (!g.subscribed.includes(unicast)) g.subscribed = normal([...g.subscribed, unicast]);
-    this.o.log?.("debug", "mesh groups: subscribed", { unicast, address: g.address.toString(16), listening: g.subscribed.length, of: g.members.length });
+    const again = g.subscribed.includes(unicast);
+    if (!again) g.subscribed = normal([...g.subscribed, unicast]);
+    this.confirmed.add(`${g.address}:${unicast}`);
+    this.o.log?.("debug", again ? "mesh groups: confirmed" : "mesh groups: subscribed", { unicast, address: g.address.toString(16), listening: this.listening(g).length, of: g.members.length });
     this.save();
   }
 
@@ -256,6 +287,7 @@ export class SyncGroups {
     const st = await this.o.configure(unicast, modelSubscriptionDelete(unicast, g.address, { sig: model }));
     if (st !== CONFIG_STATUS.SUCCESS) this.o.log?.("warn", "mesh groups: unsubscribing refused", { unicast, address: g.address.toString(16), status: st });
     g.subscribed = g.subscribed.filter((x) => x !== unicast);
+    this.confirmed.delete(`${g.address}:${unicast}`);
     this.dropEmpty();
     this.save();
   }
