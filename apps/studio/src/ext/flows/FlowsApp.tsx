@@ -9,7 +9,7 @@ import {
   Badge, Banner, Button, Dock, DropdownMenu, EmptyState, Icon, ListRow, List, NumberInput, Popover, Segmented, Select, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
   cx, dockMove, dockShow, useDockLayout, type DockPanel,
 } from "@openclapper/design";
-import { CATALOGUE, fixtureKind, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
+import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
 import { addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, copyStage, resizeStage, emptyStage, flowBodyOf, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_NAME_MAX, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
@@ -21,8 +21,8 @@ import { useEditLock } from "../../lock";
 import { usePeople } from "../../people";
 import { useProjects } from "../../projects";
 import { useUser } from "../../user";
-import { claim as claimDevices, command as sendCommand, setBusyDevices, useHardware } from "../hardware/link";
-import { CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, NothingChosen, SelectionInspect, TrackInspect } from "./inspect";
+import { claim as claimDevices, command as sendCommand, request as askProxy, setBusyDevices, useHardware } from "../hardware/link";
+import { LightGroups, CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, NothingChosen, SelectionInspect, TrackInspect } from "./inspect";
 import { keyOf, Lanes, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
 import { keepShown, useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
@@ -529,6 +529,11 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         <Button size="sm" variant="quiet" icon="redo" label="Redo (Mod+Shift+Z)" disabled={readonly || !future.current.length} onClick={() => redo()} />
         <Switch checked={live} onChange={setLive}>Live</Switch>
         <Button size="sm" variant={passive ? "secondary" : "quiet"} selected={passive} icon="moon" label={passive ? "Passive: this flow's lights are at 0. Click to let the flow drive them again" : "Passive: put this flow's lights to 0 (Keep on or not)"} onClick={() => setPassive(!passive)} />
+        {/* The connections from here (#514): Reconnect all as in Devices, and the groups the lights move through at once. */}
+        <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices: drops every connection and connects again, one by one; the lights' groups are made afresh" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
+        <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="The groups this flow's lights move through at once" />}>
+          <LightGroups groups={groupsGlance(hw.state?.groups, body.tracks.flatMap((t) => (t.device ? [t.device] : [])), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} />
+        </Popover>
         <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={stageLayout.on ? "Hide the stage (Shift+S)" : "Show the stage (Shift+S)"} onClick={toggleStage} />
         <ToolbarSpacer />
         <span className="fl-time">{fmtClock(runsThis ? runAt : playhead)} / {fmtSeconds(flow.durationMs)}</span>

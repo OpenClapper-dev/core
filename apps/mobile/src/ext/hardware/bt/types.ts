@@ -20,7 +20,7 @@ export interface Fixture {
 }
 
 /** One change to a fixture, and what it reports: shared with the Studio, which controls the lights through the proxy (#307). */
-import type { LightCommand as Command, Telemetry } from "@openclapper/ext-hardware";
+import type { LightCommand as Command, LightGroup, Telemetry } from "@openclapper/ext-hardware";
 export type { Command, Telemetry };
 
 /** One open Bluetooth connection, as ble/link.ts gives it to a driver (a fake one in tests). */
@@ -54,6 +54,8 @@ export interface Session {
    * Resolves when that is done, or after `timeoutMs`; the commands work either way.
    */
   prepare?(sets: Fixture[][], timeoutMs: number): Promise<void>;
+  /** The groups it reaches several fixtures through at once (#514), for showing them: fixture ids, and which listen now. */
+  groups?(): LightGroup[];
   close(): Promise<void>;
 }
 

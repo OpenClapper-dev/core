@@ -2,6 +2,7 @@
 // device small (a flow's track labels, in the Studio and on the phone). The device pages keep their longer wording.
 import { modelOf } from "./catalogue.ts";
 import type { FixtureLive } from "./lightProxy.ts";
+import type { LightGroup } from "./protocol.ts";
 
 /** A device as the clients hold it: a file with a hardware body. */
 export interface StatusDevice { id: string; name: string; body?: unknown }
@@ -14,6 +15,18 @@ export interface LinkGlance { tone: "ok" | "warn" | "danger" | "off"; label: str
 export type PowerGlance = { kind: "battery"; charge?: number; minutes?: number; from?: string; plugged?: boolean } | { kind: "socket" } | { kind: "own" };
 
 const bodyOf = (d: StatusDevice) => (d.body ?? {}) as { model?: string; poweredBy?: string | null; asleep?: boolean };
+
+/**
+ * The groups that concern these devices (a flow's), for showing them (#514): each with its lights by name, in the
+ * order given, and whether each listens now. `name`: a device's name, or undefined when it is gone.
+ */
+export function groupsGlance(groups: readonly LightGroup[] | undefined, devices: readonly string[], name: (id: string) => string | undefined): { address: string; all: boolean; lights: { id: string; name: string; listening: boolean }[] }[] {
+  return (groups ?? []).filter((g) => g.members.some((m) => devices.includes(m))).map((g) => ({
+    address: g.address.toString(16).toUpperCase(),
+    all: g.members.every((m) => g.listening.includes(m)),
+    lights: g.members.map((id) => ({ id, name: name(id) ?? "A device that is gone", listening: g.listening.includes(id) })),
+  }));
+}
 
 /** The connection in a word or two; `proxy`: a phone holds the connections now. */
 export function linkGlance(d: StatusDevice, live: FixtureLive | undefined, proxy: boolean): LinkGlance {

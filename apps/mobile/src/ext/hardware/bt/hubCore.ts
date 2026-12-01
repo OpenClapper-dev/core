@@ -1,4 +1,4 @@
-import type { LightState, LinkState } from "@openclapper/ext-hardware";
+import type { LightGroup, LightState, LinkState } from "@openclapper/ext-hardware";
 import { CommandQueue, type Clock } from "./queue.ts";
 import type { Command, Driver, Due, Fixture, Link, Session, Telemetry } from "./types.ts";
 
@@ -243,6 +243,11 @@ export class Hub {
       for (const [rec, fs] of here) if (fs.length > 1) byLink.set(rec, [...(byLink.get(rec) ?? []), fs]);
     }
     await Promise.all([...byLink].map(([rec, fs]) => rec.session!.prepare!(fs, timeoutMs).catch((e) => this.d.log("info", "fixture link: prepare failed", { link: rec.key, error: message(e) }))));
+  }
+
+  /** The groups of every open link (#514), for showing them. */
+  groups(): LightGroup[] {
+    return [...this.links.values()].flatMap((rec) => (rec.state === "ready" ? rec.session?.groups?.() ?? [] : []));
   }
 
   status(fixtureId: string): FixtureStatus {
