@@ -18,3 +18,25 @@
 .oc-skeleton--thumb{width:100%;aspect-ratio:3/2;border-radius:2px}
 .oc-skeleton-lines{display:grid;min-width:0}
 .oc-skeleton--text{height:10px;margin:5px 0}
+/* The start-up clapper (#523). --oc-bootclap-ground: what shows between the stripes (the surface it stands on). */
+.oc-bootclap{--oc-bootclap-ground:var(--surface);display:block;max-width:100%;color:var(--text)}
+.oc-bootclap svg{display:block;width:100%;height:auto;overflow:visible}
+.oc-bootclap__arm,.oc-bootclap__slate,.oc-bootclap__stripes,.oc-bootclap__spark{transform-box:view-box}
+.oc-bootclap__arm{transform-origin:14px 45px;rotate:-18deg;animation:oc-bootclap-rock 2.4s ease-in-out infinite alternate}
+.oc-bootclap__stripes{fill:var(--oc-bootclap-ground);animation:oc-bootclap-roll 5s linear infinite}
+.oc-bootclap__label{font:var(--weight-bold) 8px/1 var(--font-sans);letter-spacing:.06em;fill:currentColor}
+.oc-bootclap__value{font:var(--weight-bold) 11px/1 var(--font-sans);fill:var(--accent)}
+.oc-bootclap__take{animation:oc-bootclap-take .2s ease-out}
+.oc-bootclap__spark{opacity:0;stroke:var(--accent);stroke-width:3;stroke-linecap:round}
+.oc-bootclap.is-done .oc-bootclap__arm{rotate:0deg;animation:oc-bootclap-clap .28s cubic-bezier(.7,0,1,1)}
+.oc-bootclap.is-done .oc-bootclap__slate{animation:oc-bootclap-kick .28s}
+.oc-bootclap.is-done .oc-bootclap__stripes{animation-play-state:paused}
+.oc-bootclap.is-done .oc-bootclap__spark{animation:oc-bootclap-spark .45s}
+.oc-bootclap.is-done .oc-bootclap__take{animation:none}
+@keyframes oc-bootclap-rock{from{rotate:-20deg}to{rotate:-15deg}}
+@keyframes oc-bootclap-roll{to{translate:24px 0}}
+@keyframes oc-bootclap-take{from{translate:0 -6px;opacity:0}}
+@keyframes oc-bootclap-clap{0%{rotate:-18deg}45%{rotate:0deg}70%{rotate:-4deg}100%{rotate:0deg}}
+@keyframes oc-bootclap-kick{0%,40%{translate:0 0}55%{translate:0 3px}100%{translate:0 0}}
+@keyframes oc-bootclap-spark{0%,40%{opacity:0;translate:0 0}50%{opacity:1}100%{opacity:0;translate:6px 0}}
+@media (prefers-reduced-motion: reduce){.oc-bootclap *{animation:none!important}}
