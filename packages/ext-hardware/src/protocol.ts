@@ -20,6 +20,8 @@ export type HardwareRequest =
   | { type: "hello" }
   | { type: "sync" }
   | { type: "reconnect" }
+  /** Lights that change together through groups (on), or one message per light (#518); the phone reconnects to apply it. */
+  | { type: "groups"; on: boolean }
   | { type: "scan"; on: boolean }
   | { type: "provision"; device: string; fresh?: boolean }
   /**
@@ -41,6 +43,8 @@ export interface HardwareState {
   devices: FixtureLive[];
   /** The groups the phone moves several lights through at once (#514, the Aputure mesh), as it has them now. */
   groups?: LightGroup[];
+  /** false: groups are switched off on the phone, every light gets its own message (#518). */
+  groupsOn?: boolean;
 }
 /**
  * Lights that get one message together (mesh/groups.ts on the phone): made by the phone for lights that change
@@ -60,6 +64,7 @@ export function parseHardwareRequest(v: unknown): HardwareRequest | null {
   switch (m.type) {
     case "hello": case "sync": case "reconnect": return { type: m.type };
     case "scan": return typeof m.on === "boolean" ? { type: "scan", on: m.on } : null;
+    case "groups": return typeof m.on === "boolean" ? { type: "groups", on: m.on } : null;
     case "proxy.ask": return m.phone === null || (typeof m.phone === "string" && UUID.test(m.phone)) ? { type: "proxy.ask", phone: m.phone as string | null } : null;
     case "proxy.take": return typeof m.phone === "string" && UUID.test(m.phone) ? { type: "proxy.take", phone: m.phone } : null;
     case "claim": { if (typeof m.client !== "string" || !/^[A-Za-z0-9_-]{6,64}$/.test(m.client)) return null; const c = parseClaim(m); return c ? { type: "claim", client: m.client, ...c } : null; }

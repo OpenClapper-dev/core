@@ -532,7 +532,8 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         {/* The connections from here (#514): Reconnect all as in Devices, and the groups the lights move through at once. */}
         <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices: drops every connection and connects again, one by one; the lights' groups are made afresh" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
         <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="The groups this flow's lights move through at once" />}>
-          <LightGroups groups={groupsGlance(hw.state?.groups, body.tracks.flatMap((t) => (t.device ? [t.device] : [])), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} />
+          <LightGroups groups={groupsGlance(hw.state?.groups, body.tracks.flatMap((t) => (t.device ? [t.device] : [])), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} on={hw.state?.groupsOn !== false}
+            onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "One message per light: reconnecting"); }} />
         </Popover>
         <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={stageLayout.on ? "Hide the stage (Shift+S)" : "Show the stage (Shift+S)"} onClick={toggleStage} />
         <ToolbarSpacer />
