@@ -57,6 +57,8 @@
 .oc-toast__text{flex:1;min-width:0;padding-right:var(--space-3);overflow-wrap:anywhere}
 .oc-toast__btn{display:inline-grid;place-items:center;min-width:var(--control-h-sm);height:var(--control-h-sm);padding:0 var(--space-3);border:var(--border-w) solid transparent;border-radius:var(--radius-control);background:transparent;color:inherit;font:var(--weight-bold) var(--font-size-md)/1 var(--font-sans);text-decoration:underline;text-underline-offset:2px;cursor:default}
 .oc-toast__btn:hover{border-color:currentColor}
+.oc-toast__progress{position:absolute;left:4px;right:0;bottom:0;height:3px;background:var(--oc-tone-tint)}
+.oc-toast__progress>span{display:block;height:100%;background:var(--oc-tone);transition:width var(--dur-slow) var(--ease)}
 .oc-toast__btn:focus-visible{outline:var(--focus-w) solid currentColor;outline-offset:var(--focus-offset)}
 .oc-toast-stack{position:absolute;right:var(--space-6);bottom:var(--space-6);z-index:var(--z-toast);display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-4)}
 /* Floating surfaces: fixed to the viewport, above windows and dialogs; what they hold drops its own positioning. */

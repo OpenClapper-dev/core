@@ -21,6 +21,7 @@ function Demo() {
           <Popover trigger={<Button size="sm" icon="filter">Filter</Button>}><NumberInput value={24} unit="mm" /></Popover>
           <Toast tone="success" action={{ label: "Undo" }}>2 photos moved</Toast>
           <Toast loading>Uploading 3 of 12</Toast>
+          <Toast loading progress={{ value: 3, max: 12, label: "Photos uploaded" }} onDismiss={() => {}}>Uploading photos · 3 of 12</Toast>
         </div>
       </div>
       <L>dialog · command palette (shown in a frame)</L>
