@@ -18,7 +18,7 @@
 .oc-skeleton--thumb{width:100%;aspect-ratio:3/2;border-radius:2px}
 .oc-skeleton-lines{display:grid;min-width:0}
 .oc-skeleton--text{height:10px;margin:5px 0}
-/* The start-up clapper (#523). --oc-bootclap-ground: what shows between the stripes (the surface it stands on). */
+/* The start-up clapper (#523); its timings are those of bootTimings.ts (stripe 5 s, rock 2.4 s, snap .28 s). --oc-bootclap-ground: what shows between the stripes (the surface it stands on). */
 .oc-bootclap{--oc-bootclap-ground:var(--surface);display:block;max-width:100%;color:var(--text)}
 .oc-bootclap svg{display:block;width:100%;height:auto;overflow:visible}
 .oc-bootclap__arm,.oc-bootclap__slate,.oc-bootclap__stripes,.oc-bootclap__spark{transform-box:view-box}
