@@ -83,6 +83,11 @@ test("requests on the channel are checked", () => {
   const id = "6f1c2c1e-1111-4111-8111-111111111111";
   assert.deepEqual(parseHardwareRequest({ type: "command", device: id, command: { op: "intensity", value: 0.3 } }), { type: "command", device: id, command: { op: "intensity", value: 0.3 } });
   assert.equal(parseHardwareRequest({ type: "command", device: id, command: { op: "intensity", value: 3 } }), null);
+  // A declared group's same command (#518): its lights, the device among them.
+  const other = "6f1c2c1e-2222-4111-8111-111111111111";
+  assert.deepEqual(parseHardwareRequest({ type: "command", device: id, command: { op: "power", on: true }, together: [id, other] }), { type: "command", device: id, command: { op: "power", on: true }, together: [id, other] });
+  assert.equal(parseHardwareRequest({ type: "command", device: id, command: { op: "power", on: true }, together: [other, other] }), null, "without the device itself");
+  assert.equal(parseHardwareRequest({ type: "command", device: id, command: { op: "power", on: true }, together: [id] }), null, "one light is no group");
   assert.equal(parseHardwareRequest({ type: "provision", device: "x" }), null);
   assert.deepEqual(parseHardwareRequest({ type: "scan", on: true }), { type: "scan", on: true });
   assert.equal(parseHardwareRequest({ type: "nope" }), null);

@@ -128,6 +128,8 @@ export class Hub {
   /** The one link being connected right now. */
   private connecting: LinkRec | null = null;
   private watching = false;
+  /** The device sets the flows in use declare as groups (#518): given to every link that comes up. */
+  private declared: string[][] = [];
 
   private readonly d: HubDeps;
 
@@ -180,8 +182,11 @@ export class Hub {
     };
   }
 
-  /** Queued and coalesced per link; rejects when the fixture is not connected. */
-  send(fixtureId: string, cmd: Command): Promise<void> {
+  /**
+   * Queued and coalesced per link; rejects when the fixture is not connected. `together`: the fixtures of a declared
+   * group that get this same command now (#518), so the driver may reach them with one message.
+   */
+  send(fixtureId: string, cmd: Command, together?: readonly string[]): Promise<void> {
     const f = this.fixture(fixtureId);
     const r = f && this.resolve(fixtureId);
     const rec = r ? this.links.get(r.key) : undefined;
@@ -203,7 +208,7 @@ export class Hub {
       await rec.session.send(f, c);
       this.states.set(fixtureId, applyCommand(this.states.get(fixtureId) ?? {}, c));
       this.notify();
-    }, { fixture: f, cmd: c, key });
+    }, { fixture: f, cmd: c, key, ...(together ? { together } : {}) });
   }
 
   /**
@@ -229,20 +234,24 @@ export class Hub {
   }
 
   /**
-   * Fixtures that are about to change together (a flow starts, #426): their drivers get ready to reach each set at
-   * once, where they can. Resolves when they are, or after `timeoutMs`; sending works either way.
+   * The groups the flows in use declare (#518; device sets, the whole list, empty when none): each link gets the sets
+   * of its own fixtures, also when it comes up later, and gets ready to reach each at once where it can. Resolves when
+   * they are, or after `timeoutMs`; sending works either way.
    */
   async prepare(sets: string[][], timeoutMs: number): Promise<void> {
-    const byLink = new Map<LinkRec, Fixture[][]>();
-    for (const ids of sets) {
-      const here = new Map<LinkRec, Fixture[]>();
-      for (const id of ids) {
-        const f = this.fixture(id), r = f && this.resolve(id), rec = r ? this.links.get(r.key) : undefined;
-        if (f && rec?.state === "ready" && rec.session?.prepare) here.set(rec, [...(here.get(rec) ?? []), f]);
-      }
-      for (const [rec, fs] of here) if (fs.length > 1) byLink.set(rec, [...(byLink.get(rec) ?? []), fs]);
+    this.declared = sets.map((s) => [...s]);
+    await Promise.all([...this.links.values()].filter((rec) => rec.state === "ready").map((rec) => this.prepareLink(rec, timeoutMs)));
+  }
+
+  /** The declared sets on this link: those of two or more of its fixtures. */
+  private async prepareLink(rec: LinkRec, timeoutMs: number) {
+    if (!rec.session?.prepare) return;
+    const sets: Fixture[][] = [];
+    for (const ids of this.declared) {
+      const fs = ids.flatMap((id) => { const f = this.fixture(id), r = f && this.resolve(id); return f && r?.key === rec.key ? [f] : []; });
+      if (fs.length > 1) sets.push(fs);
     }
-    await Promise.all([...byLink].map(([rec, fs]) => rec.session!.prepare!(fs, timeoutMs).catch((e) => this.d.log("info", "fixture link: prepare failed", { link: rec.key, error: message(e) }))));
+    await rec.session.prepare(sets, timeoutMs).catch((e) => this.d.log("info", "fixture link: prepare failed", { link: rec.key, error: message(e) }));
   }
 
   /** The groups of every open link (#514), for showing them. */
@@ -408,6 +417,7 @@ export class Hub {
         rec.silentSeen = "";
         this.set(rec, { state: "ready", attempt: 0, error: null });
         this.watchSilent(rec, gen);
+        void this.prepareLink(rec, 0);
         return;
       } catch (e) {
         lastError = e;

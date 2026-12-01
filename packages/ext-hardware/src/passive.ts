@@ -11,7 +11,9 @@
 
 /** What one client holds; sent again every CLAIM_EVERY_MS while it holds anything, forgotten after CLAIM_TTL_MS. */
 export interface HardwareClaim {
-  hand: boolean; flows: { devices: string[]; passive: boolean }[];
+  hand: boolean;
+  /** `groups` (#518): the device sets the flow's declared groups reach with one message, prepared by the proxy while held. */
+  flows: { devices: string[]; passive: boolean; groups?: string[][] }[];
   /** Devices held by hand one by one (#426: those on a remote that is open), whatever tab is in front. */
   hands?: string[];
 }
@@ -39,7 +41,9 @@ export function parseClaim(v: unknown): HardwareClaim | null {
   const flows: HardwareClaim["flows"] = [];
   for (const f of v.flows) {
     if (!isRecord(f) || typeof f.passive !== "boolean" || !Array.isArray(f.devices) || f.devices.length > 200 || f.devices.some((d) => typeof d !== "string" || !UUID.test(d))) return null;
-    flows.push({ devices: f.devices as string[], passive: f.passive });
+    const g = f.groups;
+    if (g !== undefined && (!Array.isArray(g) || g.length > 32 || g.some((x) => !Array.isArray(x) || x.length < 2 || x.length > 64 || x.some((d) => typeof d !== "string" || !UUID.test(d))))) return null;
+    flows.push({ devices: f.devices as string[], passive: f.passive, ...(g ? { groups: g as string[][] } : {}) });
   }
   if (v.hands !== undefined && (!Array.isArray(v.hands) || v.hands.length > 200 || v.hands.some((d) => typeof d !== "string" || !UUID.test(d)))) return null;
   return { hand: v.hand, flows, ...(v.hands ? { hands: v.hands as string[] } : {}) };

@@ -16,7 +16,8 @@ export const HARDWARE_CHANNEL = "hardware";
  * into the phone's network or runs its setup again (`fresh`: after a reset, a new address).
  */
 export type HardwareRequest =
-  | { type: "command"; device: string; command: LightCommand }
+  /** `together`: a declared group's lights that get this same command now (#518): one message may reach them all. */
+  | { type: "command"; device: string; command: LightCommand; together?: string[] }
   | { type: "hello" }
   | { type: "sync" }
   | { type: "reconnect" }
@@ -47,8 +48,8 @@ export interface HardwareState {
   groupsOn?: boolean;
 }
 /**
- * Lights that get one message together (mesh/groups.ts on the phone): made by the phone for lights that change
- * together. `listening`: those that confirmed it in this connection; the others get their own messages meanwhile.
+ * Lights that get one message together (mesh/groups.ts on the phone): made by the phone for the groups the flows in use
+ * declare (#518). `listening`: those that confirmed it in this connection; the others get their own messages meanwhile.
  */
 export interface LightGroup { address: number; members: string[]; listening: string[] }
 export interface HardwareScan { type: "scan.state"; phase: "idle" | "scanning" | "done" | "error"; message?: string; found: ScannedDevice[] }
@@ -72,7 +73,9 @@ export function parseHardwareRequest(v: unknown): HardwareRequest | null {
     case "command": {
       if (typeof m.device !== "string" || !UUID.test(m.device)) return null;
       const command = parseLightCommand(m.command);
-      return command ? { type: "command", device: m.device, command } : null;
+      const t = m.together;
+      if (t !== undefined && (!Array.isArray(t) || t.length < 2 || t.length > 64 || !t.every((d) => typeof d === "string" && UUID.test(d)) || !t.includes(m.device))) return null;
+      return command ? { type: "command", device: m.device, command, ...(t ? { together: t as string[] } : {}) } : null;
     }
     default: return null;
   }

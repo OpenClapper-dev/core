@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { linkGlance, powerGlance, type StatusDevice } from "./status.ts";
+import { groupsGlance, linkGlance, powerGlance, type StatusDevice } from "./status.ts";
 import type { FixtureLive } from "./lightProxy.ts";
 
 const dev = (id: string, model: string, extra: object = {}): StatusDevice => ({ id, name: id, body: { model, poweredBy: null, ...extra } });
@@ -28,4 +28,13 @@ test("what a device runs on", () => {
   // The battery it was set to run on is gone: a socket, as the device page says.
   assert.deepEqual(powerGlance(dev("g", "neewer-fs230b", { poweredBy: "gone" }), all, of), { kind: "socket" });
   assert.deepEqual(powerGlance(dev("c", "bmd-pocket-6k"), all, of), { kind: "own" });
+});
+
+test("a flow's declared groups as the phone has them (#518): by name, who listens, none made yet", () => {
+  const names: Record<string, string> = { a: "Key", b: "Fill", c: "Back" };
+  const phone = [{ address: 0xc003, members: ["b", "a"], listening: ["a"] }, { address: 0xc004, members: ["a", "b", "c"], listening: ["a", "b", "c"] }];
+  assert.deepEqual(groupsGlance(phone, [{ name: "Front", devices: ["a", "b"] }, { name: "Rear", devices: ["c", "x"] }], (id) => names[id]), [
+    { name: "Front", address: "C003", made: true, all: false, lights: [{ id: "a", name: "Key", listening: true }, { id: "b", name: "Fill", listening: false }] },
+    { name: "Rear", address: null, made: false, all: false, lights: [{ id: "c", name: "Back", listening: false }, { id: "x", name: "A device that is gone", listening: false }] },
+  ]);
 });

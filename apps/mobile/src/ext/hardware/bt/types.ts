@@ -36,8 +36,11 @@ export interface Link {
   close(): Promise<void>;
 }
 
-/** A command waiting for a fixture. */
-export interface Due { fixture: Fixture; cmd: Command }
+/**
+ * A command waiting for a fixture. `together`: the fixtures of a flow's declared group that all get this same command
+ * now (#518, fixture ids): only then may one message reach several of them. Without it the fixture gets its own.
+ */
+export interface Due { fixture: Fixture; cmd: Command; together?: readonly string[] }
 
 /** A driver's live handle on one link. */
 export interface Session {
@@ -50,8 +53,8 @@ export interface Session {
    */
   round?(turn: Due, heads: readonly Due[]): Promise<readonly Due[]>;
   /**
-   * These sets of fixtures are about to change together (a flow is starting): get ready to reach each set at once.
-   * Resolves when that is done, or after `timeoutMs`; the commands work either way.
+   * The sets of fixtures the flows in use declare as groups (#518; the whole list, empty when none): get ready to reach
+   * each set at once. Resolves when that is done, or after `timeoutMs`; the commands work either way.
    */
   prepare?(sets: Fixture[][], timeoutMs: number): Promise<void>;
   /** The groups it reaches several fixtures through at once (#514), for showing them: fixture ids, and which listen now. */

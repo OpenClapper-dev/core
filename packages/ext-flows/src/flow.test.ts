@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { commandsFor, ease, inFade, nativeFades, nativeStep, parseFlowTracks, playedKeyframes, prerolled, sampleTrack, START_KEYFRAME, startKeyframe, sendsAsOne, stepChange, type FlowTrack, type Keyframe } from "./flow.ts";
+import { commandsFor, ease, inFade, nativeFades, nativeStep, parseFlowTracks, playedKeyframes, prerolled, sampleTrack, START_KEYFRAME, startKeyframe, sendsAsOne, stepChange, type Keyframe } from "./flow.ts";
 
 const kf = (at: number, x: Omit<Keyframe, "id" | "at">, id = `k${at}`): Keyframe => ({ id, at, ...x });
 const start = (x: Omit<Keyframe, "id" | "at">) => kf(0, x, START_KEYFRAME);

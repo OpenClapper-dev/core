@@ -1,5 +1,5 @@
 import { modelOf } from "@openclapper/ext-hardware";
-import { commandsFor, FLOW_TICK_MS, FLOW_TRACKS_MAX, playedKeyframes, prerolled, sendsAsOne, stepChange, type Flow, type FlowTrack } from "./flow.ts";
+import { commandsFor, FLOW_TICK_MS, FLOW_TRACKS_MAX, playedKeyframes, prerolled, sendsAsOne, stepChange, type FlowTrack } from "./flow.ts";
 import type { FlowBody } from "./index.ts";
 
 /**

@@ -40,15 +40,15 @@ function lights(o: { max?: number; lightMax?: number; off?: Set<number>; saved?:
   return { groups, lists, asked, store, off, settle };
 }
 
-test("a set of lights seen twice gets a group; each light's list is emptied once, then it subscribes", async () => {
+test("only what a flow declares gets a group: lights that change together make none (#518)", async () => {
   const l = lights();
-  assert.equal(l.groups.lookup(2, [5, 8]), null);
+  for (let i = 0; i < 3; i++) assert.equal(l.groups.lookup(2, [5, 8]), null);
   await l.settle();
-  assert.deepEqual(l.asked, [], "a one-off overlap makes no group");
-  assert.equal(l.groups.lookup(8, [5, 2]), null, "the same set in any order; nobody listens yet");
+  assert.deepEqual(l.asked, [], "no guessing: nothing asked of the lights");
+  l.groups.prepare([[8, 2, 5]]);
   await l.settle();
-  assert.deepEqual(l.asked, ["2 clear", `2 +${GROUP_FIRST.toString(16)}`, "5 clear", `5 +${GROUP_FIRST.toString(16)}`, "8 clear", `8 +${GROUP_FIRST.toString(16)}`]);
-  assert.deepEqual(l.groups.lookup(5, [2, 8]), { address: GROUP_FIRST, listening: [2, 5, 8] });
+  assert.deepEqual(l.asked, ["2 clear", `2 +${GROUP_FIRST.toString(16)}`, "5 clear", `5 +${GROUP_FIRST.toString(16)}`, "8 clear", `8 +${GROUP_FIRST.toString(16)}`], "each light emptied once, then subscribed");
+  assert.deepEqual(l.groups.lookup(5, [2, 8]), { address: GROUP_FIRST, listening: [2, 5, 8] }, "the same set in any order");
   assert.deepEqual(l.store.saved?.groups[0].subscribed, [2, 5, 8], "kept on the phone");
 });
 
@@ -65,12 +65,26 @@ test("a group works for the lights that listen; one that is off keeps its own me
   assert.deepEqual(l.groups.lookup(8, [2, 5]), { address: GROUP_FIRST, listening: [2, 5, 8] });
 });
 
-test("a smaller group serves a larger set meanwhile; never a group with a light outside the set", async () => {
+test("a group is used for exactly its set: never for a part of its lights, nor for a larger set", async () => {
   const l = lights();
+  l.groups.prepare([[2, 5, 8]]);
+  await l.settle();
+  assert.equal(l.groups.lookup(2, [5]), null, "8 would move too");
+  assert.equal(l.groups.lookup(2, [5, 8, 9]), null, "a larger set: each its own message");
+  assert.deepEqual(l.groups.lookup(2, [5, 8])?.address, GROUP_FIRST);
+});
+
+test("the flow's groups change: a light leaves the group it is no longer in; other flows' groups stay", async () => {
+  const l = lights();
+  l.groups.prepare([[2, 5, 8], [3, 4]]);
+  await l.settle();
+  // Now 8 is out of the group, and the group of 3 and 4 belongs to a flow not in use.
   l.groups.prepare([[2, 5]]);
   await l.settle();
-  assert.deepEqual(l.groups.lookup(2, [5, 8]), { address: GROUP_FIRST, listening: [2, 5] });
-  assert.equal(l.groups.lookup(2, [8]), null, "the group of 2 and 5 would move 5 too");
+  assert.deepEqual([l.lists.get(2), l.lists.get(5), l.lists.get(8)], [[GROUP_FIRST + 2], [GROUP_FIRST + 2], []]);
+  assert.deepEqual(l.groups.groups.map((g) => [g.address, g.members.join("+")]), [[GROUP_FIRST + 1, "3+4"], [GROUP_FIRST + 2, "2+5"]]);
+  assert.equal(l.groups.lookup(2, [5, 8]), null);
+  assert.deepEqual(l.groups.lookup(3, [4])?.listening, [3, 4], "the other flow's group is kept for when it is used again");
 });
 
 test("prepared sets are ready when every reachable light listens; waiting ends then or at the timeout", async () => {
@@ -86,14 +100,14 @@ test("more sets than groups: the least recently used gives way and its lights le
   const l = lights({ max: 2 });
   l.groups.prepare([[2, 5]]);
   await l.settle();
-  l.groups.prepare([[5, 8]]);
+  l.groups.prepare([[7, 8]]);
   await l.settle();
-  l.groups.lookup(2, [5]); // used now: [5, 8] is the older one
-  l.groups.prepare([[2, 8]]);
+  l.groups.lookup(2, [5]); // used now: [7, 8] is the older one
+  l.groups.prepare([[3, 9]]);
   await l.settle();
   // The new group took the next address while the old one still had listeners; that one is free now.
-  assert.deepEqual(l.groups.groups.map((g) => [g.address, g.members.join("+")]), [[GROUP_FIRST, "2+5"], [GROUP_FIRST + 2, "2+8"]]);
-  assert.deepEqual([l.lists.get(2), l.lists.get(5), l.lists.get(8)], [[GROUP_FIRST, GROUP_FIRST + 2], [GROUP_FIRST], [GROUP_FIRST + 2]]);
+  assert.deepEqual(l.groups.groups.map((g) => [g.address, g.members.join("+")]), [[GROUP_FIRST, "2+5"], [GROUP_FIRST + 2, "3+9"]]);
+  assert.deepEqual([l.lists.get(2), l.lists.get(7), l.lists.get(8), l.lists.get(9)], [[GROUP_FIRST], [], [], [GROUP_FIRST + 2]]);
 });
 
 test("a group given up keeps its address until a light that is off has left it", async () => {
@@ -114,9 +128,8 @@ test("a group given up keeps its address until a light that is off has left it",
 
 test("a light whose list is full: its least recently used group gives way", async () => {
   const l = lights({ lightMax: 1 });
-  l.groups.prepare([[2, 5]]);
-  await l.settle();
-  l.groups.prepare([[2, 8]]);
+  // Two flows in use with a light in both.
+  l.groups.prepare([[2, 5], [2, 8]]);
   await l.settle();
   assert.deepEqual(l.lists.get(2), [GROUP_FIRST + 1]);
   assert.deepEqual(l.groups.lookup(2, [8]), { address: GROUP_FIRST + 1, listening: [2, 8] });
@@ -135,7 +148,7 @@ test("a table from the phone's store is asked again before it is used; a light i
   l.asked.length = 0;
   l.groups.prepare([[2, 9]]);
   await l.settle();
-  assert.deepEqual(l.asked, [`2 +${(GROUP_FIRST + 1).toString(16)}`, "9 clear", `9 +${(GROUP_FIRST + 1).toString(16)}`], "2 is known: not emptied again");
+  assert.deepEqual(l.asked, [`2 +${(GROUP_FIRST + 1).toString(16)}`, "9 clear", `9 +${(GROUP_FIRST + 1).toString(16)}`, `2 -${GROUP_FIRST.toString(16)}`, `5 -${GROUP_FIRST.toString(16)}`], "2 is known: not emptied again; 2 and 5 leave the group 2 is no longer in");
 });
 
 test("a light heard again after a silence is asked again and gets its own messages meanwhile", async () => {
