@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, hsiCss, modelOf, optionShown, type Control, type Curve, type EffectId, type Value } from "@openclapper/ext-hardware";
-import { FLOW_CAMERA_CONTROLS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides } from "@openclapper/ext-flows";
+import { FLOW_CAMERA_CONTROLS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { Button, catColor, Chip, Hint, HueSatField, Input, makeStyles, Seg, Slider, Toggle, type, useTheme } from "../../../ui";
 import type { HardwareDevice } from "../../hardware/library";
 
@@ -248,11 +248,21 @@ export function MarkerInspect({ m, durationMs, onChange, onDelete }: { m: FlowMa
   );
 }
 
-export function TrackInspect({ t, devices, onChange, onDelete }: { t: FlowTrack; devices: HardwareDevice[]; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onDelete: () => void }) {
+/** A group's name as typed: a name emptied while typing is kept here, not saved. */
+function GroupName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+  const [text, setText] = useState(name);
+  return <Input value={text} maxLength={GROUP_NAME_MAX} accessibilityLabel="Group name" onChangeText={(v) => { setText(v); if (v.trim()) onRename(v); }} />;
+}
+
+/** What a track's sheet does with groups (#518): put the track into one (null: out of it; "new": a new one), rename or remove its group. */
+export interface GroupActions { groups: readonly FlowGroup[]; onGroup: (id: string | null) => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
+
+export function TrackInspect({ t, devices, onChange, onDelete, group }: { t: FlowTrack; devices: HardwareDevice[]; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onDelete: () => void; group: GroupActions }) {
   const s = useStyles();
   const { c } = useTheme();
   const m = modelOf(t.model);
   const fits = devices.filter((d) => d.body.model === t.model);
+  const mine = group.groups.find((g) => g.tracks.includes(t.id));
   return (
     <View style={s.wrap}>
       <Part label="Name"><Input value={t.name} maxLength={60} onChangeText={(name) => onChange((x) => ({ ...x, name }))} /></Part>
@@ -262,6 +272,13 @@ export function TrackInspect({ t, devices, onChange, onDelete }: { t: FlowTrack;
         {!fits.length && <Hint>No device of this model yet: add one in Hardware.</Hint>}
       </Part>
       <Toggle label="Muted" meta="Left out of playback and Live" value={!!t.muted} onChange={(muted) => onChange((x) => ({ ...x, muted }))} />
+      {/* Groups (#518): lights in a mesh that get one message where they all change the same way. */}
+      {groupable(t) && <Part label="Group">
+        <Choices value={mine?.id ?? ""} onChange={(id) => group.onGroup(id || null)} options={[{ value: "", label: "No group" }, ...group.groups.map((g) => ({ value: g.id, label: g.name })), { value: "new", label: "New group" }]} />
+        {mine && <GroupName key={mine.id} name={mine.name} onRename={(name) => group.onRename(mine.id, name)} />}
+        <Hint>{mine ? "Where every light of the group changes the same way at once, they get one message and move at the same moment (linked in the lanes); otherwise each its own." : "Lights in a group get one message where they all change the same way, so they move at the same moment."}</Hint>
+        {mine && <Button kind="secondary" icon="trash" label="Remove the group" onPress={() => group.onRemoveGroup(mine.id)} />}
+      </Part>}
       <Part label="Colour">
         <View style={s.chips}>{Array.from({ length: TRACK_COLORS }, (_, i) => <Chip key={i} label={String(i + 1)} swatch={catColor(c, i + 1)} selected={(t.color ?? 0) === i} onPress={() => onChange((x) => ({ ...x, color: i }))} />)}</View>
       </Part>

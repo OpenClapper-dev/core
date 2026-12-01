@@ -94,12 +94,12 @@ function handle(r: HardwareRequest) {
     case "scan": if (r.on) void startScan(); else stopScan("idle"); return;
     case "provision": void provision(r.device, !!r.fresh); return;
     case "proxy.ask": case "proxy.take": return;
-    case "claim": claims.set(r.client, { claim: { hand: r.hand, flows: r.flows, hands: r.hands }, at: Date.now() }); together(r.flows); reconcile(); return;
+    case "claim": claims.set(r.client, { claim: { hand: r.hand, flows: r.flows, hands: r.hands }, at: Date.now() }); reconcile(); return;
     case "command": {
       if (!getDevices().some((d) => d.id === r.device)) { log("warn", "proxy: command for an unknown device", { device: r.device }); return; }
       const c = keptDark(r.device, r.command);
       if (!c) return;
-      hub.send(r.device, c).catch((err) => log("info", "proxy: command not sent", { device: r.device, op: r.command.op, error: err }));
+      hub.send(r.device, c, r.together).catch((err) => log("info", "proxy: command not sent", { device: r.device, op: r.command.op, error: err }));
     }
   }
 }
@@ -155,13 +155,26 @@ export function claim(source: string, c: Partial<HardwareClaim> | null) {
   if (c) local.set(source, c); else local.delete(source);
   if (JSON.stringify(c) !== was) sendClaim();
 }
-/** A flow's lights are about to be driven (Live, playing): where one message can reach them all, get that ready (#426). */
-function together(flows: HardwareClaim["flows"] | undefined) {
-  const sets = (flows ?? []).map((f) => f.devices).filter((d) => d.length > 1);
-  if (sets.length) void hub.prepare(sets, 0);
+/**
+ * The groups the flows in use declare (#518): those of every flow held now (Live, playing or running, not Passive), and
+ * `extra` (a run about to start). The hub gets the whole list whenever it changes, so lights leave groups no flow in
+ * use declares any more; nothing else makes a group. Resolves when they are ready, or after `timeoutMs`.
+ */
+let groupsKey = "";
+export function prepareGroups(extra: readonly string[][] = [], timeoutMs = 0): Promise<void> {
+  const sets: string[][] = [], seen = new Set<string>();
+  for (const set of [...extra, ...[...claims.values()].flatMap((c) => c.claim.flows.filter((f) => !f.passive).flatMap((f) => f.groups ?? []))]) {
+    const s = [...new Set(set)].sort(), key = s.join(",");
+    if (s.length > 1 && !seen.has(key)) { seen.add(key); sets.push(s); }
+  }
+  const key = sets.map((s) => s.join(",")).join(" ");
+  if (key === groupsKey && !timeoutMs) return Promise.resolve();
+  groupsKey = key;
+  log("debug", "mesh groups: declared", { sets: sets.length });
+  return hub.prepare(sets, timeoutMs);
 }
 function sendClaim() {
-  if (running) { together(localClaim().flows); reconcile(); }
+  if (running) reconcile();
   else sendLink({ ch: HARDWARE_CHANNEL, type: "claim", client: CLIENT, ...localClaim() });
 }
 // Claims are sent again while they hold anything, so the proxy can forget a client that went away.
@@ -188,6 +201,7 @@ function reconcile() {
   const now = Date.now();
   for (const [k, v] of claims) if (k !== CLIENT && now - v.at > CLAIM_TTL_MS) claims.delete(k);
   claims.set(CLIENT, { claim: localClaim(), at: now });
+  void prepareGroups();
   // Just started: the clients' claims are on their way.
   if (now - startedAt < PASSIVE_GRACE_MS) return;
   const lights = getDevices().filter((d) => !d.body.asleep && d.body.address && modelOf(d.body.model)?.type === "light").map((d) => ({ id: d.id, keepOn: d.body.keepOn }));
@@ -306,7 +320,7 @@ export function startProxy(): () => void {
   const tick = setInterval(reconcile, 1000);
   stopFns = [
     () => { release?.(); release = null; },
-    () => { clearInterval(tick); claims.clear(); modes = new Map(); restore.clear(); },
+    () => { clearInterval(tick); claims.clear(); modes = new Map(); restore.clear(); groupsKey = ""; },
     onDevicesChange(() => { if (!paused) lease(); reconcile(); soon(); }),
     hub.subscribe(soon),
     onLinkOpen(sendNow),

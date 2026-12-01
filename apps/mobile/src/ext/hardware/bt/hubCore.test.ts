@@ -440,10 +440,29 @@ test("a driver that serves several lights with one write: the commands of one mo
   assert.deepEqual(["a", "b", "c"].map((id) => hub.status(id).state), [4000, 4000, 5600].map((kelvin) => ({ cct: { kelvin, gm: 0 }, hsi: undefined, effect: null, intensity: 0.3 })));
 });
 
-test("prepare: each set goes to the link its lights share; a light alone on a link, or unknown, needs nothing", async () => {
+test("prepare (#518): every link gets the declared sets of its own lights, the whole list each time, and again when it comes up", async () => {
   const { hub, time, prepared } = sharingWorld();
+  await hub.prepare([["a", "b", "c"], ["a", "x"], ["b", "c", "gone"], ["x"]], 0);
+  assert.deepEqual(prepared, [], "nothing is up yet");
   hub.acquire(["a", "b", "c", "x"], "sequence");
   await time.advance(0);
-  await hub.prepare([["a", "b", "c"], ["a", "x"], ["b", "c", "gone"], ["x"]], 500);
-  assert.deepEqual(prepared, [[["a", "b", "c"], ["b", "c"]]]);
+  // Each link as it came up: the mesh with its two sets, the light alone on its link with none.
+  assert.deepEqual(prepared.filter((x) => x.length), [[["a", "b", "c"], ["b", "c"]]]);
+  prepared.length = 0;
+  await hub.prepare([], 500);
+  assert.deepEqual(prepared, [[], []], "no flow in use: every link is told");
+});
+
+test("a command sent with its group goes to the driver with it (#518)", async () => {
+  const { hub, time } = sharingWorld();
+  const seen: (readonly string[] | undefined)[] = [];
+  hub.acquire(["a", "b"], "sequence");
+  await time.advance(0);
+  const session = (hub as unknown as { links: Map<string, { session: { round: (t: { together?: readonly string[] }, h: unknown[]) => Promise<unknown[]> } }> }).links.get("mesh:1")!.session;
+  const round = session.round;
+  session.round = (t, h) => { seen.push(t.together); return round(t, h); };
+  const all = [hub.send("a", { op: "power", on: true }, ["a", "b"]), hub.send("b", { op: "power", on: false })];
+  await time.advance(300);
+  await Promise.all(all);
+  assert.deepEqual(seen, [["a", "b"], undefined]);
 });

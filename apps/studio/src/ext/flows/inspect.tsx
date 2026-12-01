@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { Button, Checkbox, ConnectionMark, EmptyState, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
 import { groupsGlance, CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
-import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, FLOW_MAX_MS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides } from "@openclapper/ext-flows";
+import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, FLOW_MAX_MS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { ColourSwatch } from "../hardware/ColourSwatch";
 import { Draft } from "./draft";
 import { CURVE_LABELS } from "./lanes";
@@ -237,12 +237,26 @@ export function MarkerInspect({ m, flow, onChange, onDelete }: { m: FlowMarker; 
 }
 
 /** One track: its name, type, colour and height; remove it. */
-export function TrackInspect({ tr, custom, onChange, onRemove, onHeight }: { tr: FlowTrack; custom: boolean; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onRemove: () => void; onHeight: () => void }) {
+/** What a track's panel does with groups (#518): put the track into one (null: out of it; "new": a new one), rename or remove its group. */
+export interface GroupActions { groups: readonly FlowGroup[]; onGroup: (id: string | null | "new") => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
+
+export function TrackInspect({ tr, custom, onChange, onRemove, onHeight, group }: { tr: FlowTrack; custom: boolean; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onRemove: () => void; onHeight: () => void; group: GroupActions }) {
   const m = modelOf(tr.model);
+  const mine = group.groups.find((g) => g.tracks.includes(tr.id));
   return (
     <div className="fl-inspect">
       <label className="hw-ctl"><small>Name</small><Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) onChange((t) => ({ ...t, name })); }}>{(d) => <TextInput size="sm" maxLength={60} {...d} />}</Draft></label>
       <p className="fl-note">{m ? `${m.brand} ${m.model}` : tr.model} · {tr.keyframes.length} keyframe{tr.keyframes.length === 1 ? "" : "s"}{tr.muted ? " · muted" : ""}{tr.device ? "" : " · no device: it does not play"}</p>
+      {/* Groups (#518): lights in a mesh that get one message where they all change the same way. */}
+      {groupable(tr) && <>
+        <label className="hw-ctl"><small>Group</small>
+          <Select size="sm" aria-label="Group" value={mine?.id ?? ""} onChange={(v: string) => group.onGroup(v === "" ? null : v)}
+            options={[{ value: "", label: "No group" }, ...group.groups.map((g) => ({ value: g.id, label: g.name })), { value: "new", label: "New group" }]} />
+        </label>
+        {mine && <label className="hw-ctl"><small>Group name</small><Draft value={mine.name} commit={(v) => { if (v.trim()) group.onRename(mine.id, v); }}>{(d) => <TextInput size="sm" maxLength={GROUP_NAME_MAX} {...d} />}</Draft></label>}
+        <p className="fl-note">{mine ? "Where every light of the group changes the same way at once, they get one message and move at the same moment (marked in the lanes); otherwise each its own." : "Lights in a group get one message where they all change the same way, so they move at the same moment."}</p>
+        {mine && <div><Button size="sm" variant="quiet" icon="trash" onClick={() => group.onRemoveGroup(mine.id)}>Remove the group</Button></div>}
+      </>}
       {custom && <div><Button size="sm" variant="secondary" onClick={onHeight}>Back to the common height</Button></div>}
       <div><Button size="sm" variant="danger" icon="trash" onClick={onRemove}>Remove the track</Button></div>
     </div>
@@ -360,22 +374,22 @@ function BatchChannel<T>({ label, v, toggle, children }: { label: string; v: Sha
 }
 
 /**
- * The groups the phone moves this flow's lights through at once (#514): made by the phone for lights that change
- * together; a light that has not confirmed its group gets its own messages, a moment after the others.
+ * The groups this flow declares and how the phone has them (#514, #518): a light that has not confirmed its group gets
+ * its own messages, a moment after the others.
  */
 export function LightGroups({ groups, proxy, on, onSwitch }: { groups: ReturnType<typeof groupsGlance>; proxy: boolean; /** Groups are in use on the holding device; off: every light gets its own message (#518). */ on: boolean; onSwitch: (on: boolean) => void }) {
   return (
     <div className="fl-groups">
       <strong>Light groups</strong>
-      <p className="fl-note">Lights that change together get one message through a group, so they move at the same moment. The device that holds the connections makes the groups by itself and asks every light again after connecting.</p>
+      <p className="fl-note">The groups this flow declares (a track's Group): where all of a group's lights change the same way, they get one message and move at the same moment. The device that holds the connections makes them while the flow is Live, plays or runs, and asks every light again after connecting.</p>
       <Switch checked={on} disabled={!proxy} onChange={onSwitch}>Move lights together through groups</Switch>
       {proxy && !on && <p className="fl-note">Off: every light gets its own message, one after the other (about 0.12 s apart), as before groups. Switching reconnects the devices.</p>}
       {!proxy ? <p className="fl-note">No device holds the connections now.</p>
         : !on ? null
-        : !groups.length ? <p className="fl-note">None for this flow's lights yet: they are made when the flow runs, or when lights change together twice.</p>
-        : groups.map((g) => (
-          <div key={g.address} className="fl-groups__one">
-            <small>Group {g.address} · {g.all ? "all listening" : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening`}</small>
+        : !groups.length ? <p className="fl-note">This flow declares no groups: every light gets its own message. Put tracks of Aputure MC lights into a group in a track's panel.</p>
+        : groups.map((g, i) => (
+          <div key={i} className="fl-groups__one">
+            <small><strong>{g.name}</strong> · {g.lights.length < 2 ? "needs two assigned lights" : !g.made ? "not made yet (Live, Play or Run makes it)" : g.all ? `all listening · ${g.address}` : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening · ${g.address}`}</small>
             <ul>{g.lights.map((x) => <li key={x.id}><ConnectionMark tone={x.listening ? "ok" : "warn"} label={x.listening ? x.name : `${x.name} · not confirmed, gets its own messages`} /></li>)}</ul>
           </div>
         ))}

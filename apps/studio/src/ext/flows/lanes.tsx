@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx } from "@openclapper/design";
 import { effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
-import { effectRuns, fmtSeconds, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
+import { effectRuns, fmtSeconds, groupLinks, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
@@ -38,6 +38,8 @@ export interface LanesProps {
   onTile: (trackId: string, toId: string) => void; onPickTrack: (trackId: string) => void;
   onTrack: (trackId: string, fn: (t: FlowTrack) => FlowTrack) => void; onRemoveTrack: (trackId: string) => void; onMoveTrack: (trackId: string, before: string | null) => void;
   onHeight: (trackId: string, h: number) => void;
+  /** A group (#518) renamed or removed from its head above its tracks. */
+  onRenameGroup: (id: string, name: string) => void; onRemoveGroup: (id: string) => void;
   /** The track whose widget is chosen on the stage (#426): its label shows it. */
   marked?: string | null;
   onMarkerAdd: (at: number, end?: number, trackId?: string) => void; onMarkerPick: (id: string) => void; onMarkerResize: (id: string, edge: "at" | "end", at: number) => void;
@@ -64,6 +66,8 @@ export function Lanes(p: LanesProps) {
   const perSec = rulerW / Math.max(1, flow.durationMs / 1000);
   const step = RULER_STEPS.find((x) => x * perSec >= 36) ?? RULER_STEPS[RULER_STEPS.length - 1];
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  // Where a group's lights go out as one message (#518): the player's rule, shared.
+  const links = groupLinks(flow);
   const timeAt = (clientX: number) => { const r = rulerRef.current!.getBoundingClientRect(); return Math.min(flow.durationMs, Math.max(0, snap(((clientX - r.left) / r.width) * flow.durationMs))); };
   const msPerPx = () => flow.durationMs / rulerRef.current!.getBoundingClientRect().width;
   const gesture: Gesture = (move, up) => {
@@ -165,7 +169,16 @@ export function Lanes(p: LanesProps) {
         <div className="fl-label"><span className="fl-label__kind">Markers</span></div>
         <MarkStrip {...p} markers={(flow.markers ?? []).filter((m) => !m.trackId)} pct={pct} timeAt={timeAt} gesture={gesture} pressKf={pressKf} />
       </div>
-      {flow.tracks.map((tr) => <TrackRow key={tr.id} {...p} tr={tr} pct={pct} pressKf={pressKf} timeAt={timeAt} gesture={gesture} />)}
+      {flow.tracks.map((tr, i) => {
+        // A group (#518): its tracks stand together (the edits keep them so), under a head with its name, a bracket
+        // beside their labels, and a link across their lanes where they go out as one message.
+        const g = flow.groups?.find((x) => x.tracks.includes(tr.id));
+        const inG = (t?: FlowTrack) => !!t && !!g && g.tracks.includes(t.id);
+        const first = !!g && !inG(flow.tracks[i - 1]), last = !!g && !inG(flow.tracks[i + 1]);
+        const at = g ? links.filter((l) => l.group === g.id).map((l) => l.at) : [];
+        const row = <TrackRow key={tr.id} {...p} tr={tr} pct={pct} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={g ? { first, last, links: at } : null} />;
+        return first ? [<GroupHead key={`g-${g!.id}`} {...p} g={g!} links={at} pct={pct} />, row] : row;
+      })}
       {flow.tracks.length === 0 && <p className="fl-empty">Add a track: pick the type of light or camera it is for, then assign a device to it.</p>}
       {box && <div className="fl-box" style={{ left: `${Math.min(box.x0, box.x1)}px`, top: `${Math.min(box.y0, box.y1)}px`, width: `${Math.abs(box.x1 - box.x0)}px`, height: `${Math.abs(box.y1 - box.y0)}px` }} />}
     </div>
@@ -213,13 +226,30 @@ function MarkStrip(p: LanesProps & { markers: FlowMarker[]; trackId?: string; pc
   );
 }
 
+/** A group's head (#518): its name (renamed here), Remove, the top of its bracket, and a mark where it goes out as one. */
+function GroupHead(p: LanesProps & { g: FlowGroup; links: number[]; pct: (t: number) => string }) {
+  return (
+    <div className="fl-row fl-row--group">
+      <div className="fl-label fl-group-head">
+        <span className="fl-bracket is-head" aria-hidden="true" />
+        <Icon name="group" size={14} />
+        <Draft value={p.g.name} commit={(v) => { if (v.trim()) p.onRenameGroup(p.g.id, v); }}>{(d) => <input className="fl-name" aria-label="Group name" disabled={p.locked} maxLength={GROUP_NAME_MAX} title="A group: where all of its lights change the same way at once, they get one message" {...d} />}</Draft>
+        <Button size="sm" variant="quiet" icon="close" label="Remove the group (the tracks stay)" disabled={p.locked} onClick={() => p.onRemoveGroup(p.g.id)} />
+      </div>
+      <div className="fl-group-lane">
+        {p.links.map((t) => <span key={t} className="fl-link-head" style={{ left: p.pct(t) }} title={`${fmtSeconds(t)}: one message to the group's lights`} />)}
+      </div>
+    </div>
+  );
+}
+
 /** Where a track stands (#426): " · on the stage" with one stage, " · on 2 of 3 stages" with several. */
 function onStages(flow: Flow, track: string): string {
   const all = flow.stages ?? [], n = all.filter((s) => s.lights.some((l) => l.track === track)).length;
   return !n ? "" : all.length === 1 ? " · on the stage" : ` · on ${n} of ${all.length} stages`;
 }
 
-function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture }) {
+function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null }) {
   const { tr, flow, pct } = p;
   const model = modelOf(tr.model);
   const camera = model?.type === "camera";
@@ -286,7 +316,8 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
 
   return (
     <div className={cx("fl-row", drag === "from" && "is-dragged")} data-row={tr.id} style={{ minHeight: `${height}px`, ...(tr.color !== undefined ? { "--track-c": `var(--cat-${tr.color + 1})` } : {}) }}>
-      <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked")}>
+      <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked", p.group && "in-group")}>
+        {p.group && <span className={cx("fl-bracket", p.group.last && "is-last")} aria-hidden="true" />}
         <span className="fl-label__grip" onPointerDown={grip} title="Drag to reorder the tracks"><Icon name="grip" size={14} /></span>
         <div className="fl-label__text">
           <div className="fl-label__top">
@@ -319,6 +350,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
         <span className="fl-resize" onPointerDown={resize} title="Drag to make this track taller or lower" />
       </div>
       <div className={cx("fl-lane", !tr.device && "is-unassigned", tr.muted && "is-muted")} data-track={tr.id} onPointerLeave={() => setHover(null)}>
+        {p.group?.links.map((t) => <span key={`link-${t}`} className={cx("fl-link", p.group!.last && "is-last")} style={{ left: pct(t) }} />)}
         {global.map((m) => <span key={m.id} className={m.end !== undefined ? "fl-mband" : "fl-mline"} style={{ left: pct(m.at), ...(m.end !== undefined ? { width: pct(m.end - m.at) } : {}) }} />)}
         <MarkStrip {...p} markers={(flow.markers ?? []).filter((m) => m.trackId === tr.id)} trackId={tr.id} pct={pct} timeAt={p.timeAt} gesture={p.gesture} pressKf={p.pressKf} />
         {/* Margins (#426): a band before and after a keyframe that has one; a neighbour inside it is pushed. */}

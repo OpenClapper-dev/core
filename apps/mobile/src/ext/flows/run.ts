@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { flowBodyOf, FLOWS_CHANNEL, FlowPlayer, parseFlowRequest, RUN_REPORT_MS, syncSets, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
+import { flowBodyOf, FLOWS_CHANNEL, FlowPlayer, groupDevices, parseFlowRequest, RUN_REPORT_MS, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
 import { getFile } from "../../api";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
 import { hub } from "../hardware/hub";
-import { claim, onLetGo, proxyRunning } from "../hardware/proxy";
+import { claim, onLetGo, prepareGroups, proxyRunning } from "../hardware/proxy";
 
 /**
  * A flow running on the phone itself (docs/features/flows.md, "Running on the device"; #321): a client names a flow and
@@ -14,7 +14,7 @@ import { claim, onLetGo, proxyRunning } from "../hardware/proxy";
  */
 const FETCH_TRIES = 4;
 const FETCH_GAP_MS = 400;
-/** How long a run waits for its lights to be reachable together (mesh groups, #426) before it starts anyway. */
+/** How long a run waits for its declared groups to be ready (mesh groups, #426, #518) before it starts anyway. */
 const PREPARE_MS = 2500;
 
 let flow: Flow | null = null;
@@ -29,7 +29,7 @@ const changed = () => { for (const cb of listeners) cb(); };
 
 const player = new FlowPlayer(
   () => flow,
-  (id, cmd) => { hub.send(id, cmd).catch((e) => log("debug", "run: command not sent", { device: id, op: cmd.op, error: e })); },
+  (id, cmd, together) => { hub.send(id, cmd, together).catch((e) => log("debug", "run: command not sent", { device: id, op: cmd.op, error: e })); },
   { now: () => Date.now(), setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>) },
   { end: (t) => { set({ phase: "idle", atMs: t }); log("info", "run: finished", { flow: flow?.id }); } },
 );
@@ -40,7 +40,7 @@ const report = () => { sendLink({ ch: FLOWS_CHANNEL, ...runState() }); changed()
 function set(patch: Partial<RunState>) {
   state = { ...state, ...patch };
   // While it runs, the flow holds its lights (#426, passive mode).
-  claim("run", state.phase === "playing" && flow ? { flows: [{ devices: flow.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])), passive: false }] } : null);
+  claim("run", state.phase === "playing" && flow ? { flows: [{ devices: flow.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])), passive: false, groups: groupDevices(flow) }] } : null);
   if (state.phase === "playing" && !reportTimer) reportTimer = setInterval(report, RUN_REPORT_MS);
   if (state.phase !== "playing" && reportTimer) { clearInterval(reportTimer); reportTimer = null; }
   report();
@@ -65,8 +65,8 @@ async function run(id: string, revision: string, fromMs: number) {
   }
   if (mine !== gen) return;
   if (!got) { set({ phase: "error", error: "The device got another version of the flow than was saved; try again." }); return; }
-  // Lights that change together are made reachable with one message first, so the first keyframe is together too.
-  await hub.prepare(syncSets(got), PREPARE_MS);
+  // The flow's declared groups are made reachable with one message first, so the first keyframe is together too.
+  await prepareGroups(groupDevices(got), PREPARE_MS);
   if (mine !== gen) return;
   flow = got;
   const from = Math.min(Math.max(0, fromMs), got.durationMs);
