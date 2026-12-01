@@ -13,7 +13,7 @@ import { askBluetooth } from "./ble/permissions";
 import { suggestKinds } from "./bt/registry";
 import { hub, watchAppState } from "./hub";
 import { getDevices, getFixtures, onDevicesChange, onSleepSent, syncDevices } from "./library";
-import { forgetGroups, getMeshNetworks } from "./meshNetworks";
+import { forgetGroups, getMeshNetworks, groupsEnabled, setGroupsEnabled } from "./meshNetworks";
 import { provisionFixture } from "./provisionFlow";
 
 /**
@@ -58,7 +58,7 @@ export const proxyRunning = () => running;
 export function snapshot(): HardwareState {
   const f = device.get().file;
   const devices: FixtureLive[] = running ? getFixtures().map((x) => ({ id: x.id, ...hub.status(x.id), asleep: !!x.asleep, ...(modes.get(x.id) ? { hold: modes.get(x.id) } : {}) })) : [];
-  return { type: "state", phone: { id: f?.id ?? "", name: f?.name ?? "" }, proxy: running, devices, ...(running ? { groups: hub.groups() } : {}) };
+  return { type: "state", phone: { id: f?.id ?? "", name: f?.name ?? "" }, proxy: running, devices, ...(running ? { groups: hub.groups(), groupsOn: groupsEnabled() } : {}) };
 }
 /** The state to show: this phone's when it is the proxy, else the last report of another phone that is. */
 export const currentState = (): HardwareState | null => (running ? snapshot() : remote?.proxy ? remote : null);
@@ -90,6 +90,7 @@ function handle(r: HardwareRequest) {
     case "hello": sendNow(); return;
     case "sync": void syncDevices().then(sendNow); return;
     case "reconnect": reconnectAll(); return;
+    case "groups": if (r.on !== groupsEnabled()) { setGroupsEnabled(r.on); log("info", "mesh groups switched", { on: r.on }); reconnectAll(); sendNow(); } return;
     case "scan": if (r.on) void startScan(); else stopScan("idle"); return;
     case "provision": void provision(r.device, !!r.fresh); return;
     case "proxy.ask": case "proxy.take": return;

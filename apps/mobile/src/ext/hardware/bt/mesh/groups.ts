@@ -18,6 +18,12 @@ import { CONFIG_STATUS, GENERIC_ONOFF_SERVER, LIGHT_LIGHTNESS_SERVER, modelSubsc
  * to only for the lights that confirmed it in this connection: after every connect, and when a light is heard again
  * after a silence (switched off and on), each is asked once more (adding a subscription it has changes nothing) and
  * gets its own messages until it answered.
+ *
+ * And a light the phone has no record of may still listen to addresses from before (the table is dropped on Reconnect
+ * all, a key restore, a key import): with 12 lights and a flow of 5, lights outside the flow followed its group
+ * (#518), because only a new group's own lights were emptied and the group took the lowest address again. So every
+ * light of the network is emptied when it is first heard, whether or not a group wants it; no group is sent to while
+ * a light in reach is still not emptied; and addresses go round the range instead of starting at the first again.
  */
 export interface SyncGroup {
   address: number;
@@ -34,6 +40,8 @@ export interface GroupTable {
   groups: SyncGroup[];
   /** Lights whose list the phone emptied, so it knows everything they listen to; `model`: whose list (0: the light has none). */
   nodes: Record<string, { model: number }>;
+  /** Where the search for a new group's address starts: one after the last given, kept when the table is dropped. */
+  next?: number;
 }
 
 export interface GroupStore { load(): GroupTable | null; save(t: GroupTable): void }
@@ -54,6 +62,8 @@ export interface GroupsOptions {
   configure(unicast: number, access: Uint8Array): Promise<number>;
   /** Whether the light answered lately: one that is off is not asked. */
   reachable(unicast: number): boolean;
+  /** Every light of the network: those the phone has no record of are emptied when they are in reach. */
+  lights?(): number[];
   now(): number;
   wait(ms: number): Promise<void>;
   log?: (level: "debug" | "info" | "warn", event: string, data?: unknown) => void;
@@ -81,7 +91,7 @@ export class SyncGroups {
   constructor(o: GroupsOptions) {
     this.o = o;
     const t = o.store.load();
-    this.table = t && Array.isArray(t.groups) && t.nodes && typeof t.nodes === "object" ? { groups: t.groups.map((g) => ({ ...g })), nodes: { ...t.nodes } } : { groups: [], nodes: {} };
+    this.table = t && Array.isArray(t.groups) && t.nodes && typeof t.nodes === "object" ? { groups: t.groups.map((g) => ({ ...g })), nodes: { ...t.nodes }, ...(t.next ? { next: t.next } : {}) } : { groups: [], nodes: {} };
   }
 
   /** The groups as stored (the tests and the debug log read them). */
@@ -108,6 +118,8 @@ export class SyncGroups {
       this.seen.set(key, n);
       if (n >= SEEN_BEFORE_GROUP) { this.seen.delete(key); this.make(set); }
     }
+    // A light in reach that may still listen to an address from before: no group until it is emptied (#518).
+    if (this.unknown() !== undefined) { this.kick(); return null; }
     let best: SyncGroup | null = null;
     let bestListening: number[] = [];
     for (const g of this.table.groups) {
@@ -169,7 +181,12 @@ export class SyncGroups {
   close() { this.closed = true; for (const w of [...this.waiters]) w(); }
 
   /** Not after close: a step that was on its way must not bring back a table the app has dropped since. */
-  private save() { if (this.closed) return; this.o.store.save({ groups: this.table.groups.map((g) => ({ ...g })), nodes: { ...this.table.nodes } }); }
+  private save() { if (this.closed) return; this.o.store.save({ groups: this.table.groups.map((g) => ({ ...g })), nodes: { ...this.table.nodes }, ...(this.table.next ? { next: this.table.next } : {}) }); }
+
+  /** A light in reach whose list the phone has not emptied yet. */
+  private unknown(): number | undefined {
+    return this.o.lights?.().find((u) => !this.table.nodes[String(u)] && this.o.reachable(u) && (this.notBefore.get(u) ?? 0) <= this.o.now());
+  }
 
   private make(set: number[], now = this.o.now()) {
     const key = keyOf(set);
@@ -191,8 +208,13 @@ export class SyncGroups {
     else this.table.groups = this.table.groups.filter((x) => x !== g);
   }
 
+  /** The next free address after the last one given: an address is used again only once the range has gone round. */
   private freeAddress(): number | null {
-    for (let a = GROUP_FIRST; a <= GROUP_LAST; a++) if (!this.table.groups.some((g) => g.address === a)) return a;
+    const n = GROUP_LAST - GROUP_FIRST + 1, from = this.table.next && this.table.next >= GROUP_FIRST && this.table.next <= GROUP_LAST ? this.table.next : GROUP_FIRST;
+    for (let i = 0; i < n; i++) {
+      const a = GROUP_FIRST + ((from - GROUP_FIRST + i) % n);
+      if (!this.table.groups.some((g) => g.address === a)) { this.table.next = a === GROUP_LAST ? GROUP_FIRST : a + 1; return a; }
+    }
     return null;
   }
 
@@ -202,7 +224,9 @@ export class SyncGroups {
   }
 
   /** The next thing to do: a subscription a newer group waits for, else a light to take out of a group given up. */
-  private next(): { g: SyncGroup; unicast: number; add: boolean } | null {
+  private next(): { g: SyncGroup | null; unicast: number; add: boolean } | null {
+    const stale = this.unknown();
+    if (stale !== undefined) return { g: null, unicast: stale, add: false };
     const byUse = [...this.table.groups].sort((a, b) => b.usedAt - a.usedAt);
     for (const g of byUse) {
       if (g.retired) continue;
@@ -227,7 +251,8 @@ export class SyncGroups {
   private async work() {
     for (let job = this.next(); job && !this.closed; job = this.next()) {
       try {
-        if (job.add) await this.subscribe(job.g, job.unicast); else await this.leave(job.g, job.unicast);
+        if (!job.g) await this.modelOf(job.unicast);
+        else if (job.add) await this.subscribe(job.g, job.unicast); else await this.leave(job.g, job.unicast);
       } catch (e) {
         // No answer: the light is off or out of reach. Its own messages still reach it when it is back.
         this.notBefore.set(job.unicast, this.o.now() + (this.o.retryMs ?? 20_000));

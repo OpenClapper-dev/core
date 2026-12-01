@@ -363,7 +363,9 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         <View style={s.form}>
           <Hint>Lights that change together get one message through a group, so they move at the same moment. The device that holds the connections makes the groups by itself and asks every light again after connecting.</Hint>
           <Button kind="secondary" icon="refresh" label="Reconnect all" disabled={!hw.state} onPress={() => { if (proxyRunning()) reconnectAll(); else request({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
-          {!hw.state ? <Hint>No device holds the connections now.</Hint> : (() => {
+          <Toggle label="Move lights together through groups" meta={hw.state?.groupsOn === false ? "Off: every light gets its own message, one after the other, as before groups" : "Switching reconnects the devices"} value={hw.state?.groupsOn !== false} disabled={!hw.state}
+            onChange={(on) => { request({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "One message per light: reconnecting"); }} />
+          {!hw.state ? <Hint>No device holds the connections now.</Hint> : hw.state.groupsOn === false ? null : (() => {
             const gs = groupsGlance(hw.state.groups, body.tracks.flatMap((t) => (t.device ? [t.device] : [])), (id) => devices.find((d) => d.id === id)?.name);
             if (!gs.length) return <Hint>None for this flow's lights yet: they are made when the flow runs, or when lights change together twice.</Hint>;
             return gs.map((g) => (

@@ -363,12 +363,15 @@ function BatchChannel<T>({ label, v, toggle, children }: { label: string; v: Sha
  * The groups the phone moves this flow's lights through at once (#514): made by the phone for lights that change
  * together; a light that has not confirmed its group gets its own messages, a moment after the others.
  */
-export function LightGroups({ groups, proxy }: { groups: ReturnType<typeof groupsGlance>; proxy: boolean }) {
+export function LightGroups({ groups, proxy, on, onSwitch }: { groups: ReturnType<typeof groupsGlance>; proxy: boolean; /** Groups are in use on the holding device; off: every light gets its own message (#518). */ on: boolean; onSwitch: (on: boolean) => void }) {
   return (
     <div className="fl-groups">
       <strong>Light groups</strong>
       <p className="fl-note">Lights that change together get one message through a group, so they move at the same moment. The device that holds the connections makes the groups by itself and asks every light again after connecting.</p>
+      <Switch checked={on} disabled={!proxy} onChange={onSwitch}>Move lights together through groups</Switch>
+      {proxy && !on && <p className="fl-note">Off: every light gets its own message, one after the other (about 0.12 s apart), as before groups. Switching reconnects the devices.</p>}
       {!proxy ? <p className="fl-note">No device holds the connections now.</p>
+        : !on ? null
         : !groups.length ? <p className="fl-note">None for this flow's lights yet: they are made when the flow runs, or when lights change together twice.</p>
         : groups.map((g) => (
           <div key={g.address} className="fl-groups__one">

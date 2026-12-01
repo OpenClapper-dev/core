@@ -4,7 +4,7 @@ import { OP, parseAccess } from "./access.ts";
 import { GROUP_FIRST, SyncGroups, type GroupTable } from "./groups.ts";
 
 /** Lights with a subscription list each, answering the phone's configuration messages. */
-function lights(o: { max?: number; lightMax?: number; off?: Set<number>; saved?: GroupTable | null } = {}) {
+function lights(o: { max?: number; lightMax?: number; off?: Set<number>; saved?: GroupTable | null; all?: number[] } = {}) {
   const lists = new Map<number, number[]>();
   const asked: string[] = [];
   const store = { saved: o.saved ?? null as GroupTable | null };
@@ -34,6 +34,7 @@ function lights(o: { max?: number; lightMax?: number; off?: Set<number>; saved?:
     // The pause between two steps passes at once; a timeout never does.
     wait: (ms) => (ms >= 1000 ? new Promise<void>(() => {}) : new Promise<void>((r) => setImmediate(r))),
     max: o.max,
+    ...(o.all ? { lights: () => o.all! } : {}),
   });
   const settle = async () => { for (let i = 0; i < 200; i++) await new Promise((r) => setImmediate(r)); };
   return { groups, lists, asked, store, off, settle };
@@ -154,4 +155,35 @@ test("a light heard again after a silence is asked again and gets its own messag
   await l.settle();
   assert.deepEqual(l.lists.get(7), [GROUP_FIRST]);
   assert.deepEqual(l.groups.lookup(2, [5, 7])?.listening, [2, 5, 7]);
+});
+
+test("a light outside every group is emptied too, and no group is used before (#518)", async () => {
+  // The table was dropped (Reconnect all); 7 and 9 still listen to the first address from a larger group before.
+  const l = lights({ all: [2, 5, 7, 9], off: new Set([9]) });
+  l.lists.set(7, [GROUP_FIRST]);
+  l.lists.set(9, [GROUP_FIRST]);
+  l.groups.prepare([[2, 5]]);
+  assert.equal(l.groups.lookup(2, [5]), null, "not while a light in reach may still listen");
+  await l.settle();
+  assert.deepEqual(l.lists.get(7), [], "7 is in no group, and emptied all the same");
+  assert.deepEqual(l.groups.lookup(2, [5])?.listening, [2, 5]);
+  // 9 was off: emptied as soon as it is heard, and the group waits for that.
+  l.off.delete(9);
+  l.groups.heard(9);
+  assert.equal(l.groups.lookup(2, [5]), null);
+  await l.settle();
+  assert.deepEqual(l.lists.get(9), []);
+  assert.deepEqual(l.groups.lookup(2, [5])?.listening, [2, 5]);
+});
+
+test("a dropped table does not hand out the same address again", async () => {
+  const l = lights();
+  l.groups.prepare([[2, 5]]);
+  await l.settle();
+  assert.equal(l.store.saved!.next, GROUP_FIRST + 1);
+  // What forgetGroups leaves: nothing but where to go on.
+  const again = lights({ saved: { groups: [], nodes: {}, next: l.store.saved!.next } });
+  again.groups.prepare([[2, 5]]);
+  await again.settle();
+  assert.equal(again.groups.groups[0].address, GROUP_FIRST + 1);
 });

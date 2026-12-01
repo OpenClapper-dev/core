@@ -101,7 +101,7 @@ export function sidusMesh(o: SidusOptions): Driver {
 
       // Groups: the phone subscribes the lights with their device keys, in the background (#426).
       const groups = net.groups ? new SyncGroups({
-        store: net.groups, now, wait, log: o.log,
+        store: net.groups, now, wait, log: o.log, lights: () => [...byUnicast.keys()],
         reachable: (unicast) => { const f = byUnicast.get(unicast); return !!f && now() - (heard.get(f.id) ?? Number.NEGATIVE_INFINITY) < REACHABLE_MS; },
         async configure(unicast, access) {
           const key = net.keys.devKeyOf(unicast);

@@ -111,9 +111,20 @@ export const groupStore = (networkId: string): GroupStore => ({
   load: () => savedGroups.get()[networkId] ?? null,
   save: (t) => savedGroups.set((all) => ({ ...all, [networkId]: t })),
 });
+/** Drops what the phone believes of the lights' lists; where the next address is taken from stays, so a fresh group does not land on an address lights may still listen to (#518). */
 export function forgetGroups(networkId: string) {
-  if (networkId in savedGroups.get()) savedGroups.set((all) => { const next = { ...all }; delete next[networkId]; return next; });
+  const had = savedGroups.get()[networkId];
+  if (!had) return;
+  savedGroups.set((all) => ({ ...all, [networkId]: { groups: [], nodes: {}, ...(had.next ? { next: had.next } : {}) } }));
 }
+
+const groupsOff = persisted<boolean>("hardware.meshGroupsOff.v1", false, (v) => typeof v === "boolean");
+/**
+ * Whether lights that change together get one message through a group (#426), or each its own as before (#518: the
+ * owner's way back while groups misbehave). Kept on the phone that holds the connections.
+ */
+export const groupsEnabled = () => !groupsOff.get();
+export const setGroupsEnabled = (on: boolean) => groupsOff.set(!on);
 
 /** Replaces the local record without pushing (the server's answer to a claim). */
 export function adoptMeshNetwork(n: MeshNetwork) {
