@@ -1,5 +1,6 @@
-import { remoteError, type RemoteBody } from "@openclapper/ext-hardware";
-import { canCall, listFiles } from "../../api";
+import { randomUUID } from "expo-crypto";
+import { parseRemoteFile, remoteError, uniqueRemoteName, type RemoteBody } from "@openclapper/ext-hardware";
+import { canCall, listFiles, putFile } from "../../api";
 import { log } from "../../log";
 import { persisted } from "../../store";
 import { onSync } from "../../sync";
@@ -20,3 +21,18 @@ export async function loadRemotes(): Promise<void> {
 }
 onSync(loadRemotes);
 export const useRemotes = () => remotes.use();
+
+/**
+ * Import (#522): a new remote of the account from an export, under a name of its own. Throws with the reason when the
+ * text is refused or the server cannot be reached (a remote is a file of the account: made online only).
+ */
+export async function importRemote(text: string): Promise<PhoneRemote> {
+  const r = parseRemoteFile(text);
+  if (!r.ok) throw new Error(r.error);
+  if (!canCall()) throw new Error("Importing needs a connection to the server.");
+  const name = uniqueRemoteName(r.name, remotes.get().map((x) => x.name));
+  const id = randomUUID();
+  await putFile(id, { type: "remote", home: true, name, body: r.body as unknown as Record<string, unknown> });
+  await loadRemotes();
+  return { id, name, body: r.body };
+}

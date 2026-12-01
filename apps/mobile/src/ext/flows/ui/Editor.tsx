@@ -18,6 +18,7 @@ import { claim, proxyRunning, reconnectAll, request, startProxy, useHardware } f
 import { loadRemotes, useRemotes } from "../../hardware/remotes";
 import { linkOf } from "../../hardware/ui/parts";
 import { RemoteView } from "../../hardware/ui/Remote";
+import { RemoteFile } from "../../hardware/ui/RemoteFile";
 import { loadFlows, saveFlow, usePendingOf, type LocalFlow } from "../store";
 import { CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, TrackInspect } from "./Inspect";
 import { Customize, usePanelHides } from "./Customize";
@@ -352,7 +353,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           {remotes.map((x) => <ListRow key={x.id} icon="sliders" title={x.name} meta={remoteStatus(x)} selected={x.id === rv.id && rv.open} onPress={() => { setRv({ id: x.id, open: true }); setSheet(null); }} />)}
           {rv.open && <ListRow icon="close" title="Close the remote" onPress={() => { setRv({ open: false }); setSheet(null); }} />}
         </SheetList>
-        {!remotes.length && <Hint>No remotes yet: make one in the Studio (Remotes), from the controls of your devices.</Hint>}
+        {!remotes.length && <Hint>No remotes yet: make one in the Studio (Remotes), from the controls of your devices, or import one below.</Hint>}
+        <RemoteFile remote={remote} imported={(r) => { setRv({ id: r.id, open: true }); setSheet(null); }} />
       </Sheet>
       <Sheet visible={sheet === "track"} title="Add a track" onClose={() => setSheet(null)} height={0.7} keep="flows.track">
         <SheetList>

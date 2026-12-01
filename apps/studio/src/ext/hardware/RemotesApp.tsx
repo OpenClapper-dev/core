@@ -5,14 +5,14 @@ import "./hardware.css";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, Checkbox, EmptyState, Icon, List, ListRow, Popover, Select, Spinner, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
 import {
-  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
+  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, formatRemoteFile, modelName, parseRemoteFile, uniqueRemoteName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
   type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
 } from "@openclapper/ext-hardware";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
 import * as store from "../../files";
-import { confirm, toastError } from "../../hosts";
+import { confirm, toast, toastError } from "../../hosts";
 import { RemoteView } from "./RemoteView";
 import { claim, useHardware } from "./link";
 import { bodyOf } from "./view";
@@ -32,11 +32,26 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
   const create = async () => {
     try { const made = await store.create("home", "remote", { name: `Remote ${remotes.length + 1}`, body: emptyRemote() as unknown as Record<string, unknown> }); setCur((made as FileRec).id); } catch (e) { toastError(e); }
   };
+  // Import (#522): a new remote from an export, under a name of its own; a pane whose device this account lacks shows it gone.
+  const importFile = async (file: File) => {
+    const r = parseRemoteFile(await file.text());
+    if (!r.ok) { toast(`Not imported: ${r.error}`, { tone: "danger" }); return; }
+    try {
+      const name = uniqueRemoteName(r.name, remotes.map((x) => x.name));
+      const made = await store.create("home", "remote", { name, body: r.body as unknown as Record<string, unknown> });
+      setCur((made as FileRec).id);
+      const gone = r.body.panes.filter((p) => p.device && !devices.some((d) => d.id === p.device)).length;
+      toast(gone ? `Imported as “${name}”; ${gone} ${gone === 1 ? "pane names" : "panes name"} a device this account does not have` : `Imported as “${name}”`, { tone: gone ? "warning" : "success" });
+    } catch (e) { toastError(e); }
+  };
   return (
     <div className="oc-app">
       <div className="hw-remotes">
         <aside className="hw-remotes__list">
-          <Button size="sm" variant="quiet" icon="plus" onClick={() => void create()}>New remote</Button>
+          <div className="hw-row">
+            <Button size="sm" variant="quiet" icon="plus" onClick={() => void create()}>New remote</Button>
+            <label className="oc-btn oc-btn--quiet oc-btn--sm" title="A new remote from a remote exported as JSON">Import…<input type="file" accept="application/json,.json" hidden onChange={(e) => { const t = e.currentTarget; const f = t.files?.[0]; t.value = ""; if (f) void importFile(f); }} /></label>
+          </div>
           <List>{remotes.map((r) => <ListRow key={r.id} icon="sliders" selected={r.id === file?.id} onClick={() => setCur(r.id)} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{r.name}</ListRow>)}</List>
           <p className="hw-note">A remote is a control you build from your devices' controls: the camera's record, ISO and false colour, a light's intensity. Open it on the tablet beside a flow (Flows, the remote button).</p>
         </aside>
@@ -45,6 +60,14 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
       </div>
     </div>
   );
+}
+
+/** Export (#522): the remote as a JSON file, downloaded. */
+function exportRemote(name: string, body: RemoteBody) {
+  const url = URL.createObjectURL(new Blob([formatRemoteFile(name, body)], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `${name.replace(/[\\/:*?"<>|]+/g, "-")}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; onGone: () => void }) {
@@ -135,6 +158,7 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
           <span className="hw-note">{status === "waiting" ? "Changed" : "Saved"}</span>
           <ToolbarSpacer />
           <Button size="sm" variant="secondary" icon="plus" disabled={body.panes.length >= REMOTE_PANES_MAX} onClick={() => change({ panes: [...body.panes, { id: uid(), device: null, items: [] }] })}>Add a pane</Button>
+          <Button size="sm" variant="quiet" icon="download" title="The remote as a JSON file, to import elsewhere" onClick={() => exportRemote(name.trim() || file.name, latest.current)}>Export</Button>
           <Button size="sm" variant="danger" icon="trash" onClick={() => void remove()}>Delete…</Button>
         </Toolbar>
         <div className="hw-remotes__panes">
