@@ -16,10 +16,19 @@ export interface TableColumn {
   width?: number | string;
 }
 
+export type TableRow = { id: string } & Record<string, ComponentChildren>;
+/** A group of a Table's rows under a heading row. */
+export interface TableGroup { id: string; head: ComponentChildren; rows: TableRow[] }
+
 /** A dense data table: sticky header, sortable columns, row selection, numeric columns right-aligned with tabular figures. */
 export interface TableProps extends Omit<JSX.HTMLAttributes<HTMLTableElement>, "onSelect" | "onResize"> {
   columns: TableColumn[];
-  rows: ({ id: string } & Record<string, ComponentChildren>)[];
+  rows?: TableRow[];
+  /**
+   * The rows in groups instead of `rows` (#520): each group under a heading row across the width (its name, a
+   * count, actions); selection runs across the groups as if they were one list.
+   */
+  groups?: TableGroup[];
   sort?: { key: string; dir: "asc" | "desc" };
   onSort?: (sort: { key: string; dir: "asc" | "desc" }) => void;
   selected?: string[];
@@ -65,7 +74,7 @@ function Grip({ th, onDone }: { th: () => HTMLTableCellElement | null; onDone: (
   return <span className="oc-table__grip" role="separator" aria-orientation="vertical" title="Drag to resize the column" onPointerDown={down} onClick={(e) => e.stopPropagation()} />;
 }
 
-export function Table({ columns = [], rows = [], sort, onSort, selected = [], onSelect, cursor, selectable, onCursor, onOpen, rowProps, onResize, onReorder, className, ...rest }: TableProps) {
+export function Table({ columns = [], rows: flat = [], groups, sort, onSort, selected = [], onSelect, cursor, selectable, onCursor, onOpen, rowProps, onResize, onReorder, className, ...rest }: TableProps) {
   const emit = (ids: string[]) => onSelect && onSelect(ids);
   const ths = useRef(new Map<string, HTMLTableCellElement>());
   // A header being dragged to another place: which, and before which column it would go (columns.length: at the end).
@@ -97,6 +106,17 @@ export function Table({ columns = [], rows = [], sort, onSort, selected = [], on
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   };
   const fixed = !!onResize;
+  const rows = groups ? groups.flatMap((g) => g.rows) : flat;
+  const row = (r: TableRow) => {
+    const sel = selected.includes(r.id);
+    const { className: rowClass, ...more } = rowProps?.(r.id) ?? {};
+    return (
+      <tr key={r.id} {...more} data-row-id={r.id} aria-selected={sel} className={cx(cursor === r.id && "is-cursor", rowClass as string | undefined)} onClick={selectable ? (e) => { emit(clickSelect(rows.map(x => x.id), selected, cursor ?? null, r.id, e)); onCursor?.(r.id); } : () => emit([r.id])} onDblClick={onOpen ? () => onOpen(r.id) : undefined}>
+        {columns.map(c => <td key={c.key} className={cx(c.numeric && "is-num", c.mono && "is-mono")}>{r[c.key]}</td>)}
+        {fixed && <td className="oc-table__fill" />}
+      </tr>
+    );
+  };
   return (
     <table role="grid" className={cx("oc-table", fixed && "is-fixed", moving && "is-moving", className)} {...rest}>
       <thead><tr>
@@ -115,18 +135,12 @@ export function Table({ columns = [], rows = [], sort, onSort, selected = [], on
         })}
         {fixed && <th className="oc-table__fill" aria-hidden="true" />}
       </tr></thead>
-      <tbody>
-        {rows.map(r => {
-          const sel = selected.includes(r.id);
-          const { className: rowClass, ...more } = rowProps?.(r.id) ?? {};
-          return (
-            <tr key={r.id} {...more} data-row-id={r.id} aria-selected={sel} className={cx(cursor === r.id && "is-cursor", rowClass as string | undefined)} onClick={selectable ? (e) => { emit(clickSelect(rows.map(x => x.id), selected, cursor ?? null, r.id, e)); onCursor?.(r.id); } : () => emit([r.id])} onDblClick={onOpen ? () => onOpen(r.id) : undefined}>
-              {columns.map(c => <td key={c.key} className={cx(c.numeric && "is-num", c.mono && "is-mono")}>{r[c.key]}</td>)}
-              {fixed && <td className="oc-table__fill" />}
-            </tr>
-          );
-        })}
-      </tbody>
+      {groups ? groups.map((g) => (
+        <tbody key={g.id} className="oc-table__group">
+          <tr className="oc-table__group-head"><th scope="rowgroup" colSpan={columns.length + (fixed ? 1 : 0)}><div className="oc-table__group-row">{g.head}</div></th></tr>
+          {g.rows.map(row)}
+        </tbody>
+      )) : <tbody>{rows.map(row)}</tbody>}
     </table>
   );
 }

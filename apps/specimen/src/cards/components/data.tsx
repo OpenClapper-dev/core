@@ -1,5 +1,5 @@
 // Port of components/data/data.card.html.
-import { AppIcon, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceCard, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, Table, ThumbnailTile, colorCss, type ChosenColor, type CollectionMark } from "@openclapper/design";
+import { AppIcon, Badge, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceCard, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, Table, ThumbnailTile, colorCss, type ChosenColor, type CollectionMark } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
@@ -64,6 +64,12 @@ function Demo() {
       <List style={{ marginBottom: 10 }}><ListRow icon="folder" meta="24">Scouting</ListRow><ListRow icon="folder" meta="18" selected>Day 2</ListRow><ListRow icon="image" meta="4.2 MB" cursor>Ref_04.jpg</ListRow><ListRow icon="user" chevron>Crew</ListRow></List>
       <L>table · sort, select, mono numbers</L>
       <div style={{ marginBottom: 10 }}><Table selectable sort={sort} onSort={setSort} selected={sel} onSelect={setSel} cursor="3" columns={[{ key: "name", label: "Name", sortable: true }, { key: "lens", label: "Lens mm", numeric: true, sortable: true }, { key: "size", label: "MB", numeric: true }]} rows={rows} /></div>
+      <L>table · grouped rows, a heading per group with its count and actions</L>
+      <div style={{ marginBottom: 10 }}><Table selected={sel} onSelect={setSel} columns={[{ key: "name", label: "Name" }, { key: "link", label: "Connection" }]}
+        groups={[
+          { id: "aputure", head: <>Aputure lights <Badge>2</Badge><span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="moon">Sleep all</Button></>, rows: [{ id: "g1", name: "MC 1", link: <ConnectionMark tone="ok" label="Connected" /> }, { id: "g2", name: "MC 2", link: <ConnectionMark tone="danger" label="Cannot connect" /> }] },
+          { id: "bat", head: <>Batteries <Badge>1</Badge><span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="sun">Wake all</Button></>, rows: [{ id: "g3", name: "V-mount 1", link: <ConnectionMark tone="off" label="Asleep · not connecting" /> }] },
+        ]} /></div>
       <L>thumbnail tiles · map</L>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr) 1.4fr", gap: 8, alignItems: "start" }}>
         <ThumbnailTile name="IMG_0142.jpg" meta="24 mm · f/2.8" badges={["RAW"]}><Ph /></ThumbnailTile>
