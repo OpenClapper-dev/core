@@ -30,7 +30,7 @@ export function RemoteFile({ remote, imported }: { remote: PhoneRemote | null; i
       const r = await importRemote(t);
       setText("");
       const gone = r.body.panes.filter((p) => p.device && !devices.some((d) => d.id === p.device)).length;
-      toast(gone ? `Imported as “${r.name}”; ${gone} pane${gone === 1 ? "" : "s"} name a device this account does not have` : `Imported as “${r.name}”`, gone ? "neutral" : "ok");
+      toast(gone ? `Imported as “${r.name}”; ${gone} ${gone === 1 ? "pane names" : "panes name"} a device this account does not have` : `Imported as “${r.name}”`, gone ? "neutral" : "ok");
       imported(r);
     } catch (e) { setError(`Not imported: ${(e as Error).message}`); } finally { setBusy(false); }
   };

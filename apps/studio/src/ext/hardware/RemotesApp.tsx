@@ -41,7 +41,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
       const made = await store.create("home", "remote", { name, body: r.body as unknown as Record<string, unknown> });
       setCur((made as FileRec).id);
       const gone = r.body.panes.filter((p) => p.device && !devices.some((d) => d.id === p.device)).length;
-      toast(gone ? `Imported as “${name}”; ${gone} pane${gone === 1 ? "" : "s"} name a device this account does not have` : `Imported as “${name}”`, { tone: gone ? "warning" : "success" });
+      toast(gone ? `Imported as “${name}”; ${gone} ${gone === 1 ? "pane names" : "panes name"} a device this account does not have` : `Imported as “${name}”`, { tone: gone ? "warning" : "success" });
     } catch (e) { toastError(e); }
   };
   return (
