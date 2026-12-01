@@ -466,3 +466,45 @@ test("a command sent with its group goes to the driver with it (#518)", async ()
   await Promise.all(all);
   assert.deepEqual(seen, [["a", "b"], undefined]);
 });
+
+test("reconnect one (#519): only the link serving that device drops and queues again; the others stay up", async () => {
+  const time = fakeTime();
+  const links: FakeLink[] = [];
+  let forgotten = 0;
+  const driver: Driver = { id: "fake", linkKey: (f) => (f.kindId === "mc" ? "mesh:1" : f.address), rate: { minIntervalMs: 0 }, addressesFor: (k) => [k === "mesh:1" ? "AA:00:00:00:00:09" : k], open: async () => ({ send: async () => {}, close: async () => {} }) };
+  const fixtures = [fixture("a", "AA:00:00:00:00:01"), fixture("b", "AA:00:00:00:00:02"), fixture("m1", "AA:00:00:00:00:09", "mc"), fixture("m2", "AA:00:00:00:00:08", "mc")];
+  const hub = new Hub({
+    fixtures: () => fixtures,
+    driverFor: () => driver,
+    connect: async (address) => { const l = new FakeLink(address); links.push(l); return l; },
+    presence: { near: () => true, watch: () => {}, onSeen: () => () => {}, forget: () => { forgotten++; } },
+    timers: time,
+    clock: { now: () => time.now, wait: async () => {} },
+    log: () => {},
+  });
+  hub.acquire(["a", "b", "m1", "m2"], "proxy");
+  await settle();
+  assert.equal(links.length, 3);
+  assert.deepEqual(["a", "b", "m1", "m2"].map((id) => hub.status(id).link), ["ready", "ready", "ready", "ready"]);
+
+  // A device with a link of its own: only that one.
+  assert.deepEqual(hub.reconnect("b"), ["b"]);
+  await settle();
+  assert.equal(links.length, 4);
+  assert.deepEqual(links.map((l) => l.closed), [false, true, false, false]);
+  assert.equal(links[3].address, "AA:00:00:00:00:02");
+  assert.deepEqual(["a", "b", "m1", "m2"].map((id) => hub.status(id).link), ["ready", "ready", "ready", "ready"]);
+
+  // A mesh light: its network's link, so every light of it, and nothing else.
+  assert.deepEqual(hub.reconnect("m2"), ["m1", "m2"]);
+  await settle();
+  assert.equal(links.length, 5);
+  assert.deepEqual(links.map((l) => l.closed), [false, true, true, false, false]);
+  assert.equal(links[4].address, "AA:00:00:00:00:09");
+  assert.deepEqual(["a", "b", "m1", "m2"].map((id) => hub.status(id).link), ["ready", "ready", "ready", "ready"]);
+  assert.equal(forgotten, 0);
+
+  // Unknown, or not held: nothing is reconnected.
+  assert.deepEqual(hub.reconnect("nope"), []);
+  assert.equal(links.length, 5);
+});

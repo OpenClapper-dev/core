@@ -90,7 +90,7 @@ function handle(r: HardwareRequest) {
   switch (r.type) {
     case "hello": sendNow(); return;
     case "sync": void syncDevices().then(sendNow); return;
-    case "reconnect": reconnectAll(); return;
+    case "reconnect": if (r.device) reconnectOne(r.device); else reconnectAll(); return;
     case "groups": if (r.on !== groupsEnabled()) { setGroupsEnabled(r.on); log("info", "mesh groups switched", { on: r.on }); reconnectAll(); sendNow(); } return;
     case "scan": if (r.on) void startScan(); else stopScan("idle"); return;
     case "provision": void provision(r.device, !!r.fresh); return;
@@ -310,6 +310,16 @@ export function reconnectAll() {
   // The lights' groups (#426) start afresh too: should the phone's table ever differ from what a light listens to,
   // this puts it right (every light's list is emptied and made again, in the background).
   for (const n of getMeshNetworks()) forgetGroups(n.id);
+}
+
+/**
+ * Reconnect one (#519): drops and reopens only the connection that serves this device; a mesh light's is its
+ * network's, so all its lights come back. Their groups stay: each connection confirms them again as it comes up.
+ */
+export function reconnectOne(deviceId: string) {
+  if (!running || paused) return;
+  const on = hub.reconnect(deviceId);
+  log("info", "proxy: reconnect one", { device: deviceId, devices: on.length });
 }
 
 /** Holds every awake device until stopped; a change of the device list re-leases. */

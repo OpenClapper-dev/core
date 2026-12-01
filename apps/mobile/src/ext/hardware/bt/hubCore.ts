@@ -322,6 +322,21 @@ export class Hub {
     if (!this.suspended) for (const rec of this.links.values()) if (rec.leases > 0) this.start(rec);
   }
 
+  /**
+   * Reconnect one (#519): drop only the link that serves this fixture and queue it again when held; every other link
+   * stays. A mesh link serves all lights of its network, so they all come back with it. Returns the fixtures on that
+   * link (empty: none known for it).
+   */
+  reconnect(fixtureId: string): string[] {
+    const r = this.resolve(fixtureId);
+    const rec = r && this.links.get(r.key);
+    if (!rec) return [];
+    this.d.log("info", "fixture link: reconnect", { link: rec.key });
+    void this.stop(rec);
+    if (!this.suspended && rec.leases > 0) this.start(rec);
+    return this.onLinkFixtures(rec).map((f) => f.id);
+  }
+
   /** Back in the foreground: reopen what is still held. */
   resume() {
     this.suspended = false;
