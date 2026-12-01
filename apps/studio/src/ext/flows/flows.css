@@ -143,3 +143,18 @@
 .fl-warn { padding-left: var(--space-3); border-left: 3px solid var(--warning); color: var(--text); }
 /* A value held by the start keyframe's lock, on the other keyframes (#426). */
 .fl-held { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
+
+/* Groups (#518): a head with the name above the group's tracks, a bracket beside their labels, and a link across their
+   lanes where the group's lights go out as one message. The group's tracks always stand together. */
+.fl-row--group { min-height: 26px; }
+.fl-group-head { align-items: center; gap: var(--space-1); padding-block: 2px; padding-left: calc(var(--space-4) + 10px); color: var(--accent); }
+.fl-group-head .fl-name { font-size: var(--font-size-xs); color: var(--text); }
+.fl-group-lane { position: relative; background: var(--surface); }
+.fl-label.in-group { padding-left: calc(var(--space-4) + 10px); }
+.fl-bracket { position: absolute; left: 10px; top: -1px; bottom: -1px; width: 6px; border-left: var(--border-w-strong) solid var(--accent); pointer-events: none; }
+.fl-bracket.is-head { top: 50%; border-top: var(--border-w-strong) solid var(--accent); border-top-left-radius: 3px; }
+.fl-bracket.is-last { bottom: 6px; border-bottom: var(--border-w-strong) solid var(--accent); border-bottom-left-radius: 3px; }
+.fl-link { position: absolute; top: -1px; bottom: -1px; width: 0; margin-left: -1px; border-left: var(--border-w-strong) solid var(--accent); pointer-events: none; z-index: 0; }
+.fl-link.is-last { bottom: 6px; }
+.fl-link-head { position: absolute; bottom: -1px; height: 50%; width: 0; margin-left: -1px; border-left: var(--border-w-strong) solid var(--accent); }
+.fl-link-head::before { content: ""; position: absolute; top: -4px; left: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
