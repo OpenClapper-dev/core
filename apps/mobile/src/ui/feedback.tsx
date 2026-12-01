@@ -1,5 +1,5 @@
 /** Feedback from the design system: banner, empty state, skeleton. Confirm sheets and toasts are in dialogs.tsx. */
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Animated, RefreshControl, Text, View, type StyleProp, type ViewStyle } from "react-native";
 import { Icon , type IconName } from "./core";
 import { RADIUS, useTheme } from "./theme";
@@ -73,4 +73,18 @@ export function ErrorText({ children }: { children: ReactNode }) {
 export function useRefreshControl(refreshing: boolean, onRefresh: () => void) {
   const { c } = useTheme();
   return <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} colors={[c.accent]} progressBackgroundColor={c.surface} />;
+}
+
+/**
+ * Pull-to-refresh that keeps its own spinner (#525): it turns while `load` runs. For lists whose loading has no
+ * listener of its own (Media follows the library's instead, which also turns when the tab loads by itself).
+ */
+export function usePullRefresh(load: () => Promise<unknown>) {
+  const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+  return useRefreshControl(busy, () => {
+    setBusy(true);
+    void load().catch(() => undefined).finally(() => { if (alive.current) setBusy(false); });
+  });
 }

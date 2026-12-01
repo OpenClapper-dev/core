@@ -7,6 +7,7 @@ import { canCall } from "../../api";
 import { device } from "../../device";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
+import { addRestartCheck } from "../../shell/restart";
 import { toast } from "../../ui";
 import { adapterState, scan } from "./ble/link";
 import { askBluetooth } from "./ble/permissions";
@@ -274,6 +275,8 @@ async function startScan() {
 }
 
 let provisioning = false;
+addRestartCheck(() => (provisioning ? "a light is being paired" : null));
+addRestartCheck(() => (running ? "this device holds the connections (a restart lets them go)" : null));
 /** Pairs a mesh light into the phone's network (or runs its setup again). The light needs the radio to itself, so every connection is let go meanwhile. */
 async function provision(deviceId: string, fresh: boolean) {
   const state = (s: Omit<HardwareProvision, "type" | "device">) => report({ type: "provision.state", device: deviceId, ...s });

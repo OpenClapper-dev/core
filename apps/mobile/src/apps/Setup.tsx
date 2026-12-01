@@ -13,7 +13,9 @@ import { setSettings, settings } from "../settings";
 import { ProjectList } from "../shell/Gates";
 import { useBack } from "../shell/back";
 import { onOpen } from "../shell/nav";
+import { restartApp, restartBlockers } from "../shell/restart";
 import { startSignIn } from "../shell/signin";
+import { syncAll } from "../sync";
 import { APP_VERSION } from "../version";
 import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, PasswordInput, Screen, SectionLabel, Seg, Sheet, toast, Toggle, type, useTheme, type IconName } from "../ui";
 import { appOf, catalogue, registerApp, usableApp } from "./registry";
@@ -59,6 +61,13 @@ function useEmail() {
   return email;
 }
 
+/** Restart (#525): asks first only when something under way would be cut off. */
+async function restart() {
+  const busy = restartBlockers();
+  if (busy.length && (await confirm({ title: "Restart now?", body: `Right now ${busy.join(" and ")}. A restart cuts that off; what waits on this device stays and goes on after.`, confirmLabel: "Restart", icon: "refresh" })) !== true) return;
+  try { await restartApp(); } catch (e) { toast(`No restart: ${(e as Error).message}`, "danger"); }
+}
+
 function Hub({ open }: { open: (p: Page | string) => void }) {
   const s = useStyles();
   const project = useProject();
@@ -81,8 +90,9 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
     { id: "log", icon: "notes", label: "Debug log", meta: local.logging ? "Recording" : "Off" },
   ];
   return (
-    <Screen header={<Header title="Setup" />}>
+    <Screen header={<Header title="Setup" />} onRefresh={syncAll}>
       {rows.map((r) => <ListRow key={r.id} icon={r.icon} title={r.label} meta={r.meta} onPress={r.open ?? (() => open(r.id))} />)}
+      <ListRow icon="refresh" title="Restart" meta="Loads the app again; what waits on this device stays" trailing={null} onPress={() => void restart()} />
       <Block><Text style={s.foot}>OpenClapper {APP_VERSION}{isConfigured ? ` · ${API_URL.replace(/^https?:\/\//, "")}` : " · no server in this build"}</Text></Block>
     </Screen>
   );
@@ -90,7 +100,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
 
 function ProjectPage({ back }: { back: () => void }) {
   return (
-    <Screen header={<Header title="Project" sub="New photos go into the chosen one" onBack={back} />}>
+    <Screen header={<Header title="Project" sub="New photos go into the chosen one" onBack={back} />} onRefresh={syncAll}>
       <ProjectList onPicked={back} />
     </Screen>
   );
@@ -167,7 +177,7 @@ function DevicePage({ back }: { back: () => void }) {
   const [naming, setNaming] = useState<string | null>(null);
   const body = dev.file?.body as { kind?: string; screen?: { portrait: { w: number; h: number } } | null } | undefined;
   return (
-    <Screen header={<Header title="This device" sub={dev.file ? "Registered by itself, kept current" : email ? "Registers at the next sync" : "Registers once you are signed in"} onBack={back} />}>
+    <Screen header={<Header title="This device" sub={dev.file ? "Registered by itself, kept current" : email ? "Registers at the next sync" : "Registers once you are signed in"} onBack={back} />} onRefresh={syncAll}>
       <FieldRow icon="edit" label="Name" value={dev.file?.name ?? reportedModel()} onPress={dev.file ? () => setNaming(dev.file!.name) : undefined} />
       <FieldRow label="Model" value={reportedModel()} />
       {body?.kind && <FieldRow label="Kind" value={body.kind === "tablet" ? "Tablet" : "Phone"} />}
@@ -203,7 +213,7 @@ function TabsPage({ back }: { back: () => void }) {
   };
   const toggle = (id: string, on: boolean) => setTabs(on ? [...dev.tabs.filter((t) => t !== "setup"), id] : dev.tabs.filter((t) => t !== id && t !== "setup"));
   return (
-    <Screen header={<Header title="Tabs on this device" sub="Kept with the device, not the account" onBack={back} />}>
+    <Screen header={<Header title="Tabs on this device" sub="Kept with the device, not the account" onBack={back} />} onRefresh={syncAll}>
       {shown.map((id, i) => { const a = appOf(id)!; return (
         <View key={id} style={s.tabRow}>
           <Icon name={a.icon} />
@@ -246,7 +256,7 @@ function CameraPage({ back }: { back: () => void }) {
   const look = layout.body.look, opts = layout.body.options;
   const edit = (p: Parameters<typeof editLayout>[1]) => editLayout(layout.id, p);
   return (
-    <Screen header={<Header title="Camera" sub="The layout on this device, and your preferences" onBack={back} />}>
+    <Screen header={<Header title="Camera" sub="The layout on this device, and your preferences" onBack={back} />} onRefresh={syncAll}>
       <Block>
         <SectionLabel>Buttons on this device</SectionLabel>
         <Seg accessibilityLabel="Camera button size" block value={local.cameraButtons ?? "m"} onChange={(v) => setSettings({ cameraButtons: v })} options={[{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }]} />
@@ -302,7 +312,7 @@ function CameraPage({ back }: { back: () => void }) {
 
 function LookPage({ back }: { back: () => void }) {
   return (
-    <Screen header={<Header title="Appearance" onBack={back} />}>
+    <Screen header={<Header title="Appearance" onBack={back} />} onRefresh={syncAll}>
       <PrefSeg k="theme" label="Theme" options={[{ id: "auto", label: "Like the phone" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }]} />
       <PrefSeg k="collectionMark" label="How a photo shows its collection" options={[{ id: "bar", label: "Bar" }, { id: "barleft", label: "Bar left" }, { id: "dot", label: "Dot" }, { id: "frame", label: "Frame" }]} hint="Seen in Media when collections are spread out. The same preference as in the Studio." />
       <PendingNote />

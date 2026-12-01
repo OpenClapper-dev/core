@@ -8,6 +8,7 @@ import { persisted } from "../../../store";
 import { Block, Button, Empty, Header, Hint, makeStyles, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
 import { usePrefs } from "../../../prefs";
 import { syncDevices, useDevices, type HardwareDevice } from "../library";
+import { syncMeshNetworks } from "../meshNetworks";
 import { claim, command, hello, reconnectAll, request, startProxy, stopProxy, useHardware } from "../proxy";
 import { AddDevice } from "./AddDevice";
 import { ControlView, useHeld } from "./Controls";
@@ -35,6 +36,8 @@ export function HardwareApp({ active }: { active: boolean }) {
   // In front, every light answers its controls; elsewhere a light nothing else holds goes passive (#426).
   useEffect(() => { claim("hardware", active ? { hand: true } : null); return () => claim("hardware", null); }, [active]);
   const live = (id: string): FixtureLive | undefined => state?.devices.find((x) => x.id === id);
+  // Pulled down: the networks first (a light names its network), then the devices, and the proxy's state again.
+  const refresh = async () => { hello(); await syncMeshNetworks(); await syncDevices(); if (state?.proxy) request({ type: "sync" }); };
 
   const open = page ? devices.find((d) => d.id === page) : undefined;
   if (page === "add") return <AddDevice back={() => setPage(null)} opened={(id) => setPage(id)} />;
@@ -42,7 +45,7 @@ export function HardwareApp({ active }: { active: boolean }) {
   if (open) return <DeviceScreen d={open} back={() => setPage(null)} />;
 
   return (
-    <Screen header={<Header title="Hardware" sub={`${devices.length} device${devices.length === 1 ? "" : "s"}`} actions={[{ icon: "plus", label: "Add a device", onPress: () => setPage("add") }, { icon: "lock", label: "Key backup", onPress: () => setPage("keys") }]} />}>
+    <Screen header={<Header title="Hardware" sub={`${devices.length} device${devices.length === 1 ? "" : "s"}`} actions={[{ icon: "plus", label: "Add a device", onPress: () => setPage("add") }, { icon: "lock", label: "Key backup", onPress: () => setPage("keys") }]} />} onRefresh={refresh}>
       <Block>
         <Toggle label="This device holds the connections" value={running} onChange={(on) => (on ? startProxy() : stopProxy())}
           meta={running ? `Proxy on · ${link.studios ? `${link.studios} Studio tab${link.studios === 1 ? "" : "s"} attached` : "no Studio open"} · the screen stays on` : state?.proxy ? `Another device holds them: ${state.phone.name || "a device"}` : "Off: nothing is connected"} />

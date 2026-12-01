@@ -9,7 +9,7 @@ import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
-import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, useTheme, type IconName } from "../ui";
+import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, usePullRefresh, useTheme, type IconName } from "../ui";
 import { CanvasWeb } from "./CanvasView";
 import { PhotoProperties } from "./PhotoProperties";
 import { registerApp } from "./registry";
@@ -69,6 +69,7 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [map, setMap] = useState(kind === "location");
   const cols = Math.max(2, Math.floor(width / 200));
+  const refresh = usePullRefresh(loadLibrary);
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
   useEffect(() => onOpen(KINDS[kind].app, setOpen), []);
   useBack(open ? () => setOpen(null) : null, active);
@@ -91,7 +92,7 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
           {pins.length < list.length && <Block style={{ paddingVertical: 6 }}><Hint>{list.length - pins.length} of {list.length} without a position: {posDefs.length ? `give one in a location's ${posDefs[0].name}.` : "add a Position property in the Studio (its map offers it)."}</Hint></Block>}
         </View>
       ) : (
-        <FlatList key={cols} data={list} numColumns={cols} keyExtractor={(f) => f.id} contentContainerStyle={{ paddingBottom: 24 }}
+        <FlatList key={cols} data={list} numColumns={cols} keyExtractor={(f) => f.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
           columnWrapperStyle={{ gap: 2, paddingHorizontal: 1 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
           ListEmptyComponent={<Empty icon={k.icon} title={`No ${k.plural.toLowerCase()} yet`} body={`Make one with the plus. The Studio makes them too, and assembles their pictures.`} />}
           renderItem={({ item }) => <Tile f={item} files={files} onPress={() => setOpen(item.id)} />} />
@@ -184,7 +185,7 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
   const pointing = kind === "shot" ? [] : [...files.values()].filter((x) => x.type === (kind === "set" ? "shot" : "set") && !x.internal_of && refDefs.some((d) => { const v = x.values?.[d.id]; return (Array.isArray(v) ? v : [v]).includes(f.id); }));
   const thumbW = 96;
   return (
-    <Screen header={<Header title={f.name} sub={k.label} onBack={back} />}>
+    <Screen header={<Header title={f.name} sub={k.label} onBack={back} />} onRefresh={loadLibrary}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
         {ref ? <Picture seen={seen} width={width - 16} height={stageH} overlay={item ? overlaySrc : null} />
           : <View style={[s.none, { width: width - 16, height: stageH / 2 }]}><Icon name={k.icon} size={36} color={FIXED.white} /></View>}
