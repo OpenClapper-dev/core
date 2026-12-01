@@ -4,7 +4,7 @@ import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
 import { CATALOGUE, groupsGlance, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
 import {
-  addKeyframe, addMarker, addTrack, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
+  addGroup, addKeyframe, addMarker, addTrack, groupDevices, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
 import { ApiError, authHeaders, canCall, lockFile, unlockFile } from "../../../api";
@@ -172,7 +172,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   // Passive (#426): the flow's lights go to 0 and stay there, whatever else holds them, until switched off again.
   const [passive, setPassive] = useState(false);
   const passiveRef = useRef(passive); passiveRef.current = passive;
-  const send = (id: string, cmd: Parameters<typeof hub.send>[1]) => { if (!proxyRunning() || passiveRef.current) return; hub.send(id, cmd).catch((e) => log("debug", "flow edit: not sent", { device: id, error: e })); };
+  const send = (id: string, cmd: Parameters<typeof hub.send>[1], together?: readonly string[]) => { if (!proxyRunning() || passiveRef.current) return; hub.send(id, cmd, together).catch((e) => log("debug", "flow edit: not sent", { device: id, error: e })); };
   const player = useRef<FlowPlayer | null>(null);
   if (!player.current) {
     player.current = new FlowPlayer(() => seqRef.current, send,
@@ -192,11 +192,13 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   useEffect(() => { if (live && !playing && holds && !passive) player.current?.emitter.emit(seq, playhead, false, send); }, [live, playing, holds, seq, playhead, passive]);
   // The flow holds the lights of its tracks while Live or playing here (#426, passive mode); Passive puts them to 0.
   const devicesKey = body.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])).join(",");
+  // The declared groups (#518): the device that holds the connections makes them while the flow holds its lights.
+  const groupsKey = JSON.stringify(groupDevices(body));
   useEffect(() => {
     // Passive goes to the proxy from any phone; driving the lights only from the one that holds them.
-    claim(`flow:${flow.id}`, devicesKey && (passive || (holds && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive }] } : null);
+    claim(`flow:${flow.id}`, devicesKey && (passive || (holds && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive, groups: JSON.parse(groupsKey) as string[][] }] } : null);
     if (!passive) player.current?.emitter.reset();
-  }, [holds, live, playing, passive, devicesKey]);
+  }, [holds, live, playing, passive, devicesKey, groupsKey]);
   useEffect(() => () => claim(`flow:${flow.id}`, null), []);
   useEffect(() => { player.current?.emitter.reset(); }, [holds]);
 
@@ -223,7 +225,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       : <LightKeyframe kf={kf} track={track} durationMs={body.durationMs} hide={hidesOf(track.model)} onChange={setKf} onDelete={() => { change((b) => removeKeys(b, new Set([`${track.id}/${kf.id}`]))); unpick(); }} onLock={(p, on) => change((b) => lockParam(b, track.id, p, on))} />)
     : kf && track && pick?.kind === "fade" ? <FadeInspect kf={kf} track={track} onChange={(curve) => { const n = { ...kf }; if (curve) n.fadeIn = curve; else delete n.fadeIn; setKf(n); }} onStepped={(st) => setKf({ ...kf, fadeStepped: st || undefined })} />
     : marker ? <MarkerInspect m={marker} durationMs={body.durationMs} onChange={(fn) => change((b) => patchMarker(b, marker.id, fn))} onDelete={() => { change((b) => removeKeys(b, new Set([`@m/${marker.id}`]))); unpick(); }} />
-    : track && pick?.kind === "track" ? <TrackInspect t={track} devices={devices} onChange={(fn) => change((b) => patchTrack(b, track.id, fn))} onDelete={() => { change((b) => removeTrack(b, track.id)); unpick(); }} />
+    : track && pick?.kind === "track" ? <TrackInspect t={track} devices={devices} onChange={(fn) => change((b) => patchTrack(b, track.id, fn))} onDelete={() => { change((b) => removeTrack(b, track.id)); unpick(); }}
+        group={{ groups: body.groups ?? [], onGroup: (id) => change((b) => (id === "new" ? addGroup(b, randomUUID(), [track.id]) : setTrackGroup(b, track.id, id))), onRename: (id, name) => change((b) => renameGroup(b, id, name)), onRemoveGroup: (id) => change((b) => removeGroup(b, id)) }} />
     : null;
   function unpick() { setPick(null); setOpen(false); }
   const pickTitle = pick?.kind === "kf" ? `${kf?.id === START_KEYFRAME ? "Start" : "Keyframe"} · ${track?.name ?? ""}` : pick?.kind === "fade" ? `Into ${fmtSeconds(kf?.at ?? 0)} · ${track?.name ?? ""}` : pick?.kind === "marker" ? "Marker" : pick?.kind === "track" ? "Track" : "";
@@ -361,16 +364,16 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </Sheet>
       <Sheet visible={sheet === "groups"} title="Light groups" onClose={() => setSheet(null)} height={0.6}>
         <View style={s.form}>
-          <Hint>Lights that change together get one message through a group, so they move at the same moment. The device that holds the connections makes the groups by itself and asks every light again after connecting.</Hint>
+          <Hint>The groups this flow declares (a track's Group): where all of a group's lights change the same way, they get one message and move at the same moment. The device that holds the connections makes them while the flow is Live, plays or runs, and asks every light again after connecting.</Hint>
           <Button kind="secondary" icon="refresh" label="Reconnect all" disabled={!hw.state} onPress={() => { if (proxyRunning()) reconnectAll(); else request({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
           <Toggle label="Move lights together through groups" meta={hw.state?.groupsOn === false ? "Off: every light gets its own message, one after the other, as before groups" : "Switching reconnects the devices"} value={hw.state?.groupsOn !== false} disabled={!hw.state}
             onChange={(on) => { request({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "One message per light: reconnecting"); }} />
           {!hw.state ? <Hint>No device holds the connections now.</Hint> : hw.state.groupsOn === false ? null : (() => {
-            const gs = groupsGlance(hw.state.groups, body.tracks.flatMap((t) => (t.device ? [t.device] : [])), (id) => devices.find((d) => d.id === id)?.name);
-            if (!gs.length) return <Hint>None for this flow's lights yet: they are made when the flow runs, or when lights change together twice.</Hint>;
-            return gs.map((g) => (
-              <SheetList key={g.address}>
-                <ListRow icon="group" title={`Group ${g.address}`} meta={g.all ? "All listening" : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening`} />
+            const gs = groupsGlance(hw.state.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name);
+            if (!gs.length) return <Hint>This flow declares no groups: every light gets its own message. Put tracks of Aputure MC lights into a group in a track's sheet.</Hint>;
+            return gs.map((g, i) => (
+              <SheetList key={i}>
+                <ListRow icon="group" title={g.name} meta={g.lights.length < 2 ? "Needs two assigned lights" : !g.made ? "Not made yet: Live, Play or Run makes it" : g.all ? `All listening · ${g.address}` : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening · ${g.address}`} />
                 {g.lights.map((x) => <ListRow key={x.id} icon={x.listening ? "check" : "hourglass"} title={x.name} meta={x.listening ? undefined : "Not confirmed: gets its own messages"} />)}
               </SheetList>
             ));
