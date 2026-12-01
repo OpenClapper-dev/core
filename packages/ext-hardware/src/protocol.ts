@@ -12,7 +12,8 @@ export const HARDWARE_CHANNEL = "hardware";
 /**
  * Studio (or another phone) → the proxy phone. `hello` asks for its state now; `sync` makes it read the device
  * list again (a device was added, renamed, put to sleep or removed); `reconnect` drops every connection and
- * connects again one by one; `scan` starts or stops a scan for nearby devices; `provision` pairs a mesh light
+ * connects again one by one, or with `device` only the connection that serves that device (#519: a mesh light's is
+ * its network's, so all its lights); `scan` starts or stops a scan for nearby devices; `provision` pairs a mesh light
  * into the phone's network or runs its setup again (`fresh`: after a reset, a new address).
  */
 export type HardwareRequest =
@@ -20,7 +21,7 @@ export type HardwareRequest =
   | { type: "command"; device: string; command: LightCommand; together?: string[] }
   | { type: "hello" }
   | { type: "sync" }
-  | { type: "reconnect" }
+  | { type: "reconnect"; device?: string }
   /** Lights that change together through groups (on), or one message per light (#518); the phone reconnects to apply it. */
   | { type: "groups"; on: boolean }
   | { type: "scan"; on: boolean }
@@ -63,7 +64,8 @@ export function parseHardwareRequest(v: unknown): HardwareRequest | null {
   if (!v || typeof v !== "object") return null;
   const m = v as Record<string, unknown>;
   switch (m.type) {
-    case "hello": case "sync": case "reconnect": return { type: m.type };
+    case "hello": case "sync": return { type: m.type };
+    case "reconnect": return m.device === undefined ? { type: "reconnect" } : typeof m.device === "string" && UUID.test(m.device) ? { type: "reconnect", device: m.device } : null;
     case "scan": return typeof m.on === "boolean" ? { type: "scan", on: m.on } : null;
     case "groups": return typeof m.on === "boolean" ? { type: "groups", on: m.on } : null;
     case "proxy.ask": return m.phone === null || (typeof m.phone === "string" && UUID.test(m.phone)) ? { type: "proxy.ask", phone: m.phone as string | null } : null;

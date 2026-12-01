@@ -14,7 +14,7 @@ import { AddDevice } from "./AddDevice";
 import { ControlView, useHeld } from "./Controls";
 import { DeviceScreen } from "./Device";
 import { KeyBackup } from "./KeyBackup";
-import { BatteryBar, KeepOn, LinkMark, SleepButton, TypeTag, chargeOf, linkOf } from "./parts";
+import { BatteryBar, KeepOn, LinkMark, ReconnectButton, SleepButton, TypeTag, chargeOf, linkOf } from "./parts";
 
 /** How the list shows, kept on this device. */
 const view = persisted<"table" | "cards">("hardware.view.v1", "table");
@@ -81,6 +81,7 @@ function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: Ha
         <View style={s.rowMain}><Text style={s.name} numberOfLines={1}>{d.name}</Text><TypeTag kind={m.type} /></View>
         <View style={s.rowSide}><LinkMark tone={l.tone} label={l.label} />{ch.charge !== undefined || ch.from ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : null}</View>
       </Pressable>
+      <ReconnectButton d={d} all={all} proxy={proxy} />
       <SleepButton d={d} />
     </View>
   );
@@ -103,6 +104,7 @@ export function Card({ d, all, live, proxy, onOpen }: { d: HardwareDevice; all: 
           <Text style={s.meta}>{modelName(m)}</Text>
           <View style={s.rowSide}><LinkMark tone={link.tone} label={link.label} />{ch.charge !== undefined || ch.from ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : null}</View>
         </Pressable>
+        <ReconnectButton d={d} all={all} proxy={proxy} />
         <SleepButton d={d} />
       </View>
       {/* Asleep: the controls stay out of the way until it is woken. */}

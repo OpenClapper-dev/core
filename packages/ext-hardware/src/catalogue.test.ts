@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "./index.ts";
 import { checkFile, fileType, keepGuarded } from "@openclapper/model";
 import { CATALOGUE, CAMERA_CONTROLS, controlCommand, controlGroups, controlValue, formatValue, modelOf, outputCommand } from "./catalogue.ts";
-import { hardwareError, newHardware } from "./device.ts";
+import { hardwareError, newHardware, reconnectScope } from "./device.ts";
 import { FIXTURE_KINDS } from "./lighting.ts";
 import type { FixtureLive } from "./lightProxy.ts";
 import { parseHardwareRequest } from "./protocol.ts";
@@ -90,6 +90,11 @@ test("requests on the channel are checked", () => {
   assert.equal(parseHardwareRequest({ type: "command", device: id, command: { op: "power", on: true }, together: [id] }), null, "one light is no group");
   assert.equal(parseHardwareRequest({ type: "provision", device: "x" }), null);
   assert.deepEqual(parseHardwareRequest({ type: "scan", on: true }), { type: "scan", on: true });
+  // Reconnect all, or one device's connection (#519).
+  assert.deepEqual(parseHardwareRequest({ type: "reconnect" }), { type: "reconnect" });
+  assert.deepEqual(parseHardwareRequest({ type: "reconnect", device: id }), { type: "reconnect", device: id });
+  assert.equal(parseHardwareRequest({ type: "reconnect", device: "x" }), null);
+  assert.equal(parseHardwareRequest({ type: "reconnect", device: null }), null);
   assert.equal(parseHardwareRequest({ type: "nope" }), null);
 });
 
@@ -120,4 +125,16 @@ test("the Hardware camera control: placeable while the extension is on, valid in
   assert.equal(controlOn("shutter", []), true);
   const withIt = { ...vf, portrait: { bars: vf.portrait.bars.map((b, i) => (i === 0 ? { ...b, items: [...b.items, { control: "hardware", label: true }] } : b)) } };
   assert.equal(layoutError(withIt as unknown as Record<string, unknown>), null);
+});
+
+test("reconnecting one device names what comes along (#519)", () => {
+  const net = "6f1c2c1e-1111-4111-8111-111111111111", other = "6f1c2c1e-3333-4111-8111-111111111111";
+  const mc = (id: string, network: string | null) => ({ id, body: { ...newHardware("aputure-mc", "AA:BB:CC:DD:EE:FF"), mesh: network ? { network, unicast: 2, elements: 1 } : null } });
+  const neewer = { id: "n", body: newHardware("neewer-fs230b", "AA:BB:CC:DD:EE:01") };
+  const all = [mc("a", net), mc("b", net), mc("c", other), mc("u", null), neewer];
+  assert.deepEqual(reconnectScope(neewer, all), { label: "Reconnect", devices: ["n"] });
+  assert.deepEqual(reconnectScope(all[0], all), { label: "Reconnect the Aputure mesh (all 2 lights)", devices: ["a", "b"] });
+  assert.deepEqual(reconnectScope(all[2], all), { label: "Reconnect the Aputure mesh (its one light)", devices: ["c"] });
+  assert.deepEqual(reconnectScope(all[3], all), { label: "Reconnect", devices: ["u"] }, "not paired yet: a link of its own");
+  assert.equal(reconnectScope({ id: "t", body: newHardware("hollyland-mars-400s-pro", null) }, all), null);
 });

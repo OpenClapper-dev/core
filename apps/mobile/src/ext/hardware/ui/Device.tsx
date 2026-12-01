@@ -8,7 +8,7 @@ import { usePrefs } from "../../../prefs";
 import { removeDevice, renameDevice, setPower, useDevices, type HardwareDevice } from "../library";
 import { command, request, useHardware } from "../proxy";
 import { ControlView, useHeld } from "./Controls";
-import { BatteryBar, KeepOn, LinkMark, TypeTag, chargeOf, linkOf, toggleSleep } from "./parts";
+import { BatteryBar, KeepOn, LinkMark, TypeTag, chargeOf, linkOf, reconnectAction, toggleSleep } from "./parts";
 import { Picture } from "./Picture";
 
 /**
@@ -35,6 +35,7 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
   const batteries = all.filter((x) => modelOf(x.body.model)?.powers);
   const powers = all.filter((x) => x.body.poweredBy === d.id);
   const prov = provision?.device === d.id ? provision : null;
+  const reconnect = reconnectAction(d, all, !!state?.proxy);
 
   const rename = () => { const to = name?.trim(); setName(null); if (to && to !== d.name) void renameDevice(d, to).then(() => request({ type: "sync" }), () => toast("Not renamed: the server is not reachable", "danger")); };
   const remove = async () => {
@@ -50,6 +51,8 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
         <View style={{ flexDirection: "row", gap: 12, alignItems: "center" }}><TypeTag kind={m.type} /><LinkMark tone={link.tone} label={link.label} /></View>
         {charge.charge !== undefined || charge.from ? <Row label={charge.from ? `Battery (${charge.from})` : "Battery"}><BatteryBar charge={charge.charge} minutes={charge.minutes} /></Row> : null}
         {!state?.proxy && m.transport !== "wifi" && <Hint>No device holds the connections: switch the proxy on in Hardware, on this device or another.</Hint>}
+        {reconnect && <Button kind="secondary" icon="refresh" label={reconnect.label} disabled={prov?.phase === "running"} onPress={reconnect.run} />}
+        {reconnect && m.transport === "mesh" && d.body.mesh && <Hint>The lights of one mesh network share one connection: all of them reconnect, nothing else. Their groups are kept.</Hint>}
         {m.type === "camera" && !ready && <Hint>First connection: the camera shows a 6-digit PIN in its Bluetooth menu; type it into the pairing dialog on the proxy device. Bluetooth must be on in the camera's Setup menu.</Hint>}
       </Block>
 

@@ -7,7 +7,7 @@ import {
   AppIcon, Banner, BatteryBar, Button, ConnectionMark, DeviceCard, Dialog, DropdownMenu, EmptyState, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
 } from "@openclapper/design";
 import {
-  CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, modelName, modelOf, stateValue, CCU_PARAMS,
+  CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, modelName, modelOf, reconnectScope, stateValue, CCU_PARAMS,
   type FixtureLive, type HardwareBody, type HardwareType, type Model, type ScannedDevice,
 } from "@openclapper/ext-hardware";
 import { ApiError, send, type FileRec } from "../../api";
@@ -80,12 +80,24 @@ function KeepOn({ d, live }: { d: FileRec; live: FixtureLive | undefined }) {
   );
 }
 
+/**
+ * Reconnect one device (#519), on the phone that holds the connections: what it takes along (a mesh light: its whole
+ * network) is in the label. Null while no device holds them, asleep, or without a Bluetooth link.
+ */
+function reconnectOf(d: FileRec, all: FileRec[], ctx: HardwareCtx): { label: string; run: () => void } | null {
+  const b = bodyOf(d);
+  const scope = ctx.state && !b.asleep ? reconnectScope({ id: d.id, body: b }, all.map((x) => ({ id: x.id, body: bodyOf(x) }))) : null;
+  if (!scope) return null;
+  return { label: scope.label, run: () => { request({ type: "reconnect", device: d.id }); toast(scope.devices.length > 1 ? `Reconnecting the mesh: ${scope.devices.length} lights` : `Reconnecting ${d.name}`, { tone: "info" }); } };
+}
+
 export function cells(d: FileRec, all: FileRec[], ctx: HardwareCtx): DeviceCells {
   const m = modelOf(bodyOf(d).model)!;
   const l = linkOf(d, ctx), ch = chargeOf(d, all, ctx);
+  const re = reconnectOf(d, all, ctx);
   return {
     type: <span className="dev-type"><AppIcon glyph={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} size={16} />{TYPE_LABELS[m.type].label}</span>,
-    model: modelName(m), link: <ConnectionMark tone={l.tone} label={l.label} />, battery: ch.known ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : "", power: powerText(d, all),
+    model: modelName(m), link: <span className="hw-link"><ConnectionMark tone={l.tone} label={l.label} />{re && <Button size="sm" variant="quiet" icon="refresh" label={re.label} title={re.label} onClick={re.run} />}</span>, battery: ch.known ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : "", power: powerText(d, all),
   };
 }
 
@@ -104,7 +116,7 @@ export function Card({ d, all, ctx }: { d: FileRec; all: FileRec[]; ctx: Hardwar
     <>
       <DeviceCard icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} name={d.name} sub={modelName(m)} off={b.asleep || (!ready && m.transport !== "wifi")} onOpen={() => setOpen(true)}
         connection={<ConnectionMark tone={link.tone} label={link.label} />} battery={ch.known ? <BatteryBar charge={ch.charge} minutes={ch.minutes} label={ch.from ? `Battery ${ch.from}` : "Charge"} /> : undefined}
-        actions={<DeviceMenu d={d} ctx={ctx} onOpen={() => setOpen(true)} />}>
+        actions={<DeviceMenu d={d} all={all} ctx={ctx} onOpen={() => setOpen(true)} />}>
         {quick.map((c) => <ControlView key={c.id} m={m} c={c} live={l} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} />)}
         {isBusy(d.id) && <span className="hw-note">A flow drives it now</span>}
         <KeepOn d={d} live={l} />
@@ -118,12 +130,13 @@ export function Card({ d, all, ctx }: { d: FileRec; all: FileRec[]; ctx: Hardwar
   );
 }
 
-function DeviceMenu({ d, ctx, onOpen }: { d: FileRec; ctx: HardwareCtx; onOpen: () => void }) {
+function DeviceMenu({ d, all, ctx, onOpen }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; onOpen: () => void }) {
   const b = bodyOf(d);
+  const re = reconnectOf(d, all, ctx);
   return (
     <DropdownMenu size="sm" variant="quiet" icon="more" align="end"
-      items={[{ id: "open", label: "Open", icon: "external" }, { id: "sleep", label: b.asleep ? "Wake" : "Sleep", icon: b.asleep ? "sun" : "moon" }, { separator: true }, { id: "remove", label: "Remove…", icon: "trash", danger: true }]}
-      onSelect={(x) => { if (x === "open") onOpen(); else if (x === "sleep") void sleep(d, ctx); else void remove(d); }} />
+      items={[{ id: "open", label: "Open", icon: "external" }, ...(re ? [{ id: "reconnect", label: re.label, icon: "refresh" as const }] : []), { id: "sleep", label: b.asleep ? "Wake" : "Sleep", icon: b.asleep ? "sun" : "moon" }, { separator: true }, { id: "remove", label: "Remove…", icon: "trash", danger: true }]}
+      onSelect={(x) => { if (x === "open") onOpen(); else if (x === "reconnect") re?.run(); else if (x === "sleep") void sleep(d, ctx); else void remove(d); }} />
   );
 }
 
@@ -147,6 +160,7 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
   const groups = controlGroups(m, "everywhere", usePrefs().lightParamsHidden?.[m.id]);
   const [shut, setShut] = useState(() => new Set(groups.filter((g) => g.folded).map((g) => g.group)));
   const prov = ctx.provision?.device === d.id ? ctx.provision : null;
+  const re = reconnectOf(d, all, ctx);
   const batteries = all.filter((x) => modelOf(bodyOf(x).model)?.powers);
   const rename = () => { const to = name.trim(); if (!to || to === d.name) { setName(d.name); return; } void store.rename(d, to).then(() => request({ type: "sync" }), toastError); };
   const power = async (battery: string | null) => {
@@ -156,7 +170,8 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
   const params = Object.entries(cam?.params ?? {}).sort(([a], [x]) => a.localeCompare(x, undefined, { numeric: true }));
   return (
     <Dialog fixed className="hw-panel" title={<span className="hw-panel__title"><AppIcon glyph={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} size={20} />{d.name}<small>{modelName(m)}</small></span>} onClose={onClose}>
-      <div className="hw-panel__state"><ConnectionMark tone={link.tone} label={link.label} />{cam?.timecode && <span className="hw-tc">{cam.timecode}</span>}{cam?.protocolVersion && <small>protocol {cam.protocolVersion}</small>}</div>
+      <div className="hw-panel__state"><ConnectionMark tone={link.tone} label={link.label} />{cam?.timecode && <span className="hw-tc">{cam.timecode}</span>}{cam?.protocolVersion && <small>protocol {cam.protocolVersion}</small>}
+        {re && <Button size="sm" variant="secondary" icon="refresh" disabled={prov?.phase === "running"} title={b.mesh ? "The lights of one mesh network share one connection: all of them reconnect, nothing else. Their groups are kept." : "Drops this device's connection and connects again; the others stay"} onClick={re.run}>{re.label}</Button>}</div>
       {m.type === "camera" && !ready && <p className="st-note">First connection: the camera shows a 6-digit PIN in its Bluetooth menu; type it into the pairing dialog on the proxy device. Bluetooth must be on in the camera's Setup menu.</p>}
       {m.feeds.length > 0 && <Banner tone="info" title={`${m.feeds.map((f) => f.label).join(", ")}: on the device only`}>It comes over the transmitter's own Wi-Fi, which only the device joins. Open the device in Hardware on the device.</Banner>}
 
