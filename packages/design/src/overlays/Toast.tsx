@@ -15,10 +15,12 @@ export interface ToastProps extends JSX.HTMLAttributes<HTMLDivElement> {
   loading?: boolean;
   action?: { label: string; onClick?: () => void };
   onDismiss?: () => void;
+  /** How far a long task is (#521: uploading photos), as a thin bar along the toast's foot in its tone. */
+  progress?: { value: number; max: number; label?: string };
   children?: ComponentChildren;
 }
 
-export function Toast({ tone, loading, action, onDismiss, children, className, ...rest }: ToastProps) {
+export function Toast({ tone, loading, action, onDismiss, progress, children, className, ...rest }: ToastProps) {
   const t = tone ?? "info";
   return (
     <div role={t === "danger" ? "alert" : "status"} className={cx("oc-toast", `oc-toast--${t}`, className)} {...rest}>
@@ -26,6 +28,11 @@ export function Toast({ tone, loading, action, onDismiss, children, className, .
       <span className="oc-toast__text">{children}</span>
       {action && <button type="button" className="oc-toast__btn" onClick={action.onClick}>{action.label}</button>}
       {onDismiss && <button type="button" className="oc-toast__btn" aria-label="Dismiss" onClick={onDismiss}><Icon name="close" size={12} /></button>}
+      {progress && (
+        <span className="oc-toast__progress" role="progressbar" aria-label={progress.label} aria-valuemin={0} aria-valuemax={progress.max} aria-valuenow={progress.value}>
+          <span style={{ width: `${progress.max > 0 ? Math.round((Math.min(progress.value, progress.max) / progress.max) * 100) : 0}%` }} />
+        </span>
+      )}
     </div>
   );
 }

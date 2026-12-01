@@ -28,6 +28,61 @@ export function useUploads(): ReadonlyMap<string, { state: UploadState; error: s
   return new Map(jobs.map((j) => [j.id, { state: j.state, error: j.error, name: j.name }]));
 }
 export const uploadsPending = () => jobs.length;
+/** Called on every change of the queue; returns the unsubscribe. */
+export function onUploads(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
+
+// ---------- Batches (#521): the photos of one import, as its dialog and its progress toast follow them ----------
+
+/** Where one photo of a batch stands: not started, being sent, stored, or stuck with the reason. */
+export type BatchFileState = "waiting" | "uploading" | "done" | "failed";
+export interface BatchFile { id: string; name: string; size: number; state: BatchFileState; error: string | null }
+export interface BatchProgress { files: BatchFile[]; done: number; failed: number; total: number; /** Nothing waits or is being sent: every photo is stored or stuck. */ finished: boolean }
+interface Batch { id: number; files: { id: string; name: string; size: number }[]; stored: Set<string> }
+let batches: Batch[] = [];
+let batchSeq = 0;
+
+/** Where a batch stands now; null for one that is not known (any more). */
+export function batchProgress(id: number): BatchProgress | null {
+  const b = batches.find((x) => x.id === id);
+  if (!b) return null;
+  const files = b.files.map((f): BatchFile => {
+    if (b.stored.has(f.id)) return { ...f, state: "done", error: null };
+    const j = jobs.find((x) => x.id === f.id);
+    // Not in the queue and not stored: given up (Give up in the file browser).
+    if (!j) return { ...f, state: "failed", error: "Given up" };
+    if (j.state === "stuck") return { ...f, state: "failed", error: j.error };
+    return { ...f, state: j.busy ? "uploading" : "waiting", error: null };
+  });
+  const done = files.filter((f) => f.state === "done").length, failed = files.filter((f) => f.state === "failed").length;
+  return { files, done, failed, total: files.length, finished: done + failed === files.length };
+}
+/** A batch's progress, drawn again on every change of the queue. */
+export function useBatch(id: number | null): BatchProgress | null {
+  const [, tick] = useState(0);
+  useEffect(() => onUploads(() => tick((n) => n + 1)), []);
+  return id === null ? null : batchProgress(id);
+}
+/** Forget a finished batch (its dialog closed, its toast said how it ended). */
+export function forgetBatch(id: number) { batches = batches.filter((b) => b.id !== id); }
+
+/**
+ * Import chosen files as one batch (the preview dialog's Upload): the same queue as `importFiles`, followed as a
+ * whole. Returns the batch, or null when nothing could be taken, and what was refused.
+ */
+export function importBatch(root: Root, files: File[], container: string | null): { batch: number | null; refused: { name: string; why: string }[] } {
+  const { queued, refused } = importFiles(root, files, container);
+  if (!queued.length) return { batch: null, refused };
+  const byId = new Map(jobs.map((j) => [j.id, j]));
+  const b: Batch = { id: ++batchSeq, files: queued.map((id) => ({ id, name: byId.get(id)!.file.name, size: byId.get(id)!.file.size })), stored: new Set() };
+  batches.push(b);
+  notify();
+  return { batch: b.id, refused };
+}
+/** Why a file cannot be imported, or null when it can: the browser draws only JPEG, PNG and WebP. */
+export function refusalOf(file: File): string | null {
+  if (ACCEPT.includes(file.type)) return null;
+  return /heic|heif/i.test(file.type || file.name) ? "HEIC cannot be read by the browser; import it from the phone" : "not a JPEG, PNG or WebP image";
+}
 
 /** The picture drawn at most `edge` px on its long side, as JPEG. `createImageBitmap` turns it upright by its EXIF. */
 async function derive(bmp: ImageBitmap, edge: number, quality: number): Promise<Blob> {
@@ -73,7 +128,7 @@ function pump() {
     j.busy = true;
     running++;
     void run(j).then(
-      () => { jobs = jobs.filter((x) => x !== j); },
+      () => { jobs = jobs.filter((x) => x !== j); for (const b of batches) if (b.files.some((f) => f.id === j.id)) b.stored.add(j.id); },
       (e: unknown) => {
         j.tries++;
         j.error = e instanceof Error ? e.message : String(e);
@@ -105,10 +160,8 @@ export function dropStuck() { jobs = jobs.filter((j) => j.state !== "stuck"); no
 export function importFiles(root: Root, files: Iterable<File>, container: string | null): { queued: string[]; refused: { name: string; why: string }[] } {
   const queued: string[] = [], refused: { name: string; why: string }[] = [];
   for (const file of files) {
-    if (!ACCEPT.includes(file.type)) {
-      refused.push({ name: file.name, why: /heic|heif/i.test(file.type || file.name) ? "HEIC cannot be read by the browser; import it from the phone" : "not a JPEG, PNG or WebP image" });
-      continue;
-    }
+    const why = refusalOf(file);
+    if (why) { refused.push({ name: file.name, why }); continue; }
     const id = crypto.randomUUID();
     jobs.push({ id, root, file, name: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || "Photo", container, state: "waiting", error: null, step: 0, tries: 0, busy: false });
     queued.push(id);

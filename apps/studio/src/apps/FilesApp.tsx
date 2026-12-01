@@ -15,7 +15,8 @@ import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
-import { dropStuck, importFiles, imageUrl, retryUploads, useUploads } from "../media";
+import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
+import { previewImport } from "../importDialog";
 import { usePeople } from "../people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "../photoParts";
 import { CoverArt, coverOf } from "../shots/Cover";
@@ -229,13 +230,14 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const pins = pinsOf(projectId, prefs.pins);
   const togglePin = (f: FileRec) => togglePinIn(projectId, prefs.pins, { file: f.id } as Pin);
 
-  // ---- Import: image files dropped from the computer, or chosen with Import, go into what is open.
+  // ---- Import: image files dropped from the computer, or chosen with Import, go into what is open, after a look in
+  // the import dialog (#521).
   const importTo = () => (media ? openColl?.id ?? null : here);
-  const importAll = (list: FileList | File[]) => {
+  /** What a container is called in the import dialog ("into …"). */
+  const whereOf = (container: string | null) => { const c = container ? map.get(container) : undefined; return c ? `“${c.name}”` : media ? `${rootLabel}, in no collection` : `${rootLabel}, at the top level`; };
+  const importAll = (list: FileList | File[], container = importTo()) => {
     if (home) { toast("Photos belong to a project; open the project to import them", { tone: "info" }); return; }
-    const { queued, refused } = importFiles(root, list, importTo());
-    if (queued.length) toast(`Importing ${count(queued.length, "photo")}`);
-    if (refused.length) toast(refused.length === 1 ? `“${refused[0].name}”: ${refused[0].why}` : `${refused.length} files left out: ${refused[0].why}`, { tone: "warning" });
+    previewImport(root, list, container, whereOf(container));
   };
   const fromComputer = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && !ops.hasDrag(e);
 
@@ -303,9 +305,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       e.preventDefault(); e.stopPropagation(); setDropOn(null);
       if (fromComputer(e)) {
         if (toHome) return;
-        const { queued, refused } = importFiles(root, e.dataTransfer!.files, container);
-        if (queued.length) toast(`Importing ${count(queued.length, "photo")}`);
-        if (refused.length) toast(refused.length === 1 ? `“${refused[0].name}”: ${refused[0].why}` : `${refused.length} files left out: ${refused[0].why}`, { tone: "warning" });
+        importAll(e.dataTransfer!.files, container);
         return;
       }
       const dragged = (ops.readDrag(e) ?? []).map((id) => map.get(id)).filter((f): f is FileRec => !!f);

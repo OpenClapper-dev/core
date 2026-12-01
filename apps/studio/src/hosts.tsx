@@ -8,7 +8,7 @@ import { Button, Confirm, ContextMenu, Dialog, FormField, TextInput, Toast, type
  * browser dialogs anywhere (`window.confirm`, `alert`, `prompt`).
  */
 type Tone = "info" | "success" | "warning" | "danger";
-interface ToastItem { id: number; text: string; tone?: Tone; action?: { label: string; onClick: () => void } }
+interface ToastItem { id: number; text: string; tone?: Tone; action?: { label: string; onClick: () => void }; /** A long task's toast (#521): stays until ended, with its bar. */ progress?: { key: string; value: number; max: number } }
 interface ConfirmAsk { kind: "confirm"; title: string; message?: string; confirmLabel?: string; danger?: boolean; done: (ok: boolean) => void }
 interface PromptAsk { kind: "prompt"; title: string; label: string; value: string; confirmLabel: string; check?: (v: string) => string | null; done: (v: string | null) => void }
 
@@ -30,11 +30,34 @@ const notify = () => { for (const cb of listeners) cb(); };
 export function toast(text: string, opts: { tone?: Tone; action?: { label: string; onClick: () => void } } = {}) {
   const item: ToastItem = { id: ++seq, text, ...opts };
   // The same notice again (a save failing on every keystroke) replaces the one shown instead of stacking up.
-  toasts = [...toasts.filter((t) => !(t.text === text && t.tone === opts.tone && !t.action && !opts.action)).slice(-3), item];
+  const tasks = toasts.filter((t) => t.progress);
+  toasts = [...tasks, ...toasts.filter((t) => !t.progress && !(t.text === text && t.tone === opts.tone && !t.action && !opts.action)).slice(-3), item];
   notify();
   setTimeout(() => dismiss(item.id), opts.action ? 8000 : 4000);
 }
+/** Toasts of long tasks the person dismissed: they stay away until the task ends. */
+const hiddenTasks = new Set<string>();
+/**
+ * A toast that follows a long task (#521: photos uploading after their dialog closed), by its key: shown or updated
+ * with each call, kept until `endTaskToast`; dismissed, it stays away for the rest of the task.
+ */
+export function taskToast(key: string, text: string, value: number, max: number) {
+  if (hiddenTasks.has(key)) return;
+  const at = toasts.find((t) => t.progress?.key === key);
+  const item: ToastItem = { id: at?.id ?? ++seq, text, progress: { key, value, max } };
+  toasts = at ? toasts.map((t) => (t === at ? item : t)) : [...toasts, item];
+  notify();
+}
+/** The task is over: its toast goes (the caller says how it ended with a plain toast). */
+export function endTaskToast(key: string) {
+  hiddenTasks.delete(key);
+  if (!toasts.some((t) => t.progress?.key === key)) return;
+  toasts = toasts.filter((t) => t.progress?.key !== key);
+  notify();
+}
 function dismiss(id: number) {
+  const task = toasts.find((t) => t.id === id)?.progress?.key;
+  if (task) hiddenTasks.add(task);
   if (!toasts.some((t) => t.id === id)) return;
   toasts = toasts.filter((t) => t.id !== id);
   notify();
@@ -115,7 +138,7 @@ export function Hosts() {
       {custom && <div key={custom.id} data-overlay>{custom.render(closeDialog)}</div>}
       {menu && <MenuHost key={`${menu.x},${menu.y}`} m={menu} />}
       <div className="oc-toast-stack st-toasts">
-        {toasts.map((t) => <Toast key={t.id} tone={t.tone} action={t.action && { label: t.action.label, onClick: () => { t.action!.onClick(); dismiss(t.id); } }} onDismiss={() => dismiss(t.id)}>{t.text}</Toast>)}
+        {toasts.map((t) => <Toast key={t.id} tone={t.tone} loading={!!t.progress} progress={t.progress && { value: t.progress.value, max: t.progress.max, label: t.text }} action={t.action && { label: t.action.label, onClick: () => { t.action!.onClick(); dismiss(t.id); } }} onDismiss={() => dismiss(t.id)}>{t.text}</Toast>)}
       </div>
     </>
   );
