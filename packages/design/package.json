@@ -9,6 +9,7 @@
     "./styles.css": "./src/styles.css",
     "./tokens": "./src/tokens.ts",
     "./glyphs": "./src/core/glyphs.ts",
+    "./boot": "./src/feedback/bootTimings.ts",
     "./assets/*": "./assets/*"
   },
   "scripts": {

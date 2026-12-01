@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, Desktop, Dialog, EmptyState, ProjectPicker, SignIn, Spinner } from "@openclapper/design";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { BootClapper, Button, Desktop, Dialog, EmptyState, ProjectPicker, SignIn, Spinner } from "@openclapper/design";
 import { ApiError } from "../api";
 import { appDef, launch, extensionOn, setActiveExtensions } from "../apps/registry";
 import { NeedsExtension } from "./NeedsExtension";
@@ -46,6 +46,35 @@ function showDesktop(projectId: string) {
   else wm.reset();
 }
 
+// ---------- The first start-up (#523) ----------
+// The clapper covers the Studio while it starts: the slate names the step the shell is at (Signing in, Projects,
+// Desktop); once the desktop is there it says Action, claps (BOOT_CLAP_MS) and goes. Only once per page load: later
+// loads show the spinner as before. A screen that needs the person (sign-in, an error, the project picker) ends it
+// at once, without the clap.
+type StartUp = { step: string } | "clap" | "over";
+let startUp: StartUp = { step: "Signing in" };
+const startUpListeners = new Set<() => void>();
+function setStartUp(next: StartUp) {
+  // Never back: once clapping or over, it stays so.
+  if (startUp === "over" || (startUp === "clap" && next !== "over")) return;
+  startUp = next;
+  for (const cb of startUpListeners) cb();
+}
+const startUpOver = () => setStartUp("over");
+/**
+ * Where the shell is, for the start-up's slate: a step, "clap" (the desktop is there) or "over" (a screen that needs
+ * the person); null: a part inside says.
+ */
+function useStartUp(at: string | null) {
+  useLayoutEffect(() => { if (at !== null) setStartUp(at === "clap" || at === "over" ? at : { step: at }); }, [at]);
+}
+function StartUpCurtain() {
+  const [, tick] = useState(0);
+  useEffect(() => { const cb = () => tick((n) => n + 1); startUpListeners.add(cb); return () => { startUpListeners.delete(cb); }; }, []);
+  if (startUp === "over") return null;
+  return <div className="st-startup"><BootClapper step={startUp === "clap" ? undefined : startUp.step} done={startUp === "clap"} onDone={startUpOver} /></div>;
+}
+
 const Boot = ({ children }: { children: JSX.Element }) => <div className="st-root"><div className="oc-boot">{children}</div><Hosts /></div>;
 
 /**
@@ -54,13 +83,19 @@ const Boot = ({ children }: { children: JSX.Element }) => <div className="st-roo
  */
 export function Shell() {
   const user = useUser();
-  const instance = useInstance();
-  const [busy, setBusy] = useState(false);
-  const [wrong, setWrong] = useState<string | null>(null);
   useEffect(() => { void boot(); }, []);
   // The preferences are the account's: read when someone is signed in, forgotten when nobody is.
   const who = user.status === "signed-in" ? user.me.user.id : null;
   useEffect(() => { if (who) void loadPrefs(who); else if (user.status === "signed-out") forgetPrefs(); }, [who, user.status]);
+  return <><ShellBody /><StartUpCurtain /></>;
+}
+
+function ShellBody() {
+  const user = useUser();
+  const instance = useInstance();
+  const [busy, setBusy] = useState(false);
+  const [wrong, setWrong] = useState<string | null>(null);
+  useStartUp(user.status === "checking" ? "Signing in" : user.status === "signed-in" ? null : "over");
   if (user.status === "signed-in") return <SignedIn key={user.me.user.id} />;
   if (user.status === "error") return <Boot><EmptyState icon="cloud-off" title="Could not reach OpenClapper" action={<Button onClick={() => void boot()}>Try again</Button>}>{user.message}</EmptyState></Boot>;
   if (user.status === "checking") return <Boot><Spinner /></Boot>;
@@ -93,6 +128,7 @@ function SignedIn() {
     setReady(valid);
   }, [valid]);
   useEffect(() => (ready ? startRouteBridge() : undefined), [!!ready]);
+  useStartUp(!list ? (error ? "over" : "Projects") : !valid ? "over" : ready === valid ? "clap" : "Desktop");
   useEffect(() => {
     const flush = () => desktopState.flush();
     window.addEventListener("pagehide", flush);

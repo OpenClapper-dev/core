@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useId, useState } from "preact/hooks";
 import { cx } from "../util";
+import { BOOT_CLAP_MS, BOOT_TAKE_MS as TAKE_MS } from "./bootTimings";
 
 /**
  * The start-up screen's clapper (#523, the owner's pick of three prototypes): while the app loads, the arm rocks a
@@ -18,10 +19,7 @@ export interface BootClapperProps extends Omit<JSX.HTMLAttributes<HTMLDivElement
   size?: number;
 }
 
-/** How long the clap takes before the app may appear. */
-export const BOOT_CLAP_MS = 700;
-/** A new take this often while loading. */
-const TAKE_MS = 1400;
+export { BOOT_CLAP_MS } from "./bootTimings";
 
 const stripes = (y: number, h: number) => Array.from({ length: 11 }, (_, i) => {
   const x = -60 + i * 24;
