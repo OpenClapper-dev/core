@@ -8,6 +8,11 @@ import type { FileRec } from "./api";
 /** What a table row shows of a device. */
 export interface DeviceCells { type: ComponentChildren; model: string; link: ComponentChildren; battery: ComponentChildren; power: ComponentChildren }
 
+/** What the Devices app's list is narrowed to (#520); an absent part lets everything through. */
+export interface DeviceFilter { query?: string; link?: "connected" | "not"; sleep?: "awake" | "asleep" }
+/** A group of the list (#520): its heading, its devices, how many of them sleep. */
+export interface DeviceSection { key: string; label: string; devices: FileRec[]; asleep: number }
+
 export interface DeviceView<Ctx = unknown> {
   /** The extension that brings these kinds; its devices show only while the project has it on. */
   extension: string;
@@ -16,6 +21,10 @@ export interface DeviceView<Ctx = unknown> {
   useContext(files: FileRec[]): Ctx;
   Card: ComponentType<{ d: FileRec; all: FileRec[]; ctx: Ctx }>;
   cells(d: FileRec, all: FileRec[], ctx: Ctx): DeviceCells;
+  /** Its devices as the list shows them (#520): those that pass the filter, by group, in the order the groups go. */
+  arrange(devices: FileRec[], all: FileRec[], ctx: Ctx, filter: DeviceFilter): DeviceSection[];
+  /** Puts devices to sleep or wakes them: Sleep all / Wake all on a group's heading (#520). */
+  setAsleep?(devices: FileRec[], asleep: boolean): Promise<void>;
   /** Parts of the toolbar (the proxy pill, Add a device). */
   Toolbar?: ComponentType<{ files: FileRec[]; ctx: Ctx }>;
 }

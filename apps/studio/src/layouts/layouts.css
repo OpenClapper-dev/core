@@ -87,6 +87,12 @@
 /* The Devices app: cards across the full width, or a table; state in colour. */
 .dev-body { flex: 1; min-height: 0; overflow: auto; background: var(--surface-sunken); }
 .dev-cards { display: grid; gap: var(--space-5); padding: var(--space-6); }
+/* Grouped by kind (#520): a heading per group with its count and Sleep all / Wake all, its cards under it. */
+.dev-group + .dev-group { border-top: var(--border-w) solid var(--border-divider); }
+.dev-group__head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-6) 0; }
+.dev-group .dev-cards { padding-top: var(--space-4); }
+.dev-group__name { font-weight: var(--weight-bold); }
+.dev-group__meta { color: var(--text-secondary); font-size: var(--font-size-sm); font-weight: var(--weight-regular); }
 .dev-part { flex: 1 1 220px; min-width: 200px; align-self: flex-start; }
 .dev-part h4, .hw-group h4 { margin: 0 0 var(--space-3); font-size: var(--font-size-2xs); color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
 .dev-hidden { margin: var(--space-6) var(--space-6) 0; padding: var(--space-4) var(--space-5); border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-card); color: var(--text-secondary); font-size: var(--font-size-sm); }
