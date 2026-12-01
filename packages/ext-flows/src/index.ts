@@ -6,6 +6,7 @@
 import { registerExtension, registerFileType, type ExtensionDef, type FileType } from "@openclapper/model";
 import { EFFECTS, modelOf } from "@openclapper/ext-hardware";
 import { FLOW_MAX_MS, parseFlowMarkers, parseFlowTracks, type Flow, locksFromV2 } from "./flow.ts";
+import { parseFlowGroups } from "./groups.ts";
 import { stagesError, stagesFromV1, type FlowStage } from "./stage.ts";
 
 export const FLOWS: ExtensionDef = {
@@ -17,7 +18,7 @@ export const FLOWS: ExtensionDef = {
 };
 registerExtension(FLOWS);
 
-/** A flow's body: its length, whether it loops, its tracks and markers. The name is the file's. */
+/** A flow's body: its length, whether it loops, its tracks, markers, stages and groups. The name is the file's. */
 export type FlowBody = Omit<Flow, "id" | "name" | "updatedAt">;
 
 const EFFECT_IDS = new Set<string>(EFFECTS.map((e) => e.id));
@@ -25,7 +26,7 @@ const isKind = (id: string) => { const m = modelOf(id); return m?.type === "ligh
 
 /** Null when a flow's body is valid. */
 export function flowError(b: Record<string, unknown>): string | null {
-  for (const k of Object.keys(b)) if (!["durationMs", "loop", "tracks", "markers", "stages"].includes(k)) return `a flow has no "${k}"`;
+  for (const k of Object.keys(b)) if (!["durationMs", "loop", "tracks", "markers", "stages", "groups"].includes(k)) return `a flow has no "${k}"`;
   if (typeof b.durationMs !== "number" || !Number.isInteger(b.durationMs) || b.durationMs < 1000 || b.durationMs > FLOW_MAX_MS) return `durationMs is 1000 to ${FLOW_MAX_MS}`;
   if (typeof b.loop !== "boolean") return "loop is true or false";
   const t = parseFlowTracks(b.tracks, b.durationMs, isKind, (id) => EFFECT_IDS.has(id));
@@ -33,6 +34,8 @@ export function flowError(b: Record<string, unknown>): string | null {
   if (new Set(t.tracks.map((x) => x.id)).size !== t.tracks.length) return "each track has its own id";
   const m = parseFlowMarkers(b.markers, b.durationMs, new Set(t.tracks.map((x) => x.id)));
   if ("error" in m) return m.error;
+  const g = parseFlowGroups(b.groups, t.tracks);
+  if ("error" in g) return g.error;
   if (b.stages !== undefined) return stagesError(b.stages, t.tracks);
   return null;
 }
@@ -74,3 +77,4 @@ export * from "./edit.ts";
 export * from "./batch.ts";
 export * from "./look.ts";
 export * from "./stage.ts";
+export * from "./groups.ts";

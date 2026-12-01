@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { commandsFor, ease, inFade, nativeFades, nativeStep, parseFlowTracks, playedKeyframes, prerolled, sampleTrack, START_KEYFRAME, startKeyframe, syncSets, type FlowTrack, type Keyframe } from "./flow.ts";
+import { commandsFor, ease, inFade, nativeFades, nativeStep, parseFlowTracks, playedKeyframes, prerolled, sampleTrack, START_KEYFRAME, startKeyframe, sendsAsOne, stepChange, type FlowTrack, type Keyframe } from "./flow.ts";
 
 const kf = (at: number, x: Omit<Keyframe, "id" | "at">, id = `k${at}`): Keyframe => ({ id, at, ...x });
 const start = (x: Omit<Keyframe, "id" | "at">) => kf(0, x, START_KEYFRAME);
@@ -189,22 +189,25 @@ test("pre-roll: not across a fade, not while the light is off, not into or out o
   assert.deepEqual(prerolled(last, 500), sampleTrack(last, 500), "no keyframe after");
 });
 
-test("sync sets: the lights that get the same change, or the same brightness, at the same moment; the most frequent first", () => {
-  const track = (device: string | null, keyframes: Keyframe[], more: Partial<FlowTrack> = {}): FlowTrack => ({ id: `t-${device}`, name: "T", model: "aputure-mc", device, keyframes, ...more });
-  const dark = { power: true, intensity: 0 };
-  const flow = { durationMs: 10_000, tracks: [
-    // a and b do the same throughout; c has another colour but comes up with them and fades with them.
-    track("a", [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 }), kf(6000, { intensity: 1, fadeIn: "linear" })]),
-    track("b", [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 }), kf(6000, { intensity: 1, fadeIn: "linear" })]),
-    track("c", [start({ ...dark, hue: 240, sat: 1 }), kf(2000, { intensity: 0.5 }), kf(6000, { intensity: 1, fadeIn: "linear" })]),
-    // d changes alone; e is muted; a track without a device plays nothing.
-    track("d", [start({ power: true, intensity: 0.3, kelvin: 4000, gm: 0 }), kf(4000, { intensity: 0.7 })]),
-    track("e", [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 })], { muted: true }),
-    track(null, [start({ ...dark, hue: 0, sat: 1 }), kf(2000, { intensity: 0.5 })]),
-  ] };
-  assert.deepEqual(syncSets(flow), [["a", "b", "c"], ["a", "b"]]);
-  assert.deepEqual(syncSets(flow, 1), [["a", "b", "c"]]);
-  assert.deepEqual(syncSets({ durationMs: 1000, tracks: [flow.tracks[3]] }), []);
+test("the same change (#518): what a step changes, comparable across lights; different colours going to one level are the same", () => {
+  const red = { power: true, intensity: 0.2, mode: "colour" as const, hue: 0, sat: 1 }, blue = { ...red, hue: 240 };
+  assert.equal(stepChange(red, red), null, "nothing changes");
+  assert.equal(stepChange(red, { ...red, intensity: 0.5 }), stepChange(blue, { ...blue, intensity: 0.5 }), "the brightness alone");
+  assert.notEqual(stepChange(red, { ...red, intensity: 0.5 }), stepChange(blue, { ...blue, intensity: 0.6 }));
+  assert.notEqual(stepChange(red, { ...red, hue: 120 }), stepChange(blue, { ...blue, hue: 60 }), "different new colours");
+  // A new look carries the level the light has: two lights at different levels taking one colour differ.
+  assert.notEqual(stepChange(red, { ...red, hue: 120 }), stepChange({ ...blue, intensity: 0.8 }, { ...blue, intensity: 0.8, hue: 120 }));
+  assert.equal(stepChange(red, { ...red, hue: 120 }), stepChange(blue, { ...blue, hue: 120 }));
+  const white = { power: true, intensity: 0.4, mode: "white" as const, kelvin: 4000, gm: 0 };
+  assert.equal(stepChange(null, white), stepChange(null, { ...white }), "the start: everything");
+  assert.notEqual(stepChange(white, { ...white, power: false }), stepChange(white, { ...white, intensity: 0 }));
+  // Quantised as sent: a difference too small to send is the same change.
+  assert.equal(stepChange(white, { ...white, intensity: 0.50001 }), stepChange(white, { ...white, intensity: 0.5 }));
+  assert.equal(sendsAsOne(["a", "a"]), true);
+  assert.equal(sendsAsOne(["a", "b"]), false, "different changes");
+  assert.equal(sendsAsOne(["a", null]), false, "only some change");
+  assert.equal(sendsAsOne([null, null]), false, "nothing changes");
+  assert.equal(sendsAsOne(["a"]), false, "one light alone");
 });
 
 test("Fade in is a one-shot: one run at its keyframe; the next keyframe takes the light back with a white or colour (#426)", async () => {

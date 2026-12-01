@@ -4,6 +4,7 @@ import { fixtureKind, modelOf } from "@openclapper/ext-hardware";
 import { effectSettingsOf } from "@openclapper/ext-hardware";
 import { effectRuns, runLength, sampleTrack, START_KEYFRAME, startKeyframe, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, LIGHT_SUBLOCKS, type LockParam } from "./flow.ts";
 import type { FlowBody } from "./index.ts";
+import { groupsWithout } from "./groups.ts";
 import { withoutLight } from "./stage.ts";
 
 /** Times snap to half seconds (#426): keyframes, markers, margins, the length. Older times off that grid stay until moved. */
@@ -55,11 +56,11 @@ export const setLock = (b: FlowBody, trackId: string, p: LockParam, on: boolean)
   if (!locked.length) delete n.locked;
   return n;
 });
-/** A track removed with what belongs to it: its markers, and its widget on every stage (#426). */
-export const removeTrack = (b: FlowBody, trackId: string): FlowBody => ({
+/** A track removed with what belongs to it: its markers, its widget on every stage (#426), its place in a group (#518). */
+export const removeTrack = (b: FlowBody, trackId: string): FlowBody => groupsWithout({
   ...b, tracks: b.tracks.filter((t) => t.id !== trackId), markers: (b.markers ?? []).filter((m) => m.trackId !== trackId),
   ...(b.stages ? { stages: b.stages.map((s) => withoutLight(s, trackId)) } : {}),
-});
+}, trackId);
 
 /**
  * A keyframe at a time on a track (snapped; none when one is there already): a light's carries the intensity the
