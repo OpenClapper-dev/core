@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx } from "@openclapper/design";
 import { compareNames, effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
-import { effectRuns, fmtSeconds, groupLinks, moveTrack, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
+import { effectRuns, fmtSeconds, groupLinks, moveTracks, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
@@ -36,7 +36,7 @@ export interface LanesProps {
   /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to, from the tracks as the drag began. */
   onRun: (trackId: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }, base: FlowTrack[]) => void;
   onTile: (trackId: string, toId: string) => void; onPickTrack: (trackId: string) => void;
-  onTrack: (trackId: string, fn: (t: FlowTrack) => FlowTrack) => void; onRemoveTrack: (trackId: string) => void; onMoveTrack: (trackId: string, before: string | null) => void;
+  onTrack: (trackId: string, fn: (t: FlowTrack) => FlowTrack) => void; onRemoveTrack: (trackId: string) => void; /** A drag of a track or a group (moveTracks). */ onMove: (m: TrackMove) => void;
   onHeight: (trackId: string, h: number) => void;
   /** A group (#518) renamed or removed from its head above its tracks. */
   onRenameGroup: (id: string, name: string) => void; onRemoveGroup: (id: string) => void;
@@ -66,11 +66,12 @@ export function Lanes(p: LanesProps) {
   const perSec = rulerW / Math.max(1, flow.durationMs / 1000);
   const step = RULER_STEPS.find((x) => x * perSec >= 36) ?? RULER_STEPS[RULER_STEPS.length - 1];
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
-  // A track being dragged by its grip: the lanes show the order a drop there would give (moveTrack, so a group moves
-  // as a block as it will), the other rows slide to make room and the dragged one follows the pointer.
-  const [moving, setMoving] = useState<{ id: string; before: string | null } | null>(null);
+  // A track or a group being dragged by its grip: the lanes show the order a drop there gives (moveTracks: a grouped
+  // track stays in its group, a block never goes into a group), the other rows slide to make room and what is dragged
+  // follows the pointer.
+  const [moving, setMoving] = useState<TrackMove | null>(null);
   const grab = useRef<{ y: number; at: number } | null>(null);
-  const tracks = moving ? moveTrack(flow, moving.id, moving.before).tracks : flow.tracks;
+  const tracks = moving ? moveTracks(flow, moving).tracks : flow.tracks;
   // Where a group's lights go out as one message (#518): the player's rule, shared.
   const links = groupLinks(flow);
   const timeAt = (clientX: number) => { const r = rulerRef.current!.getBoundingClientRect(); return Math.min(flow.durationMs, Math.max(0, snap(((clientX - r.left) / r.width) * flow.durationMs))); };
@@ -87,10 +88,11 @@ export function Lanes(p: LanesProps) {
   useLayoutEffect(() => {
     const root = lanesRef.current; if (!root) return;
     const tops = new Map<string, number>();
+    const dragged = new Set(moving ? draggedEls(moving).map((x) => x.dataset.slide!) : []);
     for (const el of root.querySelectorAll<HTMLElement>("[data-slide]")) {
       const key = el.dataset.slide!, top = el.offsetTop, was = lastTops.current.get(key);
       tops.set(key, top);
-      if (was === undefined || was === top || key === moving?.id) continue;
+      if (was === undefined || was === top || dragged.has(key)) continue;
       el.style.transition = "none"; el.style.transform = `translateY(${was - top}px)`;
       void el.offsetHeight;
       el.style.transition = "transform var(--dur-fast) var(--ease)"; el.style.transform = "";
@@ -98,38 +100,66 @@ export function Lanes(p: LanesProps) {
     lastTops.current = tops;
     follow();
   }, [order]);
-  // The dragged row under the pointer, wherever the order put its slot.
-  const follow = () => {
-    const g = grab.current, el = moving && lanesRef.current?.querySelector<HTMLElement>(`[data-slide="${moving.id}"]`);
-    if (!g || !el) return;
-    el.style.transition = "none"; el.style.transform = `translateY(${g.y - g.at - el.offsetTop}px)`;
+  // What is dragged (a track's row; a group's head and rows) under the pointer, wherever the order put its slot.
+  const draggedEls = (m: TrackMove) => {
+    const root = lanesRef.current; if (!root) return [];
+    const keys = m.kind === "group" ? [`g-${m.id}`, ...(flow.groups?.find((g) => g.id === m.id)?.tracks ?? [])] : [m.id];
+    return keys.map((k) => root.querySelector<HTMLElement>(`[data-slide="${k}"]`)).filter((x): x is HTMLElement => !!x);
   };
-  const pressGrip = (e: PointerEvent, id: string) => {
+  // Positions within the lanes: offsetTop ignores the scroll of the box the lanes scroll in (it sits between them and
+  // the offset parent), the pointer's rectangle does not; both are taken against the lanes themselves.
+  const posOf = (el: HTMLElement) => el.offsetTop - lanesRef.current!.offsetTop;
+  const yIn = (ev: PointerEvent) => ev.clientY - lanesRef.current!.getBoundingClientRect().top;
+  const follow = () => {
+    const g = grab.current, els = moving ? draggedEls(moving) : [];
+    if (!g || !els.length) return;
+    const dy = g.y - g.at - posOf(els[0]);
+    for (const el of els) { el.style.transition = "none"; el.style.transform = `translateY(${dy}px)`; }
+  };
+  // Where a drop at `y` goes: a grouped track before the first other track of its group below the middle (none: the
+  // group's end); a block before the first other block whose middle lies below (none: the end).
+  const targetAt = (m: TrackMove, y: number): string | null => {
+    const root = lanesRef.current!;
+    const mine = m.kind === "track" ? flow.groups?.find((g) => g.tracks.includes(m.id)) : undefined;
+    const els = [...root.querySelectorAll<HTMLElement>("[data-slide]")];
+    if (mine) {
+      for (const el of els) {
+        const id = el.dataset.slide!;
+        if (id === m.id || !mine.tracks.includes(id)) continue;
+        if (posOf(el) + el.offsetHeight / 2 > y) return id;
+      }
+      return null;
+    }
+    // The blocks as they stand: a group (its head and tracks) or a track in no group.
+    const blocks: { key: string; first: string | null; top: number; bottom: number }[] = [];
+    for (const el of els) {
+      const id = el.dataset.slide!, g = id.startsWith("g-") ? id.slice(2) : flow.groups?.find((x) => x.tracks.includes(id))?.id;
+      const key = g ? `g-${g}` : id, last = blocks[blocks.length - 1];
+      if (last?.key === key) { last.bottom = posOf(el) + el.offsetHeight; if (!last.first && !id.startsWith("g-")) last.first = id; continue; }
+      blocks.push({ key, first: id.startsWith("g-") ? null : id, top: posOf(el), bottom: posOf(el) + el.offsetHeight });
+    }
+    const self = m.kind === "group" ? `g-${m.id}` : m.id;
+    return blocks.find((x) => x.key !== self && (x.top + x.bottom) / 2 > y)?.first ?? null;
+  };
+  const pressGrip = (e: PointerEvent, what: Omit<TrackMove, "before">) => {
     e.stopPropagation();
     if (e.button !== 0 || p.locked) return;
-    const row = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-slide]"), frame = row?.offsetParent as HTMLElement | null;
-    if (!row || !frame) return;
-    const yOf = (ev: PointerEvent) => ev.clientY - frame.getBoundingClientRect().top + frame.scrollTop;
-    grab.current = { y: yOf(e), at: yOf(e) - row.offsetTop };
-    const start = flow.tracks.findIndex((t) => t.id === id), after: string | null = flow.tracks[start + 1]?.id ?? null;
-    let cur: { id: string; before: string | null } = { id, before: after };
+    const el = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-slide]");
+    if (!el) return;
+    grab.current = { y: yIn(e), at: yIn(e) - posOf(el) };
+    const was = flow.tracks.map((t) => t.id).join(",");
+    let cur: TrackMove = { ...what, before: targetAt({ ...what, before: null }, posOf(el) + el.offsetHeight / 2 + 1) };
     setMoving(cur);
     gesture((ev) => {
-      grab.current!.y = yOf(ev);
-      // Before the first other row whose middle lies below the pointer (none: to the end).
-      let before: string | null = null;
-      for (const el of lanesRef.current!.querySelectorAll<HTMLElement>("[data-row]")) {
-        if (el.dataset.row === id) continue;
-        if (el.offsetTop + el.offsetHeight / 2 > grab.current!.y) { before = el.dataset.row!; break; }
-      }
-      if (before !== cur.before) { cur = { id, before }; setMoving(cur); }
+      grab.current!.y = yIn(ev);
+      const before = targetAt(cur, grab.current!.y);
+      if (before !== cur.before) { cur = { ...cur, before }; setMoving(cur); }
       follow();
     }, () => {
-      const el = lanesRef.current?.querySelector<HTMLElement>(`[data-slide="${id}"]`);
-      if (el) { el.style.transition = "transform var(--dur-fast) var(--ease)"; el.style.transform = ""; }
+      for (const x of draggedEls(cur)) { x.style.transition = "transform var(--dur-fast) var(--ease)"; x.style.transform = ""; }
       grab.current = null;
       setMoving(null);
-      if (cur.before !== after) p.onMoveTrack(id, cur.before);
+      if (moveTracks(flow, cur).tracks.map((t) => t.id).join(",") !== was) p.onMove(cur);
     });
   };
 
@@ -233,8 +263,8 @@ export function Lanes(p: LanesProps) {
         const inG = (t?: FlowTrack) => !!t && !!g && g.tracks.includes(t.id);
         const first = !!g && !inG(tracks[i - 1]), last = !!g && !inG(tracks[i + 1]);
         const at = g ? links.filter((l) => l.group === g.id).map((l) => l.at) : [];
-        const row = <TrackRow key={tr.id} {...p} tr={tr} pct={pct} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={g ? { first, last, links: at } : null} dragged={moving?.id === tr.id} onGrip={pressGrip} />;
-        return first ? [<GroupHead key={`g-${g!.id}`} {...p} g={g!} links={at} pct={pct} />, row] : row;
+        const row = <TrackRow key={tr.id} {...p} tr={tr} pct={pct} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={g ? { first, last, links: at } : null} dragged={moving?.kind === "track" ? moving.id === tr.id : !!g && moving?.id === g.id} onGrip={(e) => pressGrip(e, { kind: "track", id: tr.id })} />;
+        return first ? [<GroupHead key={`g-${g!.id}`} {...p} g={g!} links={at} pct={pct} dragged={moving?.kind === "group" && moving.id === g!.id} onGrip={(e) => pressGrip(e, { kind: "group", id: g!.id })} />, row] : row;
       })}
       {flow.tracks.length === 0 && <p className="fl-empty">Add a track: pick the type of light or camera it is for, then assign a device to it.</p>}
       {box && <div className="fl-box" style={{ left: `${Math.min(box.x0, box.x1)}px`, top: `${Math.min(box.y0, box.y1)}px`, width: `${Math.abs(box.x1 - box.x0)}px`, height: `${Math.abs(box.y1 - box.y0)}px` }} />}
@@ -284,11 +314,12 @@ function MarkStrip(p: LanesProps & { markers: FlowMarker[]; trackId?: string; pc
 }
 
 /** A group's head (#518): its name (renamed here), Remove, the top of its bracket, and a mark where it goes out as one. */
-function GroupHead(p: LanesProps & { g: FlowGroup; links: number[]; pct: (t: number) => string }) {
+function GroupHead(p: LanesProps & { g: FlowGroup; links: number[]; pct: (t: number) => string; dragged: boolean; onGrip: (e: PointerEvent) => void }) {
   return (
-    <div className="fl-row fl-row--group" data-slide={`g-${p.g.id}`}>
+    <div className={cx("fl-row fl-row--group", p.dragged && "is-dragged")} data-slide={`g-${p.g.id}`}>
       <div className="fl-label fl-group-head">
         <span className="fl-bracket is-head" aria-hidden="true" />
+        <span className="fl-label__grip" onPointerDown={p.onGrip} title="Drag to move the whole group"><Icon name="grip" size={14} /></span>
         <Icon name="group" size={14} />
         <Draft value={p.g.name} commit={(v) => { if (v.trim()) p.onRenameGroup(p.g.id, v); }}>{(d) => <input className="fl-name" aria-label="Group name" disabled={p.locked} maxLength={GROUP_NAME_MAX} title="A group: where all of its lights change the same way at once, they get one message" {...d} />}</Draft>
         <Button size="sm" variant="quiet" icon="close" label="Remove the group (the tracks stay)" disabled={p.locked} onClick={() => p.onRemoveGroup(p.g.id)} />
@@ -306,7 +337,7 @@ function onStages(flow: Flow, track: string): string {
   return !n ? "" : all.length === 1 ? " · on the stage" : ` · on ${n} of ${all.length} stages`;
 }
 
-function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null; /** It is being dragged by its grip. */ dragged: boolean; onGrip: (e: PointerEvent, trackId: string) => void }) {
+function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null; /** It is being dragged by its grip (alone, or with its group). */ dragged: boolean; onGrip: (e: PointerEvent) => void }) {
   const { tr, flow, pct } = p;
   const model = modelOf(tr.model);
   const camera = model?.type === "camera";
@@ -364,7 +395,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
       <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked", p.group && "in-group")}
         onClick={(e) => { if (!(e.target as Element).closest("button, input, select, a, .oc-select, .oc-popover, .fl-label__grip, .fl-resize")) p.onPickTrack(tr.id); }}>
         {p.group && <span className={cx("fl-bracket", p.group.last && "is-last")} aria-hidden="true" />}
-        <span className="fl-label__grip" onPointerDown={(e) => p.onGrip(e, tr.id)} title="Drag to reorder the tracks"><Icon name="grip" size={14} /></span>
+        <span className="fl-label__grip" onPointerDown={p.onGrip} title={p.group ? "Drag to reorder within the group" : "Drag to reorder the tracks"}><Icon name="grip" size={14} /></span>
         <div className="fl-label__text">
           <div className="fl-label__top">
             <Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) p.onTrack(tr.id, (t) => ({ ...t, name })); }}>{(d) => <input className="fl-name" aria-label="Track name" disabled={p.locked} maxLength={60} {...d} />}</Draft>

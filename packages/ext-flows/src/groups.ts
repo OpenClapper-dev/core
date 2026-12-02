@@ -161,16 +161,32 @@ export const renameGroup = (b: FlowBody, id: string, name: string): FlowBody => 
 export const removeGroup = (b: FlowBody, id: string): FlowBody => (b.groups ? withGroups(b, b.groups.filter((g) => g.id !== id)) : b);
 
 /**
- * A track moved before another (null: to the end). A grouped track moved within its group reorders the group; moved
- * elsewhere it takes its whole group along; dropped inside another group it goes before that group.
+ * What a drag of the lanes moves (#518): a track (`kind: "track"`) or a whole group (`kind: "group"`, its id), before
+ * the track `before` (null: to the end). A drag never changes what is in a group; the Group field does that.
  */
-export function moveTrack(b: FlowBody, trackId: string, before: string | null): FlowBody {
-  const g = groupOf(b, trackId), target = before ? groupOf(b, before) : undefined;
-  const moving = g && target !== g ? b.tracks.filter((t) => g.tracks.includes(t.id)) : b.tracks.filter((t) => t.id === trackId);
+export interface TrackMove { kind: "track" | "group"; id: string; before: string | null }
+
+/**
+ * The flow with a drag's move made. A track in a group moves only within it (`before` one of its group, null: to the
+ * group's end). A track in no group, or a whole group, moves as a block among the blocks: before the block `before`
+ * belongs to, never into a group.
+ */
+export function moveTracks(b: FlowBody, m: TrackMove): FlowBody {
+  const g = m.kind === "group" ? b.groups?.find((x) => x.id === m.id) : groupOf(b, m.id);
+  if (m.kind === "group" && !g) return b;
+  if (m.kind === "track" && g) {
+    const mates = b.tracks.filter((t) => g.tracks.includes(t.id)), me = mates.find((t) => t.id === m.id)!;
+    const rest = mates.filter((t) => t !== me), at = m.before && g.tracks.includes(m.before) ? rest.findIndex((t) => t.id === m.before) : rest.length;
+    const order = [...rest.slice(0, at), me, ...rest.slice(at)];
+    let i = 0;
+    return { ...b, tracks: b.tracks.map((t) => (g.tracks.includes(t.id) ? order[i++] : t)) };
+  }
+  const moving = g ? b.tracks.filter((t) => g.tracks.includes(t.id)) : b.tracks.filter((t) => t.id === m.id);
   if (!moving.length) return b;
   const rest = b.tracks.filter((t) => !moving.includes(t));
-  // Into another block: before its first track.
-  const anchor = target && target !== g ? rest.find((t) => target.tracks.includes(t.id))?.id ?? before : before;
+  // Into a group: before its first track.
+  const target = m.before ? groupOf(b, m.before) : undefined;
+  const anchor = target ? rest.find((t) => target.tracks.includes(t.id))?.id ?? null : m.before;
   const at = anchor === null ? rest.length : rest.findIndex((t) => t.id === anchor);
   if (at < 0) return b;
   return { ...b, tracks: keepGroupsTogether([...rest.slice(0, at), ...moving, ...rest.slice(at)], b.groups) };

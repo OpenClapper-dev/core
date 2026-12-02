@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import type { LightCommand } from "@openclapper/ext-hardware";
 import { START_KEYFRAME, type Flow, type FlowTrack, type Keyframe } from "./flow.ts";
-import { addGroup, groupDevices, groupLinks, keepGroupsTogether, moveTrack, parseFlowGroups, removeGroup, renameGroup, setTrackGroup, type FlowGroup } from "./groups.ts";
+import { addGroup, groupDevices, groupLinks, keepGroupsTogether, moveTracks, parseFlowGroups, removeGroup, renameGroup, setTrackGroup, type FlowGroup } from "./groups.ts";
 import { removeTrack } from "./edit.ts";
 import { flowError, type FlowBody } from "./index.ts";
 import { FlowEmitter } from "./player.ts";
@@ -48,9 +48,16 @@ test("a group's tracks stay together: kept as one block, moved as one", () => {
   const groups = [{ id: "g", name: "G", tracks: ["a", "b"] }];
   assert.deepEqual(keepGroupsTogether(tracks, groups).map((t) => t.id), ["a", "b", "x", "y"]);
   const b = body(keepGroupsTogether(tracks, groups), groups);
-  assert.deepEqual(moveTrack(b, "a", null).tracks.map((t) => t.id), ["x", "y", "a", "b"], "the whole group moves");
-  assert.deepEqual(moveTrack(b, "b", "a").tracks.map((t) => t.id), ["b", "a", "x", "y"], "within the group: reordered");
-  assert.deepEqual(moveTrack(b, "y", "b").tracks.map((t) => t.id), ["y", "a", "b", "x"], "into a group: before it");
+  const ids = (m: Parameters<typeof moveTracks>[1]) => moveTracks(b, m).tracks.map((t) => t.id);
+  assert.deepEqual(ids({ kind: "group", id: "g", before: null }), ["x", "y", "a", "b"], "the whole group moves");
+  assert.deepEqual(ids({ kind: "group", id: "g", before: "y" }), ["x", "a", "b", "y"]);
+  assert.deepEqual(ids({ kind: "track", id: "b", before: "a" }), ["b", "a", "x", "y"], "within the group: reordered");
+  assert.deepEqual(ids({ kind: "track", id: "a", before: null }), ["b", "a", "x", "y"], "null: to the group's end");
+  assert.deepEqual(ids({ kind: "track", id: "a", before: "y" }), ["b", "a", "x", "y"], "a grouped track never leaves its group");
+  assert.deepEqual(ids({ kind: "track", id: "y", before: "b" }), ["y", "a", "b", "x"], "into a group: before it, not in it");
+  assert.deepEqual(moveTracks(b, { kind: "track", id: "y", before: "b" }).groups, groups);
+  assert.deepEqual(ids({ kind: "track", id: "x", before: null }), ["a", "b", "y", "x"]);
+  assert.equal(moveTracks(b, { kind: "group", id: "nope", before: null }), b);
 });
 
 test("the lights a group reaches: its assigned, unmuted tracks, two or more", () => {
