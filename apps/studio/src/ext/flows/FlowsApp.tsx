@@ -10,7 +10,7 @@ import {
   cx, dockMove, dockShow, useDockLayout, type DockPanel,
 } from "@openclapper/design";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
-import { addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, copyStage, resizeStage, emptyStage, flowBodyOf, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_NAME_MAX, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
+import { addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, copyStage, resizeStage, emptyStage, flowBodyOf, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_NAME_MAX, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupDevices, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
@@ -184,7 +184,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const [passive, setPassive] = useState(false);
   const passiveRef = useRef(passive);
   passiveRef.current = passive;
-  const send: SendLight = (id, cmd) => { if (proxyRef.current && !passiveRef.current) sendCommand(id, cmd); };
+  const send: SendLight = (id, cmd, together) => { if (proxyRef.current && !passiveRef.current) sendCommand(id, cmd, together); };
   const player = useRef<FlowPlayer | null>(null);
   player.current ??= new FlowPlayer(() => flowRef.current, send, { now: () => performance.now(), setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>) },
     { tick: (t) => setPlayhead(t), end: (t) => { setPlayhead(t); setPlaying(false); } });
@@ -200,14 +200,16 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   useEffect(() => { if (!runActive) player.current?.emitter.reset(); else setPlaying(false); }, [runActive]);
   // A proxy that (re)appears knows nothing of what was sent before: Live sends everything again.
   useEffect(() => { if (proxy) player.current?.emitter.reset(); }, [proxy, hw.state?.phone.id]);
-  const tracksKey = JSON.stringify(body.tracks);
+  const tracksKey = JSON.stringify([body.tracks, body.groups]);
   useEffect(() => { if (!playing && live && !runActive && proxy && !passive) player.current!.emitter.emit(flowRef.current, playhead, false, send); }, [playhead, tracksKey, live, playing, proxy, runActive, passive]);
   // The flow holds the lights of its tracks while Live or playing (passive mode, #426); Passive puts them to 0.
   const devicesKey = body.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])).join(",");
+  // The declared groups (#518): the proxy makes them while the flow holds its lights.
+  const groupsKey = JSON.stringify(groupDevices(body));
   useEffect(() => {
-    claimDevices(`flow:${f.id}`, devicesKey && (passive || (proxy && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive }] } : null);
+    claimDevices(`flow:${f.id}`, devicesKey && (passive || (proxy && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive, groups: JSON.parse(groupsKey) as string[][] }] } : null);
     if (!passive) player.current?.emitter.reset();
-  }, [devicesKey, passive, proxy, live, playing]);
+  }, [devicesKey, groupsKey, passive, proxy, live, playing]);
   useEffect(() => () => claimDevices(`flow:${f.id}`, null), []);
   // The phone's position, carried on between its reports.
   const [, tickRun] = useState(0);
@@ -311,7 +313,14 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     removeTrackAll(id);
     setTrackPick((x) => (x === id ? null : x));
   };
-  const removeTrackAll = (id: string) => change((b) => ({ ...b, tracks: b.tracks.filter((t) => t.id !== id), markers: (b.markers ?? []).map((m) => (m.trackId === id ? { id: m.id, at: m.at, name: m.name, ...(m.end !== undefined ? { end: m.end } : {}) } : m)), ...(b.stages ? { stages: b.stages.map((s) => withoutLight(s, id)) } : {}) }));
+  const removeTrackAll = (id: string) => change((b) => groupsWithout({ ...b, tracks: b.tracks.filter((t) => t.id !== id), markers: (b.markers ?? []).map((m) => (m.trackId === id ? { id: m.id, at: m.at, name: m.name, ...(m.end !== undefined ? { end: m.end } : {}) } : m)), ...(b.stages ? { stages: b.stages.map((s) => withoutLight(s, id)) } : {}) }, id));
+  // Groups (#518): a track's panel puts it into one; the group's head in the lanes renames or removes it.
+  const groupActions = (trackId: string) => ({
+    groups: body.groups ?? [],
+    onGroup: (id: string | null) => change((b) => (id === "new" ? addGroup(b, newId(), [trackId]) : setTrackGroup(b, trackId, id))),
+    onRename: (id: string, name: string) => change((b) => renameGroup(b, id, name)),
+    onRemoveGroup: (id: string) => change((b) => removeGroup(b, id)),
+  });
 
   // The stage picker and its menu (#426): perspectives on the same tracks; the shown one is this browser's.
   const pickStage = (id: string) => { setStageSel(null); showStageId(id); };
@@ -485,7 +494,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
       onStepped={(st) => patchTrack(tileTrack.id, (t) => ({ ...t, keyframes: t.keyframes.map((k) => { if (k.id !== tileKf.id) return k; const n = { ...k }; if (st) n.fadeStepped = true; else delete n.fadeStepped; return n; }) }))} />
     : marker ? <MarkerInspect key={marker.id} m={marker} flow={flow} onChange={(fn) => patchMarker(marker.id, fn)} onDelete={() => { change((b) => ({ ...b, markers: (b.markers ?? []).filter((m) => m.id !== marker.id) })); setSel(new Set()); }} />
     : pickedTrack ? <TrackInspect tr={pickedTrack} custom={heights[pickedTrack.id] !== undefined} onChange={(fn) => patchTrack(pickedTrack.id, fn)} onHeight={() => setHeights((h) => { const n = { ...h }; delete n[pickedTrack.id]; return n; })}
-      onRemove={() => void askRemoveTrack(pickedTrack.id)} />
+      onRemove={() => void askRemoveTrack(pickedTrack.id)} group={groupActions(pickedTrack.id)} />
     : sel.size > 1 ? <SelectionInspect n={sel.size} offer={batchOffer(body, sel, hidesOf)} levelStep={levelStep} durationMs={body.durationMs} onChange={change} onDelete={() => deleteSelected()} />
     : <NothingChosen />;
 
@@ -517,7 +526,8 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
       }}
       onPickTrack={(id) => { setSel(new Set()); setTile(null); setTrackPick(id); }}
       onTrack={patchTrack} onRemoveTrack={(id) => void askRemoveTrack(id)}
-      onMoveTrack={(id, before) => change((b) => { const t = b.tracks.find((x) => x.id === id)!; const rest = b.tracks.filter((x) => x.id !== id); const i = before ? rest.findIndex((x) => x.id === before) : rest.length; return { ...b, tracks: [...rest.slice(0, i), t, ...rest.slice(i)] }; })}
+      onMove={(m) => change((b) => moveTracks(b, m))}
+      onRenameGroup={(id, name) => change((b) => renameGroup(b, id, name))} onRemoveGroup={(id) => change((b) => removeGroup(b, id))}
       onHeight={(id, h) => setHeights((x) => ({ ...x, [id]: h }))}
       onMarkerAdd={addMarker} onMarkerPick={(id) => pickMarker(id)} onMarkerResize={(id, edge, at) => patchMarker(id, (m) => ({ ...m, [edge]: at }))} marked={stageSel?.kind === "light" ? stageSel.track : null} />
   );
@@ -532,7 +542,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         {/* The connections from here (#514): Reconnect all as in Devices, and the groups the lights move through at once. */}
         <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices: drops every connection and connects again, one by one; the lights' groups are made afresh" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
         <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="The groups this flow's lights move through at once" />}>
-          <LightGroups groups={groupsGlance(hw.state?.groups, body.tracks.flatMap((t) => (t.device ? [t.device] : [])), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} on={hw.state?.groupsOn !== false}
+          <LightGroups groups={groupsGlance(hw.state?.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} on={hw.state?.groupsOn !== false}
             onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "One message per light: reconnecting"); }} />
         </Popover>
         <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={stageLayout.on ? "Hide the stage (Shift+S)" : "Show the stage (Shift+S)"} onClick={toggleStage} />
@@ -544,11 +554,11 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         <Button size="sm" variant={playing ? "secondary" : "primary"} icon={playing ? "stop" : "play"} disabled={runActive && !runsThis} title={playing ? "Stop and go back (Space); K stops here" : proxy ? "Play from the playhead (Space)" : "Play from the playhead (Space): without a proxy, on the stage only"} onClick={play}>{runsThis ? "Stop" : playing ? "Stop" : "Play"}</Button>
       </div>
       {runActive && run && (
-        <div className="fl-run"><Banner tone="info" icon="mobile" title={run.phase === "loading" ? "Starting on the device…" : `Running on the device: ${run.name ?? "a flow"}`} action={<Button size="sm" icon="stop" onClick={() => requestRun({ type: "stop" })}>Stop</Button>}>
+        <div className="fl-running"><Banner tone="info" icon="mobile" title={run.phase === "loading" ? "Starting on the device…" : `Running on the device: ${run.name ?? "a flow"}`} action={<Button size="sm" icon="stop" onClick={() => requestRun({ type: "stop" })}>Stop</Button>}>
           {runsThis ? "The device plays it on its own; this flow is locked until it stops (Space). The playhead follows the device." : "Play and Live are off while the device runs a flow."}
         </Banner></div>
       )}
-      {run?.phase === "error" && run.flow === f.id && <div className="fl-run"><Banner tone="danger" title={run.error ?? "Not started on the device"} /></div>}
+      {run?.phase === "error" && run.flow === f.id && <div className="fl-running"><Banner tone="danger" title={run.error ?? "Not started on the device"} /></div>}
       {stageLayout.on && <>
         <StagePane tags={view.tags} flow={flow} stage={stage} picker={stagePicker} t={runsThis ? runAt : playhead} editing={!readonly} drawing={drawing} onDrawing={setDrawing} sel={stageSel} onSel={pickOnStage}
           marked={selTrack?.id ?? tileTrack?.id ?? pickedTrack?.id ?? null} flash={flash} height={stageLayout.h} photos={photos} onChange={changeStage} />

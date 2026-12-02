@@ -7,9 +7,10 @@ import { CONFIG_STATUS, GENERIC_ONOFF_SERVER, LIGHT_LIGHTNESS_SERVER, modelSubsc
  * slider (Sidus Link 2.0.50: group addresses 0xC000–0xC0FF, 0xC000 its "All"; each light subscribed when it is
  * paired or put into a group).
  *
- * Nobody manages these groups: the phone makes one for every set of lights that get the same value together, when
- * it has seen the set twice or was told a flow needs it (`prepare`). A group works from its second listening light
- * on and for those that listen; the others still get their own message until they are subscribed. The table (which
+ * The groups are declared in the flows (#518): the phone makes exactly the sets it is told the flows in use need
+ * (`prepare`), and nothing from lights that merely changed together. A light is taken out of a group it is no longer
+ * in. A group is used only for a message all of its lights get (`lookup` with the whole set), and works from its second
+ * listening light on and for those that listen; the others still get their own message until they are subscribed. The table (which
  * address is for which lights, who listens) is kept on the phone. A light the phone has no record of has its list
  * emptied first, so after a lost table (a reinstall and a key restore) nothing stale answers a reused address.
  *
@@ -53,8 +54,6 @@ export const GROUP_FIRST = 0xc001, GROUP_LAST = 0xc0ff;
  * light that answers "insufficient resources" makes the least recently used of its groups give way.
  */
 export const GROUPS_MAX = 8;
-/** A set not asked for by a flow becomes a group when it was seen this often: a one-off overlap makes none. */
-export const SEEN_BEFORE_GROUP = 2;
 
 export interface GroupsOptions {
   store: GroupStore;
@@ -80,7 +79,6 @@ const normal = (members: number[]) => [...new Set(members)].sort((a, b) => a - b
 export class SyncGroups {
   private table: GroupTable;
   private readonly o: GroupsOptions;
-  private readonly seen = new Map<string, number>();
   private readonly notBefore = new Map<number, number>();
   private readonly waiters = new Set<() => void>();
   /** "address:light" confirmed in this connection: only these count as listening. */
@@ -106,41 +104,40 @@ export class SyncGroups {
   }
 
   /**
-   * One address that reaches `primary` and as many of `others` as possible at once, with the lights that listen to it
-   * (all of them among these); null when there is none yet. Notes the whole set: seen often enough, it gets its own group.
+   * The address of the group made for exactly `primary` (the light in turn) and `others` (a declared group, all of whose
+   * lights get this message now), with the lights that listen to it; null when there is none yet, or `primary` does not
+   * listen yet. Never a group for a part of its lights, nor one serving a larger set.
    */
   lookup(primary: number, others: number[]): { address: number; listening: number[] } | null {
-    const set = normal([primary, ...others]);
-    if (set.length < 2) return null;
-    const key = keyOf(set);
-    if (!this.table.groups.some((g) => !g.retired && keyOf(g.members) === key)) {
-      const n = (this.seen.get(key) ?? 0) + 1;
-      this.seen.set(key, n);
-      if (n >= SEEN_BEFORE_GROUP) { this.seen.delete(key); this.make(set); }
-    }
+    const members = normal([primary, ...others]);
+    if (members.length < 2) return null;
     // A light in reach that may still listen to an address from before: no group until it is emptied (#518).
     if (this.unknown() !== undefined) { this.kick(); return null; }
-    let best: SyncGroup | null = null;
-    let bestListening: number[] = [];
-    for (const g of this.table.groups) {
-      if (g.retired || !g.members.every((m) => set.includes(m))) continue;
-      const l = this.listening(g);
-      if (l.length < 2 || !l.includes(primary)) continue;
-      if (!best || l.length > bestListening.length) { best = g; bestListening = l; }
-    }
-    // A group of this set that is not confirmed yet (just connected): ask on.
-    if (!best) { this.kick(); return null; }
-    best.usedAt = this.o.now();
-    if (bestListening.length < best.members.length) this.kick();
-    return { address: best.address, listening: bestListening };
+    const g = this.table.groups.find((x) => !x.retired && keyOf(x.members) === keyOf(members));
+    if (!g) return null;
+    const l = this.listening(g);
+    // Not confirmed yet (just connected): ask on; meanwhile each light gets its own message.
+    if (l.length < 2 || !l.includes(primary)) { this.kick(); return null; }
+    g.usedAt = this.o.now();
+    if (l.length < g.members.length) this.kick();
+    return { address: g.address, listening: l };
   }
 
-  /** A flow is about to need these sets (the first is the most important): make their groups now. */
+  /**
+   * The sets the flows in use declare (#518; the first the most important): their groups are made now, and a light is
+   * taken out of every other group that has one of these lights, so it listens only to the groups it is in. Groups of
+   * other lights stay for a flow used again (GROUPS_MAX, the least recently used giving way).
+   */
   prepare(sets: number[][]) {
-    const wanted = sets.map(normal).filter((s) => s.length >= 2).slice(0, this.o.max ?? GROUPS_MAX);
+    const seen = new Set<string>();
+    const wanted = sets.map(normal).filter((s) => s.length >= 2 && !seen.has(keyOf(s)) && !!seen.add(keyOf(s))).slice(0, this.o.max ?? GROUPS_MAX);
+    const keys = new Set(wanted.map(keyOf)), lights = new Set(wanted.flat());
+    for (const g of this.table.groups) if (!g.retired && !keys.has(keyOf(g.members)) && g.members.some((m) => lights.has(m))) this.retire(g);
     // Later sets count as used longer ago: they are made after the first and give way before it.
     const now = this.o.now();
     wanted.forEach((set, i) => this.make(set, now - i));
+    this.save();
+    this.kick();
   }
 
   /** Whether every light of every set that can be reached listens to its group: nothing left to wait for. */

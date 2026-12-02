@@ -81,6 +81,10 @@ test("passive mode: what holds a light, and what is left at 0", async () => {
   assert.deepEqual(parseClaim({ hand: true, flows: [{ devices: [a], passive: false }] }), { hand: true, flows: [{ devices: [a], passive: false }] });
   assert.equal(parseClaim({ hand: "yes", flows: [] }), null);
   assert.equal(parseClaim({ hand: false, flows: [{ devices: ["x"], passive: false }] }), null);
+  // A flow's declared groups (#518): sets of two or more devices.
+  assert.deepEqual(parseClaim({ hand: false, flows: [{ devices: [a, b], passive: false, groups: [[a, b]] }] }), { hand: false, flows: [{ devices: [a, b], passive: false, groups: [[a, b]] }] });
+  assert.equal(parseClaim({ hand: false, flows: [{ devices: [a], passive: false, groups: [[a]] }] }), null);
+  assert.equal(parseClaim({ hand: false, flows: [{ devices: [a], passive: false, groups: [["x", a]] }] }), null);
 });
 
 test("a remote: panes of chosen controls, checked for shape; a tool is one switch for the outputs picked", async () => {

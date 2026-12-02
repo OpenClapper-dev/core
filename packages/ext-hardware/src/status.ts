@@ -17,15 +17,21 @@ export type PowerGlance = { kind: "battery"; charge?: number; minutes?: number; 
 const bodyOf = (d: StatusDevice) => (d.body ?? {}) as { model?: string; poweredBy?: string | null; asleep?: boolean };
 
 /**
- * The groups that concern these devices (a flow's), for showing them (#514): each with its lights by name, in the
- * order given, and whether each listens now. `name`: a device's name, or undefined when it is gone.
+ * A flow's declared groups as the phone has them (#518), for showing them: each by its name with its lights by name
+ * and whether each listens now. `made`: the phone has a group for exactly these lights (it makes it when the flow is
+ * held: Live, playing or running); without one every light gets its own message. `name`: a device's name, or
+ * undefined when it is gone.
  */
-export function groupsGlance(groups: readonly LightGroup[] | undefined, devices: readonly string[], name: (id: string) => string | undefined): { address: string; all: boolean; lights: { id: string; name: string; listening: boolean }[] }[] {
-  return (groups ?? []).filter((g) => g.members.some((m) => devices.includes(m))).map((g) => ({
-    address: g.address.toString(16).toUpperCase(),
-    all: g.members.every((m) => g.listening.includes(m)),
-    lights: g.members.map((id) => ({ id, name: name(id) ?? "A device that is gone", listening: g.listening.includes(id) })),
-  }));
+export function groupsGlance(groups: readonly LightGroup[] | undefined, declared: readonly { name: string; devices: readonly string[] }[], name: (id: string) => string | undefined): { name: string; address: string | null; made: boolean; all: boolean; lights: { id: string; name: string; listening: boolean }[] }[] {
+  const key = (ids: readonly string[]) => [...ids].sort().join(",");
+  return declared.map((d) => {
+    const g = (groups ?? []).find((x) => key(x.members) === key(d.devices));
+    const listening = (id: string) => !!g?.listening.includes(id);
+    return {
+      name: d.name, address: g ? g.address.toString(16).toUpperCase() : null, made: !!g, all: !!g && d.devices.every(listening),
+      lights: d.devices.map((id) => ({ id, name: name(id) ?? "A device that is gone", listening: listening(id) })),
+    };
+  });
 }
 
 /** The connection in a word or two; `proxy`: a phone holds the connections now. */

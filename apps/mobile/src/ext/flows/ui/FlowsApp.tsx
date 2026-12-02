@@ -27,7 +27,7 @@ export function FlowsApp({ active }: { active: boolean }) {
   if (current) return <FlowEditor key={current.id} flow={current} back={() => { setOpen(null); if (project) void loadFlows(project.id); }} />;
   const make = () => { if (project) setOpen(newFlow(project.id, flows.length)); };
   return (
-    <Screen header={<Header title="Flows" sub={project?.name} actions={[{ icon: "plus", label: "New flow", onPress: make }]} />}>
+    <Screen header={<Header title="Flows" sub={project?.name} actions={[{ icon: "plus", label: "New flow", onPress: make }]} />} onRefresh={async () => { if (project) await loadFlows(project.id); }}>
       <RunBanner run={run} />
       {!flows.length ? <Block><Empty icon="timeline" title="No flows yet" body="Tracks of lights and cameras, keyframes on them, played from this device or the Studio." /><Button icon="plus" label="New flow" onPress={make} /></Block>
         : flows.map((f) => <FlowRow key={f.id} f={f} proxy={!!state?.proxy} run={run} onOpen={() => setOpen(f.id)} />)}

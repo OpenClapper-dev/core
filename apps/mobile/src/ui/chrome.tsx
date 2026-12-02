@@ -4,6 +4,7 @@ import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } fro
 import { isOfflineMode, useOnline } from "../net";
 import { BORDER, FIXED, makeStyles, num, SIZE, type, useTheme } from "./theme";
 import { IconButton } from "./actions";
+import { usePullRefresh } from "./feedback";
 import { Icon, type IconName } from "./core";
 
 export interface HeadAction { icon: IconName; label: string; onPress: () => void }
@@ -32,14 +33,15 @@ export function Header({ title, sub, onBack, actions = [], offline = true }: { t
   );
 }
 
-/** A screen: its header, a scrolling body (or a fixed one), and an optional footer pinned at the thumb. */
-export function Screen({ header, children, footer, scroll = true }: { header: ReactNode; children: ReactNode; footer?: ReactNode; scroll?: boolean }) {
+/** A screen: its header, a scrolling body (or a fixed one), and an optional footer pinned at the thumb. With `onRefresh`, pulling the scrolling body down loads again (#525). */
+export function Screen({ header, children, footer, scroll = true, onRefresh }: { header: ReactNode; children: ReactNode; footer?: ReactNode; scroll?: boolean; onRefresh?: () => Promise<unknown> }) {
   const s = useStyles();
+  const refresh = usePullRefresh(onRefresh ?? (() => Promise.resolve()));
   return (
     <View style={s.screen}>
       {header}
       {scroll
-        ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
+        ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={onRefresh ? refresh : undefined}>{children}</ScrollView>
         : <View style={{ flex: 1 }}>{children}</View>}
       {footer && <ActionBar>{footer}</ActionBar>}
     </View>

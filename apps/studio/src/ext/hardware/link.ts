@@ -43,16 +43,20 @@ let busy: ReadonlySet<string> = new Set();
 export function setBusyDevices(ids: readonly string[]) { busy = new Set(ids); changed(); }
 export const isBusy = (id: string) => busy.has(id);
 
-const pending = new Map<string, { cmd: LightCommand; timer: ReturnType<typeof setTimeout> | null; last: number }>();
-/** A command to a device through the proxy, thinned per device and op. */
-export function command(device: string, cmd: LightCommand) {
+const pending = new Map<string, { cmd: LightCommand; together?: readonly string[]; timer: ReturnType<typeof setTimeout> | null; last: number }>();
+/**
+ * A command to a device through the proxy, thinned per device and op. `together`: the lights of a flow's declared group
+ * that get this same command now (#518), so the proxy may reach them with one message.
+ */
+export function command(device: string, cmd: LightCommand, together?: readonly string[]) {
   const key = `${device}|${cmd.op}|${cmd.op === "ccu" ? `${cmd.message.category}.${cmd.message.parameter}` : ""}`;
   const p = pending.get(key) ?? { cmd, timer: null, last: 0 };
   p.cmd = cmd;
+  p.together = together;
   pending.set(key, p);
   if (p.timer) return;
   const wait = Math.max(0, p.last + THIN_MS - Date.now());
-  p.timer = setTimeout(() => { p.timer = null; p.last = Date.now(); request({ type: "command", device, command: p.cmd }); }, wait);
+  p.timer = setTimeout(() => { p.timer = null; p.last = Date.now(); request({ type: "command", device, command: p.cmd, ...(p.together ? { together: [...p.together] } : {}) }); }, wait);
 }
 
 /** The live state for a component; asks the proxy for its state when the link opens. */

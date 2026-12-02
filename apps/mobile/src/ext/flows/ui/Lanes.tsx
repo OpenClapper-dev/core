@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { PanResponder, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Polygon, Polyline } from "react-native-svg";
 import { effectName, modelOf, type LinkGlance, type PowerGlance } from "@openclapper/ext-hardware";
-import { fmtSeconds, graphLine, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
+import { fmtSeconds, graphLine, groupLinks, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowGroup, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
 import { catColor, Icon, makeStyles, num, type, useTheme } from "../../../ui";
 
 /** What is chosen in the lanes: one keyframe, the fade into one, a marker, or a track. */
@@ -14,6 +14,8 @@ export type Mode = "select" | "insert" | "edit";
 export type Pick = { kind: "kf" | "fade"; track: string; id: string } | { kind: "marker"; id: string } | { kind: "track"; id: string } | null;
 
 export const LABEL_W = 112, RULER_H = 32, MARKS_H = 28;
+/** A group's head above its tracks (#518): its name, the top of its bracket. */
+const GROUP_H = 22;
 /** Keyframe sizes (#426): small for a pen, large for a finger. */
 export const DOT_SIZES: Record<KeyframeSize, number> = { s: 22, m: 30, l: 40 };
 /** The strip between two keyframes (the fade): thick enough to see and to tap with a finger. */
@@ -44,6 +46,14 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
   const markers = (body.markers ?? []).filter((m) => !m.trackId);
   const press = (e: GestureResponderEvent) => e.nativeEvent.locationX;
   const insert = mode === "insert" && !locked, drags = mode !== "edit" && !locked;
+  // Groups (#518): the group's tracks stand together (the edits keep them so), under a head with its name; a bracket
+  // beside their labels, and a link across their lanes where the group's lights go out as one message.
+  const links = groupLinks(body);
+  const placeOf = (i: number) => {
+    const t = body.tracks[i], g = body.groups?.find((x) => x.tracks.includes(t.id));
+    const inG = (o?: { id: string }) => !!o && !!g && g.tracks.includes(o.id);
+    return g ? { g, first: !inG(body.tracks[i - 1]), last: !inG(body.tracks[i + 1]), at: links.filter((l) => l.group === g.id).map((l) => l.at) } : null;
+  };
 
   return (
     <ScrollView style={s.wrap} contentContainerStyle={s.content}>
@@ -51,10 +61,13 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
         <View style={s.labels}>
           <View style={[s.labelCell, { height: RULER_H }]} />
           <View style={[s.labelCell, { height: MARKS_H }]}><Text style={s.dim}>Markers</Text></View>
-          {body.tracks.map((t) => {
+          {body.tracks.map((t, i) => {
             const on = pick?.kind === "track" && pick.id === t.id;
-            return (
-              <Pressable key={t.id} onPress={() => onPick({ kind: "track", id: t.id })} style={[s.labelCell, s.trackLabel, { height: laneHeight, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, on && s.labelOn]}>
+            const place = placeOf(i);
+            const head = place?.first ? <GroupHead key={`g${place.g.id}`} g={place.g} /> : null;
+            return [head, (
+              <Pressable key={t.id} onPress={() => onPick({ kind: "track", id: t.id })} style={[s.labelCell, s.trackLabel, { height: laneHeight, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, place && s.inGroup, on && s.labelOn]}>
+                {place && <View pointerEvents="none" style={[s.bracket, { borderColor: c.accent }, place.last && s.bracketLast]} />}
                 <Text style={s.name} numberOfLines={1}>{t.name}</Text>
                 {(() => {
                   // The device at a glance (#426): a dot for the connection, then the battery's charge or the socket.
@@ -72,7 +85,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
                   );
                 })()}
               </Pressable>
-            );
+            )];
           })}
         </View>
         <ScrollView horizontal style={s.scroll} contentContainerStyle={{ width }}>
@@ -83,9 +96,12 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
             <Pressable style={[s.marks, { height: MARKS_H }]} onPress={(e) => { if (insert) onAddMarker(at(press(e))); }}>
               {markers.map((m) => <MarkerChip key={m.id} m={m} x={x} drags={drags} onDrop={(dx) => onMoveMarker(m.id, at(x(m.at) + dx))} on={pick?.kind === "marker" && pick.id === m.id} onPress={() => onPick({ kind: "marker", id: m.id })} />)}
             </Pressable>
-            {body.tracks.map((t) => (
-              <Lane key={t.id} t={t} x={x} at={at} width={width} h={laneHeight} dot={DOT_SIZES[kfSize]} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(t.id, kf, time, level)} onRun={(id, patch) => onRun(t.id, id, patch)} />
-            ))}
+            {body.tracks.map((t, i) => {
+              const place = placeOf(i);
+              return [place?.first ? <View key={`g${place.g.id}`} style={[s.groupLane, { height: GROUP_H }]}>{place.at.map((at) => <View key={at} pointerEvents="none" style={[s.linkHead, { left: x(at) - 4, backgroundColor: c.accent }]} />)}</View> : null, (
+              <Lane key={t.id} links={place ? { at: place.at, last: place.last } : null} t={t} x={x} at={at} width={width} h={laneHeight} dot={DOT_SIZES[kfSize]} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(t.id, kf, time, level)} onRun={(id, patch) => onRun(t.id, id, patch)} />
+              )];
+            })}
             <View pointerEvents="none" style={[s.playhead, { left: x(playhead) }]} />
           </View>
         </ScrollView>
@@ -95,6 +111,19 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
         <Text style={[s.addText, locked && { color: c.textDisabled }]}>Add a track</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+/** A group's head (#518) in the labels: the top of its bracket and its name. */
+function GroupHead({ g }: { g: FlowGroup }) {
+  const s = useStyles();
+  const { c } = useTheme();
+  return (
+    <View style={[s.labelCell, s.groupHead, { height: GROUP_H }]} accessibilityLabel={`Group ${g.name}`}>
+      <View pointerEvents="none" style={[s.bracket, s.bracketHead, { borderColor: c.accent }]} />
+      <Icon name="group" size={12} color={c.accent} />
+      <Text style={s.groupName} numberOfLines={1}>{g.name}</Text>
+    </View>
   );
 }
 
@@ -138,7 +167,8 @@ function MarkerChip({ m, x, on, drags, onPress, onDrop }: { m: FlowMarker; x: (t
  * keyframes sit at their level on the line and dragging up or down sets it; light colour fills a dot with what the
  * light shows there; value labels and badges say what a keyframe sets.
  */
-function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, insert, drags, pick, onPick, onAdd, onMove, onRun }: {
+function Lane({ links, t, x, at, width, h, dot, view, levelStep, axisFocus, duration, insert, drags, pick, onPick, onAdd, onMove, onRun }: {
+  /** Where its group goes out as one message (#518); `last`: the group's last track. */ links: { at: number[]; last: boolean } | null;
   t: FlowTrack; x: (t: number) => number; at: (px: number) => number; width: number; h: number; dot: number; view: FlowView; levelStep: number; axisFocus?: AxisFocus; duration: number; insert: boolean; /** Keyframes may be dragged (not in Edit mode, not read-only). */ drags: boolean; pick: Pick;
   onPick: (p: Pick) => void; onAdd: (t: number) => void; onMove: (kf: Keyframe, t: number, level?: number) => void;
   onRun: (runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }) => void;
@@ -160,6 +190,7 @@ function Lane({ t, x, at, width, h, dot, view, levelStep, axisFocus, duration, i
   const line = graph ? graphLine(played, duration).map(([time, y]) => `${x(time).toFixed(1)},${(pad(dot) + y * room).toFixed(1)}`).join(" ") : "";
   return (
     <Pressable style={[s.lane, { height: h, backgroundColor: c.surfaceSunken }, t.muted && { opacity: 0.4 }]} onPress={(e) => { if (insert) onAdd(at(e.nativeEvent.locationX)); else onPick(null); }}>
+      {links?.at.map((time) => <View key={`link${time}`} pointerEvents="none" style={[s.link, { left: x(time) - 1, backgroundColor: c.accent }, links.last && { bottom: 6 }]} />)}
       {/* Margins (#426): a band before and after a keyframe that has one, stronger on the chosen keyframe. */}
       {kfs.flatMap((k) => {
         const on = pick?.kind === "kf" && pick.track === t.id && pick.id === k.id;
@@ -287,6 +318,16 @@ const useStyles = makeStyles((c) => ({
   labels: { width: LABEL_W, borderRightWidth: 1, borderRightColor: c.borderSubtle },
   labelCell: { justifyContent: "center", paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   trackLabel: { borderLeftWidth: 4 },
+  inGroup: { paddingLeft: 18 },
+  groupHead: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 18 },
+  groupName: { ...type("caption", "semibold"), color: c.text, flex: 1, minWidth: 0 },
+  // The bracket beside a group's labels: its top at the head, its foot at the last track.
+  bracket: { position: "absolute", left: 6, top: -1, bottom: -1, width: 6, borderLeftWidth: 2 },
+  bracketHead: { top: GROUP_H / 2, borderTopWidth: 2, borderTopLeftRadius: 3 },
+  bracketLast: { bottom: 6, borderBottomWidth: 2, borderBottomLeftRadius: 3 },
+  groupLane: { borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
+  linkHead: { position: "absolute", bottom: 4, width: 8, height: 8, borderRadius: 4 },
+  link: { position: "absolute", top: 0, bottom: 0, width: 2 },
   labelOn: { backgroundColor: c.surfaceSunken },
   name: { ...type("small", "semibold"), color: c.text },
   dim: { ...type("caption"), color: c.textDim },

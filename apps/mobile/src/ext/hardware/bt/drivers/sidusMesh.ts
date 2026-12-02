@@ -47,14 +47,10 @@ const BACK_AFTER_MS = 90_000;
 /** A light's report does not change what the phone thinks it shows this soon after a write to it: it may be of a value already left. */
 const REPORT_HOLD_MS = 1500;
 
-/** One message for a light: the payload, how often it goes out, whether the command is done with it, and what the light shows after. */
-interface Frame { payload: Uint8Array; times: number; done: boolean; apply(): void; after?(): Promise<void> }
-/**
- * What a command needs, given what the light shows. `v`: the brightness it goes to, when that changes and a plain
- * intensity message could carry it. `split`: white or colour and the brightness both change, so they can also go as
- * two messages (#426).
- */
-interface Plan { full: Frame; v?: number; split?: { brighter: boolean; look: Frame; level: Frame }; share: boolean }
+/** One message for a light: the payload, how often it goes out, and what the light shows after. */
+interface Frame { payload: Uint8Array; times: number; apply(): void; after?(): Promise<void> }
+/** What a command needs, given what the light shows; `share`: the same message may reach other lights at once. */
+interface Plan { full: Frame; share: boolean }
 
 const level = (i: number) => Math.round(Math.min(1, Math.max(0, i)) * 1000);
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -64,8 +60,8 @@ const colourKey = (h: number, sat: number) => `c${Math.round(h)}/${Math.round(sa
 /**
  * Aputure lights over the phone's mesh (#213): one session per network through whichever light is
  * reached first, which relays for the others. Commands are Telink 0x26 messages with the network's
- * application key, to the light's primary address or, for lights that get the same message at the same
- * moment, to a group they listen to (#426, mesh/groups.ts); the lights' status reports come back as
+ * application key, to the light's primary address or, for the lights of a flow's declared group that get the same
+ * message at the same moment, to the group they listen to (#426, #518, mesh/groups.ts); the lights' status reports come back as
  * telemetry, so the screen shows what the light really does.
  */
 export function sidusMesh(o: SidusOptions): Driver {
@@ -92,8 +88,6 @@ export function sidusMesh(o: SidusOptions): Driver {
       const shown = new Map<string, Shown>();
       const heard = new Map<string, number>();
       const wroteAt = new Map<string, number>();
-      /** Lights whose last message was the first half of a split: their next one finishes the command, whatever it has become. */
-      const halfway = new Set<string>();
       /** The effect each light runs (#291): intensity changes re-send it rather than a plain intensity. */
       const running = new Map<string, { id: EffectId; settings?: EffectSettings } | null>();
       const shownOf = (f: Fixture): Shown => shown.get(f.id) ?? { intensity: 0.5, kelvin: 5600, gm: 0, look: null, on: null };
@@ -160,14 +154,14 @@ export function sidusMesh(o: SidusOptions): Driver {
       const planOf = (f: Fixture, cmd: Command): Plan | null => {
         const s = shownOf(f), fx = running.get(f.id) ?? null;
         const set = (patch: Partial<Shown>) => { shown.set(f.id, { ...shownOf(f), ...patch }); };
-        const frame = (payload: Uint8Array, apply: () => void = () => {}, more: Partial<Frame> = {}): Frame => ({ payload, times: repeats, done: true, apply, ...more });
+        const frame = (payload: Uint8Array, apply: () => void = () => {}, more: Partial<Frame> = {}): Frame => ({ payload, times: repeats, apply, ...more });
         switch (cmd.op) {
           // A light that is off may not take a white or colour: what it shows is not known after.
           case "power": return { share: true, full: frame(power(cmd.on), () => set({ on: cmd.on, ...(cmd.on ? {} : { look: null }) })) };
           case "intensity":
             return fx
               ? { share: true, full: frame(effect(fx.id, cmd.value, fx.settings), () => set({ intensity: cmd.value }), RUN_ONCE.includes(fx.id) ? { times: 1 } : {}) }
-              : { share: true, v: cmd.value, full: frame(intensity(cmd.value), () => set({ intensity: cmd.value })) };
+              : { share: true, full: frame(intensity(cmd.value), () => set({ intensity: cmd.value })) };
           // White or colour leaves a running effect, as in the maker's app.
           case "cct": case "hsi": {
             const v = cmd.op === "cct" ? cmd.intensity ?? s.intensity : cmd.i;
@@ -177,17 +171,8 @@ export function sidusMesh(o: SidusOptions): Driver {
             const lookChanges = s.look !== key || !!fx;
             const levelChanges = level(v) !== level(s.intensity) && (cmd.op === "hsi" || cmd.intensity !== undefined);
             // The same white or colour at another brightness: the brightness alone, which lights of any look can share.
-            if (!lookChanges && levelChanges) return { share: true, v, full: frame(intensity(v), () => set({ intensity: v })) };
-            const full = frame(build(v), () => { running.set(f.id, null); set({ ...look(), intensity: v }); });
-            if (!levelChanges || fx) return { share: true, full };
-            return {
-              share: true, v, full,
-              split: {
-                brighter: v > s.intensity,
-                look: frame(build(s.intensity), () => { running.set(f.id, null); set(look()); }, { done: false }),
-                level: frame(intensity(v), () => set({ intensity: v }), { done: false }),
-              },
-            };
+            if (!lookChanges && levelChanges) return { share: true, full: frame(intensity(v), () => set({ intensity: v })) };
+            return { share: true, full: frame(build(v), () => { running.set(f.id, null); set({ ...look(), intensity: v }); }) };
           }
           case "effect":
             if (cmd.effect) { const id = cmd.effect; return { share: true, full: frame(effect(id, s.intensity, cmd.settings), () => { running.set(f.id, { id, settings: cmd.settings }); set({ look: null }); }, RUN_ONCE.includes(id) ? { times: 1 } : {}) }; }
@@ -209,47 +194,37 @@ export function sidusMesh(o: SidusOptions): Driver {
         }
       };
 
+      const unicastOf = new Map(fixtures.filter((f) => f.mesh).map((f) => [f.id, f.mesh!.unicast]));
+      const sameSet = (a: readonly string[] | undefined, b: readonly string[] | undefined) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
       /**
-       * One write (#426): the command in turn, and with it every other light whose next message is the same and
-       * that listens to a group with it. Lights going to the same brightness with different whites or colours get
-       * the brightness as one message for all and their looks one by one, the looks first when getting brighter
-       * and after when getting darker, so in between a light shows the darker of the two. Only where a group
-       * carries the brightness: without one, two messages per light would only be slower.
+       * One write (#426, #518): the command in turn, and with it, through the group made for them, the other lights of
+       * its declared group (`together`) whose next message is byte for byte the same. Only when every light of the group
+       * on this network is there with it: a group address reaches all who listen, so a subset never uses it. Anything
+       * else (outside a flow, lights of a group doing different things) goes to the light alone.
        */
       const round = async (turn: Due, heads: readonly Due[]): Promise<Due[]> => {
         if (!turn.fixture.mesh) throw new Error("this light is not on the device's mesh");
         const mine = planOf(turn.fixture, turn.cmd);
         if (!mine) return [turn];
-        const lights = [{ due: turn, plan: mine }];
-        for (const h of heads) {
-          if (!h.fixture.mesh || h.fixture.id === turn.fixture.id) continue;
-          const plan = planOf(h.fixture, h.cmd);
-          if (plan?.share) lights.push({ due: h, plan });
-        }
         const unicast = (d: Due) => d.fixture.mesh!.unicast;
-        const pick = (me: { due: Due; plan: Plan }): Frame => {
-          const p = me.plan;
-          // A command that changed again after its first half (a fade of colour and brightness) goes whole: no half is ever left waiting.
-          if (!p.split || !groups || halfway.has(me.due.fixture.id)) return p.full;
-          const peers = lights.filter((x) => x !== me && x.plan.v !== undefined && level(x.plan.v) === level(p.v!) && !same(x.plan.full.payload, p.full.payload));
-          if (!peers.length || !groups.lookup(unicast(me.due), peers.map((x) => unicast(x.due)))) return p.full;
-          return p.split.brighter ? p.split.look : p.split.level;
-        };
-        const picked = lights.map((l) => ({ due: l.due, frame: pick(l) }));
-        const first = picked[0];
-        const mates = mine.share ? picked.slice(1).filter((x) => x.frame.times === first.frame.times && same(x.frame.payload, first.frame.payload)) : [];
-        let dst = unicast(turn), served = [first];
-        const group = mates.length && groups ? groups.lookup(dst, mates.map((m) => unicast(m.due))) : null;
-        if (group) { dst = group.address; served = [first, ...mates.filter((m) => group.listening.includes(unicast(m.due)))]; }
-        await write(dst, first.frame.payload, first.frame.times);
-        const at = now();
-        for (const x of served) {
-          wroteAt.set(x.due.fixture.id, at);
-          x.frame.apply();
-          if (x.frame.done) halfway.delete(x.due.fixture.id); else halfway.add(x.due.fixture.id);
+        let dst = unicast(turn), served: { due: Due; frame: Frame }[] = [{ due: turn, frame: mine.full }];
+        const members = groups && mine.share && turn.together ? turn.together.flatMap((id) => unicastOf.get(id) ?? []) : [];
+        if (members.length >= 2) {
+          const mates: { due: Due; frame: Frame }[] = [];
+          for (const h of heads) {
+            if (!h.fixture.mesh || h.fixture.id === turn.fixture.id || !sameSet(h.together, turn.together)) continue;
+            const plan = planOf(h.fixture, h.cmd);
+            if (plan?.share && plan.full.times === mine.full.times && same(plan.full.payload, mine.full.payload)) mates.push({ due: h, frame: plan.full });
+          }
+          const present = new Set([dst, ...mates.map((m) => unicast(m.due))]);
+          const group = members.every((m) => present.has(m)) ? groups!.lookup(dst, members) : null;
+          if (group) { dst = group.address; served = [served[0], ...mates.filter((m) => group.listening.includes(unicast(m.due)))]; }
         }
+        await write(dst, mine.full.payload, mine.full.times);
+        const at = now();
+        for (const x of served) { wroteAt.set(x.due.fixture.id, at); x.frame.apply(); }
         for (const x of served) await x.frame.after?.();
-        return served.filter((x) => x.frame.done).map((x) => x.due);
+        return served.map((x) => x.due);
       };
 
       // Ask every light of the network what it shows, and its battery; the battery again every minute.
@@ -274,7 +249,7 @@ export function sidusMesh(o: SidusOptions): Driver {
         },
         async prepare(sets: Fixture[][], timeoutMs: number) {
           if (!groups) return;
-          const wanted = sets.map((s) => s.flatMap((f) => (f.mesh && byUnicast.has(f.mesh.unicast) ? [f.mesh.unicast] : [])));
+          const wanted = sets.map((s) => s.flatMap((f) => (f.mesh && byUnicast.has(f.mesh.unicast) ? [f.mesh.unicast] : []))).filter((s) => s.length >= 2);
           groups.prepare(wanted);
           await groups.whenReady(wanted, timeoutMs);
         },

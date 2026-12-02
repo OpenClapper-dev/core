@@ -1,18 +1,24 @@
 import { controlCommand, fixtureKind, modelOf, type LightCommand, type Value } from "@openclapper/ext-hardware";
-import { commandsFor, inFade, nativeStep, playedKeyframes, prerolled, sampleControls, FLOW_TICK_MS, NATIVE_FADES, type Flow, type SequenceSample } from "./flow.ts";
+import { commandsFor, inFade, nativeStep, playedKeyframes, prerolled, sampleControls, sendsAsOne, stepChange, FLOW_TICK_MS, NATIVE_FADES, type Flow, type SequenceSample } from "./flow.ts";
+import { groupTracks } from "./groups.ts";
 
 /**
  * Playing a flow (docs/features/flows.md; #304, shared since #321): the Studio's preview through the proxy and the
  * phone's own run use this one implementation, so a flow plays the same wherever it runs.
  */
 
-export type SendLight = (device: string, cmd: LightCommand) => void;
+/**
+ * One command for one light. `together`: the lights of a declared group (#518, groups.ts) that all get this same
+ * change now, so the device holding the connections may reach them with one message; absent: this light alone.
+ */
+export type SendLight = (device: string, cmd: LightCommand, together?: readonly string[]) => void;
 
 /**
  * Samples every assigned, unmuted track at t and sends the difference to what its light last got. A light that is
  * dark before a jump already gets the next keyframe's white or colour (`prerolled`, #426).
  * While playing with NATIVE_FADES on, a light that fades by itself gets one native fade per tile and nothing in between;
- * a light with switchable smoothing (NEEWER) jumps at keyframes and smooths inside fades.
+ * a light with switchable smoothing (NEEWER) jumps at keyframes and smooths inside fades. The lights of a declared
+ * group (#518) whose steps are the same change are sent with `together`; every other command goes for its light alone.
  */
 export class FlowEmitter {
   private sent = new Map<string, SequenceSample | null>();
@@ -29,6 +35,7 @@ export class FlowEmitter {
   }
 
   emit(seq: Flow, t: number, playback: boolean, send: SendLight) {
+    const lights: { id: string; device: string; smooth: boolean | null; commands: LightCommand[]; change: string | null }[] = [];
     for (const tr of seq.tracks) {
       if (!tr.device || tr.muted) continue;
       const model = modelOf(tr.model);
@@ -50,16 +57,30 @@ export class FlowEmitter {
       const prev = this.sent.get(tr.id) ?? null;
       // Locked parameters play the start keyframe's value (#426).
       const ks = playedKeyframes(tr);
-      const step = playback && NATIVE_FADES && caps?.fade
-        ? nativeStep(ks, t, prev, this.fadeKeys.get(tr.id) ?? null)
-        : { ...commandsFor(prev, prerolled(ks, t)), key: null };
+      const native = playback && NATIVE_FADES && !!caps?.fade;
+      const sample = prerolled(ks, t);
+      const step = native ? nativeStep(ks, t, prev, this.fadeKeys.get(tr.id) ?? null) : { ...commandsFor(prev, sample), key: null };
+      let smooth: boolean | null = null;
       if (caps?.smoothing) {
-        const smooth = !playback || inFade(ks, t);
-        if (this.smoothSent.get(tr.id) !== smooth) { this.smoothSent.set(tr.id, smooth); send(tr.device, { op: "smooth", on: smooth }); }
+        const on = !playback || inFade(ks, t);
+        if (this.smoothSent.get(tr.id) !== on) { this.smoothSent.set(tr.id, on); smooth = on; }
       }
       this.sent.set(tr.id, step.sent);
       this.fadeKeys.set(tr.id, step.key);
-      for (const c of step.commands) send(tr.device, c);
+      // A light that fades by itself is told its own fade: never one message with others.
+      lights.push({ id: tr.id, device: tr.device, smooth, commands: step.commands, change: native ? null : stepChange(prev, sample) });
+    }
+    // A declared group whose lights all change the same way now gets its commands as one (#518).
+    const together = new Map<string, string[]>();
+    for (const g of seq.groups ?? []) {
+      const members = groupTracks(seq, g).flatMap((tr) => lights.filter((l) => l.id === tr.id));
+      const devices = [...new Set(members.map((m) => m.device))].sort();
+      if (devices.length >= 2 && sendsAsOne(members.map((m) => m.change))) for (const m of members) together.set(m.id, devices);
+    }
+    for (const l of lights) {
+      if (l.smooth !== null) send(l.device, { op: "smooth", on: l.smooth });
+      const with_ = together.get(l.id);
+      for (const c of l.commands) if (with_) send(l.device, c, with_); else send(l.device, c);
     }
   }
 }

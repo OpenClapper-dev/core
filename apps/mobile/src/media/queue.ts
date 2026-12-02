@@ -7,6 +7,7 @@ import { persisted } from "../store";
 import { onSync } from "../sync";
 import { cacheImage } from "./cache";
 import { nextStep, rejected, type Step } from "./steps";
+import { addRestartCheck } from "../shell/restart";
 
 /**
  * The upload queue (docs/rewrite/03-capture.md, "Upload queue"): one photo per entry, with its three
@@ -134,6 +135,7 @@ export function flush(): Promise<void> {
 }
 
 onSync(flush);
+addRestartCheck(() => (running ? "a photo is being uploaded" : null));
 // Old entries of the first app's queue are not this queue's: they were tied to shots (B3 starts afresh).
 try { kv.removeItemSync("pendingUploads.v2"); } catch { /* none */ }
 

@@ -85,6 +85,14 @@
 .oc-filecard__meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary);font-size:var(--font-size-2xs)}
 .oc-table tr.is-drop>td{background:var(--marquee);box-shadow:inset 0 1px 0 var(--accent),inset 0 -1px 0 var(--accent)}
 .oc-table tbody tr{cursor:pointer}
+/* A group's heading row (#520): across the width, not sticky (the column header is), no hover. */
+.oc-table tr.oc-table__group-head{cursor:default}
+.oc-table tr.oc-table__group-head>th{position:static;height:var(--row-h-lg);padding:var(--space-4) var(--space-4) var(--space-2);border-bottom:var(--border-w) solid var(--border-control);background:var(--surface-sunken);color:var(--text);font-weight:var(--weight-bold)}
+.oc-table__group-row{display:flex;align-items:center;gap:var(--space-3)}
+.oc-table tr.oc-table__group-head.is-foldable{cursor:pointer}
+.oc-table__fold{display:inline-grid;place-items:center;width:24px;height:24px;margin-left:calc(-1 * var(--space-2));padding:0;border:0;border-radius:var(--radius-sm);background:none;color:var(--text-secondary);cursor:pointer}
+.oc-table__fold:hover{background:var(--surface-hover);color:var(--text)}
+.oc-table__fold:focus-visible{outline:0;box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
 .oc-filecard__count{position:absolute;right:4px;bottom:4px;padding:1px 5px;border-radius:8px;background:var(--over-ink);color:var(--over-paper);font:var(--weight-bold) var(--font-size-2xs)/1.4 var(--font-mono)}
 .oc-filecard__scrub{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--over-rec);pointer-events:none}
 .oc-filecard.is-stack .oc-filecard__art{margin:6px 6px 0 0;box-shadow:3px -3px 0 -1px var(--surface),3px -3px 0 0 var(--border-control),6px -6px 0 -1px var(--surface),6px -6px 0 0 var(--border-control)}

@@ -10,11 +10,13 @@ One app, five installs side by side, each with its own package id, storage and i
 
 ## Shell (`apps/mobile/App.tsx`, `src/shell/`)
 
+- **Start-up** (#523): the start-up clapper of the design system (`src/ui/bootClapper.tsx`, built in React Native with `react-native-svg` and `Animated`, the web's drawing and timings from `@openclapper/design/boot`; still under the system's reduced motion) covers the app while it starts. The shell has one wait of its own, its fonts (the slate says "Fonts"); everything else it reads from the phone at once, and sync and the link run behind. Then the slate says Action, claps (700 ms) and the app, drawn underneath meanwhile, shows. Once per launch; not when the app opens on the sign-in gate, and gone at once if the gate comes up meanwhile. The native splash before it is Android's own starting window (the app has no `expo-splash-screen`), which goes at the first frame; the clapper's ground is the theme's background.
 - **One tab bar for every app**: under the screen held upright, at its right edge held in landscape. The app turns with the device. Either way the screen and the tab bar keep clear of the system bars (the status bar on top, the navigation or gesture bar at the bottom or side; #426: in landscape they used to run under both).
 - **Tabs per device**: the device file's `tabs` (below), in its order, without apps this build does not have (they stay in the file, for a later build or the Studio), and Setup always last. A new device starts with Camera, Media, Shots, Setup. Apps stay mounted once opened, so switching tabs keeps their state.
 - **Gates** (`shell/Gates.tsx`, `shell/signin.ts`): without a session the app opens on the sign-in gate: sign in (email and password, the Studio's account, client `mobile`, a bearer token in the keystore, `src/auth.ts`) or continue without an account. Whoever continued without is not asked again at every start; a request answered with 401 shows the gate again. An app that works inside a project shows the project list in its place until one is chosen; Setup is always reachable.
 - **Android back**: a sheet or a page of an app goes back first (`shell/back.ts`), then the first tab, then out of the app.
 - **Sync** (`src/sync.ts`): projects first (a project made on the phone is created on the server; a name that exists there makes the phone take that project and repoint what refers to the old id), then the preferences and the device, then the steps other modules add. It runs at start, on sign-in, when the app comes to the front, when the server answers again, and every 20 s while it does not.
+- **Pull down to refresh** (#525, `usePullRefresh` and `Screen`'s `onRefresh` in `src/ui/`): every list of server data loads again when pulled down: Media, Canvas, Shots, Sets, Locations (the list; also a shot's, set's or location's page) take the project's files again, Flows its flows, Hardware the mesh networks and the devices and asks the proxy for its state, Setup (the hub and its pages with the account's data: project, this device, tabs, camera, appearance) runs the sync. Not the Camera.
 - **The catalogue** (`src/apps/registry.ts`): an app has the catalogue's id, a label, a glyph, whether it needs a project, and its screen.
 
 ## Data on the phone
@@ -75,6 +77,7 @@ Canvases in Media and the Canvas tab, with the Studio's editor in a web view: [c
 | Appearance | Theme (like the phone, Light, Dark); how a photo shows its collection (bar, bar left, dot, frame) |
 | Offline | Offline mode: no requests at all; keep the project on this device (its thumbnails and previews, for Media without a connection; originals stay on the server) |
 | Debug log | Record, share as text, clear |
+| Restart | Loads the app again in place (`reloadAppAsync`, `src/shell/restart.ts`), so every screen reads its state again without closing the app. The queue, drafts and unsent edits are kept on the device and go on after. While a photo is being uploaded, a light is being paired or this device holds the hardware connections (they are let go), it asks first |
 
 The footer names the version and the server.
 

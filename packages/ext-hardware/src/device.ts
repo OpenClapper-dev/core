@@ -56,3 +56,18 @@ export const newHardware = (model: string, address: string | null): HardwareBody
 for (const kind of HARDWARE_TYPES) {
   registerDeviceKind({ kind, extension: "hardware", label: TYPE_LABELS[kind].label, plural: TYPE_LABELS[kind].plural, check: hardwareError, guarded: ["model", "address", "mesh", "poweredBy"] });
 }
+
+/**
+ * What reconnecting one device takes along (#519), so the action can say it: a device with a Bluetooth link of its own
+ * (a NEEWER light, a battery, a camera, a mesh light not paired yet) comes back alone; a paired mesh light shares its
+ * network's link, so every light of that network comes back with it. Null: nothing to reconnect (reached over Wi-Fi).
+ */
+export function reconnectScope(d: { id: string; body: HardwareBody }, all: readonly { id: string; body: HardwareBody }[]): { label: string; devices: string[] } | null {
+  const m = modelOf(d.body.model);
+  if (!m || m.transport === "wifi") return null;
+  const net = d.body.mesh?.network;
+  if (m.transport !== "mesh" || !net) return { label: "Reconnect", devices: [d.id] };
+  const on = all.filter((x) => x.body.mesh?.network === net).map((x) => x.id);
+  const devices = on.includes(d.id) ? on : [d.id, ...on];
+  return { label: `Reconnect the ${m.brand} mesh (${devices.length === 1 ? "its one light" : `all ${devices.length} lights`})`, devices };
+}

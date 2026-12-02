@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { modelOf, TYPE_LABELS, type FixtureLive, type HardwareType } from "@openclapper/ext-hardware";
+import { modelOf, reconnectScope, TYPE_LABELS, type FixtureLive, type HardwareType } from "@openclapper/ext-hardware";
 import { canCall } from "../../../api";
 import { catColor, Hint, IconButton, makeStyles, num, toast, Toggle, type, useTheme, type IconName } from "../../../ui";
 import { setAsleep, setKeepOn, type HardwareDevice } from "../library";
+import { request } from "../proxy";
 
 /** The type's glyph and categorical colour (U6: a coloured tag per type). */
 export const TYPE_LOOK: Record<HardwareType, { icon: IconName; color: number }> = { light: { icon: "light-fixture", color: 3 }, battery: { icon: "battery", color: 4 }, camera: { icon: "video", color: 1 }, transmitter: { icon: "antenna", color: 8 } };
@@ -71,6 +72,22 @@ export function toggleSleep(d: HardwareDevice) {
 /** The compact Sleep / Wake button of a table row or a card. */
 export function SleepButton({ d }: { d: HardwareDevice }) {
   return <IconButton icon={d.body.asleep ? "sun" : "moon"} label={d.body.asleep ? `Wake ${d.name}` : `Sleep ${d.name}`} onPress={() => toggleSleep(d)} />;
+}
+
+/**
+ * Reconnect one device (#519), through whichever device holds the connections: what it takes along (a mesh light: its
+ * whole network) is in the label. Null while nothing holds them, asleep, or for a device without a Bluetooth link.
+ */
+export function reconnectAction(d: HardwareDevice, all: readonly HardwareDevice[], proxy: boolean): { label: string; run: () => void } | null {
+  const scope = proxy && !d.body.asleep ? reconnectScope(d, all) : null;
+  if (!scope) return null;
+  return { label: scope.label, run: () => { request({ type: "reconnect", device: d.id }); toast(scope.devices.length > 1 ? `Reconnecting the mesh: ${scope.devices.length} lights` : `Reconnecting ${d.name}`, "neutral"); } };
+}
+
+/** The row's reconnect (#519), beside Sleep. */
+export function ReconnectButton({ d, all, proxy }: { d: HardwareDevice; all: readonly HardwareDevice[]; proxy: boolean }) {
+  const a = reconnectAction(d, all, proxy);
+  return a ? <IconButton plain icon="refresh" label={`${a.label}: ${d.name}`} onPress={a.run} /> : null;
 }
 
 const useStyles = makeStyles((c) => ({

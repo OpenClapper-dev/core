@@ -1,4 +1,5 @@
 import { CAMERA_CONTROLS, FADE_MAX_MS, effectSettingsOf, holdEffect, modelOf, type Curve, type LightHold, type EffectId, type EffectSettings, type LightCommand, type Value } from "@openclapper/ext-hardware";
+import type { FlowGroup } from "./groups.ts";
 import type { FlowStage } from "./stage.ts";
 
 /**
@@ -193,6 +194,8 @@ export interface Flow {
   markers?: FlowMarker[];
   /** The stages (#426, stage.ts): drawings with a widget per light track placed on them; absent or empty until one is made. */
   stages?: FlowStage[];
+  /** Named groups of tracks whose lights get one message where they change alike (#518, groups.ts); absent: none. */
+  groups?: FlowGroup[];
   updatedAt: string;
 }
 
@@ -440,45 +443,34 @@ export function commandsFor(prev: SequenceSample | null, next: SequenceSample): 
 }
 
 /**
- * The sets of devices that change together somewhere in a flow, the most frequent first (#426): lights that get the
- * same commands at a keyframe or in a fade's step, and lights that go to the same brightness there. Before a flow
- * plays, the device that holds the lights gets ready to reach each set with one message (the hub's `prepare`), so
- * the first keyframe is already together. Looked at where something can change: at every keyframe and one step into
- * every fade.
+ * What a step from `prev` (what was last sent, null at the start) to `next` changes on a light, as one comparable
+ * key; null when nothing changes (#518). It is the rule for "the same value": the lights of a group whose steps have
+ * the same key get one message (the player, `sendsAsOne`), and the editors mark those moments (`groupLinks`). It
+ * follows what the commands carry on a light (`commandsFor`, the MC's driver): a new white or colour carries the
+ * brightness with it, an effect carries the brightness, and the same look at another brightness is the brightness
+ * alone, so lights in different colours going to one level are the same change.
  */
-export function syncSets(flow: Pick<Flow, "tracks" | "durationMs">, max = 8): string[][] {
-  const tracks = flow.tracks.flatMap((tr) => (tr.device && !tr.muted && modelOf(tr.model)?.type !== "camera" ? [{ device: tr.device, ks: playedKeyframes(tr) }] : []));
-  const times = new Set<number>();
-  for (const tr of tracks) {
-    for (const k of tr.ks) {
-      const at = Math.ceil(k.at / FLOW_TICK_MS) * FLOW_TICK_MS;
-      if (at <= flow.durationMs) times.add(at);
-      if (at + FLOW_TICK_MS <= flow.durationMs) times.add(at + FLOW_TICK_MS);
-    }
-  }
-  const seen = new Map<string, { devices: string[]; n: number }>();
-  const count = (classes: Map<string, Set<string>>) => {
-    for (const set of classes.values()) {
-      if (set.size < 2) continue;
-      const devices = [...set].sort(), key = devices.join(" ");
-      seen.set(key, { devices, n: (seen.get(key)?.n ?? 0) + 1 });
-    }
-  };
-  const put = (classes: Map<string, Set<string>>, key: string, device: string) => { classes.set(key, (classes.get(key) ?? new Set()).add(device)); };
-  for (const t of times) {
-    const same = new Map<string, Set<string>>(), level = new Map<string, Set<string>>();
-    for (const tr of tracks) {
-      const before = t >= FLOW_TICK_MS ? commandsFor(null, prerolled(tr.ks, t - FLOW_TICK_MS)).sent : null;
-      const step = commandsFor(before, prerolled(tr.ks, t));
-      if (!step.commands.length) continue;
-      put(same, JSON.stringify(step.commands), tr.device);
-      if (step.sent.intensity !== undefined && step.sent.intensity !== before?.intensity) put(level, String(step.sent.intensity), tr.device);
-    }
-    count(same);
-    count(level);
-  }
-  return [...seen.values()].sort((a, b) => b.n - a.n || b.devices.length - a.devices.length).slice(0, max).map((x) => x.devices);
+export function stepChange(prev: SequenceSample | null, next: SequenceSample): string | null {
+  const n = quantize(next), p = prev ?? {};
+  const c: Record<string, unknown> = {};
+  if (n.power !== undefined && n.power !== p.power) c.power = n.power;
+  if (n.curve !== undefined && n.curve !== p.curve) c.curve = n.curve;
+  const fx = n.effect?.id ? n.effect : null;
+  const effectChanged = n.effect !== undefined && !sameEffect(n.effect, p.effect);
+  if (effectChanged) c.effect = fx ?? null;
+  const modeChanged = n.mode !== p.mode || (!fx && !!p.effect?.id);
+  const levelChanged = n.intensity !== undefined && n.intensity !== p.intensity;
+  let look = false;
+  if (!fx && n.mode === "colour") { look = modeChanged || n.hue !== p.hue || n.sat !== p.sat; if (look) c.look = ["colour", n.hue ?? 0, n.sat ?? 1]; }
+  else if (!fx && n.mode === "white" && n.kelvin !== undefined) { look = modeChanged || n.kelvin !== p.kelvin || n.gm !== p.gm; if (look) c.look = ["white", n.kelvin, n.gm ?? 0]; }
+  // A running effect's level goes with the effect; a new look or effect carries the level the light has.
+  if (fx && levelChanged && !effectChanged) c.running = fx;
+  if (levelChanged || look || (effectChanged && fx)) c.intensity = n.intensity ?? null;
+  return Object.keys(c).length ? JSON.stringify(c) : null;
 }
+
+/** Whether a group's lights go out as one message at a step (#518): every one of them changes, all in the same way. */
+export const sendsAsOne = (changes: readonly (string | null)[]): boolean => changes.length >= 2 && changes[0] !== null && changes.every((c) => c === changes[0]);
 
 /** Whether `t` lies inside a fade tile (any kind): lights with switchable smoothing smooth there and jump elsewhere. */
 export function inFade(keyframes: readonly Keyframe[], t: number): boolean {

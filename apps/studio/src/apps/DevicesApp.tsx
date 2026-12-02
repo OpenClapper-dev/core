@@ -3,16 +3,18 @@
 // extension adds its kinds to the same registry (devices.ts: the Hardware extension's lights, batteries, cameras and
 // transmitters) while the project has it on. Whatever is set on a phone or tablet can be set here: its tabs and its
 // camera layout; "Take the setup of another device" copies both. Two views: cards across the full width with what a
-// device exposes, ready to use, and a table. State shows in colour.
+// device exposes, ready to use, and a table. State shows in colour. Both group by kind, each group under a heading
+// that folds, with Sleep all / Wake all; a tab puts one group in focus; the list narrows by name, connection and
+// sleep (#520).
 import "../layouts/layouts.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Button, Checkbox, ConnectionMark, DeviceCard, DropdownMenu, EmptyState, Icon, Segmented, Select, Spinner, Table, TextInput, Toolbar, ToolbarSpacer, cx, type IconName,
+  AppIcon, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
-import { deviceViews, phoneTabs } from "../devices";
+import { deviceViews, phoneTabs, type DeviceFilter, type DeviceSection, type DeviceView } from "../devices";
 import * as store from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { sendLink, usePhoneLink } from "../phoneLink";
@@ -22,13 +24,24 @@ import { extensionOn, type AppProps } from "./registry";
 const CORE_TABS: [string, string, IconName][] = [["camera", "Camera", "camera"], ["media", "Media", "image"], ["shots", "Shots", "slate"], ["sets", "Sets", "home"], ["locations", "Locations", "location"], ["canvas", "Canvas", "brush"]];
 interface DeviceBody { kind: "phone" | "tablet"; make: string; model: string; lenses: { id: string; name: string; focal35: number | null }[]; screen: { portrait: { w: number; h: number } } | null; camera?: { portrait: { w: number; h: number }; landscape: { w: number; h: number } } | null; tabs: string[]; app: string; layout?: string }
 const isPhone = (f: FileRec) => { const k = (f.body as { kind?: unknown } | undefined)?.kind; return k === "phone" || k === "tablet"; };
+// How the list shows is kept in this browser, as the file browser keeps its view.
+const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
+const remember = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
+/** A group of the list with the view that draws its devices (none: the core's phones and tablets). */
+type Section = DeviceSection & { view: { v: DeviceView; ctx: unknown } | null };
 
 export function DevicesApp({ setTitle }: AppProps) {
   const { files } = store.useRoot("home");
   const link = usePhoneLink();
-  const [view, setView] = useState("cards");
+  const [view, setViewState] = useState<string>(() => remembered("devices.view", "cards"));
+  const setView = (v: string) => { setViewState(v); remember("devices.view", v); };
+  // The groups folded away, kept in this browser like the view.
+  const [folded, setFoldedState] = useState<string[]>(() => remembered("devices.folded", []));
+  const fold = (key: string) => setFoldedState((f) => { const next = f.includes(key) ? f.filter((x) => x !== key) : [...f, key]; remember("devices.folded", next); return next; });
+  const [asked, setFilter] = useState<DeviceFilter>({});
+  const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => { setTitle("Devices"); }, []);
-  const all = (files ?? []).filter((f) => f.type === "device").sort((a, b) => a.name.localeCompare(b.name));
+  const all = (files ?? []).filter((f) => f.type === "device").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   // Every registered view's hook runs on every render, in the same order (the registry is fixed at start).
   const ctxs = deviceViews().map((v) => v.useContext(all));
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
@@ -39,36 +52,92 @@ export function DevicesApp({ setTitle }: AppProps) {
   const devices = [...phones, ...shown.filter((x) => x.on).flatMap((x) => x.devices)];
   const connected = (d: FileRec) => link.phones.some((p) => p.id === d.id);
   const viewOf = (d: FileRec) => shown.find((x) => x.on && x.devices.includes(d));
+  // The tabs: every group there is, whatever the filter; a group in focus that is gone (its last device removed) is All.
+  const tabs = [
+    ...(phones.length ? [{ key: "phones", label: "Phones and tablets" }] : []),
+    ...shown.filter((x) => x.on).flatMap((x) => x.v.arrange(x.devices, all, x.ctx, {}).map((g) => ({ key: g.key, label: g.label }))),
+  ];
+  const filter: DeviceFilter = tabs.some((t) => t.key === asked.group) ? asked : { ...asked, group: undefined };
+  // The phones and tablets pass the filter here (they never sleep); each extension's view groups and filters its own.
+  const needle = filter.query?.trim().toLocaleLowerCase();
+  const phonesShown = phones.filter((d) => (!needle || d.name.toLocaleLowerCase().includes(needle)) && (!filter.link || (filter.link === "connected") === connected(d)) && filter.sleep !== "asleep" && (!filter.group || filter.group === "phones"));
+  const sections: Section[] = [
+    { key: "phones", label: "Phones and tablets", devices: phonesShown, asleep: 0, view: null },
+    ...shown.filter((x) => x.on).flatMap((x) => x.v.arrange(x.devices, all, x.ctx, filter).map((g) => ({ ...g, view: { v: x.v, ctx: x.ctx } }))),
+  ].filter((g) => g.devices.length);
+  const passed = new Set(sections.flatMap((g) => g.devices.map((d) => d.id)));
+  const visible = devices.filter((d) => passed.has(d.id));
+  const filtering = !!needle || !!filter.link || !!filter.sleep || !!filter.group;
+  // Folding is for the whole list; a group in focus is open.
+  const isFolded = (g: Section) => !filter.group && folded.includes(g.key);
+  const pick = <K extends "link" | "sleep">(k: K, v: DeviceFilter[K]) => setFilter((f) => ({ ...f, [k]: f[k] === v ? undefined : v }));
+  const sleepAll = async (g: Section, asleep: boolean) => {
+    setBusy(g.key);
+    try { await g.view?.v.setAsleep?.(g.devices, asleep); } finally { setBusy(null); }
+  };
+  const head = (g: Section) => (
+    <>
+      <span className="dev-group__name">{g.label}</span><Badge>{g.devices.length}</Badge>
+      {g.asleep > 0 && <small className="dev-group__meta">{g.asleep === g.devices.length ? "all asleep" : `${g.asleep} asleep`}</small>}
+      <span style={{ flex: 1 }} />
+      {g.view?.v.setAsleep && g.asleep < g.devices.length && <Button size="sm" variant="quiet" icon="moon" disabled={busy === g.key} title={`Every device of this group stops connecting until woken`} onClick={() => void sleepAll(g, true)}>Sleep all</Button>}
+      {g.view?.v.setAsleep && g.asleep > 0 && <Button size="sm" variant="quiet" icon="sun" disabled={busy === g.key} onClick={() => void sleepAll(g, false)}>Wake all</Button>}
+    </>
+  );
+  const rowOf = (d: FileRec) => {
+    const x = viewOf(d);
+    const name = <Highlight text={d.name} query={filter.query ?? ""} />;
+    if (x) return { id: d.id, name, ...x.v.cells(d, all, x.ctx) };
+    const b = d.body as unknown as DeviceBody;
+    return {
+      id: d.id, name, type: <span className="dev-type"><AppIcon glyph={b.kind === "tablet" ? "tablet" : "mobile"} color={6} size={16} />{b.kind === "tablet" ? "Tablet" : "Phone"}</span>, model: `${b.make} ${b.model}`,
+      link: <ConnectionMark tone={connected(d) ? "ok" : "off"} label={connected(d) ? "Connected" : "Registered"} />, battery: "", power: layoutName(b.layout, layouts),
+    };
+  };
+  const cardOf = (d: FileRec) => {
+    if (isPhone(d)) return <PhoneCard key={d.id} d={d} devices={phones} layouts={layouts} connected={connected(d)} />;
+    const x = viewOf(d);
+    if (!x) return null;
+    const C = x.v.Card;
+    return <C key={d.id} d={d} all={all} ctx={x.ctx} query={filter.query} />;
+  };
+  const columns = [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }];
   return (
     <div className="oc-app">
       <Toolbar>
         <Icon name="mobile" size={20} /><strong className="st-title">Devices</strong>
-        <Badge>{devices.length} registered</Badge>
+        <Badge>{filtering ? `${visible.length} of ${devices.length}` : `${devices.length} registered`}</Badge>
         <ToolbarSpacer />
         {shown.filter((x) => x.on && x.v.Toolbar).map((x, i) => { const T = x.v.Toolbar!; return <T key={i} files={all} ctx={x.ctx} />; })}
         <span className={cx("lay-pill", link.phones.length ? "is-connected" : "is-none")} title="The phone link: which of your phones and tablets have the app open now"><i />{!link.open ? "Phone link offline" : link.phones.length ? `${link.phones.length} connected now` : "None connected now"}</span>
         <Segmented label="View" value={view} onChange={setView} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "table", icon: "list", title: "Table" }]} />
       </Toolbar>
+      {devices.length > 0 && (
+        <Toolbar>
+          <SearchInput size="sm" value={filter.query ?? ""} onChange={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Names" style={{ width: 190 }} />
+          <Chip selected={filter.link === "connected"} onToggle={() => pick("link", "connected")}>Connected</Chip>
+          <Chip selected={filter.link === "not"} onToggle={() => pick("link", "not")}>Not connected</Chip>
+          <Chip selected={filter.sleep === "awake"} onToggle={() => pick("sleep", "awake")}>Awake</Chip>
+          <Chip selected={filter.sleep === "asleep"} onToggle={() => pick("sleep", "asleep")}>Asleep</Chip>
+          <ToolbarSpacer />
+          {tabs.length > 1 && <Segmented label="Show" value={filter.group ?? "all"} onChange={(v) => setFilter((f) => ({ ...f, group: v === "all" ? undefined : v }))}
+            options={[{ value: "all", label: "All" }, ...tabs.map((t) => ({ value: t.key, label: t.label }))]} />}
+        </Toolbar>
+      )}
       <div className="dev-body">
         {hidden.length > 0 && <p className="dev-hidden">{hidden.map((x) => `${x.devices.length} device${x.devices.length === 1 ? "" : "s"} need${x.devices.length === 1 ? "s" : ""} the ${extensionDef(x.v.extension)?.name ?? x.v.extension} extension, which this project has off.`).join(" ")}</p>}
         {!devices.length ? <EmptyState icon="mobile" title="No devices yet">A phone or tablet registers itself the first time the app runs signed in to this account.</EmptyState>
-          : view === "table" ? (
-            <Table columns={[{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }]}
-              rows={devices.map((d) => {
-                const x = viewOf(d);
-                if (x) return { id: d.id, name: d.name, ...x.v.cells(d, all, x.ctx) };
-                const b = d.body as unknown as DeviceBody;
-                return {
-                  id: d.id, name: d.name, type: <span className="dev-type"><AppIcon glyph={b.kind === "tablet" ? "tablet" : "mobile"} color={6} size={16} />{b.kind === "tablet" ? "Tablet" : "Phone"}</span>, model: `${b.make} ${b.model}`,
-                  link: <ConnectionMark tone={connected(d) ? "ok" : "off"} label={connected(d) ? "Connected" : "Registered"} />, battery: "", power: layoutName(b.layout, layouts),
-                };
-              })} />
-          ) : (
-            <div className="dev-cards">
-              {phones.map((d) => <PhoneCard key={d.id} d={d} devices={phones} layouts={layouts} connected={connected(d)} />)}
-              {shown.filter((x) => x.on).flatMap((x) => x.devices.map((d) => { const C = x.v.Card; return <C key={d.id} d={d} all={all} ctx={x.ctx} />; }))}
-            </div>
-          )}
+          : !visible.length ? <EmptyState icon="search" title="No device matches" action={<Button size="sm" variant="secondary" icon="close" onClick={() => setFilter({})}>Clear the filters</Button>}>{filtering ? "Nothing passes the search and filters." : "Nothing to show."}</EmptyState>
+          : view === "table" ? <Table columns={columns} groups={sections.map((g) => ({ id: g.key, head: head(g), rows: g.devices.map(rowOf), collapsed: isFolded(g), onToggle: filter.group ? undefined : () => fold(g.key) }))} />
+          : sections.map((g) => (
+            <section key={g.key} className={cx("dev-group", isFolded(g) && "is-folded")}>
+              <header className={cx("dev-group__head", !filter.group && "is-foldable")} onClick={filter.group ? undefined : (e) => { if (!(e.target as Element).closest("button") || (e.target as Element).closest(".dev-group__fold")) fold(g.key); }}>
+                {!filter.group && <button type="button" className="dev-group__fold" aria-expanded={!isFolded(g)} aria-label={isFolded(g) ? "Unfold the group" : "Fold the group"}><Icon name={isFolded(g) ? "chevron-right" : "chevron-down"} size={14} /></button>}
+                {head(g)}
+              </header>
+              {!isFolded(g) && <div className="dev-cards">{g.devices.map(cardOf)}</div>}
+            </section>
+          ))}
       </div>
     </div>
   );
@@ -87,7 +156,9 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
   const kept = tabs.filter((t) => !offered.some(([id]) => id === t) && !CORE_TABS.some(([id]) => id === t));
   const shownTabs = tabs.filter((t) => !kept.includes(t));
   const setTabs = (t: string[]) => save({ tabs: [...t, ...kept, "setup"] });
-  const move = (id: string, dir: -1 | 1) => { const i = shownTabs.indexOf(id), j = i + dir; if (j < 0 || j >= shownTabs.length) return; const n = [...shownTabs]; [n[i], n[j]] = [n[j], n[i]]; setTabs(n); };
+  // The tabs in the phone's order, dragged into another (Alt + ↑/↓ on the grip does the same by keyboard).
+  const sort = useSort("y", (from, to) => setTabs(moved(shownTabs, from, to)));
+  const labelOf = (t: string) => offered.find(([id]) => id === t)?.[1] ?? t;
   const others = devices.filter((x) => x.id !== d.id);
   const take = (from: FileRec) => { const fb = from.body as unknown as DeviceBody; save({ tabs: fb.tabs, layout: fb.layout ?? "viewfinder" }); toast(`“${d.name}” has the tabs and camera layout of “${from.name}” now`, { tone: "info" }); };
   const remove = async () => {
@@ -110,10 +181,11 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
       <div className="dev-part">
         <h4>Tabs</h4>
         <ul className="dev-tabs">
-          {shownTabs.map((t, i) => { const a = offered.find(([id]) => id === t); return (
-            <li key={t}><Checkbox checked onChange={() => setTabs(shownTabs.filter((x) => x !== t))}>{a?.[1] ?? t}</Checkbox><span style={{ flex: 1 }} />
-              <Button size="sm" variant="quiet" icon="arrow-up" label="Earlier" disabled={i === 0} onClick={() => move(t, -1)} /><Button size="sm" variant="quiet" icon="arrow-down" label="Later" disabled={i === shownTabs.length - 1} onClick={() => move(t, 1)} /></li>
-          ); })}
+          {shownTabs.map((t, i) => (
+            <li key={t} data-sort className="is-sortable" style={sort.style(i)} onPointerDown={sort.start(i)}><Checkbox checked onChange={() => setTabs(shownTabs.filter((x) => x !== t))}>{labelOf(t)}</Checkbox><span style={{ flex: 1 }} />
+              <button type="button" className="dev-tabs__grip" aria-label={`Move ${labelOf(t)}: drag, or Alt with the up and down arrows`} title="Drag to move" onKeyDown={sort.keys(i, shownTabs.length)}><Icon name="grip" size={14} /></button></li>
+          ))}
+          {sort.ghost((i) => <div className="dev-tabs__ghost"><Checkbox checked onChange={() => {}}>{labelOf(shownTabs[i])}</Checkbox><span style={{ flex: 1 }} /><Icon name="grip" size={14} /></div>)}
           {offered.filter(([id]) => !shownTabs.includes(id)).map(([id, label]) => <li key={id} className="is-off"><Checkbox checked={false} onChange={() => setTabs([...shownTabs, id])}>{label}</Checkbox></li>)}
           <li className="is-fixed"><Icon name="settings" size={14} />Setup, always last</li>
         </ul>

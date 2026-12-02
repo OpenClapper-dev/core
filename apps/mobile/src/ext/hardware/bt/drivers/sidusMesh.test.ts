@@ -158,91 +158,58 @@ async function three(o: { groups?: boolean; silent?: number[] } = {}) {
   await settle();
   const clear = () => { for (const n of nodes) { n.telink.length = 0; n.telinkTo.length = 0; } };
   clear();
-  const due = (i: number, cmd: Command): Due => ({ fixture: lights[i], cmd });
+  /** A command for light i; `together`: the lights of its declared group that get the same now (#518). */
+  const due = (i: number, cmd: Command, together?: string[]): Due => ({ fixture: lights[i], cmd, ...(together ? { together } : {}) });
   /** What each light got: [payload, destination] once per message (each goes out twice). */
   const got = () => nodes.map((n) => n.telink.flatMap((t, i) => (i % 2 ? [] : [[t, n.telinkTo[i]]])));
   return { s, nodes, lights, store, settle, clear, due, got };
 }
 
-test("lights that get the same message at the same moment share one write to a group they listen to (#426)", async () => {
+test("the lights of a declared group that get the same message at the same moment share one write to it (#426, #518)", async () => {
   const { s, nodes, lights, settle, due, got } = await three();
   await s.prepare!([lights], 1000);
   await settle();
   assert.deepEqual(nodes.map((n) => n.subscriptions), [[GROUP_FIRST], [GROUP_FIRST], [GROUP_FIRST]]);
-  const all = [due(0, { op: "intensity", value: 0.4 }), due(1, { op: "intensity", value: 0.4 }), due(2, { op: "intensity", value: 0.4 })];
+  const all = [0, 1, 2].map((i) => due(i, { op: "intensity", value: 0.4 }, ["a", "b", "c"]));
   assert.deepEqual(await s.round!(all[0], all.slice(1)), all);
   const one = [[hex(intensity(0.4)), GROUP_FIRST]];
   assert.deepEqual(got(), [one, one, one]);
   await s.close();
 });
 
-test("until a group exists every light gets its own message; a set seen twice gets its group", async () => {
-  const { s, nodes, settle, clear, due, got } = await three();
-  const a = due(0, { op: "intensity", value: 0.4 }), b = due(1, { op: "intensity", value: 0.4 });
-  assert.deepEqual(await s.round!(a, [b]), [a]);
-  assert.deepEqual(got(), [[[hex(intensity(0.4)), 3]], [], []]);
-  assert.deepEqual(await s.round!(b, []), [b]);
-  const a2 = due(0, { op: "intensity", value: 0.5 }), b2 = due(1, { op: "intensity", value: 0.5 });
-  assert.deepEqual(await s.round!(a2, [b2]), [a2], "seen the second time: the group is being made");
-  await s.round!(b2, []);
+test("nothing is guessed: the same message to lights without a declared group goes to each, and makes no group (#518)", async () => {
+  const { s, nodes, settle, due, got } = await three();
+  for (const v of [0.4, 0.5, 0.6]) {
+    const a = due(0, { op: "intensity", value: v }), b = due(1, { op: "intensity", value: v });
+    assert.deepEqual(await s.round!(a, [b]), [a]);
+    assert.deepEqual(await s.round!(b, []), [b]);
+  }
   await settle();
-  assert.deepEqual(nodes.map((n) => n.subscriptions), [[GROUP_FIRST], [GROUP_FIRST], []]);
-  clear();
-  const a3 = due(0, { op: "intensity", value: 0.6 }), b3 = due(1, { op: "intensity", value: 0.6 });
-  assert.deepEqual(await s.round!(a3, [b3]), [a3, b3]);
-  assert.deepEqual(got(), [[[hex(intensity(0.6)), GROUP_FIRST]], [[hex(intensity(0.6)), GROUP_FIRST]], []]);
+  assert.deepEqual(nodes.map((n) => n.subscriptions), [[], [], []]);
+  assert.deepEqual(got().map((x) => x.map(([, to]) => to)), [[3, 3, 3], [6, 6, 6], []]);
   await s.close();
 });
 
-test("the same brightness with different colours, brighter: the colours one by one at the old brightness, then the brightness as one", async () => {
-  const { s, lights, settle, due, got } = await three();
-  await s.prepare!([[lights[0], lights[1]]], 1000);
-  await settle();
-  const a = due(0, { op: "hsi", h: 0, s: 1, i: 0.5 }), b = due(1, { op: "hsi", h: 120, s: 1, i: 0.5 });
-  assert.deepEqual(await s.round!(a, [b]), []);
-  assert.deepEqual(await s.round!(b, [a]), []);
-  assert.deepEqual(await s.round!(a, [b]), [a, b]);
-  assert.deepEqual(got(), [
-    [[hex(hsi(0, 1, 0.25)), 3], [hex(intensity(0.5)), GROUP_FIRST]],
-    [[hex(hsi(120, 1, 0.25)), 6], [hex(intensity(0.5)), GROUP_FIRST]],
-    [],
-  ]);
-  await s.close();
-});
-
-test("the same brightness with different looks, darker: the brightness as one first, then each look", async () => {
-  const { s, lights, settle, due, got } = await three();
-  await s.prepare!([[lights[0], lights[1]]], 1000);
-  await settle();
-  const a = due(0, { op: "hsi", h: 240, s: 1, i: 0.1 }), b = due(1, { op: "cct", kelvin: 3200, gm: 0, intensity: 0.1 });
-  assert.deepEqual(await s.round!(a, [b]), []);
-  assert.deepEqual(await s.round!(b, [a]), [b]);
-  assert.deepEqual(await s.round!(a, []), [a]);
-  assert.deepEqual(got(), [
-    [[hex(intensity(0.1)), GROUP_FIRST], [hex(hsi(240, 1, 0.1)), 3]],
-    [[hex(intensity(0.1)), GROUP_FIRST], [hex(cct(3200, 0.1, 0)), 6]],
-    [],
-  ]);
-  await s.close();
-});
-
-test("the same look and brightness on every light: one message with both, no split", async () => {
+test("a part of a declared group, or its lights getting different messages, get their own messages", async () => {
   const { s, lights, settle, due, got } = await three();
   await s.prepare!([lights], 1000);
   await settle();
-  const all = [0, 1, 2].map((i) => due(i, { op: "hsi", h: 60, s: 1, i: 0.8 }));
-  assert.deepEqual(await s.round!(all[0], all.slice(1)), all);
-  const one = [[hex(hsi(60, 1, 0.8)), GROUP_FIRST]];
-  assert.deepEqual(got(), [one, one, one]);
+  // Only a and b are there with the same message: the group address would move c too.
+  const a = due(0, { op: "intensity", value: 0.4 }, ["a", "b", "c"]), b = due(1, { op: "intensity", value: 0.4 }, ["a", "b", "c"]);
+  assert.deepEqual(await s.round!(a, [b]), [a]);
+  // Different colours at once: each its own, whole (no brightness shared: different values are no group send).
+  const x = due(0, { op: "hsi", h: 0, s: 1, i: 0.5 }, ["a", "b", "c"]), y = due(1, { op: "hsi", h: 120, s: 1, i: 0.5 }, ["a", "b", "c"]), z = due(2, { op: "hsi", h: 240, s: 1, i: 0.5 }, ["a", "b", "c"]);
+  assert.deepEqual(await s.round!(x, [y, z]), [x]);
+  assert.deepEqual(got().map((m) => m.map(([, to]) => to)), [[3, 3], [], []]);
+  assert.deepEqual(got()[0][1][0], hex(hsi(0, 1, 0.5)));
   await s.close();
 });
 
-test("without a group to carry the brightness nothing is split: one message per light as before", async () => {
+test("the switch off: no group store, every light its own message, its group named or not", async () => {
   const { s, due, got } = await three({ groups: false });
-  const a = due(0, { op: "hsi", h: 0, s: 1, i: 0.5 }), b = due(1, { op: "hsi", h: 120, s: 1, i: 0.5 });
-  assert.deepEqual(await s.round!(a, [b]), [a]);
-  assert.deepEqual(await s.round!(b, []), [b]);
-  assert.deepEqual(got(), [[[hex(hsi(0, 1, 0.5)), 3]], [[hex(hsi(120, 1, 0.5)), 6]], []]);
+  const all = [0, 1, 2].map((i) => due(i, { op: "intensity", value: 0.4 }, ["a", "b", "c"]));
+  assert.deepEqual(await s.round!(all[0], all.slice(1)), [all[0]]);
+  assert.deepEqual(got(), [[[hex(intensity(0.4)), 3]], [], []]);
   await s.close();
 });
 
@@ -251,7 +218,7 @@ test("a light that is off is left out of the group's write and keeps its own mes
   await s.prepare!([lights], 1000);
   await settle();
   assert.deepEqual(nodes.map((n) => n.subscriptions), [[GROUP_FIRST], [GROUP_FIRST], []]);
-  const all = [0, 1, 2].map((i) => due(i, { op: "intensity", value: 0.7 }));
+  const all = [0, 1, 2].map((i) => due(i, { op: "intensity", value: 0.7 }, ["a", "b", "c"]));
   assert.deepEqual(await s.round!(all[0], all.slice(1)), [all[0], all[1]]);
   assert.deepEqual(await s.round!(all[2], []), [all[2]]);
   assert.deepEqual(got(), [[[hex(intensity(0.7)), GROUP_FIRST]], [[hex(intensity(0.7)), GROUP_FIRST]], [[hex(intensity(0.7)), 9]]]);
@@ -277,38 +244,20 @@ test("a colour or white that did not change goes as the brightness alone; after 
   await s.close();
 });
 
-test("an effect stopped on several lights at once: one message, then each is asked what it shows", async () => {
+test("an effect stopped on a group's lights at once: one message, then each is asked what it shows", async () => {
   const { s, lights, settle, clear, due, nodes } = await three();
   await s.prepare!([[lights[0], lights[1]]], 1000);
   await settle();
-  const on = [0, 1].map((i) => due(i, { op: "effect", effect: "fire" }));
+  const on = [0, 1].map((i) => due(i, { op: "effect", effect: "fire" }, ["a", "b"]));
   assert.deepEqual(await s.round!(on[0], [on[1]]), on);
   clear();
-  const off = [0, 1].map((i) => due(i, { op: "effect", effect: null }));
+  const off = [0, 1].map((i) => due(i, { op: "effect", effect: null }, ["a", "b"]));
   assert.deepEqual(await s.round!(off[0], [off[1]]), off);
   assert.deepEqual(nodes.slice(0, 2).map((n) => [n.telink, n.telinkTo]), [3, 6].map((u) => [[hex(effectOff()), hex(effectOff()), hex(statusRequest())], [GROUP_FIRST, GROUP_FIRST, u]]));
   await s.close();
 });
 
-test("a fade of colour and brightness on lights of different colours: after a first half the next message is whole, so neither half starves", async () => {
-  const { s, lights, settle, due, got } = await three();
-  await s.prepare!([[lights[0], lights[1]]], 1000);
-  await settle();
-  // Tick 1: both brighter, each its own hue. a's turn: its colour first.
-  let a = due(0, { op: "hsi", h: 10, s: 1, i: 0.3 }), b = due(1, { op: "hsi", h: 200, s: 1, i: 0.3 });
-  assert.deepEqual(await s.round!(a, [b]), []);
-  // Tick 2 replaced both commands before b's turn: b starts its own split, a (halfway) gets everything at once.
-  a = due(0, { op: "hsi", h: 12, s: 1, i: 0.35 }); b = due(1, { op: "hsi", h: 202, s: 1, i: 0.35 });
-  assert.deepEqual(await s.round!(b, [a]), []);
-  assert.deepEqual(await s.round!(a, [b]), [a]);
-  assert.deepEqual(got().slice(0, 2), [
-    [[hex(hsi(10, 1, 0.25)), 3], [hex(hsi(12, 1, 0.35)), 3]],
-    [[hex(hsi(202, 1, 0.25)), 6]],
-  ]);
-  await s.close();
-});
-
-test("through the hub: three lights in three colours come on at one keyframe with one message (#426)", async () => {
+test("through the hub: a group of three lights in three colours comes on at one keyframe with one message (#426, #518)", async () => {
   const { driver, nodes, lights } = threeLights();
   const hub = new Hub({
     fixtures: () => lights, driverFor: () => driver, connect: async () => meshLink(nodes),
@@ -323,15 +272,16 @@ test("through the hub: three lights in three colours come on at one keyframe wit
   for (const n of nodes) { n.telink.length = 0; n.telinkTo.length = 0; }
   const hues = [0, 120, 240];
   // What the flow player sends: the colours while the lights are dark (pre-roll)…
-  await Promise.all(lights.map((l, i) => hub.send(l.id, { op: "hsi", h: hues[i], s: 1, i: 0 })));
+  const ids = lights.map((l) => l.id);
+  await Promise.all(lights.map((l, i) => hub.send(l.id, { op: "hsi", h: hues[i], s: 1, i: 0 }, ids)));
   const dark = nodes.map((n) => n.telink.length);
   // …then, at the keyframe, each light's colour again with the new brightness.
-  await Promise.all(lights.map((l, i) => hub.send(l.id, { op: "hsi", h: hues[i], s: 1, i: 0.1 })));
+  await Promise.all(lights.map((l, i) => hub.send(l.id, { op: "hsi", h: hues[i], s: 1, i: 0.1 }, ids)));
   const at = nodes.map((n, i) => [n.telink.slice(dark[i]), n.telinkTo.slice(dark[i])]);
   const one = [[hex(intensity(0.1)), hex(intensity(0.1))], [GROUP_FIRST, GROUP_FIRST]];
   assert.deepEqual(at, [one, one, one], "the same message to the group, twice 40 ms apart, and nothing else");
-  // Going dark was one message for all too (the brightness first), then each light's colour.
-  assert.deepEqual(nodes.map((n, i) => n.telink.slice(0, dark[i]).filter((_, j) => j % 2 === 0)), hues.map((h) => [hex(intensity(0)), hex(hsi(h, 1, 0))]));
+  // Going dark in different colours: each light its own message (different values are no group send).
+  assert.deepEqual(nodes.map((n, i) => n.telink.slice(0, dark[i]).filter((_, j) => j % 2 === 0)), hues.map((h) => [hex(hsi(h, 1, 0))]));
   assert.deepEqual(lights.map((l) => hub.status(l.id).state.hsi), hues.map((h) => ({ h, s: 1, i: 0.1 })));
   release();
   hub.suspend();

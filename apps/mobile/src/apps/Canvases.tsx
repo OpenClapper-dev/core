@@ -7,7 +7,7 @@ import { loadLibrary, useCanvases } from "../media/library";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen } from "../shell/nav";
-import { Empty, Header, Screen, toast } from "../ui";
+import { Empty, Header, Screen, toast, usePullRefresh } from "../ui";
 import { CanvasWeb } from "./CanvasView";
 import { CanvasTile } from "./Media";
 import { registerApp } from "./registry";
@@ -23,6 +23,7 @@ function Canvases({ active }: { active: boolean }) {
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<string | null>(null);
   const cols = Math.max(2, Math.floor(width / 200));
+  const refresh = usePullRefresh(loadLibrary);
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
   useEffect(() => onOpen("canvas", setOpen), []);
   useBack(open ? () => setOpen(null) : null, active);
@@ -35,7 +36,7 @@ function Canvases({ active }: { active: boolean }) {
   };
   return (
     <Screen scroll={false} header={<Header title="Canvas" sub={project?.name} actions={[{ icon: "plus", label: "New canvas", onPress: () => void make() }]} />}>
-      <FlatList key={cols} data={canvases} numColumns={cols} keyExtractor={(c) => c.id} contentContainerStyle={{ paddingBottom: 24 }}
+      <FlatList key={cols} data={canvases} numColumns={cols} keyExtractor={(c) => c.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
         columnWrapperStyle={{ gap: 2, paddingHorizontal: 2 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
         ListEmptyComponent={<Empty icon="brush" title="No canvases yet" body="Make one with the plus: a drawing, a floor plan, a photo to frame. The Studio makes them too, from a photo." />}
         renderItem={({ item }) => <View style={{ flex: 1 / cols, aspectRatio: 4 / 3 }}><CanvasTile v={item} onPress={() => setOpen(item.id)} /></View>} />

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { BackHandler, Pressable, Text, useColorScheme, useWindowDimensions, View } from "react-native";
+import { BackHandler, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
@@ -24,7 +24,7 @@ import { startSync } from "./src/sync";
 import { previewLayout, startLink } from "./src/link";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { log } from "./src/log";
-import { ConfirmHost, Icon, makeStyles, PALETTES, resolveTheme, SIZE, ThemeProvider, ToastHost, type, useTheme } from "./src/ui";
+import { BootClapper, ConfirmHost, Icon, makeStyles, PALETTES, resolveTheme, SIZE, ThemeProvider, ToastHost, type, useTheme } from "./src/ui";
 
 // Offline mode and logging take effect before the first request; the sign-in gate is decided once.
 applySettings();
@@ -37,13 +37,32 @@ export default function Root() {
     AtkinsonHyperlegibleNext_700Bold, AtkinsonHyperlegibleNext_800ExtraBold,
   });
   const prefs = usePrefs();
-  if (!fontsLoaded && !fontError) return null;
+  const ready = fontsLoaded || !!fontError;
+  // The start-up clapper (#523) over the app while it starts, once: not when it opens on the sign-in gate, and gone
+  // at once if the gate comes up meanwhile (a screen that needs the person shows as it is).
+  const login = loginState.use();
+  const [starting, setStarting] = useState(() => loginState.get() === null);
+  useEffect(() => { if (login !== null) setStarting(false); }, [login]);
   return (
     <SafeAreaProvider>
       <ThemeProvider choice={prefs.theme}>
-        <App />
+        {ready && <App />}
+        {starting && <StartUp ready={ready} onDone={() => setStarting(false)} />}
       </ThemeProvider>
     </SafeAreaProvider>
+  );
+}
+
+/**
+ * The start-up's slate (#523): the step the app is at while it starts (its fonts; the rest of the shell reads what
+ * it keeps on the phone at once), then Action, the clap, and the app, already drawn underneath.
+ */
+function StartUp({ ready, onDone }: { ready: boolean; onDone: () => void }) {
+  const { c } = useTheme();
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: c.bg, alignItems: "center", justifyContent: "center" }]}>
+      <BootClapper step="Fonts" done={ready} onDone={onDone} ground={c.bg} />
+    </View>
   );
 }
 

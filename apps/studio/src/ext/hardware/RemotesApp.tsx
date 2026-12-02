@@ -3,16 +3,16 @@
 // and the remote itself beside them, live: it works from here too. Saved a moment after each change.
 import "./hardware.css";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, Checkbox, EmptyState, Icon, List, ListRow, Popover, Select, Spinner, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
+import { Button, Checkbox, Dialog, DropdownMenu, EmptyState, Icon, List, ListRow, Popover, Select, Spinner, TextArea, TextInput, Toolbar, ToolbarSpacer, cx } from "@openclapper/design";
 import {
-  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, modelName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
-  type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
+  OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, formatRemoteFile, importChoices, mapPanes, modelName, paneWithDevice, parseRemoteFile, uniqueRemoteName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
+  type ImportDevice, type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
 } from "@openclapper/ext-hardware";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
 import * as store from "../../files";
-import { confirm, toastError } from "../../hosts";
+import { confirm, toast, toastError } from "../../hosts";
 import { RemoteView } from "./RemoteView";
 import { claim, useHardware } from "./link";
 import { bodyOf } from "./view";
@@ -24,6 +24,7 @@ const isHardware = (f: FileRec) => f.type === "device" && !!modelOf((f.body as {
 export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
   const { files } = store.useRoot("home");
   const [cur, setCur] = useState<string | null>(() => win.resource?.id ?? null);
+  const [importing, setImporting] = useState(false);
   const remotes = (files ?? []).filter((f) => f.type === "remote").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const file = remotes.find((r) => r.id === cur) ?? remotes[0] ?? null;
   useEffect(() => { setTitle(file ? `Remotes · ${file.name}` : "Remotes"); setRoute(file?.id ?? ""); }, [file?.id, file?.name]);
@@ -32,18 +33,97 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
   const create = async () => {
     try { const made = await store.create("home", "remote", { name: `Remote ${remotes.length + 1}`, body: emptyRemote() as unknown as Record<string, unknown> }); setCur((made as FileRec).id); } catch (e) { toastError(e); }
   };
+  // Import (#522): a new remote from an export, under a name of its own, each pane given a device of its model here.
+  const imported = async (name: string, body: RemoteBody) => {
+    try {
+      const unique = uniqueRemoteName(name, remotes.map((x) => x.name));
+      const made = await store.create("home", "remote", { name: unique, body: body as unknown as Record<string, unknown> });
+      setCur((made as FileRec).id); setImporting(false);
+      const open = body.panes.filter((p) => !p.device).length;
+      toast(open ? `Imported as “${unique}”; ${open} ${open === 1 ? "pane has" : "panes have"} no device yet` : `Imported as “${unique}”`, { tone: open ? "warning" : "success" });
+    } catch (e) { toastError(e); }
+  };
   return (
     <div className="oc-app">
       <div className="hw-remotes">
         <aside className="hw-remotes__list">
-          <Button size="sm" variant="quiet" icon="plus" onClick={() => void create()}>New remote</Button>
+          <div className="hw-row">
+            <Button size="sm" variant="quiet" icon="plus" onClick={() => void create()}>New remote</Button>
+            <Button size="sm" variant="quiet" icon="upload" title="A new remote from an exported one: pasted JSON or a file" onClick={() => setImporting(true)}>Import…</Button>
+          </div>
           <List>{remotes.map((r) => <ListRow key={r.id} icon="sliders" selected={r.id === file?.id} onClick={() => setCur(r.id)} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{r.name}</ListRow>)}</List>
           <p className="hw-note">A remote is a control you build from your devices' controls: the camera's record, ISO and false colour, a light's intensity. Open it on the tablet beside a flow (Flows, the remote button).</p>
         </aside>
+        {importing && <ImportDialog devices={devices} onImport={(n, b) => void imported(n, b)} onClose={() => setImporting(false)} />}
         {file ? <Editor key={file.id} file={file} devices={devices} onGone={() => setCur(null)} />
           : <div className="hw-remotes__none"><EmptyState icon="sliders" title="No remote yet"><Button variant="primary" icon="plus" onClick={() => void create()}>New remote</Button></EmptyState></div>}
       </div>
     </div>
+  );
+}
+
+const importDevice = (f: FileRec): ImportDevice => ({ id: f.id, name: f.name, model: String(bodyOf(f).model) });
+
+/** Export (#522): the remote as JSON, each pane with its device's model: downloaded as a file or copied. */
+async function exportRemote(name: string, body: RemoteBody, devices: FileRec[], how: "file" | "copy") {
+  const text = formatRemoteFile(name, body, (id) => { const d = devices.find((x) => x.id === id); return d ? String(bodyOf(d).model) : undefined; });
+  if (how === "copy") {
+    try { await navigator.clipboard.writeText(text); toast(`“${name}” copied as JSON`, { tone: "success" }); } catch (e) { toastError(e); }
+    return;
+  }
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+  const a = document.createElement("a");
+  a.href = url; a.download = `${name.replace(/[\\/:*?"<>|]+/g, "-")}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Import (#522): the export pasted or read from a file, then each pane given a device of this account of the model it
+ * was made for (only those are offered; one picked where it is the same device or the only one of its model). A pane
+ * may stay without one: its controls wait for a device of that model.
+ */
+function ImportDialog({ devices, onImport, onClose }: { devices: FileRec[]; onImport: (name: string, body: RemoteBody) => void; onClose: () => void }) {
+  const [text, setText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [read, setRead] = useState<{ name: string; body: RemoteBody } | null>(null);
+  const [picked, setPicked] = useState<Record<string, string | null>>({});
+  const all = devices.map(importDevice);
+  const take = (t: string) => {
+    const r = parseRemoteFile(t);
+    if (!r.ok) { setError(r.error); return; }
+    setError(null); setRead({ name: r.name, body: r.body });
+    setPicked(Object.fromEntries(importChoices(r.body, all).map((c) => [c.pane, c.picked])));
+  };
+  const choices = read ? importChoices(read.body, all) : [];
+  return (
+    <Dialog fixed className="hw-import" title={read ? `Import “${read.name}”` : "Import a remote"} onClose={onClose}
+      footer={read
+        ? <><Button size="sm" variant="quiet" onClick={() => setRead(null)}>Back</Button><span style={{ flex: 1 }} /><Button size="sm" variant="primary" icon="check" onClick={() => onImport(read.name, mapPanes(read.body, picked, all))}>Import</Button></>
+        : <><label className="oc-btn oc-btn--secondary oc-btn--sm">From a file…<input type="file" accept="application/json,.json,text/plain" hidden onChange={(e) => { const t = e.currentTarget, f = t.files?.[0]; t.value = ""; if (f) void f.text().then(take); }} /></label><span style={{ flex: 1 }} /><Button size="sm" variant="primary" disabled={!text.trim()} onClick={() => take(text)}>Next</Button></>}>
+      {!read ? (
+        <>
+          <p className="hw-note">Paste a remote exported as JSON (Export → Copy as JSON), or take it from a file.</p>
+          <TextArea rows={10} value={text} placeholder='{ "format": "openclapper-remote", … }' aria-label="The exported remote" invalid={!!error} onInput={(e) => { setText(e.currentTarget.value); setError(null); }} />
+          {error && <p className="hw-note hw-note--error">Not a remote this app can read: {error}</p>}
+        </>
+      ) : (
+        <>
+          <p className="hw-note">Give each pane a device of yours. Only devices of the model the pane was made for are offered; its controls come along. A pane can stay without one for now.</p>
+          <ul className="hw-import__panes">
+            {read.body.panes.map((p, i) => {
+              const c = choices[i], m = c.model ? modelOf(c.model) : undefined;
+              return (
+                <li key={p.id}>
+                  <span><strong>{p.title ?? `Pane ${i + 1}`}</strong><small>{m ? modelName(m) : c.model ? `A model this app does not know (${c.model})` : "Any device"} · {p.items.length} control{p.items.length === 1 ? "" : "s"}</small></span>
+                  <Select size="sm" aria-label={`Device for ${p.title ?? `pane ${i + 1}`}`} value={picked[p.id] ?? ""} onChange={(v: string) => setPicked((x) => ({ ...x, [p.id]: v || null }))}
+                    options={[{ value: "", label: c.options.length ? "None yet" : m ? `You have no ${modelName(m)}` : "None yet" }, ...c.options.map((d) => ({ value: d.id, label: d.name }))]} />
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Dialog>
   );
 }
 
@@ -124,6 +204,13 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
     setDrag({ pane, from, drop });
   };
+  // Another device for a pane (#522): the controls its model can take stay; what it cannot is named before it goes.
+  const pickDevice = async (p: RemotePane, id: string | null) => {
+    const dev = devices.find((x) => x.id === id), m = dev ? modelOf(bodyOf(dev).model) : undefined;
+    const { pane, dropped } = paneWithDevice(p, id, m);
+    if (dropped && !(await confirm({ title: `${dropped} control${dropped === 1 ? "" : "s"} ${dropped === 1 ? "goes" : "go"}`, message: dropped === p.items.length ? `${dev!.name} (${modelName(m!)}) has none of this pane's controls: the pane starts empty.` : `${dev!.name} (${modelName(m!)}) does not have ${dropped === 1 ? "one" : dropped} of this pane's controls; the others stay.`, confirmLabel: "Change the device" }))) return;
+    change({ panes: latest.current.panes.map((x) => (x.id === p.id ? pane : x)) });
+  };
   const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; return n; };
 
   return (
@@ -135,6 +222,8 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
           <span className="hw-note">{status === "waiting" ? "Changed" : "Saved"}</span>
           <ToolbarSpacer />
           <Button size="sm" variant="secondary" icon="plus" disabled={body.panes.length >= REMOTE_PANES_MAX} onClick={() => change({ panes: [...body.panes, { id: uid(), device: null, items: [] }] })}>Add a pane</Button>
+          <DropdownMenu size="sm" variant="quiet" icon="download" label="Export" align="end" items={[{ id: "copy", label: "Copy as JSON", icon: "copy" }, { id: "file", label: "Download as a file", icon: "download" }]}
+            onSelect={(how) => void exportRemote(name.trim() || file.name, latest.current, devices, how as "file" | "copy")} />
           <Button size="sm" variant="danger" icon="trash" onClick={() => void remove()}>Delete…</Button>
         </Toolbar>
         <div className="hw-remotes__panes">
@@ -175,14 +264,15 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
             return (
               <section key={p.id} className="hw-rpane hw-rpane--edit">
                 <header>
-                  <Select size="sm" aria-label="Device" value={p.device ?? ""} onChange={(v: string) => patch(p.id, (x) => ({ ...x, device: v || null, items: v === x.device ? x.items : [] }))}
+                  <Select size="sm" aria-label="Device" value={p.device ?? ""} onChange={(v: string) => void pickDevice(p, v || null)}
                     options={[{ value: "", label: "Pick a device…" }, ...devices.map((x) => ({ value: x.id, label: `${x.name} · ${modelName(modelOf(bodyOf(x).model)!)}` }))]} />
                   <TextInput size="sm" aria-label="Pane heading" placeholder={d?.name ?? "Heading"} maxLength={60} value={p.title ?? ""} onInput={(e) => { const t = e.currentTarget.value; patch(p.id, ({ title: _was, ...x }) => (t.trim() ? { ...x, title: t } : x)); }} />
                   <Button size="sm" variant="quiet" icon="arrow-up" label="Pane earlier" disabled={pi === 0} onClick={() => change({ panes: move(body.panes, pi, -1) })} />
                   <Button size="sm" variant="quiet" icon="arrow-down" label="Pane later" disabled={pi === body.panes.length - 1} onClick={() => change({ panes: move(body.panes, pi, 1) })} />
                   <Button size="sm" variant="quiet" icon="trash" label="Remove the pane" onClick={() => change({ panes: body.panes.filter((x) => x.id !== p.id) })} />
                 </header>
-                {p.device && !d && <p className="hw-note">Its device is gone: pick another (the controls start over).</p>}
+                {p.device && !d && <p className="hw-note">Its device is gone: pick another; the controls it can take stay.</p>}
+                {!p.device && p.model && p.items.length > 0 && <p className="hw-note">Made for {modelOf(p.model) ? modelName(modelOf(p.model)!) : p.model}: pick a device; the controls it can take stay.</p>}
                 {/* Laid out as the remote lays them out: a control the whole width, or two halves sharing a row. */}
                 <div className="hw-rgrid hw-rgrid--edit">
                   {p.items.map((it, i) => {
