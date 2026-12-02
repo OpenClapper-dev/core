@@ -2,10 +2,10 @@
 // and a lane per track with its keyframes (the start one square), the gaps between them (a fade tile where one is
 // set), its markers, the intensity graph; a selection box drawn over the lanes. One component for the Studio and the
 // phone's web view: pointer events, so a finger works like the mouse.
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx } from "@openclapper/design";
-import { effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
-import { effectRuns, fmtSeconds, groupLinks, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
+import { compareNames, effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
+import { effectRuns, fmtSeconds, groupLinks, moveTrack, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
@@ -66,6 +66,11 @@ export function Lanes(p: LanesProps) {
   const perSec = rulerW / Math.max(1, flow.durationMs / 1000);
   const step = RULER_STEPS.find((x) => x * perSec >= 36) ?? RULER_STEPS[RULER_STEPS.length - 1];
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  // A track being dragged by its grip: the lanes show the order a drop there would give (moveTrack, so a group moves
+  // as a block as it will), the other rows slide to make room and the dragged one follows the pointer.
+  const [moving, setMoving] = useState<{ id: string; before: string | null } | null>(null);
+  const grab = useRef<{ y: number; at: number } | null>(null);
+  const tracks = moving ? moveTrack(flow, moving.id, moving.before).tracks : flow.tracks;
   // Where a group's lights go out as one message (#518): the player's rule, shared.
   const links = groupLinks(flow);
   const timeAt = (clientX: number) => { const r = rulerRef.current!.getBoundingClientRect(); return Math.min(flow.durationMs, Math.max(0, snap(((clientX - r.left) / r.width) * flow.durationMs))); };
@@ -74,6 +79,58 @@ export function Lanes(p: LanesProps) {
     const end = (e: PointerEvent) => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); up?.(e); };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", end);
+  };
+
+  // Rows slide from where they were to where the order puts them (each row and group head carries data-slide).
+  const lastTops = useRef(new Map<string, number>());
+  const order = tracks.map((t) => t.id).join(",") + "|" + (flow.groups ?? []).map((g) => g.id + ":" + g.tracks.join(",")).join(";");
+  useLayoutEffect(() => {
+    const root = lanesRef.current; if (!root) return;
+    const tops = new Map<string, number>();
+    for (const el of root.querySelectorAll<HTMLElement>("[data-slide]")) {
+      const key = el.dataset.slide!, top = el.offsetTop, was = lastTops.current.get(key);
+      tops.set(key, top);
+      if (was === undefined || was === top || key === moving?.id) continue;
+      el.style.transition = "none"; el.style.transform = `translateY(${was - top}px)`;
+      void el.offsetHeight;
+      el.style.transition = "transform var(--dur-fast) var(--ease)"; el.style.transform = "";
+    }
+    lastTops.current = tops;
+    follow();
+  }, [order]);
+  // The dragged row under the pointer, wherever the order put its slot.
+  const follow = () => {
+    const g = grab.current, el = moving && lanesRef.current?.querySelector<HTMLElement>(`[data-slide="${moving.id}"]`);
+    if (!g || !el) return;
+    el.style.transition = "none"; el.style.transform = `translateY(${g.y - g.at - el.offsetTop}px)`;
+  };
+  const pressGrip = (e: PointerEvent, id: string) => {
+    e.stopPropagation();
+    if (e.button !== 0 || p.locked) return;
+    const row = (e.currentTarget as HTMLElement).closest<HTMLElement>("[data-slide]"), frame = row?.offsetParent as HTMLElement | null;
+    if (!row || !frame) return;
+    const yOf = (ev: PointerEvent) => ev.clientY - frame.getBoundingClientRect().top + frame.scrollTop;
+    grab.current = { y: yOf(e), at: yOf(e) - row.offsetTop };
+    const start = flow.tracks.findIndex((t) => t.id === id), after: string | null = flow.tracks[start + 1]?.id ?? null;
+    let cur: { id: string; before: string | null } = { id, before: after };
+    setMoving(cur);
+    gesture((ev) => {
+      grab.current!.y = yOf(ev);
+      // Before the first other row whose middle lies below the pointer (none: to the end).
+      let before: string | null = null;
+      for (const el of lanesRef.current!.querySelectorAll<HTMLElement>("[data-row]")) {
+        if (el.dataset.row === id) continue;
+        if (el.offsetTop + el.offsetHeight / 2 > grab.current!.y) { before = el.dataset.row!; break; }
+      }
+      if (before !== cur.before) { cur = { id, before }; setMoving(cur); }
+      follow();
+    }, () => {
+      const el = lanesRef.current?.querySelector<HTMLElement>(`[data-slide="${id}"]`);
+      if (el) { el.style.transition = "transform var(--dur-fast) var(--ease)"; el.style.transform = ""; }
+      grab.current = null;
+      setMoving(null);
+      if (cur.before !== after) p.onMoveTrack(id, cur.before);
+    });
   };
 
   // Scrubbing: press on the ruler or the thumb, and drag.
@@ -169,14 +226,14 @@ export function Lanes(p: LanesProps) {
         <div className="fl-label"><span className="fl-label__kind">Markers</span></div>
         <MarkStrip {...p} markers={(flow.markers ?? []).filter((m) => !m.trackId)} pct={pct} timeAt={timeAt} gesture={gesture} pressKf={pressKf} />
       </div>
-      {flow.tracks.map((tr, i) => {
+      {tracks.map((tr, i) => {
         // A group (#518): its tracks stand together (the edits keep them so), under a head with its name, a bracket
         // beside their labels, and a link across their lanes where they go out as one message.
         const g = flow.groups?.find((x) => x.tracks.includes(tr.id));
         const inG = (t?: FlowTrack) => !!t && !!g && g.tracks.includes(t.id);
-        const first = !!g && !inG(flow.tracks[i - 1]), last = !!g && !inG(flow.tracks[i + 1]);
+        const first = !!g && !inG(tracks[i - 1]), last = !!g && !inG(tracks[i + 1]);
         const at = g ? links.filter((l) => l.group === g.id).map((l) => l.at) : [];
-        const row = <TrackRow key={tr.id} {...p} tr={tr} pct={pct} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={g ? { first, last, links: at } : null} />;
+        const row = <TrackRow key={tr.id} {...p} tr={tr} pct={pct} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={g ? { first, last, links: at } : null} dragged={moving?.id === tr.id} onGrip={pressGrip} />;
         return first ? [<GroupHead key={`g-${g!.id}`} {...p} g={g!} links={at} pct={pct} />, row] : row;
       })}
       {flow.tracks.length === 0 && <p className="fl-empty">Add a track: pick the type of light or camera it is for, then assign a device to it.</p>}
@@ -229,7 +286,7 @@ function MarkStrip(p: LanesProps & { markers: FlowMarker[]; trackId?: string; pc
 /** A group's head (#518): its name (renamed here), Remove, the top of its bracket, and a mark where it goes out as one. */
 function GroupHead(p: LanesProps & { g: FlowGroup; links: number[]; pct: (t: number) => string }) {
   return (
-    <div className="fl-row fl-row--group">
+    <div className="fl-row fl-row--group" data-slide={`g-${p.g.id}`}>
       <div className="fl-label fl-group-head">
         <span className="fl-bracket is-head" aria-hidden="true" />
         <Icon name="group" size={14} />
@@ -249,7 +306,7 @@ function onStages(flow: Flow, track: string): string {
   return !n ? "" : all.length === 1 ? " · on the stage" : ` · on ${n} of ${all.length} stages`;
 }
 
-function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null }) {
+function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null; /** It is being dragged by its grip. */ dragged: boolean; onGrip: (e: PointerEvent, trackId: string) => void }) {
   const { tr, flow, pct } = p;
   const model = modelOf(tr.model);
   const camera = model?.type === "camera";
@@ -261,26 +318,13 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
   const global = (flow.markers ?? []).filter((m) => !m.trackId);
   // A device drives at most one track of a flow.
   const taken = new Set(flow.tracks.filter((t) => t.id !== tr.id && t.device).map((t) => t.device!));
-  const options = p.devices.filter((d) => (d.body as { model?: unknown }).model === tr.model && !taken.has(d.id)).map((d) => ({ value: d.id, label: d.name }));
+  const options = p.devices.filter((d) => (d.body as { model?: unknown }).model === tr.model && !taken.has(d.id)).sort((a, b) => compareNames(a.name, b.name)).map((d) => ({ value: d.id, label: d.name }));
   const missing = tr.device && !options.some((o) => o.value === tr.device) ? [{ value: tr.device, label: "A device that is gone" }] : [];
   // The device at a glance (#426): its connection, and the battery it runs on or the socket.
   const dev = tr.device ? p.devices.find((d) => d.id === tr.device) : undefined;
   const link = dev ? linkGlance(dev, p.liveOf(dev.id), p.proxy) : null;
   const power = dev ? powerGlance(dev, p.devices, p.liveOf) : null;
   const height = p.heights[tr.id] ?? p.trackHeight + (p.view.graph && !camera ? 48 : 0);
-  const [drag, setDrag] = useState<"from" | "over" | null>(null);
-
-  // The grip reorders tracks: drop on another row to go before it (below the last: to the end).
-  const grip = (e: PointerEvent) => {
-    e.stopPropagation();
-    if (e.button !== 0 || p.locked) return;
-    setDrag("from");
-    p.gesture(() => {}, (ev) => {
-      setDrag(null);
-      const row = (document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-row]");
-      if (row && row.dataset.row !== tr.id) p.onMoveTrack(tr.id, row.dataset.row === "end" ? null : row.dataset.row!);
-    });
-  };
   // The lower edge: this track's own height (kept until the height slider or Fit is used again).
   const resize = (e: PointerEvent) => {
     e.stopPropagation();
@@ -315,15 +359,17 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
   const yOf = (level: number) => `calc(var(--g-top) + ${(1 - level).toFixed(4)} * var(--g-h))`;
 
   return (
-    <div className={cx("fl-row", drag === "from" && "is-dragged")} data-row={tr.id} style={{ minHeight: `${height}px`, ...(tr.color !== undefined ? { "--track-c": `var(--cat-${tr.color + 1})` } : {}) }}>
-      <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked", p.group && "in-group")}>
+    <div className={cx("fl-row", p.dragged && "is-dragged")} data-row={tr.id} data-slide={tr.id} style={{ minHeight: `${height}px`, ...(tr.color !== undefined ? { "--track-c": `var(--cat-${tr.color + 1})` } : {}) }}>
+      {/* A click on the label off its controls opens the track's panel (its group, height, removal). */}
+      <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked", p.group && "in-group")}
+        onClick={(e) => { if (!(e.target as Element).closest("button, input, select, a, .oc-select, .oc-popover, .fl-label__grip, .fl-resize")) p.onPickTrack(tr.id); }}>
         {p.group && <span className={cx("fl-bracket", p.group.last && "is-last")} aria-hidden="true" />}
-        <span className="fl-label__grip" onPointerDown={grip} title="Drag to reorder the tracks"><Icon name="grip" size={14} /></span>
+        <span className="fl-label__grip" onPointerDown={(e) => p.onGrip(e, tr.id)} title="Drag to reorder the tracks"><Icon name="grip" size={14} /></span>
         <div className="fl-label__text">
           <div className="fl-label__top">
             <Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) p.onTrack(tr.id, (t) => ({ ...t, name })); }}>{(d) => <input className="fl-name" aria-label="Track name" disabled={p.locked} maxLength={60} {...d} />}</Draft>
           </div>
-          <span className="fl-label__kind">{model ? `${model.brand} ${model.model}` : tr.model}{onStages(flow, tr.id)}</span>
+          <button type="button" className="fl-label__kind" title="Open the track's panel: its group, height, removal" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
           <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} disabled={p.locked}
             onChange={(id: string) => p.onTrack(tr.id, (t) => ({ ...t, device: id || null }))}
             options={[{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options]} />
