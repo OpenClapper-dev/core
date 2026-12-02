@@ -13,6 +13,8 @@ export interface Palette {
   border: string; borderStrong: string; borderSubtle: string;
   accent: string; accentPressed: string; onAccent: string; accentTint: string;
   focus: string;
+  /** What a search found in a name: the mark behind it and the text on it. */
+  match: string; onMatch: string;
   ok: string; okHover: string; onOk: string; okTint: string;
   danger: string; dangerHover: string; onDanger: string; dangerTint: string;
   warn: string; onWarn: string; warnInk: string; warnTint: string;
@@ -34,6 +36,7 @@ function palette(name: ThemeName): Palette {
     border: t.borderControl, borderStrong: t.text, borderSubtle: t.borderDivider,
     accent: t.accent, accentPressed: t.accentPressed, onAccent: t.textOnAccent, accentTint: t.accentTint,
     focus: t.focus,
+    match: t.match, onMatch: t.matchText,
     ok: t.success, okHover: t.success, onOk: t.textInverse, okTint: t.successTint,
     danger: t.danger, dangerHover: t.danger, onDanger: t.textInverse, dangerTint: t.dangerTint,
     warn: t.warning, onWarn: t.textInverse, warnInk: t.warning, warnTint: t.warningTint,

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { randomUUID } from "expo-crypto";
-import { modelOf, type HardwareBody } from "@openclapper/ext-hardware";
+import { compareNames, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
 import { call, canCall, isRejection, listFiles, putFile, binFiles, type FileRec } from "../../api";
 import { log } from "../../log";
 import { persisted } from "../../store";
@@ -29,7 +29,7 @@ function withUnsent(d: HardwareDevice): HardwareDevice {
 }
 function put(f: FileRec) {
   const d = withUnsent(fromFile(f));
-  cache.set((l) => (l.some((x) => x.id === d.id) ? l.map((x) => (x.id === d.id ? d : x)) : [...l, d]).sort((a, b) => a.name.localeCompare(b.name)));
+  cache.set((l) => (l.some((x) => x.id === d.id) ? l.map((x) => (x.id === d.id ? d : x)) : [...l, d]).sort((a, b) => compareNames(a.name, b.name)));
 }
 
 /** What the drivers and the hub work with. */
@@ -50,7 +50,7 @@ export function syncDevices(): Promise<void> {
       const files = await listFiles({ home: true }, { type: "device", body: true });
       // A device saved while the list was on its way (a sleep sent meanwhile) keeps the newer copy.
       const newer = (d: HardwareDevice) => { const had = getDevices().find((x) => x.id === d.id); return had?.updated_at && d.updated_at && had.updated_at > d.updated_at ? had : d; };
-      cache.set(files.filter(isHardware).map((f) => withUnsent(newer(fromFile(f)))).sort((a, b) => a.name.localeCompare(b.name)));
+      cache.set(files.filter(isHardware).map((f) => withUnsent(newer(fromFile(f)))).sort((a, b) => compareNames(a.name, b.name)));
     } catch (e) { log("info", "hardware sync skipped", { error: e }); }
   })().finally(() => { syncing = null; });
   return syncing;

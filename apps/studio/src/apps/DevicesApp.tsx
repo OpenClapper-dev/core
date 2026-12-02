@@ -8,7 +8,7 @@
 import "../layouts/layouts.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceCard, DropdownMenu, EmptyState, Icon, SearchInput, Segmented, Select, Spinner, Switch, Table, TextInput, Toolbar, ToolbarSpacer, cx, type IconName,
+  AppIcon, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Switch, Table, TextInput, Toolbar, ToolbarSpacer, cx, type IconName,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef } from "@openclapper/model";
 import * as api from "../api";
@@ -39,7 +39,7 @@ export function DevicesApp({ setTitle }: AppProps) {
   const [filter, setFilter] = useState<DeviceFilter>({});
   const [busy, setBusy] = useState<string | null>(null);
   useEffect(() => { setTitle("Devices"); }, []);
-  const all = (files ?? []).filter((f) => f.type === "device").sort((a, b) => a.name.localeCompare(b.name));
+  const all = (files ?? []).filter((f) => f.type === "device").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   // Every registered view's hook runs on every render, in the same order (the registry is fixed at start).
   const ctxs = deviceViews().map((v) => v.useContext(all));
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
@@ -76,10 +76,11 @@ export function DevicesApp({ setTitle }: AppProps) {
   );
   const rowOf = (d: FileRec) => {
     const x = viewOf(d);
-    if (x) return { id: d.id, name: d.name, ...x.v.cells(d, all, x.ctx) };
+    const name = <Highlight text={d.name} query={filter.query ?? ""} />;
+    if (x) return { id: d.id, name, ...x.v.cells(d, all, x.ctx) };
     const b = d.body as unknown as DeviceBody;
     return {
-      id: d.id, name: d.name, type: <span className="dev-type"><AppIcon glyph={b.kind === "tablet" ? "tablet" : "mobile"} color={6} size={16} />{b.kind === "tablet" ? "Tablet" : "Phone"}</span>, model: `${b.make} ${b.model}`,
+      id: d.id, name, type: <span className="dev-type"><AppIcon glyph={b.kind === "tablet" ? "tablet" : "mobile"} color={6} size={16} />{b.kind === "tablet" ? "Tablet" : "Phone"}</span>, model: `${b.make} ${b.model}`,
       link: <ConnectionMark tone={connected(d) ? "ok" : "off"} label={connected(d) ? "Connected" : "Registered"} />, battery: "", power: layoutName(b.layout, layouts),
     };
   };
@@ -88,7 +89,7 @@ export function DevicesApp({ setTitle }: AppProps) {
     const x = viewOf(d);
     if (!x) return null;
     const C = x.v.Card;
-    return <C key={d.id} d={d} all={all} ctx={x.ctx} />;
+    return <C key={d.id} d={d} all={all} ctx={x.ctx} query={filter.query} />;
   };
   const columns = [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }];
   return (

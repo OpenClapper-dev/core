@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deviceGroupOf, groupDevices, groupSleepActions, isFiltering, passesFilter } from "./listing.ts";
+import { compareNames, deviceGroupOf, matchParts, groupDevices, groupSleepActions, isFiltering, passesFilter } from "./listing.ts";
 import type { StatusDevice } from "./status.ts";
 
 const dev = (name: string, model: string, extra: object = {}): StatusDevice => ({ id: name, name, body: { model, ...extra } });
@@ -33,6 +33,14 @@ test("filters: name in any case, connection, sleep; emptied groups go", () => {
   assert.equal(passesFilter(dev("Key", "neewer-fs300b"), true, {}), true);
   assert.equal(isFiltering({ query: "  " }), false);
   assert.equal(isFiltering({ sleep: "asleep" }), true);
+});
+
+test("names sort as a person counts, and a search marks its hits", () => {
+  assert.deepEqual(["10", "2", "12", "1", "Key 10", "key 9"].sort(compareNames), ["1", "2", "10", "12", "key 9", "Key 10"]);
+  assert.deepEqual(matchParts("12", "2"), [{ text: "1", hit: false }, { text: "2", hit: true }]);
+  assert.deepEqual(matchParts("Rim rim", " RI "), [{ text: "Ri", hit: true }, { text: "m ", hit: false }, { text: "ri", hit: true }, { text: "m", hit: false }]);
+  assert.deepEqual(matchParts("Key", ""), [{ text: "Key", hit: false }]);
+  assert.deepEqual(matchParts("Key", "x"), [{ text: "Key", hit: false }]);
 });
 
 test("a group's header offers what applies", () => {

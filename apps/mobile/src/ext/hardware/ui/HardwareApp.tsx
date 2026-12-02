@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
-import { controlGroups, groupDevices, groupSleepActions, isFiltering, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
+import { controlGroups, groupDevices, groupSleepActions, isFiltering, matchParts, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
 import { useLinkStatus } from "../../../link";
 import { useBack } from "../../../shell/back";
 import { persisted } from "../../../store";
@@ -58,8 +58,8 @@ export function HardwareApp({ active }: { active: boolean }) {
   const passed = new Set(groups.flatMap((g) => g.devices.map((d) => d.id)));
   const shown = devices.filter((d) => passed.has(d.id));
   const item = (d: HardwareDevice) => (v === "table"
-    ? <TableRow key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />
-    : <Card key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />);
+    ? <TableRow key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />
+    : <Card key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />);
   if (page === "add") return <AddDevice back={() => setPage(null)} opened={(id) => setPage(id)} />;
   if (page === "keys") return <KeyBackup back={() => setPage(null)} />;
   if (open) return <DeviceScreen d={open} back={() => setPage(null)} />;
@@ -117,7 +117,13 @@ function GroupHead({ g }: { g: DeviceGroup<HardwareDevice> }) {
   );
 }
 
-function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onPress: () => void }) {
+/** A device's name with what the search found in it marked. */
+function Name({ name, query, lines }: { name: string; query?: string; lines?: number }) {
+  const s = useStyles();
+  return <Text style={s.name} numberOfLines={lines}>{matchParts(name, query).map((p, i) => (p.hit ? <Text key={i} style={s.match}>{p.text}</Text> : p.text))}</Text>;
+}
+
+function TableRow({ d, all, live, proxy, onPress, query }: { query?: string; d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onPress: () => void }) {
   const s = useStyles();
   const m = modelOf(d.body.model)!;
   const l = linkOf(d, live(d.id), proxy);
@@ -125,7 +131,7 @@ function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: Ha
   return (
     <View style={s.row}>
       <Pressable onPress={onPress} style={({ pressed }) => [s.rowOpen, pressed && s.pressed, d.body.asleep && s.asleep]} accessibilityRole="button" accessibilityLabel={`${d.name}, ${l.label}`}>
-        <View style={s.rowMain}><Text style={s.name} numberOfLines={1}>{d.name}</Text><TypeTag kind={m.type} /></View>
+        <View style={s.rowMain}><Name name={d.name} query={query} lines={1} /><TypeTag kind={m.type} /></View>
         <View style={s.rowSide}><LinkMark tone={l.tone} label={l.label} />{ch.charge !== undefined || ch.from ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : null}</View>
       </Pressable>
       <ReconnectButton d={d} all={all} proxy={proxy} />
@@ -135,7 +141,7 @@ function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: Ha
 }
 
 /** A device across the width with its first controls ready to use (U6, cards). */
-export function Card({ d, all, live, proxy, onOpen }: { d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onOpen: () => void }) {
+export function Card({ d, all, live, proxy, onOpen, query }: { query?: string; d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onOpen: () => void }) {
   const s = useStyles();
   const m = modelOf(d.body.model)!;
   const l = live(d.id);
@@ -147,7 +153,7 @@ export function Card({ d, all, live, proxy, onOpen }: { d: HardwareDevice; all: 
     <Block>
       <View style={s.cardHead}>
         <Pressable onPress={onOpen} style={[s.rowOpen, d.body.asleep && s.asleep]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}, ${link.label}`}>
-          <View style={s.rowMain}><Text style={s.name}>{d.name}</Text><TypeTag kind={m.type} /></View>
+          <View style={s.rowMain}><Name name={d.name} query={query} /><TypeTag kind={m.type} /></View>
           <Text style={s.meta}>{modelName(m)}</Text>
           <View style={s.rowSide}><LinkMark tone={link.tone} label={link.label} />{ch.charge !== undefined || ch.from ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : null}</View>
         </Pressable>
@@ -174,6 +180,7 @@ const useStyles = makeStyles((c) => ({
   rowMain: { flexDirection: "row", alignItems: "center", gap: 8 },
   rowSide: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 },
   name: { ...type("label"), color: c.text, flexShrink: 1 },
+  match: { backgroundColor: c.match, color: c.onMatch },
   meta: { ...type("caption"), color: c.textDim },
   groupHead: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.border },
   groupTitle: { flex: 1, minWidth: 120, flexDirection: "row", alignItems: "baseline", gap: 8 },

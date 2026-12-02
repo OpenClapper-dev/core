@@ -19,7 +19,8 @@ export interface DeviceView<Ctx = unknown> {
   kinds: readonly string[];
   /** Called once per render of the Devices app, always (a hook): the live state the parts below read. */
   useContext(files: FileRec[]): Ctx;
-  Card: ComponentType<{ d: FileRec; all: FileRec[]; ctx: Ctx }>;
+  /** `query`: the search on the name, to mark in the card's name. */
+  Card: ComponentType<{ d: FileRec; all: FileRec[]; ctx: Ctx; query?: string }>;
   cells(d: FileRec, all: FileRec[], ctx: Ctx): DeviceCells;
   /** Its devices as the list shows them (#520): those that pass the filter, by group, in the order the groups go. */
   arrange(devices: FileRec[], all: FileRec[], ctx: Ctx, filter: DeviceFilter): DeviceSection[];

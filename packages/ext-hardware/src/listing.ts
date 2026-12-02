@@ -28,6 +28,30 @@ export function deviceGroupOf(d: StatusDevice): { key: string; label: string; ra
   return { key: m.type, label: TYPE_LABELS[m.type].plural, rank: String(t) };
 }
 
+/**
+ * Names in the order a person counts them: "2" before "10", any case alike. A plain comparison of the text puts
+ * "10" before "2", which is what a set of lights numbered 1 to 12 showed.
+ */
+export const compareNames = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
+/** A name in the pieces a search marks: every occurrence of the query (any case) is a hit, the rest is not. */
+export function matchParts(text: string, query: string | undefined): { text: string; hit: boolean }[] {
+  const q = query?.trim().toLocaleLowerCase();
+  if (!q) return [{ text, hit: false }];
+  const low = text.toLocaleLowerCase();
+  // A letter whose lower case is longer would shift the positions; such a name is shown unmarked.
+  if (low.length !== text.length) return [{ text, hit: false }];
+  const out: { text: string; hit: boolean }[] = [];
+  let at = 0;
+  for (let i = low.indexOf(q); i >= 0; i = low.indexOf(q, at)) {
+    if (i > at) out.push({ text: text.slice(at, i), hit: false });
+    out.push({ text: text.slice(i, i + q.length), hit: true });
+    at = i + q.length;
+  }
+  if (at < text.length || !out.length) out.push({ text: text.slice(at), hit: false });
+  return out;
+}
+
 /** Whether the filter narrows anything (an empty result then says so, rather than "no devices yet"). */
 export const isFiltering = (f: DeviceFilter) => !!f.query?.trim() || !!f.link || !!f.sleep;
 
