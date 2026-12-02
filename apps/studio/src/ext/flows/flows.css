@@ -4,7 +4,8 @@
 .fl-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
 .fl-time { font: var(--weight-medium) var(--font-size-sm)/1 var(--font-mono); color: var(--text-secondary); }
 .fl-scroll { flex: 1; min-height: 0; overflow: auto; }
-.fl-run { padding: var(--space-3) var(--space-5) 0; }
+/* The banner while the flow runs on the device (not .fl-run: that is an effect's band in a lane). */
+.fl-running { padding: var(--space-3) var(--space-5) 0; }
 /* Zoom: the lanes are --zoom times as wide as the room beside the labels; the labels stay put while it scrolls. */
 .fl-lanes { --kf: 14px; --zoom: 1; min-width: calc(240px + (100% - 240px) * var(--zoom)); box-sizing: border-box; display: flex; flex-direction: column; padding: var(--space-2) var(--space-5) var(--space-6); user-select: none; }
 .fl-lanes.kf-m { --kf: 20px; }
