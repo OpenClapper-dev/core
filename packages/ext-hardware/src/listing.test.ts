@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareNames, deviceGroupOf, matchParts, groupDevices, groupSleepActions, isFiltering, passesFilter } from "./listing.ts";
+import { compareNames, deviceGroupOf, deviceGroupsOf, matchParts, groupDevices, groupSleepActions, isFiltering, passesFilter } from "./listing.ts";
 import type { StatusDevice } from "./status.ts";
 
 const dev = (name: string, model: string, extra: object = {}): StatusDevice => ({ id: name, name, body: { model, ...extra } });
@@ -41,6 +41,12 @@ test("names sort as a person counts, and a search marks its hits", () => {
   assert.deepEqual(matchParts("Rim rim", " RI "), [{ text: "Ri", hit: true }, { text: "m ", hit: false }, { text: "ri", hit: true }, { text: "m", hit: false }]);
   assert.deepEqual(matchParts("Key", ""), [{ text: "Key", hit: false }]);
   assert.deepEqual(matchParts("Key", "x"), [{ text: "Key", hit: false }]);
+});
+
+test("one group in focus; the tabs list every group whatever the filter", () => {
+  assert.deepEqual(groupDevices(all, connected, { group: "light:Aputure" }).map((x) => x.label), ["Aputure lights"]);
+  assert.deepEqual(groupDevices(all, connected, { group: "light:Aputure", query: "bat" }), []);
+  assert.deepEqual(deviceGroupsOf(all).map((x) => x.key), groupDevices(all, connected).map((x) => x.key));
 });
 
 test("a group's header offers what applies", () => {

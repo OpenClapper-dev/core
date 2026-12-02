@@ -9,7 +9,7 @@ import type { FileRec } from "./api";
 export interface DeviceCells { type: ComponentChildren; model: string; link: ComponentChildren; battery: ComponentChildren; power: ComponentChildren }
 
 /** What the Devices app's list is narrowed to (#520); an absent part lets everything through. */
-export interface DeviceFilter { query?: string; link?: "connected" | "not"; sleep?: "awake" | "asleep" }
+export interface DeviceFilter { query?: string; link?: "connected" | "not"; sleep?: "awake" | "asleep"; /** The one group in focus (its key); absent: all. */ group?: string }
 /** A group of the list (#520): its heading, its devices, how many of them sleep. */
 export interface DeviceSection { key: string; label: string; devices: FileRec[]; asleep: number }
 
