@@ -55,6 +55,11 @@ export interface RemotePane {
   id: string;
   /** The device it controls; null until one is picked. */
   device: string | null;
+  /**
+   * The catalogue model its controls are for, set with the device. It travels with an export, where the device's id
+   * means nothing, so an import asks for a device of this model; absent on a pane that never had a device.
+   */
+  model?: string;
   /** Its heading; absent: the device's name. */
   title?: string;
   items: RemoteItem[];
@@ -85,7 +90,8 @@ export function remoteError(input: object): string | null {
   const ids = new Set<string>();
   for (const [i, p] of b.panes.entries()) {
     const at = `panes[${i}]`;
-    if (!isRecord(p) || Object.keys(p).some((k) => !["id", "device", "title", "items"].includes(k))) return `${at} is { id, device, title?, items }`;
+    if (!isRecord(p) || Object.keys(p).some((k) => !["id", "device", "model", "title", "items"].includes(k))) return `${at} is { id, device, model?, title?, items }`;
+    if (p.model !== undefined && (typeof p.model !== "string" || !/^[a-z0-9][a-z0-9-]{0,59}$/.test(p.model))) return `${at}.model is a catalogue model's id`;
     if (typeof p.id !== "string" || !ID.test(p.id) || ids.has(p.id)) return `${at}.id is 1 to 40 letters, digits, - or _, its own`;
     ids.add(p.id);
     if (p.device !== null && (typeof p.device !== "string" || !UUID.test(p.device))) return `${at}.device is a device's id or null`;
@@ -178,6 +184,39 @@ export function toolCommands(live: FixtureLive | undefined, it: Extract<RemoteIt
     const out = OUTPUTS.find((x) => x.id === o)!, was = outputBits(live, t.key, out.bit) ?? 0, bits = on ? was | t.bit : was & ~t.bit;
     return { op: "ccu", message: { category: t.key === "4.1" ? 4 : 3, parameter: t.key === "4.1" ? 1 : 0, type: CCU_TYPE.int16, operation: 0, data: [bits, out.bit] } } as LightCommand;
   });
+}
+
+/* ---------- A pane given another device (#522). ---------- */
+
+/** Whether a model offers a switch (a switch control, or a tool on a camera that has the outputs table). */
+const offersSwitch = (m: Model, sw: RemoteSwitch) => ("tool" in sw ? remoteHasTools(m) : remoteSwitches(m).some((c) => c.id === sw.control));
+
+/**
+ * The items a model can take, in their order: a control it has, a tool where it has the outputs table, a group or an
+ * off button with the switches it has (gone when none is left). A model of the same kind keeps them all.
+ */
+export function fitItems(items: readonly RemoteItem[], m: Model): RemoteItem[] {
+  const out: RemoteItem[] = [];
+  for (const it of items) {
+    if ("control" in it) { if (remoteControls(m).some((c) => c.id === it.control)) out.push(it); }
+    else if ("tool" in it) { if (remoteHasTools(m)) out.push(it); }
+    else if ("pick" in it) { const pick = it.pick.filter((sw) => offersSwitch(m, sw)); if (pick.length) out.push({ ...it, pick }); }
+    else out.push(it);
+  }
+  // An off button keeps what is left of its own switches and the groups that stayed.
+  const groups = new Set(out.flatMap((it) => ("pick" in it && it.id ? [it.id] : [])));
+  return out.flatMap((it): RemoteItem[] => {
+    if (!("off" in it)) return [it];
+    const off = it.off.filter((x) => ("group" in x ? groups.has(x.group) : offersSwitch(m, x)));
+    return off.length ? [{ ...it, off }] : [];
+  });
+}
+
+/** A pane given a device of model `m` (null: none): it keeps the items the model can take; `dropped`: how many it could not. */
+export function paneWithDevice(p: RemotePane, device: string | null, m: Model | undefined): { pane: RemotePane; dropped: number } {
+  if (!device || !m) return { pane: { ...p, device: null }, dropped: 0 };
+  const items = fitItems(p.items, m);
+  return { pane: { ...p, device, model: m.id, items }, dropped: p.items.length - items.length };
 }
 
 /* ---------- A group of switches that exclude each other (#426). ---------- */

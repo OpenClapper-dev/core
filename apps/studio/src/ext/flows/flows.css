@@ -4,7 +4,8 @@
 .fl-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
 .fl-time { font: var(--weight-medium) var(--font-size-sm)/1 var(--font-mono); color: var(--text-secondary); }
 .fl-scroll { flex: 1; min-height: 0; overflow: auto; }
-.fl-run { padding: var(--space-3) var(--space-5) 0; }
+/* The banner while the flow runs on the device (not .fl-run: that is an effect's band in a lane). */
+.fl-running { padding: var(--space-3) var(--space-5) 0; }
 /* Zoom: the lanes are --zoom times as wide as the room beside the labels; the labels stay put while it scrolls. */
 .fl-lanes { --kf: 14px; --zoom: 1; min-width: calc(240px + (100% - 240px) * var(--zoom)); box-sizing: border-box; display: flex; flex-direction: column; padding: var(--space-2) var(--space-5) var(--space-6); user-select: none; }
 .fl-lanes.kf-m { --kf: 20px; }
@@ -13,7 +14,7 @@
 .fl-row { display: grid; grid-template-columns: 240px 1fr; align-items: stretch; border-bottom: var(--border-w) solid var(--border-divider); --track-c: var(--text-secondary); }
 .fl-row--ruler { min-height: 32px; }
 .fl-row--marks { min-height: 24px; }
-.fl-row.is-dragged { opacity: .5; }
+.fl-row.is-dragged { position: relative; z-index: 6; background: var(--surface-raised); box-shadow: var(--shadow-window-focused); opacity: .96; cursor: grabbing; }
 .fl-row.is-drop { box-shadow: 0 -2px 0 var(--accent); }
 .fl-label { position: relative; display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2); min-width: 0; }
 .fl-label.has-colour { box-shadow: inset 4px 0 0 var(--track-c); padding-left: var(--space-4); }
@@ -22,7 +23,10 @@
 .fl-label__top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .fl-name { flex: 1; min-width: 0; font: var(--weight-semibold) var(--font-size-sm)/1.2 var(--font-sans); color: var(--text); background: transparent; border: var(--border-w) solid transparent; border-radius: var(--radius-xs); padding: 2px 4px; }
 .fl-name:hover, .fl-name:focus { border-color: var(--border-control); outline: none; }
-.fl-label__kind { font-size: var(--font-size-2xs); color: var(--text-secondary); padding-left: 4px; }
+.fl-label { cursor: pointer; }
+.fl-label__kind { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; max-width: 100%; padding: 0 4px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: var(--font-size-2xs); color: var(--text-secondary); text-align: left; cursor: pointer; }
+.fl-label__kind:hover { color: var(--text); text-decoration: underline; }
+.fl-label__kind:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px var(--focus-ring); }
 .fl-label__state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); padding-left: 4px; font-size: var(--font-size-2xs); color: var(--text-secondary); min-width: 0; }
 .fl-label__power { display: inline-flex; align-items: center; gap: var(--space-1); }
 .fl-groups { display: grid; gap: var(--space-3); max-width: 340px; padding: var(--space-2); }
@@ -147,7 +151,8 @@
 /* Groups (#518): a head with the name above the group's tracks, a bracket beside their labels, and a link across their
    lanes where the group's lights go out as one message. The group's tracks always stand together. */
 .fl-row--group { min-height: 26px; }
-.fl-group-head { align-items: center; gap: var(--space-1); padding-block: 2px; padding-left: calc(var(--space-4) + 10px); color: var(--accent); }
+.fl-group-head { align-items: center; gap: var(--space-1); padding-block: 2px; padding-left: calc(var(--space-4) + 2px); color: var(--accent); }
+.fl-group-head .fl-label__grip { padding-top: 0; }
 .fl-group-head .fl-name { font-size: var(--font-size-xs); color: var(--text); }
 .fl-group-lane { position: relative; background: var(--surface); }
 .fl-label.in-group { padding-left: calc(var(--space-4) + 10px); }

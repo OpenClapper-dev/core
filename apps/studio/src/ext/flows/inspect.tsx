@@ -384,9 +384,9 @@ export function LightGroups({ groups, proxy, on, onSwitch }: { groups: ReturnTyp
       <p className="fl-note">The groups this flow declares (a track's Group): where all of a group's lights change the same way, they get one message and move at the same moment. The device that holds the connections makes them while the flow is Live, plays or runs, and asks every light again after connecting.</p>
       <Switch checked={on} disabled={!proxy} onChange={onSwitch}>Move lights together through groups</Switch>
       {proxy && !on && <p className="fl-note">Off: every light gets its own message, one after the other (about 0.12 s apart), as before groups. Switching reconnects the devices.</p>}
-      {!proxy ? <p className="fl-note">No device holds the connections now.</p>
-        : !on ? null
-        : !groups.length ? <p className="fl-note">This flow declares no groups: every light gets its own message. Put tracks of Aputure MC lights into a group in a track's panel.</p>
+      {!groups.length && <p className="fl-note">This flow declares no groups yet. To make one: click an Aputure MC track's label (its type under the name opens the track's panel), then Group → New group; put more tracks in it the same way. That works without a device holding the connections.</p>}
+      {!proxy ? <p className="fl-note">No device holds the connections now: the groups are planned in the flow and made on the lights when a device takes the connections. The switch is that device's setting.</p>
+        : !on || !groups.length ? null
         : groups.map((g, i) => (
           <div key={i} className="fl-groups__one">
             <small><strong>{g.name}</strong> · {g.lights.length < 2 ? "needs two assigned lights" : !g.made ? "not made yet (Live, Play or Run makes it)" : g.all ? `all listening · ${g.address}` : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening · ${g.address}`}</small>
@@ -397,5 +397,5 @@ export function LightGroups({ groups, proxy, on, onSwitch }: { groups: ReturnTyp
   );
 }
 
-export const NothingChosen = () => <EmptyState icon="cursor" title="Nothing chosen">Choose a keyframe to set its values, the strip between two keyframes for a fade, a marker, or a track's “…”.</EmptyState>;
+export const NothingChosen = () => <EmptyState icon="cursor" title="Nothing chosen">Choose a keyframe to set its values, the strip between two keyframes for a fade, a marker, or a track's label for its panel (group, height).</EmptyState>;
 export const LENGTH_MAX = FLOW_MAX_MS;

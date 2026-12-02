@@ -4,7 +4,7 @@
 import "./hardware.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  AppIcon, Banner, BatteryBar, Button, ConnectionMark, DeviceCard, Dialog, DropdownMenu, EmptyState, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
+  AppIcon, Banner, BatteryBar, Button, ConnectionMark, DeviceCard, Dialog, DropdownMenu, EmptyState, Highlight, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
 } from "@openclapper/design";
 import {
   CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, groupDevices, modelName, modelOf, reconnectScope, stateValue, CCU_PARAMS,
@@ -102,7 +102,7 @@ export function cells(d: FileRec, all: FileRec[], ctx: HardwareCtx): DeviceCells
 }
 
 /** A device across the width: who it is, its connection and battery, its first controls; Open shows everything. */
-export function Card({ d, all, ctx }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx }) {
+export function Card({ d, all, ctx, query }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; query?: string }) {
   const b = bodyOf(d), m = modelOf(b.model)!;
   const [open, setOpen] = useState(false);
   const l = liveOf(ctx, d.id), link = linkOf(d, ctx), ch = chargeOf(d, all, ctx);
@@ -114,7 +114,7 @@ export function Card({ d, all, ctx }: { d: FileRec; all: FileRec[]; ctx: Hardwar
   const ready = l?.link === "ready" && !isBusy(d.id);
   return (
     <>
-      <DeviceCard icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} name={d.name} sub={modelName(m)} off={b.asleep || (!ready && m.transport !== "wifi")} onOpen={() => setOpen(true)}
+      <DeviceCard icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} name={<Highlight text={d.name} query={query ?? ""} />} sub={modelName(m)} off={b.asleep || (!ready && m.transport !== "wifi")} onOpen={() => setOpen(true)}
         connection={<ConnectionMark tone={link.tone} label={link.label} />} battery={ch.known ? <BatteryBar charge={ch.charge} minutes={ch.minutes} label={ch.from ? `Battery ${ch.from}` : "Charge"} /> : undefined}
         actions={<DeviceMenu d={d} all={all} ctx={ctx} onOpen={() => setOpen(true)} />}>
         {quick.map((c) => <ControlView key={c.id} m={m} c={c} live={l} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} />)}

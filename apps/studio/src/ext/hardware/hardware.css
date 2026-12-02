@@ -98,3 +98,12 @@
 .hw-rcell > .oc-btn { width: 100%; }
 .hw-rpane--edit .hw-row { flex-wrap: wrap; }
 .hw-rpick__one.is-group { border-color: var(--accent); background: var(--accent-tint); font-weight: var(--weight-medium); }
+/* Import a remote (#522): paste or a file, then a device per pane. */
+.hw-import { width: min(560px, 92vw); }
+.hw-import .oc-dialog__body { display: grid; gap: var(--space-3); }
+.hw-import textarea { font-family: var(--font-mono); font-size: var(--font-size-2xs); }
+.hw-note--error { color: var(--danger); }
+.hw-import__panes { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.hw-import__panes li { display: grid; grid-template-columns: 1fr 220px; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-bottom: var(--border-w) solid var(--border-divider); }
+.hw-import__panes li > span { display: grid; min-width: 0; }
+.hw-import__panes small { color: var(--text-secondary); font-size: var(--font-size-2xs); }

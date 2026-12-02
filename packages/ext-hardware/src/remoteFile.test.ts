@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { formatRemoteFile, parseRemoteFile, uniqueRemoteName } from "./remoteFile.ts";
-import type { RemoteBody } from "./remote.ts";
+import { formatRemoteFile, importChoices, mapPanes, parseRemoteFile, uniqueRemoteName } from "./remoteFile.ts";
+import { fitItems, paneWithDevice, type RemoteBody } from "./remote.ts";
+import { modelOf } from "./catalogue.ts";
 
 const dev = "6f1c2c1e-1111-4111-8111-111111111111";
 const body: RemoteBody = { panes: [{ id: "p1", device: dev, title: "Key", items: [{ control: "intensity" }, { control: "power", half: true }] }, { id: "p2", device: null, items: [] }] };
@@ -35,4 +36,36 @@ test("a device of another account stays named on its pane; a blank name gets one
 test("an imported remote's name is made its own", () => {
   assert.equal(uniqueRemoteName("Lights", ["Camera"]), "Lights");
   assert.equal(uniqueRemoteName("Lights", ["lights", "Lights 2"]), "Lights 3");
+});
+
+test("an export names each pane's model; an import maps panes to devices of that model and keeps the controls", () => {
+  const out = JSON.parse(formatRemoteFile("Set A", body, (id) => (id === dev ? "aputure-mc" : undefined)));
+  assert.equal(out.body.panes[0].model, "aputure-mc");
+  assert.equal(out.body.panes[1].model, undefined);
+  const r = parseRemoteFile(JSON.stringify(out));
+  assert.ok(r.ok);
+  const mine = [
+    { id: "7a1c2c1e-2222-4222-8222-222222222222", name: "MC 7", model: "aputure-mc" },
+    { id: "7a1c2c1e-3333-4333-8333-333333333333", name: "Key", model: "neewer-fs300b" },
+  ];
+  const ch = importChoices(r.body, mine);
+  assert.deepEqual(ch[0].options.map((d) => d.name), ["MC 7"], "only devices of the pane's model");
+  assert.equal(ch[0].picked, mine[0].id, "the only one of its model, picked");
+  assert.equal(ch[1].options.length, 2, "a pane without a model may take any");
+  assert.equal(ch[1].picked, null);
+  const mapped = mapPanes(r.body, { p1: mine[0].id, p2: null }, mine);
+  assert.equal(mapped.panes[0].device, mine[0].id);
+  assert.deepEqual(mapped.panes[0].items, body.panes[0].items, "the controls stay");
+  assert.equal(mapped.panes[1].device, null);
+  assert.equal(importChoices({ panes: [{ id: "p", device: mine[1].id, model: "neewer-fs300b", items: [] }] }, mine)[0].picked, mine[1].id, "the same device where the account has it");
+});
+
+test("a pane given another device keeps what that model can take", () => {
+  const mc = modelOf("aputure-mc")!;
+  const p = { id: "p", device: null, items: [{ control: "intensity" }, { control: "no-such-control" }] };
+  const r = paneWithDevice(p, dev, mc);
+  assert.deepEqual(r.pane.items, [{ control: "intensity" }]);
+  assert.equal(r.dropped, 1);
+  assert.equal(r.pane.model, "aputure-mc");
+  assert.deepEqual(fitItems([{ off: [{ control: "no-such-control" }], label: "Off" }], mc), [], "an off button left with nothing goes");
 });

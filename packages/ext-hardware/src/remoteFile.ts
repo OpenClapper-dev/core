@@ -1,17 +1,45 @@
 /**
- * A remote as a JSON file (#522): to pass one on or move it between installations. `{ format, version, name, body }`,
- * the body as the file type keeps it. Devices are named by id, so on another account a pane's device may be gone: the
- * pane is kept and shows as such, as when a device is removed.
+ * A remote as JSON (#522): to pass one on or move it between installations, as a file or copied text.
+ * `{ format, version, name, body }`, the body as the file type keeps it, each pane with its device's model. A device's
+ * id means nothing elsewhere, so an import maps every pane to a device of its model of the account (`importChoices`,
+ * `mapPanes`); its controls stay.
  */
-import { remoteError, type RemoteBody } from "./remote.ts";
+import { paneWithDevice, remoteError, type RemoteBody } from "./remote.ts";
+import { modelOf } from "./catalogue.ts";
 
 export const REMOTE_FILE_FORMAT = "openclapper-remote";
 export const REMOTE_FILE_VERSION = 1;
 const NAME_MAX = 120;
 
-/** The text of a remote's export. */
-export function formatRemoteFile(name: string, body: RemoteBody): string {
-  return JSON.stringify({ format: REMOTE_FILE_FORMAT, version: REMOTE_FILE_VERSION, name, body }, null, 2);
+/** The text of a remote's export; `modelOfDevice` fills in a pane's model from its device where the pane lacks it. */
+export function formatRemoteFile(name: string, body: RemoteBody, modelOfDevice: (id: string) => string | undefined = () => undefined): string {
+  const panes = body.panes.map((p) => { const model = (p.device && modelOfDevice(p.device)) || p.model; return model ? { ...p, model } : p; });
+  return JSON.stringify({ format: REMOTE_FILE_FORMAT, version: REMOTE_FILE_VERSION, name, body: { ...body, panes } }, null, 2);
+}
+
+/** A device as an import offers it: its id, name and model. */
+export interface ImportDevice { id: string; name: string; model: string }
+/**
+ * For each pane of an import: the devices of the account it can be given (those of its model; any, for a pane that
+ * names none) and the one picked to start with: the same device where this account has it, else the only one of the
+ * model, else none.
+ */
+export function importChoices(body: RemoteBody, devices: readonly ImportDevice[]): { pane: string; model: string | undefined; options: ImportDevice[]; picked: string | null }[] {
+  return body.panes.map((p) => {
+    const options = p.model ? devices.filter((d) => d.model === p.model) : [...devices];
+    const same = p.device ? options.find((d) => d.id === p.device) : undefined;
+    return { pane: p.id, model: p.model, options, picked: same?.id ?? (p.model && options.length === 1 ? options[0].id : null) };
+  });
+}
+/** The import's body with each pane given the device picked for it (null: none yet; the controls stay for when one is). */
+export function mapPanes(body: RemoteBody, picked: Readonly<Record<string, string | null>>, devices: readonly ImportDevice[]): RemoteBody {
+  return {
+    ...body,
+    panes: body.panes.map((p) => {
+      const d = devices.find((x) => x.id === picked[p.id]);
+      return d ? paneWithDevice(p, d.id, modelOf(d.model)).pane : { ...p, device: null };
+    }),
+  };
 }
 
 /**

@@ -37,7 +37,9 @@ export function Select({ options = [], value, onChange, size = "md", invalid, di
     else if (e.key === "Home") { e.preventDefault(); setCursor(0); }
     else if (e.key === "End") { e.preventDefault(); setCursor(options.length - 1); }
     else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(cursor); }
-    else if (e.key === "Escape" || e.key === "Tab") setOpen(false);
+    // Escape closes the list only, not the dialog the select sits in.
+    else if (e.key === "Escape") { e.stopPropagation(); setOpen(false); }
+    else if (e.key === "Tab") setOpen(false);
     else if (e.key.length === 1) { const i = options.findIndex(o => o.label.toLowerCase().startsWith(e.key.toLowerCase())); if (i >= 0) setCursor(i); }
   };
   return (

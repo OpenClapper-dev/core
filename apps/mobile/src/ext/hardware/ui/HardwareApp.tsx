@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
-import { controlGroups, groupDevices, groupSleepActions, isFiltering, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
+import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, isFiltering, matchParts, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
 import { useLinkStatus } from "../../../link";
 import { useBack } from "../../../shell/back";
 import { persisted } from "../../../store";
 import { canCall } from "../../../api";
-import { Block, Button, Chip, ChipRow, Empty, Header, Hint, Input, makeStyles, num, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
+import { Block, Button, Chip, ChipRow, Empty, Header, Hint, Icon, Input, useTheme, makeStyles, num, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
 import { usePrefs } from "../../../prefs";
 import { setAsleep, syncDevices, useDevices, type HardwareDevice } from "../library";
 import { syncMeshNetworks } from "../meshNetworks";
@@ -19,8 +19,9 @@ import { BatteryBar, KeepOn, LinkMark, ReconnectButton, SleepButton, TypeTag, ch
 
 /** How the list shows, kept on this device. */
 const view = persisted<"table" | "cards">("hardware.view.v1", "table");
-/** Grouped by kind (#520), kept on this device like the view. */
-const grouped = persisted<boolean>("hardware.grouped.v1", true, (x) => typeof x === "boolean");
+/** The groups folded away (#520), kept on this device like the view. */
+const folded = persisted<string[]>("hardware.folded.v1", [], Array.isArray);
+const fold = (key: string) => folded.set(folded.get().includes(key) ? folded.get().filter((x) => x !== key) : [...folded.get(), key]);
 
 /** Sleep or wake a whole group (#520): those not yet so, at once on this phone (library.ts setAsleep), one toast. */
 function sleepGroup(g: DeviceGroup<HardwareDevice>, asleep: boolean) {
@@ -40,8 +41,8 @@ export function HardwareApp({ active }: { active: boolean }) {
   const { state, running } = useHardware();
   const link = useLinkStatus();
   const v = view.use();
-  const byKind = grouped.use();
-  const [filter, setFilter] = useState<DeviceFilter>({});
+  const shut = folded.use();
+  const [asked, setFilter] = useState<DeviceFilter>({});
   const pick = <K extends "link" | "sleep">(k: K, x: DeviceFilter[K]) => setFilter((f) => ({ ...f, [k]: f[k] === x ? undefined : x }));
   const [page, setPage] = useState<string | null>(null);
   useBack(page ? () => setPage(null) : null, active);
@@ -54,12 +55,15 @@ export function HardwareApp({ active }: { active: boolean }) {
 
   const open = page ? devices.find((d) => d.id === page) : undefined;
   // Connected is what the row's mark calls Connected (#520).
+  // The tabs: every group there is, whatever the filter; a group in focus that is gone is All.
+  const tabs = deviceGroupsOf(devices);
+  const filter: DeviceFilter = tabs.some((t) => t.key === asked.group) ? asked : { ...asked, group: undefined };
   const groups = groupDevices(devices, (d) => linkOf(d, live(d.id), !!state?.proxy).tone === "ok", filter);
   const passed = new Set(groups.flatMap((g) => g.devices.map((d) => d.id)));
   const shown = devices.filter((d) => passed.has(d.id));
   const item = (d: HardwareDevice) => (v === "table"
-    ? <TableRow key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />
-    : <Card key={d.id} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />);
+    ? <TableRow key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />
+    : <Card key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />);
   if (page === "add") return <AddDevice back={() => setPage(null)} opened={(id) => setPage(id)} />;
   if (page === "keys") return <KeyBackup back={() => setPage(null)} />;
   if (open) return <DeviceScreen d={open} back={() => setPage(null)} />;
@@ -82,14 +86,23 @@ export function HardwareApp({ active }: { active: boolean }) {
               <Chip label="Not connected" selected={filter.link === "not"} onPress={() => pick("link", "not")} />
               <Chip label="Awake" selected={filter.sleep === "awake"} onPress={() => pick("sleep", "awake")} />
               <Chip label="Asleep" selected={filter.sleep === "asleep"} onPress={() => pick("sleep", "asleep")} />
-              <Chip label="By kind" icon="list" selected={byKind} onPress={() => grouped.set(!byKind)} />
             </ChipRow>
+            {tabs.length > 1 && (
+              <ChipRow>
+                <Chip label="All" check={false} selected={!filter.group} onPress={() => setFilter((f) => ({ ...f, group: undefined }))} />
+                {tabs.map((t) => <Chip key={t.key} label={t.label} check={false} selected={filter.group === t.key} onPress={() => setFilter((f) => ({ ...f, group: t.key }))} />)}
+              </ChipRow>
+            )}
           </>
         )}
       </Block>
       {!devices.length && <Block><Empty icon="light-fixture" title="No devices yet" body="Add lights, a battery, a camera or a transmitter." /><Button icon="plus" label="Add a device" onPress={() => setPage("add")} /></Block>}
       {devices.length > 0 && !shown.length && <Block><Empty icon="search" title="No device matches" body={isFiltering(filter) ? "Nothing passes the search and filters." : undefined} /><Button kind="secondary" icon="close" label="Clear the filters" onPress={() => setFilter({})} /></Block>}
-      {byKind ? groups.map((g) => <View key={g.key}><GroupHead g={g} />{g.devices.map(item)}</View>) : shown.map(item)}
+      {groups.map((g) => {
+        // Folding is for the whole list; a group in focus is open.
+        const isShut = !filter.group && shut.includes(g.key);
+        return <View key={g.key}><GroupHead g={g} folded={filter.group ? undefined : isShut} />{!isShut && g.devices.map(item)}</View>;
+      })}
       {running && devices.some((d) => !d.body.asleep) && (
         <Block>
           <Button kind="secondary" icon="refresh" label="Reconnect all" onPress={() => { reconnectAll(); toast("Reconnecting, one device at a time"); }} />
@@ -101,23 +114,34 @@ export function HardwareApp({ active }: { active: boolean }) {
 
 }
 
-/** A group's heading (#520): its name and count, Sleep all while any is awake, Wake all while any sleeps. */
-function GroupHead({ g }: { g: DeviceGroup<HardwareDevice> }) {
+/**
+ * A group's heading (#520): its name and count, Sleep all while any is awake, Wake all while any sleeps. A tap on
+ * the name folds or unfolds the group (`folded` absent: it does not fold, the group is in focus).
+ */
+function GroupHead({ g, folded: isShut }: { g: DeviceGroup<HardwareDevice>; folded?: boolean }) {
   const s = useStyles();
+  const { c } = useTheme();
   const a = groupSleepActions(g);
   return (
     <View style={s.groupHead} accessibilityRole="header">
-      <View style={s.groupTitle}>
+      <Pressable style={s.groupTitle} disabled={isShut === undefined} onPress={() => fold(g.key)} accessibilityRole="button" accessibilityState={{ expanded: !isShut }} accessibilityLabel={`${g.label}, ${isShut ? "folded" : "open"}`}>
+        {isShut !== undefined && <Icon name={isShut ? "chevron-right" : "chevron-down"} size={18} color={c.textDim} />}
         <Text style={s.groupName} numberOfLines={1}>{g.label}</Text>
         <Text style={s.groupCount}>{g.asleep ? `${g.devices.length} · ${g.asleep === g.devices.length ? "all asleep" : `${g.asleep} asleep`}` : String(g.devices.length)}</Text>
-      </View>
+      </Pressable>
       {a.sleep && <Button kind="ghost" icon="moon" label="Sleep all" onPress={() => sleepGroup(g, true)} />}
       {a.wake && <Button kind="ghost" icon="sun" label="Wake all" onPress={() => sleepGroup(g, false)} />}
     </View>
   );
 }
 
-function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onPress: () => void }) {
+/** A device's name with what the search found in it marked. */
+function Name({ name, query, lines }: { name: string; query?: string; lines?: number }) {
+  const s = useStyles();
+  return <Text style={s.name} numberOfLines={lines}>{matchParts(name, query).map((p, i) => (p.hit ? <Text key={i} style={s.match}>{p.text}</Text> : p.text))}</Text>;
+}
+
+function TableRow({ d, all, live, proxy, onPress, query }: { query?: string; d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onPress: () => void }) {
   const s = useStyles();
   const m = modelOf(d.body.model)!;
   const l = linkOf(d, live(d.id), proxy);
@@ -125,7 +149,7 @@ function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: Ha
   return (
     <View style={s.row}>
       <Pressable onPress={onPress} style={({ pressed }) => [s.rowOpen, pressed && s.pressed, d.body.asleep && s.asleep]} accessibilityRole="button" accessibilityLabel={`${d.name}, ${l.label}`}>
-        <View style={s.rowMain}><Text style={s.name} numberOfLines={1}>{d.name}</Text><TypeTag kind={m.type} /></View>
+        <View style={s.rowMain}><Name name={d.name} query={query} lines={1} /><TypeTag kind={m.type} /></View>
         <View style={s.rowSide}><LinkMark tone={l.tone} label={l.label} />{ch.charge !== undefined || ch.from ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : null}</View>
       </Pressable>
       <ReconnectButton d={d} all={all} proxy={proxy} />
@@ -135,7 +159,7 @@ function TableRow({ d, all, live, proxy, onPress }: { d: HardwareDevice; all: Ha
 }
 
 /** A device across the width with its first controls ready to use (U6, cards). */
-export function Card({ d, all, live, proxy, onOpen }: { d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onOpen: () => void }) {
+export function Card({ d, all, live, proxy, onOpen, query }: { query?: string; d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onOpen: () => void }) {
   const s = useStyles();
   const m = modelOf(d.body.model)!;
   const l = live(d.id);
@@ -147,7 +171,7 @@ export function Card({ d, all, live, proxy, onOpen }: { d: HardwareDevice; all: 
     <Block>
       <View style={s.cardHead}>
         <Pressable onPress={onOpen} style={[s.rowOpen, d.body.asleep && s.asleep]} accessibilityRole="button" accessibilityLabel={`Open ${d.name}, ${link.label}`}>
-          <View style={s.rowMain}><Text style={s.name}>{d.name}</Text><TypeTag kind={m.type} /></View>
+          <View style={s.rowMain}><Name name={d.name} query={query} /><TypeTag kind={m.type} /></View>
           <Text style={s.meta}>{modelName(m)}</Text>
           <View style={s.rowSide}><LinkMark tone={link.tone} label={link.label} />{ch.charge !== undefined || ch.from ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : null}</View>
         </Pressable>
@@ -174,9 +198,10 @@ const useStyles = makeStyles((c) => ({
   rowMain: { flexDirection: "row", alignItems: "center", gap: 8 },
   rowSide: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 },
   name: { ...type("label"), color: c.text, flexShrink: 1 },
+  match: { backgroundColor: c.match, color: c.onMatch },
   meta: { ...type("caption"), color: c.textDim },
   groupHead: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.border },
-  groupTitle: { flex: 1, minWidth: 120, flexDirection: "row", alignItems: "baseline", gap: 8 },
+  groupTitle: { flex: 1, minWidth: 120, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 },
   groupName: { ...type("label", "bold"), color: c.text, flexShrink: 1 },
   groupCount: { ...type("caption"), color: c.textDim, ...num },
 }));

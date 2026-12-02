@@ -17,8 +17,11 @@ export interface TableColumn {
 }
 
 export type TableRow = { id: string } & Record<string, ComponentChildren>;
-/** A group of a Table's rows under a heading row. */
-export interface TableGroup { id: string; head: ComponentChildren; rows: TableRow[] }
+/**
+ * A group of a Table's rows under a heading row. With `onToggle` the group folds: a chevron leads the heading and a
+ * click on the heading (not on a control in it) folds or unfolds it; `collapsed` hides its rows.
+ */
+export interface TableGroup { id: string; head: ComponentChildren; rows: TableRow[]; collapsed?: boolean; onToggle?: () => void }
 
 /** A dense data table: sticky header, sortable columns, row selection, numeric columns right-aligned with tabular figures. */
 export interface TableProps extends Omit<JSX.HTMLAttributes<HTMLTableElement>, "onSelect" | "onResize"> {
@@ -106,7 +109,7 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
   };
   const fixed = !!onResize;
-  const rows = groups ? groups.flatMap((g) => g.rows) : flat;
+  const rows = groups ? groups.flatMap((g) => (g.collapsed ? [] : g.rows)) : flat;
   const row = (r: TableRow) => {
     const sel = selected.includes(r.id);
     const { className: rowClass, ...more } = rowProps?.(r.id) ?? {};
@@ -137,8 +140,13 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
       </tr></thead>
       {groups ? groups.map((g) => (
         <tbody key={g.id} className="oc-table__group">
-          <tr className="oc-table__group-head"><th scope="rowgroup" colSpan={columns.length + (fixed ? 1 : 0)}><div className="oc-table__group-row">{g.head}</div></th></tr>
-          {g.rows.map(row)}
+          <tr className={cx("oc-table__group-head", g.onToggle && "is-foldable")} onClick={g.onToggle ? (e) => { if (!(e.target as Element).closest("button, a, input, select") || (e.target as Element).closest(".oc-table__fold")) g.onToggle!(); } : undefined}>
+            <th scope="rowgroup" colSpan={columns.length + (fixed ? 1 : 0)}><div className="oc-table__group-row">
+              {g.onToggle && <button type="button" className="oc-table__fold" aria-expanded={!g.collapsed} aria-label={g.collapsed ? "Unfold the group" : "Fold the group"}><Icon name={g.collapsed ? "chevron-right" : "chevron-down"} size={14} /></button>}
+              {g.head}
+            </div></th>
+          </tr>
+          {!g.collapsed && g.rows.map(row)}
         </tbody>
       )) : <tbody>{rows.map(row)}</tbody>}
     </table>
