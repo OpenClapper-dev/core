@@ -104,4 +104,5 @@ button.oc-chip:hover,.oc-chip.is-hover{background:var(--surface-hover)}
 .oc-swatches>*{position:relative;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;color:var(--text-secondary);cursor:pointer}
 .oc-swatches>.is-on{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text)}
 .oc-swatches>:focus-visible{outline:0;box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--focus)}
+.oc-swatches--kept{padding-top:0}
 .oc-swatches__own{border:var(--border-w) dashed var(--border-control)!important}
