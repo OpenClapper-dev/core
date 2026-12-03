@@ -204,3 +204,5 @@
 .cv-edge--se { right: calc(-7px * var(--inv, 1)); bottom: calc(-7px * var(--inv, 1)); width: calc(14px * var(--inv, 1)); height: calc(14px * var(--inv, 1)); border: calc(2px * var(--inv, 1)) solid var(--accent); border-radius: 2px; background: var(--surface); cursor: nwse-resize; }
 .cv-edge--e:hover, .cv-edge--s:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .cv-grow { flex: 1; min-width: 0; }
+/* The box drawn from empty paper with Move, choosing what it touches. */
+.cv-band { position: absolute; border: calc(1px * var(--inv, 1)) dashed var(--accent); background: var(--marquee); pointer-events: none; }

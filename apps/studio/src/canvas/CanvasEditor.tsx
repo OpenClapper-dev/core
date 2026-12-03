@@ -33,7 +33,8 @@ type Act =
   | { type: "draw"; tool: Tool; pts: P[] }
   | { type: "frame"; id: string; start: P; orig: Record<string, P> }
   | { type: "pinch"; d: number; mid: P; z: number; x: number; y: number }
-  | { type: "erase"; last: P };
+  | { type: "erase"; last: P }
+  | { type: "box"; start: P; end: P; add: string[] };
 
 const turn = (v: P, deg: number): P => { const r = (deg * Math.PI) / 180, c = Math.cos(r), n = Math.sin(r); return [v[0] * c - v[1] * n, v[0] * n + v[1] * c]; };
 const ROTATE = `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 1 3 5.7" stroke="white" stroke-width="5"/><path d="M5 12a7 7 0 1 1 3 5.7"/><path d="M4 16l4 2l1 -4.5" stroke="white" stroke-width="5"/><path d="M4 16l4 2l1 -4.5"/></svg>')}") 12 12, crosshair`;
@@ -145,6 +146,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [draft, setDraft] = useState<{ tool: Tool; pts: P[] } | null>(null);
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
   const [guides, setGuides] = useState<{ v?: number; h?: number }>({});
+  // A box drawn from empty paper with Move: chooses the objects it touches.
+  const [band, setBand] = useState<[P, P] | null>(null);
   const [snap, setSnap] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   const [redraw, setRedraw] = useState<string | null>(null);
@@ -229,7 +232,11 @@ export function CanvasEditor(props: CanvasEditorProps) {
       const p = at(e), r = box.current!.getBoundingClientRect(), tx = 7 / r.width, ty = 7 / r.height;
       const f = photo && mode !== "full" && mode !== "crop" ? [...shownFrames].reverse().find((x) => { if (mode === "mask" && x.id !== pic && x.id !== selF) return false; const q = R(x), l = x.cx - q.w / 2, t = x.cy - q.h / 2, inX = p[0] > l - tx && p[0] < l + q.w + tx, inY = p[1] > t - ty && p[1] < t + q.h + ty; return inX && inY && (Math.abs(p[0] - l) < tx || Math.abs(p[0] - l - q.w) < tx || Math.abs(p[1] - t) < ty || Math.abs(p[1] - t - q.h) < ty); }) : undefined;
       setSelC(null);
-      if (f) grabF(e, f); else pick(null);
+      if (f) { grabF(e, f); return; }
+      // Empty paper: a drag draws a box that chooses what it touches (Shift adds to the selection); a click clears it.
+      const add = e.shiftKey ? sel : [];
+      if (!add.length) pick(null);
+      capture(e); act.current = { type: "box", start: p, end: p, add };
       return;
     }
     capture(e);
@@ -256,6 +263,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
     if (tool === "eraser") setEraserAt(at(e));
     const a = act.current; if (!a) return;
     const p = at(e);
+    if (a.type === "box") { a.end = p; setBand([a.start, p]); return; }
     if (a.type === "erase") {
       // Along the way, in steps of a quarter of the eraser, so a fast stroke leaves no gaps.
       const more = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents().map(at) : [p];
@@ -307,6 +315,17 @@ export function CanvasEditor(props: CanvasEditorProps) {
   };
   const up = () => {
     const a = act.current; act.current = null; setGuides({});
+    if (a?.type === "box") {
+      setBand(null);
+      const x0 = Math.min(a.start[0], a.end[0]), x1 = Math.max(a.start[0], a.end[0]), y0 = Math.min(a.start[1], a.end[1]), y1 = Math.max(a.start[1], a.end[1]);
+      if (x1 - x0 < 0.003 && y1 - y0 < 0.003) return;
+      // Top-level objects (a group as a whole) that are shown and not locked, by their box.
+      const hit = tops.filter((o) => shown(o) && !o.locked).filter((o) => { const [x, y, w, h] = bounds(o); return x < x1 && x + w > x0 && y < y1 && y + h > y0; }).map((o) => o.id);
+      const ids = [...a.add, ...hit.filter((id) => !a.add.includes(id))];
+      setRootSel(false); setSelF(null); setSel(ids);
+      if (ids.length) setTab("properties");
+      return;
+    }
     if (a?.type !== "draw") return;
     setDraft(null);
     const xs = a.pts.map((q) => q[0]), ys = a.pts.map((q) => q[1]);
@@ -757,6 +776,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
                   <div className="cv-surface cv-surface--ui" style={{ width: `${scale * 100}%`, height: `${scale * 100}%` }}>
                     {tool === "eraser" && eraserAt && <span className="cv-eraser" style={{ left: `${eraserAt[0] * 100}%`, top: `${eraserAt[1] * 100}%`, width: `calc(${eraseSize}px * var(--inv, 1))`, height: `calc(${eraseSize}px * var(--inv, 1))` }} />}
                     {surface.kind === "blank" && !locked && tool === "select" && ([[1, 0, "e"], [0, 1, "s"], [1, 1, "se"]] as const).map(([dx, dy, k]) => <i key={k} className={`cv-edge cv-edge--${k}`} title="Drag to resize the paper" onPointerDown={(e) => grabPaper(e, dx, dy)} />)}
+                    {band && <span className="cv-band" style={{ left: `${Math.min(band[0][0], band[1][0]) * 100}%`, top: `${Math.min(band[0][1], band[1][1]) * 100}%`, width: `${Math.abs(band[1][0] - band[0][0]) * 100}%`, height: `${Math.abs(band[1][1] - band[0][1]) * 100}%` }} />}
                     {guides.v != null && <span className="cv-guide cv-guide--v" style={{ left: `${guides.v * 100}%` }} />}
                     {guides.h != null && <span className="cv-guide cv-guide--h" style={{ top: `${guides.h * 100}%` }} />}
                     {showC && comments.filter((c) => !c.resolved || showDone || c.id === selC).map((c) => { const on = selC === c.id, px = c.x + (c.w ?? 0), flip = px > 0.62; return [
