@@ -115,24 +115,27 @@ export async function copyRenders(env: Env, ids: ReadonlyMap<string, string>): P
 
 export function registerCanvasRoutes(r: Router<Ctx>) {
   /**
-   * Take or renew the edit lock: JSON { holder } → { lock: { by, until } }. Taken when nobody holds
-   * it, it ran out, or the same window holds it; else `423` with who has it.
+   * Take or renew the edit lock: JSON { holder, take_over? } → { lock: { by, until } }. Taken when nobody holds
+   * it, it ran out, or the same window holds it; else `423` with who has it. `take_over` also takes it from
+   * another window of the same person (#556: one left open somewhere); never from someone else.
    */
   r.on("POST", "/api/files/:id/lock", async (ctx, { id }) => {
     const { env, tenant } = ctx;
     const f = await accessFile(ctx, assertUuid(id, "id"), "editor");
     if (!fileType(f.type)?.lockable) throw new HttpError(400, `a ${fileType(f.type)?.label.toLowerCase() ?? "file"} is not edited under a lock`);
     if (f.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
-    const holder = readHolder((await readJson<Record<string, unknown>>(ctx.request)).holder);
+    const b = await readJson<Record<string, unknown>>(ctx.request);
+    const holder = readHolder(b.holder);
+    const takeOver = b.take_over === true ? 1 : 0;
     const until = new Date(Date.now() + LOCK_MS).toISOString();
     // One statement takes it only if free, run out or ours: two windows asking at once cannot both win.
     const took = await env.DB.prepare(
       `UPDATE files SET lock_by = ?2, lock_holder = ?3, lock_until = ?4
-       WHERE id = ?1 AND (lock_until IS NULL OR lock_until <= ?5 OR (lock_by = ?2 AND lock_holder = ?3))`,
-    ).bind(f.id, tenant.userId, holder, until, now()).run();
+       WHERE id = ?1 AND (lock_until IS NULL OR lock_until <= ?5 OR (lock_by = ?2 AND (lock_holder = ?3 OR ?6 = 1)))`,
+    ).bind(f.id, tenant.userId, holder, until, now(), takeOver).run();
     const row = await env.DB.prepare("SELECT lock_by, lock_until FROM files WHERE id = ?1").bind(f.id).first<{ lock_by: string; lock_until: string }>();
     if (!took.meta.changes) return json({ error: "someone else is editing this file", lock: { by: row!.lock_by, until: row!.lock_until } }, 423);
-    await tellRoom(env, f.id, { type: "lock", by: row!.lock_by, until: row!.lock_until });
+    await tellRoom(env, f.id, { type: "lock", by: row!.lock_by, until: row!.lock_until, holder });
     return json({ lock: { by: row!.lock_by, until: row!.lock_until } });
   });
 

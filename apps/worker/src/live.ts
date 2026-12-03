@@ -16,8 +16,9 @@ import type { Ctx, Env } from "./index.ts";
  * Editor → room: `{ type: "doc", body, base?, refs? }` (the file after a change, throttled by the editor),
  * `{ type: "draft", draft }` (a stroke being drawn; null when it ends), `{ type: "held" }` (after each renewal),
  * `{ type: "saved" }` (after a save, when the canvas was too large to send).
- * Room → viewers: the same `doc`, `draft` and `saved`, and `{ type: "editor", by }` when an editor connects, renews
- * or leaves (by: a user id, or null).
+ * Room → viewers: the same `doc`, `draft` and `saved`, and `{ type: "editor", by, until?, holder? }` when an editor
+ * connects, renews or leaves (by: a user id, or null; until: the lock's end when known; holder: the window's token, so
+ * a window whose lock another window of the same person took over learns it at once, #556).
  *
  * The lock itself is live in every project (#426): the lock routes tell the room when it is taken, renewed or let
  * go, a save tells it `saved`, and an alarm at the lock's end says when it ran out, so who edits is never stale on
@@ -71,7 +72,7 @@ export function registerLiveRoutes(r: Router<Ctx>) {
  * Tells a file's room what changed outside it: the lock (who holds it now, and until when) or a save. Never fails
  * the request that changed it: the room is a convenience, the database is the truth.
  */
-export async function tellRoom(env: Env, fileId: string, msg: { type: "lock"; by: string | null; until: string | null } | { type: "saved" }) {
+export async function tellRoom(env: Env, fileId: string, msg: { type: "lock"; by: string | null; until: string | null; holder?: string } | { type: "saved" }) {
   try {
     await env.CANVAS_LIVE.get(env.CANVAS_LIVE.idFromName(fileId)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ file: fileId, ...msg }) }));
   } catch (e) { console.warn("live: room not told", fileId, e); }
@@ -105,7 +106,7 @@ export class CanvasRoom extends DurableObject<Env> {
       const ed = this.open("editor")[0];
       const lock = await this.ctx.storage.get<{ by: string; until: string }>("lock");
       const held = lock && new Date(lock.until).getTime() > Date.now() ? lock.by : null;
-      server.send(JSON.stringify({ type: "editor", by: ed ? (ed.deserializeAttachment() as Who).user : held }));
+      server.send(JSON.stringify({ type: "editor", by: ed ? (ed.deserializeAttachment() as Who).user : held, ...(held ? { until: lock!.until } : {}) }));
     }
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -131,10 +132,10 @@ export class CanvasRoom extends DurableObject<Env> {
   }
 
   /** From the lock routes and saves: every socket hears who edits now; a lock's end is watched with an alarm. */
-  private async notify(m: { file: string; type: string; by?: string | null; until?: string | null }): Promise<Response> {
+  private async notify(m: { file: string; type: string; by?: string | null; until?: string | null; holder?: string }): Promise<Response> {
     if (m.type === "saved" || m.type === "changed") { this.sendAll({ type: m.type }); return new Response(null, { status: 204 }); }
     await this.ctx.storage.put("file", m.file);
-    this.sendAll({ type: "editor", by: m.by ?? null });
+    this.sendAll({ type: "editor", by: m.by ?? null, ...(m.by && m.until ? { until: m.until } : {}), ...(m.by && m.holder ? { holder: m.holder } : {}) });
     if (m.by && m.until) { await this.ctx.storage.put("lock", { by: m.by, until: m.until }); await this.ctx.storage.setAlarm(new Date(m.until).getTime() + 1000); }
     else { await this.ctx.storage.delete("lock"); await this.ctx.storage.deleteAlarm(); }
     return new Response(null, { status: 204 });
