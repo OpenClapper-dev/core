@@ -5,18 +5,16 @@
 import { takenFrame } from "../canvas/geometry";
 import "../shots/shots.css";
 import "../timeline/timeline.css";
-import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Banner, FileCard, Button, Checkbox, ColorChooser, colorCss, Dock, DropdownMenu, EmptyState, Icon, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
+  AppIcon, Badge, Banner, FileCard, Button, SplitView, Checkbox, ColorChooser, colorCss, Dock, DropdownMenu, EmptyState, Icon, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
   cx, dockCollapse, dockShow, useDockLayout, useSort, type DockPanel,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
 import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
-import { photosOf } from "../collections";
 import { kindOf } from "../fileKinds";
 import { openFile } from "../fileOps";
 import * as store from "../files";
@@ -34,6 +32,8 @@ import { Pic } from "../shots/Pic";
 import { see, type Mode, type PicCtx } from "../shots/picture";
 import { clock } from "../shots/progressionParts";
 import { at as atTime, blocksOf, chaptersOf, moveClips, type Block, type Seg } from "../timeline/cut";
+import { FilesPanel, type FilesView } from "../timeline/FilesPanel";
+import { SourcePane, type ClipRef } from "../timeline/SourcePane";
 import { Editing } from "./CanvasApp";
 import { launch, type AppProps } from "./registry";
 import { StartScreen } from "./StartScreen";
@@ -47,6 +47,10 @@ const STEP_MS = 500;
 let n = 0;
 const uid = () => `c${Date.now().toString(36)}${(++n).toString(36)}`;
 const clampHold = (ms: number) => Math.min(HOLD_MS.max, Math.max(HOLD_MS.min, Math.round(ms / 100) * 100));
+const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
+const remember = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
+/** Which panes the centre shows: the file looked at (Source), the cut (Master), or both side by side. */
+type StageView = "source" | "both" | "master";
 const bodyOf = (f: FileRec): TimelineBody => ({ clips: [], holdMs: null, ...(f.body as Partial<TimelineBody> | undefined) });
 
 /** `#/timeline/<id>?t=12.5`: the timeline and where the playhead was. */
@@ -258,7 +262,15 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const [mode, setMode] = useState<Mode>("crop");
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("all");
-  const [open, setOpen] = useState<string[]>([]);
+  // Per browser, as the Files app keeps its view: how the Files panel lists, which panes the centre shows.
+  const [filesView, setFilesViewState] = useState<FilesView>(() => remembered("timeline.files.view", "list"));
+  const setFilesView = (v: FilesView) => { setFilesViewState(v); remember("timeline.files.view", v); };
+  const [stageView, setStageViewState] = useState<StageView>(() => remembered("timeline.stage", "master"));
+  const setStageView = (v: StageView) => { setStageViewState(v); remember("timeline.stage", v); };
+  // The file looked at in Source (this window only).
+  const [source, setSource] = useState<ClipRef | null>(null);
+  /** A click looks at a file in Source; a double-click also brings the Source pane up when only the cut shows. */
+  const look = (r: ClipRef, openPane: boolean) => { setSource(r); if (openPane && stageView === "master") setStageView("both"); };
   const [uses, setUses] = useState<FileUse[]>([]);
   const useFile = one?.file && !one.file.deleted_at ? one.file : null;
   useEffect(() => { if (useFile) void api.fetchUses(useFile.id).then(setUses, () => setUses([])); else setUses([]); }, [useFile?.id]);
@@ -344,12 +356,21 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     </div>
   );
 
+  // ---------- Source and Master ----------
+  const sourceFile = source ? map.get(source.file) : undefined;
+  const sourcePane = <SourcePane key={source ? `${source.file}${source.frame ?? ""}` : "none"} x={sourceFile} frame={source?.frame} files={files} map={map} ctx={ctx} mode={mode} overlaySrc={overlaySrc}
+    canAdd={!readonly && !editing} onAdd={(r) => insert([r])} drag={(r, label) => fileDrag(r, label)} />;
+  const masterPane = <div className="tl-master">{stageView !== "master" && <div className="tl-panehead"><b>Master</b><span className="tl-panehead__name">{f.name}</span></div>}{stage}</div>;
+  // While a file is edited in place its editor takes the whole centre; the panes come back after Done.
+  const centre = editFile || stageView === "master" ? stage : stageView === "source" ? sourcePane
+    : <SplitView className="tl-split" defaultSize={480} min={240} max={1600}>{sourcePane}{masterPane}</SplitView>;
+
   // ---------- The strip ----------
 
   const scrub = useTimeScrub(scale, seek);
   const fit = () => { const w = view.current?.clientWidth; if (w && total) setScale(Math.max(2, (w - 34) / (total / 1000))); };
   const px = (ms: number) => (ms / 1000) * scale;
-  const strip = !blocks.length ? <p className="sh-note">Nothing in this cut yet. Drag files here from the Files panel, double-click one, or add a placeholder.</p> : (
+  const strip = !blocks.length ? <p className="sh-note">Nothing in this cut yet. Drag files here from the Files panel or press a file's plus, or add a placeholder.</p> : (
     <div className={cx("tl-scroll", editing && "is-locked")} ref={view} inert={!!editing} onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(240, Math.max(2, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
@@ -414,31 +435,9 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
 
   // ---------- The side panels ----------
   const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && (!q || x.name.toLowerCase().includes(q.toLowerCase())));
-  const inColl = (x: FileRec) => !!x.container && map.get(x.container)?.type === "collection";
   const thumbSeen = (fid: string, frame?: string) => { const x = map.get(fid); if (x?.type !== "shot") return see({ to: fid, frame }, ctx); const s = blocksOf([{ id: "x", file: fid, ms: 1 }], map)[0].segs[0]; return seenOf(s) ?? see({ to: fid }, ctx); };
-  const fileRow = (x: FileRec, r: { file: string; frame?: string }, label: string, depth = 0, extra?: ComponentChildren) => (
-    <li key={`${r.file}${r.frame ?? ""}`} className="tl-file" style={{ paddingLeft: 6 + depth * 18 }} onPointerDown={fileDrag(r, label)} onDblClick={() => insert([r])} title="Drag into the cut (onto a placeholder fills it), or double-click to add after the chosen clip">
-      <span className="sh-pickrow__art sh-box"><Pic seen={thumbSeen(r.file, r.frame)} /></span>
-      <span className="sh-pickrow__name">{label}<small>{r.frame ? "One frame of the canvas" : kindOf(x.type).label}</small></span>
-      {extra && <span data-nodrag onPointerDown={(e) => e.stopPropagation()}>{extra}</span>}
-      <Button size="sm" variant="quiet" icon="plus" label={`Add ${label} to the cut`} disabled={readonly} onPointerDown={(e) => e.stopPropagation()} onClick={() => insert([r])} />
-    </li>
-  );
-  const twist = (fid: string, count: number, what: string) => { const on = open.includes(fid); return <Button size="sm" variant="quiet" iconAfter={on ? "chevron-up" : "chevron-down"} onClick={() => setOpen(on ? open.filter((x) => x !== fid) : [...open, fid])}>{count} {what}</Button>; };
-  const filesBody = (
-    <ul className="tl-files">
-      {offered.filter((x) => !inColl(x)).sort((a, b) => kindOf(a.type).label.localeCompare(kindOf(b.type).label) || a.name.localeCompare(b.name, undefined, { numeric: true })).flatMap((x) => {
-        const on = open.includes(x.id);
-        if (x.type === "collection") {
-          const kids = photosOf(x, files);
-          return [<li key={x.id} className="tl-file tl-file--coll"><AppIcon glyph="layers" color={4} size={24} /><span className="sh-pickrow__name">{x.name}<small>Collection: its photos are added one by one</small></span>{twist(x.id, kids.length, "photos")}</li>, ...(on ? kids.map((c) => fileRow(c, { file: c.id }, c.name, 1)) : [])];
-        }
-        const frames = x.type === "canvas" ? ((x.body as unknown as CanvasBody | undefined)?.frames ?? []) : [];
-        return [fileRow(x, { file: x.id }, x.name, 0, frames.length ? twist(x.id, frames.length, "frames") : undefined), ...(on ? frames.map((fr) => fileRow(x, { file: x.id, frame: fr.id }, `${x.name} · ${fr.name}`, 1)) : [])];
-      })}
-      {!offered.length && <li className="sh-note">Nothing matches.</li>}
-    </ul>
-  );
+  const filesBody = <FilesPanel view={filesView} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
+    thumbSeen={thumbSeen} look={look} add={(r) => insert([r])} drag={(r, label) => fileDrag(r, label)} />;
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
   const placeholders = clips.filter((c) => !c.file);
   /** A click on a file in use goes to its next clip after the chosen one. */
@@ -528,7 +527,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     );
 
   const dockPanels: DockPanel[] = [
-    { id: "files", title: "Files", icon: "folder", actions: <div className="sh-row"><SearchInput size="sm" value={q} onChange={setQ} placeholder="Name" style={{ flex: 1, minWidth: 90 }} /><Segmented label="Type" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "shot", icon: "slate", title: "Shots" }, { value: "photo", icon: "image", title: "Photos" }, { value: "canvas", icon: "brush", title: "Canvases" }]} /></div>, body: filesBody },
+    { id: "files", title: "Files", icon: "folder", actions: <div className="sh-row"><SearchInput size="sm" value={q} onChange={setQ} placeholder="Name" style={{ flex: 1, minWidth: 90 }} /><Segmented label="View" value={filesView} onChange={(v) => setFilesView(v as FilesView)} options={[{ value: "list", icon: "list", title: "List" }, { value: "cards", icon: "grid", title: "Cards: bigger pictures, a collection as one card to scrub through" }]} /><Segmented label="Type" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "shot", icon: "slate", title: "Shots" }, { value: "photo", icon: "image", title: "Photos" }, { value: "canvas", icon: "brush", title: "Canvases" }]} /></div>, body: filesBody },
     { id: "used", title: "In use", icon: "files", body: usedBody },
     { id: "chapters", title: "Chapters", icon: "bookmark", body: chaptersBody },
     { id: "clip", title: chosen.length > 1 ? "Clips" : "Clip", icon: "info", body: <div className={cx((readonly || editing) && "tl-readonly-soft")} inert={!!editing}>{clipBody}</div> },
@@ -548,9 +547,10 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
           ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the timeline go and keep watching it: someone else can edit it now" onClick={() => void lock.stop(flush)}>Stop editing</Button>
           : <span className="tl-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span><Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button></span>}
         <ToolbarSpacer />
+        <Segmented label="Stage" value={stageView} disabled={!!editFile} onChange={(v) => setStageView(v as StageView)} options={[{ value: "source", label: "Source", title: "Only the file you look at" }, { value: "both", label: "Both", title: "The file you look at beside the cut" }, { value: "master", label: "Master", title: "Only the cut" }]} />
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Panels back to their places", icon: "refresh" }]} onSelect={() => resetPanels()} />
       </Toolbar>
-      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 300, right: 320, bottom: 300 }}>{stage}</Dock>
+      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 300, right: 320, bottom: 300 }}>{centre}</Dock>
       <StatusBar>{clips.length} clips · {clock(total)} · {chapters.length} chapters{placeholders.length > 0 && <> · {placeholders.length} placeholders</>}{sel.length > 1 && <> · {sel.length} chosen</>}{playing && <> · playing</>}{editFile && <> · editing <strong>{editFile.name}</strong> in place: the cut is locked until Done</>} · {readonly ? (lock.live ? "Read-only, live" : "Read-only, read again every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
       {drop && createPortal(<>{drop.line && <i className="tl-insert" style={{ left: drop.line[0], top: drop.line[1], height: drop.line[2] }} />}<div className="oc-dock__ghost" style={{ left: drop.x + 12, top: drop.y + 12 }}><Icon name={drop.into ? "check" : "plus"} size={12} />{drop.into ? `Fill the placeholder with ${drop.label}` : drop.label}</div></>, document.body)}
     </div>
