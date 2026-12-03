@@ -10,7 +10,8 @@ export type DrawPoint = [number, number];
 export const PENS: Record<PenType, { label: string; scale: number; opacity: number; cap: "round" | "butt"; dash?: number[]; taper?: boolean; blend?: string }> = {
   pen: { label: "Pen", scale: 1, opacity: 1, cap: "round" },
   marker: { label: "Marker", scale: 3, opacity: 0.9, cap: "butt" },
-  highlighter: { label: "Highlighter", scale: 7, opacity: 0.4, cap: "butt", blend: "screen" },
+  // Plain see-through, no blend: it marks white paper and dark photos alike (#551; "screen" vanished on white).
+  highlighter: { label: "Highlighter", scale: 7, opacity: 0.4, cap: "butt" },
   brush: { label: "Brush", scale: 4, opacity: 1, cap: "round", taper: true },
   dashed: { label: "Dashed", scale: 1, opacity: 1, cap: "round", dash: [2, 14] },
 };

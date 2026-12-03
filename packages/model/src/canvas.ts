@@ -113,8 +113,15 @@ export interface CanvasFrame {
 export interface CommentReply { author: string; at: string; text: string }
 export interface CanvasComment { id: string; n: number; x: number; y: number; w?: number; h?: number; author: string; at: string; text: string; replies: CommentReply[]; resolved: boolean }
 
-/** A blank surface's colour null is transparent paper: a drawing laid over other pictures (a shot's overlay). */
-export type Surface = { kind: "blank"; aspect: number; color: Colour | null } | { kind: "photo"; look?: Look };
+/**
+ * A blank surface's colour null is transparent paper: a drawing laid over other pictures (a shot's overlay). `grid`
+ * (#554): square cells, this many across, shown in the editor (and snapped to) but never in a render; absent: none.
+ */
+export type Surface = { kind: "blank"; aspect: number; color: Colour | null; grid?: number } | { kind: "photo"; look?: Look };
+/** How many cells across a paper's grid may have. */
+export const GRID_COLS = { min: 2, max: 64 } as const;
+/** How many colours of one's own a canvas keeps for its colour choosers (#551). */
+export const KEPT_COLOURS = 12;
 export interface CanvasBody {
   surface: Surface;
   objects: CanvasObject[];
@@ -124,6 +131,8 @@ export interface CanvasBody {
   /** Frames share one centre and move together. */
   linkCentres: boolean;
   comments: CanvasComment[];
+  /** Colours of one's own used in this canvas, newest first, at most KEPT_COLOURS (#551); absent: none yet. */
+  colours?: string[];
 }
 
 export const emptyCanvas = (aspect = 16 / 9): CanvasBody => ({ surface: { kind: "blank", aspect, color: "#ffffff" }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] });
@@ -186,11 +195,12 @@ export function frameValuesError(v: unknown): string | null {
 
 /** Null when a canvas body and its references are valid. A base photo is the one "base" reference; each placed picture one "placed" reference. */
 export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | null): string | null {
-  for (const k of Object.keys(b)) if (!["surface", "objects", "frames", "picture", "linkCentres", "comments"].includes(k)) return `a canvas has no "${k}"`;
+  for (const k of Object.keys(b)) if (!["surface", "objects", "frames", "picture", "linkCentres", "comments", "colours"].includes(k)) return `a canvas has no "${k}"`;
   const s = b.surface;
   if (!isObj(s)) return "surface is blank or a photo";
   if (s.kind === "blank") {
-    if (!num(s.aspect, 0.1, 10) || !(s.color === null || colourOk(s.color)) || Object.keys(s).length !== 3) return "a blank surface has an aspect and a colour (or none)";
+    if (!num(s.aspect, 0.1, 10) || !(s.color === null || colourOk(s.color)) || Object.keys(s).some((k) => !["kind", "aspect", "color", "grid"].includes(k))) return "a blank surface has an aspect and a colour (or none)";
+    if (s.grid !== undefined && !(Number.isInteger(s.grid) && (s.grid as number) >= GRID_COLS.min && (s.grid as number) <= GRID_COLS.max)) return `a paper's grid has ${GRID_COLS.min} to ${GRID_COLS.max} cells across`;
   } else if (s.kind === "photo") {
     if (s.look !== undefined && lookError(s.look)) return lookError(s.look);
   } else return "surface is blank or a photo";
@@ -206,6 +216,7 @@ export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | n
   for (const f of b.frames) { const e = frameError(f, fids); if (e) return e; }
   if (!(b.picture === null || (typeof b.picture === "string" && fids.has(b.picture)))) return "the picture is one of the frames, or none";
   if (typeof b.linkCentres !== "boolean") return "linkCentres is yes or no";
+  if (b.colours !== undefined && !(Array.isArray(b.colours) && b.colours.length <= KEPT_COLOURS && b.colours.every((c) => typeof c === "string" && HEX.test(c)))) return `a canvas keeps at most ${KEPT_COLOURS} colours, each #rrggbb`;
   if (!Array.isArray(b.comments) || b.comments.length > MAX_COMMENTS) return `at most ${MAX_COMMENTS} comments`;
   for (const c of b.comments) {
     if (!isObj(c) || typeof c.id !== "string" || !LOCAL_ID.test(c.id) || !Number.isInteger(c.n) || !num(c.x, -1, 2) || !num(c.y, -1, 2)) return "a comment has an id, a number and a place";
@@ -262,3 +273,27 @@ export function captureFrameError(v: unknown): string | null {
   if (presetName !== undefined && (typeof presetName !== "string" || presetName.length > 120)) return "the preset's name is at most 120 characters";
   return frameValuesError(rest);
 }
+
+/**
+ * A blank canvas's paper given another shape (#551): objects and comments keep their size and their place against the
+ * paper's centre, measured in its shorter side, instead of stretching with it; what no longer fits may stick out. Stroke
+ * widths are fractions of the paper's width, so they are kept the same on the page too. Kept within what a body may hold.
+ */
+export function reshapePaper(b: CanvasBody, aspect: number): CanvasBody {
+  if (b.surface.kind !== "blank" || aspect === b.surface.aspect) return b;
+  const a = b.surface.aspect;
+  // From a fraction of the old paper to one of the new: per axis, how many of the new paper the old one is.
+  const kx = (a / Math.min(a, 1)) / (aspect / Math.min(aspect, 1)), ky = Math.min(aspect, 1) / Math.min(a, 1);
+  const lim = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  const x = (v: number) => lim(0.5 + (v - 0.5) * kx, -10, 10), y = (v: number) => lim(0.5 + (v - 0.5) * ky, -10, 10);
+  return {
+    ...b,
+    surface: { ...b.surface, aspect },
+    objects: b.objects.map((o) => (o.kind === "group" ? o : { ...o, x: x(o.x), y: y(o.y), w: lim(o.w * kx, 0, 20), h: lim(o.h * ky, 0, 20), width: lim(o.width * kx, 0, 200) })),
+    comments: b.comments.map((c) => ({ ...c, x: lim(x(c.x), -1, 2), y: lim(y(c.y), -1, 2), ...(c.w !== undefined ? { w: lim(c.w * kx, 0, 3) } : {}), ...(c.h !== undefined ? { h: lim(c.h * ky, 0, 3) } : {}) })),
+  };
+}
+
+/** A colour of one's own put first in a canvas's kept colours (the eight are not kept): newest first, at most KEPT_COLOURS. */
+export const keepColour = (kept: readonly string[] | undefined, c: Colour | null | undefined): string[] | undefined =>
+  typeof c !== "string" || !HEX.test(c) ? (kept ? [...kept] : undefined) : [c.toLowerCase(), ...(kept ?? []).filter((k) => k.toLowerCase() !== c.toLowerCase())].slice(0, KEPT_COLOURS);

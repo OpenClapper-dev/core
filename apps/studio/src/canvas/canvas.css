@@ -189,3 +189,8 @@
 .cv-viewing { display: inline-flex; align-items: center; gap: var(--space-3); padding-inline: var(--space-3); color: var(--text-secondary); }
 .cv-eraser { position: absolute; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .4); pointer-events: none; }
 .cv-stage.is-erasing .cv-surface { cursor: none; }
+
+/* The paper's grid (#554): square cells, --cols across; in the editor only, never in a render. */
+.cv-grid { position: absolute; inset: 0; pointer-events: none; --cv-grid-line: color-mix(in srgb, var(--text-secondary) 40%, transparent);
+  background-image: linear-gradient(var(--cv-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--cv-grid-line) 1px, transparent 1px);
+  background-size: calc(100% / var(--cols)) calc(100% * var(--aspect) / var(--cols)); }

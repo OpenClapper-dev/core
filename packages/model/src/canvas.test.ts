@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canvasError, canvasRefs, emptyCanvas, focalsOf, presetChangeError, presetError, remapCanvas, type CanvasBody, type PresetBody } from "./canvas.ts";
+import { canvasError, canvasRefs, emptyCanvas, focalsOf, keepColour, KEPT_COLOURS, reshapePaper, presetChangeError, presetError, remapCanvas, type CanvasBody, type PresetBody } from "./canvas.ts";
 
 const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b", Q = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6c";
 const obj = (more: Record<string, unknown> = {}) => ({ id: "o1", kind: "rect", name: "Box", x: 0.1, y: 0.1, w: 0.2, h: 0.2, stroke: 1, width: 2, opacity: 1, visible: true, locked: false, ...more });
@@ -57,4 +57,26 @@ test("presets change additively only", () => {
   const zoom: PresetBody = { ...preset, lenses: { kind: "zoom", from: 18, to: 35 } };
   assert.equal(presetChangeError(zoom, { ...zoom, lenses: { kind: "zoom", from: 16, to: 50 } }, [18, 35]), null);
   assert.match(presetChangeError(zoom, { ...zoom, lenses: { kind: "zoom", from: 20, to: 35 } }, [18])!, /18 mm/);
+});
+
+test("a paper's grid and kept colours are checked (#554, #551)", () => {
+  const e = emptyCanvas();
+  assert.equal(canvasError(asBody({ ...e, surface: { kind: "blank", aspect: 1.5, color: null, grid: 12 } }), []), null);
+  assert.match(canvasError(asBody({ ...e, surface: { kind: "blank", aspect: 1.5, color: null, grid: 1 } }), [])!, /grid/);
+  assert.equal(canvasError(asBody({ ...e, colours: ["#aabbcc"] }), []), null);
+  assert.match(canvasError(asBody({ ...e, colours: ["red"] }), [])!, /colours/);
+  assert.deepEqual(keepColour(["#111111", "#222222"], "#222222"), ["#222222", "#111111"]);
+  assert.deepEqual(keepColour(["#111111"], 3), ["#111111"]);
+  assert.equal(keepColour(Array.from({ length: 20 }, (_, i) => `#0000${String(i).padStart(2, "0")}`), "#ffffff")!.length, KEPT_COLOURS);
+});
+
+test("a new paper shape keeps objects' size and place against the centre (#551)", () => {
+  // 2:1 to 1:1: the shorter side (the height) stays the unit, so a square object stays square and centred.
+  const b = { ...emptyCanvas(2), objects: [obj({ x: 0.45, y: 0.4, w: 0.1, h: 0.2, width: 4 })] } as unknown as CanvasBody;
+  const out = reshapePaper(b, 1);
+  const o = out.objects[0];
+  assert.equal(out.surface.kind === "blank" && out.surface.aspect, 1);
+  assert.ok(Math.abs(o.w - 0.2) < 1e-9 && Math.abs(o.h - 0.2) < 1e-9 && Math.abs(o.x - 0.4) < 1e-9 && Math.abs(o.y - 0.4) < 1e-9);
+  assert.equal(o.width, 8); // a stroke is a share of the paper's width, which halved
+  assert.equal(canvasError(asBody(out), []), null);
 });
