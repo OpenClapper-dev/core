@@ -140,6 +140,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [placing, setPlacing] = useState<string | null>(photos[0]?.id ?? null);
   const [editing, setEditing] = useState<string | null>(null);
   const [selF, setSelF] = useState<string | null>(null);
+  // The free-form frame whose format is "Own width and height" by choice (#562), even while its numbers match one of the list.
+  const [ownFormat, setOwnFormat] = useState<string | null>(null);
   const [mode, setMode] = useState("outline");
   const [panels, setPanels] = useDockLayout(props.hosted ? "canvas-hosted.v2" : "canvas.v2", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } });
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
@@ -619,7 +621,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
           ) : <p className="cv-note">The preset of this frame is gone, so it cannot be drawn. Remove it, or restore the preset from the recycle bin.</p>)}
           {cur.kind === "free" && (
             <>
-              <PropertyRow label="Format"><Select size="sm" value={FORMATS.find((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1])?.name ?? ""} onChange={(v) => { const f = FORMATS.find((x) => x.name === v); if (f) patchF(cur.id, { format: [f.w, f.h] }); }} options={[...(FORMATS.some((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1]) ? [] : [{ value: "", label: `${cur.format?.[0]} × ${cur.format?.[1]} mm` }]), ...FORMATS.map((f) => ({ value: f.name, label: f.name }))]} /></PropertyRow>
+              <PropertyRow label="Format"><Select size="sm" value={ownFormat === cur.id || !FORMATS.some((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1]) ? "own" : FORMATS.find((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1])!.name} onChange={(v) => { const f = FORMATS.find((x) => x.name === v); setOwnFormat(f ? null : cur.id); if (f) patchF(cur.id, { format: [f.w, f.h] }); }} options={[...FORMATS.map((f) => ({ value: f.name, label: f.name })), { value: "own", label: "Own width and height…" }]} /></PropertyRow>
+              {(ownFormat === cur.id || !FORMATS.some((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1])) && <PropertyLine label="Size"><NumberInput size="sm" className="cv-px" aria-label="Format width" value={cur.format?.[0] ?? 36} unit="mm" min={0.5} max={200} step={0.01} commitOnBlur onChange={(w) => patchF(cur.id, { format: [w, cur.format?.[1] ?? 24] })} /><NumberInput size="sm" className="cv-px" aria-label="Format height" value={cur.format?.[1] ?? 24} unit="mm" min={0.5} max={200} step={0.01} commitOnBlur onChange={(h) => patchF(cur.id, { format: [cur.format?.[0] ?? 36, h] })} /></PropertyLine>}
               <PropertyRow label="Focal length"><NumberInput size="sm" value={cur.focal ?? 35} unit="mm" min={1} max={2000} step={1} onChange={(mm) => { const n = Math.round(mm); patchF(cur.id, { focal: n, name: cur.name === `${cur.focal} mm` ? `${n} mm` : cur.name }); }} /></PropertyRow>
               <PropertyRow label="Stops"><span className="cv-chips cv-chips--wrap">{PRIMES.map((mm) => <button type="button" key={mm} className={cx(cur.focal === mm && "is-on")} onClick={() => patchF(cur.id, { focal: mm, name: cur.name === `${cur.focal} mm` ? `${mm} mm` : cur.name })}>{mm}</button>)}</span></PropertyRow>
               <PropertyRow label="Multiplier"><NumberInput size="sm" value={cur.multiplier ?? 1} step={0.01} min={0.2} max={5} onChange={(m) => patchF(cur.id, { multiplier: m })} /></PropertyRow>

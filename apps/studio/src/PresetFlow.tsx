@@ -44,6 +44,9 @@ export function PresetFlow({ projectId, files, container, start, title = "New op
   const [focal, setFocal] = useState(start?.primes?.[0] ?? start?.zoom?.[0] ?? 35);
   const [view, setView] = useState<"on" | "sees">("on");
   const [own, setOwn] = useState<number | null>(null);
+  // "Own width and height" is a choice of its own (#562): read off the numbers, it snapped back to the format they
+  // still matched. Chosen, it stays, even when the numbers typed match a format of the list.
+  const [ownFormat, setOwnFormat] = useState(() => !FORMATS.some((f) => f.w === (start?.format ?? EMPTY.format)[0] && f.h === (start?.format ?? EMPTY.format)[1]));
   const [busy, setBusy] = useState(false);
   const set = (c: Partial<Draft>) => setD({ ...d, ...c });
   const example = examples.find((x) => x.id === scene) ?? examples[0];
@@ -74,9 +77,9 @@ export function PresetFlow({ projectId, files, container, start, title = "New op
         <div className="pf-form">
           <FormField label="Name"><TextInput value={d.name} maxLength={120} placeholder="Camera and lenses, e.g. Alexa 35 · Signature primes" onInput={(e) => set({ name: e.currentTarget.value })} /></FormField>
           <FormField label="Format" hint="The sensor or film area the camera records.">
-            <Select value={known ? known.name : "own"} onChange={(n) => { const f = FORMATS.find((x) => x.name === n); if (f) set({ format: [f.w, f.h], formatName: f.name }); else set({ formatName: null }); }}
+            <Select value={ownFormat || !known ? "own" : known.name} onChange={(n) => { const f = FORMATS.find((x) => x.name === n); setOwnFormat(!f); if (f) set({ format: [f.w, f.h], formatName: f.name }); else set({ formatName: null }); }}
               options={[...FORMATS.map((f) => ({ value: f.name, label: `${f.name} · ${f.w} × ${f.h} mm` })), { value: "own", label: "Own width and height…" }]} />
-            {!known && <span className="pf-pair"><NumberInput size="sm" value={d.format[0]} unit="mm" step={0.01} min={1} max={150} onChange={(x) => set({ format: [x, d.format[1]], formatName: null })} /><span>×</span><NumberInput size="sm" value={d.format[1]} unit="mm" step={0.01} min={1} max={150} onChange={(x) => set({ format: [d.format[0], x], formatName: null })} /></span>}
+            {(ownFormat || !known) && <span className="pf-pair"><NumberInput size="sm" value={d.format[0]} unit="mm" step={0.01} min={1} max={150} onChange={(x) => set({ format: [x, d.format[1]], formatName: null })} /><span>×</span><NumberInput size="sm" value={d.format[1]} unit="mm" step={0.01} min={1} max={150} onChange={(x) => set({ format: [d.format[0], x], formatName: null })} /></span>}
           </FormField>
           <div className="pf-row">
             <FormField label="Multiplier" hint="Reducer or teleconverter; 1 = none."><NumberInput value={d.multiplier} step={0.01} min={0.2} max={5} onChange={(x) => set({ multiplier: x })} /></FormField>
