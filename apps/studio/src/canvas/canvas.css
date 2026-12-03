@@ -190,7 +190,17 @@
 .cv-eraser { position: absolute; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .4); pointer-events: none; }
 .cv-stage.is-erasing .cv-surface { cursor: none; }
 
-/* The paper's grid (#554): square cells, --cols across; in the editor only, never in a render. */
+/* The paper's grid (#554): square cells of the paper's pixels (--gw, --gh: a cell's share of its width and height); in the editor only, never in a render. */
 .cv-grid { position: absolute; inset: 0; pointer-events: none; --cv-grid-line: color-mix(in srgb, var(--text-secondary) 40%, transparent);
   background-image: linear-gradient(var(--cv-grid-line) 1px, transparent 1px), linear-gradient(90deg, var(--cv-grid-line) 1px, transparent 1px);
-  background-size: calc(100% / var(--cols)) calc(100% * var(--aspect) / var(--cols)); }
+  background-size: var(--gw) var(--gh); }
+/* Compact numbers in the inspector and the toolbar (#551 feedback). */
+.cv-px { width: 96px; flex: none; }
+.cv-toolnum { display: inline-flex; width: 200px; }
+/* The paper's edges, dragged to resize it (#551): right, bottom and the corner; screen-sized whatever the zoom. */
+.cv-edge { position: absolute; pointer-events: auto; z-index: 2; }
+.cv-edge--e { right: calc(-6px * var(--inv, 1)); top: 0; bottom: 0; width: calc(12px * var(--inv, 1)); cursor: ew-resize; }
+.cv-edge--s { bottom: calc(-6px * var(--inv, 1)); left: 0; right: 0; height: calc(12px * var(--inv, 1)); cursor: ns-resize; }
+.cv-edge--se { right: calc(-7px * var(--inv, 1)); bottom: calc(-7px * var(--inv, 1)); width: calc(14px * var(--inv, 1)); height: calc(14px * var(--inv, 1)); border: calc(2px * var(--inv, 1)) solid var(--accent); border-radius: 2px; background: var(--surface); cursor: nwse-resize; }
+.cv-edge--e:hover, .cv-edge--s:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.cv-grow { flex: 1; min-width: 0; }

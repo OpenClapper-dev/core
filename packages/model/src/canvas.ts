@@ -114,12 +114,18 @@ export interface CommentReply { author: string; at: string; text: string }
 export interface CanvasComment { id: string; n: number; x: number; y: number; w?: number; h?: number; author: string; at: string; text: string; replies: CommentReply[]; resolved: boolean }
 
 /**
- * A blank surface's colour null is transparent paper: a drawing laid over other pictures (a shot's overlay). `grid`
- * (#554): square cells, this many across, shown in the editor (and snapped to) but never in a render; absent: none.
+ * A blank surface's colour null is transparent paper: a drawing laid over other pictures (a shot's overlay). `width`:
+ * the paper's width in pixels (its height is width / aspect; absent: paperSize's default), what its size fields and
+ * edges change (#551). `grid` (#554): square cells of this many pixels, in `gridColor` (absent: a neutral grey), shown in
+ * the editor (and snapped to) but never in a render; absent: none.
  */
-export type Surface = { kind: "blank"; aspect: number; color: Colour | null; grid?: number } | { kind: "photo"; look?: Look };
-/** How many cells across a paper's grid may have. */
-export const GRID_COLS = { min: 2, max: 64 } as const;
+export type Surface = { kind: "blank"; aspect: number; color: Colour | null; width?: number; grid?: number; gridColor?: Colour } | { kind: "photo"; look?: Look };
+/** How large a paper may be, in pixels on each side. */
+export const PAPER_PX = { min: 16, max: 20000 } as const;
+/** A blank paper's width and height in pixels: its own width, else 1080 high. */
+export const paperSize = (s: { aspect: number; width?: number }): [number, number] => { const w = s.width ?? Math.round(1080 * s.aspect); return [w, w / s.aspect]; };
+/** How large a grid's cells may be, in pixels of the paper. */
+export const GRID_PX = { min: 4, max: 2000 } as const;
 /** How many colours of one's own a canvas keeps for its colour choosers (#551). */
 export const KEPT_COLOURS = 12;
 export interface CanvasBody {
@@ -199,8 +205,10 @@ export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | n
   const s = b.surface;
   if (!isObj(s)) return "surface is blank or a photo";
   if (s.kind === "blank") {
-    if (!num(s.aspect, 0.1, 10) || !(s.color === null || colourOk(s.color)) || Object.keys(s).some((k) => !["kind", "aspect", "color", "grid"].includes(k))) return "a blank surface has an aspect and a colour (or none)";
-    if (s.grid !== undefined && !(Number.isInteger(s.grid) && (s.grid as number) >= GRID_COLS.min && (s.grid as number) <= GRID_COLS.max)) return `a paper's grid has ${GRID_COLS.min} to ${GRID_COLS.max} cells across`;
+    if (!num(s.aspect, 0.1, 10) || !(s.color === null || colourOk(s.color)) || Object.keys(s).some((k) => !["kind", "aspect", "color", "width", "grid", "gridColor"].includes(k))) return "a blank surface has an aspect and a colour (or none)";
+    if (s.width !== undefined && !num(s.width, PAPER_PX.min, PAPER_PX.max)) return `a paper is ${PAPER_PX.min} to ${PAPER_PX.max} pixels wide`;
+    if (s.gridColor !== undefined && !colourOk(s.gridColor)) return "a grid's colour is one of the eight or #rrggbb";
+    if (s.grid !== undefined && !(Number.isInteger(s.grid) && (s.grid as number) >= GRID_PX.min && (s.grid as number) <= GRID_PX.max)) return `a paper's grid has cells of ${GRID_PX.min} to ${GRID_PX.max} pixels`;
   } else if (s.kind === "photo") {
     if (s.look !== undefined && lookError(s.look)) return lookError(s.look);
   } else return "surface is blank or a photo";
@@ -275,22 +283,23 @@ export function captureFrameError(v: unknown): string | null {
 }
 
 /**
- * A blank canvas's paper given another shape (#551): objects and comments keep their size and their place against the
- * paper's centre, measured in its shorter side, instead of stretching with it; what no longer fits may stick out. Stroke
- * widths are fractions of the paper's width, so they are kept the same on the page too. Kept within what a body may hold.
+ * A blank canvas's paper at another size in pixels (#551), as in a drawing program: its top-left corner stays, and
+ * objects and comments keep their size and place on it, so growing the paper adds room at the right and bottom and
+ * nothing stretches; what no longer fits sticks out. Stroke widths are shares of the paper's width, so they are kept
+ * the same in pixels too. Kept within what a body may hold.
  */
-export function reshapePaper(b: CanvasBody, aspect: number): CanvasBody {
-  if (b.surface.kind !== "blank" || aspect === b.surface.aspect) return b;
-  const a = b.surface.aspect;
-  // From a fraction of the old paper to one of the new: per axis, how many of the new paper the old one is.
-  const kx = (a / Math.min(a, 1)) / (aspect / Math.min(aspect, 1)), ky = Math.min(aspect, 1) / Math.min(a, 1);
+export function resizePaper(b: CanvasBody, width: number, height: number): CanvasBody {
+  if (b.surface.kind !== "blank") return b;
+  const [w0, h0] = paperSize(b.surface);
+  const w = Math.min(PAPER_PX.max, Math.max(PAPER_PX.min, width)), h = Math.min(PAPER_PX.max, Math.max(PAPER_PX.min, height));
+  if (w === w0 && h === h0) return b;
+  const kx = w0 / w, ky = h0 / h;
   const lim = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  const x = (v: number) => lim(0.5 + (v - 0.5) * kx, -10, 10), y = (v: number) => lim(0.5 + (v - 0.5) * ky, -10, 10);
   return {
     ...b,
-    surface: { ...b.surface, aspect },
-    objects: b.objects.map((o) => (o.kind === "group" ? o : { ...o, x: x(o.x), y: y(o.y), w: lim(o.w * kx, 0, 20), h: lim(o.h * ky, 0, 20), width: lim(o.width * kx, 0, 200) })),
-    comments: b.comments.map((c) => ({ ...c, x: lim(x(c.x), -1, 2), y: lim(y(c.y), -1, 2), ...(c.w !== undefined ? { w: lim(c.w * kx, 0, 3) } : {}), ...(c.h !== undefined ? { h: lim(c.h * ky, 0, 3) } : {}) })),
+    surface: { ...b.surface, aspect: lim(w / h, 0.1, 10), width: w },
+    objects: b.objects.map((o) => (o.kind === "group" ? o : { ...o, x: lim(o.x * kx, -10, 10), y: lim(o.y * ky, -10, 10), w: lim(o.w * kx, 0, 20), h: lim(o.h * ky, 0, 20), width: lim(o.width * kx, 0, 200) })),
+    comments: b.comments.map((c) => ({ ...c, x: lim(c.x * kx, -1, 2), y: lim(c.y * ky, -1, 2), ...(c.w !== undefined ? { w: lim(c.w * kx, 0, 3) } : {}), ...(c.h !== undefined ? { h: lim(c.h * ky, 0, 3) } : {}) })),
   };
 }
 
