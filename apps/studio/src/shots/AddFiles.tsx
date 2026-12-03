@@ -1,24 +1,36 @@
 // Picking files of the project for a content list or a progression (docs/features/shots.md). A collection is never
 // referenced: it opens, and the photos chosen from it are added one by one. For a progression only pictures are
-// offered, and a canvas with frames is added whole or through one of its frames.
+// offered, and a canvas with frames is added whole or through one of its frames. A list, or cards (#560) where photos
+// are big enough to tell apart: a collection's card opens to its photos, a canvas's frames open from its card.
 import { useState } from "preact/hooks";
-import { AppIcon, Button, Checkbox, Dialog, EmptyState, Icon, SearchInput, Segmented, cx } from "@openclapper/design";
+import { AppIcon, Button, Checkbox, Dialog, EmptyState, FileCard, FileGrid, Icon, SearchInput, Segmented, cx } from "@openclapper/design";
 import type { CanvasBody } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { photosOf } from "../collections";
+import { photosOf, tintOf } from "../collections";
 import { kindOf } from "../fileKinds";
+import { imageUrl } from "../media";
+import { usePrefs } from "../prefs";
 import { Pic } from "./Pic";
 import { see, type PicCtx, type PicRef } from "./picture";
 
 const key = (r: PicRef) => `${r.to}|${r.frame ?? ""}`;
 /** What is never offered: the project's settings, and what only exists for another file. */
 const HIDDEN = new Set(["property", "naming", "preferences", "shortcut", "folder", "filter", "preset"]);
+type View = "list" | "cards";
+/** The view last used, in this browser. */
+const VIEW_KEY = "shots.addFiles.view";
+const viewOf = (): View => { try { return localStorage.getItem(VIEW_KEY) === "cards" ? "cards" : "list"; } catch { return "list"; } };
 
 export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: { title: string; pictures: boolean; files: readonly FileRec[]; ctx: PicCtx; self: string; onAdd: (refs: PicRef[]) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [kind, setKind] = useState("all");
   const [open, setOpen] = useState<string[]>([]);
   const [chosen, setChosen] = useState<PicRef[]>([]);
+  const [view, setViewState] = useState<View>(viewOf);
+  const setView = (v: View) => { setViewState(v); setInside(null); try { localStorage.setItem(VIEW_KEY, v); } catch { /* not kept */ } };
+  // Cards: the collection or canvas opened to its photos or frames, or null for the top.
+  const [inside, setInside] = useState<string | null>(null);
+  const prefs = usePrefs();
   const offered = (t: string) => (pictures ? t === "photo" || t === "canvas" || t === "collection" : !HIDDEN.has(t));
   const inColl = (f: FileRec) => !!f.container && ctx.files.get(f.container)?.type === "collection";
   const want = (f: FileRec) => !f.deleted_at && !f.internal_of && !f.fixed && f.id !== self && offered(f.type) && !inColl(f)
@@ -35,11 +47,46 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
       {frames > 0 && <Button size="sm" variant="quiet" iconAfter={open.includes(r.to) ? "chevron-up" : "chevron-down"} onClick={(e) => { e.stopPropagation(); twist(r.to); }}>{frames} frames</Button>}
     </li>
   );
+  /** One card that is chosen or not by a click; `more` opens what it holds (a canvas's frames). */
+  const pickCard = (r: PicRef, label: string, meta: string, more?: { n: number; what: string }) => (
+    <FileCard key={key(r)} name={label} meta={meta} picture selected={has(r)} art={<span className="sh-cardart sh-box"><Pic seen={see(r, ctx)} /></span>} title={`Click to ${has(r) ? "leave out" : "choose"} ${label}`} onClick={() => toggle([r])}
+      badge={<span className="sh-cardpick"><Checkbox checked={has(r)} onChange={() => toggle([r])} aria-label={`Choose ${label}`} />{more && <Button size="sm" variant="quiet" iconAfter="chevron-right" onClick={(e) => { e.stopPropagation(); setInside(r.to); }}>{more.n} {more.what}</Button>}</span>} />
+  );
+  const cards = () => {
+    const at = inside ? ctx.files.get(inside) : undefined;
+    if (at) {
+      // Inside a collection (its photos) or a canvas (the whole, then each frame).
+      const refs: { r: PicRef; label: string; meta: string }[] = at.type === "collection"
+        ? photosOf(at, files).map((c) => ({ r: { to: c.id }, label: c.name, meta: "Photo" }))
+        : [{ r: { to: at.id }, label: at.name, meta: "Canvas · as a whole" }, ...((at.body as unknown as CanvasBody | undefined)?.frames ?? []).map((fr) => ({ r: { to: at.id, frame: fr.id }, label: `${at.name} · ${fr.name}`, meta: "One frame of the canvas" }))];
+      const all = refs.map((x) => x.r);
+      return (
+        <div className="sh-pickcards">
+          <div className="sh-bar"><Button size="sm" variant="quiet" icon="arrow-left" onClick={() => setInside(null)}>All files</Button><strong>{at.name}</strong><span style={{ flex: 1 }} />{at.type === "collection" && <Button size="sm" variant="quiet" disabled={!all.length} onClick={() => toggle(all)}>{all.length && all.every(has) ? "None" : "All of them"}</Button>}</div>
+          {refs.length ? <FileGrid className="sh-cardgrid">{refs.map((x) => pickCard(x.r, x.label, x.meta))}</FileGrid> : <EmptyState icon="image" title="Nothing in here" />}
+        </div>
+      );
+    }
+    return (
+      <div className="sh-pickcards"><FileGrid className="sh-cardgrid">
+        {top.map((f) => {
+          if (f.type === "collection") {
+            const kids = photosOf(f, files), n = kids.filter((c) => has({ to: c.id })).length;
+            return <FileCard key={f.id} name={f.name} meta={`${kids.length} photos${n ? ` · ${n} chosen` : ""}`} picture={kids.length > 0} selected={n > 0}
+              art={<AppIcon glyph="layers" color={4} size={40} />} stack={{ srcs: kids.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: kids.length }} tint={tintOf(f)} mark={prefs.collectionMark}
+              title="Click to open it and choose its photos" onClick={() => setInside(f.id)} />;
+          }
+          const frames = pictures && f.type === "canvas" ? ((f.body as unknown as CanvasBody | undefined)?.frames ?? []) : [];
+          return pickCard({ to: f.id }, f.name, frames.length ? "Canvas · as a whole" : kindOf(f.type).label, frames.length ? { n: frames.length, what: frames.length === 1 ? "frame" : "frames" } : undefined);
+        })}
+      </FileGrid></div>
+    );
+  };
   return (
     <Dialog fixed className="sh-pick" title={title} onClose={onClose}
       footer={<><span className="sh-hint">{pictures ? "Pictures only: photos, canvases, or one frame of a canvas." : "Any file of the project can be content. Nothing is copied: the list points at the files."}</span><span style={{ flex: 1 }} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!chosen.length} onClick={() => onAdd(chosen)}>Add {chosen.length || ""}</Button></>}>
-      <div className="sh-bar"><SearchInput size="sm" value={q} onChange={setQ} placeholder="Name" style={{ width: 220 }} /><span style={{ flex: 1 }} /><Segmented label="Type" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "photo", label: "Photos" }, { value: "canvas", label: "Canvases" }]} /></div>
-      {!top.length ? <EmptyState icon="search" title="Nothing matches" /> : (
+      <div className="sh-bar"><SearchInput size="sm" value={q} onChange={(v) => { setQ(v); setInside(null); }} placeholder="Name" style={{ width: 200 }} /><span style={{ flex: 1 }} /><Segmented label="Type" value={kind} onChange={(v) => { setKind(v); setInside(null); }} options={[{ value: "all", label: "All" }, { value: "photo", label: "Photos" }, { value: "canvas", label: "Canvases" }]} /><Segmented label="View" value={view} onChange={(v) => setView(v as View)} options={[{ value: "list", label: "List" }, { value: "cards", label: "Cards" }]} /></div>
+      {!top.length ? <EmptyState icon="search" title="Nothing matches" /> : view === "cards" ? cards() : (
         <ul className="sh-picklist">
           {top.flatMap((f) => {
             if (f.type === "collection") {
