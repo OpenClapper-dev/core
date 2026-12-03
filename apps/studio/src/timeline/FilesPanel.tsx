@@ -50,7 +50,7 @@ export function FilesPanel({ view, offered, files, map, mark, shown, canAdd, thu
         return (
           <FileCard key={x.id} name={x.name} picture={!!thumb} selected={shown?.file === x.id}
             art={thumb ? <img src={thumb} alt="" draggable={false} loading="lazy" /> : <AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={40} />}
-            meta={x.type === "collection" ? `${kids.length} photos` : frames.length ? `Canvas · ${frames.length} frames` : kindOf(x.type).label}
+            meta={x.type === "collection" ? `${kids.length} photos` : frames.length ? `Canvas · ${frames.length} frame${frames.length === 1 ? "" : "s"}` : kindOf(x.type).label}
             badge={holds ? undefined : <span className="tl-cardadd" data-nodrag>{plus(r, x.name)}</span>}
             stack={x.type === "collection" ? { srcs: kids.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: kids.length } : undefined}
             tint={x.type === "collection" ? tintOf(x) : undefined} mark={mark}

@@ -5,6 +5,7 @@
 import { takenFrame } from "../canvas/geometry";
 import "../shots/shots.css";
 import "../timeline/timeline.css";
+import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
@@ -73,6 +74,14 @@ export function TimelineApp(p: AppProps) {
 }
 /** The master timeline as a window's resource: one per project, so one id stands for it. */
 export const MASTER = { type: "master", id: "master" } as const;
+
+/** Source and Master side by side, starting at half the width each (the grip moves it). */
+function HalfSplit({ children }: { children: ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [w, setW] = useState(0);
+  useEffect(() => { setW(ref.current?.clientWidth ?? 0); }, []);
+  return <div ref={ref} className="tl-split">{w > 0 && <SplitView defaultSize={Math.round(w / 2)} min={240} max={Math.max(240, w - 240)}>{children}</SplitView>}</div>;
+}
 
 function TimelineView({ win, resource, projectId, setTitle, setRoute, focused }: AppProps) {
   const id = resource?.id ?? "";
@@ -363,7 +372,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const masterPane = <div className="tl-master">{stageView !== "master" && <div className="tl-panehead"><b>Master</b><span className="tl-panehead__name">{f.name}</span></div>}{stage}</div>;
   // While a file is edited in place its editor takes the whole centre; the panes come back after Done.
   const centre = editFile || stageView === "master" ? stage : stageView === "source" ? sourcePane
-    : <SplitView className="tl-split" defaultSize={480} min={240} max={1600}>{sourcePane}{masterPane}</SplitView>;
+    : <HalfSplit>{sourcePane}{masterPane}</HalfSplit>;
 
   // ---------- The strip ----------
 
