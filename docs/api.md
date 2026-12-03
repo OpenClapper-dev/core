@@ -127,11 +127,9 @@ Every route works whatever a project has switched on; devices and networks belon
 | POST | `/api/hardware/devices` | `{ id, model, address, name? }` → `{ file }`: a device file of the account home (`201`); the same id again answers it as it is (`200`), an id taken by another account `409`. `model` from the catalogue, `address` a Bluetooth address (none for a Wi-Fi model) |
 | PUT | `/api/hardware/devices/:id/power` | `{ battery }` (a battery's id, or null for a socket) → `{ file }`. Only a light that takes a battery; the battery leaves any other light it powered |
 | PUT | `/api/hardware/devices/:id/mesh` | `{ network, unicast, elements? }` or `{ network: null }` → `{ file }`. Mesh models only; one unicast address per network (`409`) |
-| GET | `/api/hardware/mesh-networks` | `{ mesh_networks: [{ id, name, iv_index, next_unicast, holder, seq_floor, key_backup_at, created_at, updated_at }] }` |
+| GET | `/api/hardware/mesh-networks` | `{ mesh_networks: [{ id, name, iv_index, next_unicast, holder, seq_floor, created_at, updated_at }] }` |
 | PUT | `/api/hardware/mesh-networks/:id` | `{ name, iv_index?, next_unicast?, holder?, seq_floor? }`, upsert. `seq_floor` only rises; `holder` is taken when the network has none, another one is `409` |
-| GET | `/api/hardware/mesh-networks/:id/key-backup` | `{ key_backup, key_backup_at }`: the sealed keys |
-| PUT | `/api/hardware/mesh-networks/:id/key-backup` | `{ key_backup, holder }` (at most 64 KiB); another holder `409` |
-| POST | `/api/hardware/mesh-networks/:id/claim` | `{ holder }`: this phone takes the network over |
+| POST | `/api/hardware/mesh-networks/:id/claim` | `{ holder }`: this phone takes the network over (it imported a key file) |
 | DELETE | `/api/hardware/mesh-networks/:id` | Its lights stay, without their mesh place |
 | GET | `/api/link?role=phone\|studio` | WebSocket (`426` without the upgrade) into the caller's phone link: channels `link` (hello, presence, readout), `layout` (preview, stop, exit) and extensions' channels carried unread ([camera layouts](features/camera-layouts.md)) |
 

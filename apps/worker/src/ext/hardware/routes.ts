@@ -2,8 +2,8 @@
  * The Hardware extension's routes (docs/features/hardware.md). Hardware lives in the account's device registry:
  * device files of the account home whose kind is a hardware type. These routes do what the general file route
  * must not: make a device (pairing), and keep the rules that span devices (one battery powers one light, one
- * unicast address per mesh network). Mesh networks are the extension's own table; their keys reach the server
- * only sealed on the phone, as a backup it cannot read.
+ * unicast address per mesh network). Mesh networks are the extension's own table; their keys never reach the
+ * server (they move between installations only as a key file, #516).
  */
 import { checkFile, fileType } from "@openclapper/model";
 import { MESH_UNICAST_MAX, modelOf, newHardware, type HardwareBody } from "@openclapper/ext-hardware";
@@ -11,11 +11,8 @@ import { assertNumber, assertString, assertUuid, HttpError, json, readJson, type
 import { fileOut } from "../../files.ts";
 import type { Ctx } from "../../index.ts";
 
-interface NetworkRow { id: string; name: string; iv_index: number; next_unicast: number; holder: string | null; seq_floor: number; key_backup_at: string | null; created_at: string; updated_at: string | null }
-/** Everything of a network but its key backup, which only the backup route hands out. */
-const COLUMNS = "id, name, iv_index, next_unicast, holder, seq_floor, key_backup_at, created_at, updated_at";
-/** A network's sealed keys are small (a few hundred bytes per light); this bounds a stray upload. */
-const KEY_BACKUP_MAX = 64 * 1024;
+interface NetworkRow { id: string; name: string; iv_index: number; next_unicast: number; holder: string | null; seq_floor: number; created_at: string; updated_at: string | null }
+const COLUMNS = "id, name, iv_index, next_unicast, holder, seq_floor, created_at, updated_at";
 const SEQ_MAX = 0xffffff;
 
 const assertInt = (v: unknown, field: string, min: number, max: number): number => {
@@ -151,28 +148,7 @@ export function registerHardwareRoutes(r: Router<Ctx>) {
     return json({ mesh_network: await network(ctx, nid) });
   });
 
-  /** The network's sealed keys, for a phone restoring them. */
-  r.on("GET", "/api/hardware/mesh-networks/:id/key-backup", async (ctx, { id }) => {
-    const nid = assertUuid(id, "id");
-    await ownNetwork(ctx, nid);
-    const row = await ctx.env.DB.prepare("SELECT key_backup, key_backup_at FROM hw_mesh_networks WHERE id = ?1").bind(nid).first<{ key_backup: string | null; key_backup_at: string | null }>();
-    return json({ key_backup: row?.key_backup ?? null, key_backup_at: row?.key_backup_at ?? null });
-  });
-
-  /** JSON { key_backup, holder }: the phone holding the network replaces its sealed keys. Opaque to the server. */
-  r.on("PUT", "/api/hardware/mesh-networks/:id/key-backup", async (ctx, { id }) => {
-    const nid = assertUuid(id, "id");
-    const n = await ownNetwork(ctx, nid);
-    const b = await readJson<Record<string, unknown>>(ctx.request);
-    const blob = assertString(b.key_backup, "key_backup", KEY_BACKUP_MAX);
-    const holder = assertUuid(b.holder, "holder");
-    assertHolder(n, holder);
-    const at = new Date().toISOString();
-    await ctx.env.DB.prepare("UPDATE hw_mesh_networks SET key_backup = ?2, key_backup_at = ?3, holder = COALESCE(holder, ?4), updated_at = ?3 WHERE id = ?1").bind(nid, blob, at, holder).run();
-    return json({ mesh_network: await network(ctx, nid) });
-  });
-
-  /** JSON { holder }: this phone takes the network over (a restore, or taking it back); the answer's seq_floor says where to count from. */
+  /** JSON { holder }: this phone takes the network over (it imported a key file); the answer's seq_floor says where to count from. */
   r.on("POST", "/api/hardware/mesh-networks/:id/claim", async (ctx, { id }) => {
     const nid = assertUuid(id, "id");
     await ownNetwork(ctx, nid);

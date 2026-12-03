@@ -81,8 +81,6 @@ const ROUTES: Record<string, Case> = {
   "PUT /api/hardware/devices/:id/mesh": { kind: "id", path: (a) => `/api/hardware/devices/${a.meshLight}/mesh`, body: (a) => ({ network: a.meshNet, unicast: 2, elements: 1 }) },
   "GET /api/hardware/mesh-networks": { kind: "list", paths: () => ["/api/hardware/mesh-networks"] },
   "PUT /api/hardware/mesh-networks/:id": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}`, body: (a) => ({ name: named(a, "mesh") }) },
-  "GET /api/hardware/mesh-networks/:id/key-backup": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}/key-backup` },
-  "PUT /api/hardware/mesh-networks/:id/key-backup": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}/key-backup`, body: () => ({ key_backup: "sealed", holder: uuid() }) },
   "POST /api/hardware/mesh-networks/:id/claim": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}/claim`, body: () => ({ holder: uuid() }) },
   "DELETE /api/hardware/mesh-networks/:id": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}` },
 
