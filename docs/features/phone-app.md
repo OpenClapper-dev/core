@@ -52,9 +52,9 @@ The base camera: [capture](capture.md).
 
 - The active project's photos, collections and folders (`GET /api/files`), kept on the phone so Media opens at once and offline; photos still in the queue are merged in with a badge (waiting, preview sent, stuck). Reloads when the tab comes to the front, on pull, at every sync and when an upload's preview arrived.
 - **All photos or folders** (a switch at the top): every photo of the project, or the folders with what sits at the top level below them; a folder opens with its subfolders, collections and photos.
-- **Collections stacked or spread** (the header button): a stack in its colour with the count and name, opening on its photos; spread out, each photo carries its collection's mark (Setup, Appearance: bar, bar left, dot or frame, the Studio's preference).
-- **Import** from the phone (the download button): [capture](capture.md#what-a-capture-produces-srcmediapipelinets).
-- **Choose several** (the tick): make a collection of them, named "Collection n", in a random one of the eight colours, where they are. Needs a connection.
+- **Collections stacked or spread** (a switch of two next to All photos / Folders; alone in a folder): a stack in its colour with the count and name, opening on its photos; spread out, each photo carries its collection's mark (Setup, Appearance: bar, bar left, dot or frame, the Studio's preference).
+- **Import** from the phone (the upload button in the header): [capture](capture.md#what-a-capture-produces-srcmediapipelinets).
+- **Choose several** (long-press a photo; the header has no tick since #547): make a collection of them, named by the project's naming pattern (the server's counter, so a number is never repeated; #548), in a random one of the eight colours, where they are. Needs a connection.
 - **A photo**: its preview, name (rename), facts (taken, size, lens readout, angle of view, device), where it is (folder, collection), its project properties (`apps/PhotoProperties.tsx`, below), the collection (put in, take out), the recycle bin. A photo not yet announced to the server is deleted for good instead, after asking. A stuck one shows the server's error with Retry and Discard.
 - Images come from the phone when it has them (sent from here, or the project kept on the device), else from the server (`GET /api/photos/:id/image`, cached by `expo-image`).
 
