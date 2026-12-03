@@ -376,7 +376,14 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const scrub = useTimeScrub(scale, seek);
   const fit = () => { const w = view.current?.clientWidth; if (w && total) setScale(Math.max(2, (w - 34) / (total / 1000))); };
   const px = (ms: number) => (ms / 1000) * scale;
-  const strip = !blocks.length ? <p className="sh-note">Nothing in this cut yet. Drag files here from the Files panel or press a file's plus, or add a placeholder.</p> : (
+  // An empty cut is a drop zone too: the drag measures the track, so it stays mounted (#550).
+  const strip = !blocks.length ? (
+    <div className="tl-scroll" ref={view}>
+      <div ref={track} className={cx("tl-track tl-track--empty", drop?.at != null && "is-target")}>
+        <p className="sh-note">Nothing in this cut yet. Drag files here from the Files panel or press a file's plus, or add a placeholder.</p>
+      </div>
+    </div>
+  ) : (
     <div className={cx("tl-scroll", editing && "is-locked")} ref={view} inert={!!editing} onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(240, Math.max(2, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
@@ -565,7 +572,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
         <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>
         {lock.editing
           ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the timeline go and keep watching it: someone else can edit it now" onClick={() => void lock.stop(flush)}>Stop editing</Button>
-          : <span className="tl-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span><Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button></span>}
+          : <span className="tl-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span>{lock.by === "You" ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={() => void lock.takeOver()}>Take over</Button> : <Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button>}</span>}
         <ToolbarSpacer />
         <Segmented label="View mode" value={mode} disabled={!!editFile} title="How Source and Master draw a picture through its frame" onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />
         <Segmented label="Stage" value={stageView} disabled={!!editFile} onChange={(v) => setStageView(v as StageView)} options={[{ value: "source", label: "Source", title: "Only the file you look at" }, { value: "both", label: "Both", title: "The file you look at beside the cut" }, { value: "master", label: "Master", title: "Only the cut" }]} />

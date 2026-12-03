@@ -45,7 +45,7 @@ export function FlowsApp({ projectId, setTitle, setRoute, resource, focused }: A
   const f = flows.find((x) => x.id === chosen) ?? null;
   useEffect(() => { setTitle(f ? `Flows · ${f.name}` : "Flows"); setRoute(f ? f.id : ""); }, [f?.id, f?.name]);
   const create = async () => {
-    try { const made = await store.create({ project: projectId }, "flow", { name: `Flow ${flows.length + 1}` }); setChosen((made as FileRec).id); } catch (e) { toastError(e); }
+    try { const made = await store.create({ project: projectId }, "flow"); setChosen((made as FileRec).id); } catch (e) { toastError(e); }
   };
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
   const list = (
@@ -657,7 +657,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         <span className={cx("lay-pill", proxy ? "is-preview" : "is-none")}><i />{proxy ? `Proxy: ${hw.state!.phone.name || "a device"}` : "No proxy"}</span>
         {lock.editing
           ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the flow go and keep watching it: someone else can edit it now" onClick={() => void lock.stop(async () => { await flush(); })}>Stop editing</Button>
-          : <span className="tl-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span><Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button></span>}
+          : <span className="tl-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span>{lock.by === "You" ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={() => void lock.takeOver()}>Take over</Button> : <Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button>}</span>}
       </Toolbar>
       <Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340, bottom: 280 }}>{centre}</Dock>
       <StatusBar>{body.tracks.length} tracks · {body.tracks.reduce((n, t) => n + t.keyframes.length, 0)} keyframes · {(body.markers ?? []).length} markers{body.loop ? " · loops" : ""}{playing ? " · playing" : ""} · {!lock.editing ? (lock.live ? "Read-only, live" : "Read-only, read again every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>

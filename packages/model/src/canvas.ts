@@ -113,8 +113,21 @@ export interface CanvasFrame {
 export interface CommentReply { author: string; at: string; text: string }
 export interface CanvasComment { id: string; n: number; x: number; y: number; w?: number; h?: number; author: string; at: string; text: string; replies: CommentReply[]; resolved: boolean }
 
-/** A blank surface's colour null is transparent paper: a drawing laid over other pictures (a shot's overlay). */
-export type Surface = { kind: "blank"; aspect: number; color: Colour | null } | { kind: "photo"; look?: Look };
+/**
+ * A blank surface's colour null is transparent paper: a drawing laid over other pictures (a shot's overlay). `width`:
+ * the paper's width in pixels (its height is width / aspect; absent: paperSize's default), what its size fields and
+ * edges change (#551). `grid` (#554): square cells of this many pixels, in `gridColor` (absent: a neutral grey), shown in
+ * the editor (and snapped to) but never in a render; absent: none.
+ */
+export type Surface = { kind: "blank"; aspect: number; color: Colour | null; width?: number; grid?: number; gridColor?: Colour } | { kind: "photo"; look?: Look };
+/** How large a paper may be, in pixels on each side. */
+export const PAPER_PX = { min: 16, max: 20000 } as const;
+/** A blank paper's width and height in pixels: its own width, else 1080 high. */
+export const paperSize = (s: { aspect: number; width?: number }): [number, number] => { const w = s.width ?? Math.round(1080 * s.aspect); return [w, w / s.aspect]; };
+/** How large a grid's cells may be, in pixels of the paper. */
+export const GRID_PX = { min: 4, max: 2000 } as const;
+/** How many colours of one's own a canvas keeps for its colour choosers (#551). */
+export const KEPT_COLOURS = 12;
 export interface CanvasBody {
   surface: Surface;
   objects: CanvasObject[];
@@ -124,6 +137,8 @@ export interface CanvasBody {
   /** Frames share one centre and move together. */
   linkCentres: boolean;
   comments: CanvasComment[];
+  /** Colours of one's own used in this canvas, newest first, at most KEPT_COLOURS (#551); absent: none yet. */
+  colours?: string[];
 }
 
 export const emptyCanvas = (aspect = 16 / 9): CanvasBody => ({ surface: { kind: "blank", aspect, color: "#ffffff" }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] });
@@ -186,11 +201,14 @@ export function frameValuesError(v: unknown): string | null {
 
 /** Null when a canvas body and its references are valid. A base photo is the one "base" reference; each placed picture one "placed" reference. */
 export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | null): string | null {
-  for (const k of Object.keys(b)) if (!["surface", "objects", "frames", "picture", "linkCentres", "comments"].includes(k)) return `a canvas has no "${k}"`;
+  for (const k of Object.keys(b)) if (!["surface", "objects", "frames", "picture", "linkCentres", "comments", "colours"].includes(k)) return `a canvas has no "${k}"`;
   const s = b.surface;
   if (!isObj(s)) return "surface is blank or a photo";
   if (s.kind === "blank") {
-    if (!num(s.aspect, 0.1, 10) || !(s.color === null || colourOk(s.color)) || Object.keys(s).length !== 3) return "a blank surface has an aspect and a colour (or none)";
+    if (!num(s.aspect, 0.1, 10) || !(s.color === null || colourOk(s.color)) || Object.keys(s).some((k) => !["kind", "aspect", "color", "width", "grid", "gridColor"].includes(k))) return "a blank surface has an aspect and a colour (or none)";
+    if (s.width !== undefined && !num(s.width, PAPER_PX.min, PAPER_PX.max)) return `a paper is ${PAPER_PX.min} to ${PAPER_PX.max} pixels wide`;
+    if (s.gridColor !== undefined && !colourOk(s.gridColor)) return "a grid's colour is one of the eight or #rrggbb";
+    if (s.grid !== undefined && !(Number.isInteger(s.grid) && (s.grid as number) >= GRID_PX.min && (s.grid as number) <= GRID_PX.max)) return `a paper's grid has cells of ${GRID_PX.min} to ${GRID_PX.max} pixels`;
   } else if (s.kind === "photo") {
     if (s.look !== undefined && lookError(s.look)) return lookError(s.look);
   } else return "surface is blank or a photo";
@@ -206,6 +224,7 @@ export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | n
   for (const f of b.frames) { const e = frameError(f, fids); if (e) return e; }
   if (!(b.picture === null || (typeof b.picture === "string" && fids.has(b.picture)))) return "the picture is one of the frames, or none";
   if (typeof b.linkCentres !== "boolean") return "linkCentres is yes or no";
+  if (b.colours !== undefined && !(Array.isArray(b.colours) && b.colours.length <= KEPT_COLOURS && b.colours.every((c) => typeof c === "string" && HEX.test(c)))) return `a canvas keeps at most ${KEPT_COLOURS} colours, each #rrggbb`;
   if (!Array.isArray(b.comments) || b.comments.length > MAX_COMMENTS) return `at most ${MAX_COMMENTS} comments`;
   for (const c of b.comments) {
     if (!isObj(c) || typeof c.id !== "string" || !LOCAL_ID.test(c.id) || !Number.isInteger(c.n) || !num(c.x, -1, 2) || !num(c.y, -1, 2)) return "a comment has an id, a number and a place";
@@ -262,3 +281,28 @@ export function captureFrameError(v: unknown): string | null {
   if (presetName !== undefined && (typeof presetName !== "string" || presetName.length > 120)) return "the preset's name is at most 120 characters";
   return frameValuesError(rest);
 }
+
+/**
+ * A blank canvas's paper at another size in pixels (#551), as in a drawing program: its top-left corner stays, and
+ * objects and comments keep their size and place on it, so growing the paper adds room at the right and bottom and
+ * nothing stretches; what no longer fits sticks out. Stroke widths are shares of the paper's width, so they are kept
+ * the same in pixels too. Kept within what a body may hold.
+ */
+export function resizePaper(b: CanvasBody, width: number, height: number): CanvasBody {
+  if (b.surface.kind !== "blank") return b;
+  const [w0, h0] = paperSize(b.surface);
+  const w = Math.min(PAPER_PX.max, Math.max(PAPER_PX.min, width)), h = Math.min(PAPER_PX.max, Math.max(PAPER_PX.min, height));
+  if (w === w0 && h === h0) return b;
+  const kx = w0 / w, ky = h0 / h;
+  const lim = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+  return {
+    ...b,
+    surface: { ...b.surface, aspect: lim(w / h, 0.1, 10), width: w },
+    objects: b.objects.map((o) => (o.kind === "group" ? o : { ...o, x: lim(o.x * kx, -10, 10), y: lim(o.y * ky, -10, 10), w: lim(o.w * kx, 0, 20), h: lim(o.h * ky, 0, 20), width: lim(o.width * kx, 0, 200) })),
+    comments: b.comments.map((c) => ({ ...c, x: lim(c.x * kx, -1, 2), y: lim(c.y * ky, -1, 2), ...(c.w !== undefined ? { w: lim(c.w * kx, 0, 3) } : {}), ...(c.h !== undefined ? { h: lim(c.h * ky, 0, 3) } : {}) })),
+  };
+}
+
+/** A colour of one's own put first in a canvas's kept colours (the eight are not kept): newest first, at most KEPT_COLOURS. */
+export const keepColour = (kept: readonly string[] | undefined, c: Colour | null | undefined): string[] | undefined =>
+  typeof c !== "string" || !HEX.test(c) ? (kept ? [...kept] : undefined) : [c.toLowerCase(), ...(kept ?? []).filter((k) => k.toLowerCase() !== c.toLowerCase())].slice(0, KEPT_COLOURS);

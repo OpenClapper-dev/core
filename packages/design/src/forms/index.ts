@@ -8,6 +8,7 @@ export * from "./SearchInput";
 export * from "./Segmented";
 export * from "./Select";
 export * from "./Slider";
+export * from "./NumberSlider";
 export * from "./Switch";
 export * from "./TextArea";
 export * from "./TextInput";

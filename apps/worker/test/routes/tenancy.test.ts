@@ -43,6 +43,7 @@ const ROUTES: Record<string, Case> = {
   "PUT /api/projects/:id/picture": { kind: "exempt", why: "the body is raw bytes, which the generic case cannot send; projects.test.ts checks another workspace's upload is refused" },
   "GET /api/projects/:id/picture": { kind: "exempt", why: "the owner's project has no picture here (404 like a refusal); projects.test.ts checks another workspace gets 404 for one that has" },
   "DELETE /api/projects/:id/picture": { kind: "id", path: (a) => `/api/projects/${a.project}/picture` },
+  "GET /api/projects/:id/next-name": { kind: "id", path: (a) => `/api/projects/${a.project}/next-name?type=shot` },
 
   "GET /api/files": { kind: "id", path: (a) => `/api/files?project_id=${a.project}` },
   "GET /api/files/:id": { kind: "id", path: (a) => `/api/files/${a.folder}` },
@@ -80,8 +81,6 @@ const ROUTES: Record<string, Case> = {
   "PUT /api/hardware/devices/:id/mesh": { kind: "id", path: (a) => `/api/hardware/devices/${a.meshLight}/mesh`, body: (a) => ({ network: a.meshNet, unicast: 2, elements: 1 }) },
   "GET /api/hardware/mesh-networks": { kind: "list", paths: () => ["/api/hardware/mesh-networks"] },
   "PUT /api/hardware/mesh-networks/:id": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}`, body: (a) => ({ name: named(a, "mesh") }) },
-  "GET /api/hardware/mesh-networks/:id/key-backup": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}/key-backup` },
-  "PUT /api/hardware/mesh-networks/:id/key-backup": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}/key-backup`, body: () => ({ key_backup: "sealed", holder: uuid() }) },
   "POST /api/hardware/mesh-networks/:id/claim": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}/claim`, body: () => ({ holder: uuid() }) },
   "DELETE /api/hardware/mesh-networks/:id": { kind: "id", path: (a) => `/api/hardware/mesh-networks/${a.meshNet}` },
 

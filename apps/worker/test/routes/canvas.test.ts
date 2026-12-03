@@ -73,6 +73,19 @@ describe("the edit lock", () => {
     await ok(api(u.token, "POST", `/api/files/${c}/lock`, { holder: "window-cccc" }), 200);
   });
 
+  test("take over: from another window of the same person (#556)", async () => {
+    await newProject();
+    const c = uuid();
+    await put(c, { type: "canvas", project_id: project }, 201);
+    await ok(api(u.token, "POST", `/api/files/${c}/lock`, { holder: "window-left-open" }));
+    await ok(api(u.token, "POST", `/api/files/${c}/lock`, { holder: "window-here-01" }), 423);
+    await ok(api(u.token, "POST", `/api/files/${c}/lock`, { holder: "window-here-01", take_over: true }));
+    await put(c, { name: "Taken" }, 423, { "x-lock-holder": "window-left-open" });
+    await put(c, { name: "Taken" }, 200, { "x-lock-holder": "window-here-01" });
+    // The other window's renewal is refused: it learns it lost the lock.
+    await ok(api(u.token, "POST", `/api/files/${c}/lock`, { holder: "window-left-open" }), 423);
+  });
+
   test("only lockable types take a lock", async () => {
     await newProject();
     const f = uuid();
@@ -113,7 +126,7 @@ describe("live updates", () => {
     editor.send(JSON.stringify({ type: "draft", draft: null }));
     await new Promise((r) => setTimeout(r, 200));
     // The lock was taken before the viewer came: it hears who holds it at once (#426).
-    expect(inbox).toEqual([{ type: "editor", by: u.id }, { type: "editor", by: u.id }, { type: "doc", body, base: null }, { type: "draft", draft: null }]);
+    expect(inbox).toMatchObject([{ type: "editor", by: u.id, until: expect.any(String) }, { type: "editor", by: u.id }, { type: "doc", body, base: null }, { type: "draft", draft: null }]);
     editor.close(1000); viewer.close(1000);
     // A project that watches the content every 5 seconds still gets the lock live.
     await ok(api(u.token, "PUT", `/api/projects/${project}`, { name: `P ${project}`, canvas_live: "gradual" }));
@@ -133,7 +146,7 @@ describe("live updates", () => {
     await ok(api(u.token, "PUT", `/api/files/${c}`, { body }, { "x-lock-holder": "wdevice000001" }));
     expect((await api(u.token, "DELETE", `/api/files/${c}/lock?holder=wdevice000001`)).status).toBe(204);
     await new Promise((r) => setTimeout(r, 200));
-    expect(inbox).toEqual([{ type: "editor", by: null }, { type: "editor", by: u.id }, { type: "saved" }, { type: "editor", by: null }]);
+    expect(inbox).toEqual([{ type: "editor", by: null }, { type: "editor", by: u.id, until: expect.any(String), holder: "wdevice000001" }, { type: "saved" }, { type: "editor", by: null }]);
     viewer.close(1000);
   });
 });

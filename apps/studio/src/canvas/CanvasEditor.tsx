@@ -8,11 +8,11 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  Button, Checkbox, ColorChooser, colorCss, DropdownMenu, EditorLayout, Icon, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, StatusBar, Switch, TextArea, TextInput, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow, useDockLayout,
+  Button, Checkbox, ColorChooser, colorCss, DropdownMenu, EditorLayout, Icon, NumberInput, NumberSlider, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, StatusBar, Switch, TextArea, TextInput, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow, useDockLayout,
   type IconName, type MenuItemData,
 } from "@openclapper/design";
 import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
-import { focalsOf, type CanvasBody, type CanvasComment as Comment, type CanvasFrame as Frame, type Colour, type Look, type PenType, type PresetBody } from "@openclapper/model";
+import { focalsOf, GRID_PX, keepColour, paperSize, resizePaper, type CanvasBody, type CanvasComment as Comment, type CanvasFrame as Frame, type Colour, type Look, type PenType, type PresetBody } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase";
 import { clampCentre, lookFilter, NO_LOOK, PENS, rectOf as rectIn, toEdit, toStore, type BasePhoto, type Obj, type P } from "./geometry";
 import { DraftView, KIND, objectFromDraft, ObjectView, STENCILS, type Draft } from "./objects";
@@ -33,16 +33,26 @@ type Act =
   | { type: "draw"; tool: Tool; pts: P[] }
   | { type: "frame"; id: string; start: P; orig: Record<string, P> }
   | { type: "pinch"; d: number; mid: P; z: number; x: number; y: number }
-  | { type: "erase"; last: P };
+  | { type: "erase"; last: P }
+  | { type: "box"; start: P; end: P; add: string[] };
 
 const turn = (v: P, deg: number): P => { const r = (deg * Math.PI) / 180, c = Math.cos(r), n = Math.sin(r); return [v[0] * c - v[1] * n, v[0] * n + v[1] * c]; };
 const ROTATE = `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 1 3 5.7" stroke="white" stroke-width="5"/><path d="M5 12a7 7 0 1 1 3 5.7"/><path d="M4 16l4 2l1 -4.5" stroke="white" stroke-width="5"/><path d="M4 16l4 2l1 -4.5"/></svg>')}") 12 12, crosshair`;
 const uid = (p = "o") => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 
-/** A colour dot that opens the chooser (the eight colours, none, or one of your own). */
-function ColourButton({ value, onChange, label }: { value: Colour; onChange: (c: Colour) => void; label: string }) {
-  return <Popover trigger={<button type="button" className="cv-swatch" style={{ background: colorCss(value) }} aria-label={`${label}: choose a colour`} />}><ColorChooser value={value} onChange={onChange} label={label} /></Popover>;
+/** Colours of one's own this canvas keeps (#551): offered in every chooser, the one used kept when the chooser closes. */
+interface Kept { colours: readonly string[]; keep: (c: Colour) => void; forget: (c: string) => void }
+
+/** A colour dot that opens the chooser (the eight colours, the canvas's own ones, or a new one). */
+function ColourButton({ value, onChange, label, kept }: { value: Colour; onChange: (c: Colour) => void; label: string; kept?: Kept }) {
+  const last = useRef(value);
+  last.current = value;
+  return (
+    <Popover onOpenChange={(open) => { if (!open) kept?.keep(last.current); }} trigger={<button type="button" className="cv-swatch" style={{ background: colorCss(value) }} aria-label={`${label}: choose a colour`} />}>
+      <ColorChooser value={value} onChange={onChange} label={label} kept={kept?.colours} onForget={kept?.forget} />
+    </Popover>
+  );
 }
 
 export interface Preset { id: string; name: string; body: PresetBody }
@@ -67,7 +77,7 @@ export interface CanvasEditorProps {
    * Who edits. This window (onStop saves, lets the canvas go and turns the window into a viewer), or not:
    * then the canvas is shown read-only as it changes; by is who edits it (null: nobody, onEdit takes it).
    */
-  access: { editing: true; onStop: () => void } | { editing: false; by: string | null; onEdit: () => void };
+  access: { editing: true; onStop: () => void } | { editing: false; by: string | null; onEdit: () => void; onTakeOver?: () => void };
   undo?: { can: boolean; run: () => void }; redo?: { can: boolean; run: () => void };
   /** The stroke or box being drawn, as it grows (null when it ends): the editor hands it on for viewers. */
   onDraft?: (d: Draft | null) => void;
@@ -96,6 +106,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [linked, setLinked] = useState(props.body.linkCentres);
   const [surface, setSurface] = useState(props.body.surface);
   const [comments, setComments] = useState<Comment[]>(props.body.comments);
+  const [colours, setColours] = useState<string[] | undefined>(props.body.colours);
   // What the editor last handed out or was given: a state that equals it is no change (an undo applied, the first draw).
   const last = useRef(JSON.stringify(props.body));
   // An outside change of the body (undo, redo): start again from it.
@@ -104,15 +115,16 @@ export function CanvasEditor(props: CanvasEditorProps) {
     if (firstRev.current) { firstRev.current = false; return; }
     const b = props.body;
     last.current = JSON.stringify(b);
-    setObjs(b.objects.map(toEdit)); setFrames(b.frames); setPic(b.picture); setLinked(b.linkCentres); setSurface(b.surface); setComments(b.comments);
+    setObjs(b.objects.map(toEdit)); setFrames(b.frames); setPic(b.picture); setLinked(b.linkCentres); setSurface(b.surface); setComments(b.comments); setColours(b.colours);
   }, [props.rev]);
   useEffect(() => {
-    const b: CanvasBody = { surface, objects: objs.map(toStore), frames, picture: frames.some((f) => f.id === pic) ? pic : null, linkCentres: linked, comments };
+    const b: CanvasBody = { surface, objects: objs.map(toStore), frames, picture: frames.some((f) => f.id === pic) ? pic : null, linkCentres: linked, comments, ...(colours?.length ? { colours } : {}) };
     const json = JSON.stringify(b);
     if (json === last.current) return;
     last.current = json;
     props.onChange(b);
-  }, [objs, frames, pic, linked, surface, comments]);
+  }, [objs, frames, pic, linked, surface, comments, colours]);
+  const kept: Kept = { colours: colours ?? [], keep: (c) => setColours((k) => { const n = keepColour(k, c); return n && n.join() !== (k ?? []).join() ? n : k; }), forget: (c) => setColours((k) => k?.filter((x) => x !== c)) };
 
   const [sel, setSel] = useState<string[]>([]);
   const [rootSel, setRootSel] = useState(false);
@@ -129,11 +141,13 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [selF, setSelF] = useState<string | null>(null);
   const [mode, setMode] = useState("outline");
-  const [panels, setPanels] = useDockLayout(props.hosted ? "canvas-hosted" : "canvas", { left: { tabs: ["tools"] }, right: { tabs: ["layers", "frames", "comments"] } });
+  const [panels, setPanels] = useDockLayout(props.hosted ? "canvas-hosted.v2" : "canvas.v2", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } });
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
   const [draft, setDraft] = useState<{ tool: Tool; pts: P[] } | null>(null);
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
   const [guides, setGuides] = useState<{ v?: number; h?: number }>({});
+  // A box drawn from empty paper with Move: chooses the objects it touches.
+  const [band, setBand] = useState<[P, P] | null>(null);
   const [snap, setSnap] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   const [redraw, setRedraw] = useState<string | null>(null);
@@ -181,7 +195,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const bounds = (o: Obj): [number, number, number, number] => { if (o.kind !== "group") return [o.x, o.y, o.w, o.h]; const k = kids(o.id); if (!k.length) return [0, 0, 0, 0]; const x = Math.min(...k.map((c) => c.x)), y = Math.min(...k.map((c) => c.y)); return [x, y, Math.max(...k.map((c) => c.x + c.w)) - x, Math.max(...k.map((c) => c.y + c.h)) - y]; };
   const moved = (ids: string[]) => objs.filter((o) => (ids.includes(o.id) && o.kind !== "group") || (o.group && ids.includes(o.group))).filter((o) => !frozen(o));
   const patchO = (ids: string[], c: Partial<Obj>) => setObjs((os) => os.map((o) => (ids.includes(o.id) ? { ...o, ...c } : o)));
-  const pick = (id: string | null, add = false) => { setRootSel(false); setSelF(null); setSel(id == null ? [] : add ? (sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id]) : [id]); if (id) setTab("layers"); };
+  const pick = (id: string | null, add = false, fromList = false) => { setRootSel(false); setSelF(null); setSel(id == null ? [] : add ? (sel.includes(id) ? sel.filter((s) => s !== id) : [...sel, id]) : [id]); if (id && !fromList) setTab("properties"); };
 
   // Frames
   const shownFrames = photo ? frames.filter((f) => f.visible && rectOf(f)) : [];
@@ -203,6 +217,12 @@ export function CanvasEditor(props: CanvasEditorProps) {
     return () => el.removeEventListener("wheel", wheel);
   });
 
+  // The grid's lines as fractions of the paper, for snapping (at most a few hundred each way).
+  const gridLines = (() => {
+    if (surface.kind !== "blank" || !surface.grid) return { xs: [], ys: [] };
+    const [w, h] = paperSize(surface), c = surface.grid, nx = Math.min(400, Math.floor(w / c)), ny = Math.min(400, Math.floor(h / c));
+    return { xs: Array.from({ length: nx + 1 }, (_, i) => (i * c) / w), ys: Array.from({ length: ny + 1 }, (_, i) => (i * c) / h) };
+  })();
   const at = (e: PointerEvent): P => { const r = box.current!.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
   const capture = (e: PointerEvent) => { try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* no pointer to capture */ } };
   const down = (e: PointerEvent) => {
@@ -212,7 +232,11 @@ export function CanvasEditor(props: CanvasEditorProps) {
       const p = at(e), r = box.current!.getBoundingClientRect(), tx = 7 / r.width, ty = 7 / r.height;
       const f = photo && mode !== "full" && mode !== "crop" ? [...shownFrames].reverse().find((x) => { if (mode === "mask" && x.id !== pic && x.id !== selF) return false; const q = R(x), l = x.cx - q.w / 2, t = x.cy - q.h / 2, inX = p[0] > l - tx && p[0] < l + q.w + tx, inY = p[1] > t - ty && p[1] < t + q.h + ty; return inX && inY && (Math.abs(p[0] - l) < tx || Math.abs(p[0] - l - q.w) < tx || Math.abs(p[1] - t) < ty || Math.abs(p[1] - t - q.h) < ty); }) : undefined;
       setSelC(null);
-      if (f) grabF(e, f); else pick(null);
+      if (f) { grabF(e, f); return; }
+      // Empty paper: a drag draws a box that chooses what it touches (Shift adds to the selection); a click clears it.
+      const add = e.shiftKey ? sel : [];
+      if (!add.length) pick(null);
+      capture(e); act.current = { type: "box", start: p, end: p, add };
       return;
     }
     capture(e);
@@ -225,7 +249,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
       const ph = tool === "picture" ? photos.find((x) => x.id === placing) : undefined;
       const size: P = tool === "text" ? [0.26, 0.06] : tool === "stencil" ? [0.07, 0.07 * aspect] : [0.3, 0.3];
       const o: Obj = { id: uid(), kind: tool, name: tool === "text" ? "Text" : tool === "stencil" ? `Stencil: ${stencil}` : ph?.name ?? "Photo", x: p[0] - size[0] / 2, y: p[1] - size[1] / 2, w: size[0], h: size[1], stroke, width: strokeW, opacity: 1, visible: true, locked: false, ...(tool === "text" ? { text: "Text" } : {}), ...(tool === "stencil" ? { icon: stencil } : {}), ...(tool === "picture" ? { photo: placing!, look: NO_LOOK } : {}) };
-      setObjs((os) => [...os, o]); setTool("select"); setRootSel(false); setSelF(null); setSel([o.id]); setTab("layers"); if (tool === "text") setEditing(o.id);
+      setObjs((os) => [...os, o]); setTool("select"); setRootSel(false); setSelF(null); setSel([o.id]); setTab("properties"); if (tool === "text") setEditing(o.id);
       return;
     }
     act.current = { type: "draw", tool, pts: [p, p] }; setDraft({ tool, pts: [p, p] });
@@ -239,6 +263,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
     if (tool === "eraser") setEraserAt(at(e));
     const a = act.current; if (!a) return;
     const p = at(e);
+    if (a.type === "box") { a.end = p; setBand([a.start, p]); return; }
     if (a.type === "erase") {
       // Along the way, in steps of a quarter of the eraser, so a fast stroke leaves no gaps.
       const more = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents().map(at) : [p];
@@ -265,7 +290,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
       if (snap && !e.ctrlKey && !e.metaKey) {
         const r = box.current!.getBoundingClientRect(), tx = 6 / r.width, ty = 6 / r.height, [bx, by, bw, bh] = a.box;
         const others = objs.filter((o) => !a.orig[o.id] && o.kind !== "group" && shown(o)).map((o): [number, number, number, number] => [o.x, o.y, o.w, o.h]).concat(shownFrames.map((f): [number, number, number, number] => { const q = R(f); return [f.cx - q.w / 2, f.cy - q.h / 2, q.w, q.h]; }));
-        const xs = [0, 0.5, 1, ...others.flatMap((o) => [o[0], o[0] + o[2] / 2, o[0] + o[2]])], ys = [0, 0.5, 1, ...others.flatMap((o) => [o[1], o[1] + o[3] / 2, o[1] + o[3]])];
+        const xs = [0, 0.5, 1, ...others.flatMap((o) => [o[0], o[0] + o[2] / 2, o[0] + o[2]]), ...gridLines.xs], ys = [0, 0.5, 1, ...others.flatMap((o) => [o[1], o[1] + o[3] / 2, o[1] + o[3]]), ...gridLines.ys];
         let best = tx; for (const m of [bx, bx + bw / 2, bx + bw]) for (const t of xs) { const d = t - (m + dx); if (Math.abs(d) < Math.abs(best)) { best = d; g.v = t; } } if (g.v != null) dx += best;
         best = ty; for (const m of [by, by + bh / 2, by + bh]) for (const t of ys) { const d = t - (m + dy); if (Math.abs(d) < Math.abs(best)) { best = d; g.h = t; } } if (g.h != null) dy += best;
       }
@@ -290,6 +315,17 @@ export function CanvasEditor(props: CanvasEditorProps) {
   };
   const up = () => {
     const a = act.current; act.current = null; setGuides({});
+    if (a?.type === "box") {
+      setBand(null);
+      const x0 = Math.min(a.start[0], a.end[0]), x1 = Math.max(a.start[0], a.end[0]), y0 = Math.min(a.start[1], a.end[1]), y1 = Math.max(a.start[1], a.end[1]);
+      if (x1 - x0 < 0.003 && y1 - y0 < 0.003) return;
+      // Top-level objects (a group as a whole) that are shown and not locked, by their box.
+      const hit = tops.filter((o) => shown(o) && !o.locked).filter((o) => { const [x, y, w, h] = bounds(o); return x < x1 && x + w > x0 && y < y1 && y + h > y0; }).map((o) => o.id);
+      const ids = [...a.add, ...hit.filter((id) => !a.add.includes(id))];
+      setRootSel(false); setSelF(null); setSel(ids);
+      if (ids.length) setTab("properties");
+      return;
+    }
     if (a?.type !== "draw") return;
     setDraft(null);
     const xs = a.pts.map((q) => q[0]), ys = a.pts.map((q) => q[1]);
@@ -300,7 +336,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
     const r = box.current!.getBoundingClientRect();
     const o = objectFromDraft(a.tool as "pen" | "line" | "arrow" | "rect" | "ellipse", a.pts, { id: uid(), pen: penType, stroke, width: strokeW, minStep: 2.5 / Math.max(r.width, r.height) });
     if (!o) return;
-    setObjs((os) => [...os, o]); setRootSel(false); setSelF(null); setSel([o.id]); setTab("layers");
+    setObjs((os) => [...os, o]); setRootSel(false); setSelF(null); setSel([o.id]); setTab("properties");
   };
   const grabO = (e: PointerEvent, o: Obj) => {
     if (locked || tool !== "select") return;
@@ -316,7 +352,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
       ids = copies.filter((c) => !c.group).map((c) => c.id); mv = copies.filter((c) => c.kind !== "group");
       setOpen((op) => [...op, ...copies.filter((c) => c.kind === "group").map((c) => c.id)]);
     }
-    setRootSel(false); setSelF(null); setSel(ids); setTab("layers");
+    setRootSel(false); setSelF(null); setSel(ids); setTab("properties");
     capture(e);
     const x0 = Math.min(...mv.map((m) => m.x)), y0 = Math.min(...mv.map((m) => m.y));
     act.current = { type: "move", start: at(e), orig: Object.fromEntries(mv.map((m) => [m.id, [m.x, m.y] as P])), box: mv.length ? [x0, y0, Math.max(...mv.map((m) => m.x + m.w)) - x0, Math.max(...mv.map((m) => m.y + m.h)) - y0] : [0, 0, 0, 0] };
@@ -336,7 +372,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (locked || t.closest("input, textarea, [contenteditable], [role=combobox]") || !root.current?.isConnected) return;
+      // Keys in a popover (a colour chooser) are its own: Escape closes it and keeps the selection.
+      if (locked || t.closest("input, textarea, [contenteditable], [role=combobox], .oc-popover") || !root.current?.isConnected) return;
       // Keys belong to the canvas only while its window has focus.
       if (props.active === false) return;
       const k = e.key.toLowerCase();
@@ -368,7 +405,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const order = [...tops].reverse();
   const row = (o: Obj, depth = 0) => (
     <div key={o.id} className={cx("cv-row", sel.includes(o.id) && "is-current", !shown(o) && "is-hidden")} style={{ paddingLeft: 6 + depth * 18 }}
-      onClick={(e) => { if (justSorted.current) { justSorted.current = false; return; } pick(o.id, e.shiftKey || e.metaKey || e.ctrlKey); }}>
+      onClick={(e) => { if (justSorted.current) { justSorted.current = false; return; } pick(o.id, e.shiftKey || e.metaKey || e.ctrlKey, true); }}>
       {o.kind === "group" ? <button type="button" className="cv-row__twist" aria-label={open.includes(o.id) ? "Collapse" : "Expand"} onClick={(e) => { e.stopPropagation(); setOpen(open.includes(o.id) ? open.filter((x) => x !== o.id) : [...open, o.id]); }}><Icon name={open.includes(o.id) ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="cv-row__twist" />}
       <Icon name={o.kind === "stencil" && o.icon ? (o.icon as IconName) : KIND[o.kind].icon} />
       <span className="cv-row__name">{o.name}{o.kind === "group" && <small> · {kids(o.id).length}</small>}</span>
@@ -377,11 +414,13 @@ export function CanvasEditor(props: CanvasEditorProps) {
     </div>
   );
   const blockOf = (t: Obj) => <>{row(t)}{t.kind === "group" && open.includes(t.id) && [...kids(t.id)].reverse().map((k) => row(k, 1))}</>;
-  const sortDown = (e: PointerEvent, t: Obj) => { if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return; sortStart.current = { id: t.id, y: e.clientY }; capture(e); };
+  const sortDown = (e: PointerEvent, t: Obj) => { if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return; sortStart.current = { id: t.id, y: e.clientY }; };
   const sortMove = (e: PointerEvent) => {
     const st = sortStart.current; if (!st) return;
     if (!sort) {
-      if (Math.abs(e.clientY - st.y) < 4) return;
+      if (Math.abs(e.clientY - st.y) < 4 || !(e.buttons & 1)) return;
+      // Captured only once it is a drag: captured at the press, a plain click would land on the block, not on its row.
+      capture(e);
       const els = [...(e.currentTarget as HTMLElement).parentElement!.querySelectorAll<HTMLElement>(":scope > .cv-block")], rects = els.map((el) => el.getBoundingClientRect()), from = order.findIndex((t) => t.id === st.id), r = rects[from];
       setSort({ id: st.id, from, to: from, h: r.height, x: r.left, w: r.width, y: e.clientY, grab: st.y - r.top, mids: rects.map((q) => q.top + q.height / 2), tops: rects.map((q) => q.top), hs: rects.map((q) => q.height) });
       return;
@@ -399,12 +438,49 @@ export function CanvasEditor(props: CanvasEditorProps) {
   };
   const shift = (i: number) => (!sort || i === sort.from ? 0 : i > sort.from && i - 1 < sort.to ? -sort.h : i < sort.from && i >= sort.to ? sort.h : 0);
   const landing = sort ? (sort.to > sort.from ? sort.tops[sort.to] + sort.hs[sort.to] - sort.h : sort.tops[sort.to]) : 0;
-  const look = (l: Look, set: (l: Look) => void) => ([["exposure", "Exposure", -2, 2], ["contrast", "Contrast", -0.6, 0.6], ["saturation", "Saturation", -1, 1]] as const).map(([k, label, min, max]) => <PropertyRow key={k} label={label}><Slider min={min} max={max} step={0.02} value={l[k]} onChange={(v) => set({ ...l, [k]: v })} /></PropertyRow>);
+  const look = (l: Look, set: (l: Look) => void) => ([["exposure", "Exposure", -2, 2], ["contrast", "Contrast", -0.6, 0.6], ["saturation", "Saturation", -1, 1]] as const).map(([k, label, min, max]) => <PropertyLine key={k} label={label}><NumberSlider label={label} min={min} max={max} step={0.02} digits={2} value={l[k]} onChange={(v) => set({ ...l, [k]: v })} /></PropertyLine>);
   const photoPicker = (value: string | null, onPick: (id: string) => void, label: string) => (
     <Popover maxWidth={420} trigger={<Button size="sm" icon="image" iconAfter="chevron-down">{photos.find((p) => p.id === value)?.name ?? label}</Button>}>
       {photos.length ? <div className="cv-photos">{photos.map((p) => <button type="button" key={p.id} title={p.name} className={cx(value === p.id && "is-on")} onClick={() => onPick(p.id)}><img src={p.thumb} alt="" /><span>{p.name}</span></button>)}</div> : <p className="cv-note">No photos in this project yet.</p>}
     </Popover>
   );
+  const [gridCell, setGridCell] = useState(surface.kind === "blank" && surface.grid ? surface.grid : 60);
+  /** The view's zoom at which a paper of this size shows at `s` screen pixels per paper pixel (the stage is fitted to the view). */
+  const zoomFor = (s: number, w: number, h: number) => {
+    const el = fit.current; if (!el) return null;
+    const cs = getComputedStyle(el), cw = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), ch = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const fitW = (a: number) => Math.min(cw, ch * a);
+    return { z: (s * w) / fitW(w / h), scale: (z0: number, w0: number, h0: number) => (fitW(w0 / h0) * z0) / w0 };
+  };
+  /**
+   * The paper at a new size in pixels (#551): its top-left corner and its objects stay where they are on screen and on
+   * the paper (resizePaper), and the view keeps its scale, so the paper grows or shrinks at the right and bottom
+   * instead of being fitted into the window again. `from`: the body and view a drag started from.
+   */
+  const resize = (w: number, h: number, from?: { body: CanvasBody; view: { z: number; x: number; y: number } }) => {
+    const b0 = from?.body ?? { surface, objects: objs.map(toStore), frames, picture: null, linkCentres: linked, comments }, v0 = from?.view ?? view;
+    if (b0.surface.kind !== "blank") return;
+    const [w0, h0] = paperSize(b0.surface);
+    const out = resizePaper(b0, Math.round(w), Math.round(h));
+    if (out.surface.kind !== "blank") return;
+    const [w1, h1] = paperSize(out.surface);
+    const zf = zoomFor(1, w1, h1);
+    if (zf) {
+      const s = zf.scale(v0.z, w0, h0), z = Math.min(8, Math.max(0.05, zoomFor(s, w1, h1)!.z)), s1 = zf.scale(z, w1, h1);
+      setView({ z, x: v0.x + (w1 * s1 - w0 * s) / 2, y: v0.y + (h1 * s1 - h0 * s) / 2 });
+    }
+    setObjs(out.objects.map(toEdit)); setComments(out.comments); setSurface(out.surface);
+  };
+  /** A drag on one of the paper's edges (right, bottom, or the corner): its size follows the pointer. */
+  const grabPaper = (e: PointerEvent, dx: 0 | 1, dy: 0 | 1) => {
+    if (locked || surface.kind !== "blank") return;
+    e.preventDefault(); e.stopPropagation();
+    const body: CanvasBody = { surface, objects: objs.map(toStore), frames, picture: null, linkCentres: linked, comments }, v0 = view;
+    const [w0, h0] = paperSize(surface), s = zoomFor(1, w0, h0)?.scale(view.z, w0, h0) ?? 1, sx = e.clientX, sy = e.clientY;
+    const mv = (m: PointerEvent) => resize(w0 + (dx ? (m.clientX - sx) / s : 0), h0 + (dy ? (m.clientY - sy) / s : 0), { body, view: v0 });
+    const done = () => { removeEventListener("pointermove", mv); removeEventListener("pointerup", done); };
+    addEventListener("pointermove", mv); addEventListener("pointerup", done);
+  };
   const setSurfaceKind = (k: "photo" | "blank") => {
     if (k === surface.kind) return;
     if (k === "blank") { setFrames([]); setPic(null); setSelF(null); setSurface({ kind: "blank", aspect: base?.aspect ?? 16 / 9, color: "#ffffff" }); props.onBase(null); }
@@ -422,46 +498,67 @@ export function CanvasEditor(props: CanvasEditorProps) {
         <div className={cx("cv-stack", sort && "is-sorting")}>
           {order.map((t, i) => <div key={t.id} className={cx("cv-block", sort?.id === t.id && "is-lifted")} style={{ transform: shift(i) ? `translateY(${shift(i)}px)` : undefined }} onPointerDown={(e) => sortDown(e, t)} onPointerMove={sortMove} onPointerUp={sortUp} onPointerCancel={sortUp}>{blockOf(t)}</div>)}
           {sort && root.current && createPortal(<div className={cx("cv-ghost", sort.drop && "is-dropping")} style={{ left: sort.x, width: sort.w, top: sort.drop ? landing : sort.y - sort.grab }}>{blockOf(byId.get(sort.id)!)}</div>, root.current)}
-          <div className={cx("cv-row cv-row--root", rootSel && "is-current")} onClick={() => { setSel([]); setSelF(null); setRootSel(true); }}><span className="cv-row__twist" /><Icon name={photo ? "image" : "file"} /><span className="cv-row__name">{photo ? base?.name ?? "Photo" : "Paper"}<small> · the surface</small></span><Icon name="lock" size={12} /></div>
+          <div className={cx("cv-row cv-row--root", rootSel && "is-current")} onClick={() => { setSel([]); setSelF(null); setRootSel(true); setTab("properties"); }}><span className="cv-row__twist" /><Icon name={photo ? "image" : "file"} /><span className="cv-row__name">{photo ? base?.name ?? "Photo" : "Paper"}<small> · the surface</small></span><Icon name="lock" size={12} /></div>
         </div>
         <p className="cv-note">Top of the list is in front. Drag a row to reorder; Shift-click to select several.</p>
       </PropertySection>
-      {rootSel && (
-        <PropertySection title="Surface" icon={photo ? "image" : "file"}>
-          <PropertyRow label="Kind"><Segmented label="Surface" value={surface.kind} onChange={(v) => setSurfaceKind(v as "photo" | "blank")} options={[{ value: "photo", label: "Base photo" }, { value: "blank", label: "Blank" }]} /></PropertyRow>
+    </>
+  );
+
+  // Inspector: properties (#552): the selection, or with nothing selected the surface.
+  const strokeKinds = ["pen", "line", "arrow", "rect", "ellipse"];
+  const size = surface.kind === "blank" ? paperSize(surface) : null;
+  const ratioNow = BLANK_ASPECTS.find((a) => surface.kind === "blank" && Math.abs(a.ratio - surface.aspect) < 0.001);
+  const propsTab = <>
+      {!marks.length && (
+        <PropertySection title={photo ? "Surface" : "Paper"} icon={photo ? "image" : "file"}>
+          <PropertyLine><Segmented label="Surface" value={surface.kind} onChange={(v) => setSurfaceKind(v as "photo" | "blank")} options={[{ value: "photo", label: "Base photo" }, { value: "blank", label: "Blank" }]} /></PropertyLine>
           {photo ? (
             <>
-              <PropertyRow label="Photo">{photoPicker(base?.id ?? null, (id) => props.onBase(id), "Choose a photo")}</PropertyRow>
-              <PropertyRow label="Angle of view" value={base?.view ? `${base.view.horizontal.toFixed(0)}° × ${base.view.vertical.toFixed(0)}° · from EXIF` : "None: aspect frames only"} />
+              <PropertyLine label="Photo">{photoPicker(base?.id ?? null, (id) => props.onBase(id), "Choose a photo")}</PropertyLine>
+              <PropertyLine label="View"><span className="oc-meta">{base?.view ? `${base.view.horizontal.toFixed(0)}° × ${base.view.vertical.toFixed(0)}° · from EXIF` : "No angle of view: aspect frames only"}</span></PropertyLine>
               {look(surface.look ?? NO_LOOK, (l) => setSurface({ kind: "photo", look: l }))}
             </>
-          ) : (
+          ) : surface.kind === "blank" && size && (
             <>
-              <PropertyRow label="Base photo">{photoPicker(null, (id) => { setSurface({ kind: "photo" }); props.onBase(id); }, "Put a photo underneath…")}</PropertyRow>
-              <PropertyRow label="Shape"><Select size="sm" value={String(BLANK_ASPECTS.find((a) => Math.abs(a.ratio - surface.aspect) < 0.001)?.ratio ?? "")} onChange={(v) => setSurface({ ...surface, aspect: Number(v) })} options={BLANK_ASPECTS.map((a) => ({ value: String(a.ratio), label: a.label }))} /></PropertyRow>
-              <PropertyRow label="Colour"><span className="cv-inline">{surface.color !== null && <ColourButton value={surface.color} label="Paper colour" onChange={(c) => setSurface({ ...surface, color: c })} />}<Checkbox checked={surface.color === null} onChange={(c) => setSurface({ ...surface, color: c ? null : 0 })}>Transparent</Checkbox></span></PropertyRow>
+              <PropertyLine label="Under">{photoPicker(null, (id) => { setSurface({ kind: "photo" }); props.onBase(id); }, "Put a photo underneath…")}</PropertyLine>
+              <PropertyLine label="Size">
+                <NumberInput size="sm" className="cv-px" aria-label="Width" value={Math.round(size[0])} unit="W" min={16} max={20000} step={10} commitOnBlur onChange={(w) => resize(w, size[1])} />
+                <NumberInput size="sm" className="cv-px" aria-label="Height" value={Math.round(size[1])} unit="H" min={16} max={20000} step={10} commitOnBlur onChange={(h) => resize(size[0], h)} />
+              </PropertyLine>
+              <PropertyLine label="Ratio"><Select size="sm" value={ratioNow ? String(ratioNow.ratio) : "free"} onChange={(v) => { if (v !== "free") resize(size[1] * Number(v), size[1]); }} options={[...(ratioNow ? [] : [{ value: "free", label: "Free" }]), ...BLANK_ASPECTS.map((a) => ({ value: String(a.ratio), label: a.label }))]} /></PropertyLine>
+              <PropertyLine label="Fill">{surface.color !== null && <ColourButton value={surface.color} label="Paper colour" kept={kept} onChange={(c) => setSurface({ ...surface, color: c })} />}<Checkbox checked={surface.color === null} onChange={(c) => setSurface({ ...surface, color: c ? null : "#ffffff" })}>Transparent</Checkbox></PropertyLine>
+              <PropertyLine label="Grid">
+                <Switch checked={surface.grid != null} aria-label="Grid" onChange={(on) => { const { grid: _g, ...rest } = surface; setSurface(on ? { ...rest, grid: gridCell } : rest); }} />
+                {surface.grid != null && <>
+                  <NumberInput size="sm" className="cv-px" aria-label="Cell size" title="The size of a cell, in pixels of the paper" value={surface.grid} min={GRID_PX.min} max={GRID_PX.max} step={10} unit="px" commitOnBlur onChange={(n) => { const c = Math.round(Math.min(GRID_PX.max, Math.max(GRID_PX.min, n))); setGridCell(c); setSurface({ ...surface, grid: c }); }} />
+                  <ColourButton value={surface.gridColor ?? 0} label="Grid colour" kept={kept} onChange={(c) => setSurface({ ...surface, gridColor: c })} />
+                </>}
+              </PropertyLine>
+              <p className="cv-note">Drag the paper's right or bottom edge to resize it; objects stay where they are. The grid shows only here, never in the picture of the canvas.</p>
             </>
           )}
         </PropertySection>
       )}
       {marks.length > 0 && (
-        <PropertySection title={one ? `${KIND[one.kind].label}: ${one.name}` : `${marks.length} selected`} icon={one ? KIND[one.kind].icon : "layers"}>
-          {one && <PropertyRow label="Name"><TextInput size="sm" value={one.name} maxLength={120} onInput={(e) => patchO([one.id], { name: e.currentTarget.value })} /></PropertyRow>}
-          {one?.kind === "text" && <PropertyRow label="Text"><TextArea rows={2} value={one.text} onInput={(e) => patchO([one.id], { text: e.currentTarget.value })} /></PropertyRow>}
-          {one?.kind === "stencil" && <PropertyRow label="Stencil"><Popover trigger={<Button size="sm" icon={(one.icon ?? "camera") as IconName}>Change</Button>}><div className="cv-stencils">{STENCILS.map((s) => <button type="button" key={s} title={s} className={cx(one.icon === s && "is-on")} onClick={() => patchO([one.id], { icon: s, name: `Stencil: ${s}` })}><Icon name={s} size={20} /></button>)}</div></Popover></PropertyRow>}
-          {one?.kind === "picture" && <PropertyRow label="Photo">{photoPicker(one.photo ?? null, (id) => patchO([one.id], { photo: id, name: photos.find((p) => p.id === id)?.name ?? one.name }), "Choose")}</PropertyRow>}
+        <PropertySection title={one ? KIND[one.kind].label : `${marks.length} selected`} icon={one ? (one.kind === "stencil" && one.icon ? (one.icon as IconName) : KIND[one.kind].icon) : "layers"}>
+          {one && <PropertyLine><TextInput size="sm" className="cv-grow" aria-label="Name" value={one.name} maxLength={120} onInput={(e) => patchO([one.id], { name: e.currentTarget.value })} /></PropertyLine>}
+          {one?.kind === "text" && <PropertyLine><TextArea rows={2} className="cv-grow" aria-label="Text" value={one.text} onInput={(e) => patchO([one.id], { text: e.currentTarget.value })} /></PropertyLine>}
+          {one?.kind === "stencil" && <PropertyLine label="Stencil"><Popover trigger={<Button size="sm" icon={(one.icon ?? "camera") as IconName}>Change</Button>}><div className="cv-stencils">{STENCILS.map((s) => <button type="button" key={s} title={s} className={cx(one.icon === s && "is-on")} onClick={() => patchO([one.id], { icon: s, name: `Stencil: ${s}` })}><Icon name={s} size={20} /></button>)}</div></Popover></PropertyLine>}
+          {one?.kind === "picture" && <PropertyLine label="Photo">{photoPicker(one.photo ?? null, (id) => patchO([one.id], { photo: id, name: photos.find((p) => p.id === id)?.name ?? one.name }), "Choose")}</PropertyLine>}
           {one?.kind === "picture" && look(one.look ?? NO_LOOK, (l) => patchO([one.id], { look: l }))}
-          {marks.some((m) => m.kind !== "group" && m.kind !== "picture") && <PropertyRow label={one?.kind === "text" || one?.kind === "stencil" ? "Colour" : "Stroke"}><ColourButton value={marks[0].stroke} label="Stroke colour" onChange={(c) => patchO(sel, { stroke: c })} /></PropertyRow>}
-          {marks.some((m) => m.kind === "rect" || m.kind === "ellipse") && <PropertyRow label="Fill"><span className="cv-inline"><Checkbox checked={marks[0].fill != null} onChange={(c) => patchO(sel, { fill: c ? marks[0].stroke : null })}>Filled</Checkbox>{marks[0].fill != null && <ColourButton value={marks[0].fill} label="Fill colour" onChange={(c) => patchO(sel, { fill: c })} />}</span></PropertyRow>}
-          {one?.kind === "pen" && <PropertyRow label="Pen"><Select size="sm" value={one.pen ?? "pen"} onChange={(v) => patchO([one.id], { pen: v as PenType })} options={Object.entries(PENS).map(([k, v]) => ({ value: k, label: v.label }))} /></PropertyRow>}
-          {one && one.kind !== "group" && one.kind !== "line" && one.kind !== "arrow" && <PropertyRow label="Rotation"><NumberInput size="sm" value={Math.round(one.rot ?? 0)} unit="°" step={15} min={0} max={359} onChange={(v) => patchO([one.id], { rot: ((v % 360) + 360) % 360 })} /></PropertyRow>}
-          {marks.some((m) => ["pen", "line", "arrow", "rect", "ellipse"].includes(m.kind)) && <PropertyRow label="Stroke width"><Slider min={1} max={12} step={1} value={marks[0].width} onChange={(v) => patchO(sel, { width: v })} /></PropertyRow>}
-          {marks.some((m) => m.kind !== "group") && <PropertyRow label="Opacity"><Slider min={0.1} max={1} step={0.05} value={marks[0].opacity} onChange={(v) => patchO(sel, { opacity: v })} /></PropertyRow>}
+          {one?.kind === "pen" && <PropertyLine label="Pen"><Select size="sm" value={one.pen ?? "pen"} onChange={(v) => patchO([one.id], { pen: v as PenType })} options={Object.entries(PENS).map(([k, v]) => ({ value: k, label: v.label }))} /></PropertyLine>}
+          {marks.some((m) => m.kind !== "group" && m.kind !== "picture") && <PropertyLine label={marks.some((m) => strokeKinds.includes(m.kind)) ? "Stroke" : "Colour"}>
+            <ColourButton value={marks[0].stroke} label="Stroke colour" kept={kept} onChange={(c) => patchO(sel, { stroke: c })} />
+            {marks.some((m) => strokeKinds.includes(m.kind)) && <NumberSlider label="Stroke width" min={1} max={40} value={marks[0].width} onChange={(v) => patchO(sel, { width: v })} />}
+          </PropertyLine>}
+          {marks.some((m) => m.kind === "rect" || m.kind === "ellipse") && <PropertyLine label="Fill"><Checkbox checked={marks[0].fill != null} aria-label="Filled" onChange={(c) => patchO(sel, { fill: c ? marks[0].stroke : null })} />{marks[0].fill != null && <ColourButton value={marks[0].fill} label="Fill colour" kept={kept} onChange={(c) => patchO(sel, { fill: c })} />}</PropertyLine>}
+          {marks.some((m) => m.kind !== "group") && <PropertyLine label="Opacity"><NumberSlider label="Opacity" min={0.1} max={1} step={0.01} factor={100} unit="%" value={marks[0].opacity} onChange={(v) => patchO(sel, { opacity: v })} /></PropertyLine>}
+          {one && one.kind !== "group" && one.kind !== "line" && one.kind !== "arrow" && <PropertyLine label="Rotation"><NumberInput size="sm" className="cv-px" aria-label="Rotation" value={Math.round(one.rot ?? 0)} unit="°" step={15} min={0} max={359} onChange={(v) => patchO([one.id], { rot: ((v % 360) + 360) % 360 })} /></PropertyLine>}
           <div className="cv-bar"><Button size="sm" variant="quiet" icon="copy" onClick={() => duplicate(sel)}>Duplicate</Button><Button size="sm" variant="quiet" icon="trash" onClick={() => remove(sel)}>Delete</Button></div>
         </PropertySection>
       )}
-    </>
-  );
+  </>;
 
   // Inspector: frames.
   const newFrame = (n: number, more: Partial<Frame>): Frame => ({ id: uid("f"), name: "Frame", color: (n % 8) + 1, kind: "aspect", aspect: 2.39, size: 0.8, portrait: false, cx: 0.5, cy: 0.5, visible: true, ...more });
@@ -509,7 +606,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
       {cur && (
         <PropertySection title={`Frame: ${cur.name}`} icon="sliders">
           <PropertyRow label="Name"><TextInput size="sm" value={cur.name} maxLength={80} onInput={(e) => patchF(cur.id, { name: e.currentTarget.value })} /></PropertyRow>
-          <PropertyRow label="Colour"><ColourButton value={cur.color} label="Frame colour" onChange={(c) => patchF(cur.id, { color: c })} /></PropertyRow>
+          <PropertyRow label="Colour"><ColourButton value={cur.color} label="Frame colour" kept={kept} onChange={(c) => patchF(cur.id, { color: c })} /></PropertyRow>
           {cur.kind === "preset" && (preset ? (
             <>
               <PropertyRow label="Preset"><Select size="sm" value={preset.id} onChange={(v) => { const p = presets.find((x) => x.id === v)!; const f = focalsOf(p.body.lenses); const focal = f.includes(cur.focal ?? 0) ? cur.focal! : f[0]; patchF(cur.id, { preset: p.id, focal, name: `${focal} mm` }); }} options={presets.filter((p) => !p.body.archived || p.id === preset.id).map((p) => ({ value: p.id, label: p.name }))} /></PropertyRow>
@@ -580,6 +677,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
       <div className="cv-work">
         <EditorLayout className="cv-editor" dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 340, left: 320, bottom: 260 }, panels: [
           { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={(t) => setTool(t as Tool)} tools={[TOOLS[0], { separator: true }, ...TOOLS.slice(1, 7), { separator: true }, ...TOOLS.slice(7, 10), { separator: true }, TOOLS[10]]} /></div> },
+          { id: "properties", title: "Properties", icon: "sliders", body: <PropertyList {...ro} className={cx("cv-inspector", locked && "cv-readonly")}>{propsTab}</PropertyList> },
           { id: "layers", title: "Layers", icon: "layers", body: <PropertyList {...ro} className={cx("cv-inspector", locked && "cv-readonly")}>{layersTab}</PropertyList> },
           { id: "frames", title: `Frames${photo ? ` · ${frames.length}` : ""}`, icon: "frame", body: <PropertyList {...ro} className={cx("cv-inspector", locked && "cv-readonly")}>{framesTab}</PropertyList> },
           { id: "comments", title: `Comments · ${comments.filter((c) => !c.resolved).length}`, icon: "comment", body: <PropertyList className="cv-inspector">{commentsTab}</PropertyList> },
@@ -589,13 +687,17 @@ export function CanvasEditor(props: CanvasEditorProps) {
             {access.editing
               ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the canvas go and keep watching it: someone else can edit it now" onClick={access.onStop}>Stop editing</Button>
               : <span className="cv-viewing"><Icon name="eye" size={14} /><span>{access.by === "You" ? "Editing in another window of yours" : access.by ? `${access.by} is editing` : "Nobody is editing"}</span>
-                  <Button size="sm" variant="primary" icon="edit" disabled={!!access.by} title={access.by ? "Only one can edit a canvas at a time" : "Edit the canvas: others see it read-only meanwhile"} onClick={access.onEdit}>Edit</Button></span>}
+                  {access.by === "You" && access.onTakeOver ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={access.onTakeOver}>Take over</Button>
+                    : <Button size="sm" variant="primary" icon="edit" disabled={!!access.by} title={access.by ? "Only one can edit a canvas at a time" : "Edit the canvas: others see it read-only meanwhile"} onClick={access.onEdit}>Edit</Button>}</span>}
             <Button size="sm" variant="quiet" icon="undo" label="Undo (Ctrl+Z)" disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label="Redo (Ctrl+Shift+Z)" disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
+            {!drawing && !locked && marks.some((m) => m.kind !== "group" && m.kind !== "picture") && <span className="cv-toolopts"><span className="oc-meta">Selection</span>
+              <ColourButton value={marks[0].stroke} label="Colour of the selection" kept={kept} onChange={(c) => { patchO(sel, { stroke: c }); setStroke(c); }} />
+              {marks.some((m) => ["pen", "line", "arrow", "rect", "ellipse"].includes(m.kind)) && <span className="cv-toolnum"><NumberSlider label="Stroke width" min={1} max={40} value={marks[0].width} onChange={(v) => { patchO(sel, { width: v }); setStrokeW(v); }} /></span>}</span>}
             {drawing && <span className="cv-toolopts"><span className="oc-meta">{TOOLS.find((t) => t.id === tool)!.label}</span>
               {tool === "eraser" && <><Segmented label="Eraser" value={eraseMode} onChange={(v) => setEraseMode(v as EraseMode)} options={[{ value: "partial", label: "Cuts strokes" }, { value: "whole", label: "Whole objects" }]} /><span className="cv-zoom" style={{ width: 150 }}><Slider min={6} max={80} step={2} value={eraseSize} onChange={setEraseSize} /><b className="oc-num">{eraseSize}</b></span></>}
               {tool === "pen" && <Segmented label="Pen" value={penType} onChange={(v) => setPenType(v as PenType)} options={Object.entries(PENS).map(([k, v]) => ({ value: k, label: v.label }))} />}
-              {tool !== "picture" && tool !== "comment" && tool !== "eraser" && <ColourButton value={stroke} label="Colour" onChange={setStroke} />}
-              {["pen", "line", "arrow", "rect", "ellipse"].includes(tool) && <span className="cv-zoom" style={{ width: 150 }}><Slider min={1} max={12} step={1} value={strokeW} onChange={setStrokeW} /><b className="oc-num">{strokeW}</b></span>}
+              {tool !== "picture" && tool !== "comment" && tool !== "eraser" && <ColourButton value={stroke} label="Colour" kept={kept} onChange={setStroke} />}
+              {["pen", "line", "arrow", "rect", "ellipse"].includes(tool) && <span className="cv-toolnum"><NumberSlider label="Stroke width" min={1} max={40} value={strokeW} onChange={setStrokeW} /></span>}
               {tool === "stencil" && <Popover trigger={<Button size="sm" icon={stencil} iconAfter="chevron-down">Stencil</Button>}><div className="cv-stencils">{STENCILS.map((s) => <button type="button" key={s} title={s} className={cx(stencil === s && "is-on")} onClick={() => setStencil(s)}><Icon name={s} size={20} /></button>)}</div></Popover>}
               {tool === "picture" && photoPicker(placing, setPlacing, "Choose a photo")}
               {(tool === "text" || tool === "stencil" || tool === "picture") && <span className="oc-meta">click on the canvas to place it</span>}
@@ -659,6 +761,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
                   <div ref={box} className={cx("cv-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ width: `${scale * 100}%`, height: `${scale * 100}%`, background: photo ? undefined : surface.kind === "blank" && surface.color === null ? undefined : colorCss(surface.kind === "blank" ? surface.color ?? 0 : 0) }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={() => setEraserAt(null)}>
                     {props.backdrop && <div className="cv-backdrop" aria-hidden="true">{props.backdrop}</div>}
                     {photoImg}
+                    {surface.kind === "blank" && surface.grid != null && <span className="cv-grid" style={{ "--gw": `${(surface.grid / paperSize(surface)[0]) * 100}%`, "--gh": `${(surface.grid / paperSize(surface)[1]) * 100}%`, ...(surface.gridColor != null ? { "--cv-grid-line": colorCss(surface.gridColor) } : {}) }} aria-hidden="true" />}
                     {objs.filter((o) => o.kind !== "group" && shown(o)).map((o) => draw(o))}
                     {draft && drawDraft({ tool: draft.tool, pts: draft.pts, pen: penType, stroke, width: strokeW })}
                     {locked && props.remoteDraft && props.remoteDraft.tool !== "comment" && props.remoteDraft.pts.length > 0 && drawDraft(props.remoteDraft)}
@@ -672,6 +775,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
                   ); })}
                   <div className="cv-surface cv-surface--ui" style={{ width: `${scale * 100}%`, height: `${scale * 100}%` }}>
                     {tool === "eraser" && eraserAt && <span className="cv-eraser" style={{ left: `${eraserAt[0] * 100}%`, top: `${eraserAt[1] * 100}%`, width: `calc(${eraseSize}px * var(--inv, 1))`, height: `calc(${eraseSize}px * var(--inv, 1))` }} />}
+                    {surface.kind === "blank" && !locked && tool === "select" && ([[1, 0, "e"], [0, 1, "s"], [1, 1, "se"]] as const).map(([dx, dy, k]) => <i key={k} className={`cv-edge cv-edge--${k}`} title="Drag to resize the paper" onPointerDown={(e) => grabPaper(e, dx, dy)} />)}
+                    {band && <span className="cv-band" style={{ left: `${Math.min(band[0][0], band[1][0]) * 100}%`, top: `${Math.min(band[0][1], band[1][1]) * 100}%`, width: `${Math.abs(band[1][0] - band[0][0]) * 100}%`, height: `${Math.abs(band[1][1] - band[0][1]) * 100}%` }} />}
                     {guides.v != null && <span className="cv-guide cv-guide--v" style={{ left: `${guides.v * 100}%` }} />}
                     {guides.h != null && <span className="cv-guide cv-guide--h" style={{ top: `${guides.h * 100}%` }} />}
                     {showC && comments.filter((c) => !c.resolved || showDone || c.id === selC).map((c) => { const on = selC === c.id, px = c.x + (c.w ?? 0), flip = px > 0.62; return [

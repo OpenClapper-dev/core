@@ -1,6 +1,7 @@
 import { assertString, assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import { clearProject, fixedFolders, liveFiles, NOT_SETTINGS } from "./files.ts";
-import { extensionsError, masterError } from "@openclapper/model";
+import { extensionsError, fileType, masterError } from "@openclapper/model";
+import { peekName } from "./properties.ts";
 import type { Ctx } from "./index.ts";
 import { assertBodySize, imageSize, sniffImageType } from "./images.ts";
 import { accessIfExists, assertAccess, assertRank, defaultWorkspace, inWorkspaces } from "./tenancy.ts";
@@ -116,6 +117,15 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     const obj = await env.SHOTS_BUCKET.get(pictureKey(pid));
     if (!obj) throw new HttpError(404, "the project has no picture");
     return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
+  });
+
+  /** The name a new file of `?type=` would get from the project's naming pattern, without using up a number (#548). */
+  r.on("GET", "/api/projects/:id/next-name", async (ctx, { id }) => {
+    const pid = assertUuid(id, "id");
+    await assertAccess(ctx, "project", pid, "editor");
+    const type = new URL(ctx.request.url).searchParams.get("type") ?? "";
+    if (!fileType(type)) throw new HttpError(400, "type must be a file type");
+    return json({ name: await peekName(ctx.env, pid, type) });
   });
 }
 

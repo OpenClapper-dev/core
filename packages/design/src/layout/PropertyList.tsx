@@ -34,6 +34,14 @@ export function PropertySection({ title, icon, defaultOpen = true, children }: P
   );
 }
 
+/**
+ * A compact line of a tool's inspector, as drawing programs lay theirs out (#551 feedback): a short label at the left,
+ * or none where the control says what it is, and controls side by side; never stacked, whatever the width.
+ */
+export function PropertyLine({ label, children }: { label?: ComponentChildren; children?: ComponentChildren }) {
+  return <div className="oc-props__line">{label != null && <span className="oc-props__linelabel">{label}</span>}<div className="oc-props__linectl">{children}</div></div>;
+}
+
 /** One label–value row of a PropertySection. */
 export interface PropertyRowProps {
   label: ComponentChildren;

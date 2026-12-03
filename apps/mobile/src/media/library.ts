@@ -162,14 +162,15 @@ export async function placePhotos(ids: string[], container: string | null) {
 }
 
 /** A new collection of these photos, in a random one of the eight colours, where they are. */
-export async function makeCollection(ids: string[], name: string, container: string | null): Promise<string> {
+/** Makes a collection of these photos; the server names it from the project's pattern (#548). Returns its name. */
+export async function makeCollection(ids: string[], container: string | null): Promise<string> {
   const project = currentProject();
   if (!project) throw new Error("no project");
   const id = randomUUID();
-  const file = await putFile(id, { type: "collection", project_id: project.id, name, container, body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
+  const file = await putFile(id, { type: "collection", project_id: project.id, container, body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
   store.set((l) => (l ? { ...l, files: [file, ...l.files] } : l));
   await placePhotos(ids, id);
-  return id;
+  return file.name;
 }
 
 export async function binPhoto(id: string) {

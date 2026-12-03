@@ -10,6 +10,8 @@ import type { FileRec } from "./api";
 import { toastError } from "./hosts";
 
 const RENEW_MS = 20_000;
+/** How long a lock holds without a renewal (the Worker's LOCK_MS). */
+const LOCK_MS = 60_000;
 const LOOK_MS = 5_000;
 const SEND_MS = 150;
 const MAX_SEND = 1_000_000;
@@ -27,6 +29,8 @@ export interface EditLock {
   held: () => boolean;
   /** Take the lock (Edit); starts from the file as the server has it. */
   edit: () => Promise<void>;
+  /** Take it from another window of this person (#556): that window becomes a viewer and loses what it had not saved. */
+  takeOver: () => Promise<void>;
   /** Let it go (Stop editing); `flush` saves what is pending first. */
   stop: (flush?: () => Promise<void>) => Promise<void>;
   /** A save was refused with 423: someone else has it now. */
@@ -45,6 +49,8 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
   const [editing, setEditing] = useState(false);
   const [by, setBy] = useState<string | null>(null);
+  // When the shown lock ends (null: not known): a viewer reads it again then, so a missed message cannot keep it stale (#556).
+  const [until, setUntil] = useState<string | null>(null);
   const held = useRef(false);
   const seen = useRef(file.updated_at);
   const fresh = useRef(onFresh);
@@ -61,17 +67,18 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
 
   const reread = async (always: boolean) => {
     const f = (await api.get<{ file: FileRec }>(`/api/files/${file.id}`)).file;
-    if (!held.current) setBy(f.lock?.by ? nameOf(f.lock.by) : null);
+    if (!held.current) { setBy(f.lock?.by ? nameOf(f.lock.by) : null); setUntil(f.lock?.until ?? null); }
     if (always || f.updated_at !== seen.current) { seen.current = f.updated_at; fresh.current(f); }
   };
-  const take = async () => {
+  const take = async (takeOver = false) => {
     try {
-      const r = await api.takeLock(file.id, holder);
+      const r = await api.takeLock(file.id, holder, takeOver);
       const was = held.current;
       held.current = r.ok;
       if (r.ok && was && sock.current?.readyState === WebSocket.OPEN) sock.current.send(JSON.stringify({ type: "held" }));
       setEditing(r.ok);
       setBy(r.ok ? null : nameOf(r.lock.by ?? ""));
+      setUntil(r.ok ? null : r.lock.until);
       if (r.ok && !was) await reread(true);
     } catch (e) { toastError(e); }
   };
@@ -80,6 +87,7 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
     if (opts.off) { held.current = true; setEditing(true); return; }
     void take();
     const renew = setInterval(() => { if (held.current) void take(); }, RENEW_MS);
+    // (Editors renew; a window open somewhere keeps its lock as long as it is open: "Take over" ends that, #556.)
     const look = setInterval(() => { if (!held.current && !liveRef.current && !document.hidden) void reread(false).catch(() => {}); }, LOOK_MS);
     const bye = () => { leaving.current?.(); if (held.current) void api.releaseLock(file.id, holder); };
     window.addEventListener("pagehide", bye);
@@ -98,19 +106,27 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
       ws = s; sock.current = s;
       s.onopen = () => { setLive(true); if (!held.current) void reread(false).catch(() => {}); };
       s.onmessage = (e) => {
-        if (held.current) return;
-        let m: { type?: string; body?: Record<string, unknown>; refs?: LiveDoc["refs"]; by?: string | null };
+        let m: { type?: string; body?: Record<string, unknown>; refs?: LiveDoc["refs"]; by?: string | null; until?: string; holder?: string };
         try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; }
+        // Another window of this person took the lock over: this one watches from now on.
+        if (held.current) { if (m.type === "editor" && m.holder && m.holder !== holder) { held.current = false; setEditing(false); setBy(m.by ? nameOf(m.by) : null); setUntil(m.until ?? null); } return; }
         if (m.type === "doc" && m.body) { if (realtime.current) remote.current?.({ body: m.body, refs: m.refs }); }
         else if (m.type === "saved") void reread(false).catch(() => {});
         // Let go or run out: free to edit now, and the last save is read.
-        else if (m.type === "editor") { setBy(m.by ? nameOf(m.by) : null); if (!m.by) void reread(false).catch(() => {}); }
+        else if (m.type === "editor") { setBy(m.by ? nameOf(m.by) : null); setUntil(m.until ?? null); if (!m.by) void reread(false).catch(() => {}); }
       };
       s.onclose = () => { if (sock.current === s) { sock.current = null; setLive(false); } if (!done) retry = setTimeout(open, 3000); };
     };
     open();
     return () => { done = true; clearTimeout(retry); if (sock.current === ws) { sock.current = null; setLive(false); } ws?.close(); };
   }, [opts.off, editing, file.id]);
+  // Someone is shown editing: read the lock again when it would have run out (or after a lock's time, end unknown).
+  useEffect(() => {
+    if (opts.off || editing || !by) return;
+    const wait = until ? Math.max(1000, new Date(until).getTime() - Date.now() + 1500) : LOCK_MS + 5000;
+    const t = setTimeout(() => void reread(false).catch(() => {}), wait);
+    return () => clearTimeout(t);
+  }, [opts.off, editing, by, until]);
   const send = (doc: () => LiveDoc) => {
     if (!realtime.current) return;
     const st = sending.current;
@@ -130,7 +146,8 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
   return {
     holder, editing, by, send, live,
     held: () => held.current,
-    edit: take,
+    edit: () => take(),
+    takeOver: () => take(true),
     stop: async (flush) => {
       if (flush) await flush();
       held.current = false;

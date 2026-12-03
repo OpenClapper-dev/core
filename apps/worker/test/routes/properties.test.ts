@@ -173,6 +173,17 @@ describe("names", () => {
     expect((await list("&type=photo")).find((f) => f.id === p)!.name).toBe("Photo 0001");
     void a; void b;
   });
+  test("the next one can be looked at without using up a number (#548)", async () => {
+    await newProject();
+    const peek = async (type: string) => (await ok<{ name: string }>(api(u.token, "GET", `/api/projects/${project}/next-name?type=${type}`))).name;
+    expect(await peek("collection")).toBe("Collection 001");
+    expect(await peek("collection")).toBe("Collection 001");
+    const id = uuid();
+    await put(id, { type: "collection", project_id: project }, 201);
+    expect((await list("&type=collection")).find((f) => f.id === id)!.name).toBe("Collection 001");
+    expect(await peek("collection")).toBe("Collection 002");
+    await ok(api(u.token, "GET", `/api/projects/${project}/next-name?type=nope`), 400);
+  });
 });
 
 describe("a copy", () => {

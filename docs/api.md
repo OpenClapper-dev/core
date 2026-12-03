@@ -35,6 +35,7 @@ Who a request is (`index.ts` `identify`): a session (bearer header, else cookie;
 | PUT | `/api/projects/:id/picture` | The project's picture (#426): the image bytes, JPEG, PNG or WebP, at most 5 MB and 2048² pixels (read from the header; `413` above, `415` another type) → `{ project }`. Stored in R2 at `projects/<id>/picture`; not a file of the project |
 | GET | `/api/projects/:id/picture` | The picture (`404` without one), cacheable for good: the Studio versions its URL with `picture_at` |
 | DELETE | `/api/projects/:id/picture` | Removes it → `{ project }` |
+| GET | `/api/projects/:id/next-name?type=` | The name the project's naming pattern would give the next file of that type → `{ name }`, without raising the counter (#548: a prompt shows it, a cancel uses up no number). Editors; `400` for an unknown type |
 
 ## Files (`files.ts`)
 
@@ -87,7 +88,7 @@ A new project (`PUT /api/projects/:id`) starts without property definitions (#42
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| POST | `/api/files/:id/lock` | `{ holder }` (the editing window's token) → `{ lock: { by, until } }`: taken when free, run out or this window's; renewed the same way (it holds 60 s). `423` with `lock` when someone else holds it. Lockable types only (a canvas) |
+| POST | `/api/files/:id/lock` | `{ holder, take_over? }` (the editing window's token) → `{ lock: { by, until } }`: taken when free, run out or this window's (`take_over: true`: also from another window of the same person, #556); renewed the same way (it holds 60 s). `423` with `lock` when someone else holds it. Lockable types only (a canvas) |
 | DELETE | `/api/files/:id/lock?holder=` | Lets go; only the holder's call changes anything. `204` |
 | GET | `/api/canvases/:id/live?holder=` | WebSocket (`426` without the upgrade) to the file's `CanvasRoom` (`live.ts`; any lockable file: canvas, shot, timeline, else `400`): the editor when the window `holder` holds the lock, else a viewer (viewer access is enough), in every project (#426; `canvas_live` only decides whether clients stream the content). Editor sends `doc { body, base?, refs? }`, `draft { draft }`, `saved`, `held`; viewers get those and `editor { by }` (a user id or null). The room also hears the lock routes (taken, renewed, let go: `editor` to every socket, and to a viewer that joins), every save of the file (`saved`), and the lock running out (an alarm at its end: `editor { by: null }`). Other messages, and anything a viewer sends, are dropped |
 | GET | `/api/live/root?project_id=` or `?home=1` | WebSocket to the root's room (#426; the `CanvasRoom` class under the name `root:<project id>` or `root:home:<user id>`): it hears `{ type: "changed" }` after every write that changed a file of the root, from any client, noted by the access checks (`touched`); taking or renewing an edit lock does not count. Viewer access is enough |
@@ -126,11 +127,9 @@ Every route works whatever a project has switched on; devices and networks belon
 | POST | `/api/hardware/devices` | `{ id, model, address, name? }` → `{ file }`: a device file of the account home (`201`); the same id again answers it as it is (`200`), an id taken by another account `409`. `model` from the catalogue, `address` a Bluetooth address (none for a Wi-Fi model) |
 | PUT | `/api/hardware/devices/:id/power` | `{ battery }` (a battery's id, or null for a socket) → `{ file }`. Only a light that takes a battery; the battery leaves any other light it powered |
 | PUT | `/api/hardware/devices/:id/mesh` | `{ network, unicast, elements? }` or `{ network: null }` → `{ file }`. Mesh models only; one unicast address per network (`409`) |
-| GET | `/api/hardware/mesh-networks` | `{ mesh_networks: [{ id, name, iv_index, next_unicast, holder, seq_floor, key_backup_at, created_at, updated_at }] }` |
+| GET | `/api/hardware/mesh-networks` | `{ mesh_networks: [{ id, name, iv_index, next_unicast, holder, seq_floor, created_at, updated_at }] }` |
 | PUT | `/api/hardware/mesh-networks/:id` | `{ name, iv_index?, next_unicast?, holder?, seq_floor? }`, upsert. `seq_floor` only rises; `holder` is taken when the network has none, another one is `409` |
-| GET | `/api/hardware/mesh-networks/:id/key-backup` | `{ key_backup, key_backup_at }`: the sealed keys |
-| PUT | `/api/hardware/mesh-networks/:id/key-backup` | `{ key_backup, holder }` (at most 64 KiB); another holder `409` |
-| POST | `/api/hardware/mesh-networks/:id/claim` | `{ holder }`: this phone takes the network over |
+| POST | `/api/hardware/mesh-networks/:id/claim` | `{ holder }`: this phone takes the network over (it imported a key file) |
 | DELETE | `/api/hardware/mesh-networks/:id` | Its lights stay, without their mesh place |
 | GET | `/api/link?role=phone\|studio` | WebSocket (`426` without the upgrade) into the caller's phone link: channels `link` (hello, presence, readout), `layout` (preview, stop, exit) and extensions' channels carried unread ([camera layouts](features/camera-layouts.md)) |
 

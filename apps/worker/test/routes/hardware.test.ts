@@ -1,4 +1,4 @@
-/** The Hardware extension (step B9, #381): devices in the account home, power relations, mesh networks and their key backups. */
+/** The Hardware extension (step B9, #381): devices in the account home, power relations, mesh networks and who holds them. */
 import { beforeAll, describe, expect, test } from "vitest";
 import { api, newUser, ok, uuid, type User } from "./helpers.ts";
 
@@ -74,19 +74,16 @@ describe("mesh", () => {
     expect((await get(a.id)).body.mesh).toBeNull();
   });
 
-  test("one phone sends at a time; the sequence floor only rises; the key backup is the holder's", async () => {
+  test("one phone sends at a time; the sequence floor only rises; a claim takes it over", async () => {
     const net = uuid(), phone = uuid(), other = uuid();
     const made = await ok<{ mesh_network: { holder: string; seq_floor: number } }>(api(u.token, "PUT", `/api/hardware/mesh-networks/${net}`, { name: "M", holder: phone, seq_floor: 500 }));
     expect(made.mesh_network).toMatchObject({ holder: phone, seq_floor: 500 });
     const lower = await ok<{ mesh_network: { seq_floor: number } }>(api(u.token, "PUT", `/api/hardware/mesh-networks/${net}`, { name: "M", holder: phone, seq_floor: 100 }));
     expect(lower.mesh_network.seq_floor).toBe(500);
     await ok(api(u.token, "PUT", `/api/hardware/mesh-networks/${net}`, { name: "M", holder: other }), 409);
-    await ok(api(u.token, "PUT", `/api/hardware/mesh-networks/${net}/key-backup`, { key_backup: "sealed-1", holder: other }), 409);
-    await ok(api(u.token, "PUT", `/api/hardware/mesh-networks/${net}/key-backup`, { key_backup: "sealed-1", holder: phone }));
-    expect(await ok(api(u.token, "GET", `/api/hardware/mesh-networks/${net}/key-backup`))).toMatchObject({ key_backup: "sealed-1" });
     const claimed = await ok<{ mesh_network: { holder: string } }>(api(u.token, "POST", `/api/hardware/mesh-networks/${net}/claim`, { holder: other }));
     expect(claimed.mesh_network.holder).toBe(other);
     const list = await ok<{ mesh_networks: Record<string, unknown>[] }>(api(u.token, "GET", "/api/hardware/mesh-networks"));
-    expect(list.mesh_networks.find((m) => m.id === net)).not.toHaveProperty("key_backup");
+    expect(list.mesh_networks.find((m) => m.id === net)).not.toHaveProperty("key_backup_at");
   });
 });

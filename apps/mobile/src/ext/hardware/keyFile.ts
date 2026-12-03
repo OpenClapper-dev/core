@@ -6,8 +6,8 @@ import { adoptMeshNetwork, deviceId, forgetGroups, getMeshNetworks, heldHere, im
 
 /**
  * The mesh keys as a file (#516): everything another installation needs to control the same Aputure lights without
- * pairing them again, on any server (production, staging, a local one). Unlike the key backup (keyBackup.ts: sealed,
- * on this account's server) it is plain text the owner carries: the networks' keys with every light's device key,
+ * pairing them again, on any server (production, staging, a local one). It is plain text the owner carries: the
+ * networks' keys with every light's device key,
  * their counters, and the lights as devices (the importing server gets them under the same ids).
  *
  * One rule comes with it. A light drops every message whose sequence number is not above the last it saw from the
@@ -39,21 +39,21 @@ export function exportKeyFile(now = new Date()): string | null {
 export async function importKeyFile(file: KeyFile): Promise<{ networks: number; devices: number }> {
   for (const n of file.networks) {
     importSecrets(n.id, JSON.stringify(n.secrets));
-    // Another installation set the lights' groups up its own way: start them afresh (as after a restore).
+    // Another installation set the lights' groups up its own way: start them afresh (as a new holder must).
     forgetGroups(n.id);
     const seq = seqFor(n.id);
     const start = Math.max(seq.reserved, n.seq) + IMPORT_MARGIN;
     seq.skipTo(start);
     const local = getMeshNetworks().find((x) => x.id === n.id);
     const record: MeshNetwork = {
-      id: n.id, name: local?.name ?? n.name, createdAt: local?.createdAt ?? n.createdAt, backupAt: local?.backupAt ?? null, synced: false,
+      id: n.id, name: local?.name ?? n.name, createdAt: local?.createdAt ?? n.createdAt, synced: false,
       ivIndex: Math.max(n.ivIndex, local?.ivIndex ?? 0), nextUnicast: Math.max(n.nextUnicast, local?.nextUnicast ?? 0), holder: deviceId(), seqFloor: start,
     };
     // On this server the network may be new, this installation's already, or in another phone's hands: then it is taken over.
-    let server = (await meshApi.list()).find((x) => x.id === n.id);
-    if (server && server.holder && server.holder !== deviceId()) server = await meshApi.claim(n.id, deviceId());
-    adoptMeshNetwork({ ...record, backupAt: server?.backupAt ?? record.backupAt });
-    await saveMeshNetwork({ ...record, backupAt: server?.backupAt ?? record.backupAt });
+    const server = (await meshApi.list()).find((x) => x.id === n.id);
+    if (server && server.holder && server.holder !== deviceId()) await meshApi.claim(n.id, deviceId());
+    adoptMeshNetwork(record);
+    await saveMeshNetwork(record);
   }
   await syncDevices();
   let devices = 0;

@@ -54,15 +54,28 @@ export const propertyRefs = (env: Env, fileId: string): D1PreparedStatement[] =>
  * counter is raised in the same statement that reads it.
  */
 export async function nextName(env: Env, projectId: string, type: string, facts: { device?: string | null; focal?: number | null } = {}): Promise<string> {
-  const t = fileType(type);
-  const label = t?.label ?? type;
-  const row = await env.DB.prepare("SELECT body FROM files WHERE project_id = ?1 AND type = 'naming' AND deleted_at IS NULL AND json_extract(body, '$.for') = ?2 ORDER BY created_at, id LIMIT 1")
-    .bind(projectId, type).first<{ body: string }>();
-  let p = defaultPattern(type);
-  if (row) { const b = JSON.parse(row.body) as { pattern: string; digits: number }; if (!patternProblems(b.pattern, type).length) p = b; }
+  const p = await patternOf(env, projectId, type);
   const counter = (await env.DB.prepare("INSERT INTO name_counters (project_id, type, next) VALUES (?1, ?2, 1) ON CONFLICT (project_id, type) DO UPDATE SET next = next + 1 RETURNING next")
     .bind(projectId, type).first<{ next: number }>())!.next;
-  return renderName(p.pattern, p.digits, { type, label, counter, at: new Date(), ...facts });
+  return renderName(p.pattern, p.digits, { type, label: fileType(type)?.label ?? type, counter, at: new Date(), ...facts });
+}
+
+/**
+ * The name the next file of the type would get, without raising the counter: a prompt shows it, and a
+ * cancelled prompt uses up no number. Another file made meanwhile can take it; the file then gets the next one.
+ */
+export async function peekName(env: Env, projectId: string, type: string): Promise<string> {
+  const p = await patternOf(env, projectId, type);
+  const row = await env.DB.prepare("SELECT next FROM name_counters WHERE project_id = ?1 AND type = ?2").bind(projectId, type).first<{ next: number }>();
+  return renderName(p.pattern, p.digits, { type, label: fileType(type)?.label ?? type, counter: (row?.next ?? 0) + 1, at: new Date() });
+}
+
+/** The project's pattern for the type, else the default; a pattern with a problem is not used. */
+async function patternOf(env: Env, projectId: string, type: string): Promise<{ pattern: string; digits: number }> {
+  const row = await env.DB.prepare("SELECT body FROM files WHERE project_id = ?1 AND type = 'naming' AND deleted_at IS NULL AND json_extract(body, '$.for') = ?2 ORDER BY created_at, id LIMIT 1")
+    .bind(projectId, type).first<{ body: string }>();
+  if (row) { const b = JSON.parse(row.body) as { pattern: string; digits: number }; if (!patternProblems(b.pattern, type).length) return b; }
+  return defaultPattern(type);
 }
 
 // ---------- Search ----------

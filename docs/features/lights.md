@@ -132,6 +132,8 @@ The phone is the provisioner of its own mesh network, so a light paired here lea
 
 ## Key backup and one phone at a time (`bt/keyBackup.ts`, `bt/keySeal.ts`, #303)
 
+> **Removed (#546).** The passphrase backup and restore are gone, with the backups stored on the server; a network moves only as a key file ([hardware](hardware.md#mesh-networks)). One phone at a time and the sequence numbers below still hold.
+
 Without the keys, a lost or reset phone (or a reinstall) means resetting every Aputure light by hand. Setup → **Key backup** on the phone:
 
 - **Recovery passphrase** (at least 12 characters), set once. The phone keeps only the key derived from it (scrypt, 2^15 × 8, in the secure store), never the passphrase. Every change to a network's keys (a new network, a paired light) is sealed with it (AES-GCM, the network id as associated data) and stored on the server (`/api/mesh-networks/:id/key-backup`), right away or on the next sync when offline. The server cannot open it.

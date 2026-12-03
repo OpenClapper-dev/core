@@ -14,7 +14,7 @@ import { claim, command, hello, reconnectAll, request, startProxy, stopProxy, us
 import { AddDevice } from "./AddDevice";
 import { ControlView, useHeld } from "./Controls";
 import { DeviceScreen } from "./Device";
-import { KeyBackup } from "./KeyBackup";
+import { Keys } from "./Keys";
 import { BatteryBar, KeepOn, LinkMark, ReconnectButton, SleepButton, TypeTag, chargeOf, linkOf } from "./parts";
 
 /** How the list shows, kept on this device. */
@@ -34,7 +34,7 @@ function sleepGroup(g: DeviceGroup<HardwareDevice>, asleep: boolean) {
  * Hardware on the phone and tablet (docs/features/hardware.md, U6 "On the device"): the account's lights, batteries,
  * cameras and transmitters as a table (a tap opens a device) or as cards with their controls; the proxy switch
  * (this phone holds the connections, for itself, the Studio and other phones); adding a device; Reconnect all; the
- * mesh key backup.
+ * the hardware settings (the mesh keys as a file).
  */
 export function HardwareApp({ active }: { active: boolean }) {
   const devices = useDevices();
@@ -65,11 +65,11 @@ export function HardwareApp({ active }: { active: boolean }) {
     ? <TableRow key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />
     : <Card key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />);
   if (page === "add") return <AddDevice back={() => setPage(null)} opened={(id) => setPage(id)} />;
-  if (page === "keys") return <KeyBackup back={() => setPage(null)} />;
+  if (page === "keys") return <Keys back={() => setPage(null)} />;
   if (open) return <DeviceScreen d={open} back={() => setPage(null)} />;
 
   return (
-    <Screen header={<Header title="Hardware" sub={`${devices.length} device${devices.length === 1 ? "" : "s"}`} actions={[{ icon: "plus", label: "Add a device", onPress: () => setPage("add") }, { icon: "lock", label: "Key backup", onPress: () => setPage("keys") }]} />} onRefresh={refresh}>
+    <Screen header={<Header title="Hardware" sub={`${devices.length} device${devices.length === 1 ? "" : "s"}`} actions={[{ icon: "plus", label: "Add a device", onPress: () => setPage("add") }, { icon: "settings", label: "Hardware settings", onPress: () => setPage("keys") }]} />} onRefresh={refresh}>
       <Block>
         <Toggle label="This device holds the connections" value={running} onChange={(on) => (on ? startProxy() : stopProxy())}
           meta={running ? `Proxy on · ${link.studios ? `${link.studios} Studio tab${link.studios === 1 ? "" : "s"} attached` : "no Studio open"} · the screen stays on` : state?.proxy ? `Another device holds them: ${state.phone.name || "a device"}` : "Off: nothing is connected"} />

@@ -14,9 +14,10 @@ import { useBack } from "../shell/back";
 import { onOpen } from "../shell/nav";
 import { persisted } from "../store";
 import { Banner, Block, Button, catColor, confirm, Empty, FieldRow, FIXED, Header, Hint, Icon, ListRow, makeStyles, num, RADIUS, Screen, SectionLabel, Seg, Sheet, toast, type, useRefreshControl, useTheme } from "../ui";
-import { authHeaders, canvasImageUrl } from "../api";
+import { authHeaders, canvasImageUrl, imageUrl } from "../api";
 import { CanvasPage, CanvasWeb } from "./CanvasView";
 import { PhotoProperties } from "./PhotoProperties";
+import { FullPhoto, SwipePhoto } from "./PhotoViewer";
 import { registerApp } from "./registry";
 
 /**
@@ -24,12 +25,13 @@ import { registerApp } from "./registry";
  * the photos at the top level below them. Collections as stacks in their colour, or spread out with
  * each photo carrying its collection's mark (the account's preference, as in the Studio). A badge on
  * what is still uploading or stuck. Import from the phone runs through the camera's pipeline; the
- * tick chooses photos to make a collection.
+ * long-press on a photo starts choosing photos to make a collection.
  */
 const view = persisted<"photos" | "folders">("mediaView.v1", "photos");
 const spreadOut = persisted<boolean>("mediaSpread.v1", false);
 
-type Open = { kind: "photo" | "collection" | "folder" | "canvas" | "edit"; id: string };
+/** A photo is opened with the list the grid showed, in its order, to step through (#557). */
+type Open = { kind: "photo" | "collection" | "folder" | "canvas" | "edit"; id: string; list?: string[] };
 
 function Media({ active }: { active: boolean }) {
   const project = useProject();
@@ -54,7 +56,10 @@ function Media({ active }: { active: boolean }) {
   }
   if (top?.kind === "photo") {
     const p = lib.photos.find((x) => x.id === top.id);
-    if (p) return <PhotoPage photo={p} holders={lib.holders} back={pop} />;
+    // Opened without a list (a link from elsewhere): its collection's photos, else its folder's, newest first.
+    const list = (top.list ?? lib.photos.filter((x) => x.container === p?.container).reverse().map((x) => x.id)).filter((id) => lib.photos.some((x) => x.id === id));
+    const go = (id: string) => setStack((st) => [...st.slice(0, -1), { ...top, id, list }]);
+    if (p) return <PhotoPage photo={p} holders={lib.holders} back={pop} list={list} go={go} />;
   }
   const holder = top && (top.kind === "folder" || top.kind === "collection") ? lib.holders.find((h) => h.id === top.id) ?? null : null;
   return <Browser key={holder?.id ?? "root"} holder={holder} lib={lib} canvases={canvases} picked={picked} setPicked={setPicked} open={push} back={stack.length ? pop : undefined} />;
@@ -90,31 +95,37 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
       toast(failed.length ? `${added} imported; ${failed.length} could not be read` : `${added} imported`, failed.length ? "danger" : "ok");
     } catch (e) { log("warn", "import picker failed", e); toast("The pictures could not be imported", "danger"); }
   };
+  // The server names it from the project's pattern (#548): unique, whatever was renamed or deleted.
   const make = async () => {
     if (!picked?.length) return;
-    const n = colls.length + 1;
-    try { await makeCollection(picked, `Collection ${n}`, holder?.type === "folder" ? holder.id : null); setPicked(null); toast(`Collection ${n} made`); }
+    try { const name = await makeCollection(picked, holder?.type === "folder" ? holder.id : null); setPicked(null); toast(`${name} made`); }
     catch (e) { toast(`No collection: ${(e as Error).message}`, "danger"); }
   };
 
   const title = picked ? `${picked.length} chosen` : holder?.name ?? "Media";
   const sub = picked ? "Tap photos to choose them" : holder ? (inColl ? `Collection · ${photos.length} photos` : "Folder") : project?.name;
+  const stackSwitch = <Seg options={[{ id: "stacked", icon: "layers" }, { id: "spread", icon: "grid" }]} value={spread ? "spread" : "stacked"} onChange={(v) => spreadOut.set(v === "spread")} accessibilityLabel="Collections stacked or spread out" />;
   return (
     <Screen scroll={false}
       header={<Header title={title} sub={sub} onBack={picked ? () => setPicked(null) : back}
-        actions={picked ? [] : [!inColl && { icon: spread ? "layers" : "grid", label: spread ? "Collections as stacks" : "Collections spread out", onPress: () => spreadOut.set(!spread) }, { icon: "download", label: "Import from the phone", onPress: () => void importPictures() }, { icon: "check", label: "Choose several", onPress: () => setPicked([]) }]} />}
+        actions={picked ? [] : [{ icon: "upload", label: "Import from the phone", onPress: () => void importPictures() }]} />}
       footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="layers" label="Make a collection" disabled={!picked.length} onPress={() => void make()} /></> : undefined}>
       <Grid
         head={<>
-          {!holder && !picked && <View style={s.bar}><Seg block options={[{ id: "photos", label: "All photos", icon: "image" }, { id: "folders", label: "Folders", icon: "folder" }]} value={mode} onChange={(v) => view.set(v)} accessibilityLabel="Show" /></View>}
+          {!picked && !inColl && <View style={[s.bar, s.barRow]}>
+            {!holder && <View style={{ flex: 1 }}><Seg block options={[{ id: "photos", label: "All photos", icon: "image" }, { id: "folders", label: "Folders", icon: "folder" }]} value={mode} onChange={(v) => view.set(v)} accessibilityLabel="Show" /></View>}
+            {!holder && <View style={{ flex: 0 }}>{stackSwitch}</View>}
+            {holder && <><View style={{ flex: 1 }} />{stackSwitch}</>}
+          </View>}
           {folders.map((f) => <ListRow key={f.id} icon="folder" title={f.name} meta={`${lib.photos.filter((p) => photoFolder(p) === f.id).length} photos`} onPress={() => open({ kind: "folder", id: f.id })} />)}
           {byFolder && !inColl && folders.length > 0 && (stacks.length || loose.length) ? <Block><SectionLabel>{holder ? "In this folder" : "At the top level"}</SectionLabel></Block> : null}
         </>}
         stacks={stacks} photos={loose} holders={lib.holders} picked={picked} refresh={refresh}
         canvases={picked || inColl ? [] : canvases.filter((c) => (byFolder ? c.container === level : true))} onCanvas={(c) => open({ kind: "canvas", id: c.id })}
-        onPhoto={(p) => (picked ? setPicked(picked.includes(p.id) ? picked.filter((x) => x !== p.id) : [...picked, p.id]) : open({ kind: "photo", id: p.id }))}
+        onPhoto={(p) => (picked ? setPicked(picked.includes(p.id) ? picked.filter((x) => x !== p.id) : [...picked, p.id]) : open({ kind: "photo", id: p.id, list: loose.slice().reverse().map((x) => x.id) }))}
+        onPhotoLong={picked ? undefined : (p) => setPicked([p.id])}
         onStack={(c) => open({ kind: "collection", id: c.id })}
-        empty={<Empty icon="image" title={holder ? "Nothing in here yet" : "No photos yet"} body={holder ? undefined : "Take one with the camera, or import pictures from the phone with the download button."} />}
+        empty={<Empty icon="image" title={holder ? "Nothing in here yet" : "No photos yet"} body={holder ? undefined : "Take one with the camera, or import pictures from the phone with the upload button."} />}
       />
     </Screen>
   );
@@ -122,7 +133,7 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
 
 type Item = { kind: "stack"; c: Holder; list: MediaPhoto[] } | { kind: "photo"; p: MediaPhoto } | { kind: "canvas"; v: MediaCanvas };
 
-function Grid({ head, stacks, photos, canvases, holders, picked, refresh, onPhoto, onStack, onCanvas, empty }: { head: ReactNode; stacks: { c: Holder; list: MediaPhoto[] }[]; photos: MediaPhoto[]; canvases: MediaCanvas[]; holders: Holder[]; picked: string[] | null; refresh: ReturnType<typeof useRefreshControl>; onPhoto: (p: MediaPhoto) => void; onStack: (c: Holder) => void; onCanvas: (c: MediaCanvas) => void; empty: ReactNode }) {
+function Grid({ head, stacks, photos, canvases, holders, picked, refresh, onPhoto, onPhotoLong, onStack, onCanvas, empty }: { head: ReactNode; stacks: { c: Holder; list: MediaPhoto[] }[]; photos: MediaPhoto[]; canvases: MediaCanvas[]; holders: Holder[]; picked: string[] | null; refresh: ReturnType<typeof useRefreshControl>; onPhoto: (p: MediaPhoto) => void; onPhotoLong?: (p: MediaPhoto) => void; onStack: (c: Holder) => void; onCanvas: (c: MediaCanvas) => void; empty: ReactNode }) {
   const { width } = useWindowDimensions();
   const cols = Math.max(3, Math.floor(width / 132));
   const items: Item[] = useMemo(() => [...stacks.map((x) => ({ kind: "stack" as const, ...x })), ...canvases.map((v) => ({ kind: "canvas" as const, v })), ...photos.slice().reverse().map((p) => ({ kind: "photo" as const, p }))], [stacks, photos, canvases]);
@@ -135,7 +146,7 @@ function Grid({ head, stacks, photos, canvases, holders, picked, refresh, onPhot
       columnWrapperStyle={{ gap: 2, paddingHorizontal: 2 }}
       ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
       renderItem={({ item }) => <View style={{ flex: 1 / cols, aspectRatio: 1 }}>
-        {item.kind === "stack" ? <StackTile c={item.c} list={item.list} onPress={() => onStack(item.c)} /> : item.kind === "canvas" ? <CanvasTile v={item.v} onPress={() => onCanvas(item.v)} /> : <PhotoTile p={item.p} coll={holders.find((h) => h.id === item.p.container && h.type === "collection") ?? null} chosen={picked?.includes(item.p.id) ?? null} onPress={() => onPhoto(item.p)} />}
+        {item.kind === "stack" ? <StackTile c={item.c} list={item.list} onPress={() => onStack(item.c)} /> : item.kind === "canvas" ? <CanvasTile v={item.v} onPress={() => onCanvas(item.v)} /> : <PhotoTile p={item.p} coll={holders.find((h) => h.id === item.p.container && h.type === "collection") ?? null} chosen={picked?.includes(item.p.id) ?? null} onPress={() => onPhoto(item.p)} onLongPress={onPhotoLong && (() => onPhotoLong(item.p))} />}
       </View>}
     />
   );
@@ -143,13 +154,13 @@ function Grid({ head, stacks, photos, canvases, holders, picked, refresh, onPhot
 
 const thumbOf = (p: MediaPhoto) => (p.queued?.uri ? { uri: p.queued.uri } : imageSource(p.id, "thumbnail"));
 
-function PhotoTile({ p, coll, chosen, onPress }: { p: MediaPhoto; coll: Holder | null; chosen: boolean | null; onPress: () => void }) {
+function PhotoTile({ p, coll, chosen, onPress, onLongPress }: { p: MediaPhoto; coll: Holder | null; chosen: boolean | null; onPress: () => void; onLongPress?: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
   const prefs = usePrefs();
   const color = coll ? catColor(c, coll.color) : null;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${p.name}${coll ? `, in ${coll.name}` : ""}${p.queued ? `, ${STATE[p.queued.state]}` : ""}`} style={[s.tile, chosen && { borderColor: c.accent, borderWidth: 3 }]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityHint={onLongPress ? "Long-press to choose photos for a collection" : undefined} accessibilityLabel={`${p.name}${coll ? `, in ${coll.name}` : ""}${p.queued ? `, ${STATE[p.queued.state]}` : ""}`} style={[s.tile, chosen && { borderColor: c.accent, borderWidth: 3 }]}>
       <Image source={thumbOf(p)} style={s.fill} contentFit="cover" recyclingKey={p.id} cachePolicy="disk" />
       {color && <Mark mark={prefs.collectionMark} color={color} />}
       {p.queued && <View style={[s.badge, p.queued.state === "stuck" && { backgroundColor: FIXED.record }]}><Icon name={p.queued.state === "stuck" ? "warning" : p.queued.state === "preview" ? "cloud-upload" : "clock"} size={14} color={FIXED.white} /></View>}
@@ -196,7 +207,7 @@ const STATE = { waiting: "waiting to upload", preview: "preview sent, the origin
 const aovText = (a: { horizontal: number; vertical: number } | null | undefined) => (a ? `${Math.round(a.horizontal)}° × ${Math.round(a.vertical)}°` : null);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : null);
 
-function PhotoPage({ photo: p, holders, back }: { photo: MediaPhoto; holders: Holder[]; back: () => void }) {
+function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; holders: Holder[]; back: () => void; list: string[]; go: (id: string) => void }) {
   const s = useStyles();
   const { width, height } = useWindowDimensions();
   const dev = device.use();
@@ -204,7 +215,14 @@ function PhotoPage({ photo: p, holders, back }: { photo: MediaPhoto; holders: Ho
   const [name, setName] = useState(p.name);
   const [readout, setReadout] = useState<Record<string, string> | null>(q ? (q.meta.readout ?? null) : null);
   const [sheet, setSheet] = useState(false);
+  const [full, setFull] = useState(false);
   useEffect(() => setName(p.name), [p.name]);
+  // Previous and next in the list it was opened from (#557); the ends stop.
+  const at = list.indexOf(p.id);
+  const prev = at > 0 ? () => go(list[at - 1]) : undefined;
+  const next = at >= 0 && at < list.length - 1 ? () => go(list[at + 1]) : undefined;
+  const place_ = at >= 0 && list.length > 1 ? `${at + 1} / ${list.length}` : null;
+  const original = q ? null : { uri: imageUrl(p.id, "original"), headers: authHeaders() };
   useEffect(() => { if (!q) photoFile(p.id).then((f) => setReadout((f.body?.readout as Record<string, string> | undefined) ?? null), () => {}); }, [p.id, !q]);
   const coll = holders.find((h) => h.id === p.container && h.type === "collection") ?? null;
   const folderId = coll ? coll.container : p.container;
@@ -221,9 +239,10 @@ function PhotoPage({ photo: p, holders, back }: { photo: MediaPhoto; holders: Ho
   };
   const place = async (container: string | null) => { setSheet(false); try { await placePhotos([p.id], container); } catch (e) { toast(`Not moved: ${(e as Error).message}`, "danger"); } };
   return (
-    <Screen header={<Header title={p.name} sub={p.queued ? STATE[p.queued.state] : when(p.taken) ?? undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the bin", onPress: () => void bin() }]} />}
+    <Screen header={<Header title={p.name} sub={[place_, p.queued ? STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the bin", onPress: () => void bin() }]} />}
       footer={<Button style={{ flex: 1 }} kind="secondary" icon="layers" label={coll ? `Collection: ${coll.name}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
-      <View style={[s.pic, { height: Math.min(height * 0.5, width * 0.9) }]}><Image source={preview} style={s.fill} contentFit="contain" cachePolicy="disk" /></View>
+      <SwipePhoto key={p.id} preview={preview} onPrev={prev} onNext={next} onTap={() => setFull(true)} style={[s.pic, { height: Math.min(height * 0.5, width * 0.9) }]} />
+      <FullPhoto visible={full} preview={preview} original={original} label={place_ ?? undefined} onClose={() => setFull(false)} onPrev={prev} onNext={next} />
       {p.queued?.state === "stuck" && <Block><Banner kind="danger" title="The server refused this photo" meta={`${p.queued.error ?? ""} It stays on this device until it is sent or discarded.`}
         action={<View style={{ flexDirection: "row", gap: 8 }}><Button kind="secondary" label="Retry" onPress={() => retry(p.id)} /><Button kind="danger" label="Discard" onPress={() => void confirm({ title: "Discard this photo?", body: "It is deleted from this device for good.", confirmLabel: "Discard", danger: true, icon: "trash" }).then((ok) => { if (ok === true) { discard(p.id); back(); } })} /></View>} /></Block>}
       <Block>
@@ -243,7 +262,7 @@ function PhotoPage({ photo: p, holders, back }: { photo: MediaPhoto; holders: Ho
       <Sheet visible={sheet} title="Collection" onClose={() => setSheet(false)} doneLabel={null}>
         {coll && <ListRow icon="close" title="Take out of its collection" trailing={null} onPress={() => void place(folderId ?? null)} />}
         {colls.filter((c) => c.id !== coll?.id).map((c) => <CollRow key={c.id} c={c} onPress={() => void place(c.id)} />)}
-        {!colls.length && <Hint>No collections yet: choose photos in Media with the tick to make one.</Hint>}
+        {!colls.length && <Hint>No collections yet: long-press a photo in Media to choose photos for one.</Hint>}
       </Sheet>
     </Screen>
   );
@@ -256,6 +275,7 @@ function CollRow({ c: coll, onPress }: { c: Holder; onPress: () => void }) {
 
 const useStyles = makeStyles((c) => ({
   bar: { paddingHorizontal: 12, paddingVertical: 8 },
+  barRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   tile: { flex: 1, overflow: "hidden", backgroundColor: c.surfaceSunken, borderColor: "transparent" },
   fill: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   badge: { position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: FIXED.glass, alignItems: "center", justifyContent: "center" },

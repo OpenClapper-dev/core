@@ -24,6 +24,8 @@ import type { AppProps } from "./registry";
 
 const SAVE_AFTER_MS = 700;
 const RENEW_MS = 20_000;
+/** How long a lock holds without a renewal (the Worker's LOCK_MS). */
+const LOCK_MS = 60_000;
 const HISTORY = 100;
 /** How often a viewer reads the canvas again (the project's "Every 5 seconds" live updates, or while the live socket is down). */
 const POLL_MS = 5_000;
@@ -65,6 +67,8 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   // Whether this window edits; when it does not, who does (null: nobody).
   const [editing, setEditing] = useState(false);
   const [lockedBy, setLockedBy] = useState<string | null>(null);
+  // When the shown lock ends (null: not known): a viewer reads it again then, so a missed message cannot keep it stale (#556).
+  const [lockUntil, setLockUntil] = useState<string | null>(null);
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
   const [flow, setFlow] = useState<{ start?: Partial<ReturnType<typeof draftOf>>; done: (id: string, body: PresetBody) => void } | null>(null);
   const history = useRef<{ past: CanvasBody[]; future: CanvasBody[]; at: number }>({ past: [], future: [], at: 0 });
@@ -86,7 +90,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   /** Shows the canvas as the server has it now, and who edits it; the start of an edit and each look of a viewer. */
   const reread = async (always: boolean) => {
     const f = (await api.get<{ file: FileRec }>(`/api/files/${file.id}`)).file;
-    if (!held.current) setLockedBy(f.lock?.by ? nameOf(f.lock.by) : null);
+    if (!held.current) { setLockedBy(f.lock?.by ? nameOf(f.lock.by) : null); setLockUntil(f.lock?.until ?? null); }
     if ((always || f.updated_at !== seen.current) && f.body) {
       seen.current = f.updated_at;
       const b = f.body as unknown as CanvasBody, bid = f.refs?.find((r) => r.kind === "base")?.to ?? null;
@@ -94,14 +98,16 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
     }
   };
   // The lock: taken when the window opens and on Edit, renewed while the window edits, let go on Stop editing and when it closes.
-  const take = async () => {
+  /** `takeOver`: from another window of this person (#556); that window watches from then on. */
+  const take = async (takeOver = false) => {
     try {
-      const r = await api.takeLock(file.id, holder);
+      const r = await api.takeLock(file.id, holder, takeOver);
       const was = held.current;
       held.current = r.ok;
       setEditing(r.ok);
       if (r.ok && was && sock.current?.readyState === WebSocket.OPEN) sock.current.send(JSON.stringify({ type: "held" }));
       setLockedBy(r.ok ? null : nameOf(r.lock.by));
+      setLockUntil(r.ok ? null : r.lock.until);
       // Starting to edit: from what the canvas is now, not from what a viewer last saw.
       if (r.ok && !was) { history.current = { past: [], future: [], at: 0 }; await reread(true); }
     } catch (e) { toastError(e); }
@@ -126,19 +132,33 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
       ws = s; sock.current = s;
       s.onopen = () => { setConnected(true); if (!held.current) void reread(false).catch(() => {}); };
       s.onmessage = (e) => {
-        if (held.current) return;
-        let m: { type?: string; body?: CanvasBody; base?: string | null; draft?: Draft | null; by?: string | null };
+        let m: { type?: string; body?: CanvasBody; base?: string | null; draft?: Draft | null; by?: string | null; until?: string; holder?: string };
         try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; }
+        // Another window of this person took the lock over: this one watches from now on (what it had not saved is lost).
+        if (held.current) {
+          if (m.type === "editor" && m.holder && m.holder !== holder) {
+            if (pending.current) { clearTimeout(pending.current); pending.current = null; }
+            held.current = false; setEditing(false); setLockedBy(m.by ? nameOf(m.by) : null); setLockUntil(m.until ?? null);
+          }
+          return;
+        }
         if (m.type === "doc" && m.body) { if (streaming.current) { apply(m.body, m.base ?? null); setRemoteDraft(null); } }
         else if (m.type === "draft") { if (streaming.current) setRemoteDraft(m.draft ?? null); }
         else if (m.type === "saved") void reread(false).catch(() => {});
-        else if (m.type === "editor") { setLockedBy(m.by ? nameOf(m.by) : null); if (!m.by) { setRemoteDraft(null); void reread(false).catch(() => {}); } }
+        else if (m.type === "editor") { setLockedBy(m.by ? nameOf(m.by) : null); setLockUntil(m.until ?? null); if (!m.by) { setRemoteDraft(null); void reread(false).catch(() => {}); } }
       };
       s.onclose = () => { if (sock.current === s) { sock.current = null; setConnected(false); } if (!done) retry = setTimeout(open, 3000); };
     };
     open();
     return () => { done = true; clearTimeout(retry); if (sock.current === ws) { sock.current = null; setConnected(false); } ws?.close(); };
   }, [editing]);
+  // Someone is shown editing: read the lock again when it would have run out (or after a lock's time, end unknown).
+  useEffect(() => {
+    if (editing || !lockedBy) return;
+    const wait = lockUntil ? Math.max(1000, new Date(lockUntil).getTime() - Date.now() + 1500) : LOCK_MS + 5000;
+    const t = setTimeout(() => void reread(false).catch(() => {}), wait);
+    return () => clearTimeout(t);
+  }, [editing, lockedBy, lockUntil]);
   /** Sends the canvas (or the stroke being drawn) to the viewers, at most every SEND_MS; the last state always goes. */
   const send = (what: { doc: true } | { draft: Draft | null }) => {
     if (!streaming.current) return;
@@ -235,7 +255,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
     <>
       <CanvasEditor body={doc} rev={rev} base={base} presets={presets} photos={photos} photoSrc={(pid) => imageUrl(pid, "preview")}
         onChange={change} onBase={setBase} active={active} hosted={hosted} title={file.name} me={me} nameOf={nameOf} backdrop={backdrop}
-        access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take() }}
+        access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}
         undo={{ can: history.current.past.length > 0, run: () => jump("past") }} redo={{ can: history.current.future.length > 0, run: () => jump("future") }}
         onNewPreset={(start, then) => setFlow({ start: start ? { format: start.format, formatName: null, multiplier: start.multiplier, squeeze: start.squeeze, delivery: start.delivery, lenses: "primes", primes: [start.focal] } : undefined, done: (pid, body) => then(pid, start && focalsOf(body.lenses).includes(start.focal) ? start.focal : focalsOf(body.lenses)[0]) })}

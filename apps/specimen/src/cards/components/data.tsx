@@ -14,6 +14,7 @@ const pic = (hue: number, label: string) => `data:image/svg+xml,${encodeURICompo
 function Media() {
   const [mark, setMark] = useState<CollectionMark>("bar");
   const [color, setColor] = useState<ChosenColor>(6);
+  const [kept, setKept] = useState<string[]>(["#ff7a00", "#2f9e44", "#1c7ed6"]);
   const tint = colorCss(color);
   const srcs = [pic(20, "24"), pic(120, "35"), pic(220, "50"), pic(300, "85")];
   return (
@@ -28,6 +29,8 @@ function Media() {
       </FileGrid>
       <L>colour chooser · eight colours and one of your own · <CollectionTag tint={tint}>Morning walk</CollectionTag></L>
       <div style={{ maxWidth: 260, marginBottom: 12 }}><ColorChooser value={color} onChange={setColor} label="Collection colour" /></div>
+      <L>with colours used before (a canvas keeps them) · right-click one to remove it</L>
+      <div style={{ maxWidth: 260, marginBottom: 12 }}><ColorChooser value={color} onChange={setColor} label="Stroke colour" kept={kept} onForget={(c) => setKept(kept.filter((x) => x !== c))} /></div>
     </>
   );
 }

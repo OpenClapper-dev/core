@@ -13,7 +13,7 @@ import type { NetworkKeys } from "./bt/mesh/session";
 /**
  * The Bluetooth Mesh networks the phone provisions lights into (#212, docs/features/hardware.md). The record (name,
  * IV index, next free address, holder) is kept on the phone and synced with the account; the keys live in the
- * secure store and leave the phone only sealed with the recovery passphrase (#303, keyBackup.ts).
+ * secure store and leave the phone only in a key file the owner exports (#516, keyFile.ts).
  * One phone at a time controls a network (its `holder`): both would send from the same address.
  */
 export interface MeshNetwork {
@@ -22,12 +22,10 @@ export interface MeshNetwork {
   ivIndex: number;
   /** The next unicast address to hand out; the phone itself is 0x0001. */
   nextUnicast: number;
-  /** The device id of the phone that controls the network; null before #303 or before its first sync. */
+  /** The device id of the phone that controls the network; null before its first sync. */
   holder: string | null;
-  /** How far the holder has counted its sequence numbers, as last pushed; a restore starts above it. */
+  /** How far the holder has counted its sequence numbers, as last pushed; an import starts above it. */
   seqFloor: number;
-  /** When the sealed keys were last stored on the server; null without a backup. */
-  backupAt: string | null;
   createdAt: string;
   synced: boolean;
 }
@@ -55,23 +53,19 @@ function readSecrets(id: string): Secrets | null {
   }
 }
 
-let secretsChanged: ((networkId: string) => void) | null = null;
-/** keyBackup.ts listens, to back up every change (a new network, a paired light). */
-export function onSecretsChanged(fn: (networkId: string) => void) { secretsChanged = fn; }
 
 /** Throws when the secure store refuses: losing a key would lock the lights out, so this must not fail quietly. */
 function writeSecrets(id: string, s: Secrets) {
   SecureStore.setItem(secretKey(id), JSON.stringify(s));
-  secretsChanged?.(id);
 }
 
-/** A network's secrets as stored, for sealing them (keyBackup.ts). */
+/** A network's secrets as stored, for the key file (keyFile.ts). */
 export const secretsJson = (id: string): string | null => { const s = readSecrets(id); return s ? JSON.stringify(s) : null; };
 
-/** Stores restored secrets; throws when they are not a network's keys. */
+/** Stores imported secrets; throws when they are not a network's keys. */
 export function importSecrets(id: string, json: string) {
   const s = JSON.parse(json) as Secrets;
-  if (typeof s.netKey !== "string" || typeof s.appKey !== "string" || typeof s.nodes !== "object") throw new Error("the backup does not hold a network's keys");
+  if (typeof s.netKey !== "string" || typeof s.appKey !== "string" || typeof s.nodes !== "object") throw new Error("the file does not hold a network's keys");
   writeSecrets(id, { netKey: s.netKey, appKey: s.appKey, nodes: s.nodes ?? {} });
 }
 
@@ -82,21 +76,19 @@ function commit(next: MeshNetwork[]) { networks = next; saved.set(networks); }
 /** This phone's device file id: the holder of the networks it controls. */
 export const deviceId = () => device.get().file?.id ?? "00000000-0000-4000-8000-000000000000";
 
-interface Row { id: string; name: string; iv_index: number; next_unicast: number; holder: string | null; seq_floor: number; key_backup_at: string | null; created_at: string }
-const fromRow = (r: Row): MeshNetwork => ({ id: r.id, name: r.name, ivIndex: r.iv_index, nextUnicast: r.next_unicast, holder: r.holder, seqFloor: r.seq_floor, backupAt: r.key_backup_at, createdAt: r.created_at, synced: true });
-/** The account's mesh networks and their key backups (apps/worker/src/ext/hardware/routes.ts). */
+interface Row { id: string; name: string; iv_index: number; next_unicast: number; holder: string | null; seq_floor: number; created_at: string }
+const fromRow = (r: Row): MeshNetwork => ({ id: r.id, name: r.name, ivIndex: r.iv_index, nextUnicast: r.next_unicast, holder: r.holder, seqFloor: r.seq_floor, createdAt: r.created_at, synced: true });
+/** The account's mesh networks (apps/worker/src/ext/hardware/routes.ts). */
 export const meshApi = {
   list: () => call<{ mesh_networks: Row[] }>("/api/hardware/mesh-networks").then((r) => r.mesh_networks.map(fromRow)),
   put: (n: MeshNetwork, holder: string | null) => call<{ mesh_network: Row }>(`/api/hardware/mesh-networks/${n.id}`, { method: "PUT", body: { name: n.name, iv_index: n.ivIndex, next_unicast: n.nextUnicast, holder, seq_floor: n.seqFloor } }).then((r) => fromRow(r.mesh_network)),
-  getBackup: (id: string) => call<{ key_backup: string | null }>(`/api/hardware/mesh-networks/${id}/key-backup`).then((r) => r.key_backup),
-  putBackup: (id: string, blob: string, holder: string) => call<{ mesh_network: Row }>(`/api/hardware/mesh-networks/${id}/key-backup`, { method: "PUT", body: { key_backup: blob, holder } }).then((r) => fromRow(r.mesh_network)),
   claim: (id: string, holder: string) => call<{ mesh_network: Row }>(`/api/hardware/mesh-networks/${id}/claim`, { method: "POST", body: { holder } }).then((r) => fromRow(r.mesh_network)),
 };
 
 export const getMeshNetworks = () => networks;
 export const hasKeys = (networkId: string) => readSecrets(networkId) !== null;
 
-/** Another phone took the network over (a restore there): this one keeps its keys but must not send. */
+/** Another phone took the network over (it imported a key file): this one keeps its keys but must not send. */
 export const heldElsewhere = (n: MeshNetwork) => n.holder != null && n.holder !== deviceId();
 /** This phone has the keys and may use them. */
 export const heldHere = (n: MeshNetwork) => hasKeys(n.id) && !heldElsewhere(n);
@@ -179,7 +171,7 @@ export async function ensureNetwork(): Promise<MeshNetwork> {
   if (own) return own;
   const n: MeshNetwork = {
     id: Crypto.randomUUID(), name: "Lights", ivIndex: 0, nextUnicast: PHONE_UNICAST + 1,
-    holder: deviceId(), seqFloor: 0, backupAt: null, createdAt: new Date().toISOString(), synced: false,
+    holder: deviceId(), seqFloor: 0, createdAt: new Date().toISOString(), synced: false,
   };
   // Keys first: a record without keys is useless, keys without a record can be found again.
   writeSecrets(n.id, { netKey: hexOf(Crypto.getRandomBytes(16)), appKey: hexOf(Crypto.getRandomBytes(16)), nodes: {} });
@@ -235,7 +227,7 @@ export function seqFor(networkId: string): SeqAllocator {
 
 /**
  * Tells the server how far this phone has counted, every FLOOR_STEP numbers (#303). A phone that
- * restores the keys starts RESTORE_MARGIN above it, which covers what was used offline since.
+ * imports the keys starts above it (keyFile.ts).
  */
 const FLOOR_STEP = 4096;
 function raiseFloor(networkId: string, reserved: number) {

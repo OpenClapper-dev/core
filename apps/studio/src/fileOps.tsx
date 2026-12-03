@@ -3,7 +3,7 @@ import { takenFrame } from "./canvas/geometry";
 import { getPrefs } from "./prefs";
 import { Button, Dialog, Tree, type TreeNodeData } from "@openclapper/design";
 import { MAX_FILE_NAME, emptyCanvas, fileType, placementError } from "@openclapper/model";
-import type { FileRec, Root } from "./api";
+import { nextName, type FileRec, type Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { fixedGlyph, kindOf, targetOf } from "./fileKinds";
 import * as store from "./files";
@@ -59,8 +59,11 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
 }
 
 export async function newFolder(root: Root, container: string | null): Promise<FileRec | null> {
-  const name = await prompt({ title: "New folder", label: "Name", value: "New folder", confirmLabel: "Create", check: nameCheck });
-  if (!name) return null;
+  // Prefilled with the pattern's next name (#548); kept as it is, the server names it, so a cancel uses up no number.
+  const suggested = root === "home" ? "New folder" : await nextName(root.project, "folder").catch(() => "New folder");
+  const typed = await prompt({ title: "New folder", label: "Name", value: suggested, confirmLabel: "Create", check: nameCheck });
+  if (!typed?.trim()) return null;
+  const name = root !== "home" && typed.trim() === suggested ? undefined : typed.trim();
   try { return await store.create(root, "folder", { name, container }); } catch (e) { toastError(e); return null; }
 }
 

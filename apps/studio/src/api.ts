@@ -47,6 +47,9 @@ export const send = <T>(method: string, path: string, body?: unknown) =>
 
 export const fetchServerBuild = () => get<ServerBuild & { ok: true }>("/api/ping");
 
+/** The name the project's naming pattern would give the next file of a type; looking uses up no number. */
+export const nextName = (projectId: string, type: string) => get<{ name: string }>(`/api/projects/${projectId}/next-name?type=${encodeURIComponent(type)}`).then((r) => r.name);
+
 /** Who this browser is, or null when nobody is signed in. */
 export async function fetchMe(): Promise<Me | null> {
   const res = await fetch("/api/me", { credentials: "same-origin" }).catch(() => null);
@@ -132,8 +135,8 @@ export const changePassword = (current: string, password: string) => send<unknow
 
 export interface Lock { by: string; until: string }
 /** Takes or renews the edit lock for an editing window; null when someone else holds it (with who). */
-export async function takeLock(id: string, holder: string): Promise<{ ok: true; lock: Lock } | { ok: false; lock: Lock }> {
-  try { return { ok: true, lock: (await send<{ lock: Lock }>("POST", `/api/files/${id}/lock`, { holder })).lock }; }
+export async function takeLock(id: string, holder: string, takeOver = false): Promise<{ ok: true; lock: Lock } | { ok: false; lock: Lock }> {
+  try { return { ok: true, lock: (await send<{ lock: Lock }>("POST", `/api/files/${id}/lock`, { holder, ...(takeOver ? { take_over: true } : {}) })).lock }; }
   catch (e) { if (e instanceof ApiError && e.status === 423) return { ok: false, lock: e.body.lock as Lock }; throw e; }
 }
 /** Lets go of the lock; sent with keepalive so it also goes out while the page closes. */
