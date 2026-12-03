@@ -13,7 +13,7 @@ import {
   cx, dockCollapse, dockShow, useDockLayout, useSort, type DockPanel,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
-import { emptyCanvas, HOLD_MS, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
+import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { photosOf } from "../collections";
@@ -87,7 +87,9 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const prefs = usePrefs();
-  const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
+  const [name, setName] = useState(f.name);
+  useEffect(() => { setName(f.name); }, [f.name]);
+  const map =useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
   const presetList = presetsIn(files);
   const ctx: PicCtx = { files: map, presets: new Map(presetList.map((p) => [p.id, p.body as PresetBody])) };
 
@@ -525,10 +527,14 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     { id: "strip", title: "Cut", icon: "film", actions: stripActions, body: strip },
   ];
   const master = project?.master ?? [];
+  /** The name is typed in place, under the timeline's lock (read-only watchers see it plain). */
+  const commitName = () => { const to = name.trim(); if (!to || to === f.name || readonly) { setName(f.name); return; } void store.rename(f, to, lock.holder).catch((e) => { toastError(e); setName(f.name); }); };
   return (
     <div className="oc-app">
       <Toolbar>
-        <AppIcon glyph="timeline" color={6} size={24} /><strong className="st-title">{f.name}</strong>
+        <AppIcon glyph="timeline" color={6} size={24} />
+        {readonly ? <strong className="st-title" title="Press Edit to rename the timeline">{f.name}</strong>
+          : <TextInput size="sm" value={name} aria-label="Name of the timeline" maxLength={MAX_FILE_NAME} style={{ width: 240 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />}
         <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>
         {lock.editing
           ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the timeline go and keep watching it: someone else can edit it now" onClick={() => void lock.stop(flush)}>Stop editing</Button>

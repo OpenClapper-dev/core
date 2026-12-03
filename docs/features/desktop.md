@@ -21,7 +21,7 @@ The Studio is a desktop scoped to one project: apps in windows, a taskbar, virtu
 - **Motion** comes from the design system's window frame: opening, closing (a closed window fades, then leaves the store), minimising toward its taskbar button, and maximise, snap and restore as one move.
 - Click anywhere in a window to bring it to the front. Right-click the title bar for minimise, maximise, snap, **Move to** another desktop, and close.
 - **One window per file:** opening something that is open focuses its window, on whichever desktop it is. An app marked `singleton` has one window in all.
-- **Start screens** (`apps/StartScreen.tsx`, #426): an app for one file opened without one (from the launcher) shows the project's files of its type, newest first, with search and New, as a desktop program does; a click opens that file in the same window (or brings up its window if it is open). Photo has no New (photos are imported); Timeline lists the master timeline first.
+- **Start screens** (`apps/StartScreen.tsx`, #426): an app for one file opened without one (from the launcher) shows the project's files of its type, newest first, with search and New, as a desktop program does; a click opens that file in the same window (or brings up its window if it is open). Photo has no New (photos are imported); Timeline lists the master timeline first. Right-click a file (Open, Rename…) or press F2 on it to rename it there.
 - **Closing** asks first when the app registered a guard (`wm/closeGuards.ts`).
 - **Layout per project and browser** (`wm/desktopState.ts`): windows, z-order, each window's route and the desktops in `localStorage["desktop.<projectId>"]` (`v: 3`; anything else starts fresh), saved 600 ms after a change, on a project switch and on `pagehide`.
 

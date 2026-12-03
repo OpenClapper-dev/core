@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "desktop" | "bin" | "photo" | "timeline" | "shot" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "desktop" | "bin" | "photo" | "start" | "timeline" | "shot" | "flows";
 
 export interface Scope {
   label: string;
@@ -28,6 +28,7 @@ export const SCOPES: Record<ScopeId, Scope> = {
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
   photo: { label: "Photo", with: [] },
+  start: { label: "Start screens (an app opened without a file)", with: [] },
   timeline: { label: "Timeline", with: [] },
   shot: { label: "Shot · progression", with: [] },
   flows: { label: "Flows (extension)", with: [] },
@@ -113,6 +114,10 @@ export const SHORTCUTS = [
   // ---- Photo
   { scope: "photo", action: "prev", keys: ["ArrowLeft"], label: "Previous photo" },
   { scope: "photo", action: "next", keys: ["ArrowRight"], label: "Next photo" },
+
+  // ---- Start screens (docs/features/files.md)
+  { scope: "start", action: "rename", keys: ["F2"], info: true, label: "Rename the focused file" },
+  { scope: "start", action: "menu", keys: ["Right-click"], info: true, label: "On a file: open, rename" },
 
   // ---- Timeline (docs/features/timeline.md)
   { scope: "timeline", action: "play", keys: [" "], display: "Space", label: "Play or pause" },

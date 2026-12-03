@@ -4,14 +4,16 @@ import { AppIcon, Button, EmptyState, FileCard, FileGrid, SearchInput, Spinner, 
 import type { FileRec } from "../api";
 import * as store from "../files";
 import { kindOf } from "../fileKinds";
-import { toastError } from "../hosts";
+import { renameFile } from "../fileOps";
+import { contextMenu, toastError } from "../hosts";
 import { thumbOf } from "../photoParts";
 import * as wm from "../wm/wm";
 
 /**
  * What a per-file app shows when it is opened without a file (#426), as a desktop program's start
  * screen: the project's files of its type to open in this window, and New. Opening one turns this
- * window into that file's window; one already open elsewhere comes to the front instead.
+ * window into that file's window; one already open elsewhere comes to the front instead. A file is
+ * renamed here too (right-click or F2), so it never has to be looked up in Files for that.
  */
 export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra, canCreate = true, action }: {
   winId: string; projectId: string; type: string; setTitle: (t: string) => void; setRoute: (r: string) => void;
@@ -30,6 +32,13 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
     .filter((f) => f.type === type && !f.internal_of && (!q || f.name.toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at)), [files, type, q]);
   const open = (f: FileRec) => { wm.setResource(winId, { type: f.type, id: f.id }); };
+  const menu = (f: FileRec, e: MouseEvent) => {
+    e.preventDefault();
+    contextMenu(e, [
+      { id: "open", label: "Open", icon: "external", run: () => open(f) },
+      { id: "rename", label: "Rename…", icon: "edit", kbd: "F2", run: () => void renameFile(f) },
+    ]);
+  };
   const create = async () => {
     setBusy(true);
     try { const id = crypto.randomUUID(); await store.create({ project: projectId }, type, { id }); wm.setResource(winId, { type, id }); } catch (e) { toastError(e); setBusy(false); }
@@ -53,7 +62,8 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
             {list.map((f) => {
               const thumb = thumbOf(f, files);
               return <FileCard key={f.id} name={f.name} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} art={thumb ? <img src={thumb} alt="" loading="lazy" draggable={false} /> : <AppIcon glyph={kind.glyph} color={kind.color} size={48} />} picture={!!thumb}
-                title={`Open ${f.name}`} onClick={() => open(f)} onKeyDown={(e) => { if (e.key === "Enter") open(f); }} />;
+                title={`Open ${f.name}`} onClick={() => open(f)} onContextMenu={(e) => menu(f, e)}
+                onKeyDown={(e) => { if (e.key === "Enter") open(f); if (e.key === "F2") { e.preventDefault(); void renameFile(f); } }} />;
             })}
           </FileGrid>
         )}

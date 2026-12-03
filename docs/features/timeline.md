@@ -42,6 +42,7 @@ One window per timeline (Files: New, Timeline; a double-click on one). The U4 la
 - **Undo and redo** (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y; the buttons in the Cut's row): up to 100 steps, changes close together are one.
 - **Keys**: Space, ← →, Home, End, Alt+← →, - and +, D, P (a placeholder after the chosen clip), C, Delete, Ctrl+A ([shortcuts](../shortcuts.md)).
 - **The edit lock**: the window takes it when it opens; others see the timeline read-only with who edits it, and Edit when it is free; **Stop editing** saves and lets it go. A watching window follows every change at once in a project set to realtime (the file's live room), else reads the timeline again every 5 s. Changes save 0.6 s after the last one (status bar: Saved, Changed, Saving…, Not saved).
+- **The name** sits in the toolbar and is typed in place while you hold the lock (Enter or leaving the field saves, Escape undoes); watching, it is plain text. The start screen renames too (right-click or F2).
 - **The address** keeps the playhead: `#/timeline/<id>?t=12.5`.
 
 ## Editing a canvas or a shot from the cut
