@@ -376,7 +376,14 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const scrub = useTimeScrub(scale, seek);
   const fit = () => { const w = view.current?.clientWidth; if (w && total) setScale(Math.max(2, (w - 34) / (total / 1000))); };
   const px = (ms: number) => (ms / 1000) * scale;
-  const strip = !blocks.length ? <p className="sh-note">Nothing in this cut yet. Drag files here from the Files panel or press a file's plus, or add a placeholder.</p> : (
+  // An empty cut is a drop zone too: the drag measures the track, so it stays mounted (#550).
+  const strip = !blocks.length ? (
+    <div className="tl-scroll" ref={view}>
+      <div ref={track} className={cx("tl-track tl-track--empty", drop?.at != null && "is-target")}>
+        <p className="sh-note">Nothing in this cut yet. Drag files here from the Files panel or press a file's plus, or add a placeholder.</p>
+      </div>
+    </div>
+  ) : (
     <div className={cx("tl-scroll", editing && "is-locked")} ref={view} inert={!!editing} onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(240, Math.max(2, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
