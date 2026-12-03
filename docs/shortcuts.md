@@ -84,6 +84,13 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | ← | Previous photo |
 | → | Next photo |
 
+## Start screens (an app opened without a file)
+
+| Keys | What |
+| --- | --- |
+| F2 | Rename the focused file |
+| Right-click | On a file: open, rename |
+
 ## Timeline
 
 | Keys | What |

@@ -1,8 +1,9 @@
 /* The Timeline window (docs/features/timeline.md): stage with its transport, the strip, the side panels. Builds on shots.css. */
 .tl-stage { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tl-stage > .sh-stage.is-empty { background: var(--photo-bg); }
-.tl-transport { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-top: var(--border-w) solid var(--border-divider); background: var(--surface); }
-.tl-time { margin-left: var(--space-4); color: var(--text-secondary); }
+/* The transport, at the start of the Cut's row: it moves the playhead. */
+.tl-transport { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); padding-right: var(--space-4); margin-right: var(--space-2); border-right: var(--border-w) solid var(--border-divider); }
+.tl-time { margin-left: var(--space-3); color: var(--text-secondary); white-space: nowrap; }
 .tl-time strong { color: var(--text); }
 .tl-card { display: grid; justify-items: center; gap: var(--space-3); max-width: 420px; padding: var(--space-8); border: 2px dashed color-mix(in srgb, var(--over-paper) 45%, transparent); border-radius: var(--radius-card, 8px); text-align: center; color: var(--over-paper); }
 .tl-card strong { font-size: var(--font-size-lg, 18px); }
@@ -47,5 +48,31 @@
 .tl-file.is-missing { color: var(--danger); }
 .tl-file > b { flex: none; min-width: 14px; text-align: center; color: var(--text-secondary); }
 .tl-file > .oc-icon:first-child { flex: none; color: var(--text-disabled); }
-.tl-file--coll { cursor: default; }
+.tl-file--coll { cursor: pointer; }
 .tl-dot { flex: none; width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; }
+
+/* Editing a file in place locks the cut until Done (the strip is inert meanwhile). */
+.tl-scroll.is-locked { opacity: .55; }
+.tl-locked { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+
+/* The Files panel as cards: two or more across the panel; a card drags into the cut, its plus adds it. */
+.tl-cards { gap: var(--space-4); padding: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+.tl-cards .oc-filecard { touch-action: none; user-select: none; }
+.tl-cardadd { display: grid; border-radius: var(--radius-control); background: var(--surface); box-shadow: 0 0 0 var(--border-w) var(--border-control); }
+
+/* Source and Master: the file looked at beside the cut, each with a small head naming it. */
+.tl-source, .tl-master { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.tl-source:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--focus-ring); }
+.tl-source > .sh-stage { touch-action: none; }
+.tl-split { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.tl-panehead { flex: none; display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-3) 0 var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.tl-panehead > b { color: var(--text); text-transform: uppercase; letter-spacing: .06em; }
+.tl-panehead__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.tl-panehead__count { flex: none; }
+.tl-source__strip { flex: none; display: flex; gap: var(--space-2); padding: var(--space-3); overflow-x: auto; border-top: var(--border-w) solid var(--border-divider); background: var(--surface); }
+.tl-source__cell { flex: none; width: 72px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 3px; background: none; cursor: pointer; }
+.tl-source__cell > .sh-box { width: 100%; height: 100%; border-radius: 2px; }
+.tl-source__cell.is-on { border-color: var(--accent); }
+.tl-source__cell:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-ring); }
+.tl-cards--1 { grid-template-columns: minmax(0, 1fr); }
+.tl-cards--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
