@@ -75,7 +75,7 @@ export function FilesPanel({ view, offered, files, map, mark, shown, canAdd, thu
       {plus(r, label)}
     </li>
   );
-  const twist = (fid: string, count: number, what: string) => { const on = open.includes(fid); return <Button size="sm" variant="quiet" iconAfter={on ? "chevron-up" : "chevron-down"} onClick={() => setOpen(on ? open.filter((y) => y !== fid) : [...open, fid])}>{count} {what}</Button>; };
+  const twist = (fid: string, count: number, what: string) => { const on = open.includes(fid); return <Button size="sm" variant="quiet" iconAfter={on ? "chevron-up" : "chevron-down"} onClick={() => setOpen(on ? open.filter((y) => y !== fid) : [...open, fid])}>{count} {count === 1 ? what.replace(/s$/, "") : what}</Button>; };
   return (
     <ul className="tl-files">
       {top.flatMap((x) => {

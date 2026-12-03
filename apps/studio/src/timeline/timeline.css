@@ -1,8 +1,9 @@
 /* The Timeline window (docs/features/timeline.md): stage with its transport, the strip, the side panels. Builds on shots.css. */
 .tl-stage { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .tl-stage > .sh-stage.is-empty { background: var(--photo-bg); }
-.tl-transport { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); border-top: var(--border-w) solid var(--border-divider); background: var(--surface); }
-.tl-time { margin-left: var(--space-4); color: var(--text-secondary); }
+/* The transport, at the start of the Cut's row: it moves the playhead. */
+.tl-transport { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); padding-right: var(--space-4); margin-right: var(--space-2); border-right: var(--border-w) solid var(--border-divider); }
+.tl-time { margin-left: var(--space-3); color: var(--text-secondary); white-space: nowrap; }
 .tl-time strong { color: var(--text); }
 .tl-card { display: grid; justify-items: center; gap: var(--space-3); max-width: 420px; padding: var(--space-8); border: 2px dashed color-mix(in srgb, var(--over-paper) 45%, transparent); border-radius: var(--radius-card, 8px); text-align: center; color: var(--over-paper); }
 .tl-card strong { font-size: var(--font-size-lg, 18px); }
@@ -64,9 +65,6 @@
 .tl-source:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--focus-ring); }
 .tl-source > .sh-stage { touch-action: none; }
 .tl-split { flex: 1; display: flex; min-width: 0; min-height: 0; }
-/* A narrow Master pane: the transport wraps rather than breaking the time apart. */
-.tl-master .tl-transport { flex-wrap: wrap; row-gap: var(--space-2); }
-.tl-time { white-space: nowrap; }
 .tl-panehead { flex: none; display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-3) 0 var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .tl-panehead > b { color: var(--text); text-transform: uppercase; letter-spacing: .06em; }
 .tl-panehead__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
