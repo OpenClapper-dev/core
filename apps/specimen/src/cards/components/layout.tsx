@@ -1,6 +1,6 @@
 // Port of components/layout/layout.card.html.
 import { useState } from "preact/hooks";
-import { Badge, Button, Card as DsCard, Dock, FormField, Icon, moved, useSort, type DockLayout, NumberInput, PropertyList, PropertyRow, PropertySection, SplitView, StatusBar, TextInput, Toolbar, ToolbarSpacer } from "@openclapper/design";
+import { Badge, Button, Card as DsCard, Dock, FormField, Icon, moved, useSort, type DockLayout, NumberInput, PropertyLine, PropertyList, PropertyRow, PropertySection, SplitView, StatusBar, TextInput, Toolbar, ToolbarSpacer } from "@openclapper/design";
 import { L, Pair } from "../../kit";
 
 /** Panels the user arranges, and a list reordered by dragging: both also work from the keyboard. */
@@ -46,6 +46,7 @@ function Demo() {
       <div style={{ border: "1px solid var(--border-divider)", marginBottom: 12 }}>
         <PropertyList>
           <PropertySection title="Optics" icon="lens"><PropertyRow label="Focal length" value="24" unit="mm" numeric /><PropertyRow label="Sensor" value="36 × 24" unit="mm" numeric /><PropertyRow label="Aperture"><NumberInput size="sm" value={2.8} step={0.1} style={{ width: 80, float: "right" }} /></PropertyRow></PropertySection>
+          <PropertySection title="A tool's properties (compact lines)" icon="sliders"><PropertyLine><TextInput size="sm" aria-label="Name" value="Rectangle" style={{ flex: 1 }} /></PropertyLine><PropertyLine label="Rotation"><NumberInput size="sm" value={0} unit="°" style={{ width: 96 }} /></PropertyLine></PropertySection>
           <PropertySection title="Position" icon="pin" defaultOpen={false} />
         </PropertyList>
       </div>

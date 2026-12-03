@@ -1,5 +1,5 @@
 // Port of components/forms/forms.card.html.
-import { Checkbox, Chip, Combobox, NumberInput, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
+import { Checkbox, Chip, Combobox, NumberInput, NumberSlider, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
@@ -29,6 +29,7 @@ function Demo() {
       <div className="r"><Chip selected>Day</Chip><Chip>Night</Chip><Chip disabled>Dusk</Chip><Chip onRemove={() => {}} icon="tag">Exterior</Chip></div>
       <L>slider · text area</L>
       <div className="r"><Slider value={s} onChange={setS} style={{ width: 130 }} /><Slider value={60} disabled style={{ width: 90 }} /></div>
+      <div className="r" style={{ width: 280 }}><NumberSlider label="Opacity" min={0} max={1} step={0.01} factor={100} unit="%" value={s / 100} onChange={(v) => setS(Math.round(v * 100))} /></div>
       <TextArea rows={2} placeholder="Notes" />
     </div>
   );
