@@ -278,8 +278,9 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const setStageView = (v: StageView) => { setStageViewState(v); remember("timeline.stage", v); };
   // The file looked at in Source (this window only).
   const [source, setSource] = useState<ClipRef | null>(null);
-  /** A click looks at a file in Source; a double-click also brings the Source pane up when only the cut shows. */
-  const look = (r: ClipRef, openPane: boolean) => { setSource(r); if (openPane && stageView === "master") setStageView("both"); };
+  /** A click looks at a file in Source (seen when the pane shows); a double-click opens it in its own app. */
+  const look = (r: ClipRef) => setSource(r);
+  const openOwn = (fid: string) => { const x = map.get(fid); if (x) openFile(x, map); };
   const [uses, setUses] = useState<FileUse[]>([]);
   const useFile = one?.file && !one.file.deleted_at ? one.file : null;
   useEffect(() => { if (useFile) void api.fetchUses(useFile.id).then(setUses, () => setUses([])); else setUses([]); }, [useFile?.id]);
@@ -290,9 +291,11 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const seenOf = (s: Seg, u = 0) => (s.ref ? see(s.ref, ctx, s.def ?? null, u) : null);
 
   // A file dragged from the Files panel: a ghost at the pointer; a line where it would land, or a placeholder lit up.
+  // A collection drags all its photos, in its order, as clips side by side (it never fills a placeholder).
   const [drop, setDrop] = useState<{ x: number; y: number; label: string; line: [number, number, number] | null; at: number | null; into: string | null } | null>(null);
-  const fileDrag = (r: { file: string; frame?: string }, label: string) => (e: PointerEvent) => {
-    if (e.button !== 0 || readonly || editing) return;
+  const fileDrag = (r: ClipRef | ClipRef[], label: string) => (e: PointerEvent) => {
+    const refs = Array.isArray(r) ? r : [r];
+    if (e.button !== 0 || readonly || editing || !refs.length) return;
     const sx = e.clientX, sy = e.clientY;
     let live: typeof drop = null;
     const move = (m: PointerEvent) => {
@@ -302,13 +305,13 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
       if (box && inside) {
         const els = [...track.current!.querySelectorAll<HTMLElement>(":scope > [data-sort]")], rs = els.map((c) => c.getBoundingClientRect());
         // Over the middle of a placeholder: it is filled. Elsewhere: a new clip goes between two.
-        const hit = els.findIndex((el, i) => el.dataset.placeholder === "1" && m.clientX > rs[i].left + rs[i].width * 0.25 && m.clientX < rs[i].right - rs[i].width * 0.25);
+        const hit = refs.length > 1 ? -1 : els.findIndex((el, i) => el.dataset.placeholder === "1" && m.clientX > rs[i].left + rs[i].width * 0.25 && m.clientX < rs[i].right - rs[i].width * 0.25);
         if (hit >= 0) into = els[hit].dataset.clip ?? null;
         else { index = rs.filter((x) => x.left + x.width / 2 < m.clientX).length; line = [index < rs.length ? rs[index].left - 2 : (rs[rs.length - 1]?.right ?? box.left) + 1, box.top, box.height]; }
       }
       live = { x: m.clientX, y: m.clientY, label, line, at: index, into }; setDrop(live);
     };
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); setDrop(null); if (live?.into) fill(live.into, r); else if (live?.at != null) insert([r], live.at); };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); setDrop(null); if (live?.into) fill(live.into, refs[0]); else if (live?.at != null) insert(refs, live.at); };
     addEventListener("pointermove", move); addEventListener("pointerup", up);
   };
   const stretch = (b: Block<FileRec>) => (e: PointerEvent) => {
@@ -446,7 +449,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && (!q || x.name.toLowerCase().includes(q.toLowerCase())));
   const thumbSeen = (fid: string, frame?: string) => { const x = map.get(fid); if (x?.type !== "shot") return see({ to: fid, frame }, ctx); const s = blocksOf([{ id: "x", file: fid, ms: 1 }], map)[0].segs[0]; return seenOf(s) ?? see({ to: fid }, ctx); };
   const filesBody = <FilesPanel view={filesView} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
-    thumbSeen={thumbSeen} look={look} add={(r) => insert([r])} drag={(r, label) => fileDrag(r, label)} />;
+    thumbSeen={thumbSeen} look={look} open={openOwn} add={(r) => insert(Array.isArray(r) ? r : [r])} drag={(r, label) => fileDrag(r, label)} />;
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
   const placeholders = clips.filter((c) => !c.file);
   /** A click on a file in use goes to its next clip after the chosen one. */
