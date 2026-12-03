@@ -34,6 +34,7 @@ pnpm test           # unit and route tests (docs/testing.md):
 pnpm build          # scripts/build-check.sh, dry runs only, nothing is deployed:
                     #   vite build in apps/studio and apps/admin
                     #   scripts/csp-hash.mjs --check: each _headers CSP still allows its index.html inline script
+                    #     and every https:// origin its code loads from (#559)
                     #   wrangler deploy --dry-run in apps/worker and apps/admin (tracked local wrangler.jsonc,
                     #     after the Vite builds: both serve them as assets)
                     #   expo export --platform android in apps/mobile: proves Metro can bundle
