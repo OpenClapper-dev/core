@@ -16,9 +16,12 @@ import type { Seen } from "../shots/picture";
 import type { ClipRef } from "./SourcePane";
 
 export type FilesView = "list" | "cards";
+/** Cards across the panel: as many as fit, or a fixed one or two (one makes each picture as wide as the panel). */
+export type FilesCols = "auto" | "1" | "2";
 
-export function FilesPanel({ view, offered, files, map, mark, shown, canAdd, thumbSeen, look, open: openOwn, add, drag }: {
+export function FilesPanel({ view, cols = "auto", offered, files, map, mark, shown, canAdd, thumbSeen, look, open: openOwn, add, drag }: {
   view: FilesView;
+  cols?: FilesCols;
   /** The files that pass the panel's search and type filter. */
   offered: FileRec[];
   files: FileRec[]; map: ReadonlyMap<string, FileRec>; mark: CollectionMark;
@@ -46,7 +49,7 @@ export function FilesPanel({ view, offered, files, map, mark, shown, canAdd, thu
   if (!offered.length) return <p className="sh-note">Nothing matches.</p>;
 
   if (view === "cards") return (
-    <FileGrid className="tl-cards">
+    <FileGrid className={cx("tl-cards", cols !== "auto" && `tl-cards--${cols}`)}>
       {top.map((x) => {
         const r = { file: x.id }, thumb = thumbOf(x, files), frames = framesOf(x);
         // A collection goes in as all its photos; a single one is chosen in Source (or in the list).

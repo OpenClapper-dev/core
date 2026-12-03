@@ -33,7 +33,7 @@ import { Pic } from "../shots/Pic";
 import { see, type Mode, type PicCtx } from "../shots/picture";
 import { clock } from "../shots/progressionParts";
 import { at as atTime, blocksOf, chaptersOf, moveClips, type Block, type Seg } from "../timeline/cut";
-import { FilesPanel, type FilesView } from "../timeline/FilesPanel";
+import { FilesPanel, type FilesCols, type FilesView } from "../timeline/FilesPanel";
 import { SourcePane, type ClipRef } from "../timeline/SourcePane";
 import { Editing } from "./CanvasApp";
 import { launch, type AppProps } from "./registry";
@@ -274,6 +274,9 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   // Per browser, as the Files app keeps its view: how the Files panel lists, which panes the centre shows.
   const [filesView, setFilesViewState] = useState<FilesView>(() => remembered("timeline.files.view", "list"));
   const setFilesView = (v: FilesView) => { setFilesViewState(v); remember("timeline.files.view", v); };
+  // How many cards across the Files panel: as many as fit (auto), or one or two whatever its width.
+  const [filesCols, setFilesColsState] = useState<FilesCols>(() => remembered("timeline.files.cols", "auto"));
+  const setFilesCols = (v: FilesCols) => { setFilesColsState(v); remember("timeline.files.cols", v); };
   const [stageView, setStageViewState] = useState<StageView>(() => remembered("timeline.stage", "master"));
   const setStageView = (v: StageView) => { setStageViewState(v); remember("timeline.stage", v); };
   // The file looked at in Source (this window only).
@@ -450,7 +453,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   // ---------- The side panels ----------
   const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && (!q || x.name.toLowerCase().includes(q.toLowerCase())));
   const thumbSeen = (fid: string, frame?: string) => { const x = map.get(fid); if (x?.type !== "shot") return see({ to: fid, frame }, ctx); const s = blocksOf([{ id: "x", file: fid, ms: 1 }], map)[0].segs[0]; return seenOf(s) ?? see({ to: fid }, ctx); };
-  const filesBody = <FilesPanel view={filesView} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
+  const filesBody = <FilesPanel view={filesView} cols={filesCols} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
     thumbSeen={thumbSeen} look={look} open={openOwn} add={(r) => insert(Array.isArray(r) ? r : [r])} drag={(r, label) => fileDrag(r, label)} />;
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
   const placeholders = clips.filter((c) => !c.file);
@@ -541,7 +544,10 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     );
 
   const dockPanels: DockPanel[] = [
-    { id: "files", title: "Files", icon: "folder", actions: <div className="sh-row"><SearchInput size="sm" value={q} onChange={setQ} placeholder="Name" style={{ flex: 1, minWidth: 90 }} /><Segmented label="View" value={filesView} onChange={(v) => setFilesView(v as FilesView)} options={[{ value: "list", icon: "list", title: "List" }, { value: "cards", icon: "grid", title: "Cards: bigger pictures, a collection as one card to scrub through" }]} /><Segmented label="Type" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "shot", icon: "slate", title: "Shots" }, { value: "photo", icon: "image", title: "Photos" }, { value: "canvas", icon: "brush", title: "Canvases" }]} /></div>, body: filesBody },
+    { id: "files", title: "Files", icon: "folder", actions: <div className="sh-row"><SearchInput size="sm" value={q} onChange={setQ} placeholder="Name" style={{ flex: 1, minWidth: 90 }} /><Segmented label="View" value={filesView} onChange={(v) => setFilesView(v as FilesView)} options={[{ value: "list", icon: "list", title: "List" }, { value: "cards", icon: "grid", title: "Cards: bigger pictures, a collection as one card to scrub through" }]} /><Segmented label="Type" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "shot", icon: "slate", title: "Shots" }, { value: "photo", icon: "image", title: "Photos" }, { value: "canvas", icon: "brush", title: "Canvases" }]} />
+      <DropdownMenu size="sm" variant="quiet" icon="more" align="end"
+        items={[{ heading: "Cards across" }, ...(["auto", "1", "2"] as const).map((c) => ({ id: `cols:${c}`, label: c === "auto" ? "As many as fit" : c === "1" ? "One column" : "Two columns", checked: filesCols === c, disabled: filesView !== "cards" }))]}
+        onSelect={(id) => { if (id.startsWith("cols:")) setFilesCols(id.slice(5) as FilesCols); }} /></div>, body: filesBody },
     { id: "used", title: "In use", icon: "files", body: usedBody },
     { id: "chapters", title: "Chapters", icon: "bookmark", body: chaptersBody },
     { id: "clip", title: chosen.length > 1 ? "Clips" : "Clip", icon: "info", body: <div className={cx((readonly || editing) && "tl-readonly-soft")} inert={!!editing}>{clipBody}</div> },
