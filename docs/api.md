@@ -35,6 +35,7 @@ Who a request is (`index.ts` `identify`): a session (bearer header, else cookie;
 | PUT | `/api/projects/:id/picture` | The project's picture (#426): the image bytes, JPEG, PNG or WebP, at most 5 MB and 2048² pixels (read from the header; `413` above, `415` another type) → `{ project }`. Stored in R2 at `projects/<id>/picture`; not a file of the project |
 | GET | `/api/projects/:id/picture` | The picture (`404` without one), cacheable for good: the Studio versions its URL with `picture_at` |
 | DELETE | `/api/projects/:id/picture` | Removes it → `{ project }` |
+| GET | `/api/projects/:id/next-name?type=` | The name the project's naming pattern would give the next file of that type → `{ name }`, without raising the counter (#548: a prompt shows it, a cancel uses up no number). Editors; `400` for an unknown type |
 
 ## Files (`files.ts`)
 

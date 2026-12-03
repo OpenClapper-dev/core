@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { AppIcon, Button, Dialog, List, ListRow, colorCss, type ChosenColor } from "@openclapper/design";
-import type { FileRec, Root } from "./api";
+import { nextName, type FileRec, type Root } from "./api";
 import { moveFiles } from "./fileOps";
 import * as store from "./files";
 import { openDialog, prompt, toast, toastError } from "./hosts";
@@ -34,8 +34,11 @@ export function photosOf(c: FileRec, files: readonly FileRec[]): FileRec[] {
 export async function groupInto(root: Root, files: readonly FileRec[], photos: FileRec[]): Promise<void> {
   const list = photos.filter((f) => f.type === "photo");
   if (!list.length) return;
-  const name = await prompt({ title: "New collection", label: "Name", value: "Collection", confirmLabel: "Make collection" });
-  if (!name) return;
+  // Prefilled with the name the pattern gives next (#548); kept as it is, the server names it, so the counter moves only when one is made.
+  const suggested = root === "home" ? "Collection" : await nextName(root.project, "collection").catch(() => "Collection");
+  const typed = await prompt({ title: "New collection", label: "Name", value: suggested, confirmLabel: "Make collection" });
+  if (!typed?.trim()) return;
+  const name = root !== "home" && typed.trim() === suggested ? undefined : typed.trim();
   const map = store.byId(files);
   const places = new Set(list.map((f) => { const c = f.container ? map.get(f.container) : undefined; return c?.type === "collection" ? c.container : f.container; }));
   const container = places.size === 1 ? [...places][0] : null;

@@ -45,7 +45,7 @@ export function FlowsApp({ projectId, setTitle, setRoute, resource, focused }: A
   const f = flows.find((x) => x.id === chosen) ?? null;
   useEffect(() => { setTitle(f ? `Flows · ${f.name}` : "Flows"); setRoute(f ? f.id : ""); }, [f?.id, f?.name]);
   const create = async () => {
-    try { const made = await store.create({ project: projectId }, "flow", { name: `Flow ${flows.length + 1}` }); setChosen((made as FileRec).id); } catch (e) { toastError(e); }
+    try { const made = await store.create({ project: projectId }, "flow"); setChosen((made as FileRec).id); } catch (e) { toastError(e); }
   };
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
   const list = (

@@ -47,6 +47,9 @@ export const send = <T>(method: string, path: string, body?: unknown) =>
 
 export const fetchServerBuild = () => get<ServerBuild & { ok: true }>("/api/ping");
 
+/** The name the project's naming pattern would give the next file of a type; looking uses up no number. */
+export const nextName = (projectId: string, type: string) => get<{ name: string }>(`/api/projects/${projectId}/next-name?type=${encodeURIComponent(type)}`).then((r) => r.name);
+
 /** Who this browser is, or null when nobody is signed in. */
 export async function fetchMe(): Promise<Me | null> {
   const res = await fetch("/api/me", { credentials: "same-origin" }).catch(() => null);
