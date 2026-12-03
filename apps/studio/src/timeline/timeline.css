@@ -49,3 +49,7 @@
 .tl-file > .oc-icon:first-child { flex: none; color: var(--text-disabled); }
 .tl-file--coll { cursor: default; }
 .tl-dot { flex: none; width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; }
+
+/* Editing a file in place locks the cut until Done (the strip is inert meanwhile). */
+.tl-scroll.is-locked { opacity: .55; }
+.tl-locked { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-2xs); }
