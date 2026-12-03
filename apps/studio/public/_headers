@@ -2,8 +2,10 @@
 # their own (packages/service-kit json()). The script hash is the theme script in index.html: after
 # editing it, `node scripts/csp-hash.mjs` prints the new one (`pnpm build` fails until it matches).
 # connect-src 'self' covers the phone link's websocket. style-src 'unsafe-inline': the components position with style attributes.
+# img-src https://tile.openstreetmap.org: the map tiles (places/map.tsx, #559). Every outside origin the code loads from must be
+# named here: `node scripts/csp-hash.mjs --check` (run by the build) fails otherwise.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-ubsi6/JVImjCRRFnF8USuyWGW86uBuuRXa5NNT17beY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-ubsi6/JVImjCRRFnF8USuyWGW86uBuuRXa5NNT17beY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; font-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
   X-Content-Type-Options: nosniff
   Referrer-Policy: same-origin
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), bluetooth=()
