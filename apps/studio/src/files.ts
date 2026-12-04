@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
-import * as api from "./api";
-import type { FileRec, Root } from "./api";
+import * as api from "./api.ts";
+import type { FileRec, Root } from "./api.ts";
 
 /**
  * The files of a root, one copy for every window (docs/rewrite/07-organisation.md): the Files app,
@@ -132,7 +132,8 @@ function readHeard(r: Root, w: Watch) {
   if (root) void loadRoot(r);
   else if (files.length) void loadFiles(r, files);
 }
-function watch(r: Root): () => void {
+/** Keeps a root's socket open while someone shows the root (`useRoot`); the answer lets go of it. */
+export function watch(r: Root): () => void {
   const key = rootKey(r);
   let w = watches.get(key);
   if (w) { w.users++; return () => unwatch(key); }
