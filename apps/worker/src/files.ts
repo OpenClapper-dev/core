@@ -201,6 +201,16 @@ export async function fileOut(env: Env, id: string) {
   return { ...toApi(f, true), refs: await refsOf(env, f) };
 }
 
+/**
+ * Says a write changed nothing but these files' own records, so a root's watchers read those files instead of the
+ * whole root (#599). Not for a write that changes what other files show: their place, their values, a reference of
+ * theirs that is missing or back.
+ */
+export const changedOnly = (ctx: Ctx, ...ids: string[]) => { for (const id of ids) ctx.only?.add(id); };
+
+/** Whether a file points at this id: making a file others already point at changes them too (their reference is no longer missing). */
+export const pointedAt = async (env: Env, id: string) => !!(await env.DB.prepare("SELECT 1 FROM refs WHERE to_file = ?1 LIMIT 1").bind(id).first());
+
 /** The statements that replace a file's own references (everything but what property values keep). */
 function writeRefs(env: Env, id: string, refs: Ref[]): D1PreparedStatement[] {
   const stmts = [env.DB.prepare("DELETE FROM refs WHERE from_file = ?1 AND kind != 'property'").bind(id)];
@@ -466,6 +476,9 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // Whoever watches a lockable file hears at once that it was saved (#426: from any client, the device's too).
     if (stored && t.lockable) await tellRoom(env, fid, { type: "saved" });
     if (underParent) await tellRoom(env, parent!.id, { type: "saved" });
+    // The root's watchers read this file only, unless the write reached others: a definition's values, references to a new file.
+    const refitted = t.type === "property" && !!stored && !!save;
+    if (!refitted && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
     return json({ file: await fileOut(env, fid) }, stored ? 200 : 201);
   });
 

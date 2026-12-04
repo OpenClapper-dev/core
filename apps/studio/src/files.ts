@@ -5,8 +5,9 @@ import type { FileRec, Root } from "./api";
 /**
  * The files of a root, one copy for every window (docs/rewrite/07-organisation.md): the Files app,
  * the desktop's icons, the taskbar's pins and the recycle bin all read this store, so a change in
- * one shows in all. A change goes to the server first and the root is read again; nothing is
- * guessed locally.
+ * one shows in all. A change goes to the server first and what it changed is read again: the one
+ * file when only its own record changed, else the root; nothing is guessed locally (#599: reading
+ * the root after every save cost a project's worth of database rows each time).
  */
 export interface RootFiles { files: FileRec[] | null; bin: FileRec[] | null; error: string | null }
 const EMPTY: RootFiles = { files: null, bin: null, error: null };
@@ -19,15 +20,73 @@ const put = (r: Root, change: Partial<RootFiles>) => { roots.set(rootKey(r), { .
 
 export const getRoot = (r: Root): RootFiles => roots.get(rootKey(r)) ?? EMPTY;
 
-/** Read a root's live files and its bin again. */
-export async function loadRoot(r: Root): Promise<void> {
+// Reads of one root run one after the other, so what a later read found is never replaced by an earlier one's
+// answer. `rootAt` and `fileAt`: when the last read of the root, or of one file, began; a change heard before that
+// is in what it read.
+interface Reads { line: Promise<void>; waiting: Promise<void> | null; rootAt: number; fileAt: Map<string, number> }
+const reads = new Map<string, Reads>();
+let account = 0;
+function readsOf(key: string): Reads {
+  let x = reads.get(key);
+  if (!x) reads.set(key, x = { line: Promise.resolve(), waiting: null, rootAt: 0, fileAt: new Map() });
+  return x;
+}
+function inLine(key: string, run: () => Promise<void>): Promise<void> {
+  const x = readsOf(key);
+  return x.line = x.line.then(run, run);
+}
+
+async function readRoot(r: Root): Promise<void> {
+  const x = readsOf(rootKey(r)), mine = account;
+  x.rootAt = performance.now();
+  x.fileAt.clear();
   try {
     const [files, bin] = await Promise.all([api.fetchFiles(r), api.fetchBin(r)]);
-    put(r, { files, bin, error: null });
-  } catch (e) { put(r, { error: (e as Error).message }); }
+    if (mine === account) put(r, { files, bin, error: null });
+  } catch (e) { if (mine === account) put(r, { error: (e as Error).message }); }
 }
+
+/** Read a root's live files and its bin again. A read that waits for its turn answers every call until it starts. */
+export function loadRoot(r: Root): Promise<void> {
+  const x = readsOf(rootKey(r));
+  return x.waiting ??= inLine(rootKey(r), () => { x.waiting = null; return readRoot(r); });
+}
+
+/** More files than this are not read one by one: the root is read once. */
+const ONE_BY_ONE = 16;
+// As the server lists them: by name without case (ASCII's only, as SQLite's NOCASE), then by id.
+const fold = (s: string) => s.replace(/[A-Z]+/g, (c) => c.toLowerCase());
+const inOrder = (a: FileRec, b: FileRec) => { const x = fold(a.name), y = fold(b.name); return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0; };
+
+/**
+ * Read these files again and put them into the root's list (#599): for a change of nothing but their own records
+ * (a body, a name, values, a photo's images). Anything it cannot place (a file that left the list, a file not
+ * found, another root's) reads the root instead.
+ */
+export function loadFiles(r: Root, ids: readonly string[]): Promise<void> {
+  const key = rootKey(r), want = [...new Set(ids)];
+  if (!want.length) return Promise.resolve();
+  if (want.length > ONE_BY_ONE || !roots.get(key)?.files) return loadRoot(r);
+  return inLine(key, async () => {
+    const x = readsOf(key), mine = account, at = performance.now();
+    for (const id of want) x.fileAt.set(id, at);
+    try {
+      const fresh = await Promise.all(want.map((id) => api.fetchFile(id)));
+      const cur = roots.get(key)?.files;
+      if (mine !== account) return;
+      if (!cur) throw new Error("the root is not read yet");
+      const listed = new Set(cur.map((f) => f.id));
+      // A binned file that was not listed changed nothing here (a photo's image arriving for a copy in the bin).
+      const live = fresh.filter((f) => !f.deleted_at || listed.has(f.id));
+      if (live.some((f) => f.deleted_at || rootKey(rootOf(f)) !== key)) throw new Error("not a file of this list any more");
+      const got = new Map(live.map((f) => [f.id, f]));
+      put(r, { files: [...cur.filter((f) => !got.has(f.id)), ...live].sort(inOrder), error: null });
+    } catch { await readRoot(r); }
+  });
+}
+
 /** Forget everything (another account signed in). */
-export function clearFiles() { roots.clear(); for (const k of [...watches.keys()]) { const w = watches.get(k)!; w.users = 0; clearTimeout(w.retry); clearTimeout(w.soon); w.ws?.close(); watches.delete(k); } notify(); }
+export function clearFiles() { account++; reads.clear(); roots.clear(); for (const k of [...watches.keys()]) { const w = watches.get(k)!; w.users = 0; clearTimeout(w.retry); clearTimeout(w.soon); w.ws?.close(); watches.delete(k); } notify(); }
 
 /** The root a file belongs to. */
 export const rootOf = (f: Pick<FileRec, "project_id">): Root => (f.project_id ? { project: f.project_id } : "home");
@@ -36,15 +95,19 @@ export const rootOf = (f: Pick<FileRec, "project_id">): Root => (f.project_id ? 
 async function change<T>(r: Root, run: () => Promise<T>): Promise<T> {
   try { return await run(); } finally { await loadRoot(r); }
 }
+/** The same for a change of one file's own record (its name, its body, making it): that file is read again. */
+async function changeOne<T>(r: Root, id: string, run: () => Promise<T>): Promise<T> {
+  try { return await run(); } finally { await loadFiles(r, [id]); }
+}
 
 export const create = (r: Root, type: string, more: { id?: string; name?: string; container?: string | null; body?: Record<string, unknown>; refs?: { kind: string; to: string }[] } = {}) => {
   const { id = crypto.randomUUID(), ...rest } = more;
-  return change(r, () => api.createFile(r, id, { type, ...rest }));
+  return changeOne(r, id, () => api.createFile(r, id, { type, ...rest }));
 };
 /** Rename a file; `holder`: the edit lock this window holds on it (a flow or shot open for editing), else it counts as someone else. */
-export const rename = (f: FileRec, name: string, holder?: string) => change(rootOf(f), () => (holder ? api.putFileLocked(f.id, { name }, holder) : api.putFile(f.id, { name })));
+export const rename = (f: FileRec, name: string, holder?: string) => changeOne(rootOf(f), f.id, () => (holder ? api.putFileLocked(f.id, { name }, holder) : api.putFile(f.id, { name })));
 /** Save a file's body (a collection's colour or order); the type's rules are checked by the server. */
-export const saveBody = (f: FileRec, body: Record<string, unknown>) => change(rootOf(f), () => api.putFile(f.id, { body }));
+export const saveBody = (f: FileRec, body: Record<string, unknown>) => changeOne(rootOf(f), f.id, () => api.putFile(f.id, { body }));
 export const move = (r: Root, ids: string[], container: string | null) => change(r, () => api.moveFiles(ids, container));
 export const bin = (r: Root, ids: string[]) => change(r, () => api.binFiles(ids));
 export const restore = (r: Root, ids: string[]) => change(r, () => api.restoreFiles(ids));
@@ -54,14 +117,26 @@ export const duplicate = (f: FileRec, more: { name?: string; container?: string 
 
 // ---------- Live: a root on screen reads itself again when its files changed elsewhere (#426) ----------
 // One socket per root while some window shows it (`/api/live/root`, the root's room in the Worker): every write that
-// changed a file of the root, from any client (a phone's upload too), says `changed`, and the root is read again
-// (once for a burst). After a drop it reconnects and reads the root again, for what it missed meanwhile.
-const watches = new Map<string, { users: number; ws: WebSocket | null; retry?: ReturnType<typeof setTimeout>; soon?: ReturnType<typeof setTimeout> }>();
+// changed a file of the root, from any client (a phone's upload too), says `changed`: with the files it names, when
+// only their own records changed (#599), and those are read again; without, the root is (once for a burst). A change
+// this window made itself is heard too, and skipped when the read after it already began. After a drop it reconnects
+// and reads the root again, for what it missed meanwhile.
+interface Watch { users: number; ws: WebSocket | null; retry?: ReturnType<typeof setTimeout>; soon?: ReturnType<typeof setTimeout>; /** Heard and not read yet: the whole root (when), files (each when). */ root: number | null; files: Map<string, number> }
+const watches = new Map<string, Watch>();
+/** Reads what a root's socket said changed, unless a read that began after it was said has it already. */
+function readHeard(r: Root, w: Watch) {
+  const x = readsOf(rootKey(r));
+  const root = w.root !== null && w.root >= x.rootAt;
+  const files = [...w.files].filter(([id, at]) => at >= Math.max(x.rootAt, x.fileAt.get(id) ?? 0)).map(([id]) => id);
+  w.root = null; w.files.clear();
+  if (root) void loadRoot(r);
+  else if (files.length) void loadFiles(r, files);
+}
 function watch(r: Root): () => void {
   const key = rootKey(r);
   let w = watches.get(key);
   if (w) { w.users++; return () => unwatch(key); }
-  w = { users: 1, ws: null };
+  w = { users: 1, ws: null, root: null, files: new Map() };
   watches.set(key, w);
   const entry = w;
   const open = (again: boolean) => {
@@ -71,9 +146,14 @@ function watch(r: Root): () => void {
     entry.ws = ws;
     ws.onopen = () => { if (again) void loadRoot(r); };
     ws.onmessage = (e) => {
-      if (!String(e.data).includes("\"changed\"")) return;
+      let m: { type?: unknown; files?: unknown };
+      try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; }
+      if (m.type !== "changed") return;
+      const at = performance.now();
+      if (Array.isArray(m.files)) { for (const id of m.files) if (typeof id === "string") entry.files.set(id, at); }
+      else entry.root = at;
       clearTimeout(entry.soon);
-      entry.soon = setTimeout(() => void loadRoot(r), 250);
+      entry.soon = setTimeout(() => readHeard(r, entry), 250);
     };
     ws.onclose = () => { if (entry.ws === ws) entry.ws = null; if (entry.users > 0) entry.retry = setTimeout(() => open(true), 3000); };
   };

@@ -138,7 +138,7 @@ function Editor({ file, devices, onGone }: { file: FileRec; devices: FileRec[]; 
   const save = async () => {
     pending.current = null;
     if (remoteError(latest.current)) return;
-    try { await api.putFile(file.id, { body: latest.current }); setStatus("saved"); void store.loadRoot("home"); } catch (e) { toastError(e); }
+    try { await api.putFile(file.id, { body: latest.current }); setStatus("saved"); void store.loadFiles("home", [file.id]); } catch (e) { toastError(e); }
   };
   useEffect(() => () => { if (pending.current) { clearTimeout(pending.current); void save(); } }, []);
   const change = (next: RemoteBody) => {

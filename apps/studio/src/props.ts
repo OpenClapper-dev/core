@@ -1,7 +1,7 @@
 import { defaultPattern, optionId, STARTERS, type PropertyDef } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
-import { create, fixedFolder, loadRoot, saveBody, useRoot } from "./files";
+import { create, fixedFolder, loadFiles, loadRoot, saveBody, useRoot } from "./files";
 
 /**
  * The project's property catalogue and naming patterns in the Studio (docs/features/properties.md):
@@ -63,8 +63,8 @@ export async function savePattern(projectId: string, files: readonly FileRec[] |
   else await create({ project: projectId }, "naming", { name: `Names of ${type}`, container: settingsOf(files), body });
 }
 
-/** Sets property values on one file or many; the store reads the project again. */
+/** Sets property values on one file or many; the store reads those files again (the project, when they are many). */
 export async function setValues(projectId: string, ids: string[], values: Record<string, unknown>) {
   try { if (ids.length === 1) await api.putValues(ids[0], values); else await api.setValuesOn(ids, values); }
-  finally { await loadRoot({ project: projectId }); }
+  finally { await loadFiles({ project: projectId }, ids); }
 }

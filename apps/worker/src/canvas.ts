@@ -6,7 +6,7 @@
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import { fileType, presetChangeError, type CanvasBody, type FrameValues, type PresetBody } from "@openclapper/model";
-import { accessFile, fileOut } from "./files.ts";
+import { accessFile, changedOnly, fileOut } from "./files.ts";
 import { assertBodySize, preconditionFailed, sniffImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";
 
@@ -168,6 +168,7 @@ export function registerCanvasRoutes(r: Router<Ctx>) {
       env.DB.prepare("INSERT OR REPLACE INTO renders (file_id, part, type, bytes, at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(f.id, part, type, bytes.byteLength, at),
       env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(f.id, at),
     ]);
+    changedOnly(ctx, f.id);
     return json({ file: await fileOut(env, f.id) }, 201);
   });
 

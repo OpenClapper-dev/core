@@ -149,7 +149,7 @@ const layoutName = (id: string | undefined, layouts: FileRec[]) => (id === "came
 function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: FileRec[]; layouts: FileRec[]; connected: boolean }) {
   const b = d.body as unknown as DeviceBody;
   const [name, setName] = useState(d.name);
-  const save = (change: Partial<DeviceBody>) => void api.putFile(d.id, { body: { ...b, ...change } }).then(() => store.loadRoot("home"), toastError);
+  const save = (change: Partial<DeviceBody>) => void api.putFile(d.id, { body: { ...b, ...change } }).then(() => store.loadFiles("home", [d.id]), toastError);
   const offered: [string, string, IconName][] = [...CORE_TABS, ...phoneTabs().filter((t) => extensionOn(t.extension)).map((t): [string, string, IconName] => [t.id, t.label, t.icon])];
   const tabs = b.tabs.filter((t) => t !== "setup");
   // Tabs of an extension the project has off stay in the choice, unseen.

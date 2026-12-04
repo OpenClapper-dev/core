@@ -125,7 +125,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     try {
       await api.putFileLocked(f.id, { body: b, refs: timelineRefs(b) }, lock.holder);
       setStatus(pending.current ? "waiting" : "saved");
-      void store.loadRoot({ project: projectId });
+      void store.loadFiles({ project: projectId }, [f.id]);
     } catch (e) {
       setStatus("failed");
       if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e);

@@ -1,7 +1,7 @@
 import { photoAov } from "@openclapper/fov-math";
 import { MAX_FILE_NAME, captureFrameError, fileType, placementError } from "@openclapper/model";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
-import { accessFile, fileOut } from "./files.ts";
+import { accessFile, changedOnly, fileOut, pointedAt } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";
 import { nextName } from "./properties.ts";
@@ -104,6 +104,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     if (existing) {
       await accessFile(ctx, pid, "editor");
       if (existing.type !== "photo") throw new HttpError(409, "this id is another file's");
+      changedOnly(ctx, pid);
       return json({ file: await fileOut(env, pid) });
     }
     const projectId = assertUuid(b.project_id, "project_id");
@@ -133,6 +134,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
       env.DB.prepare("INSERT INTO photos (file_id, object_id, origin, media_type, taken_at, width, height, aov_horizontal, aov_vertical, aov_source, device_id, frame) VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)")
         .bind(pid, b.origin, mediaType, taken, width, height, aov?.horizontal ?? null, aov?.vertical ?? null, aov?.source ?? null, deviceId, frame),
     ]);
+    if (!(await pointedAt(env, pid))) changedOnly(ctx, pid);
     return json({ file: await fileOut(env, pid) }, 201);
   });
 
@@ -148,7 +150,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const file = await accessFile(ctx, pid, "editor");
     const photo = file.type === "photo" ? await photoRow(env, pid) : null;
     if (!photo) throw new HttpError(404, "photo not found");
-    if (photo[`${which}_bytes`] !== null) return json({ file: await fileOut(env, pid), already: true });
+    if (photo[`${which}_bytes`] !== null) { changedOnly(ctx, pid); return json({ file: await fileOut(env, pid), already: true }); }
     assertBodySize(request, LIMIT[which].bytes);
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (bytes.byteLength === 0) throw new HttpError(400, "the image is empty");
@@ -159,6 +161,8 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     // Every photo that shares the image gets it; a second upload racing this one finds it stored.
     const set = which === "original" ? "original_bytes = ?2, media_type = ?3" : `${which}_bytes = ?2, ${which}_type = ?3`;
     await env.DB.prepare(`UPDATE photos SET ${set} WHERE object_id = ?1 AND ${which}_bytes IS NULL`).bind(photo.object_id, bytes.byteLength, type).run();
+    const sharing = await env.DB.prepare("SELECT file_id FROM photos WHERE object_id = ?1").bind(photo.object_id).all<{ file_id: string }>();
+    changedOnly(ctx, ...sharing.results.map((r) => r.file_id));
     return json({ file: await fileOut(env, pid) }, 201);
   });
 
