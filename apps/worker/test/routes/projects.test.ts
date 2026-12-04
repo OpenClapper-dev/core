@@ -50,15 +50,43 @@ describe("a root's live room (#426)", () => {
     await ok(api(u.token, "PUT", `/api/projects/${id}`, { name: `L ${id}` }), 201);
     const watch = (token: string) => api(token, "GET", `/api/live/root?project_id=${id}`, undefined, { Upgrade: "websocket" });
     expect([403, 404]).toContain((await watch(other.token)).status);
-    const inbox: { type: string }[] = [];
+    const inbox: { type: string; files?: string[] }[] = [];
     const ws = (await watch(u.token)).webSocket!;
     ws.accept();
-    ws.addEventListener("message", (e) => { inbox.push(JSON.parse(String(e.data)) as { type: string }); });
+    ws.addEventListener("message", (e) => { inbox.push(JSON.parse(String(e.data)) as { type: string; files?: string[] }); });
     const folder = uuid();
     await ok(api(u.token, "PUT", `/api/files/${folder}`, { type: "folder", project_id: id, name: "New" }), 201);
     await ok(api(u.token, "POST", "/api/files/bin", { ids: [folder] }));
     await new Promise((r) => setTimeout(r, 200));
-    expect(inbox.filter((m) => m.type === "changed").length).toBe(2);
+    const heard = inbox.filter((m) => m.type === "changed");
+    expect(heard.length).toBe(2);
+    // #599: a write of one file's own record names it; one that reaches further (the bin) names none.
+    expect(heard[0].files).toEqual([folder]);
+    expect(heard[1].files).toBeUndefined();
+    ws.close(1000);
+  });
+
+  test("a change names its files only when nothing but their own records changed (#599)", async () => {
+    const id = uuid();
+    await ok(api(u.token, "PUT", `/api/projects/${id}`, { name: `N ${id}` }), 201);
+    const inbox: { type: string; files?: string[] }[] = [];
+    const ws = (await api(u.token, "GET", `/api/live/root?project_id=${id}`, undefined, { Upgrade: "websocket" })).webSocket!;
+    ws.accept();
+    ws.addEventListener("message", (e) => { inbox.push(JSON.parse(String(e.data)) as { type: string; files?: string[] }); });
+    const next = async () => { await new Promise((r) => setTimeout(r, 100)); return inbox.splice(0).filter((m) => m.type === "changed"); };
+
+    // A shortcut may point at a file that is not there yet: making that file changes the shortcut too (no longer missing).
+    const target = uuid(), shortcut = uuid();
+    await ok(api(u.token, "PUT", `/api/files/${shortcut}`, { type: "shortcut", project_id: id, name: "To it", body: { app: null }, refs: [{ kind: "target", to: target }] }), 201);
+    expect(await next()).toEqual([{ type: "changed", files: [shortcut] }]);
+    await ok(api(u.token, "PUT", `/api/files/${target}`, { type: "folder", project_id: id, name: "It" }), 201);
+    expect(await next()).toEqual([{ type: "changed" }]);
+
+    // A rename is the file's own; a move of several, and a duplicate, are not named.
+    await ok(api(u.token, "PUT", `/api/files/${target}`, { name: "It, renamed" }));
+    expect(await next()).toEqual([{ type: "changed", files: [target] }]);
+    await ok(api(u.token, "POST", "/api/files/move", { ids: [shortcut], container: target }));
+    expect(await next()).toEqual([{ type: "changed" }]);
     ws.close(1000);
   });
 });

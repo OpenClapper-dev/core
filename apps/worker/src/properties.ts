@@ -12,7 +12,7 @@ import {
   attachedTo, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, patternProblems, renderName, valueError, valueText,
   type PropertyDef,
 } from "@openclapper/model";
-import { accessFile } from "./files.ts";
+import { accessFile, changedOnly } from "./files.ts";
 import type { Ctx, Env } from "./index.ts";
 
 interface Def { id: string; name: string; def: PropertyDef; deleted: boolean }
@@ -196,6 +196,8 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
     stmts.push(...propertyRefs(env, f.id), env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(f.id, at));
   }
   await env.DB.batch(stmts);
+  // Values are the file's own: its watchers read the files that got them.
+  changedOnly(ctx, ...ids);
   const after = await valuesOf(env, ids);
   return Object.fromEntries(ids.map((id) => [id, after.get(id) ?? {}]));
 }

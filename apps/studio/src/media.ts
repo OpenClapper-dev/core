@@ -116,7 +116,7 @@ async function run(j: Job): Promise<void> {
       j.step = 1;
     }
     if (j.step === 1) { await putImage(j.id, "thumbnail", await derive(bmp, THUMB, 0.8)); j.step = 2; }
-    if (j.step === 2) { await putImage(j.id, "preview", await derive(bmp, PREVIEW, 0.86)); j.step = 3; j.state = "preview"; notify(); void store.loadRoot(j.root); }
+    if (j.step === 2) { await putImage(j.id, "preview", await derive(bmp, PREVIEW, 0.86)); j.step = 3; j.state = "preview"; notify(); void store.loadFiles(j.root, [j.id]); }
     if (j.step === 3) { await putImage(j.id, "original", j.file); j.step = 4; }
   } finally { bmp.close(); }
 }

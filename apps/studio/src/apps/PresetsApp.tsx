@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, StatusBar, cx } from "@openclapper/design";
 import { opticsView } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
-import { bin, loadRoot, useRoot } from "../files";
+import { bin, loadFiles, useRoot } from "../files";
 import * as api from "../api";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn, usedFocals, type Preset } from "../optics";
@@ -54,7 +54,7 @@ function PresetPage({ p, used, onDuplicate, onGone }: { p: Preset; used: Set<num
   const [own, setOwn] = useState<number | null>(null);
   useEffect(() => setName(p.name), [p.name]);
   const save = async (change: { name?: string; body?: PresetBody }) => {
-    try { await api.putFile(p.id, change); } catch (e) { toastError(e); } finally { await loadRoot({ project: p.file.project_id! }); }
+    try { await api.putFile(p.id, change); } catch (e) { toastError(e); } finally { await loadFiles({ project: p.file.project_id! }, [p.id]); }
   };
   const b = p.body;
   const focals = focalsOf(b.lenses);

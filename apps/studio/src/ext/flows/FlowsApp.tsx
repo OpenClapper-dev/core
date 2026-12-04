@@ -118,7 +118,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     try {
       const rec = await api.putFileLocked(f.id, { body: latest.current as unknown as Record<string, unknown> }, lock.holder);
       setStatus(pending.current ? "waiting" : "saved");
-      void store.loadRoot({ project: projectId });
+      void store.loadFiles({ project: projectId }, [f.id]);
       return rec.updated_at ?? null;
     } catch (e) {
       setStatus("failed");

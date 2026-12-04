@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Progression } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
-import { loadRoot } from "../files";
+import { loadFiles } from "../files";
 import { toastError } from "../hosts";
 import type { EditLock, LiveDoc } from "../lock";
 import { itemsOf, overlayOf, progressionBody, type Item } from "./progression";
@@ -48,7 +48,8 @@ function useSaved<D>(f: FileRec | undefined, read: (f: FileRec) => D, write: (d:
     if (!d || !at || (l && !l.held())) return;
     try { await (l ? api.putFileLocked(at.id, write(d), l.holder) : api.putFile(at.id, write(d))); }
     catch (e) { if (l && e instanceof api.ApiError && e.status === 423) l.lost(); else toastError(e); }
-    finally { await loadRoot({ project: at.project_id! }); }
+    // A save changes the file, and the file it is internal to (its parent's "changed").
+    finally { await loadFiles({ project: at.project_id! }, [at.id, ...(at.internal_of ? [at.internal_of] : [])]); }
   };
   useEffect(() => () => { if (pending.current) { clearTimeout(pending.current); void save(); } }, [f?.id]);
   const change = (next: D | ((d: D) => D)) => {

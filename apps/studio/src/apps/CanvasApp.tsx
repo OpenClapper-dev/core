@@ -11,7 +11,7 @@ import type { FileRec } from "../api";
 import { CanvasEditor, type Draft, type PlaceablePhoto } from "../canvas/CanvasEditor";
 import { pictureOf, rectOf, type BasePhoto } from "../canvas/geometry";
 import { renderCanvas } from "../canvas/render";
-import { loadRoot, useRoot } from "../files";
+import { loadFiles, useRoot } from "../files";
 import { toastError } from "../hosts";
 import { imageUrl } from "../media";
 import { presetsIn } from "../optics";
@@ -213,7 +213,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
       setStatus(pending.current ? "waiting" : "saved");
       // Too large to go whole over the live socket: viewers read it again now.
       if (sock.current?.readyState === WebSocket.OPEN && JSON.stringify(b).length > MAX_SEND - 100) sock.current.send(JSON.stringify({ type: "saved" }));
-      void loadRoot({ project: projectId });
+      void loadFiles({ project: projectId }, [file.id]);
     } catch (e) {
       setStatus("failed");
       if (e instanceof api.ApiError && e.status === 423) { held.current = false; void take(); } else toastError(e);

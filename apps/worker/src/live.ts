@@ -36,7 +36,8 @@ const readHolder = (v: string | null) => {
 export function registerLiveRoutes(r: Router<Ctx>) {
   /**
    * A root's live socket (#426): `?project_id=` or `?home=1`. It hears `changed` whenever a write changed a file of
-   * the root, from any client, so open file lists read it again instead of waiting for a reload.
+   * the root, from any client, so open file lists read it again instead of waiting for a reload. With `files` (ids)
+   * nothing but those files' own records changed, and reading them is enough (#599).
    */
   r.on("GET", "/api/live/root", async (ctx) => {
     const { env, request, url, tenant } = ctx;
@@ -78,10 +79,16 @@ export async function tellRoom(env: Env, fileId: string, msg: { type: "lock"; by
   } catch (e) { console.warn("live: room not told", fileId, e); }
 }
 
-/** A root's files changed (#426): its room ("root:<project id>" or "root:home:<user id>") tells every open client. */
-export async function rootChanged(env: Env, root: string) {
+/** More changed files than this are not named: the watchers read the root once instead of that many files. */
+export const MAX_NAMED = 16;
+
+/**
+ * A root's files changed (#426): its room ("root:<project id>" or "root:home:<user id>") tells every open client.
+ * `files`: the only files whose records changed, when the write knows that (#599); null: anything may have.
+ */
+export async function rootChanged(env: Env, root: string, files: string[] | null = null) {
   try {
-    await env.CANVAS_LIVE.get(env.CANVAS_LIVE.idFromName(`root:${root}`)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "changed" }) }));
+    await env.CANVAS_LIVE.get(env.CANVAS_LIVE.idFromName(`root:${root}`)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "changed", ...(files ? { files } : {}) }) }));
   } catch (e) { console.warn("live: root not told", root, e); }
 }
 
@@ -132,8 +139,8 @@ export class CanvasRoom extends DurableObject<Env> {
   }
 
   /** From the lock routes and saves: every socket hears who edits now; a lock's end is watched with an alarm. */
-  private async notify(m: { file: string; type: string; by?: string | null; until?: string | null; holder?: string }): Promise<Response> {
-    if (m.type === "saved" || m.type === "changed") { this.sendAll({ type: m.type }); return new Response(null, { status: 204 }); }
+  private async notify(m: { file: string; type: string; by?: string | null; until?: string | null; holder?: string; files?: string[] }): Promise<Response> {
+    if (m.type === "saved" || m.type === "changed") { this.sendAll({ type: m.type, ...(m.files ? { files: m.files } : {}) }); return new Response(null, { status: 204 }); }
     await this.ctx.storage.put("file", m.file);
     this.sendAll({ type: "editor", by: m.by ?? null, ...(m.by && m.until ? { until: m.until } : {}), ...(m.by && m.holder ? { holder: m.holder } : {}) });
     if (m.by && m.until) { await this.ctx.storage.put("lock", { by: m.by, until: m.until }); await this.ctx.storage.setAlarm(new Date(m.until).getTime() + 1000); }

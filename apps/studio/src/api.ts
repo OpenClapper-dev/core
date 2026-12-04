@@ -108,6 +108,8 @@ export const fetchFiles = (r: Root) => get<{ files: FileRec[] }>(`/api/files?${r
 export const putValues = (id: string, values: Record<string, unknown>) => send<{ values: Record<string, unknown> }>("PUT", `/api/files/${id}/properties`, { values }).then((x) => x.values);
 /** The same values on many files (bulk edit). */
 export const setValuesOn = (ids: string[], values: Record<string, unknown>) => send<unknown>("POST", "/api/properties/set", { ids, values });
+/** One file as the root's list gives it: with its body, references and values. */
+export const fetchFile = (id: string) => get<{ file: FileRec }>(`/api/files/${id}`).then((x) => x.file);
 export const fetchBin = (r: Root) => get<{ files: FileRec[] }>(`/api/files?${rootQuery(r)}&bin=1`).then((x) => x.files);
 /** Make an internal file a file of its root (one-way): at the top level, or in a container. */
 export const releaseFile = (id: string, container: string | null = null) => send<{ file: FileRec }>("POST", `/api/files/${id}/release`, { container }).then((x) => x.file);
