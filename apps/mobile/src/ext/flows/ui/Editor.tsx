@@ -155,6 +155,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   // ---------- Changes: kept at once, sent by the store ----------
   const latest = useRef({ body, name });
   latest.current = { body, name };
+  /** The flow as it was when a drag of the length began (null: no drag). */
+  const lengthFrom = useRef<FlowBody | null>(null);
   const change = (fn: (b: FlowBody) => FlowBody) => {
     if (locked) return;
     const next = fn(latest.current.body);
@@ -405,7 +407,10 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         <View style={s.form}>
           <Text style={s.label}>Name</Text>
           <Input value={name} maxLength={120} editable={!locked} onChangeText={rename} />
-          <Slider label="Length" value={body.durationMs} min={1000} max={600_000} step={1000} format={fmtSeconds} disabled={locked} onChange={(ms) => change((b) => setDuration(b, ms))} />
+          {/* While the thumb is dragged the length is cut from the flow as it was when the drag began: passing a shorter length on the way takes nothing for good. */}
+          <Slider label="Length" value={body.durationMs} min={1000} max={600_000} step={1000} format={fmtSeconds} disabled={locked}
+            onDragStart={() => { lengthFrom.current = latest.current.body; }} onDragEnd={() => { lengthFrom.current = null; }}
+            onChange={(ms) => change((b) => setDuration(lengthFrom.current ?? b, ms))} />
           <Toggle label="Loop" meta="Starts again at the end" value={body.loop} disabled={locked} onChange={(loop) => change((b) => ({ ...b, loop }))} />
           <Toggle label="Live" meta="While stopped, the lights show the flow at the playhead" value={live} onChange={setLive} />
         </View>

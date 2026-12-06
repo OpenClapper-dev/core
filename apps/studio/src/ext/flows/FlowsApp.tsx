@@ -150,6 +150,19 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     lastStep.current = now;
     apply(b);
   };
+  /** A new length; what a shorter one cuts off is said, with the way back. */
+  const setLength = (seconds: number) => {
+    if (!(seconds > 0)) return;
+    const before = latest.current, d = Math.min(FLOW_MAX_MS, Math.max(1000, snap(seconds * 1000)));
+    if (d === before.durationMs) return;
+    const keys = before.tracks.reduce((n, t) => n + t.keyframes.filter((k) => k.at > d).length, 0), marks = (before.markers ?? []).filter((m) => m.at > d).length;
+    // A step of its own, so Undo brings back exactly what the cut took.
+    lastStep.current = 0;
+    change((b) => ({ ...b, durationMs: d, tracks: b.tracks.map((t) => ({ ...t, keyframes: t.keyframes.filter((k) => k.at <= d) })), markers: (b.markers ?? []).filter((m) => m.at <= d).map((m) => (m.end !== undefined && m.end > d ? { ...m, end: d } : m)) }));
+    lastStep.current = 0;
+    const cut = [keys && `${keys} keyframe${keys === 1 ? "" : "s"}`, marks && `${marks} marker${marks === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+    if (cut) toast(`${cut} after ${fmtSeconds(d)} removed with the shorter length`, { tone: "info", action: { label: "Undo", onClick: () => { undo(); } } });
+  };
   const undo = () => { if (readonly) return false; const b = past.current.pop(); if (!b) return false; future.current.push(latest.current); lastStep.current = 0; apply(b); };
   const redo = () => { if (readonly) return false; const b = future.current.pop(); if (!b) return false; past.current.push(latest.current); lastStep.current = 0; apply(b); };
   useEffect(() => { past.current = []; future.current = []; }, [lock.editing]);
@@ -621,8 +634,8 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const props = (
     <div className="fl-props">
       <label className="hw-ctl"><small>Name</small><TextInput size="sm" value={nameDraft ?? f.name} disabled={readonly} maxLength={120} onInput={(e) => typeName(e.currentTarget.value)} onBlur={() => saveName()} onKeyDown={(e) => { if (e.key === "Enter") saveName(); }} /></label>
-      <label className="hw-ctl"><small>Length (s)</small><NumberInput size="sm" value={body.durationMs / 1000} step={1} min={1} max={FLOW_MAX_MS / 1000} disabled={readonly}
-        onChange={(v: number) => { if (v > 0) change((b) => { const d = Math.min(FLOW_MAX_MS, Math.max(1000, snap(v * 1000))); return { ...b, durationMs: d, tracks: b.tracks.map((t) => ({ ...t, keyframes: t.keyframes.filter((k) => k.at <= d) })), markers: (b.markers ?? []).filter((m) => m.at <= d).map((m) => (m.end !== undefined && m.end > d ? { ...m, end: d } : m)) }; }); }} /></label>
+      <label className="hw-ctl"><small>Length (s)</small>{/* Taken on Enter or on leaving the field, never while typing: a shorter length cuts what lies past it, and "20" typed over "30" passes through 2 seconds. */}
+        <NumberInput size="sm" commitOnBlur value={body.durationMs / 1000} step={1} min={1} max={FLOW_MAX_MS / 1000} disabled={readonly} onChange={setLength} /></label>
       <Switch checked={body.loop} disabled={readonly} onChange={(on: boolean) => change((b) => ({ ...b, loop: on }))}>Loop</Switch>
       <div className="hw-row">
         <Button size="sm" variant="secondary" icon="copy" onClick={() => void duplicate()}>Duplicate</Button>
