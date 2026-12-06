@@ -115,13 +115,15 @@ export function ChipCell({ children }: { children: ReactNode }) {
 /**
  * A value on a track: drag anywhere on it, or step with − and + for an exact value (on set, in
  * gloves). Hand-written on PanResponder like components/gestures.ts. `onChange` fires on every
- * step while dragging; callers that send it somewhere coalesce (fixtures/queue.ts).
+ * step while dragging; callers that send it somewhere coalesce (fixtures/queue.ts). `onDragStart` and
+ * `onDragEnd`: for a value whose steps on the way must not each take effect (a flow's length cuts what
+ * lies past it).
  */
-export function Slider({ label, value, min, max, step = 1, format = String, onChange, disabled }: { label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onChange: (v: number) => void; disabled?: boolean }) {
+export function Slider({ label, value, min, max, step = 1, format = String, onChange, onDragStart, onDragEnd, disabled }: { label: string; value: number; min: number; max: number; step?: number; format?: (v: number) => string; onChange: (v: number) => void; onDragStart?: () => void; onDragEnd?: () => void; disabled?: boolean }) {
   const s = useSliderStyles();
   const [width, setWidth] = useState(0);
-  const r = useRef({ min, max, step, width, onChange, disabled, x0: 0, last: value });
-  r.current = { ...r.current, min, max, step, width, onChange, disabled, last: value };
+  const r = useRef({ min, max, step, width, onChange, onDragStart, onDragEnd, disabled, x0: 0, last: value });
+  r.current = { ...r.current, min, max, step, width, onChange, onDragStart, onDragEnd, disabled, last: value };
   const snap = (v: number) => {
     const { min: lo, max: hi, step: st } = r.current;
     return Math.min(hi, Math.max(lo, Math.round((v - lo) / st) * st + lo));
@@ -139,8 +141,10 @@ export function Slider({ label, value, min, max, step = 1, format = String, onCh
     onMoveShouldSetPanResponder: () => !r.current.disabled,
     // A slider inside a scroll view keeps the drag once it has it.
     onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: (e) => { r.current.x0 = e.nativeEvent.locationX; emit(at(r.current.x0)); },
+    onPanResponderGrant: (e) => { r.current.onDragStart?.(); r.current.x0 = e.nativeEvent.locationX; emit(at(r.current.x0)); },
     onPanResponderMove: (_, g) => emit(at(r.current.x0 + g.dx)),
+    onPanResponderRelease: () => r.current.onDragEnd?.(),
+    onPanResponderTerminate: () => r.current.onDragEnd?.(),
   }).panHandlers, []);
   const frac = max > min ? (Math.min(max, Math.max(min, value)) - min) / (max - min) : 0;
   const run = Math.max(0, width - THUMB);
