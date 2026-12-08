@@ -2,6 +2,8 @@
 
 Status: **decided** (2026-11-20). Part of epic [#326](https://github.com/OpenClapper-dev/core/issues/326).
 
+> Since [#526](https://github.com/OpenClapper-dev/core/issues/526) the workshop prototypes (and the specimen's kits) are gone from the specimen app; they can be read at tag `v0.20.2` (`apps/specimen/src/ux/`). New prototypes are boards in the specimen app ([development.md](../development.md#the-specimen-app)).
+
 Workshops 00–09a specified features. This second series prototypes the interface for them on the design system ([`packages/design`](../../packages/design/README.md)), feeds the design track's step D4 (feature-level patterns) and may reopen a decision. Workshop 10 comes after it.
 
 ## How a UX workshop runs

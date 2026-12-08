@@ -1,5 +1,5 @@
 // Port of components/os/os.card.html.
-import { AppIcon, AppWindow, Button, EnvMarker, FileTile, Launcher, StatusBar, Taskbar, TaskbarClock, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
+import { AppIcon, AppWindow, Button, EnvMarker, FileTile, Launcher, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
 import { L, Pair } from "../../kit";
 
 const ai = (g: IconName, c: number, s?: number) => <AppIcon glyph={g} color={c} size={s || 16} />;
@@ -36,6 +36,25 @@ function Demo() {
         </div>
         <div style={{ position: "relative" }}>
           <Launcher style={{ position: "static", width: "100%" }} apps={[{ id: "f", label: "Files", glyph: "folder", color: 5 }, { id: "c", label: "Camera", glyph: "camera", color: 1 }, { id: "m", label: "Map", glyph: "map", color: 3 }, { id: "t", label: "Timeline", glyph: "film", color: 8 }, { id: "s", label: "Settings", glyph: "sliders" }]} extensions={[{ id: "l", label: "Lights", glyph: "sun", color: 2 }, { id: "x", label: "Flows", glyph: "layers", enabled: false }]} />
+        </div>
+      </div>
+      <L>snap grip · between two snapped windows (hover it)</L>
+      <div style={{ position: "relative", height: 110, background: "var(--bg-desktop)", marginBottom: 10 }}>
+        <AppWindow title="Files" icon={ai("folder", 5)} focused state="snap-left" />
+        <AppWindow title="Inspector" icon={ai("lens", 6)} state="snap-right" />
+        <SnapGrip />
+      </div>
+      <L>task view · desktops as tiles, the windows of the one under the pointer as cards</L>
+      <div style={{ position: "relative", height: 260, marginBottom: 10, overflow: "hidden" }}>
+        <TaskView current="d1" onDesk={() => {}} onWindow={() => {}} onAdd={() => {}}
+          desks={[{ id: "d1", label: "Prep", windows: [{ id: "f", title: "Files", icon: ai("folder", 5), box: { x: 0.05, y: 0.08, w: 0.55, h: 0.6 } }, { id: "i", title: "Inspector", icon: ai("lens", 6), box: { x: 0.64, y: 0.08, w: 0.3, h: 0.8 } }] }, { id: "d2", label: "Edit", windows: [{ id: "t", title: "Timeline", icon: ai("film", 8) }] }]} />
+      </div>
+      <L>boot screens · sign in, then the project picker</L>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
+        <div style={{ position: "relative", height: 330 }}><SignIn env="staging" onSubmit={() => {}} /></div>
+        <div style={{ position: "relative", height: 330 }}>
+          <ProjectPicker env="staging" user="Ada Okafor" onPick={() => {}} onNew={() => {}} onSignOut={() => {}}
+            projects={[{ id: "a", name: "Harbour film", meta: "12 Nov" }, { id: "b", name: "Night shoot tests", meta: "3 Nov" }]} />
         </div>
       </div>
     </div>

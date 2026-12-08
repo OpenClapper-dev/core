@@ -6,7 +6,7 @@ The file browser in its five entries, and how properties are shown and edited. S
 
 ## The prototype
 
-`make specimen`, then <http://localhost:5175/#/ux/u1> (also under "UX workshops" in the specimen's navigation). Code: `apps/specimen/src/ux/u1/`. It runs on a fake project ("Nachtzug": 4 sets, 4 locations, 10 shots, 17 photos in 2 collections, 5 canvases) and has no server; a reload resets every change.
+Removed in [#526](https://github.com/OpenClapper-dev/core/issues/526); it can be read at tag `v0.20.2` (`apps/specimen/src/ux/u1/`, e.g. `git show v0.20.2:apps/specimen/src/ux/u1/`, or check out the tag and run `make specimen`, then `#/ux/u1`). It ran on a fake project ("Nachtzug": 4 sets, 4 locations, 10 shots, 17 photos in 2 collections, 5 canvases) and had no server; a reload reset every change.
 
 The bar at the top is not part of the design: it switches between the five apps, between variants, and the theme.
 
@@ -69,7 +69,7 @@ Three of these went into the design system (`packages/design`), not only the pro
 
 ## Round 6 (2026-11-20): the Project app
 
-"Project" in the top bar. Code: `apps/specimen/src/ux/u1/Project.tsx`. Its changes stay inside the Project app; the browser's files do not pick them up in this prototype.
+"Project" in the top bar. Code (at tag `v0.20.2`, see above): `apps/specimen/src/ux/u1/Project.tsx`. Its changes stay inside the Project app; the browser's files do not pick them up in this prototype.
 
 | Part | What to try |
 | --- | --- |

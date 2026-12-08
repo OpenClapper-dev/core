@@ -169,6 +169,9 @@ importers:
       '@openclapper/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@openclapper/model':
+        specifier: workspace:*
+        version: link:../../packages/model
       preact:
         specifier: ^10.27.0
         version: 10.29.8

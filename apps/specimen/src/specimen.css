@@ -10,8 +10,14 @@ html, body, #root { height: 100%; margin: 0; }
 .sp-head { padding: 16px 16px 8px; border-bottom: 1px solid var(--border-divider); }
 .sp-head h1 { margin: 0; font-size: var(--font-size-xl); }
 .sp-head p { margin: 4px 0 0; color: var(--text-secondary); }
-.sp-full { position: fixed; inset: 0; overflow: hidden; }
-.sp-back { position: fixed; left: 8px; bottom: 48px; z-index: 2000; }
+.sp-nav .sp-hint { margin: 0 8px 4px; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.sp-nav .sp-hint code { font-family: var(--font-mono); }
+.sp-board { overflow: hidden; }
+/* A link that leads nowhere. */
+.sp-full-missing { height: 100%; background: var(--surface); color: var(--text); }
+.sp-missing { display: grid; place-content: center; gap: var(--space-4); height: 100%; text-align: center; color: var(--text-secondary); }
+.sp-missing h1 { margin: 0; font-size: var(--font-size-xl); color: var(--text); }
+.sp-missing code { font-family: var(--font-mono); color: var(--text); }
 
 /* Card helpers, from the export's guidelines/card.css. */
 .pair { display: grid; grid-template-columns: 1fr 1fr; }

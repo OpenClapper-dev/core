@@ -1,4 +1,4 @@
-/* The canvas tool (from UX workshop U2, apps/specimen/src/ux/u2). */
+/* The canvas tool (from UX workshop U2, apps/specimen/src/ux/u2 at tag v0.20.2). */
 /* Page styles of the UX workshop U2 prototype (the canvas). Layout and prototype-specific pieces only. */
 .cv { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface); color: var(--text); font: var(--font-size-sm)/1.4 var(--font-sans); }
 .cv--hosted { position: relative; inset: auto; flex: 1; min-height: 0; min-width: 0; }

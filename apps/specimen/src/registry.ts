@@ -1,5 +1,6 @@
 // Every specimen card, in the export's groups. Each module default-exports a component that draws the card;
 // most render their demo twice, Light and Dark side by side (<Pair>). Source: the designer's *.card.html files.
+// Cards are the overview of the UI library; prototypes go on boards (src/boards, docs/development.md).
 import type { ComponentType } from "preact";
 import C0 from "./cards/colors/accent-and-selection";
 import C1 from "./cards/colors/boundaries";
@@ -79,10 +80,10 @@ export const CARDS: Card[] = [
   { id: "feedback", group: "Components", name: "Feedback", subtitle: "Tooltip, spinner, progress bar, skeleton", Component: C30 },
   { id: "forms", group: "Components", name: "Forms", subtitle: "Inputs, select, combobox, checkbox, radio, switch, slider, segmented, chip", Component: C31 },
   { id: "layout", group: "Components", name: "Layout", subtitle: "Toolbar, status bar, split view with grip, card, property list, form field", Component: C32 },
-  { id: "layouts", group: "Components", name: "App layouts", subtitle: "Six window templates; full size and both themes in App layouts", Component: C33 },
+  { id: "layouts", group: "Components", name: "App layouts", subtitle: "Six window templates: browser, viewer, editor, track editor, settings, table", Component: C33 },
   { id: "navigation", group: "Components", name: "Navigation", subtitle: "Tab bar, sidebar navigation, breadcrumb, tree, pagination, load more", Component: C34 },
-  { id: "os", group: "Components", name: "OS chrome", subtitle: "Window, taskbar, launcher, file tiles, environment marker, app icon", Component: C35 },
+  { id: "os", group: "Components", name: "OS chrome", subtitle: "Window, taskbar, launcher, file tiles, environment marker, app icon, snap grip, task view, sign-in, project picker", Component: C35 },
   { id: "overlays", group: "Components", name: "Overlays", subtitle: "Menus, popover, dialog, confirm, command palette, banner, toast", Component: C36 },
-  { id: "phone", group: "Components", name: "Phone", subtitle: "Screen header, bottom tabs, action bar, sheet, list row, camera bars", Component: C37 },
+  { id: "phone", group: "Components", name: "Phone", subtitle: "Screen header, bottom tabs, action bar, sheet, list row, pull to refresh, camera bars", Component: C37 },
   { id: "skeletons", group: "Components", name: "Skeletons", subtitle: "Loading primitives and how they compose: rows, table, tiles, card, inspector", Component: C38 },
 ];

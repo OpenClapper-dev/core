@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@openclapper/design": "workspace:*",
+    "@openclapper/model": "workspace:*",
     "preact": "^10.27.0"
   },
   "devDependencies": {

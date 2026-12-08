@@ -1,7 +1,20 @@
 // Port of components/phone/phone.card.html.
 import { useState } from "preact/hooks";
-import { ActionBar, BottomSheet, BottomTabs, CameraButton, CameraLayout, HeaderAction, List, ListRow, Screen, ScreenHeader, Shutter, TouchButton } from "@openclapper/design";
-import { Pair } from "../../kit";
+import { ActionBar, BottomSheet, BottomTabs, CameraButton, CameraLayout, HeaderAction, List, ListRow, PullToRefresh, Screen, ScreenHeader, Shutter, TouchButton } from "@openclapper/design";
+import { L, Pair } from "../../kit";
+
+/** A list that refreshes when pulled down: drag it with the mouse; it spins for a moment, as a real refresh would. */
+function Pull() {
+  const [busy, setBusy] = useState(false);
+  const refresh = () => { setBusy(true); setTimeout(() => setBusy(false), 1200); };
+  return (
+    <div style={{ position: "relative", height: 200, border: "1px solid var(--border-window)", borderRadius: 8, overflow: "hidden" }}>
+      <PullToRefresh refreshing={busy} onRefresh={refresh} style={{ position: "absolute", inset: 0 }}>
+        <List><ListRow size="touch" icon="pin" meta="1.2 km">Item one</ListRow><ListRow size="touch" icon="pin" meta="3.4 km">Item two</ListRow><ListRow size="touch" icon="pin" meta="5 km">Item three</ListRow></List>
+      </PullToRefresh>
+    </div>
+  );
+}
 
 function Demo() {
   const [tab, setTab] = useState("a");
@@ -15,6 +28,8 @@ function Demo() {
       </div>
       <div style={{ display: "grid", gap: 10 }}>
         <div style={{ border: "1px solid var(--border-window)", borderRadius: 8, overflow: "hidden" }}><ActionBar><TouchButton>Cancel</TouchButton><TouchButton variant="primary" icon="check">Save</TouchButton></ActionBar></div>
+        <L>pull to refresh · drag the list down</L>
+        <Pull />
         <div style={{ height: 240, borderRadius: 8, overflow: "hidden" }}><CameraLayout barA={<><CameraButton icon="close" label="Close" /><span className="oc-cam__readout">24 mm</span><CameraButton icon="grid" label="Grid" pressed /></>} barB={<><CameraButton icon="image" label="Last" /><Shutter /><CameraButton icon="lens" label="Lens" /></>}><span style={{ position: "absolute", inset: 0, background: "linear-gradient(160deg,#6a6a6a,#262626 70%)" }} /></CameraLayout></div>
       </div>
     </div>

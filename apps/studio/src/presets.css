@@ -1,4 +1,4 @@
-/* The optics preset create flow and the Optics presets app (from UX workshop U2, apps/specimen/src/ux/u2). */
+/* The optics preset create flow and the Optics presets app (from UX workshop U2, apps/specimen/src/ux/u2 at tag v0.20.2). */
 .pf { width: min(1080px, calc(100% - 48px)); height: min(760px, calc(100% - 48px)); }
 .pf .oc-dialog__body { flex: 1; min-height: 0; color: var(--text); }
 .pf .oc-dialog__foot { align-items: center; padding-top: var(--space-5); border-top: var(--border-w) solid var(--border-divider); }

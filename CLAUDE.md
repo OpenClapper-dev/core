@@ -7,7 +7,7 @@ Single-user tool for film location scouting and shoot planning:
 
 The owner talks to you in English.
 
-**Mid-rewrite (epic #371).** The app is being rebuilt on `main` step by step from the decided specification in `docs/rewrite/` (`10-conclusion.md` has the target model and the build order B0–B11). The Worker serves the new model and the Studio is being rebuilt on it (the first app's Studio code is at tag v0.16.0, read it there for a step's inventory); the phone app is being rebuilt in step B3 (#375). When building a step: the prototypes show the design, not the feature list. Carry over everything today's app can do unless a workshop page drops it.
+**Mid-rewrite (epic #371).** The app is being rebuilt on `main` step by step from the decided specification in `docs/rewrite/` (`10-conclusion.md` has the target model and the build order B0–B11). The Worker serves the new model and the Studio is being rebuilt on it (the first app's Studio code is at tag v0.16.0, read it there for a step's inventory); the phone app is being rebuilt in step B3 (#375). When building a step: the UX workshops' prototypes (removed in #526, readable at tag `v0.20.2` under `apps/specimen/src/ux/`) show the design, not the feature list. Carry over everything today's app can do unless a workshop page drops it.
 
 ## Read first
 
@@ -28,7 +28,7 @@ The owner talks to you in English.
 | `packages/vocab` | The first app's shared vocabularies, still used by its clients until they are rebuilt; nothing new goes here |
 | `packages/fov-math` | Camera/lens/FOV/overlay/reframe math |
 | `packages/ui` | The first app's web design system (`@openclapper/ui`); nothing uses it any more, deleted at the cutover |
-| `packages/design` + `apps/specimen` | The design system (`@openclapper/design`, `docs/rewrite/`) of the rebuilt clients and its specimen app (`make specimen`); never on the same page as `@openclapper/ui`. Fixes to how something looks or behaves go here, not into an app |
+| `packages/design` + `apps/specimen` | The design system (`@openclapper/design`, `docs/rewrite/`) of the rebuilt clients and its specimen app (`make specimen`: `src/cards/` the overview of the UI library, `src/boards/` one file per prototype board, `src/board/` the board itself; `docs/development.md`, "The specimen app"); never on the same page as `@openclapper/ui`. Fixes to how something looks or behaves go here, not into an app |
 | `packages/service-kit` | What both Workers share: `http.ts` router + `assert*` helpers, Access verification, password hashing |
 
 ## Core model in one paragraph
@@ -43,6 +43,7 @@ A **shot** holds the metadata (name, location, INT/EXT, light phases + artificia
   - Rejected uploads stay queued as `stuck`.
   - Drafts and sequences are persisted.
   Keep it that way.
+- **A prototype is a board in the specimen app.** When the owner asks to prototype, mock up or sketch something, to see variants or the steps of a flow, or for an audit to look through (every hover state, every empty state): add a board (`apps/specimen/src/boards/<id>.tsx`; how: `docs/development.md`, "The specimen app"), one frame per step, variant or state, built from real code (`@openclapper/design`, Studio parts through `@studio/…` where they run without the store). Hand it over as a link to the board or frame (`http://localhost:5175/#/board/<id>`), not as an artifact, a separate page or a change to the app itself. A board is removed, or becomes a design-system component, once decided.
 - **Shared rules go in `packages/model`** and are reused by the Worker. Interactive edits are validated strictly, uploads leniently.
 - **Migrations**: a new numbered file for every change; never edit an applied one. Production holds real data now: ask before anything destructive.
 - **Match the surrounding code**: terse doc comments on exported functions explaining *why*; plain CSS on the design tokens, never hard-coded colours (`docs/design.md`; both themes, Sun and Set, must stay high contrast); mobile UI from `src/ui` (primitives, `makeStyles`/`useTheme`). No new dependencies without a reason (the sun math and combobox are hand-written on purpose).
