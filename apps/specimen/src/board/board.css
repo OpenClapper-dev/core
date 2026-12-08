@@ -1,0 +1,45 @@
+/* Boards (BoardView, FramePage): the specimen's prototyping surface; not part of the design system. */
+
+/* The board: a bar on top, the viewport below; the world layer is moved and scaled by one transform. */
+.bd { display: grid; grid-template-rows: auto 1fr; height: 100%; min-height: 0; background: var(--bg-desktop); color: var(--text); }
+.bd-bar { border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); }
+.bd-name { font-weight: var(--weight-semibold); }
+.bd-zoom { min-width: 4.5em; text-align: center; font: var(--font-size-sm) var(--font-mono); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+.bd-port { position: relative; overflow: hidden; min-height: 0; cursor: default; touch-action: none; }
+.bd-port.is-space, .bd-port.is-space .bd-cover { cursor: grab; }
+.bd-port.is-panning, .bd-port.is-panning * { cursor: grabbing !important; }
+.bd-world { position: absolute; left: 0; top: 0; width: max-content; transform-origin: 0 0; padding: 96px 0 0; }
+
+/* Rows: an optional heading and note, then the frames side by side. Room above each row for the frames' title bars. */
+.bd-row { padding-bottom: 160px; }
+.bd-row:last-child { padding-bottom: 0; }
+.bd-text { max-width: 720px; margin-bottom: 120px; }
+.bd-text h2 { margin: 0 0 12px; font-size: 40px; font-weight: var(--weight-bold); line-height: 1.15; }
+.bd-note { font-size: 20px; line-height: 1.5; color: var(--text-secondary); }
+.bd-note p { margin: 0 0 12px; }
+.bd-note code { font: 0.9em var(--font-mono); color: var(--text); }
+.bd-frames { display: flex; align-items: flex-start; gap: 96px; }
+
+/* A frame: the title bar keeps its size on screen (up to a third of it when zoomed far out) and sits above the box. */
+.bd-frame { position: relative; flex: none; }
+.bd-title {
+  position: absolute; left: 0; bottom: 100%; display: flex; align-items: center; gap: var(--space-2); box-sizing: border-box; height: 32px; padding: 0 0 4px;
+  transform-origin: 0 100%; transform: scale(min(3, 1 / var(--bd-zoom))); color: var(--text-secondary); font: var(--font-size-sm) var(--font-sans); white-space: nowrap;
+}
+.bd-title__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); font-weight: var(--weight-semibold); }
+.bd-title__size { font-family: var(--font-mono); font-variant-numeric: tabular-nums; margin-right: auto; }
+.bd-title__hint { color: var(--accent); }
+.bd-box { position: relative; }
+/* The active frame: an accent ring of the same width on screen at any zoom. */
+.bd-box.is-active { outline: calc(2px / var(--bd-zoom)) solid var(--accent); outline-offset: calc(2px / var(--bd-zoom)); }
+.bd-iframe { display: block; border: 0; background: var(--surface); }
+.bd-box > .bd-iframe, .bd-box > .bd-ph { box-shadow: var(--shadow-window); }
+/* Until clicked the frame is a picture: the cover takes the pointer, so the board pans and zooms over it. */
+.bd-cover { position: absolute; inset: 0; cursor: pointer; }
+.bd-cover:hover { background: var(--marquee); }
+.bd-ph { display: grid; place-items: center; box-sizing: border-box; border: var(--border-w) dashed var(--border-control); background: var(--surface-sunken); color: var(--text-secondary); font-size: 24px; }
+
+/* A frame on its own page: exactly its size; alone in a tab, centred on the desktop's ground. */
+.fr-page { display: grid; place-items: center; min-height: 100vh; background: var(--bg-desktop); }
+.fr-box { position: relative; overflow: hidden; background: var(--surface); color: var(--text); }
+

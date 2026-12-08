@@ -9,7 +9,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [architecture.md](architecture.md) | Repo layout, stack per app, how data flows from the phone to the Studio, auth |
 | [data-model.md](data-model.md) | D1 tables: accounts, projects, files with references and property values; what is a table and what is a file's body |
 | [api.md](api.md) | Every Worker endpoint, with request and response shapes |
-| [development.md](development.md) | Local dev loops, checks, deploy, migrations, APK builds |
+| [development.md](development.md) | Local dev loops, checks, the specimen app (cards, prototype boards, links), deploy, migrations, APK builds |
 | [testing.md](testing.md) | What runs where (unit, Worker and admin route tests), the route-test helpers, the tenancy map rule |
 | [infrastructure.md](infrastructure.md) | Cloudflare resources, auth, secrets |
 | [releasing.md](releasing.md) | One product version (SemVer 0.x), cutting a release, what a deployment does after |

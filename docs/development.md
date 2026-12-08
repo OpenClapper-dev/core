@@ -83,6 +83,61 @@ Worker tests (unit and route tests, see [testing](testing.md)): `pnpm -C apps/wo
 
 Agents can click through the Studio with the Playwright MCP: headless Chrome against `localhost:5173` (`pnpm dev` running). It is set up per machine, not in the repo: `claude mcp add playwright -- npx -y @playwright/mcp@latest --headless --isolated`, then `npx playwright install --with-deps chrome`. Snapshots land in `.playwright-mcp/` (gitignored). The phone app cannot be driven this way.
 
+## The specimen app
+
+`make specimen` (`apps/specimen`, <http://localhost:5175>, no Worker needed) is two things:
+
+- **Cards**: the overview of the UI library (`@openclapper/design`): colours, type, spacing, icons, brand and every component group, most in Light and Dark side by side. A new component gets its demo in its group's card (`src/cards/`, listed in `src/registry.ts`).
+- **Boards**: the place for prototypes, design workshops and audits (every hover state of the app side by side, a new page, a small change to a feature). Prototypes are built here and handed over as a link to a board or a frame, not as artifacts or separate pages. Not a Storybook: no stories, play functions or prop tables.
+
+### A board
+
+A board is a surface to pan and zoom, holding **frames** that run real code. One file per board, `apps/specimen/src/boards/<id>.tsx` (the file name is the id; an optional `<id>.css` beside it, its classes with a prefix of the board's own, since every board's CSS loads on every page). It is found by itself and listed under "Boards" in the navigation; there is no list to keep.
+
+```tsx
+import { defineBoard, useParam } from "../board";
+
+function Toolbar() {
+  const [variant, setVariant] = useParam("variant", "a"); // kept in the link: ?variant=b
+  return …;
+}
+
+export default defineBoard({
+  name: "Taskbar hover states",
+  issue: 537,                              // optional: links the issue in the board's bar
+  rows: [                                  // laid out row after row; no positions are stored
+    { heading: "Today", note: <p>What to compare.</p>, frames: [
+      { id: "bar", title: "Taskbar", size: { w: 900, h: 60 }, Component: Toolbar },
+      { id: "phone", title: "On the phone", size: "phone", device: true, Component: … },
+    ] },
+  ],
+});
+```
+
+- **Sizes**: free `{ w, h }` in CSS px, or a preset: `"phone"` (412 × 852), `"tablet"` (800 × 1216), `"desktop"` (a Studio window, 1280 × 800). With `device: true` the board draws the Android device (`src/board/AndroidFrame.tsx`) around the frame; the size is then the screen inside it.
+- **Rows** carry an optional `heading` and `note` (text or JSX) above their frames; a row may be a note alone. Steps of a prototype go one after the other, variants side by side.
+- **A frame is an embedded page**: an iframe on the frame's own route, rendering only its component at 100 %, so overlays (menus, popovers, dialogs), viewport units and shortcuts behave as in the app at the frame's size. The board scales the iframes; frames outside the viewport are not mounted (a placeholder of the same size), so a frame scrolled far away starts afresh.
+- **Using the board**: the wheel pans (Shift: sideways), Ctrl or ⌘ with the wheel or a pinch zooms around the pointer, dragging the ground (or anywhere with Space held, or with the middle button) pans; Fit and 100 % in the bar. A frame takes the pointer only once clicked (it is marked with an accent ring); Escape or a click outside gives the board its pointer back (an Escape that closes a menu inside the frame does not).
+- **Light and Dark**: one switch for the whole board in its bar (`?theme=dark` in the link), and one per frame in its title bar.
+- **Fake data**: `src/boards/fixtures/` holds a small fake project typed against `@openclapper/model` and the Studio's records (`FileRec`), so the typecheck breaks when they change; `fixtureErrors()` checks every body against the model's rules.
+- **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
+- **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
+
+The sample board (`src/boards/sample.tsx`) shows all of the above; it goes when the first real board lands.
+
+### Links
+
+Every page has its own link, so a page, a board, a frame or a state inside one can be handed over as a URL:
+
+| Link | Shows |
+| --- | --- |
+| `#/card/<id>` | a card (`#/` alone: the first card) |
+| `#/board/<id>` | a board, fitted to the window |
+| `#/board/<id>/<frame>` | a board, zoomed to that frame (each frame's title bar copies this link) |
+| `#/frame/<board>/<frame>` | one frame alone, what the board embeds ("open alone" in its title bar) |
+
+A query after any of them keeps state: `?theme=dark`, and whatever the board's frames keep with `useParam(name)` (`?variant=b`); a board passes its query to every frame, and a value set inside a frame goes up to the board's link. A link that matches nothing says so, with a way back.
+
 ## Ports
 
 Every local server has its own port, and each Worker its own debugger port; the table is `scripts/ports.mjs` (`node scripts/ports.mjs list`):

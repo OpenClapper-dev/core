@@ -28,7 +28,7 @@ The owner talks to you in English.
 | `packages/vocab` | The first app's shared vocabularies, still used by its clients until they are rebuilt; nothing new goes here |
 | `packages/fov-math` | Camera/lens/FOV/overlay/reframe math |
 | `packages/ui` | The first app's web design system (`@openclapper/ui`); nothing uses it any more, deleted at the cutover |
-| `packages/design` + `apps/specimen` | The design system (`@openclapper/design`, `docs/rewrite/`) of the rebuilt clients and its specimen app (`make specimen`); never on the same page as `@openclapper/ui`. Fixes to how something looks or behaves go here, not into an app |
+| `packages/design` + `apps/specimen` | The design system (`@openclapper/design`, `docs/rewrite/`) of the rebuilt clients and its specimen app (`make specimen`: `src/cards/` the overview of the UI library, `src/boards/` one file per prototype board, `src/board/` the board itself; `docs/development.md`, "The specimen app"); never on the same page as `@openclapper/ui`. Fixes to how something looks or behaves go here, not into an app |
 | `packages/service-kit` | What both Workers share: `http.ts` router + `assert*` helpers, Access verification, password hashing |
 
 ## Core model in one paragraph
@@ -43,6 +43,7 @@ A **shot** holds the metadata (name, location, INT/EXT, light phases + artificia
   - Rejected uploads stay queued as `stuck`.
   - Drafts and sequences are persisted.
   Keep it that way.
+- **Prototypes and design workshops are boards in the specimen app** (`apps/specimen/src/boards/<id>.tsx`, `docs/development.md`, "The specimen app"), handed over as a link to the board or frame (`http://localhost:5175/#/board/<id>`), not as artifacts or separate pages. A board is removed, or becomes a design-system component, once decided.
 - **Shared rules go in `packages/model`** and are reused by the Worker. Interactive edits are validated strictly, uploads leniently.
 - **Migrations**: a new numbered file for every change; never edit an applied one. Production holds real data now: ask before anything destructive.
 - **Match the surrounding code**: terse doc comments on exported functions explaining *why*; plain CSS on the design tokens, never hard-coded colours (`docs/design.md`; both themes, Sun and Set, must stay high contrast); mobile UI from `src/ui` (primitives, `makeStyles`/`useTheme`). No new dependencies without a reason (the sun math and combobox are hand-written on purpose).

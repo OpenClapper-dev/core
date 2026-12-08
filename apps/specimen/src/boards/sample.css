@@ -1,0 +1,8 @@
+/* The sample board's frames. A board's own classes carry its prefix: every board's CSS is loaded on every page. */
+.smp-pad { box-sizing: border-box; height: 100%; padding: var(--space-6); }
+.smp-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-5); }
+.smp-stack { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-5); overflow: auto; }
+.smp-stack > .fl-inspect { align-self: stretch; }
+.smp-pop { margin: 0; }
+.smp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--space-5); align-content: start; padding: var(--space-4); }
+.smp-ph { position: absolute; inset: 0; background: var(--surface-sunken); }

@@ -11,7 +11,8 @@
     "skipLibCheck": true,
     "isolatedModules": true,
     "types": ["vite/client"],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "paths": { "@studio/*": ["../studio/src/*"] }
   },
   "include": ["src"]
 }
