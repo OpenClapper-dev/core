@@ -6,7 +6,7 @@ The three windows that open a shot, a set and a location. Specified in [04](04-s
 
 ## The prototype
 
-`make specimen`, then <http://localhost:5175/#/ux/u3>. Code: `apps/specimen/src/ux/u3/`. Fake data (the project of U1), no server; a reload resets every change. The bar at the very top is not part of the design: it stands for opening a file from the browser and offers six of them.
+Removed in [#526](https://github.com/OpenClapper-dev/core/issues/526); it can be read at tag `v0.20.2` (`apps/specimen/src/ux/u3/`, e.g. `git show v0.20.2:apps/specimen/src/ux/u3/`, or check out the tag and run `make specimen`, then `#/ux/u3`). Fake data (the project of U1), no server; a reload resets every change. The bar at the very top is not part of the design: it stands for opening a file from the browser and offers six of them.
 
 | File in the top bar | What it shows |
 | --- | --- |

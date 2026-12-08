@@ -10,8 +10,6 @@ html, body, #root { height: 100%; margin: 0; }
 .sp-head { padding: 16px 16px 8px; border-bottom: 1px solid var(--border-divider); }
 .sp-head h1 { margin: 0; font-size: var(--font-size-xl); }
 .sp-head p { margin: 4px 0 0; color: var(--text-secondary); }
-.sp-full { position: fixed; inset: 0; overflow: hidden; }
-.sp-back { position: fixed; left: 8px; bottom: 48px; z-index: 2000; }
 
 /* Card helpers, from the export's guidelines/card.css. */
 .pair { display: grid; grid-template-columns: 1fr 1fr; }

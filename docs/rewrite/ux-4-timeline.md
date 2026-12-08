@@ -6,7 +6,7 @@ The window that opens a timeline, and the master timeline. Specified in [06](06-
 
 ## The prototype
 
-`make specimen`, then <http://localhost:5175/#/ux/u4>. Code: `apps/specimen/src/ux/u4/`. Fake data (the project of U1 and U3), no server; a reload resets every change except the arrangement of the panels. The bar at the very top is not part of the design: it stands for opening a file and offers three timelines and the master.
+Removed in [#526](https://github.com/OpenClapper-dev/core/issues/526); it can be read at tag `v0.20.2` (`apps/specimen/src/ux/u4/`, e.g. `git show v0.20.2:apps/specimen/src/ux/u4/`, or check out the tag and run `make specimen`, then `#/ux/u4`). Fake data (the project of U1 and U3), no server; a reload resets every change except the arrangement of the panels. The bar at the very top is not part of the design: it stands for opening a file and offers three timelines and the master.
 
 ## Round 1: what is in it
 

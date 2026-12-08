@@ -6,7 +6,7 @@ The one tool for drawing, placing pictures and framing. Specified in [05](05-com
 
 ## The prototype
 
-`make specimen`, then <http://localhost:5175/#/ux/u2>. Code: `apps/specimen/src/ux/u2/`. Fake data, no server; a reload resets every change. The bar at the very top is not part of the design.
+Removed in [#526](https://github.com/OpenClapper-dev/core/issues/526); it can be read at tag `v0.20.2` (`apps/specimen/src/ux/u2/`, e.g. `git show v0.20.2:apps/specimen/src/ux/u2/`, or check out the tag and run `make specimen`, then `#/ux/u2`). Fake data, no server; a reload resets every change. The bar at the very top is not part of the design.
 
 The frames are drawn with the real math of workshop 02: the base photo is 4:3 at a 24 mm equivalent (74° × 59°), and each frame is what its format, focal length, multiplier and squeeze see against that.
 

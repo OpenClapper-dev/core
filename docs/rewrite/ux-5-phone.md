@@ -6,7 +6,7 @@ The one app for phones and tablets. Specified in [03](03-capture.md) and [09](09
 
 ## The prototype
 
-`make specimen`, then <http://localhost:5175/#/ux/u5>. Code: `apps/specimen/src/ux/u5/`. The app runs inside a drawn device. Fake data, no camera, no server; a reload resets everything. The bar at the very top is not part of the design: it switches between phone and tablet, how the device is held, and "First start".
+Removed in [#526](https://github.com/OpenClapper-dev/core/issues/526); it can be read at tag `v0.20.2` (`apps/specimen/src/ux/u5/`, e.g. `git show v0.20.2:apps/specimen/src/ux/u5/`, or check out the tag and run `make specimen`, then `#/ux/u5`). The app runs inside a drawn device. Fake data, no camera, no server; a reload resets everything. The bar at the very top is not part of the design: it switches between phone and tablet, how the device is held, and "First start".
 
 The frames in the camera are drawn with the real math of [02](02-optics.md) against the angle of view of the lens in use.
 

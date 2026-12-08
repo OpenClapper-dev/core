@@ -6,7 +6,7 @@ The camera layout editor, the Devices app, and the two extensions with their app
 
 ## The prototype
 
-`make specimen`, then <http://localhost:5175/#/ux/u6>. Code: `apps/specimen/src/ux/u6/`. Fake data, no phone, no Bluetooth, no server; a reload resets everything except the arrangement of the panels. The bar at the very top is not part of the design: it switches between five places.
+Removed in [#526](https://github.com/OpenClapper-dev/core/issues/526); it can be read at tag `v0.20.2` (`apps/specimen/src/ux/u6/`, e.g. `git show v0.20.2:apps/specimen/src/ux/u6/`, or check out the tag and run `make specimen`, then `#/ux/u6`). Fake data, no phone, no Bluetooth, no server; a reload resets everything except the arrangement of the panels. The bar at the very top is not part of the design: it switches between five places.
 
 ## Round 1: what is in it
 

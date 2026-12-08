@@ -1,4 +1,4 @@
-// The canvas tool (docs/features/canvas.md; UX workshop U2, apps/specimen/src/ux/u2/Canvas.tsx): objects in
+// The canvas tool (docs/features/canvas.md; UX workshop U2, apps/specimen/src/ux/u2/Canvas.tsx at tag v0.20.2): objects in
 // one stack (pens, lines, arrows, rectangles, ellipses, text, stencils, placed photos, groups) selected,
 // moved, resized, rotated and layered as in a drawing program; a surface (a base photo or paper) at the
 // bottom; frames on a base photo drawn with the optics math; comments; view modes, Compare, zoom and pan,

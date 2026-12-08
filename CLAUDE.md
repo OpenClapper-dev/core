@@ -7,7 +7,7 @@ Single-user tool for film location scouting and shoot planning:
 
 The owner talks to you in English.
 
-**Mid-rewrite (epic #371).** The app is being rebuilt on `main` step by step from the decided specification in `docs/rewrite/` (`10-conclusion.md` has the target model and the build order B0–B11). The Worker serves the new model and the Studio is being rebuilt on it (the first app's Studio code is at tag v0.16.0, read it there for a step's inventory); the phone app is being rebuilt in step B3 (#375). When building a step: the prototypes show the design, not the feature list. Carry over everything today's app can do unless a workshop page drops it.
+**Mid-rewrite (epic #371).** The app is being rebuilt on `main` step by step from the decided specification in `docs/rewrite/` (`10-conclusion.md` has the target model and the build order B0–B11). The Worker serves the new model and the Studio is being rebuilt on it (the first app's Studio code is at tag v0.16.0, read it there for a step's inventory); the phone app is being rebuilt in step B3 (#375). When building a step: the UX workshops' prototypes (removed in #526, readable at tag `v0.20.2` under `apps/specimen/src/ux/`) show the design, not the feature list. Carry over everything today's app can do unless a workshop page drops it.
 
 ## Read first
 

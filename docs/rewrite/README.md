@@ -2,6 +2,8 @@
 
 Planning for the composition-first rewrite (epic [#326](https://github.com/OpenClapper-dev/core/issues/326)). These pages describe where the app is going, not what it does today: the reference documentation in [`docs/`](../README.md) stays the truth about the current code until the rebuild replaces it.
 
+> Since [#526](https://github.com/OpenClapper-dev/core/issues/526) the workshop prototypes (and the specimen's kits) are gone from the specimen app; they can be read at tag `v0.20.2` (`apps/specimen/src/ux/`). New prototypes are boards in the specimen app ([development.md](../development.md#the-specimen-app)).
+
 The app grew out of a viewfinder helper. A photo cannot exist without a rig and a shot, frame logic reaches into layers, bakes, timeline clips and thumbnails, and expert features (lights, flows, camera control) sit in the core path. The rewrite turns this into isolated building blocks that the user links, with expert features packaged as extensions, on a new design system built for the desktop-style Studio.
 
 ## Rules of this phase

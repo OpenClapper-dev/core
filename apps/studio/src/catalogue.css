@@ -1,4 +1,4 @@
-/* The Project app's property catalogue, naming patterns and the AI dialogs (from UX workshop U1, apps/specimen/src/ux/u1). */
+/* The Project app's property catalogue, naming patterns and the AI dialogs (from UX workshop U1, apps/specimen/src/ux/u1 at tag v0.20.2). */
 .pc-none { color: var(--text-disabled); }
 .pc-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .pc-tag { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; border: var(--border-w) solid var(--border-divider); border-radius: 9px; line-height: 16px; font-size: var(--font-size-2xs); white-space: nowrap; }

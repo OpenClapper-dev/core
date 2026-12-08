@@ -50,7 +50,8 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
   const root = useRef<HTMLDivElement>(null);
   const cur = desks.find((d) => d.id === shown) || desks.find((d) => d.id === current) || desks[0] || { id: undefined, label: "", windows: [] };
   const cards = cur.windows;
-  useEffect(() => { root.current?.focus(); }, []);
+  // Without scrolling: where it is not the whole screen (a specimen card) taking focus would jump the page to it.
+  useEffect(() => { root.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => { setCursor((c) => Math.min(c, Math.max(0, cards.length - 1))); }, [cards.length]);
   const onKey = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
     if (renaming || (e.target as HTMLElement).tagName === "INPUT") return;
