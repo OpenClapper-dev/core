@@ -307,3 +307,34 @@ export function remoteRows(ids: readonly string[], arrange: RemotesArrangement):
   for (let i = 0; i < shown.length; i += 2) rows.push(shown.slice(i, i + 2));
   return rows;
 }
+
+/** The least share a remote keeps of the room it shares with its neighbours (#607): dragging never closes one. */
+export const REMOTE_SHARE_MIN = 0.12;
+
+/**
+ * The shares of the room for `keys` (#607), summing to 1: what the device kept for each, a key without one (a remote
+ * just added) the mean of those kept, so it gets an average share; normalised, so one taken off gives its room back.
+ */
+export function remoteShares(keys: readonly string[], kept: Readonly<Record<string, number>>): number[] {
+  const valid = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
+  const present = keys.map((k) => kept[k]).filter(valid);
+  const mean = present.length ? present.reduce((a, b) => a + b, 0) / present.length : 1;
+  const raw = keys.map((k) => (valid(kept[k]) ? kept[k] : mean));
+  const sum = raw.reduce((a, b) => a + b, 0);
+  return raw.map((v) => v / sum);
+}
+
+/**
+ * The shares after the border behind item `border` moved by `by` (a fraction of the whole room, positive towards the
+ * end): only its two neighbours trade room, neither going under `min` (or under its share when that is already less),
+ * so the others and the sum stay as they were. Computed from the shares at the drag's start, not step by step.
+ */
+export function dragShares(shares: readonly number[], border: number, by: number, min = REMOTE_SHARE_MIN): number[] {
+  const out = [...shares];
+  if (border < 0 || border + 1 >= shares.length || !Number.isFinite(by)) return out;
+  const a = shares[border], b = shares[border + 1], both = a + b;
+  const next = Math.min(both - Math.min(min, b), Math.max(Math.min(min, a), a + by));
+  out[border] = next;
+  out[border + 1] = both - next;
+  return out;
+}
