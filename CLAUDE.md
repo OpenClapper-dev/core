@@ -43,7 +43,7 @@ A **shot** holds the metadata (name, location, INT/EXT, light phases + artificia
   - Rejected uploads stay queued as `stuck`.
   - Drafts and sequences are persisted.
   Keep it that way.
-- **A prototype is a board in the specimen app.** When the owner asks to prototype, mock up or sketch something, to see variants or the steps of a flow, or for an audit to look through (every hover state, every empty state): add a board (`apps/specimen/src/boards/<id>.tsx`; how: `docs/development.md`, "The specimen app"), one frame per step, variant or state, built from real code (`@openclapper/design`, Studio parts through `@studio/…` where they run without the store). Hand it over as a link to the board or frame (`http://localhost:5175/#/board/<id>`), not as an artifact, a separate page or a change to the app itself. A board is removed, or becomes a design-system component, once decided.
+- **A prototype is a board in the specimen app.** When the owner says yes to the prototype question ("How a build is run") or asks to prototype, mock up or sketch something, to see variants or the steps of a flow, or for an audit to look through (every hover state, every empty state): add a board (`apps/specimen/src/boards/<id>.tsx`; how: `docs/development.md`, "The specimen app"), one frame per step, variant or state, built from real code (`@openclapper/design`, Studio parts through `@studio/…` where they run without the store). Hand it over as a link to the board or frame (`http://localhost:5175/#/board/<id>`), not as an artifact, a separate page or a change to the app itself. A board is removed, or becomes a design-system component, once decided.
 - **Shared rules go in `packages/model`** and are reused by the Worker. Interactive edits are validated strictly, uploads leniently.
 - **Migrations**: a new numbered file for every change; never edit an applied one. Production holds real data now: ask before anything destructive.
 - **Match the surrounding code**: terse doc comments on exported functions explaining *why*; plain CSS on the design tokens, never hard-coded colours (`docs/design.md`; both themes, Sun and Set, must stay high contrast); mobile UI from `src/ui` (primitives, `makeStyles`/`useTheme`). No new dependencies without a reason (the sun math and combobox are hand-written on purpose).
@@ -53,9 +53,17 @@ A **shot** holds the metadata (name, location, INT/EXT, light phases + artificia
 - **CI is a gate**: never pass `--admin` to `gh pr merge`; a red check is fixed, not bypassed.
 - **Deploys to production are done by the owner**, from the deployment repository `OpenClapper-dev/deploy` (its "Production · …" and "Staging · …" workflows: Release (production), Update (staging: server and app from one commit), Bootstrap (creates an instance's database and bucket, once), Deploy server (never creates them), Build phone app, Recreate from production (staging); its GitHub environments `production` and `staging` hold each instance's settings, see `docs/self-hosting.md`). This repository is for development and is a black box to that one: scripts and reusable workflows read every setting from the environment, never from a settings file or a path outside the checkout, and the Makefile's targets are local-only (no deploy targets, nothing a deployment calls). The tracked `wrangler.jsonc` files are local-dev only: never put an account, database or Access id back into them. You prepare, check and commit. You may apply additive remote migrations when asked. Commit only when asked or when working through an agreed plan; work on a branch.
 
+## How a build is run
+
+For everything the owner asks you to build, from an issue or from the chat.
+
+- **Clarify first.** Challenge the idea and ask your questions before writing code (step 2 below says how); a brief in the chat gets the same round as an issue.
+- **The last question is always the prototype.** When nothing else is open, close the round by asking whether the owner wants a prototype (a board in the specimen app, see the rules of the house) before the build. Ask it every time: also when the work looks small or not like design, and on its own when there was nothing else to ask. The owner decides, not you. On a yes, build the board, hand over its link and settle it with the owner before implementing.
+- **Plan on Fable, build on Opus 5.5.** The owner drives sessions with Opus 5.5. Design, planning, organisation and the hard reasoning (reading and challenging the request, the questions, the approach, the prototype, the split into steps and PRs) are delegated to a Fable agent (Agent tool, `model: "fable"`); the session passes that agent's questions on to the owner and the answers back. Once the requirements and the prototype are settled with the owner, the implementation is handed to an Opus 5.5 agent (`model: "opus"`), briefed with what was decided. A session that runs on Fable itself plans directly and delegates only the implementation.
+
 ## Working from a GitHub issue
 
-When the owner hands you an issue (a number or a link), that means: read it, challenge it, then build it on a branch with a PR.
+When the owner hands you an issue (a number or a link), that means: read it, challenge it, then build it on a branch with a PR. "How a build is run" above applies.
 
 1. **Read it** with `gh` (installed and logged in): `gh issue view <n> --json title,body,comments,labels`. The plain `gh issue view` fails on this repo (classic Projects deprecation).
 2. **Challenge it before writing code.** Issues are written brainstorm-style: treat them as ideas to check, not as a spec. Read the affected code and the feature page in `docs/features/`, then stop and reply with:
@@ -63,7 +71,7 @@ When the owner hands you an issue (a number or a link), that means: read it, cha
    - where the idea is weak, inconsistent with the rest of the app, or has a better alternative: say so plainly, including UX improvements;
    - your proposed approach (UX and data/API) in a few lines.
 
-   Wait for the owner's answers before implementing. Skip this stop only if the issue is unambiguous and you have no objections, and say so.
+   Wait for the owner's answers before implementing. If the issue is unambiguous and you have no objections, say so; the prototype question is still asked.
 3. **Branch** from an up-to-date `main`: `feat/<n>-<slug>` or `fix/<n>-<slug>`.
 4. **Implement**, update the docs in the same commits, run the checks below, commit per meaningful step.
 5. **Push and open a PR** that links the issue (`Closes #<n>` in the body). The body covers what changed, the decisions you made, what was checked, and what was not clicked through.
