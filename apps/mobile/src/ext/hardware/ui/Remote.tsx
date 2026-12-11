@@ -12,20 +12,31 @@ import { LinkMark, linkOf } from "./parts";
 /**
  * A remote in use (#426): its panes, each one device with the controls picked for it in the Studio, live. A general
  * part: Flows shows it beside a flow or over it. While shown, the devices on it are held by hand (passive mode), so a
- * light on it that no flow drives answers its slider.
+ * light on it that no flow drives answers its slider. Several can show at once (the Remotes tab, #603; a flow's remote
+ * stays mounted behind another tab): each holds under a `source` of its own, so one closing does not let go of another's.
  */
-export function RemoteView({ remote, side }: { remote: PhoneRemote; /** Panes side by side (room across) or one under the other. */ side?: boolean }) {
+export function RemoteView({ remote, side, source = "remote", held = true, hint = true }: {
+  remote: PhoneRemote;
+  /** Panes side by side (room across) or one under the other. */
+  side?: boolean;
+  /** The name its hold on the devices goes under (proxy.ts `claim`): one per place a remote shows. */
+  source?: string;
+  /** false: shown but not in front (its tab is behind another), so its devices are let go. */
+  held?: boolean;
+  /** false when the screen around it says itself that no device holds the connections. */
+  hint?: boolean;
+}) {
   const s = useStyles();
   const devices = useDevices();
   const { state } = useHardware();
   const onIt = remote.body.panes.flatMap((p) => (p.device ? [p.device] : [])).join(",");
-  useEffect(() => { claim("remote", onIt ? { hands: onIt.split(",") } : null); return () => claim("remote", null); }, [onIt]);
+  useEffect(() => { claim(source, held && onIt ? { hands: onIt.split(",") } : null); return () => claim(source, null); }, [onIt, source, held]);
   const live = (id: string): FixtureLive | undefined => state?.devices.find((x) => x.id === id);
   return (
     <ScrollView style={s.fill} contentContainerStyle={[s.panes, side && s.side]}>
       {remote.body.panes.map((p) => <Pane key={p.id} pane={p} remoteId={remote.id} d={devices.find((x) => x.id === p.device)} live={p.device ? live(p.device) : undefined} proxy={!!state?.proxy} grow={!!side} />)}
       {!remote.body.panes.length && <Hint>Nothing on this remote yet: add panes and controls in the Studio (Remotes).</Hint>}
-      {!state?.proxy && <Hint>No device holds the connections: the controls answer once one does (Hardware).</Hint>}
+      {hint && !state?.proxy && <Hint>No device holds the connections: the controls answer once one does (Hardware).</Hint>}
     </ScrollView>
   );
 }

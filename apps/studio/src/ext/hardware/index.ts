@@ -9,6 +9,7 @@ import { Card, Toolbar, arrange, cells, setAsleep, useContext } from "./view";
 
 registerDeviceView({ extension: "hardware", kinds: HARDWARE_TYPES, useContext, Card, cells, arrange, setAsleep, Toolbar });
 registerPhoneTab({ id: "hardware", label: "Hardware", icon: "light-fixture", extension: "hardware" });
+registerPhoneTab({ id: "remotes", label: "Remotes", icon: "sliders", extension: "hardware" });
 // Remotes (#426): a remote control built from chosen controls of the account's devices; a file of the account home.
 registerApp({
   id: "remotes", name: "Remotes", glyph: "sliders", color: 9, tier: "extension", extension: "hardware", singleton: true, opens: ["remote"],
