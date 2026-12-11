@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { formatRemoteFile, importChoices, mapPanes, parseRemoteFile, uniqueRemoteName } from "./remoteFile.ts";
-import { fitItems, paneWithDevice, remoteRows, type RemoteBody } from "./remote.ts";
+import { dragShares, fitItems, paneWithDevice, REMOTE_SHARE_MIN, remoteRows, remoteShares, type RemoteBody } from "./remote.ts";
 import { modelOf } from "./catalogue.ts";
 
 const dev = "6f1c2c1e-1111-4111-8111-111111111111";
@@ -76,4 +76,31 @@ test("several remotes in one view: alone side by side and stacked, two to a row 
   assert.deepEqual(remoteRows(["a", "b", "c"], "grid"), [["a", "b"], ["c"]]);
   assert.deepEqual(remoteRows(["a", "b", "c", "d", "e"], "grid"), [["a", "b"], ["c", "d"]]);
   assert.deepEqual(remoteRows([], "grid"), []);
+});
+
+const near = (got: number[], want: number[], msg?: string) => {
+  assert.equal(got.length, want.length, msg);
+  got.forEach((g, i) => assert.ok(Math.abs(g - want[i]) < 1e-9, `${msg ?? ""}: ${got.join(", ")} is not ${want.join(", ")}`));
+};
+
+test("the shares of the room (#607): equal to start with, kept ones normalised, one added takes an average share", () => {
+  near(remoteShares(["a", "b", "c"], {}), [1 / 3, 1 / 3, 1 / 3]);
+  near(remoteShares(["a", "b"], { a: 0.75, b: 0.25 }), [0.75, 0.25]);
+  near(remoteShares(["a", "b", "c"], { a: 0.6, b: 0.2 }), [0.6 / 1.2, 0.2 / 1.2, 0.4 / 1.2], "the new one the mean of those kept");
+  near(remoteShares(["a", "c"], { a: 0.5, b: 0.3, c: 0.2 }), [0.5 / 0.7, 0.2 / 0.7], "one taken off gives its room back");
+  near(remoteShares(["a", "b"], { a: Number.NaN, b: -1 }), [0.5, 0.5], "what is not a share is left out");
+  assert.deepEqual(remoteShares([], {}), []);
+});
+
+test("a border dragged trades room between its two neighbours only, each keeping its least share (#607)", () => {
+  near(dragShares([0.25, 0.25, 0.5], 0, 0.1), [0.35, 0.15, 0.5]);
+  near(dragShares([0.25, 0.25, 0.5], 1, -0.05), [0.25, 0.2, 0.55]);
+  near(dragShares([0.5, 0.5], 0, 0.9), [1 - REMOTE_SHARE_MIN, REMOTE_SHARE_MIN], "stops at the least share");
+  near(dragShares([0.5, 0.5], 0, -0.9), [REMOTE_SHARE_MIN, 1 - REMOTE_SHARE_MIN]);
+  near(dragShares([0.05, 0.95], 0, -0.02), [0.05, 0.95], "one already under it does not shrink further");
+  near(dragShares([0.05, 0.95], 0, 0.1), [0.15, 0.85], "but grows");
+  near(dragShares([0.5, 0.5], 1, 0.2), [0.5, 0.5], "a border that is not there changes nothing");
+  const after = dragShares([0.1, 0.2, 0.3, 0.4], 2, 0.3);
+  near(after, [0.1, 0.2, 0.3 + 0.4 - REMOTE_SHARE_MIN, REMOTE_SHARE_MIN]);
+  assert.ok(Math.abs(after.reduce((a, b) => a + b, 0) - 1) < 1e-9, "the sum stays");
 });
