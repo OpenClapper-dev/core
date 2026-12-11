@@ -289,3 +289,21 @@ function setSwitches(m: Model, live: FixtureLive | undefined, changes: readonly 
   for (const [sw, on] of changes) set(sw, on);
   return [...out.values()];
 }
+
+/**
+ * Several remotes in one view (#603: the Remotes tab of a phone or tablet): how many at once, and how they share the
+ * room: beside each other, one under the other, or two to a row.
+ */
+export const REMOTES_AT_ONCE = 4;
+export type RemotesArrangement = "side" | "stack" | "grid";
+/**
+ * The rows a view of several remotes has, each the ids beside each other in it. Side by side and stacked, every remote
+ * is alone (the view lays those out across or down); the grid pairs them, so a third has the whole width of its row.
+ */
+export function remoteRows(ids: readonly string[], arrange: RemotesArrangement): string[][] {
+  const shown = ids.slice(0, REMOTES_AT_ONCE);
+  if (arrange !== "grid") return shown.map((id) => [id]);
+  const rows: string[][] = [];
+  for (let i = 0; i < shown.length; i += 2) rows.push(shown.slice(i, i + 2));
+  return rows;
+}

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { formatRemoteFile, importChoices, mapPanes, parseRemoteFile, uniqueRemoteName } from "./remoteFile.ts";
-import { fitItems, paneWithDevice, type RemoteBody } from "./remote.ts";
+import { fitItems, paneWithDevice, remoteRows, type RemoteBody } from "./remote.ts";
 import { modelOf } from "./catalogue.ts";
 
 const dev = "6f1c2c1e-1111-4111-8111-111111111111";
@@ -68,4 +68,12 @@ test("a pane given another device keeps what that model can take", () => {
   assert.equal(r.dropped, 1);
   assert.equal(r.pane.model, "aputure-mc");
   assert.deepEqual(fitItems([{ off: [{ control: "no-such-control" }], label: "Off" }], mc), [], "an off button left with nothing goes");
+});
+
+test("several remotes in one view: alone side by side and stacked, two to a row in the grid, four at most", () => {
+  assert.deepEqual(remoteRows(["a", "b", "c"], "side"), [["a"], ["b"], ["c"]]);
+  assert.deepEqual(remoteRows(["a", "b"], "stack"), [["a"], ["b"]]);
+  assert.deepEqual(remoteRows(["a", "b", "c"], "grid"), [["a", "b"], ["c"]]);
+  assert.deepEqual(remoteRows(["a", "b", "c", "d", "e"], "grid"), [["a", "b"], ["c", "d"]]);
+  assert.deepEqual(remoteRows([], "grid"), []);
 });
