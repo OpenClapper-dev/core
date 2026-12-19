@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addDays, fmtAhead, fmtDate, isDate, itemAt, localDate, newProgression, nextListDate, shotCover, shotFacts,
   type FrameValues, type Progression, type Ref, type ShotChip, type ShotListDoc,
@@ -145,7 +146,8 @@ function ShotListApp({ active }: { active: boolean }) {
     const tickIt = () => tick(cur!.f.id, e.shot, !e.done);
     const more = online && <IconButton plain icon="more-vertical" label="More" onPress={() => setMenu(i)} />;
     if (view === "cards") {
-      const w = width - 32 - (portrait ? 0 : 88);
+      // The card's inner width: the list's padding and the card's border off.
+      const w = width - 32 - 4 - (portrait ? 0 : 88);
       return (
         <Pressable onPress={() => setOpen(i)} style={[s.card, lifted && s.lifted, e.done && s.done]} accessibilityRole="button" accessibilityLabel={name}>
           <Thumb shot={shot} files={files} w={w} h={Math.round(w / 3)} />
@@ -315,6 +317,8 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, onIndex, onClose
   const s = useStyles();
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
+  // The sheet is drawn under the status and navigation bars (translucent): keep it clear of both.
+  const ins = useSafeAreaInsets();
   const frameIds = useFrameIds(files);
   const [pic, setPic] = useState(0);
   const e = doc.entries[index], shot = live(files, e.shot), facts = factsOf(shot, defs, files);
@@ -327,12 +331,12 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, onIndex, onClose
   const shown = pics[Math.min(pic, pics.length - 1)];
   const go = (i: number) => { setPic(0); onIndex(i); };
   const near = (i: number) => live(files, doc.entries[i]?.shot)?.name ?? "A shot that is gone";
-  const panelW = width - 32, bodyW = portrait ? panelW - 48 : ((panelW - 72) * 3) / 5;
-  const picH = Math.min(bodyW * 0.6, height * (portrait ? 0.38 : 0.5));
+  const panelW = width - 32 - ins.left - ins.right, bodyW = portrait ? panelW - 48 : ((panelW - 72) * 3) / 5;
+  const picH = Math.min(bodyW * 0.6, (height - ins.top - ins.bottom) * (portrait ? 0.38 : 0.5));
   const edit = () => { if (openApp("shots", e.shot)) onClose(); else toast("Shots is not a tab on this device", "danger"); };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={s.scrim} onPress={onClose} accessibilityLabel="Close">
+      <Pressable style={[s.scrim, { paddingTop: 16 + ins.top, paddingBottom: 16 + ins.bottom, paddingLeft: 16 + ins.left, paddingRight: 16 + ins.right }]} onPress={onClose} accessibilityLabel="Close">
         <Pressable style={s.panel} onPress={() => undefined}>
           <View style={s.panelHead}>
             <Text style={s.bigNo}>{index + 1}</Text>
@@ -379,7 +383,8 @@ const useStyles = makeStyles((c) => ({
   noPic: { alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg, borderRadius: RADIUS.xs, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 14, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   lifted: { borderWidth: 2, borderColor: c.accent, borderRadius: RADIUS.sm },
-  card: { overflow: "hidden", borderRadius: RADIUS.md, borderWidth: 2, borderColor: c.border, backgroundColor: c.surface },
+  // No overflow: "hidden" here: with it, the tablet drew the cards empty (seen on Android; cause not pinned down).
+  card: { borderRadius: RADIUS.md, borderWidth: 2, borderColor: c.border, backgroundColor: c.surface },
   done: { opacity: 0.85 },
   cardBar: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingRight: 14 },
   no: { ...type("heading", "bold"), ...num, minWidth: 30, textAlign: "right", color: c.textDim },
