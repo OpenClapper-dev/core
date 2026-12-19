@@ -72,7 +72,7 @@ export function useSeen(ref: PicRef | null, files: ReadonlyMap<string, FileRec>,
   if (f.type === "canvas") {
     want(f);
     const b = bodies.get(f.id), body = b?.body, base = b?.base ? files.get(b.base) : undefined;
-    const saved = f.updated_at !== f.created_at;
+    const saved = !!f.updated_at && f.updated_at !== f.created_at; // a canvas never saved has no render yet
     const src = saved ? { uri: canvasImageUrl(f, "render"), headers: authHeaders() } : base ? imageSource(base.id, "preview") : null;
     const aspect = body?.surface.kind === "blank" ? body.surface.aspect : aspectOf(base);
     const frames = body?.frames ?? [];
