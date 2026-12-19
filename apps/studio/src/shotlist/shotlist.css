@@ -79,3 +79,5 @@
 .sl-pick.is-taken .sl-thumb { opacity: .5; }
 .sl-pick__taken { flex: none; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .sl-picks > .oc-empty { padding: var(--space-7); }
+/* Done is green, not the accent (owner, #617). */
+.oc-check.sl-done input:checked+.oc-check__box { border-color: var(--success); background: var(--success); color: var(--text-inverse); }
