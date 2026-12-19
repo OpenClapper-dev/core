@@ -176,7 +176,7 @@ function Rows({ doc, ctx, missing, onEntries, onOpenShot }: { doc: ShotListDoc; 
           <span className="sl-row__set">{facts.set ? <><Icon name="building" size={12} />{facts.set}</> : shot ? "No set" : ""}</span>
         </span>
         <Chips chips={facts.chips} />
-        <span data-nodrag><Checkbox className="sl-done" checked={e.done} onChange={(v) => onEntries(entries.map((x, k) => (k === i ? { ...x, done: v } : x)))} aria-label="Done" /></span>
+        <span data-nodrag><Checkbox checked={e.done} onChange={(v) => onEntries(entries.map((x, k) => (k === i ? { ...x, done: v } : x)))} aria-label="Done" /></span>
         <Button variant="quiet" size="sm" icon="close" label="Remove from the list" onClick={() => onEntries(entries.filter((_, k) => k !== i))} />
       </>
     );

@@ -77,14 +77,13 @@ function Tick({ done, onPress }: { done: boolean; onPress: () => void }) {
   return (
     <Pressable onPress={onPress} hitSlop={6} accessibilityRole="checkbox" accessibilityLabel="Done" accessibilityState={{ checked: done }}
       style={({ pressed }) => [s.tick, done && s.tickOn, pressed && { opacity: 0.7 }]}>
-      <Icon name="check" size={28} color={done ? c.onOk : "transparent"} />
+      <Icon name="check" size={28} color={done ? c.onAccent : "transparent"} />
     </Pressable>
   );
 }
 
 function ShotListApp({ active }: { active: boolean }) {
   const s = useStyles();
-  const { c } = useTheme();
   const project = useProject();
   const files = useLibraryMap();
   const defs = useDefinitions();
@@ -147,12 +146,11 @@ function ShotListApp({ active }: { active: boolean }) {
     const tickIt = () => tick(cur!.f.id, e.shot, !e.done);
     const more = online && <IconButton plain icon="more-vertical" label="More" onPress={() => setMenu(i)} />;
     if (view === "cards") {
-      // The card's width: the list's padding off (its outline is drawn over it).
-      const w = width - 32 - (portrait ? 0 : 88);
+      // The card's inner width: the list's padding and the card's border off.
+      const w = width - 32 - 4 - (portrait ? 0 : 88);
       return (
-        <Pressable onPress={() => setOpen(i)} style={[s.card, e.done && s.done]} accessibilityRole="button" accessibilityLabel={name}>
-          {/* The picture takes the card's top corners (the card itself does not clip). */}
-          <View style={s.cardPic}><Thumb shot={shot} files={files} w={w} h={Math.round(w / 3)} /></View>
+        <Pressable onPress={() => setOpen(i)} style={[s.card, lifted && s.lifted, e.done && s.done]} accessibilityRole="button" accessibilityLabel={name}>
+          <Thumb shot={shot} files={files} w={w} h={Math.round(w / 3)} />
           <View style={s.cardBar}>
             {grip ?? <View style={{ width: 8 }} />}
             <Text style={[s.no, e.done && s.dim]}>{i + 1}</Text>
@@ -164,8 +162,6 @@ function ShotListApp({ active }: { active: boolean }) {
             {more}
             <Tick done={e.done} onPress={tickIt} />
           </View>
-          {/* The outline is drawn last, over the picture and the bar: drawn by the card itself, Android lost its bottom edge. */}
-          <View pointerEvents="none" style={[s.cardEdge, lifted && { borderColor: c.accent }]} />
         </Pressable>
       );
     }
@@ -388,9 +384,7 @@ const useStyles = makeStyles((c) => ({
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingRight: 14, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   lifted: { borderWidth: 2, borderColor: c.accent, borderRadius: RADIUS.sm },
   // No overflow: "hidden" here: with it, the tablet drew the cards empty (seen on Android; cause not pinned down).
-  card: { borderRadius: RADIUS.md, backgroundColor: c.surface },
-  cardEdge: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: RADIUS.md, borderWidth: 2, borderColor: c.border },
-  cardPic: { overflow: "hidden", borderTopLeftRadius: RADIUS.md, borderTopRightRadius: RADIUS.md },
+  card: { borderRadius: RADIUS.md, borderWidth: 2, borderColor: c.border, backgroundColor: c.surface },
   done: { opacity: 0.85 },
   cardBar: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10, paddingRight: 14 },
   no: { ...type("heading", "bold"), ...num, minWidth: 30, textAlign: "right", color: c.textDim },
@@ -402,7 +396,7 @@ const useStyles = makeStyles((c) => ({
   chip: { flexDirection: "row", alignItems: "center", gap: 4, height: 30, paddingHorizontal: 10, borderRadius: RADIUS.pill, borderWidth: 1.5, borderColor: c.border },
   chipText: { ...type("small", "semibold"), color: c.text },
   tick: { width: 56, height: 56, borderRadius: RADIUS.pill, borderWidth: 3, borderColor: c.border, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" },
-  tickOn: { borderColor: c.ok, backgroundColor: c.ok },
+  tickOn: { borderColor: c.accent, backgroundColor: c.accent },
   sticky: { position: "absolute", top: 0, left: 0, right: 0, elevation: 4 },
   label: { ...type("small", "semibold"), color: c.textDim, marginBottom: 6 },
   hint: { ...type("small"), color: c.textDim, marginTop: 4 },
