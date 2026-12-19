@@ -1,0 +1,81 @@
+/* INTERIM (#617): the Shot list app (docs/features/shot-list.md). Prefix sl-. */
+.sl-win { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--surface); color: var(--text); }
+.sl-win > .oc-empty { margin: auto; max-width: 420px; }
+.sl-name { width: 200px; }
+.sl-date { width: 170px; }
+.sl-side { display: flex; flex-direction: column; height: 100%; }
+.sl-side > .oc-nav { flex: 1; min-height: 0; overflow: auto; }
+.sl-side__foot { flex: none; display: flex; padding: var(--space-5); border-top: var(--border-w) solid var(--border-divider); }
+.sl-side__foot > * { flex: 1; }
+
+/* The day: six times, the light as a band, the forecast by the hour on the same axis. */
+.sl-day { flex: none; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }
+.sl-times { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-4); margin: 0; }
+.sl-times > div { padding: var(--space-3) var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); }
+.sl-times dt { display: flex; align-items: center; gap: var(--space-3); overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; text-overflow: ellipsis; }
+.sl-times dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--space-4); margin: 0; font: var(--weight-bold) var(--font-size-xl)/1.3 var(--font-mono); }
+.sl-times dd small { font: var(--weight-bold) var(--font-size-sm)/1.3 var(--font-sans); white-space: nowrap; }
+.sl-times > .is-past dd, .sl-times > .is-past dt { color: var(--text-disabled); }
+.sl-times > .is-past dd { font-weight: var(--weight-regular); }
+.sl-times > .is-next { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-tint); }
+.sl-times > .is-next dt { color: var(--text); }
+.sl-band { position: relative; }
+.sl-band--now { margin-top: 22px; }
+.sl-strip { position: relative; height: 14px; overflow: hidden; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); }
+.sl-strip__band { position: absolute; top: 0; bottom: 0; }
+/* Night is dark and day is light in both themes: the fixed over-content colours, not the surfaces. */
+.sl-strip__band--night, .sl-key--night { background: var(--over-ink); }
+.sl-strip__band--blue, .sl-key--blue { background: var(--accent); }
+.sl-strip__band--golden, .sl-key--golden { background: var(--warning); }
+.sl-strip__band--day, .sl-key--day { background: var(--over-paper); }
+.sl-strip__sun { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); }
+.sl-now { position: absolute; top: -5px; bottom: -5px; width: 4px; margin-left: -2px; border-radius: var(--radius-pill); background: var(--text); box-shadow: 0 0 0 2px var(--surface-sunken); }
+.sl-now > b { position: absolute; bottom: 100%; left: 50%; translate: -50% -3px; padding: 1px var(--space-3); border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font: var(--weight-bold) var(--font-size-2xs)/1.4 var(--font-mono); white-space: nowrap; }
+.sl-nowline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); font-size: var(--font-size-lg); }
+.sl-nowline__at { display: inline-flex; align-items: center; gap: var(--space-3); font: var(--weight-bold) var(--font-size-xl)/1.2 var(--font-mono); }
+.sl-legend { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sl-key { width: 12px; height: 12px; box-sizing: border-box; margin-left: var(--space-5); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-xs); }
+.sl-key:first-child { margin-left: 0; }
+.sl-key--sun { width: 2px; border: 0; border-radius: 0; background: var(--text); }
+.sl-hours { display: grid; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); }
+.sl-hour { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 0; padding: var(--space-3) 0; border-left: var(--border-w) solid var(--border-divider); }
+.sl-hour:first-child { border-left: 0; }
+.sl-hour.is-now { background: var(--accent-tint); box-shadow: inset 0 3px 0 var(--accent); }
+.sl-hour.is-past > * { opacity: .45; }
+.sl-hour__at { align-self: flex-start; margin: 0 0 var(--space-1) var(--space-2); color: var(--text-secondary); font: var(--weight-regular) var(--font-size-2xs)/1 var(--font-mono); }
+.sl-hour__temp { font: var(--weight-bold) var(--font-size-lg)/1.2 var(--font-mono); }
+.sl-hour__sub { color: var(--text-secondary); font: var(--weight-regular) var(--font-size-2xs)/1.3 var(--font-mono); white-space: nowrap; }
+.sl-hour__rain { color: var(--text); font-weight: var(--weight-bold); }
+.sl-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sl-foot__src { display: inline-flex; align-items: center; gap: var(--space-3); }
+.sl-nofc { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-6); border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
+
+/* The shots. */
+.sl-rows { position: relative; flex: none; }
+.sl-row { display: flex; align-items: center; gap: var(--space-5); height: 48px; box-sizing: border-box; padding: 0 var(--space-5) 0 var(--space-2); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); }
+.sl-row:hover { background: var(--surface-hover); }
+.sl-row__grip { flex: none; display: grid; place-items: center; align-self: stretch; width: 28px; color: var(--text-secondary); cursor: grab; touch-action: none; }
+.sl-row__grip:focus-visible { outline: 0; box-shadow: inset 0 0 0 1px var(--focus), inset 0 0 0 3px var(--focus-ring); }
+.sl-row__no { flex: none; width: 3ch; color: var(--text-secondary); font: var(--weight-bold) var(--font-size-md)/1 var(--font-mono); text-align: right; }
+.sl-thumb { position: relative; flex: none; display: grid; place-items: center; width: 60px; height: 34px; overflow: hidden; border-radius: var(--radius-xs); background: var(--photo-bg); color: var(--over-paper); }
+.sl-row__main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.sl-row__name { overflow: hidden; font-weight: var(--weight-semibold); white-space: nowrap; text-overflow: ellipsis; }
+.sl-row__set { display: flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sl-props { flex: none; display: flex; gap: var(--space-3); max-width: 45%; overflow: hidden; }
+.sl-props__name { color: var(--text-secondary); }
+.sl-row.is-done .sl-row__name, .sl-row.is-done .sl-row__no { color: var(--text-secondary); font-weight: var(--weight-regular); }
+.sl-row.is-done .sl-thumb, .sl-row.is-done .sl-props { opacity: .5; }
+.sl-row.is-missing .sl-row__name { color: var(--text-secondary); font-style: italic; }
+.sl-row--ghost { border: var(--border-w) solid var(--border-window-focused); border-radius: var(--radius-control); }
+
+/* Adding shots. */
+.oc-dialog.sl-picker { width: min(680px, calc(100% - 32px)); }
+.sl-picker .oc-dialog__body { display: flex; flex-direction: column; gap: var(--space-4); color: var(--text); }
+.sl-picks { max-height: 420px; min-height: 0; overflow: auto; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
+.sl-pick { display: flex; align-items: center; gap: var(--space-5); min-height: 44px; padding: 0 var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
+.sl-pick:last-child { border-bottom: 0; }
+.sl-pick:hover { background: var(--surface-hover); }
+.sl-pick.is-taken { color: var(--text-secondary); }
+.sl-pick.is-taken .sl-thumb { opacity: .5; }
+.sl-pick__taken { flex: none; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sl-picks > .oc-empty { padding: var(--space-7); }

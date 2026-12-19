@@ -3,6 +3,7 @@
 // (weather.ts) are not interim.
 import type { Ref } from "./files.ts";
 import { localDay, sunTimes, type SunTimes } from "./daylight.ts";
+import { isEmptyValue, shownOn, valueText, type PropertyDef } from "./properties.ts";
 
 /**
  * A shot list's body: its shooting day and a note. Its shots are "item" references in shooting order (data
@@ -162,3 +163,30 @@ export function fmtDate(date: string, today: string, long = false): string {
 
 /** Adds days to a YYYY-MM-DD date. */
 export const addDays = (date: string, n: number): string => { const [y, m, d] = date.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
+
+// ---------- What a shot shows in the list ----------
+
+/** A short property as a row shows it: a choice or a number with its value, a yes/no as a tick or a cross. */
+export type ShotChip = { name: string; value: string } | { name: string; yes: boolean };
+/** What the list shows of a shot: its Set, its filled short properties, and everything it holds for the shot's sheet. */
+export interface ShotFacts { set: string | null; chips: ShotChip[]; all: { name: string; text: string }[]; notes: { name: string; text: string }[] }
+
+/**
+ * A shot's facts from its property values. The Set is the first reference property on shots that points at sets;
+ * the chips are the shown choices, yes/no and numbers that have a value; long texts are its notes.
+ */
+export function shotFacts(values: Record<string, unknown> | undefined, defs: readonly { id: string; name: string; def: PropertyDef }[], nameOf: (id: string) => string | undefined): ShotFacts {
+  const v = values ?? {};
+  const shown = defs.filter((d) => shownOn(d.def, "shot") && !isEmptyValue(v[d.id]));
+  const setDef = shown.find((d) => d.def.field === "reference" && (d.def.targets ?? []).includes("set"));
+  const chips: ShotChip[] = shown.filter((d) => d.def.field === "choice" || d.def.field === "yesno" || d.def.field === "number")
+    .map((d) => (d.def.field === "yesno" ? { name: d.name, yes: v[d.id] === true } : { name: d.name, value: valueText(d.def, v[d.id]) }))
+    .filter((c) => !("value" in c) || c.value !== "");
+  const text = (d: (typeof shown)[number]) => ({ name: d.name, text: valueText(d.def, v[d.id], nameOf) });
+  return {
+    set: setDef ? valueText(setDef.def, v[setDef.id], nameOf) || null : null,
+    chips,
+    all: shown.filter((d) => d.def.field !== "long" && d !== setDef).map(text).filter((x) => x.text !== ""),
+    notes: shown.filter((d) => d.def.field === "long").map(text),
+  };
+}

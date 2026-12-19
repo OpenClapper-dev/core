@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkFile, type Checked } from "./files.ts";
 import { SHOTLIST } from "./types.ts";
-import { bandCuts, fmtAhead, fmtDate, fmtLeft, fmtMin, hoursShown, isDate, nextListDate, nowLine, phaseAt, readShotList, shotListRefs, type DayMinutes } from "./shotlist.ts";
+import { shotFacts, bandCuts, fmtAhead, fmtDate, fmtLeft, fmtMin, hoursShown, isDate, nextListDate, nowLine, phaseAt, readShotList, shotListRefs, type DayMinutes } from "./shotlist.ts";
 
 const err = (c: Checked) => (c.ok ? null : c.error);
 const A = "8f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f", B = "9f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f", L = "af9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
@@ -68,4 +68,23 @@ test("times, spans and dates as they are read", () => {
   const lists = [{ date: "2026-12-12" }, { date: "2026-12-29" }, { date: "2026-12-22" }];
   assert.equal(nextListDate(lists, "2026-12-22")?.date, "2026-12-22");
   assert.equal(nextListDate(lists, "2027-01-01"), null);
+});
+
+test("a shot's facts: its Set, short properties as chips, long texts as notes", () => {
+  const def = (field: string, extra: Record<string, unknown> = {}) => ({ field, attached: [{ type: "shot" }], order: 0, ...extra }) as unknown as import("./properties.ts").PropertyDef;
+  const defs = [
+    { id: "set", name: "Set", def: def("reference", { targets: ["set"], many: false }) },
+    { id: "light", name: "Light", def: def("choice", { options: [{ id: "day", label: "Day", color: 1 }] }) },
+    { id: "ext", name: "EXT", def: def("yesno") },
+    { id: "actors", name: "Actors", def: def("number") },
+    { id: "lens", name: "Lens", def: def("text") },
+    { id: "note", name: "Note", def: def("long") },
+    { id: "hidden", name: "Hidden", def: { ...def("number"), attached: [{ type: "shot", hidden: true }] } },
+  ];
+  const f = shotFacts({ set: [A], light: "day", ext: false, actors: 2, lens: "35 mm", note: "Low and wide", hidden: 4 }, defs, (id) => (id === A ? "Pier" : undefined));
+  assert.equal(f.set, "Pier");
+  assert.deepEqual(f.chips, [{ name: "Light", value: "Day" }, { name: "EXT", yes: false }, { name: "Actors", value: "2" }]);
+  assert.deepEqual(f.all.map((x) => x.name), ["Light", "EXT", "Actors", "Lens"]);
+  assert.deepEqual(f.notes, [{ name: "Note", text: "Low and wide" }]);
+  assert.deepEqual(shotFacts(undefined, defs, () => undefined), { set: null, chips: [], all: [], notes: [] });
 });
