@@ -10,6 +10,7 @@ import { emptyTimeline, remapTimeline, timelineError } from "./timeline.ts";
 import { BUILTIN_LAYOUTS, copyLayout, layoutError } from "./layout.ts";
 import { defaultPattern, definitionError, MAX_DIGITS } from "./properties.ts";
 import { deviceKind } from "./extensions.ts";
+import { emptyShotList, shotListError } from "./shotlist.ts";
 
 const noKeys = (body: Body, what: string): string | null => {
   const extra = Object.keys(body);
@@ -361,3 +362,15 @@ export const TIMELINE: FileType = {
 registerFileType(CANVAS);
 registerFileType(TIMELINE);
 registerFileType(PRESET);
+
+/**
+ * INTERIM (#617): a shot list, one shooting day (shotlist.ts): its date and note in the body, its shots in shooting
+ * order as "item" references (data `{ done }`), its location as one "target" reference.
+ */
+export const SHOTLIST: FileType = {
+  type: "shotlist", label: "Shot list", plural: "Shot lists", roots: ["project"], refs: ["item", "target"], version: 1,
+  refTargets: { item: ["shot"], target: ["location"] },
+  empty: () => emptyShotList() as unknown as Body,
+  check: (body, refs) => shotListError(body, refs),
+};
+registerFileType(SHOTLIST);
