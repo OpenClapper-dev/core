@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "r
 import { randomUUID } from "expo-crypto";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  addDays, dayMinutes, fmtAhead, fmtDate, isDate, itemAt, lightProperty, localDate, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
+  addDays, dayMinutes, fileType, fmtAhead, fmtDate, isDate, itemAt, lightProperty, localDate, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
   rowKey, shotCover, shotFacts, shotId, shotLight, shotRows, slotProblem,
   type FrameValues, type Progression, type Ref, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
@@ -15,6 +15,7 @@ import { canCall, putFile, type FileRec } from "../api";
 import { loadLibrary, takeFile, useDefinitions, useLibraryMap, usePresets } from "../media/library";
 import { isOfflineMode, useOnline } from "../net";
 import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
+import { ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { openApp } from "../shell/nav";
@@ -22,7 +23,7 @@ import { Day, useNow } from "../shotlist/day";
 import { ReorderList } from "../shotlist/reorder";
 import { Budgets, CrewCall, DurSheet, IdPill, LightTag, Marks, PlanLine, PlanStrip, Stepper, Summary, When, type StripItem } from "../shotlist/timing";
 import { docOf, refreshForecast, saveList, shotListView, tick, useKeptForecasts, usePendingTicks } from "../shotlist/store";
-import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme } from "../ui";
+import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
 import { registerApp } from "./registry";
 
 type Defs = ReturnType<typeof useDefinitions>;
@@ -34,6 +35,14 @@ const isPos = (v: unknown): v is { lat: number; lng: number } => !!v && typeof v
 const positionOf = (f: FileRec, defs: Defs) => { for (const d of defs) if (d.def.field === "position" && isPos(f.values?.[d.id])) return f.values![d.id] as { lat: number; lng: number }; return null; };
 const factsOf = (f: FileRec | undefined, defs: Defs, files: ReadonlyMap<string, FileRec>) => shotFacts(f?.values, defs, (id) => files.get(id)?.name);
 const countLabel = (d: ShotListDoc) => { const shots = shotRows(d.rows); return shots.length === 0 ? "No shots" : `${shots.filter((e) => e.done).length} of ${shots.length} done`; };
+
+// INTERIM (#617): the tab a file of a shot's content opens in (with the file open), and the glyph of each type.
+const OPENS: Record<string, { app: string; tab: string }> = {
+  flow: { app: "flows", tab: "Flows" }, canvas: { app: "canvas", tab: "Canvas" }, photo: { app: "media", tab: "Media" },
+  shot: { app: "shots", tab: "Shots" }, set: { app: "sets", tab: "Sets" }, location: { app: "locations", tab: "Locations" },
+};
+const GLYPHS: Record<string, IconName> = { photo: "image", canvas: "brush", progression: "slideshow", flow: "timeline", timeline: "film", shot: "slate", set: "home", location: "location", shotlist: "list" };
+const PICTURES = ["photo", "canvas", "progression"];
 
 /** The picture a shot is shown by (as in Shots): the first photo, canvas or progression of its content. */
 function coverRef(f: FileRec, files: ReadonlyMap<string, FileRec>, frameIds: (id: string) => string[]): { ref: PicRef; def: FrameValues | null } | null {
@@ -416,18 +425,30 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, names, online, p
   const ins = useSafeAreaInsets();
   const frameIds = useFrameIds(files);
   const [pic, setPic] = useState(0);
+  // INTERIM (#617): the picture of a progression shown when it does not play (one of its steps).
+  const [stepAt, setStepAt] = useState(0);
+  const body = useRef<ScrollView>(null);
   const e = doc.rows[index] as Extract<ShotListRow, { kind: "shot" }>, shot = live(files, e.shot), facts = factsOf(shot, defs, files);
   /** The shot before or after this one; blocks are passed over. */
   const step = (by: 1 | -1) => { for (let k = index + by; k >= 0 && k < doc.rows.length; k += by) if (doc.rows[k].kind === "shot") return k; return null; };
   const prev = step(-1), next = step(1), count = shotRows(doc.rows).length;
-  // The cover first, then the shot's other photos and canvases.
-  const cover = shot ? coverRef(shot, files, frameIds) : null;
-  const pics: { r: PicRef; def: FrameValues | null }[] = [
-    ...(cover ? [{ r: cover.ref, def: cover.def }] : []),
-    ...(shot?.refs ?? []).filter((r) => r.kind === "content" && r.to !== cover?.ref.to && ["photo", "canvas"].includes(live(files, r.to)?.type ?? "")).map((r) => ({ r: { to: r.to }, def: null })),
-  ];
+  // INTERIM (#617): the shot's content in order; its photos, canvases and progressions are its pictures, the cover
+  // first (the first of them). A progression is shown by its first step and plays as the big picture.
+  const content = shot ? (shot.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to) : [];
+  const entryPic = (id: string) => (shot ? coverRef({ ...shot, refs: [{ kind: "content", to: id, data: null }] }, files, frameIds) : null);
+  const pics = content.flatMap((id) => { const x = live(files, id), c = x && PICTURES.includes(x.type) ? entryPic(id) : null; return c ? [{ id, r: c.ref, def: c.def, prog: x!.type === "progression" ? x : undefined }] : []; });
   const shown = pics[Math.min(pic, pics.length - 1)];
-  const go = (i: number) => { setPic(0); onIndex(i); };
+  const play = useProgression(shown?.prog, files, frameIds);
+  const show = (k: number) => { setPic(k); setStepAt(0); };
+  const go = (i: number) => { show(0); onIndex(i); };
+  /** A content entry tapped: a progression plays here, another file opens in its own tab. */
+  const openEntry = (x: FileRec) => {
+    const k = pics.findIndex((q) => q.id === x.id);
+    if (x.type === "progression") { if (k >= 0) { show(k); body.current?.scrollTo({ y: 0, animated: true }); } return; }
+    const o = OPENS[x.type];
+    if (!o) return;
+    if (openApp(o.app, x.id)) onClose(); else toast(`${o.tab} is not a tab on this device`, "danger");
+  };
   const near = (i: number) => { const r = doc.rows[i]; return (r?.kind === "shot" && live(files, r.shot)?.name) || "A shot that is gone"; };
   const panelW = width - 32 - ins.left - ins.right, bodyW = portrait ? panelW - 48 : ((panelW - 72) * 3) / 5;
   const picH = Math.min(bodyW * 0.6, (height - ins.top - ins.bottom) * (portrait ? 0.38 : 0.5));
@@ -445,14 +466,17 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, names, online, p
             {shot && <Button kind="secondary" icon="slate" label="Edit in Shots" onPress={edit} />}
             <IconButton plain icon="close" label="Close" onPress={onClose} />
           </View>
-          <ScrollView contentContainerStyle={[s.panelBody, !portrait && { flexDirection: "row" }]}>
+          <ScrollView ref={body} contentContainerStyle={[s.panelBody, !portrait && { flexDirection: "row" }]}>
             <View style={{ width: bodyW, gap: 8 }}>
-              {shown ? <Thumb shot={shot} files={files} w={bodyW} h={picH} r={shown.r} def={shown.def} /> : <Thumb shot={shot} files={files} w={bodyW} h={picH / 2} />}
+              {shown?.prog ? <View style={[s.noPic, { width: bodyW, height: picH }]}><ProgressionPicture p={play} files={files} pick={stepAt} width={bodyW} height={picH} /></View>
+                : shown ? <Thumb shot={shot} files={files} w={bodyW} h={picH} r={shown.r} def={shown.def} /> : <Thumb shot={shot} files={files} w={bodyW} h={picH / 2} />}
+              {shown?.prog && <ProgressionControls p={play} title={shown.prog.name} files={files} on={stepAt} onPick={setStepAt} inset={0} />}
               {pics.length > 1 && (
-                <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
+                <ScrollView horizontal style={s.strip} contentContainerStyle={{ gap: 8 }}>
                   {pics.map((p, k) => (
-                    <Pressable key={k} onPress={() => setPic(k)} accessibilityLabel={`Picture ${k + 1}`} style={[s.stripItem, k === pic && { borderColor: c.accent }]}>
+                    <Pressable key={p.id} onPress={() => show(k)} accessibilityLabel={`Picture ${k + 1}${p.prog ? `, progression ${p.prog.name}` : ""}`} style={[s.stripItem, k === pic && { borderColor: c.accent }]}>
                       <Thumb shot={shot} files={files} w={104} h={58} r={p.r} def={p.def} />
+                      {p.prog && <View style={s.stripPlay}><Icon name="play" size={16} color={FIXED.white} /></View>}
                     </Pressable>
                   ))}
                 </ScrollView>
@@ -466,6 +490,12 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, names, online, p
                 {facts.all.map((x) => <View key={x.name} style={s.fact}><Text style={s.factName}>{x.name}</Text><Text style={s.factValue}>{x.text}</Text></View>)}
               </View>
               {facts.notes.map((x) => <View key={x.name} style={s.note}><Text style={s.factName}>{x.name}</Text><Text style={s.noteText}>{x.text}</Text></View>)}
+              {content.length > 0 && (
+                <View>
+                  <Text style={s.factName}>Content · {content.length}</Text>
+                  {content.map((id, k) => <ContentRow key={id + k} id={id} files={files} shot={shot} entryPic={entryPic} on={!!shown?.prog && shown.id === id} onPress={openEntry} />)}
+                </View>
+              )}
             </View>
           </ScrollView>
           <View style={s.panelFoot}>
@@ -476,6 +506,32 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, names, online, p
         </Pressable>
       </Pressable>
     </Modal>
+  );
+}
+
+/**
+ * INTERIM (#617): one entry of the shot's content in its sheet: its picture or glyph, name and type. A tap opens it in
+ * its own tab (a progression plays in the sheet); a type no tab here opens, or a file that is gone, is only listed.
+ */
+function ContentRow({ id, files, shot, entryPic, on, onPress }: { id: string; files: ReadonlyMap<string, FileRec>; shot: FileRec | undefined; entryPic: (id: string) => { ref: PicRef; def: FrameValues | null } | null; on: boolean; onPress: (x: FileRec) => void }) {
+  const s = useStyles();
+  const { c } = useTheme();
+  const x = live(files, id);
+  const pic = x && PICTURES.includes(x.type) ? entryPic(id) : null;
+  const opens = !!x && (x.type === "progression" ? !!pic : !!OPENS[x.type]);
+  const label = x ? fileType(x.type)?.label ?? x.type : null;
+  const meta = !x ? "Gone: deleted, or not kept on this device" : x.type === "progression" ? (on ? "Progression · in the picture" : "Progression · plays in the picture") : OPENS[x.type] ? `${label} · opens in ${OPENS[x.type].tab}` : `${label} · opened in the Studio`;
+  return (
+    <Pressable onPress={() => x && onPress(x)} disabled={!opens} accessibilityRole="button" accessibilityLabel={`${x?.name ?? "A file that is gone"}, ${meta}`}
+      style={({ pressed }) => [s.entry, on && s.entryOn, pressed && { backgroundColor: c.surfaceSunken }]}>
+      {pic ? <Thumb shot={shot} files={files} w={64} h={48} r={pic.ref} def={pic.def} />
+        : <View style={s.entryGlyph}><Icon name={x ? GLYPHS[x.type] ?? "file" : "alert"} color={x ? c.text : c.textDim} /></View>}
+      <View style={s.main}>
+        <Text style={[s.entryName, !x && { color: c.textDim }]} numberOfLines={1}>{x?.name ?? "A file that is gone"}</Text>
+        <Text style={s.set} numberOfLines={1}>{meta}</Text>
+      </View>
+      {opens && <Icon name={x!.type === "progression" ? "play" : "chevron-right"} color={c.textDim} />}
+    </Pressable>
   );
 }
 
@@ -522,7 +578,16 @@ const useStyles = makeStyles((c) => ({
   takes: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 6, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.borderSubtle },
   panelName: { ...type("heading", "bold"), color: c.text },
   panelBody: { gap: 24, padding: 24 },
+  // A scroll view grows by default: next to a longer facts column (landscape) the strip grew tall.
+  strip: { flexGrow: 0 },
   stripItem: { padding: 2, borderWidth: 3, borderColor: "transparent", borderRadius: RADIUS.sm },
+  // INTERIM (#617): a progression in the strip, marked as one that plays.
+  stripPlay: { position: "absolute", right: 6, bottom: 6, width: 26, height: 26, borderRadius: RADIUS.pill, alignItems: "center", justifyContent: "center", backgroundColor: FIXED.mask },
+  // INTERIM (#617): an entry of the content list in the shot sheet.
+  entry: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 64, paddingVertical: 6, paddingHorizontal: 6, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
+  entryOn: { backgroundColor: c.accentTint },
+  entryGlyph: { width: 64, height: 48, alignItems: "center", justifyContent: "center", borderRadius: RADIUS.xs, backgroundColor: c.surfaceSunken },
+  entryName: { ...type("body", "semibold"), color: c.text },
   facts: { flexDirection: "row", flexWrap: "wrap", gap: 16 },
   fact: { minWidth: 150, gap: 2 },
   factName: { ...type("small"), color: c.textDim },
