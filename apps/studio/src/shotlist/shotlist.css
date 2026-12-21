@@ -8,7 +8,7 @@
 .sl-side__foot { flex: none; display: flex; padding: var(--space-5); border-top: var(--border-w) solid var(--border-divider); }
 .sl-side__foot > * { flex: 1; }
 
-/* The day: six times, the light as a band, the forecast by the hour on the same axis. */
+/* The day: six times, the light as a band, the forecast in one line. */
 .sl-day { flex: none; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-6); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }
 .sl-times { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-4); margin: 0; }
 .sl-times > div { padding: var(--space-3) var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); }
@@ -37,18 +37,52 @@
 .sl-key { width: 12px; height: 12px; box-sizing: border-box; margin-left: var(--space-5); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-xs); }
 .sl-key:first-child { margin-left: 0; }
 .sl-key--sun { width: 2px; border: 0; border-radius: 0; background: var(--text); }
-.sl-hours { display: grid; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); }
-.sl-hour { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); min-width: 0; padding: var(--space-3) 0; border-left: var(--border-w) solid var(--border-divider); }
-.sl-hour:first-child { border-left: 0; }
-.sl-hour.is-now { background: var(--accent-tint); box-shadow: inset 0 3px 0 var(--accent); }
-.sl-hour.is-past > * { opacity: .45; }
-.sl-hour__at { align-self: flex-start; margin: 0 0 var(--space-1) var(--space-2); color: var(--text-secondary); font: var(--weight-regular) var(--font-size-2xs)/1 var(--font-mono); }
-.sl-hour__temp { font: var(--weight-bold) var(--font-size-lg)/1.2 var(--font-mono); }
-.sl-hour__sub { color: var(--text-secondary); font: var(--weight-regular) var(--font-size-2xs)/1.3 var(--font-mono); white-space: nowrap; }
-.sl-hour__rain { color: var(--text); font-weight: var(--weight-bold); }
+/* The forecast in the head: the day in one line and the Weather button. */
+.sl-wx { display: flex; align-items: center; gap: var(--space-4); min-height: 36px; padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); color: var(--text-secondary); }
+.sl-wx__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-wx__text.is-on { color: var(--text); font-weight: var(--weight-bold); }
+.sl-wx__src { flex: none; font-size: var(--font-size-2xs); }
+
+/* The weather dialog: where, the day, every hour. */
+.sl-wxd { width: min(1180px, calc(100vw - 48px)); max-height: calc(100vh - 48px); }
+.sl-wxd .oc-dialog__body { display: flex; flex-direction: column; gap: var(--space-5); min-height: 0; color: var(--text); }
+.sl-wxd__place { flex: none; display: flex; gap: var(--space-6); align-items: stretch; }
+.sl-wxd__map { flex: none; width: 300px; height: 168px; }
+.sl-wxd__where { display: flex; flex-direction: column; justify-content: center; gap: var(--space-3); min-width: 0; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.sl-wxd__where > strong { color: var(--text); font-size: var(--font-size-lg); }
+.sl-wxd__where > span { display: flex; align-items: center; gap: var(--space-3); }
+.sl-wxd__ring { flex: none; width: 14px; height: 14px; border-width: 2px; box-shadow: none; }
+.sl-wxd__day { flex: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-4); }
+.sl-wxd__day > div { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface-sunken); }
+.sl-wxd__day span { color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sl-wxd__day b { display: flex; align-items: center; gap: var(--space-3); font: var(--weight-bold) var(--font-size-lg)/1.3 var(--font-mono); }
+.sl-wxd__sum { flex: none; margin: 0; font-weight: var(--weight-bold); }
+.sl-wxd__legend { flex: none; margin: 0; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sl-wxd__scroll { min-height: 0; overflow: auto; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
+.sl-wxt { width: 100%; border-collapse: collapse; font-size: var(--font-size-sm); }
+.sl-wxt th { position: sticky; top: 0; z-index: 1; padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-raised); color: var(--text-secondary); font-size: var(--font-size-2xs); font-weight: var(--weight-bold); text-align: left; white-space: nowrap; }
+.sl-wxt th small { display: block; font-weight: var(--weight-regular); }
+.sl-wxt td { padding: var(--space-2) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); white-space: nowrap; }
+.sl-wxt tr:last-child td { border-bottom: 0; }
+.sl-wxt .n { font-family: var(--font-mono); text-align: right; }
+.sl-wxt .b { font-weight: var(--weight-bold); }
+.sl-wxt td small { display: block; color: var(--text-secondary); font: var(--weight-regular) var(--font-size-2xs)/1.3 var(--font-sans); }
+.sl-wxt tr.is-night td { background: var(--surface-sunken); }
+.sl-wxt tr.is-past td { color: var(--text-secondary); }
+.sl-wxt tr.is-now td { background: var(--accent-tint); }
+.sl-wxt tr.is-now td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.sl-wxt__at { font: var(--weight-bold) var(--font-size-sm)/1.3 var(--font-mono); }
+.sl-wxt__light, .sl-wxt__wx { white-space: nowrap; }
+.sl-wxt__light .sl-key { display: inline-block; margin: 0 var(--space-3) 0 0; vertical-align: -1px; }
+.sl-wxt__wx > svg { vertical-align: -3px; margin-right: var(--space-3); }
+.sl-wxt__dir { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); }
+.sl-wxt__dir > span { display: inline-flex; }
+/* What matters for the gear: bold on the warning tint, never colour alone. */
+.sl-wxt__hot { background: var(--warning-tint); color: var(--text); font-weight: var(--weight-bold); }
+td.sl-wxt__hot { background: var(--warning-tint) !important; }
+.sl-wxd__legend .sl-wxt__hot { padding: 0 var(--space-2); border-radius: var(--radius-xs); }
+
 .sl-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-6); color: var(--text-secondary); font-size: var(--font-size-2xs); }
-.sl-foot__src { display: inline-flex; align-items: center; gap: var(--space-3); }
-.sl-nofc { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-5) var(--space-6); border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
 
 /* The shots. */
 .sl-rows { position: relative; flex: none; }
