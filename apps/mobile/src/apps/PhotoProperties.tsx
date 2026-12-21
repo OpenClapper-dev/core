@@ -134,7 +134,7 @@ function ChoiceSheet({ name, def, value, parent, onClose, onChange }: { name: st
         <ListRow icon="close" title={def.field === "light" ? "No value: any time" : "None"} trailing={null} selected={value === undefined || value === null || (Array.isArray(value) && !value.length)} onPress={() => { onChange(null); onClose(); }} />
         {opts.map((o) => {
           const on = def.field === "multi" ? list.includes(o.id) : value === o.id;
-          return <ListRow key={o.id} title={o.label} selected={on} trailing={dot(o.color)}
+          return <ListRow key={o.id} title={o.label} selected={on} trailing={def.field === "light" ? null : dot(o.color)}
             onPress={() => { if (def.field === "multi") onChange(on ? list.filter((x) => x !== o.id) : [...list, o.id]); else { onChange(o.id); onClose(); } }} />;
         })}
       </SheetList>

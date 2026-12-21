@@ -1,7 +1,7 @@
 // INTERIM (#617): the head of a shot list on the tablet (docs/features/shot-list.md): the six sun times, the day's
 // light as a band, the forecast by the hour on the same axis, and on the list's own day where the day is now. Scrolled,
 // it shrinks to the now line and the band. The rules are @openclapper/model's, shared with the Studio.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import {
   bandCuts, dayMinutes, DAY_TIMES, fmtDate, fmtLeft, fmtMin, forecastFrom, forecastReach, hoursShown, localDate, minutesNow, nextTime, nowLine,
@@ -40,10 +40,15 @@ export interface DayProps {
   slim?: boolean;
   /** Opens where the list's location is chosen; absent offline. */
   onChoosePlace?: () => void;
+  /**
+   * The list's plan (timing.tsx): the axis widened to its start and wrap, drawn under the band (`band`, given minutes
+   * to percent; `mark`: a label above it), its budgets and sum under the forecast (`after`), and in the slim bar `slimAfter`.
+   */
+  plan?: { from: number; wrap: number; mark: boolean; band: (at: (min: number) => number, slim: boolean) => ReactNode; after: ReactNode; slimAfter: ReactNode };
 }
 
 /** What a list shows above its shots: the light and the forecast at its location on its date, or what is missing for them. */
-export function Day({ date, place, now, forecast, offline, portrait, slim, onChoosePlace }: DayProps) {
+export function Day({ date, place, now, forecast, offline, portrait, slim, onChoosePlace, plan }: DayProps) {
   const s = useStyles();
   const { c } = useTheme();
   const today = localDate(now);
@@ -61,7 +66,9 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
     );
   }
   const at = date === today ? minutesNow(now) : null;
-  const { from, to } = hoursShown(sun);
+  const shown = hoursShown(sun);
+  const from = plan ? Math.max(0, Math.min(shown.from, Math.floor(plan.from / 60))) : shown.from, to = plan ? Math.max(shown.to, Math.ceil(plan.wrap / 60)) : shown.to;
+  const at100 = (min: number) => ((min - from * 60) / ((to - from) * 60)) * 100;
   const pct = (min: number) => `${((min - from * 60) / ((to - from) * 60)) * 100}%` as const;
   const cuts = bandCuts(sun, from);
   const reach = forecastReach(date, today);
@@ -79,11 +86,12 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
     </View>
   );
   const band = (
-    <View style={marked && !slim ? { marginTop: 26 } : null}>
+    <View style={(marked || plan?.mark) && !slim ? { marginTop: 26 } : null}>
       <View style={s.strip} accessibilityLabel="The day's light: night, blue hour, golden hour, day">
         {cuts.map((x, i) => <View key={i} style={[s.part, { left: pct(x.at), width: `${(((cuts[i + 1]?.at ?? to * 60) - x.at) / ((to - from) * 60)) * 100}%`, backgroundColor: bandColor[x.band] }]} />)}
         {[sun.sunrise, sun.sunset].map((m, i) => m != null && <View key={i} style={[s.sunLine, { left: pct(m) }]} />)}
       </View>
+      {plan?.band(at100, !!slim)}
       {marked && (
         <View style={[s.now, { left: pct(at) }]} pointerEvents="none">
           {!slim && <View style={s.nowTag}><Text style={s.nowTagText}>Now {fmtMin(at)}</Text></View>}
@@ -91,7 +99,7 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
       )}
     </View>
   );
-  if (slim) return <View style={[s.day, s.slim]}>{nowRow}{band}</View>;
+  if (slim) return <View style={[s.day, s.slim]}>{nowRow}{band}{plan?.slimAfter}</View>;
   return (
     <View style={s.day}>
       {nowRow}
@@ -128,6 +136,7 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
       {!hours && reach === "past" && <View style={s.nofc}><Icon name="history" /><Text style={s.nofcText}>This day has passed: no forecast.</Text></View>}
       {!hours && reach === "ahead" && <View style={s.nofc}><Icon name="hourglass" /><Text style={s.nofcText}><Text style={s.strong}>No forecast yet.</Text> It reaches about 16 days ahead: this day's forecast starts on {fmtDate(forecastFrom(date), today, true)}.</Text></View>}
       {!hours && reach === "in" && <View style={s.nofc}><Icon name={offline ? "cloud-off" : "hourglass"} /><Text style={s.nofcText}>{offline ? "No forecast kept for this list: it is fetched when the tablet is online." : "Fetching the forecast…"}</Text></View>}
+      {plan?.after}
       <View style={s.foot}>
         <View style={s.legend}>
           {(["blue", "golden", "day"] as const).map((k) => <View key={k} style={s.legendItem}><View style={[s.key, { backgroundColor: bandColor[k] }]} /><Text style={s.footText}>{k === "blue" ? "Blue hour" : k === "golden" ? "Golden hour" : "Day"}</Text></View>)}
