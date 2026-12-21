@@ -5,7 +5,7 @@ import { AppIcon, Button, Checkbox, ColorChooser, colorCss, Popover, Select, Tex
 import { FIELD_LABELS, LIGHT_LABELS, LIGHTS, NAME_TOKENS, patternProblems, type Colour, type FieldType, type PropertyDef } from "@openclapper/model";
 import { kindOf } from "../../fileKinds";
 
-export const FIELD_ICON: Record<FieldType, IconName> = { text: "note", long: "notes", number: "ruler", yesno: "check", choice: "tag", multi: "tag", date: "calendar", reference: "link", position: "pin", light: "sun", id: "slate" };
+export const FIELD_ICON: Record<FieldType, IconName> = { text: "note", long: "notes", number: "ruler", yesno: "check", choice: "tag", multi: "tag", date: "calendar", reference: "link", position: "pin", light: "sun", id: "slate" /* INTERIM (#617) */ };
 export const fieldLabel = (f: FieldType) => FIELD_LABELS[f];
 
 /** The file types a property is on, as their icons; hidden ones dimmed. */
@@ -35,6 +35,7 @@ export function FieldPreview({ name, def }: { name: string; def: PropertyDef }) 
                 : def.field === "reference" ? <span className="pc-ref">{target && <AppIcon glyph={target.glyph} color={target.color} size={20} />}{def.many ? `Pick ${target ? target.plural.toLowerCase() : "files"}` : `Pick a ${target ? target.label.toLowerCase() : "file"}`}</span>
                   : def.field === "position" ? <Button size="sm" variant="quiet" icon="pin">Set position</Button>
                     : def.field === "light" ? <Select size="sm" value="" onChange={() => {}} options={[{ value: "", label: "Any time" }, ...LIGHTS.map((l) => ({ value: l as string, label: LIGHT_LABELS[l] }))]} />
+                      // INTERIM (#617): an ID is composed, not typed.
                       : def.field === "id" ? <TextInput size="sm" readOnly placeholder="Made from its pattern" style={{ width: 150 }} />
                     : <TextInput size="sm" readOnly placeholder="Text" />;
   return (

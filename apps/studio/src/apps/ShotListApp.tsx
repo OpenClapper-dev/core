@@ -7,19 +7,24 @@ import "../shotlist/shotlist.css";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  Badge, Button, Checkbox, Dialog, DropdownMenu, EmptyState, Icon, SearchInput, Select, SidebarNav, StatusBar, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
+  Badge, Button, Checkbox, Dialog, DropdownMenu, EmptyState, Icon, NumberInput, SearchInput, Select, SidebarNav, StatusBar, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
-import { addDays, fmtAhead, fmtDate, isDate, localDate, readShotList, shotFacts, shotListRefs, type PresetBody, type ShotChip, type ShotListDoc } from "@openclapper/model";
+import {
+  addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, isDate, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
+  parseClock, planDay, planEntries, readShotList, rowKey, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem,
+  type DayMinutes, type Light, type Plan, type PresetBody, type ShotChip, type ShotListDoc, type ShotListRow,
+} from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { bin, byId, create, loadFiles, rename, useRoot } from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn } from "../optics";
 import { positionOf } from "../places/map";
-import { definitionsIn, type Definition } from "../props";
+import { definitionsIn, setValues, type Definition } from "../props";
 import { CoverArt, coverOf } from "../shots/Cover";
 import { registerFileLook } from "../fileKinds";
 import { Day, useNow } from "../shotlist/day";
+import { BLOCK_NAMES, Budgets, IdPill, LIGHT_ICON, LightTag, lightLabel, PlanStrip, span, Summary, type StripItem } from "../shotlist/plan";
 import type { AppProps } from "./registry";
 
 registerFileLook("shotlist", { glyph: "list", color: 11 });
@@ -74,7 +79,7 @@ export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppPro
 
 /**
  * One list. What it shows is the stored file, or the change being saved until the store has it again, so a drag or
- * a tick shows at once. A save sends the whole list: the last one wins (docs/features/shot-list.md).
+ * a tick shows at once. A save sends the whole list, body and references: the last one wins (docs/features/shot-list.md).
  */
 function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx; now: Date; open: AppProps["open"]; onGone: () => void; sidebar: ComponentChildren }) {
   const today = localDate(now);
@@ -84,31 +89,32 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
   const doc = pending ?? stored;
   const [name, setName] = useState(f.name);
   useEffect(() => setName(f.name), [f.name]);
+  const [call, setCall] = useState(doc.call ?? "");
+  useEffect(() => setCall(doc.call ?? ""), [doc.call]);
   const [adding, setAdding] = useState(false);
   const missing = new Set((f.refs ?? []).filter((r) => r.missing).map((r) => r.to));
 
-  const save = async (next: ShotListDoc, part: { body?: boolean; refs?: boolean }) => {
+  const save = async (next: ShotListDoc) => {
     setPending(next);
     saving.current++;
-    try {
-      await api.putFile(f.id, {
-        ...(part.body ? { body: { date: next.date, ...(next.notes ? { notes: next.notes } : {}) } } : {}),
-        ...(part.refs ? { refs: shotListRefs(next) } : {}),
-      });
-    } catch (e) { toastError(e); }
+    try { await api.putFile(f.id, { body: shotListBody(next) as unknown as Record<string, unknown>, refs: shotListRefs(next) }); } catch (e) { toastError(e); }
     finally { await loadFiles({ project: f.project_id! }, [f.id]); if (--saving.current === 0) setPending(null); }
   };
-  const setEntries = (entries: ShotListDoc["entries"]) => void save({ ...doc, entries }, { refs: true });
+  const setRows = (rows: ShotListRow[]) => void save({ ...doc, rows });
   const commitName = () => { const n = name.trim(); if (!n || n === f.name) { setName(f.name); return; } void rename(f, n).catch((e) => { toastError(e); setName(f.name); }); };
+  const commitCall = (v: string) => { const m = v.trim() ? parseClock(v) : null; const c = m == null ? null : clockOf(m); if (v.trim() && m == null) { setCall(doc.call ?? ""); return; } if (c !== doc.call) void save({ ...doc, call: c }); };
   const location = live(ctx, doc.location);
   const locations = [...ctx.files.values()].filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const place = location ? { name: location.name, position: positionOf(location, ctx.defs) } : null;
-  const done = doc.entries.filter((e) => e.done).length;
+  const pos = location ? positionOf(location, ctx.defs) : null;
+  const place = location ? { name: location.name, position: pos } : null;
+  const shots = shotRows(doc.rows);
+  const done = shots.filter((e) => e.done).length;
   const duplicate = async () => {
     const id = crypto.randomUUID();
+    const fresh = { ...doc, date: addDays(doc.date, 1), rows: doc.rows.map((r) => ({ ...r, done: false })) };
     try {
-      await create({ project: f.project_id! }, "shotlist", { id, name: `${f.name} copy`.slice(0, 120), body: { date: addDays(doc.date, 1), ...(doc.notes ? { notes: doc.notes } : {}) } });
-      await api.putFile(id, { refs: shotListRefs({ location: doc.location, entries: doc.entries.map((e) => ({ ...e, done: false })) }) });
+      await create({ project: f.project_id! }, "shotlist", { id, name: `${f.name} copy`.slice(0, 120), body: shotListBody(fresh) as unknown as Record<string, unknown> });
+      await api.putFile(id, { refs: shotListRefs(fresh) });
       await loadFiles({ project: f.project_id! }, [id]);
       toast("Duplicated for the day after");
     } catch (e) { toastError(e); }
@@ -118,33 +124,58 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
     try { await bin({ project: f.project_id! }, [f.id]); onGone(); } catch (e) { toastError(e); }
   };
   const openShot = (id: string) => open({ app: "shot", resource: { type: "shot", id } });
+  const addBlock = (id: string) => { const b = BLOCK_NAMES.find((x) => x[0] === id); setRows([...doc.rows, { kind: "block", id: newBlockId(), name: b?.[0] ?? "Block", minutes: b?.[1] ?? 30, done: false }]); };
+
+  // The plan: the rows from the crew call (or, on the list's own day, what is left from now) in their light.
+  const sun = useMemo(() => (pos ? dayMinutes(doc.date, pos.lat, pos.lng) : null), [doc.date, pos?.lat, pos?.lng]);
+  const lightDef = lightProperty(ctx.defs);
+  const lightOf = (shot: string) => shotLight(live(ctx, shot)?.values, ctx.defs);
+  const callMin = doc.call ? parseClock(doc.call) : null;
+  const nowMin = doc.date === today ? minutesNow(now) : null;
+  const p = sun ? planDay(planEntries(doc.rows, lightOf), sun, callMin, nowMin) : null;
+  const labels = rowLabels(doc.rows, ctx);
+  const planHead = p && sun ? {
+    from: p.from, wrap: p.wrap, mark: nowMin == null && callMin != null,
+    band: (pct: (m: number) => string) => <PlanStrip pct={pct} call={nowMin == null ? callMin : null} items={doc.rows.flatMap((r, i): StripItem[] => {
+      const s = p.slots[i];
+      if (!s) return [];
+      return [{ key: rowKey(r), start: s.start, end: s.end, label: labels[i], block: r.kind === "block", light: r.kind === "shot" ? lightOf(r.shot) : null, out: s.state !== "ok",
+        title: `${r.kind === "block" ? r.name : `${labels[i]} · ${live(ctx, r.shot)?.name ?? "A shot that is gone"}`} · ${clockOf(s.start)}–${clockOf(s.end)}` }];
+    })} />,
+    after: <><Budgets p={p} sun={sun} /><Summary p={p} call={callMin} live={nowMin != null} noLight={!lightDef} /></>,
+  } : undefined;
 
   return (
     <>
       <BrowserLayout sidebarWidth={248} sidebarMax={360} style={{ height: "100%" }}
         toolbar={<Toolbar>
           <TextInput className="sl-name" aria-label="Name" maxLength={120} value={name} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />
-          <TextInput className="sl-date" aria-label="Date" type="date" icon="calendar" value={doc.date} onChange={(e) => { const v = e.currentTarget.value; if (isDate(v) && v !== doc.date) void save({ ...doc, date: v }, { body: true }); }} />
+          <TextInput className="sl-date" aria-label="Date" type="date" icon="calendar" value={doc.date} onChange={(e) => { const v = e.currentTarget.value; if (isDate(v) && v !== doc.date) void save({ ...doc, date: v }); }} />
+          <span className="slp-crew" title="Crew call: when the day starts for the crew; the plan starts there"><Icon name="clock" />Crew call
+            <TextInput className="slp-crew__at" aria-label="Crew call" type="time" value={call} onInput={(e) => setCall(e.currentTarget.value)} onBlur={(e) => commitCall(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+          </span>
           <Icon name="pin" />
-          <Select aria-label="Location" style={{ width: 240 }} value={doc.location ?? ""} onChange={(v) => void save({ ...doc, location: v || null }, { refs: true })}
+          <Select aria-label="Location" style={{ width: 220 }} value={doc.location ?? ""} onChange={(v) => void save({ ...doc, location: v || null })}
             options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, ctx.defs) ? l.name : `${l.name} (no Position)` })),
               ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
           <ToolbarSpacer />
+          <DropdownMenu icon="hourglass" label="Add block" align="end" onSelect={addBlock}
+            items={[...BLOCK_NAMES.map(([n, min]) => ({ id: n, label: `${n} · ${fmtLeft(min)}`, icon: "hourglass" as IconName })), { separator: true as const }, { id: "other", label: "Another block", icon: "plus" as IconName }]} />
           <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add shots</Button>
           <DropdownMenu icon="more" variant="quiet" align="end" onSelect={(id) => void (id === "dup" ? duplicate() : id === "bin" ? remove() : undefined)}
             items={[{ id: "dup", label: "Duplicate for the day after", icon: "copy" }, { separator: true }, { id: "bin", label: "Move to bin", icon: "trash" }]} />
         </Toolbar>}
         sidebar={sidebar}
-        statusBar={<StatusBar>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {doc.entries.length ? `${doc.entries.length} shots · ${done} of ${doc.entries.length} done` : "No shots"}</StatusBar>}>
+        statusBar={<StatusBar>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {shots.length ? `${shots.length} shots · ${done} of ${shots.length} done` : "No shots"} · crew call {doc.call ?? "not set"}{p && <> · {span(p.total)} planned, wrap {clockOf(p.wrap)}{p.out > 0 && <strong> · {p.out} out of the light</strong>}</>}</StatusBar>}>
         <div className="st-scroll">
-          <Day date={doc.date} place={place} now={now} onOpenPlace={location ? () => open({ app: "location", resource: { type: "location", id: location.id } }) : undefined} />
-          {doc.entries.length
-            ? <Rows doc={doc} ctx={ctx} missing={missing} onEntries={setEntries} onOpenShot={openShot} />
+          <Day date={doc.date} place={place} now={now} plan={planHead} onOpenPlace={location ? () => open({ app: "location", resource: { type: "location", id: location.id } }) : undefined} />
+          {doc.rows.length
+            ? <Rows doc={doc} ctx={ctx} missing={missing} labels={labels} p={p} sun={sun} callMin={callMin} live={nowMin != null} lightOf={lightOf} lightDef={lightDef?.id ?? null} onRows={setRows} onOpenShot={openShot} />
             : <EmptyState icon="film" title="No shots in this list" action={<Button icon="plus" onClick={() => setAdding(true)}>Add shots</Button>}>Add the shots of this day, then drag them into the order they are shot.</EmptyState>}
         </div>
       </BrowserLayout>
-      {adding && <Picker title={`Add shots to ${fmtDate(doc.date, today)} · ${f.name}`} ctx={ctx} have={doc.entries.map((e) => e.shot)} onClose={() => setAdding(false)}
-        onAdd={(ids) => { setAdding(false); setEntries([...doc.entries, ...ids.map((shot) => ({ shot, done: false }))]); }} />}
+      {adding && <Picker title={`Add shots to ${fmtDate(doc.date, today)} · ${f.name}`} ctx={ctx} have={shots.map((e) => e.shot)} onClose={() => setAdding(false)}
+        onAdd={(ids) => { setAdding(false); setRows([...doc.rows, ...ids.map((shot): ShotListRow => ({ kind: "shot", shot, done: false, minutes: null }))]); }} />}
     </>
   );
 }
@@ -158,38 +189,115 @@ const Chips = ({ chips }: { chips: ShotChip[] }) => (
   <span className="sl-props">{chips.map((p) => ("yes" in p ? <Badge key={p.name} icon={p.yes ? "check" : "close"}>{p.name}</Badge> : <Badge key={p.name}><span className="sl-props__name">{p.name}</span> {p.value}</Badge>))}</span>
 );
 const nameOf = (ctx: Ctx) => (id: string) => ctx.files.get(id)?.name;
+/** What names each row: a shot's ID, else its running number ("#9"); a block nothing. */
+function rowLabels(rows: readonly ShotListRow[], ctx: Ctx): string[] {
+  let n = 0;
+  return rows.map((r) => (r.kind === "shot" ? (n++, shotId(live(ctx, r.shot)?.values, ctx.defs) ?? `#${n}`) : ""));
+}
 
-/** The shots in shooting order: dragged by the handle (or Alt with the arrows on it), ticked, removed from the list. */
-function Rows({ doc, ctx, missing, onEntries, onOpenShot }: { doc: ShotListDoc; ctx: Ctx; missing: ReadonlySet<string>; onEntries: (e: ShotListDoc["entries"]) => void; onOpenShot: (id: string) => void }) {
-  const entries = doc.entries;
-  const sort = useSort("y", (from, to) => onEntries(moved(entries, from, to)));
+/** A duration typed in minutes, saved when it is left. */
+const Minutes = ({ value, onSet }: { value: number | null; onSet: (m: number) => void }) => (
+  <span data-nodrag><NumberInput className="slp-min" size="sm" unit="min" step={5} min={0} max={MAX_MINUTES} commitOnBlur aria-label="Duration" placeholder="–" value={value} onChange={(m) => { const r = Math.round(m); if (r !== value) onSet(r); }} /></span>
+);
+/** A block's name, saved when it is left. */
+function BlockName({ value, onSet }: { value: string; onSet: (n: string) => void }) {
+  const [v, setV] = useState(value);
+  useEffect(() => setV(value), [value]);
+  return <TextInput size="sm" className="slp-pause__name" aria-label="Name of the block" value={v} maxLength={MAX_BLOCK_NAME} onInput={(e) => setV(e.currentTarget.value)} onBlur={() => { if (v !== value) onSet(v); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setV(value); e.currentTarget.blur(); } }} />;
+}
+
+interface RowsProps {
+  doc: ShotListDoc; ctx: Ctx; missing: ReadonlySet<string>; labels: string[]; p: Plan | null; sun: DayMinutes | null; callMin: number | null; live: boolean;
+  lightOf: (shot: string) => Light | null; lightDef: string | null; onRows: (rows: ShotListRow[]) => void; onOpenShot: (id: string) => void;
+}
+
+/**
+ * The list in shooting order as an agenda: shots and blocks, dragged by the handle (or Alt with the arrows on it),
+ * ticked, removed; between them the crew call, the sun's times the day passes and the waits.
+ */
+function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightOf, lightDef, onRows, onOpenShot }: RowsProps) {
+  const rows = doc.rows;
+  const sort = useSort("y", (from, to) => onRows(moved(rows, from, to)));
+  const patch = (i: number, c: Partial<{ done: boolean; minutes: number | null; name: string }>) => onRows(rows.map((x, k) => (k === i ? ({ ...x, ...c } as ShotListRow) : x)));
+  const setLight = (shot: string, l: Light | null) => { if (lightDef) void setValues(live(ctx, shot)!.project_id!, [shot], { [lightDef]: l }).catch(toastError); };
+  /** The start of the row planned before this one. */
+  const before = (i: number) => { for (let k = i - 1; k >= 0; k--) if (p?.slots[k]) return p.slots[k]!.start; return (p?.from ?? 0) - 1; };
+  const firstPlanned = p ? p.slots.findIndex((s) => s) : -1;
+
   const row = (i: number, ghost = false) => {
-    const e = entries[i], shot = missing.has(e.shot) ? undefined : live(ctx, e.shot);
+    const r = rows[i], s = p?.slots[i] ?? null;
+    const grip = <span className="sl-row__grip" aria-label="Drag to reorder" tabIndex={ghost ? undefined : 0} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i, rows.length)}><Icon name="grip" /></span>;
+    const when = <span className="slp-when">{s ? <><b>{clockOf(s.start)}</b><small>–{clockOf(s.end)}</small></> : p ? <small>done</small> : null}</span>;
+    const tick = <span data-nodrag><Checkbox checked={r.done} onChange={(v) => patch(i, { done: v })} aria-label="Done" /></span>;
+    const shotAlive = r.kind === "shot" && !missing.has(r.shot) && !!live(ctx, r.shot);
+    const light = r.kind === "shot" ? lightOf(r.shot) : null;
+    const lightItems = lightDef && shotAlive ? [{ heading: "Light" }, ...LIGHTS.map((l) => ({ id: `light:${l}`, label: `${LIGHT_LABELS[l]}: ${LIGHT_SPANS[l]}`, icon: LIGHT_ICON[l], checked: light === l })), { id: "light:", label: "No value: any time", icon: LIGHT_ICON.any, checked: light == null }, { separator: true as const }] : [];
+    const pick = (id: string) => {
+      if (id.startsWith("light:") && r.kind === "shot") setLight(r.shot, (id.slice(6) || null) as Light | null);
+      if (id === "after") onRows([...rows.slice(0, i + 1), { kind: "block", id: newBlockId(), name: "Pause", minutes: 15, done: false }, ...rows.slice(i + 1)]);
+      if (id === "clear") patch(i, { minutes: null });
+      if (id === "remove") onRows(rows.filter((_, k) => k !== i));
+    };
+    const menu = (
+      <span data-nodrag><DropdownMenu icon="more" variant="quiet" size="sm" align="end" onSelect={pick}
+        items={[...lightItems, { id: "after", label: "Add a block after this", icon: "hourglass" as IconName },
+          ...(r.kind === "shot" && r.minutes != null ? [{ id: "clear", label: "Clear the duration", icon: "close" as IconName }] : []),
+          { separator: true as const }, { id: "remove", label: "Remove from the list", icon: "close" as IconName }]} /></span>
+    );
+    if (r.kind === "block") {
+      return (
+        <>
+          {grip}<span className="sl-row__no slp-no" />{when}
+          <span className="slp-pause__tile"><Icon name="hourglass" size={14} /></span>
+          <span className="sl-row__main" data-nodrag><BlockName value={r.name} onSet={(n) => patch(i, { name: n })} /></span>
+          <Badge icon="hourglass">Block</Badge>
+          <Minutes value={r.minutes} onSet={(m) => patch(i, { minutes: m })} />{tick}{menu}
+        </>
+      );
+    }
+    const shot = missing.has(r.shot) ? undefined : live(ctx, r.shot);
     const facts = shotFacts(shot?.values, ctx.defs, nameOf(ctx));
+    const prob = s && slotProblem(light, s);
+    const no = rows.slice(0, i + 1).filter((x) => x.kind === "shot").length;
     return (
       <>
-        <span className="sl-row__grip" aria-label="Drag to reorder" tabIndex={ghost ? undefined : 0} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i, entries.length)}><Icon name="grip" /></span>
-        <span className="sl-row__no">{i + 1}</span>
+        {grip}
+        <span className="sl-row__no slp-no"><IdPill id={labels[i] === `#${no}` ? null : labels[i]} no={no} /></span>
+        {when}
         <Thumb f={shot} ctx={ctx} />
         <span className="sl-row__main">
           <span className="sl-row__name">{shot?.name ?? "A shot that is gone (in the bin or deleted)"}</span>
-          <span className="sl-row__set">{facts.set ? <><Icon name="building" size={12} />{facts.set}</> : shot ? "No set" : ""}</span>
+          {prob ? <span className="slp-prob"><Icon name="warning" size={12} />{prob}</span> : <span className="sl-row__set">{facts.set ? <><Icon name="building" size={12} />{facts.set}</> : shot ? "No set" : ""}</span>}
         </span>
+        {lightDef && shotAlive && <span data-nodrag><DropdownMenu className="slp-pick" variant="quiet" size="sm" label={<LightTag light={light} bare />} onSelect={pick} items={lightItems.slice(1, -1)} /></span>}
         <Chips chips={facts.chips} />
-        <span data-nodrag><Checkbox checked={e.done} onChange={(v) => onEntries(entries.map((x, k) => (k === i ? { ...x, done: v } : x)))} aria-label="Done" /></span>
-        <Button variant="quiet" size="sm" icon="close" label="Remove from the list" onClick={() => onEntries(entries.filter((_, k) => k !== i))} />
+        <Minutes value={r.minutes} onSet={(m) => patch(i, { minutes: m })} />
+        {tick}{menu}
       </>
     );
   };
+  const marks = (i: number) => {
+    const r = rows[i], s = p?.slots[i];
+    if (!s || !sun) return null;
+    return <>
+      {i === firstPlanned && !isLive && callMin != null && <div className="slp-mark slp-mark--call"><Icon name="clock" size={14} /><b>Crew call {clockOf(callMin)}</b></div>}
+      {crossed(sun, before(i), s.start).map((c) => <div key={c.key} className="slp-mark"><b>{c.label} {clockOf(c.at)}</b></div>)}
+      {r.kind === "shot" && s.wait > 0 && s.window && <div className="slp-mark slp-mark--wait"><Icon name="hourglass" size={14} />Waits {fmtLeft(s.wait)} for {lightLabel(lightOf(r.shot)).toLowerCase()} ({clockOf(s.window[0])})</div>}
+    </>;
+  };
+  const cls = (i: number) => { const r = rows[i], s = p?.slots[i]; return cx("sl-row", r.kind === "block" && "slp-pause", r.done && "is-done", r.kind === "shot" && missing.has(r.shot) && "is-missing", r.kind === "shot" && s && slotProblem(lightOf(r.shot), s) && "is-out"); };
   return (
     <div className="sl-rows">
-      {entries.map((e, i) => (
-        <div key={e.shot} data-sort className={cx("sl-row", e.done && "is-done", missing.has(e.shot) && "is-missing")} style={sort.style(i)}
-          title={live(ctx, e.shot) ? "Double-click to open the shot" : undefined} onDblClick={(ev) => { if (!(ev.target as HTMLElement).closest("[data-nodrag], button, .sl-row__grip") && live(ctx, e.shot)) onOpenShot(e.shot); }}>
-          {row(i)}
+      {rows.map((r, i) => (
+        <div key={rowKey(r)} data-sort style={sort.style(i)}>
+          {marks(i)}
+          <div className={cls(i)} title={r.kind === "shot" && live(ctx, r.shot) ? "Double-click to open the shot" : undefined}
+            onDblClick={(ev) => { if (r.kind === "shot" && !(ev.target as HTMLElement).closest("[data-nodrag], button, input, .sl-row__grip") && live(ctx, r.shot)) onOpenShot(r.shot); }}>
+            {row(i)}
+          </div>
         </div>
       ))}
-      {sort.ghost((from) => <div className="sl-rows"><div className={cx("sl-row sl-row--ghost", entries[from].done && "is-done")}>{row(from, true)}</div></div>)}
+      {sort.ghost((from) => <div className="sl-rows"><div className={cx(cls(from), "sl-row--ghost")}>{row(from, true)}</div></div>)}
     </div>
   );
 }

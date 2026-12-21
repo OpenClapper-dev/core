@@ -79,3 +79,68 @@
 .sl-pick.is-taken .sl-thumb { opacity: .5; }
 .sl-pick__taken { flex: none; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .sl-picks > .oc-empty { padding: var(--space-7); }
+
+/* Timing (plan.tsx): a light's colour as on the band, the plan on the band's axis, the budgets, the agenda's rows. */
+.slp-l--dawn, .slp-l--dusk { background: var(--accent); color: var(--text-on-accent); }
+.slp-l--golden { background: var(--warning); color: var(--over-ink); }
+.slp-l--day { background: var(--over-paper); color: var(--over-ink); }
+.slp-l--night { background: var(--over-ink); color: var(--over-paper); }
+.slp-l--any { background: var(--surface-sunken); color: var(--text); }
+.slp-key { flex: none; width: 10px; height: 10px; box-sizing: border-box; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-xs); }
+.slp-light { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
+.slp-plan { position: relative; height: 22px; margin-top: 3px; overflow: hidden; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); }
+.slp-block { position: absolute; top: 0; bottom: 0; min-width: 3px; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border-left: var(--border-w) solid var(--border-control); font: var(--weight-bold) var(--font-size-2xs)/1 var(--font-mono); white-space: nowrap; }
+.slp-block.is-out, .slp-meter__over { background-color: var(--danger-tint); background-image: repeating-linear-gradient(135deg, var(--danger) 0 2px, transparent 2px 6px); color: var(--text); box-shadow: inset 0 0 0 2px var(--danger); }
+.slp-block.is-out { text-shadow: 0 0 3px var(--surface), 0 0 3px var(--surface); }
+.slp-block--pause, .slp-meter__mid, .slp-pause__tile { background-color: var(--surface-sunken); background-image: repeating-linear-gradient(135deg, var(--text-secondary) 0 1px, transparent 1px 5px); }
+.slp-axis { position: relative; height: 14px; margin-top: calc(-1 * var(--space-2)); color: var(--text-secondary); font: var(--weight-regular) var(--font-size-2xs)/14px var(--font-mono); }
+.slp-axis > span { position: absolute; padding-left: 3px; border-left: var(--border-w) solid var(--border-control); }
+.slp-callmark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--accent); }
+.slp-callmark > b { position: absolute; bottom: 100%; left: 50%; translate: -50% -3px; padding: 1px var(--space-3); border-radius: var(--radius-sm); background: var(--accent); color: var(--text-on-accent); font: var(--weight-bold) var(--font-size-2xs)/1.4 var(--font-mono); white-space: nowrap; }
+.slp-budgets { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--space-4); }
+.slp-budget { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; padding: var(--space-4) var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface); }
+.slp-budget.is-over { border-color: var(--danger); box-shadow: inset 0 0 0 1px var(--danger); background: var(--danger-tint); }
+.slp-budget__top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); font-weight: var(--weight-bold); }
+.slp-budget__n { flex: 1; color: var(--text-secondary); font-size: var(--font-size-2xs); font-weight: var(--weight-regular); white-space: nowrap; }
+.slp-meter { position: relative; height: 10px; overflow: hidden; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--field); }
+.slp-meter__fill { position: absolute; top: 0; bottom: 0; left: 0; background: var(--text); }
+.slp-meter__mid, .slp-meter__over { position: absolute; top: 0; bottom: 0; }
+.slp-budget__nums { color: var(--text); font-size: var(--font-size-2xs); }
+.slp-budget__nums strong { font: var(--weight-bold) var(--font-size-md)/1.2 var(--font-mono); }
+.slp-budget__nums span { color: var(--text-secondary); }
+.slp-sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-6); color: var(--text-secondary); font-size: var(--font-size-sm); }
+.slp-sum > span { display: inline-flex; align-items: center; gap: var(--space-3); }
+.slp-sum strong { color: var(--text); font-family: var(--font-mono); }
+.slp-crew { display: inline-flex; align-items: center; gap: var(--space-3); }
+.slp-crew__at { width: 120px; }
+
+/* The ID in the number's place: a pill, so it does not run into the time beside it; the running number in the same shape. */
+.sl-row__no.slp-no { width: 64px; overflow: visible; text-align: center; white-space: nowrap; }
+.slp-id { display: inline-block; min-width: 3ch; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 3px var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--text); font: var(--weight-bold) var(--font-size-sm)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; text-overflow: ellipsis; vertical-align: middle; }
+.slp-id--plain { border-style: dashed; background: transparent; color: var(--text-secondary); font-weight: var(--weight-regular); }
+.sl-row.is-out .slp-id { background: var(--surface); }
+.sl-row.is-done .slp-id { color: var(--text-secondary); font-weight: var(--weight-regular); }
+
+/* The agenda: when, the light, the duration; between the rows the crew call, the sun's times and the waits. */
+.slp-when { flex: none; display: inline-flex; align-items: baseline; width: 92px; font-family: var(--font-mono); white-space: nowrap; }
+.slp-when b { font-weight: var(--weight-bold); }
+.slp-when small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sl-row.is-out { background: var(--danger-tint); box-shadow: inset 3px 0 0 var(--danger); }
+.slp-prob { display: flex; align-items: center; gap: var(--space-2); overflow: hidden; color: var(--text); font-size: var(--font-size-2xs); font-weight: var(--weight-bold); white-space: nowrap; text-overflow: ellipsis; }
+.slp-prob .oc-icon { flex: none; color: var(--danger); }
+.slp-min { width: 96px; }
+.slp-pick .oc-btn { padding: 0 var(--space-3); }
+.slp-mark { display: flex; align-items: center; gap: var(--space-4); height: 22px; padding: 0 var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.slp-mark:not(.slp-mark--wait)::before, .slp-mark:not(.slp-mark--wait)::after { content: ""; flex: 1; border-top: var(--border-w) solid var(--border-control); }
+.slp-mark:not(.slp-mark--wait)::before { flex: none; width: 46px; }
+.slp-mark b { color: var(--text); font: var(--weight-bold) var(--font-size-2xs)/1 var(--font-mono); }
+.slp-mark--wait { padding-left: 100px; font-style: italic; }
+.slp-mark--call { background: var(--accent-tint); color: var(--text); }
+.slp-mark--call::before { display: none; }
+.slp-mark--call .oc-icon { margin-left: 46px; color: var(--accent); }
+/* A block: hatched, no picture, no ID. */
+.sl-row.slp-pause { background: var(--surface-sunken); }
+.slp-pause__tile { flex: none; display: grid; place-items: center; width: 60px; height: 34px; box-sizing: border-box; border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-xs); color: var(--text); }
+.slp-pause__tile .oc-icon { border-radius: var(--radius-pill); background: var(--surface-sunken); box-shadow: 0 0 0 3px var(--surface-sunken); }
+.slp-pause__name { width: min(260px, 100%); }
+.sl-row.slp-pause.is-done .slp-pause__tile, .sl-row.slp-pause.is-done .slp-pause__name { opacity: .5; }

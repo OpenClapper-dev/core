@@ -1,6 +1,7 @@
 // INTERIM (#617): the head of a shot list in the Studio (docs/features/shot-list.md): the six sun times, the day's
 // light as a band, the forecast by the hour on the same time axis, and on the list's own day where the day is now.
 // The rules (times, band, the now line) are @openclapper/model's, shared with the tablet.
+import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Badge, Banner, Button, Icon, cx, type IconName } from "@openclapper/design";
 import {
@@ -50,13 +51,18 @@ interface DayProps {
   now: Date;
   /** Opens the location, where its Position is set. */
   onOpenPlace?: () => void;
+  /**
+   * The list's plan (plan.tsx): the axis widened to its start and wrap, drawn on the band (`band`, with `mark`: a
+   * label above it), its budgets and sum under the forecast (`after`).
+   */
+  plan?: { from: number; wrap: number; mark: boolean; band: (pct: (min: number) => string) => ComponentChildren; after: ComponentChildren };
 }
 
 /**
  * What a list shows above its shots: the light and the forecast at its location on its date, or what is missing for
  * them. The band and the forecast share one time axis; on the day itself a marker on the band says where the day is.
  */
-export function Day({ date, place, now, onOpenPlace }: DayProps) {
+export function Day({ date, place, now, onOpenPlace, plan }: DayProps) {
   const today = localDate(now);
   const pos = place?.position ?? null;
   const sun = useMemo(() => (pos ? dayMinutes(date, pos.lat, pos.lng) : null), [date, pos?.lat, pos?.lng]);
@@ -72,7 +78,8 @@ export function Day({ date, place, now, onOpenPlace }: DayProps) {
     );
   }
   const at = date === today ? minutesNow(now) : null;
-  const { from, to } = hoursShown(sun);
+  const shown = hoursShown(sun);
+  const from = plan ? Math.max(0, Math.min(shown.from, Math.floor(plan.from / 60))) : shown.from, to = plan ? Math.max(shown.to, Math.ceil(plan.wrap / 60)) : shown.to;
   const pct = (min: number) => `${((min - from * 60) / ((to - from) * 60)) * 100}%`;
   const cuts = bandCuts(sun, from);
   const hours = fc?.state === "ok" ? fc.f.hours.filter((h) => h.hour >= from && h.hour < to) : null;
@@ -99,13 +106,15 @@ export function Day({ date, place, now, onOpenPlace }: DayProps) {
           );
         })}
       </dl>
-      <div className={cx("sl-band", marked && "sl-band--now")}>
+      <div className={cx("sl-band", (marked || plan?.mark) && "sl-band--now")}>
         <div className="sl-strip" role="img" aria-label="The day's light: night, blue hour, golden hour, day">
           {cuts.map((c, i) => <span key={i} className={`sl-strip__band sl-strip__band--${c.band}`} style={{ left: pct(c.at), right: `calc(100% - ${pct(cuts[i + 1]?.at ?? to * 60)})` }} />)}
           {[sun.sunrise, sun.sunset].map((m, i) => m != null && <span key={i} className="sl-strip__sun" style={{ left: pct(m) }} />)}
         </div>
+        {plan?.band(pct)}
         {marked && <span className="sl-now" style={{ left: pct(at) }}><b>Now {fmtMin(at)}</b></span>}
       </div>
+      {plan && !(hours && hours.length) && <div className="slp-axis">{Array.from({ length: to - from }, (_, i) => from + i).filter((h) => (h - from) % 2 === 0).map((h) => <span key={h} style={{ left: pct(h * 60) }}>{String(h % 24).padStart(2, "0")}</span>)}</div>}
       {hours && hours.length > 0 && (
         <div className="sl-hours" style={{ gridTemplateColumns: `repeat(${hours.length}, minmax(0, 1fr))` }}>
           {hours.map((h) => (
@@ -123,6 +132,7 @@ export function Day({ date, place, now, onOpenPlace }: DayProps) {
       {fc?.state === "ahead" && <div className="sl-nofc"><Icon name="hourglass" /><span><strong>No forecast yet.</strong> It reaches about 16 days ahead: this day's forecast starts on {fmtDate(forecastFrom(date), today, true)}.</span></div>}
       {fc?.state === "loading" && <div className="sl-nofc"><Icon name="hourglass" />Fetching the forecast…</div>}
       {fc?.state === "error" && <div className="sl-nofc"><Icon name="cloud-off" />The forecast could not be fetched (Open-Meteo did not answer).</div>}
+      {plan?.after}
       <div className="sl-foot">
         <span className="sl-legend"><span className="sl-key sl-key--blue" />Blue hour<span className="sl-key sl-key--golden" />Golden hour<span className="sl-key sl-key--day" />Day<span className="sl-key sl-key--sun" />Sunrise, sunset</span>
         {fc?.state === "ok" && <span className="sl-foot__src">Forecast by Open-Meteo, fetched at {clock(fc.f.fetchedAt)}: temperature, cloud cover, rain.</span>}

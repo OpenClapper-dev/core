@@ -11,6 +11,7 @@ import { createDefinition, newOption, PROPERTY_TYPES, saveDefinition, type Defin
 import { bin } from "../../files";
 import { ColourButton, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { AiEdit } from "./AiEdit";
+// INTERIM (#617): the ID field type's pattern editor; #609 replaces it.
 import { IdPatternField } from "../../idfield/idfield";
 
 /** Read-only properties every file has, and the facts a file type brings, so the catalogue shows the whole picture. */
@@ -106,7 +107,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
     if (isChoice(f)) next.options = keepOptions ? draft.options : [newOption({ ...next, options: [] }, "Option 1")];
     if (keepOptions && f === "choice" && draft.dependsOn) next.dependsOn = draft.dependsOn;
     if (f === "reference") { next.targets = []; next.many = false; }
-    if (f === "id") next.pattern = "";
+    if (f === "id") next.pattern = ""; // INTERIM (#617)
     save(next);
   };
   const removeOption = async (id: string) => {

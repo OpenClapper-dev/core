@@ -130,6 +130,7 @@ export function valueError(def: PropertyDef, v: unknown, parent?: unknown): stri
     case "yesno": return typeof v === "boolean" ? null : "yes or no";
     case "date": return typeof v === "string" && DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) ? null : "a date as YYYY-MM-DD";
     case "light": return isLight(v) ? null : `one of: ${LIGHTS.join(", ")}`;
+    // INTERIM (#617, idfield.ts): an ID is composed when read, never stored.
     case "id": return "an ID is made from its pattern, not set";
     case "position": return isObj(v) && Object.keys(v).length === 2 && typeof v.lat === "number" && typeof v.lng === "number" && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180 ? null : "a position: latitude and longitude";
     case "reference": {
