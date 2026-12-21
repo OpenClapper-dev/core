@@ -29,6 +29,7 @@
 .fl-widgets .fl-w__turn { cursor: grab; }
 .fl-w__name { font: var(--weight-bold) 18px/1 var(--font-sans); pointer-events: none; }
 .fl-w__line { font: var(--weight-medium) 14px/1 var(--font-mono); pointer-events: none; }
+.fl-w__device { font: var(--weight-medium) 14px/1 var(--font-sans); pointer-events: none; }
 .fl-w__flash { fill: none; stroke: currentColor; color: var(--grey-0); stroke-width: 3; pointer-events: none; animation: fl-flash 1.1s ease-out 2; }
 @keyframes fl-flash { 0% { opacity: 1; r: 20px; } 100% { opacity: 0; r: 64px; } }
 @media (prefers-reduced-motion: reduce) { .fl-w__flash { animation: none; } }

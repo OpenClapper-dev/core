@@ -9,7 +9,7 @@ import { Button, cx, Dialog, Icon, NumberInput, Popover, Segmented, Slider, Text
 import type { ComponentChildren } from "preact";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
-  BEAM_MAX, BEAM_MIN, beamAngleOf, beamOpacity, beamPath, ceilingShape, STAGE_COLS, STAGE_SIDE_MAX, STAGE_SIDE_MIN, stageScale, stageSize, effectOpacity, fmtClock, glowRadius, isCeiling, poolRadius, setMount, STAGE_DRAW_COLOURS, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, tagAt, tagWidth, widgetShape, widgetState,
+  BEAM_MAX, BEAM_MIN, beamAngleOf, beamOpacity, beamPath, ceilingShape, STAGE_COLS, STAGE_SIDE_MAX, STAGE_SIDE_MIN, stageScale, stageSize, effectOpacity, fmtClock, glowRadius, isCeiling, poolRadius, setMount, STAGE_DRAW_COLOURS, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
   type Flow, type FlowStage, type FlowTrack, type StageLight, type StageMount, type WidgetPart,
 } from "@openclapper/ext-flows";
 import { eraseAt } from "../../canvas/erase";
@@ -73,13 +73,13 @@ export function MiniWidget({ tr, mount }: { tr: FlowTrack; mount?: StageMount })
     : <g transform="translate(-10 0)"><Body shape={widgetShape(tr.model)} face={trackInk(tr)} /></g>}</svg>;
 }
 
-interface WidgetsProps { /** The lights' name tags shown (the View's switch). */ tags: boolean; flow: Flow; stage: FlowStage; t: number; sel: StageSel; marked: string | null; flash: string | null; editing: boolean; onGrab: (e: PointerEvent, l: StageLight, how: "move" | "turn") => void }
+interface WidgetsProps { /** The lights' name tags shown (the View's switch). */ tags: boolean; /** A device's name by its id, undefined when it is gone (the tags' device line, #627). */ deviceName: (id: string) => string | undefined; flow: Flow; stage: FlowStage; t: number; sel: StageSel; marked: string | null; flash: string | null; editing: boolean; onGrab: (e: PointerEvent, l: StageLight, how: "move" | "turn") => void }
 
 /**
  * The widgets: beams (an aimed light's wedge, a ceiling light's pool) under bodies under tags, each sampled at the
  * playhead; the chosen one with a ring and, when aimed, a handle to turn it.
  */
-function Widgets({ tags, flow, stage, t, sel, marked, flash, editing, onGrab }: WidgetsProps) {
+function Widgets({ tags, deviceName, flow, stage, t, sel, marked, flash, editing, onGrab }: WidgetsProps) {
   // On a larger paper the units run further, so the widgets keep their size in squares.
   const k = stageScale(stage), W = STAGE_W * k, H = W / stage.aspect;
   const placed = stage.lights.map((l) => ({ l, tr: flow.tracks.find((x) => x.id === l.track) })).filter((x): x is { l: StageLight; tr: FlowTrack } => !!x.tr);
@@ -123,13 +123,15 @@ function Widgets({ tags, flow, stage, t, sel, marked, flash, editing, onGrab }: 
         );
       })}</g>
       <g>{tags && placed.map(({ l, tr }, i) => {
-        const s = states[i], w = tagWidth(tr.name, s.line), [tx, ty] = tagAt(l, stage.aspect, w, k), ink = trackInk(tr);
+        // The device's name under the track's (#627); the lines and the tag's size from the shared rules.
+        const s = states[i], dev = tagDevice(tr.device, deviceName), lay = tagLayout(dev !== null), w = tagWidth(tr.name, s.line, dev), [tx, ty] = tagAt(l, stage.aspect, w, k, lay.h), ink = trackInk(tr);
         return (
           <g key={tr.id} className={cx("fl-w", editing && "is-movable")} transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)})`} onPointerDown={(e) => onGrab(e, l, "move")}>
-            <rect x={-w / 2} y={-23} width={w} height={46} rx={6} fill={STAGE_INK.tag} stroke={ink} stroke-width={1.5} />
-            <rect x={-w / 2 + 4} y={-18} width={5} height={36} rx={2} fill={ink} />
-            <text x={-w / 2 + 16} y={-3} className="fl-w__name" fill={STAGE_INK.name}>{tr.name}</text>
-            <text x={-w / 2 + 16} y={15} className="fl-w__line" fill={STAGE_INK.line}>{s.line}</text>
+            <rect x={-w / 2} y={-lay.h / 2} width={w} height={lay.h} rx={6} fill={STAGE_INK.tag} stroke={ink} stroke-width={1.5} />
+            <rect x={-w / 2 + 4} y={-lay.h / 2 + 5} width={5} height={lay.h - 10} rx={2} fill={ink} />
+            <text x={-w / 2 + 16} y={lay.name} className="fl-w__name" fill={STAGE_INK.name}>{tr.name}</text>
+            {dev !== null && lay.device !== null && <text x={-w / 2 + 16} y={lay.device} className="fl-w__device" fill={STAGE_INK.device}>{dev}</text>}
+            <text x={-w / 2 + 16} y={lay.line} className="fl-w__line" fill={STAGE_INK.line}>{s.line}</text>
           </g>
         );
       })}</g>
@@ -180,6 +182,8 @@ export interface StagePaneProps {
   photos: readonly StagePhoto[];
   /** The lights' name tags shown (the View's "Light labels on the stage"). */
   tags: boolean;
+  /** A device's name by its id, undefined when it is gone: the tags' second line (#627). */
+  deviceName: (id: string) => string | undefined;
   onChange: (fn: (s: FlowStage) => FlowStage) => void;
 }
 
@@ -437,7 +441,7 @@ export function StagePane(p: StagePaneProps) {
             {guides.h !== undefined && <span className="cv-guide cv-guide--h" style={{ top: `${guides.h * 100}%` }} />}
             {others.map((o) => <span key={o.id} className="cv-sel" style={{ left: `${o.x * 100}%`, top: `${o.y * 100}%`, width: `${o.w * 100}%`, height: `${o.h * 100}%`, transform: o.rot ? `rotate(${o.rot}deg)` : undefined }} />)}
             {box && <span className="fl-st__box" style={{ left: `${Math.min(box[0][0], box[1][0]) * 100}%`, top: `${Math.min(box[0][1], box[1][1]) * 100}%`, width: `${Math.abs(box[1][0] - box[0][0]) * 100}%`, height: `${Math.abs(box[1][1] - box[0][1]) * 100}%` }} />}
-            <Widgets tags={p.tags} flow={p.flow} stage={stage} t={p.t} sel={p.sel} marked={p.marked} flash={p.flash} editing={p.editing && tool === "select"} onGrab={grabLight} />
+            <Widgets tags={p.tags} deviceName={p.deviceName} flow={p.flow} stage={stage} t={p.t} sel={p.sel} marked={p.marked} flash={p.flash} editing={p.editing && tool === "select"} onGrab={grabLight} />
           </div>
           {!stage.lights.length && !stage.objects.length && <span className="fl-paper__hint">{p.editing ? "Draw a plan with the tools above; drag lights here from “Place a light”." : "Nothing on the stage yet."}</span>}
         </div>
