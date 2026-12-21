@@ -93,6 +93,8 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
     if (!before && defs.some((d) => d.name.toLowerCase() === name.toLowerCase())) problems.push("A property with this name already exists.");
     const f = field ?? "text";
     const after: PropertyDef = { field: f, attached: on.filter((t) => PROPERTY_TYPES.includes(t)).map((t) => ({ type: t, ...(before?.def.attached.find((a) => a.type === t)?.hidden ? { hidden: true } : {}) })), order: before?.def.order ?? 0 };
+    // INTERIM (#617): an ID made here starts without a pattern; it is typed in its editor.
+    if (f === "id") after.pattern = before?.def.pattern ?? "";
     if (typeof e.section === "string" && e.section.trim()) after.section = e.section.trim().slice(0, 60);
     if (isChoice(f)) {
       const ids: string[] = [];

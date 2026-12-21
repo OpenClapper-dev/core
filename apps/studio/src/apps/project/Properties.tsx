@@ -3,7 +3,7 @@
 // saved at once; the server fits the values a property has to a changed definition.
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, Button, Checkbox, Combobox, colorCss, FormField, Icon, ResizablePanel, Select, TextInput, cx } from "@openclapper/design";
-import { FIELD_TYPES, isChoice, type FieldType, type PropertyDef } from "@openclapper/model";
+import { FIELD_TYPES, isChoice, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, type FieldType, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "../../api";
 import { kindOf } from "../../fileKinds";
 import { confirm, toast, toastError } from "../../hosts";
@@ -11,6 +11,7 @@ import { createDefinition, newOption, PROPERTY_TYPES, saveDefinition, type Defin
 import { bin } from "../../files";
 import { ColourButton, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { AiEdit } from "./AiEdit";
+import { IdPatternField } from "../../idfield/idfield";
 
 /** Read-only properties every file has, and the facts a file type brings, so the catalogue shows the whole picture. */
 const SYSTEM = ["Name", "Type", "Created", "Changed", "Created by"];
@@ -105,6 +106,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
     if (isChoice(f)) next.options = keepOptions ? draft.options : [newOption({ ...next, options: [] }, "Option 1")];
     if (keepOptions && f === "choice" && draft.dependsOn) next.dependsOn = draft.dependsOn;
     if (f === "reference") { next.targets = []; next.many = false; }
+    if (f === "id") next.pattern = "";
     save(next);
   };
   const removeOption = async (id: string) => {
@@ -127,7 +129,9 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
   return (
     <>
       <FormField label="Name"><TextInput value={name} maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") commitName(); }} /></FormField>
-      <FormField label="Field type" hint={draft.field === "reference" ? "Points at files; search, filters and the board work with it." : draft.field === "position" ? "A place as latitude and longitude." : undefined}>
+      <FormField label="Field type" hint={draft.field === "reference" ? "Points at files; search, filters and the board work with it." : draft.field === "position" ? "A place as latitude and longitude."
+        : draft.field === "light" ? "The light a file needs. Its values are fixed, so the shot list (and whatever else plans by the light) can rely on them."
+          : draft.field === "id" ? "Made from other properties of the file by a pattern; not typed on the file. A quick version for the shot list, to be reworked (#609)." : undefined}>
         <Select value={draft.field} onChange={(v) => void setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
       </FormField>
       {draft.field === "number" && (
@@ -141,6 +145,12 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
           </div>
         </FormField>
       )}
+      {draft.field === "light" && (
+        <FormField label="Values" hint="Fixed. No value on a file: any time.">
+          <div className="pc-lights">{LIGHTS.map((l) => <div key={l}><strong>{LIGHT_LABELS[l]}</strong><span>{LIGHT_SPANS[l]}</span></div>)}</div>
+        </FormField>
+      )}
+      {draft.field === "id" && <IdPatternField def={draft} self={d.id} defs={defs} files={files} onSave={(pattern) => save({ ...draft, pattern })} />}
       {draft.options && (
         <FormField label="Options" hint="A colour each. The order here is the order in menus and on the board. Renaming keeps the values.">
           <div className="pc-options">

@@ -4,7 +4,7 @@
  * nest, so "A and (B or C)" can be said. Rules test the system properties, a photo's facts and any
  * property of the catalogue. Evaluated by every client on what it loaded, the same way everywhere.
  */
-import { fold, isEmptyValue, type PropertyDef } from "./properties.ts";
+import { fold, isEmptyValue, LIGHT_LABELS, LIGHTS, type PropertyDef } from "./properties.ts";
 
 export type FilterKind = "text" | "number" | "date" | "enum" | "set" | "ref" | "presence";
 export type FilterOp =
@@ -47,10 +47,12 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "aov", label: "Angle of view, horizontal (photos)", kind: "number" },
 ];
 
-const KIND: Record<PropertyDef["field"], FilterKind> = { text: "text", long: "text", number: "number", yesno: "enum", choice: "enum", multi: "set", date: "date", reference: "ref", position: "presence" };
+const KIND: Record<PropertyDef["field"], FilterKind> = { text: "text", long: "text", number: "number", yesno: "enum", choice: "enum", multi: "set", date: "date", reference: "ref", position: "presence", light: "enum",
+  // INTERIM (#617): an ID is not stored, so no rule can test it; the clients leave it out.
+  id: "presence" };
 export function propertyField(id: string, name: string, def: PropertyDef): FilterField {
   const kind = KIND[def.field];
-  const options = def.field === "yesno" ? [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] : def.options?.map((o) => ({ id: o.id, label: o.label }));
+  const options = def.field === "yesno" ? [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] : def.field === "light" ? LIGHTS.map((l) => ({ id: l as string, label: LIGHT_LABELS[l] })) : def.options?.map((o) => ({ id: o.id, label: o.label }));
   return { id: `p:${id}`, label: name, kind, ...(options ? { options } : {}) };
 }
 

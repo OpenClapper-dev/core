@@ -17,3 +17,5 @@ export * from "./daylight.ts";
 export * from "./weather.ts";
 // INTERIM (#617): the shot list.
 export * from "./shotlist.ts";
+// INTERIM (#617): the ID field type; composed properties (#609) replace it.
+export * from "./idfield.ts";

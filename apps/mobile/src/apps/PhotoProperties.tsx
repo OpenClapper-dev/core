@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { allowedOptions, shownOn, valueError, valueText, type PropertyDef } from "@openclapper/model";
+import { allowedOptions, idOf, LIGHT_LABELS, LIGHTS, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
 import { listFiles, type FileRec } from "../api";
 import { currentProject } from "../projects";
 import { libraryFile, useDefinitions } from "../media/library";
 import { setValue, useValues } from "../media/values";
-import { Block, catColor, FieldRow, Hint, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
+import { Block, catColor, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
 
 /**
  * A photo's project properties on the phone (docs/features/properties.md): the same catalogue as in
@@ -14,7 +14,8 @@ import { Block, catColor, FieldRow, Hint, ListRow, makeStyles, RADIUS, SectionLa
  * when the server can be reached.
  */
 export function PhotoProperties({ fileId, type: fileType }: { fileId: string; type: string }) {
-  const defs = useDefinitions().filter((d) => shownOn(d.def, fileType));
+  const all = useDefinitions();
+  const defs = all.filter((d) => shownOn(d.def, fileType));
   const values = useValues(fileId);
   const [open, setOpen] = useState<string | null>(null);
   if (!defs.length) return null;
@@ -26,7 +27,8 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
         <View key={s || "none"}>
           <Block><SectionLabel>{s || "Properties"}</SectionLabel></Block>
           {defs.filter((d) => (d.def.section ?? "") === s).map((d) => (
-            <Row key={d.id} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
+            // INTERIM (#617, idfield.ts): an ID is read, not typed; it follows its parts. #609 replaces it.
+            d.def.field === "id" ? <FieldRow key={d.id} label={d.name} value={idOf(d.def.pattern ?? "", values, all)} placeholder="No ID: its parts are empty" trailing={<Icon name="lock" />} /> : <Row key={d.id} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
               onOpen={() => setOpen(d.id)} onChange={(v) => setValue(fileId, d.id, v)} />
           ))}
         </View>
@@ -51,6 +53,9 @@ function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name:
           <Seg block options={[{ id: "none", label: "–" }, { id: "yes", label: "Yes" }, { id: "no", label: "No" }]} value={value === true ? "yes" : value === false ? "no" : "none"} onChange={(v) => onChange(v === "none" ? null : v === "yes")} accessibilityLabel={name} />
         </Block>
       );
+    case "light":
+      return <FieldRow label={name} value={valueText(def, value)} placeholder="Any time" onPress={onOpen} />;
+    case "id": return null;
     case "choice": case "multi": {
       const blocked = !!def.dependsOn && !allowedOptions(def, parent).length;
       return <FieldRow label={name} value={valueText(def, value)} placeholder={blocked ? "Choose what it depends on first" : "Not set"} onPress={blocked ? undefined : onOpen} trailing={<Swatches def={def} value={value} />} />;
@@ -120,12 +125,13 @@ function ChoiceSheet({ name, def, value, parent, onClose, onChange }: { name: st
       </Sheet>
     );
   }
-  const opts = allowedOptions(def, parent);
+  // The light has fixed values: offered like a choice, without colours.
+  const opts: ChoiceOption[] = def.field === "light" ? LIGHTS.map((l) => ({ id: l, label: LIGHT_LABELS[l], color: 0 })) : allowedOptions(def, parent);
   const dot = (color: number | string) => <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: color === 0 ? "transparent" : catColor(c, color), borderWidth: color === 0 ? 2 : 0, borderColor: c.border }} />;
   return (
     <Sheet visible title={name} sub={def.field === "multi" ? "Pick several" : undefined} onClose={onClose}>
       <SheetList>
-        <ListRow icon="close" title="None" trailing={null} selected={value === undefined || value === null || (Array.isArray(value) && !value.length)} onPress={() => { onChange(null); onClose(); }} />
+        <ListRow icon="close" title={def.field === "light" ? "No value: any time" : "None"} trailing={null} selected={value === undefined || value === null || (Array.isArray(value) && !value.length)} onPress={() => { onChange(null); onClose(); }} />
         {opts.map((o) => {
           const on = def.field === "multi" ? list.includes(o.id) : value === o.id;
           return <ListRow key={o.id} title={o.label} selected={on} trailing={dot(o.color)}

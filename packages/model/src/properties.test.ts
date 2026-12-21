@@ -90,3 +90,14 @@ test("search folds case and accents, every word must match", () => {
   assert.ok(matchesSearch("ext night", ["Shot 4", "EXT", "Night"]));
   assert.ok(!matchesSearch("ext day", ["Shot 4", "EXT", "Night"]));
 });
+
+test("the light: fixed values, no options, read as their labels", () => {
+  const light: PropertyDef = { field: "light", attached: [{ type: "shot" }], order: 0 };
+  assert.equal(definitionError({ field: "light", attached: [{ type: "shot" }], order: 0 }), null);
+  assert.match(definitionError({ field: "light", options: [], attached: [], order: 0 })!, /only a choice/);
+  for (const v of ["dawn", "golden", "day", "dusk", "night"]) assert.equal(valueError(light, v), null);
+  assert.match(valueError(light, "noon")!, /one of/);
+  assert.equal(valueText(light, "golden"), "Golden hour");
+  assert.equal(fitValue(light, "noon"), null);
+  assert.equal(fitValue({ ...light, field: "text" }, "day"), "day");
+});
