@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { emptyCanvas, itemAt, itemTimes, itemUnits, newProgression, shotCover, type FrameValues, type ItemData, type Progression, type Ref } from "@openclapper/model";
-import { authHeaders, canCall, canvasImageUrl, putFile, type FileRec } from "../api";
+import { emptyCanvas, itemAt, shotCover, type FrameValues, type Ref } from "@openclapper/model";
+import { canCall, putFile, type FileRec } from "../api";
 import { loadLibrary, takeFile, useDefinitions, useLibraryMap, usePlaces, usePresets } from "../media/library";
 import { MapWeb } from "../places/MapWeb";
 import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
+import { FrameThumb, ProgressionControls, progressionOf, useProgression } from "../places/progression";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
-import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, usePullRefresh, useTheme, type IconName } from "../ui";
+import { Block, Button, Empty, FIXED, Header, Hint, Icon, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, usePullRefresh, useTheme, type IconName } from "../ui";
 import { CanvasWeb } from "./CanvasView";
 import { PhotoProperties } from "./PhotoProperties";
 import { registerApp } from "./registry";
@@ -31,7 +32,6 @@ const isPos = (v: unknown): v is { lat: number; lng: number } => !!v && typeof v
 
 const live = (files: ReadonlyMap<string, FileRec>, id: string) => { const x = files.get(id); return x && !x.deleted_at ? x : undefined; };
 const contentOf = (f: FileRec) => (f.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to);
-const progressionOf = (f: FileRec | undefined): Progression => ({ ...newProgression(), ...(f?.body as Partial<Progression> | undefined) });
 
 /**
  * The picture a shot, set or location is shown by (#426 feedback 4): the first photo, canvas or progression of its
@@ -118,20 +118,11 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
   const thumbAt = content.findIndex((id) => ["photo", "canvas", "progression"].includes(live(files, id)?.type ?? ""));
   const [chosen, setChosen] = useState<string | null>(null);
   const progFile = progs.find((p) => p.id === chosen) ?? progs.find((p) => p.id === cover?.progression) ?? progs[0];
-  const prog = progFile ? progressionOf(progFile) : null;
-  const items = progFile ? (progFile.refs ?? []).filter((r) => r.kind === "item").map((r) => ({ to: r.to, data: r.data as unknown as ItemData })) : [];
-  const overlayId = progFile?.refs?.find((r) => r.kind === "overlay")?.to;
-  const overlay = overlayId ? files.get(overlayId) : undefined;
-  const overlaySrc = prog?.overlayShown && overlay && overlay.updated_at && overlay.updated_at !== overlay.created_at ? { uri: canvasImageUrl(overlay, "render"), headers: authHeaders() } : null;
-  const times = prog ? itemTimes(prog.timing, items.map((i) => ({ ms: i.data.ms, units: itemUnits(i.data, frameIds(i.to).length) }))) : [];
-  const total = times.reduce((a, b) => a + b, 0);
-  const starts = times.map((_, i) => times.slice(0, i).reduce((a, b) => a + b, 0));
-  /** What an item shows at `u`: a zoom block runs through its canvas's frames. */
-  const itemRef = (it: { to: string; data: ItemData }, u: number) => { const a = itemAt(it.data, frameIds(it.to), u); return { ref: { to: it.to, frame: a.frame, move: a.move } as PicRef, u: a.u }; };
+  const play = useProgression(progFile, files, frameIds);
+  const { prog, items, itemRef, setT, playing, raw } = play;
   /** What a content entry shows: a progression its first picture. */
   const entryRef = (id: string): PicRef => { const x = live(files, id); if (x?.type !== "progression") return { to: id }; const c = coverRef({ ...f, refs: [{ kind: "content", to: id, data: null }] }, files, frameIds); return c?.ref ?? { to: id }; };
   const [pick, setPick] = useState<{ list: "prog" | "content"; i: number } | null>(null);
-  const [t, setT] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -139,19 +130,8 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
   useEffect(() => setName(f.name), [f.name]);
   useBack(editing ? () => setEditing(null) : back);
 
-  // Playback on the clock: a smooth move takes the time it says.
-  const raf = useRef(0);
-  useEffect(() => {
-    if (t === null) return;
-    const t0 = Date.now() - t;
-    const tick = () => { const now = Date.now() - t0; if (now >= total) setT(null); else { setT(now); raf.current = requestAnimationFrame(tick); } };
-    raf.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf.current);
-  }, [t === null, total]);
-  const playing = t !== null ? Math.max(0, starts.findIndex((st, i) => t < st + times[i])) : null;
   const sel = playing !== null ? { list: "prog" as const, i: playing } : pick ?? (items.length ? { list: "prog" as const, i: 0 } : content.length ? { list: "content" as const, i: 0 } : null);
   const item = sel?.list === "prog" ? items[sel.i] : null;
-  const raw = playing !== null && t !== null ? Math.min(1, (t - starts[playing]) / times[playing]) : 0;
   const at = item ? itemRef(item, raw) : null;
   const ref: PicRef | null = !sel ? null : at ? at.ref : entryRef(content[sel.i]);
   const seen = useSeen(ref, files, presets, item ? prog!.frame : null, at?.u ?? 0);
@@ -187,23 +167,12 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
   return (
     <Screen header={<Header title={f.name} sub={k.label} onBack={back} />} onRefresh={loadLibrary}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
-        {ref ? <Picture seen={seen} width={width - 16} height={stageH} overlay={item ? overlaySrc : null} />
+        {ref ? <Picture seen={seen} width={width - 16} height={stageH} overlay={item ? play.overlaySrc : null} />
           : <View style={[s.none, { width: width - 16, height: stageH / 2 }]}><Icon name={k.icon} size={36} color={FIXED.white} /></View>}
         {seen?.file && <Text style={s.caption} numberOfLines={1}>{seen.file.name}</Text>}
       </View>
-      {prog && (
-        <>
-          <Block style={{ paddingTop: 8 }}>
-            <View style={s.row}>
-              <IconButton icon={t !== null ? "pause" : "play"} label={t !== null ? "Pause" : "Play the progression"} disabled={!items.length} onPress={() => setT(t !== null ? null : 0)} />
-              <Text style={s.meta}>{progFile?.name}{progFile?.id === cover?.progression ? " (thumbnail)" : ""} · {items.length} {items.length === 1 ? "picture" : "pictures"} · {(total / 1000).toFixed(1)} s{t !== null ? ` · ${(t / 1000).toFixed(1)} s` : ""}</Text>
-            </View>
-          </Block>
-          <ScrollView horizontal contentContainerStyle={{ gap: 4, paddingHorizontal: 8 }}>
-            {items.map((it, i) => <Thumb key={i} r={itemRef(it, 0).ref} def={prog.frame} files={files} w={thumbW} on={sel?.list === "prog" && sel.i === i} label={`${(times[i] / 1000).toFixed(1)} s`} onPress={() => { setT(null); setPick({ list: "prog", i }); }} />)}
-          </ScrollView>
-        </>
-      )}
+      <ProgressionControls p={play} title={`${progFile?.name}${progFile?.id === cover?.progression ? " (thumbnail)" : ""}`} files={files} thumbW={thumbW}
+        on={sel?.list === "prog" ? sel.i : null} onPick={(i) => setPick({ list: "prog", i })} />
       <Block style={{ paddingTop: 12 }}>
         <Text style={s.label}>Name</Text>
         <TextInput value={name} onChangeText={setName} onEndEditing={() => void rename()} returnKeyType="done" maxLength={120} style={[s.input, { color: c.text }]} />
@@ -211,7 +180,7 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
       <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
       {content.length ? (
         <ScrollView horizontal contentContainerStyle={{ gap: 4, paddingHorizontal: 8 }}>
-          {content.map((id, i) => { const x = files.get(id); return <Thumb key={id + i} r={entryRef(id)} def={x?.type === "progression" ? progressionOf(x).frame : null} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x?.name ?? "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { setT(null); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog", i: 0 }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
+          {content.map((id, i) => { const x = files.get(id); return <FrameThumb key={id + i} r={entryRef(id)} def={x?.type === "progression" ? progressionOf(x).frame : null} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x?.name ?? "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { setT(null); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog", i: 0 }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
         </ScrollView>
       ) : <Block><Hint>Nothing yet. Add photos and canvases of the project; press and hold one for more.</Hint></Block>}
       <Block style={{ paddingTop: 8, flexDirection: "row", gap: 8 }}>
@@ -241,18 +210,6 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
   );
 }
 
-function Thumb({ r, def, files, w, on, label, onPress, onLongPress }: { r: PicRef; def: FrameValues | null; files: ReadonlyMap<string, FileRec>; w: number; on: boolean; label: string; onPress: () => void; onLongPress?: () => void }) {
-  const s = useStyles();
-  const presets = usePresets();
-  const seen = useSeen(r, files, presets, def);
-  return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityLabel={label} style={[s.thumb, on && s.thumbOn, { width: w }]}>
-      <Picture seen={seen} width={w - 4} height={((w - 4) * 3) / 4} />
-      <Text style={s.thumbText} numberOfLines={1}>{label}</Text>
-    </Pressable>
-  );
-}
-
 /** Files of the project to add: photos, canvases and other files; nothing internal, none of the project's settings. */
 function AddSheet({ files, self, have, onClose, onAdd }: { files: ReadonlyMap<string, FileRec>; self: string; have: string[]; onClose: () => void; onAdd: (ids: string[]) => void }) {
   const [chosen, setChosen] = useState<string[]>([]);
@@ -275,13 +232,8 @@ const useStyles = makeStyles((c) => ({
   nameBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: FIXED.mask },
   nameText: { ...type("small", "semibold"), color: FIXED.white },
   caption: { ...type("small"), color: c.textDim, marginTop: 4, paddingHorizontal: 16 },
-  row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  meta: { ...type("small"), color: c.textDim },
   label: { ...type("small", "semibold"), fontSize: 14, color: c.textDim, marginBottom: 6 },
   input: { ...type("body"), minHeight: 48, backgroundColor: c.surface, borderWidth: 2, borderColor: c.border, borderRadius: RADIUS.sm, paddingHorizontal: 14 },
-  thumb: { padding: 2, borderRadius: RADIUS.sm, borderWidth: 2, borderColor: "transparent" },
-  thumbOn: { borderColor: c.accent },
-  thumbText: { ...type("small"), fontSize: 12, color: c.text, marginTop: 2 },
 }));
 
 const Shots = ({ active }: { active: boolean }) => <PlacesApp kind="shot" active={active} />;

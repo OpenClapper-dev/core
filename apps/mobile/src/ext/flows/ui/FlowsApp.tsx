@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { RunState } from "@openclapper/ext-flows";
 import { canCall } from "../../../api";
 import { useProject } from "../../../projects";
+import { onOpen } from "../../../shell/nav";
 import { Banner, Block, Button, Empty, Header, Hint, ListRow, Screen, toast } from "../../../ui";
 import { useHardware } from "../../hardware/proxy";
 import { request, useRun } from "../run";
@@ -22,6 +23,8 @@ export function FlowsApp({ active }: { active: boolean }) {
   const run = useRun();
   const { state } = useHardware();
   useEffect(() => { if (active && project) void loadFlows(project.id); }, [active, project?.id]);
+  // Another tab asks for a flow (the Shot list's shot sheet): it opens once the device has it.
+  useEffect(() => onOpen("flows", setOpen), []);
 
   const current = flows.find((f) => f.id === open) ?? null;
   if (current) return <FlowEditor key={current.id} flow={current} back={() => { setOpen(null); if (project) void loadFlows(project.id); }} />;

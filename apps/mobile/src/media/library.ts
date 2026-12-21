@@ -88,12 +88,14 @@ export function loadLibrary(): Promise<void> {
       // Canvases without their bodies (those can be large): a canvas's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; canvases made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
-      const [photos, holders, places] = await Promise.all([
+      // INTERIM (#617): flows and timelines by name only (no bodies), so a shot's content names them offline.
+      const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,canvas", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,preset", body: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
+        listFiles(root, { type: "flow,timeline" }),
       ]);
-      store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed), ...photos, ...places], loaded: new Date().toISOString() });
+      store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed), ...photos, ...places, ...named], loaded: new Date().toISOString() });
       if (settings.get().keepProject) void keepOnPhone();
     } catch (e) { log("warn", "media load failed", e); }
   })().finally(() => { loading = null; for (const cb of loadListeners) cb(false); });
