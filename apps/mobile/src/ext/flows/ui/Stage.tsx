@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Re
 import { modelOf } from "@openclapper/ext-hardware";
 import { arrowHead, PENS, smooth, STROKE_UNIT, taper, TEXT_SIZE, type CanvasObject, type DrawPoint } from "@openclapper/model";
 import {
-  beamOpacity, beamPath, ceilingShape, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagWidth, widgetShape, widgetState,
+  beamOpacity, beamPath, ceilingShape, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
   type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart,
 } from "@openclapper/ext-flows";
 import { imageSource } from "../../../media/cache";
@@ -19,7 +19,7 @@ const NONE = emptyStage("none", "Stage 1");
  * Studio and a widget per placed light showing what its track plays at the playhead, drawn from the same shared
  * shapes, beams and motions as the Studio's. Nothing is drawn, placed or moved here; a widget tapped shows its state.
  */
-export function StageView({ body, stage: shown, t, tags = true, turn = 0, onShowTrack }: { body: FlowBody; stage: FlowStage | null; t: number; /** The lights' name tags (the View's switch). */ tags?: boolean; /** How this device turns the stage (its own, not the Studio's). */ turn?: number; onShowTrack: (track: string) => void }) {
+export function StageView({ body, stage: shown, t, tags = true, deviceName, turn = 0, onShowTrack }: { body: FlowBody; stage: FlowStage | null; t: number; /** The lights' name tags (the View's switch). */ tags?: boolean; /** A device's name by its id, undefined when it is gone: the tags' second line (#627). */ deviceName: (id: string) => string | undefined; /** How this device turns the stage (its own, not the Studio's). */ turn?: number; onShowTrack: (track: string) => void }) {
   const s = useStyles();
   const stage = shown ?? NONE;
   const [room, setRoom] = useState({ w: 0, h: 0 });
@@ -83,13 +83,15 @@ export function StageView({ body, stage: shown, t, tags = true, turn = 0, onShow
               </G>
             ))}
             {tags && placed.map(({ l, tr }, i) => {
-              const st = states[i], tw = tagWidth(tr.name, st.line), [tx, ty] = tagAt(l, stage.aspect, tw, stageScale(stage)), ink = tr.color !== undefined ? STAGE_TRACK_COLOURS[tr.color] : STAGE_INK.rim;
+              // The device's name under the track's (#627), laid out by the shared rules as in the Studio.
+              const st = states[i], dev = tagDevice(tr.device, deviceName), lay = tagLayout(dev !== null), tw = tagWidth(tr.name, st.line, dev), [tx, ty] = tagAt(l, stage.aspect, tw, stageScale(stage), lay.h), ink = tr.color !== undefined ? STAGE_TRACK_COLOURS[tr.color] : STAGE_INK.rim;
               return (
                 <G key={`t${tr.id}`} transform={`translate(${tx} ${ty})`}>
-                  <Rect x={-tw / 2} y={-23} width={tw} height={46} rx={6} fill={STAGE_INK.tag} stroke={ink} strokeWidth={1.5} />
-                  <Rect x={-tw / 2 + 4} y={-18} width={5} height={36} rx={2} fill={ink} />
-                  <SvgText x={-tw / 2 + 16} y={-3} fontSize={18} fontWeight="700" fill={STAGE_INK.name}>{tr.name}</SvgText>
-                  <SvgText x={-tw / 2 + 16} y={15} fontSize={14} fill={STAGE_INK.line}>{st.line}</SvgText>
+                  <Rect x={-tw / 2} y={-lay.h / 2} width={tw} height={lay.h} rx={6} fill={STAGE_INK.tag} stroke={ink} strokeWidth={1.5} />
+                  <Rect x={-tw / 2 + 4} y={-lay.h / 2 + 5} width={5} height={lay.h - 10} rx={2} fill={ink} />
+                  <SvgText x={-tw / 2 + 16} y={lay.name} fontSize={18} fontWeight="700" fill={STAGE_INK.name}>{tr.name}</SvgText>
+                  {dev !== null && lay.device !== null && <SvgText x={-tw / 2 + 16} y={lay.device} fontSize={14} fontWeight="500" fill={STAGE_INK.device}>{dev}</SvgText>}
+                  <SvgText x={-tw / 2 + 16} y={lay.line} fontSize={14} fill={STAGE_INK.line}>{st.line}</SvgText>
                 </G>
               );
             })}

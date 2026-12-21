@@ -315,27 +315,49 @@ export const beamAngleOf = (g: WidgetShape) => Math.round((2 * Math.atan((g.spre
 /** The pool's radius at a level (0..1): wider the brighter, never smaller than the body. */
 export const poolRadius = (g: CeilingShape, level: number) => Math.max(g.r, g.pool[0] + (g.pool[1] - g.pool[0]) * level);
 
-/** A name tag's width (stage units) for its two lines: the name (18 units bold), what it shows (14 units mono). */
-export const tagWidth = (name: string, line: string) => Math.max(name.length * 10, line.length * 8.6) + 28;
+/** What a tag says of a track's device whose file is gone (#627): the track keeps the id, the stage says so. */
+export const DEVICE_GONE = "Device gone";
 /**
- * Where a widget's name tag of width `w` is centred (stage units), kept on the paper: an aimed light's behind it,
- * away from its beam; a ceiling light has no behind, so its tag sits under the body (above it at the paper's foot).
+ * The device line of a track's name tag (#627): the assigned device's name, DEVICE_GONE when its file is not found,
+ * null without a device (the tag keeps its two lines). `nameOf` looks the id up among the client's devices.
  */
-export function tagAt(l: StageLight, aspect: number, w: number, scale = 1): [number, number] {
+export const tagDevice = (device: string | null | undefined, nameOf: (id: string) => string | undefined): string | null =>
+  device ? nameOf(device) ?? DEVICE_GONE : null;
+
+/**
+ * A name tag's width (stage units) for its lines: the name (18 units bold), what it shows (14 units mono) and, with
+ * a device, the device's name (14 units sans); the longest sets it.
+ */
+export const tagWidth = (name: string, line: string, device?: string | null) => Math.max(name.length * 10, line.length * 8.6, (device ?? "").length * 8) + 28;
+
+/** A name tag's height and its lines' baselines from its centre (stage units); `device` null: no device line. */
+export interface TagLayout { h: number; name: number; device: number | null; line: number }
+/**
+ * How a name tag's lines stack (#627), the same in both clients: the track's name, under it the device's when one is
+ * assigned, then what it shows (level, tint, effect).
+ */
+export const tagLayout = (device: boolean): TagLayout => (device ? { h: 64, name: -12, device: 5, line: 22 } : { h: 46, name: -3, device: null, line: 15 });
+
+/**
+ * Where a widget's name tag of width `w` and height `h` is centred (stage units), kept on the paper: an aimed light's
+ * behind it, away from its beam; a ceiling light has no behind, so its tag sits under the body (above it at the
+ * paper's foot). A taller tag (a device line) moves out by its extra half height, so its near edge stays put.
+ */
+export function tagAt(l: StageLight, aspect: number, w: number, scale = 1, h = 46): [number, number] {
   // On a paper `scale` times as large (stageScale) the units run to STAGE_W × scale, the tag keeping its size.
-  const W = STAGE_W * scale, H = W / aspect, half = Math.min(W / 2, w / 2 + 4);
-  const keepX = (x: number) => Math.min(W - half, Math.max(half, x)), keepY = (y: number) => Math.min(H - 26, Math.max(26, y));
+  const W = STAGE_W * scale, H = W / aspect, half = Math.min(W / 2, w / 2 + 4), up = Math.min(H / 2, h / 2 + 3), more = (h - 46) / 2;
+  const keepX = (x: number) => Math.min(W - half, Math.max(half, x)), keepY = (y: number) => Math.min(H - up, Math.max(up, y));
   if (isCeiling(l)) {
-    const y = l.y * H, below = y + 56;
-    return [keepX(l.x * W), keepY(below + 26 <= H ? below : y - 56)];
+    const y = l.y * H, below = y + 56 + more;
+    return [keepX(l.x * W), keepY(below + up <= H ? below : y - 56 - more)];
   }
   const a = (l.rot * Math.PI) / 180;
-  return [keepX(l.x * W - Math.cos(a) * 62), keepY(l.y * H - Math.sin(a) * 58)];
+  return [keepX(l.x * W - Math.cos(a) * 62), keepY(l.y * H - Math.sin(a) * (58 + more))];
 }
 
 /** The stage colours of the 8 track colours: the paper is dark in both themes (like a photo), so the dark theme's (Set) values. */
 export const STAGE_TRACK_COLOURS = ["#F08A5D", "#E0B050", "#9CCB5A", "#4FC9BB", "#5BB8F0", "#9A9BFF", "#E580EE", "#FF7F9E"] as const;
 /** The paper, its grid, a widget's housing and an unlit face: content colours, fixed in both themes. */
-export const STAGE_INK = { paper: "#15171b", grid: "rgba(255,255,255,0.05)", body: "#2b2d31", rim: "#a7a9ae", unlit: "#3a3c40", tag: "rgba(8,9,11,0.86)", name: "#f4f4f2", line: "#c5c5c1", select: "#82A4FF" } as const;
+export const STAGE_INK = { paper: "#15171b", grid: "rgba(255,255,255,0.05)", body: "#2b2d31", rim: "#a7a9ae", unlit: "#3a3c40", tag: "rgba(8,9,11,0.86)", name: "#f4f4f2", line: "#c5c5c1", device: "#a3a4a0", select: "#82A4FF" } as const;
 /** The colours the stage's tools offer: they read on the dark paper. */
 export const STAGE_DRAW_COLOURS = ["#ECECEA", "#8C8C8E", "#FF5A4F", "#4FD1E0", "#F2B33D", "#9CCB5A"] as const;

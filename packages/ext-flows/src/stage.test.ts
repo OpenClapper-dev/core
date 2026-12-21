@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { EFFECTS } from "@openclapper/ext-hardware";
 import { checkFile } from "@openclapper/model";
 import { emptyFlow, flowBodyOf, flowError, FLOW, removeTrack, START_KEYFRAME, type FlowBody, type FlowTrack, type Keyframe } from "./index.ts";
-import { BEAM_MAX, beamAngleOf, beamPath, ceilingShape, copyStage, EFFECT_FAMILY, effectOpacity, emptyStage, nextStageName, resizeStage, stageScale, stageSize, stagesError, poolRadius, setMount, STAGE_OBJECTS_MAX, STAGE_W, STAGES_MAX, stageOf, tagAt, widgetShape, widgetState, type FlowStage } from "./stage.ts";
+import { BEAM_MAX, beamAngleOf, beamPath, ceilingShape, copyStage, EFFECT_FAMILY, effectOpacity, emptyStage, nextStageName, resizeStage, stageScale, stageSize, stagesError, poolRadius, setMount, DEVICE_GONE, STAGE_OBJECTS_MAX, STAGE_W, STAGES_MAX, stageOf, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState, type FlowStage } from "./stage.ts";
 
 const kf = (at: number, x: Omit<Keyframe, "id" | "at">, id = `k${at}`): Keyframe => ({ id, at, ...x });
 const lamp: FlowTrack = { id: "t1", name: "Lamp 1", model: "aputure-mc", device: null, keyframes: [kf(0, { power: false, intensity: 0.8, kelvin: 3200, gm: 0 }, START_KEYFRAME), kf(3000, { power: true }), kf(6000, { hue: 0, sat: 1, intensity: 1 }), kf(8000, { effect: { id: "fire" } })] };
@@ -189,4 +189,28 @@ test("a locked white plays in an effect's own light options, and the stage draws
   const free = sampleTrack(playedKeyframes({ keyframes: tr.keyframes }), 3000);
   assert.equal(lightColour(free), "rgb(255, 0, 0)");
   assert.equal(lightColour(sampleTrack(played, 3000)), lightColour({ mode: "white", kelvin: 4600 }));
+});
+
+test("a tag with a device (#627): its name a line under the track's, the tag as wide as its longest line and taller, its near edge kept", () => {
+  const names: Record<string, string> = { d1: "Aputure MC left" };
+  assert.equal(tagDevice("d1", (id) => names[id]), "Aputure MC left");
+  assert.equal(tagDevice("d9", (id) => names[id]), DEVICE_GONE);
+  assert.equal(tagDevice(null, (id) => names[id]), null);
+  // The longest line sets the width; without a device the tag is as before.
+  assert.equal(tagWidth("Key", "70 %"), tagWidth("Key", "70 %", null));
+  assert.ok(tagWidth("Key", "70 %", "Aputure MC left") > tagWidth("Key", "70 %"));
+  assert.equal(tagWidth("A long track name here", "70 %", "MC"), tagWidth("A long track name here", "70 %"));
+  // The lines stack name, device, what it shows, all inside the tag.
+  const one = tagLayout(false), two = tagLayout(true);
+  assert.equal(one.device, null);
+  assert.ok(two.h > one.h && two.name < two.device! && two.device! < two.line && two.line < two.h / 2 && two.name - 18 > -two.h / 2);
+  // A ceiling light's taller tag moves down by its extra half height, so its top edge stays where the shorter one's was.
+  const c = { track: "t1", x: 0.5, y: 0.3, rot: 0, mount: "ceiling" as const };
+  assert.equal(tagAt(c, 16 / 9, 120, 1, two.h)[1] - two.h / 2, tagAt(c, 16 / 9, 120)[1] - one.h / 2);
+  // An aimed light pointing down: the tag above it, its bottom edge where it was.
+  const down = { track: "t1", x: 0.5, y: 0.5, rot: 90 };
+  assert.ok(Math.abs(tagAt(down, 16 / 9, 120, 1, two.h)[1] + two.h / 2 - (tagAt(down, 16 / 9, 120)[1] + one.h / 2)) < 1e-9);
+  // Kept on the paper with its whole height.
+  const H = STAGE_W / (16 / 9);
+  assert.ok(tagAt({ track: "t1", x: 0.5, y: 0.99, rot: 270 }, 16 / 9, 120, 1, two.h)[1] <= H - two.h / 2);
 });
