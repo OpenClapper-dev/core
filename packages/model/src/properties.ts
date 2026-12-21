@@ -7,7 +7,7 @@
  * project starts with.
  */
 
-import { idPatternError } from "./idfield.ts";
+import { idPatternError } from "./idpattern.ts";
 
 // "id" is INTERIM (#617, idfield.ts): composed properties (#609) replace it.
 export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "reference", "position", "light", "id"] as const;

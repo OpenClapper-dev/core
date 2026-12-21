@@ -3,21 +3,12 @@
 // stored; it is composed from the file's other values by a pattern whenever it is read.
 import { valueText, type FieldType, type PropertyDef } from "./properties.ts";
 
-/** The longest pattern; tokens are stored as property ids, so a few parts fill it. */
-export const MAX_ID_PATTERN = 400;
+export { idPatternError, MAX_ID_PATTERN } from "./idpattern.ts";
+
 /** The field types an ID may name: their value reads as a short text. Not another ID. */
 export const ID_PART_TYPES: readonly FieldType[] = ["text", "number", "choice", "light"];
 
 const TOKEN = /\{([^{}]*)\}/g;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/** Null when a stored pattern is valid: a text with `{<property id>}` tokens and no stray brace. */
-export function idPatternError(p: unknown): string | null {
-  if (typeof p !== "string" || p.length > MAX_ID_PATTERN || p.includes("\n")) return `an ID has a pattern: one line of at most ${MAX_ID_PATTERN} characters`;
-  for (const m of p.matchAll(TOKEN)) if (!UUID.test(m[1])) return "each {…} of an ID's pattern names a property by its id";
-  if (/[{}]/.test(p.replace(TOKEN, ""))) return "a brace without its partner in an ID's pattern";
-  return null;
-}
 
 /** The parts a pattern names, in order: property ids as stored, names as typed. */
 export const idTokens = (pattern: string): string[] => [...pattern.matchAll(TOKEN)].map((m) => m[1].trim());
