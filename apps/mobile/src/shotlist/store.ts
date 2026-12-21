@@ -101,7 +101,8 @@ export async function saveList(f: FileRec, doc: ShotListDoc, name?: string) {
 
 // ---------- The forecast, kept per list for offline ----------
 
-const forecasts = persisted<Record<string, Forecast>>("shotlist.forecast.v1", {}, isRecord);
+// v2: the whole day with the grid point (#617, the weather sheet); what v1 kept is not read.
+const forecasts = persisted<Record<string, Forecast>>("shotlist.forecast.v2", {}, isRecord);
 export const useKeptForecasts = () => forecasts.use();
 const trying = new Set<string>();
 

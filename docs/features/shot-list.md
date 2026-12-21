@@ -24,12 +24,24 @@ For the list's date at its location's Position (the location's first position pr
 
 - **Six times:** dawn (civil twilight, sun at −6°), sunrise (−0.833°), golden hour ends (+6°), golden hour starts (+6°, evening), sunset, dusk. Computed on the device (`sunTimes`), no connection needed. A time the sun does not reach that day (polar days) is "–".
 - **The band:** an hour before dawn to an hour after dusk, coloured night, blue hour (−6° to −4°), golden hour (−4° to +6°), day; lines at sunrise and sunset.
-- **The forecast** by the hour on the same axis: temperature, cloud cover, rain (mm). From Open-Meteo, asked directly by the browser or the phone (`timezone=auto`: the place's own hours); it reaches today and 15 days ahead. A day that has passed says so; a day further ahead says from which day its forecast can be had.
-- **Now:** only on the list's own day. A line with the time, the light it is in and how long until the next of the six times and until sunset ("Now 13:35 · Day · Golden hour starts in 1 h 20 min, sunset in 2 h 28 min"); a marker on the band; times gone by greyed, the next one with its countdown; the running forecast hour marked. After dusk: "The day's light is over." It follows the clock while the list is open (every 30 s).
+- **The hours** under the band (every second one).
+- **The forecast in one line** with a **Weather** button: "Rain likely 14–17 · 3–6 °C · gusts to 48 km/h" (`forecastSummary`; "Dry" when no hour is wet), with when it was fetched; or why there is none (the day has passed, it is too far ahead and from which day it can be had, no Position, Open-Meteo did not answer, offline with nothing kept). The button opens the weather dialog (below), also when there is no forecast, which then says why.
+- **Now:** only on the list's own day. A line with the time, the light it is in and how long until the next of the six times and until sunset ("Now 13:35 · Day · Golden hour starts in 1 h 20 min, sunset in 2 h 28 min"); a marker on the band; times gone by greyed, the next one with its countdown; the running hour marked in the weather dialog. After dusk: "The day's light is over." It follows the clock while the list is open (every 30 s).
 
 No location: the head asks for one. A location without a Position: the head says it needs one (the Studio opens the location to set it; both offer another location).
 
 **Time zone.** The times are read in the device's time zone (`localDay`) and the forecast in the place's. The interim assumes the device is where the shoot is; a list planned from another time zone shows its times shifted.
+
+### The weather dialog
+
+The forecast of the list's date at its location, for reading on set and packing the gear: in the Studio a dialog, on the tablet a sheet nearly full screen (inside the system bars). From Open-Meteo, asked directly by the browser or the tablet, not through the Worker (`packages/model/src/weather.ts`, shared, tested against a stored answer): one day (`start_date` = `end_date`), `timezone=auto` (the place's own hours), Open-Meteo's units (°C, mm, cm of snow, km/h, m). It reaches today and 15 days ahead.
+
+- **Which place:** the location's name, its Position as sent, and what Open-Meteo answered: the grid point the forecast was made for (its latitude and longitude, the distance from the Position, its elevation) and the time zone the hours are in. A small map shows the Position as a pin and the grid point as a ring when they differ (the Studio's Leaflet map; on the tablet the Locations map's web view, which needs a connection).
+- **The day:** its weather, minimum and maximum temperature, total precipitation, the highest rain chance and the strongest gust (Open-Meteo's daily values; read from the hours when missing), and the one line with how many hours the dew point is close.
+- **Every hour, 0 to 23:** the light at the hour's middle by the band's borders (night, blue hour, golden hour, day; sunrise and sunset written in their hour), the weather (WMO code in words, with an icon), temperature and feels-like, rain chance (%), precipitation (mm; snow in cm under it), dew point, humidity, gusts, wind and where it comes from, cloud cover, visibility (km). Night hours are sunken, the running hour marked (on the list's day), hours gone by dimmed. On the tablet the hour stays in view while the table is scrolled sideways (upright the last columns are scrolled to).
+- **Marked for the gear** (bold on the warning tint, `hourFlags`): rain chance from 50 % or 0.5 mm in the hour, gusts from 40 km/h, a dew point within 2 °C of the temperature (lenses and bodies mist up). A value Open-Meteo does not give is "–".
+
+The Studio fetches again after an hour and keeps answers per tab. The tablet keeps the last forecast per list (all of it, with the grid point and when it was fetched, `shotlist.forecast.v2`) and fetches again when it is older than an hour, for another day or another place.
 
 ## Timing: light, durations, crew call, the plan
 
@@ -57,7 +69,7 @@ The date is typed as YYYY-MM-DD, with a day back, a day forward and Today beside
 
 ## Offline
 
-The lists are part of the phone's cached library, so a list reads offline as last loaded, its pictures as far as they are kept on the phone. The sun times and the now marker need no connection. The forecast is kept per list with the time it was fetched, and shown with its age when it cannot be fetched again (Setup's offline mode fetches nothing).
+The lists are part of the phone's cached library, so a list reads offline as last loaded, its pictures as far as they are kept on the phone. The sun times and the now marker need no connection. The forecast is kept per list with the time it was fetched, and shown with its age when it cannot be fetched again, in the head's line and in the weather sheet (Setup's offline mode fetches nothing). The sheet's map needs a connection and says so.
 
 **Ticks are never lost.** A tick is written on the tablet first and sent from there, also when online; offline it waits and goes with the next sync (the connection back, the app to the front). Blocks are ticked the same way (kept as `block:<id>`). Sending reads the list fresh and changes only the ticks, of shots in the references (their durations kept) and of blocks by id in the body, so an order, a duration or shots changed elsewhere meanwhile stay. The header says how many ticks are not sent yet. Everything else (order, adding, removing, durations, blocks, name, date, crew call, location, a new list) needs a connection, as the phone's other edits: offline the handles, the row menus and those actions are gone.
 

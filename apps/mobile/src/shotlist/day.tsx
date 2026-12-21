@@ -1,13 +1,13 @@
 // INTERIM (#617): the head of a shot list on the tablet (docs/features/shot-list.md): the six sun times, the day's
-// light as a band, the forecast by the hour on the same axis, and on the list's own day where the day is now. Scrolled,
+// light as a band, the forecast in one line with the Weather button (weather.tsx), and on the list's own day where the day is now. Scrolled,
 // it shrinks to the now line and the band. The rules are @openclapper/model's, shared with the Studio.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Text, View } from "react-native";
 import {
-  bandCuts, dayMinutes, DAY_TIMES, fmtDate, fmtLeft, fmtMin, forecastFrom, forecastReach, hoursShown, localDate, minutesNow, nextTime, nowLine,
-  type DayMinutes, type Forecast, type ForecastHour,
+  bandCuts, dayMinutes, DAY_TIMES, fmtLeft, fmtMin, hoursShown, localDate, minutesNow, nextTime, nowLine, type Forecast,
 } from "@openclapper/model";
 import { Banner, Button, FIXED, Icon, makeStyles, num, RADIUS, type, useTheme, type IconName } from "../ui";
+import { forecastFor, WeatherLine, WeatherSheet } from "./weather";
 
 /** The clock, read again every 30 s while the tab is in front: the now marker and the countdowns follow it. */
 export function useNow(active: boolean): Date {
@@ -22,11 +22,6 @@ export function useNow(active: boolean): Date {
 }
 
 const TIME_ICON: Record<string, IconName> = { dawn: "moon-stars", sunrise: "sunrise", goldenEnd: "sun-low", goldenStart: "sun-low", sunset: "sunset", dusk: "moon-stars" };
-const hourIcon = (h: ForecastHour, sun: DayMinutes): IconName =>
-  h.rain >= 0.1 ? "cloud-rain" : h.cloud >= 60 ? "cloud" : h.hour * 60 < (sun.sunrise ?? 0) || h.hour * 60 > (sun.sunset ?? 1440) ? "moon" : h.cloud >= 30 ? "haze" : "sun";
-const clock = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-/** How old a kept forecast is, as it is said: "18 min", "19 h", "2 days". */
-const age = (iso: string, now: Date) => { const m = Math.max(0, (now.getTime() - Date.parse(iso)) / 60_000); return m < 60 ? `${Math.round(m)} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 
 export interface DayProps {
   date: string;
@@ -42,18 +37,29 @@ export interface DayProps {
   onChoosePlace?: () => void;
   /**
    * The list's plan (timing.tsx): the axis widened to its start and wrap, drawn under the band (`band`, given minutes
-   * to percent; `mark`: a label above it), its budgets and sum under the forecast (`after`), and in the slim bar `slimAfter`.
+   * to percent; `mark`: a label above it), its budgets and sum under the weather line (`after`), and in the slim bar `slimAfter`.
    */
   plan?: { from: number; wrap: number; mark: boolean; band: (at: (min: number) => number, slim: boolean) => ReactNode; after: ReactNode; slimAfter: ReactNode };
 }
 
-/** What a list shows above its shots: the light and the forecast at its location on its date, or what is missing for them. */
+/**
+ * What a list shows above its shots: the light at its location on its date and the forecast in one line, or what is
+ * missing for them. The forecast's hours are in the weather sheet.
+ */
 export function Day({ date, place, now, forecast, offline, portrait, slim, onChoosePlace, plan }: DayProps) {
   const s = useStyles();
   const { c } = useTheme();
   const today = localDate(now);
   const pos = place?.position ?? null;
   const sun = useMemo(() => (pos ? dayMinutes(date, pos.lat, pos.lng) : null), [date, pos?.lat, pos?.lng]);
+  const [wx, setWx] = useState(false);
+  const fc = forecastFor(forecast, date, pos);
+  const weather = !slim && place && (
+    <>
+      <WeatherLine forecast={fc} date={date} today={today} hasPos={!!pos} offline={offline} now={now} onOpen={() => setWx(true)} />
+      {wx && <WeatherSheet forecast={fc} date={date} today={today} place={place} sun={sun} now={now} offline={offline} portrait={portrait} onClose={() => setWx(false)} />}
+    </>
+  );
   if (!place || !pos || !sun) {
     if (slim) return null;
     return (
@@ -62,6 +68,7 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
           ? <Banner kind="info" icon="pin" title="No location yet" meta="The sun times and the forecast are for the list's location." action={onChoosePlace && <Button kind="secondary" label="Choose a location" onPress={onChoosePlace} />} />
           : <Banner kind="warn" icon="pin" title={`${place.name} has no Position`} meta="The sun times and the forecast need to know where the location is. Set its Position in Locations (or in the Studio), or choose another location."
               action={onChoosePlace && <Button kind="secondary" label="Another location" onPress={onChoosePlace} />} />}
+        {weather}
       </View>
     );
   }
@@ -71,8 +78,6 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
   const at100 = (min: number) => ((min - from * 60) / ((to - from) * 60)) * 100;
   const pct = (min: number) => `${((min - from * 60) / ((to - from) * 60)) * 100}%` as const;
   const cuts = bandCuts(sun, from);
-  const reach = forecastReach(date, today);
-  const hours = forecast && forecast.date === date ? forecast.hours.filter((h) => h.hour >= from && h.hour < to) : null;
   const marked = at != null && at >= from * 60 && at <= to * 60;
   const next = at == null ? null : nextTime(sun, at);
   const line = at == null ? null : nowLine(sun, at);
@@ -115,36 +120,16 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
         })}
       </View>
       {band}
-      {hours && hours.length > 0 && (
-        <View style={s.hours}>
-          {hours.map((h, i) => {
-            const isNow = at != null && Math.floor(at / 60) === h.hour, gone = at != null && h.hour < Math.floor(at / 60);
-            return (
-              <View key={h.hour} style={[s.hour, i > 0 && s.hourLine, isNow && s.hourNow]}>
-                <View style={[{ alignItems: "center", gap: 2 }, gone && { opacity: 0.45 }]}>
-                  <Text style={s.hourAt}>{String(h.hour).padStart(2, "0")}</Text>
-                  <Icon name={hourIcon(h, sun)} size={20} />
-                  <Text style={s.hourTemp}>{h.temp}°</Text>
-                  <Text style={s.hourSub}>{h.cloud} %</Text>
-                  <Text style={[s.hourSub, h.rain >= 0.1 && s.strong]}>{h.rain >= 0.1 ? `${h.rain.toFixed(1)}` : "–"}</Text>
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
-      {!hours && reach === "past" && <View style={s.nofc}><Icon name="history" /><Text style={s.nofcText}>This day has passed: no forecast.</Text></View>}
-      {!hours && reach === "ahead" && <View style={s.nofc}><Icon name="hourglass" /><Text style={s.nofcText}><Text style={s.strong}>No forecast yet.</Text> It reaches about 16 days ahead: this day's forecast starts on {fmtDate(forecastFrom(date), today, true)}.</Text></View>}
-      {!hours && reach === "in" && <View style={s.nofc}><Icon name={offline ? "cloud-off" : "hourglass"} /><Text style={s.nofcText}>{offline ? "No forecast kept for this list: it is fetched when the tablet is online." : "Fetching the forecast…"}</Text></View>}
+      <View style={s.axis}>
+        {Array.from({ length: to - from }, (_, i) => from + i).filter((h) => (h - from) % 2 === 0).map((h) => <Text key={h} style={[s.axisAt, { left: pct(h * 60) }]}>{String(h % 24).padStart(2, "0")}</Text>)}
+      </View>
+      {weather}
       {plan?.after}
       <View style={s.foot}>
         <View style={s.legend}>
           {(["blue", "golden", "day"] as const).map((k) => <View key={k} style={s.legendItem}><View style={[s.key, { backgroundColor: bandColor[k] }]} /><Text style={s.footText}>{k === "blue" ? "Blue hour" : k === "golden" ? "Golden hour" : "Day"}</Text></View>)}
           <View style={s.legendItem}><View style={s.keySun} /><Text style={s.footText}>Sunrise, sunset</Text></View>
         </View>
-        {hours && forecast && (offline
-          ? <View style={s.legendItem}><Icon name="cloud-off" size={16} /><Text style={[s.footText, s.strong]}>Forecast from {clock(forecast.fetchedAt)} ({age(forecast.fetchedAt, now)} old). Updated when the tablet is online again.</Text></View>
-          : <Text style={s.footText}>Forecast by Open-Meteo, fetched at {clock(forecast.fetchedAt)}: °C, cloud %, rain mm.</Text>)}
       </View>
     </View>
   );
@@ -173,15 +158,8 @@ const useStyles = makeStyles((c) => ({
   now: { position: "absolute", top: -5, bottom: -5, width: 4, marginLeft: -2, borderRadius: RADIUS.pill, backgroundColor: c.text, alignItems: "center" },
   nowTag: { position: "absolute", bottom: "100%", marginBottom: 3, width: 110, alignItems: "center" },
   nowTagText: { ...type("caption", "bold"), ...num, color: c.surface, backgroundColor: c.text, paddingHorizontal: 6, borderRadius: RADIUS.xs, overflow: "hidden" },
-  hours: { flexDirection: "row", borderRadius: RADIUS.sm, borderWidth: 1, borderColor: c.borderSubtle, backgroundColor: c.surface, overflow: "hidden" },
-  hour: { flex: 1, alignItems: "center", paddingVertical: 6 },
-  hourLine: { borderLeftWidth: 1, borderLeftColor: c.borderSubtle },
-  hourNow: { backgroundColor: c.accentTint, borderTopWidth: 3, borderTopColor: c.accent },
-  hourAt: { ...type("caption"), ...num, color: c.textDim },
-  hourTemp: { ...type("title", "bold"), ...num, color: c.text },
-  hourSub: { ...type("caption"), ...num, color: c.textDim },
-  nofc: { flexDirection: "row", alignItems: "center", gap: 10, padding: 12, borderRadius: RADIUS.sm, borderWidth: 2, borderStyle: "dashed", borderColor: c.border, backgroundColor: c.surface },
-  nofcText: { ...type("body"), color: c.text, flexShrink: 1 },
+  axis: { height: 16, marginTop: -6 },
+  axisAt: { position: "absolute", top: 0, paddingLeft: 3, borderLeftWidth: 1, borderLeftColor: c.border, ...type("caption"), ...num, fontSize: 12, lineHeight: 16, color: c.textDim },
   foot: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 },
   legend: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 14 },
   legendItem: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 1 },
