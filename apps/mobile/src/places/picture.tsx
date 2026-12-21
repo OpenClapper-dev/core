@@ -100,7 +100,8 @@ export function Picture({ seen, width, height, overlay }: { seen: ReturnType<typ
   return (
     <View style={{ width, height, alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg }}>
       <View style={{ width: bw, height: bh, overflow: "hidden", backgroundColor: FIXED.photoBg }}>
-        <Image source={seen.src} contentFit="fill" style={{ position: "absolute", width: sw, height: sh, left: r ? -r.x * sw : 0, top: r ? -r.y * sh : 0 }} />
+        {/* The view has the picture's own aspect, so "cover" shows the same as "fill" but lets expo-image decode at the view's size: with "fill" it never downscales, and full 2048 px bitmaps made long lists stutter. */}
+        <Image source={seen.src} contentFit="cover" style={{ position: "absolute", width: sw, height: sh, left: r ? -r.x * sw : 0, top: r ? -r.y * sh : 0 }} />
         {overlay && <Image source={overlay} contentFit="fill" style={{ position: "absolute", left: 0, top: 0, width: bw, height: bh }} />}
       </View>
     </View>
