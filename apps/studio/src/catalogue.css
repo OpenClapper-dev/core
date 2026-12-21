@@ -25,6 +25,11 @@
 .pc-option { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
 .pc-swatch { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
 .pc-on { display: grid; gap: 2px; }
+.pc-lights { display: flex; flex-direction: column; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
+.pc-lights > div { display: flex; align-items: baseline; gap: var(--space-5); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
+.pc-lights > div:last-child { border-bottom: 0; }
+.pc-lights > div > strong { flex: none; width: 96px; }
+.pc-lights > div > span { color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .pc-onrow { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
 .pc-onrow .oc-check { display: inline-flex; align-items: center; gap: var(--space-3); }
 .pc-foot { padding-top: var(--space-4); border-top: var(--border-w) solid var(--border-divider); }

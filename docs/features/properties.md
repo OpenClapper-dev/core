@@ -10,13 +10,18 @@ A definition is a file of the type `property` in the project's **Settings** fold
 
 | Part | Meaning |
 | --- | --- |
-| `field` | `text` (one line, 500 characters), `long` (20 000), `number` (with an optional `unit`), `yesno`, `choice`, `multi`, `date` (YYYY-MM-DD), `reference` (files), `position` (latitude and longitude) |
+| `field` | `text` (one line, 500 characters), `long` (20 000), `number` (with an optional `unit`), `yesno`, `choice`, `multi`, `date` (YYYY-MM-DD), `reference` (files), `position` (latitude and longitude), `light` (the light a file needs, see below), `id` (interim, made from other properties, see below) |
+| `pattern` | For an ID: its pattern, with `{<property id>}` tokens |
 | `options` | For a choice: `{ id, label, color }` each. Values store the id, so renaming an option keeps its values. Colour 0 (none), 1–8 (the categorical colours) or #rrggbb |
 | `dependsOn` | For a choice: `{ property, map }`, the options it offers per option of another single choice (line → station). Changing the parent clears a value that no longer fits |
 | `targets`, `many` | For a reference: the file types it may point at (empty: any) and whether it holds several |
 | `section` | A heading that groups properties in lists; visual only |
 | `attached` | `[{ type, hidden? }]`: the file types that carry it; hidden keeps the values |
 | `order` | Its place in the catalogue |
+
+**Light.** Its values are fixed, not options: `dawn`, `golden` (golden hour), `day`, `dusk`, `night` (`LIGHTS`); no value means any time. A fixed set so the shot list, and any other app that plans by the light, can rely on it: meant to stay. Not on any file type by itself: make such a property and attach it (the shot list reads the first one shown on shots, [shot list](shot-list.md)). In filters it is a choice.
+
+**ID (interim, [#617](https://github.com/OpenClapper-dev/core/issues/617)).** A quick, minimal ID for the shot list, deliberately not the design of composed properties ([#609](https://github.com/OpenClapper-dev/core/issues/609)), which replaces it: `packages/model/src/idfield.ts`, marked `INTERIM (#617)`. Its definition holds a `pattern`; its value is never stored but composed whenever it is read (`composeId`): each `{token}` becomes that property's value as text, an empty or unknown part becomes nothing, everything else stays as typed, and when no part has a value there is no ID. Parts may be text, number, single choice and light properties, not another ID. The pattern is stored with property ids, so renaming a part breaks nothing; the editor shows and takes names (`patternToNames`, `patternFromNames`). The Worker checks the pattern's form and refuses a value for an ID (`valueError`). On a file it is read only; filters leave it out.
 
 **Kinds**: system properties (name, type, created, updated, created by) are not definitions and only the name is editable; facts of a file type (a photo's size, time taken, angle of view, device) are read-only; definitions are the project's. The fourth kind, provided by an app or extension, is reserved.
 
@@ -49,11 +54,13 @@ A saved query, itself a file of the type `filter`: a group of rules joined by **
 | set, ref | Multiple choice, reference, folder | is one of, is none of, is empty, is set |
 | presence | Position | is empty, is set |
 
+A light property is an enum (its five values); an ID is left out (it is not stored).
+
 Evaluated by the clients on what they loaded (`evaluate`), the same code everywhere. A rule on a deleted property matches as empty.
 
 ## In the Studio: Settings, the project's pages (`apps/studio/src/apps/project/`)
 
-**Properties** (`Properties.tsx`): the catalogue in its sections, narrowed by file type (then also listing the system properties and the type's read-only facts), with each property's field type, option count and the file types it is on. "New property" starts a text property on the type the list is narrowed to. The editor beside it (resizable) saves every change at once: name, field type (asks first when files have values), unit, what a reference points at and whether it holds several, options (colour from the design system's chooser, rename, reorder, remove with the count of files that lose the value, add), what a single choice depends on and which of its options each parent option allows, the file types it is on with hide, the section (pick or type a new one), and Delete (to the bin with its values). A project without properties says so; there is no default set to add.
+**Properties** (`Properties.tsx`): the catalogue in its sections, narrowed by file type (then also listing the system properties and the type's read-only facts), with each property's field type, option count and the file types it is on. "New property" starts a text property on the type the list is narrowed to. The editor beside it (resizable) saves every change at once: name, field type (asks first when files have values), unit, what a reference points at and whether it holds several, options (colour from the design system's chooser, rename, reorder, remove with the count of files that lose the value, add), what a single choice depends on and which of its options each parent option allows, a light's fixed values, an ID's pattern (typed with property names, an insert button per property it may use, an unknown name flagged and not saved, and what it gives on the first files of its type), the file types it is on with hide, the section (pick or type a new one), and Delete (to the bin with its values). A project without properties says so; there is no default set to add.
 
 **Edit with AI** (`AiEdit.tsx`): three steps. Ask: the mode (add properties, or change and add) and the request; the prompt is built live from the request, the catalogue (with ids) and the answer format, and copied with one click. Paste the answer (a code fence is accepted). Review: new properties drawn as the inputs they will be; changed ones now and after, with what each change costs from the project's values ("6 files use 'Idea' and lose the value"); a proposed removal never ticked; entries that cannot be used, with the reason. Options keep their ids by label, so values survive. Nothing is saved before "Apply".
 
@@ -61,7 +68,7 @@ Evaluated by the clients on what they loaded (`evaluate`), the same code everywh
 
 ## In the Studio: the file browser (`apps/studio/src/apps/FilesApp.tsx`)
 
-- **The properties panel** shows a file's project properties in their sections, below its facts, each with the control of its field type (`propertyEditors.tsx`): text and long text committed when left, a number with its unit, yes / no, a single choice (only what a dependent choice's parent allows), a multiple choice as coloured tags, a date as YYYY-MM-DD, a reference as the named files plus a picker of the files it may point at, a position as "latitude, longitude" or a pasted map link. Every value is saved at once.
+- **The properties panel** shows a file's project properties in their sections, below its facts, each with the control of its field type (`propertyEditors.tsx`): text and long text committed when left, a number with its unit, yes / no, a single choice (only what a dependent choice's parent allows), a multiple choice as coloured tags, a date as YYYY-MM-DD, a reference as the named files plus a picker of the files it may point at, a position as "latitude, longitude" or a pasted map link, a light as one of its five values or Any time, an ID read only (with a lock; "No ID" when its parts are empty). Every value is saved at once.
 - **Bulk edit**: with several files ticked, the panel shows the properties all of their types carry; a value set there goes to every ticked file (`POST /api/properties/set`), values that differ read "Mixed".
 - **Search** looks at names and property values (choices by label, references by name), every word, case, accents and ß folded.
 - **Filter** (toolbar): the builder above the list (`FilterBuilder.tsx`) with nested all/any groups and the operators of each field's kind; the list follows as it is built, across the whole project. "Save as a filter" makes a filter file (with the search text and types); a filter file opens in the browser, lists what matches now, and its changes are saved with "Save". The sidebar lists the project's filters.
@@ -70,4 +77,4 @@ Evaluated by the clients on what they loaded (`evaluate`), the same code everywh
 
 ## On the phone
 
-A photo's page lists its properties with touch controls and keeps edits made offline until they are sent ([phone app](phone-app.md#media-srcappsmediatsx-srcmedialibraryts)). New photos are named by the server.
+A photo's page (and a shot's form in Shots) lists its properties with touch controls (a light in a sheet of its five values, an ID read only) and keeps edits made offline until they are sent ([phone app](phone-app.md#media-srcappsmediatsx-srcmedialibraryts)). New photos are named by the server.

@@ -7,11 +7,29 @@
  * project starts with.
  */
 
-export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "reference", "position"] as const;
+import { idPatternError } from "./idpattern.ts";
+
+// "id" is INTERIM (#617, idfield.ts): composed properties (#609) replace it.
+export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "reference", "position", "light", "id"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const FIELD_LABELS: Record<FieldType, string> = {
   text: "Text", long: "Long text", number: "Number", yesno: "Yes / no", choice: "Single choice", multi: "Multiple choice", date: "Date", reference: "Reference", position: "Position",
+  light: "Light", id: "ID",
 };
+
+/**
+ * The values of the field type "light": the light a file needs (#617, first read by the shot list). Fixed, unlike a
+ * choice's options, so the shot list and any other app that plans by the light can rely on them: a fixed API, meant
+ * to stay. Stored as the id; no value means any time.
+ */
+export const LIGHTS = ["dawn", "golden", "day", "dusk", "night"] as const;
+export type Light = (typeof LIGHTS)[number];
+export const LIGHT_LABELS: Record<Light, string> = { dawn: "Dawn", golden: "Golden hour", day: "Day", dusk: "Dusk", night: "Night" };
+/** When each light is, in words; its times on a day: `windowsOf` (shotlist.ts). */
+export const LIGHT_SPANS: Record<Light, string> = {
+  dawn: "dawn to sunrise", golden: "sunrise to golden hour ends, golden hour starts to sunset", day: "sunrise to sunset", dusk: "sunset to dusk", night: "dusk to the next dawn",
+};
+export const isLight = (v: unknown): v is Light => (LIGHTS as readonly unknown[]).includes(v);
 
 /** A colour of the design system's eight (1–8), none (0), or any as #rrggbb. */
 export type Colour = number | string;
@@ -35,6 +53,8 @@ export interface PropertyDef {
   many?: boolean;
   /** For a number: a unit shown after it. */
   unit?: string;
+  /** INTERIM (#617, idfield.ts): for an ID, its pattern with `{<property id>}` tokens. */
+  pattern?: string;
   /** Optional heading that groups properties in the list; visual only. */
   section?: string;
   attached: Attachment[];
@@ -61,7 +81,7 @@ export const isChoice = (f: FieldType) => f === "choice" || f === "multi";
 
 /** Null when the definition is valid, else what is wrong. */
 export function definitionError(body: Record<string, unknown>): string | null {
-  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "section", "attached", "order"].includes(k)) return `a property has no "${k}"`;
+  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "pattern", "section", "attached", "order"].includes(k)) return `a property has no "${k}"`;
   const f = body.field;
   if (!(FIELD_TYPES as readonly unknown[]).includes(f)) return `field must be one of: ${FIELD_TYPES.join(", ")}`;
   const field = f as FieldType;
@@ -96,6 +116,8 @@ export function definitionError(body: Record<string, unknown>): string | null {
     if (body.many !== undefined && typeof body.many !== "boolean") return "many is yes or no";
   } else if (body.targets !== undefined || body.many !== undefined) return "only a reference has targets";
   if (body.unit !== undefined && (field !== "number" || typeof body.unit !== "string" || body.unit.length > 12)) return "only a number has a unit, of at most 12 characters";
+  if (field === "id") return idPatternError(body.pattern);
+  if (body.pattern !== undefined) return "only an ID has a pattern";
   return null;
 }
 
@@ -107,6 +129,9 @@ export function valueError(def: PropertyDef, v: unknown, parent?: unknown): stri
     case "number": return typeof v === "number" && Number.isFinite(v) ? null : "a number";
     case "yesno": return typeof v === "boolean" ? null : "yes or no";
     case "date": return typeof v === "string" && DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) ? null : "a date as YYYY-MM-DD";
+    case "light": return isLight(v) ? null : `one of: ${LIGHTS.join(", ")}`;
+    // INTERIM (#617, idfield.ts): an ID is composed when read, never stored.
+    case "id": return "an ID is made from its pattern, not set";
     case "position": return isObj(v) && Object.keys(v).length === 2 && typeof v.lat === "number" && typeof v.lng === "number" && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180 ? null : "a position: latitude and longitude";
     case "reference": {
       if (!Array.isArray(v) || !v.every((x) => typeof x === "string" && UUID.test(x))) return "a list of file ids";
@@ -164,6 +189,7 @@ export function valueText(def: PropertyDef, v: unknown, nameOf: (id: string) => 
     case "multi": return (v as string[]).map((x) => def.options?.find((o) => o.id === x)?.label).filter(Boolean).join(", ");
     case "reference": return (v as string[]).map((id) => nameOf(id) ?? "Missing file").join(", ");
     case "position": { const p = v as { lat: number; lng: number }; return `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`; }
+    case "light": return isLight(v) ? LIGHT_LABELS[v] : "";
     case "number": return `${v}${def.unit ? ` ${def.unit}` : ""}`;
     default: return String(v);
   }

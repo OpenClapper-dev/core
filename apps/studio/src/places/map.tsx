@@ -112,3 +112,25 @@ export function PinDialog({ title, value, near, onSave, onClose }: { title: stri
     </Dialog>
   );
 }
+
+/**
+ * A small map of where a forecast is for (the shot list's weather): the place asked for as a pin, and the grid
+ * point the forecast was made for as a ring when it lies elsewhere, both in view.
+ */
+export function PlaceMap({ at, grid, className }: { at: LatLng; grid?: LatLng | null; className?: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const m = L.map(box.current!, { scrollWheelZoom: false, attributionControl: true }).setView([at.lat, at.lng], 13);
+    osmTiles().addTo(m);
+    L.marker([at.lat, at.lng], { icon: pinIcon(3, false), title: "The location's Position", keyboard: false }).addTo(m);
+    const apart = grid && (Math.abs(grid.lat - at.lat) > 1e-4 || Math.abs(grid.lng - at.lng) > 1e-4);
+    if (grid && apart) {
+      L.marker([grid.lat, grid.lng], { icon: L.divIcon({ className: "", html: '<span class="pl-grid"></span>', iconSize: [18, 18], iconAnchor: [9, 9] }), title: "The forecast's grid point", keyboard: false }).addTo(m);
+      m.fitBounds(L.latLngBounds([[at.lat, at.lng], [grid.lat, grid.lng]]).pad(0.4), { maxZoom: 14 });
+    }
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(box.current!);
+    return () => { ro.disconnect(); m.remove(); };
+  }, [at.lat, at.lng, grid?.lat, grid?.lng]);
+  return <div ref={box} className={cx("pl-map", "pl-map--small", className)} />;
+}

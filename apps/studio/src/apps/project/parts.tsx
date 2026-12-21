@@ -2,10 +2,10 @@
 // field-type looks, a property drawn as the input it will be, the file types it is on, and a naming
 // pattern with its tokens in boxes.
 import { AppIcon, Button, Checkbox, ColorChooser, colorCss, Popover, Select, TextArea, TextInput, cx, type IconName } from "@openclapper/design";
-import { FIELD_LABELS, NAME_TOKENS, patternProblems, type Colour, type FieldType, type PropertyDef } from "@openclapper/model";
+import { FIELD_LABELS, LIGHT_LABELS, LIGHTS, NAME_TOKENS, patternProblems, type Colour, type FieldType, type PropertyDef } from "@openclapper/model";
 import { kindOf } from "../../fileKinds";
 
-export const FIELD_ICON: Record<FieldType, IconName> = { text: "note", long: "notes", number: "ruler", yesno: "check", choice: "tag", multi: "tag", date: "calendar", reference: "link", position: "pin" };
+export const FIELD_ICON: Record<FieldType, IconName> = { text: "note", long: "notes", number: "ruler", yesno: "check", choice: "tag", multi: "tag", date: "calendar", reference: "link", position: "pin", light: "sun", id: "slate" /* INTERIM (#617) */ };
 export const fieldLabel = (f: FieldType) => FIELD_LABELS[f];
 
 /** The file types a property is on, as their icons; hidden ones dimmed. */
@@ -34,6 +34,9 @@ export function FieldPreview({ name, def }: { name: string; def: PropertyDef }) 
               : def.field === "date" ? <TextInput size="sm" readOnly placeholder="2026-11-24" icon="calendar" style={{ width: 150 }} />
                 : def.field === "reference" ? <span className="pc-ref">{target && <AppIcon glyph={target.glyph} color={target.color} size={20} />}{def.many ? `Pick ${target ? target.plural.toLowerCase() : "files"}` : `Pick a ${target ? target.label.toLowerCase() : "file"}`}</span>
                   : def.field === "position" ? <Button size="sm" variant="quiet" icon="pin">Set position</Button>
+                    : def.field === "light" ? <Select size="sm" value="" onChange={() => {}} options={[{ value: "", label: "Any time" }, ...LIGHTS.map((l) => ({ value: l as string, label: LIGHT_LABELS[l] }))]} />
+                      // INTERIM (#617): an ID is composed, not typed.
+                      : def.field === "id" ? <TextInput size="sm" readOnly placeholder="Made from its pattern" style={{ width: 150 }} />
                     : <TextInput size="sm" readOnly placeholder="Text" />;
   return (
     <div className="pc-preview">

@@ -3,13 +3,14 @@
 // shared rules check every value; the server checks again.
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, Button, Combobox, colorCss, DropdownMenu, Icon, NumberInput, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
-import { allowedOptions, isEmptyValue, shownOn, valueError, type PropertyDef } from "@openclapper/model";
+import { allowedOptions, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, valueError, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { kindOf } from "./fileKinds";
 import { openFile } from "./fileOps";
 import { openDialog, toastError } from "./hosts";
 import { PinDialog } from "./places/map";
 import { setValues, type Definition } from "./props";
+import { IdValue } from "./idfield/idfield";
 
 const MIXED = Symbol("mixed");
 type Shown = unknown | typeof MIXED;
@@ -59,6 +60,9 @@ function Editor({ def, value, parent, files, onChange }: { def: PropertyDef; val
       );
     }
     case "yesno": return <Select size="sm" value={v === true ? "yes" : v === false ? "no" : ""} onChange={(x) => onChange(x === "" ? null : x === "yes")} options={[{ value: "", label: hint ?? "–" }, { value: "yes", label: "Yes" }, { value: "no", label: "No" }]} />;
+    case "light": return <Select size="sm" value={typeof v === "string" ? v : ""} onChange={(x) => onChange(x || null)} options={[{ value: "", label: hint ?? "Any time" }, ...LIGHTS.map((l) => ({ value: l as string, label: LIGHT_LABELS[l] }))]} />;
+    // INTERIM (#617): an ID is shown by PropertySections, never edited.
+    case "id": return null;
     case "choice": {
       const opts = allowedOptions(def, parent);
       if (def.dependsOn && !opts.length) return <span className="st-note">Choose the property it depends on first</span>;
@@ -131,7 +135,7 @@ export function PropertySections({ projectId, targets, defs, files }: { projectI
             const parent = d.def.dependsOn ? common(targets, d.def.dependsOn.property) : undefined;
             return (
               <PropertyRow key={d.id} label={d.name}>
-                <Editor def={d.def} value={common(targets, d.id)} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />
+                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <Editor def={d.def} value={common(targets, d.id)} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
               </PropertyRow>
             );
           })}

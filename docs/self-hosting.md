@@ -149,6 +149,10 @@ Google Play delivers the app instead of sideloading, starting with the **interna
 
 The Workers free plan allows 10 ms of CPU per request. Checking a password with 100 000 PBKDF2 iterations takes about 16 ms, so a sign-in may fail there. Set `PBKDF2_ITERATIONS` lower, e.g. `50000`; stored passwords are rehashed to the new count on their next sign-in. How far the free plan reaches beyond that depends on your photos: storage is the one cost that grows.
 
+## Outside services the clients call
+
+Besides your instance, the clients load from two outside services, straight from the browser or the phone (not through your Worker): the map tiles from OpenStreetMap (`tile.openstreetmap.org`, the Locations map and the shot list's weather dialog), and the weather forecast from Open-Meteo (`api.open-meteo.com`, the shot list, [shot list](features/shot-list.md)). A forecast request carries the Position of the shot list's location and its date; the weather dialog's map loads the tiles around it. Both are named in the Studio's Content-Security-Policy (`apps/studio/public/_headers`).
+
 ## Your own sign-in
 
 The app signs users in itself (`apps/worker/src/authn/`), behind one seam: the module `@openclapper/auth-provider`. To use your own (an SSO bridge, a different account store), point `AUTH_PROVIDER` at a module that exports `provider: AuthProvider` (`apps/worker/src/authn/provider.ts`); the deploy config maps the seam to it. Wrapping the first-party provider and adding checks in `allow` is the simplest start.
