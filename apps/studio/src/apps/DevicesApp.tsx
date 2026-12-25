@@ -12,10 +12,10 @@ import {
   AppFrame, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef } from "@openclapper/model";
-import * as api from "../api";
 import type { FileRec } from "../api";
 import { deviceViews, phoneTabs, type DeviceFilter, type DeviceSection, type DeviceView } from "../devices";
 import * as store from "../files";
+import { usePending } from "../saving";
 import { confirm, toast, toastError } from "../hosts";
 import { sendLink, usePhoneLink } from "../phoneLink";
 import { type AppProps, appSlate, extensionOn } from "./registry";
@@ -145,9 +145,8 @@ const layoutName = (id: string | undefined, layouts: FileRec[]) => (id === "came
 
 /** A phone or tablet: what it reported, its tabs and its camera layout. */
 function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: FileRec[]; layouts: FileRec[]; connected: boolean }) {
-  const b = d.body as unknown as DeviceBody;
-  const [name, setName] = useState(d.name);
-  const save = (change: Partial<DeviceBody>) => void api.putFile(d.id, { body: { ...b, ...change } }).then(() => store.loadFiles("home", [d.id]), toastError);
+  const [b, edit] = usePending(d.body as unknown as DeviceBody);
+  const save = (change: Partial<DeviceBody>) => void edit((x) => ({ ...x, ...change }), (body) => store.saveBody(d, body as unknown as Record<string, unknown>).catch(toastError));
   const offered: [string, string, IconName][] = [...CORE_TABS, ...phoneTabs().filter((t) => extensionOn(t.extension)).map((t): [string, string, IconName] => [t.id, t.label, t.icon])];
   const tabs = b.tabs.filter((t) => t !== "setup");
   // Tabs of an extension the project has off stay in the choice, unseen.
@@ -163,10 +162,9 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
     if (!(await confirm({ danger: true, title: `Remove “${d.name}”?`, message: "It goes to the recycle bin. When the app runs on it again, it registers again with its tabs and layout as they were.", confirmLabel: "Remove" }))) return;
     try { await store.bin("home", [d.id]); } catch (e) { toastError(e); }
   };
-  const rename = () => { const to = name.trim(); if (!to || to === d.name) { setName(d.name); return; } void store.rename(d, to).catch(toastError); };
   return (
     <DeviceCard icon={b.kind === "tablet" ? "tablet" : "mobile"} color={PHONE_COLOR}
-      name={<TextInput size="sm" value={name} aria-label="Name" maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />}
+      name={<TextInput size="sm" value={d.name} required aria-label="Name" maxLength={120} onCommit={(to) => store.rename(d, to).catch(toastError)} />}
       sub={`${b.kind === "tablet" ? "Tablet" : "Phone"} · ${b.make} ${b.model} · app ${b.app || "?"}`}
       connection={<ConnectionMark tone={connected ? "ok" : "off"} label={connected ? "Connected" : "Registered"} />}
       actions={<DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "readout", label: "Read out again", icon: "refresh", disabled: !connected }, { separator: true }, { id: "remove", label: "Remove…", icon: "trash", danger: true }]}

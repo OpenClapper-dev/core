@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { Progression } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
-import { loadFiles } from "../files";
+import { loadFiles, saveFile } from "../files";
 import { toastError } from "../hosts";
 import type { EditLock, LiveDoc } from "../lock";
 import { itemsOf, overlayOf, progressionBody, type Item } from "./progression";
@@ -32,24 +32,26 @@ export const progChange = (d: ProgDoc) => ({
 
 /**
  * A window's copy of one file: changed at once, saved shortly after, replaced when the file changed elsewhere and
- * nothing is pending. `live` is what the shot's room streams to watchers (the shot's own window only).
+ * nothing is pending or being saved. `live` is what the shot's room streams to watchers (the shot's own window only).
  */
 function useSaved<D>(f: FileRec | undefined, read: (f: FileRec) => D, write: (d: D) => Record<string, unknown>, lock?: { current: EditLock | null }, live?: (d: D) => LiveDoc) {
   const [doc, setDoc] = useState<D | null>(() => (f ? read(f) : null));
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(doc);
   latest.current = doc;
+  const saving = useRef(0);
   const file = useRef(f), target = useRef(f);
   file.current = f;
-  useEffect(() => { if (!pending.current) setDoc(f ? read(f) : null); }, [f?.id, f?.updated_at]);
+  useEffect(() => { if (!pending.current && !saving.current) setDoc(f ? read(f) : null); }, [f?.id, f?.updated_at]);
   const save = async () => {
     pending.current = null;
     const d = latest.current, l = lock?.current, at = target.current;
     if (!d || !at || (l && !l.held())) return;
-    try { await (l ? api.putFileLocked(at.id, write(d), l.holder) : api.putFile(at.id, write(d))); }
+    saving.current++;
+    try { await saveFile(at.id, write(d), l?.holder); }
     catch (e) { if (l && e instanceof api.ApiError && e.status === 423) l.lost(); else toastError(e); }
     // A save changes the file, and the file it is internal to (its parent's "changed").
-    finally { await loadFiles({ project: at.project_id! }, [at.id, ...(at.internal_of ? [at.internal_of] : [])]); }
+    finally { await loadFiles({ project: at.project_id! }, [at.id, ...(at.internal_of ? [at.internal_of] : [])]); saving.current--; }
   };
   useEffect(() => () => { if (pending.current) { clearTimeout(pending.current); void save(); } }, [f?.id]);
   const change = (next: D | ((d: D) => D)) => {

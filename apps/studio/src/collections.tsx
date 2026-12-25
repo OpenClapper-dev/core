@@ -71,11 +71,10 @@ export async function ungroup(root: Root, files: readonly FileRec[], c: FileRec)
 }
 
 export async function setColor(c: FileRec, color: ChosenColor) {
-  try { await store.saveBody(c, { ...bodyOf(c), color }); } catch (e) { toastError(e); }
+  try { await store.changeBody(c, (b) => ({ ...bodyOf(c), ...b, color })); } catch (e) { toastError(e); }
 }
 export async function setOrder(c: FileRec, files: readonly FileRec[], order: "time" | "manual", manual?: string[]) {
-  const b = bodyOf(c);
-  try { await store.saveBody(c, { ...b, order, manual: order === "manual" ? manual ?? photosOf(c, files).map((f) => f.id) : b.manual }); } catch (e) { toastError(e); }
+  try { await store.changeBody(c, (x) => { const b = { ...bodyOf(c), ...x }; return { ...b, order, manual: order === "manual" ? manual ?? photosOf(c, files).map((f) => f.id) : b.manual }; }); } catch (e) { toastError(e); }
 }
 
 function CollectionPicker({ files, onPick, close }: { files: readonly FileRec[]; onPick: (c: FileRec) => void; close: () => void }) {

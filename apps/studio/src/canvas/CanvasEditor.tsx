@@ -50,7 +50,8 @@ function ColourButton({ value, onChange, label, kept }: { value: Colour; onChang
   last.current = value;
   return (
     <Popover onOpenChange={(open) => { if (!open) kept?.keep(last.current); }} trigger={<button type="button" className="cv-swatch" style={{ background: colorCss(value) }} aria-label={`${label}: choose a colour`} />}>
-      <ColorChooser value={value} onChange={onChange} label={label} kept={kept?.colours} onForget={kept?.forget} />
+      {/* The canvas follows live: it is changed here and saved a moment later, not with every move. */}
+      <ColorChooser value={value} onChange={onChange} onInput={onChange} label={label} kept={kept?.colours} onForget={kept?.forget} />
     </Popover>
   );
 }

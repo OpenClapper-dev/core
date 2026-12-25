@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import * as api from "./api.ts";
 import type { FileRec, Root } from "./api.ts";
+import { saveInOrder } from "./saving.ts";
 
 /**
  * The files of a root, one copy for every window (docs/rewrite/07-organisation.md): the Files app,
@@ -104,10 +105,25 @@ export const create = (r: Root, type: string, more: { id?: string; name?: string
   const { id = crypto.randomUUID(), ...rest } = more;
   return changeOne(r, id, () => api.createFile(r, id, { type, ...rest }));
 };
+/**
+ * Send a change of a file that exists, after the ones before it (saving.ts): every save of a name, a body or
+ * references goes through here. `holder`: the edit lock this window holds on it.
+ */
+export const saveFile = (id: string, change: { name?: string; body?: object; refs?: { kind: string; to: string; data?: Record<string, unknown> | null }[] }, holder?: string): Promise<FileRec> =>
+  saveInOrder(`file:${id}:${holder ?? ""}`, change, (c) => (holder ? api.putFileLocked(id, c, holder) : api.putFile(id, c)));
 /** Rename a file; `holder`: the edit lock this window holds on it (a flow or shot open for editing), else it counts as someone else. */
-export const rename = (f: FileRec, name: string, holder?: string) => changeOne(rootOf(f), f.id, () => (holder ? api.putFileLocked(f.id, { name }, holder) : api.putFile(f.id, { name })));
+export const rename = (f: FileRec, name: string, holder?: string) => changeOne(rootOf(f), f.id, () => saveFile(f.id, { name }, holder));
 /** Save a file's body (a collection's colour or order); the type's rules are checked by the server. */
-export const saveBody = (f: FileRec, body: Record<string, unknown>) => changeOne(rootOf(f), f.id, () => api.putFile(f.id, { body }));
+export const saveBody = (f: FileRec, body: Record<string, unknown>) => changeOne(rootOf(f), f.id, () => saveFile(f.id, { body }));
+// The bodies on their way to the server, per file, and how many saves of each are not settled.
+const sending = new Map<string, { body: Record<string, unknown>; saves: number }>();
+/** Change part of a file's body: built on what is on its way, else on what the store has, so two quick changes both stay. */
+export async function changeBody(f: FileRec, fn: (body: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
+  const now = sending.get(f.id) ?? { body: getRoot(rootOf(f)).files?.find((x) => x.id === f.id)?.body ?? f.body ?? {}, saves: 0 };
+  now.body = fn(now.body); now.saves++;
+  sending.set(f.id, now);
+  try { await saveBody(f, now.body); } finally { if (--now.saves === 0) sending.delete(f.id); }
+}
 export const move = (r: Root, ids: string[], container: string | null) => change(r, () => api.moveFiles(ids, container));
 export const bin = (r: Root, ids: string[]) => change(r, () => api.binFiles(ids));
 export const restore = (r: Root, ids: string[]) => change(r, () => api.restoreFiles(ids));

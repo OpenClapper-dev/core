@@ -12,6 +12,7 @@ export * from "./NumberSlider";
 export * from "./Switch";
 export * from "./TextArea";
 export * from "./TextInput";
+export { useCommit } from "./useCommit";
 export * from "./ColorPicker";
 export * from "./ColorChooser";
 export * from "./HueSatField";

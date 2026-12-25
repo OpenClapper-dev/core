@@ -5,7 +5,7 @@
 import "../shots/shots.css";
 import "../shotlist/shotlist.css";
 import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import {
   Badge, Button, Checkbox, Dialog, DropdownMenu, EmptyState, Icon, NumberInput, SearchInput, Select, SidebarNav, StatusBar, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
@@ -16,7 +16,8 @@ import {
 } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
-import { bin, byId, create, loadFiles, rename, useRoot } from "../files";
+import { bin, byId, create, loadFiles, rename, saveFile, useRoot } from "../files";
+import { usePending } from "../saving";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn } from "../optics";
 import { positionOf } from "../places/map";
@@ -84,25 +85,16 @@ export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppPro
 function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx; now: Date; open: AppProps["open"]; onGone: () => void; sidebar: ComponentChildren }) {
   const today = localDate(now);
   const stored = readShotList(f.body, f.refs);
-  const [pending, setPending] = useState<ShotListDoc | null>(null);
-  const saving = useRef(0);
-  const doc = pending ?? stored;
-  const [name, setName] = useState(f.name);
-  useEffect(() => setName(f.name), [f.name]);
-  const [call, setCall] = useState(doc.call ?? "");
-  useEffect(() => setCall(doc.call ?? ""), [doc.call]);
+  const [doc, edit] = usePending(stored);
   const [adding, setAdding] = useState(false);
   const missing = new Set((f.refs ?? []).filter((r) => r.missing).map((r) => r.to));
 
-  const save = async (next: ShotListDoc) => {
-    setPending(next);
-    saving.current++;
-    try { await api.putFile(f.id, { body: shotListBody(next) as unknown as Record<string, unknown>, refs: shotListRefs(next) }); } catch (e) { toastError(e); }
-    finally { await loadFiles({ project: f.project_id! }, [f.id]); if (--saving.current === 0) setPending(null); }
-  };
-  const setRows = (rows: ShotListRow[]) => void save({ ...doc, rows });
-  const commitName = () => { const n = name.trim(); if (!n || n === f.name) { setName(f.name); return; } void rename(f, n).catch((e) => { toastError(e); setName(f.name); }); };
-  const commitCall = (v: string) => { const m = v.trim() ? parseClock(v) : null; const c = m == null ? null : clockOf(m); if (v.trim() && m == null) { setCall(doc.call ?? ""); return; } if (c !== doc.call) void save({ ...doc, call: c }); };
+  const save = (change: Partial<ShotListDoc>) => edit((d) => ({ ...d, ...change }), async (next) => {
+    try { await saveFile(f.id, { body: shotListBody(next), refs: shotListRefs(next) }); } catch (e) { toastError(e); }
+    finally { await loadFiles({ project: f.project_id! }, [f.id]); }
+  });
+  const setRows = (rows: ShotListRow[]) => void save({ rows });
+  const commitCall = (v: string) => { const c = v ? clockOf(parseClock(v)!) : null; if (c !== doc.call) void save({ call: c }); };
   const location = live(ctx, doc.location);
   const locations = [...ctx.files.values()].filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const pos = location ? positionOf(location, ctx.defs) : null;
@@ -149,13 +141,13 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
     <>
       <BrowserLayout sidebarWidth={248} sidebarMax={360} style={{ height: "100%" }}
         toolbar={<Toolbar>
-          <TextInput className="sl-name" aria-label="Name" maxLength={120} value={name} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />
-          <TextInput className="sl-date" aria-label="Date" type="date" icon="calendar" value={doc.date} onChange={(e) => { const v = e.currentTarget.value; if (isDate(v) && v !== doc.date) void save({ ...doc, date: v }); }} />
+          <TextInput className="sl-name" aria-label="Name" maxLength={120} value={f.name} required onCommit={(to) => rename(f, to).catch(toastError)} />
+          <TextInput className="sl-date" aria-label="Date" type="date" icon="calendar" value={doc.date} required check={isDate} onCommit={(date) => void save({ date })} />
           <span className="slp-crew" title="Crew call: when the day starts for the crew; the plan starts there"><Icon name="clock" />Crew call
-            <TextInput className="slp-crew__at" aria-label="Crew call" type="time" value={call} onInput={(e) => setCall(e.currentTarget.value)} onBlur={(e) => commitCall(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+            <TextInput className="slp-crew__at" aria-label="Crew call" type="time" value={doc.call ?? ""} check={(v) => parseClock(v) != null} onCommit={commitCall} />
           </span>
           <Icon name="pin" />
-          <Select aria-label="Location" style={{ width: 220 }} value={doc.location ?? ""} onChange={(v) => void save({ ...doc, location: v || null })}
+          <Select aria-label="Location" style={{ width: 220 }} value={doc.location ?? ""} onChange={(v) => void save({ location: v || null })}
             options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, ctx.defs) ? l.name : `${l.name} (no Position)` })),
               ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
           <ToolbarSpacer />
@@ -200,11 +192,9 @@ const Minutes = ({ value, onSet }: { value: number | null; onSet: (m: number) =>
   <span data-nodrag><NumberInput className="slp-min" size="sm" unit="min" step={5} min={0} max={MAX_MINUTES} commitOnBlur aria-label="Duration" placeholder="–" value={value} onChange={(m) => { const r = Math.round(m); if (r !== value) onSet(r); }} /></span>
 );
 /** A block's name, saved when it is left. */
-function BlockName({ value, onSet }: { value: string; onSet: (n: string) => void }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  return <TextInput size="sm" className="slp-pause__name" aria-label="Name of the block" value={v} maxLength={MAX_BLOCK_NAME} onInput={(e) => setV(e.currentTarget.value)} onBlur={() => { if (v !== value) onSet(v); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setV(value); e.currentTarget.blur(); } }} />;
-}
+const BlockName = ({ value, onSet }: { value: string; onSet: (n: string) => void }) => (
+  <TextInput size="sm" className="slp-pause__name" aria-label="Name of the block" value={value} required maxLength={MAX_BLOCK_NAME} onCommit={(n) => onSet(n)} />
+);
 
 interface RowsProps {
   doc: ShotListDoc; ctx: Ctx; missing: ReadonlySet<string>; labels: string[]; p: Plan | null; sun: DayMinutes | null; callMin: number | null; live: boolean;

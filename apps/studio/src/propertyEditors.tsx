@@ -1,7 +1,6 @@
 // Property values in the Studio's properties panel (docs/features/properties.md): one control per field
 // type, for one file or several ticked at once (bulk edit), saved as soon as a value is committed. The
 // shared rules check every value; the server checks again.
-import { useEffect, useState } from "preact/hooks";
 import { AppIcon, Button, Combobox, colorCss, DropdownMenu, Icon, NumberInput, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
 import { allowedOptions, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, valueError, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "./api";
@@ -10,6 +9,7 @@ import { openFile } from "./fileOps";
 import { openDialog, toastError } from "./hosts";
 import { PinDialog } from "./places/map";
 import { setValues, type Definition } from "./props";
+import { usePending } from "./saving";
 import { IdValue } from "./idfield/idfield";
 
 const MIXED = Symbol("mixed");
@@ -29,32 +29,26 @@ export function parsePosition(text: string): { lat: number; lng: number } | null
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
-/** A text field that commits on Enter or when it is left, and goes back with Escape. */
-function CommitText({ value, placeholder, multiline, invalid, onCommit }: { value: string; placeholder?: string; multiline?: boolean; invalid?: (v: string) => boolean; onCommit: (v: string) => void }) {
-  const [v, setV] = useState(value);
-  useEffect(() => setV(value), [value]);
-  const done = () => { if (v !== value && !(invalid && v.trim() && invalid(v))) onCommit(v); else if (invalid && v.trim() && invalid(v)) setV(value); };
-  return multiline
-    ? <TextArea rows={3} value={v} placeholder={placeholder} onInput={(e) => setV(e.currentTarget.value)} onBlur={done} />
-    : <TextInput size="sm" value={v} placeholder={placeholder} invalid={!!(invalid && v.trim() && invalid(v))} onInput={(e) => setV(e.currentTarget.value)} onBlur={done}
-      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setV(value); e.currentTarget.blur(); } }} />;
-}
-
 function Editor({ def, value, parent, files, onChange }: { def: PropertyDef; value: Shown; parent: unknown; files: readonly FileRec[]; onChange: (v: unknown) => void }) {
   const mixed = value === MIXED;
   const v = mixed ? null : value;
   const hint = mixed ? "Mixed" : undefined;
   switch (def.field) {
-    case "text": return <CommitText value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} onCommit={(t) => onChange(t.trim() || null)} />;
-    case "long": return <CommitText multiline value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} onCommit={(t) => onChange(t.trim() ? t : null)} />;
-    case "number": return <NumberSlot value={typeof v === "number" ? v : null} unit={def.unit} placeholder={hint} onCommit={onChange} />;
-    case "date": return <CommitText value={typeof v === "string" ? v : ""} placeholder={hint ?? "YYYY-MM-DD"} invalid={(t) => !!valueError(def, t.trim())} onCommit={(t) => onChange(t.trim() || null)} />;
+    case "text": return <TextInput size="sm" value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} onCommit={(t) => onChange(t || null)} />;
+    case "long": return <TextArea rows={3} value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} onCommit={(t) => onChange(t || null)} />;
+    case "number": return (
+      <span className="st-inline">
+        <NumberInput size="sm" commitOnBlur value={typeof v === "number" ? v : null} unit={def.unit} placeholder={hint ?? "–"} style={{ width: 130 }} onChange={onChange} onClear={() => onChange(null)} />
+        {typeof v === "number" && <Button size="sm" variant="quiet" icon="close" label="Clear" onClick={() => onChange(null)} />}
+      </span>
+    );
+    case "date": return <TextInput size="sm" value={typeof v === "string" ? v : ""} placeholder={hint ?? "YYYY-MM-DD"} check={(t) => !valueError(def, t)} onCommit={(t) => onChange(t || null)} />;
     case "position": {
       const p = v as { lat: number; lng: number } | null;
       // Typed (or pasted from a map link), or placed on a map.
       return (
         <span className="st-inline">
-          <CommitText value={p ? `${p.lat}, ${p.lng}` : ""} placeholder={hint ?? "Latitude, longitude or a map link"} invalid={(t) => !parsePosition(t)} onCommit={(t) => onChange(t.trim() ? parsePosition(t) : null)} />
+          <TextInput size="sm" value={p ? `${p.lat}, ${p.lng}` : ""} placeholder={hint ?? "Latitude, longitude or a map link"} check={(t) => !!parsePosition(t)} onCommit={(t) => onChange(t ? parsePosition(t) : null)} />
           <Button size="sm" variant="quiet" icon="pin" label={p ? "Move the pin on a map" : "Place a pin on a map"} onClick={() => openDialog((close) => <PinDialog title="Position on the map" value={mixed ? null : p} onSave={(at) => { close(); onChange(at); }} onClose={close} />)} />
         </span>
       );
@@ -105,37 +99,37 @@ function Editor({ def, value, parent, files, onChange }: { def: PropertyDef; val
   }
 }
 
-function NumberSlot({ value, unit, placeholder, onCommit }: { value: number | null; unit?: string; placeholder?: string; onCommit: (v: number | null) => void }) {
-  const [v, setV] = useState<number | null>(value);
-  useEffect(() => setV(value), [value]);
-  return (
-    <span className="st-inline">
-      <NumberInput size="sm" value={v} unit={unit} placeholder={placeholder ?? "–"} style={{ width: 130 }} onChange={setV} onBlur={() => { if (v !== value) onCommit(v); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-      {value !== null && <Button size="sm" variant="quiet" icon="close" label="Clear" onClick={() => onCommit(null)} />}
-    </span>
-  );
-}
-
 /**
  * The project's properties of the given files, in their sections: those shown on every one of their
  * types. One file, or several (bulk edit: a value set here goes to all; differing values show "Mixed").
  */
-export function PropertySections({ projectId, targets, defs, files }: { projectId: string; targets: readonly FileRec[]; defs: readonly Definition[]; files: readonly FileRec[] }) {
+export function PropertySections(p: SectionsProps) {
+  // Other files: every field starts afresh, so nothing typed or on its way for one shows on the next.
+  return <Sections key={p.targets.map((f) => f.id).join()} {...p} />;
+}
+
+interface SectionsProps { projectId: string; targets: readonly FileRec[]; defs: readonly Definition[]; files: readonly FileRec[] }
+const NOTHING: Record<string, unknown> = {};
+
+function Sections({ projectId, targets, defs, files }: SectionsProps) {
+  // The values set here and not stored yet, over the stored ones.
+  const [pending, change] = usePending(NOTHING);
   const types = [...new Set(targets.map((f) => f.type))];
   const shown = defs.filter((d) => types.every((t) => shownOn(d.def, t)));
   if (!shown.length) return null;
   const sections = [...new Set(shown.map((d) => d.def.section ?? ""))];
   const ids = targets.map((f) => f.id);
-  const set = (d: Definition, v: unknown) => void setValues(projectId, ids, { [d.id]: isEmptyValue(v) ? null : v }).catch(toastError);
+  const valueOf = (id: string): Shown => (id in pending ? pending[id] : common(targets, id));
+  const set = (d: Definition, v: unknown) => { const to = isEmptyValue(v) ? null : v; void change((x) => ({ ...x, [d.id]: to }), () => setValues(projectId, ids, { [d.id]: to }).catch(toastError)); };
   return (
     <>
       {sections.map((s) => (
         <PropertySection key={s || "none"} title={s || (targets.length > 1 ? `Properties · ${targets.length} files` : "Properties")} icon="tag">
           {shown.filter((d) => (d.def.section ?? "") === s).map((d) => {
-            const parent = d.def.dependsOn ? common(targets, d.def.dependsOn.property) : undefined;
+            const parent = d.def.dependsOn ? valueOf(d.def.dependsOn.property) : undefined;
             return (
               <PropertyRow key={d.id} label={d.name}>
-                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <Editor def={d.def} value={common(targets, d.id)} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
+                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <Editor def={d.def} value={valueOf(d.id)} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
               </PropertyRow>
             );
           })}

@@ -1,7 +1,8 @@
 import { defaultPattern, optionId, STARTERS, type PropertyDef } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
-import { create, fixedFolder, loadFiles, loadRoot, saveBody, useRoot } from "./files";
+import { create, fixedFolder, getRoot, loadFiles, loadRoot, saveBody, saveFile, useRoot } from "./files";
+import { saveInOrder } from "./saving";
 
 /**
  * The project's property catalogue and naming patterns in the Studio (docs/features/properties.md):
@@ -36,9 +37,9 @@ export async function createDefinition(projectId: string, files: readonly FileRe
   return id;
 }
 
-/** Saves a definition's name and/or body; the server fits the values it has to a changed body. */
+/** Saves a definition's name and/or body, one save after the other; the server fits the values it has to a changed body. */
 export async function saveDefinition(d: Definition, change: { name?: string; def?: PropertyDef }) {
-  try { await api.putFile(d.id, { ...(change.name !== undefined ? { name: change.name } : {}), ...(change.def ? { body: change.def } : {}) }); }
+  try { await saveFile(d.id, { ...(change.name !== undefined ? { name: change.name } : {}), ...(change.def ? { body: change.def } : {}) }); }
   finally { await loadRoot({ project: d.file.project_id! }); }
 }
 
@@ -55,16 +56,20 @@ export function patternOf(patterns: readonly FileRec[], type: string): { file: F
   return f ? { file: f, pattern: String(f.body!.pattern), digits: Number(f.body!.digits) } : { file: null, ...defaultPattern(type) };
 }
 
-/** Saves a type's pattern: changes its file, or makes one in Settings. */
-export async function savePattern(projectId: string, files: readonly FileRec[] | null, patterns: readonly FileRec[], type: string, pattern: string, digits: number) {
-  const cur = patternOf(patterns, type);
-  const body = { for: type, pattern, digits };
-  if (cur.file) await saveBody(cur.file, body);
-  else await create({ project: projectId }, "naming", { name: `Names of ${type}`, container: settingsOf(files), body });
-}
+/** Saves a type's pattern: changes its file, or makes one in Settings. In line, so two quick changes do not make two. */
+export const savePattern = (projectId: string, type: string, pattern: string, digits: number) =>
+  saveInOrder(`naming:${projectId}:${type}`, { pattern, digits }, async (c) => {
+    const files = getRoot({ project: projectId }).files;
+    const cur = patternOf((files ?? []).filter((f) => f.type === "naming" && f.body), type);
+    const body = { for: type, ...c };
+    if (cur.file) await saveBody(cur.file, body);
+    else await create({ project: projectId }, "naming", { name: `Names of ${type}`, container: settingsOf(files), body });
+  });
 
 /** Sets property values on one file or many; the store reads those files again (the project, when they are many). */
 export async function setValues(projectId: string, ids: string[], values: Record<string, unknown>) {
-  try { if (ids.length === 1) await api.putValues(ids[0], values); else await api.setValuesOn(ids, values); }
+  // In line per property only: values that belong together (a choice and what depends on it) must not arrive as one.
+  const line = `values:${ids.join()}:${Object.keys(values).join()}`;
+  try { await saveInOrder(line, values, (v): Promise<unknown> => (ids.length === 1 ? api.putValues(ids[0], v) : api.setValuesOn(ids, v))); }
   finally { await loadFiles({ project: projectId }, ids); }
 }

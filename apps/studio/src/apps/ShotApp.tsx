@@ -101,9 +101,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const [gen, setGen] = useState<{ gap: number; edit?: Item; start?: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [lines, setLines] = useState("cards");
-  const [name, setName] = useState(f.name);
   const [uses, setUses] = useState<FileUse[]>([]);
-  useEffect(() => { setName(f.name); }, [f.name]);
   useEffect(() => { void api.fetchUses(f.id).then(setUses, () => setUses([])); }, [f.id, f.updated_at]);
   const [panels, setPanels, resetPanels] = usePanels(f.type, hosted ? HOSTED_PANELS : shot ? PANELS : PLACE_PANELS, hosted ? "hosted" : undefined);
 
@@ -294,7 +292,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
       await store.loadRoot({ project: projectId });
       const made: Item = { key: `z${id}`, to: id, data: m.item };
       if (pdoc && progFile?.id === pid) editor.insertItems([made], Math.min(gap, items.length));
-      else await api.putFileLocked(pid, progChange({ ...EMPTY, items: [made] }), lock.holder).then(() => store.loadRoot({ project: projectId }));
+      else await store.saveFile(pid, progChange({ ...EMPTY, items: [made] }), lock.holder).then(() => store.loadRoot({ project: projectId }));
       toast(`A zoom from one internal canvas, “${m.name}”${doc.content.includes(m.photo) ? "" : `; ${map.get(m.photo)?.name ?? "its photo"} counts as content of this shot through it`}`, { tone: "info" });
     } catch (e) { toastError(e); }
   };
@@ -326,7 +324,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const renameProgression = async (p: FileRec) => {
     const to = await prompt({ title: "Rename the progression", label: "Name", value: p.name, confirmLabel: "Rename", check: (v) => (!v.trim() ? "Type a name" : null) });
     if (!to || to.trim() === p.name) return;
-    try { await api.putFileLocked(p.id, { name: to.trim() }, lock.holder); await store.loadRoot({ project: projectId }); } catch (e) { toastError(e); }
+    try { await store.saveFile(p.id, { name: to.trim() }, lock.holder); await store.loadRoot({ project: projectId }); } catch (e) { toastError(e); }
   };
   const duplicateProgression = async (p: FileRec) => {
     try {
@@ -348,7 +346,6 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     await flush();
     try { await store.bin({ project: projectId }, [f.id]); } catch (e) { toastError(e); }
   };
-  const commitName = () => { const to = name.trim(); if (!to || to === f.name) { setName(f.name); return; } void store.rename(f, to, lock.editing ? lock.holder : undefined).catch((e) => { toastError(e); setName(f.name); }); };
 
   // ---------- The progression editor ----------
   const editor = useProgressionEditor({
@@ -424,7 +421,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     <>
       <header className="sh-head">
         <span className="sh-head__art sh-box">{cover ? <Pic seen={see(cover.ref, ctx, cover.def)} /> : <AppIcon {...fileSlate(f)} size={48} />}</span>
-        <TextInput size="sm" value={name} aria-label="Name" maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />
+        <TextInput size="sm" value={f.name} required aria-label="Name" maxLength={120} onCommit={(to) => store.rename(f, to, lock.editing ? lock.holder : undefined).catch(toastError)} />
         <span className="sh-head__type"><AppIcon {...fileSlate(f)} size={20} />{kind.label}<small>{cover ? (cover.progression ? ` · thumbnail: the first picture of ${map.get(cover.progression)?.name ?? "its progression"} (the first entry of the content)` : " · thumbnail: the first entry of the content") : thumbAt >= 0 ? " · thumbnail: an empty progression, a placeholder" : ""}</small></span>
       </header>
       <PropertyList key={f.id}>

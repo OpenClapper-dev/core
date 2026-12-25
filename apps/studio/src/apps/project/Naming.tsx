@@ -1,13 +1,14 @@
 // The Project app's naming patterns (docs/features/properties.md#naming-patterns, UX workshop U1 rounds 6
 // and 8): a pattern and its digits per file type, the tokens in boxes and checked, the name a file would
 // get, and editing them with an AI in the same three steps as the properties.
-import { useEffect, useState } from "preact/hooks";
-import { AppIcon, Button, Checkbox, Dialog, Icon, Select, TextArea, cx } from "@openclapper/design";
+import { useRef, useState } from "preact/hooks";
+import { AppIcon, Button, Checkbox, Dialog, Icon, Select, TextArea, useCommit, cx } from "@openclapper/design";
 import { MAX_DIGITS, NAME_TOKENS, patternProblems, renderName } from "@openclapper/model";
 import type { FileRec } from "../../api";
 import { kindOf } from "../../fileKinds";
 import { toast, toastError } from "../../hosts";
 import { NAMED_TYPES, patternOf, savePattern } from "../../props";
+import { usePending } from "../../saving";
 import { PatternInput, PatternView, TOKENS } from "./parts";
 
 type P = { pattern: string; digits: number };
@@ -15,25 +16,37 @@ type P = { pattern: string; digits: number };
 const example = (type: string, p: P) => renderName(p.pattern, p.digits, { type, label: kindOf(type).label, counter: 12, at: new Date(), device: "Pixel 9 Pro", focal: 24 });
 const DIGITS = Array.from({ length: MAX_DIGITS }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 
-export function NamingPage({ projectId, files, patterns }: { projectId: string; files: FileRec[] | null; patterns: FileRec[] }) {
+/** One file type's pattern: what is typed stays its own until it is left, whatever the other rows save meanwhile. */
+function Row({ projectId, type, stored, onFocus, put }: { projectId: string; type: string; stored: P; onFocus: () => void; put: { current: Record<string, (text: string) => void> } }) {
+  const k = kindOf(type);
+  const [p, change] = usePending(stored);
+  const save = (c: Partial<P>) => change((x) => ({ ...x, ...c }), (x) => savePattern(projectId, type, x.pattern, x.digits).catch(toastError));
+  const f = useCommit({ value: p.pattern, read: (t) => (t.trim() ? t : null), onCommit: (pattern) => save({ pattern }) });
+  put.current[type] = f.type;
+  const problems = patternProblems(f.text, type);
+  return (
+    <div className="pc-names__row">
+      <span className="pc-names__type"><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} />{k.label}</span>
+      <PatternInput field={f.field} type={type} label={`Pattern for ${k.plural.toLowerCase()}`} onFocus={onFocus} />
+      <Select size="sm" value={String(p.digits)} onChange={(v) => void save({ digits: Number(v) })} options={DIGITS} aria-label={`Digits for ${k.plural.toLowerCase()}`} />
+      {problems.length ? <span className="pc-names__off"><Icon name="warning" size={12} /> Not in use until the pattern is fixed</span> : <strong>{example(type, { pattern: f.text, digits: p.digits })}</strong>}
+      {problems.map((m) => <p key={m} className="pc-names__problem">{m}</p>)}
+    </div>
+  );
+}
+
+export function NamingPage({ projectId, patterns }: { projectId: string; patterns: FileRec[] }) {
   const stored = Object.fromEntries(NAMED_TYPES.map((t) => { const p = patternOf(patterns, t); return [t, { pattern: p.pattern, digits: p.digits }]; })) as Record<string, P>;
-  const [draft, setDraft] = useState(stored);
-  const key = JSON.stringify(stored);
-  useEffect(() => { setDraft(stored); }, [key]);
+  const put = useRef<Record<string, (text: string) => void>>({});
   const [editing, setEditing] = useState("shot");
   const [ai, setAi] = useState(false);
-  const save = async (t: string, p: P) => {
-    if (p.pattern === stored[t].pattern && p.digits === stored[t].digits) return;
-    try { await savePattern(projectId, files, patterns, t, p.pattern, p.digits); } catch (e) { toastError(e); }
-  };
-  /** Puts a token into the pattern last edited, at the caret. */
+  /** Types a token into the pattern last edited, at the caret; saved like anything typed, when the field is left. */
   const insert = (token: string) => {
-    const el = document.querySelector<HTMLInputElement>(`input[data-pattern="${editing}"]`), cur = draft[editing].pattern;
-    const at = el?.selectionStart ?? cur.length, end = el?.selectionEnd ?? at, text = `{${token}}`;
-    const next = { ...draft[editing], pattern: cur.slice(0, at) + text + cur.slice(end) };
-    setDraft({ ...draft, [editing]: next });
-    void save(editing, next);
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(at + text.length, at + text.length); });
+    const el = document.querySelector<HTMLInputElement>(`input[data-pattern="${editing}"]`);
+    if (!el) return;
+    const cur = el.value, at = el.selectionStart ?? cur.length, end = el.selectionEnd ?? at, text = `{${token}}`;
+    put.current[editing](cur.slice(0, at) + text + cur.slice(end));
+    requestAnimationFrame(() => { el.focus(); el.setSelectionRange(at + text.length, at + text.length); });
   };
   return (
     <div className="pc-page pc-page--wide">
@@ -41,21 +54,10 @@ export function NamingPage({ projectId, files, patterns }: { projectId: string; 
       <div className="pc-tokens">Tokens, click one to put it into the pattern you are editing: {TOKENS.map((t) => <button type="button" key={t} title={NAME_TOKENS[t].label} className="pc-token" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(t)}>{`{${t}}`}</button>)}<span>· device and focal only on photos</span><span style={{ flex: 1 }} /><Button size="sm" icon="bulb" onClick={() => setAi(true)}>Edit with AI…</Button></div>
       <div className="pc-names">
         <div className="pc-names__head"><span>File type</span><span>Pattern</span><span>Digits</span><span>A file would be named</span></div>
-        {NAMED_TYPES.map((t) => {
-          const k = kindOf(t), p = draft[t], problems = patternProblems(p.pattern, t);
-          return (
-            <div key={t} className="pc-names__row">
-              <span className="pc-names__type"><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} />{k.label}</span>
-              <PatternInput value={p.pattern} type={t} label={`Pattern for ${k.plural.toLowerCase()}`} onFocus={() => setEditing(t)} onBlur={() => void save(t, draft[t])} onChange={(v) => setDraft({ ...draft, [t]: { ...p, pattern: v } })} />
-              <Select size="sm" value={String(p.digits)} onChange={(v) => { const next = { ...p, digits: Number(v) }; setDraft({ ...draft, [t]: next }); void save(t, next); }} options={DIGITS} aria-label={`Digits for ${k.plural.toLowerCase()}`} />
-              {problems.length ? <span className="pc-names__off"><Icon name="warning" size={12} /> Not in use until the pattern is fixed</span> : <strong>{example(t, p)}</strong>}
-              {problems.map((m) => <p key={m} className="pc-names__problem">{m}</p>)}
-            </div>
-          );
-        })}
+        {NAMED_TYPES.map((t) => <Row key={t} projectId={projectId} type={t} stored={stored[t]} onFocus={() => setEditing(t)} put={put} />)}
       </div>
       {ai && <AiNames patterns={stored} onClose={() => setAi(false)} onApply={async (changes) => {
-        try { for (const [t, p] of Object.entries(changes)) await savePattern(projectId, files, patterns, t, p.pattern, p.digits); toast(`Naming: ${Object.keys(changes).length} ${Object.keys(changes).length === 1 ? "pattern" : "patterns"} changed`); setAi(false); }
+        try { for (const [t, p] of Object.entries(changes)) await savePattern(projectId, t, p.pattern, p.digits); toast(`Naming: ${Object.keys(changes).length} ${Object.keys(changes).length === 1 ? "pattern" : "patterns"} changed`); setAi(false); }
         catch (e) { toastError(e); }
       }} />}
     </div>

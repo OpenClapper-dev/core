@@ -1,7 +1,8 @@
 // Pieces of the Project app's catalogue and naming pages (UX workshop U1, docs/features/properties.md):
 // field-type looks, a property drawn as the input it will be, the file types it is on, and a naming
 // pattern with its tokens in boxes.
-import { AppIcon, Button, Checkbox, ColorChooser, colorCss, Popover, Select, TextArea, TextInput, cx, type IconName } from "@openclapper/design";
+import { useState } from "preact/hooks";
+import { AppIcon, Button, Checkbox, ColorChooser, colorCss, Popover, Select, TextArea, TextInput, useCommit, cx, type IconName } from "@openclapper/design";
 import { FIELD_LABELS, LIGHT_LABELS, LIGHTS, NAME_TOKENS, patternProblems, type Colour, type FieldType, type PropertyDef } from "@openclapper/model";
 import { kindOf } from "../../fileKinds";
 
@@ -15,9 +16,11 @@ export const OnIcons = ({ def }: { def: Pick<PropertyDef, "attached"> }) => (
 
 /** A colour dot that opens the chooser: the eight colours, none, or one of your own. */
 export function ColourButton({ value, onChange, label }: { value: Colour; onChange: (c: Colour) => void; label: string }) {
+  // The dot follows the picker while it is dragged; the colour is handed on when it is let go.
+  const [live, setLive] = useState<Colour | null>(null);
   return (
-    <Popover trigger={<button type="button" className="pc-swatch" style={{ background: colorCss(value) }} aria-label={`${label}: choose a colour`} />}>
-      <ColorChooser value={value} onChange={onChange} label={label} />
+    <Popover trigger={<button type="button" className="pc-swatch" style={{ background: colorCss(live ?? value) }} aria-label={`${label}: choose a colour`} />}>
+      <ColorChooser value={value} onInput={setLive} onChange={(c) => { setLive(null); onChange(c); }} label={label} />
     </Popover>
   );
 }
@@ -58,12 +61,12 @@ export function PatternText({ value, type }: { value: string; type: string }) {
 }
 
 /** A pattern field that shows its tokens: the boxes are drawn behind a transparent input, so typing and the caret behave as in any text field. */
-export function PatternInput({ value, type, label, onChange, onFocus, onBlur }: { value: string; type: string; label: string; onChange: (v: string) => void; onFocus?: () => void; onBlur?: () => void }) {
-  const bad = patternProblems(value, type).length > 0;
+export function PatternInput({ field, type, label, onFocus }: { field: ReturnType<typeof useCommit>["field"]; type: string; label: string; onFocus?: () => void }) {
+  const { value } = field, bad = patternProblems(value, type).length > 0;
   return (
     <span className={cx("pc-pattern", bad && "is-bad")}>
       <span className="pc-pattern__back" aria-hidden="true"><PatternText value={value} type={type} /></span>
-      <input data-pattern={type} value={value} aria-label={label} aria-invalid={bad || undefined} spellcheck={false} maxLength={80} onFocus={onFocus} onBlur={onBlur} onInput={(e) => onChange((e.target as HTMLInputElement).value)} />
+      <input data-pattern={type} {...field} aria-label={label} aria-invalid={bad || undefined} spellcheck={false} maxLength={80} onFocus={onFocus} />
     </span>
   );
 }

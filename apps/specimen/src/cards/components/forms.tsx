@@ -1,9 +1,25 @@
 // Port of components/forms/forms.card.html.
-import { Checkbox, Chip, Combobox, NumberInput, NumberSlider, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
+import { Checkbox, Chip, ColorChooser, colorCss, Combobox, NumberInput, NumberSlider, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
 const OPTS = [{ value: "ff", label: "Full frame" }, { value: "s35", label: "Super 35" }, { value: "mft", label: "Four Thirds" }];
+
+/** Fields that save (docs/design.md): the line below counts what an app would have sent. */
+function Saves() {
+  const [doc, setDoc] = useState<{ name: string; mm: number; colour: number | string }>({ name: "Scene 4", mm: 35, colour: "#4f6bd8" });
+  const [sent, setSent] = useState(0);
+  const [live, setLive] = useState<number | string | null>(null);
+  const save = (c: Partial<typeof doc>) => { setDoc((d) => ({ ...d, ...c })); setSent((n) => n + 1); };
+  return (
+    <>
+      <L>fields that save · on blur and Enter, Esc restores; the picker when it is let go</L>
+      <div className="r"><TextInput value={doc.name} required aria-label="Name" onCommit={(name) => save({ name })} style={{ width: 132 }} /><NumberInput commitOnBlur value={doc.mm} unit="mm" min={1} onChange={(mm) => save({ mm })} style={{ width: 96 }} /></div>
+      <div style={{ maxWidth: 260 }}><ColorChooser value={doc.colour} label="Colour" onInput={setLive} onChange={(colour) => { setLive(null); save({ colour }); }} /></div>
+      <p className="oc-tnum"><i style={{ display: "inline-block", width: 12, height: 12, background: colorCss(live ?? doc.colour) }} /> {doc.name} · {doc.mm} mm · {sent} saved</p>
+    </>
+  );
+}
 
 function Demo() {
   const [n, setN] = useState(24);
@@ -31,6 +47,7 @@ function Demo() {
       <div className="r"><Slider value={s} onChange={setS} style={{ width: 130 }} /><Slider value={60} disabled style={{ width: 90 }} /></div>
       <div className="r" style={{ width: 280 }}><NumberSlider label="Opacity" min={0} max={1} step={0.01} factor={100} unit="%" value={s / 100} onChange={(v) => setS(Math.round(v * 100))} /></div>
       <TextArea rows={2} placeholder="Notes" />
+      <Saves />
     </div>
   );
 }

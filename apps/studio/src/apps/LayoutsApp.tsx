@@ -15,7 +15,6 @@ import {
   focalsOf, type Bar, type ControlId, type Distribution, type Edge, type LayoutBody, type LayoutItem,
 } from "@openclapper/model";
 import { presetsIn } from "../optics";
-import * as api from "../api";
 import type { FileRec } from "../api";
 import { kindOf } from "../fileKinds";
 import * as store from "../files";
@@ -78,7 +77,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const save = async () => {
     pending.current = null;
     if (!file || layoutError(latest.current as unknown as Record<string, unknown>)) return;
-    try { await api.putFile(file.id, { body: latest.current }); setStatus("saved"); void store.loadFiles("home", [file.id]); }
+    try { await store.saveFile(file.id, { body: latest.current }); setStatus("saved"); void store.loadFiles("home", [file.id]); }
     catch (e) { toastError(e); }
   };
   useEffect(() => () => { if (pending.current) { clearTimeout(pending.current); void save(); } }, []);
