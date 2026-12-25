@@ -91,6 +91,7 @@ export const SHORTCUTS = [
   { scope: "files", action: "clear", keys: ["Escape"], pass: true, label: "Clear the ticks" },
   { scope: "files", action: "drag", keys: ["Drag"], info: true, label: "Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import" },
   { scope: "files", action: "menu", keys: ["Right-click"], info: true, label: "Open, rename, duplicate, collections (group, add to, take out, ungroup), move, shortcut on the desktop, pin, recycle bin" },
+  { scope: "files", action: "headerMenu", keys: ["Right-click", "Shift+F10"], info: true, label: "On the header row of the list (Shift+F10: on a focused header): show and hide columns, sort, size to fit" },
 
   // ---- Desktop icons
   { scope: "desktop", action: "open", keys: ["Enter"], label: "Open the selected icon (or double-click it)" },

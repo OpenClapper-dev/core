@@ -144,6 +144,10 @@ A field whose value goes to the server never sends a request per key or per poin
 - **What can be made** is one list, `makeableIn` (`fileKinds.ts`), for every New button and menu; a type joins it with `registerMakeable` (#586).
 - The card "Naming in place" of the specimen app (`#/card/naming`) shows it.
 
+## Columns
+
+**Optional columns are chosen from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift+F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "As they were". Files is the one list with optional columns so far.
+
 ## Dates and times
 
 **A date or a time is entered with `DateInput` or `TimeInput`, on the phone with `DateField`, `TimeField` or their sheets; never with the browser's or the system's own input, and never as plain text** (#620).

@@ -51,6 +51,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Esc | Clear the ticks |
 | Drag | Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import |
 | Right-click | Open, rename, duplicate, collections (group, add to, take out, ungroup), move, shortcut on the desktop, pin, recycle bin |
+| Right-click / ⇧F10 | On the header row of the list (Shift+F10: on a focused header): show and hide columns, sort, size to fit |
 
 ## Desktop icons
 

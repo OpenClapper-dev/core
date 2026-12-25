@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppIcon, Badge, Breadcrumb, BrowserLayout, Button, Chip, clickSelect, CollectionTag, colorCss, DropdownMenu, EmptyState, FileCard, FileGrid, Highlight, Icon, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, SidebarNav,
-  StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useDropTargets, useMarquee, useSort, type Dragged,
+  StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useDropTargets, useMarquee, useSort, type Dragged, type HeaderMenuAt,
 } from "@openclapper/design";
 import { evaluate, fileTypes, matchesSearch, matchingValue, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
 import { Board, BOARD_DEFAULT, type BoardLayout } from "../Board";
@@ -410,6 +410,22 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // The shown columns in their new order, the hidden ones keeping their places among them.
   const reorderColumns = (keys: string[]) => { let j = 0; setColumns({ order: allCols.map((c) => (visible.has(c.key) ? keys[j++] : c.key)) }); };
   const toggleColumn = (key: string) => setColumns({ visible: allCols.map((c) => c.key).filter((k) => k !== "name" && (k === key ? !visible.has(k) : visible.has(k))) });
+  /** The menu of the header row (#582): what the column under the pointer can do, then every column to show or hide. */
+  const headerMenu = (at: HeaderMenuAt, key: string | null, fit: (() => void) | null) => {
+    const col = key ? allCols.find((c) => c.key === key) : undefined;
+    const sorts = !openColl && !!col && "sortable" in col && !!col.sortable;
+    const by = (dir: Sort["dir"], label: string, icon: "arrow-up" | "arrow-down"): MenuEntry => ({ id: dir, label, icon, checked: sort.key === key && sort.dir === dir ? true : undefined, run: () => setSort({ key: key as SortKey, dir }) });
+    contextMenu(at, [
+      sorts && by("asc", "Sort ascending", "arrow-up"),
+      sorts && by("desc", "Sort descending", "arrow-down"),
+      !!fit && { id: "fit", label: "Size to fit", icon: "columns", run: fit },
+      !!fit && { separator: true },
+      { heading: "Columns" },
+      ...allCols.map((c): MenuEntry => ({ id: `col-${c.key}`, label: c.label, checked: visible.has(c.key), disabled: c.key === "name", run: () => toggleColumn(c.key) })),
+      { separator: true },
+      { id: "reset", label: "As they were", icon: "refresh", run: () => setColumns({ visible: undefined, widths: undefined, order: undefined }) },
+    ]);
+  };
   // A search that matched in a property says so where the property is not shown: a row without its column, a card.
   const hiddenMatch = (f: FileRec, shown: (id: string) => boolean) => {
     if (!q) return null;
@@ -432,8 +448,6 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       {!home && !shotsOnly && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" onClick={() => picker.current?.click()}>Import</Button>}
       {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {m.label.toLowerCase()}</Button>)
         : makeable.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={makeable.map((m) => ({ id: m.type, label: m.label, icon: m.icon, kbd: m.kbd }))} onSelect={(type) => void make(type)} />}
-      {shownView === "list" && <DropdownMenu size="sm" variant="quiet" icon="columns" label="Columns" align="end" items={[{ heading: "Columns" }, ...allCols.filter((c) => c.key !== "name").map((c) => ({ id: c.key, label: c.label, checked: visible.has(c.key) })), { separator: true }, { id: "reset", label: "As they were", icon: "refresh" }]}
-        onSelect={(id: string) => (id === "reset" ? setColumns({ visible: undefined, widths: undefined, order: undefined }) : toggleColumn(id))} />}
       <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Panels back to their places", icon: "refresh" }]} onSelect={resetPanels} />
       <input ref={picker} type="file" accept={IMAGE_TYPES} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
     </Toolbar>
@@ -482,7 +496,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     : shownView === "board" && !home ? <Board projectId={projectId} items={items} defs={defs} layout={board} onLayout={setBoard} selected={sel} card={card} />
     : shownView === "list" ? (
       <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => open(map.get(id)!)} sort={openColl ? undefined : sort} onSort={(s) => setSort(s as Sort)} rowProps={(id) => ({ ...rowDrag(map.get(id)!), "data-file-id": id, onClick: (e: MouseEvent) => nameClick(e, map.get(id)!) })}
-        columns={shownCols} onResize={(key, w) => setColumns({ widths: { ...setup.widths, [key]: w } })} onReorder={reorderColumns}
+        columns={shownCols} onResize={(key, w) => setColumns({ widths: { ...setup.widths, [key]: w } })} onReorder={reorderColumns} onHeaderMenu={headerMenu}
         rows={items.map((f) => ({
           ...Object.fromEntries(columnDefs.map((d) => [`p:${d.id}`, valueCell(d, f)])),
           id: f.id, name: nameCell(f), type: kindOf(f.type).label, where: where(f), created: day(f.created_at), coll: collCell(f),

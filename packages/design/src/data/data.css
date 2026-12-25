@@ -30,6 +30,7 @@
 .oc-table__grip:hover::before,.oc-table__grip:active::before{background:var(--accent)}
 /* A header dragged to another place (#426, useSort): what is lifted out of the table. */
 .oc-table th.is-movable{cursor:grab}
+.oc-table th:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-table__ghost{display:flex;align-items:center;box-sizing:border-box;padding:0 var(--space-4);border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--surface-raised);color:var(--text);font:var(--weight-bold) var(--font-size-sm)/1 var(--font-sans);white-space:nowrap;overflow:hidden}
 .oc-table__ghost.is-num{justify-content:flex-end}
 .oc-table th[aria-sort]{color:var(--text);font-weight:var(--weight-bold)}
