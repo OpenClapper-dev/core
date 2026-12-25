@@ -88,6 +88,11 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
             <FormField label="Shown" hint="The launcher and the task view always stay."><span className="st-checks">{TASKBAR_ITEMS.map(([id, label]) => <Checkbox key={id} checked={!(prefs.taskbarHide ?? []).includes(id)} onChange={() => setPrefs({ taskbarHide: (prefs.taskbarHide ?? []).includes(id) ? prefs.taskbarHide.filter((x) => x !== id) : [...(prefs.taskbarHide ?? []), id] })}>{label}</Checkbox>)}</span></FormField>
           </SettingsGroup>
           <p className="st-note">{saved === "unsaved" ? "Not saved to your account yet: the server could not be reached. It is kept in this browser and saved when it answers again." : "These follow your account to every browser. Window layouts stay with the browser, because they depend on the screen."}</p>
+          <SettingsGroup title="Files with a picture">
+            <FormField label="In lists"><span><Segmented label="Files in lists" value={prefs.rowArt} onChange={(v) => setPrefs({ rowArt: v as typeof prefs.rowArt })} options={[{ value: "picture", label: "Picture in the type's slate" }, { value: "icon", label: "Icon only" }]} /></span></FormField>
+            <FormField label="On cards"><span><Segmented label="Files on cards" value={prefs.cardArt} onChange={(v) => setPrefs({ cardArt: v as typeof prefs.cardArt })} options={[{ value: "picture", label: "Picture with the type's mark" }, { value: "icon", label: "Icon only" }]} /></span></FormField>
+            <FormField label="Type's mark on cards"><span><Segmented label="Type's mark on cards" value={prefs.cardMark} onChange={(v) => setPrefs({ cardMark: v as typeof prefs.cardMark })} options={[{ value: "s", label: "S" }, { value: "m", label: "M" }, { value: "l", label: "L" }]} /></span></FormField>
+          </SettingsGroup>
           <SettingsGroup title="Media">
             <FormField label="How a collection's colour shows on its photos"><span><Segmented label="Collection mark" value={prefs.collectionMark} onChange={(v) => setPrefs({ collectionMark: v as typeof prefs.collectionMark })} options={[{ value: "bar", label: "Bar below" }, { value: "barleft", label: "Bar left" }, { value: "dot", label: "Dot" }, { value: "frame", label: "Frame" }]} /></span></FormField>
           </SettingsGroup>

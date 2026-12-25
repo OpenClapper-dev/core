@@ -16,6 +16,7 @@ import {
 import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
+import { useFileArt } from "../fileArt";
 import { fileSlate, kindOf } from "../fileKinds";
 import { openFile } from "../fileOps";
 import * as store from "../files";
@@ -105,6 +106,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   useEffect(() => { setName(f.name); }, [f.name]);
   const map =useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
   const presetList = presetsIn(files);
+  const art = useFileArt(files, map);
   const ctx: PicCtx = { files: map, presets: new Map(presetList.map((p) => [p.id, p.body as PresetBody])) };
 
   // ---------- The document, its history, saving under the lock ----------
@@ -460,9 +462,8 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
 
   // ---------- The side panels ----------
   const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && (!q || x.name.toLowerCase().includes(q.toLowerCase())));
-  const thumbSeen = (fid: string, frame?: string) => { const x = map.get(fid); if (x?.type !== "shot") return see({ to: fid, frame }, ctx); const s = blocksOf([{ id: "x", file: fid, ms: 1 }], map)[0].segs[0]; return seenOf(s) ?? see({ to: fid }, ctx); };
   const filesBody = <FilesPanel view={filesView} cols={filesCols} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
-    thumbSeen={thumbSeen} look={look} open={openOwn} add={(r) => insert(Array.isArray(r) ? r : [r])} drag={(r, label) => fileDrag(r, label)} />;
+    look={look} open={openOwn} add={(r) => insert(Array.isArray(r) ? r : [r])} drag={(r, label) => fileDrag(r, label)} />;
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
   const placeholders = clips.filter((c) => !c.file);
   /** A click on a file in use goes to its next clip after the chosen one. */
@@ -471,7 +472,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     <ul className="tl-files">
       {used.map(({ fid, x, count }) => (
         <li key={fid} className={cx("tl-file", (!x || x.deleted_at) && "is-missing")} onClick={() => nextUse((c) => c.file === fid)} title="Go to its next clip">
-          <span className="sh-pickrow__art sh-box"><Pic seen={thumbSeen(fid)} /></span>
+          {x && !x.deleted_at ? art.icon(x, 24) : <Icon name="warning" size={24} />}
           <span className="sh-pickrow__name">{x ? x.name : "Missing file"}<small>{x?.deleted_at ? "In the recycle bin" : x ? kindOf(x.type).label : ""}</small></span>
           <Badge>{count}×</Badge>
         </li>

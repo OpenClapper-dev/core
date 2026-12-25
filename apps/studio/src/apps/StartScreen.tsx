@@ -4,10 +4,10 @@ import { AppIcon, Button, EmptyState, FileCard, FileGrid, SearchInput, Spinner, 
 import { appFor, appSlate } from "./registry";
 import type { FileRec } from "../api";
 import * as store from "../files";
-import { fileSlate, kindOf } from "../fileKinds";
+import { useFileArt } from "../fileArt";
+import { kindOf } from "../fileKinds";
 import { renameFile } from "../fileOps";
 import { contextMenu, toastError } from "../hosts";
-import { thumbOf } from "../photoParts";
 import * as wm from "../wm/wm";
 
 /**
@@ -25,6 +25,8 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
   action?: ComponentChildren;
 }) {
   const { files } = store.useRoot({ project: projectId });
+  const map = useMemo(() => store.byId(files ?? []), [files]);
+  const art = useFileArt(files, map);
   const kind = kindOf(type);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,12 +62,11 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
         ) : (
           <FileGrid>
             {extra}
-            {list.map((f) => {
-              const thumb = thumbOf(f, files);
-              return <FileCard key={f.id} name={f.name} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} art={thumb ? <img src={thumb} alt="" loading="lazy" draggable={false} /> : <AppIcon {...fileSlate(f)} size={48} />} picture={!!thumb}
+            {list.map((f) => (
+              <FileCard key={f.id} name={f.name} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} {...art.card(f)}
                 title={`Open ${f.name}`} onClick={() => open(f)} onContextMenu={(e) => menu(f, e)}
-                onKeyDown={(e) => { if (e.key === "Enter") open(f); if (e.key === "F2") { e.preventDefault(); void renameFile(f); } }} />;
-            })}
+                onKeyDown={(e) => { if (e.key === "Enter") open(f); if (e.key === "F2") { e.preventDefault(); void renameFile(f); } }} />
+            ))}
           </FileGrid>
         )}
       </div>

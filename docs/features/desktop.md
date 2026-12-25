@@ -57,7 +57,7 @@ An app declares its name, glyph and colour (every app and extension its own colo
 
 ## Preferences (`prefs.ts`, `theme.ts`)
 
-Theme, taskbar position and alignment, the pins, how a collection's colour is drawn, the places of the desktop icons, whether the bin has one and where the panels of each app's windows sit are the person's **preferences**: one file of the type `preferences` in their account home ([09 · shells](../rewrite/09-shells.md)), so they follow the account to every browser. `prefs.ts` is the only module that knows where they are kept:
+Theme, taskbar position and alignment, the pins, how a collection's colour is drawn, how files with a picture are drawn (`rowArt`, `cardArt`, `cardMark`; [files](files.md)), the places of the desktop icons, whether the bin has one and where the panels of each app's windows sit are the person's **preferences**: one file of the type `preferences` in their account home ([09 · shells](../rewrite/09-shells.md)), so they follow the account to every browser. `prefs.ts` is the only module that knows where they are kept:
 
 - On sign-in the copy this browser kept for the account is used at once, then the account's file is read and wins. An account without one gets it on first sign-in.
 - A change is saved 600 ms later. When the server cannot be reached the change stays in the browser's copy and Settings › Appearance says so; it is saved when the server answers again.
