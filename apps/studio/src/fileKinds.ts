@@ -1,7 +1,7 @@
 import type { IconName, Slate } from "@openclapper/design";
-import { fileType } from "@openclapper/model";
+import { fileType, placementError } from "@openclapper/model";
 import type { FileRec } from "./api";
-import { appDef, appSlate } from "./apps/registry";
+import { appDef, appSlate, extensionOn } from "./apps/registry";
 import { bodyOf } from "./collections";
 
 /**
@@ -41,6 +41,24 @@ export function kindOf(type: string): Kind {
   const t = fileType(type);
   return { label: t?.label ?? LATER[type]?.[0] ?? type, plural: t?.plural ?? LATER[type]?.[1] ?? type, holds: !!t?.holds, ...(LOOK[type] ?? { glyph: "file" as IconName, color: 0 }) };
 }
+
+/** A type a person makes with New. */
+export interface Makeable {
+  type: string;
+  /** Offered only while the project has this extension on. */
+  extension?: string;
+  /** Enter, once a new one is named, opens it: a canvas is made to be drawn on. */
+  opens?: true;
+}
+const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "canvas", opens: true }, { type: "timeline" }];
+/** An extension's type offered under New (from its extensions.ts entry). */
+export function registerMakeable(m: Makeable) { MAKEABLE.push(m); }
+/** What can be made in a container (null: the top level): the one list behind every New button and menu (#586), by the server's own rules of place. */
+export const makeableIn = (container: FileRec | null, home: boolean): Makeable[] => MAKEABLE.filter((m) => {
+  const t = fileType(m.type);
+  return !!t && extensionOn(m.extension) && !placementError(t, container && { type: container.type, fixed: container.fixed }, home ? "home" : "project");
+});
+export const opensNamed = (type: string): boolean => !!MAKEABLE.find((m) => m.type === type)?.opens;
 
 /** What a shortcut opens: an app, a file of the same root, or nothing any more. */
 export type Target = { app: string } | { file: FileRec } | null;

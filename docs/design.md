@@ -134,6 +134,16 @@ A field whose value goes to the server never sends a request per key or per poin
 - **A document held in the window** (a canvas, a timeline, a flow, a layout, a remote) changes with every key and move and is saved a moment after the last one. Its fields need none of the above; its saves go through `saveFile` too.
 - **`onChange` is not "on commit".** `preact/compat` is in the bundle and turns `onChange` on text inputs into `onInput` for the whole app: it runs with every key.
 
+## Naming
+
+**A file is named where it is shown, never in a dialog while it is in sight** (#587). Making one never asks first: it is made with its pattern's name, which then opens for editing.
+
+- **One editor**: `NameEdit` of `@openclapper/design` (`forms/NameEdit.tsx`, on `useCommit`), in a `Table` cell, or as `nameEdit` of `FileCard` and `FileTile`. The whole name is selected. Enter, Tab and a click outside save; Esc and a blank name leave it as it was; what is wrong with a name (`check`, or the server's answer) stands under the field, which stays open.
+- **One hook in the Studio**: `useNaming` (`apps/studio/src/naming.tsx`) makes a file and opens its name (`make`), renames (`rename`), and falls back to the dialog for a file the view does not show as a row, card or icon (a pin on the map).
+- **Click, pause, click** on the name of the only selected file renames too (`useNameClick`; the name's element carries `data-filename`). Not where a single click opens (the start screens).
+- **What can be made** is one list, `makeableIn` (`fileKinds.ts`), for every New button and menu; a type joins it with `registerMakeable` (#586).
+- The card "Naming in place" of the specimen app (`#/card/naming`) shows it.
+
 ## Dates and times
 
 **A date or a time is entered with `DateInput` or `TimeInput`, on the phone with `DateField`, `TimeField` or their sheets; never with the browser's or the system's own input, and never as plain text** (#620).

@@ -3,7 +3,7 @@ import { takenFrame } from "./canvas/geometry";
 import { getPrefs } from "./prefs";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
 import { MAX_FILE_NAME, emptyCanvas, fileType, placementError } from "@openclapper/model";
-import { nextName, type FileRec, type Root } from "./api";
+import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
@@ -25,7 +25,8 @@ export const dragFiles = (e: PointerEvent, map: ReadonlyMap<string, FileRec>, li
   return FILES.of(files.map((x) => x.id), { icon: many ? <Icon name="files" /> : <AppIcon {...l.slate} size={20} />, name: many ? count(files.length) : f.name, count: files.length });
 }, onEnd);
 
-const nameCheck = (v: string) => (!v ? "Type a name" : v.length > MAX_FILE_NAME ? `At most ${MAX_FILE_NAME} characters` : null);
+/** What is wrong with a file's name, or null. */
+export const nameCheck = (v: string) => (!v ? "Type a name" : v.length > MAX_FILE_NAME ? `At most ${MAX_FILE_NAME} characters` : null);
 const count = (n: number, one = "file") => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
@@ -56,22 +57,9 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   else toast(`No app opens a ${kindOf(f.type).label.toLowerCase()} yet`, { tone: "info" });
 }
 
-export async function newFolder(root: Root, container: string | null): Promise<FileRec | null> {
-  // Prefilled with the pattern's next name (#548); kept as it is, the server names it, so a cancel uses up no number.
-  const suggested = root === "home" ? "New folder" : await nextName(root.project, "folder").catch(() => "New folder");
-  const typed = await prompt({ title: "New folder", label: "Name", value: suggested, confirmLabel: "Create", check: nameCheck });
-  if (!typed?.trim()) return null;
-  const name = root !== "home" && typed.trim() === suggested ? undefined : typed.trim();
-  try { return await store.create(root, "folder", { name, container }); } catch (e) { toastError(e); return null; }
-}
-
-/** A new blank canvas (16:9), opened at once; named by the project's pattern. */
-export async function newCanvas(root: Root, container: string | null): Promise<void> {
-  try {
-    const id = crypto.randomUUID();
-    const f = await store.create(root, "canvas", { id, container, body: emptyCanvas() as unknown as Record<string, unknown> });
-    launch({ app: "canvas", resource: { type: "canvas", id }, title: f.name });
-  } catch (e) { toastError(e); }
+/** A new empty file, named by the server from its type's pattern. The view it was asked in then opens its name (`useNaming`). */
+export async function newFile(root: Root, type: string, container: string | null): Promise<FileRec | null> {
+  try { return await store.create(root, type, { container }); } catch (e) { toastError(e); return null; }
 }
 
 /**
@@ -88,11 +76,12 @@ export async function canvasFromPhoto(photo: FileRec, files: ReadonlyMap<string,
   } catch (e) { toastError(e); }
 }
 
-export async function renameFile(f: FileRec): Promise<void> {
-  if (f.fixed) { toast(`The ${f.name} folder cannot be renamed`, { tone: "info" }); return; }
+/** Rename in a dialog: only for a file that is not in sight as a row, card or icon (`useNaming` names those in place). Returns whether a name was confirmed. */
+export async function renameFile(f: FileRec): Promise<boolean> {
   const name = await prompt({ title: `Rename ${kindOf(f.type).label.toLowerCase()}`, label: "Name", value: f.name, confirmLabel: "Rename", check: nameCheck });
-  if (!name || name === f.name) return;
-  try { await store.rename(f, name); } catch (e) { toastError(e); }
+  if (!name) return false;
+  if (name === f.name) return true;
+  try { await store.rename(f, name); return true; } catch (e) { toastError(e); return false; }
 }
 
 /** To the recycle bin, with Undo. Fixed folders stay. */

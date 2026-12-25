@@ -84,7 +84,7 @@ export const SHORTCUTS = [
   { scope: "files", action: "up", keys: ["k", "ArrowUp"], label: "Previous file" },
   { scope: "files", action: "open", keys: ["Enter"], label: "Open the file (a folder: go into it)" },
   { scope: "files", action: "parent", keys: ["Backspace", "Alt+ArrowUp"], label: "Up to the folder above (in Media: back from a collection)" },
-  { scope: "files", action: "rename", keys: ["F2"], label: "Rename" },
+  { scope: "files", action: "rename", keys: ["F2"], label: "Rename in place (or click the name of the selected file, after a pause)" },
   { scope: "files", action: "remove", keys: ["Delete"], label: "Move to the recycle bin" },
   { scope: "files", action: "newFolder", keys: ["Shift+N"], label: "New folder here" },
   { scope: "files", action: "all", keys: ["Mod+a"], label: "Tick everything listed (Ctrl-click ticks one, Shift-click a range)" },
@@ -96,7 +96,7 @@ export const SHORTCUTS = [
   { scope: "desktop", action: "open", keys: ["Enter"], label: "Open the selected icon (or double-click it)" },
   { scope: "desktop", action: "all", keys: ["Mod+a"], label: "Select every icon" },
   { scope: "desktop", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
-  { scope: "desktop", action: "rename", keys: ["F2"], label: "Rename the selected icon" },
+  { scope: "desktop", action: "rename", keys: ["F2"], label: "Rename the selected icon in place (or click its name, after a pause)" },
   { scope: "desktop", action: "remove", keys: ["Delete"], label: "Selected icons to the recycle bin" },
   { scope: "desktop", action: "left", keys: ["ArrowLeft"], label: "Select the icon to the left" },
   { scope: "desktop", action: "right", keys: ["ArrowRight"], label: "Select the icon to the right" },
@@ -117,7 +117,7 @@ export const SHORTCUTS = [
   { scope: "photo", action: "next", keys: ["ArrowRight"], label: "Next photo" },
 
   // ---- Start screens (docs/features/files.md)
-  { scope: "start", action: "rename", keys: ["F2"], info: true, label: "Rename the focused file" },
+  { scope: "start", action: "rename", keys: ["F2"], info: true, label: "Rename the focused file in place" },
   { scope: "start", action: "menu", keys: ["Right-click"], info: true, label: "On a file: open, rename" },
 
   // ---- Timeline (docs/features/timeline.md)

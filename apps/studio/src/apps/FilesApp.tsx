@@ -11,13 +11,14 @@ import { addStarter, definitionsIn, propertyTexts, type Definition } from "../pr
 import { fetchUses, type FileRec, type FileUse, type Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, tintOf, ungroup } from "../collections";
 import { useFileArt } from "../fileArt";
-import { fileSlate, kindOf, lookOf, targetOf } from "../fileKinds";
+import { fileSlate, kindOf, lookOf, makeableIn, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
 import { previewImport } from "../importDialog";
+import { useNaming } from "../naming";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "../photoParts";
@@ -136,10 +137,12 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const [panels, setPanels, resetPanels] = usePanels("files", { left: { tabs: ["nav"] }, right: { tabs: ["info"] } }, entry === "files" ? undefined : entry);
   const search = useRef<HTMLSpanElement>(null);
   const picker = useRef<HTMLInputElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
 
   const all = files ?? [];
   const map = useMemo(() => store.byId(all), [files]);
   const art = useFileArt(files, map);
+  const naming = useNaming(pane, map, (f) => open(f));
   // A folder or collection that is gone (binned elsewhere) leaves the window at the top level.
   const here = !media && folder && map.get(folder) && kindOf(map.get(folder)!.type).holds ? folder : null;
   // The window names the folder it shows, so opening that folder elsewhere brings this window up (one window per folder).
@@ -170,18 +173,20 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const takenOf = (f: FileRec) => f.photo?.taken_at ?? f.created_at;
   const items = useMemo(() => {
     let out: FileRec[];
+    // The file being named stays listed whatever is searched or filtered: a new one matches nothing yet.
+    const kept = (f: FileRec) => f.id === naming.id;
     if (media) {
       const photos = all.filter((f) => f.type === "photo" && !f.internal_of);
       const loose = photos.filter((f) => !collectionOf(f, map));
-      if (openColl) return photosOf(openColl, all).filter((f) => (!q || matchesSearch(q, texts(f))) && matches(f));
+      if (openColl) return photosOf(openColl, all).filter((f) => kept(f) || ((!q || matchesSearch(q, texts(f))) && matches(f)));
       out = mnav === "collections" ? all.filter((f) => f.type === "collection" && !f.internal_of)
         : mnav === "loose" ? loose
         : spread || q ? photos : [...all.filter((f) => f.type === "collection" && !f.internal_of), ...loose];
     } else if (shotsOnly) out = all.filter((f) => f.type === only && !f.internal_of);
     else out = all.filter((f) => !f.internal_of && !HIDDEN_TYPES.includes(f.type) && (flat ? !f.fixed && !SETTINGS_TYPES.includes(f.type) : f.container === here));
-    if (types.length) out = out.filter((f) => types.includes(f.type));
-    if (q) out = out.filter((f) => matchesSearch(q, texts(f)));
-    if (filtering) out = out.filter(matches);
+    if (types.length) out = out.filter((f) => kept(f) || types.includes(f.type));
+    if (q) out = out.filter((f) => kept(f) || matchesSearch(q, texts(f)));
+    if (filtering) out = out.filter((f) => kept(f) || matches(f));
     // A collection is as old as its newest photo, so it sits among them by time.
     const newest = (f: FileRec) => (f.type === "collection" ? photosOf(f, all).map(takenOf).sort().pop() ?? f.created_at : takenOf(f));
     const k = (f: FileRec) => (sort.key === "type" ? kindOf(f.type).label : sort.key === "created" ? f.created_at : sort.key === "taken" ? newest(f) : "") + "\u0000" + f.name;
@@ -189,18 +194,21 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     // Folders first, whatever the order: a folder is where one goes, not what one looks for.
     const first = (f: FileRec) => Number(f.type !== "photo" && kindOf(f.type).holds && !media);
     return [...out].sort((a, b) => first(b) - first(a) || dir * k(a).localeCompare(k(b), undefined, { numeric: true, sensitivity: "base" }));
-  }, [files, here, q, types.join(), sort.key, sort.dir, flat, media, mnav, spread, openColl, JSON.stringify(filter)]);
+  }, [files, here, q, types.join(), sort.key, sort.dir, flat, media, mnav, spread, openColl, JSON.stringify(filter), naming.id]);
   const ids = items.map((f) => f.id);
   const chosen = sel.map((id) => map.get(id)).filter((f): f is FileRec => !!f);
   const one = chosen.length === 1 ? chosen[0] : null;
   const photosIn = (list: FileRec[]) => list.filter((f) => f.type === "photo");
 
   const resetFilter = () => { setFilter({ match: "all", rules: [] }); setFilterFile(null); setFilterOpen(false); };
-  const go = (to: { home?: boolean; folder?: string | null }) => {
+  /** Shows a folder here; false when another window has it, which comes to the front instead. */
+  const go = (to: { home?: boolean; folder?: string | null }): boolean => {
     // One window per folder (#426): a folder another window shows comes to the front there.
     const other = to.folder && wm.getAllWindows().find((w) => w.app === "files" && w.id !== win.id && w.resource?.id === to.folder);
-    if (other) { wm.focus(other.id); return; }
-    if (to.home !== undefined) setHome(to.home); setFolder(to.folder ?? null); setNav("all"); setQ(""); setTypes([]); resetFilter(); clear(); };
+    if (other) { wm.focus(other.id); return false; }
+    if (to.home !== undefined) setHome(to.home); setFolder(to.folder ?? null); setNav("all"); setQ(""); setTypes([]); resetFilter(); clear();
+    return true;
+  };
   /** The filter as a file's body. */
   const filterBody = (): FilterBody => ({ ...filter, ...(types.length ? { types } : {}), ...(q ? { q } : {}) });
   const saveFilter = async () => {
@@ -212,9 +220,17 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       toast("Saved as a filter: open it again from where it sits");
     } catch (e) { toastError(e); }
   };
-  /** A new shot, set or location, named by its pattern; current at once (double-click opens it). */
-  const newOf = async (type: string) => { try { const id = crypto.randomUUID(); await store.create(root, type, { id, container: shotsOnly ? null : here }); setSel([id]); setCur(id); } catch (e) { toastError(e); } };
-  const newShot = () => newOf("shot");
+  // ---- New: what can be made here, offered alike by the New button and the right-click on empty space (#586).
+  const makeable = media ? [] : makeableIn(only || !here ? null : map.get(here)!, home).filter((m) => !only || m.type === only)
+    .map((m) => { const k = kindOf(m.type); return { ...m, label: k.label, icon: m.type === "folder" ? "folder-plus" as const : k.glyph, kbd: m.type === "folder" ? "⇧N" : undefined }; });
+  /** Makes one and names it in place. */
+  const make = async (type: string, container = only ? null : here) => { const f = await naming.make(root, type, container); if (f) selectOnly(f.id); };
+  const newInside = async (f: FileRec) => {
+    if (go({ folder: f.id })) { await make("folder", f.id); return; }
+    // Another window shows that folder: the new one is not in sight here.
+    const made = await ops.newFile(root, "folder", f.id);
+    if (made) void ops.renameFile(made);
+  };
   const open = (f: FileRec) => {
     if (f.type === "collection" && media) { setMnav(`coll:${f.id}`); setQ(""); clear(); return; }
     if (kindOf(f.type).holds && !media) { go({ folder: f.id }); return; }
@@ -265,9 +281,9 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it points at", icon: "folder-open", run: () => { go({ folder: t.file.container }); setCur(t.file.id); } },
       !many && f.type === "photo" && !home && { id: "canvas", label: "Make a canvas", icon: "brush", run: () => void ops.canvasFromPhoto(f, map) },
       !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); } },
-      !many && { id: "rename", label: "Rename…", icon: "edit", kbd: "F2", disabled: !!f.fixed, run: () => void ops.renameFile(f) },
+      !many && { id: "rename", label: "Rename", icon: "edit", kbd: "F2", disabled: !!f.fixed, run: () => naming.rename(f) },
       !many && { id: "copy", label: "Duplicate", icon: "copy", disabled: !!f.fixed, run: () => void ops.duplicateFile(f) },
-      !many && f.type === "folder" && { id: "newin", label: "New folder inside", icon: "folder-plus", run: () => void ops.newFolder(root, f.id) },
+      !many && f.type === "folder" && makeableIn(f, home).some((m) => m.type === "folder") && { id: "newin", label: "New folder inside", icon: "folder-plus", run: () => void newInside(f) },
       !many && f.type === "collection" && { id: "ungroup", label: "Ungroup", icon: "layers", run: () => void ungroup(root, all, f) },
       ...collectionEntries(list),
       { separator: true },
@@ -284,11 +300,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     if ((e.target as HTMLElement).closest("tr, .oc-filecard")) return;
     contextMenu(e, [
       !home && { id: "import", label: "Import photos…", icon: "upload", run: () => picker.current?.click() },
-      !media && !shotsOnly && { id: "new", label: "New folder", icon: "folder-plus", kbd: "⇧N", run: () => void ops.newFolder(root, here) },
-      !media && !home && (!only || only === "shot") && { id: "newshot", label: "New shot", icon: "slate", run: () => void newShot() },
-      !media && !home && (!only || only === "set") && { id: "newset", label: "New set", icon: "home", run: () => void newOf("set") },
-      !media && !home && (!only || only === "location") && { id: "newlocation", label: "New location", icon: "location", run: () => void newOf("location") },
-      !media && !home && !shotsOnly && { id: "newcanvas", label: "New canvas", icon: "brush", run: () => void ops.newCanvas(root, here) },
+      ...makeable.map((m): MenuEntry => ({ id: `new-${m.type}`, label: `New ${m.label.toLowerCase()}`, icon: m.icon, kbd: m.kbd, run: () => void make(m.type) })),
       { separator: true },
       { id: "all", label: "Select everything listed", icon: "check", kbd: "⌘A", disabled: !ids.length, run: () => setSel(ids) },
     ]);
@@ -324,9 +336,9 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     up: () => { const i = cur ? ids.indexOf(cur) : ids.length; if (ids.length) selectOnly(ids[Math.max(0, i - 1)]); },
     open: () => { if (one) open(one); else return false; },
     parent: () => { if (here) go({ folder: map.get(here)?.container ?? null }); else if (openColl) setMnav("all"); else return false; },
-    rename: () => { if (one) void ops.renameFile(one); else return false; },
+    rename: () => { if (one) naming.rename(one); else return false; },
     remove: () => { if (chosen.length) { void ops.binFiles(root, chosen); clear(); } else return false; },
-    newFolder: () => { if (!media) void ops.newFolder(root, here); else return false; },
+    newFolder: () => { if (makeable.some((m) => m.type === "folder")) void make("folder"); else return false; },
     all: () => setSel(ids),
     clear: () => { if (sel.length || cur) clear(); else return false; },
   }), nav === "all");
@@ -418,7 +430,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       {media && mnav === "all" && !q && <Segmented label="Collections" value={spread ? "spread" : "stack"} onChange={(v) => setSpread(v === "spread")} options={[{ value: "stack", icon: "layers", title: "Collections as one tile" }, { value: "spread", icon: "grid", title: "Collections spread out" }]} />}
       <Segmented label="View" value={shownView} onChange={(v) => setView(v as View)} options={[{ value: "list", icon: "list", title: "List" }, { value: "grid", icon: "grid", title: "Grid" }, ...(!home ? [{ value: "board", icon: "columns" as const, title: "Board: lanes by a property" }] : []), ...(mapped ? [{ value: "map", icon: "pin" as const, title: "Map: the files with a position" }] : [])]} />
       {!home && !shotsOnly && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" onClick={() => picker.current?.click()}>Import</Button>}
-      {!media && !shotsOnly && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={[{ id: "folder", label: "Folder", icon: "folder-plus", kbd: "⇧N" }, ...(!home ? [{ id: "shot", label: "Shot", icon: "slate" as const }, { id: "set", label: "Set", icon: "home" as const }, { id: "location", label: "Location", icon: "location" as const }, { id: "canvas", label: "Canvas", icon: "brush" as const }, { id: "timeline", label: "Timeline", icon: "timeline" as const }] : [])]} onSelect={(id) => void (id === "shot" || id === "set" || id === "location" || id === "timeline" ? newOf(id) : id === "canvas" ? ops.newCanvas(root, here) : ops.newFolder(root, here))} />}
+      {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {m.label.toLowerCase()}</Button>)
+        : makeable.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={makeable.map((m) => ({ id: m.type, label: m.label, icon: m.icon, kbd: m.kbd }))} onSelect={(type) => void make(type)} />}
       {shownView === "list" && <DropdownMenu size="sm" variant="quiet" icon="columns" label="Columns" align="end" items={[{ heading: "Columns" }, ...allCols.filter((c) => c.key !== "name").map((c) => ({ id: c.key, label: c.label, checked: visible.has(c.key) })), { separator: true }, { id: "reset", label: "As they were", icon: "refresh" }]}
         onSelect={(id: string) => (id === "reset" ? setColumns({ visible: undefined, widths: undefined, order: undefined }) : toggleColumn(id))} />}
       <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Panels back to their places", icon: "refresh" }]} onSelect={resetPanels} />
@@ -437,19 +450,20 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     return kindOf(f.type).label;
   };
   const uploadOf = (f: FileRec) => uploads.get(f.id)?.state ?? (f.type === "photo" && f.photo && !f.photo.stored.original ? (f.photo.stored.preview ? "preview" : "waiting") : undefined);
+  const nameClick = (e: MouseEvent, f: FileRec) => naming.click(e, f.id, sel.length === 1 && sel[0] === f.id);
   const card = (f: FileRec, i: number) => {
     const coll = f.type === "collection" ? f : collectionOf(f, map);
     return (
       <FileCard key={f.id} name={f.name} query={q} meta={hiddenMatch(f, () => false) ?? facts(f)} {...art.card(f)}
         tint={coll && !(openColl && f.type === "photo") ? tintOf(coll) : undefined} mark={mark} upload={uploadOf(f)}
         title={f.type === "photo" && coll && f.type !== coll.type ? `In the collection “${coll.name}”` : undefined}
-        selected={sel.includes(f.id)} dropTarget={on(f.id)} onClick={(e) => pick(f.id, e)} onOpen={() => open(f)} data-file-id={f.id} {...rowDrag(f, i)} />
+        selected={sel.includes(f.id)} dropTarget={on(f.id)} nameEdit={naming.edit(f)} onClick={(e) => { nameClick(e, f); pick(f.id, e); }} onOpen={() => open(f)} data-file-id={f.id} {...rowDrag(f, i)} />
     );
   };
   const nameCell = (f: FileRec) => {
     const up = uploadOf(f);
     const hit = hiddenMatch(f, (id) => visible.has(`p:${id}`));
-    return <span className="st-name">{art.icon(f)}<Highlight text={f.name} query={q} />{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
+    return <span className="st-name">{art.icon(f)}{naming.edit(f) ?? <span data-filename><Highlight text={f.name} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
     const v = f.values?.[d.id];
@@ -460,14 +474,14 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : c.name}</CollectionTag> : <span className="st-note">–</span>; };
   const empty = media
     ? <EmptyState icon={q ? "search" : "image"} title={q ? "Nothing matches" : openColl ? "This collection is empty" : "No photos yet"} action={!q ? <Button variant="primary" icon="upload" onClick={() => picker.current?.click()}>Import photos</Button> : undefined}>{q ? "" : "Drop image files here (JPEG, PNG, WebP), or use Import. The original is kept as it is."}</EmptyState>
-    : <EmptyState icon={q ? "search" : "folder-open"} title={q || types.length ? "Nothing matches" : "Nothing here yet"} action={!flat ? <Button icon="folder-plus" onClick={() => void ops.newFolder(root, here)}>New folder</Button> : undefined}>{q ? "Search looks at names, in every folder." : !flat ? "Drop files or images here, or make a folder." : ""}</EmptyState>;
+    : <EmptyState icon={q ? "search" : "folder-open"} title={q || types.length ? "Nothing matches" : "Nothing here yet"} action={!flat && makeable.some((m) => m.type === "folder") ? <Button icon="folder-plus" onClick={() => void make("folder")}>New folder</Button> : undefined}>{q ? "Search looks at names, in every folder." : !flat ? "Drop files or images here, or make a folder." : ""}</EmptyState>;
   const main = error && !files ? <EmptyState icon="cloud-off" title="Could not load the files" action={<Button onClick={() => void store.loadRoot(root).catch(toastError)}>Try again</Button>}>{error}</EmptyState>
     : !files ? null
     : !items.length ? empty
     : shownView === "map" ? <MapView items={items} defs={defs} current={cur} onCurrent={selectOnly} onOpen={open} onAddPosition={home ? undefined : () => void addStarter(projectId, files, "position").catch(toastError)} />
     : shownView === "board" && !home ? <Board projectId={projectId} items={items} defs={defs} layout={board} onLayout={setBoard} selected={sel} card={card} />
     : shownView === "list" ? (
-      <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => open(map.get(id)!)} sort={openColl ? undefined : sort} onSort={(s) => setSort(s as Sort)} rowProps={(id) => ({ ...rowDrag(map.get(id)!), "data-file-id": id })}
+      <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => open(map.get(id)!)} sort={openColl ? undefined : sort} onSort={(s) => setSort(s as Sort)} rowProps={(id) => ({ ...rowDrag(map.get(id)!), "data-file-id": id, onClick: (e: MouseEvent) => nameClick(e, map.get(id)!) })}
         columns={shownCols} onResize={(key, w) => setColumns({ widths: { ...setup.widths, [key]: w } })} onReorder={reorderColumns}
         rows={items.map((f) => ({
           ...Object.fromEntries(columnDefs.map((d) => [`p:${d.id}`, valueCell(d, f)])),
@@ -514,7 +528,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
         </StatusBar>
       )}>
       {nav === "bin" ? <BinView root={root} /> : (
-        <div className={`st-scroll${on("here") ? " is-drop" : ""}`} {...dropTarget("here", importTo())} onContextMenu={emptyMenu} onPointerDown={marquee.onPointerDown}>
+        <div ref={pane} className={`st-scroll${on("here") ? " is-drop" : ""}`} {...dropTarget("here", importTo())} onContextMenu={emptyMenu} onPointerDown={marquee.onPointerDown}>
           {filterOpen && !home && (
             <div className="st-filterbar" data-no-marquee>
               <FilterBuilder group={filter} fields={filterFields(defs, all)} onChange={setFilter} />
