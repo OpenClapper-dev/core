@@ -2,7 +2,6 @@
 .sl-win { position: relative; display: flex; flex-direction: column; height: 100%; background: var(--surface); color: var(--text); }
 .sl-win > .oc-empty { margin: auto; max-width: 420px; }
 .sl-name { width: 200px; }
-.sl-date { width: 170px; }
 .sl-side { display: flex; flex-direction: column; height: 100%; }
 .sl-side > .oc-nav { flex: 1; min-height: 0; overflow: auto; }
 .sl-side__foot { flex: none; display: flex; padding: var(--space-5); border-top: var(--border-w) solid var(--border-divider); }
@@ -149,7 +148,6 @@ td.sl-wxt__hot { background: var(--warning-tint) !important; }
 .slp-sum > span { display: inline-flex; align-items: center; gap: var(--space-3); }
 .slp-sum strong { color: var(--text); font-family: var(--font-mono); }
 .slp-crew { display: inline-flex; align-items: center; gap: var(--space-3); }
-.slp-crew__at { width: 120px; }
 
 /* The ID in the number's place: a pill, so it does not run into the time beside it; the running number in the same shape. */
 .sl-row__no.slp-no { width: 64px; overflow: visible; text-align: center; white-space: nowrap; }

@@ -1,8 +1,8 @@
 // Property values in the Studio's properties panel (docs/features/properties.md): one control per field
 // type, for one file or several ticked at once (bulk edit), saved as soon as a value is committed. The
 // shared rules check every value; the server checks again.
-import { AppIcon, Button, Combobox, colorCss, DropdownMenu, Icon, NumberInput, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
-import { allowedOptions, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, valueError, type PropertyDef } from "@openclapper/model";
+import { AppIcon, Button, Combobox, colorCss, DateInput, DropdownMenu, Icon, NumberInput, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
+import { allowedOptions, isDate, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { fileSlate, kindOf } from "./fileKinds";
 import { openFile } from "./fileOps";
@@ -29,7 +29,7 @@ export function parsePosition(text: string): { lat: number; lng: number } | null
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
-function Editor({ def, value, parent, files, onChange }: { def: PropertyDef; value: Shown; parent: unknown; files: readonly FileRec[]; onChange: (v: unknown) => void }) {
+function Editor({ name, def, value, parent, files, onChange }: { name: string; def: PropertyDef; value: Shown; parent: unknown; files: readonly FileRec[]; onChange: (v: unknown) => void }) {
   const mixed = value === MIXED;
   const v = mixed ? null : value;
   const hint = mixed ? "Mixed" : undefined;
@@ -42,7 +42,7 @@ function Editor({ def, value, parent, files, onChange }: { def: PropertyDef; val
         {typeof v === "number" && <Button size="sm" variant="quiet" icon="close" label="Clear" onClick={() => onChange(null)} />}
       </span>
     );
-    case "date": return <TextInput size="sm" value={typeof v === "string" ? v : ""} placeholder={hint ?? "YYYY-MM-DD"} check={(t) => !valueError(def, t)} onCommit={(t) => onChange(t || null)} />;
+    case "date": return <DateInput size="sm" aria-label={name} value={isDate(v) ? v : null} placeholder={hint ?? "–"} onCommit={onChange} />;
     case "position": {
       const p = v as { lat: number; lng: number } | null;
       // Typed (or pasted from a map link), or placed on a map.
@@ -129,7 +129,7 @@ function Sections({ projectId, targets, defs, files }: SectionsProps) {
             const parent = d.def.dependsOn ? valueOf(d.def.dependsOn.property) : undefined;
             return (
               <PropertyRow key={d.id} label={d.name}>
-                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <Editor def={d.def} value={valueOf(d.id)} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
+                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <Editor name={d.name} def={d.def} value={valueOf(d.id)} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
               </PropertyRow>
             );
           })}
