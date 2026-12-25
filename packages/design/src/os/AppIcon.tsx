@@ -1,4 +1,5 @@
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
+import { useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
 import { cx } from "../util";
@@ -24,6 +25,11 @@ export interface AppIconProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 
    */
   color?: number;
   stick?: string;
+  /**
+   * The file's picture (an `<img>`, or anything that fills its box), on the board in place of the glyph (#578): the
+   * tile is then the stick and the picture, nothing around it. Below 20 px it is noise, so the glyph stays.
+   */
+  picture?: ComponentChildren;
   /** 16 to 64 px. */
   size?: number;
   /** Extension that is not enabled. */
@@ -39,7 +45,9 @@ const STRIPES = "M7 0h4.5l-3 9H4zM14.5 0H19l-3 9h-4.5zM22 0h4.5l-3 9H19z";
 // Below 24 px three stripes turn to mush: two wider ones.
 const STRIPES_SMALL = "M8 0h6.5l-3 9H5zM20.5 0H27l-3 9h-6.5z";
 
-export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, off, label, className, style, ...rest }: AppIconProps) {
+export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, picture, off, label, className, style, ...rest }: AppIconProps) {
+  // A picture that cannot be loaded (a canvas not rendered yet) leaves the plain slate; it stays mounted, so one that loads later shows.
+  const [failed, setFailed] = useState(false);
   const a11y = { role: label ? ("img" as const) : undefined, "aria-label": label };
   if (off) {
     return (
@@ -54,15 +62,21 @@ export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, o
   const bar = (size * 9) / 32;
   const top = Math.round(bar + (size - bar - g) / 2);
   const c = color >= 0 && color <= 12 ? Math.round(color) : 0;
+  const tint = { "--oc-stick": stick ?? `var(--app-${c})` };
+  // The stick ends on a whole pixel, so no line of the ground shows between it and the picture.
+  const cut = Math.round(bar);
+  const pictured = !!picture && size >= 20, plain = !pictured || failed;
   return (
-    <span {...a11y} className={cx("oc-appicon", className)} style={{ width: size, height: size, "--oc-stick": stick ?? `var(--app-${c})`, ...style }} {...rest}>
-      <svg className="oc-appicon__tile" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+    <span {...a11y} className={cx("oc-appicon", pictured && "oc-appicon--picture", className)} style={{ width: size, height: size, borderRadius: pictured ? (size * 7) / 32 : undefined, ...tint, ...style }} {...rest}>
+      {pictured && !failed && <span className="oc-appicon__stick" style={{ height: cut }} />}
+      {pictured && <span className="oc-appicon__picture" style={{ top: cut, visibility: failed ? "hidden" : undefined }} onErrorCapture={() => setFailed(true)} onLoadCapture={() => setFailed(false)}>{picture}</span>}
+      {plain && <svg className="oc-appicon__tile" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
         <path d={TILE} fill="var(--app-body)" />
         <path d={STICK} fill="var(--oc-stick)" />
         {kind === "app" && <path d={size >= 24 ? STRIPES : STRIPES_SMALL} fill="var(--app-body)" />}
         <rect x={16 / size} y={16 / size} width={32 - 32 / size} height={32 - 32 / size} rx={7 - 16 / size} fill="none" stroke="var(--app-rim)" stroke-width={32 / size} />
-      </svg>
-      <Icon className="oc-appicon__glyph" name={glyph} size={g} style={{ left: (size - g) / 2, top }} />
+      </svg>}
+      {plain && <Icon className="oc-appicon__glyph" name={glyph} size={g} style={{ left: (size - g) / 2, top }} />}
     </span>
   );
 }
