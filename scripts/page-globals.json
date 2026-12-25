@@ -1,0 +1,15 @@
+{
+  "apps/studio/src/wm/Shell.tsx": 2,
+  "apps/studio/src/wm/SplitGrip.tsx": 1,
+  "apps/studio/src/wm/Taskbar.tsx": 3,
+  "apps/studio/src/wm/Window.tsx": 2,
+  "apps/studio/src/wm/gesture.ts": 2,
+  "apps/studio/src/wm/routeBridge.ts": 2,
+  "apps/studio/src/wm/windowPreview.ts": 1,
+  "packages/design/src/data/TimeRuler.tsx": 2,
+  "packages/design/src/forms/Combobox.tsx": 1,
+  "packages/design/src/motion/useIndicator.tsx": 1,
+  "packages/design/src/os/AppWindow.tsx": 1,
+  "packages/design/src/overlays/ContextMenu.tsx": 4,
+  "packages/design/src/overlays/Floating.tsx": 11
+}

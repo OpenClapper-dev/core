@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
+import { useSort } from "../drag/useSort";
 import { cx } from "../util";
 
 /** The taskbar: launcher button, pinned items, running windows, system area. Sits on any edge. */
@@ -18,20 +19,24 @@ export interface TaskbarProps extends JSX.HTMLAttributes<HTMLDivElement> {
   leading?: ComponentChildren;
   /** Where the launcher, pins and windows sit along the bar. */
   align?: "start" | "center";
-  /** Spread on the group of pins and window buttons: a shell's drop handling. */
+  /** Spread on the group of pins and window buttons: a shell's drop target for files to pin. */
   groupProps?: JSX.HTMLAttributes<HTMLDivElement>;
-  /** Pins can be dragged (the shell reorders them from the group's drag events; each carries `data-pin-id`). */
-  pinsDraggable?: boolean;
-  /** Window buttons can be dragged to reorder them (each carries `data-task-id` and `data-task-index`). */
-  tasksDraggable?: boolean;
-  /** Where a dragged pin or window button would land: a line before that pin or button (its index; the length for the end). */
-  dropAt?: { group: "pins" | "tasks"; index: number } | null;
+  /** Pins are put in another order by dragging them, or with Alt and the arrows along the bar. */
+  onPinMove?: (from: number, to: number) => void;
+  /** Window buttons likewise, among themselves. */
+  onTaskMove?: (from: number, to: number) => void;
+  /** Where a file dragged onto the bar would be pinned: a line before that pin (its index; the length for the end). */
+  pinAt?: number | null;
   /** System area: project, search, theme, clock, environment. */
   children?: ComponentChildren;
 }
 
-export function Taskbar({ edge = "bottom", launcherOpen, onLauncher, pinned = [], tasks = [], onTask, onTaskMenu, leading, align = "start", groupProps, pinsDraggable, tasksDraggable, dropAt, children, className, ...rest }: TaskbarProps) {
-  const dropClass = (group: "pins" | "tasks", i: number, n: number) => dropAt?.group === group && (dropAt.index === i ? "is-drop-before" : dropAt.index === n && i === n - 1 ? "is-drop-after" : undefined);
+export function Taskbar({ edge = "bottom", launcherOpen, onLauncher, pinned = [], tasks = [], onTask, onTaskMenu, leading, align = "start", groupProps, onPinMove, onTaskMove, pinAt, children, className, ...rest }: TaskbarProps) {
+  const axis = edge === "left" || edge === "right" ? "y" : "x";
+  const pins = useSort(axis, (from, to) => onPinMove?.(from, to)), wins = useSort(axis, (from, to) => onTaskMove?.(from, to));
+  const sorts = (sort: ReturnType<typeof useSort>, name: string, i: number, on: unknown) => (on ? { "data-sort": name, style: sort.style(i), onPointerDown: sort.start(i), onKeyDown: sort.keys(i) } : {});
+  const pinBody = (t: (typeof pinned)[number]) => <>{t.icon}{t.count != null && t.count > 1 && <span className="oc-task__count">{t.count}</span>}</>;
+  const taskBody = (t: (typeof tasks)[number]) => <>{t.icon}<span className="oc-task__label">{t.title}</span></>;
   return (
     <div role="toolbar" aria-label="Taskbar" aria-orientation={edge === "left" || edge === "right" ? "vertical" : "horizontal"} className={cx("oc-taskbar", `oc-taskbar--${edge}`, align === "center" && "oc-taskbar--center", className)} {...rest}>
       {align === "center" && <span className="oc-taskbar__spacer" />}
@@ -40,17 +45,19 @@ export function Taskbar({ edge = "bottom", launcherOpen, onLauncher, pinned = []
       <span className="oc-taskbar__sep" />
       <div className="oc-taskbar__group" {...groupProps}>
         {pinned.map((t, i) => (
-          <button key={t.id} type="button" data-pin-id={t.id} data-pin-index={i} draggable={pinsDraggable} className={cx("oc-task", "oc-task--icon", t.state === "active" && "is-active", t.state === "running" && "is-running", dropClass("pins", i, pinned.length))} aria-label={t.title} title={t.title}
+          <button key={t.id} type="button" data-pin-id={t.id} {...sorts(pins, "pin", i, onPinMove)} className={cx("oc-task", "oc-task--icon", t.state === "active" && "is-active", t.state === "running" && "is-running", pinAt === i ? "is-drop-before" : pinAt === pinned.length && i === pinned.length - 1 && "is-drop-after")} aria-label={t.title} title={t.title}
             onClick={(e) => onTask && onTask(t.id, e)} onContextMenu={onTaskMenu && ((e) => { e.preventDefault(); onTaskMenu(t.id, e); })}>
-            {t.icon}{t.count != null && t.count > 1 && <span className="oc-task__count">{t.count}</span>}
+            {pinBody(t)}
           </button>
         ))}
         {pinned.length > 0 && tasks.length > 0 && <span className="oc-taskbar__sep" />}
         {tasks.map((t, i) => (
-          <button key={t.id} type="button" data-task-id={t.id} data-task-index={i} draggable={tasksDraggable} title={t.title} className={cx("oc-task", t.state === "active" && "is-active", t.state === "running" && "is-running", t.state === "minimized" && "is-minimized", dropClass("tasks", i, tasks.length))} aria-pressed={t.state === "active"} onClick={(e) => onTask && onTask(t.id, e)} onContextMenu={onTaskMenu && ((e) => { e.preventDefault(); onTaskMenu(t.id, e); })}>
-            {t.icon}<span className="oc-task__label">{t.title}</span>
+          <button key={t.id} type="button" data-task-id={t.id} {...sorts(wins, "task", i, onTaskMove)} title={t.title} className={cx("oc-task", t.state === "active" && "is-active", t.state === "running" && "is-running", t.state === "minimized" && "is-minimized")} aria-pressed={t.state === "active"} onClick={(e) => onTask && onTask(t.id, e)} onContextMenu={onTaskMenu && ((e) => { e.preventDefault(); onTaskMenu(t.id, e); })}>
+            {taskBody(t)}
           </button>
         ))}
+        {pins.ghost((i) => <span className="oc-task oc-task--icon oc-task--lifted">{pinBody(pinned[i])}</span>)}
+        {wins.ghost((i) => <span className="oc-task oc-task--lifted">{taskBody(tasks[i])}</span>)}
       </div>
       <span className="oc-taskbar__spacer" />
       <div className="oc-taskbar__group oc-taskbar__group--system">{children}</div>

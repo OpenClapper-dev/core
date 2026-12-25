@@ -3,8 +3,11 @@ import { createPortal } from "preact/compat";
 import { useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
+import { layerOf, setDragCursor } from "../drag/session";
+import { useSort, type SortOut } from "../drag/useSort";
 import { cx } from "../util";
 import { ResizablePanel } from "./ResizablePanel";
+import { dragBorder } from "./useGrip";
 
 export type DockZone = "left" | "right" | "bottom";
 /** One place for panels: a single panel, or several as tabs. Collapsed, only its head shows. */
@@ -78,74 +81,87 @@ export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "chi
   children?: ComponentChildren;
 }
 
-interface Drag { id: string; x: number; y: number; to: Target | null; box: [number, number, number, number] | null; root: Element }
+/** Where a dragged panel would go outside its own row of tabs, and the box that shows it. */
+interface Drag { id: string; to: Target | null; box: [number, number, number, number] | null; layer: Element }
+
+/**
+ * The tabs of one place. Within their row they are reordered like any list (`useSort`); a tab dragged out of the row is
+ * a panel on its way elsewhere, which the Dock decides (`out`).
+ */
+function DockTabs({ tabs, active, byId, slim, folded, rail, out, onOrder, onOpen, gripKey }: { tabs: string[]; active: string; byId: ReadonlyMap<string, DockPanel>; slim: boolean; folded: boolean; rail: boolean; out: (id: string) => Pick<SortOut, "over" | "drop" | "end">; onOrder: (from: number, to: number) => void; onOpen: (id: string) => void; gripKey: (id: string) => (e: JSX.TargetedKeyboardEvent<HTMLElement>) => void }) {
+  const sort = useSort(rail ? "y" : "x", onOrder, { over: (i, e) => out(tabs[i]).over(i, e), drop: (i, e) => out(tabs[i]).drop(i, e), end: () => out("").end?.() });
+  return (
+    <span className={cx("oc-dock__tabs", tabs.length > 1 && "is-many")} role="tablist">
+      {tabs.map((t, i) => {
+        const p = byId.get(t)!;
+        // Two areas: the grip moves the panel, the name is only clicked. A slim panel shows the grip alone.
+        return (
+          <span key={t} data-sort data-dock-tab={t} className={cx("oc-dock__tabwrap", t === active && "is-active")} style={sort.style(i)}>
+            <i role="button" tabIndex={0} aria-label={`Move ${p.title}`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown Enter" className="oc-dock__grip" title={`${p.title}: drag to put this panel elsewhere, or use the arrow keys; Alt with an arrow moves it among its tabs`} onPointerDown={sort.start(i)} onKeyDown={(e) => { sort.keys(i)(e); if (!e.defaultPrevented) gripKey(t)(e); }}><Icon name="grip" size={12} /></i>
+            {!slim && <button type="button" role="tab" aria-selected={t === active} className="oc-dock__tab" title={folded ? `Open ${p.title}` : p.title} onClick={() => onOpen(t)}>{p.icon && <Icon name={p.icon} />}<span>{p.title}</span></button>}
+          </span>
+        );
+      })}
+      {sort.ghost((i) => { const p = byId.get(tabs[i]); return p && <span className="oc-dock__lifted"><Icon name="grip" size={12} />{p.icon && <Icon name={p.icon} />}{p.title}</span>; })}
+    </span>
+  );
+}
 
 export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, children, className, ...rest }: DockProps) {
   const root = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const live = useRef<Drag | null>(null);
   const byId = new Map(panels.map((p) => [p.id, p]));
   const shown = (z: DockZone) => (zones.includes(z) ? keep(layout[z], (id) => byId.has(id)) : null);
   const slimOf = (g: DockGroup) => g.tabs.every((t) => byId.get(t)?.slim);
   const fitOf = (g: DockGroup) => !g.collapsed && !!byId.get(g.active && g.tabs.includes(g.active) ? g.active : g.tabs[0])?.fit;
   const patch = (id: string, c: Partial<DockGroup>) => onLayoutChange(each(layout, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, ...c } : g))));
 
-  /** With a grip focused: ← → ↓ put the panel at that edge, Enter folds or opens its place. Focus follows the panel. */
+  /** With a grip focused: ← → ↓ put the panel at that edge, Enter folds or opens its place (Alt with an arrow is the row's own, `useSort`). Focus follows the panel. */
   const gripKey = (id: string) => (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
     const zone: DockZone | null = e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : e.key === "ArrowDown" ? "bottom" : null;
     const fold = e.key === "Enter" || e.key === " ";
-    if ((!zone || !zones.includes(zone)) && !fold) return;
+    if (e.altKey || ((!zone || !zones.includes(zone)) && !fold)) return;
     e.preventDefault(); e.stopPropagation();
     if (zone) { if (!holds(layout[zone] ?? { tabs: [] }, id)) onLayoutChange(dockMove(layout, id, { zone })); }
     else if (!byId.get(id)?.slim) { const g = ZONES.flatMap((z) => groupsOf(layout[z])).find((x) => x.tabs.includes(id)); patch(id, { active: id, collapsed: !g?.collapsed }); }
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-dock-tab="${id}"] .oc-dock__grip`)?.focus());
   };
 
-  const start = (id: string) => (e: JSX.TargetedPointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return;
-    const sx = e.clientX, sy = e.clientY, themed = e.currentTarget.closest("[data-theme]") ?? document.body;
-    e.preventDefault();
-    let on = false;
-    const move = (m: PointerEvent) => {
-      if (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 4) return;
-      on = true;
-      const el = document.elementFromPoint(m.clientX, m.clientY), edge = el?.closest<HTMLElement>("[data-dock-zone]"), group = el?.closest<HTMLElement>("[data-dock-group]"), over = el?.closest<HTMLElement>("[data-dock-tab]");
-      let to: Target | null = null, box: Drag["box"] = null;
-      if (edge && edge.closest(".oc-dock") === root.current) { const r = edge.getBoundingClientRect(); to = { zone: edge.dataset.dockZone as DockZone }; box = [r.left, r.top, r.width, r.height]; }
-      else if (over && over.closest(".oc-dock") === root.current && !over.closest(".is-slim")) {
-        // Over a tab: the dragged panel goes before or after it, shown as a line between the tabs.
-        if (over.dataset.dockTab !== id) {
-          const r = over.getBoundingClientRect(), upright = !!over.closest(".is-rail"), before = upright ? m.clientY < r.top + r.height / 2 : m.clientX < r.left + r.width / 2;
-          to = { tab: over.dataset.dockTab!, before };
-          box = upright ? [r.left, (before ? r.top : r.bottom) - 2, r.width, 4] : [(before ? r.left : r.right) - 2, r.top, 4, r.height];
-        }
-      }
-      else if (group && group.closest(".oc-dock") === root.current) {
-        // The panel it lands next to: any tab of that place but the dragged one.
-        const other = group.dataset.dockGroup!.split(" ").find((t) => t !== id);
-        if (other) {
-          const r = group.getBoundingClientRect(), x = (m.clientX - r.left) / r.width, y = (m.clientY - r.top) / r.height, onHead = !!el?.closest(".oc-dock__head");
-          const side: Side = onHead || (x > 0.25 && x < 0.75 && y > 0.25 && y < 0.75) ? "center" : ([["left", x], ["right", 1 - x], ["top", y], ["bottom", 1 - y]] as [Side, number][]).sort((a, b) => a[1] - b[1])[0][0];
-          to = { panel: other, side };
-          box = side === "center" ? [r.left, r.top, r.width, r.height] : side === "left" ? [r.left, r.top, r.width / 2, r.height] : side === "right" ? [r.left + r.width / 2, r.top, r.width / 2, r.height] : side === "top" ? [r.left, r.top, r.width, r.height / 2] : [r.left, r.top + r.height / 2, r.width, r.height / 2];
-        }
-      }
-      const d = { id, x: m.clientX, y: m.clientY, to, box, root: themed };
-      live.current = d; setDrag(d);
-    };
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); const d = live.current; live.current = null; setDrag(null); if (d?.to) onLayoutChange(dockMove(layout, d.id, d.to)); };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  /** Where panel `id` would go for a pointer there; null in its own row of tabs, which is reordered like a list. */
+  const targetAt = (id: string, m: PointerEvent): Pick<Drag, "to" | "box"> | null => {
+    const dock = root.current!, el = dock.ownerDocument.elementFromPoint(m.clientX, m.clientY), mine = (x: HTMLElement | null | undefined) => (x?.closest(".oc-dock") === dock ? x : null);
+    const edge = mine(el?.closest<HTMLElement>("[data-dock-zone]")), group = mine(el?.closest<HTMLElement>("[data-dock-group]")), over = mine(el?.closest<HTMLElement>("[data-dock-tab]")), onHead = !!el?.closest(".oc-dock__head");
+    if (edge) { const r = edge.getBoundingClientRect(); return { to: { zone: edge.dataset.dockZone as DockZone }, box: [r.left, r.top, r.width, r.height] }; }
+    const tabs = group?.dataset.dockGroup!.split(" ");
+    if (group && onHead && tabs!.includes(id)) return null;
+    if (over && over.dataset.dockTab !== id && !over.closest(".is-slim")) {
+      // Over a tab of another place: the dragged panel goes before or after it, shown as a line between the tabs.
+      const r = over.getBoundingClientRect(), upright = !!over.closest(".is-rail"), before = upright ? m.clientY < r.top + r.height / 2 : m.clientX < r.left + r.width / 2;
+      return { to: { tab: over.dataset.dockTab!, before }, box: upright ? [r.left, (before ? r.top : r.bottom) - 2, r.width, 4] : [(before ? r.left : r.right) - 2, r.top, 4, r.height] };
+    }
+    // The panel it lands next to: any tab of that place but the dragged one.
+    const other = tabs?.find((t) => t !== id);
+    if (!group || !other) return { to: null, box: null };
+    const r = group.getBoundingClientRect(), x = (m.clientX - r.left) / r.width, y = (m.clientY - r.top) / r.height;
+    const side: Side = onHead || (x > 0.25 && x < 0.75 && y > 0.25 && y < 0.75) ? "center" : ([["left", x], ["right", 1 - x], ["top", y], ["bottom", 1 - y]] as [Side, number][]).sort((p, q) => p[1] - q[1])[0][0];
+    return { to: { panel: other, side }, box: side === "center" ? [r.left, r.top, r.width, r.height] : side === "left" ? [r.left, r.top, r.width / 2, r.height] : side === "right" ? [r.left + r.width / 2, r.top, r.width / 2, r.height] : side === "top" ? [r.left, r.top, r.width, r.height / 2] : [r.left, r.top + r.height / 2, r.width, r.height / 2] };
   };
+  const leave = (id: string) => ({
+    over: (_: number, m: PointerEvent) => { const at = targetAt(id, m); setDragCursor(root.current!, at && !at.to ? "no" : "grabbing"); const box = at?.box ?? null;
+      // The panels are drawn again only when the place changes, not for every pixel.
+      setDrag((d) => (d?.id === id && String(d.box) === String(box) ? d : { id, to: at?.to ?? null, box, layer: layerOf(root.current!) })); return !!at; },
+    drop: (_: number, m: PointerEvent) => { const at = targetAt(id, m); if (at?.to) onLayoutChange(dockMove(layout, id, at.to)); return !!at; },
+    end: () => setDrag(null),
+  });
   /** Dragging the border between two places of a split moves room from one to the other. */
   const share = (a: DockNode, b: DockNode, dir: "row" | "col") => (e: JSX.TargetedPointerEvent<HTMLElement>) => {
-    e.preventDefault();
     const bar = e.currentTarget, prev = bar.previousElementSibling!.getBoundingClientRect(), next = bar.nextElementSibling!.getBoundingClientRect();
-    const pa = dir === "row" ? prev.width : prev.height, pb = dir === "row" ? next.width : next.height, s0 = dir === "row" ? e.clientX : e.clientY;
+    const pa = dir === "row" ? prev.width : prev.height, pb = dir === "row" ? next.width : next.height;
     const ida = groupsOf(a)[0].tabs[0], idb = groupsOf(b)[0].tabs[0];
     // A fit place has no share of the room: it takes the length it is dragged to, the other place the rest.
     const fa = isGroup(a) && fitOf(a), fb = !fa && isGroup(b) && fitOf(b);
-    const move = (m: PointerEvent) => {
-      const na = Math.max(64, Math.min(pa + pb - 64, pa + (dir === "row" ? m.clientX : m.clientY) - s0));
+    const move = (d: number) => {
+      const na = Math.max(64, Math.min(pa + pb - 64, pa + d));
       if (fa || fb) { const id = fa ? ida : idb, px = Math.round(fa ? na : pa + pb - na); onLayoutChange(each(layout, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, px } : g)))); return; }
       const set = (n: DockNode | null | undefined): DockNode | null => {
         if (!n || isGroup(n)) return n ?? null;
@@ -157,8 +173,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
       };
       onLayoutChange(each(layout, set));
     };
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+    dragBorder(e, dir === "col", { move, cancel: () => onLayoutChange(layout) });
   };
 
   const draw = (n: DockNode, zone: DockZone, all: boolean, parent?: "row" | "col", size?: number): JSX.Element => {
@@ -178,18 +193,8 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     return (
       <section key={n.tabs[0]} data-dock-group={n.tabs.join(" ")} className={cx("oc-dock__group", folded && "is-collapsed", slim && "is-slim", rail && "is-rail", slim && !rail && "is-bar", fit && "is-fit")} style={{ flex: fit && n.px != null ? `0 1 ${n.px}px` : fixed ? "none" : `${size ?? 1} 1 0px` }}>
         <header className="oc-dock__head">
-          <span className={cx("oc-dock__tabs", n.tabs.length > 1 && "is-many")} role="tablist">
-            {n.tabs.map((t) => {
-              const p = byId.get(t)!;
-              // Two areas: the grip moves the panel, the name is only clicked. A slim panel shows the grip alone.
-              return (
-                <span key={t} data-dock-tab={t} className={cx("oc-dock__tabwrap", t === active && "is-active")}>
-                  <i role="button" tabIndex={0} aria-label={`Move ${p.title}`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown Enter" className="oc-dock__grip" title={`${p.title}: drag to put this panel elsewhere, or use the arrow keys`} onPointerDown={start(t)} onKeyDown={gripKey(t)}><Icon name="grip" size={12} /></i>
-                  {!slim && <button type="button" role="tab" aria-selected={t === active} className="oc-dock__tab" title={folded ? `Open ${p.title}` : p.title} onClick={() => patch(t, { active: t, collapsed: false })}>{p.icon && <Icon name={p.icon} />}<span>{p.title}</span></button>}
-                </span>
-              );
-            })}
-          </span>
+          <DockTabs tabs={n.tabs} active={active} byId={byId} slim={slim} folded={folded} rail={rail} out={leave} gripKey={gripKey} onOpen={(t) => patch(t, { active: t, collapsed: false })}
+            onOrder={(from, to) => onLayoutChange(dockMove(layout, n.tabs[from], { tab: n.tabs[to], before: to < from }))} />
           {!folded && !slim && <button type="button" className="oc-dock__fold" aria-label={`Collapse ${panel.title}`} title="Collapse" onClick={() => patch(active, { collapsed: true })}><Icon name="minus" size={12} /></button>}
         </header>
         {!folded && panel.actions != null && <div className="oc-dock__actions">{panel.actions}</div>}
@@ -211,7 +216,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
       <div className="oc-dock__mid"><div className="oc-dock__center">{children}</div>{zoneEl("bottom")}{drag && edge("bottom")}</div>
       {zoneEl("right")}
       {drag && (["left", "right"] as DockZone[]).map(edge)}
-      {drag && createPortal(<>{drag.box && <div className="oc-dock__drop" style={{ left: drag.box[0], top: drag.box[1], width: drag.box[2], height: drag.box[3] }}>{drag.to && "side" in drag.to && drag.to.side === "center" && <span>As a tab</span>}</div>}<div className="oc-dock__ghost" style={{ left: drag.x + 12, top: drag.y + 12 }}>{byId.get(drag.id)?.icon && <Icon name={byId.get(drag.id)!.icon!} />}{byId.get(drag.id)?.title}</div></>, drag.root)}
+      {drag && createPortal(<>{drag.box && <div className="oc-dock__drop" style={{ left: drag.box[0], top: drag.box[1], width: drag.box[2], height: drag.box[3] }}>{drag.to && "side" in drag.to && drag.to.side === "center" && <span>As a tab</span>}</div>}</>, drag.layer)}
     </div>
   );
 }

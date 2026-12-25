@@ -63,6 +63,35 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 
 **On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.
 
+## Drag and drop
+
+One way per kind of drag (#539). The utilities are in `packages/design/src/drag`; the card "Drag and drop" of the specimen app (`#/card/drag`) shows them.
+
+| Kind | Looks like | Use |
+| --- | --- | --- |
+| **Another order** | The item lifts, tilts and follows the pointer, the others make room, the release drops it in | `useSort("y" \| "x" \| "grid", onMove)`: a column, a row, items that wrap (#572). It scrolls the list near its edges and stays right while the list scrolls (#584). Always put `keys(i)` on what can be focused: Alt with an arrow moves the item, in a grid in all four directions |
+| **Onto a target** | A small card follows the pointer: icon and name, "12 files" for several. A target that takes it lights up (`is-drop`, `dropTarget`); in a lane or a list a line marks the gap. One that does not take it shows nothing | `dragKind` names what is dragged, `dragThing` starts it, `useDropTargets` makes the targets, `insertAt` finds the gap and its line (`oc-drop-line`). Files in the Studio: `dragFiles` and `FILES` (`apps/studio/src/fileOps.tsx`) |
+| **Both**: a list's item that can also go onto a target | The lifted item; over a target the small card | `useSort` with `ontoTargets(…)` as its `out` |
+| **A border** | The border itself, live | `useGrip` (a panel, a split), `dragBorder` (anything else with a border) |
+| **A rectangle** | The rectangle; what it touches is selected live | `useMarquee` |
+| **Moving freely** on a surface, **scrubbing** a value | The thing itself | Each its own for now; the canvas and the stage converge in #558 |
+
+**Always**, and given by `startDrag`, on which all of them run (a drag with rules of its own starts there too, with `useLift` for the lifted item):
+- It starts after 5 px, so a click stays a click; a border at once.
+- Esc cancels and puts everything back.
+- Its release is never a click, also not after Esc.
+- No text is selected meanwhile, and the browser's own drag never starts.
+- The cursor is the grabbing hand, and not-allowed where nothing takes the drop.
+- Controls inside something draggable keep their press: fields and menus by themselves, anything else with `data-nodrag`.
+
+**The browser's drag and drop** (`draggable`, `dataTransfer`) is only for files coming in from the computer (Files' `fromComputer`): its ghost cannot be styled and nothing can move aside.
+
+**Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
+
+**Not on these yet**, until they are rebuilt: drags inside the canvas and the Flows stage, the Flows lanes, the Timeline's files and clip lengths, the progression's clips.
+
+**On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room, the scroll view is held (`Screen`'s `still`).
+
 ## Motion
 
 Epic [#156](https://github.com/OpenClapper-dev/core/issues/156). Web only (the phone has its own platform animations). Everything that moves is in `packages/ui/src/design/motion.css`, imported last of the package's CSS so it overrides the transitions of the files copied from the design export, which stay as exported (the switch knob now slides with a transform instead of `left`, #158).
@@ -169,6 +198,7 @@ Domain pieces that draw photos (`Framed`, `FramedThumb`, `ShotCard`) stay next t
 | `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle; with `keep` (a name) that height is kept on the device and used when it opens again, #426), `SheetList` (edge-to-edge rows), `SheetSearch` |
 | `dialogs.tsx` | `confirm`, `notice`, `ConfirmHost`, `toast`, `ToastHost`, `useToastOffset` |
 | `chrome.tsx` | `AppHeader`, `PushScreen`, `Block`, `OfflineBanner`, `SyncIcon`, `SyncCard`, `Badge`, `FieldRow`, `ActionBar` |
+| `reorder.tsx` | `ReorderList`: the one way to reorder a list, by a grip ([Drag and drop](#drag-and-drop)) |
 | `styles.ts` | The one style sheet behind the primitives |
 
 Some look-alikes are kept apart on purpose because they differ by a few dp or a weight: the two "LAST" tags (field row and tag editor), the header count badge and the tab badge, the option-sheet and location-sheet rows, and the full-screen headers of Tag and Gates versus `AppHeader`. Unifying them is a visual change.

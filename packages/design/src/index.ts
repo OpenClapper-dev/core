@@ -14,3 +14,4 @@ export * from "./layouts";
 export * from "./phone";
 export * from "./charts";
 export * from "./motion";
+export * from "./drag";

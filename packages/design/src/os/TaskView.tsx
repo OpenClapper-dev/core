@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
+import { dragKind, dragThing, useDropTargets } from "../drag/things";
 import { cx } from "../util";
 
 /** A window as the task view draws it. */
@@ -13,7 +14,8 @@ export interface TaskViewWindow {
   minimized?: boolean;
 }
 
-const WIN_DRAG = "application/x-oc-window";
+/** A window dragged onto a desktop. */
+const WINDOW = dragKind<string>("window");
 
 /**
  * Virtual desktops with window miniatures. The desktops are tiles with a small picture of their
@@ -43,10 +45,8 @@ export interface TaskViewProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
 export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow, onAdd, onRename, onRemove, onCloseWindow, onMoveWindow, onClose, preview, className, ...rest }: TaskViewProps) {
   const [shown, setShown] = useState(current);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [dropOn, setDropOn] = useState<string | null>(null);
+  const drops = useDropTargets();
   const [cursor, setCursor] = useState(0);
-  // While a card is dragged the cards stay as they are: re-rendering the source cancels the drop.
-  const [dragging, setDragging] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const cur = desks.find((d) => d.id === shown) || desks.find((d) => d.id === current) || desks[0] || { id: undefined, label: "", windows: [] };
   const cards = cur.windows;
@@ -62,19 +62,20 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
     else if (e.key === "Enter" && cards[cursor] && (e.target as HTMLElement).tagName !== "BUTTON") { e.preventDefault(); onWindow?.(cards[cursor].id); }
     else if (e.key === "Delete" && cards[cursor] && onCloseWindow) { e.preventDefault(); onCloseWindow(cards[cursor].id); }
   };
-  const dropProps = (id: string) => onMoveWindow ? {
-    onDragOver: (e: DragEvent) => { if (e.dataTransfer?.types.includes(WIN_DRAG)) { e.preventDefault(); setDropOn(id); } },
-    onDragLeave: () => setDropOn((d) => (d === id ? null : d)),
-    onDrop: (e: DragEvent) => { e.preventDefault(); setDropOn(null); const w = e.dataTransfer?.getData(WIN_DRAG); if (w) onMoveWindow(w, id); },
-  } : {};
+  // A desktop takes the windows it does not have yet.
+  const dropProps = (id: string) => onMoveWindow ? drops.target(id, {
+    accepts: (d) => { const w = WINDOW.in(d); return w !== null && !desks.find((x) => x.id === id)?.windows.some((x) => x.id === w); },
+    // The card goes away with its window: the keys stay with the task view.
+    onDrop: (d) => { const w = WINDOW.in(d); if (!w) return; onMoveWindow(w, id); root.current?.focus({ preventScroll: true }); },
+  }) : {};
   const miniW = 168, miniH = Math.round(miniW * aspect);
   return (
     <div ref={root} role="dialog" aria-label="Task view" tabIndex={-1} className={cx("oc-taskview", className)} onKeyDown={onKey}
       onPointerDown={(e) => { if (onClose && (e.target === e.currentTarget || (e.target as HTMLElement).classList.contains("oc-taskview__windows"))) onClose(); }} {...rest}>
       <div className="oc-taskview__desks" role="list" aria-label="Desktops">
         {desks.map((d) => (
-          <div key={d.id} role="listitem" className={cx("oc-taskview__desk", d.id === current && "is-current", d.id === cur.id && "is-shown", dropOn === d.id && "is-drop")}
-            onMouseEnter={(e) => { if (!dragging && e.buttons === 0) setShown(d.id); }} {...dropProps(d.id)}>
+          <div key={d.id} role="listitem" className={cx("oc-taskview__desk", d.id === current && "is-current", d.id === cur.id && "is-shown", drops.over === d.id && "is-drop")}
+            onMouseEnter={(e) => { if (e.buttons === 0) setShown(d.id); }} {...dropProps(d.id)}>
             <button type="button" className="oc-taskview__mini" style={{ width: miniW, height: miniH }} aria-label={`Go to ${d.label}`} aria-pressed={d.id === current} onClick={() => onDesk && onDesk(d.id)}>
               {d.windows.map((w, i) => {
                 if (w.box === null || w.minimized) return null;
@@ -95,7 +96,7 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
           </div>
         ))}
         {onAdd && (
-          <div role="listitem" className={cx("oc-taskview__desk", "oc-taskview__desk--add", dropOn === "new" && "is-drop")} {...dropProps("new")}>
+          <div role="listitem" className={cx("oc-taskview__desk", "oc-taskview__desk--add", drops.over === "new" && "is-drop")} {...dropProps("new")}>
             <button type="button" className="oc-taskview__mini" style={{ width: miniW, height: miniH }} aria-label="New desktop" onClick={onAdd}><Icon name="plus" /></button>
             <span className="oc-taskview__label">New desktop</span>
           </div>
@@ -105,9 +106,8 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
         {cards.length === 0 && <p className="oc-taskview__empty">No windows on {cur.label}.</p>}
         {cards.map((w, i) => (
           <div key={w.id} role="listitem" className="oc-taskview__card">
-            {/* A div, not a button: browsers do not start a drag from a <button>. */}
-            <div role="button" tabIndex={0} className={cx("oc-taskview__win", i === cursor && "is-cursor", w.minimized && "is-minimized")} draggable={!!onMoveWindow} title={w.minimized ? `${w.title} (minimised)` : w.title}
-              onDragStart={(e) => { e.dataTransfer?.setData(WIN_DRAG, w.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = "move"; setDragging(true); }} onDragEnd={() => setDragging(false)}
+            <div role="button" tabIndex={0} className={cx("oc-taskview__win", i === cursor && "is-cursor", w.minimized && "is-minimized")} title={w.minimized ? `${w.title} (minimised)` : w.title}
+              onPointerDown={onMoveWindow && ((e) => dragThing(e, () => WINDOW.of(w.id, { icon: w.icon, name: w.title })))}
               onFocus={() => setCursor(i)} onClick={() => onWindow && onWindow(w.id)}>
               <span className="oc-taskview__bar">{w.icon}<span className="oc-taskview__title">{w.title}</span></span>
               <span className="oc-taskview__body">{preview?.(w.id, "card")}</span>

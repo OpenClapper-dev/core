@@ -43,6 +43,7 @@ import C37 from "./cards/components/phone";
 import C38 from "./cards/components/skeletons";
 import C39 from "./cards/components/boot-clapper";
 import C40 from "./cards/components/window-frame";
+import C41 from "./cards/components/drag";
 
 export interface Card { id: string; group: string; name: string; subtitle: string; Component: ComponentType }
 
@@ -78,6 +79,7 @@ export const CARDS: Card[] = [
   { id: "core", group: "Components", name: "Core", subtitle: "Icon, badge, keyboard hint, avatar, divider", Component: C28 },
   { id: "data", group: "Components", name: "Data", subtitle: "List and rows, table (sortable, selectable), thumbnail tile, empty state, map pin and control", Component: C29 },
   { id: "boot-clapper", group: "Components", name: "Boot clapper", subtitle: "The start-up screen: the slate names what loads and counts takes, the stripes roll, one clap when it is done", Component: C39 },
+  { id: "drag", group: "Components", name: "Drag and drop", subtitle: "Another order in a column, a row, a grid, a scrolling list; things dragged onto targets", Component: C41 },
   { id: "feedback", group: "Components", name: "Feedback", subtitle: "Tooltip, spinner, progress bar, skeleton", Component: C30 },
   { id: "forms", group: "Components", name: "Forms", subtitle: "Inputs, select, combobox, checkbox, radio, switch, slider, segmented, chip", Component: C31 },
   { id: "layout", group: "Components", name: "Layout", subtitle: "Toolbar, status bar, split view with grip, card, property list, form field", Component: C32 },

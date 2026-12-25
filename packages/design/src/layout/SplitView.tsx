@@ -1,26 +1,7 @@
-import { toChildArray, type ComponentChildren, type JSX, type RefObject } from "preact";
+import { toChildArray, type ComponentChildren, type JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { cx } from "../util";
-
-interface GripOpts { min: number; max: number; vertical?: boolean; fromEnd?: boolean }
-
-function useGrip(ref: RefObject<HTMLDivElement>, size: number, setSize: (n: number) => void, opts: GripOpts) {
-  const [dragging, setDragging] = useState(false);
-  const clamp = (n: number) => Math.max(opts.min, Math.min(opts.max, n));
-  const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLButtonElement>) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDragging(true); };
-  const onPointerMove = (e: JSX.TargetedPointerEvent<HTMLButtonElement>) => {
-    if (!dragging || !ref.current) return;
-    const r = ref.current.getBoundingClientRect();
-    const p = opts.vertical ? e.clientY - r.top : e.clientX - r.left;
-    setSize(clamp(opts.fromEnd ? (opts.vertical ? r.height : r.width) - p : p));
-  };
-  const onPointerUp = () => setDragging(false);
-  const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>) => {
-    const d = ({ ArrowLeft: -8, ArrowUp: -8, ArrowRight: 8, ArrowDown: 8 } as Record<string, number>)[e.key];
-    if (d) { e.preventDefault(); setSize(clamp(size + (opts.fromEnd ? -d : d))); }
-  };
-  return { dragging, props: { onPointerDown, onPointerMove, onPointerUp, onKeyDown } };
-}
+import { useGrip } from "./useGrip";
 
 /** Two panes with a draggable grip between them; arrow keys move the grip by 8 px. */
 export interface SplitViewProps extends JSX.HTMLAttributes<HTMLDivElement> {

@@ -24,12 +24,10 @@
 .oc-table thead tr:hover .oc-table__grip::after{opacity:1}
 .oc-table__grip:hover::after,.oc-table__grip:active::after{background:var(--accent)}
 .oc-table__grip:hover::before,.oc-table__grip:active::before{background:var(--accent)}
-/* A header dragged to another place (#426): the column taken is dimmed, a line shows where it goes. */
+/* A header dragged to another place (#426, useSort): what is lifted out of the table. */
 .oc-table th.is-movable{cursor:grab}
-.oc-table.is-moving,.oc-table.is-moving th{cursor:grabbing}
-.oc-table th.is-moved{color:var(--text-disabled)}
-.oc-table th.is-drop-before{box-shadow:inset 2px 0 0 var(--accent)}
-.oc-table th.is-drop-after{box-shadow:inset -2px 0 0 var(--accent)}
+.oc-table__ghost{display:flex;align-items:center;box-sizing:border-box;padding:0 var(--space-4);border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--surface-raised);color:var(--text);font:var(--weight-bold) var(--font-size-sm)/1 var(--font-sans);white-space:nowrap;overflow:hidden}
+.oc-table__ghost.is-num{justify-content:flex-end}
 .oc-table th[aria-sort]{color:var(--text);font-weight:var(--weight-bold)}
 .oc-table__sort{display:inline-flex;align-items:center;gap:var(--space-2);height:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:default}
 .oc-table__sort:hover{color:var(--text)}
