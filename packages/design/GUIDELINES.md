@@ -30,7 +30,7 @@ Each layer depends only on those above it. If a part only makes sense for one ap
 - **Never colour alone.** A state is colour plus an icon or label. Toned badges and banners always carry an icon.
 - **Selected** = tinted fill + bold text, plus an accent bar (rows), a check (tiles, chips, options) or an outline.
 - **Keyboard cursor** = 1 px selection outline, separate from selection. A row can have both.
-- **Focus** = 1 px `--focus` ring plus a 4 px `--focus-ring` halo. Every interactive element has it, and it never animates.
+- **Focus** = 1 px `--focus` ring plus a 4 px `--focus-ring` halo. Every interactive element has it, and it never animates. `--ring`, `--ring-inset` and `--ring-gap` hold it (`base.css`); the rules for all states are in `docs/design.md`, "States".
 - **Disabled** = dashed edge + `--text-disabled`. Never opacity alone.
 - **Desktop and file icons:** labels wrap to two lines, then end in an ellipsis with the full name as a tooltip. A selected icon shows its label on a solid `--selection` fill with a 1 px `--selection-border` outline, in bold, and expands to four lines over its neighbours. A shortcut carries a 14 px badge at the bottom-left of the art: `--surface` fill, 1 px `--border-control`, the `shortcut` glyph (Tabler `arrow-up-right`) at 10 px.
 - **Invalid** = 2 px danger edge + warning icon + error text under the field.
