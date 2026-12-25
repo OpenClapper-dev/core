@@ -125,7 +125,7 @@ export default defineBoard({
 - **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
 - **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
 
-The board there now is the text review (`src/boards/texts.tsx`, #538; its data in `src/boards/texts/`). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
+There is no board at the moment. To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
 
 ### Links
 
@@ -205,4 +205,4 @@ Not from this checkout: deploying and production APKs belong to a deployment, wh
 
 ## Debugging on the phone
 
-Turn on Setup → Debug log, reproduce, then share the log ([debug log](features/debug-log.md)). Worker logs: Workers observability is enabled (`wrangler.jsonc`), queryable in the Cloudflare dashboard or through the API.
+Turn on Settings › Debug log, reproduce, then share the log ([debug log](features/debug-log.md)). Worker logs: Workers observability is enabled (`wrangler.jsonc`), queryable in the Cloudflare dashboard or through the API.

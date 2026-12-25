@@ -9,8 +9,8 @@ Both themes are high contrast, and both follow the OS by default.
 - **Set** (dark): near-black page (`#0B0B0C`), stepped grey surfaces, off-white text. No large bright areas, so it doesn't glare on a dark set.
 
 Switching:
-- **Studio and admin board**: the theme button (the Studio's taskbar, also in ⌘K and Settings; the admin board's header) cycles Auto → Sun → Set. Stored in `localStorage["theme"]`; absent means Auto. An inline script in each `index.html` sets `data-theme` on `<html>` before first paint; `theme.ts` in `@openclapper/ui` keeps it in sync (OS changes, the `theme-color` meta). A change crossfades the whole page (a View Transition over `--dur-slow`, #167), except under reduced motion and at page load.
-- **Phone**: `settings.theme` (`"auto" | "sun" | "set"`), set on the Setup hub (Auto · Sun · Set), the only theme control; the camera screen has no theme button. Auto uses `useColorScheme()` (`app.json` has `userInterfaceStyle: "automatic"`).
+- **Studio and admin board**: the theme button (the Studio's taskbar, also in Ctrl + K and Settings; the admin board's header) cycles Auto → Sun → Set. Stored in `localStorage["theme"]`; absent means Auto. An inline script in each `index.html` sets `data-theme` on `<html>` before first paint; `theme.ts` in `@openclapper/ui` keeps it in sync (OS changes, the `theme-color` meta). A change crossfades the whole page (a View Transition over `--dur-slow`, #167), except under reduced motion and at page load.
+- **Phone**: `settings.theme` (`"auto" | "sun" | "set"`), set on the Settings hub (Auto · Sun · Set), the only theme control; the camera screen has no theme button. Auto uses `useColorScheme()` (`app.json` has `userInterfaceStyle: "automatic"`).
 
 ## Rules
 
@@ -46,7 +46,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 
 | Where | With a picture | "Icon only" |
 | --- | --- | --- |
-| A row (Files, the bin, Add files, the timeline's Files and In use), the search, a desktop icon | The slate with the picture on the board below the plain stick (`AppIcon`'s `picture`), cut to fill it, with no border, rim or edge: a white picture on a white row shows only its stick. A table's row is 32 px high with a 24 px slate | The plain slate with its glyph, in a table at 20 px in a 28 px row |
+| A row (Files, the recycle bin, Add files, the timeline's Files and In use), the search, a desktop icon | The slate with the picture on the board below the plain stick (`AppIcon`'s `picture`), cut to fill it, with no border, rim or edge: a white picture on a white row shows only its stick. A table's row is 32 px high with a 24 px slate | The plain slate with its glyph, in a table at 20 px in a 28 px row |
 | A card (Files, start screens, Add files, the timeline's Files) | The picture with the type's slate as a mark in the corner, S 20, M 28 (the default) or L 36 px; a photo has no mark | The slate at 48 px |
 
 - `AppIcon` draws the glyph below 20 px, where a picture is noise, and while a picture cannot be loaded (a canvas not rendered yet).
@@ -81,7 +81,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | `tools` | The app's tools, a search |
 | `views` | How the content is shown (cards or table, portrait or landscape) |
 | `action` | The one main action |
-| `menu` | ⋯, always there. The frame adds "Panels back to their places" when the window has panels. Duplicate and Delete live here, never as toolbar buttons |
+| `menu` | ⋯, always there. The frame adds "Reset panels" when the window has panels. Duplicate and Delete live here, never as toolbar buttons |
 
 - **A second bar** (`second`) under the toolbar is for a transport or for filters.
 - **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes) are a panel at the bottom.
@@ -146,7 +146,7 @@ A field whose value goes to the server never sends a request per key or per poin
 
 ## Columns
 
-**Optional columns are chosen from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift+F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "As they were". Files is the one list with optional columns so far.
+**Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". Files is the one list with optional columns so far.
 
 ## Dates and times
 
@@ -185,6 +185,47 @@ A field whose value goes to the server never sends a request per key or per poin
 - The text is at least 7:1 on its mark in both looks and themes, and the accent's line at least 3:1 on a selected row in every state (the contrast card holds the pairs).
 - In the Studio the look is `data-match` on the root element, set by the shell; on the phone it is in the theme (`useTheme().searchMark`).
 - Text in a field that can be edited in place (a phone's name on its card in Devices) cannot be marked.
+
+## Text
+
+Every text on screen has one of five jobs (#538). One that has none goes.
+
+1. **Name** a thing or an action: a label, a title, a button. A noun or a verb, not a sentence; the same word for the same thing everywhere, and never two things under one word in one sentence.
+2. **State** what is so right now, when it can change: Saved, 3 waiting, Nobody is editing. A status bar counts and states; it does not teach.
+3. **Consequence**: before something that cannot be undone, affects others or touches data, what will happen, in one sentence.
+4. **Failure**: what went wrong and what to do about it, in the user's words. The system's words (a status, a protocol's answer, counters) go to the log.
+5. **An empty place**: what belongs here and the one action that starts it.
+
+**What goes:** a hint that repeats its label or a second sentence that restates the first; the same thing said twice on one screen at one moment; how the program works inside (what is stored where, what is sent when); lessons on hover ("click to…, drag to…"); narration, reassurance, the roadmap and the app's history; text that describes the layout ("in the bar above"); developer words (render, mount, relay, message, request, queue, sync, cron, API, HTTP).
+
+**What stays:** what a first-time user needs once and cannot guess, in an empty state rather than a permanent caption; every consequence and every failure (short, dropped only when the dialog's title says the same); promises about data (a photo stays on the phone until the server has it) and the steps of pairing hardware.
+
+**A tooltip** names its button, with its key in brackets, and may add the one consequence the label cannot carry. A button that already shows its name needs none.
+
+**Keys** are never typed into a text: `tip("Undo", "timeline", "undo")` gives "Undo (Ctrl + Z)", `keyFor(scope, action)` the key alone (`apps/studio/src/shortcuts.ts`; a key missing there is added there, with `info` when the element handles it itself). Always the Ctrl spelling, the parts joined with spaces: `Ctrl + Z`, `Ctrl + Shift + Z`, `Alt + ↑`. `Kbd` draws such a string as key caps. A design-system component cannot reach the table and writes its one key by hand in the same form (`PickerField`).
+
+**Words:**
+
+| Say | For | Not |
+| --- | --- | --- |
+| selected, Select all | What is marked to act on ("choose" stays for picking a value) | chosen, ticked ("tick" only for a shot list's done box) |
+| recycle bin | Where deleted files wait | bin, trash |
+| Delete | The thing itself goes (to the recycle bin, or for good) | discard, throw away |
+| Remove | It leaves this place and still exists | take out, give up |
+| New … / Create / Make | The command / the button that confirms its dialog / turning one thing into another | Make a …, Add new |
+| proxy | The phone or tablet that holds the Bluetooth connections; explained once, at its switch | the device that holds the connections |
+| the phone, the light, the camera | Each by its name where a sentence has both | the device, twice |
+| Settings › Properties | Where a project's properties are edited | the Project app |
+| Files | The Files app | file browser |
+| is gone / Missing file | In a sentence / as the name in its place | no longer exists |
+| drives | What a flow or a hand does to a light | holds |
+| device link | The live connection to phones and tablets | phone link |
+| card | A picture with its name in a grid | tile |
+| instance | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | installation |
+| timeline | The file, and what is in it | the cut |
+| item | A thing in a shot's content or a progression | entry |
+| refers to | What a reference property does | points at |
+| Settings | On the phone as in the Studio | Setup |
 
 ## Drag and drop
 
