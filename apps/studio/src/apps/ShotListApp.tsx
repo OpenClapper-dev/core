@@ -226,7 +226,7 @@ function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightO
 
   const row = (i: number, ghost = false) => {
     const r = rows[i], s = p?.slots[i] ?? null;
-    const grip = <span className="sl-row__grip" aria-label="Drag to reorder" tabIndex={ghost ? undefined : 0} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i, rows.length)}><Icon name="grip" /></span>;
+    const grip = <span className="sl-row__grip" aria-label="Drag to reorder" tabIndex={ghost ? undefined : 0} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i)}><Icon name="grip" /></span>;
     const when = <span className="slp-when">{s ? <><b>{clockOf(s.start)}</b><small>–{clockOf(s.end)}</small></> : p ? <small>done</small> : null}</span>;
     const tick = <span data-nodrag><Checkbox checked={r.done} onChange={(v) => patch(i, { done: v })} aria-label="Done" /></span>;
     const shotAlive = r.kind === "shot" && !missing.has(r.shot) && !!live(ctx, r.shot);

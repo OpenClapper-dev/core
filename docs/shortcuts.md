@@ -13,7 +13,8 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | G M | Open Photos (Files) |
 | G P | Open the project's settings |
 | G , | Open Settings |
-| Esc | Close or back out one level |
+| Esc | Close or back out one level; cancel a drag |
+| Alt ← → ↑ ↓ | Move the focused item of a list one place (cards that wrap also a row up or down) |
 
 ## Windows (always live, like Everywhere)
 
@@ -48,7 +49,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | ⇧N | New folder here |
 | ⌘A | Tick everything listed (Ctrl-click ticks one, Shift-click a range) |
 | Esc | Clear the ticks |
-| Drag | Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · image files from the computer: import |
+| Drag | Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import |
 | Right-click | Open, rename, duplicate, collections (group, add to, take out, ungroup), move, shortcut on the desktop, pin, recycle bin |
 
 ## Desktop icons

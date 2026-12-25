@@ -58,7 +58,8 @@ export const SHORTCUTS = [
   { scope: "global", action: "goMedia", keys: ["m"], chord: "g", label: "Open Photos (Files)" },
   { scope: "global", action: "goProject", keys: ["p"], chord: "g", label: "Open the project's settings" },
   { scope: "global", action: "goSettings", keys: [","], chord: "g", label: "Open Settings" },
-  { scope: "global", action: "back", keys: ["Escape"], info: true, label: "Close or back out one level" },
+  { scope: "global", action: "back", keys: ["Escape"], info: true, label: "Close or back out one level; cancel a drag" },
+  { scope: "global", action: "reorder", keys: ["Alt+Arrows"], display: "Alt ← → ↑ ↓", info: true, label: "Move the focused item of a list one place (cards that wrap also a row up or down)" },
 
   // ---- Windows (the desktop shell)
   { scope: "wm", action: "next", keys: ["Mod+`", "Mod+Alt+PageDown"], label: "Next window" },
@@ -88,7 +89,7 @@ export const SHORTCUTS = [
   { scope: "files", action: "newFolder", keys: ["Shift+N"], label: "New folder here" },
   { scope: "files", action: "all", keys: ["Mod+a"], label: "Tick everything listed (Ctrl-click ticks one, Shift-click a range)" },
   { scope: "files", action: "clear", keys: ["Escape"], pass: true, label: "Clear the ticks" },
-  { scope: "files", action: "drag", keys: ["Drag"], info: true, label: "Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · image files from the computer: import" },
+  { scope: "files", action: "drag", keys: ["Drag"], info: true, label: "Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import" },
   { scope: "files", action: "menu", keys: ["Right-click"], info: true, label: "Open, rename, duplicate, collections (group, add to, take out, ungroup), move, shortcut on the desktop, pin, recycle bin" },
 
   // ---- Desktop icons
