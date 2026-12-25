@@ -73,9 +73,9 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
         {top.map((f) => {
           if (f.type === "collection") {
             const kids = photosOf(f, files), n = kids.filter((c) => has({ to: c.id })).length;
-            return <FileCard key={f.id} name={f.name} query={q} meta={`${kids.length} photos${n ? ` · ${n} chosen` : ""}`} {...art.card(f)} selected={n > 0}
+            return <FileCard key={f.id} name={f.name} query={q} meta={`${kids.length} photos${n ? ` · ${n} selected` : ""}`} {...art.card(f)} selected={n > 0}
               tint={tintOf(f)} mark={prefs.collectionMark}
-              title="Click to open it and choose its photos" onClick={() => setInside(f.id)} />;
+              title="Click to open it and select its photos" onClick={() => setInside(f.id)} />;
           }
           const frames = pictures && f.type === "canvas" ? ((f.body as unknown as CanvasBody | undefined)?.frames ?? []) : [];
           return pickCard({ to: f.id }, f.name, frames.length ? "Canvas · as a whole" : kindOf(f.type).label, frames.length ? { n: frames.length, what: frames.length === 1 ? "frame" : "frames" } : undefined);
@@ -85,7 +85,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
   };
   return (
     <Dialog fixed className="sh-pick" title={title} onClose={onClose}
-      footer={<><span className="sh-hint">{pictures ? "Pictures only: photos, canvases, or one frame of a canvas." : "Any file of the project can be content. Nothing is copied: the list points at the files."}</span><span style={{ flex: 1 }} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!chosen.length} onClick={() => onAdd(chosen)}>Add {chosen.length || ""}</Button></>}>
+      footer={<><span className="sh-hint">{pictures ? "Pictures only: photos, canvases, or one frame of a canvas." : "Any file of the project. Nothing is copied."}</span><span style={{ flex: 1 }} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!chosen.length} onClick={() => onAdd(chosen)}>Add {chosen.length || ""}</Button></>}>
       <div className="sh-bar"><SearchInput size="sm" value={q} onChange={(v) => { setQ(v); setInside(null); }} placeholder="Name" style={{ width: 200 }} /><span style={{ flex: 1 }} /><Segmented label="Type" value={kind} onChange={(v) => { setKind(v); setInside(null); }} options={[{ value: "all", label: "All" }, { value: "photo", label: "Photos" }, { value: "canvas", label: "Canvases" }]} /><Segmented label="View" value={view} onChange={(v) => setView(v as View)} options={[{ value: "list", label: "List" }, { value: "cards", label: "Cards" }]} /></div>
       {!top.length ? <EmptyState icon="search" title="Nothing matches" /> : view === "cards" ? cards() : (
         <ul className="sh-picklist">
@@ -95,7 +95,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
               return [
                 <li key={f.id} className="sh-pickrow sh-pickrow--coll" onClick={() => twist(f.id)}>
                   <Icon name={on ? "chevron-down" : "chevron-right"} size={12} />{art.icon(f, 24)}
-                  <span className="sh-pickrow__name"><Highlight text={f.name} query={q} /><small>Collection · {kids.length} photos{n > 0 && ` · ${n} chosen`}</small></span>
+                  <span className="sh-pickrow__name"><Highlight text={f.name} query={q} /><small>Collection · {kids.length} photos{n > 0 && ` · ${n} selected`}</small></span>
                   <Button size="sm" variant="quiet" disabled={!refs.length} onClick={(e) => { e.stopPropagation(); toggle(refs); }}>{refs.length && refs.every(has) ? "None" : "All of them"}</Button>
                 </li>,
                 ...(on ? kids.map((c) => row({ to: c.id }, c.name, "Photo", 1)) : []),

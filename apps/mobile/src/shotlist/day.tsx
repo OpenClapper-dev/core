@@ -65,8 +65,8 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
     return (
       <View style={s.day}>
         {!place
-          ? <Banner kind="info" icon="pin" title="No location yet" meta="The sun times and the forecast are for the list's location." action={onChoosePlace && <Button kind="secondary" label="Choose a location" onPress={onChoosePlace} />} />
-          : <Banner kind="warn" icon="pin" title={`${place.name} has no Position`} meta="The sun times and the forecast need to know where the location is. Set its Position in Locations (or in the Studio), or choose another location."
+          ? <Banner kind="info" icon="pin" title="No location yet" meta="For sun times and the forecast." action={onChoosePlace && <Button kind="secondary" label="Choose a location" onPress={onChoosePlace} />} />
+          : <Banner kind="warn" icon="pin" title={`${place.name} has no Position`} meta="Sun times and the forecast need the location's Position: set it in Locations."
               action={onChoosePlace && <Button kind="secondary" label="Another location" onPress={onChoosePlace} />} />}
         {weather}
       </View>

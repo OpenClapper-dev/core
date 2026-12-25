@@ -57,7 +57,7 @@ export function PresetFlow({ projectId, files, container, start, title = "New op
   const optics = (f: number): Optics => ({ format: d.format, multiplier: d.multiplier, squeeze: d.squeeze, focal: f, delivery: d.delivery });
   const v = opticsView(optics(mm));
   const fr = opticsFrame(optics(mm), example.view);
-  const problems = [!d.name.trim() && "Give it a name.", wrong && (d.lenses === "primes" && !d.primes.length ? "Tick at least one focal length." : d.lenses === "zoom" && d.zoom[0] >= d.zoom[1] ? "The zoom has to go from a shorter to a longer focal length." : `Check the values: ${wrong}.`)].filter((x): x is string => !!x);
+  const problems = [!d.name.trim() && "Give it a name.", wrong && (d.lenses === "primes" && !d.primes.length ? "Select at least one focal length." : d.lenses === "zoom" && d.zoom[0] >= d.zoom[1] ? "The zoom has to go from a shorter to a longer focal length." : `Check the values: ${wrong}.`)].filter((x): x is string => !!x);
   const known = FORMATS.find((f) => f.w === d.format[0] && f.h === d.format[1]);
   const createIt = async () => {
     setBusy(true);
@@ -71,12 +71,12 @@ export function PresetFlow({ projectId, files, container, start, title = "New op
         {problems.length ? <span className="pf-bad"><Icon name="warning" size={12} /> {problems[0]}</span> : <span className="pf-note">After creating, the format, multiplier, squeeze and delivery are fixed. Lenses can still be added.</span>}
         <span style={{ flex: 1 }} />
         <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" disabled={problems.length > 0 || busy} onClick={() => void createIt()}>Create the preset</Button>
+        <Button variant="primary" disabled={problems.length > 0 || busy} onClick={() => void createIt()}>Create</Button>
       </>}>
       <div className="pf-grid">
         <div className="pf-form">
           <FormField label="Name"><TextInput value={d.name} maxLength={120} placeholder="Camera and lenses, e.g. Alexa 35 · Signature primes" onInput={(e) => set({ name: e.currentTarget.value })} /></FormField>
-          <FormField label="Format" hint="The sensor or film area the camera records.">
+          <FormField label="Format">
             <Select value={ownFormat || !known ? "own" : known.name} onChange={(n) => { const f = FORMATS.find((x) => x.name === n); setOwnFormat(!f); if (f) set({ format: [f.w, f.h], formatName: f.name }); else set({ formatName: null }); }}
               options={[...FORMATS.map((f) => ({ value: f.name, label: `${f.name} · ${f.w} × ${f.h} mm` })), { value: "own", label: "Own width and height…" }]} />
             {(ownFormat || !known) && <span className="pf-pair"><NumberInput size="sm" value={d.format[0]} unit="mm" step={0.01} min={1} max={150} onChange={(x) => set({ format: [x, d.format[1]], formatName: null })} /><span>×</span><NumberInput size="sm" value={d.format[1]} unit="mm" step={0.01} min={1} max={150} onChange={(x) => set({ format: [d.format[0], x], formatName: null })} /></span>}
@@ -109,7 +109,7 @@ export function PresetFlow({ projectId, files, container, start, title = "New op
           {d.lenses === "zoom" && d.zoom[1] > d.zoom[0] && <div className="pf-zoom"><Slider min={d.zoom[0]} max={d.zoom[1]} step={1} value={mm} onChange={setFocal} /><b className="oc-num">{mm} mm</b></div>}
           <div className="pf-strip">{stops.map((f) => <button type="button" key={f} className={cx(f === mm && "is-on")} onClick={() => setFocal(f)}><OpticsPreview example={example} optics={optics(f)} mode="sees" small /><span>{f} mm</span></button>)}</div>
           {Math.max(fr.w, fr.h) > 1 && view === "on" && <Banner tone="info">At {mm} mm this preset sees more than the example shows; the hatched area is beyond it.</Banner>}
-          <p className="pf-note">{example.id === "chart" ? "The test chart stands for a photo taken at 14 mm on full frame; its rectangles are full-frame focal lengths. Photos of this project with an angle of view are in the list too." : `${example.label}: a photo of this project, ${example.view.horizontal.toFixed(0)}° × ${example.view.vertical.toFixed(0)}°.`}</p>
+          <p className="pf-note">{example.id === "chart" ? "Test chart: 14 mm on full frame; the rectangles are full-frame focal lengths." : `${example.label}: a photo of this project, ${example.view.horizontal.toFixed(0)}° × ${example.view.vertical.toFixed(0)}°.`}</p>
           {d.lenses === "zoom" && <p className="pf-note">{focalsOf({ kind: "zoom", from: d.zoom[0], to: Math.max(d.zoom[0], d.zoom[1]) }).length} focal lengths, every whole mm.</p>}
         </div>
       </div>

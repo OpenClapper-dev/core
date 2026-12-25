@@ -45,7 +45,7 @@ function FlowRow({ f, proxy, run, onOpen }: { f: LocalFlow; proxy: boolean; run:
   // Run on the proxy: it fetches exactly the saved version, so only a flow the server has as it is here.
   const canRun = proxy && !busy && canCall() && f.updatedAt !== null && !hasUnsent(f.id);
   return <ListRow icon="timeline" title={f.name} meta={meta} onPress={onOpen}
-    trailing={canRun ? <Button kind="ghost" icon="play" label="Run" onPress={() => { request({ type: "run", flow: f.id, revision: f.updatedAt!, fromMs: 0 }); toast(`Running ${f.name} on the device with the connections`, "neutral"); }} /> : undefined} />;
+    trailing={canRun ? <Button kind="ghost" icon="play" label="Run" onPress={() => { request({ type: "run", flow: f.id, revision: f.updatedAt!, fromMs: 0 }); toast(`Running ${f.name} on the proxy`, "neutral"); }} /> : undefined} />;
 }
 
 /** A flow running on the device that holds the connections (this one or another), with Stop. */

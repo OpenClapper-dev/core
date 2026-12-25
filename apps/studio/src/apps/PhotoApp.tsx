@@ -6,6 +6,7 @@ import { canvasFromPhoto } from "../fileOps";
 import * as store from "../files";
 import { toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
+import { tip } from "../shortcuts";
 import { imageUrl } from "../media";
 import { usePanels } from "../panels";
 import { PhotoFactsSections } from "../photoParts";
@@ -65,15 +66,15 @@ function PhotoView({ win, resource, projectId, setTitle, setRoute }: AppProps) {
     <AppFrame slate={fileSlate(f)} name={f.name} onRename={(to) => store.rename(f, to).catch(toastError)}
       tools={(
         <>
-          <Button size="sm" variant="quiet" icon="chevron-left" label="Previous photo (←)" disabled={at <= 0} onClick={() => step(-1)} />
-          <Button size="sm" variant="quiet" icon="chevron-right" label="Next photo (→)" disabled={at < 0 || at >= list.length - 1} onClick={() => step(1)} />
+          <Button size="sm" variant="quiet" icon="chevron-left" label={tip("Previous photo", "photo", "prev")} disabled={at <= 0} onClick={() => step(-1)} />
+          <Button size="sm" variant="quiet" icon="chevron-right" label={tip("Next photo", "photo", "next")} disabled={at < 0 || at >= list.length - 1} onClick={() => step(1)} />
         </>
       )}
       action={<Button size="sm" icon="brush" onClick={() => void canvasFromPhoto(f, map)}>Make a canvas</Button>}
       menu={[{ id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: download }]}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { right: 300 }, panels: [{ id: "facts", title: "Properties", icon: "info", body: <div className="st-info"><PropertyList><PhotoFactsSections f={f} map={map} /></PropertyList></div> }] }}
       status={<>{at >= 0 ? `${at + 1} of ${list.length} · ` : ""}{coll ? `in “${coll.name}” · ` : ""}{p.width} × {p.height}{original && loaded !== original ? " · loading the original…" : ""}</>}>
-      <div className="st-stage">{src ? <img key={src} src={src} alt={f.name} /> : <EmptyState icon="cloud-upload" title="Not uploaded yet">The preview shows here once it arrived.</EmptyState>}</div>
+      <div className="st-stage">{src ? <img key={src} src={src} alt={f.name} /> : <EmptyState icon="cloud-upload" title="Not uploaded yet" />}</div>
     </AppFrame>
   );
 }

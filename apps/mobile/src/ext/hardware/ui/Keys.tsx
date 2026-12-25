@@ -48,8 +48,8 @@ function KeyFileBlock({ onChange }: { onChange: () => void }) {
   const exportNow = async () => {
     setError(null);
     const out = exportKeyFile();
-    if (!out) { setError("This installation holds no mesh network's keys."); return; }
-    const ok = await confirm({ title: "Export the keys?", body: "The file is not protected: whoever has it can control these lights. Export right before you switch: the installation that used the lights last must be the one that exports.", confirmLabel: "Export" });
+    if (!out) { setError("This instance has no light keys yet."); return; }
+    const ok = await confirm({ title: "Export the keys?", body: "The file is not protected: whoever has it can control these lights. Export right before you switch: the instance that used the lights last must be the one that exports.", confirmLabel: "Export" });
     if (!ok) return;
     try { await Share.share({ message: out, title: "OpenClapper mesh keys" }); } catch (e) { log("warn", "mesh key file: not shared", { error: e }); setError((e as Error).message); }
   };
@@ -60,8 +60,8 @@ function KeyFileBlock({ onChange }: { onChange: () => void }) {
     if ("error" in r) { setError(r.error); return; }
     const n = r.file.devices.length;
     const ok = await confirm({
-      title: "Control these lights from this installation?",
-      body: `${n} ${n === 1 ? "light" : "lights"}, exported ${when(r.file.exportedAt)}. The installation that exported them is ignored by the lights from now on, until it imports a newer file from here.`,
+      title: "Control these lights from this instance?",
+      body: `${n} ${n === 1 ? "light" : "lights"}, exported ${when(r.file.exportedAt)}. The instance that exported them is ignored by the lights from now on, until it imports a newer file from here.`,
       confirmLabel: "Import",
     });
     if (!ok) return;
@@ -89,8 +89,8 @@ function KeyFileBlock({ onChange }: { onChange: () => void }) {
 
   return (
     <Block>
-      <SectionLabel>Move to another installation</SectionLabel>
-      <Hint>Export the keys and the lights as a file and import it in another installation (production, staging, a local build): it controls the same lights without pairing them again. Only one at a time: the lights follow the installation that imported last, so export from the one you used last, every time you switch.</Hint>
+      <SectionLabel>Move to another instance</SectionLabel>
+      <Hint>Export the keys as a file and import it in another instance: it controls the same lights without pairing them again. Only one at a time: always export from the instance you used last.</Hint>
       <Button kind="secondary" icon="share" label="Export keys" disabled={busy} onPress={() => void exportNow()} />
       <Button kind="secondary" icon="file" label="Import from a file" busy={busy} disabled={busy} onPress={() => void pick()} />
       <Input value={text} onChangeText={setText} editable={!busy} placeholder="…or paste an export here" multiline autoCapitalize="none" autoCorrect={false} />

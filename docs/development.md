@@ -205,4 +205,4 @@ Not from this checkout: deploying and production APKs belong to a deployment, wh
 
 ## Debugging on the phone
 
-Turn on Setup → Debug log, reproduce, then share the log ([debug log](features/debug-log.md)). Worker logs: Workers observability is enabled (`wrangler.jsonc`), queryable in the Cloudflare dashboard or through the API.
+Turn on Settings › Debug log, reproduce, then share the log ([debug log](features/debug-log.md)). Worker logs: Workers observability is enabled (`wrangler.jsonc`), queryable in the Cloudflare dashboard or through the API.

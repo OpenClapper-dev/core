@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "desktop" | "bin" | "photo" | "start" | "timeline" | "shot" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "desktop" | "bin" | "photo" | "canvas" | "start" | "timeline" | "shot" | "flows";
 
 export interface Scope {
   label: string;
@@ -28,8 +28,9 @@ export const SCOPES: Record<ScopeId, Scope> = {
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
   photo: { label: "Photo", with: [] },
+  canvas: { label: "Canvas", with: [] },
   start: { label: "Start screens (an app opened without a file)", with: [] },
-  timeline: { label: "Timeline", with: [] },
+  timeline: { label: "Timeline (the zoom also in the Master timeline)", with: [] },
   shot: { label: "Shot · progression", with: [] },
   flows: { label: "Flows (extension)", with: [] },
 };
@@ -42,7 +43,7 @@ export interface Shortcut {
   label: string;
   /** Only right after G. */
   chord?: "g";
-  /** How the keys read when listed, when the plain rendering would be noisy (1–0, ⇧ arrows). */
+  /** How the keys read when listed, when the plain rendering would be noisy (1–9, arrows); written like a key ("Mod+Alt+1–9"). */
   display?: string;
   /** Handled by the element itself (grid, list box, text field) or a gesture: listed, never bound. */
   info?: true;
@@ -59,7 +60,8 @@ export const SHORTCUTS = [
   { scope: "global", action: "goProject", keys: ["p"], chord: "g", label: "Open the project's settings" },
   { scope: "global", action: "goSettings", keys: [","], chord: "g", label: "Open Settings" },
   { scope: "global", action: "back", keys: ["Escape"], info: true, label: "Close or back out one level; cancel a drag" },
-  { scope: "global", action: "reorder", keys: ["Alt+Arrows"], display: "Alt ← → ↑ ↓", info: true, label: "Move the focused item of a list one place (cards that wrap also a row up or down)" },
+  { scope: "global", action: "openPicker", keys: ["Alt+ArrowDown"], info: true, label: "In a date or time field: open the calendar or the times" },
+  { scope: "global", action: "reorder", keys: ["Alt+Arrows"], display: "Alt+← → ↑ ↓", info: true, label: "Move the focused item of a list one place (cards that wrap also a row up or down)" },
 
   // ---- Windows (the desktop shell)
   { scope: "wm", action: "next", keys: ["Mod+`", "Mod+Alt+PageDown"], label: "Next window" },
@@ -75,8 +77,8 @@ export const SHORTCUTS = [
   { scope: "wm", action: "deskNext", keys: ["Mod+Alt+Shift+ArrowRight"], label: "Next desktop" },
   { scope: "wm", action: "deskPrev", keys: ["Mod+Alt+Shift+ArrowLeft"], label: "Previous desktop" },
   { scope: "wm", action: "deskNew", keys: ["Mod+Alt+n"], label: "New desktop (and go there)" },
-  { scope: "wm", action: "deskGo", keys: ["Mod+Alt+1", "Mod+Alt+2", "Mod+Alt+3", "Mod+Alt+4", "Mod+Alt+5", "Mod+Alt+6", "Mod+Alt+7", "Mod+Alt+8", "Mod+Alt+9"], display: "⌘Alt 1–9", label: "Go to desktop 1–9" },
-  { scope: "wm", action: "deskMove", keys: ["Mod+Alt+Shift+1", "Mod+Alt+Shift+2", "Mod+Alt+Shift+3", "Mod+Alt+Shift+4", "Mod+Alt+Shift+5", "Mod+Alt+Shift+6", "Mod+Alt+Shift+7", "Mod+Alt+Shift+8", "Mod+Alt+Shift+9"], display: "⌘Alt⇧ 1–9", label: "Move the window to desktop 1–9" },
+  { scope: "wm", action: "deskGo", keys: ["Mod+Alt+1", "Mod+Alt+2", "Mod+Alt+3", "Mod+Alt+4", "Mod+Alt+5", "Mod+Alt+6", "Mod+Alt+7", "Mod+Alt+8", "Mod+Alt+9"], display: "Mod+Alt+1–9", label: "Go to desktop 1–9" },
+  { scope: "wm", action: "deskMove", keys: ["Mod+Alt+Shift+1", "Mod+Alt+Shift+2", "Mod+Alt+Shift+3", "Mod+Alt+Shift+4", "Mod+Alt+Shift+5", "Mod+Alt+Shift+6", "Mod+Alt+Shift+7", "Mod+Alt+Shift+8", "Mod+Alt+Shift+9"], display: "Mod+Alt+Shift+1–9", label: "Move the window to desktop 1–9" },
 
   // ---- Files
   { scope: "files", action: "search", keys: ["/"], label: "Focus the search" },
@@ -87,11 +89,11 @@ export const SHORTCUTS = [
   { scope: "files", action: "rename", keys: ["F2"], label: "Rename in place (or click the name of the selected file, after a pause)" },
   { scope: "files", action: "remove", keys: ["Delete"], label: "Move to the recycle bin" },
   { scope: "files", action: "newFolder", keys: ["Shift+N"], label: "New folder here" },
-  { scope: "files", action: "all", keys: ["Mod+a"], label: "Tick everything listed (Ctrl-click ticks one, Shift-click a range)" },
-  { scope: "files", action: "clear", keys: ["Escape"], pass: true, label: "Clear the ticks" },
+  { scope: "files", action: "all", keys: ["Mod+a"], label: "Select everything listed (Ctrl + click selects one more, Shift + click a range)" },
+  { scope: "files", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
   { scope: "files", action: "drag", keys: ["Drag"], info: true, label: "Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import" },
-  { scope: "files", action: "menu", keys: ["Right-click"], info: true, label: "Open, rename, duplicate, collections (group, add to, take out, ungroup), move, shortcut on the desktop, pin, recycle bin" },
-  { scope: "files", action: "headerMenu", keys: ["Right-click", "Shift+F10"], info: true, label: "On the header row of the list (Shift+F10: on a focused header): show and hide columns, sort, size to fit" },
+  { scope: "files", action: "menu", keys: ["Right-click"], info: true, label: "Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin" },
+  { scope: "files", action: "headerMenu", keys: ["Right-click", "Shift+F10"], info: true, label: "On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit" },
 
   // ---- Desktop icons
   { scope: "desktop", action: "open", keys: ["Enter"], label: "Open the selected icon (or double-click it)" },
@@ -103,7 +105,7 @@ export const SHORTCUTS = [
   { scope: "desktop", action: "right", keys: ["ArrowRight"], label: "Select the icon to the right" },
   { scope: "desktop", action: "up", keys: ["ArrowUp"], label: "Select the icon above" },
   { scope: "desktop", action: "down", keys: ["ArrowDown"], label: "Select the icon below" },
-  { scope: "desktop", action: "select", keys: ["Click", "Drag"], info: true, label: "Ctrl-click toggles, Shift-click adds; drag on the empty desktop to select with a rubber band" },
+  { scope: "desktop", action: "select", keys: ["Click", "Drag"], info: true, label: "Ctrl + click toggles, Shift + click adds; drag on the empty desktop to select with a rubber band" },
   { scope: "desktop", action: "drag", keys: ["Drag"], info: true, label: "Move the selected icons, each to a free cell · onto a folder icon: into that folder · onto the recycle bin: delete" },
   { scope: "desktop", action: "menu", keys: ["Right-click"], info: true, label: "On an icon: open, rename, show in Files, recycle bin · on the desktop: new folder, new shortcut, arrange" },
 
@@ -117,6 +119,35 @@ export const SHORTCUTS = [
   { scope: "photo", action: "prev", keys: ["ArrowLeft"], label: "Previous photo" },
   { scope: "photo", action: "next", keys: ["ArrowRight"], label: "Next photo" },
 
+  // ---- Canvas (docs/features/canvas.md); the editor reads its keys itself
+  { scope: "canvas", action: "undo", keys: ["Mod+z"], info: true, label: "Undo" },
+  { scope: "canvas", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", info: true, label: "Redo" },
+  { scope: "canvas", action: "select", keys: ["v"], info: true, label: "Move" },
+  { scope: "canvas", action: "pen", keys: ["p"], info: true, label: "Pen" },
+  { scope: "canvas", action: "eraser", keys: ["e"], info: true, label: "Eraser" },
+  { scope: "canvas", action: "line", keys: ["l"], info: true, label: "Line" },
+  { scope: "canvas", action: "arrow", keys: ["a"], info: true, label: "Arrow" },
+  { scope: "canvas", action: "rect", keys: ["r"], info: true, label: "Rectangle" },
+  { scope: "canvas", action: "ellipse", keys: ["o"], info: true, label: "Ellipse" },
+  { scope: "canvas", action: "text", keys: ["t"], info: true, label: "Text" },
+  { scope: "canvas", action: "stencil", keys: ["s"], info: true, label: "Stencil" },
+  { scope: "canvas", action: "picture", keys: ["i"], info: true, label: "Place a photo" },
+  { scope: "canvas", action: "comment", keys: ["c"], info: true, label: "Comment" },
+  { scope: "canvas", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", info: true, label: "Delete the selected objects" },
+  { scope: "canvas", action: "duplicate", keys: ["Mod+d"], info: true, label: "Duplicate the selected objects" },
+  { scope: "canvas", action: "group", keys: ["Mod+g"], info: true, label: "Group the selected objects" },
+  { scope: "canvas", action: "ungroup", keys: ["Mod+G"], info: true, label: "Ungroup" },
+  { scope: "canvas", action: "clear", keys: ["Escape"], info: true, label: "Clear the selection, back to Move" },
+  { scope: "canvas", action: "pick", keys: ["Shift+Click"], info: true, label: "Add an object to the selection, or leave it out" },
+  { scope: "canvas", action: "copyDrag", keys: ["Alt+Drag"], info: true, label: "Drag a copy" },
+  { scope: "canvas", action: "noSnap", keys: ["Mod"], info: true, label: "Held while moving: no snapping" },
+  { scope: "canvas", action: "turnSteps", keys: ["Shift"], info: true, label: "Held while rotating: steps of 15°" },
+  { scope: "canvas", action: "hand", keys: [" "], info: true, label: "Held: drag the view" },
+  { scope: "canvas", action: "zoomWheel", keys: ["Mod+Wheel"], info: true, label: "Zoom at the pointer" },
+  { scope: "canvas", action: "zoomIn", keys: ["+"], info: true, label: "Zoom in" },
+  { scope: "canvas", action: "zoomOut", keys: ["-"], info: true, label: "Zoom out" },
+  { scope: "canvas", action: "fit", keys: ["0"], info: true, label: "Fit the canvas into the view" },
+
   // ---- Start screens (docs/features/files.md)
   { scope: "start", action: "rename", keys: ["F2"], info: true, label: "Rename the focused file in place" },
   { scope: "start", action: "menu", keys: ["Right-click"], info: true, label: "On a file: open, rename" },
@@ -127,18 +158,19 @@ export const SHORTCUTS = [
   { scope: "timeline", action: "next", keys: ["ArrowRight"], label: "Next clip" },
   { scope: "timeline", action: "first", keys: ["Home"], label: "First clip" },
   { scope: "timeline", action: "last", keys: ["End"], label: "Last clip" },
-  { scope: "timeline", action: "moveEarlier", keys: ["Alt+ArrowLeft"], label: "Move the chosen clips earlier" },
-  { scope: "timeline", action: "moveLater", keys: ["Alt+ArrowRight"], label: "Move the chosen clips later" },
-  { scope: "timeline", action: "shorter", keys: ["-"], label: "Hold the chosen clips 0.5 s shorter" },
-  { scope: "timeline", action: "longer", keys: ["+", "="], display: "+", label: "Hold the chosen clips 0.5 s longer" },
-  { scope: "timeline", action: "hold", keys: ["d"], label: "Type the chosen clip's hold time" },
-  { scope: "timeline", action: "placeholder", keys: ["p"], label: "A placeholder after the chosen clip" },
-  { scope: "timeline", action: "chapter", keys: ["c"], label: "A chapter starts at the chosen clip (or no more)" },
-  { scope: "timeline", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Remove the chosen clips" },
-  { scope: "timeline", action: "all", keys: ["Mod+a"], label: "Choose every clip" },
+  { scope: "timeline", action: "moveEarlier", keys: ["Alt+ArrowLeft"], label: "Move the selected clips earlier" },
+  { scope: "timeline", action: "moveLater", keys: ["Alt+ArrowRight"], label: "Move the selected clips later" },
+  { scope: "timeline", action: "shorter", keys: ["-"], label: "Hold the selected clips 0.5 s shorter" },
+  { scope: "timeline", action: "longer", keys: ["+", "="], display: "+", label: "Hold the selected clips 0.5 s longer" },
+  { scope: "timeline", action: "hold", keys: ["d"], label: "Type the selected clip's hold time" },
+  { scope: "timeline", action: "placeholder", keys: ["p"], label: "A placeholder after the selected clip" },
+  { scope: "timeline", action: "chapter", keys: ["c"], label: "A chapter starts at the selected clip (or no more)" },
+  { scope: "timeline", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Remove the selected clips" },
+  { scope: "timeline", action: "all", keys: ["Mod+a"], label: "Select every clip" },
   { scope: "timeline", action: "undo", keys: ["Mod+z"], label: "Undo" },
-  { scope: "timeline", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+Z", label: "Redo" },
-  { scope: "timeline", action: "pick", keys: ["Shift+Click"], info: true, label: "Choose several clips: Shift adds a range, Ctrl one more" },
+  { scope: "timeline", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
+  { scope: "timeline", action: "pick", keys: ["Shift+Click"], info: true, label: "Select several clips: Shift adds a range, Ctrl one more" },
+  { scope: "timeline", action: "zoom", keys: ["Mod+Wheel"], info: true, label: "Zoom the strip" },
 
   // ---- A shot's progression (docs/features/shots.md, #426 feedback 4); not while the shot is mounted in a timeline
   { scope: "shot", action: "play", keys: [" "], display: "Space", label: "Play or pause the progression" },
@@ -148,15 +180,15 @@ export const SHORTCUTS = [
   { scope: "shot", action: "forwardMore", keys: ["Shift+ArrowRight"], display: "Shift+→", label: "Playhead 1 s on" },
   { scope: "shot", action: "start", keys: ["Home"], label: "Playhead to the start" },
   { scope: "shot", action: "end", keys: ["End"], label: "Playhead to the end" },
-  { scope: "shot", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the chosen items" },
-  { scope: "shot", action: "cut", keys: ["Mod+x"], label: "Cut the chosen items" },
-  { scope: "shot", action: "copy", keys: ["Mod+c"], label: "Copy the chosen items" },
-  { scope: "shot", action: "paste", keys: ["Mod+v"], label: "Paste after the chosen items, or at the playhead" },
-  { scope: "shot", action: "duplicate", keys: ["Mod+d"], label: "Duplicate the chosen items" },
-  { scope: "shot", action: "all", keys: ["Mod+a"], label: "Choose every item" },
+  { scope: "shot", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected items" },
+  { scope: "shot", action: "cut", keys: ["Mod+x"], label: "Cut the selected items" },
+  { scope: "shot", action: "copy", keys: ["Mod+c"], label: "Copy the selected items" },
+  { scope: "shot", action: "paste", keys: ["Mod+v"], label: "Paste after the selected items, or at the playhead" },
+  { scope: "shot", action: "duplicate", keys: ["Mod+d"], label: "Duplicate the selected items" },
+  { scope: "shot", action: "all", keys: ["Mod+a"], label: "Select every item" },
   { scope: "shot", action: "undo", keys: ["Mod+z"], label: "Undo" },
-  { scope: "shot", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+Z", label: "Redo" },
-  { scope: "shot", action: "clear", keys: ["Escape"], pass: true, label: "Clear the choice, or back to the playhead" },
+  { scope: "shot", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
+  { scope: "shot", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection, or back to the playhead" },
   { scope: "shot", action: "pick", keys: ["Shift+Click", "Drag"], info: true, label: "Shift adds a range, Ctrl one more; drag over the track for a box, drag items to move them" },
   { scope: "shot", action: "zoom", keys: ["Mod+Wheel"], info: true, label: "Zoom the track" },
 
@@ -166,10 +198,10 @@ export const SHORTCUTS = [
   { scope: "flows", action: "selectMode", keys: ["v"], label: "Select mode: clicks select, never add; on the stage, Move" },
   { scope: "flows", action: "insertMode", keys: ["i"], label: "Insert mode: a click on a lane adds a keyframe" },
   { scope: "flows", action: "marker", keys: ["m"], label: "A marker at the playhead" },
-  { scope: "flows", action: "markerRange", keys: ["M"], display: "Shift+M", label: "A range marker: in, then out" },
-  { scope: "flows", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected keyframes and markers, or what is chosen on the stage" },
+  { scope: "flows", action: "markerRange", keys: ["M"], display: "Shift+m", label: "A range marker: in, then out" },
+  { scope: "flows", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected keyframes and markers, or what is selected on the stage" },
   { scope: "flows", action: "undo", keys: ["Mod+z"], label: "Undo (tracks and stage together)" },
-  { scope: "flows", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+Z", label: "Redo" },
+  { scope: "flows", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
   { scope: "flows", action: "stagePen", keys: ["p"], label: "Stage: pen" },
   { scope: "flows", action: "stageLine", keys: ["l"], label: "Stage: line" },
   { scope: "flows", action: "stageArrow", keys: ["a"], label: "Stage: arrow" },
@@ -178,36 +210,52 @@ export const SHORTCUTS = [
   { scope: "flows", action: "stageText", keys: ["t"], label: "Stage: text" },
   { scope: "flows", action: "stageStencil", keys: ["s"], label: "Stage: stencil" },
   { scope: "flows", action: "stageEraser", keys: ["e"], label: "Stage: eraser" },
-  { scope: "flows", action: "stageToggle", keys: ["S"], display: "Shift+S", label: "Show or hide the stage" },
+  { scope: "flows", action: "stageToggle", keys: ["S"], display: "Shift+s", label: "Show or hide the stage" },
   { scope: "flows", action: "zoomWheel", keys: ["Alt+Wheel"], info: true, label: "Over the tracks: the timeline wider or narrower, at the pointer" },
+  { scope: "flows", action: "zoomStage", keys: ["Mod+Wheel"], info: true, label: "Over the stage: zoom" },
+  { scope: "flows", action: "noSnap", keys: ["Mod"], info: true, label: "Held while moving something on the stage: no snapping" },
+  { scope: "flows", action: "turnFree", keys: ["Shift"], info: true, label: "Held while turning a light on the stage: no steps" },
+  { scope: "flows", action: "turnSteps", keys: ["Shift"], info: true, label: "Held while turning something drawn on the stage: steps of 15°" },
+  { scope: "flows", action: "turnQuarter", keys: ["Shift+Click"], info: true, label: "On the buttons that turn the stage: 90° instead of 15°" },
   { scope: "flows", action: "all", keys: ["Mod+a"], label: "Select every keyframe and marker" },
   { scope: "flows", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
   { scope: "flows", action: "add", keys: ["Alt+Click"], info: true, label: "Add a keyframe in Select mode too" },
-  { scope: "flows", action: "pick", keys: ["Shift+Click", "Drag"], info: true, label: "Shift-click adds to the selection; drag over the lanes for a box" },
+  { scope: "flows", action: "pick", keys: ["Shift+Click", "Drag"], info: true, label: "Shift + click adds to the selection; drag over the lanes for a box" },
 ] as const satisfies readonly Shortcut[];
 
 type Entry = (typeof SHORTCUTS)[number];
 /** The actions a scope offers, for type-checked binding. */
 export type ActionOf<S extends ScopeId> = Exclude<Extract<Entry, { scope: S }>, { info: true }>["action"];
 
+/** Every action a scope lists, the elements' own and the gestures included: what a tooltip can name. */
+export type ListedOf<S extends ScopeId> = Extract<Entry, { scope: S }>["action"];
+
 export const shortcutsOf = (scope: ScopeId): readonly Shortcut[] => SHORTCUTS.filter((s) => s.scope === scope);
 export const shortcut = (scope: ScopeId, action: string): Shortcut | undefined => SHORTCUTS.find((s) => s.scope === scope && s.action === action);
 
 const NAMES: Record<string, string> = {
   ArrowLeft: "←", ArrowRight: "→", ArrowUp: "↑", ArrowDown: "↓", Enter: "↵", Escape: "Esc", " ": "Space", Delete: "Del",
-  Backspace: "⌫", Home: "Home", End: "End", Tab: "Tab",
+  Backspace: "⌫", Mod: "Ctrl",
 };
-/** One key as people read it: "Mod+s" → "⌘S", "Shift+N" → "⇧N", "Alt+ArrowUp" → "Alt ↑". */
+const GESTURES = new Set(["Click", "Drag", "Wheel"]);
+/** One key as people read it, the parts joined with spaces: "Mod+s" → "Ctrl + S", "Shift+N" → "Shift + N", "Alt+ArrowUp" → "Alt + ↑". */
 export function keyLabel(k: string): string {
-  const parts = k.split("+");
-  const key = parts.pop()!;
-  const mods = parts.map((m) => (m === "Mod" ? "⌘" : m === "Shift" ? "⇧" : m === "Alt" ? "Alt " : m));
-  // A shifted letter is named by its upper case in keys.ts ("Mod+Z" is ⌘⇧Z).
-  const shifted = key.length === 1 && key !== key.toLowerCase() && !parts.includes("Shift") ? "⇧" : "";
-  return `${mods.join("")}${shifted}${NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : key)}`;
+  const at = k.length > 1 ? k.lastIndexOf("+", k.length - 2) : -1;
+  const key = k.slice(at + 1), mods = at < 0 ? [] : k.slice(0, at).split("+");
+  // A shifted letter is named by its upper case in keys.ts ("Mod+Z" is Ctrl + Shift + Z).
+  if (key.length === 1 && key !== key.toLowerCase() && !mods.includes("Shift")) mods.push("Shift");
+  const name = NAMES[key] ?? (key.length === 1 ? key.toUpperCase() : mods.length && GESTURES.has(key) ? key.toLowerCase() : key);
+  return [...mods.map((m) => NAMES[m] ?? m), name].join(" + ");
 }
 /** How an entry's keys are listed. */
-export const keysLabel = (s: Shortcut): string => s.display ?? `${s.chord ? "G " : ""}${s.keys.map(keyLabel).join(" / ")}`;
+export const keysLabel = (s: Shortcut): string => (s.display ? keyLabel(s.display) : `${s.chord ? "G " : ""}${s.keys.map(keyLabel).join(" / ")}`);
+/** The key of one entry, for a tooltip, a menu or a hint: no key is typed by hand in a text. The first one where an entry has several, or the nth (the desktops' digits). */
+export function keyFor<S extends ScopeId>(scope: S, action: ListedOf<S>, nth?: number): string {
+  const s = shortcut(scope, action)!;
+  return keyLabel(nth === undefined ? s.display ?? s.keys[0] : s.keys[nth]);
+}
+/** A tooltip that names its button, with its key in brackets: "Undo (Ctrl + Z)". */
+export const tip = <S extends ScopeId>(label: string, scope: S, action: ListedOf<S>): string => `${label} (${keyFor(scope, action)})`;
 
 /** docs/shortcuts.md, generated so it cannot drift (shortcuts.test.ts compares it). */
 export function shortcutsMarkdown(): string {

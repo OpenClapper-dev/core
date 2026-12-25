@@ -2,7 +2,7 @@
 
 > **First app (v0.16.0).** The rebuild's page is [hardware](hardware.md) (step B9, [#381](https://github.com/OpenClapper-dev/core/issues/381)); the driver and protocol details below still hold. Code moved: `packages/vocab/src/{lighting,lightProxy,cameraControl}.ts` → `packages/ext-hardware/src/`, `apps/mobile/src/fixtures/` → `apps/mobile/src/ext/hardware/bt/`, `src/ble/` → `src/ext/hardware/ble/`.
 
-The picture of a Hollyland Mars 400S Pro wireless video transmitter on the phone, with HollyView's latency as the target (issue [#302](https://github.com/OpenClapper-dev/core/issues/302), part of epic [#206](https://github.com/OpenClapper-dev/core/issues/206)). Later it sits next to the lights and sequences on one screen. Setup → **Live picture** shows it.
+The picture of a Hollyland Mars 400S Pro wireless video transmitter on the phone, with HollyView's latency as the target (issue [#302](https://github.com/OpenClapper-dev/core/issues/302), part of epic [#206](https://github.com/OpenClapper-dev/core/issues/206)). Later it sits next to the lights and sequences on one screen. Hardware shows it on the transmitter's screen.
 
 **Status:** prototype, Android only, one transmitter at its default address. Tested on the owner's phone (2026-11-07): 1920 × 1080 at 25 fps, about 2.5 Mbit/s, 15–21 ms from a frame's last packet to display, no dropped frames. The picture is back within 3 s after reopening the screen or returning from the background, and the server stays reachable over mobile data meanwhile. The owner judged the latency fine by eye; a glass-to-glass measurement against HollyView is still open.
 
@@ -27,10 +27,10 @@ A local Expo module in Kotlin, because the low latency needs a pipeline without 
 - `H264Depacketizer.kt`: RTP to Annex-B frames (single NAL, STAP-A, FU-A). The transmitter packs SPS, PPS and the IDR slice into one RTP NAL unit joined by start codes, so each NAL unit is split at start codes inside it to find the parameter sets and key frames. A lost packet drops only its fragmented NAL; the decoder conceals the rest instead of freezing until the next key frame.
 - `Decoder.kt`: the hardware decoder (`MediaCodec`, low-latency mode on Android 11+). It starts as soon as SPS and PPS are known, not on an IDR frame: a low-latency stream may refresh gradually and never send one. A frame is rendered as soon as it is decoded; a full decoder drops the frame instead of queueing it.
 - `LinkSession.kt`: one session on its own thread. It retries after 1, 2, 5 s and gives up on a session after 3 s without a packet.
-- `VideoLinkView.kt`: a `TextureView` with the picture letterboxed; it runs while `active`, mounted and the surface exists. It reports its state once a second (`onStatus`): fps, Mbit/s, decode time (last packet to display), packets lost, frames dropped. Until the first frame it also reports what arrived (RTP packets, NAL units by type, the decoder state), and the screen logs it every 5 s to the debug log.
+- `VideoLinkView.kt`: a `TextureView` with the picture letterboxed; it runs while `active`, mounted and the surface exists. It reports its state once a second (`onStatus`): fps, Mbit/s, decode time (last packet to display), packets lost, frames dropped. Until the first frame it also reports what arrived (RTP packets, NAL units by type, the decoder state), and all of it is logged every 5 s to the [debug log](debug-log.md), not shown (#538).
 
 `src/screens/LivePicture.tsx` shows it with these numbers and keeps the screen on.
 
 ## Measuring latency
 
-Film a running clock with the camera that feeds the transmitter, then photograph the clock and the phone together; the difference is glass-to-glass. Do it once with HollyView and once here. The decode figure on screen is only the phone's share.
+Film a running clock with the camera that feeds the transmitter, then photograph the clock and the phone together; the difference is glass-to-glass. Do it once with HollyView and once here. The decode figure in the debug log is only the phone's share.

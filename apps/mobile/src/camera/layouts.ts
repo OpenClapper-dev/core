@@ -91,5 +91,5 @@ export async function copyLayoutToChange(from: PhoneLayout): Promise<void> {
     await putFile(id, { type: "layout", home: true, name: `${from.name}, copy`.slice(0, 120), body: from.body as unknown as Record<string, unknown> });
     await loadLayouts();
     chooseLayout(id);
-  } catch (e) { toast(`No copy: ${(e as Error).message}`, "danger"); }
+  } catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
 }

@@ -62,7 +62,7 @@ export function registerWorkspaceRoutes(r: Router<Ctx>) {
     const email = assertString(b.email, "email", 320);
     const role = assertEnum(b.role, "role", ROLES.filter((x) => x !== "owner"));
     const user = await env.DB.prepare("SELECT id FROM users WHERE email = ?1 COLLATE NOCASE AND status = 'active'").bind(email).first<{ id: string }>();
-    if (!user) throw new HttpError(404, "no account with this email on this instance");
+    if (!user) throw new HttpError(404, "no account with this email");
     const cur = await env.DB.prepare("SELECT role FROM workspace_members WHERE workspace_id = ?1 AND user_id = ?2").bind(wid, user.id).first<{ role: Role }>();
     assertCanManage(ctx, wid, cur?.role ?? null, role);
     await env.DB.prepare(

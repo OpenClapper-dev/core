@@ -9,6 +9,7 @@ import { useNaming } from "../naming";
 import { useFileArt } from "../fileArt";
 import { kindOf } from "../fileKinds";
 import { contextMenu } from "../hosts";
+import { keyFor } from "../shortcuts";
 import * as wm from "../wm/wm";
 
 /**
@@ -42,7 +43,7 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
     e.preventDefault();
     contextMenu(e, [
       { id: "open", label: "Open", icon: "external", run: () => open(f) },
-      { id: "rename", label: "Rename", icon: "edit", kbd: "F2", run: () => naming.rename(f) },
+      { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("start", "rename"), run: () => naming.rename(f) },
     ]);
   };
   const create = async () => {
@@ -62,7 +63,7 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
       </Toolbar>
       <div ref={pane} className="st-scroll st-start__body">
         {!list.length && !extra ? (
-          <EmptyState icon={kind.glyph} title={q ? "Nothing matches" : `No ${kind.plural.toLowerCase()} yet`}>{q ? "" : canCreate ? `Make the first one with New ${kind.label.toLowerCase()}.` : ""}</EmptyState>
+          <EmptyState icon={kind.glyph} title={q ? "Nothing matches" : `No ${kind.plural.toLowerCase()} yet`} />
         ) : (
           <FileGrid>
             {extra}

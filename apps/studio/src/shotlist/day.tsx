@@ -67,12 +67,12 @@ export function Day({ date, place, now, onOpenPlace, plan }: DayProps) {
   const fc = useForecast(pos, date, today);
   const [wx, setWx] = useState(false);
   const dialog = wx && place && <WeatherDialog fc={fc} date={date} today={today} place={place} sun={sun} now={now} onClose={() => setWx(false)} />;
-  if (!place) return <div className="sl-day"><Banner icon="pin" title="No location yet">The sun times and the forecast are for the list's location: choose it in the bar above.</Banner></div>;
+  if (!place) return <div className="sl-day"><Banner icon="pin" title="No location yet">Choose a location for sun times and the forecast.</Banner></div>;
   if (!pos || !sun) {
     return (
       <div className="sl-day">
         <Banner tone="warning" icon="pin" title={`${place.name} has no Position`} action={onOpenPlace && <Button icon="pin" onClick={onOpenPlace}>Set its Position</Button>}>
-          The sun times and the forecast need to know where the location is. Set its Position (in the location, or on the map in Locations), or choose another location in the bar above.
+          Sun times and the forecast need the location's Position.
         </Banner>
         <WeatherLine fc={fc} date={date} today={today} hasPos={false} onOpen={() => setWx(true)} />
         {dialog}

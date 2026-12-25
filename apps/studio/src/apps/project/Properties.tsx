@@ -63,7 +63,7 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
         )}
         {!defs.length && (
           <section className="pc-group">
-            <p className="pc-empty">This project has no properties yet. Make one with New property; the map, sets and locations offer the ones they need.</p>
+            <p className="pc-empty">This project has no properties yet.</p>
           </section>
         )}
         {sections.map((s) => (
@@ -79,7 +79,7 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
             ))}
           </section>
         ))}
-        <section className="pc-group"><h3><Icon name="extension" size={12} /> Provided by apps and extensions</h3><p className="pc-empty">None yet. An app or extension that calculates with a property brings it here, with a fixed meaning.</p></section>
+        <section className="pc-group"><h3><Icon name="extension" size={12} /> Provided by apps and extensions</h3><p className="pc-empty">None yet.</p></section>
       </div>
       <ResizablePanel side="right" defaultSize={380} min={300} max={560} className="pc-editpanel" aria-label="Property">
         <div className="pc-edit">
@@ -112,7 +112,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
   };
   const removeOption = async (id: string) => {
     const n = usesOf(files, d.id, id), label = draft.options?.find((o) => o.id === id)?.label;
-    if (n && !(await confirm({ title: `Remove “${label}”?`, message: `${n} file${n === 1 ? " uses" : "s use"} it and lose${n === 1 ? "s" : ""} the value.`, confirmLabel: "Remove", danger: true }))) return;
+    if (n && !(await confirm({ title: `Delete “${label}”?`, message: `${n} file${n === 1 ? " uses" : "s use"} it and lose${n === 1 ? "s" : ""} the value.`, confirmLabel: "Delete", danger: true }))) return;
     save((now) => {
       const map = now.dependsOn ? Object.fromEntries(Object.entries(now.dependsOn.map).map(([k, v]) => [k, v.filter((x) => x !== id)])) : null;
       return { ...now, options: now.options!.filter((o) => o.id !== id), ...(map ? { dependsOn: { ...now.dependsOn!, map } } : {}) };
@@ -132,16 +132,16 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
   return (
     <>
       <FormField label="Name"><TextInput value={d.name} required maxLength={120} onCommit={(to) => saveDefinition(d, { name: to }).catch(toastError)} /></FormField>
-      <FormField label="Field type" hint={draft.field === "reference" ? "Points at files; search, filters and the board work with it." : draft.field === "position" ? "A place as latitude and longitude."
-        : draft.field === "light" ? "The light a file needs. Its values are fixed, so the shot list (and whatever else plans by the light) can rely on them."
-          : draft.field === "id" ? "Made from other properties of the file by a pattern; not typed on the file. A quick version for the shot list, to be reworked (#609)." : undefined}>
+      <FormField label="Field type" hint={draft.field === "reference" ? "Refers to files; search, filters and the board work with it." : draft.field === "position" ? "A place as latitude and longitude."
+        : draft.field === "light" ? "The light a file needs. Its values are fixed."
+          : draft.field === "id" ? "Made from other properties of the file by a pattern." : undefined}>
         <Select value={draft.field} onChange={(v) => void setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
       </FormField>
       {draft.field === "number" && (
         <FormField label="Unit" hint="Shown after the number, e.g. mm or m."><TextInput size="sm" value={draft.unit ?? ""} maxLength={12} style={{ width: 120 }} onCommit={(u) => save(({ unit: _u, ...rest }) => (u ? { ...rest, unit: u } : rest))} /></FormField>
       )}
       {draft.field === "reference" && (
-        <FormField label="Points at" hint="Nothing ticked: any file of the project.">
+        <FormField label="Refers to" hint="Nothing selected: any file of the project.">
           <div className="pc-on">
             {PROPERTY_TYPES.map((t) => { const k = kindOf(t); return <Checkbox key={t} checked={!!draft.targets?.includes(t)} onChange={(c) => save((now) => ({ ...now, targets: c ? [...(now.targets ?? []), t] : (now.targets ?? []).filter((x) => x !== t) }))}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>; })}
             <Checkbox checked={!!draft.many} onChange={(c) => save((now) => ({ ...now, many: c }))}>Several files</Checkbox>
@@ -164,7 +164,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
                 <span className="pc-option__acts">
                   <Button size="sm" variant="quiet" icon="arrow-up" label="Earlier" disabled={i === 0} onClick={() => moveOption(i, -1)} />
                   <Button size="sm" variant="quiet" icon="arrow-down" label="Later" disabled={i === draft.options!.length - 1} onClick={() => moveOption(i, 1)} />
-                  <Button size="sm" variant="quiet" icon="close" label={`Remove ${o.label}`} disabled={draft.options!.length <= 1} onClick={() => void removeOption(o.id)} />
+                  <Button size="sm" variant="quiet" icon="close" label={`Delete ${o.label}`} disabled={draft.options!.length <= 1} onClick={() => void removeOption(o.id)} />
                 </span>
               </div>
             ))}
@@ -202,7 +202,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
           ); })}
         </div>
       </FormField>
-      <FormField label="Section" hint="A heading in the properties list; visual only. Pick one that exists, or type a new name.">
+      <FormField label="Section" hint="A heading in the properties list.">
         <Combobox value={draft.section ?? ""} placeholder="No section" options={[{ value: "", label: "No section" }, ...sections.map((x) => ({ value: x, label: x }))]}
           onChange={(v) => save(({ section: _s, ...rest }) => (v ? { ...rest, section: v } : rest))} onCreate={(v) => save((now) => ({ ...now, section: v.slice(0, 60) }))} />
       </FormField>

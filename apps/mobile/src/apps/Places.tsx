@@ -94,7 +94,7 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
       ) : (
         <FlatList key={cols} data={list} numColumns={cols} keyExtractor={(f) => f.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
           columnWrapperStyle={{ gap: 2, paddingHorizontal: 1 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
-          ListEmptyComponent={<Empty icon={k.icon} title={`No ${k.plural.toLowerCase()} yet`} body={`Make one with the plus. The Studio makes them too, and assembles their pictures.`} />}
+          ListEmptyComponent={<Empty icon={k.icon} title={`No ${k.plural.toLowerCase()} yet`} body="Make one with the plus." />}
           renderItem={({ item }) => <Tile f={item} files={files} onPress={() => setOpen(item.id)} />} />
       )}
     </Screen>
@@ -155,7 +155,7 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
       takeFile(await putFile(id, { type: "canvas", project_id: f.project_id!, internal_of: f.id, body: emptyCanvas() as unknown as Record<string, unknown> }));
       await saveContent([...content, id]);
       setEditing(id);
-    } catch (e) { toast(`No canvas: ${(e as Error).message}`, "danger"); }
+    } catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
 
   if (editing) return <CanvasWeb id={editing} name={files.get(editing)?.name ?? "Canvas"} onClose={() => { setEditing(null); void loadLibrary(); }} />;
@@ -217,7 +217,7 @@ function AddSheet({ files, self, have, onClose, onAdd }: { files: ReadonlyMap<st
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, undefined, { numeric: true }));
   const icon = (t: string): IconName => (t === "photo" ? "image" : t === "canvas" ? "brush" : KINDS[t as Kind]?.icon ?? "file");
   return (
-    <Sheet visible title="Add files" sub={chosen.length ? `${chosen.length} chosen` : "Pick several"} onClose={onClose} doneLabel="Add" onDone={() => onAdd(chosen)}>
+    <Sheet visible title="Add files" sub={chosen.length ? `${chosen.length} selected` : "Pick several"} onClose={onClose} doneLabel="Add" onDone={() => onAdd(chosen)}>
       <SheetList>
         {!offered.length ? <Block><Hint>Nothing else in the project to add.</Hint></Block>
           : offered.map((x) => <ListRow key={x.id} icon={icon(x.type)} title={x.name} selected={chosen.includes(x.id)} trailing={null} onPress={() => setChosen(chosen.includes(x.id) ? chosen.filter((y) => y !== x.id) : [...chosen, x.id])} />)}

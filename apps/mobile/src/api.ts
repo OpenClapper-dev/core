@@ -32,7 +32,7 @@ export const canCall = () => isConfigured && !isOfflineMode() && !!getToken();
 
 /** One request; `body` is sent as JSON. */
 export async function call<T>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
-  if (!isConfigured) throw new ApiError(0, "API not configured in this build");
+  if (!isConfigured) throw new ApiError(0, "this build has no server");
   if (isOfflineMode()) throw new ApiError(0, "offline mode is on");
   if (!getToken()) throw new ApiError(401, "not signed in");
   const started = Date.now();
@@ -56,7 +56,7 @@ export async function call<T>(path: string, init: { method?: string; body?: unkn
   const text = await res.text();
   let body: unknown = null;
   try { body = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
-  if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | null)?.error ?? `HTTP ${res.status}`, body);
+  if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | null)?.error ?? `the server answered with an error (${res.status})`, body);
   return body as T;
 }
 
@@ -67,11 +67,11 @@ export const isRejection = (e: unknown) => e instanceof ApiError && e.status >= 
 
 /** Sign in with email and password. Not through call(): there is no session yet, and a 401 here is a wrong password. */
 export async function signIn(email: string, password: string): Promise<void> {
-  if (!isConfigured) throw new ApiError(0, "API not configured in this build");
+  if (!isConfigured) throw new ApiError(0, "this build has no server");
   const res = await fetch(`${API_URL}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ email, password, client: "mobile" }) });
   if (isWebPage(res)) throw new ApiError(0, WEB_PAGE);
   const body = (await res.json().catch(() => null)) as { token?: string; user?: { id: string; email: string }; error?: string } | null;
-  if (!res.ok || !body?.token || !body.user) throw new ApiError(res.status, body?.error ?? `HTTP ${res.status}`, body);
+  if (!res.ok || !body?.token || !body.user) throw new ApiError(res.status, body?.error ?? `the server answered with an error (${res.status})`, body);
   log("info", "signed in", { email: body.user.email });
   setSession({ token: body.token, email: body.user.email, userId: body.user.id });
 }
@@ -157,7 +157,7 @@ export const putPhoto = (id: string, meta: PhotoMeta) => call<{ file: FileRec }>
  * disk, also for a large original); stored once, a second upload answers `already`. Answers as call().
  */
 export async function putPhotoPart(id: string, part: ImageSize, file: File, type: string): Promise<void> {
-  if (!isConfigured) throw new ApiError(0, "API not configured in this build");
+  if (!isConfigured) throw new ApiError(0, "this build has no server");
   if (isOfflineMode()) throw new ApiError(0, "offline mode is on");
   if (!getToken()) throw new ApiError(401, "not signed in");
   const path = `/api/photos/${id}/${part}`;
@@ -174,7 +174,7 @@ export async function putPhotoPart(id: string, part: ImageSize, file: File, type
   log(res.status < 400 ? "debug" : "warn", "upload", { path, status: res.status, ms: Date.now() - started, bytes: file.size });
   if (res.status === 401) { setSession(null); throw new ApiError(401, "session expired, please sign in again"); }
   if (res.status >= 400) {
-    let msg = `HTTP ${res.status}`;
+    let msg = `the server answered with an error (${res.status})`;
     try { msg = (JSON.parse(res.body) as { error?: string }).error ?? msg; } catch { /* not JSON */ }
     throw new ApiError(res.status, msg);
   }

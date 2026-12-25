@@ -127,7 +127,7 @@ function Camera({ active }: { active: boolean }) {
   if (!perm.hasPermission) {
     return (
       <View style={s.blank}>
-        <Empty icon="camera" title="Camera access needed" body="OpenClapper takes photos with the phone's camera.">
+        <Empty icon="camera" title="Camera access needed">
           <Button label="Allow the camera" icon="camera" onPress={() => { if (perm.canRequestPermission) void perm.requestPermission(); else void Linking.openSettings(); }} />
         </Empty>
       </View>
@@ -394,14 +394,14 @@ function FolderSheet({ project, current, folders, onClose }: { project: string; 
   const make = async () => {
     if (!canCall()) { toast("A new folder needs a connection", "danger"); return; }
     try { const id = randomUUID(); const f = await putFile(id, { type: "folder", project_id: project, name: name.trim() || "Photos" }); await loadLibrary(); set(f.id); }
-    catch (e) { toast(`No folder: ${(e as Error).message}`, "danger"); }
+    catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
   return (
     <Sheet visible title="New photos go to" onClose={onClose}>
       <SheetList>
         <ListRow icon="folder" title="The top level of the project" selected={!current} trailing={null} onPress={() => set(null)} />
         {folders.map((f) => <ListRow key={f.id} icon="folder" title={f.name} selected={current === f.id} trailing={null} onPress={() => set(f.id)} />)}
-        <Block><SectionLabel>A new folder</SectionLabel><NameInput value={name} onChange={setName} placeholder="Name" /><Button kind="secondary" icon="plus" label="Make it and use it" onPress={() => void make()} /></Block>
+        <Block><SectionLabel>A new folder</SectionLabel><NameInput value={name} onChange={setName} placeholder="Name" /><Button kind="secondary" icon="plus" label="Create and use it" onPress={() => void make()} /></Block>
       </SheetList>
     </Sheet>
   );
@@ -435,7 +435,7 @@ function NameInput({ value, onChange, placeholder }: { value: string; onChange: 
 /**
  * A camera control (ux-5-phone.md): black with a white outline and a white icon when off, so it reads over any
  * picture (#426: no see-through fill, no muted outline); filled in the accent colour when on; with text a pill.
- * Its size is this device's choice (Setup › Camera buttons).
+ * Its size is this device's choice (Settings › Camera).
  */
 function CamButton({ icon, text, label, on, warn, disabled, onPress }: { icon?: IconName; text?: string; label: string; on?: boolean; warn?: boolean; disabled?: boolean; onPress: () => void }) {
   const s = useStyles();

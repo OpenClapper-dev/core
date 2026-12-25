@@ -66,7 +66,7 @@ function StartUp({ ready, onDone }: { ready: boolean; onDone: () => void }) {
   );
 }
 
-/** The tabs this device shows: its choice, without apps this build does not have or whose extension is off, and Setup always last. */
+/** The tabs this device shows: its choice, without apps this build does not have or whose extension is off, and Settings always last. */
 function useTabs(): PhoneApp[] {
   const dev = device.use();
   const on = useExtensionsOn();

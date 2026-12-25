@@ -16,7 +16,7 @@ What depends on the switch:
 | --- | --- | --- |
 | Studio launcher, palette, desktop search | The extension's apps are offered (under "Extensions" in the launcher) | Not offered |
 | A window of an extension's app (restored, or from a link) | The app | "Needs the … extension" with a way to the switch |
-| Phone tabs | The extension's apps can be tabs | A device's tab of it is kept in its choice and not shown; Setup › Tabs does not offer it |
+| Phone tabs | The extension's apps can be tabs | A device's tab of it is kept in its choice and not shown; Settings › Tabs does not offer it |
 | Its files and devices | Usable | Kept; shown as needing it |
 
 ## Packaging
@@ -37,7 +37,7 @@ What depends on the switch:
 | Camera controls | `registerCameraControl` (`packages/model/src/layout.ts`), what a tap does on the phone `registerCameraControlView` (`apps/mobile/src/camera/controls.ts`, a sheet over the camera) |
 | Devices app | `registerDeviceView` and `registerPhoneTab` (`apps/studio/src/devices.ts`) |
 | Sync tasks on the phone | `onSync` (`apps/mobile/src/sync.ts`), registered after the upload queue |
-| Channels on the phone link | Any channel name other than `link` and `layout` is carried unread ([camera layouts](camera-layouts.md), "The phone link") |
+| Channels on the phone link | Any channel name other than `link` and `layout` is carried unread ([camera layouts](camera-layouts.md), "The device link") |
 | Worker routes and tables | `registerExtensionRoutes` (`apps/worker/src/extensions.ts`); tables of its own, no column on a core table |
 
 The Worker registers every extension whatever the projects switch: an extension's routes work for the account, the switch governs what the clients offer.

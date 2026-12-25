@@ -58,7 +58,7 @@ export function RemoteFile({ remote, imported }: { remote: PhoneRemote | null; i
     return (
       <Block>
         <SectionLabel>{`Import “${read.name}”`}</SectionLabel>
-        <Hint>Give each pane a device of yours. Only devices of the model the pane was made for are offered; its controls come along. A pane can stay without one for now.</Hint>
+        <Hint>Give each pane a device of the model it was made for. A pane can stay without one.</Hint>
         {read.body.panes.map((p, i) => {
           const c = choices[i], m = c.model ? modelOf(c.model) : undefined;
           return (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
-import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, isFiltering, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
+import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
 import { useLinkStatus } from "../../../link";
 import { useBack } from "../../../shell/back";
 import { persisted } from "../../../store";
@@ -71,10 +71,10 @@ export function HardwareApp({ active }: { active: boolean }) {
   return (
     <Screen header={<Header title="Hardware" sub={`${devices.length} device${devices.length === 1 ? "" : "s"}`} actions={[{ icon: "plus", label: "Add a device", onPress: () => setPage("add") }, { icon: "settings", label: "Hardware settings", onPress: () => setPage("keys") }]} />} onRefresh={refresh}>
       <Block>
-        <Toggle label="This device holds the connections" value={running} onChange={(on) => (on ? startProxy() : stopProxy())}
-          meta={running ? `Proxy on · ${link.studios ? `${link.studios} Studio tab${link.studios === 1 ? "" : "s"} attached` : "no Studio open"} · the screen stays on` : state?.proxy ? `Another device holds them: ${state.phone.name || "a device"}` : "Off: nothing is connected"} />
+        <Toggle label="This device is the proxy" value={running} onChange={(on) => (on ? startProxy() : stopProxy())}
+          meta={running ? `Proxy on · ${link.studios ? `the Studio is open in ${link.studios} tab${link.studios === 1 ? "" : "s"}` : "no Studio open"} · the screen stays on` : state?.proxy ? `The proxy is ${state.phone.name || "another device"}` : "Off. The proxy holds the Bluetooth connections to the lights and cameras."} />
         {running && <KeepAwake />}
-        {running && !link.open && <Hint>Not connected to the server: only this device can control the devices now.</Hint>}
+        {running && !link.open && <Hint>Not connected to the server: only this phone can control the lights and cameras now.</Hint>}
       </Block>
       <Block>
         <Seg block accessibilityLabel="View" value={v} onChange={(x) => view.set(x)} options={[{ id: "table", label: "Table" }, { id: "cards", label: "Cards" }]} />
@@ -97,7 +97,7 @@ export function HardwareApp({ active }: { active: boolean }) {
         )}
       </Block>
       {!devices.length && <Block><Empty icon="light-fixture" title="No devices yet" body="Add lights, a battery, a camera or a transmitter." /><Button icon="plus" label="Add a device" onPress={() => setPage("add")} /></Block>}
-      {devices.length > 0 && !shown.length && <Block><Empty icon="search" title="No device matches" body={isFiltering(filter) ? "Nothing passes the search and filters." : undefined} /><Button kind="secondary" icon="close" label="Clear the filters" onPress={() => setFilter({})} /></Block>}
+      {devices.length > 0 && !shown.length && <Block><Empty icon="search" title="No device matches" /><Button kind="secondary" icon="close" label="Clear the filters" onPress={() => setFilter({})} /></Block>}
       {groups.map((g) => {
         // Folding is for the whole list; a group in focus is open.
         const isShut = !filter.group && shut.includes(g.key);

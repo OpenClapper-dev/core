@@ -13,7 +13,7 @@ export function SignInGate({ onSignIn, onSkip }: { onSignIn: () => void; onSkip:
       <ScrollView contentContainerStyle={s.body}>
         <View style={s.brandRow}><Mark size={32} /><Text style={s.brand}>OpenClapper</Text></View>
         <Text style={s.title}>Sign in</Text>
-        <Text style={s.text}>Sign in to send your photos to your projects, with the same account as in the Studio. You stay signed in while you use the app.</Text>
+        <Text style={s.text}>Sign in with your Studio account to send photos to your projects.</Text>
       </ScrollView>
       <ActionBar style={{ flexDirection: "column" }}>
         <Button icon="login" label="Sign in" onPress={onSignIn} />
@@ -73,13 +73,13 @@ export function ProjectList({ onPicked }: { onPicked?: () => void }) {
       <Sheet visible={naming !== null} title="New project" onClose={() => setNaming(null)} doneLabel="Create" onDone={() => { if (naming?.trim()) { createProject(naming); setNaming(null); onPicked?.(); } }}>
         <SectionLabel>Name</SectionLabel>
         <Input value={naming ?? ""} onChangeText={setNaming} autoFocus returnKeyType="done" onSubmitEditing={() => { if (naming?.trim()) { createProject(naming); setNaming(null); onPicked?.(); } }} />
-        <Hint>Made on the server at the next sync. If a project of that name exists there, its photos go into that one.</Hint>
+        <Hint>Created on the server once this device is online. If a project of that name exists there, its photos go into that one.</Hint>
       </Sheet>
     </>
   );
 }
 
-/** Shown in place of an app that works inside a project while none is chosen. Setup stays reachable. */
+/** Shown in place of an app that works inside a project while none is chosen. Settings stays reachable. */
 export function ProjectGate({ app }: { app: string }) {
   const s = useStyles();
   return (

@@ -14,7 +14,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   // Access sends its login page when the session ran out: go through it again.
   if (res.redirected) { location.reload(); throw new ApiError(401, "signed out"); }
   const body = (await res.json().catch(() => null)) as ({ error?: string } & T) | null;
-  if (!res.ok) throw new ApiError(res.status, body?.error ?? `HTTP ${res.status}`);
+  if (!res.ok) throw new ApiError(res.status, body?.error ?? `The server answered with an error (${res.status})`);
   return body as T;
 }
 const send = <T,>(method: string, path: string, body?: unknown) => request<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });

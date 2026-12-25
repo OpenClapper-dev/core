@@ -15,6 +15,7 @@ import { suggestKinds } from "./bt/registry";
 import { hub, watchAppState } from "./hub";
 import { getDevices, getFixtures, onDevicesChange, onSleepSent, syncDevices } from "./library";
 import { forgetGroups, getMeshNetworks, groupsEnabled, setGroupsEnabled } from "./meshNetworks";
+import { pairingFailure } from "./pairingText";
 import { provisionFixture } from "./provisionFlow";
 
 /**
@@ -122,7 +123,7 @@ onChannel(HARDWARE_CHANNEL, (m) => {
     const r = parseHardwareRequest(m), me = device.get().file?.id;
     if (!r || (r.type !== "proxy.ask" && r.type !== "proxy.take")) return;
     if (r.phone === me) { if (r.type === "proxy.ask" && !running) startProxy(); }
-    else if (running) { stopProxy(); toast(r.phone ? "Another device holds the connections now" : "The Studio let go of the connections here"); }
+    else if (running) { stopProxy(); toast(r.phone ? "Another device is the proxy now" : "The Studio switched the proxy off here"); }
     return;
   }
   if (!running) return;
@@ -276,7 +277,7 @@ async function startScan() {
 
 let provisioning = false;
 addRestartCheck(() => (provisioning ? "a light is being paired" : null));
-addRestartCheck(() => (running ? "this device holds the connections (a restart lets them go)" : null));
+addRestartCheck(() => (running ? "this device is the proxy (a restart drops its connections)" : null));
 /** Pairs a mesh light into the phone's network (or runs its setup again). The light needs the radio to itself, so every connection is let go meanwhile. */
 async function provision(deviceId: string, fresh: boolean) {
   const state = (s: Omit<HardwareProvision, "type" | "device">) => report({ type: "provision.state", device: deviceId, ...s });
@@ -287,7 +288,7 @@ async function provision(deviceId: string, fresh: boolean) {
   await syncDevices();
   const f = getFixtures().find((x) => x.id === deviceId);
   const resume = !!f?.mesh && !fresh;
-  if (!f) { provisioning = false; state({ phase: "error", stage: null, resume, error: "The device does not know this light yet; try again." }); return; }
+  if (!f) { provisioning = false; state({ phase: "error", stage: null, resume, error: "The phone does not know this light yet; try again." }); return; }
   pause();
   let stage: HardwareProvision["stage"] = null;
   try {
@@ -296,7 +297,7 @@ async function provision(deviceId: string, fresh: boolean) {
     state({ phase: "done", stage, resume });
   } catch (e) {
     log("warn", "proxy: pairing failed", { device: deviceId, error: e });
-    state({ phase: "error", stage, resume, error: e instanceof Error ? e.message : String(e) });
+    state({ phase: "error", stage, resume, error: pairingFailure(e, stage) });
   } finally {
     provisioning = false;
     resumeLeases();

@@ -31,7 +31,7 @@ export function ResizablePanel({ side = "left", defaultSize = 220, min = 120, ma
   if (closed) return (
     <div ref={ref} className={cx("oc-panel", "oc-panel--closed", side !== "left" && `oc-panel--${side}`, className)} {...rest}>
       {/* Keyed apart from the grip: reused as the same element, the release that ends a closing pull would click the rail and reopen the panel. */}
-      <button key="rail" type="button" className={cx("oc-panel__rail", vertical && "oc-panel__rail--v", grip.dragging && "is-dragging")} aria-label="Open the panel" title="Open the panel (click, or drag)" onClick={() => setClosed(false)} onPointerDown={grip.props.onPointerDown} onPointerUp={grip.props.onPointerUp}><Icon name={open} size={12} /></button>
+      <button key="rail" type="button" className={cx("oc-panel__rail", vertical && "oc-panel__rail--v", grip.dragging && "is-dragging")} aria-label="Open the panel" title="Open the panel" onClick={() => setClosed(false)} onPointerDown={grip.props.onPointerDown} onPointerUp={grip.props.onPointerUp}><Icon name={open} size={12} /></button>
     </div>
   );
   return (

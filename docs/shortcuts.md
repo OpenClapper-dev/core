@@ -7,33 +7,34 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 
 | Keys | What |
 | --- | --- |
-| ⌘K | Search files, apps and windows |
+| Ctrl + K | Search files, apps and windows |
 | ? | All shortcuts |
 | G F | Open Files |
 | G M | Open Photos (Files) |
 | G P | Open the project's settings |
 | G , | Open Settings |
 | Esc | Close or back out one level; cancel a drag |
-| Alt ← → ↑ ↓ | Move the focused item of a list one place (cards that wrap also a row up or down) |
+| Alt + ↓ | In a date or time field: open the calendar or the times |
+| Alt + ← → ↑ ↓ | Move the focused item of a list one place (cards that wrap also a row up or down) |
 
 ## Windows (always live, like Everywhere)
 
 | Keys | What |
 | --- | --- |
-| ⌘` / ⌘Alt PageDown | Next window |
-| ⌘Alt PageUp | Previous window |
-| ⌘Alt W | Close the window |
-| ⌘Alt ↓ | Minimise the window |
-| ⌘Alt ↑ | Maximise or restore the window |
-| ⌘Alt ← | Snap the window to the left half |
-| ⌘Alt → | Snap the window to the right half |
-| ⌘Alt D | Show the desktop (again: bring the windows back) |
-| ⌘Alt V | Task view: every desktop and its windows |
-| ⌘Alt ⇧→ | Next desktop |
-| ⌘Alt ⇧← | Previous desktop |
-| ⌘Alt N | New desktop (and go there) |
-| ⌘Alt 1–9 | Go to desktop 1–9 |
-| ⌘Alt⇧ 1–9 | Move the window to desktop 1–9 |
+| Ctrl + ` / Ctrl + Alt + PageDown | Next window |
+| Ctrl + Alt + PageUp | Previous window |
+| Ctrl + Alt + W | Close the window |
+| Ctrl + Alt + ↓ | Minimise the window |
+| Ctrl + Alt + ↑ | Maximise or restore the window |
+| Ctrl + Alt + ← | Snap the window to the left half |
+| Ctrl + Alt + → | Snap the window to the right half |
+| Ctrl + Alt + D | Show the desktop (again: bring the windows back) |
+| Ctrl + Alt + V | Task view: every desktop and its windows |
+| Ctrl + Alt + Shift + → | Next desktop |
+| Ctrl + Alt + Shift + ← | Previous desktop |
+| Ctrl + Alt + N | New desktop (and go there) |
+| Ctrl + Alt + 1–9 | Go to desktop 1–9 |
+| Ctrl + Alt + Shift + 1–9 | Move the window to desktop 1–9 |
 
 ## Files
 
@@ -43,22 +44,22 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | J / ↓ | Next file |
 | K / ↑ | Previous file |
 | ↵ | Open the file (a folder: go into it) |
-| ⌫ / Alt ↑ | Up to the folder above (in Media: back from a collection) |
+| ⌫ / Alt + ↑ | Up to the folder above (in Media: back from a collection) |
 | F2 | Rename in place (or click the name of the selected file, after a pause) |
 | Del | Move to the recycle bin |
-| ⇧N | New folder here |
-| ⌘A | Tick everything listed (Ctrl-click ticks one, Shift-click a range) |
-| Esc | Clear the ticks |
+| Shift + N | New folder here |
+| Ctrl + A | Select everything listed (Ctrl + click selects one more, Shift + click a range) |
+| Esc | Clear the selection |
 | Drag | Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import |
-| Right-click | Open, rename, duplicate, collections (group, add to, take out, ungroup), move, shortcut on the desktop, pin, recycle bin |
-| Right-click / ⇧F10 | On the header row of the list (Shift+F10: on a focused header): show and hide columns, sort, size to fit |
+| Right-click | Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin |
+| Right-click / Shift + F10 | On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit |
 
 ## Desktop icons
 
 | Keys | What |
 | --- | --- |
 | ↵ | Open the selected icon (or double-click it) |
-| ⌘A | Select every icon |
+| Ctrl + A | Select every icon |
 | Esc | Clear the selection |
 | F2 | Rename the selected icon in place (or click its name, after a pause) |
 | Del | Selected icons to the recycle bin |
@@ -66,7 +67,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | → | Select the icon to the right |
 | ↑ | Select the icon above |
 | ↓ | Select the icon below |
-| Click / Drag | Ctrl-click toggles, Shift-click adds; drag on the empty desktop to select with a rubber band |
+| Click / Drag | Ctrl + click toggles, Shift + click adds; drag on the empty desktop to select with a rubber band |
 | Drag | Move the selected icons, each to a free cell · onto a folder icon: into that folder · onto the recycle bin: delete |
 | Right-click | On an icon: open, rename, show in Files, recycle bin · on the desktop: new folder, new shortcut, arrange |
 
@@ -75,7 +76,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Keys | What |
 | --- | --- |
 | / | Focus the search |
-| ⌘A | Select everything listed |
+| Ctrl + A | Select everything listed |
 | R | Restore the selected entries (or double-click one) |
 | Del | Delete the selected entries for good |
 
@@ -86,6 +87,38 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | ← | Previous photo |
 | → | Next photo |
 
+## Canvas
+
+| Keys | What |
+| --- | --- |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z | Redo |
+| V | Move |
+| P | Pen |
+| E | Eraser |
+| L | Line |
+| A | Arrow |
+| R | Rectangle |
+| O | Ellipse |
+| T | Text |
+| S | Stencil |
+| I | Place a photo |
+| C | Comment |
+| Del | Delete the selected objects |
+| Ctrl + D | Duplicate the selected objects |
+| Ctrl + G | Group the selected objects |
+| Ctrl + Shift + G | Ungroup |
+| Esc | Clear the selection, back to Move |
+| Shift + click | Add an object to the selection, or leave it out |
+| Alt + drag | Drag a copy |
+| Ctrl | Held while moving: no snapping |
+| Shift | Held while rotating: steps of 15° |
+| Space | Held: drag the view |
+| Ctrl + wheel | Zoom at the pointer |
+| + | Zoom in |
+| - | Zoom out |
+| 0 | Fit the canvas into the view |
+
 ## Start screens (an app opened without a file)
 
 | Keys | What |
@@ -93,7 +126,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | F2 | Rename the focused file in place |
 | Right-click | On a file: open, rename |
 
-## Timeline
+## Timeline (the zoom also in the Master timeline)
 
 | Keys | What |
 | --- | --- |
@@ -102,18 +135,19 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | → | Next clip |
 | Home | First clip |
 | End | Last clip |
-| Alt ← | Move the chosen clips earlier |
-| Alt → | Move the chosen clips later |
-| - | Hold the chosen clips 0.5 s shorter |
-| + | Hold the chosen clips 0.5 s longer |
-| D | Type the chosen clip's hold time |
-| P | A placeholder after the chosen clip |
-| C | A chapter starts at the chosen clip (or no more) |
-| Delete | Remove the chosen clips |
-| ⌘A | Choose every clip |
-| ⌘Z | Undo |
-| Mod+Shift+Z | Redo |
-| ⇧Click | Choose several clips: Shift adds a range, Ctrl one more |
+| Alt + ← | Move the selected clips earlier |
+| Alt + → | Move the selected clips later |
+| - | Hold the selected clips 0.5 s shorter |
+| + | Hold the selected clips 0.5 s longer |
+| D | Type the selected clip's hold time |
+| P | A placeholder after the selected clip |
+| C | A chapter starts at the selected clip (or no more) |
+| Del | Remove the selected clips |
+| Ctrl + A | Select every clip |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z | Redo |
+| Shift + click | Select several clips: Shift adds a range, Ctrl one more |
+| Ctrl + wheel | Zoom the strip |
 
 ## Shot · progression
 
@@ -122,21 +156,21 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Space | Play or pause the progression |
 | ← | Playhead 0.1 s back |
 | → | Playhead 0.1 s on |
-| Shift+← | Playhead 1 s back |
-| Shift+→ | Playhead 1 s on |
+| Shift + ← | Playhead 1 s back |
+| Shift + → | Playhead 1 s on |
 | Home | Playhead to the start |
 | End | Playhead to the end |
-| Delete | Delete the chosen items |
-| ⌘X | Cut the chosen items |
-| ⌘C | Copy the chosen items |
-| ⌘V | Paste after the chosen items, or at the playhead |
-| ⌘D | Duplicate the chosen items |
-| ⌘A | Choose every item |
-| ⌘Z | Undo |
-| Mod+Shift+Z | Redo |
-| Esc | Clear the choice, or back to the playhead |
-| ⇧Click / Drag | Shift adds a range, Ctrl one more; drag over the track for a box, drag items to move them |
-| ⌘Wheel | Zoom the track |
+| Del | Delete the selected items |
+| Ctrl + X | Cut the selected items |
+| Ctrl + C | Copy the selected items |
+| Ctrl + V | Paste after the selected items, or at the playhead |
+| Ctrl + D | Duplicate the selected items |
+| Ctrl + A | Select every item |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z | Redo |
+| Esc | Clear the selection, or back to the playhead |
+| Shift + click / Drag | Shift adds a range, Ctrl one more; drag over the track for a box, drag items to move them |
+| Ctrl + wheel | Zoom the track |
 
 ## Flows (extension)
 
@@ -147,10 +181,10 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | V | Select mode: clicks select, never add; on the stage, Move |
 | I | Insert mode: a click on a lane adds a keyframe |
 | M | A marker at the playhead |
-| Shift+M | A range marker: in, then out |
-| Delete | Delete the selected keyframes and markers, or what is chosen on the stage |
-| ⌘Z | Undo (tracks and stage together) |
-| Mod+Shift+Z | Redo |
+| Shift + M | A range marker: in, then out |
+| Del | Delete the selected keyframes and markers, or what is selected on the stage |
+| Ctrl + Z | Undo (tracks and stage together) |
+| Ctrl + Shift + Z | Redo |
 | P | Stage: pen |
 | L | Stage: line |
 | A | Stage: arrow |
@@ -159,10 +193,15 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | T | Stage: text |
 | S | Stage: stencil |
 | E | Stage: eraser |
-| Shift+S | Show or hide the stage |
-| Alt Wheel | Over the tracks: the timeline wider or narrower, at the pointer |
-| ⌘A | Select every keyframe and marker |
+| Shift + S | Show or hide the stage |
+| Alt + wheel | Over the tracks: the timeline wider or narrower, at the pointer |
+| Ctrl + wheel | Over the stage: zoom |
+| Ctrl | Held while moving something on the stage: no snapping |
+| Shift | Held while turning a light on the stage: no steps |
+| Shift | Held while turning something drawn on the stage: steps of 15° |
+| Shift + click | On the buttons that turn the stage: 90° instead of 15° |
+| Ctrl + A | Select every keyframe and marker |
 | Esc | Clear the selection |
-| Alt Click | Add a keyframe in Select mode too |
-| ⇧Click / Drag | Shift-click adds to the selection; drag over the lanes for a box |
+| Alt + click | Add a keyframe in Select mode too |
+| Shift + click / Drag | Shift + click adds to the selection; drag over the lanes for a box |
 

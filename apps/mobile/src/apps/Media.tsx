@@ -99,17 +99,17 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
   const make = async () => {
     if (!picked?.length) return;
     try { const name = await makeCollection(picked, holder?.type === "folder" ? holder.id : null); setPicked(null); toast(`${name} made`); }
-    catch (e) { toast(`No collection: ${(e as Error).message}`, "danger"); }
+    catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
 
-  const title = picked ? `${picked.length} chosen` : holder?.name ?? "Media";
-  const sub = picked ? "Tap photos to choose them" : holder ? (inColl ? `Collection · ${photos.length} photos` : "Folder") : project?.name;
+  const title = picked ? `${picked.length} selected` : holder?.name ?? "Media";
+  const sub = picked ? "Tap photos to select them" : holder ? (inColl ? `Collection · ${photos.length} photos` : "Folder") : project?.name;
   const stackSwitch = <Seg options={[{ id: "stacked", icon: "layers" }, { id: "spread", icon: "grid" }]} value={spread ? "spread" : "stacked"} onChange={(v) => spreadOut.set(v === "spread")} accessibilityLabel="Collections stacked or spread out" />;
   return (
     <Screen scroll={false}
       header={<Header title={title} sub={sub} onBack={picked ? () => setPicked(null) : back}
         actions={picked ? [] : [{ icon: "upload", label: "Import from the phone", onPress: () => void importPictures() }]} />}
-      footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="layers" label="Make a collection" disabled={!picked.length} onPress={() => void make()} /></> : undefined}>
+      footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="layers" label="New collection" disabled={!picked.length} onPress={() => void make()} /></> : undefined}>
       <Grid
         head={<>
           {!picked && !inColl && <View style={[s.bar, s.barRow]}>
@@ -232,19 +232,19 @@ function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; h
   const devName = p.photo?.device_id ? (p.photo.device_id === dev.file?.id ? `${dev.file.name} (this device)` : "Another device") : q?.meta.device_id ? dev.file?.name ?? "This device" : p.photo?.origin === "import" || q?.meta.origin === "import" ? "None (imported)" : null;
   const bin = async () => {
     if (q && q.step === "meta") {
-      if (!(await confirm({ title: "Throw this photo away?", body: "It is not on the server yet: it is deleted from this device for good.", confirmLabel: "Delete", danger: true, icon: "trash" }))) return;
+      if (!(await confirm({ title: "Delete this photo?", body: "It is not on the server yet: it is deleted from this device for good.", confirmLabel: "Delete", danger: true, icon: "trash" }))) return;
       discard(p.id); back(); return;
     }
     try { await binPhoto(p.id); toast("In the recycle bin"); back(); } catch (e) { toast(`Not moved: ${(e as Error).message}`, "danger"); }
   };
   const place = async (container: string | null) => { setSheet(false); try { await placePhotos([p.id], container); } catch (e) { toast(`Not moved: ${(e as Error).message}`, "danger"); } };
   return (
-    <Screen header={<Header title={p.name} sub={[place_, p.queued ? STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the bin", onPress: () => void bin() }]} />}
+    <Screen header={<Header title={p.name} sub={[place_, p.queued ? STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the recycle bin", onPress: () => void bin() }]} />}
       footer={<Button style={{ flex: 1 }} kind="secondary" icon="layers" label={coll ? `Collection: ${coll.name}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
       <SwipePhoto key={p.id} preview={preview} onPrev={prev} onNext={next} onTap={() => setFull(true)} style={[s.pic, { height: Math.min(height * 0.5, width * 0.9) }]} />
       <FullPhoto visible={full} preview={preview} original={original} label={place_ ?? undefined} onClose={() => setFull(false)} onPrev={prev} onNext={next} />
-      {p.queued?.state === "stuck" && <Block><Banner kind="danger" title="The server refused this photo" meta={`${p.queued.error ?? ""} It stays on this device until it is sent or discarded.`}
-        action={<View style={{ flexDirection: "row", gap: 8 }}><Button kind="secondary" label="Retry" onPress={() => retry(p.id)} /><Button kind="danger" label="Discard" onPress={() => void confirm({ title: "Discard this photo?", body: "It is deleted from this device for good.", confirmLabel: "Discard", danger: true, icon: "trash" }).then((ok) => { if (ok === true) { discard(p.id); back(); } })} /></View>} /></Block>}
+      {p.queued?.state === "stuck" && <Block><Banner kind="danger" title="The server refused this photo" meta={`${p.queued.error ?? ""} It stays on this device until it is sent or deleted.`}
+        action={<View style={{ flexDirection: "row", gap: 8 }}><Button kind="secondary" label="Retry" onPress={() => retry(p.id)} /><Button kind="danger" label="Delete" onPress={() => void confirm({ title: "Delete this photo?", body: "It is deleted from this device for good.", confirmLabel: "Delete", danger: true, icon: "trash" }).then((ok) => { if (ok === true) { discard(p.id); back(); } })} /></View>} /></Block>}
       <Block>
         <SectionLabel>Name</SectionLabel>
         <TextInput value={name} onChangeText={setName} onEndEditing={() => { if (name.trim() && name !== p.name) void renamePhoto(p.id, name).catch((e) => toast(`Not renamed: ${(e as Error).message}`, "danger")); }} style={s.input} returnKeyType="done" />
@@ -260,7 +260,7 @@ function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; h
       <FieldRow label="Collection" value={coll?.name ?? "None"} />
       <PhotoProperties fileId={p.id} type="photo" />
       <Sheet visible={sheet} title="Collection" onClose={() => setSheet(false)} doneLabel={null}>
-        {coll && <ListRow icon="close" title="Take out of its collection" trailing={null} onPress={() => void place(folderId ?? null)} />}
+        {coll && <ListRow icon="close" title="Remove from its collection" trailing={null} onPress={() => void place(folderId ?? null)} />}
         {colls.filter((c) => c.id !== coll?.id).map((c) => <CollRow key={c.id} c={c} onPress={() => void place(c.id)} />)}
         {!colls.length && <Hint>No collections yet: long-press a photo in Media to choose photos for one.</Hint>}
       </Sheet>

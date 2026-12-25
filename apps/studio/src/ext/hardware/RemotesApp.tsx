@@ -60,7 +60,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
     body: (
       <>
         <List>{remotes.map((r) => <ListRow key={r.id} icon="sliders" selected={r.id === file?.id} onClick={() => setCur(r.id)} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{r.name}</ListRow>)}</List>
-        <p className="hw-note hw-remotes__about">A remote is a control you build from your devices' controls: the camera's record, ISO and false colour, a light's intensity. Open it on the tablet beside a flow (Flows, the remote button).</p>
+        <p className="hw-note hw-remotes__about">Build a remote from your devices' controls. Open it on the tablet beside a flow.</p>
       </>
     ),
   };
@@ -125,7 +125,7 @@ function ImportDialog({ devices, onImport, onClose }: { devices: FileRec[]; onIm
         </>
       ) : (
         <>
-          <p className="hw-note">Give each pane a device of yours. Only devices of the model the pane was made for are offered; its controls come along. A pane can stay without one for now.</p>
+          <p className="hw-note">Give each pane a device of the model it was made for. A pane can stay without one.</p>
           <ul className="hw-import__panes">
             {read.body.panes.map((p, i) => {
               const c = choices[i], m = c.model ? modelOf(c.model) : undefined;
@@ -243,7 +243,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
       dock={{ ...dock, zoneSizes: ZONES, panels: [list, { id: "live", title: "The remote, live", icon: "eye", body: (
         <div className="hw-remotes__live">
           <RemoteView body={body} devices={devices} ctx={ctx} />
-          {!ctx.state && <p className="hw-note">No device holds the connections: the controls answer once one does (Devices, or Hardware on the device).</p>}
+          {!ctx.state && <p className="hw-note">No proxy: the controls answer once a phone or tablet is the proxy (Devices, or Hardware on the phone).</p>}
         </div>
       ) }] }}
       status={<>{count} · here: {body.panes.length} pane{body.panes.length === 1 ? "" : "s"}, {controls} control{controls === 1 ? "" : "s"}</>}>
@@ -290,7 +290,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
                 <TextInput size="sm" aria-label="Pane heading" placeholder={d?.name ?? "Heading"} maxLength={60} value={p.title ?? ""} onInput={(e) => { const t = e.currentTarget.value; patch(p.id, ({ title: _was, ...x }) => (t.trim() ? { ...x, title: t } : x)); }} />
                 <Button size="sm" variant="quiet" icon="arrow-up" label="Pane earlier" disabled={pi === 0} onClick={() => change({ panes: move(body.panes, pi, -1) })} />
                 <Button size="sm" variant="quiet" icon="arrow-down" label="Pane later" disabled={pi === body.panes.length - 1} onClick={() => change({ panes: move(body.panes, pi, 1) })} />
-                <Button size="sm" variant="quiet" icon="trash" label="Remove the pane" onClick={() => change({ panes: body.panes.filter((x) => x.id !== p.id) })} />
+                <Button size="sm" variant="quiet" icon="trash" label="Delete the pane" onClick={() => change({ panes: body.panes.filter((x) => x.id !== p.id) })} />
               </header>
               {p.device && !d && <p className="hw-note">Its device is gone: pick another; the controls it can take stay.</p>}
               {!p.device && p.model && p.items.length > 0 && <p className="hw-note">Made for {modelOf(p.model) ? modelName(modelOf(p.model)!) : p.model}: pick a device; the controls it can take stay.</p>}
@@ -313,7 +313,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
                             return (
                               <span key={"group" in sw ? `g:${sw.group}` : switchKey(sw)} className={cx("hw-rpick__one", g && "is-group")} title={g && m ? `The group: ${g.pick.map((x) => switchLabel(m, x)).join(", ")}` : undefined}>
                                 {"group" in sw ? <><Icon name="layers" size={12} />{g?.label ?? (g && m ? g.pick.map((x) => switchLabel(m, x)).join(" / ") : "Group")}</> : m ? switchLabel(m, sw) : switchKey(sw)}
-                                <button type="button" aria-label="Take it off the button" title="Take it off the button" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.flatMap((y, j) => (j !== i || !("off" in y) ? [y] : y.off.length === 1 ? [] : [{ ...y, off: y.off.filter((_, q) => q !== k) }])) }))}><Icon name="close" size={10} /></button>
+                                <button type="button" aria-label="Remove from the button" title="Remove from the button" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.flatMap((y, j) => (j !== i || !("off" in y) ? [y] : y.off.length === 1 ? [] : [{ ...y, off: y.off.filter((_, q) => q !== k) }])) }))}><Icon name="close" size={10} /></button>
                               </span>
                             );
                           })}
@@ -346,7 +346,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
                           <span className="hw-rpick__one">Off</span>
                           {it.pick.map((sw, k) => (
                             <span key={switchKey(sw)} className="hw-rpick__one">{m ? switchLabel(m, sw) : switchKey(sw)}
-                              <button type="button" aria-label="Take it out of the group" title="Take it out of the group" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.flatMap((y, j) => (j !== i || !("pick" in y) ? [y] : y.pick.length === 1 ? [] : [{ ...y, pick: y.pick.filter((_, q) => q !== k) }])) }))}><Icon name="close" size={10} /></button>
+                              <button type="button" aria-label="Remove from the group" title="Remove from the group" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.flatMap((y, j) => (j !== i || !("pick" in y) ? [y] : y.pick.length === 1 ? [] : [{ ...y, pick: y.pick.filter((_, q) => q !== k) }])) }))}><Icon name="close" size={10} /></button>
                             </span>
                           ))}
                           <Select size="sm" aria-label="Add a switch to the group" value="" disabled={it.pick.length >= REMOTE_PICK_MAX || !switches.length} onChange={(v: string) => { if (v) group(v, i); }}
@@ -364,14 +364,14 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
                         return (
                           <Popover align="end" trigger={<Button size="sm" variant={it.only ? "secondary" : "quiet"} iconAfter="chevron-down" title="Which of its options the remote offers">{it.only ? `${on.length} of ${all.length}` : "All options"}</Button>}>
                             <div className="hw-ronly">
-                              <div className="hw-row"><Button size="sm" variant="quiet" disabled={!it.only} onClick={() => setOnly(all)}>All</Button><Button size="sm" variant="quiet" disabled={on.length === 1} title="Leaves one ticked: then tick the ones you want" onClick={() => setOnly([on[0]])}>Clear</Button><small className="hw-note">Up to four show as buttons.</small></div>
+                              <div className="hw-row"><Button size="sm" variant="quiet" disabled={!it.only} onClick={() => setOnly(all)}>All</Button><Button size="sm" variant="quiet" disabled={on.length === 1} title="Leaves one selected: then select the ones you want" onClick={() => setOnly([on[0]])}>Clear</Button><small className="hw-note">Up to four show as buttons.</small></div>
                               {c.options.map((o) => <Checkbox key={o.value} checked={on.includes(o.value)} disabled={on.length === 1 && on.includes(o.value)} onChange={() => setOnly(all.filter((v) => (v === o.value ? !on.includes(v) : on.includes(v))))}>{o.label}</Checkbox>)}
                             </div>
                           </Popover>
                         );
                       })()}
                       <Button size="sm" variant={it.half ? "secondary" : "quiet"} selected={!!it.half} title={it.half ? "Half the width. Click for the whole width" : "The whole width. Click for half"} onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => { if (k !== i) return y; const { half: _was, ...rest } = y; return (y.half ? rest : { ...rest, half: true }) as RemoteItem; }) }))}>½</Button>
-                      <Button size="sm" variant="quiet" icon="close" label="Take it off the pane" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.filter((_, k) => k !== i) }))} />
+                      <Button size="sm" variant="quiet" icon="close" label="Remove from the pane" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.filter((_, k) => k !== i) }))} />
                     </div>
                   );
                 })}

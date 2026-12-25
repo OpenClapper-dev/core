@@ -58,7 +58,6 @@ export function CollectionSections({ c, files }: { c: FileRec; files: readonly F
       </PropertySection>
       <PropertySection title="Colour" icon="palette">
         <div className="st-pad"><ColorChooser value={color} label="Collection colour" onChange={(col) => void change(() => col, () => setColor(c, col))} /></div>
-        <p className="st-note st-pad">Given at random when the collection is made, and stored with it: everyone sees the same colour.</p>
       </PropertySection>
     </>
   );

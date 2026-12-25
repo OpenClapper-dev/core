@@ -13,6 +13,7 @@ import { fileSlate } from "../fileKinds";
 import { FILES } from "../fileOps";
 import { contextMenu, toast } from "../hosts";
 import { bind, isTyping, useKeys } from "../keys";
+import { keyFor, tip } from "../shortcuts";
 import type { Preset } from "../optics";
 import type { ProgDoc } from "./doc";
 import { Pic } from "./Pic";
@@ -123,7 +124,7 @@ export function useProgressionEditor(p: EditorProps) {
     const n = p.sel.length; if (!n || readonly) return;
     p.edit((d) => ({ ...d, items: d.items.filter((i) => !p.sel.includes(i.key)) }));
     choose([]);
-    toast(`${n} ${n === 1 ? "item" : "items"} ${what}. The files stay in the project; Ctrl+Z brings ${n === 1 ? "it" : "them"} back.`, { tone: "info" });
+    toast(`${n} ${n === 1 ? "item" : "items"} ${what}. The files stay in the project; ${keyFor("shot", "undo")} brings ${n === 1 ? "it" : "them"} back.`, { tone: "info" });
   };
   const copy = (cut: boolean) => {
     const c = chosen(); if (!c.length) return;
@@ -216,11 +217,11 @@ export function useProgressionEditor(p: EditorProps) {
     if (sel !== p.sel) choose(sel);
     const one = sel.length === 1, k = itemKind(it, files), canvas = files.get(it.to)?.type === "canvas";
     contextMenu(e, [
-      { id: "cut", label: "Cut", icon: "scissors", kbd: "Ctrl+X", disabled: readonly, run: () => copy(true) },
-      { id: "copy", label: "Copy", icon: "copy", kbd: "Ctrl+C", run: () => copy(false) },
-      { id: "paste", label: "Paste after", icon: "clipboard", kbd: "Ctrl+V", disabled: readonly || !board.items, run: () => paste(Math.max(...items.map((x, j) => (sel.includes(x.key) ? j : -1))) + 1) },
-      { id: "dup", label: "Duplicate", icon: "copy", kbd: "Ctrl+D", disabled: readonly, run: duplicate },
-      { id: "del", label: sel.length > 1 ? `Delete ${sel.length} items` : "Delete", icon: "trash", kbd: "Del", danger: true, disabled: readonly, run: () => removeChosen() },
+      { id: "cut", label: "Cut", icon: "scissors", kbd: keyFor("shot", "cut"), disabled: readonly, run: () => copy(true) },
+      { id: "copy", label: "Copy", icon: "copy", kbd: keyFor("shot", "copy"), run: () => copy(false) },
+      { id: "paste", label: "Paste after", icon: "clipboard", kbd: keyFor("shot", "paste"), disabled: readonly || !board.items, run: () => paste(Math.max(...items.map((x, j) => (sel.includes(x.key) ? j : -1))) + 1) },
+      { id: "dup", label: "Duplicate", icon: "copy", kbd: keyFor("shot", "duplicate"), disabled: readonly, run: duplicate },
+      { id: "del", label: sel.length > 1 ? `Delete ${sel.length} items` : "Delete", icon: "trash", kbd: keyFor("shot", "remove"), danger: true, disabled: readonly, run: () => removeChosen() },
       { separator: true },
       k === "zoom" ? { id: "zoom", label: "Edit the zoom…", icon: "edit", disabled: !one || readonly, run: () => p.editZoom(it) } : canvas && { id: "edit", label: "Edit the canvas here", icon: "edit", disabled: !one, run: () => p.editCanvas(it.to) },
       k === "zoom" && it.data.zoom!.mode === "steps" && { id: "split", label: "Split into single frames", icon: "columns", disabled: !one || readonly, run: () => p.split(it) },
@@ -231,8 +232,8 @@ export function useProgressionEditor(p: EditorProps) {
     e.preventDefault();
     const gap = gapAt(e.clientX) ?? items.length;
     contextMenu(e, [
-      { id: "paste", label: "Paste here", icon: "clipboard", kbd: "Ctrl+V", disabled: readonly || !board.items, run: () => paste(gap) },
-      { id: "all", label: "Choose all", kbd: "Ctrl+A", run: () => choose(items.map((i) => i.key)) },
+      { id: "paste", label: "Paste here", icon: "clipboard", kbd: keyFor("shot", "paste"), disabled: readonly || !board.items, run: () => paste(gap) },
+      { id: "all", label: "Select all", kbd: keyFor("shot", "all"), run: () => choose(items.map((i) => i.key)) },
       { separator: true },
       { id: "gen", label: "Generate a zoom here…", icon: "frame", disabled: readonly, run: () => p.generate(gap) },
       { id: "add", label: "Add pictures here…", icon: "plus", disabled: readonly, run: () => p.addPictures(gap) },
@@ -289,19 +290,19 @@ export function useProgressionEditor(p: EditorProps) {
         { id: "del", label: "Delete…", icon: "trash" as const, danger: true, disabled: readonly },
       ]} onSelect={(id) => (id.startsWith("go:") ? p.pick(id.slice(3)) : id === "new" ? p.addNew() : id === "rename" ? p.rename() : id === "dup" ? p.duplicate() : p.remove())} />
       <span className="sh-count oc-num">{items.length} {items.length === 1 ? "item" : "items"} · {clock(p.total)}</span>
-      {p.isThumb ? <Badge tone="accent" title="The first entry of the content: the shot's thumbnail is this progression's first picture">Thumbnail of the shot</Badge>
+      {p.isThumb ? <Badge tone="accent" title="The first item of the content: the shot's thumbnail is this progression's first picture">Thumbnail of the shot</Badge>
         : !readonly && <Button size="sm" variant="quiet" icon="image" title="Moves it to the top of the content" onClick={p.useAsThumb}>Use as thumbnail</Button>}
       <span style={{ flex: 1 }} />
-      <Button size="sm" variant="quiet" icon="undo" label="Undo (Ctrl+Z)" disabled={readonly || !p.canUndo} onClick={p.undo} />
-      <Button size="sm" variant="quiet" icon="redo" label="Redo (Ctrl+Shift+Z)" disabled={readonly || !p.canRedo} onClick={p.redo} />
+      <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "shot", "undo")} disabled={readonly || !p.canUndo} onClick={p.undo} />
+      <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "shot", "redo")} disabled={readonly || !p.canRedo} onClick={p.redo} />
       <Button size="sm" variant="quiet" icon="expand" title="Fit the whole progression into the width" onClick={fit}>Fit</Button>
-      <span className="sh-bar" style={{ width: 140 }} title="Zoom the track (Ctrl + wheel)"><Icon name="zoom-out" size={12} /><Slider min={SCALE.min} max={SCALE.max} step={2} value={Math.round(scale)} onChange={setScale} /><Icon name="zoom-in" size={12} /></span>
+      <span className="sh-bar" style={{ width: 140 }} title={tip("Zoom the track", "shot", "zoom")}><Icon name="zoom-out" size={12} /><Slider min={SCALE.min} max={SCALE.max} step={2} value={Math.round(scale)} onChange={setScale} /><Icon name="zoom-in" size={12} /></span>
     </div>
   );
 
   const bar = (
     <div className="sh-row pg-bar">
-      <Button size="sm" variant="primary" icon={p.playing ? "pause" : "play"} label={p.playing ? "Pause (Space)" : "Play (Space)"} disabled={!items.length} onClick={p.togglePlay} />
+      <Button size="sm" variant="primary" icon={p.playing ? "pause" : "play"} label={tip(p.playing ? "Pause" : "Play", "shot", "play")} disabled={!items.length} onClick={p.togglePlay} />
       <span className="pg-time oc-num"><strong>{clock(Math.min(p.t, p.total))}</strong> / {clock(p.total)}</span>
       <span className="sh-sep" />
       <span className="sh-bar" inert={readonly || undefined}>

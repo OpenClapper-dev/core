@@ -137,7 +137,7 @@
 .oc-taskview__mini:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-taskview__desk--add .oc-taskview__mini{display:grid;place-items:center;border-style:dashed;background:transparent}
 .oc-taskview__label{display:flex;align-items:center;gap:var(--space-2);min-height:20px;max-width:168px}
-.oc-taskview__label small{color:var(--text-secondary);font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono)}
+.oc-taskview__label small{display:block;margin-top:var(--space-1);white-space:nowrap;color:var(--text-secondary);font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono)}
 .oc-taskview__rename{width:120px;height:20px;padding:0 var(--space-2);box-sizing:border-box;border:var(--border-w) solid var(--focus);border-radius:var(--radius-xs);background:var(--surface);color:var(--text);font:inherit}
 .oc-taskview__x{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--radius-xs);background:transparent;color:var(--text-secondary);cursor:pointer}
 .oc-taskview__x:hover{background:var(--danger);color:var(--surface)}

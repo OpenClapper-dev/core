@@ -64,7 +64,7 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
     try {
       const p = await saveProject(crypto.randomUUID(), n, newWs || undefined);
       if (await switchProject(p.id)) toast(`Now working on ${p.name}`);
-    } catch (e) { if (nameTaken(e)) toast("A project with this name exists in that workspace", { tone: "warning" }); else toastError(e); }
+    } catch (e) { if (nameTaken(e)) toast("Another project of that workspace has this name", { tone: "warning" }); else toastError(e); }
   };
   const open = async (id: string) => { const p = projects.find((x) => x.id === id); if (id !== projectId && (await switchProject(id))) toast(`Now working on ${p?.name ?? "the project"}`); };
 
@@ -80,8 +80,8 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
             <Segmented label="Live updates" value={current.canvas_live ?? "realtime"} onChange={(v) => void setCanvasLive(current, v as "realtime" | "gradual").catch(toastError)}
               options={[{ value: "realtime", label: "Realtime" }, { value: "gradual", label: "Every 5 seconds" }]} />
             <p className="st-note">{(current.canvas_live ?? "realtime") === "realtime"
-              ? "Everyone watching a canvas sees each change and each stroke as it is drawn, and sees at once when the person editing lets it go. It runs on a Durable Object per open canvas, which counts against the Cloudflare plan."
-              : "Everyone watching a canvas sees each save as soon as it is made, and at once when it is free to edit; the changes and strokes in between are not streamed. Who edits is always live."}</p>
+              ? "Watchers see every stroke as it is drawn. Uses more of the Cloudflare plan."
+              : "Watchers see each save, not the strokes in between."}</p>
           </SettingsGroup>
         </>
       )}
@@ -167,7 +167,7 @@ function ProjectLook({ p }: { p: Project }) {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
     (e.currentTarget as HTMLInputElement).value = "";
     if (!file) return;
-    if (file.size > 40 * 1024 * 1024) { toast("That image is too large to use (at most 40 MB before it is scaled)", { tone: "warning" }); return; }
+    if (file.size > 40 * 1024 * 1024) { toast("The image is too large (40 MB at most)", { tone: "warning" }); return; }
     setBusy(true);
     void setPicture(p, file).then(() => toast("Picture set"), toastError).finally(() => setBusy(false));
   };

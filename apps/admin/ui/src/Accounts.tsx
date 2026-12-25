@@ -25,7 +25,7 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
     showPassword(r.user.email, r.password);
   });
   const reset = async (u: AdminUser) => {
-    if (await confirm({ title: `New password for ${u.email}?`, message: "The current one stops working and every session of the account ends.", confirmLabel: "Make a new password" })) {
+    if (await confirm({ title: `New password for ${u.email}?`, message: "The current one stops working and every session of the account ends.", confirmLabel: "Create a new password" })) {
       await act(async () => showPassword(u.email, await resetPassword(u.id)));
     }
   };

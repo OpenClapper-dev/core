@@ -41,7 +41,7 @@ export function openFolder(id: string | null, home = false, type = "folder") {
 export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   if (f.type === "shortcut") {
     const t = targetOf(f, files);
-    if (!t) { toast(`“${f.name}” points at something that is gone`, { tone: "warning" }); return; }
+    if (!t) { toast(`“${f.name}” opens something that is gone`, { tone: "warning" }); return; }
     if ("app" in t) { launch({ app: t.app }); return; }
     openFile(t.file, files);
     return;

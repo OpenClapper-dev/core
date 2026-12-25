@@ -36,7 +36,7 @@ export async function groupInto(root: Root, files: readonly FileRec[], photos: F
   if (!list.length) return;
   // Prefilled with the name the pattern gives next (#548); kept as it is, the server names it, so the counter moves only when one is made.
   const suggested = root === "home" ? "Collection" : await nextName(root.project, "collection").catch(() => "Collection");
-  const typed = await prompt({ title: "New collection", label: "Name", value: suggested, confirmLabel: "Make collection" });
+  const typed = await prompt({ title: "New collection", label: "Name", value: suggested, confirmLabel: "Create" });
   if (!typed?.trim()) return;
   const name = root !== "home" && typed.trim() === suggested ? undefined : typed.trim();
   const map = store.byId(files);
@@ -56,7 +56,7 @@ export async function takeOut(root: Root, files: readonly FileRec[], photos: Fil
   for (const f of photos) { const c = collectionOf(f, map); if (c) byPlace.set(c.container, [...(byPlace.get(c.container) ?? []), f]); }
   try {
     for (const [place, list] of byPlace) await store.move(root, list.map((f) => f.id), place);
-    if (byPlace.size) toast(`${count([...byPlace.values()].flat().length)} taken out; nothing was deleted`);
+    if (byPlace.size) toast(`${count([...byPlace.values()].flat().length)} removed from the collection; nothing was deleted`);
   } catch (e) { toastError(e); }
 }
 

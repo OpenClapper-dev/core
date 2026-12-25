@@ -36,7 +36,7 @@ export interface AppFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   views?: ComponentChildren;
   /** The window's one main action. */
   action?: ComponentChildren;
-  /** What ⋯ holds besides "Panels back to their places": Duplicate and Delete go here, never into the toolbar. */
+  /** What ⋯ holds besides "Reset panels": Duplicate and Delete go here, never into the toolbar. */
   menu?: FrameMenuItem[];
   /** A second bar under the toolbar: a transport, filters. */
   second?: ComponentChildren;
@@ -53,7 +53,7 @@ const RESET = "frame.panels";
 export function AppFrame({ slate, name, file, onRename, lock, saved, tools, views, action, menu = [], second, dock, status, children, className, ...rest }: AppFrameProps) {
   const { onReset, ...panels } = dock ?? {};
   const items: MenuItemData[] = [
-    ...(onReset ? [{ id: RESET, label: "Panels back to their places", icon: "refresh" as const }] : []),
+    ...(onReset ? [{ id: RESET, label: "Reset panels", icon: "refresh" as const }] : []),
     ...(onReset && menu.length ? [{ separator: true as const }] : []),
     ...menu.map((m): MenuItemData => { if ("separator" in m) return m; const { run: _run, ...item } = m; return item; }),
   ];

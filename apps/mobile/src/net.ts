@@ -22,7 +22,7 @@ export function onOnlineChange(cb: (v: boolean) => void): () => void {
 }
 
 /**
- * Offline mode (Setup → Offline): the app makes no requests at all, so nothing waits on a dead
+ * Offline mode (Settings › Offline): the app makes no requests at all, so nothing waits on a dead
  * network or spends battery and data; everything queues. Counts as offline for the UI.
  */
 let paused = false;

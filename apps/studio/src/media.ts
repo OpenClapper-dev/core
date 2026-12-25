@@ -49,7 +49,7 @@ export function batchProgress(id: number): BatchProgress | null {
     if (b.stored.has(f.id)) return { ...f, state: "done", error: null };
     const j = jobs.find((x) => x.id === f.id);
     // Not in the queue and not stored: given up (Give up in the file browser).
-    if (!j) return { ...f, state: "failed", error: "Given up" };
+    if (!j) return { ...f, state: "failed", error: "Removed" };
     if (j.state === "stuck") return { ...f, state: "failed", error: j.error };
     return { ...f, state: j.busy ? "uploading" : "waiting", error: null };
   });

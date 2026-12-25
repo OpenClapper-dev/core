@@ -16,6 +16,8 @@ import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
+import { keyFor } from "../shortcuts";
+import { count } from "../count";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
 import { previewImport } from "../importDialog";
 import { useNaming } from "../naming";
@@ -49,7 +51,6 @@ const HIDDEN_TYPES = ["property", "naming", "preferences"];
 const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
 const remember = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-const count = (n: number, one = "item") => `${n} ${one}${n === 1 ? "" : "s"}`;
 const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
 
 /** What follows `#/files` in the address bar, as a launch. */
@@ -217,12 +218,12 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       const id = crypto.randomUUID();
       await store.create(root, "filter", { id, container: shotsOnly || media ? null : here, body: filterBody() as unknown as Record<string, unknown> });
       setFilterFile(id);
-      toast("Saved as a filter: open it again from where it sits");
+      toast("Saved as a filter");
     } catch (e) { toastError(e); }
   };
   // ---- New: what can be made here, offered alike by the New button and the right-click on empty space (#586).
   const makeable = media ? [] : makeableIn(only || !here ? null : map.get(here)!, home).filter((m) => !only || m.type === only)
-    .map((m) => { const k = kindOf(m.type); return { ...m, label: k.label, icon: m.type === "folder" ? "folder-plus" as const : k.glyph, kbd: m.type === "folder" ? "⇧N" : undefined }; });
+    .map((m) => { const k = kindOf(m.type); return { ...m, label: k.label, icon: m.type === "folder" ? "folder-plus" as const : k.glyph, kbd: m.type === "folder" ? keyFor("files", "newFolder") : undefined }; });
   /** Makes one and names it in place. */
   const make = async (type: string, container = only ? null : here) => { const f = await naming.make(root, type, container); if (f) selectOnly(f.id); };
   const newInside = async (f: FileRec) => {
@@ -254,7 +255,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   /** What a container is called in the import dialog ("into …"). */
   const whereOf = (container: string | null) => { const c = container ? map.get(container) : undefined; return c ? `“${c.name}”` : media ? `${rootLabel}, in no collection` : `${rootLabel}, at the top level`; };
   const importAll = (list: FileList | File[], container = importTo()) => {
-    if (home) { toast("Photos belong to a project; open the project to import them", { tone: "info" }); return; }
+    if (home) { toast("Open a project to import photos", { tone: "info" }); return; }
     previewImport(root, list, container, whereOf(container));
   };
   const fromComputer = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
@@ -265,9 +266,9 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     if (home || !photos.length) return [];
     return [
       { separator: true },
-      { id: "group", label: photos.length > 1 ? `Group ${photos.length} into a collection…` : "Make a collection of it…", icon: "layers", run: () => void groupInto(root, all, photos).then(clear) },
+      { id: "group", label: photos.length > 1 ? `Group ${photos.length} into a collection…` : "New collection with it…", icon: "layers", run: () => void groupInto(root, all, photos).then(clear) },
       { id: "addto", label: "Add to collection…", icon: "plus", run: () => addToCollection(root, all, photos) },
-      photos.some((f) => collectionOf(f, map)) && { id: "out", label: "Take out of the collection", icon: "arrow-up", run: () => void takeOut(root, all, photos).then(clear) },
+      photos.some((f) => collectionOf(f, map)) && { id: "out", label: "Remove from the collection", icon: "arrow-up", run: () => void takeOut(root, all, photos).then(clear) },
     ];
   };
   const fileMenu = (f: FileRec, e: MouseEvent) => {
@@ -276,12 +277,12 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     const t = targetOf(f, map);
     const pinned = pins.some((p) => "file" in p && p.file === f.id);
     contextMenu(e, [
-      !many && { id: "open", label: "Open", icon: "external", kbd: "↵", run: () => open(f) },
+      !many && { id: "open", label: "Open", icon: "external", kbd: keyFor("files", "open"), run: () => open(f) },
       !many && !media && kindOf(f.type).holds && { id: "window", label: "Open in a new window", icon: "window", run: () => ops.openFolder(f.id, f.home, f.type) },
-      !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it points at", icon: "folder-open", run: () => { go({ folder: t.file.container }); setCur(t.file.id); } },
+      !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it opens", icon: "folder-open", run: () => { go({ folder: t.file.container }); setCur(t.file.id); } },
       !many && f.type === "photo" && !home && { id: "canvas", label: "Make a canvas", icon: "brush", run: () => void ops.canvasFromPhoto(f, map) },
       !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); } },
-      !many && { id: "rename", label: "Rename", icon: "edit", kbd: "F2", disabled: !!f.fixed, run: () => naming.rename(f) },
+      !many && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("files", "rename"), disabled: !!f.fixed, run: () => naming.rename(f) },
       !many && { id: "copy", label: "Duplicate", icon: "copy", disabled: !!f.fixed, run: () => void ops.duplicateFile(f) },
       !many && f.type === "folder" && makeableIn(f, home).some((m) => m.type === "folder") && { id: "newin", label: "New folder inside", icon: "folder-plus", run: () => void newInside(f) },
       !many && f.type === "collection" && { id: "ungroup", label: "Ungroup", icon: "layers", run: () => void ungroup(root, all, f) },
@@ -290,10 +291,10 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       { id: "move", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, all, list, rootLabel) },
       { id: "top", label: "Move to the top level", icon: "arrow-up", disabled: list.every((x) => x.container === null), run: () => void ops.moveFiles(root, all, list, null) },
       !home && desktop && { id: "desk", label: "Move to the desktop", icon: "desktop", disabled: list.every((x) => x.container === desktop.id), run: () => void ops.moveFiles(root, all, list, desktop.id) },
-      !home && desktop && !many && f.type !== "shortcut" && { id: "short", label: "Create shortcut on the desktop", icon: "shortcut", run: () => void ops.makeShortcut(root, all, { file: f }, desktop.id) },
+      !home && desktop && !many && f.type !== "shortcut" && { id: "short", label: "New shortcut on the desktop", icon: "shortcut", run: () => void ops.makeShortcut(root, all, { file: f }, desktop.id) },
       !home && !many && { id: "pin", label: pinned ? "Unpin from taskbar" : "Pin to taskbar", icon: pinned ? "pinned" : "pin", run: () => togglePin(f) },
       { separator: true },
-      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: "Del", disabled: list.every((x) => !!x.fixed), run: () => { void ops.binFiles(root, list); clear(); } },
+      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: keyFor("files", "remove"), disabled: list.every((x) => !!x.fixed), run: () => { void ops.binFiles(root, list); clear(); } },
     ]);
   };
   const emptyMenu = (e: MouseEvent) => {
@@ -302,7 +303,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       !home && { id: "import", label: "Import photos…", icon: "upload", run: () => picker.current?.click() },
       ...makeable.map((m): MenuEntry => ({ id: `new-${m.type}`, label: `New ${m.label.toLowerCase()}`, icon: m.icon, kbd: m.kbd, run: () => void make(m.type) })),
       { separator: true },
-      { id: "all", label: "Select everything listed", icon: "check", kbd: "⌘A", disabled: !ids.length, run: () => setSel(ids) },
+      { id: "all", label: "Select everything listed", icon: "check", kbd: keyFor("files", "all"), disabled: !ids.length, run: () => setSel(ids) },
     ]);
   };
 
@@ -423,7 +424,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       { heading: "Columns" },
       ...allCols.map((c): MenuEntry => ({ id: `col-${c.key}`, label: c.label, checked: visible.has(c.key), disabled: c.key === "name", run: () => toggleColumn(c.key) })),
       { separator: true },
-      { id: "reset", label: "As they were", icon: "refresh", run: () => setColumns({ visible: undefined, widths: undefined, order: undefined }) },
+      { id: "reset", label: "Reset columns", icon: "refresh", run: () => setColumns({ visible: undefined, widths: undefined, order: undefined }) },
     ]);
   };
   // A search that matched in a property says so where the property is not shown: a row without its column, a card.
@@ -443,12 +444,12 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       {!home && <Button size="sm" variant={filterOpen || filtering ? "secondary" : "quiet"} icon="filter" selected={filterOpen} onClick={() => setFilterOpen(!filterOpen)}>{savedFilter ? savedFilter.name : filtering ? `Filter · ${ruleCount(filter)}` : "Filter"}</Button>}
       {!media && !shotsOnly && allTypes.length > 1 && <DropdownMenu size="sm" variant="quiet" icon="filter" label={types.length ? count(types.length, "type") : "Types"} align="end"
         items={allTypes.map((t) => ({ id: t.type, label: t.plural, checked: types.includes(t.type) }))} onSelect={(id) => setTypes(types.includes(id) ? types.filter((t) => t !== id) : [...types, id])} />}
-      {media && mnav === "all" && !q && <Segmented label="Collections" value={spread ? "spread" : "stack"} onChange={(v) => setSpread(v === "spread")} options={[{ value: "stack", icon: "layers", title: "Collections as one tile" }, { value: "spread", icon: "grid", title: "Collections spread out" }]} />}
+      {media && mnav === "all" && !q && <Segmented label="Collections" value={spread ? "spread" : "stack"} onChange={(v) => setSpread(v === "spread")} options={[{ value: "stack", icon: "layers", title: "Collections as one card" }, { value: "spread", icon: "grid", title: "Collections spread out" }]} />}
       <Segmented label="View" value={shownView} onChange={(v) => setView(v as View)} options={[{ value: "list", icon: "list", title: "List" }, { value: "grid", icon: "grid", title: "Grid" }, ...(!home ? [{ value: "board", icon: "columns" as const, title: "Board: lanes by a property" }] : []), ...(mapped ? [{ value: "map", icon: "pin" as const, title: "Map: the files with a position" }] : [])]} />
       {!home && !shotsOnly && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" onClick={() => picker.current?.click()}>Import</Button>}
       {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {m.label.toLowerCase()}</Button>)
         : makeable.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={makeable.map((m) => ({ id: m.type, label: m.label, icon: m.icon, kbd: m.kbd }))} onSelect={(type) => void make(type)} />}
-      <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Panels back to their places", icon: "refresh" }]} onSelect={resetPanels} />
+      <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Reset panels", icon: "refresh" }]} onSelect={resetPanels} />
       <input ref={picker} type="file" accept={IMAGE_TYPES} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
     </Toolbar>
   );
@@ -458,9 +459,9 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const facts = (f: FileRec) => {
     if (f.type === "collection") return count(photosOf(f, all).length, "photo");
     if (f.type === "photo") { const c = collectionOf(f, map); return c && (media ? !openColl : true) ? c.name : f.photo ? new Date(f.photo.taken_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Photo"; }
-    if (kindOf(f.type).holds) return count(all.filter((c) => c.container === f.id).length);
+    if (kindOf(f.type).holds) return count(all.filter((c) => c.container === f.id).length, "file");
     if (f.type === "filter") return `Filter · ${ruleCount(f.body as unknown as FilterGroup)} rules`;
-    if (f.type === "shortcut") { const t = targetOf(f, map); return !t ? "Points at something that is gone" : "app" in t ? `Opens ${appDef(t.app)?.name}` : `To ${kindOf(t.file.type).label.toLowerCase()} “${t.file.name}”`; }
+    if (f.type === "shortcut") { const t = targetOf(f, map); return !t ? "Opens something that is gone" : "app" in t ? `Opens ${appDef(t.app)?.name}` : `To ${kindOf(t.file.type).label.toLowerCase()} “${t.file.name}”`; }
     return kindOf(f.type).label;
   };
   const uploadOf = (f: FileRec) => uploads.get(f.id)?.state ?? (f.type === "photo" && f.photo && !f.photo.stored.original ? (f.photo.stored.preview ? "preview" : "waiting") : undefined);
@@ -487,7 +488,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   };
   const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : c.name}</CollectionTag> : <span className="st-note">–</span>; };
   const empty = media
-    ? <EmptyState icon={q ? "search" : "image"} title={q ? "Nothing matches" : openColl ? "This collection is empty" : "No photos yet"} action={!q ? <Button variant="primary" icon="upload" onClick={() => picker.current?.click()}>Import photos</Button> : undefined}>{q ? "" : "Drop image files here (JPEG, PNG, WebP), or use Import. The original is kept as it is."}</EmptyState>
+    ? <EmptyState icon={q ? "search" : "image"} title={q ? "Nothing matches" : openColl ? "This collection is empty" : "No photos yet"} action={!q ? <Button variant="primary" icon="upload" onClick={() => picker.current?.click()}>Import photos</Button> : undefined}>{q ? "" : "Drop JPEG, PNG or WebP files here."}</EmptyState>
     : <EmptyState icon={q ? "search" : "folder-open"} title={q || types.length ? "Nothing matches" : "Nothing here yet"} action={!flat && makeable.some((m) => m.type === "folder") ? <Button icon="folder-plus" onClick={() => void make("folder")}>New folder</Button> : undefined}>{q ? "Search looks at names, in every folder." : !flat ? "Drop files or images here, or make a folder." : ""}</EmptyState>;
   const main = error && !files ? <EmptyState icon="cloud-off" title="Could not load the files" action={<Button onClick={() => void store.loadRoot(root).catch(toastError)}>Try again</Button>}>{error}</EmptyState>
     : !files ? null
@@ -507,7 +508,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // ---- Properties: nothing chosen, one file, or several.
   const info = (
     <div className="st-info">
-      {!chosen.length ? <EmptyState icon="info" title={media ? (openColl?.name ?? "Media") : path.length ? path[path.length - 1].name : rootLabel}>{count(items.length)}. Click one to see its properties; Ctrl-click or drag a rectangle to select several.</EmptyState>
+      {!chosen.length ? <EmptyState icon="info" title={media ? (openColl?.name ?? "Media") : path.length ? path[path.length - 1].name : rootLabel}>{count(items.length, "file")}. Select one to see its properties.</EmptyState>
         : one ? <OneFile key={one.id} f={one} files={all} map={map} facts={facts(one)} where={where(one)} who={(id) => (id === me?.id ? "You" : (id && people.get(id)) || "Someone else")} onOpen={() => open(one)} icon={art.icon(one, 48)}
           props={!home ? <PropertySections projectId={projectId} targets={[one]} defs={defs} files={all} /> : null} />
         : (
@@ -535,9 +536,9 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { left: 220, right: 300, bottom: 220 }, panels: [{ id: "nav", title: media ? "Media" : "Folders", icon: media ? "image" : "folder", body: sidebar }, ...(nav === "all" ? [{ id: "info", title: "Properties", icon: "info" as const, body: info }] : [])] }}
       statusBar={nav === "bin" ? undefined : (
         <StatusBar>
-          {count(items.length)}{sel.length > 0 && <> · <strong>{sel.length} selected</strong> <Chip icon="close" onToggle={() => setSel([])}>Clear</Chip></>}
+          {count(items.length, "file")}{sel.length > 0 && <> · <strong>{sel.length} selected</strong> <Chip icon="close" onToggle={() => setSel([])}>Clear</Chip></>}
           {waiting.length > 0 && <> · {count(waiting.length - stuck.length, "upload")} running</>}
-          {stuck.length > 0 && <> · <strong>{stuck.length} stuck</strong> ({stuck[0].error}) <Chip icon="refresh" onToggle={retryUploads}>Try again</Chip> <Chip icon="close" onToggle={dropStuck}>Give up</Chip></>}
+          {stuck.length > 0 && <> · <strong>{stuck.length} stuck</strong> ({stuck[0].error}) <Chip icon="refresh" onToggle={retryUploads}>Try again</Chip> <Chip icon="close" onToggle={dropStuck}>Remove</Chip></>}
           {handOrder && <> · drag photos to set their order</>}
         </StatusBar>
       )}>

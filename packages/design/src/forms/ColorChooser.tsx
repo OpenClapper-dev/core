@@ -47,7 +47,7 @@ export function ColorChooser({ value: stored, onChange, onInput, label, kept, on
       {titled && <span className="oc-colorchooser__head oc-colorchooser__head--rule">Recent</span>}
       {titled && (
         <div className="oc-swatches oc-swatches--kept" role="radiogroup" aria-label={`${label}: used before`}>
-          {kept!.map((c) => <button type="button" key={c} role="radio" aria-checked={value === c} aria-label={c} title={onForget ? `${c} (right-click to remove)` : c} className={cx(own && (value as string).toLowerCase() === c.toLowerCase() && "is-on")} style={{ background: c }}
+          {kept!.map((c) => <button type="button" key={c} role="radio" aria-checked={value === c} aria-label={c} title={onForget ? `${c} (right-click to delete)` : c} className={cx(own && (value as string).toLowerCase() === c.toLowerCase() && "is-on")} style={{ background: c }}
             onClick={() => { onChange(c); setOpen(false); }} onContextMenu={onForget ? (e) => { e.preventDefault(); onForget(c); } : undefined} />)}
         </div>
       )}

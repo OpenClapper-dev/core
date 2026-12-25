@@ -47,7 +47,7 @@ export function IdValue({ def, targets, defs }: { def: PropertyDef; targets: rea
   const ids = [...new Set(targets.map((f) => idOf(def.pattern ?? "", f.values, defs)))];
   const id = ids.length === 1 ? ids[0] : undefined;
   return (
-    <span className="idf-readonly" title="Made from other properties by its pattern (Project app); not typed here">
+    <span className="idf-readonly" title="Made from other properties by its pattern (Settings › Properties); not typed here">
       <Icon name="lock" size={12} />
       {id === undefined ? <span>Mixed</span> : id == null ? <span>No ID: its parts are empty</span> : <strong className="idf-v">{id}</strong>}
     </span>

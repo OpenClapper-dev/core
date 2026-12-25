@@ -62,7 +62,7 @@ export async function startCollection(project: string, folder: string | null, na
     const f = await putFile(id, { type: "collection", project_id: project, container: folder, ...(name ? { name } : {}), body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
     collecting.set({ project, id, name: f.name, count: 0 });
     void loadLibrary();
-  } catch (e) { toast(`No collection: ${(e as Error).message}`, "danger"); }
+  } catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
 }
 /** Collection mode off: the collection stays as it is (renamed when the person was asked for a name at the end). */
 export async function endCollection(name?: string): Promise<void> {

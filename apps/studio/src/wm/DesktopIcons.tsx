@@ -14,6 +14,7 @@ import { useNaming } from "../naming";
 import { setPrefs, usePrefs } from "../prefs";
 import { cellAt, cellKey, cellSpot, layOut, nearestFreeCell, type Cell, type Grid } from "./grid";
 import { useOverlay } from "./overlays";
+import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
 
 const CELL = { w: 92, h: 96 };
@@ -160,14 +161,14 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
     contextMenu(e, list.length > 1 ? [
       { id: "open", label: `Open all ${list.length}`, icon: "external", run: () => list.forEach(open) },
       { separator: true },
-      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: "Del", run: () => remove(list) },
+      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: keyFor("desktop", "remove"), run: () => remove(list) },
     ] : [
-      { id: "open", label: "Open", icon: "external", kbd: "↵", run: () => open(f) },
-      { id: "rename", label: f.type === "shortcut" ? "Rename shortcut" : "Rename", icon: "edit", kbd: "F2", run: () => naming.rename(f) },
-      { id: "files", label: f.type === "shortcut" && t && "file" in t ? "Show what it points at" : "Show in Files", icon: "folder-open", disabled: f.type === "shortcut" && !!t && "app" in t,
+      { id: "open", label: "Open", icon: "external", kbd: keyFor("desktop", "open"), run: () => open(f) },
+      { id: "rename", label: f.type === "shortcut" ? "Rename shortcut" : "Rename", icon: "edit", kbd: keyFor("desktop", "rename"), run: () => naming.rename(f) },
+      { id: "files", label: f.type === "shortcut" && t && "file" in t ? "Show what it opens" : "Show in Files", icon: "folder-open", disabled: f.type === "shortcut" && !!t && "app" in t,
         run: () => ops.openFolder(f.type === "shortcut" && t && "file" in t ? t.file.container : desktop?.id ?? null) },
       { separator: true },
-      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: "Del", run: () => remove([f]) },
+      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: keyFor("desktop", "remove"), run: () => remove([f]) },
     ]);
   };
   const deskMenu = (e: MouseEvent) => {
@@ -185,9 +186,9 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
   };
   const binMenu = (e: MouseEvent) => contextMenu(e, [
     { id: "open", label: "Open", icon: "external", run: openBin },
-    { id: "empty", label: "Empty the bin", icon: "trash", danger: true, disabled: !bin?.length, run: () => void emptyBin(root, bin?.length ?? 0) },
+    { id: "empty", label: "Empty the recycle bin", icon: "trash", danger: true, disabled: !bin?.length, run: () => void emptyBin(root, bin?.length ?? 0) },
     { separator: true },
-    { id: "hide", label: "Take the bin off the desktop", icon: "eye-off", run: () => { setPrefs({ binOnDesktop: false }); toast("The recycle bin is in Files and the launcher. Settings › Appearance brings its icon back."); } },
+    { id: "hide", label: "Remove the recycle bin from the desktop", icon: "eye-off", run: () => { setPrefs({ binOnDesktop: false }); toast("The recycle bin is in Files and the launcher. Settings › Appearance brings its icon back."); } },
   ]);
 
   // ---- Keys, while the desktop itself has the focus.
@@ -222,7 +223,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
       {showBin && (
         <div className="st-icon" style={at(BIN)} data-no-marquee onPointerDown={dragStart(BIN)} {...dropInto(BIN)}>
           <FileTile name="Recycle bin" kind="bin" meta={bin?.length ? String(bin.length) : undefined} selected={sel.includes(BIN)} dropTarget={drops.over === BIN} className={bin?.length ? "st-bin-full" : undefined}
-            onClick={(e) => pick(BIN, e)} onDblClick={openBin} onContextMenu={binMenu} title={bin?.length ? `${bin.length} in the bin` : "Empty"} />
+            onClick={(e) => pick(BIN, e)} onDblClick={openBin} onContextMenu={binMenu} title={bin?.length ? `${bin.length} in the recycle bin` : "Empty"} />
         </div>
       )}
       {marquee.band}

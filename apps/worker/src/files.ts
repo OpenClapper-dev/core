@@ -492,7 +492,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     for (const f of rows) {
       if (f.deleted_at) throw new HttpError(409, `"${f.name}" is in the recycle bin`);
       if (kept(f)) throw new HttpError(400, `${keptName(f)} cannot be moved`);
-      if (f.internal_of) throw new HttpError(400, `"${f.name}" is an internal file; release it first`);
+      if (f.internal_of) throw new HttpError(400, `"${f.name}" is an internal file; make it a project file first`);
     }
     await assertPlace(env, root, container, rows.filter((f) => f.container !== container).map((f) => ({ id: f.id, type: typeOf(f.type) })));
     await env.DB.prepare("UPDATE files SET container = ?2, updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?1))").bind(list(ids), container, now()).run();
@@ -547,8 +547,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const at = now();
     for (const f of binned) {
       if (f.deleted_with && coming.has(f.deleted_with)) continue;
-      if (f.deleted_with && state.get(f.deleted_with)) throw new HttpError(400, `"${f.name}" went to the bin with another file; restore that one`);
-      if (f.internal_of && !live(f.internal_of)) throw new HttpError(409, `"${f.name}" belongs to a file that is in the bin; restore that one`);
+      if (f.deleted_with && state.get(f.deleted_with)) throw new HttpError(400, `"${f.name}" went to the recycle bin with another file; restore that one`);
+      if (f.internal_of && !live(f.internal_of)) throw new HttpError(409, `"${f.name}" belongs to a file that is in the recycle bin; restore that one`);
       const back = f.container && live(f.container) ? f.container : null;
       if (f.container && !back) toTop.push(f.id);
       stmts.push(

@@ -14,13 +14,14 @@ import {
 } from "@openclapper/ext-flows";
 import { eraseAt } from "../../canvas/erase";
 import { Draft } from "./draft";
+import { keyFor, tip, type ListedOf } from "../../shortcuts";
 import { toEdit, toStore, type Obj, type P } from "../../canvas/geometry";
 import { DraftView, KIND, objectFromDraft, ObjectView, STENCILS } from "../../canvas/objects";
 
 export type StageTool = "select" | "pen" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil" | "eraser";
-export const STAGE_TOOLS: { id: StageTool; icon: IconName; label: string; kbd: string }[] = [
-  { id: "select", icon: "cursor", label: "Move", kbd: "V" }, { id: "pen", icon: "pencil", label: "Pen", kbd: "P" }, { id: "line", icon: "line-tool", label: "Line", kbd: "L" }, { id: "arrow", icon: "arrow-up-right", label: "Arrow", kbd: "A" },
-  { id: "rect", icon: "square", label: "Rectangle", kbd: "R" }, { id: "ellipse", icon: "circle", label: "Ellipse", kbd: "O" }, { id: "text", icon: "text", label: "Text", kbd: "T" }, { id: "stencil", icon: "stencil", label: "Stencil", kbd: "S" }, { id: "eraser", icon: "eraser", label: "Eraser", kbd: "E" },
+export const STAGE_TOOLS: { id: StageTool; icon: IconName; label: string; action: ListedOf<"flows"> }[] = [
+  { id: "select", icon: "cursor", label: "Move", action: "selectMode" }, { id: "pen", icon: "pencil", label: "Pen", action: "stagePen" }, { id: "line", icon: "line-tool", label: "Line", action: "stageLine" }, { id: "arrow", icon: "arrow-up-right", label: "Arrow", action: "stageArrow" },
+  { id: "rect", icon: "square", label: "Rectangle", action: "stageRect" }, { id: "ellipse", icon: "circle", label: "Ellipse", action: "stageEllipse" }, { id: "text", icon: "text", label: "Text", action: "stageText" }, { id: "stencil", icon: "stencil", label: "Stencil", action: "stageStencil" }, { id: "eraser", icon: "eraser", label: "Eraser", action: "stageEraser" },
 ];
 /** What is chosen on the stage: a light's widget (by its track) or a drawn object. */
 /** What is chosen on the stage: a light, or one or more drawn objects (#426: several by Shift-click or a box). */
@@ -143,7 +144,7 @@ function Widgets({ tags, deviceName, flow, stage, t, sel, marked, flash, editing
             {tr.id === ring && <circle cx={x} cy={y} r={42} fill="none" stroke={STAGE_INK.select} stroke-width={1.5} stroke-dasharray="5 4" style={{ pointerEvents: "none" }} />}
             {tr.id === ring && sel?.kind === "light" && editing && !isCeiling(l) && <>
               <line x1={x + Math.cos(a) * 42} y1={y + Math.sin(a) * 42} x2={hx} y2={hy} stroke={STAGE_INK.select} stroke-width={1.5} stroke-dasharray="5 4" style={{ pointerEvents: "none" }} />
-              <circle className="fl-w__turn" cx={hx} cy={hy} r={9} fill={STAGE_INK.paper} stroke={STAGE_INK.select} stroke-width={2} onPointerDown={(e) => onGrab(e, l, "turn")}><title>Turn (Shift: free)</title></circle>
+              <circle className="fl-w__turn" cx={hx} cy={hy} r={9} fill={STAGE_INK.paper} stroke={STAGE_INK.select} stroke-width={2} onPointerDown={(e) => onGrab(e, l, "turn")}><title>{`Turn (${keyFor("flows", "turnFree")}: free)`}</title></circle>
             </>}
           </g>
         );
@@ -393,7 +394,7 @@ export function StagePane(p: StagePaneProps) {
     <div className="fl-st" style={{ height: `${p.height}px` }}>
       <div className="fl-st__bar">
         {p.picker}
-        {STAGE_TOOLS.map((x) => <Button key={x.id} size="sm" variant={tool === x.id ? "secondary" : "quiet"} selected={tool === x.id} icon={x.icon} label={`${x.label} (${x.kbd})`} disabled={!p.editing && x.id !== "select"} onClick={() => setTool(x.id)} />)}
+        {STAGE_TOOLS.map((x) => <Button key={x.id} size="sm" variant={tool === x.id ? "secondary" : "quiet"} selected={tool === x.id} icon={x.icon} label={tip(x.label, "flows", x.action)} disabled={!p.editing && x.id !== "select"} onClick={() => setTool(x.id)} />)}
         {tool === "stencil" && <Popover trigger={<Button size="sm" icon={stencil} iconAfter="chevron-down">Stencil</Button>}><div className="cv-stencils">{STENCILS.map((s) => <button type="button" key={s} title={s} className={cx(stencil === s && "is-on")} onClick={() => p.onDrawing({ ...p.drawing, stencil: s })}><Icon name={s} size={20} /></button>)}</div></Popover>}
         <span className="fl-st__sep" />
         <span className="fl-st__swatches" role="radiogroup" aria-label="Drawing colour">
@@ -401,7 +402,7 @@ export function StagePane(p: StagePaneProps) {
             onClick={() => { p.onDrawing({ ...p.drawing, colour: c }); if (chosenIds.length) setObjs((os) => os.map((o) => (chosenIds.includes(o.id) ? { ...o, stroke: c } : o))); }} />)}
         </span>
         <span className="fl-st__sep" />
-        <Button size="sm" variant={p.drawing.snap ? "secondary" : "quiet"} icon="crosshair" disabled={!p.editing} selected={p.drawing.snap} label={p.drawing.snap ? "Snap is on: to the paper, the drawing and the lights. Click to switch it off (or hold Ctrl while moving)" : "Snap is off. Click to switch it on"} onClick={() => p.onDrawing({ ...p.drawing, snap: !p.drawing.snap })} />
+        <Button size="sm" variant={p.drawing.snap ? "secondary" : "quiet"} icon="crosshair" disabled={!p.editing} selected={p.drawing.snap} label={p.drawing.snap ? `Snap is on: to the paper, the drawing and the lights. Click to switch it off (or hold ${keyFor("flows", "noSnap")} while moving)` : "Snap is off. Click to switch it on"} onClick={() => p.onDrawing({ ...p.drawing, snap: !p.drawing.snap })} />
         <Popover maxWidth={420} trigger={<Button size="sm" variant="quiet" icon="image" iconAfter="chevron-down" disabled={!p.editing}>Underlay</Button>}>
           <div className="fl-st__under">
             {p.photos.length ? <div className="cv-photos">{p.photos.map((x) => <button type="button" key={x.id} title={x.name} className={cx(stage.underlay?.photo === x.id && "is-on")}
@@ -411,7 +412,7 @@ export function StagePane(p: StagePaneProps) {
               <label className="hw-ctl hw-ctl--range"><small>Opacity<b>{Math.round(stage.underlay.opacity * 100)} %</b></small><Slider value={stage.underlay.opacity} min={0.1} max={1} step={0.05} onChange={(v: number) => p.onChange((s) => (s.underlay ? { ...s, underlay: { ...s.underlay, opacity: v } } : s))} aria-label="Underlay opacity" /></label>
               <Button size="sm" variant="quiet" icon="close" onClick={() => p.onChange((s) => { const n = { ...s }; delete n.underlay; return n; })}>No underlay</Button>
             </>}
-            <p className="fl-note">A photo of the project under the drawing, fitted inside the paper. The canvas has no map surface, so there is no map here.</p>
+            <p className="fl-note">A photo of the project under the drawing, fitted inside the paper.</p>
           </div>
         </Popover>
         <span className="fl-st__spacer" />
@@ -432,7 +433,7 @@ export function StagePane(p: StagePaneProps) {
             {draft && <DraftView d={{ ...draft, pen: "pen", stroke: colour, width: 3 }} vh={H} scale={stageScale(stage)} />}
             {selObj && !(handles && isLine) && <span className="cv-sel" style={{ left: `${selObj.x * 100}%`, top: `${selObj.y * 100}%`, width: `${selObj.w * 100}%`, height: `${selObj.h * 100}%`, transform: selObj.rot ? `rotate(${selObj.rot}deg)` : undefined }}>
               {handles && !isLine && [0, 1, 2, 3].map((k) => [
-                <i key={`r${k}`} className={`cv-rot cv-rot--${k}`} style={{ cursor: ROTATE }} title="Drag to turn (Shift: steps of 15°)" onPointerDown={(e) => grabRotate(e)} />,
+                <i key={`r${k}`} className={`cv-rot cv-rot--${k}`} style={{ cursor: ROTATE }} title={`Drag to turn (${keyFor("flows", "turnSteps")}: steps of 15°)`} onPointerDown={(e) => grabRotate(e)} />,
                 <i key={`h${k}`} className={`cv-handle cv-handle--${k}`} title="Drag to resize" onPointerDown={(e) => grabCorner(e, k)} />,
               ])}
             </span>}
@@ -447,13 +448,13 @@ export function StagePane(p: StagePaneProps) {
         </div>
         {/* The view (#426): turning the whole paper is the stage's own (saved, undoable); zoom is this window's. */}
         <div className="fl-st__view" onPointerDown={(e) => e.stopPropagation()}>
-          <Button size="sm" variant="quiet" icon="rotate" label="Turn the stage 15° left (Shift: 90°)" disabled={!p.editing} onClick={(e: MouseEvent) => setTurn(turn - (e.shiftKey ? 90 : 15))} />
+          <Button size="sm" variant="quiet" icon="rotate" label={`Turn the stage 15° left (${keyFor("flows", "turnQuarter")}: 90°)`} disabled={!p.editing} onClick={(e: MouseEvent) => setTurn(turn - (e.shiftKey ? 90 : 15))} />
           <button type="button" className="fl-st__now" title={turn ? "Turn the stage back to 0°" : "How far the stage is turned"} disabled={!p.editing || !turn} onClick={() => setTurn(0)}>{turn}°</button>
-          <Button size="sm" variant="quiet" icon="rotate-cw" label="Turn the stage 15° right (Shift: 90°)" disabled={!p.editing} onClick={(e: MouseEvent) => setTurn(turn + (e.shiftKey ? 90 : 15))} />
+          <Button size="sm" variant="quiet" icon="rotate-cw" label={`Turn the stage 15° right (${keyFor("flows", "turnQuarter")}: 90°)`} disabled={!p.editing} onClick={(e: MouseEvent) => setTurn(turn + (e.shiftKey ? 90 : 15))} />
           <span className="fl-st__sep" />
-          <Button size="sm" variant="quiet" icon="minus" label="Zoom out (Ctrl + wheel)" onClick={() => zoomAt(view.z / 1.25)} />
+          <Button size="sm" variant="quiet" icon="minus" label={tip("Zoom out", "flows", "zoomStage")} onClick={() => zoomAt(view.z / 1.25)} />
           <button type="button" className="fl-st__now" title="Fit the stage into the view" onClick={() => setView({ z: 1, x: 0, y: 0 })}>{Math.round(view.z * 100)} %</button>
-          <Button size="sm" variant="quiet" icon="plus" label="Zoom in (Ctrl + wheel)" onClick={() => zoomAt(view.z * 1.25)} />
+          <Button size="sm" variant="quiet" icon="plus" label={tip("Zoom in", "flows", "zoomStage")} onClick={() => zoomAt(view.z * 1.25)} />
         </div>
       </div>
     </div>
@@ -553,7 +554,6 @@ export function ObjectInspect({ stage, id, editing, onChange, onDelete }: { stag
       {o.kind === "stencil" && editing && <Popover trigger={<Button size="sm" icon={(o.icon ?? "camera") as IconName}>Change</Button>}><div className="cv-stencils">{STENCILS.map((s) => <button type="button" key={s} title={s} className={cx(o.icon === s && "is-on")} onClick={() => onChange((x) => ({ ...x, icon: s, name: `Stencil: ${s}` }))}><Icon name={s} size={20} /></button>)}</div></Popover>}
       {(o.kind === "text" || o.kind === "stencil") && editing && <label className="hw-ctl hw-ctl--range"><small>Size</small><Slider value={o.h} min={0.02} max={0.4} step={0.01} onChange={(v: number) => onChange((x) => { const k = v / x.h; return { ...x, w: x.w * k, h: v }; })} aria-label="Size" /></label>}
       {editing && <div className="hw-row"><Button size="sm" variant="danger" icon="trash" onClick={onDelete}>Delete</Button></div>}
-      <p className="fl-note">Drawn with the canvas’s tools, kept in the flow.</p>
     </div>
   );
 }
@@ -598,7 +598,6 @@ export function ObjectsInspect({ stage, ids, editing, onChange, onDelete }: { st
         {STAGE_DRAW_COLOURS.map((c) => <button key={c} type="button" role="radio" aria-checked={one === c} aria-label={`Colour ${c}`} disabled={!editing} className={cx("fl-st__swatch", one === c && "is-on")} style={{ background: c }} onClick={() => onChange((x) => ({ ...x, stroke: c }))} />)}
       </span>
       {editing && <div className="hw-row"><Button size="sm" variant="danger" icon="trash" onClick={onDelete}>Delete {os.length}</Button></div>}
-      <p className="fl-note">Drag one of them to move them all, Alt to drag copies. Shift-click adds or takes one out; a box drawn from empty paper chooses what it touches.</p>
     </div>
   );
 }

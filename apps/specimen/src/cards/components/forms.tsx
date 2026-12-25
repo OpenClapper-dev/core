@@ -34,7 +34,7 @@ function Demo() {
       <L>text · hover · focus · invalid · disabled</L>
       <div className="r"><TextInput placeholder="Name" style={w} /><TextInput defaultValue="Focus" className="is-focus" style={w} /><TextInput defaultValue="Scene 4/" invalid style={w} /><TextInput defaultValue="Disabled" disabled style={w} /></div>
       <L>number with unit · password · search</L>
-      <div className="r"><NumberInput value={n} onChange={setN} unit="mm" min={1} style={{ width: 96 }} /><PasswordInput defaultValue="secret12" style={w} /><SearchInput value={q} onChange={setQ} kbd="Ctrl+F" style={{ width: 184 }} /></div>
+      <div className="r"><NumberInput value={n} onChange={setN} unit="mm" min={1} style={{ width: 96 }} /><PasswordInput defaultValue="secret12" style={w} /><SearchInput value={q} onChange={setQ} kbd="Ctrl + F" style={{ width: 184 }} /></div>
       <L>select · combobox (cursor outline, chosen check)</L>
       <div className="r" style={{ alignItems: "flex-start", marginBottom: 116 }}><Select options={OPTS} value={o} onChange={setO} style={w} /><Combobox options={OPTS} value={o} onChange={setO} defaultOpen style={{ width: 150 }} /></div>
       <L>checkbox · radio · switch</L>

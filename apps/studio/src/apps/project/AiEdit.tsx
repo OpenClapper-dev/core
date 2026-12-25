@@ -13,6 +13,7 @@ import { toast, toastError } from "../../hosts";
 import { createDefinition, PROPERTY_TYPES, saveDefinition, type Definition } from "../../props";
 import { FieldPreview, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { usesOf } from "./Properties";
+import { keyLabel } from "../../shortcuts";
 
 type Mode = "add" | "change";
 interface Entry { remove?: boolean; id?: string; name?: string; type?: string; options?: unknown[]; on?: string[]; section?: string; target?: string; many?: boolean }
@@ -74,8 +75,8 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
       const n = before ? usesOf(files, before.id) : 0;
       return {
         key: `${i}`, kind: "removed", before, name: before?.name ?? String(e.id ?? "Unknown"), after: before?.def ?? { field: "text", attached: [], order: 0 },
-        changes: [{ what: "Removed", cost: n ? `${n} ${n === 1 ? "file has" : "files have"} a value. The property goes to the bin with its values; restoring it brings both back.` : "No file has a value. The property goes to the bin and can be restored." }],
-        problems: !before ? [`It asks to remove a property “${e.id ?? ""}” that does not exist.`] : mode === "add" ? ["It removes a property, but only adding was asked for."] : [],
+        changes: [{ what: "Deleted", cost: n ? `${n} ${n === 1 ? "file has" : "files have"} a value. The property goes to the recycle bin with its values; restoring it brings both back.` : "No file has a value. The property goes to the recycle bin and can be restored." }],
+        problems: !before ? [`It asks to delete a property “${e.id ?? ""}” that does not exist.`] : mode === "add" ? ["It deletes a property, but only adding was asked for."] : [],
       };
     }
     const problems: string[] = [];
@@ -127,7 +128,7 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
       const onAdded = aOn.filter((t) => !bOn.includes(t)), onRemoved = bOn.filter((t) => !aOn.includes(t));
       if (onAdded.length || onRemoved.length) changes.push({ what: "On", added: plurals(onAdded), removed: plurals(onRemoved), cost: onRemoved.length ? "Its values on those files are kept but no longer shown." : undefined });
       if ((before.def.section ?? "") !== (after.section ?? "")) changes.push({ what: "Section", from: before.def.section ?? "none", to: after.section ?? "none" });
-      if (JSON.stringify(before.def.targets ?? []) !== JSON.stringify(after.targets ?? []) || !!before.def.many !== !!after.many) if (f === "reference") changes.push({ what: "Points at", from: plurals(before.def.targets ?? []).join(", ") || "any file", to: `${plurals(after.targets ?? []).join(", ") || "any file"}${after.many ? ", several" : ""}` });
+      if (JSON.stringify(before.def.targets ?? []) !== JSON.stringify(after.targets ?? []) || !!before.def.many !== !!after.many) if (f === "reference") changes.push({ what: "Refers to", from: plurals(before.def.targets ?? []).join(", ") || "any file", to: `${plurals(after.targets ?? []).join(", ") || "any file"}${after.many ? ", several" : ""}` });
       if (!changes.length) problems.push("Nothing would change.");
     }
     return { key: `${i}`, kind: before ? "changed" : "new", before, name: name || "Unnamed", after, changes, problems };
@@ -151,7 +152,7 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
   const changed = good.filter((i) => i.kind === "changed"), fresh = good.filter((i) => i.kind === "new"), removed = good.filter((i) => i.kind === "removed");
   const copy = async () => {
     try { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2500); }
-    catch { const el = document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast("The browser did not allow copying: the prompt is selected, press Ctrl+C", { tone: "warning" }); }
+    catch { const el = document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast(`The browser did not allow copying: the prompt is selected, press ${keyLabel("Mod+c")}`, { tone: "warning" }); }
   };
   const apply = async () => {
     setBusy(true);
@@ -165,7 +166,7 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
         done++;
       }
       const c = take.filter((i) => i.kind === "changed").length, n = take.filter((i) => i.kind === "new").length, r = take.filter((i) => i.kind === "removed").length;
-      toast(`Properties: ${[n && `${n} added`, c && `${c} changed`, r && `${r} removed`].filter(Boolean).join(", ")}`);
+      toast(`Properties: ${[n && `${n} added`, c && `${c} changed`, r && `${r} deleted`].filter(Boolean).join(", ")}`);
       onClose();
     } catch (e) { toastError(e); if (done) toast(`${done} of ${take.length} were applied before the error`, { tone: "warning" }); }
     finally { setBusy(false); await loadRoot({ project: projectId }); }
@@ -174,7 +175,7 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
 
   const card = (i: Item) => (
     <article key={i.key} className={cx("ai-card", skip.includes(i.key) && "is-skipped")}>
-      <header><Checkbox checked={!skip.includes(i.key)} onChange={() => toggle(i.key)}>{i.kind === "new" ? "Add" : i.kind === "removed" ? "Remove" : "Apply"}</Checkbox><strong>{i.name}</strong><span className="ai-card__type"><Icon name={FIELD_ICON[i.after.field]} size={12} /> {fieldLabel(i.after.field)}</span><span style={{ flex: 1 }} />{i.after.section && <Badge>{i.after.section}</Badge>}<OnIcons def={i.after} /></header>
+      <header><Checkbox checked={!skip.includes(i.key)} onChange={() => toggle(i.key)}>{i.kind === "new" ? "Add" : i.kind === "removed" ? "Delete" : "Apply"}</Checkbox><strong>{i.name}</strong><span className="ai-card__type"><Icon name={FIELD_ICON[i.after.field]} size={12} /> {fieldLabel(i.after.field)}</span><span style={{ flex: 1 }} />{i.after.section && <Badge>{i.after.section}</Badge>}<OnIcons def={i.after} /></header>
       {i.kind === "removed" ? <><div className="ai-one"><span className="ai-cap">Goes away</span><FieldPreview name={i.name} def={i.after} /></div><p className="ai-cost"><Icon name="warning" size={12} /> {i.changes[0].cost}</p></>
         : i.kind === "new" ? <div className="ai-one"><span className="ai-cap">As it will appear</span><FieldPreview name={i.name} def={i.after} /></div> : (
           <>
@@ -212,10 +213,9 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
           <div className="ai-col">
             <span className="ai-cap">What should the AI do?</span>
             <Segmented label="Mode" value={mode} onChange={(v) => { setMode(v as Mode); setAnswer(""); }} options={[{ value: "add", label: "Add properties" }, { value: "change", label: "Change and add" }]} />
-            <p className="ai-note">{mode === "add" ? "Only new properties come in. Existing ones stay as they are." : "Existing properties may be renamed, retyped, re-attached or get other options, and new ones may come in. The AI may also propose removing one; a removal is never ticked for you. You see every change before it happens."}</p>
+            <p className="ai-note">{mode === "add" ? "Only new properties come in. Existing ones stay as they are." : "Existing properties may change and new ones may come in. You review every change first; a deletion is never selected for you."}</p>
             <span className="ai-cap">What do you need?</span>
             <TextArea rows={7} value={request} placeholder={mode === "add" ? "For example: fields for cast and page count on shots, and whether a location needs a permit." : "For example: shot size should also have “Insert”; the lens should be a number."} onInput={(e) => setRequest(e.currentTarget.value)} />
-            <p className="ai-note">Your words are put into the prompt on the right, together with the project's {defs.length} properties, so the AI knows what exists.</p>
           </div>
           <div className="ai-col">
             <span className="ai-cap">The prompt <span>· {prompt.length.toLocaleString("en")} characters</span></span>
@@ -229,16 +229,16 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
           <span className="ai-cap">The AI's answer</span>
           <TextArea className="ai-answer" value={answer} invalid={!!error} placeholder="[ … ]" spellcheck={false} onInput={(e) => setAnswer(e.currentTarget.value)} />
           <div className="ai-row">
-            {error ? <span className="ai-bad"><Icon name="warning" size={12} /> {error}</span> : items.length > 0 && <span className="ai-note">{fresh.length} new{mode === "change" && `, ${changed.length} changed, ${removed.length} to remove`}{bad.length > 0 && `, ${bad.length} cannot be used`}</span>}
+            {error ? <span className="ai-bad"><Icon name="warning" size={12} /> {error}</span> : items.length > 0 && <span className="ai-note">{fresh.length} new{mode === "change" && `, ${changed.length} changed, ${removed.length} to delete`}{bad.length > 0 && `, ${bad.length} cannot be used`}</span>}
           </div>
         </div>
       )}
       {step === 3 && (
         <div className="ai-review">
-          <p className="ai-summary"><strong>{mode === "add" ? "Adding" : "Changing and adding"}.</strong> {fresh.length} new{mode === "change" && <>, {changed.length} changed, {removed.length} to remove, {defs.length - changed.length - removed.length} untouched</>}. Untick what you do not want.</p>
+          <p className="ai-summary"><strong>{mode === "add" ? "Adding" : "Changing and adding"}.</strong> {fresh.length} new{mode === "change" && <>, {changed.length} changed, {removed.length} to delete, {defs.length - changed.length - removed.length} untouched</>}. Deselect what you do not want.</p>
           {changed.length > 0 && <><h3>Changed · now and after</h3>{changed.map(card)}</>}
           {fresh.length > 0 && <><h3>New</h3>{fresh.map(card)}</>}
-          {removed.length > 0 && <><h3>Removal proposed · not ticked; tick to remove</h3>{removed.map(card)}</>}
+          {removed.length > 0 && <><h3>Deletion proposed · not selected; select to delete</h3>{removed.map(card)}</>}
           {bad.length > 0 && <><h3>Cannot be used</h3>{bad.map((i) => <article key={i.key} className="ai-card is-bad"><header><Icon name="warning" /><strong>{i.name}</strong></header><ul className="ai-problems">{i.problems.map((p) => <li key={p}>{p}</li>)}</ul></article>)}</>}
         </div>
       )}
