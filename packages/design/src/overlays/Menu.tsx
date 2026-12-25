@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, Ref } from "preact";
 import { Icon } from "../core/Icon";
 import { Kbd } from "../core/Kbd";
 import type { IconName } from "../core/glyphs";
@@ -16,12 +16,13 @@ export interface MenuProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onS
   onSelect?: (id: string) => void;
   /** Item with the keyboard cursor. */
   cursor?: string;
+  menuRef?: Ref<HTMLDivElement>;
 }
 
-export function Menu({ items = [], onSelect, cursor, className, ...rest }: MenuProps) {
+export function Menu({ items = [], onSelect, cursor, menuRef, className, ...rest }: MenuProps) {
   const hasSlot = items.some((i) => !i.separator && i.heading == null && (i.icon || i.checked != null));
   return (
-    <div role="menu" className={cx("oc-menu", className)} {...rest}>
+    <div ref={menuRef} role="menu" className={cx("oc-menu", className)} {...rest}>
       {items.map((it, i) => {
         if (it.separator) return <div key={i} role="separator" className="oc-menu__sep" />;
         if (it.heading != null) return <div key={i} className="oc-menu__heading">{it.heading}</div>;

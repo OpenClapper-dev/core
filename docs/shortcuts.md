@@ -44,13 +44,14 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | K / ↑ | Previous file |
 | ↵ | Open the file (a folder: go into it) |
 | ⌫ / Alt ↑ | Up to the folder above (in Media: back from a collection) |
-| F2 | Rename |
+| F2 | Rename in place (or click the name of the selected file, after a pause) |
 | Del | Move to the recycle bin |
 | ⇧N | New folder here |
 | ⌘A | Tick everything listed (Ctrl-click ticks one, Shift-click a range) |
 | Esc | Clear the ticks |
 | Drag | Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import |
 | Right-click | Open, rename, duplicate, collections (group, add to, take out, ungroup), move, shortcut on the desktop, pin, recycle bin |
+| Right-click / ⇧F10 | On the header row of the list (Shift+F10: on a focused header): show and hide columns, sort, size to fit |
 
 ## Desktop icons
 
@@ -59,7 +60,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | ↵ | Open the selected icon (or double-click it) |
 | ⌘A | Select every icon |
 | Esc | Clear the selection |
-| F2 | Rename the selected icon |
+| F2 | Rename the selected icon in place (or click its name, after a pause) |
 | Del | Selected icons to the recycle bin |
 | ← | Select the icon to the left |
 | → | Select the icon to the right |
@@ -89,7 +90,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 
 | Keys | What |
 | --- | --- |
-| F2 | Rename the focused file |
+| F2 | Rename the focused file in place |
 | Right-click | On a file: open, rename |
 
 ## Timeline

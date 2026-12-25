@@ -10,6 +10,5 @@
   "packages/design/src/forms/Combobox.tsx": 1,
   "packages/design/src/motion/useIndicator.tsx": 1,
   "packages/design/src/os/AppWindow.tsx": 1,
-  "packages/design/src/overlays/ContextMenu.tsx": 4,
   "packages/design/src/overlays/Floating.tsx": 11
 }

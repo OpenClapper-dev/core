@@ -15,7 +15,7 @@ interface PromptAsk { kind: "prompt"; title: string; label: string; value: strin
 /** A menu entry with what it does; separators and headings as in the design system's menu. */
 export type MenuEntry = (Extract<MenuItemData, { id: string }> & { run: () => void }) | Exclude<MenuItemData, { id: string }>;
 /** `right`: where a menu opened from a button ends when it has to open leftwards (the button's right edge). */
-interface OpenMenu { x: number; y: number; right?: number; items: MenuEntry[] }
+interface OpenMenu { x: number; y: number; right?: number; /** Opened with a key: the menu takes the focus. */ keyboard?: boolean; items: MenuEntry[] }
 
 let menu: OpenMenu | null = null;
 /** A dialog of an app's own making (a folder picker), drawn above every window until it closes itself. */
@@ -75,11 +75,11 @@ export function prompt(q: { title: string; label: string; value?: string; confir
 }
 
 /** Open a menu at the pointer (a right-click), or at a point (below a button, with its right edge for opening leftwards). Entries that are false are left out. */
-export function contextMenu(at: MouseEvent | { x: number; y: number; right?: number }, items: (MenuEntry | false | null | undefined)[]) {
+export function contextMenu(at: MouseEvent | { x: number; y: number; right?: number; keyboard?: boolean }, items: (MenuEntry | false | null | undefined)[]) {
   if (at instanceof Event) at.preventDefault();
   const list = items.filter((i): i is MenuEntry => !!i);
   if (!list.length) return;
-  menu = "clientX" in at ? { x: at.clientX, y: at.clientY, items: list } : { x: at.x, y: at.y, right: at.right, items: list };
+  menu = "clientX" in at ? { x: at.clientX, y: at.clientY, items: list } : { x: at.x, y: at.y, right: at.right, keyboard: at.keyboard, items: list };
   notify();
 }
 export const closeMenu = () => { if (menu) { menu = null; notify(); } };
@@ -96,7 +96,7 @@ function MenuHost({ m }: { m: OpenMenu }) {
   }, [m]);
   return (
     <div ref={box} className="st-menuhost" data-overlay>
-      <ContextMenu x={pos.x} y={pos.y} items={m.items} onClose={closeMenu} onSelect={(id) => { const it = m.items.find((i) => "id" in i && i.id === id) as { run?: () => void } | undefined; closeMenu(); it?.run?.(); }} />
+      <ContextMenu x={pos.x} y={pos.y} keyboard={m.keyboard} items={m.items} onClose={closeMenu} onSelect={(id) => { const it = m.items.find((i) => "id" in i && i.id === id) as { run?: () => void } | undefined; closeMenu(); it?.run?.(); }} />
     </div>
   );
 }

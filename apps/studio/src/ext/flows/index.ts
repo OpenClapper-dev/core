@@ -2,7 +2,7 @@
 // device has its own native editor). Imported only by src/extensions.ts.
 import { registerApp } from "../../apps/registry";
 import { registerPhoneTab } from "../../devices";
-import { registerFileLook } from "../../fileKinds";
+import { registerFileLook, registerMakeable } from "../../fileKinds";
 import { FlowsApp } from "./FlowsApp";
 
 registerApp({
@@ -11,4 +11,5 @@ registerApp({
   fromRoute: (rest) => ({ resource: rest ? { type: "flow", id: rest } : null }), about: "Timed programmes for lights and cameras",
 });
 registerFileLook("flow", { glyph: "bulb", color: 11 });
+registerMakeable({ type: "flow", extension: "flows" });
 registerPhoneTab({ id: "flows", label: "Flows", icon: "timeline", extension: "flows" });

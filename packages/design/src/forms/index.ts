@@ -15,6 +15,8 @@ export * from "./TextInput";
 export { DateInput, type DateInputProps } from "./DateInput";
 export { TimeInput, type TimeInputProps } from "./TimeInput";
 export { useCommit } from "./useCommit";
+export * from "./NameEdit";
+export * from "./useNameClick";
 export * from "./ColorPicker";
 export * from "./ColorChooser";
 export * from "./HueSatField";

@@ -10,6 +10,7 @@ import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, openDialog, toast, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
+import { useNaming } from "../naming";
 import { setPrefs, usePrefs } from "../prefs";
 import { cellAt, cellKey, cellSpot, layOut, nearestFreeCell, type Cell, type Grid } from "./grid";
 import { useOverlay } from "./overlays";
@@ -87,6 +88,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
 
   const here = (e: { clientX: number; clientY: number }) => { const r = box.current!.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
   const open = (f: FileRec) => ops.openFile(f, map);
+  const naming = useNaming(box, map, open);
   const openBin = () => { launch({ app: "bin" }); };
   const remove = (list: FileRec[]) => { if (list.length) { void ops.binFiles(root, list); setSel([]); } };
 
@@ -161,7 +163,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
       { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: "Del", run: () => remove(list) },
     ] : [
       { id: "open", label: "Open", icon: "external", kbd: "↵", run: () => open(f) },
-      { id: "rename", label: f.type === "shortcut" ? "Rename shortcut…" : "Rename…", icon: "edit", kbd: "F2", run: () => void ops.renameFile(f) },
+      { id: "rename", label: f.type === "shortcut" ? "Rename shortcut" : "Rename", icon: "edit", kbd: "F2", run: () => naming.rename(f) },
       { id: "files", label: f.type === "shortcut" && t && "file" in t ? "Show what it points at" : "Show in Files", icon: "folder-open", disabled: f.type === "shortcut" && !!t && "app" in t,
         run: () => ops.openFolder(f.type === "shortcut" && t && "file" in t ? t.file.container : desktop?.id ?? null) },
       { separator: true },
@@ -173,7 +175,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
     const p = here(e);
     const want = cellAt(grid, p.x - CELL.w / 2, p.y - CELL.h / 3);
     contextMenu(e, [
-      { id: "folder", label: "New folder", icon: "folder-plus", disabled: !desktop, run: () => void ops.newFolder(root, desktop!.id).then((f) => f && place([[f.id, want]])) },
+      { id: "folder", label: "New folder", icon: "folder-plus", disabled: !desktop, run: () => void naming.make(root, "folder", desktop!.id).then((f) => { if (f) { place([[f.id, want]]); setSel([f.id]); } }) },
       { id: "shortcut", label: "New shortcut…", icon: "shortcut", disabled: !desktop, run: () => openDialog((close) => <ShortcutPicker files={all} close={close} onPick={(t) => void ops.makeShortcut(root, all, t, desktop!.id).then((f) => f && place([[f.id, want]]))} />) },
       { id: "arrange", label: "Arrange icons", icon: "grid", disabled: !icons.length, run: arrange },
       { id: "open", label: "Open the Desktop folder", icon: "folder-open", disabled: !desktop, run: () => ops.openFolder(desktop!.id) },
@@ -199,7 +201,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
     open: () => { if (sel.includes(BIN)) openBin(); else if (chosen.length) chosen.forEach(open); else return false; },
     all: () => setSel(icons.map((f) => f.id)),
     clear: () => { if (sel.length) setSel([]); else return false; },
-    rename: () => { if (chosen.length === 1) void ops.renameFile(chosen[0]); else return false; },
+    rename: () => { if (chosen.length === 1) naming.rename(chosen[0]); else return false; },
     remove: () => { if (chosen.length) remove(chosen); else return false; },
     left: step(-1, 0), right: step(1, 0), up: step(0, -1), down: step(0, 1),
   }), focused === null && !overlay);
@@ -212,8 +214,8 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
         const folderLike = kindOf(f.type).holds;
         return (
           <div key={f.id} className="st-icon" style={at(f.id)} data-icon-id={f.id} onPointerDown={dragStart(f.id)} {...(folderLike ? dropInto(f) : {})}>
-            <FileTile name={f.name} icon={art.icon(f, 36)} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id}
-              onClick={(e) => pick(f.id, e)} onDblClick={() => open(f)} onContextMenu={(e) => iconMenu(f, e)} />
+            <FileTile name={f.name} icon={art.icon(f, 36)} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id} nameEdit={naming.edit(f)}
+              onClick={(e) => { naming.click(e, f.id, sel.length === 1 && sel[0] === f.id); pick(f.id, e); }} onDblClick={() => open(f)} onContextMenu={(e) => iconMenu(f, e)} />
           </div>
         );
       })}
