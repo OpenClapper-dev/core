@@ -1,14 +1,15 @@
 import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
+import { edgeSpeed, scrollerOf, startDrag, viewOf, autoScroll } from "../drag/session";
 
 /** Interactive things inside a pane where a press is theirs, not the start of a rectangle. */
 const OWN = "button, input, textarea, select, a, label, [contenteditable], [role=checkbox], [role=slider], [data-no-marquee]";
 
 /**
  * Selecting with a rectangle, as in an OS file manager: a press on the empty part of a pane clears the
- * selection (Ctrl/⌘ keeps it), dragging draws a rectangle and selects every item it touches. Items are
+ * selection (Ctrl/⌘ keeps it), dragging draws a rectangle and selects every item it touches (Esc gives back what was selected). Items are
  * the elements matching `items`, each naming its id in `attr`. Put `onPointerDown` on the scrolling
- * pane (positioned, so the rectangle lies in it) and render `band` inside it.
+ * pane (positioned, so the rectangle lies in it) and render `band` inside it. Near its edges the pane scrolls.
  */
 export function useMarquee({ items, attr, selected, onSelect }: { items: string; attr: string; selected: readonly string[]; onSelect: (ids: string[]) => void }) {
   const [band, setBand] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -18,16 +19,15 @@ export function useMarquee({ items, attr, selected, onSelect }: { items: string;
     const t = e.target as Element;
     if (e.button !== 0 || t.closest(items) || t.closest(OWN)) return;
     const pane = e.currentTarget;
-    const at = (x: number, y: number) => { const r = pane.getBoundingClientRect(); return { x: x - r.left + pane.scrollLeft, y: y - r.top + pane.scrollTop }; };
-    const from = at(e.clientX, e.clientY);
-    const keep = e.ctrlKey || e.metaKey ? [...latest.current] : [];
-    if (!keep.length && latest.current.length) onSelect([]);
-    let last = { x: e.clientX, y: e.clientY }, drawn = false;
+    // Held inside the pane, so the rectangle never makes it longer.
+    const at = (x: number, y: number) => { const r = pane.getBoundingClientRect(); return { x: Math.min(Math.max(x, r.left), r.right) - r.left + pane.scrollLeft, y: Math.min(Math.max(y, r.top), r.bottom) - r.top + pane.scrollTop }; };
+    const from = at(e.clientX, e.clientY), was = [...latest.current];
+    const keep = e.ctrlKey || e.metaKey ? was : [];
+    if (!keep.length && was.length) onSelect([]);
+    let last = e as PointerEvent, stopScroll = () => {};
     const hit = () => {
-      const p = at(last.x, last.y);
+      const p = at(last.clientX, last.clientY);
       const r = { x: Math.min(from.x, p.x), y: Math.min(from.y, p.y), w: Math.abs(p.x - from.x), h: Math.abs(p.y - from.y) };
-      if (!drawn && r.w < 4 && r.h < 4) return;
-      drawn = true;
       setBand(r);
       const pr = pane.getBoundingClientRect();
       const ids = [...pane.querySelectorAll(items)].filter((el) => {
@@ -36,17 +36,18 @@ export function useMarquee({ items, attr, selected, onSelect }: { items: string;
       }).map((el) => el.getAttribute(attr)).filter((id): id is string => !!id);
       onSelect([...new Set([...keep, ...ids])]);
     };
-    // Near an edge the pane scrolls, as a file manager's does.
-    const timer = setInterval(() => {
-      const r = pane.getBoundingClientRect(), dy = last.y < r.top + 16 ? -16 : last.y > r.bottom - 16 ? 16 : 0;
-      if (dy && drawn) { pane.scrollTop += dy; hit(); }
-    }, 40);
-    const move = (ev: PointerEvent) => { last = { x: ev.clientX, y: ev.clientY }; hit(); };
-    const up = () => { clearInterval(timer); pane.removeEventListener("pointermove", move); pane.removeEventListener("pointerup", up); pane.removeEventListener("pointercancel", up); setBand(null); };
-    pane.setPointerCapture(e.pointerId);
-    pane.addEventListener("pointermove", move);
-    pane.addEventListener("pointerup", up);
-    pane.addEventListener("pointercancel", up);
+    startDrag(e, {
+      cursor: "default",
+      start: () => {
+        stopScroll = autoScroll(viewOf(pane), () => {
+          const r = pane.getBoundingClientRect(), y = edgeSpeed(last.clientY, r.top, r.bottom), x = edgeSpeed(last.clientX, r.left, r.right);
+          return [...(y && scrollerOf(pane, "y") === pane ? [{ el: pane, x: 0, y }] : []), ...(x && scrollerOf(pane, "x") === pane ? [{ el: pane, x, y: 0 }] : [])];
+        }, hit);
+      },
+      move: (m) => { last = m; hit(); },
+      cancel: () => onSelect(was),
+      end: () => { stopScroll(); setBand(null); },
+    });
   };
   return { onPointerDown, band: band && <div className="oc-marquee" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} /> };
 }

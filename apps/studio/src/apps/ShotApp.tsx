@@ -9,7 +9,7 @@ import "../shots/shots.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppIcon, Badge, Banner, Button, Checkbox, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, Spinner, StatusBar, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockCollapse, moved, useSort, type DockLayout, type DockPanel, type SortOut,
+  cx, dockCollapse, moved, ontoTargets, useDropTargets, useSort, type DockLayout, type DockPanel, type Dragged,
 } from "@openclapper/design";
 import { DEFAULT_ITEM_MS, ITEM_MS, emptyCanvas, itemUnits, newProgression, type CanvasBody, type ItemData, type PresetBody, type Progression } from "@openclapper/model";
 import * as api from "../api";
@@ -33,7 +33,7 @@ import { coverOf, frameIdsOf, pictureOf, progressionsOf, timesOf } from "../shot
 import { Generator, zoomBlocker, type Made } from "../shots/Generator";
 import { Pic } from "../shots/Pic";
 import { see, type Mode, type PicCtx, type PicRef } from "../shots/picture";
-import { itemFor, itemKind, itemKindLabel, useProgressionEditor } from "../shots/ProgressionEditor";
+import { CONTENT, itemFor, itemKind, itemKindLabel, useProgressionEditor } from "../shots/ProgressionEditor";
 import { clock } from "../shots/progressionParts";
 import { Editing } from "./CanvasApp";
 import { StartScreen } from "./StartScreen";
@@ -352,7 +352,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
 
   // ---------- The progression editor ----------
   const editor = useProgressionEditor({
-    file: progFile ?? f, doc: pdoc ?? EMPTY, progs, files: map, ctx, presets: presetList, readonly,
+    shot: f.id, file: progFile ?? f, doc: pdoc ?? EMPTY, progs, files: map, ctx, presets: presetList, readonly,
     keys: active && shot && !hosted && !!pdoc && !editing && !adding && gen == null,
     overlaySrc, overlayEditing: !!pdoc?.overlay && editing === pdoc.overlay,
     times, starts, total, t: tt, seek, playing, togglePlay, sel, setSel: (k) => { setSel(k); if (k.length) { setPreview(null); setTab("entry"); } },
@@ -364,21 +364,16 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     addOverlay: () => void addOverlay(), editOverlay: () => pdoc?.overlay && (editing === pdoc.overlay ? done() : edit(pdoc.overlay)),
     editCanvas: edit, thumbFile: toTop, insertFiles,
   });
-  // A content card dragged out of its list onto the track becomes an item there (or starts a progression).
-  const noProg = useRef<HTMLDivElement>(null);
-  const overNoProg = (e: PointerEvent) => { const r = noProg.current?.getBoundingClientRect(); return !!r && e.clientX > r.left && e.clientX < r.right && e.clientY > r.top && e.clientY < r.bottom; };
-  const toTrack: SortOut | undefined = shot && !readonly ? {
-    over: (from, e) => { if (!isPicture(map.get(doc.content[from]))) return false; if (!pdoc) return overNoProg(e); const g = editor.gapAt(e.clientX, e.clientY); editor.setInsert(g); return g != null; },
-    drop: (from, e) => {
-      const id = doc.content[from];
-      if (!isPicture(map.get(id))) return false;
-      if (!pdoc) { if (!overNoProg(e)) return false; insertFiles([{ to: id }], 0); return true; }
-      const g = editor.gapAt(e.clientX, e.clientY); editor.setInsert(null);
-      if (g == null) return false;
-      insertFiles([{ to: id }], g); return true;
-    },
-  } : undefined;
-  const sortC = useSort("x", (a, b) => change({ content: moved(doc.content, a, b) }), toTrack);
+  // A content card dragged out of its list onto the track becomes an item there, or starts a progression.
+  const contentRef = useRef<HTMLDivElement>(null);
+  const toTrack = ontoTargets(() => contentRef.current, (i) => {
+    const x = map.get(doc.content[i]);
+    return shot && !readonly && x && isPicture(x) ? CONTENT.of({ shot: f.id, id: x.id }, { icon: <AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={20} />, name: x.name }) : null;
+  });
+  const drops = useDropTargets();
+  const pictureIn = (d: Dragged) => { const c = CONTENT.in(d); return c?.shot === f.id ? c.id : null; };
+  const startProg = drops.target("start", { accepts: (d) => shot && !readonly && pictureIn(d) !== null, onDrop: (d) => insertFiles([{ to: pictureIn(d)! }], 0) });
+  const sortC = useSort("grid", (a, b) => change({ content: moved(doc.content, a, b) }), toTrack);
   const sortL = useSort("y", (a, b) => change({ content: moved(doc.content, a, b) }), toTrack);
 
   // ---------- The stage ----------
@@ -510,7 +505,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
 
   // ---------- The progression panel ----------
   const progBody = shot && (pdoc ? editor.body : (
-    <div ref={noProg} className="sh-noprog" {...ro}>
+    <div className={cx("sh-noprog", drops.over === "start" && "is-drop")} {...ro} {...startProg}>
       <p className="sh-note">This shot has no progression. Drop a photo or canvas of the content here to start one, or:</p>
       <span className="sh-bar"><Button size="sm" icon="plus" onClick={() => void newProgressionFile().catch(toastError)}>New progression</Button><Button size="sm" variant="quiet" icon="frame" onClick={() => setGen({ gap: 0 })}>Generate a zoom…</Button></span>
     </div>
@@ -600,7 +595,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
         {doc.content.map((id, i) => {
           const { s, x, missing } = entryOf(id);
           return (
-            <li key={id} data-sort role="button" tabIndex={0} className={cx("sh-line", isCur(id) && "is-current", missing && "is-missing")} style={sortL.style(i)} onPointerDown={readonly ? undefined : sortL.start(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}>
+            <li key={id} data-sort role="button" tabIndex={0} className={cx("sh-line", isCur(id) && "is-current", missing && "is-missing")} style={sortL.style(i)} onPointerDown={readonly ? undefined : sortL.start(i)} onKeyDown={readonly ? undefined : sortL.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}>
               <Icon name="grip" size={12} /><span className="sh-line__art sh-box"><Pic seen={s} /></span>
               <span className="sh-line__name">{missing ? missingName(x) : x!.name}{i === thumbAt && <> <Badge tone="accent">Thumbnail</Badge></>}</span>
               <span className="sh-line__type">{x && !missing && <><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={20} />{metaOf(x)}</>}</span>
@@ -618,7 +613,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
         {doc.content.map((id, i) => {
           const { s, x, missing } = entryOf(id);
           return (
-            <div key={id} data-sort role="button" tabIndex={0} className={cx("sh-tile", isCur(id) && "is-current", id === progFile?.id && "is-active", missing && "is-missing")} style={sortC.style(i)} onPointerDown={readonly ? undefined : sortC.start(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}
+            <div key={id} data-sort role="button" tabIndex={0} className={cx("sh-tile", isCur(id) && "is-current", id === progFile?.id && "is-active", missing && "is-missing")} style={sortC.style(i)} onPointerDown={readonly ? undefined : sortC.start(i)} onKeyDown={readonly ? undefined : sortC.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}
               title={x?.type === "progression" ? "A progression: click to open it in the panel above" : isPicture(x) ? "Click to look at it on the stage; drag it onto the progression's track" : undefined}>
               <span className="sh-tile__art sh-box"><Pic seen={s} />{x && !missing && x.type !== "photo" && <span className="sh-tile__type"><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={20} /></span>}{x?.internal_of && <span className="sh-tile__lock" title="An internal file"><Icon name="lock" size={10} /></span>}{i === thumbAt && <span className="sh-tile__thumb">Thumbnail</span>}</span>
               <span className="sh-tile__name">{missing ? missingName(x) : x!.name}</span>
@@ -636,7 +631,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const dockPanels: DockPanel[] = [
     { id: "props", title: "Properties", icon: "info", body: <div className="sh-side"><div className="sh-tabs"><Segmented label="Side panel" value={entryLabel ? tab : "file"} onChange={setTab} options={[{ value: "file", label: kind.label, icon: kind.glyph }, ...(entryLabel ? [{ value: "entry", label: entryLabel, icon: tabFile ? kindOf(tabFile.type).glyph : "slideshow" as const }] : [])]} /></div>{tab === "entry" && entryLabel ? entryTab : fileTab}</div> },
     ...(shot ? [{ id: "prog", title: "Progression", icon: "slideshow" as const, actions: pdoc ? <div {...(readonly ? { className: "sh-readonly" } : {})}>{editor.head}</div> : undefined, body: progBody || null }] : []),
-    { id: "content", title: "Content", icon: "files", actions: contentActions, body: contentBody },
+    { id: "content", title: "Content", icon: "files", actions: contentActions, body: <div ref={contentRef} className="sh-content">{contentBody}</div> },
   ];
 
   return (

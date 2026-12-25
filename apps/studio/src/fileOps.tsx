@@ -1,11 +1,11 @@
 import { useState } from "preact/hooks";
 import { takenFrame } from "./canvas/geometry";
 import { getPrefs } from "./prefs";
-import { Button, Dialog, Tree, type TreeNodeData } from "@openclapper/design";
+import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
 import { MAX_FILE_NAME, emptyCanvas, fileType, placementError } from "@openclapper/model";
 import { nextName, type FileRec, type Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
-import { fixedGlyph, kindOf, targetOf } from "./fileKinds";
+import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { openDialog, prompt, toast, toastError } from "./hosts";
 
@@ -15,17 +15,15 @@ import { openDialog, prompt, toast, toastError } from "./hosts";
  * hold no rules of their own.
  */
 
-/** Files dragged inside the Studio carry their ids under this type. */
-export const FILE_DRAG = "application/x-oc-files";
-export function setDrag(e: DragEvent, ids: string[]) {
-  if (!e.dataTransfer) return;
-  e.dataTransfer.setData(FILE_DRAG, JSON.stringify(ids));
-  e.dataTransfer.effectAllowed = "copyMove";
-}
-export const hasDrag = (e: DragEvent) => !!e.dataTransfer?.types.includes(FILE_DRAG);
-export function readDrag(e: DragEvent): string[] | null {
-  try { const v = JSON.parse(e.dataTransfer?.getData(FILE_DRAG) ?? "") as unknown; return Array.isArray(v) && v.every((x) => typeof x === "string") ? (v as string[]) : null; } catch { return null; }
-}
+/** Files dragged inside the Studio: their ids. Folders, the desktop, the bin, the taskbar, board lanes and a progression's track take them. */
+export const FILES = dragKind<string[]>("files");
+/** Starts dragging files, from the `onPointerDown` of what shows one of them; `list` is asked once the drag begins. */
+export const dragFiles = (e: PointerEvent, map: ReadonlyMap<string, FileRec>, list: () => FileRec[], onEnd?: () => void) => dragThing(e, () => {
+  const files = list(), [f] = files;
+  if (!f) return null;
+  const l = lookOf(f, map), many = files.length > 1;
+  return FILES.of(files.map((x) => x.id), { icon: many ? <Icon name="files" /> : <AppIcon glyph={l.glyph} color={l.color} size={20} />, name: many ? count(files.length) : f.name, count: files.length });
+}, onEnd);
 
 const nameCheck = (v: string) => (!v ? "Type a name" : v.length > MAX_FILE_NAME ? `At most ${MAX_FILE_NAME} characters` : null);
 const count = (n: number, one = "file") => `${n} ${one}${n === 1 ? "" : "s"}`;

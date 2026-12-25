@@ -46,8 +46,8 @@
 .sh-count { color: var(--text-secondary); font-size: var(--font-size-2xs); margin-right: var(--space-3); }
 .sh-sep { width: 1px; height: 18px; background: var(--border-divider); margin: 0 var(--space-2); }
 
-/* The content as cards. */
-.sh-strip { display: flex; gap: 6px; padding: var(--space-4) var(--space-5); overflow-x: auto; }
+/* The content as cards, flowing downwards like the rows do (#572). */
+.sh-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--space-4) var(--space-5); }
 .sh-tile, .sh-item { position: relative; flex: none; display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; background: var(--surface-sunken); outline: var(--border-w) solid var(--border-divider); cursor: pointer; user-select: none; touch-action: none; }
 .sh-tile:hover, .sh-item:hover { outline-color: var(--text); }
 .sh-tile.is-current, .sh-item.is-current { outline: 2px solid var(--accent); z-index: 1; }
@@ -102,7 +102,7 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .sh-hint { color: var(--text-secondary); font-size: var(--font-size-2xs); margin: 0; }
 
 /* The progression: a small timeline, each picture as wide as it holds. */
-.sh-strip--prog { gap: 2px; }
+.sh-strip--prog { flex-wrap: nowrap; gap: 2px; overflow-x: auto; }
 .sh-item { height: 84px; }
 .sh-item__art { flex: 1; min-height: 0; }
 .sh-item__label { display: flex; justify-content: space-between; gap: 6px; padding: 2px 6px; font-size: var(--font-size-2xs); line-height: 16px; white-space: nowrap; overflow: hidden; }
@@ -188,6 +188,7 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .sh-rec { width: 8px; height: 8px; border-radius: 50%; background: var(--over-rec); margin-left: var(--space-3); }
 .sh-noprog { display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4) var(--space-5); min-height: 96px; }
 .sh-noprog .sh-note { padding: 0; }
+.sh-noprog.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--marquee); }
 /* The generator's photo cards: the shot's own first, the rest of the project below; one without an angle of view is shown but cannot be picked. */
 .sh-srcs { display: grid; gap: var(--space-3); max-height: min(34vh, 300px); overflow: auto; padding-right: 2px; }
 .sh-srcs h4 { margin: 0; color: var(--text-secondary); font: var(--weight-bold) var(--font-size-2xs)/1.4 var(--font-sans); }

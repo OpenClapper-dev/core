@@ -11,7 +11,7 @@ function Arranging() {
   const fill = { padding: 8, color: "var(--text-secondary)" };
   return (
     <>
-      <L>dock · drag a panel by its grip onto an edge, a half of another panel, or its tabs · grip focused: ← → ↓ move it, Enter folds it</L>
+      <L>dock · drag a panel by its grip onto an edge, a half of another panel, or its tabs · grip focused: ← → ↓ move it, Alt ← → among its tabs, Enter folds it</L>
       <div style={{ display: "flex", height: 190, border: "1px solid var(--border-window)", borderRadius: 6, overflow: "hidden", marginBottom: 12 }}>
         <Dock layout={layout} onLayoutChange={setLayout} zoneSizes={{ left: 120, right: 150, bottom: 70 }} panels={[
           { id: "folders", title: "Folders", icon: "folder", body: <div style={fill}>Tree</div> },
@@ -23,7 +23,7 @@ function Arranging() {
       <div style={{ display: "grid", gap: 4, marginBottom: 12 }}>
         {items.map((it, i) => (
           <div key={it} data-sort style={{ display: "flex", alignItems: "center", gap: 8, height: 28, padding: "0 8px", border: "1px solid var(--border-divider)", borderRadius: 4, background: "var(--surface)", ...sort.style(i) }}>
-            <i role="button" tabIndex={0} aria-label={`Move ${it}`} style={{ display: "grid", cursor: "grab" }} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i, items.length)}><Icon name="grip" size={12} /></i>{it}
+            <i role="button" tabIndex={0} aria-label={`Move ${it}`} style={{ display: "grid", cursor: "grab" }} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i)}><Icon name="grip" size={12} /></i>{it}
           </div>
         ))}
         {sort.ghost((from) => <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 8px", border: "1px solid var(--border-control)", borderRadius: 4, background: "var(--surface-raised)" }}><Icon name="grip" size={12} />{items[from]}</div>)}

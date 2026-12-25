@@ -17,7 +17,7 @@ import { restartApp, restartBlockers } from "../shell/restart";
 import { startSignIn } from "../shell/signin";
 import { syncAll } from "../sync";
 import { APP_VERSION } from "../version";
-import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, PasswordInput, Screen, SectionLabel, Seg, Sheet, toast, Toggle, type, useTheme, type IconName } from "../ui";
+import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, Input, ListRow, makeStyles, num, PasswordInput, ReorderList, Screen, SectionLabel, Seg, Sheet, toast, Toggle, type, useTheme, type IconName } from "../ui";
 import { appOf, catalogue, registerApp, usableApp } from "./registry";
 
 /**
@@ -206,26 +206,24 @@ function TabsPage({ back }: { back: () => void }) {
   const on = useExtensionsOn();
   const shown = dev.tabs.filter((t) => t !== "setup" && usableApp(t, on));
   const all = catalogue().filter((a) => !a.extension || on.includes(a.extension));
+  const [dragging, setDragging] = useState(false);
   // The device's own order, with apps of other builds kept where they were.
-  const move = (id: string, d: -1 | 1) => {
-    const i = shown.indexOf(id), j = i + d;
-    if (j < 0 || j >= shown.length) return;
-    const next = [...shown]; [next[i], next[j]] = [next[j], next[i]];
+  const move = (from: number, to: number) => {
+    const next = [...shown]; next.splice(to, 0, ...next.splice(from, 1));
     setTabs([...next, ...dev.tabs.filter((t) => t !== "setup" && !usableApp(t, on))]);
   };
   const toggle = (id: string, on: boolean) => setTabs(on ? [...dev.tabs.filter((t) => t !== "setup"), id] : dev.tabs.filter((t) => t !== id && t !== "setup"));
   return (
-    <Screen header={<Header title="Tabs on this device" onBack={back} />} onRefresh={syncAll}>
+    <Screen header={<Header title="Tabs on this device" onBack={back} />} still={dragging} onRefresh={syncAll}>
       <Block><Hint>Kept with the device, not the account.</Hint></Block>
-      {shown.map((id, i) => { const a = appOf(id)!; return (
-        <View key={id} style={s.tabRow}>
+      <ReorderList items={shown} keyOf={(id) => id} enabled={shown.length > 1} onDragging={setDragging} onMove={move} render={(id, _i, grip, lifted) => { const a = appOf(id)!; return (
+        <View style={[s.tabRow, lifted && { backgroundColor: c.surfaceSunken }]}>
+          {grip}
           <Icon name={a.icon} />
           <Text style={s.tabLabel}>{a.label}</Text>
-          <IconButton plain icon="arrow-up" label={`${a.label} earlier`} disabled={i === 0} onPress={() => move(id, -1)} />
-          <IconButton plain icon="arrow-down" label={`${a.label} later`} disabled={i === shown.length - 1} onPress={() => move(id, 1)} />
           <Pressable onPress={() => toggle(id, false)} accessibilityRole="switch" accessibilityState={{ checked: true }} accessibilityLabel={`${a.label} is a tab`} style={s.check}><Icon name="check" color={c.onAccent} /></Pressable>
         </View>
-      ); })}
+      ); }} />
       <ListRow icon="settings" title="Setup" meta="Always there: tabs are chosen here" trailing={<Icon name="lock" color={c.textDim} />} />
       <Block><SectionLabel>Not a tab on this device</SectionLabel></Block>
       {all.filter((a) => !shown.includes(a.id)).map((a) => <ListRow key={a.id} icon={a.icon} title={a.label} trailing={<Icon name="plus" />} onPress={() => toggle(a.id, true)} />)}

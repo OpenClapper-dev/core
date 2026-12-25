@@ -179,7 +179,7 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
         <ul className="dev-tabs">
           {shownTabs.map((t, i) => (
             <li key={t} data-sort className="is-sortable" style={sort.style(i)} onPointerDown={sort.start(i)}><Checkbox checked onChange={() => setTabs(shownTabs.filter((x) => x !== t))}>{labelOf(t)}</Checkbox><span style={{ flex: 1 }} />
-              <button type="button" className="dev-tabs__grip" aria-label={`Move ${labelOf(t)}: drag, or Alt with the up and down arrows`} title="Drag to move" onKeyDown={sort.keys(i, shownTabs.length)}><Icon name="grip" size={14} /></button></li>
+              <button type="button" className="dev-tabs__grip" aria-label={`Move ${labelOf(t)}: drag, or Alt with the up and down arrows`} title="Drag to move" onKeyDown={sort.keys(i)}><Icon name="grip" size={14} /></button></li>
           ))}
           {sort.ghost((i) => <div className="dev-tabs__ghost"><Checkbox checked onChange={() => {}}>{labelOf(shownTabs[i])}</Checkbox><span style={{ flex: 1 }} /><Icon name="grip" size={14} /></div>)}
           {offered.filter(([id]) => !shownTabs.includes(id)).map(([id, label]) => <li key={id} className="is-off"><Checkbox checked={false} onChange={() => setTabs([...shownTabs, id])}>{label}</Checkbox></li>)}

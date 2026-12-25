@@ -34,14 +34,14 @@ export function Header({ title, sub, onBack, actions = [], offline = true }: { t
 }
 
 /** A screen: its header, a scrolling body (or a fixed one), and an optional footer pinned at the thumb. With `onRefresh`, pulling the scrolling body down loads again (#525). */
-export function Screen({ header, children, footer, scroll = true, onRefresh }: { header: ReactNode; children: ReactNode; footer?: ReactNode; scroll?: boolean; onRefresh?: () => Promise<unknown> }) {
+export function Screen({ header, children, footer, scroll = true, still, onRefresh }: { header: ReactNode; children: ReactNode; footer?: ReactNode; scroll?: boolean; /** Hold the scrolling: a row in it is being dragged. */ still?: boolean; onRefresh?: () => Promise<unknown> }) {
   const s = useStyles();
   const refresh = usePullRefresh(onRefresh ?? (() => Promise.resolve()));
   return (
     <View style={s.screen}>
       {header}
       {scroll
-        ? <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={onRefresh ? refresh : undefined}>{children}</ScrollView>
+        ? <ScrollView style={{ flex: 1 }} scrollEnabled={!still} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={onRefresh ? refresh : undefined}>{children}</ScrollView>
         : <View style={{ flex: 1 }}>{children}</View>}
       {footer && <ActionBar>{footer}</ActionBar>}
     </View>

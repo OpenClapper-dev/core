@@ -1,6 +1,8 @@
 import type { ComponentChildren, JSX } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useRef } from "preact/hooks";
 import { Icon } from "../core/Icon";
+import { moved, useSort } from "../drag/useSort";
+import { dragBorder } from "../layout/useGrip";
 import { cx } from "../util";
 import { clickSelect } from "./useMarquee";
 
@@ -52,27 +54,26 @@ export interface TableProps extends Omit<JSX.HTMLAttributes<HTMLTableElement>, "
    * after them taking the rest, so a drag moves only that edge.
    */
   onResize?: (key: string, width: number) => void;
-  /** Columns can be put in another order by dragging their header (#426); called with the keys in the new order. */
+  /** Columns can be put in another order by dragging their header (#426), or with Alt ← → on a header that sorts; called with the keys in the new order. */
   onReorder?: (keys: string[]) => void;
 }
 
 /** A column's width when the table is resizable and the column names none. */
 const COL_W = 160;
 
-/** A header's right edge: dragging it sizes the column, live; the width is reported once at the end. */
+/** A header's right edge: dragging it sizes the column, live; the width is reported once at the end, Esc puts it back. */
 function Grip({ th, onDone }: { th: () => HTMLTableCellElement | null; onDone: (w: number) => void }) {
   const down = (e: JSX.TargetedPointerEvent<HTMLSpanElement>) => {
     const el = th();
-    if (!el || e.button !== 0) return;
-    e.preventDefault(); e.stopPropagation();
-    const grip = e.currentTarget, x0 = e.clientX, w0 = el.getBoundingClientRect().width;
+    if (!el) return;
+    e.stopPropagation();
+    const w0 = el.getBoundingClientRect().width, was = el.style.width;
     let w = w0;
-    grip.setPointerCapture(e.pointerId);
-    const move = (ev: PointerEvent) => { w = Math.max(48, Math.min(1200, Math.round(w0 + ev.clientX - x0))); el.style.width = `${w}px`; };
-    const up = () => { grip.removeEventListener("pointermove", move); grip.removeEventListener("pointerup", up); grip.removeEventListener("pointercancel", up); if (w !== w0) onDone(w); };
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("pointerup", up);
-    grip.addEventListener("pointercancel", up);
+    dragBorder(e, false, {
+      move: (d) => { w = Math.max(48, Math.min(1200, Math.round(w0 + d))); el.style.width = `${w}px`; },
+      drop: () => { if (w !== w0) onDone(w); },
+      cancel: () => { el.style.width = was; },
+    });
   };
   return <span className="oc-table__grip" role="separator" aria-orientation="vertical" title="Drag to resize the column" onPointerDown={down} onClick={(e) => e.stopPropagation()} />;
 }
@@ -80,34 +81,8 @@ function Grip({ th, onDone }: { th: () => HTMLTableCellElement | null; onDone: (
 export function Table({ columns = [], rows: flat = [], groups, sort, onSort, selected = [], onSelect, cursor, selectable, onCursor, onOpen, rowProps, onResize, onReorder, className, ...rest }: TableProps) {
   const emit = (ids: string[]) => onSelect && onSelect(ids);
   const ths = useRef(new Map<string, HTMLTableCellElement>());
-  // A header being dragged to another place: which, and before which column it would go (columns.length: at the end).
-  const [moving, setMoving] = useState<{ key: string; at: number } | null>(null);
-  const reorder = (key: string) => (e: JSX.TargetedPointerEvent<HTMLTableCellElement>) => {
-    if (!onReorder || e.button !== 0 || (e.target as Element).closest(".oc-table__grip")) return;
-    const x0 = e.clientX;
-    let at: number | null = null;
-    const move = (m: PointerEvent) => {
-      if (at === null && Math.abs(m.clientX - x0) < 6) return;
-      // Before the first column whose middle lies right of the pointer.
-      const mids = columns.map((c) => { const r = ths.current.get(c.key)?.getBoundingClientRect(); return r ? r.left + r.width / 2 : 0; });
-      const i = mids.findIndex((x) => m.clientX < x);
-      at = i < 0 ? columns.length : i;
-      setMoving({ key, at });
-    };
-    const up = () => {
-      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-      setMoving(null);
-      if (at === null) return;
-      // The click that ends a drag does not sort.
-      addEventListener("click", (c) => c.stopPropagation(), { capture: true, once: true });
-      const from = columns.findIndex((c) => c.key === key), keys = columns.map((c) => c.key);
-      const to = at > from ? at - 1 : at;
-      if (to === from) return;
-      keys.splice(from, 1); keys.splice(to, 0, key);
-      onReorder(keys);
-    };
-    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
-  };
+  // The headers are the items; the cells below follow when the header is dropped.
+  const order = useSort("x", (from, to) => onReorder?.(moved(columns.map((c) => c.key), from, to)));
   const fixed = !!onResize;
   const rows = groups ? groups.flatMap((g) => (g.collapsed ? [] : g.rows)) : flat;
   const row = (r: TableRow) => {
@@ -121,14 +96,14 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
     );
   };
   return (
-    <table role="grid" className={cx("oc-table", fixed && "is-fixed", moving && "is-moving", className)} {...rest}>
+    <table role="grid" className={cx("oc-table", fixed && "is-fixed", className)} {...rest}>
       <thead><tr>
         {columns.map((c, i) => {
           const dir = sort && sort.key === c.key ? sort.dir : null;
           return (
-            <th key={c.key} ref={(el) => { if (el) ths.current.set(c.key, el); else ths.current.delete(c.key); }} style={{ width: fixed ? c.width ?? COL_W : c.width }}
-              className={cx(c.numeric && "is-num", c.mono && "is-mono", onResize && "is-resizable", onReorder && "is-movable", moving?.key === c.key && "is-moved", moving && moving.at === i && "is-drop-before", moving && i === columns.length - 1 && moving.at === columns.length && "is-drop-after")}
-              title={onReorder ? "Drag to move the column" : undefined} onPointerDown={onReorder ? reorder(c.key) : undefined} aria-sort={dir ? (dir === "asc" ? "ascending" : "descending") : undefined}>
+            <th key={c.key} ref={(el) => { if (el) ths.current.set(c.key, el); else ths.current.delete(c.key); }} data-sort={onReorder ? "column" : undefined} style={{ width: fixed ? c.width ?? COL_W : c.width, ...order.style(i) }}
+              className={cx(c.numeric && "is-num", c.mono && "is-mono", onResize && "is-resizable", onReorder && "is-movable")}
+              title={onReorder ? "Drag to move the column" : undefined} onPointerDown={onReorder ? order.start(i) : undefined} onKeyDown={onReorder ? order.keys(i) : undefined} aria-sort={dir ? (dir === "asc" ? "ascending" : "descending") : undefined}>
               {c.sortable
                 ? <button type="button" className="oc-table__sort" onClick={() => onSort && onSort({ key: c.key, dir: dir === "asc" ? "desc" : "asc" })}>{c.label}<Icon name={dir === "desc" ? "arrow-down" : dir === "asc" ? "arrow-up" : "sort"} size={12} /></button>
                 : c.label}
@@ -137,6 +112,7 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
           );
         })}
         {fixed && <th className="oc-table__fill" aria-hidden="true" />}
+        {order.ghost((i) => <div className={cx("oc-table__ghost", columns[i].numeric && "is-num")}>{columns[i].label}</div>)}
       </tr></thead>
       {groups ? groups.map((g) => (
         <tbody key={g.id} className="oc-table__group">

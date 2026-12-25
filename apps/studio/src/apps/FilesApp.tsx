@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppIcon, Badge, Breadcrumb, BrowserLayout, Button, Chip, clickSelect, CollectionTag, colorCss, DropdownMenu, EmptyState, FileCard, FileGrid, Icon, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, SidebarNav,
-  StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useMarquee, useSort,
+  StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useDropTargets, useMarquee, useSort, type Dragged,
 } from "@openclapper/design";
 import { evaluate, fileTypes, matchesSearch, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
 import { Board, BOARD_DEFAULT, type BoardLayout } from "../Board";
@@ -240,7 +240,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     if (home) { toast("Photos belong to a project; open the project to import them", { tone: "info" }); return; }
     previewImport(root, list, container, whereOf(container));
   };
-  const fromComputer = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files") && !ops.hasDrag(e);
+  const fromComputer = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
 
   // ---- Menus.
   const collectionEntries = (list: FileRec[]): (MenuEntry | false)[] => {
@@ -294,34 +294,27 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   };
 
   // ---- Dragging: rows and cards carry the selected files (or themselves); folders, collections, the tree and the path take them.
-  const dragStart = (f: FileRec) => (e: DragEvent) => ops.setDrag(e, group(f).map((x) => x.id));
-  const dropTarget = (key: string, container: string | null, toHome = home) => ({
-    onDragOver: (e: DragEvent) => {
-      if (fromComputer(e) && !toHome) { e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = "copy"; if (dropOn !== key) setDropOn(key); return; }
-      if (!ops.hasDrag(e)) return;
-      e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = "move"; if (dropOn !== key) setDropOn(key);
-    },
-    onDragLeave: (e: DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropOn((d) => (d === key ? null : d)); },
-    onDrop: (e: DragEvent) => {
-      e.preventDefault(); e.stopPropagation(); setDropOn(null);
-      if (fromComputer(e)) {
-        if (toHome) return;
-        importAll(e.dataTransfer!.files, container);
-        return;
-      }
-      const dragged = (ops.readDrag(e) ?? []).map((id) => map.get(id)).filter((f): f is FileRec => !!f);
-      if (toHome !== home) return; // nothing crosses between a project and an account home
-      if (dragged.length) void ops.moveFiles(root, all, dragged, container).then((ok) => ok && clear());
-    },
-  });
+  // The browser's own drag and drop brings files in from the computer, nothing else.
+  const drops = useDropTargets();
+  const on = (key: string) => dropOn === key || drops.over === key;
+  const dropTarget = (key: string, container: string | null, toHome = home) => {
+    // Nothing crosses between a project and an account home, and what this window lists is not dropped into its own list.
+    const taken = (d: Dragged) => (toHome !== home ? [] : (ops.FILES.in(d) ?? []).filter((id) => id !== container && !(key === "here" && ids.includes(id))).map((id) => map.get(id)).filter((f): f is FileRec => !!f && f.container !== container));
+    return {
+      ...drops.target(key, { accepts: (d) => taken(d).length > 0, onDrop: (d) => void ops.moveFiles(root, all, taken(d), container).then((ok) => ok && clear()) }),
+      onDragOver: (e: DragEvent) => { if (!fromComputer(e) || toHome) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = "copy"; if (dropOn !== key) setDropOn(key); },
+      onDragLeave: (e: DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropOn((d) => (d === key ? null : d)); },
+      onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setDropOn(null); if (fromComputer(e) && !toHome) importAll(e.dataTransfer!.files, container); },
+    };
+  };
   // A collection opened with its order set by hand: its photos are reordered by dragging them.
   const handOrder = !!openColl && (openColl.body as { order?: string } | undefined)?.order === "manual" && !q;
-  const sort_ = useSort("x", (from, to) => { if (openColl) void setOrder(openColl, all, "manual", moved(ids, from, to)); });
+  const sort_ = useSort("grid", (from, to) => { if (openColl) void setOrder(openColl, all, "manual", moved(ids, from, to)); });
   const rowDrag = (f: FileRec, i?: number) => ({
-    ...(handOrder && i !== undefined ? { "data-sort": true, style: sort_.style(i), onPointerDown: sort_.start(i), draggable: false } : { draggable: !f.fixed, onDragStart: dragStart(f) }),
+    ...(handOrder && i !== undefined ? { "data-sort": true, style: sort_.style(i), onPointerDown: sort_.start(i), onKeyDown: sort_.keys(i) } : { onPointerDown: f.fixed ? undefined : (e: PointerEvent) => ops.dragFiles(e, map, () => group(f)) }),
     onContextMenu: (e: MouseEvent) => fileMenu(f, e),
     ...(kindOf(f.type).holds ? dropTarget(f.id, f.id) : {}),
-    className: dropOn === f.id ? "is-drop" : undefined,
+    className: on(f.id) ? "is-drop" : undefined,
   });
 
   useKeys(bind("files", {
@@ -367,10 +360,10 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     <div className="st-side">
       <Tree nodes={[{ id: "root", label: project?.name ?? "Project", icon: "slate", children: ops.folderNodes(home ? [] : all, null) }]} defaultExpanded={["root"]} expanded={home ? [] : ["root", ...path.map((f) => f.id)]}
         selected={nav === "all" && !home ? here ?? "root" : undefined} onSelect={(id) => go({ home: false, folder: id === "root" ? null : id })}
-        rowProps={(id) => (home ? undefined : { ...dropTarget(`tree-${id}`, id === "root" ? null : id), className: dropOn === `tree-${id}` ? "is-drop" : undefined })} />
+        rowProps={(id) => (home ? undefined : { ...dropTarget(`tree-${id}`, id === "root" ? null : id), className: on(`tree-${id}`) ? "is-drop" : undefined })} />
       <Tree nodes={[{ id: "home", label: homeLabel, icon: "home", children: ops.folderNodes(home ? all : [], null) }]} defaultExpanded={[]} expanded={home ? ["home", ...path.map((f) => f.id)] : []}
         selected={nav === "all" && home ? here ?? "home" : undefined} onSelect={(id) => go({ home: true, folder: id === "home" ? null : id })}
-        rowProps={(id) => (home ? { ...dropTarget(`tree-${id}`, id === "home" ? null : id), className: dropOn === `tree-${id}` ? "is-drop" : undefined } : undefined)} />
+        rowProps={(id) => (home ? { ...dropTarget(`tree-${id}`, id === "home" ? null : id), className: on(`tree-${id}`) ? "is-drop" : undefined } : undefined)} />
       <SidebarNav value={nav === "bin" ? "bin" : savedFilter ? `filter:${savedFilter.id}` : undefined} onChange={(id) => { if (id === "bin") { setNav("bin"); clear(); } else pickFilter(id); }}
         sections={[...filterNav, { items: [{ id: "bin", label: "Recycle bin", icon: "trash", count: bin?.length || undefined }] }]} />
       {quick}
@@ -414,7 +407,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const toolbar = nav === "bin" ? null : (
     <Toolbar>
       <Breadcrumb items={crumbs} onNavigate={(id) => (media ? (id === "all" ? setMnav("all") : undefined) : go({ folder: id === "root" ? null : id }))}
-        itemProps={(id) => (media ? undefined : { ...dropTarget(`crumb-${id}`, id === "root" ? null : id), className: dropOn === `crumb-${id}` ? "is-drop" : undefined })} />
+        itemProps={(id) => (media ? undefined : { ...dropTarget(`crumb-${id}`, id === "root" ? null : id), className: on(`crumb-${id}`) ? "is-drop" : undefined })} />
       {flat && !media && !shotsOnly && <Badge>{home ? "whole home" : "whole project"}</Badge>}
       <ToolbarSpacer />
       <span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder={home ? "Names" : "Names and properties"} style={{ width: 190 }} /></span>
@@ -455,7 +448,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
         stack={stack ? { srcs: stack.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: stack.length } : undefined}
         tint={coll && !(openColl && f.type === "photo") ? tintOf(coll) : undefined} mark={mark} upload={uploadOf(f)}
         title={f.type === "photo" && coll && f.type !== coll.type ? `In the collection “${coll.name}”` : undefined}
-        selected={sel.includes(f.id)} dropTarget={dropOn === f.id} onClick={(e) => pick(f.id, e)} onOpen={() => open(f)} data-file-id={f.id} {...rowDrag(f, i)} />
+        selected={sel.includes(f.id)} dropTarget={on(f.id)} onClick={(e) => pick(f.id, e)} onOpen={() => open(f)} data-file-id={f.id} {...rowDrag(f, i)} />
     );
   };
   const nameCell = (f: FileRec) => {
@@ -527,7 +520,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
         </StatusBar>
       )}>
       {nav === "bin" ? <BinView root={root} /> : (
-        <div className={`st-scroll${dropOn === "here" ? " is-drop" : ""}`} {...dropTarget("here", importTo())} onContextMenu={emptyMenu} onPointerDown={marquee.onPointerDown}>
+        <div className={`st-scroll${on("here") ? " is-drop" : ""}`} {...dropTarget("here", importTo())} onContextMenu={emptyMenu} onPointerDown={marquee.onPointerDown}>
           {filterOpen && !home && (
             <div className="st-filterbar" data-no-marquee>
               <FilterBuilder group={filter} fields={filterFields(defs, all)} onChange={setFilter} />

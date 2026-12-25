@@ -32,3 +32,14 @@ html, body, #root { height: 100%; margin: 0; }
 :where(.sp-card) table { border-collapse: collapse; width: 100%; font: 11px/1.5 var(--font-mono); }
 :where(.sp-card) td, :where(.sp-card) th { text-align: left; padding: 1px 8px 1px 0; font-weight: 400; white-space: nowrap; }
 :where(.sp-card) th { color: var(--text-secondary); }
+
+/* The card "Drag and drop". */
+.sd-item { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 28px; padding: 0 8px; border: 1px solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font-size: var(--font-size-sm); white-space: nowrap; user-select: none; cursor: grab; }
+.sd-col, .sd-row, .sd-grid { display: grid; gap: 4px; margin-bottom: 12px; }
+.sd-col--scroll { height: 150px; overflow: auto; padding: 4px; border: 1px solid var(--border-divider); }
+.sd-row, .sd-lane { display: flex; gap: 6px; }
+.sd-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.sd-files { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-bottom: 8px; }
+.sd-lane { align-items: center; padding: 8px; border: 1px solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-sunken); overflow: auto; }
+.sd-lane.is-drop { border-color: var(--accent); background: var(--marquee); }
+.sd-lane > .sd-item { flex: none; cursor: default; }

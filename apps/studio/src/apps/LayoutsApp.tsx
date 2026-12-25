@@ -8,7 +8,7 @@ import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   AppFrame, Banner, Badge, Button, CameraButton, Checkbox, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Shutter, Spinner, Switch, TextInput,
-  cx, type DockPanel, type IconName,
+  cx, dragKind, dragThing, insertAt, layerOf, useDropTargets, type DockPanel, type Dragged, type IconName,
 } from "@openclapper/design";
 import {
   BLACKOUT_TINTS, BUILTIN_LAYOUTS, CONTROLS, FRAME_COLOURS, FRAME_WIDTHS, REFERENCE_STEPS, copyLayout, isBuiltinLayout, layoutError, unplaced,
@@ -24,6 +24,8 @@ import { usePanels } from "../panels";
 import { sendLink, usePhoneLink } from "../phoneLink";
 import { activeExtensions, extensionOn, type AppProps } from "./registry";
 
+/** A control on its way to a place in a bar. */
+const CONTROL = dragKind<ControlId>("layout-control");
 const EDGES: [Edge, string][] = [["top", "Top"], ["bottom", "Bottom"], ["left", "Left"], ["right", "Right"]];
 const DISTS: [Distribution, string][] = [["start", "Packed at the start"], ["center", "Packed in the middle"], ["end", "Packed at the end"], ["between", "Spread out, first and last at the ends"], ["around", "Spread out with room at the ends"]];
 const SAVE_AFTER_MS = 600;
@@ -123,35 +125,24 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   };
 
   // ---------- Dragging a control: from a bar in the preview or a row of the Bars panel, into any bar ----------
-  const [drag, setDrag] = useState<{ ctl: ControlId; x: number; y: number; line: [number, number, number, number] | null } | null>(null);
+  const drops = useDropTargets();
+  const [dragged, setDragged] = useState<ControlId | null>(null);
+  const [line, setLine] = useState<{ at: ReturnType<typeof insertAt>["line"]; layer: Element } | null>(null);
   const grab = (ctl: ControlId) => (e: PointerEvent) => {
-    if (locked || e.button !== 0 || (e.target as HTMLElement).closest("[data-nodrag], .oc-menu-host, input, select")) return;
-    e.preventDefault();
-    const sx = e.clientX, sy = e.clientY;
-    let to: { bar: string; index: number } | null = null, on = false;
-    const move = (m: PointerEvent) => {
-      if (!on && Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
-      on = true;
-      const host = document.elementFromPoint(m.clientX, m.clientY)?.closest<HTMLElement>("[data-bar]");
-      let line: [number, number, number, number] | null = null; to = null;
-      if (host) {
-        const x = host.dataset.axis === "x", box = host.getBoundingClientRect();
-        const kids = [...host.querySelectorAll<HTMLElement>("[data-ctl]")].filter((k) => k.dataset.ctl !== ctl).map((k) => k.getBoundingClientRect());
-        const index = kids.filter((r) => (x ? r.left + r.width / 2 < m.clientX : r.top + r.height / 2 < m.clientY)).length, r = kids[index], last = kids[kids.length - 1];
-        const at = r ? (x ? r.left : r.top) - 3 : last ? (x ? last.right : last.bottom) + 2 : (x ? box.left : box.top) + 4;
-        to = { bar: host.dataset.bar!, index };
-        line = x ? [at, box.top + 3, 3, box.height - 6] : [box.left + 3, at, box.width - 6, 3];
-      }
-      setDrag({ ctl, x: m.clientX, y: m.clientY, line });
-    };
-    const up = () => {
-      removeEventListener("pointermove", move); removeEventListener("pointerup", up); setDrag(null);
-      if (!to) return;
-      const target = to, all = latest.current[key].bars, it = all.flatMap((b) => b.items).find((i) => i.control === ctl);
-      if (!it) return;
-      setBars(all.map((b) => { const items = b.items.filter((i) => i.control !== ctl); if (b.id === target.bar) items.splice(target.index, 0, it); return { ...b, items }; }));
-    };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+    if (locked) return;
+    dragThing(e, () => { setDragged(ctl); return CONTROL.of(ctl, { icon: <Icon name={CONTROLS[ctl].icon as IconName} />, name: CONTROLS[ctl].label }); }, () => setDragged(null));
+  };
+  /** A bar, in the preview or in the Bars panel (`where`): a control dropped on it goes in at the line. */
+  const barTarget = (where: "view" | "list", bar: string, axis: "x" | "y") => {
+    const place = (d: Dragged, e: PointerEvent, host: HTMLElement) => insertAt(host, [...host.querySelectorAll<HTMLElement>("[data-ctl]")].filter((k) => k.dataset.ctl !== CONTROL.in(d)), e, axis);
+    return drops.target(`${where}:${bar}`, {
+      accepts: (d) => !locked && CONTROL.in(d) !== null,
+      onOver: (d, e, host) => setLine(e && { at: place(d, e, host).line, layer: layerOf(host) }),
+      onDrop: (d, e, host) => {
+        const ctl = CONTROL.in(d)!, { index } = place(d, e, host), all = latest.current[key].bars, it = all.flatMap((b) => b.items).find((i) => i.control === ctl);
+        if (it) setBars(all.map((b) => { const items = b.items.filter((i) => i.control !== ctl); if (b.id === bar) items.splice(index, 0, it); return { ...b, items }; }));
+      },
+    });
   };
 
   // ---------- The preview: the device's camera with the bars around the picture ----------
@@ -191,11 +182,11 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
     } else el = <span className="lay-ctl"><CameraButton icon={c.icon as IconName} label={c.label} pressed={i.control === "blackout" && body.look.blackoutOn} />{i.label && "short" in c && <small>{c.short}</small>}</span>;
     // An extension's control while the project has it off: kept in the layout, greyed here, left out on the phone.
     const off = !extensionOn(c.extension);
-    return <span key={i.control} data-ctl={i.control} className={cx("lay-slot", drag?.ctl === i.control && "is-dragged", off && "is-off")} title={off ? `${c.label}: needs its extension, left out on the phone` : locked ? c.label : `${c.label}: drag to move it, click to find it in Bars, right-click to remove it`}
+    return <span key={i.control} data-ctl={i.control} className={cx("lay-slot", dragged === i.control && "is-dragged", off && "is-off")} title={off ? `${c.label}: needs its extension, left out on the phone` : locked ? c.label : `${c.label}: drag to move it, click to find it in Bars, right-click to remove it`}
       onPointerDown={grab(i.control)} onClick={() => findInBars(i.control)} onContextMenu={(e) => controlMenu(e, i.control)}>{el}</span>;
   };
   const drawBar = (b: Bar) => (
-    <div key={b.id} data-bar={b.id} data-axis={sideways(b.edge) ? "y" : "x"} className={cx("lay-bar", b.over && "is-over", sideways(b.edge) ? "is-v" : "is-h", `is-${b.distribution}`, b.items.some((i) => i.control === "shutter") && "has-shutter")}>
+    <div key={b.id} {...barTarget("view", b.id, sideways(b.edge) ? "y" : "x")} className={cx("lay-bar", b.over && "is-over", sideways(b.edge) ? "is-v" : "is-h", `is-${b.distribution}`, b.items.some((i) => i.control === "shutter") && "has-shutter")}>
       {b.items.map((i) => draw(i, sideways(b.edge)))}{!b.items.length && <small className="lay-bar__empty">{b.name}</small>}
     </div>
   );
@@ -244,9 +235,9 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
       <PropertyRow label="Edge"><Segmented label={`Edge of ${b.name}`} value={b.edge} disabled={locked} onChange={(v) => patchBar(b.id, { edge: v as Edge })} options={EDGES.map(([value, label]) => ({ value, label }))} /></PropertyRow>
       <div className="lay-pad"><Switch checked={b.over} disabled={locked} onChange={(v) => patchBar(b.id, { over: v })}>Over the picture: takes no room from it</Switch></div>
       <PropertyRow label="Controls"><Select size="sm" value={b.distribution} disabled={locked} onChange={(v) => patchBar(b.id, { distribution: v as Distribution })} options={DISTS.map(([value, label]) => ({ value, label }))} /></PropertyRow>
-      <ul className="lay-items" data-bar={b.id} data-axis="y">
+      <ul className="lay-items" {...barTarget("list", b.id, "y")}>
         {b.items.map((i) => { const c = CONTROLS[i.control]; return (
-          <li key={i.control} data-ctl={i.control} className={cx("lay-item", drag?.ctl === i.control && "is-dragged")} onPointerDown={grab(i.control)}>
+          <li key={i.control} data-ctl={i.control} className={cx("lay-item", dragged === i.control && "is-dragged")} onPointerDown={grab(i.control)}>
             <Icon name="grip" size={12} /><Icon name={c.icon as IconName} /><span className="lay-item__name">{c.label}{!extensionOn(c.extension) && <small> · needs its extension</small>}</span>
             {c.kind === "strip" && <span data-nodrag title={i.control === "focal" ? "How a preset's primes are shown: all at once, or one at a time with back and on. A zoom preset is always a slider." : undefined}><Segmented label={i.control === "focal" ? "Primes shown as" : "Shown as"} value={i.display ?? "list"} disabled={locked} onChange={(v) => patchItem(i.control, { display: v as "list" | "stepped" })} options={[{ value: "list", label: "All" }, { value: "stepped", label: "Stepped" }]} /></span>}
             {i.control === "lenses" && <span data-nodrag><Segmented label="Length" value={i.size ?? "fit"} disabled={locked} onChange={(v) => patchItem(i.control, { size: v as "fill" | "fit" })} options={[{ value: "fit", label: "Fit" }, { value: "fill", label: "Fill" }]} /></span>}
@@ -347,7 +338,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
           {shown}
           {(!locked || pillState === "preview") && <p className="lay-note">{!locked && "Drag a control in the picture to move it."} {pillState === "preview" ? "The phone shows this layout as you change it; nothing is saved on the phone." : ""}</p>}
         </div>
-      {drag && createPortal(<>{drag.line && <i className="lay-line" style={{ left: drag.line[0], top: drag.line[1], width: drag.line[2], height: drag.line[3] }} />}<div className="oc-dock__ghost" style={{ left: drag.x + 12, top: drag.y + 12 }}><Icon name={CONTROLS[drag.ctl].icon as IconName} />{CONTROLS[drag.ctl].label}</div></>, document.body)}
+      {line && createPortal(<i className="oc-drop-line" style={line.at} />, line.layer)}
     </AppFrame>
   );
 }

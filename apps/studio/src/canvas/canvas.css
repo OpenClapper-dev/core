@@ -108,14 +108,9 @@
 .cv-row { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 2px 0 6px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); cursor: default; }
 .cv-row:hover { background: var(--surface-hover); }
 .cv-row.is-current { border-color: var(--selection-border); background: var(--selection); }
-/* Dragging a layer: the entry is lifted out (its place stays as a gap), the others slide to make room, and a copy of
-   it follows the pointer and glides into place on release. */
+/* An entry of the stack (a row, or a group with its rows) is dragged to another place (useSort). */
 .cv-block { touch-action: none; }
-.cv-stack.is-sorting .cv-block { transition: transform 160ms cubic-bezier(.2, .8, .2, 1); }
-.cv-block.is-lifted { visibility: hidden; }
-.cv-ghost { position: fixed; z-index: 900; pointer-events: none; border-radius: var(--radius-control); background: var(--surface-raised, var(--surface)); box-shadow: 0 10px 28px rgba(0, 0, 0, .4), 0 0 0 1px var(--selection-border); scale: 1.02; opacity: .97; }
-.cv-ghost.is-dropping { transition: top 160ms cubic-bezier(.2, .8, .2, 1), scale 160ms, box-shadow 160ms; scale: 1; box-shadow: 0 0 0 1px var(--selection-border); }
-.cv-stack.is-sorting, .cv-stack.is-sorting * { cursor: grabbing !important; user-select: none; }
+.cv-ghost { border-radius: var(--radius-control); background: var(--surface-raised); outline: var(--border-w) solid var(--selection-border); }
 .cv-row.is-hidden .cv-row__name { color: var(--text-disabled); }
 .cv-row > .oc-icon { color: var(--text-secondary); }
 .cv-row__twist { flex: none; display: grid; place-items: center; width: 14px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); }

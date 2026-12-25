@@ -6,11 +6,11 @@
 // draws the panel's head and body and edits the progression through `edit`.
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { AppIcon, Badge, Button, Checkbox, DropdownMenu, Icon, NumberInput, Playhead, Select, Slider, TimeRuler, clickSelect, cx, useMarquee, useTimeScrub } from "@openclapper/design";
+import { AppIcon, Badge, Button, Checkbox, DropdownMenu, Icon, NumberInput, Playhead, Select, Slider, TimeRuler, clickSelect, cx, dragKind, useDropTargets, useMarquee, useTimeScrub, type Dragged } from "@openclapper/design";
 import { ITEM_MS, TOTAL_MS, itemUnits, type ItemData, type Progression } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { kindOf } from "../fileKinds";
-import { hasDrag, readDrag } from "../fileOps";
+import { FILES } from "../fileOps";
 import { contextMenu, toast } from "../hosts";
 import { bind, isTyping, useKeys } from "../keys";
 import type { Preset } from "../optics";
@@ -38,7 +38,12 @@ export const itemKindLabel = (k: string) => KIND[k] ?? k;
 /** Copied or cut items, kept across progressions and shots of this Studio. */
 const board: { items: Pick<Item, "to" | "data">[] | null } = { items: null };
 
+/** A card of a shot's content dragged out of its list: onto the track of the same shot. */
+export const CONTENT = dragKind<{ shot: string; id: string }>("shot-content");
+
 export interface EditorProps {
+  /** The shot whose progression it is. */
+  shot: string;
   file: FileRec;
   doc: ProgDoc;
   progs: readonly FileRec[];
@@ -87,9 +92,9 @@ export function useProgressionEditor(p: EditorProps) {
   const atIndex = (() => { for (let i = 0; i < items.length; i++) if (p.t < p.starts[i] + p.times[i]) return i; return items.length - 1; })();
 
   /** The gap (0..n) nearest to a point on the track, or null when the point is not over it. */
-  const gapAt = (x: number, y?: number): number | null => {
+  const gapAt = (x: number): number | null => {
     const r = scroll.current?.getBoundingClientRect(), ir = inner.current?.getBoundingClientRect();
-    if (!r || !ir || x < r.left || x > r.right || (y != null && (y < r.top - 12 || y > r.bottom + 12))) return null;
+    if (!r || !ir || x < r.left || x > r.right) return null;
     const t = ((x - ir.left - PAD) / scale) * 1000;
     for (let i = 0; i < items.length; i++) if (t < p.starts[i] + p.times[i] / 2) return i;
     return items.length;
@@ -189,15 +194,19 @@ export function useProgressionEditor(p: EditorProps) {
   const onWheel = (e: WheelEvent) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setScale((s) => clamp(s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), SCALE.min, SCALE.max)); };
   useEffect(() => { const s = scroll.current; if (!s) return; s.addEventListener("wheel", onWheel, { passive: false }); return () => s.removeEventListener("wheel", onWheel); });
 
-  // Files dragged from a Files window or the desktop: photos and canvases become items where they land.
-  const onDragOver = (e: DragEvent) => { if (readonly || !hasDrag(e)) return; e.preventDefault(); e.dataTransfer!.dropEffect = "copy"; setInsert(gapAt(e.clientX)); };
-  const onDrop = (e: DragEvent) => {
-    if (readonly || !hasDrag(e)) return;
-    e.preventDefault(); setInsert(null);
-    const ids = readDrag(e) ?? [], ok = ids.filter((id) => ["photo", "canvas"].includes(files.get(id)?.type ?? ""));
-    if (ok.length < ids.length) toast("A progression shows photos and canvases only; the rest was left out", { tone: "info" });
-    if (ok.length) p.insertFiles(ok.map((to) => ({ to })), gapAt(e.clientX) ?? items.length);
-  };
+  // Files dragged from a Files window or the desktop, or a card of this shot's content: photos and canvases become items where they land.
+  const drops = useDropTargets();
+  const dragged = (d: Dragged) => FILES.in(d) ?? (CONTENT.in(d)?.shot === p.shot ? [CONTENT.in(d)!.id] : []);
+  const pictures = (ids: string[]) => ids.filter((id) => ["photo", "canvas"].includes(files.get(id)?.type ?? ""));
+  const drop = drops.target("track", {
+    accepts: (d) => !readonly && pictures(dragged(d)).length > 0,
+    onOver: (_, e) => setInsert(e && gapAt(e.clientX)),
+    onDrop: (d, e) => {
+      const ids = dragged(d), ok = pictures(ids);
+      if (ok.length < ids.length) toast("A progression shows photos and canvases only; the rest was left out", { tone: "info" });
+      p.insertFiles(ok.map((to) => ({ to })), gapAt(e.clientX) ?? items.length);
+    },
+  });
 
   // ---------- Menus ----------
   const clipMenu = (i: number) => (e: MouseEvent) => {
@@ -311,8 +320,7 @@ export function useProgressionEditor(p: EditorProps) {
   );
 
   const track = (
-    <div ref={scroll} className="pg-scroll" onPointerDown={marquee.onPointerDown} onContextMenu={(e) => { if (!(e.target as Element).closest(".pg-clip")) laneMenu(e); }}
-      onDragOver={onDragOver} onDragLeave={(e) => { if (!scroll.current?.contains(e.relatedTarget as Node)) setInsert(null); }} onDrop={onDrop}>
+    <div ref={scroll} className="pg-scroll" onPointerDown={marquee.onPointerDown} onContextMenu={(e) => { if (!(e.target as Element).closest(".pg-clip")) laneMenu(e); }} {...drop}>
       <div ref={inner} className="pg-inner" style={{ width }}>
         <TimeRuler scale={scale} seconds={(width - PAD) / scale} pad={PAD} scrub={scrub} />
         <div className="pg-lane">
@@ -326,7 +334,7 @@ export function useProgressionEditor(p: EditorProps) {
     </div>
   );
 
-  return { head, body: <div className="pg">{bar}{track}</div>, gapAt, setInsert, playheadGap, insertItems };
+  return { head, body: <div className="pg">{bar}{track}</div>, playheadGap, insertItems };
 }
 
 

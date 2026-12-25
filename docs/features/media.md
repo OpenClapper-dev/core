@@ -33,7 +33,7 @@ The one file browser, set to photos ([09 · shells](../rewrite/09-shells.md)). E
 - **The collection mark:** a photo of a collection carries its colour, drawn as a bar below (the default), a bar to the left, a dot or a thin frame (a stack's tiles behind take the colour too). How it is drawn is a preference of the account (Settings › Appearance › Media). The list shows the collection as a coloured tag.
 - **Open** a collection (double-click) to see its photos; open a photo for the Photo app.
 - **Collections from the menu or the panel:** Group into a collection… (the ticked photos; a name, prefilled with the one the naming pattern gives next: kept as it is, the server names it, so a cancel uses up no number (#548); a random colour, in the place they share), Add to collection…, Take out of the collection (back to where the collection is), Ungroup (the photos stay; the empty collection goes to the bin). Nothing of this deletes a photo.
-- **A collection's panel:** its count, its order (by time, or by hand: then its photos are reordered by dragging them in its grid), and its colour: the eight colours and "+" for any other (the design system's `ColorChooser`). The colour is stored with the collection, so everyone sees the same.
+- **A collection's panel:** its count, its order (by time, or by hand: then its photos are reordered by dragging them in its grid, across rows too, or with Alt and the arrows), and its colour: the eight colours and "+" for any other (the design system's `ColorChooser`). The colour is stored with the collection, so everyone sees the same.
 - **A photo's panel:** the preview, the name, and its facts (Photo, Device; Stored and EXIF folded).
 - Download the original from a photo's menu.
 
