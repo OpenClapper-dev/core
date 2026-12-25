@@ -58,12 +58,8 @@ export const dockCollapse = (l: DockLayout, id: string, collapsed: boolean): Doc
 /** Whether a panel can be seen right now: in front of its tabs, in a place that is open. */
 export const dockShown = (l: DockLayout, id: string) => ZONES.some((z) => groupsOf(l[z]).some((g) => !g.collapsed && (g.active && g.tabs.includes(g.active) ? g.active : g.tabs[0]) === id));
 
-/** A layout kept in the browser under a key, so an arrangement outlives a reload. In the product it is an account preference. */
-export function useDockLayout(key: string, initial: DockLayout): [DockLayout, (l: DockLayout) => void, () => void] {
-  const [layout, setLayout] = useState<DockLayout>(() => { try { const s = localStorage.getItem(`oc-dock:${key}`); return s ? (JSON.parse(s) as DockLayout) : initial; } catch { return initial; } });
-  const set = (l: DockLayout) => { setLayout(l); try { localStorage.setItem(`oc-dock:${key}`, JSON.stringify(l)); } catch { /* not stored: the arrangement lasts until the page is left */ } };
-  return [layout, set, () => { setLayout(initial); try { localStorage.removeItem(`oc-dock:${key}`); } catch { /* nothing stored */ } }];
-}
+/** The ids of every panel a layout places, for whoever keeps one to see whether it still fits the app's panels. */
+export const dockPanels = (l: DockLayout): string[] => ZONES.flatMap((z) => groupsOf(l[z]).flatMap((g) => g.tabs));
 
 /**
  * Panels around the middle of a window that the user arranges: drag a panel's tab onto a half of another panel to sit

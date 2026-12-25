@@ -7,8 +7,8 @@ import "../layouts/layouts.css";
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  Banner, Badge, Button, CameraButton, Checkbox, Dock, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, Segmented, Select, Shutter, Spinner, Switch, TextInput, Toolbar, ToolbarSpacer,
-  cx, useDockLayout, type DockPanel, type IconName,
+  AppFrame, Banner, Badge, Button, CameraButton, Checkbox, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Shutter, Spinner, Switch, TextInput,
+  cx, type DockPanel, type IconName,
 } from "@openclapper/design";
 import {
   BLACKOUT_TINTS, BUILTIN_LAYOUTS, CONTROLS, FRAME_COLOURS, FRAME_WIDTHS, REFERENCE_STEPS, copyLayout, isBuiltinLayout, layoutError, unplaced,
@@ -17,8 +17,10 @@ import {
 import { presetsIn } from "../optics";
 import * as api from "../api";
 import type { FileRec } from "../api";
+import { kindOf } from "../fileKinds";
 import * as store from "../files";
 import { confirm, contextMenu, toastError } from "../hosts";
+import { usePanels } from "../panels";
 import { sendLink, usePhoneLink } from "../phoneLink";
 import { activeExtensions, extensionOn, type AppProps } from "./registry";
 
@@ -58,7 +60,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const builtin = isBuiltinLayout(id) ? BUILTIN_LAYOUTS[id] : null;
   const locked = !!builtin;
   const [body, setBody] = useState<LayoutBody>(() => (builtin ? copyLayout(builtin.body) : (file!.body as unknown as LayoutBody)));
-  const [name, setName] = useState(builtin?.name ?? file!.name);
+  const name = builtin?.name ?? file!.name;
   const [land, setLand] = useKept("land");
   const [status, setStatus] = useState<"saved" | "waiting" | "invalid">("saved");
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -68,7 +70,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const bars = body[key].bars;
   const wrong = layoutError(body as unknown as Record<string, unknown>);
   const link = usePhoneLink();
-  const [panels, setPanels, resetPanels] = useDockLayout("layouts", { left: { tabs: ["list"] }, right: { tabs: ["bars", "look", "options"] } });
+  const [panels, setPanels, resetPanels] = usePanels("layouts", { left: { tabs: ["list"] }, right: { tabs: ["bars", "look", "options"] } });
 
   // Saved a moment after the last change, and only once it is valid (a layout without its shutter is not).
   const save = async () => {
@@ -88,7 +90,6 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const setBars = (b: Bar[]) => change({ ...latest.current, [key]: { bars: b } });
   const patchBar = (bid: string, c: Partial<Bar>) => setBars(bars.map((b) => (b.id === bid ? { ...b, ...c } : b)));
   const patchItem = (ctl: ControlId, c: Partial<LayoutItem>) => setBars(bars.map((b) => ({ ...b, items: b.items.map((i) => (i.control === ctl ? { ...i, ...c } : i)) })));
-  const rename = () => { const to = name.trim(); if (!file || !to || to === file.name) { setName(file?.name ?? name); return; } void store.rename(file, to).catch(toastError); };
 
   // The live preview: while the Studio previews, every change goes to the phone.
   const [previewing, setPreviewing] = useState(false);
@@ -311,39 +312,43 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   ];
   const nameOf = (x: { name: string }) => x.name || "A device";
   return (
-    <div className="oc-app">
-      <Toolbar>
-        <Icon name="camera-layout" size={20} />
-        {locked ? <strong className="st-title">{name}</strong> : <TextInput size="sm" value={name} aria-label="Name" maxLength={120} style={{ width: 200 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />}
-        {locked ? <Badge icon="lock">Built in, read-only</Badge> : <span className="lay-saved">{status === "invalid" ? <><Icon name="warning" size={12} />Not saved yet</> : status === "waiting" ? "Changed" : <><Icon name="check" size={12} />Saved</>}</span>}
-        <Segmented label="Orientation" value={key} onChange={(v) => setLand(v === "landscape")} options={[{ value: "portrait", label: "Portrait" }, { value: "landscape", label: "Landscape" }]} title="The arrangement edited and previewed; a device showing the live preview turns to it" />
-        <Select size="sm" aria-label="Preview as a device" value={asDevice} onChange={setAsDevice} title="Whose camera and real lenses the preview shows; for previewing only"
-          options={[{ value: "", label: previewing && phone?.id ? `As ${phone.name || "the device"} (live)` : body.device ? `As ${devices.find((d) => d.id === body.device)?.name ?? "its device"}` : "As a usual phone" }, ...devices.filter((d) => d.id !== body.device).map((d) => ({ value: d.id, label: `As ${d.name}` }))]} />
-        <Select size="sm" aria-label="Preview with an optics preset" value={withPreset} onChange={setWithPreset} title="Whose focal lengths the focal length control shows; for previewing only"
-          options={[{ value: "", label: "Sample focal lengths" }, ...presets.map((p) => ({ value: p.id, label: `With ${p.name}` }))]} />
-        <Button size="sm" variant="quiet" icon="grid" selected={grid} onClick={() => setGrid(!grid)} title="Outline every bar, here and on the device's live preview">Grid</Button>
-        <ToolbarSpacer />
-        {/* The live preview's device (#426): one, picked from the connected phones and tablets; off ends it. */}
+    <AppFrame slate={kindOf("layout")} name={name} onRename={file ? (to) => store.rename(file, to).catch(toastError) : undefined}
+      lock={locked ? <Badge icon="lock">Built in, read-only</Badge> : undefined}
+      saved={locked ? undefined : <SavedMark state={status === "invalid" ? "unsaved" : status === "waiting" ? "changed" : "saved"} />}
+      tools={(
+        <>
+          <Select size="sm" aria-label="Preview as a device" value={asDevice} onChange={setAsDevice} title="Whose camera and real lenses the preview shows; for previewing only"
+            options={[{ value: "", label: previewing && phone?.id ? `As ${phone.name || "the device"} (live)` : body.device ? `As ${devices.find((d) => d.id === body.device)?.name ?? "its device"}` : "As a usual phone" }, ...devices.filter((d) => d.id !== body.device).map((d) => ({ value: d.id, label: `As ${d.name}` }))]} />
+          <Select size="sm" aria-label="Preview with an optics preset" value={withPreset} onChange={setWithPreset} title="Whose focal lengths the focal length control shows; for previewing only"
+            options={[{ value: "", label: "Sample focal lengths" }, ...presets.map((p) => ({ value: p.id, label: `With ${p.name}` }))]} />
+          <Button size="sm" variant="quiet" icon="grid" selected={grid} onClick={() => setGrid(!grid)} title="Outline every bar, here and on the device's live preview">Grid</Button>
+        </>
+      )}
+      views={<Segmented label="Orientation" value={key} onChange={(v) => setLand(v === "landscape")} options={[{ value: "portrait", label: "Portrait" }, { value: "landscape", label: "Landscape" }]} title="The arrangement edited and previewed; a device showing the live preview turns to it" />}
+      action={(
+        /* The live preview's device (#426): one, picked from the connected phones and tablets; off ends it. */
         <span className={cx("lay-pick", `is-${pillState}`)} title={pillState === "none" ? "Open the app on a phone or tablet signed in to this account" : "Show this layout live on the device picked while you change it"}><i />
           <Select size="sm" aria-label="Live preview on a device" disabled={pillState === "none" || !!wrong} value={previewing && phone ? phone.id : ""}
             onChange={(v: string) => { if (!v) { sendLink({ ch: "layout", type: "stop" }); setPreviewing(false); setTarget(null); } else { setTarget(v); setPreviewing(true); } }}
             options={[{ value: "", label: pillState === "none" ? (link.open ? "No device connected" : "Device link offline") : previewing ? "Stop the preview" : `Not previewing · ${phones.length} connected` },
               ...phones.map((x) => ({ value: x.id, label: `${previewing && x.id === target ? "Previewing on" : "Preview on"} ${nameOf(x)}` }))]} />
         </span>
-        <Button size="sm" icon="copy" onClick={() => void duplicate(body, name)}>Duplicate</Button>
-        <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "reset", label: "Reset to the Viewfinder", icon: "undo", disabled: locked }, { id: "delete", label: "Delete…", icon: "trash", danger: true, disabled: locked }, { separator: true }, { id: "panels", label: "Panels back to their places", icon: "refresh" }]}
-          onSelect={(x) => { if (x === "panels") resetPanels(); else if (x === "reset") change({ ...copyLayout(BUILTIN_LAYOUTS.viewfinder.body), device: body.device }); else void remove(); }} />
-      </Toolbar>
-      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 240, right: 420 }}>
+      )}
+      menu={[
+        { id: "dup", label: "Duplicate", icon: "copy", run: () => void duplicate(body, name) },
+        { id: "reset", label: "Reset to the Viewfinder", icon: "undo", disabled: locked, run: () => change({ ...copyLayout(BUILTIN_LAYOUTS.viewfinder.body), device: body.device }) },
+        { id: "delete", label: "Delete…", icon: "trash", danger: true, disabled: locked, run: () => void remove() },
+      ]}
+      dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 240, right: 420 } }}
+      status={<>{bars.length} bar{bars.length === 1 ? "" : "s"} · {placed.length} control{placed.length === 1 ? "" : "s"} · drawn for {dev?.name ?? "a usual phone"} ({w} × {h}){!db.camera && dev ? ", its whole screen: the camera's area is reported when the app runs" : ""}</>}>
         <div className="lay-stage">
           {locked && <Banner tone="info" action={<Button size="sm" onClick={() => void duplicate(body, name)}>Duplicate to change</Button>}>A built-in layout cannot be changed.</Banner>}
           {!locked && wrong && <Banner tone="warning">{wrong[0].toUpperCase() + wrong.slice(1)}. It is saved once that is fixed.</Banner>}
           {shown}
-          <p className="lay-note">Drawn for {dev?.name ?? "a usual phone"} ({w} × {h}){!db.camera && dev ? ", its whole screen: the camera's area is reported when the app runs" : ""}.{!locked && " Drag a control in the picture to move it."} {pillState === "preview" ? "The phone shows this layout as you change it; nothing is saved on the phone." : ""}</p>
+          {(!locked || pillState === "preview") && <p className="lay-note">{!locked && "Drag a control in the picture to move it."} {pillState === "preview" ? "The phone shows this layout as you change it; nothing is saved on the phone." : ""}</p>}
         </div>
-      </Dock>
       {drag && createPortal(<>{drag.line && <i className="lay-line" style={{ left: drag.line[0], top: drag.line[1], width: drag.line[2], height: drag.line[3] }} />}<div className="oc-dock__ghost" style={{ left: drag.x + 12, top: drag.y + 12 }}><Icon name={CONTROLS[drag.ctl].icon as IconName} />{CONTROLS[drag.ctl].label}</div></>, document.body)}
-    </div>
+    </AppFrame>
   );
 }
 

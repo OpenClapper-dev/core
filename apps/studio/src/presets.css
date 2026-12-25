@@ -41,7 +41,7 @@
 .pf-zoom { display: flex; align-items: center; gap: var(--space-4); width: 100%; }
 .pf-zoom > :first-child { flex: 1; min-width: 0; }
 /* The Optics presets app. */
-.pp { display: grid; gap: var(--space-6); max-width: 720px; align-content: start; }
+.pp { display: grid; gap: var(--space-6); padding: var(--space-5) var(--space-6); max-width: 720px; align-content: start; }
 .pp-fixed { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); }
 .pp-primes { display: grid; gap: 2px; margin-bottom: var(--space-4); }
 .pp-prime { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; align-items: center; gap: var(--space-5); min-height: 32px; padding: 0 var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }

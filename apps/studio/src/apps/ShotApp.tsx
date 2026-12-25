@@ -8,8 +8,8 @@ import { getPrefs } from "../prefs";
 import "../shots/shots.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Banner, Button, Checkbox, Dock, DropdownMenu, EmptyState, Icon, NumberInput, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, Spinner, StatusBar, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockCollapse, moved, useDockLayout, useSort, type DockLayout, type DockPanel, type SortOut,
+  AppIcon, Badge, Banner, Button, Checkbox, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, Spinner, StatusBar, TextInput, Toolbar, ToolbarSpacer,
+  cx, dockCollapse, moved, useSort, type DockLayout, type DockPanel, type SortOut,
 } from "@openclapper/design";
 import { DEFAULT_ITEM_MS, ITEM_MS, emptyCanvas, itemUnits, newProgression, type CanvasBody, type ItemData, type PresetBody, type Progression } from "@openclapper/model";
 import * as api from "../api";
@@ -19,6 +19,7 @@ import { duplicateFile, openFile } from "../fileOps";
 import * as store from "../files";
 import { confirm, contextMenu, prompt, toast, toastError, type MenuEntry } from "../hosts";
 import { presetsIn } from "../optics";
+import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { PhotoFactsSections } from "../photoParts";
 import { addStarter, definitionsIn } from "../props";
@@ -104,7 +105,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const [uses, setUses] = useState<FileUse[]>([]);
   useEffect(() => { setName(f.name); }, [f.name]);
   useEffect(() => { void api.fetchUses(f.id).then(setUses, () => setUses([])); }, [f.id, f.updated_at]);
-  const [panels, setPanels, resetPanels] = useDockLayout(`place-${shot ? "shot" : "place"}${hosted ? "-hosted" : ""}`, hosted ? HOSTED_PANELS : shot ? PANELS : PLACE_PANELS);
+  const [panels, setPanels, resetPanels] = usePanels(f.type, hosted ? HOSTED_PANELS : shot ? PANELS : PLACE_PANELS, hosted ? "hosted" : undefined);
 
   const pdoc: ProgDoc | null = shot && progFile && pd.doc ? pd.doc : null;
   const prog: Progression | null = pdoc?.body ?? null;
@@ -642,9 +643,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     <div className="oc-app">
       <Toolbar>
         <AppIcon glyph={kind.glyph} color={kind.color} size={24} /><strong className="st-title">{f.name}</strong>
-        {shot && (lock.editing
-          ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the shot go and keep watching it: someone else can edit it now" onClick={() => void lock.stop(flush)}>Stop editing</Button>
-          : <span className="sh-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span>{lock.by === "You" ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={() => void lock.takeOver()}>Take over</Button> : <Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button>}</span>)}
+        {shot && <LockControl what="shot" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(flush)} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
         <ToolbarSpacer />
         {!editing && <Segmented label="View mode" value={mode} disabled={!seen?.rect} onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />}
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Panels back to their places", icon: "refresh" }, { separator: true }, { id: "dup", label: "Duplicate", icon: "copy" }, { id: "bin", label: "Move to the recycle bin…", icon: "trash", danger: true }]}

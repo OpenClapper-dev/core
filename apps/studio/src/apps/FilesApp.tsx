@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppIcon, Badge, Breadcrumb, BrowserLayout, Button, Chip, clickSelect, CollectionTag, colorCss, DropdownMenu, EmptyState, FileCard, FileGrid, Icon, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, SidebarNav,
-  StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useDockLayout, useMarquee, useSort,
+  StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useMarquee, useSort,
 } from "@openclapper/design";
 import { evaluate, fileTypes, matchesSearch, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
 import { Board, BOARD_DEFAULT, type BoardLayout } from "../Board";
@@ -17,6 +17,7 @@ import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
 import { previewImport } from "../importDialog";
+import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "../photoParts";
 import { CoverArt, coverOf } from "../shots/Cover";
@@ -133,7 +134,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const [sel, setSel] = useState<string[]>([]);
   const clear = () => { setSel([]); setCur(null); };
   const [dropOn, setDropOn] = useState<string | null>(null);
-  const [panels, setPanels, resetPanels] = useDockLayout(entry, { left: { tabs: ["nav"] }, right: { tabs: ["info"] } });
+  const [panels, setPanels, resetPanels] = usePanels("files", { left: { tabs: ["nav"] }, right: { tabs: ["info"] } }, entry === "files" ? undefined : entry);
   const search = useRef<HTMLSpanElement>(null);
   const picker = useRef<HTMLInputElement>(null);
 

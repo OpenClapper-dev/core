@@ -1,11 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
-import { Button, EmptyState, PropertyList, Spinner, StatusBar, TextInput, Toolbar, ToolbarSpacer, ViewerLayout, useDockLayout } from "@openclapper/design";
+import { AppFrame, Button, EmptyState, PropertyList, Spinner } from "@openclapper/design";
 import { collectionOf, photosOf } from "../collections";
+import { kindOf } from "../fileKinds";
 import { canvasFromPhoto } from "../fileOps";
 import * as store from "../files";
 import { toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { imageUrl } from "../media";
+import { usePanels } from "../panels";
 import { PhotoFactsSections } from "../photoParts";
 import * as wm from "../wm/wm";
 import { StartScreen } from "./StartScreen";
@@ -30,9 +32,7 @@ function PhotoView({ win, resource, projectId, setTitle, setRoute }: AppProps) {
   const f = map.get(id);
   // The preview shows at once; the original replaces it as soon as it has loaded (#426: no Preview / Full size switch).
   const [loaded, setLoaded] = useState<string | null>(null);
-  const [name, setName] = useState(f?.name ?? "");
-  useEffect(() => { setName(f?.name ?? ""); }, [f?.id, f?.name]);
-  const [panels, setPanels] = useDockLayout("photo", { right: { tabs: ["facts"] } });
+  const [panels, setPanels, resetPanels] = usePanels("photo", { right: { tabs: ["facts"] } });
 
   // The list to step through: the one it was opened from, else its collection, else its folder.
   const given = (win.state as { list?: string[] } | undefined)?.list;
@@ -60,22 +60,20 @@ function PhotoView({ win, resource, projectId, setTitle, setRoute }: AppProps) {
   const original = p.stored.original && p.media_type !== "image/heic" ? imageUrl(f.id, "original") : null;
   const first = p.stored.preview ? imageUrl(f.id, "preview") : p.stored.thumbnail ? imageUrl(f.id, "thumbnail") : null;
   const src = original && loaded === original ? original : first ?? original;
-  const commit = () => { const to = name.trim(); if (!to || to === f.name) { setName(f.name); return; } void store.rename(f, to).catch((e) => { toastError(e); setName(f.name); }); };
+  const download = () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); };
   return (
-    <ViewerLayout
-      toolbar={(
-        <Toolbar>
+    <AppFrame slate={kindOf("photo")} name={f.name} onRename={(to) => store.rename(f, to).catch(toastError)}
+      tools={(
+        <>
           <Button size="sm" variant="quiet" icon="chevron-left" label="Previous photo (←)" disabled={at <= 0} onClick={() => step(-1)} />
           <Button size="sm" variant="quiet" icon="chevron-right" label="Next photo (→)" disabled={at < 0 || at >= list.length - 1} onClick={() => step(1)} />
-          <TextInput size="sm" value={name} aria-label="Name" maxLength={120} style={{ width: 240 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />
-          <ToolbarSpacer />
-          <Button size="sm" variant="quiet" icon="brush" onClick={() => void canvasFromPhoto(f, map)}>Make a canvas</Button>
-          <Button size="sm" variant="quiet" icon="download" label="Download the original" disabled={!p.stored.original} onClick={() => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); }} />
-        </Toolbar>
+        </>
       )}
-      dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 300 }, panels: [{ id: "facts", title: "Properties", icon: "info", body: <div className="st-info"><PropertyList><PhotoFactsSections f={f} map={map} /></PropertyList></div> }] }}
-      stage={<div className="st-stage">{src ? <img key={src} src={src} alt={f.name} /> : <EmptyState icon="cloud-upload" title="Not uploaded yet">The preview shows here once it arrived.</EmptyState>}</div>}
-      statusBar={<StatusBar>{at >= 0 ? `${at + 1} of ${list.length}` : ""}{coll ? ` · in “${coll.name}”` : ""} · {p.width} × {p.height}{original && loaded !== original ? " · loading the original…" : ""}</StatusBar>}
-    />
+      action={<Button size="sm" icon="brush" onClick={() => void canvasFromPhoto(f, map)}>Make a canvas</Button>}
+      menu={[{ id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: download }]}
+      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { right: 300 }, panels: [{ id: "facts", title: "Properties", icon: "info", body: <div className="st-info"><PropertyList><PhotoFactsSections f={f} map={map} /></PropertyList></div> }] }}
+      status={<>{at >= 0 ? `${at + 1} of ${list.length} · ` : ""}{coll ? `in “${coll.name}” · ` : ""}{p.width} × {p.height}{original && loaded !== original ? " · loading the original…" : ""}</>}>
+      <div className="st-stage">{src ? <img key={src} src={src} alt={f.name} /> : <EmptyState icon="cloud-upload" title="Not uploaded yet">The preview shows here once it arrived.</EmptyState>}</div>
+    </AppFrame>
   );
 }

@@ -7,7 +7,7 @@ Short rules for building on the system. Values live in `tokens/tokens.json`; com
 2. **Atoms.** One control, one job: Button, TextInput, Checkbox.
 3. **Composites.** Atoms assembled into generic parts: Toolbar, Table, PropertyList, Menu.
 4. **OS chrome.** Window, taskbar, launcher, desktop, file tiles, task view, boot screens.
-5. **App layouts.** Browser, Viewer, Editor, Track, Settings, Table. An app picks one and fills the slots.
+5. **App layouts.** `AppFrame`, the frame of every app window; `SettingsLayout` for a form. An app fills the slots. (`BrowserLayout` and `EditorLayout` serve Files, the shot list and the canvas until those are rebuilt.)
 
 Each layer depends only on those above it. If a part only makes sense for one app, it stays in that app.
 
@@ -87,4 +87,4 @@ Each layer depends only on those above it. If a part only makes sense for one ap
 - **Do** use quiet buttons in toolbars. **Don't** put bordered buttons in a row of ten.
 - **Do** letterbox photos on black. **Don't** crop them to fill a tile or put them on a grey surface.
 - **Do** use a Card for one object or one settings block. **Don't** nest cards, or give one a heavier shadow than `--shadow-card`.
-- **Do** compose an app from a layout template. **Don't** write new CSS for something a component already does.
+- **Do** build an app's window on `AppFrame` (docs/design.md, "Windows"). **Don't** write new CSS for something a component already does.

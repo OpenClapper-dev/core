@@ -20,7 +20,7 @@ Everything a user makes is a file ([07 · organisation](../rewrite/07-organisati
 
 ## Files app (`apps/FilesApp.tsx`, route `#/files[/<folderId>]`, `#/files/home[/<folderId>]`, `#/files/bin`)
 
-- **Panels** (the design system's `Dock`: move, resize, collapse, stack as tabs; "Panels back to their places" in the ⋯ menu):
+- **Panels** (the design system's `Dock`: move, resize, collapse, stack as tabs; "Panels back to their places" in the ⋯ menu; kept with the account per place):
   - **Folders:** the project's folder tree, the account home's tree, and the recycle bin with its count. The open folder's path stays expanded.
   - **Properties:** nothing chosen: the folder and its count. One file: its icon, its name (editable in place), its type, Open, what it holds or opens, where it is, created, created by, changed, and **Used in** (the files that point at it). Several ticked: Move to… and To the recycle bin.
 - **Toolbar:** the path (each part a link and a drop target), search over names in the whole root (marked "whole project"), the Types filter once there is more than one type, List · Grid, New (folder).
@@ -38,7 +38,7 @@ Everything a user makes is a file ([07 · organisation](../rewrite/07-organisati
 - **Every delete bins** and says so in a toast with **Undo**. A folder goes with its contents, a file with its internal files; the bin shows one entry with how many went along.
 - **The list:** newest first, with the type, where the entry was, when it was deleted and how many days it stays. Search by name.
 - **Restore** (`R`, double-click, the button) puts entries back where they were, with everything that went along, and back everywhere they were used; when the folder is gone or still binned they come back at the top level, and the toast says so.
-- **Delete permanently** (`Del`) and **Empty the bin** ask once.
+- **Delete permanently** (`Del`) and **Empty the bin**, both in ⋯, ask once.
 - **Where it is:** the Recycle bin app (launcher, ⌘K), Files' side bar, and an icon on the desktop (Settings › Appearance; on by default). The icon is a drop target, shows its count, and its menu has Open, Empty the bin and "Take the bin off the desktop".
 - After 30 days the Worker's daily cron purges an entry.
 

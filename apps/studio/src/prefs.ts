@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import type { DockLayout } from "@openclapper/design";
 import { knownPreferences } from "@openclapper/model";
 import { get, putFile, type FileRec } from "./api";
 import { getTheme, onTheme, setTheme, type Theme } from "./theme";
@@ -34,6 +35,8 @@ export interface Prefs {
   canvasTakesFrame: boolean;
   /** The file browser's table per kind of list (folders, Photos, Shots, …): which columns show, in which order and how wide (#426). */
   columns: Record<string, ColumnSetup>;
+  /** Where the panels of an app's windows sit, by the app's id (panels.ts); an app without an entry has its own arrangement. */
+  panels: Record<string, DockLayout>;
   /** A light's parameters hidden per catalogue model (#426): in flows and on device cards, here and on the phone. */
   lightParamsHidden: Record<string, string[]>;
   /** What every flow keyframe's panel leaves out (#426): its time, margins, parameters. */
@@ -42,7 +45,7 @@ export interface Prefs {
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", clipHoldMs: 2000, canvasTakesFrame: true };
+export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", clipHoldMs: 2000, canvasTakesFrame: true };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };
@@ -51,6 +54,9 @@ let fileId: string | null = null;
 let state: PrefsState = "local";
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
+const loaded = new Set<() => void>();
+/** Told each time preferences arrive (this browser's copy, then the account's), not when one is changed here. */
+export const onPrefsLoaded = (cb: () => void): (() => void) => { loaded.add(cb); return () => { loaded.delete(cb); }; };
 const notify = () => { for (const cb of listeners) cb(); };
 const cacheKey = () => `prefs.${userId ?? "none"}`;
 
@@ -62,6 +68,7 @@ function take(next: Prefs) {
   prefs = next;
   if (getTheme() !== prefs.theme) setTheme(prefs.theme);
   notify();
+  for (const cb of loaded) cb();
 }
 
 async function save() {

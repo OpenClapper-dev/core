@@ -2,7 +2,6 @@
 .lay-note { margin: 0; padding: var(--space-3) var(--space-5); color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .lay-pad { padding: var(--space-2) var(--space-5); }
 .lay-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
-.lay-saved { display: inline-flex; align-items: center; gap: 4px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 /* The phone link: no phone, connected, previewing. */
 .lay-pill { display: inline-flex; align-items: center; gap: 6px; height: var(--control-h-sm); padding: 0 10px; border: var(--border-w) solid var(--border-control); border-radius: 999px; background: var(--surface); color: var(--text); font: var(--font-size-2xs)/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
 .lay-pill:disabled { cursor: default; color: var(--text-secondary); }

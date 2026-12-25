@@ -56,6 +56,20 @@ const LIGHT_PARAM_IDS = ["power", "intensity", "kelvin", "gm", "colour", "effect
 const KEYFRAME_FIELD_IDS = ["at", "marginBefore", "marginAfter"] as const;
 const idList = (v: unknown, ids: readonly string[]) => Array.isArray(v) && v.length <= ids.length && new Set(v).size === v.length && v.every((x) => oneOf(x, ids));
 
+/** Where a window's panels sit, as the design system's Dock keeps it: a place holds panels as tabs, or splits into places. */
+const PANEL_ID = /^[a-z][a-zA-Z0-9-]{0,39}$/;
+const isPanelId = (v: unknown) => typeof v === "string" && PANEL_ID.test(v);
+const dockNode = (n: unknown, depth = 0): boolean => {
+  if (!isRecord(n) || depth > 10) return false;
+  const only = (keys: readonly string[]) => Object.keys(n).every((k) => keys.includes(k));
+  if ("tabs" in n) {
+    return only(["tabs", "active", "collapsed", "px"]) && Array.isArray(n.tabs) && n.tabs.length > 0 && n.tabs.length <= 20 && n.tabs.every(isPanelId)
+      && (n.active === undefined || isPanelId(n.active)) && (n.collapsed === undefined || typeof n.collapsed === "boolean") && (n.px === undefined || Number.isFinite(n.px));
+  }
+  return only(["dir", "kids", "sizes"]) && oneOf(n.dir, ["row", "col"]) && Array.isArray(n.kids) && n.kids.length > 0 && n.kids.length <= 20 && n.kids.every((k) => dockNode(k, depth + 1))
+    && (n.sizes === undefined || (Array.isArray(n.sizes) && n.sizes.length <= 20 && n.sizes.every((s) => Number.isFinite(s))));
+};
+
 /** What a person's preferences may hold; every key is optional, a missing one means the default. */
 const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   theme: (v) => oneOf(v, ["auto", "light", "dark"]),
@@ -82,6 +96,9 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   columns: (v) => isRecord(v) && Object.keys(v).length <= 20 && Object.entries(v).every(([kind, c]) => /^[a-z]{1,20}$/.test(kind) && isRecord(c)
     && (c.visible === undefined || (Array.isArray(c.visible) && c.visible.length <= 100 && c.visible.every((k) => typeof k === "string" && k.length <= 80)))
     && (c.widths === undefined || (isRecord(c.widths) && Object.keys(c.widths).length <= 100 && Object.entries(c.widths).every(([k, w]) => k.length <= 80 && Number.isInteger(w) && (w as number) >= 40 && (w as number) <= 1200)))),
+  // Where the panels of an app's windows sit (#540), by the app's id, with a variant where a window has its own.
+  panels: (v) => isRecord(v) && Object.keys(v).length <= 60 && Object.entries(v).every(([app, l]) => APP_ID.test(app) && isRecord(l)
+    && Object.entries(l).every(([zone, n]) => oneOf(zone, ["left", "right", "bottom"]) && (n === null || dockNode(n)))),
   // The taskbar's pins per project: apps by id, files by id.
   pins: (v) => isRecord(v) && Object.entries(v).every(([project, list]) => UUID.test(project) && Array.isArray(list) && list.length <= 60
     && list.every((p) => isRecord(p) && Object.keys(p).length === 1 && (typeof p.app === "string" ? APP_ID.test(p.app) : typeof p.file === "string" && UUID.test(p.file)))),

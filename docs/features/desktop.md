@@ -57,11 +57,12 @@ An app declares its name, glyph and colour (every app and extension its own colo
 
 ## Preferences (`prefs.ts`, `theme.ts`)
 
-Theme, taskbar position and alignment, the pins, how a collection's colour is drawn, the places of the desktop icons and whether the bin has one are the person's **preferences**: one file of the type `preferences` in their account home ([09 · shells](../rewrite/09-shells.md)), so they follow the account to every browser. `prefs.ts` is the only module that knows where they are kept:
+Theme, taskbar position and alignment, the pins, how a collection's colour is drawn, the places of the desktop icons, whether the bin has one and where the panels of each app's windows sit are the person's **preferences**: one file of the type `preferences` in their account home ([09 · shells](../rewrite/09-shells.md)), so they follow the account to every browser. `prefs.ts` is the only module that knows where they are kept:
 
 - On sign-in the copy this browser kept for the account is used at once, then the account's file is read and wins. An account without one gets it on first sign-in.
 - A change is saved 600 ms later. When the server cannot be reached the change stays in the browser's copy and Settings › Appearance says so; it is saved when the server answers again.
-- Window layouts are not preferences: they depend on the screen and stay with the browser.
+- **Panels** (`panels.ts`, #540): `panels` holds an arrangement per app id, with a variant where a window has its own (`shot-hosted`, a shot edited inside a timeline; `canvas-hosted`; `timeline-master`; `files-media` and the other places of Files). "Panels back to their places" drops the entry. An open window keeps its arrangement while another window of the app is arranged; the next one opened takes the last. One that doesn't place exactly the panels the app has now is ignored. The zones' widths are not kept.
+- Window positions and sizes are not preferences: they depend on the screen and stay with the browser.
 - The theme is also `localStorage["theme"]` (`light` | `dark`, absent: as the system), read by the inline script of `index.html` before the first paint.
 - The file is not listed in Files; the Appearance settings page in the home's Settings folder opens its page. A client writes back only the keys this version knows (`knownPreferences`), so a key that went (`originalsOnWifi`, #426) is dropped instead of refused.
 

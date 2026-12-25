@@ -213,9 +213,6 @@ export const TOKENS = {
     "mTabsH": 64,
     "mActionbarH": 64,
     "mShutter": 72,
-    "trackLaneH": 40,
-    "trackRulerH": 24,
-    "trackHeadW": 132,
     "toolrailW": 40
   },
   "RADIUS": {
