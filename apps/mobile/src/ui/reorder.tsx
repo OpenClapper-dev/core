@@ -1,9 +1,13 @@
-// INTERIM (#617): reordering a list by dragging a handle, with React Native's own PanResponder and Animated (the app
-// has no gesture library, and this is the only place that drags rows). The dragged item follows the finger, the
-// others make room; on release `onMove(from, to)` gets its old and new place.
+/**
+ * The one way to put a list in another order (docs/design.md, "Drag and drop"): a grip at each item, dragged with React
+ * Native's own PanResponder and Animated (the app has no gesture library). The dragged item follows the finger, the
+ * others make room; on release `onMove(from, to)` gets its old and new place. A screen reader moves an item with the
+ * grip's up and down actions.
+ */
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, PanResponder, View } from "react-native";
-import { Icon, makeStyles, SIZE, useTheme } from "../ui";
+import { Icon } from "./core";
+import { makeStyles, SIZE, useTheme } from "./theme";
 
 interface Drag { from: number; to: number }
 
@@ -33,6 +37,8 @@ export function ReorderList<T>({ items, keyOf, gap = 0, enabled, onMove, onDragg
       const to = b.slice(0, cb.current.count).filter((q, k) => k !== x.from && q && q.y + q.h / 2 < centre).length;
       if (to !== x.to) { live.current = { ...x, to }; setDrag(live.current); }
     },
+    /** One place up or down, without a drag. */
+    step(i: number, by: -1 | 1) { const to = i + by; if (to >= 0 && to < cb.current.count) cb.current.onMove(i, to); },
     end() {
       const x = live.current;
       live.current = null; setDrag(null); dy.setValue(0); cb.current.onDragging(false);
@@ -57,7 +63,7 @@ export function ReorderList<T>({ items, keyOf, gap = 0, enabled, onMove, onDragg
 }
 
 /** The handle: held and dragged, it moves its item. */
-function Grip({ index, ctl }: { index: number; ctl: { start: (i: number) => void; move: (d: number) => void; end: () => void } }) {
+function Grip({ index, ctl }: { index: number; ctl: { start: (i: number) => void; move: (d: number) => void; step: (i: number, by: -1 | 1) => void; end: () => void } }) {
   const s = useStyles();
   const { c } = useTheme();
   const at = useRef(index);
@@ -71,7 +77,8 @@ function Grip({ index, ctl }: { index: number; ctl: { start: (i: number) => void
     onPanResponderRelease: () => ctl.end(),
     onPanResponderTerminate: () => ctl.end(),
   }), [ctl]);
-  return <View {...pan.panHandlers} style={s.grip} accessibilityLabel="Drag to reorder"><Icon name="grip" color={c.textDim} /></View>;
+  return <View {...pan.panHandlers} style={s.grip} accessible accessibilityRole="adjustable" accessibilityLabel="Drag to reorder"
+    accessibilityActions={[{ name: "decrement", label: "Move up" }, { name: "increment", label: "Move down" }]} onAccessibilityAction={(e) => ctl.step(index, e.nativeEvent.actionName === "decrement" ? -1 : 1)}><Icon name="grip" color={c.textDim} /></View>;
 }
 
 const useStyles = makeStyles(() => ({

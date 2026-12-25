@@ -13,4 +13,5 @@ export * from "./feedback";
 export * from "./overlays";
 export * from "./dialogs";
 export * from "./chrome";
+export * from "./reorder";
 export * from "./bootClapper";

@@ -20,10 +20,9 @@ import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { openApp } from "../shell/nav";
 import { Day, useNow } from "../shotlist/day";
-import { ReorderList } from "../shotlist/reorder";
 import { Budgets, CrewCall, DurSheet, IdPill, LightTag, Marks, PlanLine, PlanStrip, Stepper, Summary, When, type StripItem } from "../shotlist/timing";
 import { docOf, refreshForecast, saveList, shotListView, tick, useKeptForecasts, usePendingTicks } from "../shotlist/store";
-import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
+import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
 import { registerApp } from "./registry";
 
 type Defs = ReturnType<typeof useDefinitions>;
