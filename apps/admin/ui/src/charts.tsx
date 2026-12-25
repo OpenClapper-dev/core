@@ -77,7 +77,7 @@ export function LineChart({ points, marks = [], format, height = 220, label }: {
         </svg>
       )}
       {h && <div className="adm-chart__tip" style={{ left: `${Math.min(X(t(h.day)), w - 160)}px` }}><strong>{shortDay(h.day)}</strong> <span className="adm-num">{format(h.value)}</span></div>}
-      {!points.length && <div className="adm-chart__empty meta">No snapshot yet: the first one is written by tonight's cron.</div>}
+      {!points.length && <div className="adm-chart__empty meta">No snapshot yet: the first is taken tonight.</div>}
     </div>
   );
 }

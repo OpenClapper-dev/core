@@ -29,7 +29,7 @@ export function Monitoring({ report, overlay, range, onRange, onSaved }: { repor
       <Section icon="histogram" title="Storage" action={<Segmented options={RANGES} value={`${range}`} label="Range" onChange={(v: string) => onRange(Number(v) as Range)} />}>
         <div className="adm-pad">
           <LineChart points={totals} marks={report.marks} format={bytes} label="Bucket total" />
-          <p className="adm-meta">The bound bucket, snapshotted once a day by the app's cron (UTC); it lags uploads and deletes by up to a day. Marks are yours (below).</p>
+          <p className="adm-meta">Measured once a day (UTC), so up to a day behind uploads and deletes.</p>
         </div>
       </Section>
       <Section icon="users" title={`Workspaces · ${report.workspaces.length}`}>
@@ -76,13 +76,13 @@ function Marks({ marks, onSaved }: { marks: Mark[]; onSaved: () => Promise<void>
   return (
     <Section icon="flag" title="Marks" action={<Button size="sm" variant="primary" icon="check" disabled={busy || !valid || !dirty} onClick={() => void save()}>Save</Button>}>
       <div className="adm-pad">
-        {!drafts.length && <p className="adm-meta"><strong>No marks yet.</strong> A mark is a storage size you want to notice: a line on the chart, and a banner on the board once the bucket is past it. Say "5 GB" or "where I start paying"; there are no limits built in.</p>}
+        {!drafts.length && <p className="adm-meta"><strong>No marks yet.</strong> A mark is a storage size you want to notice: a line on the chart, and a banner once the bucket is past it.</p>}
         {drafts.map((d, i) => (
           <div className="adm-mark" key={i}>
             <TextInput size="sm" type="number" min={0} step="any" placeholder="Size" aria-label="Size" value={d.amount} invalid={!toMark(d) && d.amount !== ""} onInput={(e) => edit(i, { amount: e.currentTarget.value })} style={{ width: 110 }} />
             <Select size="sm" aria-label="Unit" value={d.unit} options={[...UNITS]} onChange={(unit: string) => edit(i, { unit })} style={{ width: 84 }} />
             <TextInput size="sm" placeholder="Label" aria-label="Label" maxLength={40} value={d.label} onInput={(e) => edit(i, { label: e.currentTarget.value })} style={{ flex: "1 1 160px" }} />
-            <Button size="sm" variant="quiet" icon="close" label="Remove mark" onClick={() => setDrafts(drafts.filter((_, j) => j !== i))} />
+            <Button size="sm" variant="quiet" icon="close" label="Delete mark" onClick={() => setDrafts(drafts.filter((_, j) => j !== i))} />
           </div>
         ))}
         {drafts.length < 10 && <div><Button size="sm" variant="quiet" icon="plus" onClick={() => setDrafts([...drafts, { amount: "", unit: "GB", label: "" }])}>Add a mark</Button></div>}
@@ -127,7 +127,7 @@ export function Cloudflare({ overlay, marks }: { overlay: CfOverlay | { configur
           <Tile label="D1 rows" value={d1 ? num(d1.rows_read) : "—"} sub={d1 ? `read · ${num(d1.rows_written)} written` : overlay.d1.error ?? ""} />
         </div>
         <LineChart points={series} marks={marks} format={bytes} label="R2 storage, every bucket" />
-        <p className="adm-meta">Cloudflare's storage metric is sampled, so it lags uploads and deletes. Days before the API's window come from the daily snapshot the admin Worker keeps.</p>
+        <p className="adm-meta">Cloudflare's storage figure lags uploads and deletes.</p>
         {r2 && (
           <div className="adm-scroll">
             <Table columns={[{ key: "name", label: "Bucket" }, { key: "bytes", label: "Storage", numeric: true }, { key: "meta", label: "Metadata", numeric: true }, { key: "objects", label: "Objects", numeric: true }]}

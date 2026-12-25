@@ -175,7 +175,7 @@ router.on("DELETE", "/api/users/:id", async (ctx, { id }) => {
   const owned = await env.DB.prepare(
     "SELECT count(*) AS n FROM projects WHERE workspace_id IN (SELECT id FROM workspaces WHERE owner_user_id = ?1)",
   ).bind(uid).first<{ n: number }>();
-  if (owned && owned.n > 0) throw new HttpError(409, `the account's workspaces still hold ${owned.n} project(s)`);
+  if (owned && owned.n > 0) throw new HttpError(409, `the account's workspaces still hold ${owned.n} ${owned.n === 1 ? "project; delete it" : "projects; delete them"} first`);
   await env.DB.batch([
     env.DB.prepare("DELETE FROM workspaces WHERE owner_user_id = ?1").bind(uid),
     env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(uid),

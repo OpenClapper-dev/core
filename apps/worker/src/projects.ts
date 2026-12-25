@@ -70,7 +70,7 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     const pid = assertUuid(id, "id");
     await assertAccess(ctx, "project", pid, "editor");
     const used = await liveFiles(env, pid);
-    if (used > 0) throw new HttpError(409, `the project still has ${used} file(s); delete them first`);
+    if (used > 0) throw new HttpError(409, `the project still has ${used} ${used === 1 ? "file; delete it" : "files; delete them"} first`);
     await clearProject(env, pid);
     await env.SHOTS_BUCKET.delete(pictureKey(pid));
     await env.DB.prepare("DELETE FROM projects WHERE id = ?1").bind(pid).run();

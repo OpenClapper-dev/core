@@ -231,7 +231,7 @@ describe("the recycle bin", () => {
     expect((await one(n)).deleted_at).toBeTruthy();
     expect((await put(n, { name: "x" }, 409)).error).toMatch(/recycle bin/);
     expect((await one(link)).refs![0].missing).toBe(true);
-    expect((await post("/api/files/restore", { ids: [sub] }, 400)).error).toMatch(/went to the bin with another file/);
+    expect((await post("/api/files/restore", { ids: [sub] }, 400)).error).toMatch(/went to the recycle bin with another file/);
     // Binning it again changes nothing.
     await post("/api/files/bin", { ids: [top] });
     expect((await files("&bin=1")).map((f) => f.binned_with)).toEqual([3]);
@@ -270,7 +270,7 @@ describe("the recycle bin", () => {
     await put(internal, { type: "t-note", project_id: project, name: "Inside", internal_of: n }, 201);
     await post("/api/files/bin", { ids: [internal] });
     await post("/api/files/bin", { ids: [n] });
-    expect((await post("/api/files/restore", { ids: [internal] }, 409)).error).toMatch(/belongs to a file that is in the bin/);
+    expect((await post("/api/files/restore", { ids: [internal] }, 409)).error).toMatch(/belongs to a file that is in the recycle bin/);
     await post("/api/files/restore", { ids: [n, internal] });
     expect(await names(`&internal_of=${n}`)).toEqual(["Inside"]);
     // Purged with its parent, binned or not.
@@ -351,7 +351,7 @@ describe("internal files", () => {
     expect((await put(uuid(), { type: "t-note", project_id: project, internal_of: uuid() }, 400)).error).toMatch(/no such file here/);
     await put(internal, { type: "t-note", project_id: project, name: "Inside", internal_of: n }, 201);
     expect((await put(internal, { container: a }, 400)).error).toMatch(/sits in no container/);
-    expect((await post("/api/files/move", { ids: [internal], container: a }, 400)).error).toMatch(/release it first/);
+    expect((await post("/api/files/move", { ids: [internal], container: a }, 400)).error).toMatch(/make it a project file first/);
     expect((await put(internal, { internal_of: null }, 400)).error).toMatch(/release it/);
 
     const released = await post(`/api/files/${internal}/release`, { container: a }) as unknown as { file: FileOut };

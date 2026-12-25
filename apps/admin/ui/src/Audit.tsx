@@ -19,7 +19,7 @@ function detail(e: AuditEntry): string {
   const d = e.detail;
   if (e.action === "settings.update" && Array.isArray(d.storage_marks)) {
     const marks = d.storage_marks as { bytes: number; label: string }[];
-    return marks.length ? `Storage marks: ${marks.map((m) => `${m.label} (${bytes(m.bytes)})`).join(", ")}` : "Storage marks removed";
+    return marks.length ? `Storage marks: ${marks.map((m) => `${m.label} (${bytes(m.bytes)})`).join(", ")}` : "Storage marks deleted";
   }
   const parts: string[] = [];
   if ("email" in d) parts.push(`email → ${String(d.email)}`);
