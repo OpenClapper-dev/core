@@ -1,7 +1,7 @@
 /** Data display from the design system: photo tag, list row. */
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { Icon, type IconName } from "./core";
+import { Highlight, Icon, type IconName } from "./core";
 import { FIXED, useTheme } from "./theme";
 import { useStyles } from "./styles";
 
@@ -16,8 +16,8 @@ export function PhotoTag({ children, big, icon }: { children: ReactNode; big?: b
   );
 }
 
-/** 64 dp list row: icon, title, meta, trailing (chevron by default). Hub rows, pickers, rig list. */
-export function ListRow({ icon, iconColor, title, meta, onPress, onLongPress, trailing, selected, disabled, titleColor }: { icon?: IconName; iconColor?: string; title: string; meta?: string; onPress?: () => void; onLongPress?: () => void; trailing?: ReactNode | null; selected?: boolean; disabled?: boolean; titleColor?: string }) {
+/** 64 dp list row: icon, title, meta, trailing (chevron by default). Hub rows, pickers, rig list. `query`: what is typed in the list's search, marked in the title. */
+export function ListRow({ icon, iconColor, title, query, meta, onPress, onLongPress, trailing, selected, disabled, titleColor }: { icon?: IconName; iconColor?: string; title: string; query?: string; meta?: ReactNode; onPress?: () => void; onLongPress?: () => void; trailing?: ReactNode | null; selected?: boolean; disabled?: boolean; titleColor?: string }) {
   const s = useStyles();
   const { c } = useTheme();
   return (
@@ -25,7 +25,7 @@ export function ListRow({ icon, iconColor, title, meta, onPress, onLongPress, tr
       style={({ pressed }) => [s.listRow, selected && s.listRowOn, pressed && { backgroundColor: c.surfaceSunken }]}>
       {selected ? <Icon name="check" color={c.accent} /> : icon ? <Icon name={icon} color={iconColor ?? (disabled ? c.textDisabled : c.text)} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[s.listTitle, selected && s.listTitleOn, disabled && { color: c.textDisabled }, titleColor ? { color: titleColor } : null]} numberOfLines={2}>{title}</Text>
+        <Text style={[s.listTitle, selected && s.listTitleOn, disabled && { color: c.textDisabled }, titleColor ? { color: titleColor } : null]} numberOfLines={2}><Highlight text={title} query={query} /></Text>
         {!!meta && <Text style={s.listMeta} numberOfLines={2}>{meta}</Text>}
       </View>
       {trailing === undefined ? (onPress ? <Icon name="chevron-right" /> : null) : trailing}

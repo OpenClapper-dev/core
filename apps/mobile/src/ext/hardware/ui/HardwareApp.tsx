@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
-import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, isFiltering, matchParts, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
+import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, isFiltering, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
 import { useLinkStatus } from "../../../link";
 import { useBack } from "../../../shell/back";
 import { persisted } from "../../../store";
 import { canCall } from "../../../api";
-import { Block, Button, Chip, ChipRow, Empty, Header, Hint, Icon, Input, useTheme, makeStyles, num, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
+import { Block, Button, Chip, ChipRow, Empty, Header, Highlight, Hint, Icon, Input, useTheme, makeStyles, num, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
 import { usePrefs } from "../../../prefs";
 import { setAsleep, syncDevices, useDevices, type HardwareDevice } from "../library";
 import { syncMeshNetworks } from "../meshNetworks";
@@ -138,7 +138,7 @@ function GroupHead({ g, folded: isShut }: { g: DeviceGroup<HardwareDevice>; fold
 /** A device's name with what the search found in it marked. */
 function Name({ name, query, lines }: { name: string; query?: string; lines?: number }) {
   const s = useStyles();
-  return <Text style={s.name} numberOfLines={lines}>{matchParts(name, query).map((p, i) => (p.hit ? <Text key={i} style={s.match}>{p.text}</Text> : p.text))}</Text>;
+  return <Text style={s.name} numberOfLines={lines}><Highlight text={name} query={query} /></Text>;
 }
 
 function TableRow({ d, all, live, proxy, onPress, query }: { query?: string; d: HardwareDevice; all: HardwareDevice[]; live: (id: string) => FixtureLive | undefined; proxy: boolean; onPress: () => void }) {
@@ -198,7 +198,6 @@ const useStyles = makeStyles((c) => ({
   rowMain: { flexDirection: "row", alignItems: "center", gap: 8 },
   rowSide: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 },
   name: { ...type("label"), color: c.text, flexShrink: 1 },
-  match: { backgroundColor: c.match, color: c.onMatch },
   meta: { ...type("caption"), color: c.textDim },
   groupHead: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: c.border },
   groupTitle: { flex: 1, minWidth: 120, minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 },

@@ -45,7 +45,7 @@ export default function Root() {
   useEffect(() => { if (login !== null) setStarting(false); }, [login]);
   return (
     <SafeAreaProvider>
-      <ThemeProvider choice={prefs.theme}>
+      <ThemeProvider choice={prefs.theme} searchMark={prefs.searchMark}>
         {ready && <App />}
         {starting && <StartUp ready={ready} onDone={() => setStarting(false)} />}
       </ThemeProvider>

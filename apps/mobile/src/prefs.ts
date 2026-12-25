@@ -17,6 +17,8 @@ export interface Prefs {
   theme: ThemeChoice;
   /** How a collection's colour is drawn on its photos (the same preference as in the Studio). */
   collectionMark: "bar" | "barleft" | "dot" | "frame";
+  /** How the text a search found is marked (#592), chosen in the Studio's Settings: the accent's tint, or amber. */
+  searchMark: "accent" | "amber";
   /** The camera's lenses by the phone's own names (0.5×, 1×) or by focal length. */
   lensNames: "phone" | "focal";
   /** Collection mode asks for a name when a collection starts, ends, or never (the camera's collection mode, B8). */
@@ -26,7 +28,7 @@ export interface Prefs {
   /** What every flow keyframe's sheet leaves out (#426): its time, margins, parameters (the Studio's panel too). */
   keyframeFieldsHidden: string[];
 }
-export const DEFAULT_PREFS: Prefs = { theme: "auto", collectionMark: "bar", lensNames: "phone", askCollectionName: "never", lightParamsHidden: {}, keyframeFieldsHidden: [] };
+export const DEFAULT_PREFS: Prefs = { theme: "auto", collectionMark: "bar", searchMark: "accent", lensNames: "phone", askCollectionName: "never", lightParamsHidden: {}, keyframeFieldsHidden: [] };
 
 interface Cached { userId: string | null; fileId: string | null; prefs: Prefs; dirty: (keyof Prefs)[] }
 const cache = persisted<Cached>("prefs.v2", { userId: null, fileId: null, prefs: DEFAULT_PREFS, dirty: [] });

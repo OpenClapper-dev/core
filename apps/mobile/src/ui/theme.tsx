@@ -13,7 +13,7 @@ export interface Palette {
   border: string; borderStrong: string; borderSubtle: string;
   accent: string; accentPressed: string; onAccent: string; accentTint: string;
   focus: string;
-  /** What a search found in a name: the mark behind it and the text on it. */
+  /** The amber look of what a search found (Highlight): the mark behind it and the text on it. */
   match: string; onMatch: string;
   ok: string; okPressed: string; onOk: string; okTint: string;
   danger: string; dangerPressed: string; onDanger: string; dangerTint: string;
@@ -27,6 +27,8 @@ export interface Palette {
 export type ThemeName = "light" | "dark";
 /** "auto" follows the phone's dark-mode setting; the account's preference (prefs.ts) holds the choice. */
 export type ThemeChoice = "auto" | ThemeName;
+/** How the text a search found is marked: the accent's tint, or the amber ground. */
+export type SearchMark = "accent" | "amber";
 
 function palette(name: ThemeName): Palette {
   const t = TOKENS[name];
@@ -100,17 +102,17 @@ export const SIZE = { touchMin: 48, control: 52, controlLg: 60, shutter: 76, tab
 /** Control borders are 2 dp (never hairlines: they vanish in sunlight). `badge` (1.5 dp) is for tags and chrome over photos only. */
 export const BORDER = { control: 2, selected: 3, frame: 2, badge: 1.5 } as const;
 
-interface Theme { name: ThemeName; choice: ThemeChoice; c: Palette }
-const ThemeContext = createContext<Theme>({ name: "light", choice: "auto", c: PALETTES.light });
+interface Theme { name: ThemeName; choice: ThemeChoice; c: Palette; searchMark: SearchMark }
+const ThemeContext = createContext<Theme>({ name: "light", choice: "auto", c: PALETTES.light, searchMark: "accent" });
 
 export function resolveTheme(choice: ThemeChoice, os: string | null | undefined): ThemeName {
   return choice === "auto" ? (os === "dark" ? "dark" : "light") : choice;
 }
 
-export function ThemeProvider({ choice, children }: { choice: ThemeChoice; children: ReactNode }) {
+export function ThemeProvider({ choice, searchMark, children }: { choice: ThemeChoice; searchMark: SearchMark; children: ReactNode }) {
   const os = useColorScheme();
   const name = resolveTheme(choice, os);
-  const value = useMemo(() => ({ name, choice, c: PALETTES[name] }), [name, choice]);
+  const value = useMemo(() => ({ name, choice, c: PALETTES[name], searchMark }), [name, choice, searchMark]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
