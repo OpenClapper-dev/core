@@ -5,11 +5,10 @@
 // snapping. It edits a canvas body; the Canvas app saves it, keeps its history and holds the edit lock.
 import "./canvas.css";
 import type { ComponentChildren } from "preact";
-import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   Button, Checkbox, ColorChooser, colorCss, DropdownMenu, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, StatusBar, Switch, TextArea, TextInput, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow,
-  type IconName, type MenuItemData,
+  useSort, type IconName, type MenuItemData,
 } from "@openclapper/design";
 import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
 import { focalsOf, GRID_PX, keepColour, paperSize, resizePaper, type CanvasBody, type CanvasComment as Comment, type CanvasFrame as Frame, type Colour, type Look, type PenType, type PresetBody } from "@openclapper/model";
@@ -154,9 +153,6 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [snap, setSnap] = useState(true);
   const root = useRef<HTMLDivElement>(null);
   const [redraw, setRedraw] = useState<string | null>(null);
-  const [sort, setSort] = useState<{ id: string; from: number; to: number; h: number; x: number; w: number; y: number; grab: number; mids: number[]; tops: number[]; hs: number[]; drop?: boolean } | null>(null);
-  const sortStart = useRef<{ id: string; y: number } | null>(null);
-  const justSorted = useRef(false);
   const [compare, setCompare] = useState(false);
   const [sideA, setSideA] = useState<string | null>(null);
   const [sideB, setSideB] = useState<string | null>(null);
@@ -408,39 +404,16 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const order = [...tops].reverse();
   const row = (o: Obj, depth = 0) => (
     <div key={o.id} className={cx("cv-row", sel.includes(o.id) && "is-current", !shown(o) && "is-hidden")} style={{ paddingLeft: 6 + depth * 18 }}
-      onClick={(e) => { if (justSorted.current) { justSorted.current = false; return; } pick(o.id, e.shiftKey || e.metaKey || e.ctrlKey, true); }}>
-      {o.kind === "group" ? <button type="button" className="cv-row__twist" aria-label={open.includes(o.id) ? "Collapse" : "Expand"} onClick={(e) => { e.stopPropagation(); setOpen(open.includes(o.id) ? open.filter((x) => x !== o.id) : [...open, o.id]); }}><Icon name={open.includes(o.id) ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="cv-row__twist" />}
+      onClick={(e) => pick(o.id, e.shiftKey || e.metaKey || e.ctrlKey, true)}>
+      {o.kind === "group" ? <button type="button" data-nodrag className="cv-row__twist" aria-label={open.includes(o.id) ? "Collapse" : "Expand"} onClick={(e) => { e.stopPropagation(); setOpen(open.includes(o.id) ? open.filter((x) => x !== o.id) : [...open, o.id]); }}><Icon name={open.includes(o.id) ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="cv-row__twist" />}
       <Icon name={o.kind === "stencil" && o.icon ? (o.icon as IconName) : KIND[o.kind].icon} />
       <span className="cv-row__name">{o.name}{o.kind === "group" && <small> · {kids(o.id).length}</small>}</span>
-      <Button size="sm" variant="quiet" icon={o.locked ? "lock" : "unlock"} selected={o.locked} label={o.locked ? "Unlock" : "Lock"} onClick={(e) => { e.stopPropagation(); patchO([o.id], { locked: !o.locked }); }} />
-      <Button size="sm" variant="quiet" icon={o.visible ? "eye" : "eye-off"} label={o.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); patchO([o.id], { visible: !o.visible }); }} />
+      <Button data-nodrag size="sm" variant="quiet" icon={o.locked ? "lock" : "unlock"} selected={o.locked} label={o.locked ? "Unlock" : "Lock"} onClick={(e) => { e.stopPropagation(); patchO([o.id], { locked: !o.locked }); }} />
+      <Button data-nodrag size="sm" variant="quiet" icon={o.visible ? "eye" : "eye-off"} label={o.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); patchO([o.id], { visible: !o.visible }); }} />
     </div>
   );
   const blockOf = (t: Obj) => <>{row(t)}{t.kind === "group" && open.includes(t.id) && [...kids(t.id)].reverse().map((k) => row(k, 1))}</>;
-  const sortDown = (e: PointerEvent, t: Obj) => { if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return; sortStart.current = { id: t.id, y: e.clientY }; };
-  const sortMove = (e: PointerEvent) => {
-    const st = sortStart.current; if (!st) return;
-    if (!sort) {
-      if (Math.abs(e.clientY - st.y) < 4 || !(e.buttons & 1)) return;
-      // Captured only once it is a drag: captured at the press, a plain click would land on the block, not on its row.
-      capture(e);
-      const els = [...(e.currentTarget as HTMLElement).parentElement!.querySelectorAll<HTMLElement>(":scope > .cv-block")], rects = els.map((el) => el.getBoundingClientRect()), from = order.findIndex((t) => t.id === st.id), r = rects[from];
-      setSort({ id: st.id, from, to: from, h: r.height, x: r.left, w: r.width, y: e.clientY, grab: st.y - r.top, mids: rects.map((q) => q.top + q.height / 2), tops: rects.map((q) => q.top), hs: rects.map((q) => q.height) });
-      return;
-    }
-    const mid = e.clientY - sort.grab + sort.h / 2, to = sort.mids.filter((m, i) => i !== sort.from && m < mid).length;
-    setSort({ ...sort, y: e.clientY, to });
-  };
-  const sortUp = () => {
-    sortStart.current = null;
-    if (!sort) return;
-    justSorted.current = true;
-    const { id, from, to } = sort;
-    setSort({ ...sort, drop: true });
-    setTimeout(() => { if (to !== from) reorder(id, order.length - 1 - to); setSort(null); }, 170);
-  };
-  const shift = (i: number) => (!sort || i === sort.from ? 0 : i > sort.from && i - 1 < sort.to ? -sort.h : i < sort.from && i >= sort.to ? sort.h : 0);
-  const landing = sort ? (sort.to > sort.from ? sort.tops[sort.to] + sort.hs[sort.to] - sort.h : sort.tops[sort.to]) : 0;
+  const layers = useSort("y", (from, to) => reorder(order[from].id, order.length - 1 - to));
   const look = (l: Look, set: (l: Look) => void) => ([["exposure", "Exposure", -2, 2], ["contrast", "Contrast", -0.6, 0.6], ["saturation", "Saturation", -1, 1]] as const).map(([k, label, min, max]) => <PropertyLine key={k} label={label}><NumberSlider label={label} min={min} max={max} step={0.02} digits={2} value={l[k]} onChange={(v) => set({ ...l, [k]: v })} /></PropertyLine>);
   const photoPicker = (value: string | null, onPick: (id: string) => void, label: string) => (
     <Popover maxWidth={420} trigger={<Button size="sm" icon="image" iconAfter="chevron-down">{photos.find((p) => p.id === value)?.name ?? label}</Button>}>
@@ -498,9 +471,9 @@ export function CanvasEditor(props: CanvasEditorProps) {
           <Button size="sm" variant="quiet" icon="arrow-up" label="Bring forward" disabled={!one || !!one.group} onClick={() => one && step(one.id, 1)} />
           <Button size="sm" variant="quiet" icon="arrow-down" label="Send backward" disabled={!one || !!one.group} onClick={() => one && step(one.id, -1)} />
         </div>
-        <div className={cx("cv-stack", sort && "is-sorting")}>
-          {order.map((t, i) => <div key={t.id} className={cx("cv-block", sort?.id === t.id && "is-lifted")} style={{ transform: shift(i) ? `translateY(${shift(i)}px)` : undefined }} onPointerDown={(e) => sortDown(e, t)} onPointerMove={sortMove} onPointerUp={sortUp} onPointerCancel={sortUp}>{blockOf(t)}</div>)}
-          {sort && root.current && createPortal(<div className={cx("cv-ghost", sort.drop && "is-dropping")} style={{ left: sort.x, width: sort.w, top: sort.drop ? landing : sort.y - sort.grab }}>{blockOf(byId.get(sort.id)!)}</div>, root.current)}
+        <div className="cv-stack">
+          {order.map((t, i) => <div key={t.id} data-sort className="cv-block" style={layers.style(i)} onPointerDown={layers.start(i)}>{blockOf(t)}</div>)}
+          {layers.ghost((i) => <div className="cv-ghost">{blockOf(order[i])}</div>)}
           <div className={cx("cv-row cv-row--root", rootSel && "is-current")} onClick={() => { setSel([]); setSelF(null); setRootSel(true); setTab("properties"); }}><span className="cv-row__twist" /><Icon name={photo ? "image" : "file"} /><span className="cv-row__name">{photo ? base?.name ?? "Photo" : "Paper"}<small> · the surface</small></span><Icon name="lock" size={12} /></div>
         </div>
         <p className="cv-note">Top of the list is in front. Drag a row to reorder; Shift-click to select several.</p>
