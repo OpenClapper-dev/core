@@ -54,9 +54,9 @@
 .sh-tile.is-current:hover, .sh-item.is-current:hover { outline-color: var(--accent-hover); }
 .sh-tile:active, .sh-item:active { outline-width: 2px; }
 .sh-tile.is-missing, .sh-item.is-missing { outline-style: dashed; outline-color: var(--danger); }
-/* These have an outline at rest, so the shared ring takes its place, on the inside, with its halo outside. */
-.sh-tile:focus-visible, .sh-item:focus-visible, .sh-line:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -2px; box-shadow: 0 0 0 3px var(--focus-ring); }
-.sh-tile.is-current:focus-visible, .sh-item.is-current:focus-visible, .sh-line.is-current:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
+/* These have an outline at rest, so the ring is one too, with its halo; on the chosen one, whose outline is as blue, it is thicker. */
+.sh-tile:focus-visible, .sh-item:focus-visible, .sh-line:focus-visible { outline: var(--focus-w) solid var(--focus); box-shadow: 0 0 0 4px var(--focus-ring); }
+.sh-tile.is-current:focus-visible, .sh-item.is-current:focus-visible, .sh-line.is-current:focus-visible { box-shadow: 0 0 0 4px var(--focus); }
 .sh-tile { width: 124px; }
 .sh-tile__art { position: relative; height: 78px; }
 .sh-tile__type { position: absolute; left: 3px; bottom: 3px; display: flex; }
