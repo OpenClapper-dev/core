@@ -123,6 +123,17 @@ What every control does when it is pointed at, focused, pressed, chosen or off (
 - A new component shows its states on its card in the specimen app.
 - **On the phone** there is no hover: pressed is `surfaceSunken` for rows and outlined buttons, `accentPressed`, `okPressed` and `dangerPressed` for filled ones (`apps/mobile/src/ui/theme.tsx`).
 
+## Fields that save
+
+A field whose value goes to the server never sends a request per key or per pointer move (#593). Several under way at once arrive in any order, and each answer puts an older value back into the field.
+
+- **Text and numbers** keep their own text while they are typed in and are saved on blur and Enter. Esc puts the stored value back; so does a blank text where one is needed, or one that cannot be saved.
+  `TextInput` with `onCommit` (`required`: never blank; `check`: what can be saved), `TextArea` with `onCommit` (Enter is a new line), `NumberInput` with `commitOnBlur` (`onClear`: may be emptied; an arrow key held down is one change). A field drawn by hand takes the same from `useCommit`. Nobody writes a draft state of their own. Answer the save's promise from `onCommit`: the field then shows what was typed until the save has settled.
+- **What is dragged** is saved once, when it is let go. `ColorChooser` and `ColorPicker` tell every colour on the way through `onInput` (show it, never save it) and the chosen one through `onChange`. A `Slider` calls `onChange` with every move: fine for a view or for a document held in the window, not for a request.
+- **Saves of one thing go out one after the other**, the newest replacing the one that waits, and nothing read meanwhile replaces what is being edited. In the Studio (`apps/studio/src/saving.ts`, `files.ts`): every change of a file goes through `saveFile` (or `rename`, `saveBody`, `changeBody`), anything else through `saveInOrder`; `usePending` shows a change at once and holds it until its saves have settled.
+- **A document held in the window** (a canvas, a timeline, a flow, a layout, a remote) changes with every key and move and is saved a moment after the last one. Its fields need none of the above; its saves go through `saveFile` too.
+- **`onChange` is not "on commit".** `preact/compat` is in the bundle and turns `onChange` on text inputs into `onInput` for the whole app: it runs with every key.
+
 ## Drag and drop
 
 One way per kind of drag (#539). The utilities are in `packages/design/src/drag`; the card "Drag and drop" of the specimen app (`#/card/drag`) shows them.

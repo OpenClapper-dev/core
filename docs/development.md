@@ -66,6 +66,8 @@ pnpm dev:studio
 
 The Vite dev servers watch their shared packages' folders as a whole (the Studio `packages/design/src` and `packages/model/src`, the admin board `packages/ui/src`): files outside an app's root are otherwise watched one by one, and a git branch switch replaces them, so later edits to a shared package went unseen until a restart.
 
+`preact/compat` is in the Studio's bundle (portals: `Floating`, `Dock`, `useSort`), and once loaded it turns `onChange` on text inputs into `onInput` for the whole app. So `onChange` on a text field runs with every key, not when it is left: a field that saves uses `onCommit` ([design](design.md#fields-that-save)).
+
 Local D1 and R2 state lives in `apps/worker/.wrangler/state` (delete it to start fresh, then `make init`). Local data is separate from production: say which one you mean. A checkout from before the rewrite's schema baseline (step B0, #372) holds the first app's database, on which the new baseline fails: delete that folder once and run `make init`.
 
 Demo data: `pnpm dev:seed [count]` (Worker running) adds 30 photos by default to a project "Stock demo", with stock pictures from picsum.photos in three sizes, stated EXIF (so each has an angle of view), and three collections. Ids come from the seed, so a re-run adds nothing twice. It signs in as `dev@localhost` (or `SEED_EMAIL` / `SEED_PASSWORD`) and refuses any API other than localhost.
