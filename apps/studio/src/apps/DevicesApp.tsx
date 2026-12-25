@@ -11,7 +11,7 @@ import { useEffect, useState } from "preact/hooks";
 import {
   AppFrame, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
-import { BUILTIN_LAYOUTS, extensionDef } from "@openclapper/model";
+import { BUILTIN_LAYOUTS, extensionDef, matchesSearch } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { deviceViews, phoneTabs, type DeviceFilter, type DeviceSection, type DeviceView } from "../devices";
 import * as store from "../files";
@@ -61,15 +61,14 @@ export function DevicesApp({ setTitle }: AppProps) {
   ];
   const filter: DeviceFilter = tabs.some((t) => t.key === asked.group) ? asked : { ...asked, group: undefined };
   // The phones and tablets pass the filter here (they never sleep); each extension's view groups and filters its own.
-  const needle = filter.query?.trim().toLocaleLowerCase();
-  const phonesShown = phones.filter((d) => (!needle || d.name.toLocaleLowerCase().includes(needle)) && (!filter.link || (filter.link === "connected") === connected(d)) && filter.sleep !== "asleep" && (!filter.group || filter.group === "phones"));
+  const phonesShown = phones.filter((d) => matchesSearch(filter.query ?? "", [d.name]) && (!filter.link || (filter.link === "connected") === connected(d)) && filter.sleep !== "asleep" && (!filter.group || filter.group === "phones"));
   const sections: Section[] = [
     { key: "phones", label: "Phones and tablets", devices: phonesShown, asleep: 0, view: null },
     ...shown.filter((x) => x.on).flatMap((x) => x.v.arrange(x.devices, all, x.ctx, filter).map((g) => ({ ...g, view: { v: x.v, ctx: x.ctx } }))),
   ].filter((g) => g.devices.length);
   const passed = new Set(sections.flatMap((g) => g.devices.map((d) => d.id)));
   const visible = devices.filter((d) => passed.has(d.id));
-  const filtering = !!needle || !!filter.link || !!filter.sleep || !!filter.group;
+  const filtering = !!filter.query?.trim() || !!filter.link || !!filter.sleep || !!filter.group;
   // Folding is for the whole list; a group in focus is open.
   const isFolded = (g: Section) => !filter.group && folded.includes(g.key);
   const pick = <K extends "link" | "sleep">(k: K, v: DeviceFilter[K]) => setFilter((f) => ({ ...f, [k]: f[k] === v ? undefined : v }));

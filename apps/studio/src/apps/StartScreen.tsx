@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { AppIcon, Button, EmptyState, FileCard, FileGrid, SearchInput, Spinner, Toolbar, ToolbarSpacer } from "@openclapper/design";
+import { matchesSearch } from "@openclapper/model";
 import { appFor, appSlate } from "./registry";
 import type { FileRec } from "../api";
 import * as store from "../files";
@@ -32,7 +33,7 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
   const [busy, setBusy] = useState(false);
   useEffect(() => { setTitle(kind.label); setRoute(""); }, [type]);
   const list = useMemo(() => (files ?? [])
-    .filter((f) => f.type === type && !f.internal_of && (!q || f.name.toLowerCase().includes(q.toLowerCase())))
+    .filter((f) => f.type === type && !f.internal_of && matchesSearch(q, [f.name]))
     .sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at)), [files, type, q]);
   const open = (f: FileRec) => { wm.setResource(winId, { type: f.type, id: f.id }); };
   const menu = (f: FileRec, e: MouseEvent) => {
@@ -63,7 +64,7 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
           <FileGrid>
             {extra}
             {list.map((f) => (
-              <FileCard key={f.id} name={f.name} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} {...art.card(f)}
+              <FileCard key={f.id} name={f.name} query={q} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} {...art.card(f)}
                 title={`Open ${f.name}`} onClick={() => open(f)} onContextMenu={(e) => menu(f, e)}
                 onKeyDown={(e) => { if (e.key === "Enter") open(f); if (e.key === "F2") { e.preventDefault(); void renameFile(f); } }} />
             ))}

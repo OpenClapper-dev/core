@@ -1,6 +1,8 @@
+import { matchesSearch } from "@openclapper/model";
 import type { JSX } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { Floating } from "../overlays/Floating";
+import { Highlight } from "../core/Highlight";
 import { Icon } from "../core/Icon";
 import { cx } from "../util";
 
@@ -26,7 +28,7 @@ export function Combobox({ options = [], value, onChange, onCreate, placeholder,
   const [cursor, setCursor] = useState(0);
   const host = useRef<HTMLSpanElement>(null);
   const current = options.find(o => o.value === value);
-  const shown = options.filter(o => o.label.toLowerCase().includes(query.toLowerCase()));
+  const shown = options.filter(o => matchesSearch(query, [o.label]));
   const typed = query.trim();
   const canCreate = !!onCreate && typed !== "" && !options.some(o => o.label.toLowerCase() === typed.toLowerCase());
   const create = () => { if (onCreate) onCreate(typed); setOpen(false); setQuery(""); };
@@ -59,7 +61,7 @@ export function Combobox({ options = [], value, onChange, onCreate, placeholder,
           {shown.length ? shown.map((o, i) => (
             <li key={o.value} role="option" aria-selected={o.value === value} className={cx("oc-option", i === cursor && "is-cursor")}
               onMouseDown={e => { e.preventDefault(); pick(o); }} onMouseEnter={() => setCursor(i)}>
-              <Icon name="check" className="oc-option__check" />{o.label}
+              <Icon name="check" className="oc-option__check" /><Highlight text={o.label} query={query} />
             </li>
           )) : !canCreate && <li className="oc-option oc-option--empty">No matches</li>}
           {canCreate && <li role="option" aria-selected={false} className={cx("oc-option", !shown.length && "is-cursor")} onMouseDown={e => { e.preventDefault(); create(); }}><Icon name="plus" className="oc-option__check" style={{ visibility: "visible" }} />Create “{typed}”</li>}

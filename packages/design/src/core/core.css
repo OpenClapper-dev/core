@@ -14,3 +14,6 @@
 .oc-badge--warning{border-color:var(--warning);background:var(--warning-tint)}.oc-badge--warning .oc-icon{color:var(--warning)}
 .oc-badge--danger{border-color:var(--danger);background:var(--danger-tint)}.oc-badge--danger .oc-icon{color:var(--danger)}
 .oc-badge--count{min-width:22px;padding:0 var(--space-3);justify-content:center;border-radius:var(--radius-pill);font-family:var(--font-mono)}
+/* What a search found in a text (Highlight). The line keeps it visible on a selected row, whose ground is the tint's own colour. */
+.oc-match{padding:0 1px;border-radius:2px;background:var(--accent-tint);color:var(--text);font-weight:var(--weight-bold);box-shadow:inset 0 -1px 0 var(--accent)}
+[data-match="amber"] .oc-match{background:var(--match);color:var(--match-text);font-weight:inherit;box-shadow:none}

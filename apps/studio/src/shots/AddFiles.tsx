@@ -3,8 +3,8 @@
 // offered, and a canvas with frames is added whole or through one of its frames. A list, or cards (#560) where photos
 // are big enough to tell apart: a collection's card opens to its photos, a canvas's frames open from its card.
 import { useState } from "preact/hooks";
-import { Button, Checkbox, Dialog, EmptyState, FileCard, FileGrid, Icon, SearchInput, Segmented, cx } from "@openclapper/design";
-import type { CanvasBody } from "@openclapper/model";
+import { Button, Checkbox, Dialog, EmptyState, FileCard, FileGrid, Highlight, Icon, SearchInput, Segmented, cx } from "@openclapper/design";
+import { matchesSearch, type CanvasBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { photosOf, tintOf } from "../collections";
 import { useFileArt } from "../fileArt";
@@ -35,7 +35,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
   const offered = (t: string) => (pictures ? t === "photo" || t === "canvas" || t === "collection" : !HIDDEN.has(t));
   const inColl = (f: FileRec) => !!f.container && ctx.files.get(f.container)?.type === "collection";
   const want = (f: FileRec) => !f.deleted_at && !f.internal_of && !f.fixed && f.id !== self && offered(f.type) && !inColl(f)
-    && (kind === "all" || f.type === kind || (kind === "photo" && f.type === "collection")) && (!q || f.name.toLowerCase().includes(q.toLowerCase()));
+    && (kind === "all" || f.type === kind || (kind === "photo" && f.type === "collection")) && matchesSearch(q, [f.name]);
   const top = files.filter(want).sort((a, b) => kindOf(a.type).label.localeCompare(kindOf(b.type).label) || a.name.localeCompare(b.name, undefined, { numeric: true }));
   const has = (r: PicRef) => chosen.some((c) => key(c) === key(r));
   const toggle = (rs: PicRef[]) => setChosen(rs.every(has) ? chosen.filter((c) => !rs.some((r) => key(r) === key(c))) : [...chosen, ...rs.filter((r) => !has(r))]);
@@ -44,13 +44,13 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
     <li key={key(r)} className={cx("sh-pickrow", has(r) && "is-on")} style={{ paddingLeft: 8 + depth * 28 }} onClick={() => toggle([r])}>
       <Checkbox checked={has(r)} onChange={() => toggle([r])} aria-label={`Choose ${label}`} />
       {art.icon(at(r.to), 24, r.frame)}
-      <span className="sh-pickrow__name">{label}<small>{meta}</small></span>
+      <span className="sh-pickrow__name"><Highlight text={label} query={q} /><small>{meta}</small></span>
       {frames > 0 && <Button size="sm" variant="quiet" iconAfter={open.includes(r.to) ? "chevron-up" : "chevron-down"} onClick={(e) => { e.stopPropagation(); twist(r.to); }}>{frames} frames</Button>}
     </li>
   );
   /** One card that is chosen or not by a click; `more` opens what it holds (a canvas's frames). */
   const pickCard = (r: PicRef, label: string, meta: string, more?: { n: number; what: string }) => { const drawn = art.card(at(r.to), r.frame); return (
-    <FileCard key={key(r)} name={label} meta={meta} {...drawn} selected={has(r)} title={`Click to ${has(r) ? "leave out" : "choose"} ${label}`} onClick={() => toggle([r])}
+    <FileCard key={key(r)} name={label} query={q} meta={meta} {...drawn} selected={has(r)} title={`Click to ${has(r) ? "leave out" : "choose"} ${label}`} onClick={() => toggle([r])}
       badge={<>{drawn.badge}<span className="sh-cardpick"><Checkbox checked={has(r)} onChange={() => toggle([r])} aria-label={`Choose ${label}`} />{more && <Button size="sm" variant="quiet" iconAfter="chevron-right" onClick={(e) => { e.stopPropagation(); setInside(r.to); }}>{more.n} {more.what}</Button>}</span></>} />
   ); };
   const cards = () => {
@@ -73,7 +73,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
         {top.map((f) => {
           if (f.type === "collection") {
             const kids = photosOf(f, files), n = kids.filter((c) => has({ to: c.id })).length;
-            return <FileCard key={f.id} name={f.name} meta={`${kids.length} photos${n ? ` · ${n} chosen` : ""}`} {...art.card(f)} selected={n > 0}
+            return <FileCard key={f.id} name={f.name} query={q} meta={`${kids.length} photos${n ? ` · ${n} chosen` : ""}`} {...art.card(f)} selected={n > 0}
               tint={tintOf(f)} mark={prefs.collectionMark}
               title="Click to open it and choose its photos" onClick={() => setInside(f.id)} />;
           }
@@ -95,7 +95,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
               return [
                 <li key={f.id} className="sh-pickrow sh-pickrow--coll" onClick={() => twist(f.id)}>
                   <Icon name={on ? "chevron-down" : "chevron-right"} size={12} />{art.icon(f, 24)}
-                  <span className="sh-pickrow__name">{f.name}<small>Collection · {kids.length} photos{n > 0 && ` · ${n} chosen`}</small></span>
+                  <span className="sh-pickrow__name"><Highlight text={f.name} query={q} /><small>Collection · {kids.length} photos{n > 0 && ` · ${n} chosen`}</small></span>
                   <Button size="sm" variant="quiet" disabled={!refs.length} onClick={(e) => { e.stopPropagation(); toggle(refs); }}>{refs.length && refs.every(has) ? "None" : "All of them"}</Button>
                 </li>,
                 ...(on ? kids.map((c) => row({ to: c.id }, c.name, "Photo", 1)) : []),

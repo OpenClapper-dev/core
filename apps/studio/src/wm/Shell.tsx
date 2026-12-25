@@ -166,6 +166,8 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
   const overlay = useOverlay();
   const prefs = usePrefs();
   const [theme] = useTheme();
+  // How Highlight marks what a search found: on the root element, so menus and dialogs in the body follow it too.
+  useEffect(() => { root.current!.ownerDocument.documentElement.dataset.match = prefs.searchMark; }, [prefs.searchMark]);
   const { list } = useProjects();
   // The project's extensions decide which apps are offered (set before the taskbar and the windows render).
   setActiveExtensions(list?.find((p) => p.id === projectId)?.extensions ?? []);

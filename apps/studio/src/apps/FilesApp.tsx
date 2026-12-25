@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Breadcrumb, BrowserLayout, Button, Chip, clickSelect, CollectionTag, colorCss, DropdownMenu, EmptyState, FileCard, FileGrid, Icon, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, SidebarNav,
+  AppIcon, Badge, Breadcrumb, BrowserLayout, Button, Chip, clickSelect, CollectionTag, colorCss, DropdownMenu, EmptyState, FileCard, FileGrid, Highlight, Icon, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, SidebarNav,
   StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useDropTargets, useMarquee, useSort, type Dragged,
 } from "@openclapper/design";
-import { evaluate, fileTypes, matchesSearch, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
+import { evaluate, fileTypes, matchesSearch, matchingValue, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
 import { Board, BOARD_DEFAULT, type BoardLayout } from "../Board";
 import { FilterBuilder, filterFields, ruleCount } from "../FilterBuilder";
 import { PropertySections } from "../propertyEditors";
-import { addStarter, definitionsIn, type Definition } from "../props";
+import { addStarter, definitionsIn, propertyTexts, type Definition } from "../props";
 import { fetchUses, type FileRec, type FileUse, type Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, tintOf, ungroup } from "../collections";
 import { useFileArt } from "../fileArt";
@@ -154,7 +154,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const filtering = ruleCount(filter) > 0;
   const flat = q !== "" || types.length > 0 || filtering || shotsOnly;
   /** What search reads of a file: its name and its property values as text. */
-  const texts = (f: FileRec) => [f.name, ...defs.filter((d) => f.values?.[d.id] !== undefined).map((d) => valueText(d.def, f.values![d.id], (id) => map.get(id)?.name))];
+  const valuesOf = (f: FileRec) => propertyTexts(f, defs, map);
+  const texts = (f: FileRec) => [f.name, ...valuesOf(f).map((v) => v.text)];
   const matches = (f: FileRec) => evaluate(filter, { name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null, values: f.values ?? {} });
   const mark = prefs.collectionMark;
 
@@ -397,12 +398,12 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // The shown columns in their new order, the hidden ones keeping their places among them.
   const reorderColumns = (keys: string[]) => { let j = 0; setColumns({ order: allCols.map((c) => (visible.has(c.key) ? keys[j++] : c.key)) }); };
   const toggleColumn = (key: string) => setColumns({ visible: allCols.map((c) => c.key).filter((k) => k !== "name" && (k === key ? !visible.has(k) : visible.has(k))) });
-  // A search that matched in a property whose column is hidden says so on the row (search covers every property).
-  const hiddenMatch = (f: FileRec) => {
+  // A search that matched in a property says so where the property is not shown: a row without its column, a card.
+  const hiddenMatch = (f: FileRec, shown: (id: string) => boolean) => {
     if (!q) return null;
-    const needle = q.toLowerCase();
-    const d = defs.find((x) => !visible.has(`p:${x.id}`) && f.values?.[x.id] !== undefined && valueText(x.def, f.values![x.id], (id) => map.get(id)?.name).toLowerCase().includes(needle));
-    return d ? `${d.name}: ${valueText(d.def, f.values![d.id], (id) => map.get(id)?.name)}` : null;
+    const values = valuesOf(f), seen = [f.name, ...values.filter((v) => shown(v.id)).map((v) => v.text)].join("\n");
+    const v = matchingValue(q, seen, values.filter((x) => !shown(x.id)));
+    return v && <>{v.label}: <Highlight text={v.text} query={q} /></>;
   };
   const toolbar = nav === "bin" ? null : (
     <Toolbar>
@@ -439,7 +440,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const card = (f: FileRec, i: number) => {
     const coll = f.type === "collection" ? f : collectionOf(f, map);
     return (
-      <FileCard key={f.id} name={f.name} meta={facts(f)} {...art.card(f)}
+      <FileCard key={f.id} name={f.name} query={q} meta={hiddenMatch(f, () => false) ?? facts(f)} {...art.card(f)}
         tint={coll && !(openColl && f.type === "photo") ? tintOf(coll) : undefined} mark={mark} upload={uploadOf(f)}
         title={f.type === "photo" && coll && f.type !== coll.type ? `In the collection “${coll.name}”` : undefined}
         selected={sel.includes(f.id)} dropTarget={on(f.id)} onClick={(e) => pick(f.id, e)} onOpen={() => open(f)} data-file-id={f.id} {...rowDrag(f, i)} />
@@ -447,14 +448,14 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   };
   const nameCell = (f: FileRec) => {
     const up = uploadOf(f);
-    const hit = hiddenMatch(f);
-    return <span className="st-name">{art.icon(f)}{f.name}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
+    const hit = hiddenMatch(f, (id) => visible.has(`p:${id}`));
+    return <span className="st-name">{art.icon(f)}<Highlight text={f.name} query={q} />{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
     const v = f.values?.[d.id];
     if (v === undefined) return <span className="st-note">–</span>;
-    if (d.def.field === "choice" || d.def.field === "multi") return <span className="st-tags">{(Array.isArray(v) ? v : [v]).map((id) => { const o = d.def.options?.find((x) => x.id === id); return o ? <span key={o.id} className="st-tag st-tag--static"><i style={{ background: colorCss(o.color) }} />{o.label}</span> : null; })}</span>;
-    return valueText(d.def, v, (id) => map.get(id)?.name);
+    if (d.def.field === "choice" || d.def.field === "multi") return <span className="st-tags">{(Array.isArray(v) ? v : [v]).map((id) => { const o = d.def.options?.find((x) => x.id === id); return o ? <span key={o.id} className="st-tag st-tag--static"><i style={{ background: colorCss(o.color) }} /><Highlight text={o.label} query={q} /></span> : null; })}</span>;
+    return <Highlight text={valueText(d.def, v, (id) => map.get(id)?.name)} query={q} />;
   };
   const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : c.name}</CollectionTag> : <span className="st-note">–</span>; };
   const empty = media
