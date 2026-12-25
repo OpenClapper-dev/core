@@ -1,5 +1,4 @@
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
 import { AppIcon, type Slate } from "../os/AppIcon";
 import type { IconName } from "../core/glyphs";
 import { TextInput } from "../forms/TextInput";
@@ -24,7 +23,9 @@ export interface AppFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   slate: Slate;
   /** The file's name, or the app's. */
   name: string;
-  /** Makes the name a field, committed on blur and Enter, restored by Esc. Once the promise settles the field shows `name` again, so a refused rename doesn't stay. */
+  /** The open file's id, in a window that goes from one file to another: the name field starts afresh with each. */
+  file?: string;
+  /** Makes the name a field that saves (TextInput's `onCommit`). Once the promise settles the field shows `name` again, so a refused rename doesn't stay. */
   onRename?: (to: string) => void | Promise<unknown>;
   /** A LockControl, or a badge that says why the file is read-only. */
   lock?: ComponentChildren;
@@ -49,7 +50,7 @@ export interface AppFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
 
 const RESET = "frame.panels";
 
-export function AppFrame({ slate, name, onRename, lock, saved, tools, views, action, menu = [], second, dock, status, children, className, ...rest }: AppFrameProps) {
+export function AppFrame({ slate, name, file, onRename, lock, saved, tools, views, action, menu = [], second, dock, status, children, className, ...rest }: AppFrameProps) {
   const { onReset, ...panels } = dock ?? {};
   const items: MenuItemData[] = [
     ...(onReset ? [{ id: RESET, label: "Panels back to their places", icon: "refresh" as const }] : []),
@@ -62,7 +63,7 @@ export function AppFrame({ slate, name, onRename, lock, saved, tools, views, act
     <div className={cx("oc-app", className)} {...rest}>
       <Toolbar>
         <AppIcon kind={slate.kind} glyph={slate.glyph} color={slate.color} stick={slate.stick} size={24} />
-        {onRename ? <FrameName name={name} onRename={onRename} /> : <strong className="oc-app__name">{name}</strong>}
+        {onRename ? <TextInput key={file} size="sm" className="oc-app__rename" value={name} required aria-label="Name" maxLength={120} onCommit={onRename} /> : <strong className="oc-app__name">{name}</strong>}
         {lock}
         {saved}
         {tools}
@@ -75,22 +76,5 @@ export function AppFrame({ slate, name, onRename, lock, saved, tools, views, act
       {dock ? <Dock {...(panels as Omit<DockProps, "children">)}>{middle}</Dock> : middle}
       <StatusBar>{status}</StatusBar>
     </div>
-  );
-}
-
-function FrameName({ name, onRename }: { name: string; onRename: (to: string) => void | Promise<unknown> }) {
-  const [draft, setDraft] = useState(name);
-  const now = useRef(name);
-  now.current = name;
-  useEffect(() => setDraft(name), [name]);
-  // Read from the field, not from the state: Esc puts the name back and leaves the field in one go.
-  const commit = async (field: HTMLInputElement) => {
-    const to = field.value.trim();
-    if (to && to !== name) { try { await onRename(to); } catch { /* the app says why; the field shows the name it kept */ } }
-    setDraft(now.current);
-  };
-  return (
-    <TextInput size="sm" className="oc-app__rename" value={draft} aria-label="Name" maxLength={120} onInput={(e) => setDraft(e.currentTarget.value)} onBlur={(e) => void commit(e.currentTarget)}
-      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.value = name; if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }} />
   );
 }

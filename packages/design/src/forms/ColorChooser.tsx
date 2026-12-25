@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import { cx } from "../util";
 import { ColorPicker } from "./ColorPicker";
@@ -14,9 +14,12 @@ export const colorCss = (c: ChosenColor | null | undefined): string => (c == nul
  * and, behind "+", the design system's picker for any other. For a collection's colour and a choice
  * option's alike.
  */
-export interface ColorChooserProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onChange" | "value"> {
+export interface ColorChooserProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onChange" | "onInput" | "value"> {
   value: ChosenColor | null | undefined;
+  /** The colour chosen: a swatch clicked, or the picker let go. Safe to save. */
   onChange: (c: ChosenColor) => void;
+  /** Every colour while the picker is dragged (and the value again when Esc takes it back), to show it live; never to save it. */
+  onInput?: (c: ChosenColor) => void;
   label: string;
   /** Colours of one's own used before (a canvas keeps them, #551): a second row after the eight, newest first. */
   kept?: readonly string[];
@@ -24,7 +27,11 @@ export interface ColorChooserProps extends Omit<JSX.HTMLAttributes<HTMLDivElemen
   onForget?: (c: string) => void;
 }
 
-export function ColorChooser({ value, onChange, label, kept, onForget, className, ...rest }: ColorChooserProps) {
+export function ColorChooser({ value: stored, onChange, onInput, label, kept, onForget, className, ...rest }: ColorChooserProps) {
+  // The colour under the picker while it is dragged: shown here at once, handed on when it is let go.
+  const [live, setLive] = useState<string | null>(null);
+  const start = useRef<{ was: ChosenColor | null | undefined } | null>(null);
+  const value = live ?? stored;
   const own = typeof value === "string";
   // A colour of one's own that the Recent row shows is marked there, not a second time on the own button.
   const inKept = own && !!kept?.some((c) => c.toLowerCase() === (value as string).toLowerCase());
@@ -44,7 +51,9 @@ export function ColorChooser({ value, onChange, label, kept, onForget, className
             onClick={() => { onChange(c); setOpen(false); }} onContextMenu={onForget ? (e) => { e.preventDefault(); onForget(c); } : undefined} />)}
         </div>
       )}
-      {open && <ColorPicker value={own ? value : "#4f6bd8"} onChange={onChange} />}
+      {open && <ColorPicker value={own ? value : "#4f6bd8"} onInput={(c) => { start.current ??= { was: stored }; setLive(c); onInput?.(c ?? start.current.was ?? 0); if (c === null) start.current = null; }}
+        // Where `onInput` made it the value already, there is nothing left to hand on.
+        onChange={(c) => { start.current = null; setLive(null); if (c !== stored) onChange(c); }} />}
     </div>
   );
 }
