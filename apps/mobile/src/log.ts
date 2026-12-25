@@ -1,7 +1,7 @@
 import { File, Paths } from "expo-file-system";
 
 /**
- * Background log for debugging on the phone. Off by default (Setup → Debug log). While on, it
+ * Background log for debugging on the phone. Off by default (Settings › Debug log). While on, it
  * records explicit events (capture, GPS, uploads, sync, API calls) plus console warnings/errors
  * and uncaught JS errors, keeps the newest MAX_ENTRIES in a file so they survive a crash or
  * restart, and can be shared as plain text (e.g. pasted into a chat with an AI agent).
@@ -41,6 +41,8 @@ function persistSoon() {
 /** Errors and other class instances do not survive JSON.stringify; flatten them. */
 function plain(v: unknown): unknown {
   if (v instanceof Error) return { name: v.name, message: v.message, stack: v.stack?.split("\n").slice(0, 6).join("\n") };
+  // Most callers pass { …, error }: the error inside is what one reads the log for.
+  if (v && typeof v === "object" && !Array.isArray(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x instanceof Error ? plain(x) : x]));
   return v;
 }
 

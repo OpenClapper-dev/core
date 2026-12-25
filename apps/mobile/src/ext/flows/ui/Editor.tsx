@@ -296,7 +296,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           {/* Passive (#426): on its own at the very right, apart from the playing controls. */}
           <IconButton icon="moon" label={passive ? "Passive: the flow's lights are at 0. Tap to let the flow drive them again" : "Passive: put the flow's lights to 0"} on={passive} onPress={() => setPassive(!passive)} />
           {/* The connections from here (#514): the lights' groups, with Reconnect all. */}
-          <IconButton icon="group" label="The groups this flow's lights move through at once, and Reconnect all" onPress={() => setSheet("groups")} />
+          <IconButton icon="group" label="Light groups and Reconnect all" onPress={() => setSheet("groups")} />
         </View>
       </View>
       {!stageOn && <>
@@ -314,7 +314,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </>}
       {lock.state === "theirs" && <Block><Banner kind="info" icon="lock" title="Read-only" meta={`${lock.by} is editing this flow. You can still play it.`} /></Block>}
       {unsent?.error && <Block><Banner kind="warn" icon="warning" title="Not saved to the server" meta={`${unsent.error}. It stays on this device; change it to try again.`} /></Block>}
-      {!holds && <Block><Hint>Without the connections held here, Play drives the stage only. Playing and Live drive the lights connected to this device once it holds them.</Hint><Button kind="secondary" icon="bluetooth" label="Hold the connections here" onPress={() => { startProxy(); }} /></Block>}
+      {!holds && <Block><Hint>Play drives the stage only until this device is the proxy.</Hint><Button kind="secondary" icon="bluetooth" label="Make this device the proxy" onPress={() => { startProxy(); }} /></Block>}
       {stageOn ? <>
         {/* A few stages as a switch, more as a list in a sheet. */}
         {stages.length > 1 && <View style={s.stages}>{stages.length <= 3
@@ -368,17 +368,17 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </Sheet>
       <Sheet visible={sheet === "groups"} title="Light groups" onClose={() => setSheet(null)} height={0.6}>
         <View style={s.form}>
-          <Hint>The groups this flow declares (a track's Group): where all of a group's lights change the same way, they get one message and move at the same moment. The device that holds the connections makes them while the flow is Live, plays or runs, and asks every light again after connecting.</Hint>
+          <Hint>Lights of a group change at the same moment where they change the same way.</Hint>
           <Button kind="secondary" icon="refresh" label="Reconnect all" disabled={!hw.state} onPress={() => { if (proxyRunning()) reconnectAll(); else request({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
-          <Toggle label="Move lights together through groups" meta={hw.state?.groupsOn === false ? "Off: every light gets its own message, one after the other, as before groups" : "Switching reconnects the devices"} value={hw.state?.groupsOn !== false} disabled={!hw.state}
-            onChange={(on) => { request({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "One message per light: reconnecting"); }} />
-          {!hw.state ? <Hint>No device holds the connections now.</Hint> : hw.state.groupsOn === false ? null : (() => {
+          <Toggle label="Move lights together through groups" meta={hw.state?.groupsOn === false ? "Off: lights change one after the other" : "Switching reconnects the devices"} value={hw.state?.groupsOn !== false} disabled={!hw.state}
+            onChange={(on) => { request({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
+          {!hw.state ? <Hint>No proxy now.</Hint> : hw.state.groupsOn === false ? null : (() => {
             const gs = groupsGlance(hw.state.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name);
-            if (!gs.length) return <Hint>This flow declares no groups: every light gets its own message. Put tracks of Aputure MC lights into a group in a track's sheet.</Hint>;
+            if (!gs.length) return <Hint>No groups yet. Put light tracks into a group in a track's sheet.</Hint>;
             return gs.map((g, i) => (
               <SheetList key={i}>
                 <ListRow icon="group" title={g.name} meta={g.lights.length < 2 ? "Needs two assigned lights" : !g.made ? "Not made yet: Live, Play or Run makes it" : g.all ? `All listening · ${g.address}` : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening · ${g.address}`} />
-                {g.lights.map((x) => <ListRow key={x.id} icon={x.listening ? "check" : "hourglass"} title={x.name} meta={x.listening ? undefined : "Not confirmed: gets its own messages"} />)}
+                {g.lights.map((x) => <ListRow key={x.id} icon={x.listening ? "check" : "hourglass"} title={x.name} meta={x.listening ? undefined : "Not confirmed: changes on its own"} />)}
               </SheetList>
             ));
           })()}

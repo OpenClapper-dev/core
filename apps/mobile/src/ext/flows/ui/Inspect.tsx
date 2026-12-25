@@ -100,7 +100,7 @@ export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange
   const satOpt = fxOpts.find((o) => o.control.id === "colorSat");
   return (
     <View style={s.wrap}>
-      {isStart ? <Hint>What the light shows when the flow starts: power, intensity and the light are always set, so a flow never starts from whatever the light showed before.</Hint>
+      {isStart ? <Hint>What the light shows when the flow starts: always power, intensity and the light.</Hint>
         : !hide.fields.includes("at") && <At kf={kf} durationMs={durationMs} onChange={(at) => set({ at })} />}
       <Margins kf={kf} durationMs={durationMs} hide={hide} onChange={onChange} />
       {lockedHere.length > 0 && <Hint>{`Locked on the start keyframe for the whole track: ${lockedHere.map((p) => LOCK_LABELS[p]).join(", ")}.`}</Hint>}
@@ -276,8 +276,8 @@ export function TrackInspect({ t, devices, onChange, onDelete, group }: { t: Flo
       {groupable(t) && <Part label="Group">
         <Choices value={mine?.id ?? ""} onChange={(id) => group.onGroup(id || null)} options={[{ value: "", label: "No group" }, ...group.groups.map((g) => ({ value: g.id, label: g.name })), { value: "new", label: "New group" }]} />
         {mine && <GroupName key={mine.id} name={mine.name} onRename={(name) => group.onRename(mine.id, name)} />}
-        <Hint>{mine ? "Where every light of the group changes the same way at once, they get one message and move at the same moment (linked in the lanes); otherwise each its own." : "Lights in a group get one message where they all change the same way, so they move at the same moment."}</Hint>
-        {mine && <Button kind="secondary" icon="trash" label="Remove the group" onPress={() => group.onRemoveGroup(mine.id)} />}
+        <Hint>Lights of a group change at the same moment where they change the same way.</Hint>
+        {mine && <Button kind="secondary" icon="trash" label="Delete the group" onPress={() => group.onRemoveGroup(mine.id)} />}
       </Part>}
       <Part label="Colour">
         <View style={s.chips}>{Array.from({ length: TRACK_COLORS }, (_, i) => <Chip key={i} label={String(i + 1)} swatch={catColor(c, i + 1)} selected={(t.color ?? 0) === i} onPress={() => onChange((x) => ({ ...x, color: i }))} />)}</View>

@@ -6,7 +6,7 @@ import { log } from "../log";
 /**
  * Thumbnails and previews kept on the phone, by photo id: those of photos sent from here (moved over
  * from the queue), and those of the project kept on the device for Media without a connection
- * (Setup, Offline). An image not in here is loaded from the server (and cached by the image view).
+ * (Settings › Offline). An image not in here is loaded from the server (and cached by the image view).
  */
 type Small = Exclude<ImageSize, "original">;
 const dir = () => { const d = dataDir("images"); if (!d.exists) d.create({ intermediates: true }); return d; };

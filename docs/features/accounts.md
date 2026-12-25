@@ -7,7 +7,7 @@ Epic [#107](https://github.com/OpenClapper-dev/core/issues/107). OpenClapper has
 - **Sign-in** is email + password (`apps/worker/src/authn/`). There is no sign-up for now: `#/register` says so. Accounts are made by an administrator: the admin board (#116), or `node scripts/user.mjs --email … [--remote]` ([development](../development.md)).
 - **Sessions** are opaque tokens, stored hashed. The Studio keeps its session in an HttpOnly cookie for 30 days; the phone keeps a bearer token for 180 days. Both slide while in use. A session that ends (it expires, or the account is blocked or signed out elsewhere) shows the sign-in page at the next request.
 - The message for an unknown email and for a wrong password is the same, and both cost the same time. There is **no brute-force limit** (#224): the account lockout was dropped (anyone could lock an account out with it, and its 429 told a guesser the email exists). Rate limiting by IP and email comes with the sign-in revamp before the app opens up to users; `users.failed_logins` and `locked_until` stay in the schema, unused.
-- **Changing one's password** (#148): Settings › Account in the Studio, Setup › Account › Change password on the phone. The current password, then the new one twice (at least 10 characters, the same rule as everywhere). A wrong current password is refused (403). Every other session of the account ends; the one that changed it stays signed in. Only an administrator can change an account's email or name (admin board › Edit).
+- **Changing one's password** (#148): Settings › Account in the Studio, Settings › Account › Change password on the phone. The current password, then the new one twice (at least 10 characters, the same rule as everywhere). A wrong current password is refused (403). Every other session of the account ends; the one that changed it stays signed in. Only an administrator can change an account's email or name (admin board › Edit).
 
 ## Workspaces
 
@@ -31,7 +31,7 @@ Epic [#107](https://github.com/OpenClapper-dev/core/issues/107). OpenClapper has
 ## Studio
 
 - **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user; an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser and project, so they come back; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).
-- **Taskbar**: the account button (last before the clock) shows who is signed in, and opens Account or signs out. The palette (⌘K) can sign out too.
+- **Taskbar**: the account button (last before the clock) shows who is signed in, and opens Account or signs out. The palette (Ctrl + K) can sign out too.
 - **Settings › Account** (`apps/AccountPage.tsx`, `#/settings/account`):
   - Who is signed in, and Sign out.
   - Change password: a dialog with the current password and the new one twice. A wrong current password is said inside the dialog.

@@ -117,8 +117,8 @@ export function KeepOn({ d, live, request }: { d: HardwareDevice; live: FixtureL
   };
   return (
     <View>
-      <Toggle label="Keep on" meta="Stays on when no flow, Hardware tab or Devices app holds it (passive mode)" value={on} disabled={busy} onChange={(v) => void toggle(v)} />
-      {live?.hold === "passive" && <Hint>Passive: kept at 0 % while nothing holds it.</Hint>}
+      <Toggle label="Keep on" meta="Stays on when nothing drives it" value={on} disabled={busy} onChange={(v) => void toggle(v)} />
+      {live?.hold === "passive" && <Hint>Passive: kept at 0 % while nothing drives it.</Hint>}
       {live?.hold === "flowOff" && <Hint>Kept at 0 % by a flow set to Passive.</Hint>}
     </View>
   );

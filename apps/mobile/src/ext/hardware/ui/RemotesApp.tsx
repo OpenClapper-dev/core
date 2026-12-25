@@ -61,7 +61,7 @@ export function RemotesApp({ active }: { active: boolean }) {
     const swap = sheet?.swap;
     if (ids.includes(id)) { if (!swap) setIds(ids.filter((x) => x !== id)); else if (swap !== id) setIds(ids.map((x) => (x === swap ? id : x === id ? swap : x))); }
     else if (swap) setIds(ids.map((x) => (x === swap ? id : x)));
-    else if (full) { toast(`${REMOTES_AT_ONCE} remotes at once: take one off first`, "neutral"); return; }
+    else if (full) { toast(`${REMOTES_AT_ONCE} remotes at once: remove one first`, "neutral"); return; }
     else setIds([...ids, id]);
     if (swap) setSheet(null);
   };
@@ -86,7 +86,7 @@ export function RemotesApp({ active }: { active: boolean }) {
         <View style={s.head}>
           <Text style={s.name} numberOfLines={1}>{r.name}</Text>
           <IconButton plain icon="repeat" label={`Another remote in the place of ${r.name}`} onPress={() => open(id)} />
-          <IconButton plain icon="close" label={`Take ${r.name} off`} onPress={() => setIds(ids.filter((x) => x !== id))} />
+          <IconButton plain icon="close" label={`Remove ${r.name}`} onPress={() => setIds(ids.filter((x) => x !== id))} />
         </View>
         <RemoteView remote={r} side source={`remotes:${id}`} held={active} hint={false} />
       </View>
@@ -96,10 +96,10 @@ export function RemotesApp({ active }: { active: boolean }) {
   return (
     <Screen scroll={false} header={<Header title="Remotes" sub={shown.length > 1 ? ARRANGEMENTS[at].label : undefined} actions={[
       shown.length > 1 && { icon: ARRANGEMENTS[at].icon, label: `Arranged ${ARRANGEMENTS[at].label.toLowerCase()}: change to ${next.label.toLowerCase()}`, onPress: () => tabView.set((x) => ({ ...x, arrange: next.id })) },
-      { icon: "plus", label: "Add or take off a remote", onPress: () => open() },
+      { icon: "plus", label: "Add or remove a remote", onPress: () => open() },
     ]} />}>
       {!shown.length && <Block><Empty icon="sliders" title="No remote here yet" body={remotes.length ? "Up to four of your remotes at once, side by side, stacked or as a grid." : "A remote is made in the Studio (Remotes) from the controls of your devices; up to four show here at once."} /><Button icon="plus" label="Add a remote" onPress={() => open()} /></Block>}
-      {shown.length > 0 && !state?.proxy && <Block style={s.note}><Hint>No device holds the connections: the controls answer once one does (Hardware).</Hint></Block>}
+      {shown.length > 0 && !state?.proxy && <Block style={s.note}><Hint>No proxy: the controls answer once a phone or tablet is the proxy (Hardware).</Hint></Block>}
       {shown.length > 0 && (
         <View style={[s.room, across && s.across]} onLayout={(e) => { room.current = e.nativeEvent.layout; }}>
           {rows.map((row, i) => (
@@ -120,7 +120,7 @@ export function RemotesApp({ active }: { active: boolean }) {
           ))}
         </View>
       )}
-      <Sheet visible={!!sheet} title={swapping ? `In the place of ${swapping.name}` : "Remotes"} sub={swapping ? undefined : `Up to ${REMOTES_AT_ONCE} at once; a tap adds one or takes it off`} onClose={() => setSheet(null)} height={0.7} keep="hardware.remotesTab">
+      <Sheet visible={!!sheet} title={swapping ? `In the place of ${swapping.name}` : "Remotes"} sub={swapping ? undefined : `Up to ${REMOTES_AT_ONCE} at once; a tap adds or removes one`} onClose={() => setSheet(null)} height={0.7} keep="hardware.remotesTab">
         {!swapping && (
           <Block>
             <Seg accessibilityLabel="How the remotes are arranged" block value={tv.arrange} onChange={(v) => tabView.set((x) => ({ ...x, arrange: v }))} options={ARRANGEMENTS.map((a) => ({ id: a.id, label: a.label }))} />

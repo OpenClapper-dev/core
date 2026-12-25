@@ -67,7 +67,7 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
       </View>
       {pic && <Block><Seg block options={[{ id: "crop", label: "Crop" }, { id: "mask", label: "Mask" }, { id: "outline", label: "Outline" }, { id: "full", label: "Full" }]} value={mode} onChange={setMode} accessibilityLabel="View mode" /></Block>}
       {!body && !failed && <ActivityIndicator style={{ marginTop: 16 }} />}
-      {failed && <Block><Hint>The canvas could not be loaded, or it has no render yet (it is made when the canvas is saved). It needs a connection.</Hint></Block>}
+      {failed && <Block><Hint>The canvas cannot be shown: no connection, or it was never saved.</Hint></Block>}
       <Block><Button kind="secondary" icon="brush" label="Edit the canvas" onPress={onEdit} /></Block>
     </Screen>
   );

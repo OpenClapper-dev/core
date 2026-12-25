@@ -37,7 +37,7 @@ interface DeviceState {
 const isDeviceState = (v: unknown) => typeof v === "object" && v !== null && Array.isArray((v as DeviceState).tabs) && (v as DeviceState).tabs.every((t) => typeof t === "string") && typeof (v as DeviceState).dirty === "object" && (v as DeviceState).dirty !== null;
 export const device = persisted<DeviceState>("device.v2", { userId: null, file: null, tabs: DEFAULT_TABS, dirty: {} }, isDeviceState);
 
-/** The real lenses as last read from the camera (persisted, so Setup can list them with the camera closed). */
+/** The real lenses as last read from the camera (persisted, so Settings can list them with the camera closed). */
 export const lenses = persisted<LensSet>("lenses.v1", { lenses: [], torch: false });
 /**
  * Lenses switched off on this device (#426): a driver may report a lens that is not there (a 0.8× beside the 0.5×).
@@ -135,7 +135,7 @@ export function syncDevice(): Promise<void> {
   return running;
 }
 
-/** The person's choice of tabs on this device, in order; Setup is always there and not part of it. */
+/** The person's choice of tabs on this device, in order; Settings is always there and not part of it. */
 export function setTabs(tabs: string[]) {
   device.set((d) => ({ ...d, tabs: [...tabs.filter((t) => t !== "setup"), "setup"], dirty: { ...d.dirty, tabs: true } }));
   void syncDevice();

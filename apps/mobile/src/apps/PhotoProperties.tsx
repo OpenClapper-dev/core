@@ -121,7 +121,7 @@ function ChoiceSheet({ name, def, value, parent, onClose, onChange }: { name: st
       <Sheet visible title={name} sub={def.many ? "Pick several" : "Pick one"} onClose={onClose}>
         <SheetList>
           {list.length > 0 && <ListRow icon="close" title="Clear" trailing={null} onPress={() => { onChange(null); onClose(); }} />}
-          {files === null ? <Block><Hint>Loading…</Hint></Block> : !files.length ? <Block><Hint>No files to point at here, or no connection.</Hint></Block>
+          {files === null ? <Block><Hint>Loading…</Hint></Block> : !files.length ? <Block><Hint>Nothing to pick, or no connection.</Hint></Block>
             : files.map((f) => <ListRow key={f.id} title={f.name} selected={list.includes(f.id)} trailing={null}
               onPress={() => { if (def.many) onChange(list.includes(f.id) ? list.filter((x) => x !== f.id) : [...list, f.id]); else { onChange([f.id]); onClose(); } }} />)}
         </SheetList>

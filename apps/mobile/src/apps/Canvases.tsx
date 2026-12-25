@@ -32,13 +32,13 @@ function Canvases({ active }: { active: boolean }) {
   const make = async () => {
     if (!project || !canCall()) { toast("A new canvas needs a connection", "danger"); return; }
     try { const id = randomUUID(); await putFile(id, { type: "canvas", project_id: project.id, body: emptyCanvas() as unknown as Record<string, unknown> }); await loadLibrary(); setOpen(id); }
-    catch (e) { toast(`No canvas: ${(e as Error).message}`, "danger"); }
+    catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
   return (
     <Screen scroll={false} header={<Header title="Canvas" sub={project?.name} actions={[{ icon: "plus", label: "New canvas", onPress: () => void make() }]} />}>
       <FlatList key={cols} data={canvases} numColumns={cols} keyExtractor={(c) => c.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
         columnWrapperStyle={{ gap: 2, paddingHorizontal: 2 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
-        ListEmptyComponent={<Empty icon="brush" title="No canvases yet" body="Make one with the plus: a drawing, a floor plan, a photo to frame. The Studio makes them too, from a photo." />}
+        ListEmptyComponent={<Empty icon="brush" title="No canvases yet" body="Make one with the plus." />}
         renderItem={({ item }) => <View style={{ flex: 1 / cols, aspectRatio: 4 / 3 }}><CanvasTile v={item} onPress={() => setOpen(item.id)} /></View>} />
     </Screen>
   );

@@ -218,10 +218,10 @@ export function DurSheet({ row, title, fresh, online, planLine, onPatch, onTick,
       {online && <Stepper value={row.minutes} onSet={(m) => onPatch({ minutes: row.kind === "block" ? m ?? 0 : m })} />}
       {planLine}
       {!online && <Text style={s.dim}>Durations and blocks change with a connection; the tick works offline.</Text>}
-      {fresh && <Text style={[s.dim, { textAlign: "center" }]}>It is added at the end of the list: drag it to its place. "Add a block after this" in a row's menu puts one right there.</Text>}
+      {fresh && <Text style={[s.dim, { textAlign: "center" }]}>Added at the end of the list; drag it to its place.</Text>}
       <View style={s.sheetActions}>
         {row.kind === "block"
-          ? <><Button kind="secondary" icon="trash" label="Remove" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.done ? "secondary" : "primary"} icon="check" label={row.done ? "Done: undo" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} /></>
+          ? <><Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.done ? "secondary" : "primary"} icon="check" label={row.done ? "Done: undo" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} /></>
           : <Button kind="secondary" label="No duration" disabled={!online || row.minutes == null} onPress={() => { onPatch({ minutes: null }); onClose(); }} style={{ flex: 1 }} />}
       </View>
     </Sheet>
@@ -236,7 +236,7 @@ export function CrewCall({ value, onChange, sun }: { value: string | null; onCha
   const day = sun?.sunrise != null && sun.sunset != null && m != null ? Math.max(0, sun.sunset - Math.max(m, sun.sunrise)) : null;
   return (
     <>
-      <Text style={s.label}>Crew call · when the day starts for the crew</Text>
+      <Text style={s.label}>Crew call</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <IconButton icon="minus" label="A quarter of an hour earlier" disabled={m == null} onPress={() => set((m ?? 0) - 15)} />
         <TimeField title="Crew call" value={value} clearable onPick={onChange} />

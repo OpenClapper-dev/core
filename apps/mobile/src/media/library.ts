@@ -185,7 +185,7 @@ export async function binPhoto(id: string) {
 export const photoFile = (id: string) => getFile(id);
 
 let keeping: Promise<void> | null = null;
-/** Downloads the thumbnails and previews of the project's photos not on the phone yet (Setup, Offline). */
+/** Downloads the thumbnails and previews of the project's photos not on the phone yet (Settings › Offline). */
 export function keepOnPhone(): Promise<void> {
   if (keeping) return keeping;
   keeping = (async () => {

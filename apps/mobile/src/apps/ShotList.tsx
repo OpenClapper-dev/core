@@ -269,7 +269,7 @@ function ShotListApp({ active }: { active: boolean }) {
   return (
     <Screen scroll={false} header={header}>
       {!cur || !doc ? (
-        <Empty icon="list" title={lists.length ? "Loading" : "No shot list yet"} body="A shot list is one shooting day: its shots in the order they are shot, with the day's light and the forecast at its location.">
+        <Empty icon="list" title={lists.length ? "Loading" : "No shot list yet"} body="One shooting day: its shots in order, with the day's light and forecast.">
           {online && <Button icon="plus" label="New shot list" onPress={() => setSheet("new")} />}
         </Empty>
       ) : (
@@ -307,7 +307,7 @@ function ShotListApp({ active }: { active: boolean }) {
             <ListRow icon="hourglass" title={menuRow.kind === "shot" ? "How long it takes" : "Name and duration"} onPress={() => { setMenu(null); setDur({ key: rowKey(menuRow) }); }} />
             <ListRow icon="hourglass" title="Add a block after this" trailing={null} onPress={() => { const i = menu, b = newBlock(); setMenu(null); setRows([...doc.rows.slice(0, i + 1), b, ...doc.rows.slice(i + 1)]); setDur({ key: rowKey(b) }); }} />
             {menu > 0 && <ListRow icon="arrow-up" title="Move to the top" trailing={null} onPress={() => { const i = menu; setMenu(null); setRows(moved(doc.rows, i, 0)); }} />}
-            <ListRow icon="close" title="Remove from the list" trailing={null} onPress={() => { const i = menu; setMenu(null); setRows(doc.rows.filter((_, k) => k !== i)); }} />
+            <ListRow icon="close" title={menuRow.kind === "block" ? "Delete the block" : "Remove from the list"} trailing={null} onPress={() => { const i = menu; setMenu(null); setRows(doc.rows.filter((_, k) => k !== i)); }} />
           </SheetList>
         </Sheet>
       )}
@@ -361,7 +361,7 @@ function EditSheet({ title, name: name0, doc, files, defs, done, onDone, onClose
     <Sheet visible title={title} onClose={onClose} height={0.86} keep="shotlist.edit" leadLabel="Cancel" doneLabel={done} onDone={() => onDone(name.trim().slice(0, 120), date, loc, call)}>
       <Text style={s.label}>Name</Text>
       <Input value={name} onChangeText={setName} placeholder={name0 ? undefined : "Named by the project's pattern"} maxLength={120} />
-      <Text style={[s.label, { marginTop: 12 }]}>Date · one list is one shooting day</Text>
+      <Text style={[s.label, { marginTop: 12 }]}>Date</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <IconButton icon="arrow-left" label="A day earlier" onPress={() => setDate(addDays(date, -1))} />
         <DateField title="Date" value={date} onPick={(d) => { if (d) setDate(d); }} />
@@ -370,7 +370,7 @@ function EditSheet({ title, name: name0, doc, files, defs, done, onDone, onClose
       </View>
       <Text style={s.hint}>{`${fmtDate(date, today, true)} (${fmtAhead(date, today)})`}</Text>
       <CrewCall value={call} onChange={setCall} sun={sun} />
-      <Text style={[s.label, { marginTop: 12 }]}>Location · the sun times and the forecast are for it</Text>
+      <Text style={[s.label, { marginTop: 12 }]}>Location</Text>
       <SheetList flushTop={false}>
         <ListRow icon="close" title="No location" selected={loc === null} trailing={null} onPress={() => setLoc(null)} />
         {locations.map((l) => <ListRow key={l.id} icon="location" title={l.name} meta={positionOf(l, defs) ? undefined : "No Position: no sun times and no forecast until it has one"} selected={loc === l.id} trailing={null} onPress={() => setLoc(l.id)} />)}
@@ -391,7 +391,7 @@ function AddSheet({ doc, files, defs, onAdd, onClose }: { doc: ShotListDoc; file
   const n = picked.length;
   const chipText = (c: ShotChip) => ("yes" in c ? `${c.yes ? "" : "no "}${c.name}` : `${c.name} ${c.value}`);
   return (
-    <Sheet visible title="Add shots" sub={n ? `${n} chosen` : "Pick several"} onClose={onClose} height={0.86} keep="shotlist.add" leadLabel="Cancel" doneLabel={n === 0 ? "Add" : `Add ${n}`} onDone={() => (n ? onAdd(picked) : onClose())}>
+    <Sheet visible title="Add shots" sub={n ? `${n} selected` : "Pick several"} onClose={onClose} height={0.86} keep="shotlist.add" leadLabel="Cancel" doneLabel={n === 0 ? "Add" : `Add ${n}`} onDone={() => (n ? onAdd(picked) : onClose())}>
       <SheetSearch value={q} onChangeText={setQ} placeholder="Search shots and sets" />
       <SheetList flushTop={false}>
         {!shots.length && <Block><Hint>{q ? "No shot matches." : "No shots in this project yet."}</Hint></Block>}
@@ -444,12 +444,12 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, names, online, p
     if (x.type === "progression") { if (k >= 0) { show(k); body.current?.scrollTo({ y: 0, animated: true }); } return; }
     const o = OPENS[x.type];
     if (!o) return;
-    if (openApp(o.app, x.id)) onClose(); else toast(`${o.tab} is not a tab on this device`, "danger");
+    if (openApp(o.app, x.id)) onClose(); else toast(`${o.tab} is not a tab on this device (Settings › Tabs)`, "danger");
   };
   const near = (i: number) => { const r = doc.rows[i]; return (r?.kind === "shot" && live(files, r.shot)?.name) || "A shot that is gone"; };
   const panelW = width - 32 - ins.left - ins.right, bodyW = portrait ? panelW - 48 : ((panelW - 72) * 3) / 5;
   const picH = Math.min(bodyW * 0.6, (height - ins.top - ins.bottom) * (portrait ? 0.38 : 0.5));
-  const edit = () => { if (openApp("shots", e.shot)) onClose(); else toast("Shots is not a tab on this device", "danger"); };
+  const edit = () => { if (openApp("shots", e.shot)) onClose(); else toast("Shots is not a tab on this device (Settings › Tabs)", "danger"); };
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={[s.scrim, { paddingTop: 16 + ins.top, paddingBottom: 16 + ins.bottom, paddingLeft: 16 + ins.left, paddingRight: 16 + ins.right }]} onPress={onClose} accessibilityLabel="Close">

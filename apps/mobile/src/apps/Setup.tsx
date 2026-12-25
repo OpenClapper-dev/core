@@ -21,7 +21,7 @@ import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, Input,
 import { appOf, catalogue, registerApp, usableApp } from "./registry";
 
 /**
- * Setup (docs/rewrite/09-shells.md): always a tab and never removable, because the tabs are chosen
+ * Settings (docs/rewrite/09-shells.md): always a tab and never removable, because the tabs are chosen
  * here. Project, account, this device, its tabs, the camera's and the look's preferences, offline,
  * the debug log. Pages of their own open over the hub; back returns to it.
  */
@@ -30,7 +30,7 @@ type Page = "project" | "account" | "password" | "device" | "tabs" | "camera" | 
 const extraRows: { id: string; icon: IconName; label: string; useMeta: () => string; open: () => void }[] = [];
 /** Another module's row in the hub (the upload queue adds Uploads). */
 export const addSetupRow = (row: (typeof extraRows)[number]) => { extraRows.push(row); };
-/** Opens a page of Setup from elsewhere (the camera's uploads chip). */
+/** Opens a page of Settings from elsewhere (the camera's uploads chip). */
 let opener: ((p: string) => void) | null = null;
 export const openSetup = (page: string) => opener?.(page);
 const extraPages = new Map<string, (back: () => void) => ReactElement>();
@@ -65,7 +65,7 @@ function useEmail() {
 async function restart() {
   const busy = restartBlockers();
   if (busy.length && (await confirm({ title: "Restart now?", body: `Right now ${busy.join(" and ")}. A restart cuts that off; what waits on this device stays and goes on after.`, confirmLabel: "Restart", icon: "refresh" })) !== true) return;
-  try { await restartApp(); } catch (e) { toast(`No restart: ${(e as Error).message}`, "danger"); }
+  try { await restartApp(); } catch (e) { toast(`Not restarted: ${(e as Error).message}`, "danger"); }
 }
 
 function Hub({ open }: { open: (p: Page | string) => void }) {
@@ -79,7 +79,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
   const extraMetas = extraRows.map((r) => ({ r, meta: r.useMeta() }));
   const tabCount = dev.tabs.filter((t) => appOf(t)).length + (dev.tabs.includes("setup") ? 0 : 1);
   const rows: { id: string; icon: IconName; label: string; meta: string; open?: () => void }[] = [
-    { id: "project", icon: "film", label: "Project", meta: project?.name ?? "None chosen" },
+    { id: "project", icon: "film", label: "Project", meta: project?.name ?? "None selected" },
     { id: "account", icon: "user", label: "Account", meta: email ?? "Not signed in" },
     { id: "device", icon: "mobile", label: "This device", meta: dev.file?.name ?? reportedModel() },
     { id: "tabs", icon: "apps", label: "Tabs on this device", meta: `${tabCount} tabs` },
@@ -90,7 +90,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
     { id: "log", icon: "notes", label: "Debug log", meta: local.logging ? "Recording" : "Off" },
   ];
   return (
-    <Screen header={<Header title="Setup" />} onRefresh={syncAll}>
+    <Screen header={<Header title="Settings" />} onRefresh={syncAll}>
       {rows.map((r) => <ListRow key={r.id} icon={r.icon} title={r.label} meta={r.meta} onPress={r.open ?? (() => open(r.id))} />)}
       <ListRow icon="refresh" title="Restart" meta="Loads the app again; what waits on this device stays" trailing={null} onPress={() => void restart()} />
       <Block><Text style={s.foot}>OpenClapper {APP_VERSION}{isConfigured ? ` · ${API_URL.replace(/^https?:\/\//, "")}` : " · no server in this build"}</Text></Block>
@@ -101,7 +101,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
 function ProjectPage({ back }: { back: () => void }) {
   return (
     <Screen header={<Header title="Project" onBack={back} />} onRefresh={syncAll}>
-      <Block><Hint>New photos go into the chosen one.</Hint></Block>
+      <Block><Hint>New photos go into the selected one.</Hint></Block>
       <ProjectList onPicked={back} />
     </Screen>
   );
@@ -117,7 +117,6 @@ function AccountPage({ back, open }: { back: () => void; open: (p: Page) => void
           <>
             <SectionLabel>Signed in as</SectionLabel>
             <Text style={s.value}>{email}</Text>
-            <Text style={s.meta}>The session renews while you use the app.</Text>
             <Button kind="secondary" icon="lock" label="Change password" onPress={() => open("password")} />
             <Button kind="secondary" icon="logout" label="Sign out" onPress={() => { void signOut(); toast("Signed out", "neutral"); }} />
             <Hint>Signing out keeps photos that wait in the queue on this device. They upload after the next sign-in.</Hint>
@@ -179,7 +178,7 @@ function DevicePage({ back }: { back: () => void }) {
   const body = dev.file?.body as { kind?: string; screen?: { portrait: { w: number; h: number } } | null } | undefined;
   return (
     <Screen header={<Header title="This device" onBack={back} />} onRefresh={syncAll}>
-      <Block><Hint>{dev.file ? "Registered by itself, kept current." : email ? "Registers at the next sync." : "Registers once you are signed in."}</Hint></Block>
+      <Block><Hint>{dev.file ? "Registered." : email ? "Registers at the next sync." : "Registers once you are signed in."}</Hint></Block>
       <FieldRow icon="edit" label="Name" value={dev.file?.name ?? reportedModel()} onPress={dev.file ? () => setNaming(dev.file!.name) : undefined} />
       <FieldRow label="Model" value={reportedModel()} />
       {body?.kind && <FieldRow label="Kind" value={body.kind === "tablet" ? "Tablet" : "Phone"} />}
@@ -190,7 +189,6 @@ function DevicePage({ back }: { back: () => void }) {
         <Toggle key={l.id} icon="lens" label={l.name + (l.main ? " · main" : "")} meta={(l.focal35 ? `${l.focal35} mm equivalent · ${hAov(l.focal35)}° wide` : "No 35 mm equivalent known (this app build reads no lens optics; update it): no optics frame on this lens") + (l.main ? " · the main lens is always on" : off.includes(l.id) ? " · switched off: no app offers it" : "")}
           value={l.main || !off.includes(l.id)} disabled={l.main} onChange={(on) => setLensOff(l.id, !on)} />
       )) : <Block><Hint>Not read yet: open the camera once.</Hint></Block>}
-      <Block><Hint>No digital zoom: every photo is the full picture of one real lens.</Hint></Block>
       <Sheet visible={naming !== null} title="Name of this device" onClose={() => setNaming(null)} doneLabel="Save" onDone={() => { renameDevice(naming ?? ""); setNaming(null); }}>
         <Input value={naming ?? ""} onChangeText={setNaming} autoFocus returnKeyType="done" onSubmitEditing={() => { renameDevice(naming ?? ""); setNaming(null); }} />
       </Sheet>
@@ -198,7 +196,7 @@ function DevicePage({ back }: { back: () => void }) {
   );
 }
 
-/** Which apps are tabs on this device, in order. Setup is always there; apps this build lacks stay in the choice, unseen. */
+/** Which apps are tabs on this device, in order. Settings is always there; apps this build lacks stay in the choice, unseen. */
 function TabsPage({ back }: { back: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -224,10 +222,10 @@ function TabsPage({ back }: { back: () => void }) {
           <Pressable onPress={() => toggle(id, false)} accessibilityRole="switch" accessibilityState={{ checked: true }} accessibilityLabel={`${a.label} is a tab`} style={s.check}><Icon name="check" color={c.onAccent} /></Pressable>
         </View>
       ); }} />
-      <ListRow icon="settings" title="Setup" meta="Always there: tabs are chosen here" trailing={<Icon name="lock" color={c.textDim} />} />
+      <ListRow icon="settings" title="Settings" meta="Always there: tabs are chosen here" trailing={<Icon name="lock" color={c.textDim} />} />
       <Block><SectionLabel>Not a tab on this device</SectionLabel></Block>
       {all.filter((a) => !shown.includes(a.id)).map((a) => <ListRow key={a.id} icon={a.icon} title={a.label} trailing={<Icon name="plus" />} onPress={() => toggle(a.id, true)} />)}
-      <Block><Hint>Any app with a touch form can be a tab, on a phone as on a tablet. The choice can also be made in the Studio, under Devices.</Hint></Block>
+      <Block><Hint>Also set in the Studio, under Devices.</Hint></Block>
     </Screen>
   );
 }
@@ -258,20 +256,18 @@ function CameraPage({ back }: { back: () => void }) {
   const edit = (p: Parameters<typeof editLayout>[1]) => editLayout(layout.id, p);
   return (
     <Screen header={<Header title="Camera" onBack={back} />} onRefresh={syncAll}>
-      <Block><Hint>The layout on this device, and your preferences.</Hint></Block>
       <Block>
         <SectionLabel>Buttons on this device</SectionLabel>
         <Seg accessibilityLabel="Camera button size" block value={local.cameraButtons ?? "m"} onChange={(v) => setSettings({ cameraButtons: v })} options={[{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }]} />
-        <Hint>The size of the camera's buttons and shutter here only: small suits a phone, large a tablet.</Hint>
         <SectionLabel>Orientation of the camera</SectionLabel>
         <Seg accessibilityLabel="Camera orientation" block value={local.cameraOrientation ?? "auto"} onChange={(v) => setSettings({ cameraOrientation: v })} options={[{ id: "auto", label: "As held" }, { id: "landscape", label: "Landscape" }, { id: "portrait", label: "Portrait" }]} />
-        <Hint>While the Camera tab is open the app keeps this orientation, however the device is held; the other tabs turn as usual.</Hint>
+        <Hint>Only while the Camera tab is open.</Hint>
       </Block>
       <Block><SectionLabel>Camera layout on this device</SectionLabel></Block>
       {allLayouts().map((l) => <ListRow key={l.id} icon={l.builtin ? "lock" : "camera-layout"} title={l.name} meta={l.builtin ? "Built in" : undefined} selected={layout.id === l.id} trailing={null} onPress={() => chooseLayout(l.id)} />)}
-      <Block><Hint>{own.length ? "" : "Layouts of your own are made in the Studio (Camera layouts). "}Which controls a layout shows, and where, is arranged in the Studio; its look and options can be changed here too.</Hint></Block>
+      <Block><Hint>{own.length ? "Its controls are arranged in the Studio (Camera layouts)." : "Layouts of your own are made in the Studio (Camera layouts)."}</Hint></Block>
       {layout.builtin ? (
-        <Block><Hint>{`“${layout.name}” is built in and cannot be changed.`}</Hint><Button kind="secondary" icon="copy" label="Make a copy to change" onPress={() => void copyLayoutToChange(layout)} /></Block>
+        <Block><Hint>{`“${layout.name}” is built in and cannot be changed.`}</Hint><Button kind="secondary" icon="copy" label="Duplicate to change" onPress={() => void copyLayoutToChange(layout)} /></Block>
       ) : (
         <>
           <Block>
@@ -316,7 +312,7 @@ function LookPage({ back }: { back: () => void }) {
   return (
     <Screen header={<Header title="Appearance" onBack={back} />} onRefresh={syncAll}>
       <PrefSeg k="theme" label="Theme" options={[{ id: "auto", label: "Like the phone" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }]} />
-      <PrefSeg k="collectionMark" label="How a photo shows its collection" options={[{ id: "bar", label: "Bar" }, { id: "barleft", label: "Bar left" }, { id: "dot", label: "Dot" }, { id: "frame", label: "Frame" }]} hint="Seen in Media when collections are spread out. The same preference as in the Studio." />
+      <PrefSeg k="collectionMark" label="Collection mark" options={[{ id: "bar", label: "Bar" }, { id: "barleft", label: "Bar left" }, { id: "dot", label: "Dot" }, { id: "frame", label: "Frame" }]} hint="Seen in Media when collections are spread out." />
       <PendingNote />
     </Screen>
   );
@@ -330,7 +326,7 @@ function OfflinePage({ back }: { back: () => void }) {
   const local = settings.use();
   return (
     <Screen header={<Header title="Offline" onBack={back} />}>
-      <Toggle icon="cloud-off" label="Offline mode" meta="No requests at all. Photos wait in the queue until it is off." value={local.offlineMode} onChange={(v) => setSettings({ offlineMode: v })} />
+      <Toggle icon="cloud-off" label="Offline mode" meta="Nothing is sent. Photos wait until it is off." value={local.offlineMode} onChange={(v) => setSettings({ offlineMode: v })} />
       {offlineExtras.map((C, i) => <C key={i} />)}
     </Screen>
   );
@@ -365,7 +361,7 @@ function LogPage({ back }: { back: () => void }) {
         <Button style={{ flex: 1 }} kind="secondary" icon="share" label="Share log" onPress={() => void share()} disabled={entries === 0 && !local.logging} />
       </>}>
       <Toggle icon="record" label="Record a detailed log" value={local.logging} onChange={(v) => { setSettings({ logging: v }); setEntries(logCount()); }} />
-      <Block><Hint>Turn on, reproduce the problem, then share the log with yourself or a chat with an AI agent. Records API calls, uploads, the camera's lenses and errors. No photos, no tokens.</Hint></Block>
+      <Block><Hint>Turn on, repeat the problem, then share the log. It holds no photos and no passwords.</Hint></Block>
     </Screen>
   );
 }
@@ -379,4 +375,4 @@ const useStyles = makeStyles((c) => ({
   check: { width: 40, height: 40, borderRadius: 8, backgroundColor: c.accent, alignItems: "center", justifyContent: "center", marginLeft: 4 },
 }));
 
-registerApp({ id: "setup", label: "Setup", icon: "settings", needsProject: false, Screen: Setup });
+registerApp({ id: "setup", label: "Settings", icon: "settings", needsProject: false, Screen: Setup });

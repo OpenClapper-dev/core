@@ -36,7 +36,7 @@ export function RemoteView({ remote, side, source = "remote", held = true, hint 
     <ScrollView style={s.fill} contentContainerStyle={[s.panes, side && s.side]}>
       {remote.body.panes.map((p) => <Pane key={p.id} pane={p} remoteId={remote.id} d={devices.find((x) => x.id === p.device)} live={p.device ? live(p.device) : undefined} proxy={!!state?.proxy} grow={!!side} />)}
       {!remote.body.panes.length && <Hint>Nothing on this remote yet: add panes and controls in the Studio (Remotes).</Hint>}
-      {hint && !state?.proxy && <Hint>No device holds the connections: the controls answer once one does (Hardware).</Hint>}
+      {hint && !state?.proxy && <Hint>No proxy: the controls answer once a phone or tablet is the proxy (Hardware).</Hint>}
     </ScrollView>
   );
 }

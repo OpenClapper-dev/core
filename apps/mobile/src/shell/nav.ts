@@ -1,5 +1,5 @@
 /**
- * Going from one app to another: the camera's uploads chip opens Setup's Uploads, its last photo opens
+ * Going from one app to another: the camera's uploads chip opens Settings › Uploads, its last photo opens
  * Media on that photo. The shell registers how to bring a tab to the front; an app registers what it
  * does with a request. A request for an app not mounted yet waits until it registers. A tab that is
  * not on this device cannot be opened.

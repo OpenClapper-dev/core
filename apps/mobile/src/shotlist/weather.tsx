@@ -34,7 +34,7 @@ export function WeatherLine({ forecast, date, today, hasPos, offline, now, onOpe
     : forecast ? forecastSummary(forecast)
     : reach === "past" ? "This day has passed: no forecast."
     : reach === "ahead" ? `No forecast yet: it starts on ${fmtDate(forecastFrom(date), today, true)}.`
-    : offline ? "No forecast kept for this list: it is fetched when the tablet is online."
+    : offline ? "No forecast kept for this list: it is fetched when this device is online."
     : "Fetching the forecast…";
   return (
     <View style={s.line}>
@@ -92,13 +92,13 @@ export function WeatherSheet({ forecast, date, today, place, sun, now, offline, 
                     <Fact icon="pin" text={`Position ${fmtLatLng(pos.lat, pos.lng)}${f ? ": sent to Open-Meteo" : ""}`} />
                     {f && <Fact ring text={forecastPlace(f)} />}
                     {f && <Fact icon="clock" text={`Hours in the place's time${f.grid.tzAbbr ? ` (${f.grid.tzAbbr})` : ""}`} />}
-                    {f && <Fact icon={offline ? "cloud-off" : "cloud-download"} strong={offline} text={offline ? `Kept from ${clock(f.fetchedAt)}, ${fmtAge(f.fetchedAt, now)} old: the tablet is offline, it is fetched again when it is online` : `Fetched at ${clock(f.fetchedAt)} by Open-Meteo`} />}
+                    {f && <Fact icon={offline ? "cloud-off" : "cloud-download"} strong={offline} text={offline ? `Kept from ${clock(f.fetchedAt)}, ${fmtAge(f.fetchedAt, now)} old: this device is offline, it is fetched again when it is online` : `Fetched at ${clock(f.fetchedAt)} by Open-Meteo`} />}
                   </View>
                 </View>
                 {f ? <Day f={f} sun={sun} at={date === today ? now.getHours() : null} portrait={portrait} />
-                  : reach === "past" ? <Banner kind="info" icon="history" title="This day has passed" meta="Open-Meteo forecasts today and the 15 days after it; a day gone by has no forecast here." />
+                  : reach === "past" ? <Banner kind="info" icon="history" title="This day has passed" meta="Forecasts cover today and the 15 days after it." />
                   : reach === "ahead" ? <Banner kind="info" icon="hourglass" title="No forecast yet" meta={`It reaches about 16 days ahead: this day's forecast can be had from ${fmtDate(forecastFrom(date), today, true)}.`} />
-                  : offline ? <Banner kind="offline" title="No forecast kept for this list" meta="It is fetched when the tablet is online, and kept for offline." />
+                  : offline ? <Banner kind="offline" title="No forecast kept for this list" meta="It is fetched when this device is online, and kept for offline." />
                   : <Banner kind="info" icon="hourglass" title="Fetching the forecast…" />}
               </>
             )}

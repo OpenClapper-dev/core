@@ -4,10 +4,11 @@ import { adapterState, connect, scan } from "./ble/link";
 import { askBluetooth } from "./ble/permissions";
 import { log } from "../../log";
 import { configureNode } from "./bt/mesh/configure";
-import { PB_GATT_IN, PB_GATT_OUT, PB_GATT_SERVICE, provision, ProvisioningError, type ProvisioningIo } from "./bt/mesh/provision";
+import { PB_GATT_IN, PB_GATT_OUT, PB_GATT_SERVICE, provision, type ProvisioningIo } from "./bt/mesh/provision";
 import { PDU, proxyChunks, ProxyReassembler } from "./bt/mesh/proxy";
 import { MeshSession } from "./bt/mesh/session";
 import { hub } from "./hub";
+import { PairingError } from "./pairingText";
 import { getFixtures, setMesh } from "./library";
 import { overlapping } from "./bt/meshAddress";
 import { APP_KEY_INDEX, appKeyOf, ensureNetwork, getMeshNetworks, NET_KEY_INDEX, netKeyOf, networkKeys, nodeState, rememberNode, saveMeshNetwork, seqFor, type MeshNetwork } from "./meshNetworks";
@@ -63,7 +64,8 @@ async function connectWithRetry(address: string, tries: number): Promise<Link> {
   for (let i = 0; i < tries; i++) {
     try { return await connect(address); } catch (e) { last = e; await wait(2000); }
   }
-  throw new Error(`the light did not come back after provisioning: ${last instanceof Error ? last.message : String(last)}`);
+  log("warn", "mesh: light not back after pairing", { address, error: last });
+  throw new PairingError("The light did not come back after pairing. Keep it on and close to the phone, then run setup again.");
 }
 
 /**
@@ -73,10 +75,10 @@ async function connectWithRetry(address: string, tries: number): Promise<Link> {
  */
 export async function provisionFixture(f: Fixture, onStage: (s: Stage) => void, opts: { fresh?: boolean } = {}): Promise<Fixture> {
   // The light's own screen may still hold a connection for a moment; pairing needs it alone.
-  if (!(await hub.release(f.id))) throw new Error("The light is in use (a running sequence). Stop it first.");
+  if (!(await hub.release(f.id))) throw new PairingError("The light is in use (a running flow). Stop it first.");
   await wait(500);
-  if (!(await askBluetooth())) throw new Error("Bluetooth permission denied. Allow “Nearby devices” for OpenClapper in Android settings.");
-  if ((await adapterState().catch(() => "unknown")) !== "on") throw new Error("Bluetooth is off.");
+  if (!(await askBluetooth())) throw new PairingError("Bluetooth permission denied. Allow “Nearby devices” for OpenClapper in Android settings.");
+  if ((await adapterState().catch(() => "unknown")) !== "on") throw new PairingError("Bluetooth is off on the phone. Switch it on, then try again.");
   // A fresh pairing (the light was reset) forgets the old address; the light gets a new one.
   if (opts.fresh) { f = { ...f, mesh: null }; await setMesh(f.id, null).catch((e) => log("info", "mesh: old place not cleared", { fixture: f.id, error: e })); }
   let network: MeshNetwork = f.mesh ? getMeshNetworks().find((n) => n.id === f.mesh!.networkId) ?? (await ensureNetwork()) : await ensureNetwork();
@@ -86,11 +88,11 @@ export async function provisionFixture(f: Fixture, onStage: (s: Stage) => void, 
   if (!resume) {
     onStage("find");
     const found = await lookFor(f.address, 10_000);
-    if (found === "missing") throw new Error("The light was not found. Is it on and close to the device?");
-    if (found === "provisioned") throw new Error("This light is still in another mesh network (Sidus Link). Remove it there (light settings → remove) or reset it on the light, then try again.");
+    if (found === "missing") throw new PairingError("The light was not found. Is it on and close to the phone?");
+    if (found === "provisioned") throw new PairingError("This light is still paired elsewhere (Sidus Link). Remove it there (light settings → remove) or reset it on the light, then try again.");
 
     const netKey = netKeyOf(network.id);
-    if (!netKey) throw new Error("The network's keys are not on this device.");
+    if (!netKey) throw new PairingError("The keys of your lights are not on the phone. Import them in Hardware settings, then try again.");
     const unicast = network.nextUnicast;
     const link = await connect(f.address);
     const io = await bearer(link);
@@ -109,7 +111,7 @@ export async function provisionFixture(f: Fixture, onStage: (s: Stage) => void, 
       await setMesh(fixture.id, { network: fixture.mesh!.networkId, unicast: fixture.mesh!.unicast, elements: fixture.mesh!.elements });
     } catch (e) {
       log("warn", "mesh: provisioning failed", { fixture: f.id, error: e });
-      throw e instanceof ProvisioningError ? new Error(`Provisioning stopped: ${e.message}.`) : e;
+      throw e;
     } finally {
       io.close();
       await link.close();
@@ -123,7 +125,7 @@ export async function provisionFixture(f: Fixture, onStage: (s: Stage) => void, 
   const keys = networkKeys(network);
   const appKey = appKeyOf(network.id);
   const devKey = keys?.devKeyOf(mesh.unicast);
-  if (!keys || !appKey || !devKey) throw new Error("The network's keys are not on this device.");
+  if (!keys || !appKey || !devKey) throw new PairingError("The keys of your lights are not on the phone. Import them in Hardware settings, then try again.");
   const link = await connectWithRetry(fixture.address, 5);
   const session = new MeshSession(link, keys, seqFor(network.id), { log, onIvIndex: (iv) => { network = { ...network, ivIndex: iv }; void saveMeshNetwork(network); } });
   try {
@@ -141,7 +143,10 @@ export async function provisionFixture(f: Fixture, onStage: (s: Stage) => void, 
       if (end > network.nextUnicast) { network = { ...network, nextUnicast: end }; await saveMeshNetwork(network); }
     }
     const clash = overlapping(fixture, getFixtures());
-    if (clash) throw new Error(`This light's addresses (${mesh.unicast}–${mesh.unicast + elements - 1}) overlap “${clash.label}”. Reset this light, then use Pair again on its screen.`);
+    if (clash) {
+      log("warn", "mesh: addresses overlap", { fixture: f.id, from: mesh.unicast, to: mesh.unicast + elements - 1, other: clash.id });
+      throw new PairingError(`This light gets in the way of “${clash.label}”. Reset it, then use Pair again on its screen.`);
+    }
     rememberNode(network.id, mesh.unicast, devKey, true, { cid: r.composition.cid, pid: r.composition.pid, vid: r.composition.vid, elements });
   } finally {
     await session.close();

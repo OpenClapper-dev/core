@@ -28,5 +28,5 @@ export function registerApp(app: PhoneApp) {
 export const appOf = (id: string) => apps.get(id) ?? null;
 /** The app, when this build has it and its extension (if any) is on. */
 export const usableApp = (id: string, on: readonly string[]) => { const a = apps.get(id); return a && (!a.extension || on.includes(a.extension)) ? a : null; };
-/** Every app of this build, in catalogue order; Setup is not among the choices. */
+/** Every app of this build, in catalogue order; Settings is not among the choices. */
 export const catalogue = (): PhoneApp[] => order.map((id) => apps.get(id)!).filter((a) => a.id !== "setup");

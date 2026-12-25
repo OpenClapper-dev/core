@@ -79,7 +79,13 @@ export interface ProvisionOptions extends ProvisioningData {
   timeoutMs?: number;
 }
 
-export class ProvisioningError extends Error {}
+/** Why it stopped: the light went silent, it refused or answered nonsense, or it cannot be paired this way at all. */
+export type ProvisioningStop = "silent" | "refused" | "unsupported";
+/** The message is for the debug log; what the person reads is made from `stop` (pairingText.ts). */
+export class ProvisioningError extends Error {
+  readonly stop: ProvisioningStop;
+  constructor(message: string, stop: ProvisioningStop = "refused") { super(message); this.stop = stop; }
+}
 
 export interface Provisioned { devKey: Uint8Array; elements: number; capabilities: DeviceCapabilities }
 
@@ -88,7 +94,7 @@ export async function provision(io: ProvisioningIo, o: ProvisionOptions): Promis
   const timeout = o.timeoutMs ?? 10_000;
   const expect = async (type: number, what: string): Promise<Uint8Array> => {
     let pdu: Uint8Array;
-    try { pdu = await io.receive(timeout); } catch { throw new ProvisioningError(`no ${what} from the light`); }
+    try { pdu = await io.receive(timeout); } catch { throw new ProvisioningError(`no ${what} from the light`, "silent"); }
     if (pdu[0] === PROV.FAILED) throw new ProvisioningError(`the light refused: ${PROV_ERRORS[pdu[1]] ?? `error ${pdu[1]}`}`);
     if (pdu[0] !== type) throw new ProvisioningError(`expected ${what}, got PDU type ${pdu[0]}`);
     return pdu.subarray(1);
@@ -100,8 +106,8 @@ export async function provision(io: ProvisioningIo, o: ProvisionOptions): Promis
   const capsBytes = await expect(PROV.CAPABILITIES, "capabilities");
   const caps = parseCapabilities(capsBytes);
   if (!caps) throw new ProvisioningError("unreadable capabilities");
-  if (!(caps.algorithms & 1)) throw new ProvisioningError("the light does not offer the P-256/CMAC algorithm");
-  if (caps.publicKeyType & 1) throw new ProvisioningError("the light wants its public key read out of band, which is not supported");
+  if (!(caps.algorithms & 1)) throw new ProvisioningError("the light does not offer the P-256/CMAC algorithm", "unsupported");
+  if (caps.publicKeyType & 1) throw new ProvisioningError("the light wants its public key read out of band, which is not supported", "unsupported");
   // Algorithm 0 (P-256, CMAC), public key in band, no OOB authentication.
   const start = [0, 0, 0, 0, 0];
   await io.send(bytes([PROV.START], start));
