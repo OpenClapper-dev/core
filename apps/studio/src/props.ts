@@ -1,4 +1,4 @@
-import { defaultPattern, optionId, STARTERS, type PropertyDef } from "@openclapper/model";
+import { defaultPattern, optionId, STARTERS, valueText, type PropertyDef } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
 import { create, fixedFolder, getRoot, loadFiles, loadRoot, saveBody, saveFile, useRoot } from "./files";
@@ -19,6 +19,10 @@ export const NAMED_TYPES = ["shot", "photo", "collection", "folder", "canvas", "
 export const definitionsIn = (files: readonly FileRec[] | null): Definition[] =>
   (files ?? []).filter((f) => f.type === "property" && f.body).map((f) => ({ id: f.id, name: f.name, def: f.body as unknown as PropertyDef, file: f }))
     .sort((a, b) => a.def.order - b.def.order || a.name.localeCompare(b.name));
+
+/** The property values of a file as text, as every search over values sees them; `map` names the files referred to. */
+export const propertyTexts = (f: FileRec, defs: readonly Definition[], map: ReadonlyMap<string, FileRec>): { id: string; label: string; text: string }[] =>
+  defs.filter((d) => f.values?.[d.id] !== undefined).map((d) => ({ id: d.id, label: d.name, text: valueText(d.def, f.values![d.id], (id) => map.get(id)?.name) }));
 
 export function useCatalogue(projectId: string) {
   const root = useRoot({ project: projectId });

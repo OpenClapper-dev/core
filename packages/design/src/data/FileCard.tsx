@@ -1,5 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
+import { Highlight } from "../core/Highlight";
 import { Icon } from "../core/Icon";
 import { Spinner } from "../feedback/Spinner";
 import { cx } from "../util";
@@ -32,6 +33,8 @@ export function UploadBadge({ state, className, ...rest }: { state: UploadState 
  */
 export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "name" | "selected"> {
   name: string;
+  /** The typed query of the list it is in: what matched in the name is marked. */
+  query?: string;
   meta?: ComponentChildren;
   /** The picture, or the file type's icon. */
   art: ComponentChildren;
@@ -52,7 +55,7 @@ export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   upload?: UploadState;
 }
 
-export function FileCard({ name, meta, art, picture, badge, selected, dropTarget, onOpen, stack, tint, mark = "bar", upload, className, style, ...rest }: FileCardProps) {
+export function FileCard({ name, query = "", meta, art, picture, badge, selected, dropTarget, onOpen, stack, tint, mark = "bar", upload, className, style, ...rest }: FileCardProps) {
   const [scrub, setScrub] = useState<{ i: number; x: number } | null>(null);
   const move = (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
     if (!stack || stack.srcs.length < 2) return;
@@ -71,7 +74,7 @@ export function FileCard({ name, meta, art, picture, badge, selected, dropTarget
         {scrub && <span className="oc-filecard__scrub" style={{ left: scrub.x }} />}
         {upload && <UploadBadge state={upload} className="oc-filecard__upload" />}
       </span>
-      <span className="oc-filecard__name" title={name}>{tint && mark === "dot" && <i className="oc-filecard__dot" />}{name}</span>
+      <span className="oc-filecard__name" title={name}>{tint && mark === "dot" && <i className="oc-filecard__dot" />}<Highlight text={name} query={query} /></span>
       {meta != null && <span className="oc-filecard__meta">{meta}</span>}
     </div>
   );

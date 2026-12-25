@@ -39,7 +39,7 @@ Every file of a project gets a name when it is made: the type's pattern, a file 
 
 ## Search
 
-Over names and property values as text (choices by label, references by the names of the files they name), every word must match, case, accents and ß folded (`matchesSearch`, `fold`): "uber strasse" finds "Über der Straße". `GET /api/files?q=` runs it in the Worker.
+Over names and property values as text (choices by label, references by the names of the files they name), every word must match, case, accents and ß folded (`matchesSearch`, `fold`): "uber strasse" finds "Über der Straße". What matched is marked (`matchRanges`, [design](../design.md#search)): in the name, in the property columns, and, when it is in a property the list does not show, after the name in a row and under it on a card ("Set: Side wing"). `GET /api/files?q=` runs it in the Worker.
 
 ## Filters (`packages/model/src/filters.ts`)
 

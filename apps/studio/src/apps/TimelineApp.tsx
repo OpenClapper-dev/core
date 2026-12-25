@@ -13,7 +13,7 @@ import {
   cx, dockCollapse, dockShow, useSort, type DockPanel,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
-import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
+import { emptyCanvas, HOLD_MS, matchesSearch, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { useFileArt } from "../fileArt";
@@ -461,8 +461,8 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   );
 
   // ---------- The side panels ----------
-  const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && (!q || x.name.toLowerCase().includes(q.toLowerCase())));
-  const filesBody = <FilesPanel view={filesView} cols={filesCols} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
+  const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && matchesSearch(q, [x.name]));
+  const filesBody = <FilesPanel view={filesView} cols={filesCols} query={q} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
     look={look} open={openOwn} add={(r) => insert(Array.isArray(r) ? r : [r])} drag={(r, label) => fileDrag(r, label)} />;
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
   const placeholders = clips.filter((c) => !c.file);

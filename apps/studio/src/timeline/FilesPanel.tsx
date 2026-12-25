@@ -2,7 +2,7 @@
 // collections, as a list (a collection or a canvas opens in place to its photos or frames) or as cards (a collection
 // is one card to scrub through, as in Files). A click looks at a file in the Source pane; a drag or the plus puts it
 // into the cut (a collection: its photos, in its order, one clip each); a double-click opens it in its own app.
-import { Button, FileCard, FileGrid, cx, type CollectionMark } from "@openclapper/design";
+import { Button, FileCard, FileGrid, Highlight, cx, type CollectionMark } from "@openclapper/design";
 import type { CanvasBody } from "@openclapper/model";
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
@@ -16,9 +16,11 @@ export type FilesView = "list" | "cards";
 /** Cards across the panel: as many as fit, or a fixed one or two (one makes each picture as wide as the panel). */
 export type FilesCols = "auto" | "1" | "2";
 
-export function FilesPanel({ view, cols = "auto", offered, files, map, mark, shown, canAdd, look, open: openOwn, add, drag }: {
+export function FilesPanel({ view, cols = "auto", query, offered, files, map, mark, shown, canAdd, look, open: openOwn, add, drag }: {
   view: FilesView;
   cols?: FilesCols;
+  /** What is typed in the panel's search, marked in the names. */
+  query: string;
   /** The files that pass the panel's search and type filter. */
   offered: FileRec[];
   files: FileRec[]; map: ReadonlyMap<string, FileRec>; mark: CollectionMark;
@@ -54,7 +56,7 @@ export function FilesPanel({ view, cols = "auto", offered, files, map, mark, sho
         const kids = coll ? photosOf(x, files) : [];
         const what: ClipRef | ClipRef[] = coll ? photoRefs(kids) : r, label = coll ? many(kids.length, x.name) : x.name;
         return (
-          <FileCard key={x.id} name={x.name} {...drawn} selected={shown?.file === x.id}
+          <FileCard key={x.id} name={x.name} query={query} {...drawn} selected={shown?.file === x.id}
             meta={x.type === "collection" ? `${kids.length} photos` : frames.length ? `Canvas · ${frames.length} frame${frames.length === 1 ? "" : "s"}` : kindOf(x.type).label}
             badge={<>{drawn.badge}{(!coll || kids.length > 0) && <span className="tl-cardadd" data-nodrag>{plus(what, label)}</span>}</>}
             tint={x.type === "collection" ? tintOf(x) : undefined} mark={mark}
@@ -68,7 +70,7 @@ export function FilesPanel({ view, cols = "auto", offered, files, map, mark, sho
   const row = (x: FileRec, r: ClipRef, label: string, depth = 0, extra?: ComponentChildren) => (
     <li key={`${r.file}${r.frame ?? ""}`} className={cx("tl-file", isShown(r) && "is-on")} style={{ paddingLeft: 6 + depth * 18 }} onPointerDown={drag(r, label)} onClick={() => look(r)} onDblClick={() => openOwn(r.file)} title={hint}>
       {art.icon(x, 24, r.frame)}
-      <span className="sh-pickrow__name">{label}<small>{r.frame ? "One frame of the canvas" : kindOf(x.type).label}</small></span>
+      <span className="sh-pickrow__name"><Highlight text={label} query={query} /><small>{r.frame ? "One frame of the canvas" : kindOf(x.type).label}</small></span>
       {extra && <span data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{extra}</span>}
       {plus(r, label)}
     </li>
@@ -82,7 +84,7 @@ export function FilesPanel({ view, cols = "auto", offered, files, map, mark, sho
           const kids = photosOf(x, files);
           return [
             <li key={x.id} className={cx("tl-file tl-file--coll", shown?.file === x.id && "is-on")} onPointerDown={drag(photoRefs(kids), many(kids.length, x.name))} onClick={() => look({ file: x.id })} onDblClick={() => openOwn(x.id)} title={collHint}>
-              {art.icon(x, 24)}<span className="sh-pickrow__name">{x.name}<small>Collection: drag it in for all its photos</small></span>
+              {art.icon(x, 24)}<span className="sh-pickrow__name"><Highlight text={x.name} query={query} /><small>Collection: drag it in for all its photos</small></span>
               <span data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{twist(x.id, kids.length, "photos")}</span>
               {kids.length > 0 && plus(photoRefs(kids), many(kids.length, x.name))}
             </li>,

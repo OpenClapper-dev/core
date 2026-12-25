@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "r
 import { randomUUID } from "expo-crypto";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  addDays, dayMinutes, fileType, fmtAhead, fmtDate, isDate, itemAt, lightProperty, localDate, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
+  addDays, dayMinutes, fileType, fmtAhead, fmtDate, isDate, itemAt, lightProperty, localDate, matchesSearch, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
   rowKey, shotCover, shotFacts, shotId, shotLight, shotRows, slotProblem,
   type FrameValues, type Progression, type Ref, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
@@ -22,7 +22,7 @@ import { openApp } from "../shell/nav";
 import { Day, useNow } from "../shotlist/day";
 import { Budgets, CrewCall, DurSheet, IdPill, LightTag, Marks, PlanLine, PlanStrip, Stepper, Summary, When, type StripItem } from "../shotlist/timing";
 import { docOf, refreshForecast, saveList, shotListView, tick, useKeptForecasts, usePendingTicks } from "../shotlist/store";
-import { Block, Button, Empty, FIXED, Header, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
+import { Block, Button, Empty, FIXED, Header, Highlight, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
 import { registerApp } from "./registry";
 
 type Defs = ReturnType<typeof useDefinitions>;
@@ -387,7 +387,7 @@ function AddSheet({ doc, files, defs, onAdd, onClose }: { doc: ShotListDoc; file
   const [picked, setPicked] = useState<string[]>([]);
   const have = new Set(shotRows(doc.rows).map((e) => e.shot));
   const all = [...files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: factsOf(f, defs, files) }))
-    .filter((x) => `${x.f.name} ${x.facts.set ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? ""]))
     .sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   const shots = [...all.filter((x) => !have.has(x.f.id)), ...all.filter((x) => have.has(x.f.id))];
   const n = picked.length;
@@ -399,8 +399,8 @@ function AddSheet({ doc, files, defs, onAdd, onClose }: { doc: ShotListDoc; file
         {!shots.length && <Block><Hint>{q ? "No shot matches." : "No shots in this project yet."}</Hint></Block>}
         {shots.map(({ f, facts }) => {
           const taken = have.has(f.id);
-          return <ListRow key={f.id} icon="slate" title={f.name} disabled={taken} selected={picked.includes(f.id)} trailing={null}
-            meta={taken ? "In this list" : [facts.set ?? "No set", ...facts.chips.map(chipText)].join(" · ")}
+          return <ListRow key={f.id} icon="slate" title={f.name} query={q} disabled={taken} selected={picked.includes(f.id)} trailing={null}
+            meta={taken ? "In this list" : <>{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}{facts.chips.map((x) => ` · ${chipText(x)}`).join("")}</>}
             onPress={() => setPicked((p) => (p.includes(f.id) ? p.filter((x) => x !== f.id) : [...p, f.id]))} />;
         })}
       </SheetList>

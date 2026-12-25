@@ -1,5 +1,7 @@
+import { matchesSearch, matchingValue } from "@openclapper/model";
 import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { Highlight } from "../core/Highlight";
 import { Icon } from "../core/Icon";
 import { Kbd } from "../core/Kbd";
 import type { IconName } from "../core/glyphs";
@@ -16,13 +18,13 @@ export interface PaletteItem {
   meta?: string;
   kbd?: string;
   group?: string;
-  /** Also searched, not shown (a file's property values). */
-  keywords?: string;
+  /** Also searched (a file's property values); the one that explains the hit is shown on the second line. */
+  values?: { label: string; text: string }[];
 }
 
 /**
- * Search and open (Ctrl+K): apps, windows, files. A query keeps the items whose label (or keywords)
- * contains it and marks the matched part, so it is plain why each one is there. `large` is the
+ * Search and open (Ctrl+K): apps, windows, files. A query keeps the items whose label or
+ * values hold every word of it and marks what matched, so it is plain why each one is there. `large` is the
  * desktop's global search: wider, taller, a picture per result.
  */
 export interface CommandPaletteProps {
@@ -37,22 +39,6 @@ export interface CommandPaletteProps {
   limit?: number;
 }
 
-/** The label with every occurrence of the query marked. */
-export function Highlight({ text, query }: { text: string; query: string }) {
-  const q = query.trim().toLowerCase();
-  if (!q) return <>{text}</>;
-  const out: ComponentChildren[] = [];
-  const low = text.toLowerCase();
-  let at = 0;
-  for (let i = low.indexOf(q); i >= 0; i = low.indexOf(q, at)) {
-    if (i > at) out.push(text.slice(at, i));
-    out.push(<mark key={i} className="oc-match">{text.slice(i, i + q.length)}</mark>);
-    at = i + q.length;
-  }
-  out.push(text.slice(at));
-  return <>{out}</>;
-}
-
 export function CommandPalette({ items = [], onSelect, onClose, placeholder = "Type a command or search", fixed, defaultQuery = "", large, limit }: CommandPaletteProps) {
   const [query, setQuery] = useState(defaultQuery);
   const [cursor, setCursor] = useState(0);
@@ -60,10 +46,9 @@ export function CommandPalette({ items = [], onSelect, onClose, placeholder = "T
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => { input.current?.focus(); }, []);
-  const q = query.trim().toLowerCase();
   const perGroup = new Map<string, number>();
   const shown = items.filter((i) => {
-    if (q && !i.label.toLowerCase().includes(q) && !i.keywords?.toLowerCase().includes(q)) return false;
+    if (!matchesSearch(query, [i.label, ...(i.values ?? []).map((v) => v.text)])) return false;
     if (!limit) return true;
     const g = i.group ?? "", n = perGroup.get(g) ?? 0;
     perGroup.set(g, n + 1);
@@ -86,12 +71,13 @@ export function CommandPalette({ items = [], onSelect, onClose, placeholder = "T
           {shown.map((it, i) => {
             const head = it.group && it.group !== group ? <div key={`g${i}`} className="oc-menu__heading">{it.group}</div> : null;
             group = it.group;
+            const hit = it.values && matchingValue(query, it.label, it.values);
             return (
               <Fragment key={it.id}>
                 {head}
                 <button type="button" role="option" aria-selected={i === cursor} className={cx("oc-menu__item", "oc-palette__item", i === cursor && "is-cursor")} onMouseEnter={() => setCursor(i)} onClick={() => onSelect && onSelect(it.id)}>
                   {it.art ? <span className="oc-palette__art">{it.art}</span> : it.icon ? <Icon name={it.icon} /> : <span className="oc-menu__slot" />}
-                  <span className="oc-palette__text"><span className="oc-menu__label"><Highlight text={it.label} query={query} /></span>{it.meta && <span className="oc-palette__meta">{it.meta}</span>}</span>
+                  <span className="oc-palette__text"><span className="oc-menu__label"><Highlight text={it.label} query={query} /></span>{(it.meta || hit) && <span className="oc-palette__meta">{hit && <>{hit.label}: <Highlight text={hit.text} query={query} />{it.meta && " · "}</>}{it.meta}</span>}</span>
                   {it.kbd && <Kbd keys={it.kbd} />}
                 </button>
               </Fragment>

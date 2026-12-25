@@ -134,6 +134,24 @@ A field whose value goes to the server never sends a request per key or per poin
 - **A document held in the window** (a canvas, a timeline, a flow, a layout, a remote) changes with every key and move and is saved a moment after the last one. Its fields need none of the above; its saves go through `saveFile` too.
 - **`onChange` is not "on commit".** `preact/compat` is in the bundle and turns `onChange` on text inputs into `onInput` for the whole app: it runs with every key.
 
+## Search
+
+**Every list filtered by a typed query marks the matched text with `Highlight`, using the shared rule. A new search without it is incomplete** (#592).
+
+- **One rule, in `packages/model`** (`properties.ts`): `matchesSearch(query, texts)` decides what stays in the list, `matchRanges(text, query)` says what to mark: every word of the query wherever it occurs, case, accents and ß folded ("uber str" marks two places in "Über der Straße"). Never `toLowerCase().includes`, or the list and its marks disagree.
+- **One component per client**: `Highlight` of `@openclapper/design` (`core/Highlight.tsx`) and of the phone's `src/ui` (`core.tsx`), with `text` and `query`. `FileCard` and the phone's `ListRow` take the `query` and mark their name themselves; `Combobox`, `Launcher` and `CommandPalette` do it on their own.
+- **Mark only what is searched**: a type or a date beside the name is not marked when the search does not look at it. When a value matched that the list does not show, show it ("· Set: **Side** wing"): `matchingValue` picks it.
+- **The look** is the person's: Settings, Appearance, "Matched text in a search", kept with the account (`searchMark`); the phone follows it. The card "Core" of the specimen app (`#/card/core`) shows both.
+
+| Look | Ground | Text | Line |
+| --- | --- | --- | --- |
+| Accent (the default) | `--accent-tint` | `--text`, bold | 1 px `--accent`: it keeps the match visible on a selected row, whose ground is the same tint. On Android it takes the text's colour |
+| Amber | `--match` | `--match-text` | none |
+
+- The text is at least 7:1 on its mark in both looks and themes, and the accent's line at least 3:1 on a selected row in every state (the contrast card holds the pairs).
+- In the Studio the look is `data-match` on the root element, set by the shell; on the phone it is in the theme (`useTheme().searchMark`).
+- Text in a field that can be edited in place (a phone's name on its card in Devices) cannot be marked.
+
 ## Drag and drop
 
 One way per kind of drag (#539). The utilities are in `packages/design/src/drag`; the card "Drag and drop" of the specimen app (`#/card/drag`) shows them.

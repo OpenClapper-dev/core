@@ -93,6 +93,9 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
             <FormField label="On cards"><span><Segmented label="Files on cards" value={prefs.cardArt} onChange={(v) => setPrefs({ cardArt: v as typeof prefs.cardArt })} options={[{ value: "picture", label: "Picture with the type's mark" }, { value: "icon", label: "Icon only" }]} /></span></FormField>
             <FormField label="Type's mark on cards"><span><Segmented label="Type's mark on cards" value={prefs.cardMark} onChange={(v) => setPrefs({ cardMark: v as typeof prefs.cardMark })} options={[{ value: "s", label: "S" }, { value: "m", label: "M" }, { value: "l", label: "L" }]} /></span></FormField>
           </SettingsGroup>
+          <SettingsGroup title="Search">
+            <FormField label="Matched text in a search"><span><Segmented label="Matched text in a search" value={prefs.searchMark} onChange={(v) => setPrefs({ searchMark: v as typeof prefs.searchMark })} options={[{ value: "accent", label: "Accent" }, { value: "amber", label: "Amber" }]} /></span></FormField>
+          </SettingsGroup>
           <SettingsGroup title="Media">
             <FormField label="How a collection's colour shows on its photos"><span><Segmented label="Collection mark" value={prefs.collectionMark} onChange={(v) => setPrefs({ collectionMark: v as typeof prefs.collectionMark })} options={[{ value: "bar", label: "Bar below" }, { value: "barleft", label: "Bar left" }, { value: "dot", label: "Dot" }, { value: "frame", label: "Frame" }]} /></span></FormField>
           </SettingsGroup>

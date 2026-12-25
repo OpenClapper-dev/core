@@ -1,6 +1,26 @@
 // Port of components/core/core.card.html.
-import { Avatar, Badge, Divider, Icon, Kbd } from "@openclapper/design";
+import { AppIcon, Avatar, Badge, Divider, FileCard, Highlight, Icon, Kbd, List, ListRow } from "@openclapper/design";
 import { L, Pair } from "../../kit";
+
+const FOUND = ["Side entrance, wide", "Über der Straße", "Riverside mill"];
+
+/** What a search found, as the lists show it: a row, a chosen row, a hit in a property value (secondary text), a card. */
+function Found({ look, title }: { look: "accent" | "amber"; title: string }) {
+  const q = "side uber str";
+  return (
+    <div data-match={look}>
+      <L>{title}</L>
+      <List>
+        {FOUND.map((name, i) => <ListRow key={name} selected={i === 1} leading={<AppIcon kind="file" glyph="slate" color={1} size={20} />}><Highlight text={name} query={q} /></ListRow>)}
+        <ListRow leading={<AppIcon kind="file" glyph="slate" color={1} size={20} />}>Stairs, up <span style={{ color: "var(--text-secondary)" }}>· Set: <Highlight text="Side wing" query={q} /></span></ListRow>
+      </List>
+      <div className="r" style={{ marginTop: 6 }}>
+        <FileCard style={{ width: 130 }} name={FOUND[0]} query={q} meta="Shot" art={<AppIcon kind="file" glyph="slate" color={1} size={40} />} />
+        <FileCard style={{ width: 130 }} selected name={FOUND[1]} query={q} meta="Shot" art={<AppIcon kind="file" glyph="slate" color={1} size={40} />} />
+      </div>
+    </div>
+  );
+}
 
 function Demo() {
   return (
@@ -12,6 +32,8 @@ function Demo() {
       <L>icon 12, 16, 20 · divider</L>
       <div className="r"><Icon name="camera" size={12} /><Icon name="camera" /><Icon name="camera" size={20} /><Divider orientation="vertical" /><Icon name="folder" /><Icon name="pin" /><Icon name="clock" /></div>
       <Divider />
+      <Found look="accent" title={'highlight · what a search found ("side uber str") · accent, the default'} />
+      <Found look="amber" title="highlight · amber (Settings, Appearance)" />
     </div>
   );
 }

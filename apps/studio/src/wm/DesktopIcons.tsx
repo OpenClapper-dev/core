@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppIcon, Dialog, FileTile, List, ListRow, SearchInput, dragKind, dragThing, useDropTargets, useMarquee, type Dragged } from "@openclapper/design";
+import { AppIcon, Dialog, FileTile, Highlight, List, ListRow, SearchInput, dragKind, dragThing, useDropTargets, useMarquee, type Dragged } from "@openclapper/design";
+import { matchesSearch } from "@openclapper/model";
 import type { FileRec, Root } from "../api";
 import { emptyBin } from "../apps/BinView";
 import { apps, appSlate, launch } from "../apps/registry";
@@ -26,17 +27,16 @@ function ShortcutPicker({ files, onPick, close }: { files: readonly FileRec[]; o
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.querySelector("input")?.focus(); }, []);
-  const n = q.trim().toLowerCase();
   const map = store.byId(files);
-  const hitApps = apps().filter((a) => !n || a.name.toLowerCase().includes(n));
-  const hitFiles = files.filter((f) => !f.internal_of && f.type !== "shortcut" && f.fixed !== "desktop" && (!n || f.name.toLowerCase().includes(n))).slice(0, 40);
+  const hitApps = apps().filter((a) => matchesSearch(q, [a.name]));
+  const hitFiles = files.filter((f) => !f.internal_of && f.type !== "shortcut" && f.fixed !== "desktop" && matchesSearch(q, [f.name])).slice(0, 40);
   return (
     <Dialog fixed title="New shortcut" onClose={close}>
       <div ref={box} className="st-pick">
         <SearchInput value={q} onChange={setQ} placeholder="Apps, folders and files" />
         <List className="st-pick__list">
-          {hitApps.map((a) => <ListRow key={a.id} leading={<AppIcon {...appSlate(a.id)} size={20} />} meta="App" onClick={() => { close(); onPick({ app: a.id }); }}>{a.name}</ListRow>)}
-          {hitFiles.map((f) => { const l = lookOf(f, map); return <ListRow key={f.id} leading={<AppIcon {...l.slate} size={20} />} meta={kindOf(f.type).label} onClick={() => { close(); onPick({ file: f }); }}>{f.name}</ListRow>; })}
+          {hitApps.map((a) => <ListRow key={a.id} leading={<AppIcon {...appSlate(a.id)} size={20} />} meta="App" onClick={() => { close(); onPick({ app: a.id }); }}><Highlight text={a.name} query={q} /></ListRow>)}
+          {hitFiles.map((f) => { const l = lookOf(f, map); return <ListRow key={f.id} leading={<AppIcon {...l.slate} size={20} />} meta={kindOf(f.type).label} onClick={() => { close(); onPick({ file: f }); }}><Highlight text={f.name} query={q} /></ListRow>; })}
           {!hitApps.length && !hitFiles.length && <ListRow disabled>Nothing matches</ListRow>}
         </List>
       </div>

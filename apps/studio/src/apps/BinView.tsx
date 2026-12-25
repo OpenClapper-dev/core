@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { AppFrame, Button, EmptyState, SearchInput, Table } from "@openclapper/design";
-import { binDaysLeft } from "@openclapper/model";
+import { AppFrame, Button, EmptyState, Highlight, SearchInput, Table } from "@openclapper/design";
+import { binDaysLeft, matchesSearch } from "@openclapper/model";
 import type { Root } from "../api";
 import { useFileArt } from "../fileArt";
 import { kindOf } from "../fileKinds";
@@ -32,7 +32,7 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
   const search = useRef<HTMLDivElement>(null);
   const live = useMemo(() => store.byId(files ?? []), [files]);
   const art = useFileArt(files, live);
-  const entries = (bin ?? []).filter((f) => !q || f.name.toLowerCase().includes(q.toLowerCase()));
+  const entries = (bin ?? []).filter((f) => matchesSearch(q, [f.name]));
   const chosen = (sel.length ? sel : cur ? [cur] : []).filter((id) => entries.some((f) => f.id === id));
 
   const restore = async (ids: string[]) => {
@@ -74,7 +74,7 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
               const days = binDaysLeft(f.deleted_at!);
               return {
                 id: f.id,
-                name: <span className="st-name">{art.icon(f)}{f.name}{!!f.binned_with && <span className="st-note"> · with {count(f.binned_with)}</span>}</span>,
+                name: <span className="st-name">{art.icon(f)}<Highlight text={f.name} query={q} />{!!f.binned_with && <span className="st-note"> · with {count(f.binned_with)}</span>}</span>,
                 type: k.label,
                 was: f.internal_of ? "Inside another file" : f.container ? live.get(f.container)?.name ?? "A folder that is gone" : "Top level",
                 when: when(f.deleted_at!),

@@ -7,10 +7,10 @@ import "../shotlist/shotlist.css";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  Badge, Button, Checkbox, Dialog, DropdownMenu, EmptyState, Icon, NumberInput, SearchInput, Select, SidebarNav, StatusBar, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
+  Badge, Button, Checkbox, Dialog, DropdownMenu, EmptyState, Highlight, Icon, NumberInput, SearchInput, Select, SidebarNav, StatusBar, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
 import {
-  addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, isDate, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
+  addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, isDate, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, matchesSearch, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
   parseClock, planDay, planEntries, readShotList, rowKey, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem,
   type DayMinutes, type Light, type Plan, type PresetBody, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
@@ -297,7 +297,7 @@ function Picker({ title, ctx, have, onAdd, onClose }: { title: string; ctx: Ctx;
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const all = [...ctx.files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: shotFacts(f.values, ctx.defs, nameOf(ctx)) }))
-    .filter((x) => `${x.f.name} ${x.facts.set ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? ""]))
     .sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   // Those that can be added first; the ones already in the list after them.
   const shots = [...all.filter((x) => !have.includes(x.f.id)), ...all.filter((x) => have.includes(x.f.id))];
@@ -315,7 +315,7 @@ function Picker({ title, ctx, have, onAdd, onClose }: { title: string; ctx: Ctx;
             <label key={f.id} className={cx("sl-pick", taken && "is-taken")}>
               <Checkbox checked={taken || picked.includes(f.id)} disabled={taken} onChange={() => toggle(f.id)} />
               <Thumb f={f} ctx={ctx} />
-              <span className="sl-row__main"><span className="sl-row__name">{f.name}</span><span className="sl-row__set">{facts.set ?? "No set"}</span></span>
+              <span className="sl-row__main"><span className="sl-row__name"><Highlight text={f.name} query={q} /></span><span className="sl-row__set">{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}</span></span>
               {taken ? <span className="sl-pick__taken">In this list</span> : <Chips chips={facts.chips} />}
             </label>
           );

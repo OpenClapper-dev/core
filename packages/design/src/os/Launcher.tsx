@@ -1,6 +1,8 @@
+import { matchesSearch } from "@openclapper/model";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { IconName } from "../core/glyphs";
+import { Highlight } from "../core/Highlight";
 import { SearchInput } from "../forms/SearchInput";
 import { cx } from "../util";
 import { AppIcon } from "./AppIcon";
@@ -20,11 +22,11 @@ export function Launcher({ apps = [], extensions = [], onOpen, onMenu, className
   const [q, setQ] = useState("");
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => { box.current?.querySelector("input")?.focus(); }, []);
-  const match = (a: LauncherApp) => a.label.toLowerCase().includes(q.toLowerCase());
+  const match = (a: LauncherApp) => matchesSearch(q, [a.label]);
   const tile = (a: LauncherApp) => (
     <button key={a.id} type="button" className={cx("oc-launcher__app", a.enabled === false && "is-off")} onClick={() => onOpen && onOpen(a.id)} onContextMenu={onMenu && ((e) => { e.preventDefault(); onMenu(a.id, e); })}>
       <AppIcon kind="app" glyph={a.glyph} color={a.color} size={32} off={a.enabled === false} />
-      <span>{a.label}</span>
+      <span><Highlight text={a.label} query={q} /></span>
       {a.enabled === false && <span className="oc-launcher__off">Off</span>}
     </button>
   );

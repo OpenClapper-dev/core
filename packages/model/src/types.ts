@@ -85,6 +85,8 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   cardArt: (v) => oneOf(v, ["picture", "icon"]),
   // How large the type's mark is over a card's picture.
   cardMark: (v) => oneOf(v, ["s", "m", "l"]),
+  // How the text a search found is marked (#592), in the Studio and on the phone.
+  searchMark: (v) => oneOf(v, ["accent", "amber"]),
   // The camera's lenses by the phone's own names (0.5×, 1×) or by focal length (docs/rewrite/ux-5-phone.md).
   lensNames: (v) => oneOf(v, ["phone", "focal"]),
   // Collection mode asks for a name when a collection starts, when it ends, or never.
