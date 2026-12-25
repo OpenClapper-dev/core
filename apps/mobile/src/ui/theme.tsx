@@ -15,10 +15,10 @@ export interface Palette {
   focus: string;
   /** What a search found in a name: the mark behind it and the text on it. */
   match: string; onMatch: string;
-  ok: string; okHover: string; onOk: string; okTint: string;
-  danger: string; dangerHover: string; onDanger: string; dangerTint: string;
+  ok: string; okPressed: string; onOk: string; okTint: string;
+  danger: string; dangerPressed: string; onDanger: string; dangerTint: string;
   warn: string; onWarn: string; warnInk: string; warnTint: string;
-  archive: string; archiveHover: string; onArchive: string;
+  archive: string; archivePressed: string; onArchive: string;
   /** The eight categorical colours (collections), 1-based like the model's colour numbers. */
   cat: readonly string[];
   scrim: string;
@@ -37,10 +37,10 @@ function palette(name: ThemeName): Palette {
     accent: t.accent, accentPressed: t.accentPressed, onAccent: t.textOnAccent, accentTint: t.accentTint,
     focus: t.focus,
     match: t.match, onMatch: t.matchText,
-    ok: t.success, okHover: t.success, onOk: t.textInverse, okTint: t.successTint,
-    danger: t.danger, dangerHover: t.danger, onDanger: t.textInverse, dangerTint: t.dangerTint,
+    ok: t.success, okPressed: t.successPressed, onOk: t.textInverse, okTint: t.successTint,
+    danger: t.danger, dangerPressed: t.dangerPressed, onDanger: t.textInverse, dangerTint: t.dangerTint,
     warn: t.warning, onWarn: t.textInverse, warnInk: t.warning, warnTint: t.warningTint,
-    archive: t.surfaceHover, archiveHover: t.surfacePressed, onArchive: t.text,
+    archive: t.surfaceHover, archivePressed: t.surfacePressed, onArchive: t.text,
     cat: ["", t.cat1, t.cat2, t.cat3, t.cat4, t.cat5, t.cat6, t.cat7, t.cat8],
     scrim: t.scrim,
   };

@@ -193,7 +193,7 @@ const useStyles = makeStyles((c) => ({
   row: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   rowOpen: { flex: 1, gap: 4, paddingVertical: 4 },
   cardHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
-  pressed: { backgroundColor: c.borderSubtle },
+  pressed: { backgroundColor: c.surfaceSunken },
   asleep: { opacity: 0.6 },
   rowMain: { flexDirection: "row", alignItems: "center", gap: 8 },
   rowSide: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 4 },

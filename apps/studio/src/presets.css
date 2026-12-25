@@ -29,15 +29,19 @@
 .pf-shot--small { flex: none; width: 100%; min-height: 0; border-radius: 2px; }
 .pf-strip { display: flex; gap: var(--space-4); overflow-x: auto; padding-bottom: 2px; flex: none; }
 .pf-strip button { flex: none; width: 104px; display: grid; gap: 3px; padding: 3px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); font: var(--font-size-2xs)/1.3 var(--font-mono); cursor: pointer; }
-.pf-strip button:hover { background: var(--surface-hover); }
+.pf-strip button:hover { background: var(--wash-hover); }
+.pf-strip button:active { background: var(--wash-pressed); }
 .pf-strip button.is-on { border-color: var(--accent); color: var(--text); font-weight: 700; }
 .pf { width: min(1100px, calc(100% - 48px)); height: min(760px, calc(100% - 48px)); }
 .pf .oc-dialog__body { flex: 1; min-height: 0; display: flex; flex-direction: column; color: var(--text); }
 .pf .oc-dialog__foot { align-items: center; }
 .pf-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-top: var(--space-4); }
 .pf-chips button { min-width: 34px; height: 24px; padding: 0 6px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: var(--font-size-2xs)/1 var(--font-mono); cursor: pointer; }
-.pf-chips button:hover { border-color: var(--text); }
+.pf-chips button:hover { border-color: var(--text); background: var(--surface-hover); }
+.pf-chips button:active { background: var(--surface-pressed); }
 .pf-chips button.is-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); font-weight: 700; }
+.pf-chips button.is-on:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+.pf-chips button.is-on:active { border-color: var(--accent-pressed); background: var(--accent-pressed); }
 .pf-zoom { display: flex; align-items: center; gap: var(--space-4); width: 100%; }
 .pf-zoom > :first-child { flex: 1; min-width: 0; }
 /* The Optics presets app. */

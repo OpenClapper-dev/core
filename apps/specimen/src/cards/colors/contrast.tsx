@@ -9,6 +9,8 @@ const PAIRS: [string, string, number][] = [
   ["text-secondary", "surface", 4.5], ["text-secondary", "surface-sunken", 4.5], ["text-secondary", "surface-bar", 4.5],
   ["border-control", "surface", 3], ["border-control", "surface-sunken", 3], ["border-control", "field", 3],
   ["focus", "surface", 3], ["selection-border", "selection", 3], ["border-window-focused", "bg-desktop", 3],
+  ["text", "surface-pressed", 7], ["text", "selection-hover", 7], ["text", "selection-pressed", 7], ["text-secondary", "selection-pressed", 4.5],
+  ["text-on-accent", "accent-hover", 4.5], ["text-on-accent", "accent-pressed", 4.5], ["text-inverse", "success-pressed", 4.5], ["text-inverse", "danger-pressed", 4.5],
   ["border-window", "bg-desktop", 0], ["border-divider", "surface", 0],
   ["cat-1", "surface", 3], ["cat-2", "surface", 3], ["cat-3", "surface", 3], ["cat-4", "surface", 3], ["cat-5", "surface", 3], ["cat-6", "surface", 3], ["cat-7", "surface", 3], ["cat-8", "surface", 3],
 ];

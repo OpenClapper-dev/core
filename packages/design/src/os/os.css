@@ -12,7 +12,7 @@
 .oc-marquee{position:absolute;box-sizing:border-box;border:var(--border-w) solid var(--accent);background:var(--marquee);pointer-events:none}
 .oc-snap-preview{position:absolute;box-sizing:border-box;border:var(--border-w-strong) solid var(--accent);border-radius:var(--radius-window);background:var(--marquee);pointer-events:none}
 .oc-file{position:relative;display:flex;min-width:0;padding:0;border:0;border-radius:var(--radius-control);background:transparent;color:var(--text);font:var(--weight-regular) var(--font-size-sm)/1.25 var(--font-sans);cursor:default}
-.oc-file:focus-visible{outline:0;box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
+.oc-file:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-file__icon{position:relative;flex:none;display:grid;place-items:center}
 .oc-file__pic{display:block;box-sizing:border-box;border:var(--border-w) solid var(--border-control);background:var(--photo-bg);overflow:hidden}
 .oc-file__pic>img{display:block;width:100%;height:100%;object-fit:contain}
@@ -28,9 +28,11 @@
 .oc-file--icon .oc-file__pic{width:40px;height:30px}
 .oc-file--icon .oc-file__name{max-width:100%;box-sizing:border-box;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:break-word;word-break:break-word;line-height:16px}
 /* A desktop icon: hover is a soft background over the wallpaper, selected the same, stronger (Windows' desktop). */
-.oc-file--icon:hover{background:color-mix(in srgb,var(--text) 10%,transparent)}
+.oc-file--icon:hover,.oc-file--grid:hover{background:var(--wash-strong-hover)}
+.oc-file--icon:active,.oc-file--grid:active{background:var(--wash-strong-pressed)}
 .oc-file--icon.is-selected{z-index:1;background:color-mix(in srgb,var(--selection-border) 28%,transparent)}
 .oc-file--icon.is-selected:hover{background:color-mix(in srgb,var(--selection-border) 36%,transparent)}
+.oc-file--icon.is-selected:active{background:color-mix(in srgb,var(--selection-border) 46%,transparent)}
 .oc-file--icon.is-selected .oc-file__name{-webkit-line-clamp:4;background:none}
 .oc-file--icon .oc-file__meta{display:none}
 .oc-file--grid{flex-direction:column;align-items:center;gap:var(--space-3);width:112px;padding:var(--space-3);text-align:center}
@@ -38,7 +40,8 @@
 .oc-file--grid .oc-file__pic{width:96px;height:64px}
 .oc-file--grid .oc-file__name{max-width:100%;white-space:nowrap}
 .oc-file--list{align-items:center;gap:var(--space-4);width:100%;height:var(--row-h);padding:0 var(--space-4);border-radius:0;text-align:left;font-size:var(--font-size-md)}
-.oc-file--list:hover{background:var(--surface-hover)}
+.oc-file--list:hover{background:var(--wash-hover)}
+.oc-file--list:active{background:var(--wash-pressed)}
 .oc-file--list .oc-file__icon{width:16px;height:16px}
 .oc-file--list .oc-file__pic{width:16px;height:16px}
 .oc-file--list .oc-file__name{flex:1;white-space:nowrap}
@@ -52,9 +55,11 @@
 .oc-window.is-focused .oc-window__title{font-weight:var(--weight-bold)}
 .oc-window__controls{flex:none;display:flex}
 .oc-window__ctl{display:grid;place-items:center;width:28px;height:24px;padding:0;border:0;border-radius:var(--radius-xs);background:transparent;color:inherit}
-.oc-window__ctl:hover{background:var(--surface-pressed);color:var(--text)}
+.oc-window__ctl:hover{background:var(--wash-strong-hover);color:var(--text)}
+.oc-window__ctl:active{background:var(--wash-strong-pressed)}
 .oc-window__ctl--close:hover{background:var(--danger);color:var(--surface)}
-.oc-window__ctl:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--focus),inset 0 0 0 3px var(--focus-ring)}
+.oc-window__ctl--close:active{background:var(--danger-pressed)}
+.oc-window__ctl:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-window__content{position:relative;flex:1;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .oc-window__handle{position:absolute;right:0;bottom:0;width:12px;height:12px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 0 6px,var(--border-control) 6px 7px,transparent 7px 9px,var(--border-control) 9px 10px,transparent 10px)}
 .oc-window--max{inset:0!important;width:auto!important;height:auto!important;border-width:0;border-radius:0}
@@ -65,7 +70,9 @@
 .oc-window--min{display:none}
 .oc-snapgrip{position:absolute;top:0;bottom:0;left:calc(var(--oc-split,.5)*100%);z-index:calc(var(--z-window) + 50);width:7px;padding:0;translate:-50% 0;border:0;background:var(--border-window-focused);cursor:col-resize}
 .oc-snapgrip::after{content:"";position:absolute;left:2px;top:50%;width:3px;height:32px;translate:0 -50%;border-radius:var(--radius-pill);background:var(--surface)}
-.oc-snapgrip:hover{background:var(--accent)}
+.oc-snapgrip:hover{background:var(--accent-hover)}
+.oc-snapgrip:active{background:var(--accent-pressed)}
+.oc-snapgrip:focus-visible{outline:0;background:var(--focus);box-shadow:var(--ring-gap)}
 .oc-taskbar{position:absolute;z-index:var(--z-taskbar);display:flex;align-items:center;gap:var(--space-1);box-sizing:border-box;background:var(--surface-sunken);color:var(--text);font:var(--weight-regular) var(--font-size-sm)/1 var(--font-sans)}
 .oc-taskbar--bottom,.oc-taskbar--top{left:0;right:0;height:var(--taskbar-h);padding:0 var(--space-2)}
 .oc-taskbar--bottom{bottom:0;border-top:var(--border-w) solid var(--border-window)}
@@ -90,11 +97,14 @@
 .oc-taskbar--center>.oc-taskbar__spacer{flex:1}
 .oc-task{cursor:pointer}
 .oc-task__label{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.oc-task:hover{background:var(--surface-pressed)}
-.oc-task:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--focus),inset 0 0 0 3px var(--focus-ring)}
+.oc-task:hover{background:var(--wash-hover)}
+.oc-task:active{background:var(--wash-pressed)}
+.oc-task:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-task.is-running::after,.oc-task.is-minimized::after,.oc-task.is-active::after{content:"";position:absolute;bottom:0;left:50%;width:6px;height:2px;translate:-50% 0;background:var(--text-secondary)}
 .oc-task.is-minimized::after{width:10px;background:repeating-linear-gradient(to right,var(--text-secondary) 0 2px,transparent 2px 4px)}
 .oc-task.is-active{background:var(--surface-pressed);font-weight:var(--weight-bold)}
+.oc-task.is-active:hover{background:color-mix(in srgb,var(--text) 8%,var(--surface-pressed))}
+.oc-task.is-active:active{background:color-mix(in srgb,var(--text) 16%,var(--surface-pressed))}
 .oc-task.is-active::after{left:var(--space-4);right:var(--space-4);width:auto;translate:none;background:var(--accent)}
 .oc-taskbar--left .oc-task,.oc-taskbar--right .oc-task{width:32px;padding:0}
 .oc-taskbar--left .oc-task__label,.oc-taskbar--right .oc-task__label{display:none}
@@ -103,8 +113,9 @@
 .oc-launcher__heading{padding:var(--space-2) var(--space-2) 0;color:var(--text-secondary);font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono)}
 .oc-launcher__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-1)}
 .oc-launcher__app{display:flex;flex-direction:column;align-items:center;gap:var(--space-3);min-width:0;padding:var(--space-4) var(--space-1);border:0;border-radius:var(--radius-control);background:transparent;color:inherit;font:var(--weight-regular) var(--font-size-sm)/1.2 var(--font-sans);text-align:center;cursor:default}
-.oc-launcher__app:hover{background:var(--surface-hover)}
-.oc-launcher__app:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--focus),inset 0 0 0 3px var(--focus-ring)}
+.oc-launcher__app:hover{background:var(--wash-hover)}
+.oc-launcher__app:active{background:var(--wash-pressed)}
+.oc-launcher__app:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-launcher__app.is-off{color:var(--text-secondary)}
 .oc-launcher__off{color:var(--text-secondary);font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono)}
 .oc-taskview{position:absolute;inset:0;z-index:var(--z-launcher);display:flex;flex-direction:column;background:var(--bg-desktop);color:var(--text);font:var(--weight-regular) var(--font-size-sm)/1.2 var(--font-sans);outline:0}
@@ -113,23 +124,27 @@
 .oc-taskview__mini{position:relative;display:block;padding:0;box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--bg-desktop);color:var(--text-secondary);overflow:hidden;cursor:pointer}
 .oc-taskview__mini i{position:absolute;box-sizing:border-box;overflow:hidden;border:var(--border-w) solid var(--border-window-focused);border-radius:2px;background:var(--surface)}
 .oc-taskview__desk.is-shown .oc-taskview__mini{border-color:var(--border-window-focused)}
+.oc-taskview__desk .oc-taskview__mini:hover{border-color:var(--text)}
+.oc-taskview__desk .oc-taskview__mini:active{background:color-mix(in srgb,var(--text) 14%,var(--bg-desktop))}
 .oc-taskview__desk.is-current .oc-taskview__mini{outline:var(--border-w-strong) solid var(--accent);outline-offset:1px}
 .oc-taskview__desk.is-drop .oc-taskview__mini{outline:var(--border-w-strong) dashed var(--accent);outline-offset:1px;background:var(--marquee)}
 .oc-taskview__desk.is-current .oc-taskview__label{font-weight:var(--weight-bold)}
-.oc-taskview__mini:focus-visible{outline:0;box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
+.oc-taskview__mini:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-taskview__desk--add .oc-taskview__mini{display:grid;place-items:center;border-style:dashed;background:transparent}
 .oc-taskview__label{display:flex;align-items:center;gap:var(--space-2);min-height:20px;max-width:168px}
 .oc-taskview__label small{color:var(--text-secondary);font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono)}
 .oc-taskview__rename{width:120px;height:20px;padding:0 var(--space-2);box-sizing:border-box;border:var(--border-w) solid var(--focus);border-radius:var(--radius-xs);background:var(--surface);color:var(--text);font:inherit}
 .oc-taskview__x{display:grid;place-items:center;width:20px;height:20px;padding:0;border:0;border-radius:var(--radius-xs);background:transparent;color:var(--text-secondary);cursor:pointer}
 .oc-taskview__x:hover{background:var(--danger);color:var(--surface)}
-.oc-taskview__x:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--focus),inset 0 0 0 3px var(--focus-ring)}
+.oc-taskview__x:active{background:var(--danger-pressed)}
+.oc-taskview__x:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-taskview__windows{flex:1;display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:var(--space-7);padding:var(--space-7);overflow:auto}
 .oc-taskview__empty{margin:0;color:var(--text-secondary)}
 .oc-taskview__card{position:relative}
 .oc-taskview__win{display:flex;flex-direction:column;width:240px;height:160px;padding:0;box-sizing:border-box;overflow:hidden;border:var(--border-w) solid var(--border-window-focused);border-radius:var(--radius-window);background:var(--surface);box-shadow:var(--shadow-window);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .oc-taskview__win:hover,.oc-taskview__win:focus-visible,.oc-taskview__win.is-cursor{outline:var(--border-w-strong) solid var(--accent);outline-offset:2px}
 .oc-taskview__win.is-minimized{opacity:.7}
+.oc-taskview__win:active{outline-color:var(--accent-pressed)}
 .oc-taskview__bar{flex:none;display:flex;align-items:center;gap:var(--space-3);height:var(--row-h);padding:0 var(--space-7) 0 var(--space-4);border-bottom:var(--border-w) solid var(--border-divider);background:var(--surface-bar);font-weight:var(--weight-bold)}
 .oc-taskview__title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .oc-taskview__body{position:relative;flex:1;overflow:hidden;background:var(--surface-sunken)}

@@ -1,5 +1,15 @@
 body{margin:0;background:var(--surface);color:var(--text);font:var(--weight-regular) var(--font-size-md)/var(--leading-ui) var(--font-sans);-webkit-font-smoothing:antialiased}
-a{color:var(--accent)}a:hover{color:var(--accent-hover)}
+a{color:var(--accent)}a:hover{color:var(--accent-hover)}a:active{color:var(--accent-pressed)}
+/* The focus ring, in one place: around a control, inside one whose container would cut it off, and with a gap around one
+   filled with the accent, where a ring of the same blue would only look like a larger button. Named again in every theme's
+   scope, because var() is resolved where the property is declared. */
+:root,[data-theme]{
+  --ring:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring);
+  --ring-inset:inset 0 0 0 1px var(--focus),inset 0 0 0 3px var(--focus-ring);
+  --ring-gap:0 0 0 var(--focus-offset) var(--surface),0 0 0 calc(var(--focus-offset) + var(--focus-w)) var(--focus),0 0 0 5px var(--focus-ring);
+}
+/* What draws no ring of its own still gets one, in the token colour instead of the browser's; :where() lets any rule win. */
+:where(:focus-visible){outline:var(--focus-w) solid var(--focus);outline-offset:var(--focus-offset)}
 .oc-num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
 .oc-tnum{font-family:var(--font-sans);font-variant-numeric:tabular-nums}
 .oc-meta{color:var(--text-secondary);font-size:var(--font-size-sm)}

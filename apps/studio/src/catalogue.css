@@ -11,8 +11,11 @@
 .pc-group { margin-bottom: var(--space-6); }
 .pc-group h3 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); color: var(--text-secondary); font: var(--weight-medium, 500) var(--font-size-2xs)/1.4 var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
 .pc-row { display: grid; grid-template-columns: 20px minmax(120px, 1fr) minmax(120px, 1fr) 96px; align-items: center; gap: var(--space-5); width: 100%; min-height: 32px; padding: 2px var(--space-4); border: var(--border-w) solid transparent; border-bottom-color: var(--border-divider); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.pc-row:hover { background: var(--surface-hover); }
+.pc-row:hover { background: var(--wash-hover); }
+.pc-row:active { background: var(--wash-pressed); }
 .pc-row.is-current { border-color: var(--selection-border); background: var(--selection); border-radius: var(--radius-control); }
+.pc-row.is-current:hover { background: var(--selection-hover); }
+.pc-row.is-current:active { background: var(--selection-pressed); }
 .pc-row__name { font-weight: var(--weight-medium, 500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-row__type { color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
 .pc-row__on { display: inline-flex; gap: 3px; justify-content: flex-end; }
@@ -24,6 +27,8 @@
 .pc-options { display: grid; gap: 4px; }
 .pc-option { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
 .pc-swatch { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.pc-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+.pc-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
 .pc-on { display: grid; gap: 2px; }
 .pc-lights { display: flex; flex-direction: column; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
 .pc-lights > div { display: flex; align-items: baseline; gap: var(--space-5); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
@@ -38,7 +43,9 @@
 .pc-tokens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .pc-page--wide { max-width: 980px; }
 .pc-token { padding: 1px 6px; border: 0; border-radius: 3px; background: var(--accent-tint); box-shadow: 0 0 0 1px var(--accent); color: var(--text); font: var(--font-size-2xs)/1.5 var(--font-mono); cursor: pointer; }
-.pc-token:hover { background: var(--accent); color: var(--text-on-accent, #fff); }
+.pc-token:hover { background: var(--accent); color: var(--text-on-accent); }
+.pc-token:active { background: var(--accent-pressed); color: var(--text-on-accent); }
+.pc-token:focus-visible { outline: 0; box-shadow: var(--ring-gap); }
 .pc-names { display: grid; }
 .pc-names__head, .pc-names__row { display: grid; grid-template-columns: 150px minmax(220px, 1.2fr) 84px minmax(200px, 1fr); align-items: center; column-gap: var(--space-6); min-height: 40px; padding: 4px 0; box-sizing: border-box; border-bottom: var(--border-w) solid var(--border-divider); }
 .pc-names__row > * { min-width: 0; }
@@ -48,7 +55,7 @@
 .pc-names__problem { grid-column: 2 / -1; margin: 2px 0 2px; color: var(--danger); font-size: var(--font-size-2xs); }
 .pc-pattern { position: relative; display: block; height: var(--control-h); box-sizing: border-box; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--field, var(--surface)); }
 .pc-pattern:hover { border-color: var(--text); }
-.pc-pattern:focus-within { border-color: var(--focus); box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px var(--focus-ring); }
+.pc-pattern:focus-within { border-color: var(--focus); box-shadow: var(--ring); }
 .pc-pattern.is-bad { border-color: var(--danger); }
 .pc-pattern__back, .pc-pattern > input { position: absolute; inset: 0; margin: 0; padding: 0 10px; border: 0; box-sizing: border-box; width: 100%; font: var(--font-size-sm)/calc(var(--control-h) - 2px) var(--font-mono); letter-spacing: 0; white-space: pre; overflow: hidden; }
 .pc-pattern__back { color: var(--text); pointer-events: none; }

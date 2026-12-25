@@ -2,11 +2,14 @@
 .oc-row{position:relative;display:flex;align-items:center;gap:var(--space-4);min-height:var(--row-h);padding:0 var(--space-5);box-sizing:border-box;white-space:nowrap;cursor:default}
 .oc-row--lg{min-height:var(--row-h-lg)}
 .oc-row--touch{min-height:var(--touch);padding:0 var(--space-6)}
-.oc-row:hover{background:var(--surface-hover)}
+.oc-row:hover{background:var(--wash-hover)}
+.oc-row:active:not(:has(:is(button,input,a,[role=button]):active)){background:var(--wash-pressed)}
 .oc-row.is-selected{background:var(--selection);font-weight:var(--weight-bold)}
+.oc-row.is-selected:hover{background:var(--selection-hover)}
+.oc-row.is-selected:active:not(:has(:is(button,input,a,[role=button]):active)){background:var(--selection-pressed)}
 .oc-row.is-selected::before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:3px;background:var(--accent)}
 .oc-row.is-cursor{outline:var(--border-w) solid var(--selection-border);outline-offset:-1px}
-.oc-row:focus-visible{outline:0;box-shadow:inset 0 0 0 1px var(--focus),inset 0 0 0 3px var(--focus-ring)}
+.oc-row:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-row[aria-disabled="true"]{color:var(--text-disabled);pointer-events:none}
 .oc-row__main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .oc-row__meta{color:var(--text-secondary);font:var(--weight-regular) var(--font-size-sm)/1 var(--font-mono)}
@@ -29,22 +32,30 @@
 .oc-table__ghost{display:flex;align-items:center;box-sizing:border-box;padding:0 var(--space-4);border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--surface-raised);color:var(--text);font:var(--weight-bold) var(--font-size-sm)/1 var(--font-sans);white-space:nowrap;overflow:hidden}
 .oc-table__ghost.is-num{justify-content:flex-end}
 .oc-table th[aria-sort]{color:var(--text);font-weight:var(--weight-bold)}
-.oc-table__sort{display:inline-flex;align-items:center;gap:var(--space-2);height:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:default}
-.oc-table__sort:hover{color:var(--text)}
-.oc-table__sort:focus-visible{outline:0;box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
+.oc-table__sort{display:inline-flex;align-items:center;gap:var(--space-2);height:100%;margin:0 calc(var(--space-4) * -1);padding:0 var(--space-4);border:0;background:transparent;color:inherit;font:inherit;cursor:default}
+.oc-table__sort:hover{background:var(--wash-hover);color:var(--text)}
+.oc-table__sort:active{background:var(--wash-pressed)}
+.oc-table__sort:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-table td{height:var(--control-h);padding:0 var(--space-4);border-bottom:var(--border-w) solid var(--border-divider);white-space:nowrap}
 .oc-table .is-num{font-variant-numeric:tabular-nums;text-align:right}
 .oc-table .is-mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
-.oc-table tbody tr:hover td{background:var(--surface-hover)}
+.oc-table tbody tr:hover td{background:var(--wash-hover)}
+.oc-table tbody tr:active:not(:has(:is(button,input,a,[role=button]):active)) td{background:var(--wash-pressed)}
 /* As in an OS file manager: hover is a light background, a selected row a stronger one; no outlines, no bold. */
 .oc-table tbody tr[aria-selected="true"] td{background:var(--selection)}
+.oc-table tbody tr[aria-selected="true"]:hover td{background:var(--selection-hover)}
+.oc-table tbody tr[aria-selected="true"]:active:not(:has(:is(button,input,a,[role=button]):active)) td{background:var(--selection-pressed)}
 .oc-thumb{display:flex;flex-direction:column;gap:var(--space-2);min-width:0;padding:0;border:0;background:transparent;color:var(--text);font:var(--weight-regular) var(--font-size-sm)/var(--leading-ui) var(--font-sans);text-align:left;cursor:default}
 .oc-thumb__img{position:relative;aspect-ratio:3/2;overflow:hidden;border-radius:2px;background:var(--photo-bg)}
 .oc-thumb__img>img{display:block;width:100%;height:100%;object-fit:contain}
 .oc-thumb:hover .oc-thumb__img{outline:var(--border-w) solid var(--text);outline-offset:1px}
+/* A photo never takes a tint: pressed is the same line, thicker. */
+.oc-thumb:active .oc-thumb__img{outline-width:var(--border-w-strong)}
 .oc-thumb.is-selected .oc-thumb__img{outline:var(--border-w-strong) solid var(--accent);outline-offset:1px}
+.oc-thumb.is-selected:hover .oc-thumb__img{outline-color:var(--accent-hover)}
+.oc-thumb.is-selected:active .oc-thumb__img{outline-color:var(--accent-pressed)}
 .oc-thumb:focus-visible{outline:0}
-.oc-thumb:focus-visible .oc-thumb__img{outline:0;box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
+.oc-thumb:focus-visible .oc-thumb__img{outline:0;box-shadow:var(--ring)}
 .oc-thumb__check{position:absolute;top:4px;right:4px;display:grid;place-items:center;width:16px;height:16px;border-radius:var(--radius-xs);background:var(--over-paper);color:var(--over-ink);outline:var(--border-w) solid var(--over-ink)}
 .oc-thumb__badges{position:absolute;left:4px;bottom:4px;display:flex;gap:var(--space-1)}
 .oc-thumb__badge{display:inline-flex;align-items:center;gap:2px;height:14px;padding:0 3px;border-radius:2px;background:var(--over-ink);color:var(--over-paper);font:var(--weight-medium) 9px/1 var(--font-mono)}
@@ -59,20 +70,32 @@
 .oc-pin__head{display:grid;place-items:center;width:24px;height:24px;box-sizing:border-box;rotate:45deg;border:var(--border-w-strong) solid var(--over-pin-ink);border-radius:50% 50% 0 50%;background:var(--over-pin);color:var(--over-pin-ink)}
 .oc-pin__head>*{rotate:-45deg}
 .oc-pin__label{margin-top:4px;padding:2px 4px;border-radius:2px;background:var(--over-ink);color:var(--over-paper);font:var(--weight-medium) 10px/1 var(--font-mono);white-space:nowrap}
+.oc-pin:hover .oc-pin__head{box-shadow:0 0 0 2px var(--over-pin-ink)}
+.oc-pin:active .oc-pin__head{box-shadow:0 0 0 4px var(--over-pin-ink)}
 .oc-pin.is-selected .oc-pin__head{width:30px;height:30px;background:var(--over-pin-ink);color:var(--over-pin);outline:var(--border-w-strong) solid var(--over-pin)}
+.oc-pin.is-selected:hover .oc-pin__head{box-shadow:0 0 0 4px var(--over-pin-ink)}
+.oc-pin.is-selected:active .oc-pin__head{box-shadow:0 0 0 6px var(--over-pin-ink)}
 .oc-pin:focus-visible{outline:0}
-.oc-pin:focus-visible .oc-pin__head{outline:var(--focus-w) solid var(--over-human);outline-offset:2px}
+/* The cyan alone is lost on a light map: black on both sides of it. */
+.oc-pin:focus-visible .oc-pin__head{outline:var(--focus-w) solid var(--over-human);outline-offset:2px;box-shadow:0 0 0 6px var(--over-pin-ink)}
 .oc-mapctl{display:inline-flex;flex-direction:column;overflow:hidden;border:var(--border-w) solid var(--over-ink);border-radius:var(--radius-control);background:var(--over-paper)}
 .oc-mapctl button{display:grid;place-items:center;width:var(--control-h);height:var(--control-h);padding:0;border:0;background:transparent;color:var(--over-ink)}
 .oc-mapctl button+button{border-top:var(--border-w) solid var(--over-ink)}
-.oc-mapctl button:hover,.oc-mapctl button[aria-pressed="true"]{background:var(--over-ink);color:var(--over-paper)}
-.oc-mapctl button:focus-visible{outline:var(--focus-w) solid var(--over-human);outline-offset:-3px}
+.oc-mapctl button:hover{background:color-mix(in srgb,var(--over-ink) 12%,var(--over-paper))}
+.oc-mapctl button:active{background:color-mix(in srgb,var(--over-ink) 24%,var(--over-paper))}
+.oc-mapctl button[aria-pressed="true"]{background:var(--over-ink);color:var(--over-paper)}
+.oc-mapctl button[aria-pressed="true"]:hover{background:color-mix(in srgb,var(--over-paper) 25%,var(--over-ink))}
+.oc-mapctl button[aria-pressed="true"]:active{background:color-mix(in srgb,var(--over-paper) 40%,var(--over-ink))}
+.oc-mapctl button:focus-visible{outline:var(--focus-w) solid var(--over-human);outline-offset:-3px;box-shadow:inset 0 0 0 4px var(--over-ink)}
 
 .oc-filegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:var(--space-6);padding:var(--space-6);align-content:start}
 .oc-filecard{position:relative;display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:3px;min-width:0;padding:var(--space-3);border:var(--border-w) solid transparent;border-radius:var(--radius-control);color:var(--text);cursor:pointer;outline:0}
-.oc-filecard:hover{background:var(--surface-hover)}
-.oc-filecard:focus-visible{box-shadow:0 0 0 1px var(--focus),0 0 0 3px var(--focus-ring)}
+.oc-filecard:hover{background:var(--wash-hover)}
+.oc-filecard:active:not(:has(:is(button,input,a,[role=button]):active)){background:var(--wash-pressed)}
+.oc-filecard:focus-visible{box-shadow:var(--ring)}
 .oc-filecard.is-selected{background:var(--selection)}
+.oc-filecard.is-selected:hover{background:var(--selection-hover)}
+.oc-filecard.is-selected:active:not(:has(:is(button,input,a,[role=button]):active)){background:var(--selection-pressed)}
 .oc-filecard.is-drop{border-color:var(--accent);background:var(--marquee)}
 .oc-filecard__art{position:relative;display:grid;place-items:center;aspect-ratio:4/3;border-radius:3px;background:var(--surface-sunken)}
 .oc-filecard__art--picture{background:var(--photo-bg,#111)}
@@ -89,8 +112,9 @@
 .oc-table__group-row{display:flex;align-items:center;gap:var(--space-3)}
 .oc-table tr.oc-table__group-head.is-foldable{cursor:pointer}
 .oc-table__fold{display:inline-grid;place-items:center;width:24px;height:24px;margin-left:calc(-1 * var(--space-2));padding:0;border:0;border-radius:var(--radius-sm);background:none;color:var(--text-secondary);cursor:pointer}
-.oc-table__fold:hover{background:var(--surface-hover);color:var(--text)}
-.oc-table__fold:focus-visible{outline:0;box-shadow:0 0 0 1px var(--focus),0 0 0 4px var(--focus-ring)}
+.oc-table__fold:hover{background:var(--wash-strong-hover);color:var(--text)}
+.oc-table__fold:active{background:var(--wash-strong-pressed)}
+.oc-table__fold:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-filecard__count{position:absolute;right:4px;bottom:4px;padding:1px 5px;border-radius:8px;background:var(--over-ink);color:var(--over-paper);font:var(--weight-bold) var(--font-size-2xs)/1.4 var(--font-mono)}
 .oc-filecard__scrub{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--over-rec);pointer-events:none}
 .oc-filecard.is-stack .oc-filecard__art{margin:6px 6px 0 0;box-shadow:3px -3px 0 -1px var(--surface),3px -3px 0 0 var(--border-control),6px -6px 0 -1px var(--surface),6px -6px 0 0 var(--border-control)}
@@ -125,7 +149,9 @@
 .oc-device.is-current{border-color:var(--accent);border-left-color:var(--c);box-shadow:0 0 0 1px var(--accent)}
 .oc-device.is-off{background:var(--surface-sunken)}
 .oc-device__who{flex:none;width:240px;display:grid;grid-template-columns:auto 1fr;gap:6px var(--space-4);align-items:center;cursor:default}
-.oc-device__who[role=button]{cursor:pointer}
+.oc-device__who[role=button]{border-radius:var(--radius-xs);cursor:pointer}
+.oc-device__who[role=button]:hover{background:var(--wash-hover);box-shadow:0 0 0 4px var(--wash-hover)}
+.oc-device__who[role=button]:active{background:var(--wash-pressed);box-shadow:0 0 0 4px var(--wash-pressed)}
 .oc-device__who>:nth-child(n+3){grid-column:1/-1;justify-self:start}
 .oc-device__who>.oc-batt{justify-self:stretch}
 .oc-device__name{display:grid;min-width:0}

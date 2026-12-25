@@ -17,12 +17,12 @@ export function Button({ label, onPress, kind = "primary", disabled, icon, busy,
   const outline = { bg: "transparent", pressed: c.surfaceSunken, border: c.border, fg: c.text };
   const look: Record<ButtonKind, { bg: string; pressed: string; border: string; fg: string }> = {
     primary: { bg: c.accent, pressed: c.accentPressed, border: c.accent, fg: c.onAccent },
-    approve: { bg: c.ok, pressed: c.okHover, border: c.ok, fg: c.onOk },
-    archive: { bg: c.archive, pressed: c.archiveHover, border: c.border, fg: c.onArchive },
+    approve: { bg: c.ok, pressed: c.okPressed, border: c.ok, fg: c.onOk },
+    archive: { bg: c.archive, pressed: c.archivePressed, border: c.border, fg: c.onArchive },
     secondary: outline,
     ghost: outline,
     danger: { bg: "transparent", pressed: c.dangerTint, border: c.danger, fg: c.danger },
-    dangerSolid: { bg: c.danger, pressed: c.dangerHover, border: c.danger, fg: c.onDanger },
+    dangerSolid: { bg: c.danger, pressed: c.dangerPressed, border: c.danger, fg: c.onDanger },
   };
   const l = look[kind];
   const fg = disabled ? c.textDisabled : l.fg;

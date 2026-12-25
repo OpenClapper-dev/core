@@ -11,6 +11,8 @@
 .tl-card.is-missing { border-color: var(--danger); }
 .tl-chap { margin-right: var(--space-3); padding: 0 6px; border-radius: 3px; color: var(--over-paper); font: 700 11px/18px var(--font-sans); }
 .tl-swatch { width: 22px; height: 22px; flex: none; border: var(--border-w) solid var(--border-control); border-radius: 50%; cursor: pointer; }
+.tl-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+.tl-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
 
 /* The strip. */
 .tl-scroll { flex: 1; min-height: 0; overflow: auto; }
@@ -18,15 +20,21 @@
 .tl-chapters { position: relative; height: 22px; margin: 3px 0; }
 .tl-chapters > button { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px; box-sizing: border-box; overflow: hidden; border: 0; border-left: 3px solid var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 26%, var(--surface)); color: var(--text); font: var(--weight-bold) var(--font-size-2xs)/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
 .tl-chapters > button:hover { background: color-mix(in srgb, var(--c) 42%, var(--surface)); }
+.tl-chapters > button:active { background: color-mix(in srgb, var(--c) 52%, var(--surface)); }
 .tl-track { display: flex; height: 104px; }
 .tl-track--empty { align-items: center; justify-content: center; margin: var(--space-3) 16px; border: 2px dashed var(--border-control); border-radius: 4px; }
 .tl-track--empty.is-target { border-color: var(--accent); background: var(--selection); }
 .tl-clip { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; border-radius: 4px; overflow: hidden; background: var(--surface-sunken); outline: var(--border-w) solid var(--border-control); outline-offset: -1px; cursor: pointer; user-select: none; touch-action: none; }
 .tl-clip:hover { outline-color: var(--text); }
 .tl-clip.is-current { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 1; }
+.tl-clip.is-current:hover { outline-color: var(--accent-hover); }
+.tl-clip:active { outline-width: 2px; }
 .tl-clip.is-group { background: color-mix(in srgb, var(--cat-1) 14%, var(--surface-sunken)); }
 .tl-clip.is-placeholder { outline-style: dashed; background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 8px, var(--surface) 8px 16px); }
 .tl-clip.is-missing { outline-style: dashed; outline-color: var(--danger); }
+/* These have an outline at rest, so the shared ring takes its place, on the inside, with its halo outside. */
+.tl-clip:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -2px; box-shadow: 0 0 0 3px var(--focus-ring); }
+.tl-clip.is-current:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .tl-clip.is-target { outline: 3px solid var(--accent); outline-offset: -3px; background: var(--selection); }
 .tl-clip__cells { flex: 1; min-height: 0; display: flex; gap: 1px; padding: 2px 2px 0; }
 .tl-cell { min-width: 0; display: flex; }
@@ -44,8 +52,11 @@
 /* Lists in the side panels. */
 .tl-files { list-style: none; margin: 0; padding: var(--space-2); display: grid; gap: 1px; }
 .tl-file { display: flex; align-items: center; gap: var(--space-4); min-height: 40px; padding: 2px 6px; border-radius: 4px; cursor: pointer; user-select: none; touch-action: none; }
-.tl-file:hover { background: var(--surface-hover); }
+.tl-file:hover { background: var(--wash-hover); }
+.tl-file:active { background: var(--wash-pressed); }
 .tl-file.is-on { background: var(--selection); }
+.tl-file.is-on:hover { background: var(--selection-hover); }
+.tl-file.is-on:active { background: var(--selection-pressed); }
 .tl-file.is-missing { color: var(--danger); }
 .tl-file > b { flex: none; min-width: 14px; text-align: center; color: var(--text-secondary); }
 .tl-file > .oc-icon:first-child { flex: none; color: var(--text-disabled); }
@@ -63,7 +74,8 @@
 
 /* Source and Master: the file looked at beside the cut, each with a small head naming it. */
 .tl-source, .tl-master { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.tl-source:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--focus-ring); }
+/* An outline, not the ring: what fills the pane would cover a shadow on its inside. */
+.tl-source:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -2px; }
 .tl-source > .sh-stage { touch-action: none; }
 .tl-split { flex: 1; display: flex; min-width: 0; min-height: 0; }
 .tl-panehead { flex: none; display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-3) 0 var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); color: var(--text-secondary); font-size: var(--font-size-2xs); }
@@ -73,7 +85,9 @@
 .tl-source__strip { flex: none; display: flex; gap: var(--space-2); padding: var(--space-3); overflow-x: auto; border-top: var(--border-w) solid var(--border-divider); background: var(--surface); }
 .tl-source__cell { flex: none; width: 72px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 3px; background: none; cursor: pointer; }
 .tl-source__cell > .sh-box { width: 100%; height: 100%; border-radius: 2px; }
+.tl-source__cell:hover { border-color: var(--border-control); }
+.tl-source__cell:active { border-color: var(--text); }
 .tl-source__cell.is-on { border-color: var(--accent); }
-.tl-source__cell:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-ring); }
+.tl-source__cell:focus-visible { outline: 0; box-shadow: var(--ring); }
 .tl-cards--1 { grid-template-columns: minmax(0, 1fr); }
 .tl-cards--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

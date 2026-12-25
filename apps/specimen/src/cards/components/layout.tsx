@@ -23,7 +23,7 @@ function Arranging() {
       <div style={{ display: "grid", gap: 4, marginBottom: 12 }}>
         {items.map((it, i) => (
           <div key={it} data-sort style={{ display: "flex", alignItems: "center", gap: 8, height: 28, padding: "0 8px", border: "1px solid var(--border-divider)", borderRadius: 4, background: "var(--surface)", ...sort.style(i) }}>
-            <i role="button" tabIndex={0} aria-label={`Move ${it}`} style={{ display: "grid", cursor: "grab" }} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i)}><Icon name="grip" size={12} /></i>{it}
+            <i role="button" tabIndex={0} aria-label={`Move ${it}`} className="sd-grip" onPointerDown={sort.start(i)} onKeyDown={sort.keys(i)}><Icon name="grip" size={12} /></i>{it}
           </div>
         ))}
         {sort.ghost((from) => <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 8px", border: "1px solid var(--border-control)", borderRadius: 4, background: "var(--surface-raised)" }}><Icon name="grip" size={12} />{items[from]}</div>)}

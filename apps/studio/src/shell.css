@@ -111,12 +111,15 @@ body.wm-gesture { user-select: none; }
 /* Property values in lists and the properties panel (B4, propertyEditors.tsx). */
 .st-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .st-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0 4px 0 6px; border: var(--border-w) solid var(--border-divider); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: var(--font-size-2xs); line-height: 18px; white-space: nowrap; cursor: pointer; }
-.st-tag:hover { border-color: var(--border-control); }
+.st-tag:hover { border-color: var(--border-control); background: var(--wash-hover); }
+.st-tag:active { background: var(--wash-pressed); }
 .st-tag--static { cursor: default; padding-right: 6px; }
 /* A reference: the chip opens the file, its cross takes it out of the value. */
 .st-tag--ref { padding: 0; gap: 0; cursor: default; }
 .st-tag--ref button { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 4px 0 6px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.st-tag--ref button:hover:not(:disabled) { background: var(--surface-hover); }
+.st-tag--ref:hover, .st-tag--ref:active { background: transparent; }
+.st-tag--ref button:hover:not(:disabled) { background: var(--wash-hover); }
+.st-tag--ref button:active:not(:disabled) { background: var(--wash-pressed); }
 .st-tag--ref .st-tag__x { padding: 0 4px; }
 .st-tag i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
 /* The filter builder above the list (FilterBuilder.tsx). */
@@ -175,7 +178,8 @@ body.wm-gesture { user-select: none; }
 @container (max-width: 520px) { .st-plook { grid-template-columns: 1fr; } }
 /* A workspace in Settings › Workspaces: a row that opens its page. */
 .st-wsrow { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
-.st-wsrow:hover { background: var(--surface-hover); }
+.st-wsrow:hover { background: var(--wash-hover); }
+.st-wsrow:active { background: var(--wash-pressed); }
 .st-hit { margin-left: var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-checks { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
 

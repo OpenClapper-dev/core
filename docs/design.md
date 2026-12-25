@@ -63,6 +63,33 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 
 **On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.
 
+## States
+
+What every control does when it is pointed at, focused, pressed, chosen or off (#537), in Sun and in Set. The styles are in `packages/design`; an app that styles an element of its own uses the same tokens.
+
+| State | Must | With |
+| --- | --- | --- |
+| **Hover** | Change visibly: a step of ground of at least 1.1:1 against rest, or a border, an underline or the text's colour | The table below. A text field: its border turns `--text`, its ground stays |
+| **Keyboard focus** | A ring of at least 3:1 against what surrounds it (against the control's own ground when it is drawn inside) | `--ring`; `--ring-inset` where a container would cut it off (rows, breadcrumbs); `--ring-gap` around something filled with the accent. What has no rule of its own gets an outline in `--focus` from `base.css`. Over photos and maps `--over-human`, with black beside it on a light ground |
+| **Pressed** | One step further than hover, at least 1.1:1 against it. Not for text fields, slider tracks and links | The table below |
+| **Selected** | Stay recognisably selected while hovered and pressed: it steps within its own colour, never to the grey of the others | `--selection-hover`, `--selection-pressed`; filled with the accent: `--accent-hover`, `--accent-pressed` |
+| **Disabled** | Not react at all | `pointer-events: none`, or `:not(:disabled)` on the rule |
+
+| The control at rest | Hover | Pressed |
+| --- | --- | --- |
+| Has a ground of its own (button, chip, card) | `--surface-hover` | `--surface-pressed` |
+| Has none (row, menu item, tab, launcher app) | `--wash-hover` | `--wash-pressed` |
+| A quiet or icon-only button, which must also show on a hovered row | `--wash-strong-hover` | `--wash-strong-pressed` |
+| Filled: primary, approve, danger | `--accent-hover` | `--accent-pressed`, `--success-pressed`, `--danger-pressed` |
+| Its colour or picture is the content (swatch, photo, map pin) | A thin line around it | The same line, thicker |
+
+- **Why washes**: a fixed grey is a step on one surface only. `--surface-hover` nearly equals the sunken surface and equals the bar in Sun, and is darker than a raised menu in Set. A wash is a step on all of them.
+- **Text keeps its contrast in every state** (4.5:1; the washes are tuned so that `--text-secondary` keeps it on rows and menus). Whoever changes the ground checks the text on it. The contrast card (`#/card/contrast`) holds the fixed pairs.
+- A press on a control inside a row is not a press on the row: `.row:active:not(:has(:is(button,input,a,[role=button]):active))`.
+- A focus ring never fades in: no `box-shadow` in a `transition` of something that can be focused.
+- A new component shows its states on its card in the specimen app.
+- **On the phone** there is no hover: pressed is `surfaceSunken` for rows and outlined buttons, `accentPressed`, `okPressed` and `dangerPressed` for filled ones (`apps/mobile/src/ui/theme.tsx`).
+
 ## Drag and drop
 
 One way per kind of drag (#539). The utilities are in `packages/design/src/drag`; the card "Drag and drop" of the specimen app (`#/card/drag`) shows them.
@@ -115,6 +142,7 @@ Epic [#156](https://github.com/OpenClapper-dev/core/issues/156). Web only (the p
 **Rules**:
 - Menus, popovers, context menus and Select/Combobox lists enter but never exit: native desktops close menus at once, and an exit would keep stale handlers and `[data-overlay]` (which pauses shortcuts) alive.
 - Select, Combobox and Popover lists hang below their anchor unless the list does not fit there and there is more room above (`useDropDirection` in `hooks.ts`, #196); either way they are capped to the room on that side and scroll. Room is measured inside the nearest ancestor that clips vertically (a window, a panel), else the window. A list that opened upward slides up out of its anchor with its own animation (`f-drop-up`).
+- **A floating surface keeps itself on the screen** (`Floating`, used by Select, Combobox, DropdownMenu and Popover; the placement rule is `floatLeft` in `overlays/place.ts`): it opens upward when there is no room below, and sideways it lines up with the wanted edge of its anchor (`align`, a preference) when that fits, with the other edge when only that fits, and is pushed in from the screen's edge when neither does. It is placed again when its content grows. So a caller never sets `align` to keep a menu on the screen; a new floating thing is built on `Floating`, not positioned by hand. The context menu (`hosts.tsx`) flips the same way at the pointer.
 - Use the `translate` and `scale` properties, not `transform`, where code measures the element (`getBoundingClientRect`) or writes `transform` itself.
 - **Never moves**: focus rings, the press `translateY(1px)`, text, photos, frames and masks (their geometry is measured), anything a gesture writes per frame (window drag and resize, the split grip, icon drag, the panel grip), scroll positions, the list cursor `is-hi`. While a window gesture runs, `body.wm-gesture` switches transitions off.
 - **Reduced motion** (`prefers-reduced-motion: reduce`): the duration tokens are zeroed, not `transition: none`, so meaningful keyframes (spinner, skeleton) keep running. JS-driven motion asks `reducedMotion()`; `withViewTransition` then just runs the change.
