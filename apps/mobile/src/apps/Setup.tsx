@@ -100,7 +100,8 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
 
 function ProjectPage({ back }: { back: () => void }) {
   return (
-    <Screen header={<Header title="Project" sub="New photos go into the chosen one" onBack={back} />} onRefresh={syncAll}>
+    <Screen header={<Header title="Project" onBack={back} />} onRefresh={syncAll}>
+      <Block><Hint>New photos go into the chosen one.</Hint></Block>
       <ProjectList onPicked={back} />
     </Screen>
   );
@@ -177,7 +178,8 @@ function DevicePage({ back }: { back: () => void }) {
   const [naming, setNaming] = useState<string | null>(null);
   const body = dev.file?.body as { kind?: string; screen?: { portrait: { w: number; h: number } } | null } | undefined;
   return (
-    <Screen header={<Header title="This device" sub={dev.file ? "Registered by itself, kept current" : email ? "Registers at the next sync" : "Registers once you are signed in"} onBack={back} />} onRefresh={syncAll}>
+    <Screen header={<Header title="This device" onBack={back} />} onRefresh={syncAll}>
+      <Block><Hint>{dev.file ? "Registered by itself, kept current." : email ? "Registers at the next sync." : "Registers once you are signed in."}</Hint></Block>
       <FieldRow icon="edit" label="Name" value={dev.file?.name ?? reportedModel()} onPress={dev.file ? () => setNaming(dev.file!.name) : undefined} />
       <FieldRow label="Model" value={reportedModel()} />
       {body?.kind && <FieldRow label="Kind" value={body.kind === "tablet" ? "Tablet" : "Phone"} />}
@@ -213,7 +215,8 @@ function TabsPage({ back }: { back: () => void }) {
   };
   const toggle = (id: string, on: boolean) => setTabs(on ? [...dev.tabs.filter((t) => t !== "setup"), id] : dev.tabs.filter((t) => t !== id && t !== "setup"));
   return (
-    <Screen header={<Header title="Tabs on this device" sub="Kept with the device, not the account" onBack={back} />} onRefresh={syncAll}>
+    <Screen header={<Header title="Tabs on this device" onBack={back} />} onRefresh={syncAll}>
+      <Block><Hint>Kept with the device, not the account.</Hint></Block>
       {shown.map((id, i) => { const a = appOf(id)!; return (
         <View key={id} style={s.tabRow}>
           <Icon name={a.icon} />
@@ -256,7 +259,8 @@ function CameraPage({ back }: { back: () => void }) {
   const look = layout.body.look, opts = layout.body.options;
   const edit = (p: Parameters<typeof editLayout>[1]) => editLayout(layout.id, p);
   return (
-    <Screen header={<Header title="Camera" sub="The layout on this device, and your preferences" onBack={back} />} onRefresh={syncAll}>
+    <Screen header={<Header title="Camera" onBack={back} />} onRefresh={syncAll}>
+      <Block><Hint>The layout on this device, and your preferences.</Hint></Block>
       <Block>
         <SectionLabel>Buttons on this device</SectionLabel>
         <Seg accessibilityLabel="Camera button size" block value={local.cameraButtons ?? "m"} onChange={(v) => setSettings({ cameraButtons: v })} options={[{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }]} />
