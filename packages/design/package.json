@@ -15,7 +15,7 @@
   "scripts": {
     "tokens": "node tokens/build-tokens.mjs",
     "typecheck": "tsc -p .",
-    "test": "node --test tokens/*.test.mjs src/drag/*.test.ts"
+    "test": "node --test tokens/*.test.mjs src/drag/*.test.ts src/overlays/*.test.ts"
   },
   "peerDependencies": {
     "preact": "^10.27.0"
