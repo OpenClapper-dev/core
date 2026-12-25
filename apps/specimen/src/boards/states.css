@@ -1,0 +1,17 @@
+/* The hover and focus audit board (#537). Prefix sx-: every board's CSS is loaded on every page. */
+.sx-frame { box-sizing: border-box; height: 100%; overflow: auto; background: var(--surface-sunken); color: var(--text); }
+.sx-sum { position: sticky; top: 0; z-index: 2; padding: var(--space-2) var(--space-4); font-size: var(--font-size-sm); font-weight: var(--weight-bold); background: var(--surface); border-bottom: var(--border-w) solid var(--border-divider); }
+.sx-sum.is-bad, .sx-bad { color: var(--danger); font-weight: var(--weight-bold); }
+.sx-flag { outline: 2px dashed var(--danger) !important; outline-offset: 2px !important; }
+.sx-list { margin: 0; padding: var(--space-4) var(--space-4) var(--space-4) var(--space-8); font-size: var(--font-size-sm); background: var(--surface); }
+.sx-list li { margin-bottom: var(--space-1); }
+.sx-app { box-sizing: border-box; height: 100%; overflow: auto; padding: var(--space-5); background: var(--surface); color: var(--text); font-size: var(--font-size-sm); }
+.sx-app h4 { margin: var(--space-5) 0 var(--space-2); font-size: var(--font-size-md, 14px); }
+.sx-app table { border-collapse: collapse; width: 100%; }
+.sx-app th, .sx-app td { padding: var(--space-2) var(--space-3); border: var(--border-w) solid var(--border-divider); text-align: left; vertical-align: top; }
+.sx-decl { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0 var(--space-4) var(--space-1) 0; }
+.sx-sw { display: inline-grid; padding: 2px; background: var(--surface); border: var(--border-w) solid var(--border-control); }
+.sx-sw > span { width: 14px; height: 14px; }
+.sx-chip { display: inline-block; padding: var(--space-1) var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); font-weight: var(--weight-bold); }
+.sx-soft { outline: 2px dotted var(--warning) !important; outline-offset: 2px !important; }
+.sx-h { margin: 0; padding: var(--space-4) var(--space-4) 0; font-size: var(--font-size-sm); background: var(--surface); }
