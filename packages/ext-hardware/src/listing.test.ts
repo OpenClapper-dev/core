@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { compareNames, deviceGroupOf, deviceGroupsOf, matchParts, groupDevices, groupSleepActions, isFiltering, passesFilter } from "./listing.ts";
+import { compareNames, deviceGroupOf, deviceGroupsOf, groupDevices, groupSleepActions, isFiltering, passesFilter } from "./listing.ts";
 import type { StatusDevice } from "./status.ts";
 
 const dev = (name: string, model: string, extra: object = {}): StatusDevice => ({ id: name, name, body: { model, ...extra } });
@@ -26,6 +26,7 @@ test("groups by kind: lights by brand, then batteries, cameras, transmitters, un
 
 test("filters: name in any case, connection, sleep; emptied groups go", () => {
   assert.deepEqual(groupDevices(all, connected, { query: " rI " }).map((x) => x.devices.map((d) => d.name)), [["Rim"]]);
+  assert.deepEqual(groupDevices(all, connected, { query: "1 bat" }).map((x) => x.devices.map((d) => d.name)), [["Bat 1"]]);
   assert.deepEqual(groupDevices(all, connected, { link: "connected" }).map((x) => x.label), ["Aputure lights", "NEEWER lights"]);
   assert.deepEqual(groupDevices(all, connected, { link: "not", sleep: "asleep" }).map((x) => x.devices.map((d) => d.name)), [["Back"], ["Bat 1"]]);
   assert.equal(groupDevices(all, connected, { sleep: "awake" }).flatMap((x) => x.devices).some((d) => d.name === "Back"), false);
@@ -35,12 +36,8 @@ test("filters: name in any case, connection, sleep; emptied groups go", () => {
   assert.equal(isFiltering({ sleep: "asleep" }), true);
 });
 
-test("names sort as a person counts, and a search marks its hits", () => {
+test("names sort as a person counts", () => {
   assert.deepEqual(["10", "2", "12", "1", "Key 10", "key 9"].sort(compareNames), ["1", "2", "10", "12", "key 9", "Key 10"]);
-  assert.deepEqual(matchParts("12", "2"), [{ text: "1", hit: false }, { text: "2", hit: true }]);
-  assert.deepEqual(matchParts("Rim rim", " RI "), [{ text: "Ri", hit: true }, { text: "m ", hit: false }, { text: "ri", hit: true }, { text: "m", hit: false }]);
-  assert.deepEqual(matchParts("Key", ""), [{ text: "Key", hit: false }]);
-  assert.deepEqual(matchParts("Key", "x"), [{ text: "Key", hit: false }]);
 });
 
 test("one group in focus; the tabs list every group whatever the filter", () => {

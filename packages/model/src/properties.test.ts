@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOptions, definitionError, fitValue, fold, matchesSearch, optionId, patternProblems, renderName, STARTERS, valueError, valueText, type PropertyDef } from "./properties.ts";
+import { allowedOptions, definitionError, fitValue, fold, matchesSearch, matchingValue, matchRanges, optionId, patternProblems, renderName, STARTERS, valueError, valueText, type PropertyDef } from "./properties.ts";
 
 const PARENT = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
 const line: PropertyDef = { field: "choice", options: [{ id: "u1", label: "U1", color: 1 }, { id: "u4", label: "U4", color: 2 }], attached: [{ type: "location" }], order: 0 };
@@ -89,6 +89,35 @@ test("search folds case and accents, every word must match", () => {
   assert.ok(matchesSearch("über dach", ["Über den Dächern"]));
   assert.ok(matchesSearch("ext night", ["Shot 4", "EXT", "Night"]));
   assert.ok(!matchesSearch("ext day", ["Shot 4", "EXT", "Night"]));
+});
+
+test("what a search marks: every word, accents folded, in the text as written", () => {
+  const marked = (text: string, query: string) => matchRanges(text, query).map(([a, b]) => text.slice(a, b));
+  assert.deepEqual(marked("Über den Dächern", "uber"), ["Über"]);
+  assert.deepEqual(marked("Night, EXT", "ext night"), ["Night", "EXT"]);
+  assert.deepEqual(marked("Über der Straße", "strasse uber"), ["Über", "Straße"]);
+  assert.deepEqual(marked("Straße 4", "ss"), ["ß"]);
+  assert.deepEqual(marked("Side by side", "SIDE"), ["Side", "side"]);
+  assert.deepEqual(matchRanges("Über", "uber"), [[0, 4]]);
+  // Accents written as characters of their own stay with their letter, at the end of a match too.
+  assert.deepEqual(matchRanges("U\u0308ber Cafe\u0301 1", "uber cafe"), [[0, 5], [6, 11]]);
+  assert.deepEqual(matchRanges("🎬 Side", "side"), [[3, 7]]);
+  assert.deepEqual(marked("ΟΔΟΣ", "οδος"), ["ΟΔΟΣ"]);
+  // Words that overlap or touch are one mark.
+  assert.deepEqual(matchRanges("Riverside", "rivers side"), [[0, 9]]);
+  assert.deepEqual(matchRanges("abcd", "ab cd"), [[0, 4]]);
+  assert.deepEqual(matchRanges("aaa", "aa"), [[0, 3]]);
+  assert.deepEqual(matchRanges("Side", "  "), []);
+  assert.deepEqual(matchRanges("Side", "x"), []);
+  assert.deepEqual(matchRanges("", "x"), []);
+});
+
+test("the value that explains a hit holds a word the name lacks", () => {
+  const values = [{ label: "Light", text: "Night" }, { label: "INT/EXT", text: "EXT" }];
+  assert.equal(matchingValue("ext night", "Night shot", values)?.label, "INT/EXT");
+  assert.equal(matchingValue("night", "Hall", values)?.label, "Light");
+  assert.equal(matchingValue("night", "Night shot", values), null);
+  assert.equal(matchingValue("", "Hall", values), null);
 });
 
 test("the light: fixed values, no options, read as their labels", () => {

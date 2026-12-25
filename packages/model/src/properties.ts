@@ -272,13 +272,62 @@ export const defaultPattern = (type: string): { pattern: string; digits: number 
 
 // ---------- Search ----------
 
+const MARKS = /[\u0300-\u036f]/g;
+
 /** Text folded for search: case and accents ignored, so "uber" and "über" find "Über". */
-export const fold = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ß/g, "ss");
+export const fold = (s: string) => s.normalize("NFKD").replace(MARKS, "").toLowerCase().replace(/ß/g, "ss");
+
+/** The words of a query, folded; each has to be found on its own. */
+const searchWords = (query: string) => fold(query).split(/\s+/).filter(Boolean);
 
 /** Whether every word of the query is in the name or in one of the values' text. */
 export function matchesSearch(query: string, texts: readonly string[]): boolean {
-  const words = fold(query).split(/\s+/).filter(Boolean);
+  const words = searchWords(query);
   if (!words.length) return true;
   const hay = texts.map(fold).join("\n");
   return words.every((w) => hay.includes(w));
+}
+
+/**
+ * Where the words of a query are in a text, as `matchesSearch` finds them: [start, end) in the text as written, in
+ * order, touching ones joined. Folding changes lengths ("ß" is two letters folded, an accent written as a character
+ * of its own none), so every folded letter remembers which part of the text it came from.
+ */
+export function matchRanges(text: string, query: string): [number, number][] {
+  const words = searchWords(query);
+  if (!words.length) return [];
+  let bare = "", at = 0;
+  const from: number[] = [], to: number[] = [];
+  for (const c of text) {
+    const end = at + c.length, letters = c.normalize("NFKD").replace(MARKS, "");
+    // An accent on its own belongs to the letter before it.
+    if (!letters) for (let i = to.length - 1, last = from[i]; i >= 0 && from[i] === last; i--) to[i] = end;
+    for (let i = 0; i < letters.length; i++) { from.push(at); to.push(end); }
+    bare += letters;
+    at = end;
+  }
+  // Lower case for the whole text at once, as `fold` does it: a final sigma depends on what stands around it.
+  const low = bare.toLowerCase(), source: number[] = [];
+  let folded = "";
+  for (let i = 0; i < low.length; i++) {
+    const l = low[i] === "ß" ? "ss" : low[i];
+    for (let n = 0; n < l.length; n++) source.push(i);
+    folded += l;
+  }
+  const found: [number, number][] = [];
+  for (const w of words) for (let i = folded.indexOf(w); i >= 0; i = folded.indexOf(w, i + 1)) found.push([from[source[i]], to[source[i + w.length - 1]]]);
+  const out: [number, number][] = [];
+  for (const r of found.sort((a, b) => a[0] - b[0])) {
+    const last = out[out.length - 1];
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else out.push(r);
+  }
+  return out;
+}
+
+/** The value that explains why a search found a file when its name does not: the first with a word the name lacks, or null. */
+export function matchingValue<T extends { text: string }>(query: string, name: string, values: readonly T[]): T | null {
+  const inName = fold(name), missing = searchWords(query).filter((w) => !inName.includes(w));
+  if (!missing.length) return null;
+  return values.find((v) => { const t = fold(v.text); return missing.some((w) => t.includes(w)); }) ?? null;
 }

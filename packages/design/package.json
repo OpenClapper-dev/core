@@ -17,6 +17,9 @@
     "typecheck": "tsc -p .",
     "test": "node --test tokens/*.test.mjs src/drag/*.test.ts src/overlays/*.test.ts src/forms/*.test.ts"
   },
+  "dependencies": {
+    "@openclapper/model": "workspace:*"
+  },
   "peerDependencies": {
     "preact": "^10.27.0"
   },

@@ -112,6 +112,9 @@ test("preferences: known keys with valid values, in an account home", async () =
   assert.match(err(checkFile(PREFERENCES, { rowArt: "thumbnail" }, 1, null))!, /rowArt is not valid/);
   assert.match(err(checkFile(PREFERENCES, { cardArt: true }, 1, null))!, /cardArt is not valid/);
   assert.match(err(checkFile(PREFERENCES, { cardMark: 28 }, 1, null))!, /cardMark is not valid/);
+  // How the text a search found is marked (#592).
+  for (const searchMark of ["accent", "amber"]) assert.equal(err(checkFile(PREFERENCES, { searchMark }, 1, null)), null);
+  assert.match(err(checkFile(PREFERENCES, { searchMark: "green" }, 1, null))!, /searchMark is not valid/);
   // Where an app's panels sit (#540): tabs, splits, a folded place, nothing in a zone.
   const panels = { shot: { left: null, right: { tabs: ["props"], active: "props", collapsed: true, px: 180 }, bottom: { dir: "col", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }], sizes: [1, 0.5] } }, "shot-hosted": {} };
   assert.equal(err(checkFile(PREFERENCES, { panels }, 1, null)), null);
