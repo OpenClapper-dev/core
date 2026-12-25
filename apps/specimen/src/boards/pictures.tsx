@@ -38,7 +38,8 @@ const FILES: F[] = [
 /** The file's slate with its picture on the board below the stick (the proposal). Without a picture: the plain slate. */
 function PicSlate({ f, size }: { f: F; size: number }) {
   if (!f.src) return <AppIcon kind="file" glyph={f.glyph} color={f.color} size={size} />;
-  const stick = (size * 9) / 32, r = (size * 7) / 32, rim = size >= 40 ? 2 : 1;
+  // No dark rim: the tile is the stick on top and the picture below, nothing else (owner, #578).
+  const stick = (size * 9) / 32, r = (size * 7) / 32, rim = 0;
   return (
     <span className="pi-slate" style={{ width: size, height: size, borderRadius: r, "--pi-stick": `var(--app-${f.color})` }}>
       <i style={{ height: stick }} />
