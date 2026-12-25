@@ -34,6 +34,7 @@ import C28 from "./cards/components/core";
 import C29 from "./cards/components/data";
 import C30 from "./cards/components/feedback";
 import C31 from "./cards/components/forms";
+import C31b from "./cards/components/dates";
 import C32 from "./cards/components/layout";
 import C33 from "./cards/components/layouts";
 import C34 from "./cards/components/navigation";
@@ -82,6 +83,7 @@ export const CARDS: Card[] = [
   { id: "drag", group: "Components", name: "Drag and drop", subtitle: "Another order in a column, a row, a grid, a scrolling list; things dragged onto targets", Component: C41 },
   { id: "feedback", group: "Components", name: "Feedback", subtitle: "Tooltip, spinner, progress bar, skeleton", Component: C30 },
   { id: "forms", group: "Components", name: "Forms", subtitle: "Inputs, select, combobox, checkbox, radio, switch, slider, segmented, chip", Component: C31 },
+  { id: "dates", group: "Components", name: "Date and time", subtitle: "DateInput, TimeInput: typed or picked, limits, marks, steps, invalid, disabled", Component: C31b },
   { id: "layout", group: "Components", name: "Layout", subtitle: "Toolbar, status bar, split view with grip, card, property list, form field", Component: C32 },
   { id: "layouts", group: "Components", name: "App layouts", subtitle: "Window templates beside the frame: settings; browser and editor until their windows are rebuilt", Component: C33 },
   { id: "window-frame", group: "Components", name: "Window frame", subtitle: "The frame of every app window, the edit lock's states, Saved and Changed", Component: C40 },

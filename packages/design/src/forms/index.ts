@@ -12,6 +12,8 @@ export * from "./NumberSlider";
 export * from "./Switch";
 export * from "./TextArea";
 export * from "./TextInput";
+export { DateInput, type DateInputProps } from "./DateInput";
+export { TimeInput, type TimeInputProps } from "./TimeInput";
 export { useCommit } from "./useCommit";
 export * from "./ColorPicker";
 export * from "./ColorChooser";
