@@ -81,7 +81,7 @@ export const CARDS: Card[] = [
   { id: "feedback", group: "Components", name: "Feedback", subtitle: "Tooltip, spinner, progress bar, skeleton", Component: C30 },
   { id: "forms", group: "Components", name: "Forms", subtitle: "Inputs, select, combobox, checkbox, radio, switch, slider, segmented, chip", Component: C31 },
   { id: "layout", group: "Components", name: "Layout", subtitle: "Toolbar, status bar, split view with grip, card, property list, form field", Component: C32 },
-  { id: "layouts", group: "Components", name: "App layouts", subtitle: "Six window templates: browser, viewer, editor, track editor, settings, table", Component: C33 },
+  { id: "layouts", group: "Components", name: "App layouts", subtitle: "Window templates beside the frame: settings; browser and editor until their windows are rebuilt", Component: C33 },
   { id: "window-frame", group: "Components", name: "Window frame", subtitle: "The frame of every app window, the edit lock's states, Saved and Changed", Component: C40 },
   { id: "navigation", group: "Components", name: "Navigation", subtitle: "Tab bar, sidebar navigation, breadcrumb, tree, pagination, load more", Component: C34 },
   { id: "os", group: "Components", name: "OS chrome", subtitle: "Window, taskbar, launcher, file tiles, environment marker, app icon, snap grip, task view, sign-in, project picker", Component: C35 },

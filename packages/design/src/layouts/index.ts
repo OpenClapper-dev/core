@@ -4,6 +4,3 @@ export * from "./EditorLayout";
 export * from "./LockControl";
 export * from "./SavedMark";
 export * from "./SettingsLayout";
-export * from "./TableLayout";
-export * from "./TrackLayout";
-export * from "./ViewerLayout";
