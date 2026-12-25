@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "preact/hooks";
 import { AppIcon, TaskView as TaskViewPanel } from "@openclapper/design";
-import { appDef } from "../apps/registry";
+import { appDef, appSlate } from "../apps/registry";
 import { requestClose } from "./closeGuards";
 import * as wm from "./wm";
 import type { Rect, Win } from "./wm";
@@ -54,7 +54,7 @@ export function TaskView({ onClose }: { onClose: () => void }) {
         windows: all.filter((w) => w.desk === d.id).sort((a, b) => (d.id === active ? b.z - a.z : a.z - b.z)).map((w) => {
           const f = frame(w);
           const def = appDef(w.app);
-          return { id: w.id, title: w.title, minimized: w.mode === "min", icon: def && <AppIcon glyph={def.glyph} color={def.color} size={16} />, box: f && { x: f.x / view.w, y: f.y / view.h, w: f.w / view.w, h: f.h / view.h } };
+          return { id: w.id, title: w.title, minimized: w.mode === "min", icon: def && <AppIcon {...appSlate(def.id)} size={16} />, box: f && { x: f.x / view.w, y: f.y / view.h, w: f.w / view.w, h: f.h / view.h } };
         }),
       }))}
       preview={(id) => { const w = all.find((x) => x.id === id); return w ? <WindowPreview win={w} frame={frame(w) ?? w.bounds} /> : null; }}

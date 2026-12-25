@@ -1,7 +1,7 @@
 import { useMemo } from "preact/hooks";
 import { AppIcon, CommandPalette, type PaletteItem } from "@openclapper/design";
 import type { FileRec } from "../api";
-import { appDef, apps, launch } from "../apps/registry";
+import { appDef, apps, appSlate, launch } from "../apps/registry";
 import * as store from "../files";
 import { kindOf, lookOf } from "../fileKinds";
 import * as ops from "../fileOps";
@@ -32,13 +32,13 @@ export function Search({ projectId, onClose }: { projectId: string; onClose: () 
     const l = lookOf(f, byId);
     const thumb = thumbOf(f, inHome ? homeFiles : files);
     const values = Object.values(f.values ?? {}).map((v) => (Array.isArray(v) ? v.join(" ") : String(v))).join(" ");
-    return { id: `file-${f.id}`, group: "Files", label: f.name, meta: where(f, inHome), keywords: values, art: thumb ? <img src={thumb} alt="" loading="lazy" /> : <AppIcon glyph={l.glyph} color={l.color} size={24} /> };
+    return { id: `file-${f.id}`, group: "Files", label: f.name, meta: where(f, inHome), keywords: values, art: thumb ? <img src={thumb} alt="" loading="lazy" /> : <AppIcon {...l.slate} size={24} /> };
   };
   const items: PaletteItem[] = useMemo(() => {
     const listed = (list: FileRec[]) => list.filter((f) => !f.internal_of && !f.fixed && !["preferences", "property", "naming"].includes(f.type)).sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
     return [
-      ...windows.map((w): PaletteItem => { const d = appDef(w.app); return { id: `win-${w.id}`, group: "Open windows", label: w.title, meta: d?.name, art: <AppIcon glyph={d?.glyph} color={d?.color} size={24} /> }; }),
-      ...apps().map((a): PaletteItem => ({ id: `app-${a.id}`, group: "Apps", label: a.name, meta: a.about, art: <AppIcon glyph={a.glyph} color={a.color} size={24} /> })),
+      ...windows.map((w): PaletteItem => { const d = appDef(w.app); return { id: `win-${w.id}`, group: "Open windows", label: w.title, meta: d?.name, art: <AppIcon {...appSlate(w.app)} size={24} /> }; }),
+      ...apps().map((a): PaletteItem => ({ id: `app-${a.id}`, group: "Apps", label: a.name, meta: a.about, art: <AppIcon {...appSlate(a.id)} size={24} /> })),
       ...[...listed(files).map((f) => fileItem(f, false)), ...listed(homeFiles).map((f) => fileItem(f, true))],
     ];
   }, [windows, project.files, home.files]);

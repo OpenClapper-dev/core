@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppIcon, Dialog, FileTile, List, ListRow, SearchInput, dragKind, dragThing, useDropTargets, useMarquee, type Dragged } from "@openclapper/design";
 import type { FileRec, Root } from "../api";
 import { emptyBin } from "../apps/BinView";
-import { apps, launch } from "../apps/registry";
+import { apps, appSlate, launch } from "../apps/registry";
 import { kindOf, lookOf, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
@@ -34,8 +34,8 @@ function ShortcutPicker({ files, onPick, close }: { files: readonly FileRec[]; o
       <div ref={box} className="st-pick">
         <SearchInput value={q} onChange={setQ} placeholder="Apps, folders and files" />
         <List className="st-pick__list">
-          {hitApps.map((a) => <ListRow key={a.id} leading={<AppIcon glyph={a.glyph} color={a.color} size={20} />} meta="App" onClick={() => { close(); onPick({ app: a.id }); }}>{a.name}</ListRow>)}
-          {hitFiles.map((f) => { const l = lookOf(f, map); return <ListRow key={f.id} leading={<AppIcon glyph={l.glyph} color={l.color} size={20} />} meta={kindOf(f.type).label} onClick={() => { close(); onPick({ file: f }); }}>{f.name}</ListRow>; })}
+          {hitApps.map((a) => <ListRow key={a.id} leading={<AppIcon {...appSlate(a.id)} size={20} />} meta="App" onClick={() => { close(); onPick({ app: a.id }); }}>{a.name}</ListRow>)}
+          {hitFiles.map((f) => { const l = lookOf(f, map); return <ListRow key={f.id} leading={<AppIcon {...l.slate} size={20} />} meta={kindOf(f.type).label} onClick={() => { close(); onPick({ file: f }); }}>{f.name}</ListRow>; })}
           {!hitApps.length && !hitFiles.length && <ListRow disabled>Nothing matches</ListRow>}
         </List>
       </div>
@@ -119,7 +119,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
   const dragStart = (id: string) => (e: PointerEvent) => {
     const p = here(e), s = cellSpot(grid, cells.get(id)!), done = () => { grab.current = null; };
     grab.current = { dx: p.x - s.x, dy: p.y - s.y, x: p.x, y: p.y };
-    if (id === BIN) { dragThing(e, () => BIN_ICON.of(true, { icon: <AppIcon glyph="trash" color={12} size={20} />, name: "Recycle bin" }), done); return; }
+    if (id === BIN) { dragThing(e, () => BIN_ICON.of(true, { icon: <AppIcon {...appSlate("bin")} size={20} />, name: "Recycle bin" }), done); return; }
     ops.dragFiles(e, map, () => { if (sel.includes(id)) return chosen; setSel([id]); return [map.get(id)!]; }, done);
   };
   const filesOf = (d: Dragged) => (ops.FILES.in(d) ?? []).map((id) => map.get(id)).filter((f): f is FileRec => !!f);
@@ -210,7 +210,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
         const folderLike = kindOf(f.type).holds;
         return (
           <div key={f.id} className="st-icon" style={at(f.id)} data-icon-id={f.id} onPointerDown={dragStart(f.id)} {...(folderLike ? dropInto(f) : {})}>
-            <FileTile name={f.name} icon={<AppIcon glyph={l.glyph} color={l.color} size={36} />} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id}
+            <FileTile name={f.name} icon={<AppIcon {...l.slate} size={36} />} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id}
               onClick={(e) => pick(f.id, e)} onDblClick={() => open(f)} onContextMenu={(e) => iconMenu(f, e)} />
           </div>
         );

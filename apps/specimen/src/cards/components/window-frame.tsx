@@ -17,7 +17,7 @@ function Demo() {
     <div>
       <L>window frame · slate, name, lock, saved, tools · views, main action, ⋯ · a second bar · panels · status bar</L>
       <div style={{ ...box, height: 280 }}>
-        <AppFrame slate={{ glyph: "slate", color: 1 }} name={name} onRename={editing ? setName : undefined}
+        <AppFrame slate={{ kind: "file", glyph: "slate", color: 1 }} name={name} onRename={editing ? setName : undefined}
           lock={<LockControl what="shot" editing={editing} by={null} onEdit={() => setEditing(true)} onStop={() => setEditing(false)} />}
           saved={editing && <SavedMark state="saved" />}
           views={<Segmented label="View" value={view} onChange={setView} options={[{ value: "a", icon: "grid", title: "Cards" }, { value: "b", icon: "list", title: "Table" }]} />}
@@ -34,7 +34,7 @@ function Demo() {
       </div>
       <L>no panels, a fixed name · ⋯ holds the window's own entries</L>
       <div style={{ ...box, height: 110 }}>
-        <AppFrame slate={{ glyph: "trash", color: 12 }} name="Recycle bin" action={<Button size="sm" icon="history" disabled>Restore</Button>} menu={[{ id: "empty", label: "Empty the bin…", icon: "trash", danger: true, run: () => {} }]} status="0 entries"><div style={fill}>The list</div></AppFrame>
+        <AppFrame slate={{ kind: "app", glyph: "trash", color: 12 }} name="Recycle bin" action={<Button size="sm" icon="history" disabled>Restore</Button>} menu={[{ id: "empty", label: "Empty the bin…", icon: "trash", danger: true, run: () => {} }]} status="0 entries"><div style={fill}>The list</div></AppFrame>
       </div>
       <L>edit lock · you edit · nobody · someone else · another window of yours</L>
       <div style={{ display: "grid", justifyItems: "start", gap: 8, marginBottom: 12 }}>

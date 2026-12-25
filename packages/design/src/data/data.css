@@ -145,6 +145,7 @@
 .oc-batt--red>i{background:color-mix(in srgb,var(--danger) 45%,var(--surface-sunken))}
 .oc-batt>b{position:relative;padding:0 6px;font:700 11px/1 var(--font-mono);color:var(--text);white-space:nowrap}
 .oc-batt--unknown>b{color:var(--text-disabled)}
+.oc-devicebadge{flex:none;display:inline-grid;place-items:center;border-radius:50%;background:var(--oc-badge);color:var(--app-body)}
 .oc-device{display:flex;align-items:flex-start;gap:var(--space-5);padding:var(--space-4) var(--space-5);border:var(--border-w) solid var(--border-control);border-left:5px solid var(--c);border-radius:var(--radius-card);background:var(--surface)}
 .oc-device.is-current{border-color:var(--accent);border-left-color:var(--c);box-shadow:0 0 0 1px var(--accent)}
 .oc-device.is-off{background:var(--surface-sunken)}

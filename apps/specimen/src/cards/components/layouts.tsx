@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { AppIcon, AppWindow, BrowserLayout, Button, EditorLayout, FormField, SettingsGroup, SettingsLayout, SidebarNav, Switch, TextInput, ThumbnailTile, ToolRail, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
 
 const Ph = () => <span style={{ position: "absolute", inset: 0, background: "linear-gradient(160deg,#6a6a6a,#262626 70%)" }} />;
-const Win = ({ t, g, c, children }: { t: string; g: IconName; c: number; children?: ComponentChildren }) => <div style={{ position: "relative", height: 190 }}><AppWindow title={t} icon={<AppIcon glyph={g} color={c} size={16} />} focused resizable={false} style={{ inset: 0, minWidth: 0 }}>{children}</AppWindow></div>;
+const Win = ({ t, g, c, children }: { t: string; g: IconName; c: number; children?: ComponentChildren }) => <div style={{ position: "relative", height: 190 }}><AppWindow title={t} icon={<AppIcon kind="app" glyph={g} color={c} size={16} />} focused resizable={false} style={{ inset: 0, minWidth: 0 }}>{children}</AppWindow></div>;
 const nav: { items: { id: string; label: string; icon: IconName }[] }[] = [{ items: [{ id: "a", label: "Section A", icon: "folder" }, { id: "b", label: "Section B", icon: "folder" }] }];
 
 export default function Card() {

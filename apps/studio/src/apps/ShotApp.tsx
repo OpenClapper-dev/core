@@ -14,7 +14,7 @@ import {
 import { DEFAULT_ITEM_MS, ITEM_MS, emptyCanvas, itemUnits, newProgression, type CanvasBody, type ItemData, type PresetBody, type Progression } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
-import { kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { duplicateFile, openFile } from "../fileOps";
 import * as store from "../files";
 import { confirm, contextMenu, prompt, toast, toastError, type MenuEntry } from "../hosts";
@@ -368,7 +368,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const contentRef = useRef<HTMLDivElement>(null);
   const toTrack = ontoTargets(() => contentRef.current, (i) => {
     const x = map.get(doc.content[i]);
-    return shot && !readonly && x && isPicture(x) ? CONTENT.of({ shot: f.id, id: x.id }, { icon: <AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={20} />, name: x.name }) : null;
+    return shot && !readonly && x && isPicture(x) ? CONTENT.of({ shot: f.id, id: x.id }, { icon: <AppIcon {...fileSlate(x)} size={20} />, name: x.name }) : null;
   });
   const drops = useDropTargets();
   const pictureIn = (d: Dragged) => { const c = CONTENT.in(d); return c?.shot === f.id ? c.id : null; };
@@ -395,7 +395,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
       <div className="sh-box" onDblClick={() => entry && (entry.type === "canvas" ? edit(entry.id) : open(entry))}>{isPicture(entry ?? undefined) ? <Pic seen={seen} mode={mode} overlay={over} label /> : <Pic seen={seen} />}</div>
       <span className="sh-caption">
         {fromProg && <><span className="sh-rec" />{progFile!.name} · <span className="oc-num">{clock(tt)}</span> ·</>}
-        <AppIcon glyph={kindOf(entry!.type).glyph} color={kindOf(entry!.type).color} size={20} />{entry!.name}{seen.name && <> · {seen.name} <small>({SOURCE[seen.source]})</small></>}{entry!.internal_of && <Badge icon="lock">internal</Badge>}
+        <AppIcon {...fileSlate(entry!)} size={20} />{entry!.name}{seen.name && <> · {seen.name} <small>({SOURCE[seen.source]})</small></>}{entry!.internal_of && <Badge icon="lock">internal</Badge>}
       </span>
       <span className="sh-stageacts">
         {previewing && pdoc && <Button size="sm" icon="slideshow" title="Show the picture at the progression's playhead again" onClick={() => setPreview(null)}>Back to the playhead</Button>}
@@ -423,9 +423,9 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const fileTab = (
     <>
       <header className="sh-head">
-        <span className="sh-head__art sh-box">{cover ? <Pic seen={see(cover.ref, ctx, cover.def)} /> : <AppIcon glyph={kind.glyph} color={kind.color} size={48} />}</span>
+        <span className="sh-head__art sh-box">{cover ? <Pic seen={see(cover.ref, ctx, cover.def)} /> : <AppIcon {...fileSlate(f)} size={48} />}</span>
         <TextInput size="sm" value={name} aria-label="Name" maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />
-        <span className="sh-head__type"><AppIcon glyph={kind.glyph} color={kind.color} size={20} />{kind.label}<small>{cover ? (cover.progression ? ` · thumbnail: the first picture of ${map.get(cover.progression)?.name ?? "its progression"} (the first entry of the content)` : " · thumbnail: the first entry of the content") : thumbAt >= 0 ? " · thumbnail: an empty progression, a placeholder" : ""}</small></span>
+        <span className="sh-head__type"><AppIcon {...fileSlate(f)} size={20} />{kind.label}<small>{cover ? (cover.progression ? ` · thumbnail: the first picture of ${map.get(cover.progression)?.name ?? "its progression"} (the first entry of the content)` : " · thumbnail: the first entry of the content") : thumbAt >= 0 ? " · thumbnail: an empty progression, a placeholder" : ""}</small></span>
       </header>
       <PropertyList key={f.id}>
         <PropertySections projectId={projectId} targets={[f]} defs={defs} files={files} />
@@ -434,7 +434,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
         {internal.length > 0 && (
           <PropertySection title={`Internal files · ${internal.length}`} icon="lock">
             <ul className="sh-internal">{internal.map((x) => (
-              <li key={x.id}><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={20} /><span className="sh-internal__name">{x.name}<small>{role(x)}</small></span>
+              <li key={x.id}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-internal__name">{x.name}<small>{role(x)}</small></span>
                 {x.type === "canvas" && <Button size="sm" variant="quiet" icon="edit" label={`Edit ${x.name} here`} onClick={() => edit(x.id)} />}
                 {x.type === "progression" && <Button size="sm" variant="quiet" icon="slideshow" label={`Open ${x.name} in the panel`} onClick={() => pickProgression(x.id)} />}
                 {!readonly && x.type !== "progression" && <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "release", label: "Make it a project file…", icon: "external" }, { id: "delete", label: "Delete", icon: "trash", danger: true, disabled: role(x) !== "Not used any more" }]}
@@ -491,7 +491,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
       <header className="sh-head">
         <span className="sh-head__art sh-box"><Pic seen={(focusSeen ?? seen)!} overlay={focusItem && prog?.overlayShown ? overlaySrc : null} /></span>
         <strong>{tabFile.name}</strong>
-        <span className="sh-head__type"><AppIcon glyph={kindOf(tabFile.type).glyph} color={kindOf(tabFile.type).color} size={20} />{kindOf(tabFile.type).label}<span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="external" onClick={() => open(tabFile)}>Open</Button>{tabFile.type === "canvas" && <Button size="sm" icon="edit" onClick={() => edit(tabFile.id)}>Edit here</Button>}</span>
+        <span className="sh-head__type"><AppIcon {...fileSlate(tabFile)} size={20} />{kindOf(tabFile.type).label}<span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="external" onClick={() => open(tabFile)}>Open</Button>{tabFile.type === "canvas" && <Button size="sm" icon="edit" onClick={() => edit(tabFile.id)}>Edit here</Button>}</span>
       </header>
       {tabFile.internal_of && <Banner tone="info" icon="lock" action={tabFile.internal_of === f.id ? <Button size="sm" variant="quiet" onClick={() => void release(tabFile)}>Make it a project file</Button> : undefined}>An internal file of {tabFile.internal_of === f.id ? `this ${kind.label.toLowerCase()}` : map.get(tabFile.internal_of)?.name ?? "this shot"}.</Banner>}
       <PropertyList key={tabFile.id + (focusItem ? focusItem.key : "c")}>
@@ -585,7 +585,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const throughList = through.length > 0 && (
     <details className="sh-through"><summary>{through.length} {through.length === 1 ? "file counts" : "files count"} as content through a progression without being listed</summary>
       <div className="sh-chips">{through.map((id) => { const x = map.get(id)!; return <button key={id} type="button" className="st-tag" title="Click to look at it; the menu lists it in the content" onClick={() => { setPreview(null); setPlaying(false); const i = items.findIndex((it) => it.to === id); if (i >= 0) { seek(starts[i]); setSel([items[i].key]); } }}
-        onContextMenu={(e) => { e.preventDefault(); if (!readonly) contextMenu(e, [{ id: "list", label: "List it in the content", icon: "plus", run: () => change((c) => ({ content: [...c.content, id] })) }, { id: "thumb", label: "Use as thumbnail", icon: "image", run: () => toTop(id) }]); }}><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={16} />{x.name}</button>; })}</div>
+        onContextMenu={(e) => { e.preventDefault(); if (!readonly) contextMenu(e, [{ id: "list", label: "List it in the content", icon: "plus", run: () => change((c) => ({ content: [...c.content, id] })) }, { id: "thumb", label: "Use as thumbnail", icon: "image", run: () => toTop(id) }]); }}><AppIcon {...fileSlate(x)} size={16} />{x.name}</button>; })}</div>
     </details>
   );
   const isCur = (id: string) => (map.get(id)?.type === "progression" ? id === progFile?.id : previewing === id);
@@ -598,7 +598,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
             <li key={id} data-sort role="button" tabIndex={0} className={cx("sh-line", isCur(id) && "is-current", missing && "is-missing")} style={sortL.style(i)} onPointerDown={readonly ? undefined : sortL.start(i)} onKeyDown={readonly ? undefined : sortL.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}>
               <Icon name="grip" size={12} /><span className="sh-line__art sh-box"><Pic seen={s} /></span>
               <span className="sh-line__name">{missing ? missingName(x) : x!.name}{i === thumbAt && <> <Badge tone="accent">Thumbnail</Badge></>}</span>
-              <span className="sh-line__type">{x && !missing && <><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={20} />{metaOf(x)}</>}</span>
+              <span className="sh-line__type">{x && !missing && <><AppIcon {...fileSlate(x)} size={20} />{metaOf(x)}</>}</span>
               {menuOf(id, i)}
             </li>
           );
@@ -615,7 +615,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
           return (
             <div key={id} data-sort role="button" tabIndex={0} className={cx("sh-tile", isCur(id) && "is-current", id === progFile?.id && "is-active", missing && "is-missing")} style={sortC.style(i)} onPointerDown={readonly ? undefined : sortC.start(i)} onKeyDown={readonly ? undefined : sortC.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}
               title={x?.type === "progression" ? "A progression: click to open it in the panel above" : isPicture(x) ? "Click to look at it on the stage; drag it onto the progression's track" : undefined}>
-              <span className="sh-tile__art sh-box"><Pic seen={s} />{x && !missing && x.type !== "photo" && <span className="sh-tile__type"><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={20} /></span>}{x?.internal_of && <span className="sh-tile__lock" title="An internal file"><Icon name="lock" size={10} /></span>}{i === thumbAt && <span className="sh-tile__thumb">Thumbnail</span>}</span>
+              <span className="sh-tile__art sh-box"><Pic seen={s} />{x && !missing && x.type !== "photo" && <span className="sh-tile__type"><AppIcon {...fileSlate(x)} size={20} /></span>}{x?.internal_of && <span className="sh-tile__lock" title="An internal file"><Icon name="lock" size={10} /></span>}{i === thumbAt && <span className="sh-tile__thumb">Thumbnail</span>}</span>
               <span className="sh-tile__name">{missing ? missingName(x) : x!.name}</span>
               <span className="sh-tile__meta">{!missing && metaOf(x)}</span>
               {menuOf(id, i)}
@@ -637,7 +637,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   return (
     <div className="oc-app">
       <Toolbar>
-        <AppIcon glyph={kind.glyph} color={kind.color} size={24} /><strong className="st-title">{f.name}</strong>
+        <AppIcon {...fileSlate(f)} size={24} /><strong className="st-title">{f.name}</strong>
         {shot && <LockControl what="shot" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(flush)} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
         <ToolbarSpacer />
         {!editing && <Segmented label="View mode" value={mode} disabled={!seen?.rect} onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />}
@@ -649,7 +649,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
           <div className="sh-edit">
             <div className="sh-host">
               <Button size="sm" icon="arrow-left" onClick={done}>Back to {f.name}</Button>
-              <span className="sh-host__crumb"><AppIcon glyph={kind.glyph} color={kind.color} size={20} />{f.name}{editFile.internal_of && editFile.internal_of !== f.id && <><Icon name="chevron-right" size={12} /><AppIcon glyph="slideshow" color={10} size={20} />{map.get(editFile.internal_of)?.name}</>}<Icon name="chevron-right" size={12} /><AppIcon glyph="brush" color={7} size={20} /><strong>{editFile.id === pdoc?.overlay ? "Overlay" : editFile.name}</strong></span>
+              <span className="sh-host__crumb"><AppIcon {...fileSlate(f)} size={20} />{f.name}{editFile.internal_of && editFile.internal_of !== f.id && <><Icon name="chevron-right" size={12} /><AppIcon kind="file" glyph="slideshow" color={10} size={20} />{map.get(editFile.internal_of)?.name}</>}<Icon name="chevron-right" size={12} /><AppIcon {...fileSlate(editFile)} size={20} /><strong>{editFile.id === pdoc?.overlay ? "Overlay" : editFile.name}</strong></span>
               <span className="sh-host__note">{editFile.internal_of ? <><Icon name="lock" size={12} /> Internal file of this {kind.label.toLowerCase()}</> : <><Icon name="link" size={12} /> A project file: changes show everywhere it is used</>}</span>
               <span style={{ flex: 1 }} />
               {overlayEditing && <Checkbox checked={dim} onChange={setDim}>Dim the backdrop</Checkbox>}
@@ -674,6 +674,5 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
 
 /** A file as a chip that opens it. */
 function Chip({ f, onOpen }: { f: FileRec; onOpen: (f: FileRec) => void }) {
-  const k = kindOf(f.type);
-  return <button type="button" className="st-tag" title={`Open ${f.name}`} onClick={() => onOpen(f)}><AppIcon glyph={k.glyph} color={k.color} size={16} />{f.name}</button>;
+  return <button type="button" className="st-tag" title={`Open ${f.name}`} onClick={() => onOpen(f)}><AppIcon {...fileSlate(f)} size={16} />{f.name}</button>;
 }

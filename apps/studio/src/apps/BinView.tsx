@@ -2,11 +2,11 @@ import { useRef, useState } from "preact/hooks";
 import { AppFrame, AppIcon, Button, EmptyState, SearchInput, Table } from "@openclapper/design";
 import { binDaysLeft } from "@openclapper/model";
 import type { Root } from "../api";
-import { kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import * as store from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
-import { appDef } from "./registry";
+import { appSlate } from "./registry";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const count = (n: number, one = "file") => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -55,7 +55,7 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
   }), keys);
 
   return (
-    <AppFrame slate={appDef("bin")!} name="Recycle bin"
+    <AppFrame slate={appSlate("bin")} name="Recycle bin"
       tools={<span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>}
       action={<Button size="sm" icon="history" disabled={!chosen.length} onClick={() => void restore(chosen)}>Restore</Button>}
       menu={[
@@ -72,7 +72,7 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
               const days = binDaysLeft(f.deleted_at!);
               return {
                 id: f.id,
-                name: <span className="st-name"><AppIcon glyph={k.glyph} color={k.color} size={20} />{f.name}{!!f.binned_with && <span className="st-note"> · with {count(f.binned_with)}</span>}</span>,
+                name: <span className="st-name"><AppIcon {...fileSlate(f)} size={20} />{f.name}{!!f.binned_with && <span className="st-note"> · with {count(f.binned_with)}</span>}</span>,
                 type: k.label,
                 was: f.internal_of ? "Inside another file" : f.container ? live.get(f.container)?.name ?? "A folder that is gone" : "Top level",
                 when: when(f.deleted_at!),

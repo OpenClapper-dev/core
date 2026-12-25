@@ -1,9 +1,10 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { AppIcon, Button, EmptyState, FileCard, FileGrid, SearchInput, Spinner, Toolbar, ToolbarSpacer } from "@openclapper/design";
+import { appFor, appSlate } from "./registry";
 import type { FileRec } from "../api";
 import * as store from "../files";
-import { kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { renameFile } from "../fileOps";
 import { contextMenu, toastError } from "../hosts";
 import { thumbOf } from "../photoParts";
@@ -47,7 +48,7 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
   return (
     <div className="oc-app st-start">
       <Toolbar>
-        <span className="st-start__title"><AppIcon glyph={kind.glyph} color={kind.color} size={24} />{kind.plural}</span>
+        <span className="st-start__title"><AppIcon {...appSlate(appFor(type)?.id ?? "")} size={24} />{kind.plural}</span>
         <ToolbarSpacer />
         <SearchInput size="sm" placeholder={`Search ${kind.plural.toLowerCase()}`} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         {action}
@@ -61,7 +62,7 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra,
             {extra}
             {list.map((f) => {
               const thumb = thumbOf(f, files);
-              return <FileCard key={f.id} name={f.name} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} art={thumb ? <img src={thumb} alt="" loading="lazy" draggable={false} /> : <AppIcon glyph={kind.glyph} color={kind.color} size={48} />} picture={!!thumb}
+              return <FileCard key={f.id} name={f.name} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} art={thumb ? <img src={thumb} alt="" loading="lazy" draggable={false} /> : <AppIcon {...fileSlate(f)} size={48} />} picture={!!thumb}
                 title={`Open ${f.name}`} onClick={() => open(f)} onContextMenu={(e) => menu(f, e)}
                 onKeyDown={(e) => { if (e.key === "Enter") open(f); if (e.key === "F2") { e.preventDefault(); void renameFile(f); } }} />;
             })}

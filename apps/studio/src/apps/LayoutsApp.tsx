@@ -303,7 +303,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   ];
   const nameOf = (x: { name: string }) => x.name || "A device";
   return (
-    <AppFrame slate={kindOf("layout")} name={name} onRename={file ? (to) => store.rename(file, to).catch(toastError) : undefined}
+    <AppFrame slate={{ kind: "file", ...kindOf("layout") }} name={name} onRename={file ? (to) => store.rename(file, to).catch(toastError) : undefined}
       lock={locked ? <Badge icon="lock">Built in, read-only</Badge> : undefined}
       saved={locked ? undefined : <SavedMark state={status === "invalid" ? "unsaved" : status === "waiting" ? "changed" : "saved"} />}
       tools={(

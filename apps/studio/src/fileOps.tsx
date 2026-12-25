@@ -22,7 +22,7 @@ export const dragFiles = (e: PointerEvent, map: ReadonlyMap<string, FileRec>, li
   const files = list(), [f] = files;
   if (!f) return null;
   const l = lookOf(f, map), many = files.length > 1;
-  return FILES.of(files.map((x) => x.id), { icon: many ? <Icon name="files" /> : <AppIcon glyph={l.glyph} color={l.color} size={20} />, name: many ? count(files.length) : f.name, count: files.length });
+  return FILES.of(files.map((x) => x.id), { icon: many ? <Icon name="files" /> : <AppIcon {...l.slate} size={20} />, name: many ? count(files.length) : f.name, count: files.length });
 }, onEnd);
 
 const nameCheck = (v: string) => (!v ? "Type a name" : v.length > MAX_FILE_NAME ? `At most ${MAX_FILE_NAME} characters` : null);

@@ -1,8 +1,13 @@
 // Port of components/os/os.card.html.
 import { AppIcon, AppWindow, Button, EnvMarker, FileTile, Launcher, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
+import { Fragment } from "preact";
 import { L, Pair } from "../../kit";
 
-const ai = (g: IconName, c: number, s?: number) => <AppIcon glyph={g} color={c} size={s || 16} />;
+const SIZES = [16, 20, 24, 32, 48];
+/** Apps, and what each opens: the same glyph and colour, striped and plain. */
+const KINDS: [string, string, IconName, number][] = [["Files", "Folder", "folder", 5], ["Shot", "Shot 012", "slate", 1], ["Canvas", "Canvas 019", "brush", 7], ["Timeline", "Day 1", "timeline", 6], ["Settings", "Naming", "settings", 0], ["Recycle bin", "", "trash", 12]];
+
+const ai = (g: IconName, c: number, s?: number) => <AppIcon kind="app" glyph={g} color={c} size={s || 16} />;
 
 function Demo() {
   return (
@@ -20,6 +25,15 @@ function Demo() {
           <EnvMarker env="staging" /><TaskbarClock>14:32</TaskbarClock>
         </Taskbar>
       </div>
+      <L>app icons at 16, 20, 24, 32, 48 px · an app is striped (two stripes under 24 px), its file plain</L>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, max-content)", gap: "4px 32px", marginBottom: 10, fontSize: 12 }}>
+        {KINDS.map(([app, file, g, c]) => (
+          <Fragment key={app}>
+            <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="app" glyph={g} color={c} size={s} />)}{app}</div>
+            <div className="r">{file && <>{SIZES.map((s) => <AppIcon key={s} kind="file" glyph={g} color={c} size={s} />)}{file}</>}</div>
+          </Fragment>
+        ))}
+      </div>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
         <div>
           <L>file tiles · icon size: selected, shortcut, drop target, image</L>
@@ -28,11 +42,12 @@ function Demo() {
           <div className="r" style={{ alignItems: "flex-start", gap: 2, minHeight: 112 }}><FileTile kind="file" name="Call sheet day 2 harbour exteriors final.md" /><FileTile kind="file" name="Call sheet day 2 harbour exteriors final.md" selected /><FileTile kind="file" name="Call sheet.md" shortcut /><FileTile kind="folder" name="Scouting" shortcut selected /></div>
           <L>list size</L>
           <FileTile kind="folder" view="list" name="Scouting" meta="24 items" /><FileTile kind="image" view="list" name="Ref_04.jpg" meta="4.2 MB" selected />
-          <L>environment · app icon 16 · 24 · 32 · 48 · off</L>
+          <L>environment</L>
           <div className="r"><EnvMarker /><EnvMarker env="staging" /><EnvMarker env="development" /></div>
-          <div className="r">{ai("camera", 1, 16)}{ai("camera", 1, 24)}{ai("camera", 1, 32)}{ai("camera", 1, 48)}<AppIcon glyph="sun" size={32} off /></div>
+          <L>a file with a colour of its own (a collection) · an extension that is off</L>
+          <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="file" glyph="layers" stick="#ff7a00" size={s} />)}<AppIcon kind="app" glyph="sun" size={32} off /></div>
           <L>app icon colours 0 to 12</L>
-          <div className="r">{Array.from({ length: 13 }, (_, i) => <AppIcon key={i} glyph="camera" color={i} size={32} label={`colour ${i}`} />)}</div>
+          <div className="r">{Array.from({ length: 13 }, (_, i) => <AppIcon key={i} kind="app" glyph="camera" color={i} size={32} label={`colour ${i}`} />)}</div>
         </div>
         <div style={{ position: "relative" }}>
           <Launcher style={{ position: "static", width: "100%" }} apps={[{ id: "f", label: "Files", glyph: "folder", color: 5 }, { id: "c", label: "Camera", glyph: "camera", color: 1 }, { id: "m", label: "Map", glyph: "map", color: 3 }, { id: "t", label: "Timeline", glyph: "film", color: 8 }, { id: "s", label: "Settings", glyph: "sliders" }]} extensions={[{ id: "l", label: "Lights", glyph: "sun", color: 2 }, { id: "x", label: "Flows", glyph: "layers", enabled: false }]} />

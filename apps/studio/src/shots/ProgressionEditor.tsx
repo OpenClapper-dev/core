@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { AppIcon, Badge, Button, Checkbox, DropdownMenu, Icon, NumberInput, Playhead, Select, Slider, TimeRuler, clickSelect, cx, dragKind, useDropTargets, useMarquee, useTimeScrub, type Dragged } from "@openclapper/design";
 import { ITEM_MS, TOTAL_MS, itemUnits, type ItemData, type Progression } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { kindOf } from "../fileKinds";
+import { fileSlate } from "../fileKinds";
 import { FILES } from "../fileOps";
 import { contextMenu, toast } from "../hosts";
 import { bind, isTyping, useKeys } from "../keys";
@@ -271,7 +271,7 @@ export function useProgressionEditor(p: EditorProps) {
         onPointerDown={startClip(i)} onContextMenu={clipMenu(i)}
         onDblClick={() => { p.seek(p.starts[i]); if (k === "zoom") { if (!readonly) p.editZoom(it); } else if (f?.type === "canvas") p.editCanvas(it.to); }}>
         <span className="pg-clip__cells">{us.map((u, j) => { const at = pictureOf(it, files, u); return <span key={j} className="pg-cell">{j > 0 && smooth && <i className="pg-cell__arrow"><Icon name="arrow-right" size={10} /></i>}<span className="sh-box"><Pic seen={see(at.ref, ctx, body.frame, at.u)} overlay={body.overlayShown ? p.overlaySrc : null} /></span></span>; })}</span>
-        <span className="pg-clip__label">{k === "zoom" ? <Icon name="zoom-in" size={12} /> : k === "move" ? <Icon name="arrow-right" size={12} /> : f && <AppIcon glyph={kindOf(f.type).glyph} color={kindOf(f.type).color} size={16} />}<b>{name}</b>{sub && <small>{sub}</small>}<i className="oc-num">{clock(d)}</i></span>
+        <span className="pg-clip__label">{k === "zoom" ? <Icon name="zoom-in" size={12} /> : k === "move" ? <Icon name="arrow-right" size={12} /> : f && <AppIcon {...fileSlate(f)} size={16} />}<b>{name}</b>{sub && <small>{sub}</small>}<i className="oc-num">{clock(d)}</i></span>
         {!readonly && <i className="pg-clip__trim" data-no-marquee title={each ? "Drag to change how long it holds" : "Drag to change how long it holds (the timing becomes each its own)"} onPointerDown={each ? startTrim(i) : (e) => { e.stopPropagation(); setTiming("each"); }} />}
       </div>
     );

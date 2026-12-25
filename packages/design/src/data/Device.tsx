@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { AppIcon } from "../os/AppIcon";
+import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
 import { cx } from "../util";
 
@@ -23,6 +23,18 @@ export function BatteryBar({ charge, minutes, label = "Charge", className }: { c
 }
 
 /**
+ * A device type's icon (#536): its glyph in a round badge of the type's colour. Hardware is neither an app nor a
+ * file, so it never gets a slate. Colours are the slates' (`--app-0` to `--app-12`), the same in both themes.
+ */
+export function DeviceBadge({ icon, color, size = 20, label, className }: { icon: IconName; color: number; size?: number; label?: string; className?: string }) {
+  return (
+    <span className={cx("oc-devicebadge", className)} style={{ width: size, height: size, "--oc-badge": `var(--app-${color})` }} role={label ? "img" : undefined} aria-label={label}>
+      <Icon name={icon} size={2 * Math.round(size * 0.3)} />
+    </span>
+  );
+}
+
+/**
  * One device across the full width (U6, Devices as cards): who it is with its type's colour, its connection and
  * battery, and beside that what it exposes, ready to use (`children`). `off`: asleep or not reachable.
  */
@@ -33,7 +45,7 @@ export function DeviceCard({ icon, color, name, sub, connection, battery, off, s
   return (
     <section className={cx("oc-device", off && "is-off", selected && "is-current", className)} style={{ "--c": `var(--cat-${color})` }}>
       <div className="oc-device__who" onClick={onOpen} role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined} onKeyDown={(e) => { if (onOpen && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(); } }}>
-        <AppIcon glyph={icon} color={color} size={32} />
+        <DeviceBadge icon={icon} color={color} size={32} />
         <span className="oc-device__name"><strong>{name}</strong>{sub && <small>{sub}</small>}</span>
         {connection}
         {battery}

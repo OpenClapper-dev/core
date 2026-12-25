@@ -6,7 +6,7 @@ import type { CanvasBody } from "@openclapper/model";
 import { useState } from "preact/hooks";
 import type { FileRec } from "../api";
 import { photosOf } from "../collections";
-import { kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { Pic } from "../shots/Pic";
 import { see, type Mode, type PicCtx, type Seen } from "../shots/picture";
 import { blocksOf } from "./cut";
@@ -47,7 +47,7 @@ export function SourcePane({ x, frame, files, map, ctx, mode, overlaySrc, canAdd
   const head = (
     <div className="tl-panehead">
       <b>Source</b>
-      {x && <><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={16} /><span className="tl-panehead__name">{m?.label ?? x.name}</span></>}
+      {x && <><AppIcon {...fileSlate(x)} size={16} /><span className="tl-panehead__name">{m?.label ?? x.name}</span></>}
       {members.length > 1 && <span className="oc-num tl-panehead__count">{i + 1} / {members.length}</span>}
       <span style={{ flex: 1 }} />
       {m?.add && <Button size="sm" variant="quiet" icon="plus" disabled={!canAdd} title="After the chosen clip; or drag the picture into the cut" onClick={() => onAdd(m.add!)}>Add to the cut</Button>}

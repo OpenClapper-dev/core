@@ -5,7 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 import { AppIcon, Button, Combobox, colorCss, DropdownMenu, Icon, NumberInput, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
 import { allowedOptions, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, valueError, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "./api";
-import { kindOf } from "./fileKinds";
+import { fileSlate, kindOf } from "./fileKinds";
 import { openFile } from "./fileOps";
 import { openDialog, toastError } from "./hosts";
 import { PinDialog } from "./places/map";
@@ -88,10 +88,10 @@ function Editor({ def, value, parent, files, onChange }: { def: PropertyDef; val
       return (
         <span className="st-tags">
           {mixed && <span className="st-note">Mixed</span>}
-          {list.map((id) => { const f = byId.get(id); const k = f ? kindOf(f.type) : null; return (
+          {list.map((id) => { const f = byId.get(id); return (
             // The chip opens the file; its cross takes it out of the value.
             <span key={id} className="st-tag st-tag--ref">
-              <button type="button" className="st-tag__open" title={f ? `Open ${f.name}` : "The file is gone"} disabled={!f} onClick={() => f && openFile(f, byId)}>{k && <AppIcon glyph={k.glyph} color={k.color} size={16} />}{f?.name ?? "Missing file"}</button>
+              <button type="button" className="st-tag__open" title={f ? `Open ${f.name}` : "The file is gone"} disabled={!f} onClick={() => f && openFile(f, byId)}>{f && <AppIcon {...fileSlate(f)} size={16} />}{f?.name ?? "Missing file"}</button>
               <button type="button" className="st-tag__x" aria-label={`Remove ${f?.name ?? "the missing file"}`} onClick={() => onChange(list.filter((x) => x !== id))}><Icon name="close" size={12} /></button>
             </span>
           ); })}

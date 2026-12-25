@@ -1,5 +1,5 @@
 import type { ComponentType } from "preact";
-import type { IconName } from "@openclapper/design";
+import type { IconName, Slate } from "@openclapper/design";
 import * as wm from "../wm/wm";
 import type { ResourceRef, Size, Win } from "../wm/wm";
 import { BinApp } from "./BinApp";
@@ -98,6 +98,8 @@ export function registerApp(def: AppDef) {
 /** The apps to offer in the current project: the core's and those of the extensions it has on. */
 export const apps = (): readonly AppDef[] => APPS.filter((a) => extensionOn(a.extension));
 export const appDef = (id: string): AppDef | undefined => APPS.find((a) => a.id === id);
+/** An app's icon: striped (docs/design.md, "Icons"). */
+export const appSlate = (id: string): Slate => { const d = appDef(id); return { kind: "app", glyph: d?.glyph ?? "window", color: d?.color ?? 0 }; };
 /** The app registered for a file type, if any. */
 export const appFor = (fileType: string): AppDef | undefined => APPS.find((a) => a.opens?.includes(fileType) && extensionOn(a.extension)) ?? APPS.find((a) => a.opens?.includes(fileType));
 

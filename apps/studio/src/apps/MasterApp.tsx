@@ -10,6 +10,8 @@ import {
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
 import type { PresetBody, TimelineBody } from "@openclapper/model";
+import { appSlate } from "./registry";
+import { fileSlate } from "../fileKinds";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { openFile } from "../fileOps";
@@ -127,7 +129,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
                 <span className="tl-clip__cells">
                   {cells.map((s, k) => { const sn = seenOf(s); return <span key={k} className="tl-cell" style={{ flex: 1 }}><span className="sh-item__art sh-box">{sn ? <Pic seen={sn} /> : <span className="tl-cell__none"><Icon name={s.kind === "placeholder" ? "hourglass" : "warning"} /></span>}</span></span>; })}
                 </span>
-                <span className="tl-clip__label"><AppIcon glyph="timeline" color={6} size={20} /><b>{r.file.name}</b><i className="oc-num">{clock(r.len)}</i></span>
+                <span className="tl-clip__label"><AppIcon {...fileSlate(r.file)} size={20} /><b>{r.file.name}</b><i className="oc-num">{clock(r.len)}</i></span>
               </div>
             );
           })}
@@ -159,7 +161,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
       </ul>
       <p className="sh-note">Not in the master: alternatives and experiments.</p>
       <ul className="tl-files">
-        {outside.map((x) => <li key={x.id} className="tl-file" onDblClick={() => open(x)}><AppIcon glyph="timeline" color={6} size={20} /><span className="sh-pickrow__name">{x.name}<small className="oc-num">{((x.body as Partial<TimelineBody> | undefined)?.clips ?? []).length} clips</small></span><Button size="sm" variant="quiet" icon="plus" onClick={() => save([...order, x.id])}>Add</Button></li>)}
+        {outside.map((x) => <li key={x.id} className="tl-file" onDblClick={() => open(x)}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-pickrow__name">{x.name}<small className="oc-num">{((x.body as Partial<TimelineBody> | undefined)?.clips ?? []).length} clips</small></span><Button size="sm" variant="quiet" icon="plus" onClick={() => save([...order, x.id])}>Add</Button></li>)}
         {!outside.length && <li className="sh-note">Every timeline of the project is in the master.</li>}
       </ul>
       <div className="sh-row" style={{ borderBottom: 0 }}><Button size="sm" icon="plus" onClick={() => void newTimeline()}>New timeline</Button></div>
@@ -185,7 +187,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   return (
     <div className="oc-app">
       <Toolbar>
-        <AppIcon glyph="film" color={1} size={24} /><strong className="st-title">Master timeline</strong>
+        <AppIcon {...appSlate("timeline")} size={24} /><strong className="st-title">Master timeline</strong>
         <ToolbarSpacer />
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Panels back to their places", icon: "refresh" }]} onSelect={() => resetPanels()} />
       </Toolbar>

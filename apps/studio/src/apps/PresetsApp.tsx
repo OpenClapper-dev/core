@@ -5,7 +5,8 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { AppFrame, Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, cx } from "@openclapper/design";
 import { opticsView } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
-import { kindOf } from "../fileKinds";
+import { appSlate } from "./registry";
+import { fileSlate } from "../fileKinds";
 import { bin, loadFiles, rename, useRoot } from "../files";
 import * as api from "../api";
 import { confirm, toast, toastError } from "../hosts";
@@ -39,7 +40,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
   const archived = presets.filter((p) => p.body.archived).length;
 
   return (
-    <AppFrame slate={kindOf("preset")} name={one?.name ?? "Optics presets"} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
+    <AppFrame slate={one ? fileSlate(one.file) : appSlate("presets")} name={one?.name ?? "Optics presets"} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
       lock={one?.body.archived ? <Badge icon="archive">Archived</Badge> : undefined}
       tools={<Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch>}
       action={<Button size="sm" variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}

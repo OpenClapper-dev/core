@@ -2,7 +2,7 @@
 // of the view modes (Outline, Mask, Crop, Full), with the overlay stretched to the frame. Fills the nearest box
 // with `container-type: size` (.sh-box); every thumbnail and the stage use it, so a frame looks the same everywhere.
 import { AppIcon, Icon, colorCss, cx } from "@openclapper/design";
-import { kindOf } from "../fileKinds";
+import { fileSlate } from "../fileKinds";
 import { beyond, type Mode, type Rect, type Seen } from "./picture";
 
 const at = (r: Rect) => ({ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `${r.w * 100}%`, height: `${r.h * 100}%` });
@@ -10,7 +10,7 @@ const at = (r: Rect) => ({ left: `${r.x * 100}%`, top: `${r.y * 100}%`, width: `
 export function Pic({ seen, mode = "crop", overlay, label }: { seen: Seen; mode?: Mode; overlay?: string | null; label?: boolean }) {
   const { file, src, rect, inner } = seen;
   if (seen.missing) return <span className="sh-pic sh-pic--none"><Icon name="warning" size={20} /></span>;
-  if (!src) { const k = file ? kindOf(file.type) : null; return <span className="sh-pic sh-pic--none">{k && <AppIcon glyph={k.glyph} color={k.color} size={40} />}</span>; }
+  if (!src) return <span className="sh-pic sh-pic--none">{file && <AppIcon {...fileSlate(file)} size={40} />}</span>;
   // An overlay not rendered yet (its first save is under way) shows nothing rather than a broken image.
   const over = overlay ? <img key={overlay} className="sh-pic__over" src={overlay} alt="" draggable={false} onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} /> : null;
   if (!rect) return <span className="sh-pic" style={{ "--a": seen.aspect }}><img src={src} alt="" draggable={false} />{over && <span className="sh-pic__overbox" style={{ inset: 0 }}>{over}</span>}</span>;
