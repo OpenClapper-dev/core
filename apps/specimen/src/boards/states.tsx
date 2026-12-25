@@ -241,12 +241,12 @@ type Tok = keyof typeof TOKENS.light;
 /** Where · the text's token · the ground at rest · the ground while pressed. */
 const PHONE: [string, Tok, Tok, Tok][] = [
   ["Button, primary", "textOnAccent", "accent", "accentPressed"],
-  ["Button, approve", "textInverse", "success", "success"],
-  ["Button, danger (solid)", "textInverse", "danger", "danger"],
+  ["Button, approve", "textInverse", "success", "successPressed"],
+  ["Button, danger (solid)", "textInverse", "danger", "dangerPressed"],
   ["Button, danger (outline)", "danger", "surface", "dangerTint"],
   ["Button, outline · icon button · list row · field row · switch row · segment · shot list entry", "text", "surface", "surfacePressed"],
   ["Button, archive", "text", "surfaceHover", "surfacePressed"],
-  ["Hardware: a device's row", "text", "surface", "borderDivider"],
+  ["Hardware: a device's row", "text", "surface", "surfacePressed"],
   ["Secondary text on a pressed row", "textSecondary", "surface", "surfacePressed"],
 ];
 function Phone() {
