@@ -10,6 +10,7 @@ import { PropertySections } from "../propertyEditors";
 import { addStarter, definitionsIn, type Definition } from "../props";
 import { fetchUses, type FileRec, type FileUse, type Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, tintOf, ungroup } from "../collections";
+import { useFileArt } from "../fileArt";
 import { fileSlate, kindOf, lookOf, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
@@ -20,9 +21,7 @@ import { previewImport } from "../importDialog";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "../photoParts";
-import { CoverArt, coverOf } from "../shots/Cover";
 import { MapView, positionOf } from "../places/map";
-import { presetsIn } from "../optics";
 import { setPrefs, usePrefs, type Pin } from "../prefs";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
@@ -140,6 +139,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
 
   const all = files ?? [];
   const map = useMemo(() => store.byId(all), [files]);
+  const art = useFileArt(files, map);
   // A folder or collection that is gone (binned elsewhere) leaves the window at the top level.
   const here = !media && folder && map.get(folder) && kindOf(map.get(folder)!.type).holds ? folder : null;
   // The window names the folder it shows, so opening that folder elsewhere brings this window up (one window per folder).
@@ -426,7 +426,6 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   );
 
   // ---- Main area.
-  const icon = (f: FileRec, size: number) => { const l = lookOf(f, map); return <AppIcon {...l.slate} size={size} off={l.broken} />; };
   const where = (f: FileRec) => (f.container ? map.get(f.container)?.name ?? "" : "Top level");
   const facts = (f: FileRec) => {
     if (f.type === "collection") return count(photosOf(f, all).length, "photo");
@@ -437,25 +436,19 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     return kindOf(f.type).label;
   };
   const uploadOf = (f: FileRec) => uploads.get(f.id)?.state ?? (f.type === "photo" && f.photo && !f.photo.stored.original ? (f.photo.stored.preview ? "preview" : "waiting") : undefined);
-  const presetMap = new Map(presetsIn(all).map((p) => [p.id, p.body]));
   const card = (f: FileRec, i: number) => {
-    const thumb = thumbOf(f, all);
     const coll = f.type === "collection" ? f : collectionOf(f, map);
-    const stack = f.type === "collection" ? photosOf(f, all) : null;
     return (
-      <FileCard key={f.id} name={f.name} meta={facts(f)} art={thumb ? (coverOf(f, map) ? <CoverArt f={f} files={map} presets={presetMap} /> : <img src={thumb} alt="" draggable={false} loading="lazy" />) : icon(f, 48)} picture={!!thumb}
-        badge={lookOf(f, map).shortcut ? <Icon name="shortcut" size={12} /> : thumb && f.type !== "photo" ? icon(f, 20) : undefined}
-        stack={stack ? { srcs: stack.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: stack.length } : undefined}
+      <FileCard key={f.id} name={f.name} meta={facts(f)} {...art.card(f)}
         tint={coll && !(openColl && f.type === "photo") ? tintOf(coll) : undefined} mark={mark} upload={uploadOf(f)}
         title={f.type === "photo" && coll && f.type !== coll.type ? `In the collection “${coll.name}”` : undefined}
         selected={sel.includes(f.id)} dropTarget={on(f.id)} onClick={(e) => pick(f.id, e)} onOpen={() => open(f)} data-file-id={f.id} {...rowDrag(f, i)} />
     );
   };
   const nameCell = (f: FileRec) => {
-    const thumb = thumbOf(f, all);
     const up = uploadOf(f);
     const hit = hiddenMatch(f);
-    return <span className="st-name">{thumb ? <img className="st-mini" src={thumb} alt="" loading="lazy" /> : icon(f, 20)}{f.name}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
+    return <span className="st-name">{art.icon(f)}{f.name}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
     const v = f.values?.[d.id];
@@ -486,7 +479,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const info = (
     <div className="st-info">
       {!chosen.length ? <EmptyState icon="info" title={media ? (openColl?.name ?? "Media") : path.length ? path[path.length - 1].name : rootLabel}>{count(items.length)}. Click one to see its properties; Ctrl-click or drag a rectangle to select several.</EmptyState>
-        : one ? <OneFile key={one.id} f={one} files={all} map={map} facts={facts(one)} where={where(one)} who={(id) => (id === me?.id ? "You" : (id && people.get(id)) || "Someone else")} onOpen={() => open(one)} icon={icon(one, 48)}
+        : one ? <OneFile key={one.id} f={one} files={all} map={map} facts={facts(one)} where={where(one)} who={(id) => (id === me?.id ? "You" : (id && people.get(id)) || "Someone else")} onOpen={() => open(one)} icon={art.icon(one, 48)}
           props={!home ? <PropertySections projectId={projectId} targets={[one]} defs={defs} files={all} /> : null} />
         : (
           <>

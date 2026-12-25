@@ -67,7 +67,9 @@ body.wm-gesture { user-select: none; }
 /* The file browser's own layout (the Files app, the recycle bin). */
 .st-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; user-select: none; }
 .st-title { padding: 0 var(--space-3); }
-.st-name { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.st-name { display: inline-flex; align-items: center; gap: var(--space-4); min-width: 0; vertical-align: middle; }
+/* The row's height follows its icon (#578): 32 px with a picture's 24 px slate, 28 with the 20 px icon. */
+.st-name > .oc-appicon { margin-block: var(--space-2); }
 .st-side { display: flex; flex-direction: column; gap: var(--space-4); padding-top: var(--space-3); }
 .st-info { min-width: 0; }
 .st-info__head { display: grid; gap: var(--space-4); padding: var(--space-5); }
@@ -97,8 +99,7 @@ body.wm-gesture { user-select: none; }
 .st-ws__gap { width: 24px; }
 .st-ws__invite { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 
-/* Media: small pictures in lists, the picture of the chosen photo, the photo's stage. */
-.st-mini { width: 22px; height: 16px; flex: none; object-fit: cover; border-radius: 2px; background: var(--photo-bg); }
+/* Media: the picture of the chosen photo, the photo's stage. */
 .st-info__pic { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: 3px; background: var(--photo-bg); cursor: zoom-in; }
 .st-pad { padding: var(--space-3) var(--space-5); }
 .st-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; }

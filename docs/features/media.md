@@ -37,7 +37,7 @@ The one file browser, set to photos ([09 · shells](../rewrite/09-shells.md)). E
 - **A photo's panel:** the preview, the name, and its facts (Photo, Device; Stored and EXIF folded).
 - Download the original from a photo's menu.
 
-In **Files** photos show with their thumbnails and collections as folders you can open; dropping image files imports them into the open folder.
+In **Files** photos show with their thumbnails (in a list inside the photo type's slate, [files](files.md)) and collections as folders you can open; dropping image files imports them into the open folder.
 
 ## Photo app (`apps/PhotoApp.tsx`, route `#/photo/<id>`)
 

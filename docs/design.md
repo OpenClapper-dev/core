@@ -42,6 +42,17 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 - **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour.
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
+**A file with a picture keeps its type** (#578). It has a picture when it is a photo, a canvas, a shot, set or location with a cover, or a collection (its first photo); a folder never has one.
+
+| Where | With a picture | "Icon only" |
+| --- | --- | --- |
+| A row (Files, the bin, Add files, the timeline's Files and In use), the search, a desktop icon | The slate with the picture on the board below the plain stick (`AppIcon`'s `picture`), cut to fill it, with no border, rim or edge: a white picture on a white row shows only its stick. A table's row is 32 px high with a 24 px slate | The plain slate with its glyph, in a table at 20 px in a 28 px row |
+| A card (Files, start screens, Add files, the timeline's Files) | The picture with the type's slate as a mark in the corner, S 20, M 28 (the default) or L 36 px; a photo has no mark | The slate at 48 px |
+
+- `AppIcon` draws the glyph below 20 px, where a picture is noise, and while a picture cannot be loaded (a canvas not rendered yet).
+- The three choices (rows, cards, the mark's size) are the person's: Settings, Appearance, kept with the account (`rowArt`, `cardArt`, `cardMark`).
+- **One function decides**: `useFileArt(files, map)` (`apps/studio/src/fileArt.tsx`) hands out `icon(file)` for a row and `card(file)` to spread on `FileCard`. Whatever lists files uses it and never picks between a thumbnail and an icon itself.
+
 Special cases:
 
 | Thing | Icon |
@@ -53,7 +64,7 @@ Special cases:
 | Fixed folder (Desktop, Settings) | A file in the system's grey, with its own glyph |
 | Extension that is off, broken shortcut | The dashed outline (`off`) |
 
-`kind: "app" | "file"` is required on `AppIcon` and in `AppFrame`'s `slate`, with no default, so every use says which it is. In the Studio take the whole icon from `appSlate(id)`, `fileSlate(file)` or, where a shortcut may show, `lookOf(file, files).slate`. The phone app and the admin board use no slates, only plain glyphs.
+`kind: "app" | "file"` is required on `AppIcon` and in `AppFrame`'s `slate`, with no default, so every use says which it is. In the Studio a listed file comes from `useFileArt` (above); elsewhere take the whole icon from `appSlate(id)`, `fileSlate(file)` or, where a shortcut may show, `lookOf(file, files).slate`. The phone app and the admin board use no slates, only plain glyphs.
 
 ## Windows
 

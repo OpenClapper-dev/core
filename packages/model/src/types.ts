@@ -80,6 +80,11 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   taskbarHide: (v) => Array.isArray(v) && v.length <= 5 && new Set(v).size === v.length && v.every((x) => oneOf(x, ["clock", "account", "theme", "search", "project"])),
   // How a collection's colour is drawn on its photos (docs/rewrite/ux-1-files.md).
   collectionMark: (v) => oneOf(v, ["bar", "barleft", "dot", "frame"]),
+  // How the Studio draws a file with a picture (#578): in list rows, and on cards; "icon" is its type's icon only.
+  rowArt: (v) => oneOf(v, ["picture", "icon"]),
+  cardArt: (v) => oneOf(v, ["picture", "icon"]),
+  // How large the type's mark is over a card's picture.
+  cardMark: (v) => oneOf(v, ["s", "m", "l"]),
   // The camera's lenses by the phone's own names (0.5×, 1×) or by focal length (docs/rewrite/ux-5-phone.md).
   lensNames: (v) => oneOf(v, ["phone", "focal"]),
   // Collection mode asks for a name when a collection starts, when it ends, or never.

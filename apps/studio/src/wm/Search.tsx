@@ -3,9 +3,9 @@ import { AppIcon, CommandPalette, type PaletteItem } from "@openclapper/design";
 import type { FileRec } from "../api";
 import { appDef, apps, appSlate, launch } from "../apps/registry";
 import * as store from "../files";
-import { kindOf, lookOf } from "../fileKinds";
+import { useFileArt } from "../fileArt";
+import { kindOf } from "../fileKinds";
 import * as ops from "../fileOps";
-import { thumbOf } from "../photoParts";
 import * as wm from "./wm";
 
 /** Results per group: the newest files first, so an empty query shows the recent ones. */
@@ -22,17 +22,17 @@ export function Search({ projectId, onClose }: { projectId: string; onClose: () 
   const windows = wm.useWindows();
   const files = project.files ?? [];
   const homeFiles = home.files ?? [];
-  const byId = useMemo(() => store.byId([...files, ...homeFiles]), [project.files, home.files]);
+  const both = useMemo(() => [...files, ...homeFiles], [project.files, home.files]);
+  const byId = useMemo(() => store.byId(both), [both]);
+  const art = useFileArt(both, byId);
 
   const where = (f: FileRec, inHome: boolean) => {
     const path = store.pathOf(inHome ? homeFiles : files, f.container).map((x) => x.name);
     return `${kindOf(f.type).label} · ${[inHome ? "Home" : "Project", ...path].join(" › ")}`;
   };
   const fileItem = (f: FileRec, inHome: boolean): PaletteItem => {
-    const l = lookOf(f, byId);
-    const thumb = thumbOf(f, inHome ? homeFiles : files);
     const values = Object.values(f.values ?? {}).map((v) => (Array.isArray(v) ? v.join(" ") : String(v))).join(" ");
-    return { id: `file-${f.id}`, group: "Files", label: f.name, meta: where(f, inHome), keywords: values, art: thumb ? <img src={thumb} alt="" loading="lazy" /> : <AppIcon {...l.slate} size={24} /> };
+    return { id: `file-${f.id}`, group: "Files", label: f.name, meta: where(f, inHome), keywords: values, art: art.icon(f, 24) };
   };
   const items: PaletteItem[] = useMemo(() => {
     const listed = (list: FileRec[]) => list.filter((f) => !f.internal_of && !f.fixed && !["preferences", "property", "naming"].includes(f.type)).sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
@@ -41,7 +41,7 @@ export function Search({ projectId, onClose }: { projectId: string; onClose: () 
       ...apps().map((a): PaletteItem => ({ id: `app-${a.id}`, group: "Apps", label: a.name, meta: a.about, art: <AppIcon {...appSlate(a.id)} size={24} /> })),
       ...[...listed(files).map((f) => fileItem(f, false)), ...listed(homeFiles).map((f) => fileItem(f, true))],
     ];
-  }, [windows, project.files, home.files]);
+  }, [windows, project.files, home.files, art]);
 
   const select = (id: string) => {
     onClose();

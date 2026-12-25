@@ -3,6 +3,7 @@ import { AppIcon, Dialog, FileTile, List, ListRow, SearchInput, dragKind, dragTh
 import type { FileRec, Root } from "../api";
 import { emptyBin } from "../apps/BinView";
 import { apps, appSlate, launch } from "../apps/registry";
+import { useFileArt } from "../fileArt";
 import { kindOf, lookOf, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
@@ -71,6 +72,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
 
   const all = files ?? [];
   const map = useMemo(() => store.byId(all), [files]);
+  const art = useFileArt(files, map);
   const desktop = store.fixedFolder(all, "desktop");
   // A shortcut whose target is gone is not shown; it comes back with its target.
   const icons = all.filter((f) => desktop && f.container === desktop.id && !(f.type === "shortcut" && !targetOf(f, map))).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -210,7 +212,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
         const folderLike = kindOf(f.type).holds;
         return (
           <div key={f.id} className="st-icon" style={at(f.id)} data-icon-id={f.id} onPointerDown={dragStart(f.id)} {...(folderLike ? dropInto(f) : {})}>
-            <FileTile name={f.name} icon={<AppIcon {...l.slate} size={36} />} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id}
+            <FileTile name={f.name} icon={art.icon(f, 36)} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id}
               onClick={(e) => pick(f.id, e)} onDblClick={() => open(f)} onContextMenu={(e) => iconMenu(f, e)} />
           </div>
         );

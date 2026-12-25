@@ -3,15 +3,14 @@
 // offered, and a canvas with frames is added whole or through one of its frames. A list, or cards (#560) where photos
 // are big enough to tell apart: a collection's card opens to its photos, a canvas's frames open from its card.
 import { useState } from "preact/hooks";
-import { AppIcon, Button, Checkbox, Dialog, EmptyState, FileCard, FileGrid, Icon, SearchInput, Segmented, cx } from "@openclapper/design";
+import { Button, Checkbox, Dialog, EmptyState, FileCard, FileGrid, Icon, SearchInput, Segmented, cx } from "@openclapper/design";
 import type { CanvasBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { photosOf, tintOf } from "../collections";
-import { fileSlate, kindOf } from "../fileKinds";
-import { imageUrl } from "../media";
+import { useFileArt } from "../fileArt";
+import { kindOf } from "../fileKinds";
 import { usePrefs } from "../prefs";
-import { Pic } from "./Pic";
-import { see, type PicCtx, type PicRef } from "./picture";
+import type { PicCtx, PicRef } from "./picture";
 
 const key = (r: PicRef) => `${r.to}|${r.frame ?? ""}`;
 /** What is never offered: the project's settings, and what only exists for another file. */
@@ -31,6 +30,8 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
   // Cards: the collection or canvas opened to its photos or frames, or null for the top.
   const [inside, setInside] = useState<string | null>(null);
   const prefs = usePrefs();
+  const art = useFileArt(files, ctx.files);
+  const at = (id: string) => ctx.files.get(id)!;
   const offered = (t: string) => (pictures ? t === "photo" || t === "canvas" || t === "collection" : !HIDDEN.has(t));
   const inColl = (f: FileRec) => !!f.container && ctx.files.get(f.container)?.type === "collection";
   const want = (f: FileRec) => !f.deleted_at && !f.internal_of && !f.fixed && f.id !== self && offered(f.type) && !inColl(f)
@@ -42,27 +43,27 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
   const row = (r: PicRef, label: string, meta: string, depth = 0, frames = 0) => (
     <li key={key(r)} className={cx("sh-pickrow", has(r) && "is-on")} style={{ paddingLeft: 8 + depth * 28 }} onClick={() => toggle([r])}>
       <Checkbox checked={has(r)} onChange={() => toggle([r])} aria-label={`Choose ${label}`} />
-      <span className="sh-pickrow__art sh-box"><Pic seen={see(r, ctx)} /></span>
+      {art.icon(at(r.to), 24, r.frame)}
       <span className="sh-pickrow__name">{label}<small>{meta}</small></span>
       {frames > 0 && <Button size="sm" variant="quiet" iconAfter={open.includes(r.to) ? "chevron-up" : "chevron-down"} onClick={(e) => { e.stopPropagation(); twist(r.to); }}>{frames} frames</Button>}
     </li>
   );
   /** One card that is chosen or not by a click; `more` opens what it holds (a canvas's frames). */
-  const pickCard = (r: PicRef, label: string, meta: string, more?: { n: number; what: string }) => (
-    <FileCard key={key(r)} name={label} meta={meta} picture selected={has(r)} art={<span className="sh-cardart sh-box"><Pic seen={see(r, ctx)} /></span>} title={`Click to ${has(r) ? "leave out" : "choose"} ${label}`} onClick={() => toggle([r])}
-      badge={<span className="sh-cardpick"><Checkbox checked={has(r)} onChange={() => toggle([r])} aria-label={`Choose ${label}`} />{more && <Button size="sm" variant="quiet" iconAfter="chevron-right" onClick={(e) => { e.stopPropagation(); setInside(r.to); }}>{more.n} {more.what}</Button>}</span>} />
-  );
+  const pickCard = (r: PicRef, label: string, meta: string, more?: { n: number; what: string }) => { const drawn = art.card(at(r.to), r.frame); return (
+    <FileCard key={key(r)} name={label} meta={meta} {...drawn} selected={has(r)} title={`Click to ${has(r) ? "leave out" : "choose"} ${label}`} onClick={() => toggle([r])}
+      badge={<>{drawn.badge}<span className="sh-cardpick"><Checkbox checked={has(r)} onChange={() => toggle([r])} aria-label={`Choose ${label}`} />{more && <Button size="sm" variant="quiet" iconAfter="chevron-right" onClick={(e) => { e.stopPropagation(); setInside(r.to); }}>{more.n} {more.what}</Button>}</span></>} />
+  ); };
   const cards = () => {
-    const at = inside ? ctx.files.get(inside) : undefined;
-    if (at) {
+    const holder = inside ? ctx.files.get(inside) : undefined;
+    if (holder) {
       // Inside a collection (its photos) or a canvas (the whole, then each frame).
-      const refs: { r: PicRef; label: string; meta: string }[] = at.type === "collection"
-        ? photosOf(at, files).map((c) => ({ r: { to: c.id }, label: c.name, meta: "Photo" }))
-        : [{ r: { to: at.id }, label: at.name, meta: "Canvas · as a whole" }, ...((at.body as unknown as CanvasBody | undefined)?.frames ?? []).map((fr) => ({ r: { to: at.id, frame: fr.id }, label: `${at.name} · ${fr.name}`, meta: "One frame of the canvas" }))];
+      const refs: { r: PicRef; label: string; meta: string }[] = holder.type === "collection"
+        ? photosOf(holder, files).map((c) => ({ r: { to: c.id }, label: c.name, meta: "Photo" }))
+        : [{ r: { to: holder.id }, label: holder.name, meta: "Canvas · as a whole" }, ...((holder.body as unknown as CanvasBody | undefined)?.frames ?? []).map((fr) => ({ r: { to: holder.id, frame: fr.id }, label: `${holder.name} · ${fr.name}`, meta: "One frame of the canvas" }))];
       const all = refs.map((x) => x.r);
       return (
         <div className="sh-pickcards">
-          <div className="sh-bar"><Button size="sm" variant="quiet" icon="arrow-left" onClick={() => setInside(null)}>All files</Button><strong>{at.name}</strong><span style={{ flex: 1 }} />{at.type === "collection" && <Button size="sm" variant="quiet" disabled={!all.length} onClick={() => toggle(all)}>{all.length && all.every(has) ? "None" : "All of them"}</Button>}</div>
+          <div className="sh-bar"><Button size="sm" variant="quiet" icon="arrow-left" onClick={() => setInside(null)}>All files</Button><strong>{holder.name}</strong><span style={{ flex: 1 }} />{holder.type === "collection" && <Button size="sm" variant="quiet" disabled={!all.length} onClick={() => toggle(all)}>{all.length && all.every(has) ? "None" : "All of them"}</Button>}</div>
           {refs.length ? <FileGrid className="sh-cardgrid">{refs.map((x) => pickCard(x.r, x.label, x.meta))}</FileGrid> : <EmptyState icon="image" title="Nothing in here" />}
         </div>
       );
@@ -72,8 +73,8 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
         {top.map((f) => {
           if (f.type === "collection") {
             const kids = photosOf(f, files), n = kids.filter((c) => has({ to: c.id })).length;
-            return <FileCard key={f.id} name={f.name} meta={`${kids.length} photos${n ? ` · ${n} chosen` : ""}`} picture={kids.length > 0} selected={n > 0}
-              art={<AppIcon {...fileSlate(f)} size={40} />} stack={{ srcs: kids.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: kids.length }} tint={tintOf(f)} mark={prefs.collectionMark}
+            return <FileCard key={f.id} name={f.name} meta={`${kids.length} photos${n ? ` · ${n} chosen` : ""}`} {...art.card(f)} selected={n > 0}
+              tint={tintOf(f)} mark={prefs.collectionMark}
               title="Click to open it and choose its photos" onClick={() => setInside(f.id)} />;
           }
           const frames = pictures && f.type === "canvas" ? ((f.body as unknown as CanvasBody | undefined)?.frames ?? []) : [];
@@ -93,7 +94,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
               const kids = photosOf(f, files), refs = kids.map((c) => ({ to: c.id })), on = open.includes(f.id), n = refs.filter(has).length;
               return [
                 <li key={f.id} className="sh-pickrow sh-pickrow--coll" onClick={() => twist(f.id)}>
-                  <Icon name={on ? "chevron-down" : "chevron-right"} size={12} /><AppIcon {...fileSlate(f)} size={24} />
+                  <Icon name={on ? "chevron-down" : "chevron-right"} size={12} />{art.icon(f, 24)}
                   <span className="sh-pickrow__name">{f.name}<small>Collection · {kids.length} photos{n > 0 && ` · ${n} chosen`}</small></span>
                   <Button size="sm" variant="quiet" disabled={!refs.length} onClick={(e) => { e.stopPropagation(); toggle(refs); }}>{refs.length && refs.every(has) ? "None" : "All of them"}</Button>
                 </li>,

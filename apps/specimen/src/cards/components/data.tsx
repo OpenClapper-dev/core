@@ -10,6 +10,10 @@ type Row = (typeof ROWS)[number];
 /** A picture made in the page: a gradient with a label, so the card needs no image files. */
 const pic = (hue: number, label: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue} 55% 38%)"/><stop offset="1" stop-color="hsl(${hue + 50} 55% 68%)"/></linearGradient></defs><rect width="400" height="300" fill="url(#g)"/><text x="24" y="170" font-family="sans-serif" font-size="56" fill="white">${label}</text></svg>`)}`;
 
+const WHITE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#fff"/></svg>')}`;
+/** A name, its type's glyph and colour, and whether it has a picture (-1: a white one, which shows only its stick on white). */
+const SLATES: [string, IconName, number, number | null][] = [["Shot", "slate", 1, 0], ["Photo", "image", 4, 0], ["Set", "home", 2, 0], ["A white canvas", "brush", 7, -1], ["Shot without a picture", "slate", 1, null]];
+
 /** Files with pictures: a collection as a stack that scrubs, its photos with its colour as a mark, the upload badge, and how a colour is chosen. */
 function Media() {
   const [mark, setMark] = useState<CollectionMark>("bar");
@@ -21,12 +25,21 @@ function Media() {
     <>
       <L>file cards · a collection is a stack: move the pointer across it to scrub · its photos carry its colour · marks: {(["bar", "barleft", "dot", "frame"] as CollectionMark[]).map((m) => <button key={m} type="button" className="oc-btn oc-btn--sm oc-btn--quiet" aria-pressed={m === mark} onClick={() => setMark(m)}>{m}</button>)}</L>
       <FileGrid style={{ marginBottom: 12, padding: 0 }}>
-        <FileCard name="Morning walk" meta="4 photos" art={<img src={srcs[0]} alt="" />} picture stack={{ srcs, count: 4 }} tint={tint} mark={mark} badge={<AppIcon kind="file" glyph="layers" color={4} size={20} />} />
+        <FileCard name="Morning walk" meta="4 photos" art={<img src={srcs[0]} alt="" />} picture stack={{ srcs, count: 4 }} tint={tint} mark={mark} badge={<AppIcon kind="file" glyph="layers" color={4} size={28} />} />
         <FileCard name="IMG_0142" meta="Morning walk" art={<img src={srcs[1]} alt="" />} picture tint={tint} mark={mark} />
         <FileCard name="IMG_0143" meta="Preview sent" art={<img src={srcs[2]} alt="" />} picture upload="preview" />
         <FileCard name="IMG_0144" meta="Stuck" art={<img src={srcs[3]} alt="" />} picture upload="stuck" selected />
         <FileCard name="Scouting" meta="12 items" art={<AppIcon kind="file" glyph="folder" color={5} size={48} />} />
       </FileGrid>
+      <L>the type's mark over a card's picture · S 20, M 28 (the default), L 36 px · icon only</L>
+      <FileGrid style={{ marginBottom: 12, padding: 0 }}>
+        {[20, 28, 36].map((s, i) => <FileCard key={s} name={`Shot 0${i + 1}`} meta={`Mark ${"SML"[i]}`} picture art={<img src={srcs[i]} alt="" />} badge={<AppIcon kind="file" glyph="slate" color={1} size={s} />} />)}
+        <FileCard name="Shot 04" meta="Icon only" art={<AppIcon kind="file" glyph="slate" color={1} size={48} />} />
+      </FileGrid>
+      <L>a file with a picture in a row · its type's slate at 24, 32, 36, 48 px, no edge around the picture · under 20 px the glyph stays · no picture</L>
+      <div style={{ display: "grid", gap: 8, marginBottom: 12, fontSize: 12 }}>
+        {SLATES.map(([n, g, c, at], i) => <div key={n} className="r">{[16, 24, 32, 36, 48].map((s) => <AppIcon key={s} kind="file" glyph={g} color={c} size={s} picture={at == null ? undefined : <img src={at < 0 ? WHITE : srcs[i % 4]} alt="" />} />)}{n}</div>)}
+      </div>
       <L>colour chooser · eight colours and one of your own · <CollectionTag tint={tint}>Morning walk</CollectionTag></L>
       <div style={{ maxWidth: 260, marginBottom: 12 }}><ColorChooser value={color} onChange={setColor} label="Collection colour" /></div>
       <L>with colours used before (a canvas keeps them) · right-click one to remove it</L>
