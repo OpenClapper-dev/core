@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkFile, type Checked } from "./files.ts";
 import { SHOTLIST } from "./types.ts";
-import { clockOf, crossed, parseClock, planDay, rowKey, shotId, shotLight, shotListBody, slotProblem, windowsOf, shotFacts, bandCuts, fmtAhead, fmtDate, fmtLeft, fmtMin, hoursShown, isDate, nextListDate, nowLine, phaseAt, readShotList, shotListRefs, type DayMinutes } from "./shotlist.ts";
+import { crossed, planDay, rowKey, shotId, shotLight, shotListBody, slotProblem, windowsOf, shotFacts, bandCuts, fmtAhead, fmtDate, fmtLeft, hoursShown, nextListDate, nowLine, phaseAt, readShotList, shotListRefs, type DayMinutes } from "./shotlist.ts";
+import { clockOf, fmtMin, isDate } from "./dates.ts";
 
 const err = (c: Checked) => (c.ok ? null : c.error);
 const A = "8f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f", B = "9f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f", L = "af9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
@@ -120,9 +121,6 @@ test("blocks merge into the rows by their place and save back the same", () => {
   assert.deepEqual(shotListBody({ ...doc, rows: moved }).blocks!.map((b) => [b.id, b.at]), [["end", 0], ["first", 0], ["meal", 1], ["pause", 1]]);
   // A place past the last shot (a stored list whose shots were removed elsewhere) reads as the end.
   assert.deepEqual(readShotList({ date: "2026-12-22", blocks: [{ id: "x", name: "X", minutes: 5, at: 9 }] }, refs).rows.map(rowKey), [A, B, "block:x"]);
-  assert.equal(parseClock("9:05"), 545);
-  assert.equal(parseClock("0905"), 545);
-  assert.equal(parseClock("25:00"), null);
 });
 
 test("a light's windows on a day", () => {

@@ -7,6 +7,7 @@
  * project starts with.
  */
 
+import { isDate, showDate } from "./dates.ts";
 import { idPatternError } from "./idpattern.ts";
 
 // "id" is INTERIM (#617, idfield.ts): composed properties (#609) replace it.
@@ -74,7 +75,6 @@ export const MAX_TEXT = 500;
 export const MAX_LONG = 20_000;
 export const MAX_REFERENCES = 200;
 const TYPE_ID = /^[a-z][a-z0-9-]{0,39}$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const colourOk = (c: unknown) => (typeof c === "number" && Number.isInteger(c) && c >= 0 && c <= 8) || (typeof c === "string" && HEX.test(c));
 export const isChoice = (f: FieldType) => f === "choice" || f === "multi";
@@ -128,7 +128,7 @@ export function valueError(def: PropertyDef, v: unknown, parent?: unknown): stri
     case "long": return typeof v === "string" && v.length <= MAX_LONG ? null : `a text of at most ${MAX_LONG} characters`;
     case "number": return typeof v === "number" && Number.isFinite(v) ? null : "a number";
     case "yesno": return typeof v === "boolean" ? null : "yes or no";
-    case "date": return typeof v === "string" && DATE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) ? null : "a date as YYYY-MM-DD";
+    case "date": return isDate(v) ? null : "a date as YYYY-MM-DD";
     case "light": return isLight(v) ? null : `one of: ${LIGHTS.join(", ")}`;
     // INTERIM (#617, idfield.ts): an ID is composed when read, never stored.
     case "id": return "an ID is made from its pattern, not set";
@@ -190,6 +190,7 @@ export function valueText(def: PropertyDef, v: unknown, nameOf: (id: string) => 
     case "reference": return (v as string[]).map((id) => nameOf(id) ?? "Missing file").join(", ");
     case "position": { const p = v as { lat: number; lng: number }; return `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`; }
     case "light": return isLight(v) ? LIGHT_LABELS[v] : "";
+    case "date": return isDate(v) ? showDate(v) : String(v);
     case "number": return `${v}${def.unit ? ` ${def.unit}` : ""}`;
     default: return String(v);
   }
