@@ -46,7 +46,7 @@ export interface TableProps extends Omit<JSX.HTMLAttributes<HTMLTableElement>, "
   onCursor?: (id: string) => void;
   /** A row was double-clicked. */
   onOpen?: (id: string) => void;
-  /** More for one row's element: dragging it, dropping onto it, its context menu, a class. */
+  /** More for one row's element: dragging it, dropping onto it, its context menu, a class; its `onClick` runs before the row is selected. */
   rowProps?: (id: string) => JSX.HTMLAttributes<HTMLTableRowElement> | undefined;
   /**
    * Columns can be resized by dragging a header's right edge (#426); called with the new width when the drag ends.
@@ -87,9 +87,14 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
   const rows = groups ? groups.flatMap((g) => (g.collapsed ? [] : g.rows)) : flat;
   const row = (r: TableRow) => {
     const sel = selected.includes(r.id);
-    const { className: rowClass, ...more } = rowProps?.(r.id) ?? {};
+    const { className: rowClass, onClick: also, ...more } = rowProps?.(r.id) ?? {};
+    const click = (e: JSX.TargetedMouseEvent<HTMLTableRowElement>) => {
+      also?.(e);
+      if (!selectable) { emit([r.id]); return; }
+      emit(clickSelect(rows.map(x => x.id), selected, cursor ?? null, r.id, e)); onCursor?.(r.id);
+    };
     return (
-      <tr key={r.id} {...more} data-row-id={r.id} aria-selected={sel} className={cx(cursor === r.id && "is-cursor", rowClass as string | undefined)} onClick={selectable ? (e) => { emit(clickSelect(rows.map(x => x.id), selected, cursor ?? null, r.id, e)); onCursor?.(r.id); } : () => emit([r.id])} onDblClick={onOpen ? () => onOpen(r.id) : undefined}>
+      <tr key={r.id} {...more} data-row-id={r.id} aria-selected={sel} className={cx(cursor === r.id && "is-cursor", rowClass as string | undefined)} onClick={click} onDblClick={onOpen ? () => onOpen(r.id) : undefined}>
         {columns.map(c => <td key={c.key} className={cx(c.numeric && "is-num", c.mono && "is-mono")}>{r[c.key]}</td>)}
         {fixed && <td className="oc-table__fill" />}
       </tr>

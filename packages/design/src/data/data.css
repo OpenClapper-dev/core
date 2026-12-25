@@ -170,3 +170,10 @@
 .oc-ruler__tick em{position:absolute;top:4px;left:4px;color:var(--text-secondary);font:var(--font-size-2xs)/1 var(--font-mono);font-style:normal;white-space:nowrap}
 .oc-playhead{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--over-rec);pointer-events:none;z-index:3}
 .oc-playhead>b{position:absolute;top:0;left:-6px;width:14px;height:14px;border-radius:50%;background:var(--over-rec);pointer-events:auto;cursor:ew-resize;touch-action:none}
+
+/* A name being edited in a row or on a card (NameEdit, #587): the ring is not cut off, and a row's field grows with what is typed. */
+.oc-filecard__name.is-edited{overflow:visible}
+.oc-table tbody td:has(.oc-nameedit){overflow:visible}
+.oc-table .oc-nameedit__el{width:auto;min-width:72px;max-width:100%;field-sizing:content}
+/* A row scrolled into sight comes to rest below the sticky header, not under it. */
+.oc-table tbody tr{scroll-margin-top:var(--row-h-lg)}

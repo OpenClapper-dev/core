@@ -53,9 +53,11 @@ export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   mark?: CollectionMark;
   /** How the file's upload stands; absent when it is stored. */
   upload?: UploadState;
+  /** In place of the name while it is edited (`NameEdit`). */
+  nameEdit?: ComponentChildren;
 }
 
-export function FileCard({ name, query = "", meta, art, picture, badge, selected, dropTarget, onOpen, stack, tint, mark = "bar", upload, className, style, ...rest }: FileCardProps) {
+export function FileCard({ name, query = "", meta, art, picture, badge, selected, dropTarget, onOpen, stack, tint, mark = "bar", upload, nameEdit, className, style, ...rest }: FileCardProps) {
   const [scrub, setScrub] = useState<{ i: number; x: number } | null>(null);
   const move = (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
     if (!stack || stack.srcs.length < 2) return;
@@ -74,7 +76,8 @@ export function FileCard({ name, query = "", meta, art, picture, badge, selected
         {scrub && <span className="oc-filecard__scrub" style={{ left: scrub.x }} />}
         {upload && <UploadBadge state={upload} className="oc-filecard__upload" />}
       </span>
-      <span className="oc-filecard__name" title={name}>{tint && mark === "dot" && <i className="oc-filecard__dot" />}<Highlight text={name} query={query} /></span>
+      {nameEdit ? <span className="oc-filecard__name is-edited">{nameEdit}</span>
+        : <span className="oc-filecard__name" data-filename title={name}>{tint && mark === "dot" && <i className="oc-filecard__dot" />}<Highlight text={name} query={query} /></span>}
       {meta != null && <span className="oc-filecard__meta">{meta}</span>}
     </div>
   );

@@ -22,17 +22,23 @@ export interface FileTileProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonE
   shortcut?: boolean;
   dropTarget?: boolean;
   dragging?: boolean;
+  /** In place of the name while it is edited (`NameEdit`). */
+  nameEdit?: ComponentChildren;
 }
 
-export function FileTile({ name, kind = "file", view = "icon", icon, src, meta, selected, shortcut, dropTarget, dragging, className, ...rest }: FileTileProps) {
+export function FileTile({ name, kind = "file", view = "icon", icon, src, meta, selected, shortcut, dropTarget, dragging, nameEdit, className, ...rest }: FileTileProps) {
   const px = view === "list" ? 16 : view === "grid" ? 56 : 36;
   const art = kind === "image"
     ? <span className="oc-file__pic">{src ? <img src={src} alt="" /> : null}</span>
     : (icon || <AppIcon {...(FILE_KIND[kind] ?? FILE_KIND.file)} size={px} />);
+  const cls = cx("oc-file", `oc-file--${view}`, selected && "is-selected", dropTarget && "is-drop", dragging && "is-dragging", className);
+  const picture = <span className="oc-file__icon">{art}{shortcut && <span className="oc-file__shortcut" title="Shortcut" aria-label="Shortcut"><Icon name="shortcut" size={10} /></span>}</span>;
+  // Not a button meanwhile: a button takes the space bar from a field inside it.
+  if (nameEdit) return <div className={cx(cls, "is-edited")}>{picture}{nameEdit}</div>;
   return (
-    <button type="button" aria-pressed={selected == null ? undefined : !!selected} className={cx("oc-file", `oc-file--${view}`, selected && "is-selected", dropTarget && "is-drop", dragging && "is-dragging", className)} {...rest}>
-      <span className="oc-file__icon">{art}{shortcut && <span className="oc-file__shortcut" title="Shortcut" aria-label="Shortcut"><Icon name="shortcut" size={10} /></span>}</span>
-      <span className="oc-file__name" title={typeof name === "string" ? name : undefined}>{name}</span>
+    <button type="button" aria-pressed={selected == null ? undefined : !!selected} className={cls} {...rest}>
+      {picture}
+      <span className="oc-file__name" data-filename title={typeof name === "string" ? name : undefined}>{name}</span>
       {meta && <span className="oc-file__meta">{meta}</span>}
     </button>
   );
