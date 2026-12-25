@@ -116,7 +116,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   }, [active]);
 
   const scrub = useTimeScrub(scale, seek);
-  const strip = !reels.length ? <p className="sh-note"></p> : (
+  const strip = !reels.length ? null : (
     <div className="tl-scroll" onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(160, Math.max(1, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
