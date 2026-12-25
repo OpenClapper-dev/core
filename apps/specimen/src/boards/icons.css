@@ -1,0 +1,37 @@
+/* The icon workshop board (#536). Prefix ic-: every board's CSS is loaded on every page. */
+.ic-pad { box-sizing: border-box; height: 100%; overflow: auto; padding: var(--space-5); background: var(--surface); color: var(--text); font-size: var(--font-size-sm); }
+.ic-hint { margin: 0 0 var(--space-4); color: var(--text-secondary); }
+.ic-pad h5 { margin: var(--space-6) 0 var(--space-3); font-size: var(--font-size-sm); }
+.ic-pad h5 em, .ic-win em { font-weight: 400; font-style: normal; color: var(--text-secondary); margin-left: var(--space-3); }
+.ic-table { border-collapse: collapse; }
+.ic-table th, .ic-table td { padding: var(--space-3) var(--space-4); text-align: center; font-weight: 400; color: var(--text-secondary); }
+.ic-table tbody th { text-align: left; color: var(--text); }
+.ic-table td { line-height: 0; }
+.ic-cut { border-left: var(--border-w-strong) solid var(--accent); }
+.ic-pick { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-4); }
+.ic-pick button { padding: var(--space-2) var(--space-4); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.ic-pick button.is-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
+.ic-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-5); }
+.ic-row--small { margin-top: var(--space-4); gap: var(--space-4); }
+.ic-row > i, .ic-bar > i { align-self: stretch; width: var(--border-w); background: var(--border-divider); }
+.ic-tile { display: grid; justify-items: center; gap: var(--space-2); width: 76px; text-align: center; }
+.ic-bar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--surface-bar); }
+.ic-bar > span { display: inline-flex; }
+.ic-task { align-items: center; gap: var(--space-3); padding: var(--space-1) var(--space-4); border-radius: var(--radius-sm); background: var(--surface); }
+.ic-win { margin-bottom: var(--space-4); border: var(--border-w) solid var(--border-window); border-radius: var(--radius-sm); overflow: hidden; }
+.ic-win__bar, .ic-win__tool { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); }
+.ic-win__bar { background: var(--surface-bar); }
+.ic-win__tool { border-top: var(--border-w) solid var(--border-divider); }
+.ic-list { display: grid; }
+.ic-list > span { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: var(--border-w) solid var(--border-divider); }
+.ic-chips { display: flex; gap: var(--space-3); margin: var(--space-4) 0 0; }
+.ic-chips > span { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-sm); }
+.ic-devrow { margin-bottom: var(--space-6); }
+.ic-dev { flex: none; display: inline-grid; place-items: center; color: var(--text); }
+.ic-dev--tile { border-radius: 22%; background: var(--app-body); color: var(--app-glyph); }
+.ic-dev--round { border-radius: 50%; color: var(--app-body); }
+.ic-card { display: flex; align-items: center; gap: var(--space-4); min-width: 150px; padding: var(--space-3) var(--space-4); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-sm); }
+.ic-card > span { display: grid; }
+.ic-card small { color: var(--text-secondary); }
+.ic-cell, .ic-tab { display: inline-flex; align-items: center; gap: var(--space-2); }
+.ic-tab { padding: var(--space-1) var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); }
