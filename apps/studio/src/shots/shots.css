@@ -51,7 +51,12 @@
 .sh-tile, .sh-item { position: relative; flex: none; display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; background: var(--surface-sunken); outline: var(--border-w) solid var(--border-divider); cursor: pointer; user-select: none; touch-action: none; }
 .sh-tile:hover, .sh-item:hover { outline-color: var(--text); }
 .sh-tile.is-current, .sh-item.is-current { outline: 2px solid var(--accent); z-index: 1; }
+.sh-tile.is-current:hover, .sh-item.is-current:hover { outline-color: var(--accent-hover); }
+.sh-tile:active, .sh-item:active { outline-width: 2px; }
 .sh-tile.is-missing, .sh-item.is-missing { outline-style: dashed; outline-color: var(--danger); }
+/* These have an outline at rest, so the shared ring takes its place, on the inside, with its halo outside. */
+.sh-tile:focus-visible, .sh-item:focus-visible, .sh-line:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -2px; box-shadow: 0 0 0 3px var(--focus-ring); }
+.sh-tile.is-current:focus-visible, .sh-item.is-current:focus-visible, .sh-line.is-current:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .sh-tile { width: 124px; }
 .sh-tile__art { position: relative; height: 78px; }
 .sh-tile__type { position: absolute; left: 3px; bottom: 3px; display: flex; }
@@ -65,7 +70,10 @@
 .sh-line { display: flex; align-items: center; gap: var(--space-4); height: 40px; padding: 0 var(--space-2) 0 var(--space-3); border-radius: 4px; background: var(--surface); outline: var(--border-w) solid transparent; cursor: pointer; user-select: none; touch-action: none; }
 .sh-line > .oc-icon:first-child { color: var(--text-disabled); flex: none; }
 .sh-line:hover { background: var(--surface-hover); }
+.sh-line:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--surface-pressed); }
 .sh-line.is-current { background: var(--selection); outline-color: var(--accent); }
+.sh-line.is-current:hover { background: var(--selection-hover); }
+.sh-line.is-current:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
 .sh-line.is-missing { color: var(--danger); }
 .sh-line .sh-tile__menu { position: static; flex: none; }
 .sh-line__art { flex: none; width: 52px; height: 32px; border-radius: 2px; }
@@ -93,8 +101,11 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .sh-cardpick { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px 4px; border-radius: var(--radius-control); background: var(--surface); box-shadow: 0 0 0 var(--border-w) var(--border-control); }
 .sh-picklist { list-style: none; margin: 0; padding: 0; height: min(52vh, 440px); overflow: auto; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
 .sh-pickrow { display: flex; align-items: center; gap: var(--space-4); padding: 4px 8px; cursor: pointer; }
-.sh-pickrow:hover { background: var(--surface-hover); }
+.sh-pickrow:hover { background: var(--wash-hover); }
+.sh-pickrow:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--wash-pressed); }
 .sh-pickrow.is-on { background: var(--selection); }
+.sh-pickrow.is-on:hover { background: var(--selection-hover); }
+.sh-pickrow.is-on:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
 .sh-pickrow__art { flex: none; width: 56px; height: 36px; border-radius: 2px; }
 .sh-pickrow__name { flex: 1; min-width: 0; display: grid; }
 .sh-pickrow__name small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
@@ -111,7 +122,8 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .sh-item__flag { position: absolute; left: 3px; top: 3px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--over-mask); color: var(--over-paper); }
 .sh-item__x { position: absolute; right: 8px; top: 3px; display: none; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--over-mask); color: var(--over-paper); cursor: pointer; }
 .sh-item:hover .sh-item__x { display: grid; }
-.sh-item__x:hover { background: var(--danger); }
+.sh-item__x:hover { background: var(--danger); color: var(--text-inverse); }
+.sh-item__x:active { background: var(--danger-pressed); }
 .sh-item__grip { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; }
 .sh-item__grip::after { content: ""; position: absolute; right: 2px; top: 30%; bottom: 30%; width: 2px; border-radius: 1px; background: var(--over-paper); opacity: 0; box-shadow: 0 0 0 1px var(--over-mask); }
 .sh-item:hover .sh-item__grip::after { opacity: .9; }
@@ -125,8 +137,11 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .sh-pair > * { flex: 1; min-width: 0; }
 .sh-chipset { display: inline-flex; flex-wrap: wrap; gap: 3px; }
 .sh-chipset button { min-width: 30px; height: 22px; padding: 0 6px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: var(--font-size-2xs)/1 var(--font-mono); cursor: pointer; }
-.sh-chipset button:hover { background: var(--surface-hover); }
+.sh-chipset button:hover { border-color: var(--text); background: var(--surface-hover); }
+.sh-chipset button:active { background: var(--surface-pressed); }
 .sh-chipset button.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.sh-chipset button.is-on:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+.sh-chipset button.is-on:active { border-color: var(--accent-pressed); background: var(--accent-pressed); }
 
 /* The generator. */
 .sh-gen { width: min(1040px, calc(100vw - 48px)); }
@@ -138,6 +153,7 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .sh-gen__strip { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
 .sh-gen__strip button { flex: none; display: grid; gap: 2px; width: 96px; padding: 3px; border: var(--border-w) solid var(--border-divider); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
 .sh-gen__strip button:hover { border-color: var(--text); }
+.sh-gen__strip button:active { background: var(--surface-pressed); }
 .sh-gen__strip button.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .sh-gen__strip button > span { height: 54px; border-radius: 2px; }
 .sh-gen__strip small { font: var(--font-size-2xs)/1.4 var(--font-mono); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -163,8 +179,10 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .pg-empty { position: absolute; left: 16px; top: 34px; margin: 0; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .pg-clip { position: absolute; top: 0; height: calc(100% - 12px); box-sizing: border-box; display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; background: var(--surface-sunken); outline: var(--border-w) solid var(--border-control); outline-offset: -1px; cursor: pointer; user-select: none; touch-action: none; }
 .pg-clip:hover { outline-color: var(--text); }
+.pg-clip:active { outline-width: 2px; }
 .pg-clip.is-cur { background: color-mix(in srgb, var(--accent) 10%, var(--surface-sunken)); }
 .pg-clip.is-sel { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 1; }
+.pg-clip.is-sel:hover { outline-color: var(--accent-hover); }
 .pg-clip.is-missing { outline-style: dashed; outline-color: var(--danger); }
 .pg-clip__cells { flex: 1; min-height: 0; display: flex; gap: 1px; padding: 2px 2px 0; }
 .pg-cell { position: relative; flex: 1; min-width: 0; display: flex; }

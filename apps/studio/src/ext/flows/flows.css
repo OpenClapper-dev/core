@@ -22,11 +22,13 @@
 .fl-label__text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .fl-label__top { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .fl-name { flex: 1; min-width: 0; font: var(--weight-semibold) var(--font-size-sm)/1.2 var(--font-sans); color: var(--text); background: transparent; border: var(--border-w) solid transparent; border-radius: var(--radius-xs); padding: 2px 4px; }
-.fl-name:hover, .fl-name:focus { border-color: var(--border-control); outline: none; }
+.fl-name:hover, .fl-name:focus { border-color: var(--border-control); }
+.fl-name:focus-visible { border-color: var(--focus); outline: 0; box-shadow: var(--ring); }
 .fl-label { cursor: pointer; }
 .fl-label__kind { display: inline-flex; align-items: center; gap: 2px; align-self: flex-start; max-width: 100%; padding: 0 4px; border: 0; border-radius: var(--radius-sm); background: none; font: inherit; font-size: var(--font-size-2xs); color: var(--text-secondary); text-align: left; cursor: pointer; }
-.fl-label__kind:hover { color: var(--text); text-decoration: underline; }
-.fl-label__kind:focus-visible { outline: 0; box-shadow: 0 0 0 1px var(--focus), 0 0 0 4px var(--focus-ring); }
+.fl-label__kind:hover { background: var(--wash-hover); color: var(--text); text-decoration: underline; }
+.fl-label__kind:active { background: var(--wash-pressed); }
+.fl-label__kind:focus-visible { outline: 0; box-shadow: var(--ring); }
 .fl-label__state { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--space-3); padding-left: 4px; font-size: var(--font-size-2xs); color: var(--text-secondary); min-width: 0; }
 .fl-label__power { display: inline-flex; align-items: center; gap: var(--space-1); }
 .fl-groups { display: grid; gap: var(--space-3); max-width: 340px; padding: var(--space-2); }
@@ -40,12 +42,15 @@
 .fl-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; z-index: 3; }
 /* A thumb a hand can take hold of (U6 round 3). */
 .fl-thumb { position: absolute; bottom: 0; width: 18px; height: 18px; margin-left: -9px; border-radius: 4px 4px 9px 9px; background: var(--accent); cursor: grab; z-index: 4; }
-.fl-thumb:active { cursor: grabbing; }
+.fl-thumb:hover { background: var(--accent-hover); }
+.fl-thumb:active { background: var(--accent-pressed); cursor: grabbing; }
 .fl-lane { background: color-mix(in srgb, var(--track-c) 9%, var(--surface-sunken)); cursor: default; --g-top: calc(16px + var(--kf) / 2); --g-h: calc(100% - var(--g-top) - 20px - var(--kf) / 2); }
 .fl-lanes.is-insert .fl-lane { cursor: crosshair; }
 .fl-lane.is-unassigned { opacity: .6; }
 .fl-lane.is-muted { opacity: .35; background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--border-divider) 6px 7px); }
 .fl-kf { position: absolute; top: calc(50% - 2px); width: var(--kf); height: var(--kf); margin: calc(var(--kf) / -2) 0 0 calc(var(--kf) / -2); transform: rotate(45deg); border: var(--border-w-strong) solid var(--track-c); background: var(--surface); cursor: grab; padding: 0; z-index: 2; touch-action: none; }
+.fl-kf:hover { box-shadow: 0 0 0 1px var(--surface), 0 0 0 2px var(--text); }
+.fl-kf:active { box-shadow: 0 0 0 1px var(--surface), 0 0 0 3px var(--text); }
 .fl-kf.is-start { transform: none; border-radius: 2px; background: var(--text-secondary); }
 .fl-kf.is-colour { background: var(--accent-tint); }
 .fl-kf.is-effect { border-style: dashed; }
@@ -61,9 +66,12 @@
 .fl-kf-badge { transform: translate(-50%, calc(-100% - var(--kf) / 2 - 3px)); padding: 1px 4px; border-radius: var(--radius-xs); background: var(--surface); border: var(--border-w) solid var(--border-control); color: var(--text); }
 .fl-gap { position: absolute; bottom: 3px; height: 14px; padding: 0; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden; z-index: 1; }
 .fl-gap__add { font-size: var(--font-size-2xs); color: var(--text-secondary); opacity: 0; }
-.fl-gap:hover .fl-gap__add { opacity: 1; }
-.fl-gap:hover { background: var(--surface); }
+.fl-gap:hover .fl-gap__add, .fl-gap:focus-visible .fl-gap__add { opacity: 1; }
+.fl-gap:hover { background: var(--wash-hover); }
+.fl-gap:active { background: var(--wash-pressed); }
 .fl-gap.is-fade { background: var(--accent-tint); border: var(--border-w) solid var(--accent); border-radius: 3px; }
+.fl-gap.is-fade:hover { background: var(--selection-hover); }
+.fl-gap.is-fade:active { background: var(--selection-pressed); }
 .fl-gap.is-fade.is-stepped { border-style: dashed; }
 .fl-gap.is-selected { outline: var(--border-w-strong) solid var(--accent); }
 .fl-gap__label { font-size: var(--font-size-2xs); color: var(--accent); white-space: nowrap; }
@@ -75,6 +83,9 @@
 .fl-lanes.is-insert .fl-marks, .fl-lanes.is-insert .fl-lane__marks { cursor: copy; }
 .fl-mark { position: absolute; top: 2px; bottom: 2px; padding: 0 4px 0 6px; border: 0; border-left: var(--border-w-strong) solid var(--track-c, var(--text)); background: transparent; color: var(--text); font: var(--weight-semibold) var(--font-size-2xs)/1 var(--font-sans); white-space: nowrap; text-align: left; cursor: grab; touch-action: none; }
 .fl-lane__marks .fl-mark { top: 0; bottom: 0; }
+.fl-mark:hover { background: var(--wash-hover); }
+.fl-mark:active { background: var(--wash-pressed); }
+.fl-mark.is-range:hover { background: color-mix(in srgb, var(--track-c, var(--text)) 26%, transparent); }
 .fl-mark.is-range { background: color-mix(in srgb, var(--track-c, var(--text)) 16%, transparent); border-right: var(--border-w) solid var(--track-c, var(--text)); overflow: hidden; }
 .fl-mark.is-selected { outline: var(--border-w-strong) solid var(--accent); }
 .fl-mark.is-draft { pointer-events: none; border-style: dashed; }
@@ -104,7 +115,10 @@
 .fl-add { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: 0 var(--space-5) var(--space-5); }
 .fl-swatches { display: grid; grid-template-columns: repeat(3, 28px); gap: var(--space-2); padding: var(--space-3); }
 .fl-swatch { width: 28px; height: 28px; border-radius: 50%; border: var(--border-w) solid var(--border-control); cursor: pointer; padding: 0; }
-.fl-swatch.is-on { outline: var(--border-w-strong) solid var(--focus); outline-offset: 2px; }
+.fl-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+.fl-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
+.fl-swatch.is-on { outline: var(--border-w-strong) solid var(--text); outline-offset: 2px; }
+.fl-swatch:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .fl-swatch.is-none { background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--border-divider) 4px 6px); }
 .fl-menu { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-4); min-width: 220px; }
 .fl-size { display: inline-flex; align-items: center; gap: var(--space-3); padding: 2px var(--space-3); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface-sunken); }
