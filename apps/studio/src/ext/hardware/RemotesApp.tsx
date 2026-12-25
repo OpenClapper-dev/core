@@ -3,7 +3,7 @@
 // and the remote itself beside them, live: it works from here too. Saved a moment after each change.
 import "./hardware.css";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { AppFrame, Button, Checkbox, Dialog, EmptyState, Icon, List, ListRow, Popover, SavedMark, Select, Spinner, TextArea, TextInput, cx, type DockLayout, type DockPanel } from "@openclapper/design";
+import { AppFrame, Button, Checkbox, Dialog, EmptyState, Icon, List, ListRow, Popover, SavedMark, Select, Spinner, TextArea, TextInput, cx, mayDrag, startDrag, useLift, type DockLayout, type DockPanel } from "@openclapper/design";
 import {
   OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, formatRemoteFile, importChoices, mapPanes, modelName, paneWithDevice, parseRemoteFile, uniqueRemoteName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
   type ImportDevice, type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
@@ -184,15 +184,16 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
   // of its own, there.
   type Drop = { kind: "side"; target: number; side: "left" | "right" } | { kind: "row"; at: number; mark: number; edge: "top" | "bottom" };
   const [drag, setDrag] = useState<{ pane: string; from: number; drop: Drop | null } | null>(null);
+  // Not `useSort`: where a control is dropped also says how wide it is (half of a row, or a row). It shares the lifted item and the rules.
+  const lift = useLift();
   /** The rows a pane's items make: two halves in a row share one, anything else has its own. */
   const rowsOf = (items: RemoteItem[]) => { const out: number[][] = []; for (let i = 0; i < items.length; i++) { if (items[i].half && items[i + 1]?.half) { out.push([i, i + 1]); i++; } else out.push([i]); } return out; };
   const grab = (pane: string, from: number) => (e: PointerEvent) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    const cells = [...((e.currentTarget as HTMLElement).closest(".hw-rpane")?.querySelectorAll<HTMLElement>(".hw-ritem") ?? [])];
-    const items = latest.current.panes.find((x) => x.id === pane)?.items ?? [], rows = rowsOf(items);
+    const item = (e.currentTarget as HTMLElement).closest<HTMLElement>(".hw-ritem")!, cells = [...item.parentElement!.querySelectorAll<HTMLElement>(":scope > .hw-ritem")];
+    const items = latest.current.panes.find((x) => x.id === pane)?.items ?? [], rows = rowsOf(items), press = { x: e.clientX, y: e.clientY };
     let drop: Drop | null = null;
     const move = (m: PointerEvent) => {
+      lift.move(m);
       const boxes = cells.map((el) => el.getBoundingClientRect());
       let k = boxes.findIndex((b) => m.clientX >= b.left && m.clientX <= b.right && m.clientY >= b.top && m.clientY <= b.bottom);
       // Below the last one: at the end, a row of its own.
@@ -203,9 +204,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
         : { kind: "side", target: k, side: m.clientX < b.left + b.width / 2 ? "left" : "right" };
       setDrag({ pane, from, drop });
     };
-    const up = () => {
-      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
-      setDrag(null);
+    const put = () => {
       const d = drop;
       if (!d) return;
       patch(pane, (x) => {
@@ -219,8 +218,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
         return { ...x, items: list };
       });
     };
-    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
-    setDrag({ pane, from, drop });
+    if (mayDrag(e)) startDrag(e, { start: () => { lift.lift(item, press); }, move, drop: put, end: () => { lift.land(); setDrag(null); } });
   };
   // Another device for a pane (#522): the controls its model can take stay; what it cannot is named before it goes.
   const pickDevice = async (p: RemotePane, id: string | null) => {
@@ -376,6 +374,10 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
                       <Button size="sm" variant="quiet" icon="close" label="Take it off the pane" onClick={() => patch(p.id, (x) => ({ ...x, items: x.items.filter((_, k) => k !== i) }))} />
                     </div>
                   );
+                })}
+                {drag?.pane === p.id && lift.ghost(() => {
+                  const it = p.items[drag.from], c = it && "control" in it && m ? remoteControls(m).find((x) => x.id === it.control) : null;
+                  return it && <div className="hw-ritem"><span className="hw-ritem__grip"><Icon name="grip" size={14} /></span><span className="hw-ritem__name">{"off" in it ? it.label : "pick" in it ? it.label ?? (m ? it.pick.map((x) => switchLabel(m, x)).join(" / ") : "Group") : "tool" in it ? toolLabel(it) : c?.label ?? it.control}</span></div>;
                 })}
               </div>
               {m && (
