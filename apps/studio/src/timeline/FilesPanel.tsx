@@ -8,7 +8,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import type { FileRec } from "../api";
 import { photosOf, tintOf } from "../collections";
-import { kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { imageUrl } from "../media";
 import { thumbOf } from "../photoParts";
 import { Pic } from "../shots/Pic";
@@ -58,7 +58,7 @@ export function FilesPanel({ view, cols = "auto", offered, files, map, mark, sho
         const what: ClipRef | ClipRef[] = coll ? photoRefs(kids) : r, label = coll ? many(kids.length, x.name) : x.name;
         return (
           <FileCard key={x.id} name={x.name} picture={!!thumb} selected={shown?.file === x.id}
-            art={thumb ? <img src={thumb} alt="" draggable={false} loading="lazy" /> : <AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={40} />}
+            art={thumb ? <img src={thumb} alt="" draggable={false} loading="lazy" /> : <AppIcon {...fileSlate(x)} size={40} />}
             meta={x.type === "collection" ? `${kids.length} photos` : frames.length ? `Canvas · ${frames.length} frame${frames.length === 1 ? "" : "s"}` : kindOf(x.type).label}
             badge={coll && !kids.length ? undefined : <span className="tl-cardadd" data-nodrag>{plus(what, label)}</span>}
             stack={x.type === "collection" ? { srcs: kids.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: kids.length } : undefined}
@@ -87,7 +87,7 @@ export function FilesPanel({ view, cols = "auto", offered, files, map, mark, sho
           const kids = photosOf(x, files);
           return [
             <li key={x.id} className={cx("tl-file tl-file--coll", shown?.file === x.id && "is-on")} onPointerDown={drag(photoRefs(kids), many(kids.length, x.name))} onClick={() => look({ file: x.id })} onDblClick={() => openOwn(x.id)} title={collHint}>
-              <AppIcon glyph="layers" color={4} size={24} /><span className="sh-pickrow__name">{x.name}<small>Collection: drag it in for all its photos</small></span>
+              <AppIcon {...fileSlate(x)} size={24} /><span className="sh-pickrow__name">{x.name}<small>Collection: drag it in for all its photos</small></span>
               <span data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{twist(x.id, kids.length, "photos")}</span>
               {kids.length > 0 && plus(photoRefs(kids), many(kids.length, x.name))}
             </li>,

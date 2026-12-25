@@ -4,7 +4,7 @@
 import "./hardware.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  AppIcon, Banner, BatteryBar, Button, ConnectionMark, DeviceCard, Dialog, DropdownMenu, EmptyState, Highlight, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
+  Banner, BatteryBar, Button, ConnectionMark, DeviceBadge, DeviceCard, Dialog, DropdownMenu, EmptyState, Highlight, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
 } from "@openclapper/design";
 import {
   CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, groupDevices, modelName, modelOf, reconnectScope, stateValue, CCU_PARAMS,
@@ -96,7 +96,7 @@ export function cells(d: FileRec, all: FileRec[], ctx: HardwareCtx): DeviceCells
   const l = linkOf(d, ctx), ch = chargeOf(d, all, ctx);
   const re = reconnectOf(d, all, ctx);
   return {
-    type: <span className="dev-type"><AppIcon glyph={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} size={16} />{TYPE_LABELS[m.type].label}</span>,
+    type: <span className="dev-type"><DeviceBadge icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} size={16} />{TYPE_LABELS[m.type].label}</span>,
     model: modelName(m), link: <span className="hw-link"><ConnectionMark tone={l.tone} label={l.label} />{re && <Button size="sm" variant="quiet" icon="refresh" label={re.label} title={re.label} onClick={re.run} />}</span>, battery: ch.known ? <BatteryBar charge={ch.charge} minutes={ch.minutes} /> : "", power: powerText(d, all),
   };
 }
@@ -141,7 +141,7 @@ function DeviceMenu({ d, all, ctx, onOpen }: { d: FileRec; all: FileRec[]; ctx: 
 }
 
 /** The list by kind, filtered (#520, `groupDevices`): connected is what the connection mark calls Connected. */
-export const arrange = (devices: FileRec[], _all: FileRec[], ctx: HardwareCtx, filter: DeviceFilter): DeviceSection[] => groupDevices(devices, (d) => linkOf(d, ctx).tone === "ok", filter);
+export const arrange = (devices: FileRec[], _all: FileRec[], ctx: HardwareCtx, filter: DeviceFilter): DeviceSection[] => groupDevices(devices, (d) => linkOf(d, ctx).tone === "ok", filter).map((g) => { const m = modelOf(bodyOf(g.devices[0]).model); return { ...g, look: m && TYPE_LOOK[m.type] }; });
 
 /** Sleep or wake a whole group (#520): those not yet so, saved together, then the proxy reads its list again once. */
 export async function setAsleep(devices: FileRec[], asleep: boolean) {
@@ -185,7 +185,7 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
   const cam = l?.telemetry?.camera;
   const params = Object.entries(cam?.params ?? {}).sort(([a], [x]) => a.localeCompare(x, undefined, { numeric: true }));
   return (
-    <Dialog fixed className="hw-panel" title={<span className="hw-panel__title"><AppIcon glyph={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} size={20} />{d.name}<small>{modelName(m)}</small></span>} onClose={onClose}>
+    <Dialog fixed className="hw-panel" title={<span className="hw-panel__title"><DeviceBadge icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} size={20} />{d.name}<small>{modelName(m)}</small></span>} onClose={onClose}>
       <div className="hw-panel__state"><ConnectionMark tone={link.tone} label={link.label} />{cam?.timecode && <span className="hw-tc">{cam.timecode}</span>}{cam?.protocolVersion && <small>protocol {cam.protocolVersion}</small>}
         {re && <Button size="sm" variant="secondary" icon="refresh" disabled={prov?.phase === "running"} title={b.mesh ? "The lights of one mesh network share one connection: all of them reconnect, nothing else. Their groups are kept." : "Drops this device's connection and connects again; the others stay"} onClick={re.run}>{re.label}</Button>}</div>
       {m.type === "camera" && !ready && <p className="st-note">First connection: the camera shows a 6-digit PIN in its Bluetooth menu; type it into the pairing dialog on the proxy device. Bluetooth must be on in the camera's Setup menu.</p>}
@@ -298,7 +298,7 @@ function AddDevice({ ctx, onClose }: { files: FileRec[]; ctx: HardwareCtx; onClo
       ) : picked ? (
         <List className="hw-add__models">
           {[...picked.kinds.map((k) => modelOf(k)).filter((x): x is Model => !!x), ...CATALOGUE.filter((x) => x.transport !== "wifi" && !picked.kinds.includes(x.id))].map((x, i) => (
-            <ListRow key={x.id} leading={<AppIcon glyph={TYPE_LOOK[x.type].icon} color={TYPE_LOOK[x.type].color} size={20} />} meta={i < picked.kinds.length ? "Likely" : TYPE_LABELS[x.type].label} onClick={() => setModel(x)}>{modelName(x)}</ListRow>
+            <ListRow key={x.id} leading={<DeviceBadge icon={TYPE_LOOK[x.type].icon} color={TYPE_LOOK[x.type].color} size={20} />} meta={i < picked.kinds.length ? "Likely" : TYPE_LABELS[x.type].label} onClick={() => setModel(x)}>{modelName(x)}</ListRow>
           ))}
         </List>
       ) : (
@@ -309,7 +309,7 @@ function AddDevice({ ctx, onClose }: { files: FileRec[]; ctx: HardwareCtx; onClo
             {scan?.phase === "error" && <Banner tone="danger" title={scan.message ?? "Scan failed"} />}
             {proxy && !scan?.found.length && (scan?.phase === "scanning" ? <Spinner /> : <EmptyState icon="bluetooth" title="Nothing found">Switch the device on and keep it close to the device.</EmptyState>)}
             <List>{scan?.found.map((f) => (
-              <ListRow key={f.address} leading={<AppIcon glyph={f.kinds.length ? TYPE_LOOK[modelOf(f.kinds[0])!.type].icon : "bluetooth"} color={f.kinds.length ? TYPE_LOOK[modelOf(f.kinds[0])!.type].color : 0} size={20} />}
+              <ListRow key={f.address} leading={<DeviceBadge icon={f.kinds.length ? TYPE_LOOK[modelOf(f.kinds[0])!.type].icon : "bluetooth"} color={f.kinds.length ? TYPE_LOOK[modelOf(f.kinds[0])!.type].color : 0} size={20} />}
                 meta={[f.kinds.length ? `Likely ${modelName(modelOf(f.kinds[0])!)}` : null, f.address, f.rssi !== null ? `${f.rssi} dBm` : null].filter(Boolean).join(" · ")} onClick={() => setPicked(f)}>{f.name ?? f.address}</ListRow>
             ))}</List>
             {proxy && <Button size="sm" variant="quiet" icon="refresh" disabled={scan?.phase === "scanning"} onClick={() => request({ type: "scan", on: true })}>Scan again</Button>}
@@ -317,7 +317,7 @@ function AddDevice({ ctx, onClose }: { files: FileRec[]; ctx: HardwareCtx; onClo
           <section>
             <h4>Supported hardware</h4>
             <List>{CATALOGUE.map((x) => (
-              <ListRow key={x.id} leading={<AppIcon glyph={TYPE_LOOK[x.type].icon} color={TYPE_LOOK[x.type].color} size={20} />}
+              <ListRow key={x.id} leading={<DeviceBadge icon={TYPE_LOOK[x.type].icon} color={TYPE_LOOK[x.type].color} size={20} />}
                 meta={x.transport === "wifi" ? "Add without a scan · picture on the device only" : `${TYPE_LABELS[x.type].label} · ${x.transport === "mesh" ? "Bluetooth Mesh" : "Bluetooth"}`}
                 onClick={x.transport === "wifi" ? () => setModel(x) : undefined}>{modelName(x)}</ListRow>
             ))}</List>

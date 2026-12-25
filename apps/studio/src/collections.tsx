@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { AppIcon, Button, Dialog, List, ListRow, colorCss, type ChosenColor } from "@openclapper/design";
+import { Button, Dialog, List, ListRow, colorCss, type ChosenColor } from "@openclapper/design";
 import { nextName, type FileRec, type Root } from "./api";
 import { moveFiles } from "./fileOps";
 import * as store from "./files";
@@ -96,6 +96,3 @@ function CollectionPicker({ files, onPick, close }: { files: readonly FileRec[];
 export function addToCollection(root: Root, files: readonly FileRec[], photos: FileRec[]) {
   openDialog((close) => <CollectionPicker files={files} close={close} onPick={(c) => void moveFiles(root, files, photos.filter((f) => f.type === "photo"), c.id)} />);
 }
-
-/** A collection's colour as an icon: its type glyph on its own colour. */
-export const CollectionIcon = ({ c, size }: { c: FileRec; size: number }) => <AppIcon glyph="layers" size={size} style={{ background: tintOf(c), color: "var(--over-paper)" }} />;

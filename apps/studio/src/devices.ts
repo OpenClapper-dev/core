@@ -11,7 +11,7 @@ export interface DeviceCells { type: ComponentChildren; model: string; link: Com
 /** What the Devices app's list is narrowed to (#520); an absent part lets everything through. */
 export interface DeviceFilter { query?: string; link?: "connected" | "not"; sleep?: "awake" | "asleep"; /** The one group in focus (its key); absent: all. */ group?: string }
 /** A group of the list (#520): its heading, its devices, how many of them sleep. */
-export interface DeviceSection { key: string; label: string; devices: FileRec[]; asleep: number }
+export interface DeviceSection { key: string; label: string; devices: FileRec[]; asleep: number; /** Its device type's badge; none for a group of no one type. */ look?: { icon: IconName; color: number } }
 
 export interface DeviceView<Ctx = unknown> {
   /** The extension that brings these kinds; its devices show only while the project has it on. */

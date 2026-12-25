@@ -1,5 +1,5 @@
 // Port of components/data/data.card.html.
-import { AppIcon, Badge, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceCard, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, Table, ThumbnailTile, colorCss, type ChosenColor, type CollectionMark } from "@openclapper/design";
+import { AppIcon, Badge, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceBadge, DeviceCard, Segmented, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, Table, ThumbnailTile, colorCss, type ChosenColor, type CollectionMark, type IconName } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
@@ -21,11 +21,11 @@ function Media() {
     <>
       <L>file cards · a collection is a stack: move the pointer across it to scrub · its photos carry its colour · marks: {(["bar", "barleft", "dot", "frame"] as CollectionMark[]).map((m) => <button key={m} type="button" className="oc-btn oc-btn--sm oc-btn--quiet" aria-pressed={m === mark} onClick={() => setMark(m)}>{m}</button>)}</L>
       <FileGrid style={{ marginBottom: 12, padding: 0 }}>
-        <FileCard name="Morning walk" meta="4 photos" art={<img src={srcs[0]} alt="" />} picture stack={{ srcs, count: 4 }} tint={tint} mark={mark} badge={<AppIcon glyph="layers" color={4} size={20} />} />
+        <FileCard name="Morning walk" meta="4 photos" art={<img src={srcs[0]} alt="" />} picture stack={{ srcs, count: 4 }} tint={tint} mark={mark} badge={<AppIcon kind="file" glyph="layers" color={4} size={20} />} />
         <FileCard name="IMG_0142" meta="Morning walk" art={<img src={srcs[1]} alt="" />} picture tint={tint} mark={mark} />
         <FileCard name="IMG_0143" meta="Preview sent" art={<img src={srcs[2]} alt="" />} picture upload="preview" />
         <FileCard name="IMG_0144" meta="Stuck" art={<img src={srcs[3]} alt="" />} picture upload="stuck" selected />
-        <FileCard name="Scouting" meta="12 items" art={<AppIcon glyph="folder" color={5} size={48} />} />
+        <FileCard name="Scouting" meta="12 items" art={<AppIcon kind="file" glyph="folder" color={5} size={48} />} />
       </FileGrid>
       <L>colour chooser · eight colours and one of your own · <CollectionTag tint={tint}>Morning walk</CollectionTag></L>
       <div style={{ maxWidth: 260, marginBottom: 12 }}><ColorChooser value={color} onChange={setColor} label="Collection colour" /></div>
@@ -35,12 +35,18 @@ function Media() {
   );
 }
 
+const TYPES: [string, IconName, number][] = [["Phone", "mobile", 6], ["Tablet", "tablet", 6], ["Light", "light-fixture", 3], ["Battery", "battery", 4], ["Camera", "video", 1], ["Transmitter", "antenna", 8]];
+
 /** Devices (U6): a card across the width with what the device exposes, the coloured connection mark, the battery bar. */
 function Devices() {
   const [on, setOn] = useState(true);
   const [level, setLevel] = useState(62);
+  const [tab, setTab] = useState("Light");
   return (
     <>
+      <L>device badges at 16, 20, 32 px · hardware is neither an app nor a file: a round badge, never a slate · in filter tabs</L>
+      <div className="r" style={{ marginBottom: 8, gap: 14, fontSize: 12 }}>{TYPES.map(([n, g, c]) => <span key={n} className="r">{[16, 20, 32].map((s) => <DeviceBadge key={s} icon={g} color={c} size={s} />)}{n}</span>)}</div>
+      <div style={{ marginBottom: 12 }}><Segmented label="Show" value={tab} onChange={setTab} options={TYPES.slice(2).map(([n, g, c]) => ({ value: n, label: n, art: <DeviceBadge icon={g} color={c} size={16} /> }))} /></div>
       <L>device cards · connection in colour · battery as a bar</L>
       <div style={{ display: "grid", gap: 8, marginBottom: 12 }}>
         <DeviceCard icon="light-fixture" color={3} name="Key light" sub="NEEWER FS300B" connection={<ConnectionMark tone="ok" label="Connected" />} battery={<BatteryBar charge={74} minutes={95} />}>

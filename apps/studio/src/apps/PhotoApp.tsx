@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { AppFrame, Button, EmptyState, PropertyList, Spinner } from "@openclapper/design";
 import { collectionOf, photosOf } from "../collections";
-import { kindOf } from "../fileKinds";
+import { fileSlate } from "../fileKinds";
 import { canvasFromPhoto } from "../fileOps";
 import * as store from "../files";
 import { toastError } from "../hosts";
@@ -62,7 +62,7 @@ function PhotoView({ win, resource, projectId, setTitle, setRoute }: AppProps) {
   const src = original && loaded === original ? original : first ?? original;
   const download = () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); };
   return (
-    <AppFrame slate={kindOf("photo")} name={f.name} onRename={(to) => store.rename(f, to).catch(toastError)}
+    <AppFrame slate={fileSlate(f)} name={f.name} onRename={(to) => store.rename(f, to).catch(toastError)}
       tools={(
         <>
           <Button size="sm" variant="quiet" icon="chevron-left" label="Previous photo (←)" disabled={at <= 0} onClick={() => step(-1)} />

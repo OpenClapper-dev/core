@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, EnvMarker, Launcher, Taskbar as Bar, TaskbarButton, TaskbarClock, insertAt, moved, useDropTargets, type Dragged } from "@openclapper/design";
-import { appDef, apps, launch } from "../apps/registry";
+import { appDef, apps, appSlate, launch } from "../apps/registry";
 import { lookOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
@@ -151,11 +151,11 @@ export function Taskbar({ projectId }: { projectId: string }) {
         pinned={pins.map((p) => {
           const def = "app" in p ? appDef(p.app) : undefined;
           const file = "file" in p ? fileMap.get(p.file) : undefined;
-          const look = file ? lookOf(file, fileMap) : def;
+          const slate = file ? lookOf(file, fileMap).slate : appSlate("app" in p ? p.app : "");
           const wins = winsOf(p);
-          return { id: pinId(p), title: wins.length > 1 ? `${def?.name} · ${wins.length} windows` : wins[0]?.title ?? def?.name ?? file?.name ?? "", icon: <AppIcon glyph={look?.glyph} color={look?.color} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
+          return { id: pinId(p), title: wins.length > 1 ? `${def?.name} · ${wins.length} windows` : wins[0]?.title ?? def?.name ?? file?.name ?? "", icon: <AppIcon {...slate} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
         })}
-        tasks={running.map((w) => { const def = appDef(w.app); return { id: w.id, title: w.title, icon: <AppIcon glyph={def?.glyph} color={def?.color} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }; })}>
+        tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <AppIcon {...appSlate(w.app)} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
         {env !== "production" && <EnvMarker env={env} className="st-env" />}
         {!hide.has("project") && <TaskbarButton icon="slate" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
         {!hide.has("search") && <TaskbarButton icon="search" label="Search (⌘K)" onClick={() => openOverlay("palette")} />}

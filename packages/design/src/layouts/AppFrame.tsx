@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
-import { AppIcon } from "../os/AppIcon";
+import { AppIcon, type Slate } from "../os/AppIcon";
 import type { IconName } from "../core/glyphs";
 import { TextInput } from "../forms/TextInput";
 import { Dock, type DockProps } from "../layout/Dock";
@@ -20,8 +20,8 @@ export type FrameMenuItem =
  * each thing is found in the same spot whatever the app; an app fills the slots and never lays out a bar itself.
  */
 export interface AppFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "name" | "action"> {
-  /** The app's or the file kind's icon: its glyph and clapstick colour. */
-  slate: { glyph: IconName; color: number };
+  /** The open file's icon; the app's while the window has no file open. */
+  slate: Slate;
   /** The file's name, or the app's. */
   name: string;
   /** Makes the name a field, committed on blur and Enter, restored by Esc. Once the promise settles the field shows `name` again, so a refused rename doesn't stay. */
@@ -61,7 +61,7 @@ export function AppFrame({ slate, name, onRename, lock, saved, tools, views, act
   return (
     <div className={cx("oc-app", className)} {...rest}>
       <Toolbar>
-        <AppIcon glyph={slate.glyph} color={slate.color} size={24} />
+        <AppIcon kind={slate.kind} glyph={slate.glyph} color={slate.color} stick={slate.stick} size={24} />
         {onRename ? <FrameName name={name} onRename={onRename} /> : <strong className="oc-app__name">{name}</strong>}
         {lock}
         {saved}

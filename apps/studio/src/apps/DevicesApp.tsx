@@ -9,7 +9,7 @@
 import "../layouts/layouts.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
+  AppFrame, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef } from "@openclapper/model";
 import * as api from "../api";
@@ -18,11 +18,13 @@ import { deviceViews, phoneTabs, type DeviceFilter, type DeviceSection, type Dev
 import * as store from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { sendLink, usePhoneLink } from "../phoneLink";
-import { appDef, extensionOn, type AppProps } from "./registry";
+import { type AppProps, appSlate, extensionOn } from "./registry";
 
 /** The core's apps a phone or tablet can show as tabs (its touch forms); Setup is always the last and not listed. */
 const CORE_TABS: [string, string, IconName][] = [["camera", "Camera", "camera"], ["media", "Media", "image"], ["shots", "Shots", "slate"], ["sets", "Sets", "home"], ["locations", "Locations", "location"], ["canvas", "Canvas", "brush"]];
 interface DeviceBody { kind: "phone" | "tablet"; make: string; model: string; lenses: { id: string; name: string; focal35: number | null }[]; screen: { portrait: { w: number; h: number } } | null; camera?: { portrait: { w: number; h: number }; landscape: { w: number; h: number } } | null; tabs: string[]; app: string; layout?: string }
+/** Phones and tablets are one group with one colour, as each hardware type has one. */
+const PHONE_COLOR = 6;
 const isPhone = (f: FileRec) => { const k = (f.body as { kind?: unknown } | undefined)?.kind; return k === "phone" || k === "tablet"; };
 // How the list shows is kept in this browser, as the file browser keeps its view.
 const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
@@ -54,8 +56,8 @@ export function DevicesApp({ setTitle }: AppProps) {
   const viewOf = (d: FileRec) => shown.find((x) => x.on && x.devices.includes(d));
   // The tabs: every group there is, whatever the filter; a group in focus that is gone (its last device removed) is All.
   const tabs = [
-    ...(phones.length ? [{ key: "phones", label: "Phones and tablets" }] : []),
-    ...shown.filter((x) => x.on).flatMap((x) => x.v.arrange(x.devices, all, x.ctx, {}).map((g) => ({ key: g.key, label: g.label }))),
+    ...(phones.length ? [{ key: "phones", label: "Phones and tablets", icon: "mobile" as IconName, color: PHONE_COLOR }] : []),
+    ...shown.filter((x) => x.on).flatMap((x) => x.v.arrange(x.devices, all, x.ctx, {}).map((g) => ({ key: g.key, label: g.label, ...g.look }))),
   ];
   const filter: DeviceFilter = tabs.some((t) => t.key === asked.group) ? asked : { ...asked, group: undefined };
   // The phones and tablets pass the filter here (they never sleep); each extension's view groups and filters its own.
@@ -90,7 +92,7 @@ export function DevicesApp({ setTitle }: AppProps) {
     if (x) return { id: d.id, name, ...x.v.cells(d, all, x.ctx) };
     const b = d.body as unknown as DeviceBody;
     return {
-      id: d.id, name, type: <span className="dev-type"><AppIcon glyph={b.kind === "tablet" ? "tablet" : "mobile"} color={6} size={16} />{b.kind === "tablet" ? "Tablet" : "Phone"}</span>, model: `${b.make} ${b.model}`,
+      id: d.id, name, type: <span className="dev-type"><DeviceBadge icon={b.kind === "tablet" ? "tablet" : "mobile"} color={PHONE_COLOR} size={16} />{b.kind === "tablet" ? "Tablet" : "Phone"}</span>, model: `${b.make} ${b.model}`,
       link: <ConnectionMark tone={connected(d) ? "ok" : "off"} label={connected(d) ? "Connected" : "Registered"} />, battery: "", power: layoutName(b.layout, layouts),
     };
   };
@@ -103,7 +105,7 @@ export function DevicesApp({ setTitle }: AppProps) {
   };
   const columns = [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }];
   return (
-    <AppFrame slate={appDef("devices")!} name="Devices"
+    <AppFrame slate={appSlate("devices")} name="Devices"
       tools={shown.filter((x) => x.on && x.v.Toolbar).map((x, i) => { const T = x.v.Toolbar!; return <T key={i} files={all} ctx={x.ctx} />; })}
       views={<Segmented label="View" value={view} onChange={setView} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "table", icon: "list", title: "Table" }]} />}
       menu={[{ id: "clear", label: "Clear the search and filters", icon: "close", disabled: !filtering, run: () => setFilter({}) }]}
@@ -117,7 +119,7 @@ export function DevicesApp({ setTitle }: AppProps) {
           <Chip selected={filter.sleep === "asleep"} onToggle={() => pick("sleep", "asleep")}>Asleep</Chip>
           <ToolbarSpacer />
           {tabs.length > 1 && <Segmented label="Show" value={filter.group ?? "all"} onChange={(v) => setFilter((f) => ({ ...f, group: v === "all" ? undefined : v }))}
-            options={[{ value: "all", label: "All" }, ...tabs.map((t) => ({ value: t.key, label: t.label }))]} />}
+            options={[{ value: "all", label: "All" }, ...tabs.map((t) => ({ value: t.key, label: t.label, art: t.icon && t.color != null && <DeviceBadge icon={t.icon} color={t.color} size={16} /> }))]} />}
         </>
       )}>
       <div className="dev-body">
@@ -163,7 +165,7 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
   };
   const rename = () => { const to = name.trim(); if (!to || to === d.name) { setName(d.name); return; } void store.rename(d, to).catch(toastError); };
   return (
-    <DeviceCard icon={b.kind === "tablet" ? "tablet" : "mobile"} color={6}
+    <DeviceCard icon={b.kind === "tablet" ? "tablet" : "mobile"} color={PHONE_COLOR}
       name={<TextInput size="sm" value={name} aria-label="Name" maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />}
       sub={`${b.kind === "tablet" ? "Tablet" : "Phone"} · ${b.make} ${b.model} · app ${b.app || "?"}`}
       connection={<ConnectionMark tone={connected ? "ok" : "off"} label={connected ? "Connected" : "Registered"} />}

@@ -45,7 +45,7 @@ export function NamingPage({ projectId, files, patterns }: { projectId: string; 
           const k = kindOf(t), p = draft[t], problems = patternProblems(p.pattern, t);
           return (
             <div key={t} className="pc-names__row">
-              <span className="pc-names__type"><AppIcon glyph={k.glyph} color={k.color} size={20} />{k.label}</span>
+              <span className="pc-names__type"><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} />{k.label}</span>
               <PatternInput value={p.pattern} type={t} label={`Pattern for ${k.plural.toLowerCase()}`} onFocus={() => setEditing(t)} onBlur={() => void save(t, draft[t])} onChange={(v) => setDraft({ ...draft, [t]: { ...p, pattern: v } })} />
               <Select size="sm" value={String(p.digits)} onChange={(v) => { const next = { ...p, digits: Number(v) }; setDraft({ ...draft, [t]: next }); void save(t, next); }} options={DIGITS} aria-label={`Digits for ${k.plural.toLowerCase()}`} />
               {problems.length ? <span className="pc-names__off"><Icon name="warning" size={12} /> Not in use until the pattern is fixed</span> : <strong>{example(t, p)}</strong>}
@@ -130,7 +130,7 @@ function AiNames({ patterns, onApply, onClose }: { patterns: Record<string, P>; 
   };
   const row = (i: Item, usable: boolean) => { const k = kindOf(i.type); return (
     <article key={i.key} className={cx("ai-card", skip.includes(i.key) && "is-skipped", !usable && "is-bad")}>
-      <header>{usable ? <Checkbox checked={!skip.includes(i.key)} onChange={() => setSkip(skip.includes(i.key) ? skip.filter((x) => x !== i.key) : [...skip, i.key])}>Apply</Checkbox> : <Icon name="warning" />}<AppIcon glyph={k.glyph} color={k.color} size={20} /><strong>{k.plural}</strong></header>
+      <header>{usable ? <Checkbox checked={!skip.includes(i.key)} onChange={() => setSkip(skip.includes(i.key) ? skip.filter((x) => x !== i.key) : [...skip, i.key])}>Apply</Checkbox> : <Icon name="warning" />}<AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /><strong>{k.plural}</strong></header>
       <div className="ai-ab">
         <div><span className="ai-cap">Now</span><PatternView value={i.before.pattern} type={i.type} /><span className="ai-name">A file: <strong>{example(i.type, i.before)}</strong></span></div>
         <Icon name="arrow-right" />

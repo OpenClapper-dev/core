@@ -141,7 +141,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
       {draft.field === "reference" && (
         <FormField label="Points at" hint="Nothing ticked: any file of the project.">
           <div className="pc-on">
-            {PROPERTY_TYPES.map((t) => { const k = kindOf(t); return <Checkbox key={t} checked={!!draft.targets?.includes(t)} onChange={(c) => save({ ...draft, targets: c ? [...(draft.targets ?? []), t] : (draft.targets ?? []).filter((x) => x !== t) })}><AppIcon glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>; })}
+            {PROPERTY_TYPES.map((t) => { const k = kindOf(t); return <Checkbox key={t} checked={!!draft.targets?.includes(t)} onChange={(c) => save({ ...draft, targets: c ? [...(draft.targets ?? []), t] : (draft.targets ?? []).filter((x) => x !== t) })}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>; })}
             <Checkbox checked={!!draft.many} onChange={(c) => save({ ...draft, many: c })}>Several files</Checkbox>
           </div>
         </FormField>
@@ -194,7 +194,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
         <div className="pc-on">
           {PROPERTY_TYPES.map((t) => { const a = draft.attached.find((x) => x.type === t), k = kindOf(t); return (
             <div key={t} className="pc-onrow">
-              <Checkbox checked={!!a} onChange={(c) => attach(t, c)}><AppIcon glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>
+              <Checkbox checked={!!a} onChange={(c) => attach(t, c)}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>
               {a && <Button size="sm" variant="quiet" icon={a.hidden ? "eye-off" : "eye"} selected={!!a.hidden} label={a.hidden ? "Hidden: show again" : "Hide here"} onClick={() => hide(t)} />}
             </div>
           ); })}

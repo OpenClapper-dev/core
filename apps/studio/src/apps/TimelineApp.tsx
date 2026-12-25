@@ -16,7 +16,7 @@ import {
 import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
-import { kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { openFile } from "../fileOps";
 import * as store from "../files";
 import { toast, toastError } from "../hosts";
@@ -37,7 +37,7 @@ import { at as atTime, blocksOf, chaptersOf, moveClips, type Block, type Seg } f
 import { FilesPanel, type FilesCols, type FilesView } from "../timeline/FilesPanel";
 import { SourcePane, type ClipRef } from "../timeline/SourcePane";
 import { Editing } from "./CanvasApp";
-import { launch, type AppProps } from "./registry";
+import { type AppProps, appSlate, launch } from "./registry";
 import { StartScreen } from "./StartScreen";
 import * as wm from "../wm/wm";
 import { MasterApp } from "./MasterApp";
@@ -70,7 +70,7 @@ export function timelineFromRoute(rest: string) {
 export function TimelineApp(p: AppProps) {
   if (p.resource?.type === "master") return <MasterApp {...p} />;
   if (p.resource) return <TimelineView {...p} />;
-  const master = <FileCard key="master" name="Master timeline" meta="The order of the timelines" art={<AppIcon glyph="film" color={1} size={48} />} title="Open the master timeline" onClick={() => wm.setResource(p.win.id, MASTER)} />;
+  const master = <FileCard key="master" name="Master timeline" meta="The order of the timelines" art={<AppIcon {...appSlate("timeline")} size={48} />} title="Open the master timeline" onClick={() => wm.setResource(p.win.id, MASTER)} />;
   return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" extra={master} setTitle={p.setTitle} setRoute={p.setRoute} />;
 }
 /** The master timeline as a window's resource: one per project, so one id stands for it. */
@@ -339,7 +339,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     <div className="sh-edit">
       <div className="sh-host">
         <Button size="sm" icon="arrow-left" onClick={() => setEditing(null)}>Back to the cut</Button>
-        <span className="sh-host__crumb"><AppIcon glyph="timeline" color={6} size={20} />{f.name}<Icon name="chevron-right" size={12} /><AppIcon glyph={kindOf(editFile.type).glyph} color={kindOf(editFile.type).color} size={20} /><strong>{editFile.name}</strong></span>
+        <span className="sh-host__crumb"><AppIcon {...fileSlate(f)} size={20} />{f.name}<Icon name="chevron-right" size={12} /><AppIcon {...fileSlate(editFile)} size={20} /><strong>{editFile.name}</strong></span>
         <span className="sh-host__note">{elsewhere.length ? <><Icon name="link" size={12} /> You are changing the file itself. Also used in: {elsewhere.map((u) => u.name).join(", ")}</> : <><Icon name="file" size={12} /> Used only in this timeline</>}</span>
         <span style={{ flex: 1 }} />
         {elsewhere.length > 0 && !readonly && <Button size="sm" variant="quiet" icon="copy" title="A copy of the file takes its place in this clip and is edited here; the original stays as it is" onClick={() => void editCopy(editBlock!)}>Edit a copy instead</Button>}
@@ -406,7 +406,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
                     </span>
                   ); })}
                 </span>
-                <span className="tl-clip__label">{b.file && <AppIcon glyph={kindOf(b.file.type).glyph} color={kindOf(b.file.type).color} size={20} />}<b>{labelOf(b)}</b>{many && <small title={spread === "spread" ? "A progression, spread" : "A progression, collapsed"}><Icon name="layers" size={10} />{b.segs.length}</small>}<i className="oc-num">{clock(b.len)}</i></span>
+                <span className="tl-clip__label">{b.file && <AppIcon {...fileSlate(b.file)} size={20} />}<b>{labelOf(b)}</b>{many && <small title={spread === "spread" ? "A progression, spread" : "A progression, collapsed"}><Icon name="layers" size={10} />{b.segs.length}</small>}<i className="oc-num">{clock(b.len)}</i></span>
                 {!b.fixed && !readonly && <i data-nodrag className="sh-item__grip" title="Drag to change how long it holds" onPointerDown={stretch(b)} />}
               </div>
             );
@@ -514,7 +514,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
         <header className="sh-head">
           <span className="sh-head__art sh-box">{one.segs[0].kind !== "missing" && seenOf(one.segs[0]) ? <Pic seen={seenOf(one.segs[0])!} /> : <span className="tl-cell__none"><Icon name={one.clip.file ? "warning" : "hourglass"} size={20} /></span>}</span>
           {one.clip.file ? <strong>{labelOf(one)}</strong> : <TextInput size="sm" value={one.clip.title ?? ""} disabled={readonly} aria-label="Title of the placeholder" placeholder="What is missing here" onInput={(e) => patch([one.clip.id], { title: e.currentTarget.value.slice(0, 200) })} />}
-          {file && <span className="sh-head__type"><AppIcon glyph={kindOf(file.type).glyph} color={kindOf(file.type).color} size={20} />{kindOf(file.type).label}</span>}
+          {file && <span className="sh-head__type"><AppIcon {...fileSlate(file)} size={20} />{kindOf(file.type).label}</span>}
         </header>
         {one.segs[0].kind === "missing" && <Banner tone="warning" action={file && <Button size="sm" variant="quiet" onClick={() => void store.restore({ project: projectId }, [file.id]).catch(toastError)}>Restore</Button>}>The file is {file ? "in the recycle bin" : "gone"}. The clip keeps its place.</Banner>}
         <PropertyList key={one.clip.id}>
@@ -543,7 +543,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
           </PropertySection>
           {useFile && uses.filter((u) => u.id !== f.id).length > 0 && (
             <PropertySection title={`The file is also used in · ${uses.filter((u) => u.id !== f.id).length}`} icon="link" defaultOpen={false}>
-              <div className="sh-chips">{uses.filter((u) => u.id !== f.id).map((u) => { const x = map.get(u.id); return x ? <button type="button" key={u.id + u.kind} className="st-tag" onClick={() => openFile(x, map)}><AppIcon glyph={kindOf(x.type).glyph} color={kindOf(x.type).color} size={16} />{x.name}</button> : null; })}</div>
+              <div className="sh-chips">{uses.filter((u) => u.id !== f.id).map((u) => { const x = map.get(u.id); return x ? <button type="button" key={u.id + u.kind} className="st-tag" onClick={() => openFile(x, map)}><AppIcon {...fileSlate(x)} size={16} />{x.name}</button> : null; })}</div>
             </PropertySection>
           )}
           {useFile && <PropertySections projectId={projectId} targets={[useFile]} defs={defs} files={files} />}
@@ -567,7 +567,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   return (
     <div className="oc-app">
       <Toolbar>
-        <AppIcon glyph="timeline" color={6} size={24} />
+        <AppIcon {...fileSlate(f)} size={24} />
         {readonly ? <strong className="st-title" title="Press Edit to rename the timeline">{f.name}</strong>
           : <TextInput size="sm" value={name} aria-label="Name of the timeline" maxLength={MAX_FILE_NAME} style={{ width: 240 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />}
         <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>

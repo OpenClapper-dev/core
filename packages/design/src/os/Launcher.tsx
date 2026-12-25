@@ -23,7 +23,7 @@ export function Launcher({ apps = [], extensions = [], onOpen, onMenu, className
   const match = (a: LauncherApp) => a.label.toLowerCase().includes(q.toLowerCase());
   const tile = (a: LauncherApp) => (
     <button key={a.id} type="button" className={cx("oc-launcher__app", a.enabled === false && "is-off")} onClick={() => onOpen && onOpen(a.id)} onContextMenu={onMenu && ((e) => { e.preventDefault(); onMenu(a.id, e); })}>
-      <AppIcon glyph={a.glyph} color={a.color} size={32} off={a.enabled === false} />
+      <AppIcon kind="app" glyph={a.glyph} color={a.color} size={32} off={a.enabled === false} />
       <span>{a.label}</span>
       {a.enabled === false && <span className="oc-launcher__off">Off</span>}
     </button>

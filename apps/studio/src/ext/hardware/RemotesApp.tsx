@@ -8,10 +8,11 @@ import {
   OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, formatRemoteFile, importChoices, mapPanes, modelName, paneWithDevice, parseRemoteFile, uniqueRemoteName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
   type ImportDevice, type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
 } from "@openclapper/ext-hardware";
+import { appSlate } from "../../apps/registry";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
-import { kindOf } from "../../fileKinds";
+import { fileSlate } from "../../fileKinds";
 import * as store from "../../files";
 import { confirm, toast, toastError } from "../../hosts";
 import { usePanels } from "../../panels";
@@ -70,7 +71,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
     <>
       {file ? <Editor key={file.id} file={file} devices={devices} list={list} dock={dock} count={count} onGone={() => setCur(null)} />
         : (
-          <AppFrame slate={kindOf("remote")} name="Remotes" dock={{ ...dock, zoneSizes: ZONES, panels: [list] }} status={count}>
+          <AppFrame slate={appSlate("remotes")} name="Remotes" dock={{ ...dock, zoneSizes: ZONES, panels: [list] }} status={count}>
             <div className="hw-remotes__none"><EmptyState icon="sliders" title="No remote yet"><Button variant="primary" icon="plus" onClick={() => void create()}>New remote</Button></EmptyState></div>
           </AppFrame>
         )}
@@ -231,7 +232,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
   const move = <T,>(list: T[], i: number, d: -1 | 1): T[] => { const j = i + d; if (j < 0 || j >= list.length) return list; const n = [...list]; [n[i], n[j]] = [n[j], n[i]]; return n; };
 
   return (
-    <AppFrame slate={kindOf("remote")} name={file.name} onRename={(to) => store.rename(file, to).catch(toastError)}
+    <AppFrame slate={fileSlate(file)} name={file.name} onRename={(to) => store.rename(file, to).catch(toastError)}
       saved={<SavedMark state={status === "waiting" ? "changed" : "saved"} />}
       action={<Button size="sm" icon="plus" disabled={body.panes.length >= REMOTE_PANES_MAX} onClick={() => change({ panes: [...body.panes, { id: uid(), device: null, items: [] }] })}>Add a pane</Button>}
       menu={[

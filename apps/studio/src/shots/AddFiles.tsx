@@ -7,7 +7,7 @@ import { AppIcon, Button, Checkbox, Dialog, EmptyState, FileCard, FileGrid, Icon
 import type { CanvasBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { photosOf, tintOf } from "../collections";
-import { kindOf } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { imageUrl } from "../media";
 import { usePrefs } from "../prefs";
 import { Pic } from "./Pic";
@@ -73,7 +73,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
           if (f.type === "collection") {
             const kids = photosOf(f, files), n = kids.filter((c) => has({ to: c.id })).length;
             return <FileCard key={f.id} name={f.name} meta={`${kids.length} photos${n ? ` · ${n} chosen` : ""}`} picture={kids.length > 0} selected={n > 0}
-              art={<AppIcon glyph="layers" color={4} size={40} />} stack={{ srcs: kids.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: kids.length }} tint={tintOf(f)} mark={prefs.collectionMark}
+              art={<AppIcon {...fileSlate(f)} size={40} />} stack={{ srcs: kids.filter((p) => p.photo?.stored.thumbnail).slice(0, 40).map((p) => imageUrl(p.id, "thumbnail")), count: kids.length }} tint={tintOf(f)} mark={prefs.collectionMark}
               title="Click to open it and choose its photos" onClick={() => setInside(f.id)} />;
           }
           const frames = pictures && f.type === "canvas" ? ((f.body as unknown as CanvasBody | undefined)?.frames ?? []) : [];
@@ -93,7 +93,7 @@ export function AddFiles({ title, pictures, files, ctx, self, onAdd, onClose }: 
               const kids = photosOf(f, files), refs = kids.map((c) => ({ to: c.id })), on = open.includes(f.id), n = refs.filter(has).length;
               return [
                 <li key={f.id} className="sh-pickrow sh-pickrow--coll" onClick={() => twist(f.id)}>
-                  <Icon name={on ? "chevron-down" : "chevron-right"} size={12} /><AppIcon glyph="layers" color={4} size={24} />
+                  <Icon name={on ? "chevron-down" : "chevron-right"} size={12} /><AppIcon {...fileSlate(f)} size={24} />
                   <span className="sh-pickrow__name">{f.name}<small>Collection · {kids.length} photos{n > 0 && ` · ${n} chosen`}</small></span>
                   <Button size="sm" variant="quiet" disabled={!refs.length} onClick={(e) => { e.stopPropagation(); toggle(refs); }}>{refs.length && refs.every(has) ? "None" : "All of them"}</Button>
                 </li>,

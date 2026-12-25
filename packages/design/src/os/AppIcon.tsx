@@ -3,8 +3,19 @@ import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
 import { cx } from "../util";
 
-/** App and file-type icon: a small clapperboard after the OpenClapper mark, the same in both themes. */
+/** What a slate shows, as one value to hand on (AppFrame's `slate`). */
+export interface Slate {
+  /** An app's stick is striped, a file's plain, at every size (#536, docs/design.md "Icons"): required, so every use says which it is. */
+  kind: "app" | "file";
+  glyph: IconName;
+  color: number;
+  /** A stick colour of the file's own, any CSS colour (a collection's); wins over `color`. */
+  stick?: string;
+}
+
+/** App and file icon: a small clapperboard after the OpenClapper mark, the same in both themes. Striped = an app, plain = a file. */
 export interface AppIconProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, "color" | "size" | "label" | "style"> {
+  kind: Slate["kind"];
   /** UI glyph name, drawn on the board. */
   glyph?: IconName;
   /**
@@ -12,6 +23,7 @@ export interface AppIconProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 
    * so every app can have its own (#426) on one tile drawing.
    */
   color?: number;
+  stick?: string;
   /** 16 to 64 px. */
   size?: number;
   /** Extension that is not enabled. */
@@ -24,8 +36,10 @@ export interface AppIconProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, 
 const TILE = "M7 0h18a7 7 0 0 1 7 7v18a7 7 0 0 1-7 7H7a7 7 0 0 1-7-7V7a7 7 0 0 1 7-7z";
 const STICK = "M0 9V7a7 7 0 0 1 7-7h18a7 7 0 0 1 7 7v2z";
 const STRIPES = "M7 0h4.5l-3 9H4zM14.5 0H19l-3 9h-4.5zM22 0h4.5l-3 9H19z";
+// Below 24 px three stripes turn to mush: two wider ones.
+const STRIPES_SMALL = "M8 0h6.5l-3 9H5zM20.5 0H27l-3 9h-6.5z";
 
-export function AppIcon({ glyph = "window", color = 0, size = 32, off, label, className, style, ...rest }: AppIconProps) {
+export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, off, label, className, style, ...rest }: AppIconProps) {
   const a11y = { role: label ? ("img" as const) : undefined, "aria-label": label };
   if (off) {
     return (
@@ -35,17 +49,17 @@ export function AppIcon({ glyph = "window", color = 0, size = 32, off, label, cl
     );
   }
   // The glyph takes about 53 % of the tile and sits in the middle of the board below the stick; the space left over
-  // across is kept even so it is centred on whole pixels. Below 24 px the stripes would be mush: a plain bar then.
+  // across is kept even so it is centred on whole pixels.
   const g = size <= 16 ? 10 : size <= 20 ? 12 : (() => { const e = 2 * Math.round((size * 0.53) / 2); return (size - e) % 2 === 0 ? e : e - 1; })();
-  const stick = (size * 9) / 32;
-  const top = Math.round(stick + (size - stick - g) / 2);
+  const bar = (size * 9) / 32;
+  const top = Math.round(bar + (size - bar - g) / 2);
   const c = color >= 0 && color <= 12 ? Math.round(color) : 0;
   return (
-    <span {...a11y} className={cx("oc-appicon", className)} style={{ width: size, height: size, "--oc-stick": `var(--app-${c})`, ...style }} {...rest}>
+    <span {...a11y} className={cx("oc-appicon", className)} style={{ width: size, height: size, "--oc-stick": stick ?? `var(--app-${c})`, ...style }} {...rest}>
       <svg className="oc-appicon__tile" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
         <path d={TILE} fill="var(--app-body)" />
         <path d={STICK} fill="var(--oc-stick)" />
-        {size >= 24 && <path d={STRIPES} fill="var(--app-body)" />}
+        {kind === "app" && <path d={size >= 24 ? STRIPES : STRIPES_SMALL} fill="var(--app-body)" />}
         <rect x={16 / size} y={16 / size} width={32 - 32 / size} height={32 - 32 / size} rx={7 - 16 / size} fill="none" stroke="var(--app-rim)" stroke-width={32 / size} />
       </svg>
       <Icon className="oc-appicon__glyph" name={glyph} size={g} style={{ left: (size - g) / 2, top }} />

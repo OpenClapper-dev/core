@@ -10,7 +10,7 @@ export const fieldLabel = (f: FieldType) => FIELD_LABELS[f];
 
 /** The file types a property is on, as their icons; hidden ones dimmed. */
 export const OnIcons = ({ def }: { def: Pick<PropertyDef, "attached"> }) => (
-  <span className="pc-row__on">{def.attached.map((a) => { const k = kindOf(a.type); return <AppIcon key={a.type} glyph={k.glyph} color={k.color} size={20} label={`${k.plural}${a.hidden ? " (hidden)" : ""}`} off={a.hidden} />; })}</span>
+  <span className="pc-row__on">{def.attached.map((a) => { const k = kindOf(a.type); return <AppIcon key={a.type} kind="file" glyph={k.glyph} color={k.color} size={20} label={`${k.plural}${a.hidden ? " (hidden)" : ""}`} off={a.hidden} />; })}</span>
 );
 
 /** A colour dot that opens the chooser: the eight colours, none, or one of your own. */
@@ -32,7 +32,7 @@ export function FieldPreview({ name, def }: { name: string; def: PropertyDef }) 
           : def.field === "long" ? <TextArea rows={2} readOnly placeholder="Several lines of text" />
             : def.field === "number" ? <TextInput size="sm" readOnly placeholder={def.unit ? `0 ${def.unit}` : "0"} style={{ width: 90 }} />
               : def.field === "date" ? <TextInput size="sm" readOnly placeholder="2026-11-24" icon="calendar" style={{ width: 150 }} />
-                : def.field === "reference" ? <span className="pc-ref">{target && <AppIcon glyph={target.glyph} color={target.color} size={20} />}{def.many ? `Pick ${target ? target.plural.toLowerCase() : "files"}` : `Pick a ${target ? target.label.toLowerCase() : "file"}`}</span>
+                : def.field === "reference" ? <span className="pc-ref">{target && <AppIcon kind="file" glyph={target.glyph} color={target.color} size={20} />}{def.many ? `Pick ${target ? target.plural.toLowerCase() : "files"}` : `Pick a ${target ? target.label.toLowerCase() : "file"}`}</span>
                   : def.field === "position" ? <Button size="sm" variant="quiet" icon="pin">Set position</Button>
                     : def.field === "light" ? <Select size="sm" value="" onChange={() => {}} options={[{ value: "", label: "Any time" }, ...LIGHTS.map((l) => ({ value: l as string, label: LIGHT_LABELS[l] }))]} />
                       // INTERIM (#617): an ID is composed, not typed.

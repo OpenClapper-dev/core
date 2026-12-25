@@ -30,16 +30,16 @@ function Onto() {
   const drops = useDropTargets();
   const files = SHOTS.slice(0, 4).filter((f) => !where[f]);
   const folder = (name: string, locked = false) => (
-    <FileCard key={name} name={name} meta={locked ? "Takes nothing" : `${Object.values(where).filter((x) => x === name).length} shots`} art={<AppIcon glyph={locked ? "lock" : "folder"} color={locked ? 12 : 5} size={36} />} dropTarget={drops.over === name}
+    <FileCard key={name} name={name} meta={locked ? "Takes nothing" : `${Object.values(where).filter((x) => x === name).length} shots`} art={<AppIcon kind="file" glyph={locked ? "lock" : "folder"} color={locked ? 12 : 5} size={36} />} dropTarget={drops.over === name}
       {...drops.target(name, { accepts: (d) => !locked && SHOT.in(d) !== null, onDrop: (d) => { setWhere((w) => ({ ...w, ...Object.fromEntries(SHOT.in(d)!.map((id) => [id, name])) })); setSel([]); } })} />
   );
   const gap = (host: HTMLElement, e: PointerEvent) => insertAt(host, [...host.querySelectorAll(".sd-item")], e, "x");
-  const thing = (f: string): Dragged => { const ids = sel.includes(f) ? sel : [f]; return SHOT.of(ids, { icon: ids.length > 1 ? <Icon name="files" /> : <AppIcon glyph="slate" color={1} size={20} />, name: ids.length > 1 ? `${ids.length} files` : f, count: ids.length }); };
+  const thing = (f: string): Dragged => { const ids = sel.includes(f) ? sel : [f]; return SHOT.of(ids, { icon: ids.length > 1 ? <Icon name="files" /> : <AppIcon kind="file" glyph="slate" color={1} size={20} />, name: ids.length > 1 ? `${ids.length} files` : f, count: ids.length }); };
   return (
     <>
       <div className="sd-files">
         {folder("Hall")}{folder("Locked", true)}
-        {files.map((f) => <FileCard key={f} name={f} meta="Shot" selected={sel.includes(f)} art={<AppIcon glyph="slate" color={1} size={36} />}
+        {files.map((f) => <FileCard key={f} name={f} meta="Shot" selected={sel.includes(f)} art={<AppIcon kind="file" glyph="slate" color={1} size={36} />}
           onClick={(e) => setSel((s) => (e.ctrlKey || e.metaKey ? (s.includes(f) ? s.filter((x) => x !== f) : [...s, f]) : [f]))} onPointerDown={(e) => dragThing(e, () => thing(f))} />)}
       </div>
       <div className={cx("sd-lane", drops.over === "lane" && "is-drop")} {...drops.target("lane", {

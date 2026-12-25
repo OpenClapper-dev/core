@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
 import { AppIcon, AppWindow } from "@openclapper/design";
+import { appSlate } from "../apps/registry";
 import type { AppDef } from "../apps/registry";
 import { contextMenu, type MenuEntry } from "../hosts";
 import { requestClose } from "./closeGuards";
@@ -46,7 +47,7 @@ export function Window({ win, def, focused, away, closing, onClosed, children }:
   const normal = win.mode === "normal";
   const b = win.bounds;
   return (
-    <AppWindow frameRef={ref} title={win.title} icon={<AppIcon glyph={def.glyph} color={def.color} size={16} />} focused={focused} resizable={false}
+    <AppWindow frameRef={ref} title={win.title} icon={<AppIcon {...appSlate(def.id)} size={16} />} focused={focused} resizable={false}
       state={win.mode === "snapped" ? `snap-${win.snap ?? "left"}` : win.mode} closing={closing} onClosed={onClosed} minimizeTarget={win.mode === "min" ? taskButton(win) : undefined}
       className={away ? "st-away" : undefined} aria-hidden={away || undefined} data-win-id={win.id}
       style={{ left: b.x, top: b.y, width: b.w, height: b.h, zIndex: win.z }}
