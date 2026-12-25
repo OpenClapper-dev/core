@@ -1,4 +1,5 @@
 import { ColorChooser, CollectionTag, PropertyRow, PropertySection, Segmented } from "@openclapper/design";
+import { usePending } from "./saving";
 import { renderUrl, type FileRec } from "./api";
 import { bodyOf, collectionOf, photosOf, setColor, setOrder, tintOf } from "./collections";
 import { imageUrl } from "./media";
@@ -48,6 +49,7 @@ export function PhotoFactsSections({ f, map }: { f: FileRec; map: ReadonlyMap<st
 /** A collection's own settings: how many it holds, its colour, its order. */
 export function CollectionSections({ c, files }: { c: FileRec; files: readonly FileRec[] }) {
   const b = bodyOf(c);
+  const [color, change] = usePending(b.color);
   return (
     <>
       <PropertySection title="Collection" icon="layers">
@@ -55,7 +57,7 @@ export function CollectionSections({ c, files }: { c: FileRec; files: readonly F
         <PropertyRow label="Order"><Segmented label="Order" value={b.order} onChange={(v) => void setOrder(c, files, v as "time" | "manual")} options={[{ value: "time", label: "By time" }, { value: "manual", label: "By hand" }]} /></PropertyRow>
       </PropertySection>
       <PropertySection title="Colour" icon="palette">
-        <div className="st-pad"><ColorChooser value={b.color} label="Collection colour" onChange={(col) => void setColor(c, col)} /></div>
+        <div className="st-pad"><ColorChooser value={color} label="Collection colour" onChange={(col) => void change(() => col, () => setColor(c, col))} /></div>
         <p className="st-note st-pad">Given at random when the collection is made, and stored with it: everyone sees the same colour.</p>
       </PropertySection>
     </>

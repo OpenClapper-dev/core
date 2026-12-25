@@ -69,8 +69,7 @@ function KeepOn({ d, live }: { d: FileRec; live: FixtureLive | undefined }) {
   const b = bodyOf(d), m = modelOf(b.model);
   if (m?.type !== "light" || b.asleep) return null;
   const set = async (on: boolean) => {
-    const n: Record<string, unknown> = { ...b }; if (on) n.keepOn = true; else delete n.keepOn;
-    try { await store.saveBody(d, n); request({ type: "sync" }); } catch (e) { toastError(e); }
+    try { await store.changeBody(d, ({ keepOn: _was, ...x }) => (on ? { ...x, keepOn: true } : x)); request({ type: "sync" }); } catch (e) { toastError(e); }
   };
   return (
     <div className="hw-keep">
@@ -158,7 +157,7 @@ export async function setAsleep(devices: FileRec[], asleep: boolean) {
 
 async function sleep(d: FileRec, _ctx: HardwareCtx) {
   const b = bodyOf(d);
-  try { await store.saveBody(d, { ...b, asleep: !b.asleep } as unknown as Record<string, unknown>); request({ type: "sync" }); toast(b.asleep ? `${d.name} woken` : `${d.name} asleep`, { tone: "info" }); } catch (e) { toastError(e); }
+  try { await store.changeBody(d, (x) => ({ ...x, asleep: !b.asleep })); request({ type: "sync" }); toast(b.asleep ? `${d.name} woken` : `${d.name} asleep`, { tone: "info" }); } catch (e) { toastError(e); }
 }
 async function remove(d: FileRec) {
   const m = modelOf(bodyOf(d).model)!;
@@ -172,13 +171,12 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
   const l = liveOf(ctx, d.id), link = linkOf(d, ctx);
   const ready = l?.link === "ready" && !isBusy(d.id);
   const held = useHeld();
-  const [name, setName] = useState(d.name);
   const groups = controlGroups(m, "everywhere", usePrefs().lightParamsHidden?.[m.id]);
   const [shut, setShut] = useState(() => new Set(groups.filter((g) => g.folded).map((g) => g.group)));
   const prov = ctx.provision?.device === d.id ? ctx.provision : null;
   const re = reconnectOf(d, all, ctx);
   const batteries = all.filter((x) => modelOf(bodyOf(x).model)?.powers);
-  const rename = () => { const to = name.trim(); if (!to || to === d.name) { setName(d.name); return; } void store.rename(d, to).then(() => request({ type: "sync" }), toastError); };
+  const rename = (to: string) => store.rename(d, to).then(() => request({ type: "sync" }), toastError);
   const power = async (battery: string | null) => {
     try { await send("PUT", `/api/hardware/devices/${d.id}/power`, { battery }); await store.loadRoot("home"); request({ type: "sync" }); } catch (e) { toastError(e); }
   };
@@ -235,7 +233,7 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
       <section className="hw-group">
         <h4>Device</h4>
         <div className="hw-row">
-          <TextInput size="sm" value={name} aria-label="Name" maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={rename} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+          <TextInput size="sm" value={d.name} required aria-label="Name" maxLength={120} onCommit={rename} />
           <Button size="sm" variant="secondary" icon={b.asleep ? "sun" : "moon"} onClick={() => void sleep(d, ctx)}>{b.asleep ? "Wake" : "Sleep"}</Button>
           <Button size="sm" variant="danger" icon="trash" onClick={() => void remove(d).then(onClose)}>Remove…</Button>
         </div>

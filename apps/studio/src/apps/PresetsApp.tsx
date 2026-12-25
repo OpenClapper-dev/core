@@ -7,11 +7,11 @@ import { opticsView } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
 import { appSlate } from "./registry";
 import { fileSlate } from "../fileKinds";
-import { bin, loadFiles, rename, useRoot } from "../files";
-import * as api from "../api";
+import { bin, rename, saveBody, useRoot } from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn, usedFocals, type Preset } from "../optics";
 import { usePanels } from "../panels";
+import { usePending } from "../saving";
 import { draftOf, PresetFlow } from "../PresetFlow";
 import type { AppProps } from "./registry";
 
@@ -40,7 +40,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
   const archived = presets.filter((p) => p.body.archived).length;
 
   return (
-    <AppFrame slate={one ? fileSlate(one.file) : appSlate("presets")} name={one?.name ?? "Optics presets"} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
+    <AppFrame slate={one ? fileSlate(one.file) : appSlate("presets")} name={one?.name ?? "Optics presets"} file={one?.id} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
       lock={one?.body.archived ? <Badge icon="archive">Archived</Badge> : undefined}
       tools={<Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch>}
       action={<Button size="sm" variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}
@@ -70,10 +70,8 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
 /** One preset: what it is (fixed), its lenses (add; remove only what no frame uses), archive. Its name is in the toolbar, Duplicate and Delete in ⋯. */
 function PresetPage({ p, used }: { p: Preset; used: Set<number> }) {
   const [own, setOwn] = useState<number | null>(null);
-  const save = async (change: { body: PresetBody }) => {
-    try { await api.putFile(p.id, change); } catch (e) { toastError(e); } finally { await loadFiles({ project: p.file.project_id! }, [p.id]); }
-  };
-  const b = p.body;
+  const [b, edit] = usePending(p.body);
+  const save = (change: { body: PresetBody }) => edit(() => change.body, (body) => saveBody(p.file, body as unknown as Record<string, unknown>).catch(toastError));
   const focals = focalsOf(b.lenses);
   const minUsed = used.size ? Math.min(...used) : null, maxUsed = used.size ? Math.max(...used) : null;
   const v = (f: number) => opticsView({ format: b.format, multiplier: b.multiplier, squeeze: b.squeeze, focal: f, delivery: b.delivery });
@@ -100,9 +98,9 @@ function PresetPage({ p, used }: { p: Preset; used: Set<number> }) {
           </>
         ) : (
           <span className="st-inline">
-            <NumberInput size="sm" value={b.lenses.from} unit="mm" step={1} min={1} max={minUsed ?? 2000} onChange={(x) => { const n = Math.round(x); if (b.lenses.kind === "zoom" && n < b.lenses.to && (minUsed === null || n <= minUsed)) void save({ body: { ...b, lenses: { kind: "zoom", from: n, to: b.lenses.to } } }); }} />
+            <NumberInput size="sm" commitOnBlur value={b.lenses.from} unit="mm" step={1} min={1} max={Math.min(minUsed ?? 2000, b.lenses.to - 1)} onChange={(x) => { const n = Math.round(x); if (b.lenses.kind === "zoom") void save({ body: { ...b, lenses: { kind: "zoom", from: n, to: b.lenses.to } } }); }} />
             <span>to</span>
-            <NumberInput size="sm" value={b.lenses.to} unit="mm" step={1} min={maxUsed ?? 1} max={2000} onChange={(x) => { const n = Math.round(x); if (b.lenses.kind === "zoom" && n > b.lenses.from && (maxUsed === null || n >= maxUsed)) void save({ body: { ...b, lenses: { kind: "zoom", from: b.lenses.from, to: n } } }); }} />
+            <NumberInput size="sm" commitOnBlur value={b.lenses.to} unit="mm" step={1} min={Math.max(maxUsed ?? 1, b.lenses.from + 1)} max={2000} onChange={(x) => { const n = Math.round(x); if (b.lenses.kind === "zoom") void save({ body: { ...b, lenses: { kind: "zoom", from: b.lenses.from, to: n } } }); }} />
             {used.size > 0 && <span className="st-note">Frames use {minUsed}–{maxUsed} mm</span>}
           </span>
         )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { DockLayout } from "@openclapper/design";
 import { knownPreferences } from "@openclapper/model";
 import { get, putFile, type FileRec } from "./api";
+import { saveInOrder } from "./saving";
 import { getTheme, onTheme, setTheme, type Theme } from "./theme";
 
 /**
@@ -82,9 +83,11 @@ async function save() {
   state = "saving"; notify();
   try {
     fileId ??= crypto.randomUUID();
-    await putFile(fileId, { type: "preferences", home: true, name: "Preferences", body: knownPreferences(prefs as unknown as Record<string, unknown>) });
+    const id = fileId, sent = prefs;
+    await saveInOrder(`file:${id}:`, { body: knownPreferences(sent as unknown as Record<string, unknown>) }, (c) => putFile(id, { type: "preferences", home: true, name: "Preferences", ...c }));
     if (userId !== mine) return;
-    state = "saved";
+    // Changed again meanwhile: that is still to be saved, also when the page closes now.
+    state = prefs === sent ? "saved" : "unsaved";
     cache();
   } catch { if (userId === mine) state = "unsaved"; }
   notify();

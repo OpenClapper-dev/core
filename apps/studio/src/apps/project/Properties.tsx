@@ -1,7 +1,7 @@
 // The Project app's property catalogue (docs/features/properties.md, UX workshop U1): every property of
 // the project in its sections, narrowed by file type, and the editor of the one chosen. Every change is
-// saved at once; the server fits the values a property has to a changed definition.
-import { useEffect, useState } from "preact/hooks";
+// saved at once, a text once its field is left; the server fits the values a property has to a changed definition.
+import { useState } from "preact/hooks";
 import { AppIcon, Button, Checkbox, Combobox, colorCss, FormField, Icon, ResizablePanel, Select, TextInput, cx } from "@openclapper/design";
 import { FIELD_TYPES, isChoice, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, type FieldType, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "../../api";
@@ -9,6 +9,7 @@ import { kindOf } from "../../fileKinds";
 import { confirm, toast, toastError } from "../../hosts";
 import { createDefinition, newOption, PROPERTY_TYPES, saveDefinition, type Definition } from "../../props";
 import { bin } from "../../files";
+import { usePending } from "../../saving";
 import { ColourButton, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { AiEdit } from "./AiEdit";
 // INTERIM (#617): the ID field type's pattern editor; #609 replaces it.
@@ -91,58 +92,59 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
 }
 
 function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[]; files: FileRec[] | null; onGone: () => void }) {
-  const [name, setName] = useState(d.name);
-  const [draft, setDraft] = useState<PropertyDef>(d.def);
-  useEffect(() => { setDraft(d.def); }, [JSON.stringify(d.def)]);
-  useEffect(() => { setName(d.name); }, [d.name]);
-  const save = (next: PropertyDef) => { setDraft(next); void saveDefinition(d, { def: next }).catch((e) => { toastError(e); setDraft(d.def); }); };
-  const commitName = () => { const n = name.trim(); if (n && n !== d.name) void saveDefinition(d, { name: n }).catch(toastError); else setName(d.name); };
+  const [draft, change] = usePending(d.def);
+  const save = (fn: (now: PropertyDef) => PropertyDef) => void change(fn, (def) => saveDefinition(d, { def }).catch(toastError));
+  const setOption = (id: string, c: Partial<{ label: string; color: number | string }>) => save((x) => ({ ...x, options: x.options?.map((o) => (o.id === id ? { ...o, ...c } : o)) }));
   const used = usesOf(files, d.id);
 
   const setField = async (f: FieldType) => {
     if (f === draft.field) return;
     if (used && !(await confirm({ title: `Make “${d.name}” a ${fieldLabel(f).toLowerCase()} property?`, message: `${used} file${used === 1 ? " has" : "s have"} a value. Values that do not fit the new type are cleared.`, confirmLabel: "Change", danger: true }))) return;
-    const keepOptions = isChoice(f) && isChoice(draft.field);
-    const next: PropertyDef = { field: f, attached: draft.attached, order: draft.order, ...(draft.section ? { section: draft.section } : {}) };
-    if (isChoice(f)) next.options = keepOptions ? draft.options : [newOption({ ...next, options: [] }, "Option 1")];
-    if (keepOptions && f === "choice" && draft.dependsOn) next.dependsOn = draft.dependsOn;
-    if (f === "reference") { next.targets = []; next.many = false; }
-    if (f === "id") next.pattern = ""; // INTERIM (#617)
-    save(next);
+    save((now) => {
+      const keepOptions = isChoice(f) && isChoice(now.field);
+      const next: PropertyDef = { field: f, attached: now.attached, order: now.order, ...(now.section ? { section: now.section } : {}) };
+      if (isChoice(f)) next.options = keepOptions ? now.options : [newOption({ ...next, options: [] }, "Option 1")];
+      if (keepOptions && f === "choice" && now.dependsOn) next.dependsOn = now.dependsOn;
+      if (f === "reference") { next.targets = []; next.many = false; }
+      if (f === "id") next.pattern = ""; // INTERIM (#617)
+      return next;
+    });
   };
   const removeOption = async (id: string) => {
     const n = usesOf(files, d.id, id), label = draft.options?.find((o) => o.id === id)?.label;
     if (n && !(await confirm({ title: `Remove “${label}”?`, message: `${n} file${n === 1 ? " uses" : "s use"} it and lose${n === 1 ? "s" : ""} the value.`, confirmLabel: "Remove", danger: true }))) return;
-    const map = draft.dependsOn ? Object.fromEntries(Object.entries(draft.dependsOn.map).map(([k, v]) => [k, v.filter((x) => x !== id)])) : null;
-    save({ ...draft, options: draft.options!.filter((o) => o.id !== id), ...(map ? { dependsOn: { ...draft.dependsOn!, map } } : {}) });
+    save((now) => {
+      const map = now.dependsOn ? Object.fromEntries(Object.entries(now.dependsOn.map).map(([k, v]) => [k, v.filter((x) => x !== id)])) : null;
+      return { ...now, options: now.options!.filter((o) => o.id !== id), ...(map ? { dependsOn: { ...now.dependsOn!, map } } : {}) };
+    });
   };
-  const moveOption = (i: number, by: -1 | 1) => { const o = [...draft.options!]; const j = i + by; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save({ ...draft, options: o }); };
+  const moveOption = (i: number, by: -1 | 1) => save((now) => { const o = [...now.options!]; const j = i + by; if (j < 0 || j >= o.length) return now; [o[i], o[j]] = [o[j], o[i]]; return { ...now, options: o }; });
   const parents = defs.filter((x) => x.id !== d.id && x.def.field === "choice" && x.def.dependsOn?.property !== d.id);
   const parent = draft.dependsOn ? defs.find((x) => x.id === draft.dependsOn!.property) ?? null : null;
   const remove = async () => {
     if (!(await confirm({ title: `Delete “${d.name}”?`, message: used ? `${used} file${used === 1 ? " has" : "s have"} a value. The property goes to the recycle bin with its values; restoring it brings both back.` : "It goes to the recycle bin and can be restored.", confirmLabel: "Delete", danger: true }))) return;
     try { await bin({ project: d.file.project_id! }, [d.id]); onGone(); toast(`“${d.name}” is in the recycle bin`); } catch (e) { toastError(e); }
   };
-  const attach = (t: string, on: boolean) => save({ ...draft, attached: on ? [...draft.attached, { type: t }] : draft.attached.filter((a) => a.type !== t) });
-  const hide = (t: string) => save({ ...draft, attached: draft.attached.map((a) => (a.type === t ? { ...a, hidden: !a.hidden || undefined } : a)).map((a) => (a.hidden ? a : { type: a.type })) });
+  const attach = (t: string, on: boolean) => save((now) => ({ ...now, attached: on ? [...now.attached, { type: t }] : now.attached.filter((a) => a.type !== t) }));
+  const hide = (t: string) => save((now) => ({ ...now, attached: now.attached.map((a) => (a.type === t ? { ...a, hidden: !a.hidden || undefined } : a)).map((a) => (a.hidden ? a : { type: a.type })) }));
   const sections = [...new Set(defs.map((x) => x.def.section).filter((x): x is string => !!x))];
 
   return (
     <>
-      <FormField label="Name"><TextInput value={name} maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") commitName(); }} /></FormField>
+      <FormField label="Name"><TextInput value={d.name} required maxLength={120} onCommit={(to) => saveDefinition(d, { name: to }).catch(toastError)} /></FormField>
       <FormField label="Field type" hint={draft.field === "reference" ? "Points at files; search, filters and the board work with it." : draft.field === "position" ? "A place as latitude and longitude."
         : draft.field === "light" ? "The light a file needs. Its values are fixed, so the shot list (and whatever else plans by the light) can rely on them."
           : draft.field === "id" ? "Made from other properties of the file by a pattern; not typed on the file. A quick version for the shot list, to be reworked (#609)." : undefined}>
         <Select value={draft.field} onChange={(v) => void setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
       </FormField>
       {draft.field === "number" && (
-        <FormField label="Unit" hint="Shown after the number, e.g. mm or m."><TextInput size="sm" value={draft.unit ?? ""} maxLength={12} style={{ width: 120 }} onChange={(e) => { const u = e.currentTarget.value.trim(); save(u ? { ...draft, unit: u } : (({ unit: _u, ...rest }) => rest)(draft)); }} /></FormField>
+        <FormField label="Unit" hint="Shown after the number, e.g. mm or m."><TextInput size="sm" value={draft.unit ?? ""} maxLength={12} style={{ width: 120 }} onCommit={(u) => save(({ unit: _u, ...rest }) => (u ? { ...rest, unit: u } : rest))} /></FormField>
       )}
       {draft.field === "reference" && (
         <FormField label="Points at" hint="Nothing ticked: any file of the project.">
           <div className="pc-on">
-            {PROPERTY_TYPES.map((t) => { const k = kindOf(t); return <Checkbox key={t} checked={!!draft.targets?.includes(t)} onChange={(c) => save({ ...draft, targets: c ? [...(draft.targets ?? []), t] : (draft.targets ?? []).filter((x) => x !== t) })}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>; })}
-            <Checkbox checked={!!draft.many} onChange={(c) => save({ ...draft, many: c })}>Several files</Checkbox>
+            {PROPERTY_TYPES.map((t) => { const k = kindOf(t); return <Checkbox key={t} checked={!!draft.targets?.includes(t)} onChange={(c) => save((now) => ({ ...now, targets: c ? [...(now.targets ?? []), t] : (now.targets ?? []).filter((x) => x !== t) }))}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>; })}
+            <Checkbox checked={!!draft.many} onChange={(c) => save((now) => ({ ...now, many: c }))}>Several files</Checkbox>
           </div>
         </FormField>
       )}
@@ -151,14 +153,14 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
           <div className="pc-lights">{LIGHTS.map((l) => <div key={l}><strong>{LIGHT_LABELS[l]}</strong><span>{LIGHT_SPANS[l]}</span></div>)}</div>
         </FormField>
       )}
-      {draft.field === "id" && <IdPatternField def={draft} self={d.id} defs={defs} files={files} onSave={(pattern) => save({ ...draft, pattern })} />}
+      {draft.field === "id" && <IdPatternField def={draft} self={d.id} defs={defs} files={files} onSave={(pattern) => save((now) => ({ ...now, pattern }))} />}
       {draft.options && (
         <FormField label="Options" hint="A colour each. The order here is the order in menus and on the board. Renaming keeps the values.">
           <div className="pc-options">
             {draft.options.map((o, i) => (
               <div key={o.id} className="pc-option">
-                <ColourButton value={o.color} label={`Colour of ${o.label}`} onChange={(c) => save({ ...draft, options: draft.options!.map((x) => (x.id === o.id ? { ...x, color: c } : x)) })} />
-                <TextInput size="sm" value={o.label} maxLength={80} aria-label="Option" onChange={(e) => { const l = e.currentTarget.value.trim(); if (l && l !== o.label) save({ ...draft, options: draft.options!.map((x) => (x.id === o.id ? { ...x, label: l } : x)) }); }} />
+                <ColourButton value={o.color} label={`Colour of ${o.label}`} onChange={(color) => setOption(o.id, { color })} />
+                <TextInput size="sm" value={o.label} maxLength={80} aria-label="Option" required onCommit={(label) => setOption(o.id, { label })} />
                 <span className="pc-option__acts">
                   <Button size="sm" variant="quiet" icon="arrow-up" label="Earlier" disabled={i === 0} onClick={() => moveOption(i, -1)} />
                   <Button size="sm" variant="quiet" icon="arrow-down" label="Later" disabled={i === draft.options!.length - 1} onClick={() => moveOption(i, 1)} />
@@ -166,13 +168,13 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
                 </span>
               </div>
             ))}
-            <Button size="sm" variant="quiet" icon="plus" onClick={() => save({ ...draft, options: [...draft.options!, newOption(draft, `Option ${draft.options!.length + 1}`)] })}>Add option</Button>
+            <Button size="sm" variant="quiet" icon="plus" onClick={() => save((now) => ({ ...now, options: [...now.options!, newOption(now, `Option ${now.options!.length + 1}`)] }))}>Add option</Button>
           </div>
         </FormField>
       )}
       {draft.field === "choice" && (
         <FormField label="Depends on" hint="Its options then follow another choice: picking a line limits the stations.">
-          <Select value={draft.dependsOn?.property ?? ""} onChange={(v) => save(v ? { ...draft, dependsOn: { property: v, map: Object.fromEntries((defs.find((x) => x.id === v)?.def.options ?? []).map((po) => [po.id, (draft.options ?? []).map((o) => o.id)])) } } : (({ dependsOn: _d, ...rest }) => rest)(draft))}
+          <Select value={draft.dependsOn?.property ?? ""} onChange={(v) => save(({ dependsOn: _d, ...now }) => (v ? { ...now, dependsOn: { property: v, map: Object.fromEntries((defs.find((x) => x.id === v)?.def.options ?? []).map((po) => [po.id, (now.options ?? []).map((o) => o.id)])) } } : now))}
             options={[{ value: "", label: "Nothing" }, ...parents.map((x) => ({ value: x.id, label: x.name }))]} />
           {parent && draft.dependsOn && (
             <div className="pc-depends">
@@ -181,7 +183,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
                   <span className="pc-tag"><i style={{ background: colorCss(po.color) }} />{po.label}</span>
                   <span className="pc-depends__opts">
                     {(draft.options ?? []).map((o) => { const on = draft.dependsOn!.map[po.id]?.includes(o.id) ?? false; return (
-                      <Checkbox key={o.id} checked={on} onChange={(c) => save({ ...draft, dependsOn: { ...draft.dependsOn!, map: { ...draft.dependsOn!.map, [po.id]: c ? [...(draft.dependsOn!.map[po.id] ?? []), o.id] : (draft.dependsOn!.map[po.id] ?? []).filter((x) => x !== o.id) } } })}>{o.label}</Checkbox>
+                      <Checkbox key={o.id} checked={on} onChange={(c) => save((now) => ({ ...now, dependsOn: { ...now.dependsOn!, map: { ...now.dependsOn!.map, [po.id]: c ? [...(now.dependsOn!.map[po.id] ?? []), o.id] : (now.dependsOn!.map[po.id] ?? []).filter((x) => x !== o.id) } } }))}>{o.label}</Checkbox>
                     ); })}
                   </span>
                 </div>
@@ -202,7 +204,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
       </FormField>
       <FormField label="Section" hint="A heading in the properties list; visual only. Pick one that exists, or type a new name.">
         <Combobox value={draft.section ?? ""} placeholder="No section" options={[{ value: "", label: "No section" }, ...sections.map((x) => ({ value: x, label: x }))]}
-          onChange={(v) => save(v ? { ...draft, section: v } : (({ section: _s, ...rest }) => rest)(draft))} onCreate={(v) => save({ ...draft, section: v.slice(0, 60) })} />
+          onChange={(v) => save(({ section: _s, ...rest }) => (v ? { ...rest, section: v } : rest))} onCreate={(v) => save((now) => ({ ...now, section: v.slice(0, 60) }))} />
       </FormField>
       <p className="pc-empty">{used ? `${used} file${used === 1 ? " has" : "s have"} a value.` : "No file has a value yet."}</p>
       <div className="pc-foot"><Button variant="danger" icon="trash" onClick={() => void remove()}>Delete</Button></div>

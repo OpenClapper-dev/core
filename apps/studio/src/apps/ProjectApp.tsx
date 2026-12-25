@@ -71,7 +71,7 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
   return (
     <>
       {tab === "properties" && <PropertiesPage projectId={projectId} files={catalogue.files} defs={catalogue.defs} />}
-      {tab === "naming" && <NamingPage projectId={projectId} files={catalogue.files} patterns={catalogue.patterns} />}
+      {tab === "naming" && <NamingPage projectId={projectId} patterns={catalogue.patterns} />}
       {tab === "extensions" && current && <ExtensionsPage project={current} />}
       {/* Customizations (#426): how this project behaves for everyone in it; user policies join here later. */}
       {tab === "customizations" && current && (
@@ -96,7 +96,7 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
             </FormField>
           </SettingsGroup>
           <SettingsGroup title="Picture and description">
-            <ProjectLook p={current} />
+            <ProjectLook key={current.id} p={current} />
           </SettingsGroup>
           <SettingsGroup title="About this project">
             <PropertyList>
@@ -161,9 +161,7 @@ function ProjectCard({ p, open, onOpen, onRename, onDelete }: { p: Project; open
 
 /** The project's picture (uploaded from the computer, scaled to fit 2000 × 2000) and its description, saved on leaving the field. */
 function ProjectLook({ p }: { p: Project }) {
-  const [text, setText] = useState(p.description);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { setText(p.description); }, [p.id, p.description]);
   const pic = projectPictureUrl(p);
   const choose = (e: Event) => {
     const file = (e.currentTarget as HTMLInputElement).files?.[0];
@@ -183,8 +181,7 @@ function ProjectLook({ p }: { p: Project }) {
         </span>
         <span className="st-note">JPEG, PNG or WebP; a larger one is scaled to fit 2000 × 2000.</span>
         <FormField label="Description" htmlFor={`pd-${p.id}`}>
-          <TextArea id={`pd-${p.id}`} rows={4} maxLength={2000} value={text} placeholder="What this project is about" onInput={(e) => setText(e.currentTarget.value)}
-            onBlur={() => { if (text.trim() !== p.description) void setDescription(p, text.trim()).catch(toastError); }} />
+          <TextArea id={`pd-${p.id}`} rows={4} maxLength={2000} value={p.description} placeholder="What this project is about" onCommit={(t) => setDescription(p, t.trim()).catch(toastError)} />
         </FormField>
       </div>
     </div>

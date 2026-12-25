@@ -535,18 +535,15 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
 
 /** The properties of one file: its name (editable), what it is, its facts or settings, its system properties, and where it is used. */
 function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f: FileRec; files: readonly FileRec[]; map: ReadonlyMap<string, FileRec>; facts: string; where: string; who: (id: string | null) => string; onOpen: () => void; icon: preact.ComponentChildren; props?: preact.ComponentChildren }) {
-  const [name, setName] = useState(f.name);
   const [uses, setUses] = useState<FileUse[] | null>(null);
-  useEffect(() => { setName(f.name); }, [f.name]);
   useEffect(() => { let on = true; void fetchUses(f.id).then((u) => { if (on) setUses(u); }, () => {}); return () => { on = false; }; }, [f.id, f.updated_at]);
-  const commit = () => { const to = name.trim(); if (!to || to === f.name) { setName(f.name); return; } void store.rename(f, to).catch((e) => { toastError(e); setName(f.name); }); };
   const k = kindOf(f.type);
   const thumb = f.type === "photo" && f.photo?.stored.preview ? imageUrl(f.id, "preview") : thumbOf(f, files);
   return (
     <>
       <header className="st-info__head">
         {thumb ? <img className="st-info__pic" src={thumb} alt="" onDblClick={onOpen} /> : <span className="st-info__icon">{icon}</span>}
-        <TextInput value={name} disabled={!!f.fixed} aria-label="Name" maxLength={120} onInput={(e) => setName(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />
+        <TextInput value={f.name} required disabled={!!f.fixed} aria-label="Name" maxLength={120} onCommit={(to) => store.rename(f, to).catch(toastError)} />
         <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{k.label}{f.fixed && " · fixed folder"}<span style={{ flex: 1 }} /><Button size="sm" variant="quiet" onClick={onOpen}>Open</Button></span>
       </header>
       <PropertyList>

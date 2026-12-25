@@ -11,7 +11,7 @@ import type { FileRec } from "../api";
 import { CanvasEditor, type Draft, type PlaceablePhoto } from "../canvas/CanvasEditor";
 import { pictureOf, rectOf, type BasePhoto } from "../canvas/geometry";
 import { renderCanvas } from "../canvas/render";
-import { loadFiles, useRoot } from "../files";
+import { loadFiles, saveFile, useRoot } from "../files";
 import { toastError } from "../hosts";
 import { imageUrl } from "../media";
 import { presetsIn } from "../optics";
@@ -200,7 +200,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
     const { doc: b, baseId: bid } = latest.current;
     setStatus("saving");
     try {
-      seen.current = (await api.putFileLocked(file.id, { body: b, refs: canvasRefs(b, bid) }, holder)).updated_at;
+      seen.current = (await saveFile(file.id, { body: b, refs: canvasRefs(b, bid) }, holder)).updated_at;
       const input = { body: b, base: baseOf(bid ? byId.get(bid) : undefined), photoSrc: (pid: string) => imageUrl(pid, "preview") };
       // A canvas with a picture is shown cropped to it in a thumbnail (05-composition.md).
       const ctxF = { base: input.base, presets: new Map(presetsIn(files).map((p) => [p.id, p.body])) };

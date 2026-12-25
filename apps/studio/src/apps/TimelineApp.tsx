@@ -9,7 +9,7 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Banner, FileCard, Button, SplitView, Checkbox, ColorChooser, colorCss, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
+  AppIcon, Badge, Banner, FileCard, Button, SplitView, Checkbox, ColorChooser, colorCss, type ChosenColor, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
   cx, dockCollapse, dockShow, useSort, type DockPanel,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
@@ -102,8 +102,6 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const prefs = usePrefs();
-  const [name, setName] = useState(f.name);
-  useEffect(() => { setName(f.name); }, [f.name]);
   const map =useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
   const presetList = presetsIn(files);
   const art = useFileArt(files, map);
@@ -126,7 +124,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     const b = latest.current;
     setStatus("saving");
     try {
-      await api.putFileLocked(f.id, { body: b, refs: timelineRefs(b) }, lock.holder);
+      await store.saveFile(f.id, { body: b, refs: timelineRefs(b) }, lock.holder);
       setStatus(pending.current ? "waiting" : "saved");
       void store.loadFiles({ project: projectId }, [f.id]);
     } catch (e) {
@@ -223,6 +221,8 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     const to = d < 0 ? Math.max(0, idx[0] - 1) : Math.min(clips.length, idx[idx.length - 1] + 2);
     setClips(moveClips(clips, sel, to));
   };
+  /** Shown live while the picker is dragged: the cut is changed here and saved a moment later. */
+  const chapterColour = (color: ChosenColor) => { if (one) patch([one.clip.id], (x) => ({ ...x, chapter: { ...x.chapter!, color } })); };
   const chapter = () => { if (!one) return; patch([one.clip.id], (c) => (c.chapter ? (({ chapter: _c, ...rest }) => (void _c, rest))(c) : { ...c, chapter: { title: "New chapter", color: 3 } })); };
   const makeCanvas = async (b: Block<FileRec>) => {
     const photo = b.file;
@@ -450,7 +450,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
           <Checkbox checked={body.holdMs != null} disabled={readonly} onChange={(c) => change((b) => ({ ...b, holdMs: c ? prefs.clipHoldMs : null }))}>This timeline has its own value</Checkbox>
           {body.holdMs != null
             ? <span className="sh-bar">In this timeline <NumberInput size="sm" value={body.holdMs / 1000} unit="s" min={0.1} max={3600} step={0.5} style={{ width: 96 }} onChange={(v) => change((b) => ({ ...b, holdMs: clampHold(v * 1000) }))} /></span>
-            : <span className="sh-bar">For your account <NumberInput size="sm" value={prefs.clipHoldMs / 1000} unit="s" min={0.1} max={3600} step={0.5} style={{ width: 96 }} onChange={(v) => setPrefs({ clipHoldMs: clampHold(v * 1000) })} /></span>}
+            : <span className="sh-bar">For your account <NumberInput size="sm" commitOnBlur value={prefs.clipHoldMs / 1000} unit="s" min={0.1} max={3600} step={0.5} style={{ width: 96 }} onChange={(v) => setPrefs({ clipHoldMs: clampHold(v * 1000) })} /></span>}
           <p className="sh-hint">A file or a placeholder added to a cut holds this long. Every timeline takes your account's value unless it has its own.</p>
         </div>
       </Popover>
@@ -536,7 +536,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
             {one.clip.chapter && (
               <PropertyRow label="Title">
                 <span className="sh-bar" style={{ flex: 1 }}>
-                  <Popover trigger={<button type="button" className="tl-swatch" disabled={readonly} style={{ background: colorCss(one.clip.chapter.color) }} aria-label="Chapter colour" />}><ColorChooser value={one.clip.chapter.color} label="Chapter colour" onChange={(c) => patch([one.clip.id], (x) => ({ ...x, chapter: { ...x.chapter!, color: c } }))} /></Popover>
+                  <Popover trigger={<button type="button" className="tl-swatch" disabled={readonly} style={{ background: colorCss(one.clip.chapter.color) }} aria-label="Chapter colour" />}><ColorChooser value={one.clip.chapter.color} label="Chapter colour" onInput={chapterColour} onChange={chapterColour} /></Popover>
                   <TextInput size="sm" value={one.clip.chapter.title} disabled={readonly} onInput={(e) => { const v = e.currentTarget.value.slice(0, 120); patch([one.clip.id], (x) => ({ ...x, chapter: { ...x.chapter!, title: v } })); }} />
                 </span>
               </PropertyRow>
@@ -563,14 +563,12 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     { id: "strip", title: "Cut", icon: "film", actions: stripActions, body: strip },
   ];
   const master = project?.master ?? [];
-  /** The name is typed in place, under the timeline's lock (read-only watchers see it plain). */
-  const commitName = () => { const to = name.trim(); if (!to || to === f.name || readonly) { setName(f.name); return; } void store.rename(f, to, lock.holder).catch((e) => { toastError(e); setName(f.name); }); };
   return (
     <div className="oc-app">
       <Toolbar>
         <AppIcon {...fileSlate(f)} size={24} />
         {readonly ? <strong className="st-title" title="Press Edit to rename the timeline">{f.name}</strong>
-          : <TextInput size="sm" value={name} aria-label="Name of the timeline" maxLength={MAX_FILE_NAME} style={{ width: 240 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />}
+          : <TextInput size="sm" value={f.name} required aria-label="Name of the timeline" maxLength={MAX_FILE_NAME} style={{ width: 240 }} onCommit={(to) => store.rename(f, to, lock.holder).catch(toastError)} />}
         <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>
         <LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(flush)} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
         <ToolbarSpacer />

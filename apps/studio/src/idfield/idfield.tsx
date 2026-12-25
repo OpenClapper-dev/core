@@ -2,7 +2,7 @@
 // Project app and its read-only value in the properties panel. Quick and minimal for the shot list; composed
 // properties (#609) replace it.
 import "./idfield.css";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Button, FormField, Icon, TextInput } from "@openclapper/design";
 import { ID_PART_TYPES, idOf, patternFromNames, patternToNames, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -17,6 +17,8 @@ export function IdPatternField({ def, self, defs, files, onSave }: { def: Proper
   const stored = def.pattern ?? "";
   const [text, setText] = useState(() => patternToNames(stored, defs));
   useEffect(() => setText(patternToNames(stored, defs)), [stored]);
+  // Its own draft, not the field's `onCommit`: what is typed shows below as it is typed, and one with an unknown name stays to be fixed.
+  const back = useRef(false);
   const parts = defs.filter((d) => d.id !== self && ID_PART_TYPES.includes(d.def.field));
   const { pattern, unknown } = patternFromNames(text, parts);
   const commit = (t = text) => { const r = patternFromNames(t, parts); if (!r.unknown.length && r.pattern !== stored) onSave(r.pattern); };
@@ -27,7 +29,8 @@ export function IdPatternField({ def, self, defs, files, onSave }: { def: Proper
       <FormField label="Pattern" hint="{Name} stands for that property's value (text, number, single choice or light); everything else is kept as typed. A part without a value is left out; no part with a value: no ID."
         error={unknown.length ? `No property an ID can use is called ${unknown.map((t) => `“${t}”`).join(", ")}.` : undefined}>
         <TextInput className="idf-pattern" value={text} invalid={unknown.length > 0} maxLength={200} placeholder="{Scene}.{Shot no.}"
-          onInput={(e) => setText(e.currentTarget.value)} onBlur={() => commit()} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+          onInput={(e) => setText(e.currentTarget.value)} onBlur={() => { if (!back.current) commit(); back.current = false; }}
+          onKeyDown={(e) => { if (e.key === "Escape") { back.current = true; setText(patternToNames(stored, defs)); } if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }} />
       </FormField>
       {parts.length > 0 && <div className="idf-insert"><span>Insert</span>{parts.map((p) => <Button key={p.id} size="sm" icon="plus" onClick={() => { const t = `${text}{${p.name}}`; setText(t); commit(t); }}>{p.name}</Button>)}</div>}
       <FormField label="What it gives" hint={sample.length ? "On the first files it is on." : "No file of this type yet."}>

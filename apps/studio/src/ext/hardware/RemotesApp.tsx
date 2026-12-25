@@ -9,7 +9,6 @@ import {
   type ImportDevice, type RemoteBody, type RemoteItem, type RemoteOutputId, type RemotePane, type RemoteSwitch, type RemoteToolId,
 } from "@openclapper/ext-hardware";
 import { appSlate } from "../../apps/registry";
-import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
 import { fileSlate } from "../../fileKinds";
@@ -158,7 +157,7 @@ function Editor({ file, devices, list, dock, count, onGone }: EditorProps) {
   const save = async () => {
     pending.current = null;
     if (remoteError(latest.current)) return;
-    try { await api.putFile(file.id, { body: latest.current }); setStatus("saved"); void store.loadFiles("home", [file.id]); } catch (e) { toastError(e); }
+    try { await store.saveFile(file.id, { body: latest.current }); setStatus("saved"); void store.loadFiles("home", [file.id]); } catch (e) { toastError(e); }
   };
   useEffect(() => () => { if (pending.current) { clearTimeout(pending.current); void save(); } }, []);
   const change = (next: RemoteBody) => {
