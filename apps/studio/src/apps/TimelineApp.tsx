@@ -9,8 +9,8 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Banner, FileCard, Button, SplitView, Checkbox, ColorChooser, colorCss, Dock, DropdownMenu, EmptyState, Icon, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockCollapse, dockShow, useDockLayout, useSort, type DockPanel,
+  AppIcon, Badge, Banner, FileCard, Button, SplitView, Checkbox, ColorChooser, colorCss, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
+  cx, dockCollapse, dockShow, useSort, type DockPanel,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
 import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
@@ -23,6 +23,7 @@ import { toast, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { useEditLock } from "../lock";
 import { presetsIn } from "../optics";
+import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { getPrefs, setPrefs, usePrefs } from "../prefs";
 import { definitionsIn } from "../props";
@@ -263,7 +264,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   };
 
   // ---------- Panels and view ----------
-  const [panels, setPanels, resetPanels] = useDockLayout("timeline", { left: { tabs: ["files", "used", "chapters"] }, right: { tabs: ["clip"] }, bottom: { tabs: ["strip"] } });
+  const [panels, setPanels, resetPanels] = usePanels("timeline", { left: { tabs: ["files", "used", "chapters"] }, right: { tabs: ["clip"] }, bottom: { tabs: ["strip"] } });
   // While a file is edited in place, the file panels fold away to give it room; they come back after.
   const setEditing = (id: string | null) => { if (!!id !== !!editing) setPanels(dockCollapse(panels, "files", !!id)); setEditingState(id); };
   const [spread, setSpread] = useState("spread");
@@ -570,9 +571,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
         {readonly ? <strong className="st-title" title="Press Edit to rename the timeline">{f.name}</strong>
           : <TextInput size="sm" value={name} aria-label="Name of the timeline" maxLength={MAX_FILE_NAME} style={{ width: 240 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={commitName} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setName(f.name); e.currentTarget.blur(); } }} />}
         <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>
-        {lock.editing
-          ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the timeline go and keep watching it: someone else can edit it now" onClick={() => void lock.stop(flush)}>Stop editing</Button>
-          : <span className="tl-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span>{lock.by === "You" ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={() => void lock.takeOver()}>Take over</Button> : <Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button>}</span>}
+        <LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(flush)} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
         <ToolbarSpacer />
         <Segmented label="View mode" value={mode} disabled={!!editFile} title="How Source and Master draw a picture through its frame" onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />
         <Segmented label="Stage" value={stageView} disabled={!!editFile} onChange={(v) => setStageView(v as StageView)} options={[{ value: "source", label: "Source", title: "Only the file you look at" }, { value: "both", label: "Both", title: "The file you look at beside the cut" }, { value: "master", label: "Master", title: "Only the cut" }]} />

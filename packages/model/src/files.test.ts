@@ -107,6 +107,10 @@ test("preferences: known keys with valid values, in an account home", async () =
   assert.equal(err(checkFile(PREFERENCES, { lightParamsHidden: { "aputure-mc": ["power", "gm", "curve"] }, keyframeFieldsHidden: ["at", "intensity"] }, 1, null)), null);
   assert.match(err(checkFile(PREFERENCES, { lightParamsHidden: { "aputure-mc": ["brightness"] } }, 1, null))!, /lightParamsHidden is not valid/);
   assert.match(err(checkFile(PREFERENCES, { keyframeFieldsHidden: ["at", "at"] }, 1, null))!, /keyframeFieldsHidden is not valid/);
+  // Where an app's panels sit (#540): tabs, splits, a folded place, nothing in a zone.
+  const panels = { shot: { left: null, right: { tabs: ["props"], active: "props", collapsed: true, px: 180 }, bottom: { dir: "col", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }], sizes: [1, 0.5] } }, "shot-hosted": {} };
+  assert.equal(err(checkFile(PREFERENCES, { panels }, 1, null)), null);
+  for (const bad of [{ shot: { top: { tabs: ["props"] } } }, { shot: { left: { tabs: [] } } }, { shot: { left: { dir: "col", kids: [{ tabs: ["a"], width: 2 }] } } }, { "Not an app": {} }]) assert.match(err(checkFile(PREFERENCES, { panels: bad }, 1, null))!, /panels is not valid/);
   assert.match(placementError(PREFERENCES, null, "project")!, /belongs to an account home/);
   assert.equal(placementError(PREFERENCES, null, "home"), null);
 });

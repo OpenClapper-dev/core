@@ -2,13 +2,15 @@
 // new one with the create flow, and what may change on one: the name, more lenses, archiving. What
 // shapes the picture never changes; Duplicate opens the create flow with a preset's values.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, StatusBar, cx } from "@openclapper/design";
+import { AppFrame, Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, cx } from "@openclapper/design";
 import { opticsView } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
-import { bin, loadFiles, useRoot } from "../files";
+import { kindOf } from "../fileKinds";
+import { bin, loadFiles, rename, useRoot } from "../files";
 import * as api from "../api";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn, usedFocals, type Preset } from "../optics";
+import { usePanels } from "../panels";
 import { draftOf, PresetFlow } from "../PresetFlow";
 import type { AppProps } from "./registry";
 
@@ -28,15 +30,31 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
   const one = presets.find((p) => p.id === cur) ?? null;
   useEffect(() => { setTitle(one ? `Optics presets · ${one.name}` : "Optics presets"); }, [one?.name]);
 
+  const [panels, setPanels, resetPanels] = usePanels("presets", { left: { tabs: ["list"] } });
+  const usedHere = one ? used.get(one.id) : undefined;
+  const remove = async (p: Preset) => {
+    if (!(await confirm({ title: `Delete “${p.name}”?`, message: "No frame uses it. It goes to the recycle bin.", confirmLabel: "Delete", danger: true }))) return;
+    try { await bin({ project: p.file.project_id! }, [p.id]); setCur(null); } catch (e) { toastError(e); }
+  };
+  const archived = presets.filter((p) => p.body.archived).length;
+
   return (
-    <BrowserLayout
-      toolbar={<Toolbar><strong>Optics presets</strong><ToolbarSpacer /><Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch><Button size="sm" variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button></Toolbar>}
-      sidebar={<SidebarNav value={cur ?? "all"} onChange={(id) => setCur(id === "all" ? null : id)} sections={[{ items: [{ id: "all", label: "All presets", icon: "list" }] }, ...(shown.length ? [{ label: "Presets", items: shown.map((p) => ({ id: p.id, label: p.name, icon: "lens" as const })) }] : [])]} />}
-      statusBar={<StatusBar>{presets.length} preset{presets.length === 1 ? "" : "s"}{presets.some((p) => p.body.archived) && ` · ${presets.filter((p) => p.body.archived).length} archived`} · a preset belongs to this project</StatusBar>}>
+    <AppFrame slate={kindOf("preset")} name={one?.name ?? "Optics presets"} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
+      lock={one?.body.archived ? <Badge icon="archive">Archived</Badge> : undefined}
+      tools={<Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch>}
+      action={<Button size="sm" variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}
+      menu={one ? [
+        { id: "dup", label: "Duplicate as a new preset…", icon: "copy", run: () => setFlow({ start: draftOf(`${one.name} copy`, one.body), title: "Duplicate as a new preset" }) },
+        { id: "delete", label: usedHere?.size ? "Delete… (frames use it)" : "Delete…", icon: "trash", danger: true, disabled: !!usedHere?.size, run: () => void remove(one) },
+      ] : []}
+      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 220 }, panels: [{ id: "list", title: "Presets", icon: "lens", body: (
+        <SidebarNav value={cur ?? "all"} onChange={(id) => setCur(id === "all" ? null : id)} sections={[{ items: [{ id: "all", label: "All presets", icon: "list" }] }, ...(shown.length ? [{ label: "Presets", items: shown.map((p) => ({ id: p.id, label: p.name, icon: "lens" as const })) }] : [])]} />
+      ) }] }}
+      status={<>{presets.length} preset{presets.length === 1 ? "" : "s"}{archived > 0 && ` · ${archived} archived`}{one && (usedHere?.size ? ` · frames use it at ${[...usedHere].sort((x, y) => x - y).join(", ")} mm` : " · no frame uses it")}</>}>
       <div className="st-scroll">
         {!presets.length && files ? (
           <EmptyState icon="lens" title="No optics presets yet" action={<Button variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}>A preset is a camera with its lenses: format, multiplier, squeeze, delivery aspect and the focal lengths. Frames on a canvas use it.</EmptyState>
-        ) : one ? <PresetPage key={one.id} p={one} used={used.get(one.id) ?? new Set()} onDuplicate={() => setFlow({ start: draftOf(`${one.name} copy`, one.body), title: "Duplicate as a new preset" })} onGone={() => setCur(null)} />
+        ) : one ? <PresetPage key={one.id} p={one} used={usedHere ?? new Set()} />
           : (
             <Table cursor={cur ?? undefined} onCursor={setCur} onOpen={setCur}
               columns={[{ key: "name", label: "Name" }, { key: "format", label: "Format" }, { key: "lenses", label: "Lenses" }, { key: "use", label: "Frames", numeric: true, width: 90 }]}
@@ -44,30 +62,22 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
           )}
       </div>
       {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} title={flow.title} onCreated={(id) => { setCur(id); toast("Preset created"); }} onClose={() => setFlow(null)} />}
-    </BrowserLayout>
+    </AppFrame>
   );
 }
 
-/** One preset: its name, what it is (fixed), its lenses (add; remove only what no frame uses), archive, delete. */
-function PresetPage({ p, used, onDuplicate, onGone }: { p: Preset; used: Set<number>; onDuplicate: () => void; onGone: () => void }) {
-  const [name, setName] = useState(p.name);
+/** One preset: what it is (fixed), its lenses (add; remove only what no frame uses), archive. Its name is in the toolbar, Duplicate and Delete in ⋯. */
+function PresetPage({ p, used }: { p: Preset; used: Set<number> }) {
   const [own, setOwn] = useState<number | null>(null);
-  useEffect(() => setName(p.name), [p.name]);
-  const save = async (change: { name?: string; body?: PresetBody }) => {
+  const save = async (change: { body: PresetBody }) => {
     try { await api.putFile(p.id, change); } catch (e) { toastError(e); } finally { await loadFiles({ project: p.file.project_id! }, [p.id]); }
   };
   const b = p.body;
   const focals = focalsOf(b.lenses);
   const minUsed = used.size ? Math.min(...used) : null, maxUsed = used.size ? Math.max(...used) : null;
-  const remove = async () => {
-    if (used.size) { toast("Frames use this preset: archive it instead", { tone: "warning" }); return; }
-    if (!(await confirm({ title: `Delete “${p.name}”?`, message: "No frame uses it. It goes to the recycle bin.", confirmLabel: "Delete", danger: true }))) return;
-    try { await bin({ project: p.file.project_id! }, [p.id]); onGone(); } catch (e) { toastError(e); }
-  };
   const v = (f: number) => opticsView({ format: b.format, multiplier: b.multiplier, squeeze: b.squeeze, focal: f, delivery: b.delivery });
   return (
     <div className="pp">
-      <FormField label="Name"><span className="st-inline"><TextInput value={name} maxLength={120} style={{ flex: 1 }} onInput={(e) => setName(e.currentTarget.value)} onBlur={() => { if (name.trim() && name.trim() !== p.name) void save({ name: name.trim() }); }} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />{b.archived && <Badge>Archived</Badge>}</span></FormField>
       <FormField label="What it is" hint="Fixed: a changed camera is a new preset (Duplicate).">
         <span className="pp-fixed"><Icon name="lock" size={12} /> {formatText(b)}</span>
       </FormField>
@@ -97,11 +107,9 @@ function PresetPage({ p, used, onDuplicate, onGone }: { p: Preset; used: Set<num
         )}
       </FormField>
       <div className="pp-acts">
-        <Button icon="copy" onClick={onDuplicate}>Duplicate as a new preset…</Button>
         <Button icon="archive" onClick={() => void save({ body: { ...b, archived: !b.archived } })}>{b.archived ? "Take out of the archive" : "Archive"}</Button>
-        <Button variant="danger" icon="trash" disabled={used.size > 0} onClick={() => void remove()}>Delete</Button>
       </div>
-      {used.size > 0 && <p className="st-note">Used by frames at {[...used].sort((x, y) => x - y).join(", ")} mm. A preset in use is archived rather than deleted: it leaves the pickers and its frames keep working.</p>}
+      {used.size > 0 && <p className="st-note">A preset in use is archived rather than deleted: it leaves the pickers and its frames keep working.</p>}
     </div>
   );
 }

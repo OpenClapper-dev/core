@@ -6,8 +6,8 @@ import "../hardware/hardware.css";
 import "./flows.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  Badge, Banner, Button, Dock, DropdownMenu, EmptyState, Icon, ListRow, List, NumberInput, Popover, Segmented, Select, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockMove, dockShow, useDockLayout, type DockPanel,
+  Badge, Banner, Button, Dock, DropdownMenu, EmptyState, Icon, ListRow, List, LockControl, NumberInput, Popover, Segmented, Select, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
+  cx, dockShow, type DockLayout, type DockPanel,
 } from "@openclapper/design";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
 import { addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, copyStage, resizeStage, emptyStage, flowBodyOf, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_NAME_MAX, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupDevices, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
@@ -18,6 +18,7 @@ import * as store from "../../files";
 import { confirm, openDialog, prompt, toast, toastError } from "../../hosts";
 import { bind, useKeys } from "../../keys";
 import { useEditLock } from "../../lock";
+import { usePanels } from "../../panels";
 import { usePeople } from "../../people";
 import { useProjects } from "../../projects";
 import { useUser } from "../../user";
@@ -58,8 +59,11 @@ export function FlowsApp({ projectId, setTitle, setRoute, resource, focused }: A
     : <Empty list={list} onNew={() => void create()} />;
 }
 
+/** One arrangement for the window, whether a flow is chosen or not (then only the list and Chosen show). */
+const PANELS: DockLayout = { left: { tabs: ["flows"] }, right: { dir: "col", kids: [{ tabs: ["view"] }, { tabs: ["place"] }, { tabs: ["chosen"] }] } };
+
 function Empty({ list, onNew }: { list: preact.ComponentChildren; onNew: () => void }) {
-  const [panels, setPanels] = useDockLayout("flows", { left: { tabs: ["flows"] }, right: { tabs: ["chosen"] } });
+  const [panels, setPanels] = usePanels("flows", PANELS);
   const dock: DockPanel[] = [{ id: "flows", title: "Flows", icon: "timeline", actions: <Button size="sm" variant="quiet" icon="plus" onClick={onNew}>New flow</Button>, body: list }, { id: "chosen", title: "Chosen", icon: "cursor", body: <NothingChosen /> }];
   return <div className="oc-app"><Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340 }}><div className="fl-stage st-center"><EmptyState icon="timeline" title="No flow chosen"><Button variant="primary" icon="plus" onClick={onNew}>New flow</Button></EmptyState></div></Dock></div>;
 }
@@ -644,14 +648,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     </div>
   );
 
-  const [panels, setPanels] = useDockLayout("flows", { left: { tabs: ["flows"] }, right: { dir: "col", kids: [{ tabs: ["view"] }, { tabs: ["place"] }, { tabs: ["chosen"] }] } });
-  // Layouts kept from before: "Place a light" goes above Chosen, the View panel above that, once each.
-  useEffect(() => {
-    let l = panels;
-    if (!JSON.stringify(l).includes('"place"')) l = dockMove(l, "place", { panel: "chosen", side: "top" });
-    if (!JSON.stringify(l).includes('"view"')) l = dockMove(l, "view", { panel: "place", side: "top" });
-    if (l !== panels) setPanels(l);
-  }, []);
+  const [panels, setPanels] = usePanels("flows", PANELS);
   // What is chosen on the stage shows its panel.
   useEffect(() => { if (stageSel) setPanels(dockShow(panels, "chosen", false)); }, [stageSel?.kind, stageSel && (stageSel.kind === "light" ? stageSel.track : stageSel.ids.join(","))]);
   const lightsPlaced = stage.lights.length;
@@ -668,9 +665,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         <Badge>{body.tracks.length} tracks</Badge>
         <ToolbarSpacer />
         <span className={cx("lay-pill", proxy ? "is-preview" : "is-none")}><i />{proxy ? `Proxy: ${hw.state!.phone.name || "a device"}` : "No proxy"}</span>
-        {lock.editing
-          ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the flow go and keep watching it: someone else can edit it now" onClick={() => void lock.stop(async () => { await flush(); })}>Stop editing</Button>
-          : <span className="tl-viewing"><Icon name="eye" size={14} /><span>{lock.by === "You" ? "Editing in another window of yours" : lock.by ? `${lock.by} is editing` : "Nobody is editing"}</span>{lock.by === "You" ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={() => void lock.takeOver()}>Take over</Button> : <Button size="sm" variant="primary" icon="edit" disabled={!!lock.by} onClick={() => void lock.edit()}>Edit</Button>}</span>}
+        <LockControl what="flow" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
       </Toolbar>
       <Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340, bottom: 280 }}>{centre}</Dock>
       <StatusBar>{body.tracks.length} tracks · {body.tracks.reduce((n, t) => n + t.keyframes.length, 0)} keyframes · {(body.markers ?? []).length} markers{body.loop ? " · loops" : ""}{playing ? " · playing" : ""} · {!lock.editing ? (lock.live ? "Read-only, live" : "Read-only, read again every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>

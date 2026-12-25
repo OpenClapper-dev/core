@@ -150,7 +150,6 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 /* A shot someone else edits (or nobody, until Edit): what changes it is muted like a disabled control and does nothing. */
 .sh-readonly, .sh-readonly * { color: var(--text-disabled) !important; }
 .sh-readonly :is(.oc-btn, .oc-input, button, input, select) { border-style: dashed; border-color: var(--border-control); background: transparent; box-shadow: none; }
-.sh-viewing { display: inline-flex; align-items: center; gap: var(--space-3); padding-inline: var(--space-3); color: var(--text-secondary); }
 
 /* The progression editor (ProgressionEditor.tsx): a bar, then the ruler, one lane of clips and the playhead. */
 .pg { flex: 1; min-height: 0; display: flex; flex-direction: column; }

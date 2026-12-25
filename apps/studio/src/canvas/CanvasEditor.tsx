@@ -8,11 +8,12 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  Button, Checkbox, ColorChooser, colorCss, DropdownMenu, EditorLayout, Icon, NumberInput, NumberSlider, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, StatusBar, Switch, TextArea, TextInput, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow, useDockLayout,
+  Button, Checkbox, ColorChooser, colorCss, DropdownMenu, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, StatusBar, Switch, TextArea, TextInput, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow,
   type IconName, type MenuItemData,
 } from "@openclapper/design";
 import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
 import { focalsOf, GRID_PX, keepColour, paperSize, resizePaper, type CanvasBody, type CanvasComment as Comment, type CanvasFrame as Frame, type Colour, type Look, type PenType, type PresetBody } from "@openclapper/model";
+import { usePanels } from "../panels";
 import { eraseAt, type EraseMode } from "./erase";
 import { clampCentre, lookFilter, NO_LOOK, PENS, rectOf as rectIn, toEdit, toStore, type BasePhoto, type Obj, type P } from "./geometry";
 import { DraftView, KIND, objectFromDraft, ObjectView, STENCILS, type Draft } from "./objects";
@@ -143,7 +144,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   // The free-form frame whose format is "Own width and height" by choice (#562), even while its numbers match one of the list.
   const [ownFormat, setOwnFormat] = useState<string | null>(null);
   const [mode, setMode] = useState("outline");
-  const [panels, setPanels] = useDockLayout(props.hosted ? "canvas-hosted.v2" : "canvas.v2", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } });
+  const [panels, setPanels] = usePanels("canvas", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
   const [draft, setDraft] = useState<{ tool: Tool; pts: P[] } | null>(null);
   const [view, setView] = useState({ z: 1, x: 0, y: 0 });
@@ -687,11 +688,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
         ] }}
           toolbar={<Toolbar>
             <strong className="cv-title">{props.title}</strong>
-            {access.editing
-              ? <Button size="sm" variant="quiet" icon="eye" title="Save, let the canvas go and keep watching it: someone else can edit it now" onClick={access.onStop}>Stop editing</Button>
-              : <span className="cv-viewing"><Icon name="eye" size={14} /><span>{access.by === "You" ? "Editing in another window of yours" : access.by ? `${access.by} is editing` : "Nobody is editing"}</span>
-                  {access.by === "You" && access.onTakeOver ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={access.onTakeOver}>Take over</Button>
-                    : <Button size="sm" variant="primary" icon="edit" disabled={!!access.by} title={access.by ? "Only one can edit a canvas at a time" : "Edit the canvas: others see it read-only meanwhile"} onClick={access.onEdit}>Edit</Button>}</span>}
+            <LockControl what="canvas" {...access} />
             <Button size="sm" variant="quiet" icon="undo" label="Undo (Ctrl+Z)" disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label="Redo (Ctrl+Shift+Z)" disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
             {!drawing && !locked && marks.some((m) => m.kind !== "group" && m.kind !== "picture") && <span className="cv-toolopts"><span className="oc-meta">Selection</span>
               <ColourButton value={marks[0].stroke} label="Colour of the selection" kept={kept} onChange={(c) => { patchO(sel, { stroke: c }); setStroke(c); }} />

@@ -10,7 +10,6 @@
 .tl-card span { opacity: .7; font-size: var(--font-size-2xs); }
 .tl-card.is-missing { border-color: var(--danger); }
 .tl-chap { margin-right: var(--space-3); padding: 0 6px; border-radius: 3px; color: var(--over-paper); font: 700 11px/18px var(--font-sans); }
-.tl-viewing { display: inline-flex; align-items: center; gap: var(--space-3); padding-inline: var(--space-3); color: var(--text-secondary); }
 .tl-swatch { width: 22px; height: 22px; flex: none; border: var(--border-w) solid var(--border-control); border-radius: 50%; cursor: pointer; }
 
 /* The strip. */

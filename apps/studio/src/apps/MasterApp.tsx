@@ -6,7 +6,7 @@ import "../shots/shots.css";
 import "../timeline/timeline.css";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  AppIcon, Button, Dock, DropdownMenu, EmptyState, Icon, PropertyList, PropertyRow, PropertySection, Segmented, Slider, Spinner, StatusBar, Toolbar, ToolbarSpacer, cx, moved, useDockLayout, useSort, type DockPanel,
+  AppIcon, Button, Dock, DropdownMenu, EmptyState, Icon, PropertyList, PropertyRow, PropertySection, Segmented, Slider, Spinner, StatusBar, Toolbar, ToolbarSpacer, cx, moved, useSort, type DockPanel,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
 import type { PresetBody, TimelineBody } from "@openclapper/model";
@@ -16,6 +16,7 @@ import { openFile } from "../fileOps";
 import * as store from "../files";
 import { toastError } from "../hosts";
 import { presetsIn } from "../optics";
+import { usePanels } from "../panels";
 import { setMaster, useProjects } from "../projects";
 import { Pic } from "../shots/Pic";
 import { see, type Mode, type PicCtx } from "../shots/picture";
@@ -56,7 +57,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   const [sel, setSel] = useState<string | null>(order[0] ?? null);
   const [scale, setScale] = useState(24);
   const [mode, setMode] = useState<Mode>("crop");
-  const [panels, setPanels, resetPanels] = useDockLayout("master", { left: { tabs: ["timelines"] }, right: { tabs: ["info"] }, bottom: { tabs: ["strip"] } });
+  const [panels, setPanels, resetPanels] = usePanels("timeline", { left: { tabs: ["timelines"] }, right: { tabs: ["info"] }, bottom: { tabs: ["strip"] } }, "master");
   useEffect(() => {
     if (!playing) return;
     const t0 = performance.now() - t; let raf = 0;

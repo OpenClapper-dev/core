@@ -33,6 +33,36 @@ Switching:
 - **Scrollbars** (Studio, `styles.css`): a 6 px pill on a clear track, `--text-disabled`, `--border` on hover, `--accent` while dragged (Chrome's `::-webkit-scrollbar`; setting `scrollbar-color` or `scrollbar-width` anywhere switches them off). Scrolling areas keep the scrollbar's room at all times (`scrollbar-gutter: stable`; the timeline and photo strips keep a permanent clear track), so a scrollbar appearing never shifts the layout.
 - **Copy**: sentence case, units spaced (`24 mm`, `±5 m`, `30 %`), `·` between facts, no emoji.
 
+## Windows
+
+Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design` (#540): a toolbar, panels around the middle, a status bar. An app fills its slots and never writes `oc-app`, a `Toolbar` or a `StatusBar` itself. The card "Window frame" of the specimen app (`#/card/window-frame`) shows it.
+
+**The toolbar's places**, always in this order; a place an app has nothing for is left out, never used for something else:
+
+| Slot | Holds |
+| --- | --- |
+| `slate` | The app's or the file's icon: glyph and colour from `kindOf(type)` or `appDef(id)`, never a plain glyph |
+| `name`, `onRename` | The file's name, a field wherever it can be renamed (blur and Enter save, Esc restores); else the app's name as a title |
+| `lock` | `LockControl`: who edits, Edit, Stop editing, Take over; for a file that is never edited, a badge saying so |
+| `saved` | `SavedMark`: Saved, Changed, Saving…, Not saved, for a file that saves by itself |
+| `tools` | The app's tools, a search |
+| `views` | How the content is shown (cards or table, portrait or landscape) |
+| `action` | The one main action |
+| `menu` | ⋯, always there. The frame adds "Panels back to their places" when the window has panels. Duplicate and Delete live here, never as toolbar buttons |
+
+- **A second bar** (`second`) under the toolbar is for a transport or for filters.
+- **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes) are a panel at the bottom.
+- **The status bar** (`status`) is in every window: a count, the selection, facts about what is open.
+- **Where the panels sit** is kept with the account under the app's id: `usePanels(app, initial, variant?)` (`apps/studio/src/panels.ts`) hands `dock` its layout, setter and reset. `Dock` itself is controlled and keeps nothing.
+
+| Case | Use |
+| --- | --- |
+| An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
+| A form of settings | `SettingsLayout`: no toolbar, no status bar |
+| Files, Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows, the start screens | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first three only; nothing new uses them |
+
+**On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.
+
 ## Motion
 
 Epic [#156](https://github.com/OpenClapper-dev/core/issues/156). Web only (the phone has its own platform animations). Everything that moves is in `packages/ui/src/design/motion.css`, imported last of the package's CSS so it overrides the transitions of the files copied from the design export, which stay as exported (the switch knob now slides with a transform instead of `left`, #158).

@@ -1,11 +1,12 @@
 import { useRef, useState } from "preact/hooks";
-import { AppIcon, Button, EmptyState, SearchInput, StatusBar, Table, Toolbar, ToolbarSpacer } from "@openclapper/design";
+import { AppFrame, AppIcon, Button, EmptyState, SearchInput, Table } from "@openclapper/design";
 import { binDaysLeft } from "@openclapper/model";
 import type { Root } from "../api";
 import { kindOf } from "../fileKinds";
 import * as store from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
+import { appDef } from "./registry";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const count = (n: number, one = "file") => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -54,15 +55,14 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
   }), keys);
 
   return (
-    <>
-      <Toolbar>
-        <strong className="st-title">Recycle bin</strong>
-        <ToolbarSpacer />
-        <span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>
-        <Button size="sm" icon="history" disabled={!chosen.length} onClick={() => void restore(chosen)}>Restore</Button>
-        <Button size="sm" variant="quiet" icon="trash" disabled={!chosen.length} onClick={() => void purge(chosen)}>Delete permanently</Button>
-        <Button size="sm" variant="danger" disabled={!(bin ?? []).length} onClick={() => void emptyBin(root, (bin ?? []).length)}>Empty the bin</Button>
-      </Toolbar>
+    <AppFrame slate={appDef("bin")!} name="Recycle bin"
+      tools={<span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>}
+      action={<Button size="sm" icon="history" disabled={!chosen.length} onClick={() => void restore(chosen)}>Restore</Button>}
+      menu={[
+        { id: "purge", label: "Delete permanently…", icon: "trash", danger: true, disabled: !chosen.length, run: () => void purge(chosen) },
+        { id: "empty", label: "Empty the bin…", icon: "trash", danger: true, disabled: !(bin ?? []).length, run: () => void emptyBin(root, (bin ?? []).length) },
+      ]}
+      status={<>{count(entries.length, "entry").replace("entrys", "entries")}{chosen.length > 0 && <> · <strong>{chosen.length} chosen</strong></>} · restore: R or a double-click · purged after 30 days</>}>
       <div className="st-scroll">
         {!bin ? null : !entries.length ? <EmptyState icon={q ? "search" : "trash"} title={q ? `Nothing matches “${q}”` : "The bin is empty"}>{q ? "" : "What is deleted stays here for 30 days."}</EmptyState> : (
           <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => void restore([id])}
@@ -81,7 +81,6 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
             })} />
         )}
       </div>
-      <StatusBar>{count(entries.length, "entry").replace("entrys", "entries")}{chosen.length > 0 && <> · <strong>{chosen.length} chosen</strong></>} · restore: R or a double-click · purged after 30 days</StatusBar>
-    </>
+    </AppFrame>
   );
 }

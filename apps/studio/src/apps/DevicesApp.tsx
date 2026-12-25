@@ -9,7 +9,7 @@
 import "../layouts/layouts.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
+  AppFrame, AppIcon, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef } from "@openclapper/model";
 import * as api from "../api";
@@ -18,7 +18,7 @@ import { deviceViews, phoneTabs, type DeviceFilter, type DeviceSection, type Dev
 import * as store from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { sendLink, usePhoneLink } from "../phoneLink";
-import { extensionOn, type AppProps } from "./registry";
+import { appDef, extensionOn, type AppProps } from "./registry";
 
 /** The core's apps a phone or tablet can show as tabs (its touch forms); Setup is always the last and not listed. */
 const CORE_TABS: [string, string, IconName][] = [["camera", "Camera", "camera"], ["media", "Media", "image"], ["shots", "Shots", "slate"], ["sets", "Sets", "home"], ["locations", "Locations", "location"], ["canvas", "Canvas", "brush"]];
@@ -103,17 +103,13 @@ export function DevicesApp({ setTitle }: AppProps) {
   };
   const columns = [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }];
   return (
-    <div className="oc-app">
-      <Toolbar>
-        <Icon name="mobile" size={20} /><strong className="st-title">Devices</strong>
-        <Badge>{filtering ? `${visible.length} of ${devices.length}` : `${devices.length} registered`}</Badge>
-        <ToolbarSpacer />
-        {shown.filter((x) => x.on && x.v.Toolbar).map((x, i) => { const T = x.v.Toolbar!; return <T key={i} files={all} ctx={x.ctx} />; })}
-        <span className={cx("lay-pill", link.phones.length ? "is-connected" : "is-none")} title="The phone link: which of your phones and tablets have the app open now"><i />{!link.open ? "Phone link offline" : link.phones.length ? `${link.phones.length} connected now` : "None connected now"}</span>
-        <Segmented label="View" value={view} onChange={setView} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "table", icon: "list", title: "Table" }]} />
-      </Toolbar>
-      {devices.length > 0 && (
-        <Toolbar>
+    <AppFrame slate={appDef("devices")!} name="Devices"
+      tools={shown.filter((x) => x.on && x.v.Toolbar).map((x, i) => { const T = x.v.Toolbar!; return <T key={i} files={all} ctx={x.ctx} />; })}
+      views={<Segmented label="View" value={view} onChange={setView} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "table", icon: "list", title: "Table" }]} />}
+      menu={[{ id: "clear", label: "Clear the search and filters", icon: "close", disabled: !filtering, run: () => setFilter({}) }]}
+      status={<>{filtering ? `${visible.length} of ${devices.length} devices` : `${devices.length} device${devices.length === 1 ? "" : "s"}`} · <span title="The phone link: which of your phones and tablets have the app open now">{!link.open ? "phone link offline" : `${link.phones.length || "no"} phone${link.phones.length === 1 ? "" : "s"} or tablet${link.phones.length === 1 ? "" : "s"} connected now`}</span></>}
+      second={devices.length > 0 && (
+        <>
           <SearchInput size="sm" value={filter.query ?? ""} onChange={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Names" style={{ width: 190 }} />
           <Chip selected={filter.link === "connected"} onToggle={() => pick("link", "connected")}>Connected</Chip>
           <Chip selected={filter.link === "not"} onToggle={() => pick("link", "not")}>Not connected</Chip>
@@ -122,8 +118,8 @@ export function DevicesApp({ setTitle }: AppProps) {
           <ToolbarSpacer />
           {tabs.length > 1 && <Segmented label="Show" value={filter.group ?? "all"} onChange={(v) => setFilter((f) => ({ ...f, group: v === "all" ? undefined : v }))}
             options={[{ value: "all", label: "All" }, ...tabs.map((t) => ({ value: t.key, label: t.label }))]} />}
-        </Toolbar>
-      )}
+        </>
+      )}>
       <div className="dev-body">
         {hidden.length > 0 && <p className="dev-hidden">{hidden.map((x) => `${x.devices.length} device${x.devices.length === 1 ? "" : "s"} need${x.devices.length === 1 ? "s" : ""} the ${extensionDef(x.v.extension)?.name ?? x.v.extension} extension, which this project has off.`).join(" ")}</p>}
         {!devices.length ? <EmptyState icon="mobile" title="No devices yet">A phone or tablet registers itself the first time the app runs signed in to this account.</EmptyState>
@@ -139,7 +135,7 @@ export function DevicesApp({ setTitle }: AppProps) {
             </section>
           ))}
       </div>
-    </div>
+    </AppFrame>
   );
 }
 
