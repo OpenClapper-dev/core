@@ -88,7 +88,7 @@ export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange
   const satOpt = fxOpts.find((o) => o.control.id === "colorSat");
   return (
     <div className="fl-inspect">
-      {isStart ? <p className="fl-note">What the light shows when the flow starts. It always sets power, intensity and the light, so a flow never starts from whatever the light showed before.</p>
+      {isStart ? <p className="fl-note">What the light shows when the flow starts: always power, intensity and the light.</p>
         : !hide.fields.includes("at") && <Seconds label="At" value={kf.at} min={SNAP_MS} max={durationMs} onChange={(at) => set({ at })} />}
       <Margins kf={kf} durationMs={durationMs} hide={hide} onChange={onChange} />
       {lockedHere.some(forModel) && <p className="fl-note">Locked on the start keyframe for the whole track: {lockedHere.filter(forModel).map((p) => LOCK_LABELS[p]).join(", ")}.</p>}
@@ -230,7 +230,7 @@ export function MarkerInspect({ m, flow, onChange, onDelete }: { m: FlowMarker; 
       <Checkbox checked={m.end !== undefined} onChange={() => onChange((x) => { const n = { ...x }; if (n.end !== undefined) delete n.end; else n.end = Math.min(flow.durationMs, n.at + 1000); return n.end === n.at ? x : n; })}>Range (in and out)</Checkbox>
       {m.end !== undefined && <Seconds label="Out" value={m.end} min={m.at + SNAP_MS} max={flow.durationMs} onChange={(end) => onChange((x) => ({ ...x, end }))} />}
       <label className="hw-ctl"><small>On</small><Select size="sm" value={m.trackId ?? ""} onChange={(v: string) => onChange((x) => { const n = { ...x }; if (v) n.trackId = v; else delete n.trackId; return n; })} options={[{ value: "", label: "The whole flow" }, ...flow.tracks.map((t) => ({ value: t.id, label: t.name }))]} /></label>
-      <p className="fl-note">Markers only help you find your way; playback ignores them.</p>
+      <p className="fl-note">Playback ignores markers.</p>
       <div><Button size="sm" variant="danger" icon="trash" onClick={onDelete}>Delete marker</Button></div>
     </div>
   );
@@ -254,11 +254,11 @@ export function TrackInspect({ tr, custom, onChange, onRemove, onHeight, group }
             options={[{ value: "", label: "No group" }, ...group.groups.map((g) => ({ value: g.id, label: g.name })), { value: "new", label: "New group" }]} />
         </label>
         {mine && <label className="hw-ctl"><small>Group name</small><Draft value={mine.name} commit={(v) => { if (v.trim()) group.onRename(mine.id, v); }}>{(d) => <TextInput size="sm" maxLength={GROUP_NAME_MAX} {...d} />}</Draft></label>}
-        <p className="fl-note">{mine ? "Where every light of the group changes the same way at once, they get one message and move at the same moment (marked in the lanes); otherwise each its own." : "Lights in a group get one message where they all change the same way, so they move at the same moment."}</p>
-        {mine && <div><Button size="sm" variant="quiet" icon="trash" onClick={() => group.onRemoveGroup(mine.id)}>Remove the group</Button></div>}
+        <p className="fl-note">Lights of a group change at the same moment where they change the same way.</p>
+        {mine && <div><Button size="sm" variant="quiet" icon="trash" onClick={() => group.onRemoveGroup(mine.id)}>Delete the group</Button></div>}
       </>}
       {custom && <div><Button size="sm" variant="secondary" onClick={onHeight}>Back to the common height</Button></div>}
-      <div><Button size="sm" variant="danger" icon="trash" onClick={onRemove}>Remove the track</Button></div>
+      <div><Button size="sm" variant="danger" icon="trash" onClick={onRemove}>Delete the track</Button></div>
     </div>
   );
 }
@@ -357,7 +357,7 @@ export function SelectionInspect({ n, offer, levelStep, durationMs, onChange, on
         </div>
       )}
       {offered && offer.notes.map((x) => <p key={x} className="fl-note">{x}</p>)}
-      <p className="fl-note">{offered ? "What all of them can take is shown; a value that differs says Mixed until it is set. " : ""}Drag one of them to move them all; Delete removes them. Start keyframes stay where they are.</p>
+      <p className="fl-note">{offered ? "What all of them can take is shown; a value that differs says Mixed until it is set. " : ""}Drag one of them to move them all. Start keyframes stay where they are.</p>
       <div><Button size="sm" variant="danger" icon="trash" onClick={onDelete}>Delete</Button></div>
     </div>
   );
@@ -381,21 +381,21 @@ export function LightGroups({ groups, proxy, on, onSwitch }: { groups: ReturnTyp
   return (
     <div className="fl-groups">
       <strong>Light groups</strong>
-      <p className="fl-note">The groups this flow declares (a track's Group): where all of a group's lights change the same way, they get one message and move at the same moment. The device that holds the connections makes them while the flow is Live, plays or runs, and asks every light again after connecting.</p>
+      <p className="fl-note">Lights of a group change at the same moment where they change the same way.</p>
       <Switch checked={on} disabled={!proxy} onChange={onSwitch}>Move lights together through groups</Switch>
-      {proxy && !on && <p className="fl-note">Off: every light gets its own message, one after the other (about 0.12 s apart), as before groups. Switching reconnects the devices.</p>}
-      {!groups.length && <p className="fl-note">This flow declares no groups yet. To make one: click an Aputure MC track's label (its type under the name opens the track's panel), then Group → New group; put more tracks in it the same way. That works without a device holding the connections.</p>}
-      {!proxy ? <p className="fl-note">No device holds the connections now: the groups are planned in the flow and made on the lights when a device takes the connections. The switch is that device's setting.</p>
+      {proxy && !on && <p className="fl-note">Off: lights change one after the other, about 0.12 s apart. Switching reconnects the devices.</p>}
+      {!groups.length && <p className="fl-note">No groups yet. Click a light track's label, then Group › New group.</p>}
+      {!proxy ? <p className="fl-note">No proxy now: the groups are made on the lights once a device is the proxy.</p>
         : !on || !groups.length ? null
         : groups.map((g, i) => (
           <div key={i} className="fl-groups__one">
             <small><strong>{g.name}</strong> · {g.lights.length < 2 ? "needs two assigned lights" : !g.made ? "not made yet (Live, Play or Run makes it)" : g.all ? `all listening · ${g.address}` : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening · ${g.address}`}</small>
-            <ul>{g.lights.map((x) => <li key={x.id}><ConnectionMark tone={x.listening ? "ok" : "warn"} label={x.listening ? x.name : `${x.name} · not confirmed, gets its own messages`} /></li>)}</ul>
+            <ul>{g.lights.map((x) => <li key={x.id}><ConnectionMark tone={x.listening ? "ok" : "warn"} label={x.listening ? x.name : `${x.name} · not confirmed, changes on its own`} /></li>)}</ul>
           </div>
         ))}
     </div>
   );
 }
 
-export const NothingChosen = () => <EmptyState icon="cursor" title="Nothing chosen">Choose a keyframe to set its values, the strip between two keyframes for a fade, a marker, or a track's label for its panel (group, height).</EmptyState>;
+export const NothingChosen = () => <EmptyState icon="cursor" title="Nothing selected">Select a keyframe, the strip between two keyframes, a marker or a track's label.</EmptyState>;
 export const LENGTH_MAX = FLOW_MAX_MS;

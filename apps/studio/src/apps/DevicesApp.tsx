@@ -2,7 +2,7 @@
 // the account's registered hardware. In the core that is its phones and tablets, which register themselves; an
 // extension adds its kinds to the same registry (devices.ts: the Hardware extension's lights, batteries, cameras and
 // transmitters) while the project has it on. Whatever is set on a phone or tablet can be set here: its tabs and its
-// camera layout; "Take the setup of another device" copies both. Two views: cards across the full width with what a
+// camera layout; "Take the settings of another device" copies both. Two views: cards across the full width with what a
 // device exposes, ready to use, and a table. State shows in colour. Both group by kind, each group under a heading
 // that folds, with Sleep all / Wake all; a tab puts one group in focus; the list narrows by name, connection and
 // sleep (#520).
@@ -108,7 +108,7 @@ export function DevicesApp({ setTitle }: AppProps) {
       tools={shown.filter((x) => x.on && x.v.Toolbar).map((x, i) => { const T = x.v.Toolbar!; return <T key={i} files={all} ctx={x.ctx} />; })}
       views={<Segmented label="View" value={view} onChange={setView} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "table", icon: "list", title: "Table" }]} />}
       menu={[{ id: "clear", label: "Clear the search and filters", icon: "close", disabled: !filtering, run: () => setFilter({}) }]}
-      status={<>{filtering ? `${visible.length} of ${devices.length} devices` : `${devices.length} device${devices.length === 1 ? "" : "s"}`} · <span title="The phone link: which of your phones and tablets have the app open now">{!link.open ? "phone link offline" : `${link.phones.length || "no"} phone${link.phones.length === 1 ? "" : "s"} or tablet${link.phones.length === 1 ? "" : "s"} connected now`}</span></>}
+      status={<>{filtering ? `${visible.length} of ${devices.length} devices` : `${devices.length} device${devices.length === 1 ? "" : "s"}`} · <span title="The device link: which of your phones and tablets have the app open now">{!link.open ? "device link offline" : `${link.phones.length || "no"} phone${link.phones.length === 1 ? "" : "s"} or tablet${link.phones.length === 1 ? "" : "s"} connected now`}</span></>}
       second={devices.length > 0 && (
         <>
           <SearchInput size="sm" value={filter.query ?? ""} onChange={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Names" style={{ width: 190 }} />
@@ -123,8 +123,8 @@ export function DevicesApp({ setTitle }: AppProps) {
       )}>
       <div className="dev-body">
         {hidden.length > 0 && <p className="dev-hidden">{hidden.map((x) => `${x.devices.length} device${x.devices.length === 1 ? "" : "s"} need${x.devices.length === 1 ? "s" : ""} the ${extensionDef(x.v.extension)?.name ?? x.v.extension} extension, which this project has off.`).join(" ")}</p>}
-        {!devices.length ? <EmptyState icon="mobile" title="No devices yet">A phone or tablet registers itself the first time the app runs signed in to this account.</EmptyState>
-          : !visible.length ? <EmptyState icon="search" title="No device matches" action={<Button size="sm" variant="secondary" icon="close" onClick={() => setFilter({})}>Clear the filters</Button>}>{filtering ? "Nothing passes the search and filters." : "Nothing to show."}</EmptyState>
+        {!devices.length ? <EmptyState icon="mobile" title="No devices yet">Sign in to the app on a phone or tablet and it appears here.</EmptyState>
+          : !visible.length ? <EmptyState icon="search" title="No device matches" action={<Button size="sm" variant="secondary" icon="close" onClick={() => setFilter({})}>Clear the filters</Button>}>{filtering ? "" : "Nothing to show."}</EmptyState>
           : view === "table" ? <Table columns={columns} groups={sections.map((g) => ({ id: g.key, head: head(g), rows: g.devices.map(rowOf), collapsed: isFolded(g), onToggle: filter.group ? undefined : () => fold(g.key) }))} />
           : sections.map((g) => (
             <section key={g.key} className={cx("dev-group", isFolded(g) && "is-folded")}>
@@ -158,7 +158,7 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
   const others = devices.filter((x) => x.id !== d.id);
   const take = (from: FileRec) => { const fb = from.body as unknown as DeviceBody; save({ tabs: fb.tabs, layout: fb.layout ?? "viewfinder" }); toast(`“${d.name}” has the tabs and camera layout of “${from.name}” now`, { tone: "info" }); };
   const remove = async () => {
-    if (!(await confirm({ danger: true, title: `Remove “${d.name}”?`, message: "It goes to the recycle bin. When the app runs on it again, it registers again with its tabs and layout as they were.", confirmLabel: "Remove" }))) return;
+    if (!(await confirm({ danger: true, title: `Delete “${d.name}”?`, message: "It goes to the recycle bin. When the app runs on it again, it registers again with its tabs and layout as they were.", confirmLabel: "Delete" }))) return;
     try { await store.bin("home", [d.id]); } catch (e) { toastError(e); }
   };
   return (
@@ -166,7 +166,7 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
       name={<TextInput size="sm" value={d.name} required aria-label="Name" maxLength={120} onCommit={(to) => store.rename(d, to).catch(toastError)} />}
       sub={`${b.kind === "tablet" ? "Tablet" : "Phone"} · ${b.make} ${b.model} · app ${b.app || "?"}`}
       connection={<ConnectionMark tone={connected ? "ok" : "off"} label={connected ? "Connected" : "Registered"} />}
-      actions={<DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "readout", label: "Read out again", icon: "refresh", disabled: !connected }, { separator: true }, { id: "remove", label: "Remove…", icon: "trash", danger: true }]}
+      actions={<DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "readout", label: "Read out again", icon: "refresh", disabled: !connected }, { separator: true }, { id: "remove", label: "Delete…", icon: "trash", danger: true }]}
         onSelect={(x) => (x === "readout" ? sendLink({ ch: "link", type: "readout" }) : void remove())} />}>
       <div className="dev-part">
         <h4>What it reported</h4>
@@ -182,7 +182,7 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
           ))}
           {sort.ghost((i) => <div className="dev-tabs__ghost"><Checkbox checked onChange={() => {}}>{labelOf(shownTabs[i])}</Checkbox><span style={{ flex: 1 }} /><Icon name="grip" size={14} /></div>)}
           {offered.filter(([id]) => !shownTabs.includes(id)).map(([id, label]) => <li key={id} className="is-off"><Checkbox checked={false} onChange={() => setTabs([...shownTabs, id])}>{label}</Checkbox></li>)}
-          <li className="is-fixed"><Icon name="settings" size={14} />Setup, always last</li>
+          <li className="is-fixed"><Icon name="settings" size={14} />Settings, always last</li>
         </ul>
       </div>
       <div className="dev-part">
@@ -190,7 +190,7 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
         <Select size="sm" value={b.layout ?? "viewfinder"} onChange={(v) => save({ layout: v })} options={[{ value: "camera", label: "Camera (built in)" }, { value: "viewfinder", label: "Viewfinder (built in)" }, ...layouts.map((l) => ({ value: l.id, label: l.name }))]} />
         {others.length > 0 && (
           <div className="dev-take">
-            <h4>Take the setup of another device</h4>
+            <h4>Take the settings of another device</h4>
             <DropdownMenu size="sm" variant="secondary" icon="copy" label="Its tabs and layout from…" items={others.map((o) => ({ id: o.id, label: o.name }))} onSelect={(id) => take(others.find((o) => o.id === id)!)} />
           </div>
         )}

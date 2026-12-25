@@ -24,6 +24,8 @@ import { Pic } from "../shots/Pic";
 import { see, type Mode, type PicCtx } from "../shots/picture";
 import { clock } from "../shots/progressionParts";
 import { at as atTime, blocksOf, filmOf, type Seg } from "../timeline/cut";
+import { tip } from "../shortcuts";
+import { count } from "../count";
 import type { AppProps } from "./registry";
 
 /** A timeline in the master: all it plays, where it starts and how long it lasts. */
@@ -98,7 +100,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
       <div className="tl-transport">
         <Button size="sm" variant="quiet" icon="skip-back" label="To the start" onClick={() => seek(0)} />
         <Button size="sm" variant="quiet" icon="chevron-left" label="Previous timeline" disabled={ci <= 0} onClick={() => reels[ci - 1] && pick(reels[ci - 1])} />
-        <Button size="sm" variant="primary" icon={playing ? "pause" : "play"} label={playing ? "Pause (Space)" : "Play (Space)"} disabled={!reels.length || !total} onClick={() => setPlaying(!playing)} />
+        <Button size="sm" variant="primary" icon={playing ? "pause" : "play"} label={tip(playing ? "Pause" : "Play", "timeline", "play")} disabled={!reels.length || !total} onClick={() => setPlaying(!playing)} />
         <Button size="sm" variant="quiet" icon="chevron-right" label="Next timeline" disabled={ci < 0 || ci >= reels.length - 1} onClick={() => reels[ci + 1] && pick(reels[ci + 1])} />
         <span className="tl-time oc-num"><strong>{clock(Math.min(t, total))}</strong> / {clock(total)}</span>
         <span style={{ flex: 1 }} />
@@ -114,7 +116,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   }, [active]);
 
   const scrub = useTimeScrub(scale, seek);
-  const strip = !reels.length ? <p className="sh-note">No timeline is in the master yet. Add one from the Timelines panel.</p> : (
+  const strip = !reels.length ? <p className="sh-note"></p> : (
     <div className="tl-scroll" onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(160, Math.max(1, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
@@ -141,9 +143,9 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   );
   const stripActions = (
     <div className="sh-row">
-      <span className="sh-count oc-num">{reels.length} timelines · {clock(total)}</span>
+      <span className="sh-count oc-num">{count(reels.length, "timeline")} · {clock(total)}</span>
       <span style={{ flex: 1 }} />
-      <span className="sh-bar" style={{ width: 150 }} title="Zoom the strip (Ctrl + wheel): more pictures of each timeline"><Icon name="zoom-out" size={12} /><Slider min={1} max={160} step={1} value={Math.round(scale)} onChange={setScale} /><Icon name="zoom-in" size={12} /></span>
+      <span className="sh-bar" style={{ width: 150 }} title={tip("Zoom", "timeline", "zoom")}><Icon name="zoom-out" size={12} /><Slider min={1} max={160} step={1} value={Math.round(scale)} onChange={setScale} /><Icon name="zoom-in" size={12} /></span>
     </div>
   );
   const newTimeline = async () => { try { const id = crypto.randomUUID(); await store.create({ project: project.id }, "timeline", { id }); save([...order, id]); } catch (e) { toastError(e); } };
@@ -153,29 +155,28 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
         {reels.map((r, i) => (
           <li key={r.file.id} data-sort className={cx("tl-file", sel === r.file.id && "is-on")} style={sortL.style(i)} onPointerDown={sortL.start(i)} onClick={() => pick(r)} onDblClick={() => open(r.file)}>
             <Icon name="grip" size={12} /><b className="oc-num">{i + 1}</b>
-            <span className="sh-pickrow__name">{r.file.name}<small className="oc-num">{r.clips} clips · {clock(r.len)}</small></span>
-            <Button size="sm" variant="quiet" icon="close" label="Take out of the master" data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); save(order.filter((x) => x !== r.file.id)); }} />
+            <span className="sh-pickrow__name">{r.file.name}<small className="oc-num">{count(r.clips, "clip")} · {clock(r.len)}</small></span>
+            <Button size="sm" variant="quiet" icon="close" label="Remove from the master" data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); save(order.filter((x) => x !== r.file.id)); }} />
           </li>
         ))}
         {sortL.ghost((i) => <div className="tl-file is-on"><Icon name="grip" size={12} /><span className="sh-pickrow__name">{reels[i].file.name}</span></div>)}
       </ul>
-      <p className="sh-note">Not in the master: alternatives and experiments.</p>
+      <p className="sh-note">Not in the master</p>
       <ul className="tl-files">
-        {outside.map((x) => <li key={x.id} className="tl-file" onDblClick={() => open(x)}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-pickrow__name">{x.name}<small className="oc-num">{((x.body as Partial<TimelineBody> | undefined)?.clips ?? []).length} clips</small></span><Button size="sm" variant="quiet" icon="plus" onClick={() => save([...order, x.id])}>Add</Button></li>)}
+        {outside.map((x) => <li key={x.id} className="tl-file" onDblClick={() => open(x)}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-pickrow__name">{x.name}<small className="oc-num">{count(((x.body as Partial<TimelineBody> | undefined)?.clips ?? []).length, "clip")}</small></span><Button size="sm" variant="quiet" icon="plus" onClick={() => save([...order, x.id])}>Add</Button></li>)}
         {!outside.length && <li className="sh-note">Every timeline of the project is in the master.</li>}
       </ul>
       <div className="sh-row" style={{ borderBottom: 0 }}><Button size="sm" icon="plus" onClick={() => void newTimeline()}>New timeline</Button></div>
     </>
   );
-  const info = !chosen ? <EmptyState icon="info" title="Nothing chosen">Click a timeline in the strip.</EmptyState> : (
+  const info = !chosen ? <EmptyState icon="info" title="Nothing selected">Click a timeline in the strip.</EmptyState> : (
     <PropertyList>
       <PropertySection title="Timeline" icon="timeline">
         <PropertyRow label="Name" value={chosen.file.name} />
         <PropertyRow label="Clips" value={String(chosen.clips)} numeric />
         <PropertyRow label="Length" value={clock(chosen.len)} numeric />
         <PropertyRow label="Starts at" value={clock(chosen.start)} numeric />
-        <div className="sh-row" style={{ borderBottom: 0 }}><Button size="sm" icon="external" onClick={() => open(chosen.file)}>Open the timeline</Button><Button size="sm" variant="quiet" icon="close" onClick={() => save(order.filter((x) => x !== chosen.file.id))}>Take out of the master</Button></div>
-        <p className="sh-note">Only membership and order are set here. Clips are edited in the timeline.</p>
+        <div className="sh-row" style={{ borderBottom: 0 }}><Button size="sm" icon="external" onClick={() => open(chosen.file)}>Open the timeline</Button><Button size="sm" variant="quiet" icon="close" onClick={() => save(order.filter((x) => x !== chosen.file.id))}>Remove from the master</Button></div>
       </PropertySection>
     </PropertyList>
   );
@@ -189,10 +190,10 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
       <Toolbar>
         <AppIcon {...appSlate("timeline")} size={24} /><strong className="st-title">Master timeline</strong>
         <ToolbarSpacer />
-        <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Panels back to their places", icon: "refresh" }]} onSelect={() => resetPanels()} />
+        <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Reset panels", icon: "refresh" }]} onSelect={() => resetPanels()} />
       </Toolbar>
       <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 300, right: 300, bottom: 260 }}>{stage}</Dock>
-      <StatusBar>{reels.length} timelines play end to end · {clock(total)}{playing && <> · playing</>}</StatusBar>
+      <StatusBar>{count(reels.length, "timeline")} · {clock(total)}{playing && <> · playing</>}</StatusBar>
     </div>
   );
 }

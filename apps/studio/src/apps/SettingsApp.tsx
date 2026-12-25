@@ -28,7 +28,7 @@ export function ShortcutList() {
     <>
       {(Object.keys(SCOPES) as ScopeId[]).map((id) => (
         <SettingsGroup key={id} title={SCOPES[id].label}>
-          <dl className="st-keys">{shortcutsOf(id).map((s) => <div key={s.action}><dt>{s.label}</dt><dd><Kbd keys={[keysLabel(s)]} /></dd></div>)}</dl>
+          <dl className="st-keys">{shortcutsOf(id).map((s) => <div key={s.action}><dt>{s.label}</dt><dd><Kbd keys={keysLabel(s)} /></dd></div>)}</dl>
         </SettingsGroup>
       ))}
     </>
@@ -87,7 +87,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
             <FormField label="Apps and windows" hint="Along a side bar, the start is its top."><span><Segmented label="Taskbar alignment" value={prefs.taskbarAlign} onChange={(v) => setPrefs({ taskbarAlign: v as "start" | "center" })} options={[{ value: "start", label: "At the start" }, { value: "center", label: "Centred" }]} /></span></FormField>
             <FormField label="Shown" hint="The launcher and the task view always stay."><span className="st-checks">{TASKBAR_ITEMS.map(([id, label]) => <Checkbox key={id} checked={!(prefs.taskbarHide ?? []).includes(id)} onChange={() => setPrefs({ taskbarHide: (prefs.taskbarHide ?? []).includes(id) ? prefs.taskbarHide.filter((x) => x !== id) : [...(prefs.taskbarHide ?? []), id] })}>{label}</Checkbox>)}</span></FormField>
           </SettingsGroup>
-          <p className="st-note">{saved === "unsaved" ? "Not saved to your account yet: the server could not be reached. It is kept in this browser and saved when it answers again." : "These follow your account to every browser. Window layouts stay with the browser, because they depend on the screen."}</p>
+          <p className="st-note">{saved === "unsaved" ? "Not saved to your account yet: the server could not be reached. It is kept in this browser and saved when it answers again." : "Saved with your account. Window layouts stay with this browser."}</p>
           <SettingsGroup title="Files with a picture">
             <FormField label="In lists"><span><Segmented label="Files in lists" value={prefs.rowArt} onChange={(v) => setPrefs({ rowArt: v as typeof prefs.rowArt })} options={[{ value: "picture", label: "Picture in the type's slate" }, { value: "icon", label: "Icon only" }]} /></span></FormField>
             <FormField label="On cards"><span><Segmented label="Files on cards" value={prefs.cardArt} onChange={(v) => setPrefs({ cardArt: v as typeof prefs.cardArt })} options={[{ value: "picture", label: "Picture with the type's mark" }, { value: "icon", label: "Icon only" }]} /></span></FormField>
@@ -97,7 +97,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
             <FormField label="Matched text in a search"><span><Segmented label="Matched text in a search" value={prefs.searchMark} onChange={(v) => setPrefs({ searchMark: v as typeof prefs.searchMark })} options={[{ value: "accent", label: "Accent" }, { value: "amber", label: "Amber" }]} /></span></FormField>
           </SettingsGroup>
           <SettingsGroup title="Media">
-            <FormField label="How a collection's colour shows on its photos"><span><Segmented label="Collection mark" value={prefs.collectionMark} onChange={(v) => setPrefs({ collectionMark: v as typeof prefs.collectionMark })} options={[{ value: "bar", label: "Bar below" }, { value: "barleft", label: "Bar left" }, { value: "dot", label: "Dot" }, { value: "frame", label: "Frame" }]} /></span></FormField>
+            <FormField label="Collection mark"><span><Segmented label="Collection mark" value={prefs.collectionMark} onChange={(v) => setPrefs({ collectionMark: v as typeof prefs.collectionMark })} options={[{ value: "bar", label: "Bar below" }, { value: "barleft", label: "Bar left" }, { value: "dot", label: "Dot" }, { value: "frame", label: "Frame" }]} /></span></FormField>
           </SettingsGroup>
           <SettingsGroup title="Canvas">
             <Switch checked={prefs.canvasTakesFrame} onChange={(v) => setPrefs({ canvasTakesFrame: v })}>A canvas made from a photo starts with the frame the photo was taken with</Switch>

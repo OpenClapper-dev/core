@@ -68,9 +68,9 @@ export function WeatherDialog({ fc, date, today, place, sun, now, onClose }: {
 }
 
 function Missing({ fc, date, today }: { fc: Fc | null; date: string; today: string }) {
-  if (fc?.state === "past") return <Banner icon="history" title="This day has passed">Open-Meteo forecasts today and the 15 days after it; a day gone by has no forecast here.</Banner>;
+  if (fc?.state === "past") return <Banner icon="history" title="This day has passed">Forecasts cover today and the 15 days after it.</Banner>;
   if (fc?.state === "ahead") return <Banner icon="hourglass" title="No forecast yet">It reaches about 16 days ahead: this day's forecast can be had from {fmtDate(forecastFrom(date), today, true)}.</Banner>;
-  if (fc?.state === "error") return <Banner tone="warning" icon="cloud-off" title="The forecast could not be fetched">Open-Meteo did not answer. It is asked again when the list is opened again.</Banner>;
+  if (fc?.state === "error") return <Banner tone="warning" icon="cloud-off" title="The forecast could not be fetched">Open-Meteo did not answer. Open the list again to retry.</Banner>;
   return <Banner icon="hourglass" title="Fetching the forecast…" />;
 }
 

@@ -1,4 +1,4 @@
-// The phone link as the Studio holds it (docs/features/camera-layouts.md, "The phone link"): one socket for the
+// The phone link as the Studio holds it (docs/features/camera-layouts.md, "The device link"): one socket for the
 // whole page, opened while an app uses it and kept open while any does, again after a drop. It knows which of the
 // person's phones are connected and whether a layout is being previewed; apps send on their channel.
 import { useEffect, useState } from "preact/hooks";

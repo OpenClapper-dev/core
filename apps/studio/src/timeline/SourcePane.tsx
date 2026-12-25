@@ -50,7 +50,7 @@ export function SourcePane({ x, frame, files, map, ctx, mode, overlaySrc, canAdd
       {x && <><AppIcon {...fileSlate(x)} size={16} /><span className="tl-panehead__name">{m?.label ?? x.name}</span></>}
       {members.length > 1 && <span className="oc-num tl-panehead__count">{i + 1} / {members.length}</span>}
       <span style={{ flex: 1 }} />
-      {m?.add && <Button size="sm" variant="quiet" icon="plus" disabled={!canAdd} title="After the chosen clip; or drag the picture into the cut" onClick={() => onAdd(m.add!)}>Add to the cut</Button>}
+      {m?.add && <Button size="sm" variant="quiet" icon="plus" disabled={!canAdd} title="After the selected clip" onClick={() => onAdd(m.add!)}>Add to the timeline</Button>}
     </div>
   );
   if (!x) return <div className="tl-source">{head}<div className="sh-stage is-empty"><EmptyState icon="image" title="Nothing to look at yet">Click a file in the Files panel to look at it here.</EmptyState></div></div>;

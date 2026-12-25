@@ -5,6 +5,7 @@
 import { colorCss, cx, Segmented, Select, useDropTargets, type Dragged } from "@openclapper/design";
 import { allowedOptions, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "./api";
+import { count } from "./count";
 import * as ops from "./fileOps";
 import { toastError } from "./hosts";
 import { setValues, type Definition } from "./props";
@@ -33,7 +34,7 @@ export function Board({ projectId, items, defs, layout, onLayout, selected, card
   const lanesFrom = laneProperties(defs, items);
   const by = lanesFrom.find((d) => d.id === layout.by) ?? lanesFrom[0] ?? null;
   const drops = useDropTargets();
-  if (!by) return <p className="st-note st-board__none">The board needs a single-choice property on these files. Add one in the Project app, under Properties.</p>;
+  if (!by) return <p className="st-note st-board__none">The board needs a single-choice property on these files. Add one in Settings › Properties.</p>;
   const def: PropertyDef = by.def;
   const carries = (f: FileRec) => def.attached.some((a) => a.type === f.type);
   const shown = items.filter(carries);
@@ -59,7 +60,7 @@ export function Board({ projectId, items, defs, layout, onLayout, selected, card
         <Segmented label="Lanes" value={layout.dir} onChange={(v) => onLayout({ ...layout, dir: v as BoardLayout["dir"] })} options={[{ value: "columns", icon: "columns", title: "Lanes side by side" }, { value: "rows", icon: "rows", title: "Lanes stacked" }]} />
         <Segmented label="Size" value={layout.size} onChange={(v) => onLayout({ ...layout, size: v as BoardLayout["size"] })} options={[{ value: "s", label: "S" }, { value: "m", label: "M" }, { value: "l", label: "L" }, { value: "fit", label: "Fit" }]} />
       </div>
-      {shown.length < items.length && <p className="st-note st-board__note">{items.length - shown.length} listed files do not carry “{by.name}” and are not on the board.</p>}
+      {shown.length < items.length && <p className="st-note st-board__note">{count(items.length - shown.length, "file")} without “{by.name}” {items.length - shown.length === 1 ? "is" : "are"} not shown.</p>}
       <div className={cx("st-board", `st-board--${layout.dir}`, `st-board--${layout.size}`)}>
         {lanes.map((l) => {
           const list = inLane(l.id);

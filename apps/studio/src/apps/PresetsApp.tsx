@@ -54,7 +54,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
       status={<>{presets.length} preset{presets.length === 1 ? "" : "s"}{archived > 0 && ` · ${archived} archived`}{one && (usedHere?.size ? ` · frames use it at ${[...usedHere].sort((x, y) => x - y).join(", ")} mm` : " · no frame uses it")}</>}>
       <div className="st-scroll">
         {!presets.length && files ? (
-          <EmptyState icon="lens" title="No optics presets yet" action={<Button variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}>A preset is a camera with its lenses: format, multiplier, squeeze, delivery aspect and the focal lengths. Frames on a canvas use it.</EmptyState>
+          <EmptyState icon="lens" title="No optics presets yet" action={<Button variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}>A camera with its lenses. Frames on a canvas use it.</EmptyState>
         ) : one ? <PresetPage key={one.id} p={one} used={usedHere ?? new Set()} />
           : (
             <Table cursor={cur ?? undefined} onCursor={setCur} onOpen={setCur}
@@ -77,10 +77,10 @@ function PresetPage({ p, used }: { p: Preset; used: Set<number> }) {
   const v = (f: number) => opticsView({ format: b.format, multiplier: b.multiplier, squeeze: b.squeeze, focal: f, delivery: b.delivery });
   return (
     <div className="pp">
-      <FormField label="What it is" hint="Fixed: a changed camera is a new preset (Duplicate).">
+      <FormField label="Camera" hint="Fixed. For another camera, duplicate the preset.">
         <span className="pp-fixed"><Icon name="lock" size={12} /> {formatText(b)}</span>
       </FormField>
-      <FormField label="Lenses" hint={used.size ? "A focal length that frames use cannot be removed." : "Lenses can always be added."}>
+      <FormField label="Lenses" hint={used.size ? "A focal length that frames use cannot be removed." : undefined}>
         {b.lenses.kind === "primes" ? (
           <>
             <div className="pp-primes">
@@ -106,9 +106,9 @@ function PresetPage({ p, used }: { p: Preset; used: Set<number> }) {
         )}
       </FormField>
       <div className="pp-acts">
-        <Button icon="archive" onClick={() => void save({ body: { ...b, archived: !b.archived } })}>{b.archived ? "Take out of the archive" : "Archive"}</Button>
+        <Button icon="archive" onClick={() => void save({ body: { ...b, archived: !b.archived } })}>{b.archived ? "Remove from the archive" : "Archive"}</Button>
       </div>
-      {used.size > 0 && <p className="st-note">A preset in use is archived rather than deleted: it leaves the pickers and its frames keep working.</p>}
+      {used.size > 0 && <p className="st-note">Archived: no longer offered; frames that use it keep working.</p>}
     </div>
   );
 }

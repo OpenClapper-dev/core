@@ -84,7 +84,7 @@ export function PickerField({ value, required, onCommit, read, show, step, icon,
 
   return (
     <span ref={host} className={cx("oc-input", "oc-picker", size !== "md" && "oc-input--" + size, bad && "is-invalid", disabled && "is-disabled", className)} style={style} title={title} onMouseDown={onDown} onClick={onClick}>
-      <button type="button" className="oc-input__btn oc-picker__open" tabIndex={-1} disabled={disabled} aria-label={`Open the ${picker.toLowerCase()}`} aria-haspopup="dialog" aria-expanded={open} title={`${picker} (Alt+↓)`} onClick={() => (open ? close() : setOpen(true))}><Icon name={icon} /></button>
+      <button type="button" className="oc-input__btn oc-picker__open" tabIndex={-1} disabled={disabled} aria-label={`Open the ${picker.toLowerCase()}`} aria-haspopup="dialog" aria-expanded={open} title={`${picker} (Alt + ↓)`} onClick={() => (open ? close() : setOpen(true))}><Icon name={icon} /></button>
       <input ref={input} {...rest} {...c.field} className="oc-input__el" type="text" autoComplete="off" spellcheck={false} disabled={disabled} required={required} aria-invalid={bad || undefined} onFocus={(e) => e.currentTarget.select()} onKeyDown={onKey} onKeyUp={onKeyUp} />
       {bad ? <Icon name="warning" className="oc-input__state" />
         : !required && !disabled && value && <button type="button" className="oc-input__btn" tabIndex={-1} aria-label="Clear" title="Clear" onClick={() => pick(null)}><Icon name="close" size={12} /></button>}

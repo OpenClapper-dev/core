@@ -14,6 +14,7 @@ import { signOut, useUser } from "../user";
 import { requestClose } from "./closeGuards";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
 import { windowMenu } from "./Window";
+import { keyFor, tip } from "../shortcuts";
 import * as wm from "./wm";
 import type { Win } from "./wm";
 
@@ -124,10 +125,10 @@ export function Taskbar({ projectId }: { projectId: string }) {
   ]);
   const deskMenu = (e: MouseEvent) => contextMenu(e, [
     { heading: "Desktops" },
-    ...desks.map((d, i): MenuEntry => ({ id: d.id, label: d.name, icon: "desktop", checked: d.id === active ? true : undefined, kbd: i < 9 ? `⌘Alt${i + 1}` : undefined, run: () => wm.switchDesk(d.id) })),
+    ...desks.map((d, i): MenuEntry => ({ id: d.id, label: d.name, icon: "desktop", checked: d.id === active ? true : undefined, kbd: i < 9 ? keyFor("wm", "deskGo", i) : undefined, run: () => wm.switchDesk(d.id) })),
     { separator: true },
-    { id: "new", label: "New desktop", icon: "plus", kbd: "⌘Alt N", run: () => { wm.addDesk({ go: true }); } },
-    { id: "view", label: "Task view…", icon: "task-view", kbd: "⌘Alt V", run: () => openOverlay("taskview") },
+    { id: "new", label: "New desktop", icon: "plus", kbd: keyFor("wm", "deskNew"), run: () => { wm.addDesk({ go: true }); } },
+    { id: "view", label: "Task view…", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
   ]);
 
   const launcherOpen = overlay === "launcher";
@@ -144,7 +145,7 @@ export function Taskbar({ projectId }: { projectId: string }) {
   return (
     <>
       <Bar edge={prefs.taskbarEdge} align={prefs.taskbarAlign} launcherOpen={launcherOpen} onLauncher={() => openOverlay(launcherOpen ? null : "launcher")}
-        leading={<TaskbarButton icon="task-view" label={`Task view (⌘Alt V) · ${desks.find((d) => d.id === active)?.name ?? ""}`} active={overlay === "taskview"} count={desks.length > 1 ? desks.findIndex((d) => d.id === active) + 1 : undefined}
+        leading={<TaskbarButton icon="task-view" label={`${tip("Task view", "wm", "taskView")} · ${desks.find((d) => d.id === active)?.name ?? ""}`} active={overlay === "taskview"} count={desks.length > 1 ? desks.findIndex((d) => d.id === active) + 1 : undefined}
           onClick={() => openOverlay(overlay === "taskview" ? null : "taskview")} onContextMenu={deskMenu} />}
         onPinMove={(from, to) => setPins(projectId, prefs.pins, moved(pins, from, to))} onTaskMove={(from, to) => wm.reorder(running[from].id, moved(running, from, to)[to + 1]?.id ?? null)}
         pinAt={pinAt} groupProps={pinTarget} onTask={onTask} onTaskMenu={onTaskMenu}
@@ -158,7 +159,7 @@ export function Taskbar({ projectId }: { projectId: string }) {
         tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <AppIcon {...appSlate(w.app)} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
         {env !== "production" && <EnvMarker env={env} className="st-env" />}
         {!hide.has("project") && <TaskbarButton icon="slate" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
-        {!hide.has("search") && <TaskbarButton icon="search" label="Search (⌘K)" onClick={() => openOverlay("palette")} />}
+        {!hide.has("search") && <TaskbarButton icon="search" label={tip("Search", "global", "palette")} onClick={() => openOverlay("palette")} />}
         {!hide.has("theme") && <TaskbarButton icon={theme === "auto" ? "desktop" : theme === "light" ? "sun" : "moon"} label={`${THEME_LABEL[theme]} (click for ${next === "auto" ? "the system's" : next})`} onClick={() => setTheme(next)} />}
         {!hide.has("account") && <TaskbarButton icon="user" label={me ? `Account · ${me.email}` : "Account"} onClick={userMenu} />}
         {!hide.has("clock") && <TaskbarClock>{clock}</TaskbarClock>}

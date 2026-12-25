@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { AppIcon, TaskView as TaskViewPanel } from "@openclapper/design";
 import { appDef, appSlate } from "../apps/registry";
 import { requestClose } from "./closeGuards";
+import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
 import type { Rect, Win } from "./wm";
 import { contentOf, contentSize, snapshot } from "./windowPreview";
@@ -50,7 +51,7 @@ export function TaskView({ onClose }: { onClose: () => void }) {
   return (
     <TaskViewPanel data-overlay current={active} aspect={view.h / Math.max(1, view.w)} onClose={onClose}
       desks={desks.map((d, i) => ({
-        id: d.id, label: d.name, hint: i < 9 ? `⌘Alt${i + 1}` : undefined,
+        id: d.id, label: d.name, hint: i < 9 ? keyFor("wm", "deskGo", i) : undefined,
         windows: all.filter((w) => w.desk === d.id).sort((a, b) => (d.id === active ? b.z - a.z : a.z - b.z)).map((w) => {
           const f = frame(w);
           const def = appDef(w.app);

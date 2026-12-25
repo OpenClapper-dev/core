@@ -40,9 +40,7 @@ export function FilesPanel({ view, cols = "auto", query, offered, files, map, ma
   const top = offered.filter((x) => !inColl(x)).sort((a, b) => kindOf(a.type).label.localeCompare(kindOf(b.type).label) || a.name.localeCompare(b.name, undefined, { numeric: true }));
   const framesOf = (x: FileRec) => (x.type === "canvas" ? ((x.body as unknown as CanvasBody | undefined)?.frames ?? []) : []);
   const isShown = (r: ClipRef) => shown?.file === r.file && (shown.frame ?? "") === (r.frame ?? "");
-  const plus = (r: ClipRef | ClipRef[], label: string) => <Button size="sm" variant="quiet" icon="plus" label={`Add ${label} to the cut`} disabled={!canAdd} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(r); }} />;
-  const hint = "Click to look at it in Source, double-click to open it; drag it into the cut (onto a placeholder fills it), or press its plus to add it after the chosen clip";
-  const collHint = "Click to look through it in Source, double-click to open it; drag it into the cut or press its plus: its photos go in one clip each, in its order";
+  const plus = (r: ClipRef | ClipRef[], label: string) => <Button size="sm" variant="quiet" icon="plus" label={`Add ${label} to the timeline`} disabled={!canAdd} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(r); }} />;
   const photoRefs = (kids: FileRec[]) => kids.map((c) => ({ file: c.id }));
   const many = (n: number, name: string) => `${n} photo${n === 1 ? "" : "s"} of ${name}`;
   if (!offered.length) return <p className="sh-note">Nothing matches.</p>;
@@ -60,7 +58,6 @@ export function FilesPanel({ view, cols = "auto", query, offered, files, map, ma
             meta={x.type === "collection" ? `${kids.length} photos` : frames.length ? `Canvas · ${frames.length} frame${frames.length === 1 ? "" : "s"}` : kindOf(x.type).label}
             badge={<>{drawn.badge}{(!coll || kids.length > 0) && <span className="tl-cardadd" data-nodrag>{plus(what, label)}</span>}</>}
             tint={x.type === "collection" ? tintOf(x) : undefined} mark={mark}
-            title={coll ? collHint : hint}
             onPointerDown={drag(what, label)} onClick={() => look(r)} onDblClick={() => openOwn(x.id)} />
         );
       })}
@@ -68,7 +65,7 @@ export function FilesPanel({ view, cols = "auto", query, offered, files, map, ma
   );
 
   const row = (x: FileRec, r: ClipRef, label: string, depth = 0, extra?: ComponentChildren) => (
-    <li key={`${r.file}${r.frame ?? ""}`} className={cx("tl-file", isShown(r) && "is-on")} style={{ paddingLeft: 6 + depth * 18 }} onPointerDown={drag(r, label)} onClick={() => look(r)} onDblClick={() => openOwn(r.file)} title={hint}>
+    <li key={`${r.file}${r.frame ?? ""}`} className={cx("tl-file", isShown(r) && "is-on")} style={{ paddingLeft: 6 + depth * 18 }} onPointerDown={drag(r, label)} onClick={() => look(r)} onDblClick={() => openOwn(r.file)}>
       {art.icon(x, 24, r.frame)}
       <span className="sh-pickrow__name"><Highlight text={label} query={query} /><small>{r.frame ? "One frame of the canvas" : kindOf(x.type).label}</small></span>
       {extra && <span data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{extra}</span>}
@@ -83,7 +80,7 @@ export function FilesPanel({ view, cols = "auto", query, offered, files, map, ma
         if (x.type === "collection") {
           const kids = photosOf(x, files);
           return [
-            <li key={x.id} className={cx("tl-file tl-file--coll", shown?.file === x.id && "is-on")} onPointerDown={drag(photoRefs(kids), many(kids.length, x.name))} onClick={() => look({ file: x.id })} onDblClick={() => openOwn(x.id)} title={collHint}>
+            <li key={x.id} className={cx("tl-file tl-file--coll", shown?.file === x.id && "is-on")} onPointerDown={drag(photoRefs(kids), many(kids.length, x.name))} onClick={() => look({ file: x.id })} onDblClick={() => openOwn(x.id)}>
               {art.icon(x, 24)}<span className="sh-pickrow__name"><Highlight text={x.name} query={query} /><small>Collection: drag it in for all its photos</small></span>
               <span data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{twist(x.id, kids.length, "photos")}</span>
               {kids.length > 0 && plus(photoRefs(kids), many(kids.length, x.name))}

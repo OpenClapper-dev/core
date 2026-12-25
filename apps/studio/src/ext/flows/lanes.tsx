@@ -9,10 +9,13 @@ import { effectRuns, fmtSeconds, groupLinks, moveTracks, type TrackMove, GROUP_N
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
+import { keyFor } from "../../shortcuts";
 
 export const CURVE_LABELS = { linear: "Linear", exp: "Expo", log: "Log", s: "S-curve" } as const;
 
 /** A selected keyframe ("track/keyframe") or marker ("@m/id"): they share the selection. */
+/** How a marker is set by hand in a lane. */
+const MARK_HOW = `In Insert mode, or with ${keyFor("flows", "add")}: a point; a drag: a range`;
 export const keyOf = (trackId: string, kfId: string) => `${trackId}/${kfId}`;
 export const splitKey = (k: string) => { const i = k.indexOf("/"); return [k.slice(0, i), k.slice(i + 1)] as const; };
 export const markKey = (id: string) => `@m/${id}`;
@@ -292,7 +295,7 @@ function MarkStrip(p: LanesProps & { markers: FlowMarker[]; trackId?: string; pc
     });
   };
   return (
-    <div className={p.trackId ? "fl-lane__marks" : "fl-marks"} onPointerDown={press} title={p.trackId ? "This track's markers (Insert mode or Alt: click for a point, drag for a range)" : "Markers (Insert mode or Alt: click for a point, drag for a range; M, Shift+M)"}>
+    <div className={p.trackId ? "fl-lane__marks" : "fl-marks"} onPointerDown={press} title={p.trackId ? `This track's markers. ${MARK_HOW}` : `Markers (${keyFor("flows", "marker")}, ${keyFor("flows", "markerRange")}). ${MARK_HOW}`}>
       {p.markers.map((m) => {
         const edge = (e: PointerEvent, which: "at" | "end") => {
           e.stopPropagation();
@@ -321,11 +324,11 @@ function GroupHead(p: LanesProps & { g: FlowGroup; links: number[]; pct: (t: num
         <span className="fl-bracket is-head" aria-hidden="true" />
         <span className="fl-label__grip" onPointerDown={p.onGrip} title="Drag to move the whole group"><Icon name="grip" size={14} /></span>
         <Icon name="group" size={14} />
-        <Draft value={p.g.name} commit={(v) => { if (v.trim()) p.onRenameGroup(p.g.id, v); }}>{(d) => <input className="fl-name" aria-label="Group name" disabled={p.locked} maxLength={GROUP_NAME_MAX} title="A group: where all of its lights change the same way at once, they get one message" {...d} />}</Draft>
-        <Button size="sm" variant="quiet" icon="close" label="Remove the group (the tracks stay)" disabled={p.locked} onClick={() => p.onRemoveGroup(p.g.id)} />
+        <Draft value={p.g.name} commit={(v) => { if (v.trim()) p.onRenameGroup(p.g.id, v); }}>{(d) => <input className="fl-name" aria-label="Group name" disabled={p.locked} maxLength={GROUP_NAME_MAX} title="Lights of a group change at the same moment where they change the same way." {...d} />}</Draft>
+        <Button size="sm" variant="quiet" icon="close" label="Delete the group (the tracks stay)" disabled={p.locked} onClick={() => p.onRemoveGroup(p.g.id)} />
       </div>
       <div className="fl-group-lane">
-        {p.links.map((t) => <span key={t} className="fl-link-head" style={{ left: p.pct(t) }} title={`${fmtSeconds(t)}: one message to the group's lights`} />)}
+        {p.links.map((t) => <span key={t} className="fl-link-head" style={{ left: p.pct(t) }} title={`${fmtSeconds(t)}: the group's lights change together`} />)}
       </div>
     </div>
   );
@@ -400,7 +403,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
           <div className="fl-label__top">
             <Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) p.onTrack(tr.id, (t) => ({ ...t, name })); }}>{(d) => <input className="fl-name" aria-label="Track name" disabled={p.locked} maxLength={60} {...d} />}</Draft>
           </div>
-          <button type="button" className="fl-label__kind" title="Open the track's panel: its group, height, removal" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
+          <button type="button" className="fl-label__kind" title="Open the track's panel" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
           <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} disabled={p.locked}
             onChange={(id: string) => p.onTrack(tr.id, (t) => ({ ...t, device: id || null }))}
             options={[{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options]} />
@@ -422,7 +425,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pct: (t: number) => string; p
               <button type="button" className="fl-swatch is-none" aria-label="No colour" onClick={() => p.onTrack(tr.id, (t) => { const n = { ...t }; delete n.color; return n; })} />
             </div>
           </Popover>
-          <Button size="sm" variant="quiet" icon="trash" label="Remove the track…" disabled={p.locked} onClick={() => p.onRemoveTrack(tr.id)} />
+          <Button size="sm" variant="quiet" icon="trash" label="Delete the track…" disabled={p.locked} onClick={() => p.onRemoveTrack(tr.id)} />
         </div>
         <span className="fl-resize" onPointerDown={resize} title="Drag to make this track taller or lower" />
       </div>

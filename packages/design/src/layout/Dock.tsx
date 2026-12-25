@@ -97,7 +97,7 @@ function DockTabs({ tabs, active, byId, slim, folded, rail, out, onOrder, onOpen
         // Two areas: the grip moves the panel, the name is only clicked. A slim panel shows the grip alone.
         return (
           <span key={t} data-sort data-dock-tab={t} className={cx("oc-dock__tabwrap", t === active && "is-active")} style={sort.style(i)}>
-            <i role="button" tabIndex={0} aria-label={`Move ${p.title}`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown Enter" className="oc-dock__grip" title={`${p.title}: drag to put this panel elsewhere, or use the arrow keys; Alt with an arrow moves it among its tabs`} onPointerDown={sort.start(i)} onKeyDown={(e) => { sort.keys(i)(e); if (!e.defaultPrevented) gripKey(t)(e); }}><Icon name="grip" size={12} /></i>
+            <i role="button" tabIndex={0} aria-label={`Move ${p.title}`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown Enter" className="oc-dock__grip" title="Drag to move the panel" onPointerDown={sort.start(i)} onKeyDown={(e) => { sort.keys(i)(e); if (!e.defaultPrevented) gripKey(t)(e); }}><Icon name="grip" size={12} /></i>
             {!slim && <button type="button" role="tab" aria-selected={t === active} className="oc-dock__tab" title={folded ? `Open ${p.title}` : p.title} onClick={() => onOpen(t)}>{p.icon && <Icon name={p.icon} />}<span>{p.title}</span></button>}
           </span>
         );
@@ -182,7 +182,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
         <div key={groupsOf(n)[0].tabs[0] + n.dir} className={cx("oc-dock__split", `oc-dock__split--${n.dir}`)} style={size != null ? { flex: `${size} 1 0px` } : undefined}>
           {n.kids.flatMap((k, i) => {
             const prev = n.kids[i - 1], fixedKid = (x: DockNode) => isGroup(x) && (!!x.collapsed || slimOf(x)), fitKid = i > 0 ? [prev, k].find((x): x is DockGroup => isGroup(x) && fitOf(x)) : undefined;
-            return [i > 0 && !fixedKid(prev) && !fixedKid(k) && <i key={`bar${i}`} role="separator" aria-orientation={n.dir === "row" ? "vertical" : "horizontal"} className={cx("oc-dock__bar", `oc-dock__bar--${n.dir}`)} title={fitKid ? "Drag to resize, double-click to fit the content" : "Drag to share the room"} onPointerDown={share(prev, k, n.dir)} onDblClick={fitKid ? () => patch(fitKid.tabs[0], { px: undefined }) : undefined} />, draw(k, zone, all, n.dir, n.sizes?.[i] ?? 1)];
+            return [i > 0 && !fixedKid(prev) && !fixedKid(k) && <i key={`bar${i}`} role="separator" aria-orientation={n.dir === "row" ? "vertical" : "horizontal"} className={cx("oc-dock__bar", `oc-dock__bar--${n.dir}`)} title={fitKid ? "Drag to resize, double-click to fit the content" : "Drag to resize"} onPointerDown={share(prev, k, n.dir)} onDblClick={fitKid ? () => patch(fitKid.tabs[0], { px: undefined }) : undefined} />, draw(k, zone, all, n.dir, n.sizes?.[i] ?? 1)];
           })}
         </div>
       );

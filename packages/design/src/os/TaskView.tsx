@@ -20,7 +20,7 @@ const WINDOW = dragKind<string>("window");
 /**
  * Virtual desktops with window miniatures. The desktops are tiles with a small picture of their
  * windows; the windows of the tile under the pointer show as cards. With the optional handlers a
- * desktop can be renamed (double-click its name) and removed, a window closed, and a card dragged
+ * desktop can be renamed (double-click its name) and deleted, a window closed, and a card dragged
  * onto a tile to move the window there. Arrow keys move between cards, Enter brings one up,
  * Delete closes it, Escape leaves.
  */
@@ -91,7 +91,7 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
               ) : (
                 <span title={onRename ? "Double-click to rename" : undefined} onDblClick={() => onRename && setRenaming(d.id)}>{d.label}{d.hint && <small> {d.hint}</small>}</span>
               )}
-              {onRemove && desks.length > 1 && <button type="button" className="oc-taskview__x" aria-label={`Remove ${d.label}`} title={`Remove ${d.label}: its windows go to the desktop before`} onClick={() => onRemove(d.id)}><Icon name="close" size={12} /></button>}
+              {onRemove && desks.length > 1 && <button type="button" className="oc-taskview__x" aria-label={`Delete ${d.label}`} title={`Delete ${d.label}: its windows go to the desktop before`} onClick={() => onRemove(d.id)}><Icon name="close" size={12} /></button>}
             </span>
           </div>
         ))}
@@ -116,7 +116,7 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
           </div>
         ))}
       </div>
-      {(onMoveWindow || onRename) && <p className="oc-taskview__hint">{onMoveWindow && "Drag a window onto a desktop to move it · "}{onRename && "double-click a name to rename · "}Esc to leave</p>}
+      {(onMoveWindow || onRename) && <p className="oc-taskview__hint">{onMoveWindow && "Drag a window onto a desktop to move it · "}Esc to leave</p>}
     </div>
   );
 }

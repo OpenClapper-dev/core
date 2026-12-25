@@ -9,6 +9,7 @@ import { kindOf } from "../../fileKinds";
 import { toast, toastError } from "../../hosts";
 import { NAMED_TYPES, patternOf, savePattern } from "../../props";
 import { usePending } from "../../saving";
+import { keyLabel } from "../../shortcuts";
 import { PatternInput, PatternView, TOKENS } from "./parts";
 
 type P = { pattern: string; digits: number };
@@ -50,8 +51,8 @@ export function NamingPage({ projectId, patterns }: { projectId: string; pattern
   };
   return (
     <div className="pc-page pc-page--wide">
-      <p className="pc-lead">Every new file gets a name from its type's pattern. Names can be changed afterwards and need not be unique; files that exist keep theirs.</p>
-      <div className="pc-tokens">Tokens, click one to put it into the pattern you are editing: {TOKENS.map((t) => <button type="button" key={t} title={NAME_TOKENS[t].label} className="pc-token" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(t)}>{`{${t}}`}</button>)}<span>· device and focal only on photos</span><span style={{ flex: 1 }} /><Button size="sm" icon="bulb" onClick={() => setAi(true)}>Edit with AI…</Button></div>
+      <p className="pc-lead">A new file is named by its type's pattern. Files that exist keep their names.</p>
+      <div className="pc-tokens">Tokens, click to insert: {TOKENS.map((t) => <button type="button" key={t} title={NAME_TOKENS[t].label} className="pc-token" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(t)}>{`{${t}}`}</button>)}<span>· device and focal only on photos</span><span style={{ flex: 1 }} /><Button size="sm" icon="bulb" onClick={() => setAi(true)}>Edit with AI…</Button></div>
       <div className="pc-names">
         <div className="pc-names__head"><span>File type</span><span>Pattern</span><span>Digits</span><span>A file would be named</span></div>
         {NAMED_TYPES.map((t) => <Row key={t} projectId={projectId} type={t} stored={stored[t]} onFocus={() => setEditing(t)} put={put} />)}
@@ -128,7 +129,7 @@ function AiNames({ patterns, onApply, onClose }: { patterns: Record<string, P>; 
   const take = good.filter((i) => !skip.includes(i.key));
   const copy = async () => {
     try { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2500); }
-    catch { const el = document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast("The browser did not allow copying: the prompt is selected, press Ctrl+C", { tone: "warning" }); }
+    catch { const el = document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast(`The browser did not allow copying: the prompt is selected, press ${keyLabel("Mod+c")}`, { tone: "warning" }); }
   };
   const row = (i: Item, usable: boolean) => { const k = kindOf(i.type); return (
     <article key={i.key} className={cx("ai-card", skip.includes(i.key) && "is-skipped", !usable && "is-bad")}>
@@ -157,7 +158,7 @@ function AiNames({ patterns, onApply, onClose }: { patterns: Record<string, P>; 
           <div className="ai-col">
             <span className="ai-cap">What do you need?</span>
             <TextArea rows={9} value={request} placeholder="For example: photos should start with the date and the device; shots should be SH and three digits." onInput={(e) => setRequest(e.currentTarget.value)} />
-            <p className="ai-note">Your words are put into the prompt on the right, together with the tokens that exist and the {Object.keys(patterns).length} patterns as they are now. Files that exist keep their names: a pattern applies to files made from then on.</p>
+            <p className="ai-note">Files that exist keep their names.</p>
           </div>
           <div className="ai-col">
             <span className="ai-cap">The prompt <span>· {prompt.length.toLocaleString("en")} characters</span></span>
@@ -175,7 +176,7 @@ function AiNames({ patterns, onApply, onClose }: { patterns: Record<string, P>; 
       )}
       {step === 3 && (
         <div className="ai-review">
-          <p className="ai-summary"><strong>Changing naming patterns.</strong> {good.length} changed, {Object.keys(patterns).length - good.length} untouched. Files that exist keep their names. Untick what you do not want.</p>
+          <p className="ai-summary"><strong>Changing naming patterns.</strong> {good.length} changed, {Object.keys(patterns).length - good.length} untouched. Files that exist keep their names. Deselect what you do not want.</p>
           {good.length > 0 && <><h3>Changed · now and after</h3>{good.map((i) => row(i, true))}</>}
           {bad.length > 0 && <><h3>Cannot be used</h3>{bad.map((i) => row(i, false))}</>}
           {(same.length > 0 || stray.length > 0) && <><h3>Left out</h3><ul className="ai-problems ai-problems--quiet">{same.map((i) => <li key={i.key}>{kindOf(i.type).plural}: nothing would change.</li>)}{stray.map((m) => <li key={m}>{m}</li>)}</ul></>}

@@ -2,7 +2,7 @@
 import { Banner, Button, CommandPalette, Confirm, DropdownMenu, Menu, NumberInput, Popover, Toast, type MenuItemData } from "@openclapper/design";
 import { L, Pair } from "../../kit";
 
-const ITEMS: MenuItemData[] = [{ id: "open", label: "Open", icon: "external", kbd: "Enter" }, { id: "ren", label: "Rename", icon: "edit", kbd: "F2" }, { id: "grid", label: "Show grid", checked: true }, { separator: true }, { id: "del", label: "Move to bin", icon: "trash", kbd: "Del", danger: true }, { id: "x", label: "Share", disabled: true }];
+const ITEMS: MenuItemData[] = [{ id: "open", label: "Open", icon: "external", kbd: "Enter" }, { id: "ren", label: "Rename", icon: "edit", kbd: "F2" }, { id: "grid", label: "Show grid", checked: true }, { separator: true }, { id: "del", label: "Move to the recycle bin", icon: "trash", kbd: "Del", danger: true }, { id: "x", label: "Share", disabled: true }];
 
 function Demo() {
   return (
@@ -27,7 +27,7 @@ function Demo() {
       <L>dialog · command palette (shown in a frame)</L>
       <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
         <div style={{ position: "relative", height: 250, border: "1px solid var(--border-window)" }}><Confirm danger title="Delete 2 photos?" message="They move to the recycle bin." confirmLabel="Delete" onCancel={() => {}} /></div>
-        <div style={{ position: "relative", height: 250, border: "1px solid var(--border-window)", overflow: "hidden" }}><CommandPalette defaultQuery="" items={[{ id: "a", label: "Open files", icon: "folder", group: "Apps" }, { id: "b", label: "New window", icon: "window", kbd: "Ctrl+N", group: "Commands" }, { id: "c", label: "Switch to Dark", icon: "moon", group: "Commands" }]} /></div>
+        <div style={{ position: "relative", height: 250, border: "1px solid var(--border-window)", overflow: "hidden" }}><CommandPalette defaultQuery="" items={[{ id: "a", label: "Open files", icon: "folder", group: "Apps" }, { id: "b", label: "New window", icon: "window", kbd: "Ctrl + N", group: "Commands" }, { id: "c", label: "Switch to Dark", icon: "moon", group: "Commands" }]} /></div>
       </div>
     </div>
   );

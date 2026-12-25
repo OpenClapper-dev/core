@@ -26,7 +26,7 @@ export const liveOf = (ctx: HardwareCtx, id: string): FixtureLive | undefined =>
 export function linkOf(d: FileRec, ctx: HardwareCtx): { tone: Tone; label: string } {
   const b = bodyOf(d), m = modelOf(b.model), l = liveOf(ctx, d.id);
   if (b.asleep) return { tone: "off", label: "Asleep · not connecting" };
-  if (m?.transport === "wifi") return { tone: "off", label: "On the device only" };
+  if (m?.transport === "wifi") return { tone: "off", label: "On the phone only" };
   if (!ctx.state) return { tone: "off", label: ctx.link.open ? "No proxy" : "Device link offline" };
   switch (l?.link) {
     case "ready": return { tone: "ok", label: "Connected" };
@@ -74,7 +74,7 @@ function KeepOn({ d, live }: { d: FileRec; live: FixtureLive | undefined }) {
   return (
     <div className="hw-keep">
       <Switch checked={!!b.keepOn} onChange={(on: boolean) => void set(on)}>Keep on</Switch>
-      <small className="hw-note">{live?.hold === "flowOff" ? "Kept at 0 % by a flow set to Passive." : b.keepOn ? "Stays on when nothing holds it." : "Goes to 0 % when nothing holds it (passive)."}</small>
+      <small className="hw-note">{live?.hold === "flowOff" ? "Kept at 0 % by a flow set to Passive." : b.keepOn ? "Stays on when nothing drives it." : "Goes to 0 % when nothing drives it (passive)."}</small>
     </div>
   );
 }
@@ -120,7 +120,7 @@ export function Card({ d, all, ctx, query }: { d: FileRec; all: FileRec[]; ctx: 
         {isBusy(d.id) && <span className="hw-note">A flow drives it now</span>}
         <KeepOn d={d} live={l} />
         {m.type === "camera" && l?.telemetry?.camera?.timecode && <span className="hw-tc">{l.telemetry.camera.timecode}</span>}
-        {m.feeds.length > 0 && <span className="hw-note">{m.feeds.map((f) => `${f.label}: on the device only`).join(" · ")}</span>}
+        {m.feeds.length > 0 && <span className="hw-note">{m.feeds.map((f) => `${f.label}: on the phone only`).join(" · ")}</span>}
         {m.type === "battery" && <span className="hw-note">{powerText(d, all)}</span>}
         {(m.takesBattery || m.powers) && m.type !== "battery" && <span className="hw-note">{powerText(d, all)}</span>}
       </DeviceCard>
@@ -134,7 +134,7 @@ function DeviceMenu({ d, all, ctx, onOpen }: { d: FileRec; all: FileRec[]; ctx: 
   const re = reconnectOf(d, all, ctx);
   return (
     <DropdownMenu size="sm" variant="quiet" icon="more" align="end"
-      items={[{ id: "open", label: "Open", icon: "external" }, ...(re ? [{ id: "reconnect", label: re.label, icon: "refresh" as const }] : []), { id: "sleep", label: b.asleep ? "Wake" : "Sleep", icon: b.asleep ? "sun" : "moon" }, { separator: true }, { id: "remove", label: "Remove…", icon: "trash", danger: true }]}
+      items={[{ id: "open", label: "Open", icon: "external" }, ...(re ? [{ id: "reconnect", label: re.label, icon: "refresh" as const }] : []), { id: "sleep", label: b.asleep ? "Wake" : "Sleep", icon: b.asleep ? "sun" : "moon" }, { separator: true }, { id: "remove", label: "Delete…", icon: "trash", danger: true }]}
       onSelect={(x) => { if (x === "open") onOpen(); else if (x === "reconnect") re?.run(); else if (x === "sleep") void sleep(d, ctx); else void remove(d); }} />
   );
 }
@@ -161,7 +161,7 @@ async function sleep(d: FileRec, _ctx: HardwareCtx) {
 }
 async function remove(d: FileRec) {
   const m = modelOf(bodyOf(d).model)!;
-  if (!(await confirm({ danger: true, title: `Remove “${d.name}”?`, message: m.transport === "mesh" && bodyOf(d).mesh ? "It goes to the recycle bin. The light keeps the device's network keys until it is reset on the light itself." : "It goes to the recycle bin.", confirmLabel: "Remove" }))) return;
+  if (!(await confirm({ danger: true, title: `Delete “${d.name}”?`, message: m.transport === "mesh" && bodyOf(d).mesh ? "It goes to the recycle bin. The light keeps your network keys until it is reset on the light itself." : "It goes to the recycle bin.", confirmLabel: "Delete" }))) return;
   try { await store.bin("home", [d.id]); request({ type: "sync" }); } catch (e) { toastError(e); }
 }
 
@@ -186,14 +186,14 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
     <Dialog fixed className="hw-panel" title={<span className="hw-panel__title"><DeviceBadge icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} size={20} />{d.name}<small>{modelName(m)}</small></span>} onClose={onClose}>
       <div className="hw-panel__state"><ConnectionMark tone={link.tone} label={link.label} />{cam?.timecode && <span className="hw-tc">{cam.timecode}</span>}{cam?.protocolVersion && <small>protocol {cam.protocolVersion}</small>}
         {re && <Button size="sm" variant="secondary" icon="refresh" disabled={prov?.phase === "running"} title={b.mesh ? "The lights of one mesh network share one connection: all of them reconnect, nothing else. Their groups are kept." : "Drops this device's connection and connects again; the others stay"} onClick={re.run}>{re.label}</Button>}</div>
-      {m.type === "camera" && !ready && <p className="st-note">First connection: the camera shows a 6-digit PIN in its Bluetooth menu; type it into the pairing dialog on the proxy device. Bluetooth must be on in the camera's Setup menu.</p>}
-      {m.feeds.length > 0 && <Banner tone="info" title={`${m.feeds.map((f) => f.label).join(", ")}: on the device only`}>It comes over the transmitter's own Wi-Fi, which only the device joins. Open the device in Hardware on the device.</Banner>}
+      {m.type === "camera" && !ready && <p className="st-note">First connection: the camera shows a 6-digit PIN in its Bluetooth menu; type it into the pairing dialog on the proxy. Bluetooth must be on in the camera's Setup menu.</p>}
+      {m.feeds.length > 0 && <Banner tone="info" title={`${m.feeds.map((f) => f.label).join(", ")}: on the phone only`}>It comes over the transmitter's own Wi-Fi, which only the phone joins. Open it in Hardware on the phone.</Banner>}
 
       {m.transport === "mesh" && (
         <section className="hw-group">
           <h4>Pairing</h4>
           {prov && <Banner tone={prov.phase === "error" ? "danger" : prov.phase === "done" ? "success" : "info"} title={prov.phase === "error" ? prov.error ?? "Pairing failed" : prov.phase === "done" ? "Paired" : prov.stage ? PROVISION_STAGE_LABELS[prov.stage] : "Starting…"} />}
-          {!b.mesh && <p className="st-note">Not paired with the device's network yet. Remove the light from Sidus Link first, or reset it.</p>}
+          {!b.mesh && <p className="st-note">Not paired with your network yet. Remove the light from Sidus Link first, or reset it.</p>}
           <div className="hw-row">
             <Button size="sm" variant={b.mesh ? "secondary" : "primary"} icon="bluetooth" disabled={!ctx.state || prov?.phase === "running"} onClick={() => request({ type: "provision", device: d.id })}>{b.mesh ? "Run setup again" : "Pair with OpenClapper"}</Button>
             {b.mesh && <Button size="sm" variant="secondary" icon="refresh" disabled={!ctx.state || prov?.phase === "running"} onClick={() => request({ type: "provision", device: d.id, fresh: true })}>Pair again (after a reset)</Button>}
@@ -235,7 +235,7 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
         <div className="hw-row">
           <TextInput size="sm" value={d.name} required aria-label="Name" maxLength={120} onCommit={rename} />
           <Button size="sm" variant="secondary" icon={b.asleep ? "sun" : "moon"} onClick={() => void sleep(d, ctx)}>{b.asleep ? "Wake" : "Sleep"}</Button>
-          <Button size="sm" variant="danger" icon="trash" onClick={() => void remove(d).then(onClose)}>Remove…</Button>
+          <Button size="sm" variant="danger" icon="trash" onClick={() => void remove(d).then(onClose)}>Delete…</Button>
         </div>
         <p className="st-note">An asleep device gets no connection attempts until it is woken. {m.pairing}</p>
       </section>
@@ -250,11 +250,11 @@ export function Toolbar({ files, ctx }: { files: FileRec[]; ctx: HardwareCtx }) 
   return (
     <>
       {/* Which device holds the connections (#426): one, picked from the connected phones and tablets; it takes them, the other lets go. */}
-      <span className={cx("lay-pick", s ? "is-preview" : ctx.link.phones.length ? "is-connected" : "is-none")} title="The device that holds the Bluetooth connections (Hardware on the device, its proxy switch). Pick another to hand them over: the app has to be open there"><i />
-        <Select size="sm" aria-label="Device that holds the connections" value={s?.phone.id ?? ""}
-          onChange={(v: string) => { request({ type: "proxy.ask", phone: v || null }); toast(v ? "Asked the device to hold the connections" : "Asked the device to let go", { tone: "info" }); }}
-          options={[{ value: "", label: s ? "Let go of the connections" : ctx.link.phones.length ? "No proxy · pick a device" : "No proxy · no device connected" },
-            ...ctx.link.phones.filter((x): x is { id: string; name: string } => !!x.id).map((x) => ({ value: x.id, label: `${x.id === s?.phone.id ? "Proxy:" : "Hold on"} ${x.name || "a device"}` }))]} />
+      <span className={cx("lay-pick", s ? "is-preview" : ctx.link.phones.length ? "is-connected" : "is-none")} title="The proxy: the phone or tablet that holds the Bluetooth connections. Pick another to hand them over; the app has to be open there."><i />
+        <Select size="sm" aria-label="Proxy" value={s?.phone.id ?? ""}
+          onChange={(v: string) => { request({ type: "proxy.ask", phone: v || null }); toast(v ? "Asked the device to be the proxy" : "Asked the proxy to switch off", { tone: "info" }); }}
+          options={[{ value: "", label: s ? "Switch the proxy off" : ctx.link.phones.length ? "No proxy · pick a device" : "No proxy · no device connected" },
+            ...ctx.link.phones.filter((x): x is { id: string; name: string } => !!x.id).map((x) => ({ value: x.id, label: `${x.id === s?.phone.id ? "Proxy:" : "Switch to"} ${x.name || "a device"}` }))]} />
       </span>
       <Button size="sm" variant="quiet" icon="refresh" disabled={!s} title="Drops every connection and connects again, one by one; the lights keep their state" onClick={() => { request({ type: "reconnect" }); toast("Reconnecting, one device at a time", { tone: "info" }); }}>Reconnect all</Button>
       <Button size="sm" variant="secondary" icon="plus" onClick={() => setAdding(true)}>Add a device</Button>
@@ -281,7 +281,7 @@ function AddDevice({ ctx, onClose }: { files: FileRec[]; ctx: HardwareCtx; onClo
       await store.loadRoot("home");
       request({ type: "sync" });
       if (model.transport === "mesh") setTimeout(() => request({ type: "provision", device: id }), 500);
-      toast(model.transport === "mesh" ? "Added; the device pairs it now" : "Added", { tone: "info" });
+      toast(model.transport === "mesh" ? "Added; the phone pairs it now" : "Added", { tone: "info" });
       onClose();
     } catch (e) { toastError(e instanceof ApiError ? e : e); } finally { setBusy(false); }
   };
@@ -303,9 +303,9 @@ function AddDevice({ ctx, onClose }: { files: FileRec[]; ctx: HardwareCtx; onClo
         <div className="hw-add__cols">
           <section>
             <h4>{proxy ? (scan?.phase === "scanning" ? "Found nearby · scanning…" : "Found nearby") : "Found nearby"}</h4>
-            {!proxy && <Banner tone="info" title="No proxy">The device scans: open Hardware on the device and switch its proxy on.</Banner>}
+            {!proxy && <Banner tone="info" title="No proxy">A phone or tablet does the scanning: open Hardware on it and switch its proxy on.</Banner>}
             {scan?.phase === "error" && <Banner tone="danger" title={scan.message ?? "Scan failed"} />}
-            {proxy && !scan?.found.length && (scan?.phase === "scanning" ? <Spinner /> : <EmptyState icon="bluetooth" title="Nothing found">Switch the device on and keep it close to the device.</EmptyState>)}
+            {proxy && !scan?.found.length && (scan?.phase === "scanning" ? <Spinner /> : <EmptyState icon="bluetooth" title="Nothing found">Switch the light or camera on and keep it close to the phone.</EmptyState>)}
             <List>{scan?.found.map((f) => (
               <ListRow key={f.address} leading={<DeviceBadge icon={f.kinds.length ? TYPE_LOOK[modelOf(f.kinds[0])!.type].icon : "bluetooth"} color={f.kinds.length ? TYPE_LOOK[modelOf(f.kinds[0])!.type].color : 0} size={20} />}
                 meta={[f.kinds.length ? `Likely ${modelName(modelOf(f.kinds[0])!)}` : null, f.address, f.rssi !== null ? `${f.rssi} dBm` : null].filter(Boolean).join(" · ")} onClick={() => setPicked(f)}>{f.name ?? f.address}</ListRow>
@@ -316,7 +316,7 @@ function AddDevice({ ctx, onClose }: { files: FileRec[]; ctx: HardwareCtx; onClo
             <h4>Supported hardware</h4>
             <List>{CATALOGUE.map((x) => (
               <ListRow key={x.id} leading={<DeviceBadge icon={TYPE_LOOK[x.type].icon} color={TYPE_LOOK[x.type].color} size={20} />}
-                meta={x.transport === "wifi" ? "Add without a scan · picture on the device only" : `${TYPE_LABELS[x.type].label} · ${x.transport === "mesh" ? "Bluetooth Mesh" : "Bluetooth"}`}
+                meta={x.transport === "wifi" ? "Add without a scan · picture on the phone only" : `${TYPE_LABELS[x.type].label} · ${x.transport === "mesh" ? "Bluetooth Mesh" : "Bluetooth"}`}
                 onClick={x.transport === "wifi" ? () => setModel(x) : undefined}>{modelName(x)}</ListRow>
             ))}</List>
           </section>

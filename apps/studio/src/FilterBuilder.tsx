@@ -43,7 +43,7 @@ function GroupEditor({ group, fields, onChange, onRemove, depth = 0 }: { group: 
         <Segmented label="Match" value={group.match} onChange={(m) => onChange({ ...group, match: m as "all" | "any" })} options={[{ value: "all", label: "all" }, { value: "any", label: "any" }]} />
         <span>{depth === 0 ? "of these rules" : "of"}</span>
         <span style={{ flex: 1 }} />
-        {onRemove && <Button size="sm" variant="quiet" icon="close" label="Remove group" onClick={onRemove} />}
+        {onRemove && <Button size="sm" variant="quiet" icon="close" label="Delete group" onClick={onRemove} />}
       </div>
       {group.rules.length === 0 && <span className="st-note">No rules: every file matches.</span>}
       {group.rules.map((r, i) => (isGroup(r)
@@ -91,7 +91,7 @@ function RuleRow({ rule, fields, onChange, onRemove }: { rule: FilterRule; field
       <Select size="sm" value={rule.op} onChange={(o) => setOp(o as FilterOp)} options={ops.map((o) => ({ value: o, label: OP_LABELS[o] }))} aria-label="Operator" />
       {value}
       <span style={{ flex: 1 }} />
-      <Button size="sm" variant="quiet" icon="close" label="Remove rule" onClick={onRemove} />
+      <Button size="sm" variant="quiet" icon="close" label="Delete rule" onClick={onRemove} />
     </div>
   );
 }

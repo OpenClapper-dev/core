@@ -25,6 +25,7 @@ import { Search } from "./Search";
 import { Taskbar } from "./Taskbar";
 import { TaskView } from "./TaskView";
 import { Window } from "./Window";
+import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
 
 setFocusSource(wm.getFocusedId);
@@ -223,8 +224,8 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
   const snapPreview: JSX.CSSProperties | undefined = zone === "max" ? { inset: 0 } : zone === "left" ? { left: 0, top: 0, bottom: 0, width: pct(split) } : zone === "right" ? { right: 0, top: 0, bottom: 0, width: pct(1 - split) } : undefined;
   /** What the shell adds to the desktop's right-click menu, under the icons' own entries. */
   const shellMenu: MenuEntry[] = [
-    { id: "taskview", label: "Task view", icon: "task-view", kbd: "⌘Alt V", run: () => openOverlay("taskview") },
-    { id: "newdesk", label: "New desktop", icon: "plus", kbd: "⌘Alt N", run: () => { wm.addDesk({ go: true }); } },
+    { id: "taskview", label: "Task view", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
+    { id: "newdesk", label: "New desktop", icon: "plus", kbd: keyFor("wm", "deskNew"), run: () => { wm.addDesk({ go: true }); } },
     { separator: true },
     { id: "theme", label: `Theme: switch to ${nextTheme === "auto" ? "the system's" : nextTheme}`, icon: "palette", run: () => setTheme(nextTheme) },
     { id: "settings", label: "Settings…", icon: "settings", run: open("settings") },

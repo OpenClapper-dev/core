@@ -17,6 +17,8 @@ import type { AppProps } from "../../apps/registry";
 import * as store from "../../files";
 import { confirm, openDialog, prompt, toast, toastError } from "../../hosts";
 import { bind, useKeys } from "../../keys";
+import { keyFor, tip } from "../../shortcuts";
+import { count } from "../../count";
 import { useEditLock } from "../../lock";
 import { usePanels } from "../../panels";
 import { usePeople } from "../../people";
@@ -64,8 +66,8 @@ const PANELS: DockLayout = { left: { tabs: ["flows"] }, right: { dir: "col", kid
 
 function Empty({ list, onNew }: { list: preact.ComponentChildren; onNew: () => void }) {
   const [panels, setPanels] = usePanels("flows", PANELS);
-  const dock: DockPanel[] = [{ id: "flows", title: "Flows", icon: "timeline", actions: <Button size="sm" variant="quiet" icon="plus" onClick={onNew}>New flow</Button>, body: list }, { id: "chosen", title: "Chosen", icon: "cursor", body: <NothingChosen /> }];
-  return <div className="oc-app"><Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340 }}><div className="fl-stage st-center"><EmptyState icon="timeline" title="No flow chosen"><Button variant="primary" icon="plus" onClick={onNew}>New flow</Button></EmptyState></div></Dock></div>;
+  const dock: DockPanel[] = [{ id: "flows", title: "Flows", icon: "timeline", actions: <Button size="sm" variant="quiet" icon="plus" onClick={onNew}>New flow</Button>, body: list }, { id: "chosen", title: "Selected", icon: "cursor", body: <NothingChosen /> }];
+  return <div className="oc-app"><Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340 }}><div className="fl-stage st-center"><EmptyState icon="timeline" title="No flow selected"><Button variant="primary" icon="plus" onClick={onNew}>New flow</Button></EmptyState></div></Dock></div>;
 }
 
 /**
@@ -142,7 +144,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     change((b) => ({ ...b, durationMs: d, tracks: b.tracks.map((t) => ({ ...t, keyframes: t.keyframes.filter((k) => k.at <= d) })), markers: (b.markers ?? []).filter((m) => m.at <= d).map((m) => (m.end !== undefined && m.end > d ? { ...m, end: d } : m)) }));
     lastStep.current = 0;
     const cut = [keys && `${keys} keyframe${keys === 1 ? "" : "s"}`, marks && `${marks} marker${marks === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
-    if (cut) toast(`${cut} after ${fmtSeconds(d)} removed with the shorter length`, { tone: "info", action: { label: "Undo", onClick: () => { undo(); } } });
+    if (cut) toast(`${cut} after ${fmtSeconds(d)} deleted with the shorter length`, { tone: "info", action: { label: "Undo", onClick: () => { undo(); } } });
   };
   const undo = () => { if (readonly) return false; const b = past.current.pop(); if (!b) return false; future.current.push(latest.current); lastStep.current = 0; apply(b); };
   const redo = () => { if (readonly) return false; const b = future.current.pop(); if (!b) return false; past.current.push(latest.current); lastStep.current = 0; apply(b); };
@@ -303,7 +305,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     const t = latest.current.tracks.find((x) => x.id === id);
     if (!t || readonly) return;
     const n = t.keyframes.length;
-    if (!(await confirm({ danger: true, title: `Remove “${t.name}”?`, message: `Its ${n} keyframe${n === 1 ? "" : "s"} go with it; its markers stay as the flow's. Undo brings it back.`, confirmLabel: "Remove" }))) return;
+    if (!(await confirm({ danger: true, title: `Delete “${t.name}”?`, message: `Its ${n} keyframe${n === 1 ? "" : "s"} go with it; its markers stay as the flow's. Undo brings it back.`, confirmLabel: "Delete" }))) return;
     removeTrackAll(id);
     setTrackPick((x) => (x === id ? null : x));
   };
@@ -383,7 +385,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   };
   const patchMarker = (id: string, fn: (m: FlowMarker) => FlowMarker) => change((b) => ({ ...b, markers: (b.markers ?? []).map((m) => (m.id === id ? fn(m) : m)) }));
   const markRange = () => {
-    if (rangeIn.current === null) { rangeIn.current = playhead; toast(`In at ${fmtSeconds(playhead)}: move the playhead, Shift+M again for the out point`, { tone: "info" }); return; }
+    if (rangeIn.current === null) { rangeIn.current = playhead; toast(`In at ${fmtSeconds(playhead)}: move the playhead, ${keyFor("flows", "markerRange")} again for the out point`, { tone: "info" }); return; }
     const a = Math.min(rangeIn.current, playhead), b = Math.max(rangeIn.current, playhead);
     rangeIn.current = null;
     if (b - a < SNAP_MS) { toast("A range needs an out point after its in point", { tone: "info" }); return; }
@@ -528,35 +530,35 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const centre = (
     <div className="fl-stage" ref={stageRef}>
       <div className="fl-bar">
-        <Segmented label="Click on a lane" value={mode} onChange={(v: string) => setMode(v as "select" | "insert")} options={[{ value: "select", icon: "cursor", title: "Select (V): clicks select, never add" }, { value: "insert", icon: "plus", title: "Insert (I): a click on a lane adds a keyframe; Alt+click adds in Select too" }]} />
-        <Button size="sm" variant="quiet" icon="undo" label="Undo (Mod+Z): tracks and stage" disabled={readonly || !past.current.length} onClick={() => undo()} />
-        <Button size="sm" variant="quiet" icon="redo" label="Redo (Mod+Shift+Z)" disabled={readonly || !future.current.length} onClick={() => redo()} />
+        <Segmented label="Click on a lane" value={mode} onChange={(v: string) => setMode(v as "select" | "insert")} options={[{ value: "select", icon: "cursor", title: `${tip("Select", "flows", "selectMode")}: clicks select, never add` }, { value: "insert", icon: "plus", title: `${tip("Insert", "flows", "insertMode")}: a click on a lane adds a keyframe; ${keyFor("flows", "add")} adds in Select too` }]} />
+        <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "flows", "undo")} disabled={readonly || !past.current.length} onClick={() => undo()} />
+        <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "flows", "redo")} disabled={readonly || !future.current.length} onClick={() => redo()} />
         <Switch checked={live} onChange={setLive}>Live</Switch>
         <Button size="sm" variant={passive ? "secondary" : "quiet"} selected={passive} icon="moon" label={passive ? "Passive: this flow's lights are at 0. Click to let the flow drive them again" : "Passive: put this flow's lights to 0 (Keep on or not)"} onClick={() => setPassive(!passive)} />
         {/* The connections from here (#514): Reconnect all as in Devices, and the groups the lights move through at once. */}
-        <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices: drops every connection and connects again, one by one; the lights' groups are made afresh" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
-        <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="The groups this flow's lights move through at once" />}>
+        <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
+        <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="Light groups" />}>
           <LightGroups groups={groupsGlance(hw.state?.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} on={hw.state?.groupsOn !== false}
-            onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "One message per light: reconnecting"); }} />
+            onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
         </Popover>
-        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={stageLayout.on ? "Hide the stage (Shift+S)" : "Show the stage (Shift+S)"} onClick={toggleStage} />
+        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={tip(stageLayout.on ? "Hide the stage" : "Show the stage", "flows", "stageToggle")} onClick={toggleStage} />
         <ToolbarSpacer />
         <span className="fl-time">{fmtClock(runsThis ? runAt : playhead)} / {fmtSeconds(flow.durationMs)}</span>
         <Button size="sm" variant="quiet" icon="skip-back" label="To the start" disabled={runsThis} onClick={() => { setPlaying(false); setPlayhead(0); }} />
-        <Button size="sm" variant="secondary" icon="mobile" disabled={!proxy || runActive} title="Run on the device from the start: it plays on its own, without the relay, as on set" onClick={() => void runOnPhone(0)}>Run on device</Button>
+        <Button size="sm" variant="secondary" icon="mobile" disabled={!proxy || runActive} title="Run on the device from the start: it plays on its own, as on set" onClick={() => void runOnPhone(0)}>Run on device</Button>
         <Button size="sm" variant="quiet" icon="skip-forward" label="Run on the device from the playhead" disabled={!proxy || runActive} onClick={() => void runOnPhone(playhead)} />
-        <Button size="sm" variant={playing ? "secondary" : "primary"} icon={playing ? "stop" : "play"} disabled={runActive && !runsThis} title={playing ? "Stop and go back (Space); K stops here" : proxy ? "Play from the playhead (Space)" : "Play from the playhead (Space): without a proxy, on the stage only"} onClick={play}>{runsThis ? "Stop" : playing ? "Stop" : "Play"}</Button>
+        <Button size="sm" variant={playing ? "secondary" : "primary"} icon={playing ? "stop" : "play"} disabled={runActive && !runsThis} title={playing ? `${tip("Stop and go back", "flows", "play")}; ${keyFor("flows", "stopHere")} stops here` : proxy ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: without a proxy, on the stage only`} onClick={play}>{runsThis ? "Stop" : playing ? "Stop" : "Play"}</Button>
       </div>
       {runActive && run && (
         <div className="fl-running"><Banner tone="info" icon="mobile" title={run.phase === "loading" ? "Starting on the device…" : `Running on the device: ${run.name ?? "a flow"}`} action={<Button size="sm" icon="stop" onClick={() => requestRun({ type: "stop" })}>Stop</Button>}>
-          {runsThis ? "The device plays it on its own; this flow is locked until it stops (Space). The playhead follows the device." : "Play and Live are off while the device runs a flow."}
+          {runsThis ? `The device plays it on its own; this flow is locked until it stops (${keyFor("flows", "play")}). The playhead follows the device.` : "Play and Live are off while the device runs a flow."}
         </Banner></div>
       )}
       {run?.phase === "error" && run.flow === f.id && <div className="fl-running"><Banner tone="danger" title={run.error ?? "Not started on the device"} /></div>}
       {stageLayout.on && <>
         <StagePane tags={view.tags} deviceName={(id) => devices.find((d) => d.id === id)?.name} flow={flow} stage={stage} picker={stagePicker} t={runsThis ? runAt : playhead} editing={!readonly} drawing={drawing} onDrawing={setDrawing} sel={stageSel} onSel={pickOnStage}
           marked={selTrack?.id ?? tileTrack?.id ?? pickedTrack?.id ?? null} flash={flash} height={stageLayout.h} photos={photos} onChange={changeStage} />
-        <div className="fl-split" role="separator" aria-orientation="horizontal" title="Drag: share the room between the stage and the tracks" onPointerDown={splitDrag} />
+        <div className="fl-split" role="separator" aria-orientation="horizontal" onPointerDown={splitDrag} />
       </>}
       <div className="fl-scroll">
         {lanes}
@@ -583,13 +585,13 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         <Popover maxWidth={460} trigger={<Button size="sm" variant="quiet" icon="sliders" iconAfter="chevron-down">Customize</Button>}>
           <Customize models={[...new Set(body.tracks.map((t) => t.model))]} />
         </Popover>
-        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" title="Show the flow's stage above the tracks (Shift+S)" onClick={toggleStage}>Stage</Button>
+        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" title={tip("Show the flow's stage above the tracks", "flows", "stageToggle")} onClick={toggleStage}>Stage</Button>
       </div>
       {/* Size (#426): two grouped boxes, each a slider and its Fit. */}
       <div className="fl-size" role="group" aria-label="Timeline width">
         <Button size="sm" variant="quiet" icon="minus" label="Narrower" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(Math.max(ZOOM_MIN, Math.round((zoom / 1.25) * 4) / 4))} />
         <label className="hw-ctl hw-ctl--range"><small>Width<b>{zoom === 1 ? "fit" : `${zoom.toFixed(1)}×`}</b></small><Slider value={zoom} min={ZOOM_MIN} max={ZOOM_MAX} step={0.25} onChange={(v: number) => setZoom(v)} aria-label="Timeline width" /></label>
-        <Button size="sm" variant="quiet" icon="plus" label="Wider (Alt + wheel over the tracks)" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, Math.round(zoom * 1.25 * 4) / 4))} />
+        <Button size="sm" variant="quiet" icon="plus" label={`Wider (${keyFor("flows", "zoomWheel")} over the tracks)`} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, Math.round(zoom * 1.25 * 4) / 4))} />
         <Button size="sm" variant="quiet" disabled={zoom === 1} onClick={() => setZoom(1)}>Fit width</Button>
       </div>
       <div className="fl-size" role="group" aria-label="Track height">
@@ -604,7 +606,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         <Segmented label="Intensity snap while dragging" value={String(levelStep)} onChange={(v: string) => setLevelStep(Number(v) as LevelStep)} options={LEVEL_STEPS.map((n) => ({ value: String(n), label: `${n} %` }))} />
       </div>
       {/* A keyframe drag kept to one axis (#426), as the two buttons on the device do. */}
-      <div className="fl-size" role="group" aria-label="Keep a keyframe drag to one axis" title="A keyframe drag changes only this; none chosen: time and intensity">
+      <div className="fl-size" role="group" aria-label="Keep a keyframe drag to one axis" title="A keyframe drag changes only this; none selected: time and intensity">
         <small className="fl-size__label">Drag</small>
         <Button size="sm" variant={axisFocus === "time" ? "secondary" : "quiet"} selected={axisFocus === "time"} icon="arrows-horizontal" onClick={() => setAxisFocus(axisFocus === "time" ? null : "time")}>Time</Button>
         <Button size="sm" variant={axisFocus === "level" ? "secondary" : "quiet"} selected={axisFocus === "level"} icon="arrows-vertical" onClick={() => setAxisFocus(axisFocus === "level" ? null : "level")}>Intensity</Button>
@@ -633,19 +635,19 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     { id: "flows", title: "Flows", icon: "timeline", actions: onNew ? <Button size="sm" variant="quiet" icon="plus" onClick={onNew}>New flow</Button> : undefined, body: <>{list}{props}</> },
     { id: "view", title: "View", icon: "eye", fit: true, body: viewPanel },
     { id: "place", title: "Place a light", icon: "light-fixture", actions: <small className="fl-st__count">{lightsPlaced} placed</small>, body: <PlacePalette flow={flow} stage={stage} editing={!readonly} onPlace={place} onLocate={locate} /> },
-    { id: "chosen", title: "Chosen", icon: "cursor", body: chosen },
+    { id: "chosen", title: "Selected", icon: "cursor", body: chosen },
   ];
   return (
     <div className="oc-app">
       <Toolbar>
         <Icon name="timeline" size={20} /><strong className="st-title">{f.name}</strong>
-        <Badge>{body.tracks.length} tracks</Badge>
+        <Badge>{count(body.tracks.length, "track")}</Badge>
         <ToolbarSpacer />
         <span className={cx("lay-pill", proxy ? "is-preview" : "is-none")}><i />{proxy ? `Proxy: ${hw.state!.phone.name || "a device"}` : "No proxy"}</span>
         <LockControl what="flow" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
       </Toolbar>
       <Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340, bottom: 280 }}>{centre}</Dock>
-      <StatusBar>{body.tracks.length} tracks · {body.tracks.reduce((n, t) => n + t.keyframes.length, 0)} keyframes · {(body.markers ?? []).length} markers{body.loop ? " · loops" : ""}{playing ? " · playing" : ""} · {!lock.editing ? (lock.live ? "Read-only, live" : "Read-only, read again every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
+      <StatusBar>{count(body.tracks.length, "track")} · {count(body.tracks.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""} · {!lock.editing ? (lock.live ? "Read-only, live" : "Read-only · updated every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
     </div>
   );
 }

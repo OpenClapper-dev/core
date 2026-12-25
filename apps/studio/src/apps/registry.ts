@@ -68,7 +68,7 @@ const APPS: AppDef[] = [
   { id: "location", name: "Location", glyph: "location", color: 3, tier: "core", singleton: false, opens: ["location"], defaultSize: { w: 1100, h: 720 }, minSize: { w: 640, h: 420 }, component: ShotApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "location", id: rest } : null }), about: "A location: the real place, with what was gathered there" },
   { id: "timeline", name: "Timeline", glyph: "timeline", color: 6, tier: "standard", singleton: false, opens: ["timeline"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 760, h: 500 }, component: TimelineApp,
-    fromRoute: timelineFromRoute, about: "A rough cut: clips with hold times, played back" },
+    fromRoute: timelineFromRoute, about: "Clips with hold times, played back" },
   { id: "layouts", name: "Camera layouts", glyph: "camera-layout", color: 10, tier: "core", singleton: true, opens: ["layout"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 760, h: 520 }, component: LayoutsApp,
     fromRoute: layoutsFromRoute, about: "Which controls the phone's camera shows, and where" },
   { id: "devices", name: "Devices", glyph: "mobile", color: 9, tier: "core", singleton: true, opens: ["device"], defaultSize: { w: 1040, h: 720 }, minSize: { w: 600, h: 400 }, component: DevicesApp, about: "Your phones and tablets: their tabs and camera layout" },

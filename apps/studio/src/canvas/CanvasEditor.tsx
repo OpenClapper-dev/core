@@ -16,12 +16,14 @@ import { usePanels } from "../panels";
 import { eraseAt, type EraseMode } from "./erase";
 import { clampCentre, lookFilter, NO_LOOK, PENS, rectOf as rectIn, toEdit, toStore, type BasePhoto, type Obj, type P } from "./geometry";
 import { DraftView, KIND, objectFromDraft, ObjectView, STENCILS, type Draft } from "./objects";
+import { keyFor, tip } from "../shortcuts";
+import { count } from "../count";
 
 type Tool = "select" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil" | "picture" | "comment";
-const TOOLS: { id: Tool; icon: IconName; label: string; kbd: string }[] = [
-  { id: "select", icon: "cursor", label: "Move", kbd: "V" }, { id: "pen", icon: "pencil", label: "Pen", kbd: "P" }, { id: "eraser", icon: "eraser", label: "Eraser", kbd: "E" }, { id: "line", icon: "line-tool", label: "Line", kbd: "L" }, { id: "arrow", icon: "arrow-up-right", label: "Arrow", kbd: "A" },
-  { id: "rect", icon: "square", label: "Rectangle", kbd: "R" }, { id: "ellipse", icon: "circle", label: "Ellipse", kbd: "O" }, { id: "text", icon: "text", label: "Text", kbd: "T" }, { id: "stencil", icon: "stencil", label: "Stencil", kbd: "S" }, { id: "picture", icon: "image", label: "Place a photo", kbd: "I" }, { id: "comment", icon: "comment", label: "Comment: click a point, or drag a region", kbd: "C" },
-];
+const TOOLS = ([
+  { id: "select", icon: "cursor", label: "Move" }, { id: "pen", icon: "pencil", label: "Pen" }, { id: "eraser", icon: "eraser", label: "Eraser" }, { id: "line", icon: "line-tool", label: "Line" }, { id: "arrow", icon: "arrow-up-right", label: "Arrow" },
+  { id: "rect", icon: "square", label: "Rectangle" }, { id: "ellipse", icon: "circle", label: "Ellipse" }, { id: "text", icon: "text", label: "Text" }, { id: "stencil", icon: "stencil", label: "Stencil" }, { id: "picture", icon: "image", label: "Place a photo" }, { id: "comment", icon: "comment", label: "Comment: click a point, or drag a region" },
+] as { id: Tool; icon: IconName; label: string }[]).map((t) => ({ ...t, kbd: keyFor("canvas", t.id) }));
 const BLANK_ASPECTS: { label: string; ratio: number }[] = [{ label: "16:9", ratio: 16 / 9 }, { label: "4:3", ratio: 4 / 3 }, { label: "3:2", ratio: 1.5 }, { label: "1:1", ratio: 1 }, { label: "3:4", ratio: 3 / 4 }, { label: "9:16", ratio: 9 / 16 }, { label: "A4 landscape", ratio: 297 / 210 }, { label: "A4 portrait", ratio: 210 / 297 }];
 type Act =
   | { type: "move"; start: P; orig: Record<string, P>; box: [number, number, number, number] }
@@ -477,7 +479,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
           {layers.ghost((i) => <div className="cv-ghost">{blockOf(order[i])}</div>)}
           <div className={cx("cv-row cv-row--root", rootSel && "is-current")} onClick={() => { setSel([]); setSelF(null); setRootSel(true); setTab("properties"); }}><span className="cv-row__twist" /><Icon name={photo ? "image" : "file"} /><span className="cv-row__name">{photo ? base?.name ?? "Photo" : "Paper"}<small> · the surface</small></span><Icon name="lock" size={12} /></div>
         </div>
-        <p className="cv-note">Top of the list is in front. Drag a row to reorder; Shift-click to select several.</p>
+        <p className="cv-note">Top of the list is in front.</p>
       </PropertySection>
     </>
   );
@@ -508,11 +510,11 @@ export function CanvasEditor(props: CanvasEditorProps) {
               <PropertyLine label="Grid">
                 <Switch checked={surface.grid != null} aria-label="Grid" onChange={(on) => { const { grid: _g, ...rest } = surface; setSurface(on ? { ...rest, grid: gridCell } : rest); }} />
                 {surface.grid != null && <>
-                  <NumberInput size="sm" className="cv-px" aria-label="Cell size" title="The size of a cell, in pixels of the paper" value={surface.grid} min={GRID_PX.min} max={GRID_PX.max} step={10} unit="px" commitOnBlur onChange={(n) => { const c = Math.round(Math.min(GRID_PX.max, Math.max(GRID_PX.min, n))); setGridCell(c); setSurface({ ...surface, grid: c }); }} />
+                  <NumberInput size="sm" className="cv-px" aria-label="Cell size" value={surface.grid} min={GRID_PX.min} max={GRID_PX.max} step={10} unit="px" commitOnBlur onChange={(n) => { const c = Math.round(Math.min(GRID_PX.max, Math.max(GRID_PX.min, n))); setGridCell(c); setSurface({ ...surface, grid: c }); }} />
                   <ColourButton value={surface.gridColor ?? 0} label="Grid colour" kept={kept} onChange={(c) => setSurface({ ...surface, gridColor: c })} />
                 </>}
               </PropertyLine>
-              <p className="cv-note">Drag the paper's right or bottom edge to resize it; objects stay where they are. The grid shows only here, never in the picture of the canvas.</p>
+              <p className="cv-note">The grid shows only here, not in the canvas's picture.</p>
             </>
           )}
         </PropertySection>
@@ -593,7 +595,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
               </PropertyRow>
               <PropertyRow label="From the preset" value={`${preset.body.format[0]} × ${preset.body.format[1]} mm${preset.body.multiplier !== 1 ? ` · ×${preset.body.multiplier}` : ""}${preset.body.squeeze > 1 ? ` · ${preset.body.squeeze}× squeeze` : ""}${preset.body.delivery ? ` · ${preset.body.delivery}:1` : ""}`} />
             </>
-          ) : <p className="cv-note">The preset of this frame is gone, so it cannot be drawn. Remove it, or restore the preset from the recycle bin.</p>)}
+          ) : <p className="cv-note">The preset of this frame is gone, so it cannot be drawn. Delete it, or restore the preset from the recycle bin.</p>)}
           {cur.kind === "free" && (
             <>
               <PropertyRow label="Format"><Select size="sm" value={ownFormat === cur.id || !FORMATS.some((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1]) ? "own" : FORMATS.find((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1])!.name} onChange={(v) => { const f = FORMATS.find((x) => x.name === v); setOwnFormat(f ? null : cur.id); if (f) patchF(cur.id, { format: [f.w, f.h] }); }} options={[...FORMATS.map((f) => ({ value: f.name, label: f.name })), { value: "own", label: "Own width and height…" }]} /></PropertyRow>
@@ -614,9 +616,9 @@ export function CanvasEditor(props: CanvasEditorProps) {
           {cur.kind !== "aspect" && <PropertyRow label="Orientation"><Segmented label="Orientation" value={cur.portrait ? "p" : "l"} onChange={(v) => patchF(cur.id, { portrait: v === "p" })} options={[{ value: "l", label: "Landscape" }, { value: "p", label: "Portrait" }]} /></PropertyRow>}
           {curR?.hfov && <PropertyRow label="Sees" value={`${curR.hfov.toFixed(0)}° × ${curR.vfov!.toFixed(0)}° · like ${curR.ffeq!.toFixed(0)} mm on full frame`} />}
           <div className="cv-bar">
-            {cur.kind === "free" && <Button size="sm" variant="quiet" icon="plus" onClick={() => props.onNewPreset({ format: cur.format!, multiplier: cur.multiplier ?? 1, squeeze: cur.squeeze ?? 1, delivery: cur.delivery ?? null, focal: cur.focal ?? 35 }, (pid, focal) => patchF(cur.id, { kind: "preset", preset: pid, focal, name: `${focal} mm`, format: undefined, multiplier: undefined, squeeze: undefined, delivery: undefined }))}>Create a preset from it</Button>}
+            {cur.kind === "free" && <Button size="sm" variant="quiet" icon="plus" onClick={() => props.onNewPreset({ format: cur.format!, multiplier: cur.multiplier ?? 1, squeeze: cur.squeeze ?? 1, delivery: cur.delivery ?? null, focal: cur.focal ?? 35 }, (pid, focal) => patchF(cur.id, { kind: "preset", preset: pid, focal, name: `${focal} mm`, format: undefined, multiplier: undefined, squeeze: undefined, delivery: undefined }))}>New preset from it</Button>}
             <span style={{ flex: 1 }} />
-            <Button size="sm" variant="quiet" icon="trash" onClick={() => { setFrames(frames.filter((f) => f.id !== cur.id)); setSelF(null); if (pic === cur.id) setPic(null); }}>Remove</Button>
+            <Button size="sm" variant="quiet" icon="trash" onClick={() => { setFrames(frames.filter((f) => f.id !== cur.id)); setSelF(null); if (pic === cur.id) setPic(null); }}>Delete</Button>
           </div>
         </PropertySection>
       )}
@@ -628,7 +630,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const commentsTab = (
     <PropertySection title={`Comments · ${comments.filter((c) => !c.resolved).length} open`} icon="comment">
       <div className="cv-bar cv-bar--wrap"><Switch checked={showC} onChange={setShowC}>Show on the canvas</Switch><span style={{ flex: 1 }} /><Checkbox checked={showDone} onChange={setShowDone}>Resolved too</Checkbox></div>
-      {!listed.length ? <p className="cv-note">No comments. Take the Comment tool (C), then click a point or drag a region.</p> : (
+      {!listed.length ? <p className="cv-note">No comments. Take the {tip("Comment tool", "canvas", "comment")}, then click a point or drag a region.</p> : (
         <ul className="cv-comments">
           {listed.map((c) => (
             <li key={c.id} className={cx(selC === c.id && "is-current", c.resolved && "is-done")} onClick={() => openC(selC === c.id ? null : c.id)}>
@@ -663,7 +665,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
           toolbar={<Toolbar>
             <strong className="cv-title">{props.title}</strong>
             <LockControl what="canvas" {...access} />
-            <Button size="sm" variant="quiet" icon="undo" label="Undo (Ctrl+Z)" disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label="Redo (Ctrl+Shift+Z)" disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
+            <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "canvas", "undo")} disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "canvas", "redo")} disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
             {!drawing && !locked && marks.some((m) => m.kind !== "group" && m.kind !== "picture") && <span className="cv-toolopts"><span className="oc-meta">Selection</span>
               <ColourButton value={marks[0].stroke} label="Colour of the selection" kept={kept} onChange={(c) => { patchO(sel, { stroke: c }); setStroke(c); }} />
               {marks.some((m) => ["pen", "line", "arrow", "rect", "ellipse"].includes(m.kind)) && <span className="cv-toolnum"><NumberSlider label="Stroke width" min={1} max={40} value={marks[0].width} onChange={(v) => { patchO(sel, { width: v }); setStrokeW(v); }} /></span>}</span>}
@@ -678,8 +680,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
               {tool === "comment" && <span className="oc-meta">{redraw ? "click a point or drag a region: the comment moves there" : "click a point, or drag a region to comment on"}</span>}
             </span>}
             <ToolbarSpacer />
-            <span className="cv-zoomer"><Button size="sm" variant="quiet" icon="minus" label="Zoom out (−)" onClick={() => zoomAt(view.z / 1.25)} /><button type="button" className="cv-zoomer__now" title="Fit the canvas into the view (0)" onClick={() => setView({ z: 1, x: 0, y: 0 })}>{Math.round(view.z * 100)} %</button><Button size="sm" variant="quiet" icon="plus" label="Zoom in (+)" onClick={() => zoomAt(view.z * 1.25)} /></span>
-            <Button size="sm" variant="quiet" icon="crosshair" disabled={locked} selected={snap} title={snap ? "Snapping is on. Click to switch it off (or hold Ctrl while moving)" : "Snapping is off. Click to switch it on"} onClick={() => setSnap(!snap)}>Snap</Button>
+            <span className="cv-zoomer"><Button size="sm" variant="quiet" icon="minus" label={tip("Zoom out", "canvas", "zoomOut")} onClick={() => zoomAt(view.z / 1.25)} /><button type="button" className="cv-zoomer__now" title={tip("Fit the canvas into the view", "canvas", "fit")} onClick={() => setView({ z: 1, x: 0, y: 0 })}>{Math.round(view.z * 100)} %</button><Button size="sm" variant="quiet" icon="plus" label={tip("Zoom in", "canvas", "zoomIn")} onClick={() => zoomAt(view.z * 1.25)} /></span>
+            <Button size="sm" variant="quiet" icon="crosshair" disabled={locked} selected={snap} title={snap ? `Snapping is on. Click to switch it off (or hold ${keyFor("canvas", "noSnap")} while moving)` : "Snapping is off. Click to switch it on"} onClick={() => setSnap(!snap)}>Snap</Button>
             {photo && shownFrames.length > 1 && <Button size="sm" variant="quiet" icon="columns" selected={compare} onClick={() => { setCompare(!compare); pick(null); setSelC(null); if (!compare && mode === "full") setMode("crop"); }}>Compare</Button>}
             <Button size="sm" variant="quiet" icon="comment" selected={showC} aria-label={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} title={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} onClick={() => setShowC(!showC)}>{comments.filter((c) => !c.resolved).length || ""}</Button>
             {photo && <span className={cx(compare && "cv-nofull")} title={compare ? "Full has no frame, so it is not offered while comparing" : undefined}><Segmented label="View mode" value={compare && mode === "full" ? "crop" : mode} onChange={setMode} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} /></span>}
@@ -782,7 +784,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
                     {tool === "select" && one && selBox && !editing && one.kind !== "line" && one.kind !== "arrow" && (
                       <span className="cv-sel" style={{ left: `${selBox[0] * 100}%`, top: `${selBox[1] * 100}%`, width: `${selBox[2] * 100}%`, height: `${selBox[3] * 100}%`, transform: one.rot ? `rotate(${one.rot}deg)` : undefined }}>
                         {one.kind !== "group" && [0, 1, 2, 3].map((k) => { const sx = k % 2 ? 1 : -1, sy = k >= 2 ? 1 : -1, rot = one.rot ?? 0, c = toPx([one.x + one.w / 2, one.y + one.h / 2]), half = (x: number, y: number) => turn([(x * one.w * aspect) / 2, (y * one.h) / 2], rot); return [
-                          <i key={`r${k}`} className={`cv-rot cv-rot--${k}`} style={{ cursor: ROTATE }} title="Rotate (Shift: steps of 15°)" onPointerMove={move} onPointerUp={up}
+                          <i key={`r${k}`} className={`cv-rot cv-rot--${k}`} style={{ cursor: ROTATE }} title={`Rotate (${keyFor("canvas", "turnSteps")}: steps of 15°)`} onPointerMove={move} onPointerUp={up}
                             onPointerDown={(e) => { e.stopPropagation(); capture(e); const q = toPx(at(e)); act.current = { type: "rotate", id: one.id, centre: c, from: (Math.atan2(q[1] - c[1], q[0] - c[0]) * 180) / Math.PI, orig: rot }; }} />,
                           <i key={`h${k}`} className={`cv-handle cv-handle--${k}`} onPointerMove={move} onPointerUp={up}
                             onPointerDown={(e) => { e.stopPropagation(); capture(e); const o = half(-sx, -sy); act.current = { type: "resize", id: one.id, rot, fixed: [c[0] + o[0], c[1] + o[1]] }; }} />,
@@ -794,7 +796,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
               </div>
             </div>
           }
-          statusBar={<StatusBar>{objs.filter((o) => o.kind !== "group").length} objects{photo && <> · {frames.length} frames{picF && <> · the picture is <strong>{picF.name}</strong></>}{scale < 1 && <> · a frame sees more than the photo: the hatched area is beyond it</>}</>}{compare && <> · Compare: two frames side by side, to look at, not to edit</>}{mode === "crop" && picF && <> · Crop: fitted to the picture's frame</>}{cur && curR?.hfov && <> · <strong>{cur.name}</strong> covers {Math.min(100, curR.w * 100).toFixed(0)} % of the photo's width</>}{props.status && <> · {props.status}</>}</StatusBar>} />
+          statusBar={<StatusBar>{count(objs.filter((o) => o.kind !== "group").length, "object")}{photo && <> · {count(frames.length, "frame")}{picF && <> · the picture is <strong>{picF.name}</strong></>}{scale < 1 && <> · a frame sees more than the photo: the hatched area is beyond it</>}</>}{compare && <> · Compare: view only</>}{mode === "crop" && picF && <> · Crop: fitted to the picture's frame</>}{cur && curR?.hfov && <> · <strong>{cur.name}</strong> covers {Math.min(100, curR.w * 100).toFixed(0)} % of the photo's width</>}{props.status && <> · {props.status}</>}</StatusBar>} />
       </div>
     </div>
   );

@@ -66,7 +66,7 @@ export function Summary({ p, call, live, noLight, problems }: { p: Plan; call: n
       <span><strong>{span(p.total)}</strong> planned{live && " for what is left"}{p.blocks > 0 && <>, {span(p.blocks)} of it blocks</>}</span>
       <span>Wrap <strong>{clockOf(p.wrap)}</strong></span>
       {p.unset > 0 && <span>{p.unset} {p.unset === 1 ? "shot" : "shots"} without a duration</span>}
-      {noLight && <span>No Light property on shots: make one (Project, Properties) to plan by the light.</span>}
+      {noLight && <span>No Light property on shots: add one in Settings › Properties to plan by the light.</span>}
       {problems && over.map((b) => <Badge key={b.light} tone="danger" icon="warning">{lightLabel(b.light)}: {fmtLeft(b.over)} over</Badge>)}
       {problems && p.out > 0 && <Badge tone="warning" icon="alert">{p.out} {p.out === 1 ? "shot" : "shots"} out of the light</Badge>}
     </div>

@@ -155,7 +155,7 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
               <div className="sh-pair"><FormField label="Takes"><NumberInput value={length} unit="s" min={0.5} max={600} step={0.5} onChange={setLength} /></FormField><FormField label="Speed"><Checkbox checked={eased} onChange={setEased}>Ease in and out</Checkbox></FormField></div>
             </>
           ) : fixed ? (
-            <FormField label="Focal lengths" hint="One frame per ticked lens of the preset.">
+            <FormField label="Focal lengths" hint="One frame per selected lens of the preset.">
               <span className="sh-chipset">{fixed.map((p) => { const on = (primes ?? fixed).includes(p); return <button type="button" key={p} className={cx(on && "is-on")} onClick={() => setPrimes(on ? (primes ?? fixed).filter((x) => x !== p) : [...(primes ?? fixed), p].sort((a, b) => a - b))}>{p}</button>; })}</span>
             </FormField>
           ) : (
@@ -170,12 +170,12 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
         <div className="sh-gen__preview">
           <div className="sh-gen__stage sh-box">{cur && <Pic seen={cur} mode="outline" label />}</div>
           {smooth ? (
-            <div className="sh-gen__smooth"><span className="sh-box"><Pic seen={seeBetween(photo, frames[0], frames[1], pmap, u, eased)} /></span><div><Slider min={0} max={100} value={Math.round(u * 100)} onChange={(v) => setU(v / 100)} /><small className="oc-num">{cur?.name} · {clock(u * total)} of {clock(total)}</small><small>Drag to look through the move. In the progression it plays by itself.</small></div></div>
+            <div className="sh-gen__smooth"><span className="sh-box"><Pic seen={seeBetween(photo, frames[0], frames[1], pmap, u, eased)} /></span><div><Slider min={0} max={100} value={Math.round(u * 100)} onChange={(v) => setU(v / 100)} /><small className="oc-num">{cur?.name} · {clock(u * total)} of {clock(total)}</small><small>Drag to look through the move.</small></div></div>
           ) : <div className="sh-gen__strip">{frames.map((f, i) => <button type="button" key={f.id} className={cx(i === Math.min(at, frames.length - 1) && "is-on")} onMouseEnter={() => setAt(i)} onClick={() => setAt(i)}><span className="sh-box"><Pic seen={seen(f)} /></span><small>{f.name}</small></button>)}</div>}
           {many && <Banner tone="warning">{mms.length} focal lengths: only the first {MAX} are made. Take a larger step, or a smooth zoom.</Banner>}
           {!ok && <Banner tone="warning">{smooth ? "Start and end are the same focal length." : "At least two focal lengths are needed."}</Banner>}
           {beyond.length > 0 && <Banner tone="info">{beyond.length === frames.length ? "Every frame" : beyond.map((f) => f.name).join(", ")}: sees more than the photo shows.</Banner>}
-          {!inShot.has(photo.id) && <Banner tone="info">{photo.name} is not in this shot yet. Once the zoom is in a progression it counts as the shot's content, without being listed.</Banner>}
+          {!inShot.has(photo.id) && <Banner tone="info">{photo.name} is not in this shot yet; the zoom brings it in.</Banner>}
         </div>
       </div>
     </Dialog>

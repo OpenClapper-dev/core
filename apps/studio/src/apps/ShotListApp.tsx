@@ -57,7 +57,7 @@ export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppPro
     return (
       <div className="sl-win">
         <EmptyState icon="list" title="No shot list yet" action={<Button variant="primary" icon="plus" onClick={() => void make()}>New shot list</Button>}>
-          A shot list is one shooting day: its shots in the order they are shot, with the day's light and the forecast at its location.
+          One shooting day: its shots in order, with the day's light and forecast.
         </EmptyState>
       </div>
     );
@@ -111,7 +111,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
     } catch (e) { toastError(e); }
   };
   const remove = async () => {
-    if (!(await confirm({ title: `Move “${f.name}” to the bin?`, message: "Its shots stay in the project; the list can be restored from the recycle bin for 30 days.", confirmLabel: "Move to bin", danger: true }))) return;
+    if (!(await confirm({ title: `Move “${f.name}” to the recycle bin?`, message: "Its shots stay in the project; the list can be restored from the recycle bin for 30 days.", confirmLabel: "Move to the recycle bin", danger: true }))) return;
     try { await bin({ project: f.project_id! }, [f.id]); onGone(); } catch (e) { toastError(e); }
   };
   const openShot = (id: string) => open({ app: "shot", resource: { type: "shot", id } });
@@ -142,7 +142,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
         toolbar={<Toolbar>
           <TextInput className="sl-name" aria-label="Name" maxLength={120} value={f.name} required onCommit={(to) => rename(f, to).catch(toastError)} />
           <DateInput aria-label="Date" value={doc.date} required onCommit={(date) => save({ date })} />
-          <span className="slp-crew" title="Crew call: when the day starts for the crew; the plan starts there">Crew call
+          <span className="slp-crew">Crew call
             <TimeInput aria-label="Crew call" value={doc.call} onCommit={(call) => save({ call })} />
           </span>
           <Icon name="pin" />
@@ -154,7 +154,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
             items={[...BLOCK_NAMES.map(([n, min]) => ({ id: n, label: `${n} · ${fmtLeft(min)}`, icon: "hourglass" as IconName })), { separator: true as const }, { id: "other", label: "Another block", icon: "plus" as IconName }]} />
           <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add shots</Button>
           <DropdownMenu icon="more" variant="quiet" align="end" onSelect={(id) => void (id === "dup" ? duplicate() : id === "bin" ? remove() : undefined)}
-            items={[{ id: "dup", label: "Duplicate for the day after", icon: "copy" }, { separator: true }, { id: "bin", label: "Move to bin", icon: "trash" }]} />
+            items={[{ id: "dup", label: "Duplicate for the day after", icon: "copy" }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash" }]} />
         </Toolbar>}
         sidebar={sidebar}
         statusBar={<StatusBar>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {shots.length ? `${shots.length} shots · ${done} of ${shots.length} done` : "No shots"} · crew call {doc.call ?? "not set"}{p && <> · {span(p.total)} planned, wrap {clockOf(p.wrap)}{p.out > 0 && <strong> · {p.out} out of the light</strong>}</>}</StatusBar>}>
@@ -231,7 +231,7 @@ function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightO
       <span data-nodrag><DropdownMenu icon="more" variant="quiet" size="sm" align="end" onSelect={pick}
         items={[...lightItems, { id: "after", label: "Add a block after this", icon: "hourglass" as IconName },
           ...(r.kind === "shot" && r.minutes != null ? [{ id: "clear", label: "Clear the duration", icon: "close" as IconName }] : []),
-          { separator: true as const }, { id: "remove", label: "Remove from the list", icon: "close" as IconName }]} /></span>
+          { separator: true as const }, { id: "remove", label: r.kind === "block" ? "Delete the block" : "Remove from the list", icon: "close" as IconName }]} /></span>
     );
     if (r.kind === "block") {
       return (
@@ -255,7 +255,7 @@ function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightO
         {when}
         <Thumb f={shot} ctx={ctx} />
         <span className="sl-row__main">
-          <span className="sl-row__name">{shot?.name ?? "A shot that is gone (in the bin or deleted)"}</span>
+          <span className="sl-row__name">{shot?.name ?? "A shot that is gone (in the recycle bin or deleted)"}</span>
           {prob ? <span className="slp-prob"><Icon name="warning" size={12} />{prob}</span> : <span className="sl-row__set">{facts.set ? <><Icon name="building" size={12} />{facts.set}</> : shot ? "No set" : ""}</span>}
         </span>
         {lightDef && shotAlive && <span data-nodrag><DropdownMenu className="slp-pick" variant="quiet" size="sm" label={<LightTag light={light} bare />} onSelect={pick} items={lightItems.slice(1, -1)} /></span>}
@@ -280,7 +280,7 @@ function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightO
       {rows.map((r, i) => (
         <div key={rowKey(r)} data-sort style={sort.style(i)}>
           {marks(i)}
-          <div className={cls(i)} title={r.kind === "shot" && live(ctx, r.shot) ? "Double-click to open the shot" : undefined}
+          <div className={cls(i)}
             onDblClick={(ev) => { if (r.kind === "shot" && !(ev.target as HTMLElement).closest("[data-nodrag], button, input, .sl-row__grip") && live(ctx, r.shot)) onOpenShot(r.shot); }}>
             {row(i)}
           </div>

@@ -181,7 +181,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
     } else el = <span className="lay-ctl"><CameraButton icon={c.icon as IconName} label={c.label} pressed={i.control === "blackout" && body.look.blackoutOn} />{i.label && "short" in c && <small>{c.short}</small>}</span>;
     // An extension's control while the project has it off: kept in the layout, greyed here, left out on the phone.
     const off = !extensionOn(c.extension);
-    return <span key={i.control} data-ctl={i.control} className={cx("lay-slot", dragged === i.control && "is-dragged", off && "is-off")} title={off ? `${c.label}: needs its extension, left out on the phone` : locked ? c.label : `${c.label}: drag to move it, click to find it in Bars, right-click to remove it`}
+    return <span key={i.control} data-ctl={i.control} className={cx("lay-slot", dragged === i.control && "is-dragged", off && "is-off")} title={off ? `${c.label}: needs its extension, left out on the phone` : c.label}
       onPointerDown={grab(i.control)} onClick={() => findInBars(i.control)} onContextMenu={(e) => controlMenu(e, i.control)}>{el}</span>;
   };
   const drawBar = (b: Bar) => (
@@ -232,7 +232,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
     <PropertySection key={b.id} title={`${b.name || "Bar"} · ${EDGES.find(([e]) => e === b.edge)![1].toLowerCase()}${b.over ? ", over the picture" : ""} · ${b.items.length}`} icon={sideways(b.edge) ? "columns" : "rows"}>
       <PropertyRow label="Name"><TextInput size="sm" value={b.name} disabled={locked} maxLength={40} onInput={(e) => patchBar(b.id, { name: e.currentTarget.value })} /></PropertyRow>
       <PropertyRow label="Edge"><Segmented label={`Edge of ${b.name}`} value={b.edge} disabled={locked} onChange={(v) => patchBar(b.id, { edge: v as Edge })} options={EDGES.map(([value, label]) => ({ value, label }))} /></PropertyRow>
-      <div className="lay-pad"><Switch checked={b.over} disabled={locked} onChange={(v) => patchBar(b.id, { over: v })}>Over the picture: takes no room from it</Switch></div>
+      <div className="lay-pad"><Switch checked={b.over} disabled={locked} onChange={(v) => patchBar(b.id, { over: v })}>Over the picture</Switch></div>
       <PropertyRow label="Controls"><Select size="sm" value={b.distribution} disabled={locked} onChange={(v) => patchBar(b.id, { distribution: v as Distribution })} options={DISTS.map(([value, label]) => ({ value, label }))} /></PropertyRow>
       <ul className="lay-items" {...barTarget("list", b.id, "y")}>
         {b.items.map((i) => { const c = CONTROLS[i.control]; return (
@@ -249,7 +249,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
       <div className="lay-pad lay-row">
         <DropdownMenu size="sm" variant="quiet" icon="plus" label="Add a control" items={unplaced(body[key], activeExtensions()).map((c) => ({ id: c, label: CONTROLS[c].label, icon: CONTROLS[c].icon as IconName, disabled: locked }))} onSelect={(c) => patchBar(b.id, { items: [...b.items, { control: c as ControlId }] })} />
         <span style={{ flex: 1 }} />
-        <Button size="sm" variant="quiet" icon="trash" disabled={locked || b.items.some((i) => i.control === "shutter")} title={b.items.some((i) => i.control === "shutter") ? "Move the shutter to another bar first" : "Remove this bar and the controls on it"} onClick={() => setBars(bars.filter((x) => x.id !== b.id))}>Remove the bar</Button>
+        <Button size="sm" variant="quiet" icon="trash" disabled={locked || b.items.some((i) => i.control === "shutter")} title={b.items.some((i) => i.control === "shutter") ? "Move the shutter to another bar first" : "Delete this bar and the controls on it"} onClick={() => setBars(bars.filter((x) => x.id !== b.id))}>Delete the bar</Button>
       </div>
     </PropertySection>
   );
@@ -262,13 +262,13 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
           {(["camera", "viewfinder"] as const).map((b) => <ListRow key={b} size="lg" icon="lock" selected={id === b} meta="Built in" onClick={() => onPick(b)}>{BUILTIN_LAYOUTS[b].name}</ListRow>)}
           {layouts.map((l) => <ListRow key={l.id} size="lg" icon="camera-layout" selected={id === l.id} meta={devices.find((d) => d.id === (l.body as unknown as LayoutBody | undefined)?.device)?.name ?? "Any device"} onClick={() => onPick(l.id)}>{l.name}</ListRow>)}
         </List>
-        <p className="lay-note">Layouts belong to your account and follow you into every project. The built-in ones are always there to go back to: duplicate one to change it. A device chooses its layout on the phone or in Devices.</p>
+        <p className="lay-note">Yours in every project. A device picks its layout on the phone or in Devices.</p>
       </>
     ) },
     { id: "bars", title: `Bars · ${bars.length}`, icon: "rows", actions: <div className="lay-pad lay-row"><DropdownMenu size="sm" icon="plus" label="Bar" items={EDGES.map(([e, l]) => ({ id: e, label: `At the ${l.toLowerCase()}`, disabled: locked }))} onSelect={(e) => addBar(e as Edge)} /></div>, body: (
       <PropertyList key={id + key}>
         {bars.map(barSection)}
-        <p className="lay-note">Any number of bars at any edge; bars at one edge stack in the order listed. {land ? "In landscape the left and right bars take the full height, and top and bottom bars the width left between them." : "Upright, the top and bottom bars take the full width, and left and right bars the height left between them."} A bar can lie over the picture. Drag a control to another place here or in the preview. Each control at most once per orientation; the shutter in each.</p>
+        <p className="lay-note">Each control at most once per orientation; the shutter in each.</p>
       </PropertyList>
     ) },
     { id: "look", title: "Look", icon: "palette", body: (
@@ -281,14 +281,14 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
           <PropertyRow label="Tint"><Select size="sm" value={look.blackoutColor} disabled={locked} onChange={(v) => change({ ...body, look: { ...look, blackoutColor: v } })} options={BLACKOUT_TINTS.map(([n, c]) => ({ value: c, label: n }))} /></PropertyRow>
           <div className="lay-pad"><Switch checked={look.blackoutOn} disabled={locked} onChange={(v) => change({ ...body, look: { ...look, blackoutOn: v } })}>On when the camera opens</Switch></div>
         </PropertySection>
-        <p className="lay-note">Readouts are controls: add them to any bar in the Bars panel. The built-in layouts keep them in a bar over the picture.</p>
+        <p className="lay-note">Readouts are controls: add them in Bars.</p>
       </PropertyList>
     ) },
     { id: "options", title: "Options", icon: "sliders", body: (
       <PropertyList key={id + "opts"}>
         <PropertySection title="Designed for" icon="mobile">
           <PropertyRow label="Device"><Select size="sm" value={body.device ?? ""} disabled={locked} onChange={(v) => change({ ...body, device: v || null })} options={[{ value: "", label: "Any device (a usual phone)" }, ...devices.map((d) => ({ value: d.id, label: d.name }))]} /></PropertyRow>
-          <p className="lay-note">The preview uses this device's camera area and its real lenses, as it reported them. On another device the layout is laid out for that one.</p>
+          <p className="lay-note">The preview shows this device's screen and lenses.</p>
         </PropertySection>
         <PropertySection title="Controls" icon="sliders">
           <PropertyRow label="Reference frame"><Select size="sm" value={opts.reference.mode === "cycle" ? "cycle" : String(opts.reference.mm)} disabled={locked} onChange={(v) => change({ ...body, options: { ...opts, reference: v === "cycle" ? { mode: "cycle", mm: opts.reference.mm } : { mode: "toggle", mm: Number(v) } } })}
@@ -307,9 +307,9 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
       saved={locked ? undefined : <SavedMark state={status === "invalid" ? "unsaved" : status === "waiting" ? "changed" : "saved"} />}
       tools={(
         <>
-          <Select size="sm" aria-label="Preview as a device" value={asDevice} onChange={setAsDevice} title="Whose camera and real lenses the preview shows; for previewing only"
+          <Select size="sm" aria-label="Preview as a device" value={asDevice} onChange={setAsDevice} title="For the preview only; not saved with the layout"
             options={[{ value: "", label: previewing && phone?.id ? `As ${phone.name || "the device"} (live)` : body.device ? `As ${devices.find((d) => d.id === body.device)?.name ?? "its device"}` : "As a usual phone" }, ...devices.filter((d) => d.id !== body.device).map((d) => ({ value: d.id, label: `As ${d.name}` }))]} />
-          <Select size="sm" aria-label="Preview with an optics preset" value={withPreset} onChange={setWithPreset} title="Whose focal lengths the focal length control shows; for previewing only"
+          <Select size="sm" aria-label="Preview with an optics preset" value={withPreset} onChange={setWithPreset} title="For the preview only; not saved with the layout"
             options={[{ value: "", label: "Sample focal lengths" }, ...presets.map((p) => ({ value: p.id, label: `With ${p.name}` }))]} />
           <Button size="sm" variant="quiet" icon="grid" selected={grid} onClick={() => setGrid(!grid)} title="Outline every bar, here and on the device's live preview">Grid</Button>
         </>
@@ -330,7 +330,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
         { id: "delete", label: "Delete…", icon: "trash", danger: true, disabled: locked, run: () => void remove() },
       ]}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 240, right: 420 } }}
-      status={<>{bars.length} bar{bars.length === 1 ? "" : "s"} · {placed.length} control{placed.length === 1 ? "" : "s"} · drawn for {dev?.name ?? "a usual phone"} ({w} × {h}){!db.camera && dev ? ", its whole screen: the camera's area is reported when the app runs" : ""}</>}>
+      status={<>{bars.length} bar{bars.length === 1 ? "" : "s"} · {placed.length} control{placed.length === 1 ? "" : "s"} · drawn for {dev?.name ?? "a usual phone"} ({w} × {h})</>}>
         <div className="lay-stage">
           {locked && <Banner tone="info" action={<Button size="sm" onClick={() => void duplicate(body, name)}>Duplicate to change</Button>}>A built-in layout cannot be changed.</Banner>}
           {!locked && wrong && <Banner tone="warning">{wrong[0].toUpperCase() + wrong.slice(1)}. It is saved once that is fixed.</Banner>}

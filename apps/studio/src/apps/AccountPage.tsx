@@ -108,7 +108,7 @@ function WorkspaceCard({ ws, meId, onChanged }: { ws: Workspace; meId: string; o
       </div>
       {admin && (
         <form className="st-ws__invite" onSubmit={(e) => { e.preventDefault(); if (email.trim()) void add(); }}>
-          <TextInput size="sm" type="email" placeholder="Email of an account on this instance" value={email} disabled={busy} style={{ flex: "1 1 220px" }} onInput={(e) => setEmail(e.currentTarget.value)} />
+          <TextInput size="sm" type="email" placeholder="Email of an existing account" value={email} disabled={busy} style={{ flex: "1 1 220px" }} onInput={(e) => setEmail(e.currentTarget.value)} />
           <Select size="sm" aria-label="Role for the new member" value={role} style={{ width: 230 }} options={ROLE_OPTIONS.filter((o) => canManage(ws.role, null, o.value))} onChange={(v) => setRole(v as Assignable)} />
           <Button size="sm" type="submit" icon="plus" disabled={busy || !email.trim()}>Add</Button>
         </form>
@@ -126,11 +126,11 @@ export function AccountPage() {
     <>
       <SettingsGroup title="Signed in">
         <div className="st-setrow">
-          <span className="st-inline"><Avatar name={me.name ?? me.email} /><span><strong>{me.name ?? me.email}</strong><br /><span className="st-note">{me.name ? `${me.email} · ` : ""}Accounts are made by an administrator of this instance.</span></span></span>
+          <span className="st-inline"><Avatar name={me.name ?? me.email} /><span><strong>{me.name ?? me.email}</strong>{me.name && <><br /><span className="st-note">{me.email}</span></>}</span></span>
           <Button icon="logout" onClick={() => void signOut()}>Sign out</Button>
         </div>
         <div className="st-setrow">
-          <span><strong>Password</strong><br /><span className="st-note">Every other browser and phone signed in to your account is signed out.</span></span>
+          <span><strong>Password</strong><br /><span className="st-note">Changing it signs out your other browsers and phones.</span></span>
           <Button icon="lock" onClick={() => openDialog((close) => <PasswordDialog email={me.email} close={close} />)}>Change password</Button>
         </div>
       </SettingsGroup>
@@ -161,7 +161,7 @@ export function WorkspacesPage({ list, error, reload, onOpen }: { list: Workspac
   return (
     <SettingsGroup title="Your workspaces">
       <div className="st-setrow">
-        <span className="st-note">Every project belongs to one workspace; its members see it with their role. Your personal workspace is yours; invite people into a shared one. Viewers look, editors change content, admins also manage members.</span>
+        <span className="st-note">A workspace shares its projects with its members.</span>
         <Button icon="plus" onClick={() => void newWorkspace()}>New workspace</Button>
       </div>
       {error && <p className="st-note">{error}</p>}

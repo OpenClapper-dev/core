@@ -76,7 +76,7 @@ function ImportDialog({ root, files, container, where, close }: { root: Root; fi
       <Dialog fixed className="st-import" title={finished ? (failed ? `${done} of ${n} uploaded` : `${photos(done)} uploaded`) : `Uploading ${photos(n)}`} onClose={leave}
         footer={finished
           ? <>{failed > 0 && <Button icon="refresh" onClick={retryUploads}>Try again</Button>}<Button variant="primary" onClick={leave}>Done</Button></>
-          : <Button onClick={leave} title="The photos keep uploading; a notice in the corner shows how far">Hide, keep uploading</Button>}>
+          : <Button onClick={leave}>Hide, keep uploading</Button>}>
         <div className="st-import__sum">
           <span>{done} of {n} done{failed ? ` · ${failed} failed` : ""}</span>
           <span className="st-note">into {where}</span>

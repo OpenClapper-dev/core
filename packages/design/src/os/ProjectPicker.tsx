@@ -20,7 +20,6 @@ export function ProjectPicker({ projects = [], user, env, onPick, onNew, onSignO
     <div className={cx("oc-boot", className)} {...rest}>
       <div className="oc-boot__panel">
         <div className="oc-boot__head"><span className="oc-boot__brand">Projects</span>{env && env !== "production" && <EnvMarker env={env} />}</div>
-        <p className="oc-boot__sub">Open a project to start the desktop</p>
         <ul role="listbox" className="oc-list oc-boot__list">
           {projects.map((p) => <ListRow key={p.id} size="lg" icon="film" meta={p.meta} chevron onClick={() => onPick && onPick(p.id)}>{p.name}</ListRow>)}
         </ul>
