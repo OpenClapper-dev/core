@@ -11,6 +11,7 @@ export * from "./navigation";
 export * from "./data";
 export * from "./feedback";
 export * from "./overlays";
+export * from "./pickers";
 export * from "./dialogs";
 export * from "./chrome";
 export * from "./reorder";

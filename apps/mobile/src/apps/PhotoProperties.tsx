@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { allowedOptions, idOf, LIGHT_LABELS, LIGHTS, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
+import { allowedOptions, idOf, isDate, LIGHT_LABELS, LIGHTS, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
 import { listFiles, type FileRec } from "../api";
 import { currentProject } from "../projects";
 import { libraryFile, useDefinitions } from "../media/library";
 import { setValue, useValues } from "../media/values";
-import { Block, catColor, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
+import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
 
 /**
  * A photo's project properties on the phone (docs/features/properties.md): the same catalogue as in
  * the Studio, in its sections, each with a touch control. Choices open a sheet (a dependent choice
- * offers what its parent allows); text, numbers, dates and positions are typed. Saved at once, or
+ * offers what its parent allows), a date the calendar; text, numbers and positions are typed. Saved at once, or
  * when the server can be reached.
  */
 export function PhotoProperties({ fileId, type: fileType }: { fileId: string; type: string }) {
@@ -33,7 +33,8 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
           ))}
         </View>
       ))}
-      {editing && <ChoiceSheet name={editing.name} def={editing.def} value={values[editing.id]} parent={editing.def.dependsOn ? values[editing.def.dependsOn.property] : undefined}
+      {editing?.def.field === "date" ? <DateSheet title={editing.name} value={isDate(values[editing.id]) ? (values[editing.id] as string) : null} clearable onClose={() => setOpen(null)} onPick={(v) => setValue(fileId, editing.id, v)} />
+        : editing && <ChoiceSheet name={editing.name} def={editing.def} value={values[editing.id]} parent={editing.def.dependsOn ? values[editing.def.dependsOn.property] : undefined}
         onClose={() => setOpen(null)} onChange={(v) => setValue(fileId, editing.id, v)} />}
     </>
   );
@@ -44,7 +45,7 @@ const nameOf = (id: string) => libraryFile(id)?.name;
 function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name: string; def: PropertyDef; value: unknown; parent: unknown; onOpen: () => void; onChange: (v: unknown) => void }) {
   const s = useStyles();
   switch (def.field) {
-    case "text": case "long": case "number": case "date": case "position":
+    case "text": case "long": case "number": case "position":
       return <TypedRow name={name} def={def} value={value} onChange={onChange} />;
     case "yesno":
       return (
@@ -53,6 +54,8 @@ function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name:
           <Seg block options={[{ id: "none", label: "–" }, { id: "yes", label: "Yes" }, { id: "no", label: "No" }]} value={value === true ? "yes" : value === false ? "no" : "none"} onChange={(v) => onChange(v === "none" ? null : v === "yes")} accessibilityLabel={name} />
         </Block>
       );
+    case "date":
+      return <FieldRow label={name} value={valueText(def, value)} onPress={onOpen} trailing={<Icon name="calendar" />} />;
     case "light":
       return <FieldRow label={name} value={valueText(def, value)} placeholder="Any time" onPress={onOpen} />;
     case "id": return null;
@@ -74,7 +77,7 @@ function Swatches({ def, value }: { def: PropertyDef; value: unknown }) {
   return <View style={{ flexDirection: "row", gap: 3 }}>{opts.slice(0, 4).map((o) => <View key={o!.id} style={{ width: 12, height: 12, borderRadius: 6, backgroundColor: catColor(c, o!.color) }} />)}</View>;
 }
 
-/** Text, long text, number, date and position: typed, saved when the field is left; a value that does not fit is not saved. */
+/** Text, long text, number and position: typed, saved when the field is left; a value that does not fit is not saved. */
 function TypedRow({ name, def, value, onChange }: { name: string; def: PropertyDef; value: unknown; onChange: (v: unknown) => void }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -95,7 +98,7 @@ function TypedRow({ name, def, value, onChange }: { name: string; def: PropertyD
     <Block style={{ paddingVertical: 8 }}>
       <Text style={s.label}>{name}{def.unit ? ` (${def.unit})` : ""}</Text>
       <TextInput value={text} onChangeText={setText} onEndEditing={commit} multiline={def.field === "long"} returnKeyType={def.field === "long" ? "default" : "done"}
-        keyboardType={def.field === "number" ? "decimal-pad" : "default"} placeholder={def.field === "date" ? "YYYY-MM-DD" : def.field === "position" ? "Latitude, longitude" : "Not set"} placeholderTextColor={c.textDim}
+        keyboardType={def.field === "number" ? "decimal-pad" : "default"} placeholder={def.field === "position" ? "Latitude, longitude" : "Not set"} placeholderTextColor={c.textDim}
         style={[s.input, def.field === "long" && { minHeight: 96, textAlignVertical: "top" }, !!wrong && { borderColor: c.danger }]} />
       {!!wrong && <Hint>{`Not saved: ${wrong}.`}</Hint>}
     </Block>

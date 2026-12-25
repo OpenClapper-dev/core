@@ -306,6 +306,7 @@ Domain pieces that draw photos (`Framed`, `FramedThumb`, `ShotCard`) stay next t
 | `data.tsx` | `StateMarker`, `SeqBadge`, `PhotoTag`, `ListRow` |
 | `feedback.tsx` | `Banner`, `Empty`, `Skeleton`, `ErrorText`, `useRefreshControl` |
 | `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle; with `keep` (a name) that height is kept on the device and used when it opens again, #426), `SheetList` (edge-to-edge rows), `SheetSearch` |
+| `pickers.tsx` | `DateField`, `TimeField` (in a form), `DateSheet`, `TimeSheet` (opened by a row): see "Dates and times" |
 | `dialogs.tsx` | `confirm`, `notice`, `ConfirmHost`, `toast`, `ToastHost`, `useToastOffset` |
 | `chrome.tsx` | `AppHeader`, `PushScreen`, `Block`, `OfflineBanner`, `SyncIcon`, `SyncCard`, `Badge`, `FieldRow`, `ActionBar` |
 | `reorder.tsx` | `ReorderList`: the one way to reorder a list, by a grip ([Drag and drop](#drag-and-drop)) |

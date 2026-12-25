@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "r
 import { randomUUID } from "expo-crypto";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  addDays, dayMinutes, fileType, fmtAhead, fmtDate, isDate, itemAt, lightProperty, localDate, matchesSearch, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
+  addDays, dayMinutes, fileType, fmtAhead, fmtDate, itemAt, lightProperty, localDate, matchesSearch, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
   rowKey, shotCover, shotFacts, shotId, shotLight, shotRows, slotProblem,
   type FrameValues, type Progression, type Ref, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
@@ -22,7 +22,7 @@ import { openApp } from "../shell/nav";
 import { Day, useNow } from "../shotlist/day";
 import { Budgets, CrewCall, DurSheet, IdPill, LightTag, Marks, PlanLine, PlanStrip, Stepper, Summary, When, type StripItem } from "../shotlist/timing";
 import { docOf, refreshForecast, saveList, shotListView, tick, useKeptForecasts, usePendingTicks } from "../shotlist/store";
-import { Block, Button, Empty, FIXED, Header, Highlight, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
+import { Block, Button, DateField, Empty, FIXED, Header, Highlight, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
 import { registerApp } from "./registry";
 
 type Defs = ReturnType<typeof useDefinitions>;
@@ -346,31 +346,29 @@ function ListsSheet({ lists, cur, today, online, files, onPick, onNew, onClose }
   );
 }
 
-/** Name, date, crew call and location of a list, or a new one. The date as YYYY-MM-DD, with a day back and forth. */
+/** Name, date, crew call and location of a list, or a new one. The date from the calendar, with a day back and forth. */
 function EditSheet({ title, name: name0, doc, files, defs, done, onDone, onClose }: { title: string; name: string; doc: ShotListDoc; files: ReadonlyMap<string, FileRec>; defs: Defs; done: string; onDone: (name: string, date: string, location: string | null, call: string | null) => void; onClose: () => void }) {
   const s = useStyles();
-  const { c } = useTheme();
   const today = localDate();
   const [name, setName] = useState(name0);
   const [date, setDate] = useState(doc.date);
   const [loc, setLoc] = useState<string | null>(doc.location);
   const [call, setCall] = useState<string | null>(doc.call);
-  const good = isDate(date);
   const where = loc ? live(files, loc) : undefined, pos = where ? positionOf(where, defs) : null;
-  const sun = useMemo(() => (good && pos ? dayMinutes(date, pos.lat, pos.lng) : null), [date, good, pos?.lat, pos?.lng]);
+  const sun = useMemo(() => (pos ? dayMinutes(date, pos.lat, pos.lng) : null), [date, pos?.lat, pos?.lng]);
   const locations = [...files.values()].filter((f) => f.type === "location" && !f.deleted_at && !f.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   return (
-    <Sheet visible title={title} onClose={onClose} height={0.86} keep="shotlist.edit" leadLabel="Cancel" doneLabel={done} onDone={() => { if (good) onDone(name.trim().slice(0, 120), date, loc, call); else toast("The date is a day as YYYY-MM-DD", "danger"); }}>
+    <Sheet visible title={title} onClose={onClose} height={0.86} keep="shotlist.edit" leadLabel="Cancel" doneLabel={done} onDone={() => onDone(name.trim().slice(0, 120), date, loc, call)}>
       <Text style={s.label}>Name</Text>
       <Input value={name} onChangeText={setName} placeholder={name0 ? undefined : "Named by the project's pattern"} maxLength={120} />
       <Text style={[s.label, { marginTop: 12 }]}>Date · one list is one shooting day</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
-        <IconButton icon="arrow-left" label="A day earlier" disabled={!good} onPress={() => setDate(addDays(date, -1))} />
-        <Input value={date} onChangeText={setDate} placeholder="YYYY-MM-DD" maxLength={10} style={[{ flex: 1 }, !good && { borderColor: c.danger }]} />
-        <IconButton icon="arrow-right" label="A day later" disabled={!good} onPress={() => setDate(addDays(date, 1))} />
+        <IconButton icon="arrow-left" label="A day earlier" onPress={() => setDate(addDays(date, -1))} />
+        <DateField title="Date" value={date} onPick={(d) => { if (d) setDate(d); }} />
+        <IconButton icon="arrow-right" label="A day later" onPress={() => setDate(addDays(date, 1))} />
         <Button kind="secondary" label="Today" onPress={() => setDate(today)} />
       </View>
-      <Text style={s.hint}>{good ? `${fmtDate(date, today, true)} (${fmtAhead(date, today)})` : "Not a day yet"}</Text>
+      <Text style={s.hint}>{`${fmtDate(date, today, true)} (${fmtAhead(date, today)})`}</Text>
       <CrewCall value={call} onChange={setCall} sun={sun} />
       <Text style={[s.label, { marginTop: 12 }]}>Location · the sun times and the forecast are for it</Text>
       <SheetList flushTop={false}>
