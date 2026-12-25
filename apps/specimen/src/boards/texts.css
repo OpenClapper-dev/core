@@ -1,0 +1,41 @@
+/* The text review board (#538). Prefix tx-: every board's CSS is loaded on every page. */
+.tx-page { box-sizing: border-box; height: 100%; overflow: auto; padding: var(--space-5); background: var(--surface); color: var(--text); font-size: var(--font-size-sm); line-height: var(--leading-body); user-select: text; -webkit-user-select: text; cursor: auto; }
+.tx-prose h4 { margin: var(--space-5) 0 var(--space-3); font-size: var(--font-size-md); }
+.tx-prose h4:first-child { margin-top: 0; }
+.tx-prose ol, .tx-prose ul { margin: 0; padding-left: var(--space-6); }
+.tx-prose li { margin-bottom: var(--space-2); }
+.tx-prose p { margin: var(--space-3) 0 0; color: var(--text-secondary); }
+.tx-prose .tx-changed { margin-top: var(--space-5); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--text); }
+.tx-filters { position: sticky; top: calc(-1 * var(--space-5)); z-index: 1; margin: calc(-1 * var(--space-5)) calc(-1 * var(--space-5)) var(--space-4); padding: var(--space-4) var(--space-5) var(--space-3); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); }
+.tx-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
+.tx-pick > span { width: 72px; color: var(--text-secondary); }
+.tx-pick button { padding: var(--space-1) var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.tx-pick button:hover { background: var(--surface-hover); }
+.tx-pick button.is-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
+.tx-none { color: var(--text-secondary); }
+.tx-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.tx-table th, .tx-table td { padding: var(--space-3); border-bottom: var(--border-w) solid var(--border-divider); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.tx-table thead th { color: var(--text-secondary); font-weight: 400; }
+.tx-table thead th:nth-child(1) { width: 58px; }
+.tx-table thead th:nth-child(2) { width: 21%; }
+.tx-table thead th:nth-child(3), .tx-table thead th:nth-child(4) { width: 27%; }
+.tx-table--words thead th:nth-child(2) { width: 16%; }
+.tx-table--words thead th:nth-child(3) { width: 24%; }
+.tx-table--words thead th:nth-child(4) { width: 20%; }
+.tx-area th { padding-top: var(--space-5); border-bottom-color: var(--border-control); font-size: var(--font-size-md); }
+.tx-area th span { margin-left: var(--space-2); color: var(--text-secondary); font-weight: 400; font-size: var(--font-size-sm); }
+.tx-id { font-family: var(--font-mono); white-space: nowrap; }
+.tx-where code { display: block; margin-top: var(--space-1); color: var(--text-secondary); font-family: var(--font-mono); font-size: var(--font-size-2xs); }
+.tx-kind { display: block; margin-top: var(--space-1); color: var(--text-secondary); }
+.tx-old { background: var(--surface-sunken); }
+.tx-new { font-weight: 600; }
+.tx-gone { display: inline-block; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--danger-tint); color: var(--danger); }
+.tx-ask { display: inline-block; padding: 0 var(--space-3); border-radius: var(--radius-sm); background: var(--warning-tint); color: var(--warning); }
+.tx-why { color: var(--text-secondary); }
+.tx-counts { border-collapse: collapse; }
+.tx-counts th, .tx-counts td { padding: var(--space-2) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); text-align: right; font-variant-numeric: tabular-nums; }
+.tx-counts thead th { color: var(--text-secondary); font-weight: 400; }
+.tx-counts tbody th { text-align: left; font-weight: 400; }
+.tx-counts .tx-sum th, .tx-counts .tx-sum td { font-weight: 600; border-bottom: 0; }
+.tx-base { margin: 0 0 var(--space-3); color: var(--text-secondary); }
+.tx-base code { font-family: var(--font-mono); }
