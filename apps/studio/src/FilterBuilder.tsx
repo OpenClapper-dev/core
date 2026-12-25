@@ -2,8 +2,8 @@
 // all or any, groups nesting four deep, as the first app's Shots filter had it. Fields are the system
 // properties, a photo's facts and the project's properties; each kind brings its operators and value
 // controls. What it builds is a filter file's body, evaluated with the shared code.
-import { Button, DropdownMenu, NumberInput, Segmented, Select, TextInput } from "@openclapper/design";
-import { isGroup, OP_LABELS, OPS_BY_KIND, propertyField, SYSTEM_FIELDS, type FilterField, type FilterGroup, type FilterOp, type FilterRule } from "@openclapper/model";
+import { Button, DateInput, DropdownMenu, NumberInput, Segmented, Select, TextInput } from "@openclapper/design";
+import { isDate, isGroup, OP_LABELS, OPS_BY_KIND, propertyField, SYSTEM_FIELDS, type FilterField, type FilterGroup, type FilterOp, type FilterRule } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { kindOf } from "./fileKinds";
 import type { Definition } from "./props";
@@ -77,9 +77,10 @@ function RuleRow({ rule, fields, onChange, onRemove }: { rule: FilterRule; field
         ? <span className="st-inline"><NumberInput size="sm" value={num(pair[0])} style={{ width: 90 }} onChange={(n) => onChange({ ...rule, value: [n, pair[1]] })} />–<NumberInput size="sm" value={num(pair[1])} style={{ width: 90 }} onChange={(n) => onChange({ ...rule, value: [pair[0], n] })} /></span>
         : <NumberInput size="sm" value={num(rule.value)} style={{ width: 110 }} onChange={(n) => onChange({ ...rule, value: n })} />;
     } else if (f.kind === "date") {
+      const day = (x: unknown) => (isDate(x) ? x : null);
       value = isPair(rule.op)
-        ? <span className="st-inline"><TextInput size="sm" placeholder="YYYY-MM-DD" style={{ width: 120 }} value={String(pair[0] ?? "")} onInput={(e) => onChange({ ...rule, value: [e.currentTarget.value, pair[1]] })} />–<TextInput size="sm" placeholder="YYYY-MM-DD" style={{ width: 120 }} value={String(pair[1] ?? "")} onInput={(e) => onChange({ ...rule, value: [pair[0], e.currentTarget.value] })} /></span>
-        : <TextInput size="sm" placeholder="YYYY-MM-DD" style={{ width: 130 }} value={String(rule.value ?? "")} onInput={(e) => onChange({ ...rule, value: e.currentTarget.value })} />;
+        ? <span className="st-inline"><DateInput size="sm" aria-label="From" value={day(pair[0])} onCommit={(d) => onChange({ ...rule, value: [d ?? "", pair[1]] })} />–<DateInput size="sm" aria-label="To" value={day(pair[1])} onCommit={(d) => onChange({ ...rule, value: [pair[0], d ?? ""] })} /></span>
+        : <DateInput size="sm" aria-label="Date" value={day(rule.value)} onCommit={(d) => onChange({ ...rule, value: d ?? undefined })} />;
     } else {
       value = <TextInput size="sm" placeholder="Text" style={{ width: 150 }} value={String(rule.value ?? "")} onInput={(e) => onChange({ ...rule, value: e.currentTarget.value })} />;
     }

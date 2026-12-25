@@ -4,6 +4,7 @@
  * directly, so the place asked for goes to Open-Meteo (docs/self-hosting.md). Fetching and parsing are apart, so
  * the parser is tested with a stored answer and a client can keep the last forecast for offline.
  */
+import { isDate } from "./dates.ts";
 
 /** How far the forecast reaches: today and the 15 days after it. */
 export const FORECAST_DAYS = 16;
@@ -39,7 +40,6 @@ export interface ForecastDay { hours: ForecastHour[]; daily: ForecastDaily; grid
 /** A day's forecast as fetched, with the place asked for and when, so a kept one can say its age. */
 export interface Forecast extends ForecastDay { date: string; lat: number; lng: number; fetchedAt: string }
 
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const utc = (date: string) => { const [y, m, d] = date.split("-").map(Number); return Date.UTC(y, m - 1, d); };
 
 /** Whole days from `from` to `to` (YYYY-MM-DD); negative when `to` is earlier. */
@@ -123,7 +123,7 @@ export function parseForecast(json: unknown, date: string): ForecastDay | null {
  * when Open-Meteo cannot be reached or answers with an error, so a client can keep what it had.
  */
 export async function fetchForecast(lat: number, lng: number, date: string, today: string, get: typeof fetch = fetch): Promise<Forecast | null> {
-  if (!DATE.test(date) || forecastReach(date, today) !== "in") return null;
+  if (!isDate(date) || forecastReach(date, today) !== "in") return null;
   const res = await get(forecastUrl(lat, lng, date));
   if (!res.ok) throw new Error(`forecast: HTTP ${res.status}`);
   const day = parseForecast(await res.json(), date);

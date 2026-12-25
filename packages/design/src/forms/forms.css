@@ -136,3 +136,43 @@ button.oc-chip.is-selected:active{border-color:var(--accent-pressed);background:
 .oc-numslider__num{flex:none;width:76px}
 .oc-numslider>.oc-slider{flex:1;min-width:48px}
 .oc-swatches__own{border:var(--border-w) dashed var(--border-control)!important}
+/* Date and time: the text is typed, the icon opens the popover. Wide enough for the widest day ("Wed 28 Mar 2026"). */
+.oc-picker{padding:0 var(--space-3);gap:var(--space-2)}
+.oc-picker>.oc-input__btn{margin-right:0}
+.oc-picker .oc-input__el{font-variant-numeric:tabular-nums}
+.oc-picker>.oc-input__state{flex:none;width:20px}
+.oc-date{width:184px}
+.oc-date.oc-input--sm{width:172px}
+.oc-time{width:112px}
+.oc-time.oc-input--sm{width:104px}
+.oc-picker.is-disabled .oc-input__btn{color:inherit}
+.oc-popover.oc-picker__pop{padding:var(--space-4)}
+.oc-picker__foot{display:flex;justify-content:space-between;margin-top:var(--space-3);padding-top:var(--space-3);border-top:var(--border-w) solid var(--border-divider)}
+.oc-cal{width:238px;font-size:var(--font-size-sm)}
+.oc-cal__head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-2)}
+.oc-cal__title{height:var(--control-h-sm);padding:0 var(--space-4);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text);font:var(--weight-bold) var(--font-size-md)/1 var(--font-sans);cursor:default}
+.oc-cal__title:hover{background:var(--wash-hover)}
+.oc-cal__title:active{background:var(--wash-pressed)}
+.oc-cal__title:focus-visible{outline:0;box-shadow:var(--ring)}
+.oc-cal__grid>[role="row"]{display:grid;grid-template-columns:repeat(7,1fr)}
+.oc-cal__grid [role="columnheader"]{display:grid;place-items:center;height:24px;color:var(--text-secondary);font-size:var(--font-size-2xs)}
+.oc-cal__grid [role="gridcell"]{display:grid}
+/* A day, a month, an hour or a minute that can be picked. */
+.oc-cal__pick{position:relative;height:30px;padding:0;box-sizing:border-box;border:var(--border-w) solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--text);font:var(--weight-regular) var(--font-size-sm)/1 var(--font-sans);font-variant-numeric:tabular-nums;cursor:default}
+.oc-cal__pick:hover{background:var(--wash-hover)}
+.oc-cal__pick:active{background:var(--wash-pressed)}
+.oc-cal__pick:focus-visible{outline:0;box-shadow:var(--ring-inset)}
+.oc-cal__pick.is-out{color:var(--text-secondary)}
+.oc-cal__pick.is-today{border-color:var(--border-control);font-weight:var(--weight-bold)}
+.oc-cal__pick.is-on{background:var(--accent);color:var(--text-on-accent);font-weight:var(--weight-bold)}
+.oc-cal__pick.is-on:hover{background:var(--accent-hover)}
+.oc-cal__pick.is-on:active{background:var(--accent-pressed)}
+/* Inside, in the accent's own text colour: a column would cut off a ring around it. */
+.oc-cal__pick.is-on:focus-visible{box-shadow:inset 0 0 0 1px var(--accent),inset 0 0 0 3px var(--text-on-accent)}
+.oc-cal__pick:disabled{color:var(--text-disabled);text-decoration:line-through;pointer-events:none}
+.oc-cal__pick>i{position:absolute;left:50%;bottom:3px;width:4px;height:4px;margin-left:-2px;border-radius:var(--radius-pill);background:currentColor}
+.oc-cal__months{display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:var(--space-2);height:204px}
+.oc-cal__months>.oc-cal__pick{height:auto}
+.oc-clock{width:132px}
+.oc-clock__cols{display:flex;align-items:center;gap:var(--space-2)}
+.oc-clock__col{position:relative;flex:1;display:grid;height:204px;overflow:auto;scrollbar-width:thin}

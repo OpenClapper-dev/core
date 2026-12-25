@@ -2,6 +2,7 @@
 // its rules, and the pure reading of a day's light both clients share. The sun math (daylight.ts) and the forecast
 // (weather.ts) are not interim.
 import type { Ref } from "./files.ts";
+import { clockOf, isClock, isDate, localDate } from "./dates.ts";
 import { localDay, sunTimes, type SunTimes } from "./daylight.ts";
 import { isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, shownOn, valueText, type Light, type PropertyDef } from "./properties.ts";
 import { idOf } from "./idfield.ts";
@@ -31,29 +32,6 @@ export const MAX_SHOTLIST_BLOCKS = 200;
 export const MAX_BLOCK_NAME = 80;
 /** The longest duration of a shot or a block: 12 hours. */
 export const MAX_MINUTES = 720;
-
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-/** A real calendar day as YYYY-MM-DD. */
-export function isDate(v: unknown): v is string {
-  if (typeof v !== "string" || !DATE.test(v)) return false;
-  const [y, m, d] = v.split("-").map(Number);
-  const t = new Date(Date.UTC(y, m - 1, d));
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
-}
-
-/** A time of day as HH:MM, 00:00 to 23:59. */
-export const isClock = (v: unknown): v is string => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-/** HH:MM as minutes of the day; null when it is not a time. Lenient for typing: "9:00" and "0900" are read too. */
-export function parseClock(v: string): number | null {
-  const m = /^\s*(\d{1,2})[:.]?(\d{2})\s*$/.exec(v);
-  if (!m) return null;
-  const h = Number(m[1]), min = Number(m[2]);
-  return h < 24 && min < 60 ? h * 60 + min : null;
-}
-
-/** Today on this device, as YYYY-MM-DD (the local day, not UTC's). */
-export const localDate = (at = new Date()): string =>
-  `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`;
 
 /** A new list's body: today. */
 export const emptyShotList = (): ShotListBody => ({ date: localDate() });
@@ -211,9 +189,6 @@ export function phaseAt(sun: DayMinutes, now: number): "Night" | "Blue hour" | "
 /** The next of the six times after `now`, if the day still has one. */
 export const nextTime = (sun: DayMinutes, now: number): DayTime | null => DAY_TIMES.find((t) => sun[t.key] != null && sun[t.key]! > now) ?? null;
 
-/** Minutes of the day as HH:MM. */
-export const fmtMin = (min: number): string => { const m = Math.floor(min); return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`; };
-
 /** A span of minutes as it is said on set: "1 h 20 min", "45 min". */
 export const fmtLeft = (min: number): string => { const m = Math.max(1, Math.round(min)); return m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m / 60} h`; };
 
@@ -245,9 +220,6 @@ export function fmtDate(date: string, today: string, long = false): string {
   const s = long ? `${wd} ${d} ${mo}` : `${wd.slice(0, 3)} ${d} ${mo.slice(0, 3)}`;
   return date.slice(0, 4) === today.slice(0, 4) ? s : `${s} ${y}`;
 }
-
-/** Adds days to a YYYY-MM-DD date. */
-export const addDays = (date: string, n: number): string => { const [y, m, d] = date.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10); };
 
 // ---------- What a shot shows in the list ----------
 
@@ -372,8 +344,6 @@ export function planDay(entries: readonly PlanEntry[], sun: DayMinutes, call: nu
   return { slots, from, wrap: rows.at(-1)?.s.end ?? from, budgets, total: sum(rows), blocks: sum(rows.filter((x) => x.e.block)), out: rows.filter((x) => x.s.state !== "ok").length, unset: rows.filter((x) => !x.e.block && x.e.minutes == null).length };
 }
 
-/** Minutes as a clock time; past midnight it wraps ("01:10"). */
-export const clockOf = (min: number): string => fmtMin(((min % 1440) + 1440) % 1440);
 
 /** What is wrong with a shot's place, in words; null when it is in its light. */
 export function slotProblem(light: Light | null, s: Slot): string | null {

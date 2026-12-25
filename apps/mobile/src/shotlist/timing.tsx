@@ -7,7 +7,7 @@ import {
   clockOf, crossed, fmtLeft, LIGHT_LABELS, MAX_BLOCK_NAME, MAX_MINUTES, parseClock, slotProblem, windowsOf,
   type Budget, type DayMinutes, type Light, type Plan, type ShotListRow, type Slot,
 } from "@openclapper/model";
-import { Button, FIXED, Icon, IconButton, Input, makeStyles, num, RADIUS, Sheet, type, useTheme, type IconName, type Palette } from "../ui";
+import { Button, FIXED, Icon, IconButton, Input, makeStyles, num, RADIUS, Sheet, TimeField, type, useTheme, type IconName, type Palette } from "../ui";
 
 export const LIGHT_ICON: Record<Light | "any", IconName> = { dawn: "sunrise", golden: "sun-low", day: "sun", dusk: "sunset", night: "moon", any: "bulb" };
 export const lightLabel = (l: Light | null) => (l ? LIGHT_LABELS[l] : "Any time");
@@ -228,14 +228,10 @@ export function DurSheet({ row, title, fresh, online, planLine, onPatch, onTick,
   );
 }
 
-/** The crew call in the list's sheet: typed as HH:MM with a quarter of an hour back and forth (the app has no time picker). */
+/** The crew call in the list's sheet: its picker, with a quarter of an hour back and forth. */
 export function CrewCall({ value, onChange, sun }: { value: string | null; onChange: (v: string | null) => void; sun: DayMinutes | null }) {
   const s = useStyles();
-  const { c } = useTheme();
-  const [text, setText] = useState(value ?? "");
-  useEffect(() => setText(value ?? ""), [value]);
   const m = value ? parseClock(value) : null;
-  const bad = text.trim() !== "" && parseClock(text) == null;
   const set = (min: number) => onChange(clockOf(Math.max(0, Math.min(1439, min))));
   const day = sun?.sunrise != null && sun.sunset != null && m != null ? Math.max(0, sun.sunset - Math.max(m, sun.sunrise)) : null;
   return (
@@ -243,12 +239,11 @@ export function CrewCall({ value, onChange, sun }: { value: string | null; onCha
       <Text style={s.label}>Crew call · when the day starts for the crew</Text>
       <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
         <IconButton icon="minus" label="A quarter of an hour earlier" disabled={m == null} onPress={() => set((m ?? 0) - 15)} />
-        <Input value={text} onChangeText={setText} onEndEditing={() => { const v = parseClock(text); if (text.trim() === "") onChange(null); else if (v != null) set(v); }}
-          placeholder="HH:MM" maxLength={5} keyboardType="numbers-and-punctuation" style={[{ flex: 1 }, bad && { borderColor: c.danger }]} />
+        <TimeField title="Crew call" value={value} clearable onPick={onChange} />
         <IconButton icon="plus" label="A quarter of an hour later" disabled={m == null} onPress={() => set((m ?? 0) + 15)} />
         <Button kind="secondary" label="No crew call" disabled={value == null} onPress={() => onChange(null)} />
       </View>
-      <Text style={s.hint}>{bad ? "Not a time yet: HH:MM" : m == null ? "Not set: the first shot starts when its light does." : `The plan starts at the crew call; a shot whose light begins later waits for it.${sun?.sunrise != null ? ` Sunrise ${clockOf(sun.sunrise)}.` : ""}${day != null ? ` Daylight from the crew call: ${span(day)}.` : ""}`}</Text>
+      <Text style={s.hint}>{m == null ? "Not set: the first shot starts when its light does." : `The plan starts at the crew call; a shot whose light begins later waits for it.${sun?.sunrise != null ? ` Sunrise ${clockOf(sun.sunrise)}.` : ""}${day != null ? ` Daylight from the crew call: ${span(day)}.` : ""}`}</Text>
     </>
   );
 }

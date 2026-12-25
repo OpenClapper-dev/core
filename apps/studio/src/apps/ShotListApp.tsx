@@ -7,10 +7,10 @@ import "../shotlist/shotlist.css";
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  Badge, Button, Checkbox, Dialog, DropdownMenu, EmptyState, Highlight, Icon, NumberInput, SearchInput, Select, SidebarNav, StatusBar, TextInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
+  Badge, Button, Checkbox, DateInput, Dialog, DropdownMenu, EmptyState, Highlight, Icon, NumberInput, SearchInput, Select, SidebarNav, StatusBar, TextInput, TimeInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
 import {
-  addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, isDate, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, matchesSearch, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
+  addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, matchesSearch, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
   parseClock, planDay, planEntries, readShotList, rowKey, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem,
   type DayMinutes, type Light, type Plan, type PresetBody, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
@@ -94,7 +94,6 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
     finally { await loadFiles({ project: f.project_id! }, [f.id]); }
   });
   const setRows = (rows: ShotListRow[]) => void save({ rows });
-  const commitCall = (v: string) => { const c = v ? clockOf(parseClock(v)!) : null; if (c !== doc.call) void save({ call: c }); };
   const location = live(ctx, doc.location);
   const locations = [...ctx.files.values()].filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const pos = location ? positionOf(location, ctx.defs) : null;
@@ -142,9 +141,9 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
       <BrowserLayout sidebarWidth={248} sidebarMax={360} style={{ height: "100%" }}
         toolbar={<Toolbar>
           <TextInput className="sl-name" aria-label="Name" maxLength={120} value={f.name} required onCommit={(to) => rename(f, to).catch(toastError)} />
-          <TextInput className="sl-date" aria-label="Date" type="date" icon="calendar" value={doc.date} required check={isDate} onCommit={(date) => void save({ date })} />
-          <span className="slp-crew" title="Crew call: when the day starts for the crew; the plan starts there"><Icon name="clock" />Crew call
-            <TextInput className="slp-crew__at" aria-label="Crew call" type="time" value={doc.call ?? ""} check={(v) => parseClock(v) != null} onCommit={commitCall} />
+          <DateInput aria-label="Date" value={doc.date} required onCommit={(date) => save({ date })} />
+          <span className="slp-crew" title="Crew call: when the day starts for the crew; the plan starts there">Crew call
+            <TimeInput aria-label="Crew call" value={doc.call} onCommit={(call) => save({ call })} />
           </span>
           <Icon name="pin" />
           <Select aria-label="Location" style={{ width: 220 }} value={doc.location ?? ""} onChange={(v) => void save({ location: v || null })}

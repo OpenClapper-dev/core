@@ -32,6 +32,7 @@ test("values per field type", () => {
   assert.equal(valueError(d("yesno"), false), null);
   assert.equal(valueError(d("date"), "2026-11-24"), null);
   assert.ok(valueError(d("date"), "24.11.2026"));
+  assert.ok(valueError(d("date"), "2026-02-31"));
   assert.equal(valueError(d("position"), { lat: 52.5, lng: 13.4 }), null);
   assert.ok(valueError(d("position"), { lat: 95, lng: 0 }));
   assert.equal(valueError(d("reference"), [PARENT]), null);
@@ -61,6 +62,7 @@ test("fitting a value to a changed definition keeps what still fits", () => {
 test("value text", () => {
   assert.equal(valueText(line, "u4"), "U4");
   assert.equal(valueText({ field: "yesno", attached: [], order: 0 }, true), "Yes");
+  assert.equal(valueText({ field: "date", attached: [], order: 0 }, "2026-12-22"), "Tue 22 Dec 2026");
   assert.equal(valueText({ field: "number", unit: "mm", attached: [], order: 0 }, 35), "35 mm");
 });
 
