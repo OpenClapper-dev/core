@@ -13,7 +13,7 @@ import { adapterState, scan } from "./ble/link";
 import { askBluetooth } from "./ble/permissions";
 import { suggestKinds } from "./bt/registry";
 import { hub, watchAppState } from "./hub";
-import { getDevices, getFixtures, onDevicesChange, onSleepSent, syncDevices } from "./library";
+import { getDevices, getFixtures, onDevicesChange, onEditsSent, syncDevices } from "./library";
 import { forgetGroups, getMeshNetworks, groupsEnabled, setGroupsEnabled } from "./meshNetworks";
 import { pairingFailure } from "./pairingText";
 import { provisionFixture } from "./provisionFlow";
@@ -106,8 +106,8 @@ function handle(r: HardwareRequest) {
   }
 }
 
-// A sleep or wake made on this phone reached the server: the proxy (here or on another phone) takes the list again.
-onSleepSent(() => request({ type: "sync" }));
+// A Sleep, Wake or Keep on made on this phone reached the server: the proxy (here or on another phone) takes the list again.
+onEditsSent(() => request({ type: "sync" }));
 
 /** Everything on the channel: requests (acted on only while this phone is the proxy) and other phones' reports. */
 onChannel(HARDWARE_CHANNEL, (m) => {
