@@ -7,7 +7,7 @@ import { loadLibrary, useCanvases } from "../media/library";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen } from "../shell/nav";
-import { Empty, Header, Screen, toast, usePullRefresh } from "../ui";
+import { Empty, Header, Layers, Screen, toast, usePullRefresh } from "../ui";
 import { CanvasWeb } from "./CanvasView";
 import { CanvasTile } from "./Media";
 import { registerApp } from "./registry";
@@ -28,19 +28,21 @@ function Canvases({ active }: { active: boolean }) {
   useEffect(() => onOpen("canvas", setOpen), []);
   useBack(open ? () => setOpen(null) : null, active);
   const editing = canvases.find((c) => c.id === open);
-  if (open) return <CanvasWeb id={open} name={editing?.name ?? "Canvas"} onClose={() => setOpen(null)} />;
   const make = async () => {
     if (!project || !canCall()) { toast("A new canvas needs a connection", "danger"); return; }
     try { const id = randomUUID(); await putFile(id, { type: "canvas", project_id: project.id, body: emptyCanvas() as unknown as Record<string, unknown> }); await loadLibrary(); setOpen(id); }
     catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
   return (
-    <Screen scroll={false} header={<Header title="Canvas" sub={project?.name} actions={[{ icon: "plus", label: "New canvas", onPress: () => void make() }]} />}>
-      <FlatList key={cols} data={canvases} numColumns={cols} keyExtractor={(c) => c.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
-        columnWrapperStyle={{ gap: 2, paddingHorizontal: 2 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
-        ListEmptyComponent={<Empty icon="brush" title="No canvases yet" body="Make one with the plus." />}
-        renderItem={({ item }) => <View style={{ flex: 1 / cols, aspectRatio: 4 / 3 }}><CanvasTile v={item} onPress={() => setOpen(item.id)} /></View>} />
-    </Screen>
+    <Layers>
+      <Screen scroll={false} header={<Header title="Canvas" sub={project?.name} actions={[{ icon: "plus", label: "New canvas", onPress: () => void make() }]} />}>
+        <FlatList key={cols} data={canvases} numColumns={cols} keyExtractor={(c) => c.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
+          columnWrapperStyle={{ gap: 2, paddingHorizontal: 2 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
+          ListEmptyComponent={<Empty icon="brush" title="No canvases yet" body="Make one with the plus." />}
+          renderItem={({ item }) => <View style={{ flex: 1 / cols, aspectRatio: 4 / 3 }}><CanvasTile v={item} onPress={() => setOpen(item.id)} /></View>} />
+      </Screen>
+      {open && <CanvasWeb id={open} name={editing?.name ?? "Canvas"} onClose={() => setOpen(null)} />}
+    </Layers>
   );
 }
 

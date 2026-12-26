@@ -1,6 +1,6 @@
 /** Screen chrome: the header, a screen with header and footer, the offline banner, badges, field rows, the action bar. */
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
-import { Pressable, ScrollView, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
+import { Children, useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { isOfflineMode, useOnline } from "../net";
 import { BORDER, FIXED, makeStyles, num, SIZE, type, useTheme } from "./theme";
 import { IconButton } from "./actions";
@@ -47,6 +47,19 @@ export function Screen({ header, children, footer, scroll = true, still, onRefre
         ? <ScrollView ref={body} style={{ flex: 1 }} scrollEnabled={!still} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={onRefresh ? refresh : undefined}>{children}</ScrollView>
         : <View style={{ flex: 1 }}>{children}</View>}
       {footer && <ActionBar>{footer}</ActionBar>}
+    </View>
+  );
+}
+
+/**
+ * Screens one over the other: a list and, over it, what was opened from it. What lies below stays as it is, so going
+ * back finds the list where it was scrolled; it takes no touch and a screen reader passes it over.
+ */
+export function Layers({ children }: { children: ReactNode }) {
+  const all = Children.toArray(children);
+  return (
+    <View style={{ flex: 1 }}>
+      {all.map((child, i) => <View key={(child as { key?: string }).key ?? i} style={StyleSheet.absoluteFill} importantForAccessibility={i < all.length - 1 ? "no-hide-descendants" : "auto"}>{child}</View>)}
     </View>
   );
 }
