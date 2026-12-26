@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from "react";
+import { ScrollView } from "react-native";
+import type { FileRec } from "../api";
+import { countOf, kindOf } from "../browse/kinds";
+import { listed } from "../browse/listing";
+import { Listing, useLibraryRefresh, useSearch, useShelf, viewAction, type Shelf } from "../browse/parts";
+import { useListView, useMode, type Mode } from "../browse/views";
+import { importPictures } from "../media/importPictures";
+import { loadLibrary } from "../media/library";
+import { useProject } from "../projects";
+import { useBack } from "../shell/back";
+import { onOpen, openApp } from "../shell/nav";
+import { Block, Chip, Empty, Header, Layers, Screen, Seg, toast } from "../ui";
+import { FilePage, hasPage } from "./FilePage";
+import { appOf, registerApp } from "./registry";
+
+/** What Files can be narrowed to, as the Studio's Quick access: the types that open on the phone. */
+const TYPES = ["photo", "shot", "set", "location", "canvas"];
+
+/** A folder, a collection or a file opened over the list; a photo with the photos it was among. */
+interface Open { id: string; list?: string[] }
+
+/**
+ * Files on the phone (#597, docs/features/phone-app.md): the project's folders with every type in them, or narrowed to
+ * a type, then with only the folders that hold it, or all of it without folders. Everything opened on the way lies over
+ * what it was opened from. A tab of its own, or over an app's start screen (`onClose`) where Files is no tab.
+ */
+export function FilesScreen({ active, type: first = null, onClose }: { active: boolean; type?: string | null; onClose?: () => void }) {
+  const project = useProject();
+  const shelf = useShelf();
+  // `seq`: asked for again from an app, the list starts anew.
+  const [at, setAt] = useState<{ type: string | null; seq: number }>({ type: first, seq: 0 });
+  const [stack, setStack] = useState<Open[]>([]);
+  const start = (type: string | null) => { setStack([]); setAt((x) => ({ type, seq: x.seq + 1 })); };
+  useEffect(() => (onClose ? undefined : onOpen("files", start)), []);
+  useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
+  const of = useRef(project?.id);
+  useEffect(() => { if (of.current !== project?.id) { of.current = project?.id; start(null); } }, [project?.id]);
+
+  const push = (o: Open) => setStack((st) => [...st, o]);
+  const pop = () => setStack((st) => st.slice(0, -1));
+  const open = (f: FileRec, list?: string[]) => {
+    if (f.type === "shortcut") { const to = f.refs?.find((r) => r.kind === "target")?.to, target = to && shelf.map.get(to); if (target) { open(target); return; } }
+    if (f.type === "folder" || f.type === "collection" || hasPage(f.type)) { push({ id: f.id, list }); return; }
+    const app = { shotlist: "shotlist", flow: "flows" }[f.type];
+    if (!app) toast(`“${shelf.names.label(f)}” opens in the Studio`, "neutral");
+    else if (!openApp(app, f.id)) toast(`${appOf(app)?.label ?? kindOf(f.type).plural} is not a tab on this device (Settings › Tabs)`, "danger");
+  };
+  // What was deleted meanwhile is passed over.
+  const over = stack.flatMap((o) => { const f = shelf.map.get(o.id); return f && !f.deleted_at ? [{ o, f }] : []; });
+  const front = (i: number) => active && i === over.length - 1;
+  return (
+    <Layers>
+      <Place key={at.seq} shelf={shelf} active={front(-1)} type={at.type} onType={(type) => setAt((x) => ({ ...x, type }))} here={null} back={onClose} open={open} />
+      {over.map(({ o, f }, i) => (hasPage(f.type)
+        ? <FilePage key={i} f={f} shelf={shelf} active={front(i)} back={pop} list={o.list} go={(id) => setStack((st) => st.map((x) => (x === o ? { ...o, id } : x)))} open={open} />
+        : <Place key={i} shelf={shelf} active={front(i)} type={at.type} here={f} back={pop} open={open} />))}
+    </Layers>
+  );
+}
+
+/** One place: the top level (with the choice of a type), a folder or a collection. */
+function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf; active: boolean; type: string | null; onType?: (t: string | null) => void; here: FileRec | null; back?: () => void; open: (f: FileRec, list?: string[]) => void }) {
+  const project = useProject();
+  const [view, setView] = useListView("files");
+  const [mode, setMode] = useMode(type);
+  const refresh = useLibraryRefresh();
+  const kind = type ? kindOf(type) : null, plural = kind?.plural.toLowerCase() ?? "files";
+  const search = useSearch(plural);
+  useBack(search.open ? search.close : back, active);
+  const flat = mode === "all" && !here;
+  const items = listed(shelf.files, { folder: here?.id ?? null, type, flat, matches: search.q ? shelf.matches(search.q) : null });
+  const photos = items.filter((f) => f.type === "photo").map((f) => f.id);
+  const sub = !here ? project?.name : shelf.names.line(here, here.type === "collection" ? `Collection · ${countOf(shelf.photos(here.id).length, "photo")}` : kind ? `Folder · ${kind.plural}` : "Folder");
+  return (
+    <Screen scroll={false} header={<Header title={here ? shelf.names.label(here) : "Files"} sub={sub} onBack={back}
+      actions={[(!type || type === "photo") && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id ?? null); } }, search.action, viewAction(view, setView)]} />}>
+      {search.field}
+      <Listing items={items} shelf={shelf} view={view} query={search.q} typed={!type || type === "photo"} where={flat || !!search.q} refresh={refresh}
+        head={onType && <>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
+            {[null, ...TYPES].map((t) => <Chip key={t ?? "all"} label={t ? kindOf(t).plural : "All files"} icon={t ? kindOf(t).glyph : "folder"} check={false} selected={type === t} onPress={() => onType(t)} />)}
+          </ScrollView>
+          {kind && !search.q && <Block style={{ paddingTop: 0 }}><Seg<Mode> block options={[{ id: "folders", label: "Folders" }, { id: "all", label: `All ${plural}` }]} value={mode} onChange={setMode} accessibilityLabel={`${kind.plural} by folder or all`} /></Block>}
+        </>}
+        onPress={(f) => open(f, f.type === "photo" ? photos : undefined)}
+        empty={search.q ? <Empty icon="search" title="Nothing matches" body={here ? `Searched in “${shelf.names.label(here)}” and below.` : undefined} />
+          : <Empty icon={kind?.glyph ?? "folder-open"} title={here ? "Nothing in here yet" : `No ${plural} yet`} />} />
+    </Screen>
+  );
+}
+
+registerApp({ id: "files", label: "Files", icon: "folder", needsProject: true, Screen: FilesScreen });

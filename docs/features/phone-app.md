@@ -16,8 +16,8 @@ One app, five installs side by side, each with its own package id, storage and i
 - **Gates** (`shell/Gates.tsx`, `shell/signin.ts`): without a session the app opens on the sign-in gate: sign in (email and password, the Studio's account, client `mobile`, a bearer token in the keystore, `src/auth.ts`) or continue without an account. Whoever continued without is not asked again at every start; a request answered with 401 shows the gate again. An app that works inside a project shows the project list in its place until one is chosen; Settings is always reachable.
 - **Android back**: a sheet or a page of an app goes back first (`shell/back.ts`), then the first tab, then out of the app.
 - **Sync** (`src/sync.ts`): projects first (a project made on the phone is created on the server; a name that exists there makes the phone take that project and repoint what refers to the old id), then the preferences and the device, then the steps other modules add. It runs at start, on sign-in, when the app comes to the front, when the server answers again, and every 20 s while it does not.
-- **Pull down to refresh** (#525, `usePullRefresh` and `Screen`'s `onRefresh` in `src/ui/`): every list of server data loads again when pulled down: Media, Canvas, Shots, Sets, Locations (the list; also a shot's, set's or location's page) take the project's files again, Flows its flows, Hardware the mesh networks and the devices and asks the proxy for its state, Settings (the hub and its pages with the account's data: project, this device, camera, appearance) runs the sync. Not the Camera, and not Tabs on this device: its rows are dragged, and Android's refresh takes a drag downwards for itself.
-- **Going back finds the list where it was** (`Layers` in `src/ui/chrome.tsx`): what is opened from Shots, Sets, Locations, Canvas or Media (also each folder and collection on the way) lies over the list, which stays mounted below.
+- **Pull down to refresh** (#525, `usePullRefresh` and `Screen`'s `onRefresh` in `src/ui/`): every list of server data loads again when pulled down: Files, Media, Canvas, Shots, Sets, Locations (the list; also a shot's, set's or location's page) take the project's files again, Flows its flows, Hardware the mesh networks and the devices and asks the proxy for its state, Settings (the hub and its pages with the account's data: project, this device, camera, appearance) runs the sync. Not the Camera, and not Tabs on this device: its rows are dragged, and Android's refresh takes a drag downwards for itself.
+- **Going back finds the list where it was** (`Layers` in `src/ui/chrome.tsx`): what is opened from Files, Shots, Sets, Locations, Canvas or Media (also each folder and collection on the way) lies over the list, which stays mounted below.
 - **The keyboard** covers nothing one types for: a `Screen` and a `Sheet` end above it (`useKeyboardOver`; the app draws edge to edge, so Android does not make room), and Hardware's list scrolls its search field to the top.
 - **The catalogue** (`src/apps/registry.ts`): an app has the catalogue's id, a label, a glyph, whether it needs a project, and its screen.
 
@@ -50,14 +50,38 @@ Each lens keeps its 35 mm equivalent (`focal35`: Camera2's focal length × 43.27
 
 The base camera: [capture](capture.md).
 
+## Lists of files (`src/browse/`, #597)
+
+Files and every app's start screen list files with the same parts (`parts.tsx`): what a file looks like, what it says of itself and how it is found do not depend on the app.
+
+- **List or grid**, by the button in the header, remembered per app on this device (`views.ts`). A list first in Files, Shots, Sets and Locations, a grid first in Media and Canvas.
+- **A row**: the picture (its own, a collection's first photo, a shot's cover), what the file is called, its name where that is something else, then the facts: the set of a shot, the location of a set, when it was changed or taken, whether it still waits to be uploaded; a folder what it holds at any depth (`holdsText`, the Studio's words, #596). Where a list goes beyond one folder, also the folder or collection it is in.
+- **A card**: the picture with the name on it. A photo's card has no name, unless it was searched for.
+- **Search** (the magnifier in the header) finds by name, by any property value and by the name of a photo's collection, as in the Studio, and marks what matched; a value the row does not show is named ("Set: Kitchen"). Android's back closes the search first.
+
+## Files (`src/apps/Files.tsx`, #597)
+
+The project's folders with every type in them, as the Studio's [Files](files.md). A tab one adds (Settings, Tabs on this device); off by default.
+
+- **What it lists** (`browse/listing.ts`, tested, on the shared rules in `packages/model/src/browse.ts`): folders and collections first, by name; photos by when they were taken, the newest first, in a collection and in Photos. Files inside another file and the project's settings are not listed. The Desktop folder is, since files lie in it.
+- **Narrowed to a type** by the chips at the top: Photos (with their collections), Shots, Sets, Locations, Canvases. Then only the folders that hold something of the type at any depth are left. **All shots** (and so on) lists the type without folders; the last choice is remembered per type on this device.
+- **A search looks through everything below the open folder.**
+- **Opening:** a folder or a collection opens over the list; a photo, canvas, shot, set and location on its page (`FilePage.tsx`, the same as in their own apps), a shortcut what it points at, a shot list and a flow in their tab, if the device has it. Everything else (a timeline, a filter) says that it opens in the Studio.
+- **Import** from the phone puts the pictures into the open folder or collection.
+- No lanes, and nothing is moved, renamed or deleted here.
+
+## Start screens (`src/apps/StartScreen.tsx`, #597)
+
+Shots, Sets, Locations and Canvas open on the 24 files of their type changed last, the newest first (as the Studio's start screens, #573), with New (the plus; needs a connection) and a search through all of them. The last row, **Browse in Files**, says how many there are and brings up Files at that type: the tab, or, where Files is no tab on this device, Files over the app, which back closes. Media has the same last row under all its photos.
+
 ## Media (`src/apps/Media.tsx`, `src/media/library.ts`)
 
 - The active project's photos, collections and folders (`GET /api/files`), kept on the phone so Media opens at once and offline; photos still in the queue are merged in with a badge (waiting, preview sent, stuck). Reloads when the tab comes to the front, on pull, at every sync and when an upload's preview arrived.
-- **All photos or folders** (a switch at the top): every photo of the project, or the folders with what sits at the top level below them; a folder opens with its subfolders, collections and photos. A folder's row says what it holds at any depth, by type and in the Studio's words ("5 folders · 42 photos", "Empty"; `holdsText` in `packages/model`, #596); photos still in the queue count.
-- **Collections stacked or spread** (a switch of two next to All photos / Folders; alone in a folder): a stack in its colour with the count and name, opening on its photos; spread out, each photo carries its collection's mark (Settings, Appearance: bar, bar left, dot or frame, the Studio's preference).
+- **Every photo of the project**, with its collections and canvases. Folders are browsed in Files (#597).
+- **Collections stacked or spread out** (a switch at the top, once there is a collection): a stack in its colour with the count and name, opening on its photos; spread out, each photo carries its collection's mark (Settings, Appearance: bar, bar left, dot or frame, the Studio's preference).
 - **Import** from the phone (the upload button in the header): [capture](capture.md#what-a-capture-produces-srcmediapipelinets).
-- **Select several** (long-press a photo; the header has no tick since #547): **New collection** puts them into one, named by the project's naming pattern (the server's counter, so a number is never repeated; #548), in a random one of the eight colours, where they are. Needs a connection.
-- **Stepping and full screen** (#557, `apps/PhotoViewer.tsx`): on a photo, a swipe left or right goes to the next or previous one of the list the grid showed when it was opened (its order; opened from a stack, the collection's photos; opened from elsewhere, its collection's or folder's), photos only; the header says where ("3 / 12"); the ends stop, no wrap. A tap on the picture shows it alone on black: swipe there too, pinch or double-tap to zoom (zoomed in, the original is loaded over the preview; a photo still in the queue stays at its preview), tap or back to leave. Plain touch handling, no gesture library.
+- **Select several** (long-press a photo; the header has no tick since #547): **New collection** puts them into one, named by the project's naming pattern (the server's counter, so a number is never repeated; #548), in a random one of the eight colours, at the top level of the project. Needs a connection.
+- **Stepping and full screen** (#557, `apps/PhotoViewer.tsx`): on a photo, a swipe left or right goes to the next or previous one of the list it was opened from (its order; opened from a stack, the collection's photos; opened from elsewhere, its collection's or folder's), photos only; the header says where ("3 / 12"); the ends stop, no wrap. A tap on the picture shows it alone on black: swipe there too, pinch or double-tap to zoom (zoomed in, the original is loaded over the preview; a photo still in the queue stays at its preview), tap or back to leave. Plain touch handling, no gesture library.
 - **A photo**: its preview, name (rename), facts (taken, size, lens readout, angle of view, device), where it is (folder, collection), its project properties (`apps/PhotoProperties.tsx`, below), the collection (put in, take out), the recycle bin. A photo not yet announced to the server is deleted for good instead, after asking. A stuck one shows the server's error with Retry and Delete.
 - Images come from the phone when it has them (sent from here, or the project kept on the device), else from the server (`GET /api/photos/:id/image`, cached by `expo-image`).
 

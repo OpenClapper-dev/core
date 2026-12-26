@@ -4,6 +4,7 @@ import { Image } from "expo-image";
 import { aspectFrame, opticsFrame } from "@openclapper/fov-math";
 import { frameOptics, frameValuesError, type CanvasBody, type CanvasFrame, type FrameValues, type PresetBody } from "@openclapper/model";
 import { authHeaders, canvasImageUrl, getFile, type FileRec } from "../api";
+import { kindOf } from "../browse/kinds";
 import { imageSource } from "../media/cache";
 import { FIXED, Icon, useTheme } from "../ui";
 
@@ -91,9 +92,11 @@ export function useSeen(ref: PicRef | null, files: ReadonlyMap<string, FileRec>,
 /** The picture, cropped to its frame and fitted into `width` × `height` (letterboxed); beyond the photo is dark. */
 export function Picture({ seen, width, height, overlay }: { seen: ReturnType<typeof useSeen>; width: number; height: number; overlay?: { uri: string; headers: Record<string, string> } | null }) {
   const { c } = useTheme();
+  /** The picture that could not be loaded (a canvas never rendered): its glyph instead of black. */
+  const [failed, setFailed] = useState<string | null>(null);
   if (!seen) return <View style={{ width, height, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}><Icon name="alert" size={22} color={c.textDim} /></View>;
-  if (!seen.src) return <View style={{ width, height, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}><Icon name="file" size={24} color={c.textDim} /></View>;
-  const r = seen.rect;
+  if (!seen.src || seen.src.uri === failed) return <View style={{ width, height, alignItems: "center", justifyContent: "center", backgroundColor: c.surface }}><Icon name={kindOf(seen.file.type).glyph} size={24} color={c.textDim} /></View>;
+  const r = seen.rect, uri = seen.src.uri;
   const boxAspect = r ? (r.w * seen.aspect) / r.h : seen.aspect;
   const bw = Math.min(width, height * boxAspect), bh = bw / boxAspect;
   const sw = r ? bw / r.w : bw, sh = sw / seen.aspect;
@@ -101,7 +104,7 @@ export function Picture({ seen, width, height, overlay }: { seen: ReturnType<typ
     <View style={{ width, height, alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg }}>
       <View style={{ width: bw, height: bh, overflow: "hidden", backgroundColor: FIXED.photoBg }}>
         {/* The view has the picture's own aspect, so "cover" shows the same as "fill" but lets expo-image decode at the view's size: with "fill" it never downscales, and full 2048 px bitmaps made long lists stutter. */}
-        <Image source={seen.src} contentFit="cover" style={{ position: "absolute", width: sw, height: sh, left: r ? -r.x * sw : 0, top: r ? -r.y * sh : 0 }} />
+        <Image source={seen.src} contentFit="cover" onError={() => setFailed(uri)} style={{ position: "absolute", width: sw, height: sh, left: r ? -r.x * sw : 0, top: r ? -r.y * sh : 0 }} />
         {overlay && <Image source={overlay} contentFit="fill" style={{ position: "absolute", left: 0, top: 0, width: bw, height: bh }} />}
       </View>
     </View>
