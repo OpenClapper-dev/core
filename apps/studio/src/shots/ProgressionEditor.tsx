@@ -285,7 +285,7 @@ export function useProgressionEditor(p: EditorProps) {
         ...p.progs.map((x) => ({ id: `go:${x.id}`, label: x.name, checked: x.id === p.file.id })),
         { separator: true as const },
         { id: "new", label: "New progression", icon: "plus" as const, disabled: readonly },
-        { id: "rename", label: "Rename…", icon: "edit" as const, disabled: readonly },
+        { id: "rename", label: "Rename", icon: "edit" as const, disabled: readonly },
         { id: "dup", label: "Duplicate", icon: "copy" as const, disabled: readonly },
         { id: "del", label: "Delete…", icon: "trash" as const, danger: true, disabled: readonly },
       ]} onSelect={(id) => (id.startsWith("go:") ? p.pick(id.slice(3)) : id === "new" ? p.addNew() : id === "rename" ? p.rename() : id === "dup" ? p.duplicate() : p.remove())} />

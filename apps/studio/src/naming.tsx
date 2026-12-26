@@ -11,9 +11,10 @@ import { toast, toastError } from "./hosts";
  * Naming files where they are shown (#587, docs/design.md "Naming"): one per view that lists files (Files, a start
  * screen, the desktop). A new file is made at once with its pattern's name and that name opens for editing; Rename
  * opens the same editor. A file the view does not show as a row, card or icon (a map's pins, a board without a lane
- * for it) is named in a dialog instead. `pane` holds the view's items, `open` opens a new canvas once Enter named it.
+ * for it) is named in a dialog instead. `pane` holds the view's items, `open` opens a new canvas once Enter named it, `save` is for
+ * a view that renames under an edit lock.
  */
-export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<string, FileRec>, open: (f: FileRec) => void) {
+export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<string, FileRec>, open: (f: FileRec) => void, save: (f: FileRec, name: string) => Promise<unknown> = store.rename) {
   const [at, setAt] = useState<{ id: string; made: boolean } | null>(null);
   /** Named with a key just now: sorted into its new place, it is brought back into sight. */
   const placed = useRef<string | null>(null);
@@ -30,7 +31,7 @@ export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<strin
     if (pane.current?.querySelector(".oc-nameedit")) return;
     const f = files.get(at.id);
     setAt(null);
-    if (f) void ops.renameFile(f).then((named) => { if (named && at.made && opensNamed(f.type)) open(f); });
+    if (f) void ops.renameFile(f, save).then((named) => { if (named && at.made && opensNamed(f.type)) open(f); });
   }, [at]);
   const click = useNameClick((id) => { const f = files.get(id); if (f && !f.fixed) rename(f); });
   return {
@@ -47,7 +48,7 @@ export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<strin
     click,
     /** The editor in place of this file's name, while it is the one being named. */
     edit: (f: FileRec) => (at?.id !== f.id ? undefined : (
-      <NameEdit name={f.name} aria-label={`Name of the ${kindOf(f.type).label.toLowerCase()}`} check={ops.nameCheck} onSave={(to) => store.rename(f, to)} onLost={toastError}
+      <NameEdit name={f.name} aria-label={`Name of the ${kindOf(f.type).label.toLowerCase()}`} check={ops.nameCheck} onSave={(to) => save(f, to)} onLost={toastError}
         onDone={(by) => {
           if (by !== "leave") placed.current = f.id;
           setAt((x) => (x?.id === f.id ? null : x));

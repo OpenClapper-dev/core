@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import type { PresetBody, PropertyDef } from "@openclapper/model";
+import { holdsText, type PresetBody, type PropertyDef } from "@openclapper/model";
 import { binFiles, canCall, getFile, listFiles, moveFiles, putFile, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
 import { currentProject } from "../projects";
@@ -88,12 +88,13 @@ export function loadLibrary(): Promise<void> {
       // Canvases without their bodies (those can be large): a canvas's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; canvases made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
-      // INTERIM (#617): flows and timelines by name only (no bodies), so a shot's content names them offline.
+      // INTERIM (#617): flows and timelines by name only (no bodies), so a shot's content names them offline; filters and
+      // shortcuts so that a folder counts what the Studio counts (#596).
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,canvas", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,preset", body: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
-        listFiles(root, { type: "flow,timeline" }),
+        listFiles(root, { type: "flow,timeline,filter,shortcut" }),
       ]);
       store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed), ...photos, ...places, ...named], loaded: new Date().toISOString() });
       if (settings.get().keepProject) void keepOnPhone();
@@ -133,6 +134,14 @@ export function useLibrary(): { photos: MediaPhoto[]; holders: Holder[]; loaded:
   ].sort((a, b) => (a.taken ?? "").localeCompare(b.taken ?? ""));
   const holders = files.filter((f) => f.type === "folder" || f.type === "collection").map((f): Holder => ({ id: f.id, type: f.type as Holder["type"], name: f.name, container: f.container, color: (f.body?.color as number | string | undefined) ?? 1, created: f.created_at }));
   return { photos, holders, loaded: lib && lib.projectId === project?.id ? lib.loaded : null };
+}
+
+/** What a folder or collection holds at any depth, in the Studio's words (#596); photos still in the queue count too. */
+export function useHolds(): (id: string) => string {
+  const { photos } = useLibrary();
+  const lib = store.use();
+  const files = [...(lib?.files ?? []).filter((f) => f.type !== "photo"), ...photos.map((p) => ({ id: p.id, type: "photo", container: p.container }))];
+  return (id) => holdsText(files, id);
 }
 
 function fromQueue(x: QueuedPhoto): MediaPhoto {

@@ -49,8 +49,8 @@ export function NameEdit({ name, onSave, check, onDone, onLost, "aria-label": la
   const end = (by: NamedBy) => {
     if (s.over) return;
     s.over = true;
-    // The keys go on where they were: on the card the field stood in.
-    if (by !== "leave") el.current?.closest<HTMLElement>(".oc-filecard")?.focus({ preventScroll: true });
+    // The keys go on where they were: on the card or row the field stood in.
+    if (by !== "leave") el.current?.closest<HTMLElement>(".oc-filecard, [data-file-id]")?.focus({ preventScroll: true });
     now.current.onDone(by);
   };
   /** Stays open with what is wrong. The focus comes back unless the person went on to something else. */

@@ -34,6 +34,19 @@ test("singletons dedupe on the app alone; per-resource apps keep one resource-le
   assert.notEqual(c, e);
 });
 
+test("a multi app opened without a resource gets a new window each time, one per resource stays", () => {
+  fresh();
+  const files = (extra: Partial<wm.OpenIntent> = {}) => openApp("files", { multi: true, ...extra });
+  const a = files({ state: { entry: "shots" } }), b = files({ state: { entry: "shots" } });
+  assert.notEqual(a, b);
+  assert.equal(wm.getFocusedId(), b);
+  assert.equal(get(a).stateSeq, undefined);
+  const f1 = files({ resource: { type: "folder", id: "f1" } });
+  assert.equal(files({ resource: { type: "folder", id: "f1" } }), f1);
+  assert.notEqual(files(), f1);
+  assert.equal(wm.getWindows().length, 4);
+});
+
 test("setResource re-targets a window unless another one shows that resource", () => {
   fresh();
   const list = openApp("timeline");

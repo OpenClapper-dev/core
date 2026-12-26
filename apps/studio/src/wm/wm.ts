@@ -56,6 +56,8 @@ export interface OpenIntent {
   title: string;
   /** One window for the whole app (no resource in the dedupe key). */
   singleton?: boolean;
+  /** Several windows without a resource may be open (Files): such an open always makes a new one. */
+  multi?: boolean;
   size?: Size;
   minSize?: Size;
   bounds?: Rect;
@@ -120,7 +122,7 @@ export function clampBounds(r: Rect, min: Size): Rect {
 
 /**
  * Singleton apps: one window, whatever it shows. Per-resource apps: one window per resource, plus
- * one resource-less window (the app's list/picker).
+ * one resource-less window (the app's list/picker), unless the app is `multi`.
  */
 const dedupeKey = (app: string, resource: ResourceRef | null | undefined, singleton: boolean | undefined) =>
   !singleton && resource ? `${app}:${resource.type}:${resource.id}` : app;
@@ -136,12 +138,13 @@ function place(size: Size): Rect {
 
 /**
  * Open a window, or focus the existing one for the same app+resource (one window per resource —
- * do not relax this before per-resource stores exist, see docs/known-issues.md). Returns the id.
+ * do not relax this before per-resource stores exist, see docs/known-issues.md). A `multi` app opened
+ * without a resource gets a new window each time: it keeps no copy of what it lists (#594). Returns the id.
  */
 export function open(intent: OpenIntent): string {
   const key = dedupeKey(intent.app, intent.resource, intent.singleton);
   // One window per resource across every desktop: a hit elsewhere switches there (focus does).
-  const existing = windows.find((w) => dedupeKey(w.app, w.resource, intent.singleton) === key);
+  const existing = intent.multi && !intent.resource ? undefined : windows.find((w) => dedupeKey(w.app, w.resource, intent.singleton) === key);
   if (existing) {
     if (intent.state !== undefined) patch(existing.id, { state: intent.state, stateSeq: (existing.stateSeq ?? 0) + 1 });
     focus(existing.id);

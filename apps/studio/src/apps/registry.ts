@@ -45,6 +45,8 @@ export interface AppDef {
   extension?: string;
   /** One window for the whole app; other apps have one window per file. */
   singleton: boolean;
+  /** Launching it without a file makes a new window each time (Files, #594); other apps have one start window. */
+  multi?: boolean;
   /** The file types a double-click opens in this app. */
   opens?: readonly string[];
   defaultSize: Size;
@@ -59,7 +61,7 @@ export interface AppDef {
 const APPS: AppDef[] = [
   { id: "photo", name: "Photo", glyph: "image", color: 4, tier: "core", singleton: false, opens: ["photo"], defaultSize: { w: 1100, h: 760 }, minSize: { w: 480, h: 360 }, component: PhotoApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "photo", id: rest } : null }), about: "One photo with its facts" },
-  { id: "files", name: "Files", glyph: "folder", color: 5, tier: "core", singleton: false, opens: ["folder", "collection", "filter"], defaultSize: { w: 1040, h: 660 }, minSize: { w: 560, h: 360 }, component: FilesApp,
+  { id: "files", name: "Files", glyph: "folder", color: 5, tier: "core", singleton: false, multi: true, opens: ["folder", "collection", "filter"], defaultSize: { w: 1040, h: 660 }, minSize: { w: 560, h: 360 }, component: FilesApp,
     fromRoute: filesFromRoute, about: "Folders of the project and of your home; photos, shots, sets and locations" },
   { id: "shot", name: "Shot", glyph: "slate", color: 1, tier: "core", singleton: false, opens: ["shot"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: ShotApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "shot", id: rest } : null }), about: "A shot: its properties, content and progression" },
@@ -107,5 +109,5 @@ export const appFor = (fileType: string): AppDef | undefined => APPS.find((a) =>
 export function launch(intent: OpenIntent): string | null {
   const d = appDef(intent.app);
   if (!d) return null;
-  return wm.open({ app: d.id, resource: intent.resource ?? null, title: intent.title ?? d.name, singleton: d.singleton, size: d.defaultSize, minSize: d.minSize, state: intent.state });
+  return wm.open({ app: d.id, resource: intent.resource ?? null, title: intent.title ?? d.name, singleton: d.singleton, multi: d.multi, size: d.defaultSize, minSize: d.minSize, state: intent.state });
 }

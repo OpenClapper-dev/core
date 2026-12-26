@@ -17,7 +17,10 @@ export function openHash(hash: string) {
   const [app, ...rest] = hash.replace(/^#\/?/, "").split("/");
   const def = appDef(decodeURIComponent(app));
   if (!def) return;
-  launch({ app: def.id, ...def.fromRoute?.(rest.join("/")) });
+  // A reload restores the window the address names: an app with several windows would open one more for it.
+  const route = rest.join("/"), there = def.multi && wm.getAllWindows().find((w) => w.app === def.id && (w.route ?? "") === route);
+  if (there) { wm.focus(there.id); return; }
+  launch({ app: def.id, ...def.fromRoute?.(route) });
 }
 
 /** The hash for a window: its app, and what the app last reported after it. */
