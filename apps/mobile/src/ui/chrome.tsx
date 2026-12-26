@@ -1,11 +1,11 @@
 /** Screen chrome: the header, a screen with header and footer, the offline banner, badges, field rows, the action bar. */
-import type { ReactNode } from "react";
-import { Pressable, ScrollView, Text, View, type StyleProp, type ViewStyle } from "react-native";
+import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { Pressable, ScrollView, Text, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from "react-native";
 import { isOfflineMode, useOnline } from "../net";
 import { BORDER, FIXED, makeStyles, num, SIZE, type, useTheme } from "./theme";
 import { IconButton } from "./actions";
 import { usePullRefresh } from "./feedback";
-import { Icon, type IconName } from "./core";
+import { Icon, useKeyboardOver, type IconName } from "./core";
 
 export interface HeadAction { icon: IconName; label: string; onPress: () => void }
 
@@ -33,15 +33,18 @@ export function Header({ title, sub, onBack, actions = [], offline = true }: { t
   );
 }
 
-/** A screen: its header, a scrolling body (or a fixed one), and an optional footer pinned at the thumb. With `onRefresh`, pulling the scrolling body down loads again (#525). */
-export function Screen({ header, children, footer, scroll = true, still, onRefresh }: { header: ReactNode; children: ReactNode; footer?: ReactNode; scroll?: boolean; /** Hold the scrolling: a row in it is being dragged. */ still?: boolean; onRefresh?: () => Promise<unknown> }) {
+/** A screen: its header, a scrolling body (or a fixed one), and an optional footer pinned at the thumb. It ends above the keyboard while that is up; with `typeAt` (where a search field stands in the body) the body then scrolls there, so what is found has the room. With `onRefresh`, pulling the scrolling body down loads again (#525). */
+export function Screen({ header, children, footer, scroll = true, still, onRefresh, typeAt }: { header: ReactNode; children: ReactNode; footer?: ReactNode; scroll?: boolean; /** Hold the scrolling: a row in it is being dragged. */ still?: boolean; onRefresh?: () => Promise<unknown>; typeAt?: RefObject<number> }) {
   const s = useStyles();
   const refresh = usePullRefresh(onRefresh ?? (() => Promise.resolve()));
+  const box = useRef<View>(null), body = useRef<ScrollView>(null);
+  const over = useKeyboardOver(box);
+  useEffect(() => { if (over && typeAt) body.current?.scrollTo({ y: typeAt.current, animated: true }); }, [over > 0]);
   return (
-    <View style={s.screen}>
+    <View ref={box} collapsable={false} style={[s.screen, over > 0 && { paddingBottom: over }]}>
       {header}
       {scroll
-        ? <ScrollView style={{ flex: 1 }} scrollEnabled={!still} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={onRefresh ? refresh : undefined}>{children}</ScrollView>
+        ? <ScrollView ref={body} style={{ flex: 1 }} scrollEnabled={!still} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={onRefresh ? refresh : undefined}>{children}</ScrollView>
         : <View style={{ flex: 1 }}>{children}</View>}
       {footer && <ActionBar>{footer}</ActionBar>}
     </View>
@@ -49,8 +52,8 @@ export function Screen({ header, children, footer, scroll = true, still, onRefre
 }
 
 /** Padded block inside a screen (16 dp sides). */
-export function Block({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[{ paddingHorizontal: 16, paddingVertical: 12, gap: 10 }, style]}>{children}</View>;
+export function Block({ children, style, onLayout }: { children: ReactNode; style?: StyleProp<ViewStyle>; onLayout?: (e: LayoutChangeEvent) => void }) {
+  return <View onLayout={onLayout} style={[{ paddingHorizontal: 16, paddingVertical: 12, gap: 10 }, style]}>{children}</View>;
 }
 
 export function OfflineBanner({ meta, title = "Offline" }: { meta?: string; title?: string }) {

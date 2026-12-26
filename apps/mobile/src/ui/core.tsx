@@ -1,6 +1,6 @@
 /** Base pieces every other component uses: layout measuring, the glyphs, the mark, labels and hints. */
-import { useMemo, useState, type ReactNode } from "react";
-import { Image, Text, type LayoutChangeEvent, type TextStyle } from "react-native";
+import { useEffect, useMemo, useState, type ReactNode, type RefObject } from "react";
+import { Image, Keyboard, Text, type LayoutChangeEvent, type TextStyle, type View } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { GLYPHS, type IconName } from "@openclapper/design/glyphs";
 import { matchRanges } from "@openclapper/model";
@@ -18,6 +18,20 @@ export function useLayoutSize(): [{ width: number; height: number }, (e: LayoutC
     setBox((b) => (Math.abs(b.width - width) < 0.5 && Math.abs(b.height - height) < 0.5 ? b : { width, height }));
   };
   return [box, onLayout];
+}
+
+/**
+ * How much of a view the keyboard covers, in dp, for a padding at its foot. The app draws edge to edge, so Android
+ * does not make the window smaller for the keyboard; what a view covers itself (the tab bar) is not counted twice.
+ */
+export function useKeyboardOver(ref: RefObject<View | null>): number {
+  const [over, setOver] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => ref.current?.measureInWindow((_x, y, _w, h) => setOver(h ? Math.max(0, y + h - e.endCoordinates.screenY) : 0)));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setOver(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+  return over;
 }
 
 export type { IconName };

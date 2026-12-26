@@ -1,6 +1,7 @@
 /** Overlays from the design system: the bottom sheet every picker and confirmation is built on. */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { TextInputProps } from "react-native";
+import type { TextInputProps, ViewStyle } from "react-native";
+import { useKeyboardOver } from "./core";
 import { Input } from "./forms";
 import { Modal, PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -35,7 +36,7 @@ interface SheetProps {
 /**
  * Bottom sheet for a single choice that returns you where you were: raised surface, strong top
  * edge, grab handle, the head pinned. Scrim tap and Android back close it. Max 560 dp wide. It keeps clear of the
- * system bars (#426: it ran under the navigation bar), and one with a height is dragged taller by its handle.
+ * system bars (#426: it ran under the navigation bar) and stands on the keyboard while that is up, and one with a height is dragged taller by its handle.
  */
 export function Sheet({ visible, title, sub, onClose, children, doneLabel = "Done", onDone, leadLabel, onLead, height, keep, footer, scroll = true }: SheetProps) {
   const s = useStyles();
@@ -61,14 +62,19 @@ export function Sheet({ visible, title, sub, onClose, children, doneLabel = "Don
     },
   }).panHandlers, []);
   const share = height ? Math.min(top, tall ?? height) : 0;
+  const wrap = useRef<View>(null);
+  const over = useKeyboardOver(wrap);
+  // The room left above the keyboard.
+  const left = top * screen - over;
+  const size: ViewStyle = height ? { height: over ? Math.min(share * screen, left) : `${Math.round(share * 1000) / 10}%` } : { maxHeight: over ? left : `${Math.round(Math.min(0.92, top) * 100)}%` };
   const body = scroll
     ? <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.sheetBody}>{children}</ScrollView>
     : <View style={{ flex: 1 }}>{children}</View>;
   return (
     <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <View style={[s.sheetWrap, { paddingLeft: insets.left, paddingRight: insets.right }]}>
+      <View ref={wrap} collapsable={false} style={[s.sheetWrap, { paddingLeft: insets.left, paddingRight: insets.right, paddingBottom: over }]}>
         <Pressable style={s.backdrop} onPress={onClose} accessibilityLabel="Close" />
-        <View style={[s.sheet, { width: Math.min(width - insets.left - insets.right, 560), paddingBottom: insets.bottom }, height ? { height: `${Math.round(share * 1000) / 10}%` } : { maxHeight: `${Math.round(Math.min(0.92, top) * 100)}%` }]}>
+        <View style={[s.sheet, { width: Math.min(width - insets.left - insets.right, 560), paddingBottom: over ? 0 : insets.bottom }, size]}>
           {height
             ? <View {...drag} style={s.grabArea} accessibilityLabel="Drag to make it taller"><View style={s.grab} /></View>
             : <View style={s.grab} />}

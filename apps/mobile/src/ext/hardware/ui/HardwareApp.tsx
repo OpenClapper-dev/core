@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
@@ -44,6 +44,9 @@ export function HardwareApp({ active }: { active: boolean }) {
   const [asked, setFilter] = useState<DeviceFilter>({});
   const pick = <K extends "link" | "sleep">(k: K, x: DeviceFilter[K]) => setFilter((f) => ({ ...f, [k]: f[k] === x ? undefined : x }));
   const [page, setPage] = useState<string | null>(null);
+  // Where the search field stands in the list: the block it is in, and its place there.
+  const searchAt = useRef(0), blockY = useRef(0), fieldY = useRef(0);
+  const placed = () => { searchAt.current = blockY.current + Math.max(0, fieldY.current - 8); };
   useBack(page ? () => setPage(null) : null, active);
   useEffect(() => { void syncDevices(); hello(); }, []);
   // In front, every light answers its controls; elsewhere a light nothing else holds goes passive (#426).
@@ -68,18 +71,18 @@ export function HardwareApp({ active }: { active: boolean }) {
   if (open) return <DeviceScreen d={open} back={() => setPage(null)} />;
 
   return (
-    <Screen header={<Header title="Hardware" sub={`${devices.length} device${devices.length === 1 ? "" : "s"}`} actions={[{ icon: "plus", label: "Add a device", onPress: () => setPage("add") }, { icon: "settings", label: "Hardware settings", onPress: () => setPage("keys") }]} />} onRefresh={refresh}>
+    <Screen header={<Header title="Hardware" sub={`${devices.length} device${devices.length === 1 ? "" : "s"}`} actions={[{ icon: "plus", label: "Add a device", onPress: () => setPage("add") }, { icon: "settings", label: "Hardware settings", onPress: () => setPage("keys") }]} />} onRefresh={refresh} typeAt={searchAt}>
       <Block>
         <Toggle label="This device is the proxy" value={running} onChange={(on) => (on ? startProxy() : stopProxy())}
           meta={running ? `Proxy on · ${link.studios ? `the Studio is open in ${link.studios} tab${link.studios === 1 ? "" : "s"}` : "no Studio open"} · the screen stays on` : state?.proxy ? `The proxy is ${state.phone.name || "another device"}` : "Off. The proxy holds the Bluetooth connections to the lights and cameras."} />
         {running && <KeepAwake />}
         {running && !link.open && <Hint>Not connected to the server: only this phone can control the lights and cameras now.</Hint>}
       </Block>
-      <Block>
+      <Block onLayout={(e) => { blockY.current = e.nativeEvent.layout.y; placed(); }}>
         <Seg block accessibilityLabel="View" value={v} onChange={(x) => view.set(x)} options={[{ id: "table", label: "Table" }, { id: "cards", label: "Cards" }]} />
         {devices.length > 0 && (
           <>
-            <Input value={filter.query ?? ""} onChangeText={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Search by name" accessibilityLabel="Search devices by name" autoCorrect={false} returnKeyType="search" />
+            <Input onLayout={(e) => { fieldY.current = e.nativeEvent.layout.y; placed(); }} value={filter.query ?? ""} onChangeText={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Search by name" accessibilityLabel="Search devices by name" autoCorrect={false} returnKeyType="search" />
             <ChipRow>
               <Chip label="Connected" selected={filter.link === "connected"} onPress={() => pick("link", "connected")} />
               <Chip label="Not connected" selected={filter.link === "not"} onPress={() => pick("link", "not")} />
@@ -98,9 +101,9 @@ export function HardwareApp({ active }: { active: boolean }) {
       {!devices.length && <Block><Empty icon="light-fixture" title="No devices yet" body="Add lights, a battery, a camera or a transmitter." /><Button icon="plus" label="Add a device" onPress={() => setPage("add")} /></Block>}
       {devices.length > 0 && !shown.length && <Block><Empty icon="search" title="No device matches" /><Button kind="secondary" icon="close" label="Clear the filters" onPress={() => setFilter({})} /></Block>}
       {groups.map((g) => {
-        // Folding is for the whole list; a group in focus is open.
-        const isShut = !filter.group && shut.includes(g.key);
-        return <View key={g.key}><GroupHead g={g} folded={filter.group ? undefined : isShut} />{!isShut && g.devices.map(item)}</View>;
+        // Folding is for the whole list; a group in focus is open, and so is one in which a search found something.
+        const folds = !filter.group && !filter.query?.trim(), isShut = folds && shut.includes(g.key);
+        return <View key={g.key}><GroupHead g={g} folded={folds ? isShut : undefined} />{!isShut && g.devices.map(item)}</View>;
       })}
       {running && devices.some((d) => !d.body.asleep) && (
         <Block>
@@ -115,7 +118,7 @@ export function HardwareApp({ active }: { active: boolean }) {
 
 /**
  * A group's heading (#520): its name and count, Sleep all while any is awake, Wake all while any sleeps. A tap on
- * the name folds or unfolds the group (`folded` absent: it does not fold, the group is in focus).
+ * the name folds or unfolds the group (`folded` absent: it does not fold, the group is in focus or the list is searched).
  */
 function GroupHead({ g, folded: isShut }: { g: DeviceGroup<HardwareDevice>; folded?: boolean }) {
   const s = useStyles();
@@ -189,7 +192,7 @@ export function Card({ d, all, live, proxy, onOpen, query }: { query?: string; d
 function KeepAwake() { useKeepAwake(); return null; }
 
 const useStyles = makeStyles((c) => ({
-  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 16, paddingRight: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
+  row: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   rowOpen: { flex: 1, gap: 4, paddingVertical: 4 },
   cardHead: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   pressed: { backgroundColor: c.surfaceSunken },
