@@ -62,7 +62,7 @@ function RuleRow({ rule, fields, onChange, onRemove }: { rule: FilterRule; field
   const f = fields.find((x) => x.id === rule.field) ?? { id: rule.field, label: "A deleted property", kind: "presence" as const };
   const ops = OPS_BY_KIND[f.kind];
   const setField = (id: string) => { const nf = fields.find((x) => x.id === id)!; onChange({ field: id, op: OPS_BY_KIND[nf.kind][0], value: undefined }); };
-  const setOp = (op: FilterOp) => onChange({ ...rule, op, value: isList(op) ? (Array.isArray(rule.value) ? rule.value : []) : isPair(op) ? ["", ""] : Array.isArray(rule.value) ? undefined : rule.value });
+  const setOp = (op: FilterOp) => onChange({ ...rule, op, value: isList(op) ? (Array.isArray(rule.value) ? rule.value : []) : isPair(op) ? ["", ""] : op === "within" ? 7 : Array.isArray(rule.value) || rule.op === "within" ? undefined : rule.value });
   const pair = Array.isArray(rule.value) && rule.value.length === 2 ? rule.value : ["", ""];
   const options = f.options ?? [];
   let value = null;
@@ -79,7 +79,8 @@ function RuleRow({ rule, fields, onChange, onRemove }: { rule: FilterRule; field
         : <NumberInput size="sm" value={num(rule.value)} style={{ width: 110 }} onChange={(n) => onChange({ ...rule, value: n })} />;
     } else if (f.kind === "date") {
       const day = (x: unknown) => (isDate(x) ? x : null);
-      value = isPair(rule.op)
+      value = rule.op === "within" ? <NumberInput size="sm" aria-label="Days" value={typeof rule.value === "number" ? rule.value : null} unit={rule.value === 1 ? "day" : "days"} min={1} max={3650} style={{ width: 110 }} onChange={(n) => onChange({ ...rule, value: n })} />
+        : isPair(rule.op)
         ? <span className="st-inline"><DateInput size="sm" aria-label="From" value={day(pair[0])} onCommit={(d) => onChange({ ...rule, value: [d ?? "", pair[1]] })} />–<DateInput size="sm" aria-label="To" value={day(pair[1])} onCommit={(d) => onChange({ ...rule, value: [pair[0], d ?? ""] })} /></span>
         : <DateInput size="sm" aria-label="Date" value={day(rule.value)} onCommit={(d) => onChange({ ...rule, value: d ?? undefined })} />;
     } else {

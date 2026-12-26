@@ -116,9 +116,9 @@ test("preferences: known keys with valid values, in an account home", async () =
   for (const searchMark of ["accent", "amber"]) assert.equal(err(checkFile(PREFERENCES, { searchMark }, 1, null)), null);
   assert.match(err(checkFile(PREFERENCES, { searchMark: "green" }, 1, null))!, /searchMark is not valid/);
   // Where an app's panels sit (#540): tabs, splits, a folded place, nothing in a zone.
-  const panels = { shot: { left: null, right: { tabs: ["props"], active: "props", collapsed: true, px: 180 }, bottom: { dir: "col", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }], sizes: [1, 0.5] } }, "shot-hosted": {} };
+  const panels = { shot: { left: null, right: { tabs: ["props"], active: "props", collapsed: true, px: 180 }, bottom: { dir: "col", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }], sizes: [1, 0.5] } }, "shot-hosted": {}, timeline: { left: { tabs: ["files"] }, front: "left" } };
   assert.equal(err(checkFile(PREFERENCES, { panels }, 1, null)), null);
-  for (const bad of [{ shot: { top: { tabs: ["props"] } } }, { shot: { left: { tabs: [] } } }, { shot: { left: { dir: "col", kids: [{ tabs: ["a"], width: 2 }] } } }, { "Not an app": {} }]) assert.match(err(checkFile(PREFERENCES, { panels: bad }, 1, null))!, /panels is not valid/);
+  for (const bad of [{ shot: { top: { tabs: ["props"] } } }, { shot: { left: { tabs: [] } } }, { shot: { left: { dir: "col", kids: [{ tabs: ["a"], width: 2 }] } } }, { shot: { front: "bottom" } }, { "Not an app": {} }]) assert.match(err(checkFile(PREFERENCES, { panels: bad }, 1, null))!, /panels is not valid/);
   assert.match(placementError(PREFERENCES, null, "project")!, /belongs to an account home/);
   assert.equal(placementError(PREFERENCES, null, "home"), null);
 });

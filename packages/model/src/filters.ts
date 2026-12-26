@@ -12,7 +12,7 @@ export type FilterOp =
   | "is" | "is_not" | "in" | "not_in"
   | "contains" | "not_contains"
   | "eq" | "lt" | "gt" | "between"
-  | "before" | "after"
+  | "before" | "after" | "within"
   | "empty" | "not_empty";
 
 export interface FilterRule { field: string; op: FilterOp; value?: unknown }
@@ -25,7 +25,7 @@ export interface FilterBody extends FilterGroup { types?: string[]; q?: string }
 export const OPS_BY_KIND: Record<FilterKind, readonly FilterOp[]> = {
   text: ["contains", "not_contains", "is", "is_not", "empty", "not_empty"],
   number: ["eq", "lt", "gt", "between", "empty", "not_empty"],
-  date: ["is", "before", "after", "between", "empty", "not_empty"],
+  date: ["is", "before", "after", "between", "within", "empty", "not_empty"],
   enum: ["is", "is_not", "in", "not_in", "empty", "not_empty"],
   set: ["in", "not_in", "empty", "not_empty"],
   ref: ["in", "not_in", "empty", "not_empty"],
@@ -34,7 +34,7 @@ export const OPS_BY_KIND: Record<FilterKind, readonly FilterOp[]> = {
 };
 export const OP_LABELS: Record<FilterOp, string> = {
   is: "is", is_not: "is not", in: "is one of", not_in: "is none of", contains: "contains", not_contains: "does not contain",
-  eq: "=", lt: "<", gt: ">", between: "between", before: "before", after: "after", empty: "is empty", not_empty: "is set",
+  eq: "=", lt: "<", gt: ">", between: "between", before: "before", after: "after", within: "is in the last", empty: "is empty", not_empty: "is set",
 };
 
 /** A field a rule can test. Property fields are "p:<definition id>". */
@@ -50,6 +50,7 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "belongs:shot", label: "Belongs to shot", kind: "belongs" },
   { id: "belongs:set", label: "Belongs to set", kind: "belongs" },
   { id: "belongs:location", label: "Belongs to location", kind: "belongs" },
+  { id: "belongs:timeline", label: "Belongs to timeline", kind: "belongs" },
 ];
 /** The type whose files a "belongs to" field is asked about, else null. */
 export const ownerOf = (field: string): OwnerType | null => OWNER_TYPES.find((t) => field === `belongs:${t}`) ?? null;
@@ -67,7 +68,7 @@ export interface Filterable {
   taken?: string | null; aov?: number | null;
   /** The value of a property by its definition's id, a composed one's too: through the client's `propertyReader`. */
   valueOf: (id: string) => unknown;
-  /** Every shot, set and location the file belongs to (`belongings`). */
+  /** Every shot, set, location and timeline the file belongs to (`belongings`). */
   belongsTo: () => Iterable<string>;
 }
 
@@ -87,9 +88,11 @@ function fieldValue(f: Filterable, id: string): unknown {
   return typeof v === "boolean" ? (v ? "yes" : "no") : v ?? null;
 }
 
+/** When something of a file happened, as exactly as it is known; the other rules about dates read whole days. */
+const momentOf = (f: Filterable, id: string): unknown => (id === "created" ? f.created_at : id === "updated" ? f.updated_at : id === "taken" ? f.taken : fieldValue(f, id));
 const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
-export function evaluateRule(r: FilterRule, f: Filterable): boolean {
+export function evaluateRule(r: FilterRule, f: Filterable, now = Date.now()): boolean {
   const v = fieldValue(f, r.field);
   const blank = isEmptyValue(v);
   switch (r.op) {
@@ -109,6 +112,8 @@ export function evaluateRule(r: FilterRule, f: Filterable): boolean {
     case "gt": return typeof v === "number" && v > Number(r.value);
     case "before": return typeof v === "string" && typeof r.value === "string" && v < r.value;
     case "after": return typeof v === "string" && typeof r.value === "string" && v > r.value;
+    // So many days up to this moment (value 1: the last 24 hours); what is still to come is not among them.
+    case "within": { const at = Date.parse(String(momentOf(f, r.field))); return at <= now && at >= now - Number(r.value) * 86_400_000; }
     case "between": {
       const [a, b] = asList(r.value);
       if (typeof v === "number") return v >= Number(a) && v <= Number(b);
@@ -126,7 +131,7 @@ export function evaluate(g: FilterGroup, f: Filterable): boolean {
 }
 
 const OPS = new Set(Object.values(OPS_BY_KIND).flat());
-const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|set|location)|p:[0-9a-f-]{36})$/i;
+const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|set|location|timeline)|p:[0-9a-f-]{36})$/i;
 const MAX_RULES = 100;
 
 /** Null when a filter's body is well formed, else what is wrong (it does not check that the properties it names exist: a deleted one just matches as empty). */
