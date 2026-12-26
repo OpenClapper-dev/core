@@ -7,15 +7,14 @@
  * project starts with.
  */
 
-import { isDate, showDate } from "./dates.ts";
-import { idPatternError } from "./idpattern.ts";
+import { isDate } from "./dates.ts";
+import { patternError, type Pattern } from "./pattern.ts";
 
-// "id" is INTERIM (#617, idfield.ts): composed properties (#609) replace it.
-export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "reference", "position", "light", "id"] as const;
+export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "reference", "position", "light", "composed"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
 export const FIELD_LABELS: Record<FieldType, string> = {
   text: "Text", long: "Long text", number: "Number", yesno: "Yes / no", choice: "Single choice", multi: "Multiple choice", date: "Date", reference: "Reference", position: "Position",
-  light: "Light", id: "ID",
+  light: "Light", composed: "Composed",
 };
 
 /**
@@ -39,6 +38,8 @@ export interface ChoiceOption {
   id: string;
   label: string;
   color: Colour;
+  /** An abbreviation ("CU" for "Close-up"): the option's short form in a composed property. */
+  short?: string;
 }
 /** Where a property is shown: a file type, and whether it is hidden there (its values are kept). */
 export interface Attachment { type: string; hidden?: boolean }
@@ -54,8 +55,10 @@ export interface PropertyDef {
   many?: boolean;
   /** For a number: a unit shown after it. */
   unit?: string;
-  /** INTERIM (#617, idfield.ts): for an ID, its pattern with `{<property id>}` tokens. */
-  pattern?: string;
+  /** For a composed property: what it is made from (pattern.ts). Its value is calculated when read (values.ts), never stored. */
+  pattern?: Pattern;
+  /** For a composed property: two files with the same value are marked, nothing is refused. */
+  unique?: boolean;
   /** Optional heading that groups properties in the list; visual only. */
   section?: string;
   attached: Attachment[];
@@ -74,6 +77,7 @@ export const MAX_OPTIONS = 200;
 export const MAX_TEXT = 500;
 export const MAX_LONG = 20_000;
 export const MAX_REFERENCES = 200;
+export const MAX_SHORT = 12;
 const TYPE_ID = /^[a-z][a-z0-9-]{0,39}$/;
 
 const colourOk = (c: unknown) => (typeof c === "number" && Number.isInteger(c) && c >= 0 && c <= 8) || (typeof c === "string" && HEX.test(c));
@@ -81,7 +85,7 @@ export const isChoice = (f: FieldType) => f === "choice" || f === "multi";
 
 /** Null when the definition is valid, else what is wrong. */
 export function definitionError(body: Record<string, unknown>): string | null {
-  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "pattern", "section", "attached", "order"].includes(k)) return `a property has no "${k}"`;
+  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "pattern", "unique", "section", "attached", "order"].includes(k)) return `a property has no "${k}"`;
   const f = body.field;
   if (!(FIELD_TYPES as readonly unknown[]).includes(f)) return `field must be one of: ${FIELD_TYPES.join(", ")}`;
   const field = f as FieldType;
@@ -102,6 +106,7 @@ export function definitionError(body: Record<string, unknown>): string | null {
       if (!isObj(o) || typeof o.id !== "string" || !OPTION_ID.test(o.id)) return "each option has an id";
       if (typeof o.label !== "string" || !o.label.trim() || o.label.length > 80) return "each option has a label of at most 80 characters";
       if (!colourOk(o.color)) return "an option's colour is 0 to 8 or #rrggbb";
+      if (o.short !== undefined && (typeof o.short !== "string" || !o.short.trim() || o.short.length > MAX_SHORT)) return `an option's abbreviation has at most ${MAX_SHORT} characters`;
       if (ids.has(o.id)) return `option id ${o.id} is used twice`;
       ids.add(o.id);
     }
@@ -116,9 +121,8 @@ export function definitionError(body: Record<string, unknown>): string | null {
     if (body.many !== undefined && typeof body.many !== "boolean") return "many is yes or no";
   } else if (body.targets !== undefined || body.many !== undefined) return "only a reference has targets";
   if (body.unit !== undefined && (field !== "number" || typeof body.unit !== "string" || body.unit.length > 12)) return "only a number has a unit, of at most 12 characters";
-  if (field === "id") return idPatternError(body.pattern);
-  if (body.pattern !== undefined) return "only an ID has a pattern";
-  return null;
+  if (field === "composed") return body.unique !== undefined && typeof body.unique !== "boolean" ? "unique is yes or no" : patternError(body.pattern);
+  return body.pattern !== undefined || body.unique !== undefined ? "only a composed property has a pattern" : null;
 }
 
 /** Null when the value fits the definition, else what is wrong. `parent` is the value of the property this one depends on. */
@@ -130,8 +134,7 @@ export function valueError(def: PropertyDef, v: unknown, parent?: unknown): stri
     case "yesno": return typeof v === "boolean" ? null : "yes or no";
     case "date": return isDate(v) ? null : "a date as YYYY-MM-DD";
     case "light": return isLight(v) ? null : `one of: ${LIGHTS.join(", ")}`;
-    // INTERIM (#617, idfield.ts): an ID is composed when read, never stored.
-    case "id": return "an ID is made from its pattern, not set";
+    case "composed": return "made from its pattern, not set";
     case "position": return isObj(v) && Object.keys(v).length === 2 && typeof v.lat === "number" && typeof v.lng === "number" && Math.abs(v.lat) <= 90 && Math.abs(v.lng) <= 180 ? null : "a position: latitude and longitude";
     case "reference": {
       if (!Array.isArray(v) || !v.every((x) => typeof x === "string" && UUID.test(x))) return "a list of file ids";
@@ -179,21 +182,13 @@ export function fitValue(def: PropertyDef, v: unknown, parent?: unknown): Proper
 export const shownOn = (def: PropertyDef, type: string) => def.attached.some((a) => a.type === type && !a.hidden);
 export const attachedTo = (def: PropertyDef, type: string) => def.attached.some((a) => a.type === type);
 
-/** A value as a person reads it, for lists, search and the board. */
-export function valueText(def: PropertyDef, v: unknown, nameOf: (id: string) => string | undefined = () => undefined): string {
-  if (isEmptyValue(v)) return "";
-  switch (def.field) {
-    case "yesno": return v ? "Yes" : "No";
-    case "choice": return def.options?.find((o) => o.id === v)?.label ?? "";
-    case "multi": return (v as string[]).map((x) => def.options?.find((o) => o.id === x)?.label).filter(Boolean).join(", ");
-    case "reference": return (v as string[]).map((id) => nameOf(id) ?? "Missing file").join(", ");
-    case "position": { const p = v as { lat: number; lng: number }; return `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`; }
-    case "light": return isLight(v) ? LIGHT_LABELS[v] : "";
-    case "date": return isDate(v) ? showDate(v) : String(v);
-    case "number": return `${v}${def.unit ? ` ${def.unit}` : ""}`;
-    default: return String(v);
-  }
-}
+/** A definition as every reader gets it: a file of the type `property`. */
+export interface Named { id: string; name: string; def: PropertyDef }
+
+/** The definitions among a project's files, in catalogue order. One of a field type this version does not know (a phone older than the server) is left out. */
+export const definitionsAmong = <F extends { id: string; name: string; type: string; body?: Record<string, unknown> | null }>(files: Iterable<F>): (Named & { file: F })[] =>
+  [...files].filter((f) => f.type === "property" && !!f.body && (FIELD_TYPES as readonly unknown[]).includes(f.body.field))
+    .map((f) => ({ id: f.id, name: f.name, def: f.body as unknown as PropertyDef, file: f })).sort((a, b) => a.def.order - b.def.order || a.name.localeCompare(b.name));
 
 // ---------- Option ids, and what a view offers to add ----------
 

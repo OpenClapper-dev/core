@@ -4,8 +4,8 @@
 import type { Ref } from "./files.ts";
 import { clockOf, isClock, isDate, localDate } from "./dates.ts";
 import { localDay, sunTimes, type SunTimes } from "./daylight.ts";
-import { isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, shownOn, valueText, type Light, type PropertyDef } from "./properties.ts";
-import { idOf } from "./idfield.ts";
+import { isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, shownOn, type Light, type Named } from "./properties.ts";
+import type { PropertyFile, PropertyReader } from "./values.ts";
 
 /**
  * A shot list's body: its shooting day, a note, the crew call (HH:MM) and the blocks between its shots. Its shots
@@ -230,18 +230,20 @@ export interface ShotFacts { set: string | null; chips: ShotChip[]; all: { name:
 
 /**
  * A shot's facts from its property values. The Set is the first reference property on shots that points at sets;
- * the chips are the shown choices, yes/no and numbers that have a value; long texts are its notes.
+ * the chips are the shown choices, yes/no and numbers that have a value; long texts are its notes. The ID is not
+ * among them: the list shows it as the shot's pill.
  */
-export function shotFacts(values: Record<string, unknown> | undefined, defs: readonly { id: string; name: string; def: PropertyDef }[], nameOf: (id: string) => string | undefined): ShotFacts {
-  const v = values ?? {};
-  const shown = defs.filter((d) => shownOn(d.def, "shot") && !isEmptyValue(v[d.id]));
+export function shotFacts(f: PropertyFile | undefined, read: PropertyReader): ShotFacts {
+  if (!f) return { set: null, chips: [], all: [], notes: [] };
+  const id = idProperty(read.defs);
+  const shown = read.defs.filter((d) => shownOn(d.def, "shot") && d !== id && !isEmptyValue(read.value(f, d)));
   const setDef = shown.find((d) => d.def.field === "reference" && (d.def.targets ?? []).includes("set"));
   const chips: ShotChip[] = shown.filter((d) => d.def.field === "choice" || d.def.field === "yesno" || d.def.field === "number")
-    .map((d) => (d.def.field === "yesno" ? { name: d.name, yes: v[d.id] === true } : { name: d.name, value: valueText(d.def, v[d.id]) }))
+    .map((d) => (d.def.field === "yesno" ? { name: d.name, yes: read.value(f, d) === true } : { name: d.name, value: read.text(f, d) }))
     .filter((c) => !("value" in c) || c.value !== "");
-  const text = (d: (typeof shown)[number]) => ({ name: d.name, text: valueText(d.def, v[d.id], nameOf) });
+  const text = (d: (typeof shown)[number]) => ({ name: d.name, text: read.text(f, d) });
   return {
-    set: setDef ? valueText(setDef.def, v[setDef.id], nameOf) || null : null,
+    set: setDef ? read.text(f, setDef) || null : null,
     chips,
     all: shown.filter((d) => d.def.field !== "long" && d !== setDef).map(text).filter((x) => x.text !== ""),
     notes: shown.filter((d) => d.def.field === "long").map(text),
@@ -250,23 +252,24 @@ export function shotFacts(values: Record<string, unknown> | undefined, defs: rea
 
 // ---------- Light, IDs and the plan of the day ----------
 
-type DefLike = { id: string; name: string; def: PropertyDef };
-
 /** The property the list reads a shot's light from: the first Light property shown on shots. */
-export const lightProperty = <D extends DefLike>(defs: readonly D[]): D | undefined => defs.find((d) => d.def.field === "light" && shownOn(d.def, "shot"));
-/** INTERIM (#617, idfield.ts): the property the list names shots by: the first ID property shown on shots. */
-export const idProperty = <D extends DefLike>(defs: readonly D[]): D | undefined => defs.find((d) => d.def.field === "id" && shownOn(d.def, "shot"));
+export const lightProperty = <D extends Named>(defs: readonly D[]): D | undefined => defs.find((d) => d.def.field === "light" && shownOn(d.def, "shot"));
+/** The property the list names shots by: the first composed property shown on shots that should be unique, else the first composed one. */
+export const idProperty = <D extends Named>(defs: readonly D[]): D | undefined => {
+  const made = defs.filter((d) => d.def.field === "composed" && shownOn(d.def, "shot"));
+  return made.find((d) => d.def.unique) ?? made[0];
+};
 
 /** A shot's light by the list's Light property; null: any time (or no such property). */
-export function shotLight(values: Record<string, unknown> | undefined, defs: readonly DefLike[]): Light | null {
+export function shotLight(values: Record<string, unknown> | undefined, defs: readonly Named[]): Light | null {
   const d = lightProperty(defs);
   const v = d ? values?.[d.id] : undefined;
   return isLight(v) ? v : null;
 }
-/** A shot's ID by the list's ID property; null when it has none (the list then shows its running number). */
-export function shotId(values: Record<string, unknown> | undefined, defs: readonly DefLike[]): string | null {
-  const d = idProperty(defs);
-  return d?.def.pattern ? idOf(d.def.pattern, values, defs) : null;
+/** A shot's ID by the list's ID property, and whether another file has the same; null when it has none (the list then shows its running number). */
+export function shotId(f: PropertyFile | undefined, read: PropertyReader): { text: string; repeated: boolean } | null {
+  const d = idProperty(read.defs), text = f && d ? read.text(f, d) : "";
+  return text ? { text, repeated: read.repeated(f!, d!) } : null;
 }
 
 /** A stretch of minutes of the local day, [from, to); night runs past 1440, to the next dawn. */

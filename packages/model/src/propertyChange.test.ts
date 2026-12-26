@@ -69,7 +69,7 @@ test("a suggestion is only what the old value says itself", () => {
   assert.equal(suggestValue(multi, choice, ["day", "night"]), null);
   assert.equal(suggestValue(d("reference"), text, [A], undefined, (id) => (id === A ? "Hall" : undefined)), "Hall");
   assert.equal(suggestValue(d("reference"), text, [B]), null);
-  assert.equal(suggestValue(text, d("id"), "x"), null);
+  assert.equal(suggestValue(text, d("composed"), "x"), null);
 });
 
 test("rules for all conflicts at once", () => {
