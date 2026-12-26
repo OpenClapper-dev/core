@@ -112,6 +112,8 @@ export interface FileRec {
   values?: Record<string, unknown>;
   /** The file's references (single files always). */
   refs?: { kind: string; to: string; data: Record<string, unknown> | null; missing?: boolean }[];
+  /** Who edits it now (a shot, a canvas), and until when that holds without a renewal. */
+  lock?: { by: string | null; until: string } | null;
 }
 export type Root = { project_id: string } | { home: true };
 const rootQuery = (r: Root) => ("home" in r ? "home=1" : `project_id=${encodeURIComponent(r.project_id)}`);
@@ -139,6 +141,8 @@ export const unlockFile = (id: string, holder: string) => call<unknown>(`/api/fi
 export const moveFiles = (ids: string[], container: string | null) => call<unknown>("/api/files/move", { method: "POST", body: { ids, container } });
 /** Property values of one file (null removes one) → the file's values after. */
 export const putValues = (id: string, values: Record<string, unknown>) => call<{ values: Record<string, unknown> }>(`/api/files/${id}/properties`, { method: "PUT", body: { values } }).then((r) => r.values);
+/** Deletes files of the recycle bin for good. */
+export const purgeFiles = (ids: string[]) => call<unknown>("/api/files/purge", { method: "POST", body: { ids } });
 export const binFiles = (ids: string[]) => call<unknown>("/api/files/bin", { method: "POST", body: { ids } });
 
 // ---------- Photos ----------

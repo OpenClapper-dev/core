@@ -78,6 +78,25 @@ describe("shots", () => {
     await put(uuid(), { type: "progression", project_id: project, internal_of: s, body: prog }, 423);
   });
 
+  test("under someone else's lock a canvas can still be made inside a shot, but neither listed nor a progression made (#595)", async () => {
+    const { s, p } = await shotWithProgression();
+    await ok(api(u.token, "POST", `/api/files/${s}/lock`, { holder: "wholder00001" }));
+    const c = uuid(), refs = [{ kind: "content", to: p }, { kind: "content", to: c }];
+    // A canvas has a lock of its own, so making one does not ask for the shot's; listing it changes the shot.
+    await put(c, canvas({ internal_of: s }), 201);
+    expect((await put(s, { refs }, 423)).error).toMatch(/someone else is editing/);
+    expect((await get(s)).refs.map((r) => r.to)).toEqual([p]);
+    await put(uuid(), { type: "progression", project_id: project, internal_of: s, body: prog }, 423);
+    // The client that was refused can take its canvas away again: the shot's lock does not hold it.
+    await post("/api/files/bin", { ids: [c] });
+    await post("/api/files/purge", { ids: [c] });
+    await ok(api(u.token, "GET", `/api/files/${c}`), 404);
+    // The window that edits lists one.
+    const own = uuid();
+    await put(own, canvas({ internal_of: s }), 201);
+    await put(s, { refs: [{ kind: "content", to: p }, { kind: "content", to: own }] }, 200, { "x-lock-holder": "wholder00001" });
+  });
+
   test("files made inside a shot are internal: hidden, binned and copied with it, nested ones too", async () => {
     await newProject();
     const { s, p } = await shotWithProgression();

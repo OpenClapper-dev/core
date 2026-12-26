@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FlatList, Pressable, ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
 import { emptyCanvas, itemAt, shotCover, type FrameValues, type Ref } from "@openclapper/model";
-import { canCall, putFile, type FileRec } from "../api";
+import { ApiError, binFiles, canCall, getFile, purgeFiles, putFile, type FileRec } from "../api";
+import { signedInUserId } from "../auth";
+import { log } from "../log";
 import { loadLibrary, takeFile, useDefinitions, useLibraryMap, usePlaces, usePresets } from "../media/library";
+import { lockedWhy, makeListed } from "../places/editing";
 import { MapWeb } from "../places/MapWeb";
 import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
 import { FrameThumb, ProgressionControls, progressionOf, useProgression } from "../places/progression";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
-import { Block, Button, Empty, FIXED, Header, Hint, Icon, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, usePullRefresh, useTheme, type IconName } from "../ui";
+import { Banner, Block, Button, Empty, FIXED, Header, Hint, Icon, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, usePullRefresh, useTheme, type IconName } from "../ui";
 import { CanvasWeb } from "./CanvasView";
 import { PhotoProperties } from "./PhotoProperties";
 import { registerApp } from "./registry";
@@ -74,7 +77,7 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
   useEffect(() => onOpen(KINDS[kind].app, setOpen), []);
   useBack(open ? () => setOpen(null) : null, active);
   const current = open ? files.get(open) : undefined;
-  if (open && current) return <Form f={current} files={files} back={() => setOpen(null)} />;
+  if (open && current) return <Form key={current.id} f={current} files={files} active={active} back={() => setOpen(null)} />;
   const k = KINDS[kind];
   const make = async () => {
     if (!project || !canCall()) { toast(`A new ${k.label.toLowerCase()} needs a connection`, "danger"); return; }
@@ -101,8 +104,35 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
   );
 }
 
+/** How often an open shot is asked who edits it: as often as a Studio window that watches without a live connection. */
+const LOOK_MS = 5000;
+/**
+ * Who edits a shot now (#595). The library's copy can be old, so the open form asks the server; a shot that changed
+ * meanwhile is taken in with it, so an edit here starts from the content as it is.
+ */
+function useShotLock(f: FileRec, active: boolean) {
+  const [lock, setLock] = useState(f.lock ?? null);
+  const latest = useRef(f);
+  latest.current = f;
+  const look = async () => {
+    if (!canCall()) return;
+    try {
+      const now = await getFile(f.id);
+      setLock(now.lock ?? null);
+      if ((now.updated_at ?? "") > (latest.current.updated_at ?? "")) takeFile(now);
+    } catch (e) { log("debug", "asking who edits the shot failed", e); }
+  };
+  useEffect(() => {
+    if (f.type !== "shot" || !active) return;
+    void look();
+    const h = setInterval(() => void look(), LOOK_MS);
+    return () => clearInterval(h);
+  }, [f.id, active]);
+  return { lock, look };
+}
+
 /** The touch form of one shot, set or location. */
-function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileRec>; back: () => void }) {
+function Form({ f, files, active, back }: { f: FileRec; files: ReadonlyMap<string, FileRec>; active: boolean; back: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
@@ -129,6 +159,14 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
   const [name, setName] = useState(f.name);
   useEffect(() => setName(f.name), [f.name]);
   useBack(editing ? () => setEditing(null) : back);
+  const { lock, look } = useShotLock(f, active);
+  const locked = lockedWhy(lock, signedInUserId());
+  /** What went wrong with the last change of the content; stays until the next one goes through or it is closed. */
+  const [problem, setProblem] = useState<string | null>(null);
+  const failed = (what: string, e: unknown) => {
+    // Refused because someone took the shot since the last look: the reason stands in the banner from now on.
+    if (e instanceof ApiError && e.status === 423) { setProblem(`${what}: the ${k.label.toLowerCase()} is being edited in the Studio.`); void look(); } else setProblem(`${what}: ${(e as Error).message}`);
+  };
 
   const sel = playing !== null ? { list: "prog" as const, i: playing } : pick ?? (items.length ? { list: "prog" as const, i: 0 } : content.length ? { list: "content" as const, i: 0 } : null);
   const item = sel?.list === "prog" ? items[sel.i] : null;
@@ -137,10 +175,10 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
   const seen = useSeen(ref, files, presets, item ? prog!.frame : null, at?.u ?? 0);
 
   /** Saves the content list (a shot keeps nothing else; its progressions are files of their own). */
+  const putContent = async (next: string[]) => takeFile(await putFile(f.id, { type: f.type, project_id: f.project_id!, refs: next.map((to) => ({ kind: "content", to })) }));
   const saveContent = async (next: string[]) => {
     if (!canCall()) { toast("Changing the content needs a connection", "danger"); return; }
-    try { takeFile(await putFile(f.id, { type: f.type, project_id: f.project_id!, refs: next.map((to) => ({ kind: "content", to })) })); }
-    catch (e) { toast(`Not saved: ${(e as Error).message}`, "danger"); }
+    try { await putContent(next); setProblem(null); } catch (e) { failed("Not saved", e); }
   };
   const rename = async () => {
     const n = name.trim().slice(0, 120);
@@ -152,10 +190,15 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
     if (!canCall()) { toast("A new canvas needs a connection", "danger"); return; }
     try {
       const id = randomUUID();
-      takeFile(await putFile(id, { type: "canvas", project_id: f.project_id!, internal_of: f.id, body: emptyCanvas() as unknown as Record<string, unknown> }));
-      await saveContent([...content, id]);
-      setEditing(id);
-    } catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
+      const made = await makeListed({
+        make: () => putFile(id, { type: "canvas", project_id: f.project_id!, internal_of: f.id, body: emptyCanvas() as unknown as Record<string, unknown> }),
+        list: () => putContent([...content, id]),
+        // Nothing is drawn on it yet: it goes for good instead of waiting in the recycle bin.
+        remove: async () => { await binFiles([id]); await purgeFiles([id]); },
+      });
+      takeFile(made);
+      setProblem(null); setEditing(id);
+    } catch (e) { failed("No canvas made", e); }
   };
 
   if (editing) return <CanvasWeb id={editing} name={files.get(editing)?.name ?? "Canvas"} onClose={() => { setEditing(null); void loadLibrary(); }} />;
@@ -173,9 +216,11 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
       </View>
       <ProgressionControls p={play} title={`${progFile?.name}${progFile?.id === cover?.progression ? " (thumbnail)" : ""}`} files={files} thumbW={thumbW}
         on={sel?.list === "prog" ? sel.i : null} onPick={(i) => setPick({ list: "prog", i })} />
+      {locked && <Block style={{ paddingTop: 12 }}><Banner kind="info" icon="lock" title={`This ${k.label.toLowerCase()} is being edited`} meta={locked} /></Block>}
+      {problem && <Block style={{ paddingTop: 12 }}><Banner kind="danger" title={problem} action={<Button kind="secondary" label="Close" onPress={() => setProblem(null)} />} /></Block>}
       <Block style={{ paddingTop: 12 }}>
         <Text style={s.label}>Name</Text>
-        <TextInput value={name} onChangeText={setName} onEndEditing={() => void rename()} returnKeyType="done" maxLength={120} style={[s.input, { color: c.text }]} />
+        <TextInput value={name} onChangeText={setName} onEndEditing={() => void rename()} editable={!locked} returnKeyType="done" maxLength={120} style={[s.input, { color: c.text }]} />
       </Block>
       <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
       {content.length ? (
@@ -184,8 +229,8 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
         </ScrollView>
       ) : <Block><Hint>Nothing yet. Add photos and canvases of the project; press and hold one for more.</Hint></Block>}
       <Block style={{ paddingTop: 8, flexDirection: "row", gap: 8 }}>
-        <View style={{ flex: 1 }}><Button kind="secondary" icon="plus" label="Add files" onPress={() => setAdding(true)} /></View>
-        <View style={{ flex: 1 }}><Button kind="secondary" icon="brush" label="Draw a canvas" onPress={() => void drawCanvas()} /></View>
+        <View style={{ flex: 1 }}><Button kind="secondary" icon="plus" label="Add files" disabled={!!locked} onPress={() => setAdding(true)} /></View>
+        <View style={{ flex: 1 }}><Button kind="secondary" icon="brush" label="Draw a canvas" disabled={!!locked} onPress={() => void drawCanvas()} /></View>
       </Block>
       {pointing.length > 0 && (
         <>
@@ -198,10 +243,10 @@ function Form({ f, files, back }: { f: FileRec; files: ReadonlyMap<string, FileR
         <Sheet visible title={files.get(content[menu])?.name ?? "Missing file"} onClose={() => setMenu(null)}>
           <SheetList>
             {files.get(content[menu])?.type === "canvas" && <ListRow icon="brush" title="Draw on it" onPress={() => { const id = content[menu]; setMenu(null); setEditing(id); }} />}
-            {menu !== thumbAt && live(files, content[menu]) && ["photo", "canvas", "progression"].includes(live(files, content[menu])!.type) && <ListRow icon="image" title="Use as thumbnail" trailing={null} onPress={() => { const n = [content[menu], ...content.filter((_, i) => i !== menu)]; setMenu(null); void saveContent(n); }} />}
-            {menu > 0 && <ListRow icon="arrow-left" title="Earlier" trailing={null} onPress={() => { const n = [...content]; [n[menu - 1], n[menu]] = [n[menu], n[menu - 1]]; setMenu(null); void saveContent(n); }} />}
-            {menu < content.length - 1 && <ListRow icon="arrow-right" title="Later" trailing={null} onPress={() => { const n = [...content]; [n[menu + 1], n[menu]] = [n[menu], n[menu + 1]]; setMenu(null); void saveContent(n); }} />}
-            {files.get(content[menu])?.type !== "progression" && <ListRow icon="close" title="Remove from the content" trailing={null} titleColor={c.danger} onPress={() => { const n = content.filter((_, i) => i !== menu); setMenu(null); setPick(null); void saveContent(n); }} />}
+            {menu !== thumbAt && live(files, content[menu]) && ["photo", "canvas", "progression"].includes(live(files, content[menu])!.type) && <ListRow disabled={!!locked} icon="image" title="Use as thumbnail" trailing={null} onPress={() => { const n = [content[menu], ...content.filter((_, i) => i !== menu)]; setMenu(null); void saveContent(n); }} />}
+            {menu > 0 && <ListRow disabled={!!locked} icon="arrow-left" title="Earlier" trailing={null} onPress={() => { const n = [...content]; [n[menu - 1], n[menu]] = [n[menu], n[menu - 1]]; setMenu(null); void saveContent(n); }} />}
+            {menu < content.length - 1 && <ListRow disabled={!!locked} icon="arrow-right" title="Later" trailing={null} onPress={() => { const n = [...content]; [n[menu + 1], n[menu]] = [n[menu], n[menu + 1]]; setMenu(null); void saveContent(n); }} />}
+            {files.get(content[menu])?.type !== "progression" && <ListRow icon="close" title="Remove from the content" trailing={null} disabled={!!locked} titleColor={locked ? undefined : c.danger} onPress={() => { const n = content.filter((_, i) => i !== menu); setMenu(null); setPick(null); void saveContent(n); }} />}
           </SheetList>
         </Sheet>
       )}

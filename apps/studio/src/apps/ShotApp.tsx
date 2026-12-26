@@ -425,6 +425,8 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     const inProgs = progs.filter((p) => (p.refs ?? []).some((r) => r.to === x.id)).map((p) => p.name);
     return [inProgs.length && `in ${inProgs.join(", ")}`, doc.content.includes(x.id) && "in the content"].filter(Boolean).join(", ") || "Not used any more";
   };
+  /** Made inside this file, and nothing of it shows it: left over, or made by a client whose next step failed (#595). */
+  const unused = (x: FileRec) => !usedHere(x.id, doc.content);
   const usedBy = uses.filter((x) => x.id !== f.id);
   const fileTab = (
     <>
@@ -443,8 +445,8 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
               <li key={x.id}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-internal__name">{x.name}<small>{role(x)}</small></span>
                 {x.type === "canvas" && <Button size="sm" variant="quiet" icon="edit" label={`Edit ${x.name} here`} onClick={() => edit(x.id)} />}
                 {x.type === "progression" && <Button size="sm" variant="quiet" icon="slideshow" label={`Open ${x.name} in the panel`} onClick={() => pickProgression(x.id)} />}
-                {!readonly && x.type !== "progression" && <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "release", label: "Make it a project file…", icon: "external" }, { id: "delete", label: "Delete", icon: "trash", danger: true, disabled: role(x) !== "Not used any more" }]}
-                  onSelect={(a) => (a === "release" ? void release(x) : void store.bin({ project: projectId }, [x.id]).catch(toastError))} />}
+                {!readonly && (x.type !== "progression" || !doc.content.includes(x.id)) && <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[...(unused(x) ? [{ id: "list", label: "List it in the content", icon: "plus" as const }] : []), ...(x.type === "progression" ? [] : [{ id: "release", label: "Make it a project file…", icon: "external" as const }, { id: "delete", label: "Delete", icon: "trash" as const, danger: true, disabled: !unused(x) }])]}
+                  onSelect={(a) => (a === "list" ? change((c) => ({ content: [...c.content, x.id] })) : a === "release" ? void release(x) : void store.bin({ project: projectId }, [x.id]).catch(toastError))} />}
               </li>
             ))}</ul>
             <p className="sh-note">Internal: not in Files or in search; copied and deleted with this {kind.label.toLowerCase()}.</p>
