@@ -3,7 +3,7 @@ import {
   AppIcon, Badge, Breadcrumb, BrowserLayout, Button, Chip, clickSelect, CollectionTag, colorCss, DropdownMenu, EmptyState, FileCard, FileGrid, Highlight, Icon, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, SidebarNav,
   StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useDropTargets, useMarquee, useSort, type Dragged, type HeaderMenuAt,
 } from "@openclapper/design";
-import { evaluate, fileTypes, matchesSearch, matchingValue, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
+import { evaluate, fileTypes, holdsText, matchesSearch, matchingValue, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
 import { Board, BOARD_DEFAULT, type BoardLayout } from "../Board";
 import { FilterBuilder, filterFields, ruleCount } from "../FilterBuilder";
 import { PropertySections } from "../propertyEditors";
@@ -491,7 +491,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const facts = (f: FileRec) => {
     if (f.type === "collection") return count(photosOf(f, all).length, "photo");
     if (f.type === "photo") { const c = collectionOf(f, map); return c && (media ? !openColl : true) ? c.name : f.photo ? new Date(f.photo.taken_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Photo"; }
-    if (kindOf(f.type).holds) return count(all.filter((c) => c.container === f.id).length, "file");
+    if (kindOf(f.type).holds) return holdsText(all.filter((c) => !HIDDEN_TYPES.includes(c.type)), f.id);
     if (f.type === "filter") return `Filter · ${ruleCount(f.body as unknown as FilterGroup)} rules`;
     if (f.type === "shortcut") { const t = targetOf(f, map); return !t ? "Opens something that is gone" : "app" in t ? `Opens ${appDef(t.app)?.name}` : `To ${kindOf(t.file.type).label.toLowerCase()} “${t.file.name}”`; }
     return kindOf(f.type).label;

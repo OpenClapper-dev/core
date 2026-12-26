@@ -4,6 +4,7 @@
  */
 export * from "./files.ts";
 export * from "./types.ts";
+export * from "./holds.ts";
 export * from "./exif.ts";
 export * from "./dates.ts";
 export * from "./properties.ts";

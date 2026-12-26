@@ -51,7 +51,7 @@ The base camera: [capture](capture.md).
 ## Media (`src/apps/Media.tsx`, `src/media/library.ts`)
 
 - The active project's photos, collections and folders (`GET /api/files`), kept on the phone so Media opens at once and offline; photos still in the queue are merged in with a badge (waiting, preview sent, stuck). Reloads when the tab comes to the front, on pull, at every sync and when an upload's preview arrived.
-- **All photos or folders** (a switch at the top): every photo of the project, or the folders with what sits at the top level below them; a folder opens with its subfolders, collections and photos.
+- **All photos or folders** (a switch at the top): every photo of the project, or the folders with what sits at the top level below them; a folder opens with its subfolders, collections and photos. A folder's row says what it holds at any depth, by type and in the Studio's words ("5 folders · 42 photos", "Empty"; `holdsText` in `packages/model`, #596); photos still in the queue count.
 - **Collections stacked or spread** (a switch of two next to All photos / Folders; alone in a folder): a stack in its colour with the count and name, opening on its photos; spread out, each photo carries its collection's mark (Settings, Appearance: bar, bar left, dot or frame, the Studio's preference).
 - **Import** from the phone (the upload button in the header): [capture](capture.md#what-a-capture-produces-srcmediapipelinets).
 - **Select several** (long-press a photo; the header has no tick since #547): **New collection** puts them into one, named by the project's naming pattern (the server's counter, so a number is never repeated; #548), in a random one of the eight colours, where they are. Needs a connection.

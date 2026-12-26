@@ -7,7 +7,7 @@ import { log } from "../log";
 import { usePrefs, type Prefs } from "../prefs";
 import { useProject } from "../projects";
 import { imageSource } from "../media/cache";
-import { binPhoto, loadLibrary, useCanvases, usePresets, type MediaCanvas, makeCollection, onLoading, photoFile, placePhotos, renamePhoto, useLibrary, type Holder, type MediaPhoto } from "../media/library";
+import { binPhoto, loadLibrary, useCanvases, useHolds, usePresets, type MediaCanvas, makeCollection, onLoading, photoFile, placePhotos, renamePhoto, useLibrary, type Holder, type MediaPhoto } from "../media/library";
 import { addImports } from "../media/pipeline";
 import { discard, queue, queuedUri, retry } from "../media/queue";
 import { useBack } from "../shell/back";
@@ -69,6 +69,7 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
   const s = useStyles();
   const project = useProject();
   const mode = view.use();
+  const holds = useHolds();
   const spread = spreadOut.use();
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => onLoading(setRefreshing), []);
@@ -103,7 +104,7 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
   };
 
   const title = picked ? `${picked.length} selected` : holder?.name ?? "Media";
-  const sub = picked ? "Tap photos to select them" : holder ? (inColl ? `Collection · ${photos.length} photos` : "Folder") : project?.name;
+  const sub = picked ? "Tap photos to select them" : holder ? (inColl ? `Collection · ${holds(holder.id)}` : "Folder") : project?.name;
   const stackSwitch = <Seg options={[{ id: "stacked", icon: "layers" }, { id: "spread", icon: "grid" }]} value={spread ? "spread" : "stacked"} onChange={(v) => spreadOut.set(v === "spread")} accessibilityLabel="Collections stacked or spread out" />;
   return (
     <Screen scroll={false}
@@ -117,7 +118,7 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
             {!holder && <View style={{ flex: 0 }}>{stackSwitch}</View>}
             {holder && <><View style={{ flex: 1 }} />{stackSwitch}</>}
           </View>}
-          {folders.map((f) => <ListRow key={f.id} icon="folder" title={f.name} meta={`${lib.photos.filter((p) => photoFolder(p) === f.id).length} photos`} onPress={() => open({ kind: "folder", id: f.id })} />)}
+          {folders.map((f) => <ListRow key={f.id} icon="folder" title={f.name} meta={holds(f.id)} onPress={() => open({ kind: "folder", id: f.id })} />)}
           {byFolder && !inColl && folders.length > 0 && (stacks.length || loose.length) ? <Block><SectionLabel>{holder ? "In this folder" : "At the top level"}</SectionLabel></Block> : null}
         </>}
         stacks={stacks} photos={loose} holders={lib.holders} picked={picked} refresh={refresh}
@@ -195,7 +196,7 @@ function StackTile({ c: coll, list, onPress }: { c: Holder; list: MediaPhoto[]; 
   const color = catColor(c, coll.color);
   const cover = list[0];
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Collection ${coll.name}, ${list.length} photos`} style={[s.tile, { borderColor: color, borderWidth: 3 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Collection ${coll.name}, ${list.length} ${list.length === 1 ? "photo" : "photos"}`} style={[s.tile, { borderColor: color, borderWidth: 3 }]}>
       <Image source={thumbOf(cover)} style={s.fill} contentFit="cover" recyclingKey={cover.id} cachePolicy="disk" />
       <View style={[s.count, { backgroundColor: color }]}><Text style={s.countText}>{list.length}</Text></View>
       <View style={s.nameBar}><Icon name="layers" size={14} color={FIXED.white} /><Text style={s.nameText} numberOfLines={1}>{coll.name}</Text></View>
