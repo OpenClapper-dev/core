@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
+import { showMoment } from "@openclapper/model";
 import * as DocumentPicker from "expo-document-picker";
 import { device } from "../device";
 import { log } from "../log";
@@ -13,7 +14,7 @@ import { discard, queue, queuedUri, retry } from "../media/queue";
 import { useBack } from "../shell/back";
 import { onOpen } from "../shell/nav";
 import { persisted } from "../store";
-import { Banner, Block, Button, catColor, confirm, Empty, FieldRow, FIXED, Header, Hint, Icon, ListRow, makeStyles, num, RADIUS, Screen, SectionLabel, Seg, Sheet, toast, type, useRefreshControl, useTheme } from "../ui";
+import { Banner, Block, Button, catColor, confirm, Empty, FieldRow, FIXED, Header, Hint, Icon, Layers, ListRow, makeStyles, num, RADIUS, Screen, SectionLabel, Seg, Sheet, toast, type, useRefreshControl, useTheme } from "../ui";
 import { authHeaders, canvasImageUrl, imageUrl } from "../api";
 import { CanvasPage, CanvasWeb } from "./CanvasView";
 import { PhotoProperties } from "./PhotoProperties";
@@ -49,20 +50,30 @@ function Media({ active }: { active: boolean }) {
   const seen = useRef(project?.id);
   useEffect(() => { if (seen.current !== project?.id) { seen.current = project?.id; setStack([]); setPicked(null); } }, [project?.id]);
 
-  if (top?.kind === "canvas" || top?.kind === "edit") {
-    const c = canvases.find((x) => x.id === top.id);
-    if (c && top.kind === "edit") return <CanvasWeb id={c.id} name={c.name} onClose={pop} />;
-    if (c) return <CanvasPage canvas={c.file} presets={presets} back={pop} onEdit={() => push({ kind: "edit", id: c.id })} />;
-  }
-  if (top?.kind === "photo") {
-    const p = lib.photos.find((x) => x.id === top.id);
-    // Opened without a list (a link from elsewhere): its collection's photos, else its folder's, newest first.
-    const list = (top.list ?? lib.photos.filter((x) => x.container === p?.container).reverse().map((x) => x.id)).filter((id) => lib.photos.some((x) => x.id === id));
-    const go = (id: string) => setStack((st) => [...st.slice(0, -1), { ...top, id, list }]);
-    if (p) return <PhotoPage photo={p} holders={lib.holders} back={pop} list={list} go={go} />;
-  }
-  const holder = top && (top.kind === "folder" || top.kind === "collection") ? lib.holders.find((h) => h.id === top.id) ?? null : null;
-  return <Browser key={holder?.id ?? "root"} holder={holder} lib={lib} canvases={canvases} picked={picked} setPicked={setPicked} open={push} back={stack.length ? pop : undefined} />;
+  /** The photo or canvas on top; null when a list is. */
+  const page = ((): ReactNode => {
+    if (top?.kind === "canvas" || top?.kind === "edit") {
+      const c = canvases.find((x) => x.id === top.id);
+      if (c && top.kind === "edit") return <CanvasWeb id={c.id} name={c.name} onClose={pop} />;
+      if (c) return <CanvasPage canvas={c.file} presets={presets} back={pop} onEdit={() => push({ kind: "edit", id: c.id })} />;
+    }
+    if (top?.kind === "photo") {
+      const p = lib.photos.find((x) => x.id === top.id);
+      // Opened without a list (a link from elsewhere): its collection's photos, else its folder's, newest first.
+      const list = (top.list ?? lib.photos.filter((x) => x.container === p?.container).reverse().map((x) => x.id)).filter((id) => lib.photos.some((x) => x.id === id));
+      const go = (id: string) => setStack((st) => [...st.slice(0, -1), { ...top, id, list }]);
+      if (p) return <PhotoPage photo={p} holders={lib.holders} back={pop} list={list} go={go} />;
+    }
+    return null;
+  })();
+  // Every folder and collection opened on the way stays below, each where it was scrolled.
+  const holders = stack.flatMap((o) => (o.kind === "folder" || o.kind === "collection" ? lib.holders.filter((h) => h.id === o.id) : []));
+  return (
+    <Layers>
+      {[null, ...holders].map((holder, i, all) => <Browser key={holder?.id ?? "root"} holder={holder} lib={lib} canvases={canvases} picked={i === all.length - 1 ? picked : null} setPicked={setPicked} open={push} back={stack.length ? pop : undefined} />)}
+      {page}
+    </Layers>
+  );
 }
 
 function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { holder: Holder | null; lib: ReturnType<typeof useLibrary>; canvases: MediaCanvas[]; picked: string[] | null; setPicked: (p: string[] | null) => void; open: (o: Open) => void; back?: () => void }) {
@@ -206,7 +217,7 @@ function StackTile({ c: coll, list, onPress }: { c: Holder; list: MediaPhoto[]; 
 
 const STATE = { waiting: "waiting to upload", preview: "preview sent, the original waits", stuck: "stuck: the server refused it" } as const;
 const aovText = (a: { horizontal: number; vertical: number } | null | undefined) => (a ? `${Math.round(a.horizontal)}° × ${Math.round(a.vertical)}°` : null);
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : null);
+const when = (iso: string | null) => (iso ? showMoment(iso) : null);
 
 function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; holders: Holder[]; back: () => void; list: string[]; go: (id: string) => void }) {
   const s = useStyles();

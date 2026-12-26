@@ -85,7 +85,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
     { id: "tabs", icon: "apps", label: "Tabs on this device", meta: `${tabCount} tabs` },
     ...extraMetas.map(({ r, meta }) => ({ id: r.id, icon: r.icon, label: r.label, meta, open: r.open })),
     { id: "camera", icon: "camera", label: "Camera", meta: prefs.lensNames === "phone" ? "Lenses by the phone's names" : "Lenses by focal length" },
-    { id: "look", icon: "palette", label: "Appearance", meta: prefs.theme === "auto" ? "Theme follows the phone" : prefs.theme === "dark" ? "Dark" : "Light" },
+    { id: "look", icon: "palette", label: "Appearance", meta: prefs.theme === "auto" ? "Theme follows the device" : prefs.theme === "dark" ? "Dark" : "Light" },
     { id: "offline", icon: "cloud-off", label: "Offline", meta: local.offlineMode ? "Offline mode is on" : local.keepProject ? "Project kept on this device" : "Off" },
     { id: "log", icon: "notes", label: "Debug log", meta: local.logging ? "Recording" : "Off" },
   ];
@@ -196,7 +196,7 @@ function DevicePage({ back }: { back: () => void }) {
   );
 }
 
-/** Which apps are tabs on this device, in order. Settings is always there; apps this build lacks stay in the choice, unseen. */
+/** Which apps are tabs on this device, in order. Settings is always there; apps this build lacks stay in the choice, unseen. Not pulled down to refresh: its rows are dragged (ReorderList). */
 function TabsPage({ back }: { back: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -212,7 +212,7 @@ function TabsPage({ back }: { back: () => void }) {
   };
   const toggle = (id: string, on: boolean) => setTabs(on ? [...dev.tabs.filter((t) => t !== "setup"), id] : dev.tabs.filter((t) => t !== id && t !== "setup"));
   return (
-    <Screen header={<Header title="Tabs on this device" onBack={back} />} still={dragging} onRefresh={syncAll}>
+    <Screen header={<Header title="Tabs on this device" onBack={back} />} still={dragging}>
       <Block><Hint>Kept with the device, not the account.</Hint></Block>
       <ReorderList items={shown} keyOf={(id) => id} enabled={shown.length > 1} onDragging={setDragging} onMove={move} render={(id, _i, grip, lifted) => { const a = appOf(id)!; return (
         <View style={[s.tabRow, lifted && { backgroundColor: c.surfaceSunken }]}>
@@ -311,7 +311,7 @@ function CameraPage({ back }: { back: () => void }) {
 function LookPage({ back }: { back: () => void }) {
   return (
     <Screen header={<Header title="Appearance" onBack={back} />} onRefresh={syncAll}>
-      <PrefSeg k="theme" label="Theme" options={[{ id: "auto", label: "Like the phone" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }]} />
+      <PrefSeg k="theme" label="Theme" options={[{ id: "auto", label: "Like the device" }, { id: "light", label: "Light" }, { id: "dark", label: "Dark" }]} />
       <PrefSeg k="collectionMark" label="Collection mark" options={[{ id: "bar", label: "Bar" }, { id: "barleft", label: "Bar left" }, { id: "dot", label: "Dot" }, { id: "frame", label: "Frame" }]} hint="Seen in Media when collections are spread out." />
       <PendingNote />
     </Screen>

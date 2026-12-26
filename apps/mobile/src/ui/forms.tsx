@@ -70,9 +70,9 @@ export function Switch({ value, disabled }: { value: boolean; disabled?: boolean
   const s = useStyles();
   const { c } = useTheme();
   return (
-    <View style={[s.track, value && { backgroundColor: c.accent, borderColor: c.accent }, disabled && { borderStyle: "dashed", borderColor: c.textDisabled }]}>
-      <View style={[s.knob, value ? { left: 25, backgroundColor: c.onAccent } : { left: 3, backgroundColor: disabled ? c.textDisabled : c.textDim }]}>
-        {value && <Icon name="check" size={14} color={c.accent} />}
+    <View style={[s.track, value && { backgroundColor: c.accent, borderColor: c.accent }, disabled && { borderStyle: "dashed", borderColor: c.textDisabled, backgroundColor: c.surfaceSunken }]}>
+      <View style={[s.knob, value ? { left: 25, backgroundColor: disabled ? c.textDisabled : c.onAccent } : { left: 3, backgroundColor: disabled ? c.textDisabled : c.textDim }]}>
+        {value && <Icon name="check" size={14} color={disabled ? c.surfaceSunken : c.accent} />}
       </View>
     </View>
   );

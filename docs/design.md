@@ -121,7 +121,7 @@ What every control does when it is pointed at, focused, pressed, chosen or off (
 - A press on a control inside a row is not a press on the row: `.row:active:not(:has(:is(button,input,a,[role=button]):active))`.
 - A focus ring never fades in: no `box-shadow` in a `transition` of something that can be focused.
 - A new component shows its states on its card in the specimen app.
-- **On the phone** there is no hover: pressed is `surfaceSunken` for rows and outlined buttons, `accentPressed`, `okPressed` and `dangerPressed` for filled ones (`apps/mobile/src/ui/theme.tsx`).
+- **On the phone** there is no hover: pressed is `surfaceSunken` for rows and outlined buttons, `accentPressed`, `okPressed` and `dangerPressed` for filled ones (`apps/mobile/src/ui/theme.tsx`). Disabled: a dashed outline and `textDisabled`, never the accent; what is chosen stays recognisable (a `Seg`'s option is outlined and bold, a `Switch` keeps its knob and tick).
 
 ## Fields that save
 
@@ -153,7 +153,7 @@ A field whose value goes to the server never sends a request per key or per poin
 **A date or a time is entered with `DateInput` or `TimeInput`, on the phone with `DateField`, `TimeField` or their sheets; never with the browser's or the system's own input, and never as plain text** (#620).
 
 - **Fixed conventions, no setting**: weeks start on Monday, times have 24 hours ("10:00"), a day reads "Tue 22 Dec 2026". Stored are `YYYY-MM-DD` and `HH:MM`, without a time zone; "today" is the device's day.
-- **One set of rules, in `packages/model`** (`dates.ts`): `readDate` and `readTime` for what is typed, `showDate` for what is shown, `calendarWeeks` and `timeColumns` for the pickers. Nobody parses or formats a day of their own.
+- **One set of rules, in `packages/model`** (`dates.ts`): `readDate` and `readTime` for what is typed, `showDate` for a day that is shown, `showMoment` for a timestamp ("Tue 22 Dec 2026, 13:40", in the device's time zone), `calendarWeeks` and `timeColumns` for the pickers. Nobody parses or formats a day of their own.
 
 | Typed | Means |
 | --- | --- |
@@ -255,7 +255,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **Not on these yet**, until they are rebuilt: drags inside the canvas and the Flows stage, the Flows lanes, the Timeline's files and clip lengths, the progression's clips.
 
-**On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room, the scroll view is held (`Screen`'s `still`).
+**On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room, the scroll view is held (`Screen`'s `still`). Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
 
 ## Motion
 
@@ -355,16 +355,16 @@ Domain pieces that draw photos (`Framed`, `FramedThumb`, `ShotCard`) stay next t
 | File | Contents |
 | --- | --- |
 | `theme.tsx` | Palettes, `FIXED`, `FONT`, `type(step, weight)`, `num`, `SPACE`, `RADIUS`, `SIZE` (incl. `header` 64, `actionColumn` 148), `BORDER` (`control` 2, `badge` 1.5), `ThemeProvider`, `useTheme`, `makeStyles` |
-| `core.tsx` | `useLayoutSize`, `Icon`, `Mark`, `SectionLabel`, `SectionHeading` (padded, between full-width rows), `Hint` |
+| `core.tsx` | `useLayoutSize`, `useKeyboardOver` (how much of a view the keyboard covers), `Icon`, `Mark`, `SectionLabel`, `SectionHeading` (padded, between full-width rows), `Hint` |
 | `actions.tsx` | `Button`, `IconButton` (`on` makes it a toggle, filled while on), `SideBySide` (two controls 8 dp apart) |
 | `forms.tsx` | `Chip`, `ChipRow`, `ChipGrid`/`ChipCell`, `Input`, `PasswordInput` (an eye button beside it shows the password), `Switch`, `Toggle`, `Checkbox`, `Row`, `Slider` (drag on a 48 dp track, the thumb kept inside it, or − and + for exact steps; lights) |
-| `navigation.tsx` | `Seg` |
+| `navigation.tsx` | `Seg` (`block`: the full width, each option by its label; a label of several words wraps) |
 | `data.tsx` | `StateMarker`, `SeqBadge`, `PhotoTag`, `ListRow` |
 | `feedback.tsx` | `Banner`, `Empty`, `Skeleton`, `ErrorText`, `useRefreshControl` |
 | `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle; with `keep` (a name) that height is kept on the device and used when it opens again, #426), `SheetList` (edge-to-edge rows), `SheetSearch` |
 | `pickers.tsx` | `DateField`, `TimeField` (in a form), `DateSheet`, `TimeSheet` (opened by a row): see "Dates and times" |
 | `dialogs.tsx` | `confirm`, `notice`, `ConfirmHost`, `toast`, `ToastHost`, `useToastOffset` |
-| `chrome.tsx` | `AppHeader`, `PushScreen`, `Block`, `OfflineBanner`, `SyncIcon`, `SyncCard`, `Badge`, `FieldRow`, `ActionBar` |
+| `chrome.tsx` | `AppHeader`, `PushScreen`, `Block`, `OfflineBanner`, `SyncIcon`, `SyncCard`, `Badge`, `FieldRow`, `ActionBar`, `Layers` (what is opened from a list lies over it, the list keeps its place) |
 | `reorder.tsx` | `ReorderList`: the one way to reorder a list, by a grip ([Drag and drop](#drag-and-drop)) |
 | `styles.ts` | The one style sheet behind the primitives |
 

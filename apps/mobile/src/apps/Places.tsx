@@ -13,7 +13,7 @@ import { FrameThumb, ProgressionControls, progressionOf, useProgression } from "
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
-import { Banner, Block, Button, Empty, FIXED, Header, Hint, Icon, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, usePullRefresh, useTheme, type IconName } from "../ui";
+import { Banner, Block, Button, Empty, FIXED, Header, Hint, Icon, Layers, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Seg, Sheet, SheetList, toast, type, usePullRefresh, useTheme, type IconName } from "../ui";
 import { CanvasWeb } from "./CanvasView";
 import { PhotoProperties } from "./PhotoProperties";
 import { registerApp } from "./registry";
@@ -77,7 +77,6 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
   useEffect(() => onOpen(KINDS[kind].app, setOpen), []);
   useBack(open ? () => setOpen(null) : null, active);
   const current = open ? files.get(open) : undefined;
-  if (open && current) return <Form key={current.id} f={current} files={files} active={active} back={() => setOpen(null)} />;
   const k = KINDS[kind];
   const make = async () => {
     if (!project || !canCall()) { toast(`A new ${k.label.toLowerCase()} needs a connection`, "danger"); return; }
@@ -87,20 +86,23 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
   const posDefs = defs.filter((d) => d.def.field === "position");
   const pins = list.flatMap((f) => { for (const d of posDefs) { const v = f.values?.[d.id]; if (isPos(v)) return [{ id: f.id, name: f.name, lat: v.lat, lng: v.lng }]; } return []; });
   return (
-    <Screen scroll={false} header={<Header title={k.plural} sub={project?.name} actions={[{ icon: "plus", label: `New ${k.label.toLowerCase()}`, onPress: () => void make() }]} />}>
-      {kind === "location" && <Block style={{ paddingVertical: 8 }}><Seg block options={[{ id: "map", label: "Map" }, { id: "list", label: "List" }]} value={map ? "map" : "list"} onChange={(v) => setMap(v === "map")} accessibilityLabel="View" /></Block>}
-      {kind === "location" && map ? (
-        <View style={{ flex: 1 }}>
-          <MapWeb pins={pins} onPick={setOpen} />
-          {pins.length < list.length && <Block style={{ paddingVertical: 6 }}><Hint>{list.length - pins.length} of {list.length} without a position: {posDefs.length ? `give one in a location's ${posDefs[0].name}.` : "add a Position property in the Studio (its map offers it)."}</Hint></Block>}
-        </View>
-      ) : (
-        <FlatList key={cols} data={list} numColumns={cols} keyExtractor={(f) => f.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
-          columnWrapperStyle={{ gap: 2, paddingHorizontal: 1 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
-          ListEmptyComponent={<Empty icon={k.icon} title={`No ${k.plural.toLowerCase()} yet`} body="Make one with the plus." />}
-          renderItem={({ item }) => <Tile f={item} files={files} onPress={() => setOpen(item.id)} />} />
-      )}
-    </Screen>
+    <Layers>
+      <Screen scroll={false} header={<Header title={k.plural} sub={project?.name} actions={[{ icon: "plus", label: `New ${k.label.toLowerCase()}`, onPress: () => void make() }]} />}>
+        {kind === "location" && <Block style={{ paddingVertical: 8 }}><Seg block options={[{ id: "map", label: "Map" }, { id: "list", label: "List" }]} value={map ? "map" : "list"} onChange={(v) => setMap(v === "map")} accessibilityLabel="View" /></Block>}
+        {kind === "location" && map ? (
+          <View style={{ flex: 1 }}>
+            <MapWeb pins={pins} onPick={setOpen} />
+            {pins.length < list.length && <Block style={{ paddingVertical: 6 }}><Hint>{list.length - pins.length} of {list.length} without a position: {posDefs.length ? `give one in a location's ${posDefs[0].name}.` : "add a Position property in the Studio (its map offers it)."}</Hint></Block>}
+          </View>
+        ) : (
+          <FlatList key={cols} data={list} numColumns={cols} keyExtractor={(f) => f.id} contentContainerStyle={{ paddingBottom: 24 }} refreshControl={refresh}
+            columnWrapperStyle={{ gap: 2, paddingHorizontal: 1 }} ItemSeparatorComponent={() => <View style={{ height: 2 }} />}
+            ListEmptyComponent={<Empty icon={k.icon} title={`No ${k.plural.toLowerCase()} yet`} body="Make one with the plus." />}
+            renderItem={({ item }) => <View style={{ flex: 1 / cols }}><Tile f={item} files={files} onPress={() => setOpen(item.id)} /></View>} />
+        )}
+      </Screen>
+      {current && <Form key={current.id} f={current} files={files} active={active} back={() => setOpen(null)} />}
+    </Layers>
   );
 }
 

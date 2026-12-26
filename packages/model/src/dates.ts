@@ -95,6 +95,12 @@ export const isClock = (v: unknown): v is string => typeof v === "string" && /^(
 /** Now on this device, as HH:MM. */
 export const localTime = (at = new Date()): string => `${pad(at.getHours())}:${pad(at.getMinutes())}`;
 
+/** A moment (an ISO timestamp) as it is shown, in the device's time zone: "Tue 22 Dec 2026, 13:40". What is no moment is shown as it is. */
+export function showMoment(iso: string): string {
+  const at = new Date(iso);
+  return Number.isNaN(at.getTime()) ? iso : `${showDate(localDate(at))}, ${localTime(at)}`;
+}
+
 /** A time as a person types it, as HH:MM: 10, 1000, 10:30, 7.15, 730. Null when it is no time. */
 export function readTime(text: string): string | null {
   const m = /^(\d{1,2})(?:[:.h]|[:.h]?(\d{2}))?$/.exec(text.trim().toLowerCase());
