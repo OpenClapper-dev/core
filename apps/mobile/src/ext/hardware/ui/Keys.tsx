@@ -2,13 +2,12 @@ import { useEffect, useState } from "react";
 import { Share } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
+import { showMoment } from "@openclapper/model";
 import { exportKeyFile, importKeyFile, parseKeyFile } from "../keyFile";
 import { reconnectAll } from "../proxy";
 import { getMeshNetworks, hasKeys, heldElsewhere, syncMeshNetworks, type MeshNetwork } from "../meshNetworks";
 import { log } from "../../../log";
 import { Block, Button, confirm, ErrorText, Header, Hint, Input, Screen, SectionLabel, toast } from "../../../ui";
-
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * Hardware › Settings (docs/features/hardware.md): where each mesh network's keys are, and moving them to another
@@ -61,7 +60,7 @@ function KeyFileBlock({ onChange }: { onChange: () => void }) {
     const n = r.file.devices.length;
     const ok = await confirm({
       title: "Control these lights from this instance?",
-      body: `${n} ${n === 1 ? "light" : "lights"}, exported ${when(r.file.exportedAt)}. The instance that exported them is ignored by the lights from now on, until it imports a newer file from here.`,
+      body: `${n} ${n === 1 ? "light" : "lights"}, exported ${showMoment(r.file.exportedAt)}. The instance that exported them is ignored by the lights from now on, until it imports a newer file from here.`,
       confirmLabel: "Import",
     });
     if (!ok) return;

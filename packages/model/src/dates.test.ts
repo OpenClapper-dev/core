@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addDays, addMinutes, addMonths, calendarWeeks, inRange, isClock, isDate, localDate, localTime, parseClock, readDate, readTime, showDate, timeColumns, weekdayOf, withHour } from "./dates.ts";
+import { addDays, addMinutes, addMonths, calendarWeeks, inRange, isClock, isDate, localDate, localTime, parseClock, readDate, readTime, showDate, showMoment, timeColumns, weekdayOf, withHour } from "./dates.ts";
 
 const XMAS = "2026-12-25";
 
@@ -73,6 +73,11 @@ test("a typed time", () => {
   assert.equal(parseClock("25:00"), null);
   assert.ok(isClock("23:59") && !isClock("9:05") && !isClock("24:00"));
   assert.equal(localTime(new Date(2026, 0, 2, 7, 5)), "07:05");
+});
+
+test("a moment is shown as its day and time here", () => {
+  assert.equal(showMoment(new Date(2026, 11, 22, 13, 40, 27).toISOString()), "Tue 22 Dec 2026, 13:40");
+  assert.equal(showMoment("unknown"), "unknown");
 });
 
 test("times are counted over midnight", () => {

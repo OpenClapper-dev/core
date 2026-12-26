@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FlatList, Pressable, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
+import { showMoment } from "@openclapper/model";
 import * as DocumentPicker from "expo-document-picker";
 import { device } from "../device";
 import { log } from "../log";
@@ -206,7 +207,7 @@ function StackTile({ c: coll, list, onPress }: { c: Holder; list: MediaPhoto[]; 
 
 const STATE = { waiting: "waiting to upload", preview: "preview sent, the original waits", stuck: "stuck: the server refused it" } as const;
 const aovText = (a: { horizontal: number; vertical: number } | null | undefined) => (a ? `${Math.round(a.horizontal)}° × ${Math.round(a.vertical)}°` : null);
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : null);
+const when = (iso: string | null) => (iso ? showMoment(iso) : null);
 
 function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; holders: Holder[]; back: () => void; list: string[]; go: (id: string) => void }) {
   const s = useStyles();
