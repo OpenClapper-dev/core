@@ -1,81 +1,96 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppIcon, Button, EmptyState, FileCard, FileGrid, SearchInput, Spinner, Toolbar, ToolbarSpacer } from "@openclapper/design";
-import { matchesSearch } from "@openclapper/model";
-import { appFor, appSlate } from "./registry";
-import type { FileRec } from "../api";
-import * as store from "../files";
-import { useNaming } from "../naming";
-import { labelOf, namesOf, ownNameOf } from "../props";
-import { useFileArt } from "../fileArt";
+import { useEffect, useState } from "preact/hooks";
+import { Button, Chip, EmptyState, FileBrowser, Spinner } from "@openclapper/design";
+import { day, useBrowser } from "../browser";
+import { FileInspector } from "../FileInspector";
+import { count } from "../count";
+import type { FileRec, Root } from "../api";
 import { kindOf } from "../fileKinds";
+import * as ops from "../fileOps";
+import * as store from "../files";
 import { contextMenu } from "../hosts";
+import { bind, useKeys } from "../keys";
+import { usePanels } from "../panels";
+import { useProjects } from "../projects";
 import { keyFor } from "../shortcuts";
 import * as wm from "../wm/wm";
+import { entryOf } from "./FilesApp";
+import { appFor, appSlate, launch } from "./registry";
+
+/** How many files a start screen lists; Files has them all. */
+const LAST = 24;
+const changed = (f: FileRec) => f.updated_at ?? f.created_at;
 
 /**
- * What a per-file app shows when it is opened without a file (#426), as a desktop program's start
- * screen: the project's files of its type to open in this window, and New. Opening one turns this
- * window into that file's window; one already open elsewhere comes to the front instead. A file is
- * renamed here too (right-click or F2) and a new one named, on its card (#587), so neither has to be looked up in Files.
+ * What a per-file app shows when it is opened without a file (#426, #573), as a desktop program's start screen: the
+ * project's files of its type that were changed last, New, and the way to all of them in Files. It is the file browser,
+ * so a file is selected, looked at, named, changed and deleted as in Files. A double click or Enter turns this window
+ * into that file's window; one that is open elsewhere comes to the front instead. A search looks through every file of
+ * the type.
  */
-export function StartScreen({ winId, projectId, type, setTitle, setRoute, extra, canCreate = true, action }: {
+export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCreate = true, action }: {
   winId: string; projectId: string; type: string; setTitle: (t: string) => void; setRoute: (r: string) => void;
-  /** Cards before the files (the master timeline in Timeline). */
-  extra?: ComponentChildren;
   canCreate?: boolean;
-  /** A button next to New (Import photos in Photo). */
+  /** A button of the app's own beside New (the master timeline in Timeline). */
   action?: ComponentChildren;
 }) {
-  const { files } = store.useRoot({ project: projectId });
-  const map = useMemo(() => store.byId(files ?? []), [files]);
-  const art = useFileArt(files, map);
-  const kind = kindOf(type);
-  const [q, setQ] = useState("");
+  const root: Root = { project: projectId }, kind = kindOf(type), app = appFor(type)?.id ?? "", entry = entryOf(type), plural = kind.plural.toLowerCase();
+  const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";
+  const [panels, setPanels, resetPanels] = usePanels(app, { right: { tabs: ["info"] } }, "start");
   const [busy, setBusy] = useState(false);
-  const pane = useRef<HTMLDivElement>(null);
-  const naming = useNaming(pane, map, (f) => open(f));
-  useEffect(() => { setTitle(kind.label); setRoute(""); }, [type]);
-  const list = useMemo(() => (files ?? [])
-    .filter((f) => f.type === type && !f.internal_of && (f.id === naming.id || matchesSearch(q, namesOf(f))))
-    .sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at)), [files, type, q, naming.id]);
+  const { files } = store.useRoot(root);
+  const mine = (files ?? []).filter((f) => f.type === type && !f.internal_of).sort((a, b) => changed(b).localeCompare(changed(a)));
   const open = (f: FileRec) => { wm.setResource(winId, { type: f.type, id: f.id }); };
-  const menu = (f: FileRec, e: MouseEvent) => {
-    e.preventDefault();
-    contextMenu(e, [
-      { id: "open", label: "Open", icon: "external", run: () => open(f) },
-      { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("start", "rename"), run: () => naming.rename(f) },
-    ]);
-  };
+  const b = useBrowser({
+    root, keep: `start-${type}`, columns: `start-${type}`, offer: [type], folder: null, ordered: true, own: (narrowed) => (narrowed ? mine : mine.slice(0, LAST)),
+    first: { view: "cards" }, meta: (f) => day(changed(f)), onOpen: open,
+  });
+  useEffect(() => { setTitle(kind.label); setRoute(""); }, [type]);
+  const { chosen } = b;
   const create = async () => {
     setBusy(true);
-    await naming.make({ project: projectId }, type, null);
+    b.setQ("");
+    const f = await b.naming.make(root, type, null);
+    if (f) b.selectOnly(f.id);
     setBusy(false);
   };
+  const remove = (list: FileRec[]) => { void ops.binFiles(root, list); b.clear(); };
+  const group = (f: FileRec) => (b.sel.includes(f.id) ? chosen : [f]);
+  const menu = (f: FileRec, e: MouseEvent) => {
+    if (!b.sel.includes(f.id)) b.selectOnly(f.id);
+    const list = group(f), one = list.length === 1;
+    contextMenu(e, [
+      one && { id: "open", label: "Open", icon: "external", kbd: keyFor("start", "open"), run: () => open(f) },
+      one && { id: "window", label: "Open in a new window", icon: "window", run: () => ops.openFile(f, b.map) },
+      one && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("start", "rename"), run: () => b.naming.rename(f) },
+      one && { id: "copy", label: "Duplicate", icon: "copy", run: () => void ops.duplicateFile(f) },
+      one && { separator: true },
+      { id: "move", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, b.all, list, project) },
+      { separator: true },
+      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: keyFor("start", "remove"), run: () => remove(list) },
+    ]);
+  };
+  const step = (d: 1 | -1) => () => { const i = b.cur ? b.ids.indexOf(b.cur) : d > 0 ? -1 : b.ids.length; if (b.ids.length) b.selectOnly(b.ids[Math.min(b.ids.length - 1, Math.max(0, i + d))]); };
+  useKeys(bind("start", {
+    search: () => b.search.current?.querySelector("input")?.focus(),
+    down: step(1), up: step(-1),
+    open: () => { if (chosen.length === 1) open(chosen[0]); else return false; },
+    rename: () => { if (chosen.length === 1) b.naming.rename(chosen[0]); else return false; },
+    remove: () => { if (chosen.length) remove(chosen); else return false; },
+    all: () => b.setSel(b.ids),
+    clear: () => { if (b.sel.length || b.cur) b.clear(); else return false; },
+  }));
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
+  const make = canCreate && <Button size="sm" variant="primary" icon="plus" disabled={busy} onClick={() => void create()}>New {kind.label.toLowerCase()}</Button>;
+  const n = b.items.length, all = mine.length;
   return (
-    <div className="oc-app st-start">
-      <Toolbar>
-        <span className="st-start__title"><AppIcon {...appSlate(appFor(type)?.id ?? "")} size={24} />{kind.plural}</span>
-        <ToolbarSpacer />
-        <SearchInput size="sm" placeholder={`Search ${kind.plural.toLowerCase()}`} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-        {action}
-        {canCreate && <Button size="sm" variant="primary" icon="plus" disabled={busy} onClick={() => void create()}>New {kind.label.toLowerCase()}</Button>}
-      </Toolbar>
-      <div ref={pane} className="st-scroll st-start__body">
-        {!list.length && !extra ? (
-          <EmptyState icon={kind.glyph} title={q ? "Nothing matches" : `No ${kind.plural.toLowerCase()} yet`} />
-        ) : (
-          <FileGrid>
-            {extra}
-            {list.map((f) => (
-              <FileCard key={f.id} data-file-id={f.id} nameEdit={naming.edit(f)} name={labelOf(f)} own={ownNameOf(f)} query={q} meta={new Date(f.updated_at ?? f.created_at).toLocaleDateString()} {...art.card(f)}
-                title={`Open ${labelOf(f)}`} onClick={() => open(f)} onContextMenu={(e) => menu(f, e)}
-                onKeyDown={(e) => { if (e.key === "Enter") open(f); if (e.key === "F2") { e.preventDefault(); naming.rename(f); } }} />
-            ))}
-          </FileGrid>
-        )}
-      </div>
-    </div>
+    <FileBrowser {...b.listing} inspector={<FileInspector b={b} root={root} projectId={projectId} rootLabel={project} title={kind.plural} open={open} />}
+      frame={{ kind: "window", slate: appSlate(app), name: kind.plural, action: <>{action}{make}</>, dock: { layout: panels, onLayoutChange: setPanels, onReset: resetPanels }, panels: { inspector: { id: "info" } } }}
+      tools={<>{b.searchBox}{entry && <Button size="sm" variant="quiet" icon="folder-open" onClick={() => { launch({ app: "files", state: { entry } }); }}>Browse in Files</Button>}</>}
+      views={b.viewSwitch()}
+      item={(id) => { const f = b.map.get(id)!; return { onPointerDown: (e: PointerEvent) => ops.dragFiles(e, b.map, () => group(f)), onContextMenu: (e: MouseEvent) => menu(f, e) }; }}
+      empty={b.narrowed ? <EmptyState icon="search" title="Nothing matches" action={<Button size="sm" onClick={() => b.setQ("")}>Clear the search</Button>} />
+        : <EmptyState icon={kind.glyph} title={`No ${plural} yet`} action={make || undefined}>{canCreate ? "" : `${kind.plural} are imported in Files.`}</EmptyState>}
+      status={<>{b.narrowed ? `${n} of ${count(all, kind.label.toLowerCase(), plural)} match${n === 1 ? "es" : ""}` : !all ? `No ${plural}` : n < all ? `${n} of ${all} ${plural}, changed last` : all === 1 ? `1 ${kind.label.toLowerCase()}` : `${all} ${plural}`}{b.sel.length > 0 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />
   );
 }

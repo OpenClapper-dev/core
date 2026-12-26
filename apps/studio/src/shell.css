@@ -143,6 +143,49 @@ body.wm-gesture { user-select: none; }
 .st-search { flex: 0 1 190px; min-width: 88px; }
 /* What a narrow window can do without: the words beside an icon. */
 @container oc-browser (max-width: 720px) { .st-wide { display: none; } }
+/* What stands behind a file's name in the docked Files panel (FilesPanel.tsx): that it is in already, and the plus. */
+.st-name:has(.st-name__mark) { display: flex; }
+.st-name__mark { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 24px; margin-left: auto; }
+.st-used { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--success-tint); color: var(--text); }
+.st-filespanel { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; outline: 0; }
+/* The one column of names gives way to the panel's width, so the plus is always in sight. */
+.st-filespanel .oc-table:not(.is-fixed) td { width: 100%; max-width: 0; overflow: hidden; }
+.st-filespanel .st-name > [data-filename] { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-filespanel .st-search { flex: 1 1 140px; }
+.st-filespanel .oc-filegrid { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--space-2); padding: var(--space-3); }
+.st-filespanel .oc-filecard__badge { align-items: center; }
+.st-filespanel .oc-filecard__badge > .oc-btn { background: var(--surface); }
+.st-filespanel .oc-filecard__badge > .oc-btn:hover { background: var(--surface-hover); }
+.st-filespanel .oc-filecard__badge > .oc-btn:active { background: var(--surface-pressed); }
+/* What is selected there: the picture above the facts, or beside them where the folder tree makes the panel wide. */
+.st-pick { display: flex; flex-direction: column; gap: var(--space-4); height: 100%; padding: var(--space-4); box-sizing: border-box; overflow: auto; }
+.st-pick__look { flex: 1 0 160px; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; min-height: 0; }
+.st-pick__art { flex: 1; display: grid; place-items: center; min-height: 0; border-radius: var(--radius-sm); background: var(--photo-bg); overflow: hidden; cursor: grab; user-select: none; touch-action: none; }
+.st-pick__art > .sh-box { width: 100%; height: 100%; background: transparent; }
+.st-pick__pile { position: relative; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; width: 100%; height: 100%; }
+.st-pick__pile > span { display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+.st-pick__pile img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.st-pick__pile > b { position: absolute; right: 6px; bottom: 6px; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); font-size: var(--font-size-sm); font-weight: var(--weight-regular); }
+.st-pick__strip { flex: none; display: flex; gap: var(--space-2); padding: 2px; overflow-x: auto; }
+.st-pick__strip > button { flex: none; width: 60px; height: 40px; padding: 0; border: 2px solid transparent; border-radius: 3px; background: none; cursor: pointer; }
+.st-pick__strip > button:hover { border-color: var(--border-control); }
+.st-pick__strip > button:active { border-color: var(--text); }
+.st-pick__strip > button.is-on { border-color: var(--accent); }
+.st-pick__strip > button.is-on:hover { border-color: var(--accent-hover); }
+.st-pick__strip > button:focus-visible { outline: 0; box-shadow: var(--ring); }
+.st-pick__strip .sh-box { width: 100%; height: 100%; border-radius: 2px; }
+.st-pick__about { flex: none; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.st-pick__text { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); min-width: 0; }
+.st-pick__text > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--font-size-lg); }
+.st-pick__acts { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.st-pick__facts { display: grid; gap: var(--space-2); margin: 0; font-size: var(--font-size-sm); }
+.st-pick__facts > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); }
+.st-pick__facts dt { color: var(--text-secondary); }
+.st-pick__facts dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-pick__about > .oc-props { margin: 0 calc(-1 * var(--space-4)); }
+.st-pick--wide { flex-direction: row; overflow: hidden; }
+.st-pick--wide > .st-pick__look { flex: 3 1 0; }
+.st-pick--wide > .st-pick__about { flex: 2 1 0; overflow: auto; padding-right: var(--space-4); margin-right: calc(-1 * var(--space-4)); }
 /* The Filter menu (FilterMenu.tsx): saved filters, types, the rules. */
 .st-fmenu { display: grid; gap: var(--space-4); width: 560px; }
 .st-fmenu__label { color: var(--text-secondary); font-size: var(--font-size-sm); }
@@ -189,10 +232,6 @@ body.wm-gesture { user-select: none; }
 .st-lanes--rows.st-lanes--fit .st-lane { flex: 1 1 0; min-height: 0; }
 .st-lanes--rows.st-lanes--fit .st-lane__cards { --lane-card: 96px; }
 
-/* An app's start screen (apps/StartScreen.tsx, #426): its files of one type to open, and New. */
-.st-start { display: flex; flex-direction: column; min-height: 0; }
-.st-start__title { display: inline-flex; align-items: center; gap: var(--space-3); font: var(--weight-semibold) var(--font-size-md)/1 var(--font-sans); }
-.st-start__body { padding: var(--space-5); }
 
 /* All projects as cards, grouped by workspace (#426); the project's picture and description in General. */
 .st-pgroup { display: grid; gap: var(--space-4); margin-top: var(--space-6); }

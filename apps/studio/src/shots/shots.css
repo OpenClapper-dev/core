@@ -19,7 +19,7 @@
 
 /* The stage. */
 .sh-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
-.sh-stage.is-empty { display: grid; place-items: center; background: var(--surface-sunken); }
+.sh-stage.is-empty { display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; background: var(--surface-sunken); }
 .sh-stage > .sh-box { position: absolute; inset: var(--space-8) var(--space-7); background: transparent; }
 .sh-caption { position: absolute; left: var(--space-5); bottom: var(--space-4); display: inline-flex; align-items: center; gap: var(--space-3); max-width: calc(100% - 2 * var(--space-5)); padding: 2px var(--space-4) 2px 2px; border-radius: var(--radius-control); background: var(--over-mask); color: var(--over-paper); font-size: var(--font-size-2xs); white-space: nowrap; overflow: hidden; }
 .sh-caption small { opacity: .75; }
@@ -96,22 +96,9 @@
 .sh-pick .oc-dialog__body { display: grid; gap: var(--space-4); }
 .sh-bar { display: flex; align-items: center; gap: var(--space-3); }
 /* The cards (#560): bigger pictures to tell photos apart, as tall as the list. */
-.sh-pickcards { height: min(52vh, 440px); overflow: auto; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
-div.sh-pickcards { display: flex; flex-direction: column; }
-div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: var(--border-w) solid var(--border-divider); }
-.sh-cardgrid { gap: var(--space-4); padding: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
-.sh-cardpick { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px 4px; border-radius: var(--radius-control); background: var(--surface); box-shadow: 0 0 0 var(--border-w) var(--border-control); }
-.sh-picklist { list-style: none; margin: 0; padding: 0; height: min(52vh, 440px); overflow: auto; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
-.sh-pickrow { display: flex; align-items: center; gap: var(--space-4); padding: 4px 8px; cursor: pointer; }
-.sh-pickrow:hover { background: var(--wash-hover); }
-.sh-pickrow:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--wash-pressed); }
-.sh-pickrow.is-on { background: var(--selection); }
-.sh-pickrow.is-on:hover { background: var(--selection-hover); }
-.sh-pickrow.is-on:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
 .sh-pickrow__art { flex: none; width: 56px; height: 36px; border-radius: 2px; }
 .sh-pickrow__name { flex: 1; min-width: 0; display: grid; }
 .sh-pickrow__name small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
-.sh-pickrow--coll { padding-block: 8px; }
 .sh-hint { color: var(--text-secondary); font-size: var(--font-size-2xs); margin: 0; }
 
 /* The progression: a small timeline, each picture as wide as it holds. */
@@ -211,6 +198,10 @@ div.sh-pickcards > .sh-bar { position: sticky; top: 0; z-index: 1; padding: var(
 .sh-rec { width: 8px; height: 8px; border-radius: 50%; background: var(--over-rec); margin-left: var(--space-3); }
 .sh-noprog { display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4) var(--space-5); min-height: 96px; }
 .sh-noprog .sh-note { padding: 0; }
+.sh-content { min-height: 100%; box-sizing: border-box; }
+.sh-content.is-drop { box-shadow: inset 0 0 0 2px var(--accent); }
+.sh-stage.is-empty .sh-bar { flex-wrap: wrap; justify-content: center; }
+.sh-stage.is-drop::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }
 .sh-noprog.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--marquee); }
 /* The generator's photo cards: the shot's own first, the rest of the project below; one without an angle of view is shown but cannot be picked. */
 .sh-srcs { display: grid; gap: var(--space-3); max-height: min(34vh, 300px); overflow: auto; padding-right: 2px; }

@@ -39,11 +39,10 @@ function keyName(e: KeyboardEvent): string {
   return `${e.metaKey || e.ctrlKey ? "Mod+" : ""}${e.altKey ? "Alt+" : ""}${e.shiftKey && key.length > 1 ? "Shift+" : ""}${key}`;
 }
 
-/**
- * The one window keydown listener: a key goes to the focused window's maps, then the
- * global ones (wm/keyboard.ts), and the first map that handles it wins.
- */
-function onKeyDown(e: KeyboardEvent) {
+type KeyMap = Record<string, (e: KeyboardEvent) => void | boolean>;
+
+/** Offers a key to some maps in turn; the first that handles it wins and ends it. */
+function offer(e: KeyboardEvent, maps: Iterable<KeyMap>) {
   if (e.defaultPrevented || overlayOpen()) return;
   const t = e.target as HTMLElement | null;
   // Enter and Space belong to the focused button or link.
@@ -53,7 +52,7 @@ function onKeyDown(e: KeyboardEvent) {
   const typing = !mod && !e.altKey && isTyping(e) && e.key !== "Escape";
   if (name === "g" && !typing) lastG = Date.now();
   if (typing || (inText(e) && TEXT_KEYS.has(name))) return;
-  for (const map of liveMaps()) {
+  for (const map of maps) {
     const fn = map[name] ?? (e.shiftKey && e.key.length === 1 ? map[`Shift+${e.key.toUpperCase()}`] : undefined);
     if (!fn) continue;
     if (fn(e) === false) continue;
@@ -61,7 +60,15 @@ function onKeyDown(e: KeyboardEvent) {
     return;
   }
 }
+/** The one window keydown listener: a key goes to the focused window's maps, then the global ones (wm/keyboard.ts). */
+const onKeyDown = (e: KeyboardEvent) => offer(e, liveMaps());
 let listening = false;
+
+/**
+ * The keys of a part of a window that has some of its own (the docked Files panel), as its `onKeyDown`: while the focus
+ * is in it they come before the window's, and what it does not handle still reaches the window.
+ */
+export const keysIn = (map: KeyMap) => (e: KeyboardEvent) => offer(e, [map]);
 
 /**
  * Keyboard shortcuts for one surface. Keys are matched against `e.key` with modifier prefixes

@@ -55,6 +55,19 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Right-click | Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin |
 | Right-click / Shift + F10 | On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit |
 
+## Files panel in a shot, set, location or timeline (after a click in it)
+
+| Keys | What |
+| --- | --- |
+| / | Focus the search |
+| J / ↓ | Next file |
+| K / ↑ | Previous file |
+| ↵ | Add the selected files (a folder or a collection: go into it) |
+| ⌫ | Up to the folder above |
+| Ctrl + A | Select everything listed |
+| Esc | Clear the selection |
+| Drag | Onto the content, the progression, the timeline or the stage: add there |
+
 ## Desktop icons
 
 | Keys | What |
@@ -124,8 +137,15 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 
 | Keys | What |
 | --- | --- |
-| F2 | Rename the focused file in place |
-| Right-click | On a file: open, rename |
+| / | Focus the search |
+| J / ↓ | Next file |
+| K / ↑ | Previous file |
+| ↵ | Open the file in this window |
+| F2 | Rename in place |
+| Del | Move to the recycle bin |
+| Ctrl + A | Select everything listed (Ctrl + click selects one more file, Shift + click a range) |
+| Esc | Clear the selection |
+| Right-click | On a file: open, rename, duplicate, move, recycle bin |
 
 ## Timeline (the zoom also in the Master timeline)
 
