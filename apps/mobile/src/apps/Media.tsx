@@ -9,6 +9,7 @@ import { usePrefs, type Prefs } from "../prefs";
 import { useProject } from "../projects";
 import { imageSource } from "../media/cache";
 import { binPhoto, loadLibrary, useCanvases, useHolds, usePresets, type MediaCanvas, makeCollection, onLoading, photoFile, placePhotos, renamePhoto, useLibrary, type Holder, type MediaPhoto } from "../media/library";
+import { useNames } from "../media/values";
 import { addImports } from "../media/pipeline";
 import { discard, queue, queuedUri, retry } from "../media/queue";
 import { useBack } from "../shell/back";
@@ -37,7 +38,7 @@ type Open = { kind: "photo" | "collection" | "folder" | "canvas" | "edit"; id: s
 function Media({ active }: { active: boolean }) {
   const project = useProject();
   const lib = useLibrary();
-  const canvases = useCanvases();
+  const canvases = useCanvases(), names = useNames();
   const presets = usePresets();
   const [stack, setStack] = useState<Open[]>([]);
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -54,7 +55,7 @@ function Media({ active }: { active: boolean }) {
   const page = ((): ReactNode => {
     if (top?.kind === "canvas" || top?.kind === "edit") {
       const c = canvases.find((x) => x.id === top.id);
-      if (c && top.kind === "edit") return <CanvasWeb id={c.id} name={c.name} onClose={pop} />;
+      if (c && top.kind === "edit") return <CanvasWeb id={c.id} name={names.label(c)} onClose={pop} />;
       if (c) return <CanvasPage canvas={c.file} presets={presets} back={pop} onEdit={() => push({ kind: "edit", id: c.id })} />;
     }
     if (top?.kind === "photo") {
@@ -80,7 +81,7 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
   const s = useStyles();
   const project = useProject();
   const mode = view.use();
-  const holds = useHolds();
+  const holds = useHolds(), names = useNames();
   const spread = spreadOut.use();
   const [refreshing, setRefreshing] = useState(false);
   useEffect(() => onLoading(setRefreshing), []);
@@ -114,8 +115,8 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
     catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
 
-  const title = picked ? `${picked.length} selected` : holder?.name ?? "Media";
-  const sub = picked ? "Tap photos to select them" : holder ? (inColl ? `Collection · ${holds(holder.id)}` : "Folder") : project?.name;
+  const title = picked ? `${picked.length} selected` : holder ? names.label(holder) : "Media";
+  const sub = picked ? "Tap photos to select them" : holder ? names.line(holder, inColl ? `Collection · ${holds(holder.id)}` : "Folder") : project?.name;
   const stackSwitch = <Seg options={[{ id: "stacked", icon: "layers" }, { id: "spread", icon: "grid" }]} value={spread ? "spread" : "stacked"} onChange={(v) => spreadOut.set(v === "spread")} accessibilityLabel="Collections stacked or spread out" />;
   return (
     <Screen scroll={false}
@@ -129,7 +130,7 @@ function Browser({ holder, lib, canvases, picked, setPicked, open, back }: { hol
             {!holder && <View style={{ flex: 0 }}>{stackSwitch}</View>}
             {holder && <><View style={{ flex: 1 }} />{stackSwitch}</>}
           </View>}
-          {folders.map((f) => <ListRow key={f.id} icon="folder" title={f.name} meta={holds(f.id)} onPress={() => open({ kind: "folder", id: f.id })} />)}
+          {folders.map((f) => <ListRow key={f.id} icon="folder" title={names.label(f)} meta={names.line(f, holds(f.id))} onPress={() => open({ kind: "folder", id: f.id })} />)}
           {byFolder && !inColl && folders.length > 0 && (stacks.length || loose.length) ? <Block><SectionLabel>{holder ? "In this folder" : "At the top level"}</SectionLabel></Block> : null}
         </>}
         stacks={stacks} photos={loose} holders={lib.holders} picked={picked} refresh={refresh}
@@ -169,10 +170,10 @@ const thumbOf = (p: MediaPhoto) => (p.queued?.uri ? { uri: p.queued.uri } : imag
 function PhotoTile({ p, coll, chosen, onPress, onLongPress }: { p: MediaPhoto; coll: Holder | null; chosen: boolean | null; onPress: () => void; onLongPress?: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
-  const prefs = usePrefs();
+  const prefs = usePrefs(), names = useNames();
   const color = coll ? catColor(c, coll.color) : null;
   return (
-    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityHint={onLongPress ? "Long-press to choose photos for a collection" : undefined} accessibilityLabel={`${p.name}${coll ? `, in ${coll.name}` : ""}${p.queued ? `, ${STATE[p.queued.state]}` : ""}`} style={[s.tile, chosen && { borderColor: c.accent, borderWidth: 3 }]}>
+    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityHint={onLongPress ? "Long-press to choose photos for a collection" : undefined} accessibilityLabel={`${names.label(p)}${coll ? `, in ${names.label(coll)}` : ""}${p.queued ? `, ${STATE[p.queued.state]}` : ""}`} style={[s.tile, chosen && { borderColor: c.accent, borderWidth: 3 }]}>
       <Image source={thumbOf(p)} style={s.fill} contentFit="cover" recyclingKey={p.id} cachePolicy="disk" />
       {color && <Mark mark={prefs.collectionMark} color={color} />}
       {p.queued && <View style={[s.badge, p.queued.state === "stuck" && { backgroundColor: FIXED.record }]}><Icon name={p.queued.state === "stuck" ? "warning" : p.queued.state === "preview" ? "cloud-upload" : "clock"} size={14} color={FIXED.white} /></View>}
@@ -186,11 +187,12 @@ export function CanvasTile({ v, onPress }: { v: MediaCanvas; onPress: () => void
   const s = useStyles();
   const { c } = useTheme();
   const [none, setNone] = useState(false);
+  const names = useNames(), own = names.own(v);
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Canvas ${v.name}`} style={s.tile}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Canvas ${names.label(v)}${own ? `, ${own}` : ""}`} style={s.tile}>
       {none ? <View style={[s.fill, { alignItems: "center", justifyContent: "center" }]}><Icon name="brush" size={28} color={c.textDim} /></View>
         : <Image source={{ uri: canvasImageUrl(v.file, "thumbnail"), headers: authHeaders() }} style={s.fill} contentFit="cover" recyclingKey={v.id} cachePolicy="disk" onError={() => setNone(true)} />}
-      <View style={s.nameBar}><Icon name="brush" size={14} color={FIXED.white} /><Text style={s.nameText} numberOfLines={1}>{v.name}</Text></View>
+      <View style={s.nameBar}><Icon name="brush" size={14} color={FIXED.white} /><Text style={s.nameText} numberOfLines={1}>{names.label(v)}{own && <Text style={s.ownText}>{`  ${own}`}</Text>}</Text></View>
     </Pressable>
   );
 }
@@ -204,13 +206,13 @@ function Mark({ mark, color }: { mark: Prefs["collectionMark"]; color: string })
 function StackTile({ c: coll, list, onPress }: { c: Holder; list: MediaPhoto[]; onPress: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
-  const color = catColor(c, coll.color);
+  const color = catColor(c, coll.color), names = useNames(), own = names.own(coll);
   const cover = list[0];
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Collection ${coll.name}, ${list.length} ${list.length === 1 ? "photo" : "photos"}`} style={[s.tile, { borderColor: color, borderWidth: 3 }]}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`Collection ${names.label(coll)}${own ? `, ${own}` : ""}, ${list.length} ${list.length === 1 ? "photo" : "photos"}`} style={[s.tile, { borderColor: color, borderWidth: 3 }]}>
       <Image source={thumbOf(cover)} style={s.fill} contentFit="cover" recyclingKey={cover.id} cachePolicy="disk" />
       <View style={[s.count, { backgroundColor: color }]}><Text style={s.countText}>{list.length}</Text></View>
-      <View style={s.nameBar}><Icon name="layers" size={14} color={FIXED.white} /><Text style={s.nameText} numberOfLines={1}>{coll.name}</Text></View>
+      <View style={s.nameBar}><Icon name="layers" size={14} color={FIXED.white} /><Text style={s.nameText} numberOfLines={1}>{names.label(coll)}{own && <Text style={s.ownText}>{`  ${own}`}</Text>}</Text></View>
     </Pressable>
   );
 }
@@ -222,7 +224,7 @@ const when = (iso: string | null) => (iso ? showMoment(iso) : null);
 function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; holders: Holder[]; back: () => void; list: string[]; go: (id: string) => void }) {
   const s = useStyles();
   const { width, height } = useWindowDimensions();
-  const dev = device.use();
+  const dev = device.use(), names = useNames();
   const q = queue.use().find((x) => x.id === p.id) ?? null;
   const [name, setName] = useState(p.name);
   const [readout, setReadout] = useState<Record<string, string> | null>(q ? (q.meta.readout ?? null) : null);
@@ -251,8 +253,8 @@ function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; h
   };
   const place = async (container: string | null) => { setSheet(false); try { await placePhotos([p.id], container); } catch (e) { toast(`Not moved: ${(e as Error).message}`, "danger"); } };
   return (
-    <Screen header={<Header title={p.name} sub={[place_, p.queued ? STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the recycle bin", onPress: () => void bin() }]} />}
-      footer={<Button style={{ flex: 1 }} kind="secondary" icon="layers" label={coll ? `Collection: ${coll.name}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
+    <Screen header={<Header title={names.label(p)} sub={[place_, names.own(p), p.queued ? STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the recycle bin", onPress: () => void bin() }]} />}
+      footer={<Button style={{ flex: 1 }} kind="secondary" icon="layers" label={coll ? `Collection: ${names.label(coll)}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
       <SwipePhoto key={p.id} preview={preview} onPrev={prev} onNext={next} onTap={() => setFull(true)} style={[s.pic, { height: Math.min(height * 0.5, width * 0.9) }]} />
       <FullPhoto visible={full} preview={preview} original={original} label={place_ ?? undefined} onClose={() => setFull(false)} onPrev={prev} onNext={next} />
       {p.queued?.state === "stuck" && <Block><Banner kind="danger" title="The server refused this photo" meta={`${p.queued.error ?? ""} It stays on this device until it is sent or deleted.`}
@@ -268,8 +270,8 @@ function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; h
       <FieldRow label="Angle of view" value={aovText(p.photo?.angle_of_view)} placeholder={q ? "Computed by the server" : "None: the photo reports no focal length"} />
       {devName && <FieldRow label="Device" value={devName} />}
       <Block><SectionLabel>Where it is</SectionLabel></Block>
-      <FieldRow label="Folder" value={folder?.name ?? "Top level of the project"} />
-      <FieldRow label="Collection" value={coll?.name ?? "None"} />
+      <FieldRow label="Folder" value={folder ? names.label(folder) : "Top level of the project"} />
+      <FieldRow label="Collection" value={coll ? names.label(coll) : "None"} />
       <PhotoProperties fileId={p.id} type="photo" />
       <Sheet visible={sheet} title="Collection" onClose={() => setSheet(false)} doneLabel={null}>
         {coll && <ListRow icon="close" title="Remove from its collection" trailing={null} onPress={() => void place(folderId ?? null)} />}
@@ -282,7 +284,8 @@ function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; h
 
 function CollRow({ c: coll, onPress }: { c: Holder; onPress: () => void }) {
   const { c } = useTheme();
-  return <ListRow title={coll.name} trailing={<View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: catColor(c, coll.color) }} />} onPress={onPress} />;
+  const names = useNames();
+  return <ListRow title={names.label(coll)} meta={names.own(coll)} trailing={<View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: catColor(c, coll.color) }} />} onPress={onPress} />;
 }
 
 const useStyles = makeStyles((c) => ({
@@ -296,6 +299,7 @@ const useStyles = makeStyles((c) => ({
   countText: { ...type("caption", "heavy"), color: FIXED.white, ...num },
   nameBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, paddingVertical: 4, backgroundColor: FIXED.glass },
   nameText: { ...type("caption", "bold"), color: FIXED.white, flexShrink: 1 },
+  ownText: { ...type("caption") },
   pic: { backgroundColor: FIXED.photoBg },
   input: { ...type("body"), minHeight: 52, backgroundColor: c.surface, color: c.text, borderWidth: 2, borderColor: c.border, borderRadius: RADIUS.sm, paddingHorizontal: 14 },
 }));

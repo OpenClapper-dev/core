@@ -63,6 +63,8 @@ The base camera: [capture](capture.md).
 
 **Properties on a photo** (`apps/PhotoProperties.tsx`, `media/values.ts`): the project's properties shown on photos, in their sections, from the catalogue Media loads with the library. Text, numbers (with unit) and positions ("latitude, longitude") are typed and saved when the field is left; a date opens a sheet with a calendar, where it can be typed too ([dates and times](../design.md#dates-and-times)); yes / no is a switch of three; a choice, several choices or a reference opens a sheet (a dependent choice offers what its parent allows, references list the files they may point at). A value shows at once and waits on the phone until the server has it (offline, or for a photo still in the queue); one the server refuses is dropped with a message.
 
+**What files are called** (#609, [shown as](properties.md#shown-as)): tiles, rows, page titles, reference values and pickers show the label the project sets for a type (`useNames`, `media/values.ts`), kept with the library, so it holds offline and follows a value that is still to be sent. The name stands under it, or before the facts in a second line; the Name field on a file's page edits the name, and lists stay sorted by it.
+
 ## Canvas (`src/apps/Canvases.tsx`, `CanvasView.tsx`)
 
 Canvases in Media and the Canvas tab, with the Studio's editor in a web view: [canvas](canvas.md#on-the-phone-and-the-tablet).

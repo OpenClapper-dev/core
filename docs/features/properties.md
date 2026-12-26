@@ -158,4 +158,4 @@ A conflict only the server sees (a file in the recycle bin, a value set meanwhil
 
 ## On the phone
 
-A photo's page (and a shot's form in Shots) lists its properties with touch controls (a light in a sheet of its five values, a composed one read only with its parts named) and keeps edits made offline until they are sent ([phone app](phone-app.md#media-srcappsmediatsx-srcmedialibraryts)). New photos are named by the server.
+A photo's page (and a shot's form in Shots) lists its properties with touch controls (a light in a sheet of its five values, a composed one read only with its parts named) and keeps edits made offline until they are sent ([phone app](phone-app.md#media-srcappsmediatsx-srcmedialibraryts)). Files are called by their label, with the name below it ([shown as](#shown-as)); what a type is shown as is set in the Studio. New photos are named by the server.

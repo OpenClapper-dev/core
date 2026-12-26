@@ -6,6 +6,7 @@ import { ApiError, binFiles, canCall, getFile, purgeFiles, putFile, type FileRec
 import { signedInUserId } from "../auth";
 import { log } from "../log";
 import { loadLibrary, takeFile, useDefinitions, useLibraryMap, usePlaces, usePresets } from "../media/library";
+import { useNames } from "../media/values";
 import { lockedWhy, makeListed } from "../places/editing";
 import { MapWeb } from "../places/MapWeb";
 import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
@@ -50,15 +51,16 @@ function coverRef(f: FileRec, files: ReadonlyMap<string, FileRec>, frameIds: (id
 
 function Tile({ f, files, onPress }: { f: FileRec; files: ReadonlyMap<string, FileRec>; onPress: () => void }) {
   const s = useStyles();
+  const names = useNames(), label = names.label(f), own = names.own(f);
   const { width } = useWindowDimensions();
   const presets = usePresets();
   const cover = coverRef(f, files, useFrameIds(files));
   const seen = useSeen(cover?.ref ?? null, files, presets, cover?.def ?? null);
   const cols = Math.max(2, Math.floor(width / 200)), w = width / cols - 2;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={f.name} style={s.tile}>
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={own ? `${label}, ${own}` : label} style={s.tile}>
       {cover ? <Picture seen={seen} width={w} height={(w * 3) / 4} /> : <View style={[s.none, { width: w, height: (w * 3) / 4 }]}><Icon name={KINDS[f.type as Kind].icon} size={32} color={FIXED.white} /></View>}
-      <View style={s.nameBar}><Text style={s.nameText} numberOfLines={1}>{f.name}</Text></View>
+      <View style={s.nameBar}><Text style={s.nameText} numberOfLines={1}>{label}</Text>{own && <Text style={s.ownText} numberOfLines={1}>{own}</Text>}</View>
     </Pressable>
   );
 }
@@ -67,7 +69,7 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
   const project = useProject();
   const list = usePlaces(kind);
   const files = useLibraryMap();
-  const defs = useDefinitions();
+  const defs = useDefinitions(), names = useNames();
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<string | null>(null);
   const [map, setMap] = useState(kind === "location");
@@ -84,7 +86,7 @@ function PlacesApp({ kind, active }: { kind: Kind; active: boolean }) {
     catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
   const posDefs = defs.filter((d) => d.def.field === "position");
-  const pins = list.flatMap((f) => { for (const d of posDefs) { const v = f.values?.[d.id]; if (isPos(v)) return [{ id: f.id, name: f.name, lat: v.lat, lng: v.lng }]; } return []; });
+  const pins = list.flatMap((f) => { for (const d of posDefs) { const v = f.values?.[d.id]; if (isPos(v)) return [{ id: f.id, name: names.label(f), lat: v.lat, lng: v.lng }]; } return []; });
   return (
     <Layers>
       <Screen scroll={false} header={<Header title={k.plural} sub={project?.name} actions={[{ icon: "plus", label: `New ${k.label.toLowerCase()}`, onPress: () => void make() }]} />}>
@@ -139,7 +141,7 @@ function Form({ f, files, active, back }: { f: FileRec; files: ReadonlyMap<strin
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
   const presets = usePresets();
-  const defs = useDefinitions();
+  const defs = useDefinitions(), names = useNames();
   const kind = f.type as Kind, k = KINDS[kind];
   const frameIds = useFrameIds(files);
   const content = contentOf(f);
@@ -203,18 +205,18 @@ function Form({ f, files, active, back }: { f: FileRec; files: ReadonlyMap<strin
     } catch (e) { failed("No canvas made", e); }
   };
 
-  if (editing) return <CanvasWeb id={editing} name={files.get(editing)?.name ?? "Canvas"} onClose={() => { setEditing(null); void loadLibrary(); }} />;
+  if (editing) return <CanvasWeb id={editing} name={files.has(editing) ? names.label(files.get(editing)!) : "Canvas"} onClose={() => { setEditing(null); void loadLibrary(); }} />;
   const stageH = Math.min(height * 0.42, (width * 3) / 4);
   // Who points here: the shots of a set, the sets of a location (their reference properties).
   const refDefs = defs.filter((d) => d.def.field === "reference" && (d.def.targets ?? []).includes(kind));
   const pointing = kind === "shot" ? [] : [...files.values()].filter((x) => x.type === (kind === "set" ? "shot" : "set") && !x.internal_of && refDefs.some((d) => { const v = x.values?.[d.id]; return (Array.isArray(v) ? v : [v]).includes(f.id); }));
   const thumbW = 96;
   return (
-    <Screen header={<Header title={f.name} sub={k.label} onBack={back} />} onRefresh={loadLibrary}>
+    <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} onRefresh={loadLibrary}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
         {ref ? <Picture seen={seen} width={width - 16} height={stageH} overlay={item ? play.overlaySrc : null} />
           : <View style={[s.none, { width: width - 16, height: stageH / 2 }]}><Icon name={k.icon} size={36} color={FIXED.white} /></View>}
-        {seen?.file && <Text style={s.caption} numberOfLines={1}>{seen.file.name}</Text>}
+        {seen?.file && <Text style={s.caption} numberOfLines={1}>{names.label(seen.file)}</Text>}
       </View>
       <ProgressionControls p={play} title={`${progFile?.name}${progFile?.id === cover?.progression ? " (thumbnail)" : ""}`} files={files} thumbW={thumbW}
         on={sel?.list === "prog" ? sel.i : null} onPick={(i) => setPick({ list: "prog", i })} />
@@ -227,7 +229,7 @@ function Form({ f, files, active, back }: { f: FileRec; files: ReadonlyMap<strin
       <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
       {content.length ? (
         <ScrollView horizontal contentContainerStyle={{ gap: 4, paddingHorizontal: 8 }}>
-          {content.map((id, i) => { const x = files.get(id); return <FrameThumb key={id + i} r={entryRef(id)} def={x?.type === "progression" ? progressionOf(x).frame : null} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x?.name ?? "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { setT(null); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog", i: 0 }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
+          {content.map((id, i) => { const x = files.get(id); return <FrameThumb key={id + i} r={entryRef(id)} def={x?.type === "progression" ? progressionOf(x).frame : null} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x ? names.label(x) : "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { setT(null); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog", i: 0 }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
         </ScrollView>
       ) : <Block><Hint>Nothing yet. Add photos and canvases of the project; press and hold one for more.</Hint></Block>}
       <Block style={{ paddingTop: 8, flexDirection: "row", gap: 8 }}>
@@ -237,12 +239,12 @@ function Form({ f, files, active, back }: { f: FileRec; files: ReadonlyMap<strin
       {pointing.length > 0 && (
         <>
           <Block style={{ paddingTop: 12 }}><SectionLabel>{kind === "set" ? "Shots that play here" : "Sets filmed here"}</SectionLabel></Block>
-          {pointing.map((x) => <ListRow key={x.id} icon={KINDS[x.type as Kind].icon} title={x.name} onPress={() => openApp(KINDS[x.type as Kind].app, x.id)} />)}
+          {pointing.map((x) => <ListRow key={x.id} icon={KINDS[x.type as Kind].icon} title={names.label(x)} meta={names.own(x)} onPress={() => openApp(KINDS[x.type as Kind].app, x.id)} />)}
         </>
       )}
       <PhotoProperties fileId={f.id} type={f.type} />
       {menu !== null && (
-        <Sheet visible title={files.get(content[menu])?.name ?? "Missing file"} onClose={() => setMenu(null)}>
+        <Sheet visible title={files.has(content[menu]) ? names.label(files.get(content[menu])!) : "Missing file"} onClose={() => setMenu(null)}>
           <SheetList>
             {files.get(content[menu])?.type === "canvas" && <ListRow icon="brush" title="Draw on it" onPress={() => { const id = content[menu]; setMenu(null); setEditing(id); }} />}
             {menu !== thumbAt && live(files, content[menu]) && ["photo", "canvas", "progression"].includes(live(files, content[menu])!.type) && <ListRow disabled={!!locked} icon="image" title="Use as thumbnail" trailing={null} onPress={() => { const n = [content[menu], ...content.filter((_, i) => i !== menu)]; setMenu(null); void saveContent(n); }} />}
@@ -259,6 +261,7 @@ function Form({ f, files, active, back }: { f: FileRec; files: ReadonlyMap<strin
 
 /** Files of the project to add: photos, canvases and other files; nothing internal, none of the project's settings. */
 function AddSheet({ files, self, have, onClose, onAdd }: { files: ReadonlyMap<string, FileRec>; self: string; have: string[]; onClose: () => void; onAdd: (ids: string[]) => void }) {
+  const names = useNames();
   const [chosen, setChosen] = useState<string[]>([]);
   const offered = [...files.values()].filter((x) => x.id !== self && !x.internal_of && !x.fixed && !x.deleted_at && !have.includes(x.id) && ["photo", "canvas", "shot", "set", "location"].includes(x.type))
     .sort((a, b) => a.type.localeCompare(b.type) || a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -267,7 +270,7 @@ function AddSheet({ files, self, have, onClose, onAdd }: { files: ReadonlyMap<st
     <Sheet visible title="Add files" sub={chosen.length ? `${chosen.length} selected` : "Pick several"} onClose={onClose} doneLabel="Add" onDone={() => onAdd(chosen)}>
       <SheetList>
         {!offered.length ? <Block><Hint>Nothing else in the project to add.</Hint></Block>
-          : offered.map((x) => <ListRow key={x.id} icon={icon(x.type)} title={x.name} selected={chosen.includes(x.id)} trailing={null} onPress={() => setChosen(chosen.includes(x.id) ? chosen.filter((y) => y !== x.id) : [...chosen, x.id])} />)}
+          : offered.map((x) => <ListRow key={x.id} icon={icon(x.type)} title={names.label(x)} meta={names.own(x)} selected={chosen.includes(x.id)} trailing={null} onPress={() => setChosen(chosen.includes(x.id) ? chosen.filter((y) => y !== x.id) : [...chosen, x.id])} />)}
       </SheetList>
     </Sheet>
   );
@@ -278,6 +281,7 @@ const useStyles = makeStyles((c) => ({
   none: { alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg },
   nameBar: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: FIXED.mask },
   nameText: { ...type("small", "semibold"), color: FIXED.white },
+  ownText: { ...type("caption"), color: FIXED.white },
   caption: { ...type("small"), color: c.textDim, marginTop: 4, paddingHorizontal: 16 },
   label: { ...type("small", "semibold"), fontSize: 14, color: c.textDim, marginBottom: 6 },
   input: { ...type("body"), minHeight: 48, backgroundColor: c.surface, borderWidth: 2, borderColor: c.border, borderRadius: RADIUS.sm, paddingHorizontal: 14 },

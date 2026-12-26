@@ -10,6 +10,7 @@ import type { Lens } from "../lenses";
 import { leavePreview, previewLayout } from "../link";
 import { log } from "../log";
 import { libraryFile, loadLibrary, useLibrary, usePresets } from "../media/library";
+import { useNames } from "../media/values";
 import { addCapture } from "../media/pipeline";
 import { imageSource } from "../media/cache";
 import { queue, queuedUri, useQueueCounts } from "../media/queue";
@@ -78,7 +79,7 @@ function Camera({ active }: { active: boolean }) {
   const last = [...q].reverse().find((x) => x.meta.project_id === project?.id);
   const tg = toggles.use();
   const frameOf = frames.use();
-  const coll = collecting.use();
+  const coll = collecting.use(), fileNames = useNames();
   const folders = nextFolder.use();
   const frame = (project && frameOf[project.id]) ?? null;
   const folder = (project && folders[project.id]) ?? null;
@@ -155,7 +156,7 @@ function Camera({ active }: { active: boolean }) {
       case "read-frame": return frame ? { text: frame.kind === "aspect" ? `${Number(frame.aspect.toFixed(2))}:1` : `${frame.kind === "preset" ? `${libraryFile(frame.preset)?.name ?? "Preset"} · ` : ""}${frame.focal} mm${tg.upright ? " · upright" : ""}` } : null;
       case "read-fov": return view ? { text: `${Math.round(view.horizontal)}° × ${Math.round(view.vertical)}°` } : null;
       case "read-collection": return mode ? { text: `${mode.name} · ${mode.count}` } : null;
-      case "read-folder": return { text: folder ? libraryFile(folder)?.name ?? "A folder" : "Top level" };
+      case "read-folder": return { text: folder ? libraryFile(folder) ? fileNames.label(libraryFile(folder)!) : "A folder" : "Top level" };
       case "read-warnings": {
         const w = container ? "Frame wider than the lens" : opticsWithoutView ? "This lens reports no focal length: no optics frame" : !project ? "No project" : null;
         return w ? { text: w, warn: true } : null;
@@ -389,6 +390,7 @@ function FrameSheet({ project, current, presets, onClose }: { project: string; c
 
 /** The folder for new photos: the top level of the project (the default), a folder, or a new one. It stays until changed. */
 function FolderSheet({ project, current, folders, onClose }: { project: string; current: string | null; folders: { id: string; name: string }[]; onClose: () => void }) {
+  const names = useNames();
   const [name, setName] = useState("");
   const set = (id: string | null) => { nextFolder.set((f) => ({ ...f, [project]: id })); onClose(); };
   const make = async () => {
@@ -400,7 +402,7 @@ function FolderSheet({ project, current, folders, onClose }: { project: string; 
     <Sheet visible title="New photos go to" onClose={onClose}>
       <SheetList>
         <ListRow icon="folder" title="The top level of the project" selected={!current} trailing={null} onPress={() => set(null)} />
-        {folders.map((f) => <ListRow key={f.id} icon="folder" title={f.name} selected={current === f.id} trailing={null} onPress={() => set(f.id)} />)}
+        {folders.map((f) => <ListRow key={f.id} icon="folder" title={names.label(f)} meta={names.own(f)} selected={current === f.id} trailing={null} onPress={() => set(f.id)} />)}
         <Block><SectionLabel>A new folder</SectionLabel><NameInput value={name} onChange={setName} placeholder="Name" /><Button kind="secondary" icon="plus" label="Create and use it" onPress={() => void make()} /></Block>
       </SheetList>
     </Sheet>
