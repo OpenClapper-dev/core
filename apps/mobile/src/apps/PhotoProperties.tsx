@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { allowedOptions, idOf, isDate, LIGHT_LABELS, LIGHTS, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
+import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
 import { listFiles, type FileRec } from "../api";
 import { currentProject } from "../projects";
-import { libraryFile, useDefinitions } from "../media/library";
-import { setValue, useValues } from "../media/values";
+import { libraryFile, useProjectFiles } from "../media/library";
+import { setValue, usePropertyReader, useValues } from "../media/values";
 import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
 
 /**
@@ -14,8 +14,8 @@ import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, 
  * when the server can be reached.
  */
 export function PhotoProperties({ fileId, type: fileType }: { fileId: string; type: string }) {
-  const all = useDefinitions();
-  const defs = all.filter((d) => shownOn(d.def, fileType));
+  const read = usePropertyReader(), file = useProjectFiles().find((f) => f.id === fileId);
+  const defs = read.defs.filter((d) => shownOn(d.def, fileType));
   const values = useValues(fileId);
   const [open, setOpen] = useState<string | null>(null);
   if (!defs.length) return null;
@@ -27,8 +27,9 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
         <View key={s || "none"}>
           <Block><SectionLabel>{s || "Properties"}</SectionLabel></Block>
           {defs.filter((d) => (d.def.section ?? "") === s).map((d) => (
-            // INTERIM (#617, idfield.ts): an ID is read, not typed; it follows its parts. #609 replaces it.
-            d.def.field === "id" ? <FieldRow key={d.id} label={d.name} value={idOf(d.def.pattern ?? "", values, all)} placeholder="No ID: its parts are empty" trailing={<Icon name="lock" />} /> : <Row key={d.id} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
+            // A composed value is read, not typed: it follows its parts.
+            d.def.field === "composed" ? <FieldRow key={d.id} label={`${d.name} · composed from ${[...new Set(patternParts(d.def.pattern).map((p) => partName(p, read.defs)))].join(", ") || "nothing yet"}`} value={file && read.text(file, d)} placeholder="No value"
+              error={file && read.repeated(file, d) ? "Another file has the same value" : null} trailing={<Icon name="stencil" />} /> : <Row key={d.id} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
               onOpen={() => setOpen(d.id)} onChange={(v) => setValue(fileId, d.id, v)} />
           ))}
         </View>
@@ -58,7 +59,7 @@ function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name:
       return <FieldRow label={name} value={valueText(def, value)} onPress={onOpen} trailing={<Icon name="calendar" />} />;
     case "light":
       return <FieldRow label={name} value={valueText(def, value)} placeholder="Any time" onPress={onOpen} />;
-    case "id": return null;
+    case "composed": return null;
     case "choice": case "multi": {
       const blocked = !!def.dependsOn && !allowedOptions(def, parent).length;
       return <FieldRow label={name} value={valueText(def, value)} placeholder={blocked ? "Choose what it depends on first" : "Not set"} onPress={blocked ? undefined : onOpen} trailing={<Swatches def={def} value={value} />} />;

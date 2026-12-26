@@ -9,10 +9,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   addDays, dayMinutes, fileType, fmtAhead, fmtDate, itemAt, lightProperty, localDate, matchesSearch, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
   rowKey, shotCover, shotFacts, shotId, shotLight, shotRows, slotProblem,
-  type FrameValues, type Progression, type Ref, type ShotChip, type ShotListDoc, type ShotListRow,
+  type FrameValues, type Named, type Progression, type PropertyReader, type Ref, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
 import { canCall, putFile, type FileRec } from "../api";
-import { loadLibrary, takeFile, useDefinitions, useLibraryMap, usePresets } from "../media/library";
+import { loadLibrary, takeFile, useLibraryMap, usePresets } from "../media/library";
+import { usePropertyReader } from "../media/values";
 import { isOfflineMode, useOnline } from "../net";
 import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
 import { ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
@@ -25,14 +26,13 @@ import { docOf, refreshForecast, saveList, shotListView, tick, useKeptForecasts,
 import { Block, Button, DateField, Empty, FIXED, Header, Highlight, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
 import { registerApp } from "./registry";
 
-type Defs = ReturnType<typeof useDefinitions>;
+type Defs = readonly Named[];
 /** `list` with the item at `from` moved to `to`. */
 const moved = <T,>(list: readonly T[], from: number, to: number): T[] => { const out = [...list], [x] = out.splice(from, 1); out.splice(to, 0, x); return out; };
 const live = (files: ReadonlyMap<string, FileRec>, id: string | null | undefined) => { const x = id ? files.get(id) : undefined; return x && !x.deleted_at ? x : undefined; };
 const isPos = (v: unknown): v is { lat: number; lng: number } => !!v && typeof v === "object" && typeof (v as { lat: unknown }).lat === "number" && typeof (v as { lng: unknown }).lng === "number";
 /** A location's position: the value of its first position property that has one. */
 const positionOf = (f: FileRec, defs: Defs) => { for (const d of defs) if (d.def.field === "position" && isPos(f.values?.[d.id])) return f.values![d.id] as { lat: number; lng: number }; return null; };
-const factsOf = (f: FileRec | undefined, defs: Defs, files: ReadonlyMap<string, FileRec>) => shotFacts(f?.values, defs, (id) => files.get(id)?.name);
 const countLabel = (d: ShotListDoc) => { const shots = shotRows(d.rows); return shots.length === 0 ? "No shots" : `${shots.filter((e) => e.done).length} of ${shots.length} done`; };
 
 // INTERIM (#617): the tab a file of a shot's content opens in (with the file open), and the glyph of each type.
@@ -97,7 +97,7 @@ function ShotListApp({ active }: { active: boolean }) {
   const { c } = useTheme();
   const project = useProject();
   const files = useLibraryMap();
-  const defs = useDefinitions();
+  const read = usePropertyReader(), defs = read.defs;
   const pending = usePendingTicks();
   const view = shotListView.use();
   const kept = useKeptForecasts();
@@ -147,14 +147,14 @@ function ShotListApp({ active }: { active: boolean }) {
 
   // The plan: the rows from the crew call (or, on the list's own day, what is left from now) in their light.
   const sun = useMemo(() => (doc && pos ? dayMinutes(doc.date, pos.lat, pos.lng) : null), [doc?.date, pos?.lat, pos?.lng]);
-  const lightOf = (shot: string) => shotLight(live(files, shot)?.values, defs);
+  const lightOf = (shot: string) => shotLight(live(files, shot), read);
   const callMin = doc?.call ? parseClock(doc.call) : null;
   const nowMin = doc && doc.date === today ? minutesNow(now) : null;
   const p = doc && sun ? planDay(planEntries(doc.rows, lightOf), sun, callMin, nowMin) : null;
   let n = 0;
   /** Per row: its running number among the shots, and its ID (null: none, the number is shown). */
-  const names = (doc?.rows ?? []).map((r) => (r.kind === "shot" ? { no: ++n, id: shotId(live(files, r.shot)?.values, defs) } : { no: 0, id: null }));
-  const labelOf = (i: number) => names[i].id ?? `#${names[i].no}`;
+  const names = (doc?.rows ?? []).map((r) => (r.kind === "shot" ? { no: ++n, id: shotId(live(files, r.shot), read) } : { no: 0, id: null }));
+  const labelOf = (i: number) => names[i].id?.text ?? `#${names[i].no}`;
   const noLight = !lightProperty(defs);
   const planHead = p && sun && doc ? {
     from: p.from, wrap: p.wrap, mark: nowMin == null && callMin != null,
@@ -206,7 +206,7 @@ function ShotListApp({ active }: { active: boolean }) {
         </View>
       );
     }
-    const shot = live(files, r.shot), facts = factsOf(shot, defs, files);
+    const shot = live(files, r.shot), facts = shotFacts(shot, read);
     const name = shot?.name ?? "A shot that is gone";
     const light = lightOf(r.shot), prob = sl ? slotProblem(light, sl) : null;
     const sub = prob
@@ -298,7 +298,7 @@ function ShotListApp({ active }: { active: boolean }) {
         onDone={(name, date, loc, call) => { setSheet(null); void change({ ...doc, date, location: loc, call }, name && name !== cur.f.name ? name : undefined); }} />}
       {sheet === "new" && <EditSheet title="New shot list" name="" doc={{ date: today, notes: "", call: null, location: doc?.location ?? null, rows: [] }} files={files} defs={defs} done="Create" onClose={() => setSheet(null)}
         onDone={(name, date, loc, call) => { setSheet(null); void make(name, date, loc, call); }} />}
-      {sheet === "add" && doc && <AddSheet doc={doc} files={files} defs={defs} onClose={() => setSheet(null)}
+      {sheet === "add" && doc && <AddSheet doc={doc} files={files} read={read} onClose={() => setSheet(null)}
         onAdd={(ids) => { setSheet(null); setRows([...doc.rows, ...ids.map((shot): ShotListRow => ({ kind: "shot", shot, done: false, minutes: null }))]); }} />}
       {menu !== null && doc && menuRow && (
         <Sheet visible title={menuRow.kind === "block" ? `Block: ${menuRow.name}` : live(files, menuRow.shot)?.name ?? "A shot that is gone"} onClose={() => setMenu(null)} doneLabel={null}>
@@ -318,7 +318,7 @@ function ShotListApp({ active }: { active: boolean }) {
           onPatch={(ch) => patch(rowKey(durRow), ch)} onTick={() => tick(cur.f.id, rowKey(durRow), !durRow.done)} onRemove={() => setRows(doc.rows.filter((r) => r !== durRow))} />
       )}
       {open !== null && cur && doc && doc.rows[open]?.kind === "shot" && (
-        <ShotSheet listId={cur.f.id} doc={doc} index={open} files={files} defs={defs} portrait={portrait} names={names} online={online}
+        <ShotSheet listId={cur.f.id} doc={doc} index={open} files={files} read={read} portrait={portrait} names={names} online={online}
           planLine={<PlanLine row={doc.rows[open]} slot={p?.slots[open]} light={lightOf((doc.rows[open] as { shot: string }).shot)} sun={sun} live={nowMin != null} />}
           onMinutes={(m) => patch(rowKey(doc.rows[open]), { minutes: m })} onIndex={setOpen} onClose={() => setOpen(null)} />
       )}
@@ -380,25 +380,25 @@ function EditSheet({ title, name: name0, doc, files, defs, done, onDone, onClose
 }
 
 /** Adding shots: the project's shots; those already in the list are shown and not offered. */
-function AddSheet({ doc, files, defs, onAdd, onClose }: { doc: ShotListDoc; files: ReadonlyMap<string, FileRec>; defs: Defs; onAdd: (ids: string[]) => void; onClose: () => void }) {
+function AddSheet({ doc, files, read, onAdd, onClose }: { doc: ShotListDoc; files: ReadonlyMap<string, FileRec>; read: PropertyReader; onAdd: (ids: string[]) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const have = new Set(shotRows(doc.rows).map((e) => e.shot));
-  const all = [...files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: factsOf(f, defs, files) }))
-    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? ""]))
+  const all = [...files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: shotFacts(f, read), id: shotId(f, read) }))
+    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? "", x.id?.text ?? ""]))
     .sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   const shots = [...all.filter((x) => !have.has(x.f.id)), ...all.filter((x) => have.has(x.f.id))];
   const n = picked.length;
   const chipText = (c: ShotChip) => ("yes" in c ? `${c.yes ? "" : "no "}${c.name}` : `${c.name} ${c.value}`);
   return (
     <Sheet visible title="Add shots" sub={n ? `${n} selected` : "Pick several"} onClose={onClose} height={0.86} keep="shotlist.add" leadLabel="Cancel" doneLabel={n === 0 ? "Add" : `Add ${n}`} onDone={() => (n ? onAdd(picked) : onClose())}>
-      <SheetSearch value={q} onChangeText={setQ} placeholder="Search shots and sets" />
+      <SheetSearch value={q} onChangeText={setQ} placeholder="Search shots, sets and IDs" />
       <SheetList flushTop={false}>
         {!shots.length && <Block><Hint>{q ? "No shot matches." : "No shots in this project yet."}</Hint></Block>}
-        {shots.map(({ f, facts }) => {
+        {shots.map(({ f, facts, id }) => {
           const taken = have.has(f.id);
           return <ListRow key={f.id} icon="slate" title={f.name} query={q} disabled={taken} selected={picked.includes(f.id)} trailing={null}
-            meta={taken ? "In this list" : <>{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}{facts.chips.map((x) => ` · ${chipText(x)}`).join("")}</>}
+            meta={taken ? "In this list" : <>{id && <><Highlight text={id.text} query={q} /> · </>}{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}{facts.chips.map((x) => ` · ${chipText(x)}`).join("")}</>}
             onPress={() => setPicked((p) => (p.includes(f.id) ? p.filter((x) => x !== f.id) : [...p, f.id]))} />;
         })}
       </SheetList>
@@ -411,9 +411,9 @@ function AddSheet({ doc, files, defs, onAdd, onClose }: { doc: ShotListDoc; file
  * tick, what the plan says of it and how long it takes, and the shot before and after it in shooting order (blocks
  * passed over); "Edit in Shots" opens its form there (its light too). The tick and the duration are changed here.
  */
-function ShotSheet({ listId, doc, index, files, defs, portrait, names, online, planLine, onMinutes, onIndex, onClose }: {
-  listId: string; doc: ShotListDoc; index: number; files: ReadonlyMap<string, FileRec>; defs: Defs; portrait: boolean;
-  names: { no: number; id: string | null }[]; online: boolean; planLine: ReactNode; onMinutes: (m: number | null) => void; onIndex: (i: number) => void; onClose: () => void;
+function ShotSheet({ listId, doc, index, files, read, portrait, names, online, planLine, onMinutes, onIndex, onClose }: {
+  listId: string; doc: ShotListDoc; index: number; files: ReadonlyMap<string, FileRec>; read: PropertyReader; portrait: boolean;
+  names: { no: number; id: ReturnType<typeof shotId> }[]; online: boolean; planLine: ReactNode; onMinutes: (m: number | null) => void; onIndex: (i: number) => void; onClose: () => void;
 }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -425,7 +425,7 @@ function ShotSheet({ listId, doc, index, files, defs, portrait, names, online, p
   // INTERIM (#617): the picture of a progression shown when it does not play (one of its steps).
   const [stepAt, setStepAt] = useState(0);
   const body = useRef<ScrollView>(null);
-  const e = doc.rows[index] as Extract<ShotListRow, { kind: "shot" }>, shot = live(files, e.shot), facts = factsOf(shot, defs, files);
+  const e = doc.rows[index] as Extract<ShotListRow, { kind: "shot" }>, shot = live(files, e.shot), facts = shotFacts(shot, read);
   /** The shot before or after this one; blocks are passed over. */
   const step = (by: 1 | -1) => { for (let k = index + by; k >= 0 && k < doc.rows.length; k += by) if (doc.rows[k].kind === "shot") return k; return null; };
   const prev = step(-1), next = step(1), count = shotRows(doc.rows).length;

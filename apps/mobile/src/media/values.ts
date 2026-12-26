@@ -1,9 +1,10 @@
-import { ApiError, canCall, isRejection, putValues } from "../api";
+import { definitionsAmong, propertyReader, type PropertyReader } from "@openclapper/model";
+import { ApiError, canCall, isRejection, putValues, type FileRec } from "../api";
 import { log } from "../log";
 import { persisted } from "../store";
 import { onSync } from "../sync";
 import { toast } from "../ui";
-import { storedValues, takeValues } from "./library";
+import { storedValues, takeValues, useProjectFiles } from "./library";
 import { onUploaded, queue } from "./queue";
 
 /**
@@ -14,12 +15,33 @@ import { onUploaded, queue } from "./queue";
  */
 const pending = persisted<Record<string, Record<string, unknown>>>("pendingValues.v1", {});
 
-/** A file's values as the phone shows them: the stored ones with what waits on top. */
-export function useValues(id: string): Record<string, unknown> {
-  const p = pending.use();
-  const merged = { ...storedValues(id), ...p[id] };
+/** Stored values with what waits on top. */
+function over(stored: Record<string, unknown> | undefined, waiting: Record<string, unknown> | undefined): Record<string, unknown> {
+  const merged = { ...stored, ...waiting };
   for (const [k, v] of Object.entries(merged)) if (v === null) delete merged[k];
   return merged;
+}
+/** A file's stored values as the phone shows them, to edit them. */
+export function useValues(id: string): Record<string, unknown> {
+  const p = pending.use();
+  return over(storedValues(id), p[id]);
+}
+
+const readers = new WeakMap<readonly FileRec[], { pending: unknown; read: PropertyReader }>();
+function readerFor(files: readonly FileRec[], p: Record<string, Record<string, unknown>>): PropertyReader {
+  const had = readers.get(files);
+  if (had?.pending === p) return had.read;
+  const read = propertyReader(definitionsAmong(files), files.map((f) => (p[f.id] ? { ...f, values: over(f.values, p[f.id]) } : f)));
+  readers.set(files, { pending: p, read });
+  return read;
+}
+/**
+ * Reads the property values of the project's files, composed ones too, with the changes that wait to be sent (so an ID
+ * follows an edit made offline): everything that shows, finds or orders by a value asks it. One until something changed.
+ */
+export function usePropertyReader(): PropertyReader {
+  const files = useProjectFiles(), p = pending.use();
+  return readerFor(files, p);
 }
 
 export function setValue(fileId: string, defId: string, value: unknown) {

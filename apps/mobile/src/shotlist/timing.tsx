@@ -38,12 +38,14 @@ export function LightTag({ light }: { light: Light | null }) {
  * What names a shot in the list: its ID as a pill (thin outline, sunken, bold tabular digits), so it does not run
  * into the time beside it; without an ID the running number "#9" in the same shape, dashed and muted.
  */
-export function IdPill({ id, no, done, big }: { id: string | null; no: number; done?: boolean; big?: boolean }) {
+export function IdPill({ id, no, done, big }: { id: { text: string; repeated: boolean } | null; no: number; done?: boolean; big?: boolean }) {
   const s = useStyles();
+  const { c } = useTheme();
   const plain = id == null;
   return (
-    <View style={[s.pill, big && s.pillBig, plain && s.pillPlain]}>
-      <Text style={[s.pillText, big && s.pillTextBig, (plain || done) && s.pillTextDim]} numberOfLines={1}>{id ?? `#${no}`}</Text>
+    <View style={[s.pill, big && s.pillBig, plain && s.pillPlain, id?.repeated && { flexDirection: "row", alignItems: "center", gap: 4 }]} accessibilityLabel={id?.repeated ? `${id.text}, another shot has the same ID` : undefined}>
+      {id?.repeated && <Icon name="warning" size={16} color={c.warnInk} />}
+      <Text style={[s.pillText, big && s.pillTextBig, (plain || done) && s.pillTextDim]} numberOfLines={1}>{id?.text ?? `#${no}`}</Text>
     </View>
   );
 }

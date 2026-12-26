@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { holdsText, type PresetBody, type PropertyDef } from "@openclapper/model";
+import { definitionsAmong, holdsText, type Named, type PresetBody } from "@openclapper/model";
 import { binFiles, canCall, getFile, listFiles, moveFiles, putFile, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
 import { currentProject } from "../projects";
@@ -33,11 +33,24 @@ export function usePresets(): Map<string, PresetBody> {
 }
 
 /** The project's property definitions, as Media loaded them. */
-export function useDefinitions(): { id: string; name: string; def: PropertyDef }[] {
+export function useDefinitions(): Named[] {
   const lib = store.use();
   const project = currentProject();
   if (!lib || lib.projectId !== project?.id) return [];
-  return lib.files.filter((f) => f.type === "property" && f.body).map((f) => ({ id: f.id, name: f.name, def: f.body as unknown as PropertyDef })).sort((a, b) => a.def.order - b.def.order);
+  return definitionsAmong(lib.files);
+}
+let known: { files: readonly FileRec[]; key: string; all: readonly FileRec[] } | null = null;
+const NONE: readonly FileRec[] = [];
+/** Every file of the active project the phone knows, photos still in the queue too; the same list until one of them changed. */
+export function useProjectFiles(): readonly FileRec[] {
+  const lib = store.use(), id = currentProject()?.id;
+  const files = lib && lib.projectId === id ? lib.files : NONE;
+  return withQueued(files, queue.use().filter((x) => x.meta.project_id === id));
+}
+function withQueued(files: readonly FileRec[], queued: QueuedPhoto[]): readonly FileRec[] {
+  const key = queued.map((x) => `${x.id}${x.meta.name ?? ""}`).join();
+  if (known?.files !== files || known.key !== key) { const have = new Set(files.map((f) => f.id)); known = { files, key, all: [...files, ...queued.filter((x) => !have.has(x.id)).map(asFile)] }; }
+  return known.all;
 }
 /** The project's shots, sets or locations (docs/features/shots.md), by name. */
 export function usePlaces(type: "shot" | "set" | "location"): FileRec[] {
@@ -84,7 +97,7 @@ export function loadLibrary(): Promise<void> {
   loading = (async () => {
     try {
       const root = { project_id: project.id };
-      // Photos with their property values; folders, collections and the property definitions with their bodies.
+      // Everything with its property values: a composed one can read any file (#609). Folders, collections and the property definitions with their bodies.
       // Canvases without their bodies (those can be large): a canvas's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; canvases made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
@@ -92,9 +105,9 @@ export function loadLibrary(): Promise<void> {
       // shortcuts so that a folder counts what the Studio counts (#596).
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,canvas", values: true, refs: true, internal: true }),
-        listFiles(root, { type: "folder,collection,property,preset", body: true }),
+        listFiles(root, { type: "folder,collection,property,preset", body: true, values: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
-        listFiles(root, { type: "flow,timeline,filter,shortcut" }),
+        listFiles(root, { type: "flow,timeline,filter,shortcut", values: true }),
       ]);
       store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed), ...photos, ...places, ...named], loaded: new Date().toISOString() });
       if (settings.get().keepProject) void keepOnPhone();
