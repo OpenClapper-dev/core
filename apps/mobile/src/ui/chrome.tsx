@@ -76,12 +76,12 @@ export function Badge({ n, stuck, accent }: { n: number; stuck?: boolean; accent
 }
 
 /** A setting as a 64 dp row: label (dim) over the value (bold; a placeholder when empty), an error line, a chevron. */
-export function FieldRow({ icon, label, value, placeholder = "Not set", error, onPress, trailing }: { icon?: IconName; label: string; value: string | null | undefined; placeholder?: string; error?: string | null; onPress?: () => void; trailing?: ReactNode }) {
+export function FieldRow({ icon, label, value, placeholder = "Not set", error, warning, onPress, trailing }: { icon?: IconName; label: string; value: string | null | undefined; placeholder?: string; error?: string | null; warning?: string | null; onPress?: () => void; trailing?: ReactNode }) {
   const s = useStyles();
   const { c } = useTheme();
   const empty = !value;
   return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${empty ? placeholder : value}`}
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole="button" accessibilityLabel={`${label}: ${empty ? placeholder : value}${warning ? `. ${warning}` : ""}`}
       style={({ pressed }) => [s.field, pressed && { backgroundColor: c.surfaceSunken }]}>
       {icon && <View style={{ width: 24, alignItems: "center" }}><Icon name={icon} color={error ? c.danger : c.text} /></View>}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
@@ -91,6 +91,12 @@ export function FieldRow({ icon, label, value, placeholder = "Not set", error, o
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Icon name="error" size={16} color={c.danger} />
             <Text style={s.fieldError}>{error}</Text>
+          </View>
+        )}
+        {!!warning && (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+            <Icon name="warning" size={16} color={c.warnInk} />
+            <Text style={s.fieldWarning}>{warning}</Text>
           </View>
         )}
       </View>
@@ -119,5 +125,6 @@ const useStyles = makeStyles((c) => ({
   fieldValue: { ...type("body", "bold"), color: c.text },
   fieldEmpty: { fontFamily: type("body").fontFamily, color: c.textDim },
   fieldError: { ...type("small", "semibold"), fontSize: 14, color: c.danger, flexShrink: 1 },
+  fieldWarning: { ...type("small", "semibold"), fontSize: 14, color: c.text, flexShrink: 1 },
   actionBar: { flexDirection: "row", gap: 8, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: c.surface, borderTopWidth: 1, borderTopColor: c.borderSubtle },
 }));

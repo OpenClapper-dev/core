@@ -1,12 +1,12 @@
 // Composed properties in the Studio (docs/features/properties.md, "Composed"): the read-only value in the properties
 // panel and the mark on a value that should be unique and is not. Their editor: apps/project/PatternEditor.tsx.
 import { Icon } from "@openclapper/design";
-import { partName, patternParts } from "@openclapper/model";
+import { partName, patternParts, REPEATED_VALUE } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { readerOf, type Definition } from "./props";
 
 /** Says that another file has the same value of a property that should be unique. */
-export const Repeated = () => <span className="st-repeated" title="Another file has the same value"><Icon name="warning" size={12} label="Another file has the same value" /></span>;
+export const Repeated = () => <span className="st-repeated" title={REPEATED_VALUE}><Icon name="warning" size={12} label={REPEATED_VALUE} /></span>;
 
 /** A composed value: read, not typed, with what it is made from. `files`: the project's, whose siblings and names it reads. */
 export function ComposedValue({ d, targets, files }: { d: Definition; targets: readonly FileRec[]; files: readonly FileRec[] }) {

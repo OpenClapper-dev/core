@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
+import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
 import { listFiles, type FileRec } from "../api";
 import { currentProject } from "../projects";
 import { libraryFile, useProjectFiles } from "../media/library";
@@ -29,7 +29,7 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
           {defs.filter((d) => (d.def.section ?? "") === s).map((d) => (
             // A composed value is read, not typed: it follows its parts.
             d.def.field === "composed" ? <FieldRow key={d.id} label={`${d.name} · composed from ${[...new Set(patternParts(d.def.pattern).map((p) => partName(p, read.defs)))].join(", ") || "nothing yet"}`} value={file && read.text(file, d)} placeholder="No value"
-              error={file && read.repeated(file, d) ? "Another file has the same value" : null} trailing={<Icon name="stencil" />} /> : <Row key={d.id} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
+              warning={file && read.repeated(file, d) ? REPEATED_VALUE : null} trailing={<Icon name="stencil" />} /> : <Row key={d.id} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
               onOpen={() => setOpen(d.id)} onChange={(v) => setValue(fileId, d.id, v)} />
           ))}
         </View>

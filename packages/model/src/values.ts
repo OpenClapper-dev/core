@@ -130,6 +130,9 @@ export interface PropertyReader<D extends Named = Named> {
   repeated(f: PropertyFile, d: Named): boolean;
 }
 
+/** What both clients say of a value that should be unique and is not: a warning, since nothing is blocked. */
+export const REPEATED_VALUE = "Another file has the same value";
+
 /**
  * Reads the property values of a project's files. Made once per state of the files (a list's render, a search) and
  * shared: what it composes, the groups of the counters and the repeated values are worked out on first use, each once,
