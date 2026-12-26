@@ -3,6 +3,9 @@
  * Native's own PanResponder and Animated (the app has no gesture library). The dragged item follows the finger, the
  * others make room; on release `onMove(from, to)` gets its old and new place. A screen reader moves an item with the
  * grip's up and down actions.
+ *
+ * Never inside a list that is pulled down to refresh: Android's refresh layout does not heed a view that holds the
+ * touch, and where the page is too short to scroll it takes every drag downwards for itself.
  */
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Animated, PanResponder, View } from "react-native";
