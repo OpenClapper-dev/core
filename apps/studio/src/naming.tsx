@@ -10,7 +10,7 @@ import { toast, toastError } from "./hosts";
 /**
  * Naming files where they are shown (#587, docs/design.md "Naming"): one per view that lists files (Files, a start
  * screen, the desktop). A new file is made at once with its pattern's name and that name opens for editing; Rename
- * opens the same editor. A file the view does not show as a row, card or icon (a map's pins, a board without a lane
+ * opens the same editor. A file the view does not show as a row, card or icon (a map's pins, lanes without one
  * for it) is named in a dialog instead. `pane` holds the view's items, `open` opens a new canvas once Enter named it, `save` is for
  * a view that renames under an edit lock.
  */

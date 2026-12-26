@@ -1,12 +1,13 @@
 /**
  * Filters (docs/rewrite/07-organisation.md, "Finding and bulk editing"): a saved query over the files
  * of a project, itself a file of the type `filter`. A group of rules joined by all or any; groups
- * nest, so "A and (B or C)" can be said. Rules test the system properties, a photo's facts and any
- * property of the catalogue. Evaluated by every client on what it loaded, the same way everywhere.
+ * nest, so "A and (B or C)" can be said. Rules test the system properties, a photo's facts, any
+ * property of the catalogue, and what a file belongs to (relations.ts). Evaluated by every client on what it loaded, the same way everywhere.
  */
+import { OWNER_TYPES, type OwnerType } from "./relations.ts";
 import { fold, isEmptyValue, LIGHT_LABELS, LIGHTS, type PropertyDef } from "./properties.ts";
 
-export type FilterKind = "text" | "number" | "date" | "enum" | "set" | "ref" | "presence";
+export type FilterKind = "text" | "number" | "date" | "enum" | "set" | "ref" | "belongs" | "presence";
 export type FilterOp =
   | "is" | "is_not" | "in" | "not_in"
   | "contains" | "not_contains"
@@ -28,6 +29,7 @@ export const OPS_BY_KIND: Record<FilterKind, readonly FilterOp[]> = {
   enum: ["is", "is_not", "in", "not_in", "empty", "not_empty"],
   set: ["in", "not_in", "empty", "not_empty"],
   ref: ["in", "not_in", "empty", "not_empty"],
+  belongs: ["in", "not_in"],
   presence: ["empty", "not_empty"],
 };
 export const OP_LABELS: Record<FilterOp, string> = {
@@ -45,7 +47,12 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "container", label: "Folder or collection", kind: "ref" },
   { id: "taken", label: "Taken (photos)", kind: "date" },
   { id: "aov", label: "Angle of view, horizontal (photos)", kind: "number" },
+  { id: "belongs:shot", label: "Belongs to shot", kind: "belongs" },
+  { id: "belongs:set", label: "Belongs to set", kind: "belongs" },
+  { id: "belongs:location", label: "Belongs to location", kind: "belongs" },
 ];
+/** The type whose files a "belongs to" field is asked about, else null. */
+export const ownerOf = (field: string): OwnerType | null => OWNER_TYPES.find((t) => field === `belongs:${t}`) ?? null;
 
 const KIND: Record<PropertyDef["field"], FilterKind> = { text: "text", long: "text", number: "number", yesno: "enum", choice: "enum", multi: "set", date: "date", reference: "ref", position: "presence", light: "enum", composed: "text" };
 export function propertyField(id: string, name: string, def: PropertyDef): FilterField {
@@ -60,6 +67,8 @@ export interface Filterable {
   taken?: string | null; aov?: number | null;
   /** The value of a property by its definition's id, a composed one's too: through the client's `propertyReader`. */
   valueOf: (id: string) => unknown;
+  /** Every shot, set and location the file belongs to (`belongings`). */
+  belongsTo: () => Iterable<string>;
 }
 
 function fieldValue(f: Filterable, id: string): unknown {
@@ -72,6 +81,7 @@ function fieldValue(f: Filterable, id: string): unknown {
     case "taken": return f.taken ? f.taken.slice(0, 10) : null;
     case "aov": return f.aov ?? null;
   }
+  if (ownerOf(id)) return [...f.belongsTo()];
   if (!id.startsWith("p:")) return null;
   const v = f.valueOf(id.slice(2));
   return typeof v === "boolean" ? (v ? "yes" : "no") : v ?? null;
@@ -116,7 +126,7 @@ export function evaluate(g: FilterGroup, f: Filterable): boolean {
 }
 
 const OPS = new Set(Object.values(OPS_BY_KIND).flat());
-const FIELD_ID = /^(name|type|created|updated|container|taken|aov|p:[0-9a-f-]{36})$/i;
+const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|set|location)|p:[0-9a-f-]{36})$/i;
 const MAX_RULES = 100;
 
 /** Null when a filter's body is well formed, else what is wrong (it does not check that the properties it names exist: a deleted one just matches as empty). */

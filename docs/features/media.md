@@ -1,6 +1,6 @@
 # Media: photos and collections
 
-> **Mid-rewrite (epic [#371](https://github.com/OpenClapper-dev/core/issues/371)).** This page describes the rebuilt Studio (step B2, [#374](https://github.com/OpenClapper-dev/core/issues/374)). Photos taken on the phone come with step B3; properties, search over them and the board view with B4.
+> **Mid-rewrite (epic [#371](https://github.com/OpenClapper-dev/core/issues/371)).** This page describes the rebuilt Studio (step B2, [#374](https://github.com/OpenClapper-dev/core/issues/374)). Photos taken on the phone come with step B3; properties, search over them and lanes with B4.
 
 A photo is a still image that exists on its own: it belongs to one project and to nothing else ([01 · media](../rewrite/01-media.md)). Photos that belong together can be put in a **collection** ([I1](../rewrite/i1-interjection.md)). Both are files ([files](files.md)); the server side is in [the API](../api.md#photos-photosts).
 
@@ -23,13 +23,13 @@ On the phone: Media and import in [phone app](phone-app.md#media-srcappsmediatsx
 - **Where an upload stands** shows as a badge on its tile and its row: waiting, preview sent (the original follows), stuck. A step the server refuses as wrong stays stuck; anything else (no connection, a server error) is tried again by itself, waiting longer each time. The status bar counts running and stuck uploads, with Try again and Remove. Closing the page while uploads run asks first.
 - The name of a new photo is the file's name without its extension (naming patterns come with step B4).
 
-## Photos in Files (`apps/FilesApp.tsx`, quick access "Photos", route `#/files/photos[/<collectionId>]`)
+## Photos in Files (`apps/FilesApp.tsx`, quick access "Photos", route `#/files/photos[/<folderId>]`)
 
 The one file browser, set to photos ([09 · shells](../rewrite/09-shells.md)). Everything of [Files](files.md) holds (clicking and selecting, the properties panel, context menus, keys, panels); in addition:
 
-- **Side bar:** All media, Collections, Not in a collection, and each collection with its count.
-- **Grid** (the default) and **list**; sorted by time taken, newest first (or by name). A collection sits among the photos by its newest photo.
-- **A collection is one stacked tile** that can be **scrubbed**: moving the pointer across it shows each photo in turn under a red line, with "n / count" in the corner. The switch next to the views spreads collections out into their photos.
+- **Side bar:** the folders that hold photos or collections, All photos, Collections, Not in a collection, and each collection with its count. It starts with the folders, or with All photos when that was used last.
+- **Cards** (the default) and **list**; sorted by time taken, newest first (or by name). A collection sits among the photos by its newest photo.
+- **A collection is one stacked tile** that can be **scrubbed**: moving the pointer across it shows each photo in turn under a red line, with "n / count" in the corner. In All photos the switch next to the views spreads collections out into their photos.
 - **The collection mark:** a photo of a collection carries its colour, drawn as a bar below (the default), a bar to the left, a dot or a thin frame (a stack's tiles behind take the colour too). How it is drawn is a preference of the account (Settings › Appearance › Media). The list shows the collection as a coloured tag.
 - **Open** a collection (double-click) to see its photos; open a photo for the Photo app.
 - **Collections from the menu or the panel:** Group into a collection… (the selected photos; a name, prefilled with the one the naming pattern gives next: kept as it is, the server names it, so a cancel uses up no number (#548); a random colour, in the place they share), Add to collection…, Remove from the collection (back to where the collection is), Ungroup (the photos stay; the empty collection goes to the recycle bin). Nothing of this deletes a photo.

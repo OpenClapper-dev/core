@@ -1,9 +1,9 @@
 // The filter builder of the file browser (docs/features/properties.md#filters): a group of rules joined by
 // all or any, groups nesting four deep, as the first app's Shots filter had it. Fields are the system
-// properties, a photo's facts and the project's properties; each kind brings its operators and value
+// properties, a photo's facts, the shot, set or location a file belongs to and the project's properties; each kind brings its operators and value
 // controls. What it builds is a filter file's body, evaluated with the shared code.
 import { Button, DateInput, DropdownMenu, NumberInput, Segmented, Select, TextInput } from "@openclapper/design";
-import { isDate, isGroup, OP_LABELS, OPS_BY_KIND, propertyField, SYSTEM_FIELDS, type FilterField, type FilterGroup, type FilterOp, type FilterRule } from "@openclapper/model";
+import { isDate, isGroup, OP_LABELS, OPS_BY_KIND, ownerOf, propertyField, SYSTEM_FIELDS, type FilterField, type FilterGroup, type FilterOp, type FilterRule } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { kindOf } from "./fileKinds";
 import { labelOf, type Definition } from "./props";
@@ -16,13 +16,15 @@ const isPair = (op: FilterOp) => op === "between";
 export function filterFields(defs: readonly Definition[], files: readonly FileRec[]): FilterField[] {
   const types = [...new Set(files.filter((f) => !f.fixed && !["property", "naming"].includes(f.type)).map((f) => f.type))];
   const holders = files.filter((f) => kindOf(f.type).holds && !f.fixed);
+  const named = (list: readonly FileRec[]) => list.map((f) => ({ id: f.id, label: labelOf(f) }));
+  const ownersFor = (field: string) => { const type = ownerOf(field); return type && named(files.filter((f) => f.type === type && !f.internal_of)); };
   return [
-    ...SYSTEM_FIELDS.map((f) => (f.id === "type" ? { ...f, options: types.map((t) => ({ id: t, label: kindOf(t).label })) } : f.id === "container" ? { ...f, options: holders.map((h) => ({ id: h.id, label: labelOf(h) })) } : f)),
+    ...SYSTEM_FIELDS.map((f) => (f.id === "type" ? { ...f, options: types.map((t) => ({ id: t, label: kindOf(t).label })) } : f.id === "container" ? { ...f, options: named(holders) } : { ...f, options: ownersFor(f.id) ?? undefined })),
     ...defs.map((d) => {
       const field = propertyField(d.id, d.name, d.def);
       if (d.def.field !== "reference") return field;
       const targets = d.def.targets ?? [];
-      return { ...field, options: files.filter((f) => !f.fixed && !f.internal_of && (targets.length ? targets.includes(f.type) : true)).map((f) => ({ id: f.id, label: labelOf(f) })) };
+      return { ...field, options: named(files.filter((f) => !f.fixed && !f.internal_of && (targets.length ? targets.includes(f.type) : true))) };
     }),
   ];
 }
@@ -65,7 +67,7 @@ function RuleRow({ rule, fields, onChange, onRemove }: { rule: FilterRule; field
   const options = f.options ?? [];
   let value = null;
   if (needsValue(rule.op)) {
-    if ((f.kind === "enum" || f.kind === "set" || f.kind === "ref") && isList(rule.op)) {
+    if ((f.kind === "enum" || f.kind === "set" || f.kind === "ref" || f.kind === "belongs") && isList(rule.op)) {
       const sel = Array.isArray(rule.value) ? rule.value.map(String) : [];
       value = <DropdownMenu size="sm" variant="secondary" label={sel.length ? sel.map((id) => options.find((o) => o.id === id)?.label ?? "?").join(", ") : "Choose…"} items={options.map((o) => ({ id: o.id, label: o.label, checked: sel.includes(o.id) }))} onSelect={(id) => onChange({ ...rule, value: sel.includes(id) ? sel.filter((x) => x !== id) : [...sel, id] })} />;
     } else if (f.kind === "enum" || f.kind === "ref" || f.kind === "set") {

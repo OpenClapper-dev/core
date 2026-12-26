@@ -48,7 +48,7 @@ An app declares its name, glyph and colour (every app and extension its own colo
 
 | App | File | What |
 | --- | --- | --- |
-| Files | `apps/FilesApp.tsx` | The project's files: folders of the project and of the account home, one window per folder ([files](files.md)); its side bar's **quick access** sets it to Photos (collections, import; [media](media.md)), Shots, Sets or Locations, as an OS's Pictures or Documents (#426: these were apps of their own) |
+| Files | `apps/FilesApp.tsx` | The project's files: folders of the project and of the account home, one window per folder ([files](files.md)); its side bar's **quick access** sets it to Photos (collections, import; [media](media.md)), Shots, Sets, Locations or Canvases, as an OS's Pictures or Documents (#426: these were apps of their own) |
 | Photo | `apps/PhotoApp.tsx` | One photo with its facts, one window per photo ([media](media.md#photo-app-appsphotoapptsx-route-photoid)) |
 | Shot, Set, Location, Canvas, Timeline | `apps/ShotApp.tsx`, `CanvasApp.tsx`, `TimelineApp.tsx` | One file per window; Timeline also shows the project's master timeline ([timeline](timeline.md)) |
 | Recycle bin | `apps/BinApp.tsx` | What was deleted: restore, delete permanently, empty |

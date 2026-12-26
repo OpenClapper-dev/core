@@ -16,7 +16,7 @@ import { labelOf } from "./props";
  * hold no rules of their own.
  */
 
-/** Files dragged inside the Studio: their ids. Folders, the desktop, the bin, the taskbar, board lanes and a progression's track take them. */
+/** Files dragged inside the Studio: their ids. Folders, the desktop, the bin, the taskbar, lanes and a progression's track take them. */
 export const FILES = dragKind<string[]>("files");
 /** Starts dragging files, from the `onPointerDown` of what shows one of them; `list` is asked once the drag begins. */
 export const dragFiles = (e: PointerEvent, map: ReadonlyMap<string, FileRec>, list: () => FileRec[], onEnd?: () => void) => dragThing(e, () => {
