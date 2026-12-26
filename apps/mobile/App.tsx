@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { BackHandler, Pressable, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useColorScheme, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
@@ -156,30 +156,60 @@ function App() {
 
 /**
  * One tab bar for every app (docs/rewrite/ux-5-phone.md): under the screen held upright, at its right
- * edge held in landscape. The tab in front has its glyph on an accent pill.
+ * edge held in landscape. The tab in front has its glyph on an accent pill. A tab is as wide as its label (at
+ * least 48 dp) and the rest of the width is shared out; tabs that do not all fit scroll, and the one in front is
+ * brought into view. The label keeps one weight, so no tab changes its width when it is chosen.
  */
 function TabBar({ tabs, value, onChange, side, pad }: { tabs: PhoneApp[]; value: string; onChange: (id: string) => void; side: boolean; pad: number }) {
   const s = useStyles();
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const scroller = useRef<ScrollView>(null);
+  // Where the bar is scrolled to, how much of it shows and how long it is, and where each tab lies in it, along the bar.
+  const view = useRef({ at: 0, size: 0, all: 0 }), places = useRef(new Map<string, { from: number; to: number }>());
+  // It fades out only at an end past which more tabs lie.
+  const [more, setMore] = useState({ start: false, end: false });
+  const look = (x: Partial<typeof view.current>) => {
+    const v = Object.assign(view.current, x), start = v.at > 1, end = v.at + v.size < v.all - 1;
+    setMore((m) => (m.start === start && m.end === end ? m : { start, end }));
+  };
+  const reveal = () => {
+    const p = places.current.get(value), v = view.current;
+    if (!p || !v.size) return;
+    const to = p.from - EDGE < v.at ? p.from - EDGE : p.to + EDGE > v.at + v.size ? p.to + EDGE - v.size : null;
+    if (to !== null) scroller.current?.scrollTo(side ? { y: Math.max(0, to), animated: true } : { x: Math.max(0, to), animated: true });
+  };
+  useEffect(reveal, [value, side]);
   return (
-    <View accessibilityRole="tablist" style={[s.bar, side ? { width: 80 + pad, paddingRight: pad, flexDirection: "column", borderLeftWidth: 1 } : { height: SIZE.tabBar + pad, paddingBottom: pad, flexDirection: "row", borderTopWidth: 1 }]}>
-      {tabs.map((t) => {
-        const on = t.id === value;
-        return (
-          <Pressable key={t.id} onPress={() => onChange(t.id)} style={s.tab} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
-            <View style={[s.pill, on && { backgroundColor: c.accent }]}><Icon name={t.icon} size={22} color={on ? c.onAccent : c.text} /></View>
-            <Text style={[s.label, on && s.labelOn]} numberOfLines={1}>{t.label}</Text>
-          </Pressable>
-        );
-      })}
+    <View style={[s.bar, side ? { width: 80 * Math.max(1, fontScale) + pad, paddingRight: pad, borderLeftWidth: 1 } : { height: SIZE.tabBar + pad, paddingBottom: pad, borderTopWidth: 1 }]}>
+      <ScrollView key={side ? "side" : "foot"} ref={scroller} horizontal={!side} accessibilityRole="tablist" contentContainerStyle={[s.tabs, { flexDirection: side ? "column" : "row" }]}
+        showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} fadingEdgeLength={more.start || more.end ? { start: more.start ? EDGE : 0, end: more.end ? EDGE : 0 } : 0} scrollEventThrottle={1}
+        onLayout={(e) => { look({ size: side ? e.nativeEvent.layout.height : e.nativeEvent.layout.width }); reveal(); }}
+        onContentSizeChange={(w, h) => look({ all: side ? h : w })}
+        onScroll={(e) => look({ at: side ? e.nativeEvent.contentOffset.y : e.nativeEvent.contentOffset.x })}>
+        {tabs.map((t) => {
+          const on = t.id === value;
+          return (
+            <Pressable key={t.id} onPress={() => onChange(t.id)} style={s.tab}
+              onLayout={(e) => { const l = e.nativeEvent.layout; places.current.set(t.id, side ? { from: l.y, to: l.y + l.height } : { from: l.x, to: l.x + l.width }); if (on) reveal(); }} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={t.label}>
+              {/* Never flattened away: Android makes the view anew when it gets its colour, and then drew it without its round corners. */}
+              <View collapsable={false} style={[s.pill, on && { backgroundColor: c.accent }]}><Icon name={t.icon} size={22} color={on ? c.onAccent : c.text} /></View>
+              <Text style={s.label} numberOfLines={1}>{t.label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
     </View>
   );
 }
 
+/** How far the bar fades out where tabs lie past its end, and how much of the next tab is shown beside the one in front. */
+const EDGE = 24;
+
 const useStyles = makeStyles((c) => ({
-  bar: { backgroundColor: c.surface, borderColor: c.borderSubtle, justifyContent: "space-around", alignItems: "stretch", paddingHorizontal: 4, paddingTop: 4 },
-  tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 3, minWidth: 52, minHeight: 56, maxHeight: 88 },
-  pill: { width: 56, height: 32, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  label: { ...type("caption", "medium"), fontSize: 12, lineHeight: 14, color: c.text },
-  labelOn: { fontFamily: type("caption", "heavy").fontFamily },
+  bar: { backgroundColor: c.surface, borderColor: c.borderSubtle, paddingHorizontal: 4, paddingTop: 4 },
+  tabs: { flexGrow: 1, justifyContent: "space-around", alignItems: "stretch" },
+  tab: { flexGrow: 1, flexShrink: 0, alignItems: "center", justifyContent: "center", gap: 3, minWidth: SIZE.touchMin, minHeight: 56, maxHeight: 88 },
+  pill: { width: SIZE.touchMin, height: 32, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  label: { ...type("caption", "medium"), fontSize: 12, lineHeight: 14, paddingHorizontal: 4, color: c.text },
 }));
