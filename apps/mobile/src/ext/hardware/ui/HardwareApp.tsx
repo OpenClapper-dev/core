@@ -5,7 +5,6 @@ import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, modelNa
 import { useLinkStatus } from "../../../link";
 import { useBack } from "../../../shell/back";
 import { persisted } from "../../../store";
-import { canCall } from "../../../api";
 import { Block, Button, Chip, ChipRow, Empty, Header, Highlight, Hint, Icon, Input, useTheme, makeStyles, num, Screen, SectionLabel, Seg, toast, Toggle, type } from "../../../ui";
 import { usePrefs } from "../../../prefs";
 import { setAsleep, syncDevices, useDevices, type HardwareDevice } from "../library";
@@ -15,7 +14,7 @@ import { AddDevice } from "./AddDevice";
 import { ControlView, useHeld } from "./Controls";
 import { DeviceScreen } from "./Device";
 import { Keys } from "./Keys";
-import { BatteryBar, KeepOn, LinkMark, ReconnectButton, SleepButton, TypeTag, chargeOf, linkOf } from "./parts";
+import { BatteryBar, KeepOn, LinkMark, ReconnectButton, SleepButton, TypeTag, chargeOf, linkOf, savedLater } from "./parts";
 
 /** How the list shows, kept on this device. */
 const view = persisted<"table" | "cards">("hardware.view.v1", "table");
@@ -27,7 +26,7 @@ const fold = (key: string) => folded.set(folded.get().includes(key) ? folded.get
 function sleepGroup(g: DeviceGroup<HardwareDevice>, asleep: boolean) {
   const todo = g.devices.filter((d) => !!d.body.asleep !== asleep);
   for (const d of todo) setAsleep(d, asleep);
-  if (todo.length) toast(`${g.label}: ${todo.length} ${asleep ? "asleep" : "woken"}${canCall() ? "" : " · saved to the server when it answers"}`, "neutral");
+  if (todo.length) toast(`${g.label}: ${todo.length} ${asleep ? "asleep" : "woken"}${savedLater()}`, "neutral");
 }
 
 /**
@@ -180,7 +179,7 @@ export function Card({ d, all, live, proxy, onOpen, query }: { query?: string; d
       </View>
       {/* Asleep: the controls stay out of the way until it is woken. */}
       {!d.body.asleep && first.map((c) => <ControlView key={c.id} m={m} c={c} live={l} held={held} disabled={l?.link !== "ready"} send={(cmd) => command(d.id, cmd)} />)}
-      <KeepOn d={d} live={l} request={() => request({ type: "sync" })} />
+      <KeepOn d={d} live={l} />
       {!d.body.asleep && m.feeds.length > 0 && <Button kind="secondary" icon="video" label="Show the picture" onPress={onOpen} />}
       {!d.body.asleep && !first.length && !m.feeds.length && <SectionLabel>{m.states.length ? "Open for its readings" : "Open"}</SectionLabel>}
     </Block>
