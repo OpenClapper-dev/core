@@ -92,7 +92,21 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | --- | --- |
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
-| Files, Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows, the start screens | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first three only; nothing new uses them |
+| Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
+| Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows, the start screens | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
+
+### The file browser
+
+**Every place in the Studio that lists or picks files is built on `FileBrowser`** of `@openclapper/design` (#574): folders, the path line, a list or cards, groups with headings that fold, the selection, and room for what is selected. The card "File browser" (`#/card/file-browser`) shows both shapes.
+
+| `frame` | For | Folders | What is selected |
+| --- | --- | --- | --- |
+| `window` | The Files app | A panel the person arranges, on `AppFrame` | The Properties panel, always there |
+| `panel` | Docked in another window (#568; not in use yet) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
+
+- **It draws and selects, nothing else.** Files are ids to it; the caller hands in the rows' cells, the cards and what each may do (`item`: dragging, a menu). Another view (lanes, a map) takes the place of the list through `other` and gets the same cards.
+- **In the Studio `useBrowser`** (`browser.tsx`) fills it: what lies in a folder or below it, narrowed to the types on offer (`offer`), search, the Filter menu, groups, columns, icons and labels, and the choices kept under `keep`. The rules behind it are pure and in `packages/model` (`browse.ts`, `relations.ts`, `filters.ts`).
+- **The keys run over `shownIds(sections)`**: what is in a folded group is out of sight and never selected by them.
 
 **On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.
 
@@ -154,7 +168,7 @@ A field whose value goes to the server never sends a request per key or per poin
 
 ## Columns
 
-**Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". Files is the one list with optional columns so far.
+**Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". The file browser is the one list with optional columns so far.
 
 ## Dates and times
 

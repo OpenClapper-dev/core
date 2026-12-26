@@ -45,6 +45,7 @@ import C37 from "./cards/components/phone";
 import C38 from "./cards/components/skeletons";
 import C39 from "./cards/components/boot-clapper";
 import C40 from "./cards/components/window-frame";
+import C42 from "./cards/components/file-browser";
 import C41 from "./cards/components/drag";
 
 export interface Card { id: string; group: string; name: string; subtitle: string; Component: ComponentType }
@@ -89,6 +90,7 @@ export const CARDS: Card[] = [
   { id: "layout", group: "Components", name: "Layout", subtitle: "Toolbar, status bar, split view with grip, card, property list, form field", Component: C32 },
   { id: "layouts", group: "Components", name: "App layouts", subtitle: "Window templates beside the frame: settings; browser and editor until their windows are rebuilt", Component: C33 },
   { id: "window-frame", group: "Components", name: "Window frame", subtitle: "The frame of every app window, the edit lock's states, Saved and Changed", Component: C40 },
+  { id: "file-browser", group: "Components", name: "File browser", subtitle: "Folders, path, list and cards, groups that fold, a selection: a window of its own, and docked with a preview", Component: C42 },
   { id: "navigation", group: "Components", name: "Navigation", subtitle: "Tab bar, sidebar navigation, breadcrumb, tree, pagination, load more", Component: C34 },
   { id: "os", group: "Components", name: "OS chrome", subtitle: "Window, taskbar, launcher, file tiles, environment marker, app icon, snap grip, task view, sign-in, project picker", Component: C35 },
   { id: "overlays", group: "Components", name: "Overlays", subtitle: "Menus, popover, dialog, confirm, command palette, banner, toast", Component: C36 },

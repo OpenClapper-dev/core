@@ -21,3 +21,27 @@
 .oc-app__group h3{margin:0;padding-bottom:var(--space-3);border-bottom:var(--border-w) solid var(--border-divider);font:var(--weight-bold) var(--font-size-lg)/1 var(--font-sans)}
 .oc-toolrail{flex:none;display:flex;flex-direction:column;align-items:center;gap:var(--space-1);width:var(--toolrail-w);padding:var(--space-3) 0;box-sizing:border-box;border-right:var(--border-w) solid var(--border-divider);background:var(--surface)}
 .oc-toolrail__sep{width:20px;height:var(--border-w);margin:var(--space-2) 0;background:var(--border-divider)}
+/* The file browser (FileBrowser): the path line over the list, groups with a heading, and docked in another window the folders beside it and what is selected below. */
+/* Its toolbar gives way by the window's width, not the screen's. */
+.oc-browserwindow{container:oc-browser/inline-size}
+.oc-browser{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+.oc-browser__path{flex:none;display:flex;align-items:center;gap:var(--space-2);min-height:var(--row-h-lg);padding:0 var(--space-3);box-sizing:border-box;border-bottom:var(--border-w) solid var(--border-divider);background:var(--surface);color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans)}
+.oc-browser__end{flex:none;display:flex;align-items:center;gap:var(--space-2);margin-left:auto}
+.oc-browser__pane{position:relative;flex:1;min-height:0;overflow:auto;user-select:none}
+.oc-browser__pane.is-drop{box-shadow:inset 0 0 0 2px var(--accent);background:var(--marquee)}
+.oc-browser__ghost>.oc-filecard{width:100%;height:100%;background:var(--surface-raised)}
+.oc-browser__head{display:inline-flex;align-items:center;gap:var(--space-3);min-width:0;overflow:hidden}
+.oc-browser__head>i{flex:none;width:9px;height:9px;border-radius:50%}
+.oc-browser__head>strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--weight-bold);line-height:var(--leading-tight)}
+.oc-browser__count{flex:none;color:var(--text-secondary);font-weight:var(--weight-regular);font-variant-numeric:tabular-nums}
+.oc-browser__fold{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--row-h-lg);padding:0 var(--space-4);box-sizing:border-box;border:0;border-bottom:var(--border-w) solid var(--border-control);background:var(--surface-sunken);color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans);text-align:left;cursor:pointer}
+.oc-browser__fold>.oc-icon{flex:none;color:var(--text-secondary)}
+.oc-browser__fold:disabled{cursor:default}
+.oc-browser__fold:not(:disabled):hover{background-image:linear-gradient(var(--wash-hover),var(--wash-hover))}
+.oc-browser__fold:not(:disabled):active{background-image:linear-gradient(var(--wash-pressed),var(--wash-pressed))}
+.oc-browser__fold:focus-visible{outline:0;box-shadow:var(--ring-inset)}
+.oc-browser__bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-bottom:var(--border-w) solid var(--border-divider);background:var(--surface)}
+.oc-browser__top{flex:1;display:flex;min-width:0;min-height:0}
+.oc-browser__places{flex:none;width:176px;overflow:auto;border-right:var(--border-w) solid var(--border-divider);background:var(--surface-sunken)}
+.oc-browser__preview{flex:none;display:flex;flex-direction:column;min-height:140px;max-height:calc(100% - 160px);background:var(--surface);color:var(--text)}
+.oc-browser__inspector{flex:1;min-height:0;overflow:auto}
