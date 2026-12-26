@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkFile, type Checked } from "./files.ts";
 import { SHOTLIST } from "./types.ts";
+import { propertyReader } from "./values.ts";
+import type { Named } from "./properties.ts";
 import { crossed, planDay, rowKey, shotId, shotLight, shotListBody, slotProblem, windowsOf, shotFacts, bandCuts, fmtAhead, fmtDate, fmtLeft, hoursShown, nextListDate, nowLine, phaseAt, readShotList, shotListRefs, type DayMinutes } from "./shotlist.ts";
 import { clockOf, fmtMin, isDate } from "./dates.ts";
 
@@ -82,12 +84,14 @@ test("a shot's facts: its Set, short properties as chips, long texts as notes", 
     { id: "note", name: "Note", def: def("long") },
     { id: "hidden", name: "Hidden", def: { ...def("number"), attached: [{ type: "shot", hidden: true }] } },
   ];
-  const f = shotFacts({ set: [A], light: "day", ext: false, actors: 2, lens: "35 mm", note: "Low and wide", hidden: 4 }, defs, (id) => (id === A ? "Pier" : undefined));
+  const s = { id: "s", name: "Shot 1", type: "shot", created_at: "2026-12-22T10:00:00Z", values: { set: [A], light: "day", ext: false, actors: 2, lens: "35 mm", note: "Low and wide", hidden: 4 } };
+  const read = propertyReader(defs, [s, { ...s, id: A, name: "Pier", type: "set", values: {} }]);
+  const f = shotFacts(s, read);
   assert.equal(f.set, "Pier");
   assert.deepEqual(f.chips, [{ name: "Light", value: "Day" }, { name: "EXT", yes: false }, { name: "Actors", value: "2" }]);
   assert.deepEqual(f.all.map((x) => x.name), ["Light", "EXT", "Actors", "Lens"]);
   assert.deepEqual(f.notes, [{ name: "Note", text: "Low and wide" }]);
-  assert.deepEqual(shotFacts(undefined, defs, () => undefined), { set: null, chips: [], all: [], notes: [] });
+  assert.deepEqual(shotFacts(undefined, read), { set: null, chips: [], all: [], notes: [] });
 });
 
 // ---------- Timing: durations, crew call, blocks, the plan ----------
@@ -181,16 +185,22 @@ test("the sun times crossed between two rows, and clock times past midnight", ()
 test("a shot's light and ID by the first such properties shown on shots", () => {
   const LIGHT = "1f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f", SCENE = "2f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f", NO = "3f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f", ID = "4f9c2b1e-1a2b-4c3d-8e4f-5a6b7c8d9e0f";
   const defs = [
-    { id: LIGHT, name: "Light", def: { field: "light", attached: [{ type: "shot" }], order: 0 } as const },
-    { id: SCENE, name: "Scene", def: { field: "text", attached: [{ type: "shot" }], order: 1 } as const },
-    { id: NO, name: "Shot no.", def: { field: "number", attached: [{ type: "shot" }], order: 2 } as const },
-    { id: ID, name: "ID", def: { field: "id", pattern: `{${SCENE}}.{${NO}}`, attached: [{ type: "shot" }], order: 3 } as const },
-  ].map((d) => ({ ...d, def: { ...d.def, attached: [...d.def.attached] } }));
-  assert.equal(shotLight({ [LIGHT]: "night" }, defs), "night");
-  assert.equal(shotLight({ [LIGHT]: "noon" }, defs), null);
-  assert.equal(shotLight({}, defs), null);
-  assert.equal(shotId({ [SCENE]: "4", [NO]: 2 }, defs), "4.2");
-  assert.equal(shotId({ [SCENE]: "4" }, defs), "4.");
-  assert.equal(shotId({}, defs), null);
-  assert.equal(shotId({ [SCENE]: "4" }, defs.map((d) => (d.id === ID ? { ...d, def: { ...d.def, attached: [{ type: "shot", hidden: true }] } } : d))), null);
+    { id: LIGHT, name: "Light", def: { field: "light", attached: [{ type: "shot" }], order: 0 } },
+    { id: SCENE, name: "Scene", def: { field: "text", attached: [{ type: "shot" }], order: 1 } },
+    { id: NO, name: "Shot no.", def: { field: "number", attached: [{ type: "shot" }], order: 2 } },
+    { id: ID, name: "ID", def: { field: "composed", pattern: [{ property: SCENE }, ".", { property: NO }], attached: [{ type: "shot" }], order: 3 } },
+  ] satisfies Named[] as Named[];
+  const shot = (values: Record<string, unknown>) => ({ id: "s", name: "Shot 1", type: "shot", created_at: "2026-12-22T10:00:00Z", values });
+  const id = (values: Record<string, unknown>, by = defs) => shotId(shot(values), propertyReader(by, [shot(values)]));
+  const light = (values: Record<string, unknown>) => shotLight(shot(values), propertyReader(defs, []));
+  assert.equal(light({ [LIGHT]: "night" }), "night");
+  assert.equal(light({ [LIGHT]: "noon" }), null);
+  assert.equal(light({}), null);
+  assert.deepEqual(id({ [SCENE]: "4", [NO]: 2 }), { text: "4.2", repeated: false });
+  assert.equal(id({ [SCENE]: "4" })?.text, "4");
+  assert.equal(id({}), null);
+  // The one that should be unique names the shots, whatever its place in the catalogue.
+  const unique: Named = { id: LIGHT.replace("1", "9"), name: "Slate", def: { field: "composed", pattern: ["S", { property: NO }], unique: true, attached: [{ type: "shot" }], order: 9 } };
+  assert.equal(id({ [SCENE]: "4", [NO]: 2 }, [...defs, unique])?.text, "S2");
+  assert.equal(id({ [SCENE]: "4" }, defs.map((d) => (d.id === ID ? { ...d, def: { ...d.def, attached: [{ type: "shot", hidden: true }] } } : d))), null);
 });

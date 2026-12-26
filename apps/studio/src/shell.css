@@ -127,6 +127,13 @@ body.wm-gesture { user-select: none; }
 .st-tag--ref button:active:not(:disabled) { background: var(--wash-pressed); }
 .st-tag--ref .st-tag__x { padding: 0 4px; }
 .st-tag i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+/* A composed value: read, with what it is made from (composed.tsx). */
+.st-composed { display: grid; gap: 1px; min-width: 0; }
+.st-composed__value { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.st-composed__value > strong { min-width: 0; overflow-wrap: anywhere; }
+.st-composed__from { display: flex; align-items: baseline; gap: 4px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.st-composed__from .oc-icon { flex: none; align-self: center; }
+.st-repeated { display: inline-flex; flex: none; color: var(--warning); }
 /* The filter builder above the list (FilterBuilder.tsx). */
 .st-filterbar { display: grid; gap: var(--space-4); margin: 0 0 var(--space-5); padding: var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-card); background: var(--surface-sunken); }
 .st-filterbar__foot { display: flex; align-items: center; gap: var(--space-4); }

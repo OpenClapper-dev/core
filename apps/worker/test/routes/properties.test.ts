@@ -123,6 +123,70 @@ describe("search", () => {
   });
 });
 
+describe("a composed property (#609)", () => {
+  const composed = (pattern: unknown[], more = {}) => defBody({ field: "composed", pattern, ...more });
+  const make = async (body: Record<string, unknown>, status = 201, name = "ID") => { const id = uuid(); const r = await put(id, { type: "property", project_id: project, name, container: await settings(), body }, status); return { id, error: r.error }; };
+
+  test("its pattern is checked, names properties of the project, and is never made from itself", async () => {
+    await newProject();
+    const scene = await newDef("Scene", {});
+    expect((await make(composed(["{Scene}"]), 400)).error).toMatch(/brace/);
+    expect((await make(composed([{ property: "Scene" }]), 400)).error).toMatch(/by its id/);
+    expect((await make(composed([{ property: uuid() }]), 400)).error).toMatch(/not in this project/);
+    const { id } = await make(composed([{ property: scene, case: "upper", fallback: { text: "?" } }, { counter: "letter", groupBy: scene, when: "several" }], { unique: true }));
+    const outer = await make(composed([{ property: id }, "-x"]), 201, "Slate");
+    expect((await put(id, { body: composed([{ property: outer.id }]) }, 400)).error).toMatch(/made from itself: ID → Slate → ID/);
+    expect((await put(id, { body: composed([{ counter: "number", groupBy: id }]) }, 400)).error).toMatch(/ID → ID/);
+    // One from another project is not in this one.
+    const other = scene;
+    await newProject();
+    expect((await make(composed([{ property: other }]), 400)).error).toMatch(/not in this project/);
+  });
+
+  test("a part whose property is purged stays, and the definition can still change", async () => {
+    await newProject();
+    const scene = await newDef("Scene", {}), take = await newDef("Take", {});
+    const { id } = await make(composed([{ property: scene }, { property: take }]));
+    await ok(api(u.token, "POST", "/api/files/bin", { ids: [take] }));
+    await ok(api(u.token, "POST", "/api/files/purge", { ids: [take] }));
+    await put(id, { body: composed([{ property: scene }, "/", { property: take }]) }, 200);
+  });
+
+  test("a value cannot be set, and a property that becomes composed settles the values it has first", async () => {
+    await newProject();
+    const scene = await newDef("Scene", {}), { id } = await make(composed([{ property: scene }]));
+    const s = await shot("Shot A");
+    expect((await setProps(s, { [id]: "4A" }, 400)).error).toMatch(/"ID": made from its pattern, not set/);
+    expect((await setProps(s, { [scene]: "4" })).values).toEqual({ [scene]: "4" });
+    expect((await list("&type=shot&values=1"))[0].values).toEqual({ [scene]: "4" });
+    const other = await newDef("Other", {});
+    await setProps(s, { [other]: "x" });
+    const change = { body: composed([{ property: scene }]) };
+    await put(other, change, 409);
+    await put(other, { ...change, values: { [s]: null } }, 200);
+    expect((await list("&type=shot&values=1"))[0].values).toEqual({ [scene]: "4" });
+  });
+
+  test("the search finds a file by its composed value: its siblings and what it refers to count, listed or not", async () => {
+    await newProject();
+    const scene = await newDef("Scene", {}), set = await newDef("Set", SET), code = await newDef("Code", { attached: [{ type: "set" }] });
+    await make(composed([{ property: set, of: code }, "-", { property: scene }, { counter: "letter", groupBy: scene, when: "several" }]));
+    const pier = uuid();
+    await put(pier, { type: "set", project_id: project, name: "Pier" }, 201);
+    await setProps(pier, { [code]: "PR" });
+    const a = await shot("One"), b = await shot("Two"), c = await shot("Three");
+    await setProps(a, { [scene]: "12", [set]: [pier] });
+    await setProps(b, { [scene]: "12" });
+    await setProps(c, { [scene]: "7" });
+    const found = async (q: string) => (await list(`&type=shot&q=${encodeURIComponent(q)}`)).map((f) => f.id);
+    expect(await found("PR-12A")).toEqual([a]);
+    expect(await found("12b")).toEqual([b]);
+    await ok(api(u.token, "POST", "/api/files/bin", { ids: [a] }));
+    expect(await found("12b")).toEqual([]);
+    expect(await found("12")).toEqual([b]);
+  });
+});
+
 describe("a definition that changes", () => {
   type Conflicts = { error: string; conflicts: { id: string; name: string; type: string; value: unknown; parent?: unknown; binned: boolean }[] };
   const change = (id: string, body: Record<string, unknown>, values?: Record<string, unknown>, status = 200) => ok<Conflicts>(api(u.token, "PUT", `/api/files/${id}`, { body: defBody(body), ...(values ? { values } : {}) }), status);

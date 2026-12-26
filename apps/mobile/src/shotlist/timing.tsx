@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import {
-  clockOf, crossed, fmtLeft, LIGHT_LABELS, MAX_BLOCK_NAME, MAX_MINUTES, parseClock, slotProblem, windowsOf,
+  clockOf, crossed, fmtLeft, LIGHT_LABELS, MAX_BLOCK_NAME, MAX_MINUTES, parseClock, REPEATED_VALUE, slotProblem, windowsOf,
   type Budget, type DayMinutes, type Light, type Plan, type ShotListRow, type Slot,
 } from "@openclapper/model";
 import { Button, FIXED, Icon, IconButton, Input, makeStyles, num, RADIUS, Sheet, TimeField, type, useTheme, type IconName, type Palette } from "../ui";
@@ -36,14 +36,18 @@ export function LightTag({ light }: { light: Light | null }) {
 
 /**
  * What names a shot in the list: its ID as a pill (thin outline, sunken, bold tabular digits), so it does not run
- * into the time beside it; without an ID the running number "#9" in the same shape, dashed and muted.
+ * into the time beside it; without an ID the running number "#9" in the same shape, dashed and muted. A pill stays
+ * mounted while its value changes, and Android keeps a removed border style and a removed label (React Native 0.86):
+ * both are set in every state.
  */
-export function IdPill({ id, no, done, big }: { id: string | null; no: number; done?: boolean; big?: boolean }) {
+export function IdPill({ id, no, done, big }: { id: { text: string; repeated: boolean } | null; no: number; done?: boolean; big?: boolean }) {
   const s = useStyles();
-  const plain = id == null;
+  const { c } = useTheme();
+  const plain = id == null, text = id?.text ?? `#${no}`;
   return (
     <View style={[s.pill, big && s.pillBig, plain && s.pillPlain]}>
-      <Text style={[s.pillText, big && s.pillTextBig, (plain || done) && s.pillTextDim]} numberOfLines={1}>{id ?? `#${no}`}</Text>
+      {id?.repeated && <Icon name="warning" size={16} color={c.warnInk} />}
+      <Text style={[s.pillText, big && s.pillTextBig, (plain || done) && s.pillTextDim]} numberOfLines={1} accessibilityLabel={id?.repeated ? `${text}. ${REPEATED_VALUE}` : text}>{text}</Text>
     </View>
   );
 }
@@ -252,17 +256,18 @@ const useStyles = makeStyles((c) => ({
   tag: { flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 10, borderRadius: RADIUS.pill, borderWidth: 1.5, borderColor: c.border, alignSelf: "flex-start" },
   key: { width: 12, height: 12, borderRadius: RADIUS.xs, borderWidth: 1, borderColor: c.border },
   tagText: { ...type("small", "semibold"), color: c.text },
-  pill: { alignSelf: "center", minWidth: 44, maxWidth: 76, paddingHorizontal: 6, paddingVertical: 3, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: c.border, backgroundColor: c.surfaceSunken, alignItems: "center" },
+  pill: { alignSelf: "center", minWidth: 44, maxWidth: 76, paddingHorizontal: 6, paddingVertical: 3, borderRadius: RADIUS.sm, borderWidth: 1, borderStyle: "solid", borderColor: c.border, backgroundColor: c.surfaceSunken, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   pillBig: { maxWidth: 160, paddingHorizontal: 12, paddingVertical: 6 },
   pillPlain: { borderStyle: "dashed", backgroundColor: "transparent" },
-  pillText: { ...type("label", "bold"), ...num, fontFamily: "monospace", fontWeight: "700", color: c.text },
-  pillTextBig: { ...type("heading", "bold"), fontFamily: "monospace", fontWeight: "700" },
-  pillTextDim: { color: c.textDim, fontWeight: "400" },
+  // The UI font: Android's monospace has no bold face.
+  pillText: { ...type("label", "bold"), ...num, color: c.text, flexShrink: 1 },
+  pillTextBig: type("heading", "bold"),
+  pillTextDim: { color: c.textDim, fontFamily: type("label").fontFamily },
   plan: { height: 30, overflow: "hidden", borderRadius: RADIUS.xs, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
   piece: { position: "absolute", top: 0, bottom: 0, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: c.border },
   pieceBlock: { backgroundColor: c.surfaceSunken, borderWidth: 1, borderStyle: "dashed", borderColor: c.textDim },
   pieceOut: { backgroundColor: c.dangerTint, borderWidth: 2, borderColor: c.danger },
-  pieceText: { ...type("caption", "bold"), fontFamily: "monospace", fontWeight: "700" },
+  pieceText: { ...type("caption", "bold"), ...num },
   call: { position: "absolute", top: -4, bottom: -4, width: 2, marginLeft: -1, backgroundColor: c.accent, alignItems: "center" },
   callTag: { position: "absolute", top: -24, width: 140, alignItems: "center" },
   callTagText: { ...type("caption", "bold"), color: c.onAccent, backgroundColor: c.accent, paddingHorizontal: 6, borderRadius: RADIUS.xs, overflow: "hidden" },

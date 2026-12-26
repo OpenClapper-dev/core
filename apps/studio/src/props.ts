@@ -1,4 +1,4 @@
-import { defaultPattern, optionId, STARTERS, valueText, type HeldValue, type PropertyDef, type PropertyValue } from "@openclapper/model";
+import { defaultPattern, definitionsAmong, optionId, propertyReader, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
 import { create, fixedFolder, getRoot, loadFiles, loadRoot, saveBody, saveFile, useRoot } from "./files";
@@ -16,17 +16,25 @@ export const PROPERTY_TYPES = ["shot", "photo", "collection", "canvas", "set", "
 /** File types a naming pattern exists for. */
 export const NAMED_TYPES = ["shot", "photo", "collection", "folder", "canvas", "set", "location", "timeline", "filter"];
 
-export const definitionsIn = (files: readonly FileRec[] | null): Definition[] =>
-  (files ?? []).filter((f) => f.type === "property" && f.body).map((f) => ({ id: f.id, name: f.name, def: f.body as unknown as PropertyDef, file: f }))
-    .sort((a, b) => a.def.order - b.def.order || a.name.localeCompare(b.name));
+const definitionsIn = (files: readonly FileRec[] | null): Definition[] => definitionsAmong(files ?? []);
 
-/** The property values of a file as text, as every search over values sees them; `map` names the files referred to. */
-export const propertyTexts = (f: FileRec, defs: readonly Definition[], map: ReadonlyMap<string, FileRec>): { id: string; label: string; text: string }[] =>
-  defs.filter((d) => f.values?.[d.id] !== undefined).map((d) => ({ id: d.id, label: d.name, text: valueText(d.def, f.values![d.id], (id) => map.get(id)?.name) }));
+const readers = new WeakMap<readonly FileRec[], PropertyReader<Definition>>();
+const NONE: readonly FileRec[] = [];
+/**
+ * Reads the property values of a project's files, composed ones too: everything that shows, finds or orders by a value
+ * asks it, never `f.values` (#621). One per state of the store's list, shared by every window: hand in the list itself,
+ * a copy of it starts over.
+ */
+export function readerOf(files: readonly FileRec[] | null): PropertyReader<Definition> {
+  const of = files ?? NONE;
+  let r = readers.get(of);
+  if (!r) readers.set(of, r = propertyReader(definitionsIn(of), of));
+  return r;
+}
 
 export function useCatalogue(projectId: string) {
   const root = useRoot({ project: projectId });
-  const defs = definitionsIn(root.files);
+  const defs = readerOf(root.files).defs as Definition[];
   const patterns = (root.files ?? []).filter((f) => f.type === "naming" && f.body);
   return { files: root.files, defs, patterns, loaded: root.files !== null };
 }

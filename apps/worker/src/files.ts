@@ -6,7 +6,7 @@ import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper
 import type { Ctx, Env } from "./index.ts";
 import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, defaultFrameStatements, frameStatements, removeRenders, renderKeys } from "./canvas.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
-import { changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
+import { assertComposed, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
 import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
 
 /**
@@ -452,6 +452,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (save?.refs && t.refTargets) await assertRefTargets(env, root, t, save.refs);
     // An optics preset changes additively only: lenses frames use stay.
     if (t.type === "preset" && stored && save && b.body !== undefined) await assertPresetChange(env, fid, parseBody(stored) as unknown as PresetBody, save.body as unknown as PresetBody);
+
+    if (t.type === "property" && save && (!stored || b.body !== undefined) && root.projectId) await assertComposed(env, root.projectId, { id: fid, name }, save.body as unknown as PropertyDef, stored ? (parseBody(stored) as unknown as PropertyDef) : null);
 
     // A changed definition takes the values it has along, in the same batch; one that would lose something stops the save.
     const redefined = t.type === "property" && stored && save && b.body !== undefined && root.projectId;

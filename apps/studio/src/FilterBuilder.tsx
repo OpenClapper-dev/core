@@ -18,8 +18,7 @@ export function filterFields(defs: readonly Definition[], files: readonly FileRe
   const holders = files.filter((f) => kindOf(f.type).holds && !f.fixed);
   return [
     ...SYSTEM_FIELDS.map((f) => (f.id === "type" ? { ...f, options: types.map((t) => ({ id: t, label: kindOf(t).label })) } : f.id === "container" ? { ...f, options: holders.map((h) => ({ id: h.id, label: h.name })) } : f)),
-    // INTERIM (#617): an ID is not stored, so no rule can test it.
-    ...defs.filter((d) => d.def.field !== "id").map((d) => {
+    ...defs.map((d) => {
       const field = propertyField(d.id, d.name, d.def);
       if (d.def.field !== "reference") return field;
       const targets = d.def.targets ?? [];

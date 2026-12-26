@@ -10,7 +10,7 @@ import { openDialog, toastError } from "./hosts";
 import { PinDialog } from "./places/map";
 import { setValues, type Definition } from "./props";
 import { usePending } from "./saving";
-import { IdValue } from "./idfield/idfield";
+import { ComposedValue } from "./composed";
 
 const MIXED = Symbol("mixed");
 type Shown = unknown | typeof MIXED;
@@ -64,8 +64,8 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
     }
     case "yesno": return <Select size="sm" value={v === true ? "yes" : v === false ? "no" : ""} onChange={(x) => onChange(x === "" ? null : x === "yes")} options={[{ value: "", label: hint ?? "–" }, { value: "yes", label: "Yes" }, { value: "no", label: "No" }]} />;
     case "light": return <Select size="sm" value={typeof v === "string" ? v : ""} onChange={(x) => onChange(x || null)} options={[{ value: "", label: hint ?? "Any time" }, ...LIGHTS.map((l) => ({ value: l as string, label: LIGHT_LABELS[l] }))]} />;
-    // INTERIM (#617): an ID is shown by PropertySections, never edited.
-    case "id": return null;
+    // Read, not edited: `PropertySections` shows it.
+    case "composed": return null;
     case "choice": {
       const opts = allowedOptions(def, parent);
       if (def.dependsOn && !opts.length) return <span className="st-note">Choose the property it depends on first</span>;
@@ -118,6 +118,7 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
 /**
  * The project's properties of the given files, in their sections: those shown on every one of their
  * types. One file, or several (bulk edit: a value set here goes to all; differing values show "Mixed").
+ * `files`: the store's list of the project (`readerOf`).
  */
 export function PropertySections(p: SectionsProps) {
   // Other files: every field starts afresh, so nothing typed or on its way for one shows on the next.
@@ -145,7 +146,7 @@ function Sections({ projectId, targets, defs, files }: SectionsProps) {
             const parent = d.def.dependsOn ? valueOf(d.def.dependsOn.property) : undefined;
             return (
               <PropertyRow key={d.id} label={d.name}>
-                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <PropertyEditor name={d.name} def={d.def} value={valueOf(d.id)} mixed={valueOf(d.id) === MIXED} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
+                {d.def.field === "composed" ? <ComposedValue d={d} targets={targets} files={files} /> : <PropertyEditor name={d.name} def={d.def} value={valueOf(d.id)} mixed={valueOf(d.id) === MIXED} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
               </PropertyRow>
             );
           })}

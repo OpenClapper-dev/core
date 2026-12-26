@@ -9,6 +9,8 @@ D1 (SQLite) database `openclapper-db`, schema in `apps/worker/migrations/`. Stor
 | File | What |
 | --- | --- |
 | `0001_rewrite_baseline.sql` | The baseline of the rewrite: the whole schema as the build steps B0 to B10 left it (their thirteen migrations had only run on local databases and were folded into this file before the first deployment, #383). For databases created new: it carries nothing over, and it fails on purpose on a database of the first app |
+| `0002_drop_mesh_key_backup.sql` | Drops the sealed mesh key backup (#546) |
+| `0003_drop_id_properties.sql` | Deletes the property definitions of the interim type `id` (#609); they held no values |
 
 A new numbered file for every change; an applied one is never edited.
 
@@ -42,7 +44,7 @@ A new numbered file for every change; an applied one is never edited.
 
 `hw_mesh_networks(id, user_id → users CASCADE, name, iv_index, next_unicast, holder, seq_floor, created_at, updated_at)`: the Hardware extension's own table, one Bluetooth Mesh network the phone provisions for its lights. `holder` is the device file of the phone that sends in it. The keys never reach the server (migration 0002 dropped the sealed backup's columns, #546). Hardware devices themselves are device files of the account home whose kind is a hardware type ([hardware](features/hardware.md)); they have no `devices` row (no fingerprint: they are added by pairing).
 
-`property_values(file_id → files CASCADE, definition_id → files CASCADE, value JSON)`, primary key (file, definition): a property's value on a file ([properties](features/properties.md)). The definition is a file of the type `property` in the project's Settings folder; the value's shape follows its field type (`packages/model/src/properties.ts`; a `light` stores one of `dawn`, `golden`, `day`, `dusk`, `night`; an `id`, interim for #617, stores nothing: it is composed from its definition's `pattern` when read). A reference value also keeps `refs` rows of kind `property` with `data: { property }`, rewritten whenever the file's values change and removed when the definition is purged.
+`property_values(file_id → files CASCADE, definition_id → files CASCADE, value JSON)`, primary key (file, definition): a property's value on a file ([properties](features/properties.md)). The definition is a file of the type `property` in the project's Settings folder; the value's shape follows its field type (`packages/model/src/properties.ts`; a `light` stores one of `dawn`, `golden`, `day`, `dusk`, `night`; a `composed` one stores nothing: it is made from its definition's `pattern` when read; migration 0003 deleted the definitions of the interim type `id` that it replaces, #609). A reference value also keeps `refs` rows of kind `property` with `data: { property }`, rewritten whenever the file's values change and removed when the definition is purged.
 
 `frames(canvas_id → files CASCADE, frame_id, preset_id, focal, is_picture)`: a canvas's frames, rewritten from its body on every save, so whether a preset's lens is in use is one query ([canvas](features/canvas.md)). A progression's default frame from a preset is a row too (frame id `default`, keyed by the progression's id; [shots](features/shots.md)). Migration 0013 moved the rows shots had.
 

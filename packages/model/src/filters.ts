@@ -47,9 +47,7 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "aov", label: "Angle of view, horizontal (photos)", kind: "number" },
 ];
 
-const KIND: Record<PropertyDef["field"], FilterKind> = { text: "text", long: "text", number: "number", yesno: "enum", choice: "enum", multi: "set", date: "date", reference: "ref", position: "presence", light: "enum",
-  // INTERIM (#617): an ID is not stored, so no rule can test it; the clients leave it out.
-  id: "presence" };
+const KIND: Record<PropertyDef["field"], FilterKind> = { text: "text", long: "text", number: "number", yesno: "enum", choice: "enum", multi: "set", date: "date", reference: "ref", position: "presence", light: "enum", composed: "text" };
 export function propertyField(id: string, name: string, def: PropertyDef): FilterField {
   const kind = KIND[def.field];
   const options = def.field === "yesno" ? [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] : def.field === "light" ? LIGHTS.map((l) => ({ id: l as string, label: LIGHT_LABELS[l] })) : def.options?.map((o) => ({ id: o.id, label: o.label }));
@@ -60,7 +58,8 @@ export function propertyField(id: string, name: string, def: PropertyDef): Filte
 export interface Filterable {
   name: string; type: string; created_at: string; updated_at: string; container: string | null;
   taken?: string | null; aov?: number | null;
-  values: Readonly<Record<string, unknown>>;
+  /** The value of a property by its definition's id, a composed one's too: through the client's `propertyReader`. */
+  valueOf: (id: string) => unknown;
 }
 
 function fieldValue(f: Filterable, id: string): unknown {
@@ -74,7 +73,7 @@ function fieldValue(f: Filterable, id: string): unknown {
     case "aov": return f.aov ?? null;
   }
   if (!id.startsWith("p:")) return null;
-  const v = f.values[id.slice(2)];
+  const v = f.valueOf(id.slice(2));
   return typeof v === "boolean" ? (v ? "yes" : "no") : v ?? null;
 }
 

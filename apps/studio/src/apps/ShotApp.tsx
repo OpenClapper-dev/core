@@ -24,7 +24,7 @@ import { presetsIn } from "../optics";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { PhotoFactsSections } from "../photoParts";
-import { addStarter, definitionsIn } from "../props";
+import { addStarter, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { useProjects } from "../projects";
 import { keyFor } from "../shortcuts";
@@ -413,7 +413,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   );
 
   // ---------- Side panel: the file of this window ----------
-  const defs = definitionsIn(files);
+  const defs = readerOf(files).defs;
   // Who points here: a reference property of the other type that targets this one. A project starts without one (#426), so the section offers to add it.
   const pointers = (type: string) => defs.filter((d) => d.def.field === "reference" && (d.def.targets ?? []).includes(f.type) && d.def.attached.some((a) => a.type === type));
   const pointsHere = (type: string) => files.filter((x) => x.type === type && !x.internal_of && pointers(type).some((d) => ((v) => (Array.isArray(v) ? v : [v]).includes(f.id))(x.values?.[d.id])));

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOptions, definitionError, fitValue, fold, matchesSearch, matchingValue, matchRanges, optionId, patternProblems, renderName, STARTERS, valueError, valueText, type PropertyDef } from "./properties.ts";
+import { allowedOptions, definitionError, fitValue, fold, matchesSearch, matchingValue, matchRanges, optionId, patternProblems, renderName, STARTERS, valueError, type PropertyDef } from "./properties.ts";
+import { valueText } from "./values.ts";
 
 const PARENT = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
 const line: PropertyDef = { field: "choice", options: [{ id: "u1", label: "U1", color: 1 }, { id: "u4", label: "U4", color: 2 }], attached: [{ type: "location" }], order: 0 };

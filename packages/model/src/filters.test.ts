@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { evaluate, filterError, propertyField, type Filterable } from "./filters.ts";
 
 const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
-const shot = (values: Record<string, unknown>, more: Partial<Filterable> = {}): Filterable => ({ name: "Shot 4", type: "shot", created_at: "2026-11-24T10:00:00Z", updated_at: "2026-11-24T10:00:00Z", container: null, values, ...more });
+const shot = (values: Record<string, unknown>, more: Partial<Filterable> = {}): Filterable => ({ name: "Shot 4", type: "shot", created_at: "2026-11-24T10:00:00Z", updated_at: "2026-11-24T10:00:00Z", container: null, valueOf: (id) => values[id], ...more });
 
 test("rules per kind, groups nest", () => {
   const f = { match: "all" as const, rules: [{ field: `p:${P}`, op: "is" as const, value: "ext" }, { match: "any" as const, rules: [{ field: "name", op: "contains" as const, value: "shot" }, { field: "type", op: "is" as const, value: "photo" }] }] };

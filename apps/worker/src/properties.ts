@@ -9,8 +9,8 @@
  */
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import {
-  attachedTo, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, patternProblems, planChange, renderName, valueError, valueText,
-  type HeldValue, type PropertyDef,
+  attachedTo, composedProblems, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, partReads, patternParts, patternProblems, planChange, propertyReader, renderName, valueError,
+  type HeldValue, type PropertyDef, type PropertyFile,
 } from "@openclapper/model";
 import { accessFile, changedOnly } from "./files.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -80,20 +80,37 @@ async function patternOf(env: Env, projectId: string, type: string): Promise<{ p
 
 // ---------- Search ----------
 
-/** What search looks at for each file: its name and its values as text. */
-export async function searchTexts(env: Env, projectId: string | null, files: readonly { id: string; name: string }[]): Promise<Map<string, string[]>> {
-  const out = new Map(files.map((f) => [f.id, [f.name]]));
-  if (!projectId || !files.length) return out;
-  const defs = new Map((await definitions(env, projectId)).filter((d) => !d.deleted).map((d) => [d.id, d.def]));
-  const values = await valuesOf(env, files.map((f) => f.id));
-  const named = [...new Set([...values.entries()].flatMap(([, v]) => Object.entries(v).flatMap(([d, x]) => (defs.get(d) ? filesNamed(defs.get(d)!, x) : []))))];
-  const names = new Map<string, string>();
-  for (let i = 0; i < named.length; i += 500) {
-    const { results } = await env.DB.prepare("SELECT id, name FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(named.slice(i, i + 500))).all<{ id: string; name: string }>();
-    for (const r of results) names.set(r.id, r.name);
-  }
-  for (const [id, v] of values) for (const [d, x] of Object.entries(v)) { const def = defs.get(d); if (def) out.get(id)?.push(valueText(def, x, (n) => names.get(n))); }
-  return out;
+/**
+ * What search looks at for each file: its name and its values as text, read as the clients read them. A composed
+ * value can depend on any file of the project (its siblings, the files it refers to), so a project that has one is
+ * read whole; else the files that references name are enough.
+ */
+export async function searchTexts(env: Env, projectId: string | null, files: readonly { id: string; name: string; type: string; created_at: string; ph_taken_at?: string | null }[]): Promise<Map<string, string[]>> {
+  if (!projectId || !files.length) return new Map(files.map((f) => [f.id, [f.name]]));
+  const defs = (await definitions(env, projectId)).filter((d) => !d.deleted), byId = new Map(defs.map((d) => [d.id, d.def]));
+  type Row = { id: string; name: string; type: string; created_at: string; taken_at: string | null };
+  const read = (where: string, bind: string) => env.DB.prepare(`SELECT f.id, f.name, f.type, f.created_at, ph.taken_at FROM files f LEFT JOIN photos ph ON ph.file_id = f.id WHERE f.deleted_at IS NULL AND ${where}`).bind(bind).all<Row>().then((r) => r.results);
+  const whole = defs.some((d) => d.def.field === "composed") ? await read("f.project_id = ?1", projectId) : null;
+  const found = files.map((f): Row => ({ id: f.id, name: f.name, type: f.type, created_at: f.created_at, taken_at: f.ph_taken_at ?? null }));
+  const values = await valuesOf(env, [...new Set([...(whole ?? []), ...found].map((f) => f.id))]);
+  const others = whole ?? await read("f.id IN (SELECT value FROM json_each(?1))", JSON.stringify([...new Set([...values.values()].flatMap((v) => Object.entries(v).flatMap(([d, x]) => (byId.has(d) ? filesNamed(byId.get(d)!, x) : []))))]));
+  const asFile = (f: Row): PropertyFile => ({ id: f.id, name: f.name, type: f.type, created_at: f.created_at, values: values.get(f.id), photo: f.taken_at ? { taken_at: f.taken_at } : null });
+  const reader = propertyReader(defs, others.map(asFile));
+  return new Map(found.map((f) => [f.id, [f.name, ...reader.texts(asFile(f)).map((x) => x.text)]]));
+}
+
+// ---------- A composed definition ----------
+
+/**
+ * Refuses a composed definition that would be made from itself, or that names a property this project does not have.
+ * One it named before (`was`) and that is purged since may stay: it reads as nothing, and the rest can still change.
+ */
+export async function assertComposed(env: Env, projectId: string, self: { id: string; name: string }, def: PropertyDef, was: PropertyDef | null) {
+  if (def.field !== "composed") return;
+  const { unknown, cycle } = composedProblems(self, def, await definitions(env, projectId));
+  if (cycle) throw new HttpError(400, `"${self.name}" would be made from itself: ${cycle.join(" → ")}`);
+  const had = new Set(patternParts(was?.pattern).flatMap(partReads));
+  if (unknown.some((id) => !had.has(id))) throw new HttpError(400, `"${self.name}": its pattern names a property that is not in this project`);
 }
 
 // ---------- A definition changed ----------

@@ -8,7 +8,7 @@ import type { FileRec } from "./api";
 import { count } from "./count";
 import * as ops from "./fileOps";
 import { toastError } from "./hosts";
-import { setValues, type Definition } from "./props";
+import { readerOf, setValues, type Definition } from "./props";
 
 export type BoardLayout = { by: string | null; dir: "columns" | "rows"; size: "s" | "m" | "l" | "fit" };
 export const BOARD_DEFAULT: BoardLayout = { by: null, dir: "columns", size: "m" };
@@ -16,6 +16,8 @@ export const BOARD_DEFAULT: BoardLayout = { by: null, dir: "columns", size: "m" 
 interface Props {
   projectId: string;
   items: readonly FileRec[];
+  /** The project's files. */
+  files: readonly FileRec[] | null;
   defs: readonly Definition[];
   layout: BoardLayout;
   onLayout: (l: BoardLayout) => void;
@@ -30,7 +32,7 @@ export const laneProperties = (defs: readonly Definition[], items: readonly File
   return defs.filter((d) => d.def.field === "choice" && d.def.attached.some((a) => types.has(a.type) && !a.hidden));
 };
 
-export function Board({ projectId, items, defs, layout, onLayout, selected, card }: Props) {
+export function Board({ projectId, items, files, defs, layout, onLayout, selected, card }: Props) {
   const lanesFrom = laneProperties(defs, items);
   const by = lanesFrom.find((d) => d.id === layout.by) ?? lanesFrom[0] ?? null;
   const drops = useDropTargets();
@@ -39,14 +41,15 @@ export function Board({ projectId, items, defs, layout, onLayout, selected, card
   const carries = (f: FileRec) => def.attached.some((a) => a.type === f.type);
   const shown = items.filter(carries);
   const lanes = [...(def.options ?? []).map((o) => ({ id: o.id, label: o.label, color: o.color })), { id: "", label: "No value", color: 0 }];
-  const inLane = (id: string) => shown.filter((f) => (typeof f.values?.[by.id] === "string" ? f.values[by.id] : "") === id);
+  const read = readerOf(files), laneOf = (f: FileRec) => read.value(f, by) ?? "", parent = defs.find((d) => d.id === def.dependsOn?.property);
+  const inLane = (id: string) => shown.filter((f) => laneOf(f) === id);
   /** The dragged files that are on the board, in another lane than this one. */
-  const forLane = (lane: string, d: Dragged) => (ops.FILES.in(d) ?? []).filter((id) => shown.some((f) => f.id === id && (f.values?.[by.id] ?? "") !== lane));
+  const forLane = (lane: string, d: Dragged) => (ops.FILES.in(d) ?? []).filter((id) => shown.some((f) => f.id === id && laneOf(f) !== lane));
   const drop = (lane: string, d: Dragged) => {
     const moving = forLane(lane, d);
     // A lane a dependent choice does not allow for a file's parent value is refused by the server, with the reason.
     if (def.dependsOn && lane) {
-      const bad = moving.find((id) => !allowedOptions(def, shown.find((f) => f.id === id)!.values?.[def.dependsOn!.property]).some((o) => o.id === lane));
+      const bad = moving.find((id) => !allowedOptions(def, parent && read.value(shown.find((f) => f.id === id)!, parent)).some((o) => o.id === lane));
       if (bad) { toastError(new Error(`“${shown.find((f) => f.id === bad)!.name}”: this ${by.name.toLowerCase()} does not fit the property it depends on`)); return; }
     }
     void setValues(projectId, moving, { [by.id]: lane || null }).catch(toastError);

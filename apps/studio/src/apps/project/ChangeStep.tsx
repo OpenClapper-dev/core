@@ -46,7 +46,7 @@ export function ChangeStep({ d, change, dependents, files, onApply, onClose }: {
   const [busy, setBusy] = useState(false);
 
   const all = files ?? [], byId = new Map(all.map((f) => [f.id, f])), nameOf = (id: string) => byId.get(id)?.name;
-  const holds = to.field !== "id"; // INTERIM (#617): an ID stores no value.
+  const holds = to.field !== "composed"; // Its value is made, not stored.
   /** The new value of a file: null is cleared, undefined still open. */
   const valueOf = (r: ConflictRow): PropertyValue | null | undefined => (r.id in chosen ? chosen[r.id].v : suggestValue(was, to, r.value, r.parent, nameOf) ?? undefined);
   const open = conflicts.filter((r) => valueOf(r) === undefined);
@@ -95,7 +95,7 @@ export function ChangeStep({ d, change, dependents, files, onApply, onClose }: {
       </>}>
       {/* Esc in a field is the field's own (a list closes, a text goes back), not the dialog's. */}
       <div className="cs-body" onKeyDown={(e) => { if (e.key === "Escape" && (e.target as Element).closest("input, textarea, [role=listbox], [role=menu]")) e.stopPropagation(); }}>
-        {conflicts.length > 0 && <p className="cs-lead">{count(conflicts.length, "file has a value that does", "files have values that do")} not fit.{converts > 0 && ` ${count(converts, "other value is", "other values are")} converted.`}{!holds && " An ID is made from its pattern and holds no value."}</p>}
+        {conflicts.length > 0 && <p className="cs-lead">{count(conflicts.length, "file has a value that does", "files have values that do")} not fit.{converts > 0 && ` ${count(converts, "other value is", "other values are")} converted.`}{!holds && " A composed property is made from its pattern and holds no value."}</p>}
         {lost.map((x) => <p key={x.name} className="cs-lead">“{x.name}” depends on it: {count(x.n, "file loses its value", "files lose their value")}.</p>)}
         {rules.length > 0 && <div className="cs-rules">{rules.map((r) => <Button key={r.id} size="sm" onClick={() => setMany(conflicts, (row) => r.pick(row.value, row.parent))}>{r.label}</Button>)}</div>}
         {groups.length > 0 && (

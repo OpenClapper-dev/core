@@ -153,6 +153,7 @@ td.sl-wxt__hot { background: var(--warning-tint) !important; }
 .sl-row__no.slp-no { width: 64px; overflow: visible; text-align: center; white-space: nowrap; }
 .slp-id { display: inline-block; min-width: 3ch; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 3px var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--text); font: var(--weight-bold) var(--font-size-sm)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; text-overflow: ellipsis; vertical-align: middle; }
 .slp-id--plain { border-style: dashed; background: transparent; color: var(--text-secondary); font-weight: var(--weight-regular); }
+.slp-id .oc-icon { margin-right: 3px; color: var(--warning); vertical-align: -1px; }
 .sl-row.is-out .slp-id { background: var(--surface); }
 .sl-row.is-done .slp-id { color: var(--text-secondary); font-weight: var(--weight-regular); }
 
