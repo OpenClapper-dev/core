@@ -124,3 +124,22 @@
 .pc-editpanel { border-left: var(--border-w) solid var(--border-divider); }
 .pc-edit { height: 100%; overflow: auto; box-sizing: border-box; }
 .pc-brings { margin: var(--space-2) 0 0; padding-left: 18px; color: var(--text-secondary); font-size: var(--font-size-sm); }
+
+/* The migration step of a changed property (project/ChangeStep.tsx). */
+.cs.oc-dialog { width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 64px); }
+.cs .oc-dialog__body { flex: 1; min-height: 0; color: var(--text); }
+.cs .oc-dialog__foot { align-items: center; padding-top: var(--space-5); border-top: var(--border-w) solid var(--border-divider); }
+.cs-body { display: grid; gap: var(--space-5); }
+.cs-lead { margin: 0; }
+.cs-rules { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.cs-map, .cs-files { display: grid; }
+.cs-map__row { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr); align-items: center; gap: var(--space-4); min-height: 32px; }
+.cs-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 3fr) 16px minmax(0, 4fr); align-items: center; gap: var(--space-4); min-height: 36px; padding: 2px 0; border-bottom: var(--border-w) solid var(--border-divider); }
+.cs-row--head { min-height: 28px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.cs-file { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.cs-file > span:first-of-type { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cs-old { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
+.cs-new { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.cs-n { flex: none; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.cs-old .cs-n { margin-left: var(--space-4); }
+.cs-open { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--danger); font-size: var(--font-size-2xs); }

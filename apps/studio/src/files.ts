@@ -109,7 +109,7 @@ export const create = (r: Root, type: string, more: { id?: string; name?: string
  * Send a change of a file that exists, after the ones before it (saving.ts): every save of a name, a body or
  * references goes through here. `holder`: the edit lock this window holds on it.
  */
-export const saveFile = (id: string, change: { name?: string; body?: object; refs?: { kind: string; to: string; data?: Record<string, unknown> | null }[] }, holder?: string): Promise<FileRec> =>
+export const saveFile = (id: string, change: { name?: string; body?: object; /** With a property's body: files' new values (props.ts, `saveDefinition`). */ values?: Record<string, unknown>; refs?: { kind: string; to: string; data?: Record<string, unknown> | null }[] }, holder?: string): Promise<FileRec> =>
   saveInOrder(`file:${id}:${holder ?? ""}`, change, (c) => (holder ? api.putFileLocked(id, c, holder) : api.putFile(id, c)));
 /** Rename a file; `holder`: the edit lock this window holds on it (a flow or shot open for editing), else it counts as someone else. */
 export const rename = (f: FileRec, name: string, holder?: string) => changeOne(rootOf(f), f.id, () => saveFile(f.id, { name }, holder));
