@@ -48,8 +48,9 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | F2 | Rename in place (or click the name of the selected file, after a pause) |
 | Del | Move to the recycle bin |
 | Shift + N | New folder here |
-| Ctrl + A | Select everything listed (Ctrl + click selects one more, Shift + click a range) |
+| Ctrl + A | Select everything listed (Ctrl + click selects one more file, Shift + click a range) |
 | Esc | Clear the selection |
+| Ctrl + click / Middle-click | On a Quick access entry, a folder or a collection: open it in a new window |
 | Drag | Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import |
 | Right-click | Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin |
 | Right-click / Shift + F10 | On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit |

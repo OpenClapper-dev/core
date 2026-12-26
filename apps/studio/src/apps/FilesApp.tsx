@@ -146,11 +146,12 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const naming = useNaming(pane, map, (f) => open(f));
   // A folder or collection that is gone (binned elsewhere) leaves the window at the top level.
   const here = !media && folder && map.get(folder) && kindOf(map.get(folder)!.type).holds ? folder : null;
-  // The window names the folder it shows, so opening that folder elsewhere brings this window up (one window per folder).
-  useEffect(() => { wm.setResource(win.id, here && entry === "files" ? { type: map.get(here)!.type, id: here } : null); }, [here, entry]);
   useEffect(() => { if (files && folder && !here && !media) setFolder(null); }, [files, folder, here]);
   const openColl = mnav.startsWith("coll:") ? map.get(mnav.slice(5)) : undefined;
   useEffect(() => { if (files && mnav.startsWith("coll:") && !openColl) setMnav("all"); }, [files, mnav, openColl]);
+  // The window names the folder or collection it shows, so opening that one elsewhere brings this window up (one window per folder).
+  const shows = media ? openColl : entry === "files" && here ? map.get(here) : undefined;
+  useEffect(() => { wm.setResource(win.id, shows ? { type: shows.type, id: shows.id } : null); }, [shows?.id]);
   const path = store.pathOf(all, here);
   const savedFilter = filterFile ? map.get(filterFile) ?? null : null;
   useEffect(() => { if (savedFilter) { const b = savedFilter.body as unknown as FilterBody; setFilter({ match: b.match, rules: b.rules }); setTypes(b.types ?? []); setQ(b.q ?? ""); setFilterOpen(true); } }, [savedFilter?.id, savedFilter?.updated_at]);
@@ -202,14 +203,44 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const photosIn = (list: FileRec[]) => list.filter((f) => f.type === "photo");
 
   const resetFilter = () => { setFilter({ match: "all", rules: [] }); setFilterFile(null); setFilterOpen(false); };
+  /** Brings up the window that shows a folder or collection, when that is another one than this (one window per folder, #426). */
+  const elsewhere = (id: string | null | undefined): boolean => {
+    const other = id ? wm.getAllWindows().find((w) => w.app === "files" && w.id !== win.id && w.resource?.id === id) : undefined;
+    if (other) wm.focus(other.id);
+    return !!other;
+  };
   /** Shows a folder here; false when another window has it, which comes to the front instead. */
   const go = (to: { home?: boolean; folder?: string | null }): boolean => {
-    // One window per folder (#426): a folder another window shows comes to the front there.
-    const other = to.folder && wm.getAllWindows().find((w) => w.app === "files" && w.id !== win.id && w.resource?.id === to.folder);
-    if (other) { wm.focus(other.id); return false; }
+    if (elsewhere(to.folder)) return false;
     if (to.home !== undefined) setHome(to.home); setFolder(to.folder ?? null); setNav("all"); setQ(""); setTypes([]); resetFilter(); clear();
     return true;
   };
+  /** Shows a part of Photos here, unless it is a collection another window has. */
+  const goMedia = (to: MediaNav) => { if (elsewhere(to.startsWith("coll:") ? to.slice(5) : null)) return; setMnav(to); clear(); };
+  // ---- A window of its own (#594): for the quick-access entries, folders and collections.
+  const windowOf = {
+    entry: (id: string) => { launch({ app: "files", state: { entry: id as Entry } }); },
+    /** null: the top level. */
+    folder: (id: string | null, inHome = home) => ops.openFolder(id, inHome, id ? map.get(id)?.type : undefined),
+    collection: (id: string) => { launch({ app: "files", resource: { type: "collection", id }, state: { entry: "media", collection: id } }); },
+    file: (f: FileRec) => (media ? windowOf.collection(f.id) : windowOf.folder(f.id, f.home)),
+  };
+  /** A middle click or Ctrl + click on what stands for a place opens it in a new window, as a link in a browser. */
+  const opensNew = (run: () => void) => ({
+    // The press of a middle click would start the browser's scrolling.
+    onMouseDown: (e: MouseEvent) => { if (e.button === 1) e.preventDefault(); },
+    onAuxClick: (e: MouseEvent) => { if (e.button === 1) { e.preventDefault(); run(); } },
+    // On the way down, so the click neither selects nor goes there. With Shift it stays a selection.
+    onClickCapture: (e: MouseEvent) => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey) { e.stopPropagation(); run(); } },
+  });
+  /** The same for a row of the side bar, with a right click's menu. */
+  const sidePlace = (go: () => void, run: () => void) => ({
+    ...opensNew(run),
+    onContextMenu: (e: MouseEvent) => contextMenu(e, [
+      { id: "open", label: "Open", icon: "external", run: go },
+      { id: "window", label: "Open in a new window", icon: "window", kbd: keyFor("files", "newWindow"), run },
+    ]),
+  });
   /** The filter as a file's body. */
   const filterBody = (): FilterBody => ({ ...filter, ...(types.length ? { types } : {}), ...(q ? { q } : {}) });
   const saveFilter = async () => {
@@ -233,7 +264,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     if (made) void ops.renameFile(made);
   };
   const open = (f: FileRec) => {
-    if (f.type === "collection" && media) { setMnav(`coll:${f.id}`); setQ(""); clear(); return; }
+    if (f.type === "collection" && media) { if (elsewhere(f.id)) return; setMnav(`coll:${f.id}`); setQ(""); clear(); return; }
     if (kindOf(f.type).holds && !media) { go({ folder: f.id }); return; }
     if (f.type === "filter") { setQ(""); setTypes([]); setFilterFile(f.id); clear(); return; }
     if (f.type === "photo") { launch({ app: "photo", resource: { type: "photo", id: f.id }, title: f.name, state: { list: ids.filter((id) => map.get(id)?.type === "photo") } }); return; }
@@ -278,7 +309,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     const pinned = pins.some((p) => "file" in p && p.file === f.id);
     contextMenu(e, [
       !many && { id: "open", label: "Open", icon: "external", kbd: keyFor("files", "open"), run: () => open(f) },
-      !many && !media && kindOf(f.type).holds && { id: "window", label: "Open in a new window", icon: "window", run: () => ops.openFolder(f.id, f.home, f.type) },
+      !many && kindOf(f.type).holds && { id: "window", label: "Open in a new window", icon: "window", kbd: keyFor("files", "newWindow"), run: () => windowOf.file(f) },
       !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it opens", icon: "folder-open", run: () => { go({ folder: t.file.container }); setCur(t.file.id); } },
       !many && f.type === "photo" && !home && { id: "canvas", label: "Make a canvas", icon: "brush", run: () => void ops.canvasFromPhoto(f, map) },
       !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); } },
@@ -327,7 +358,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const rowDrag = (f: FileRec, i?: number) => ({
     ...(handOrder && i !== undefined ? { "data-sort": true, style: sort_.style(i), onPointerDown: sort_.start(i), onKeyDown: sort_.keys(i) } : { onPointerDown: f.fixed ? undefined : (e: PointerEvent) => ops.dragFiles(e, map, () => group(f)) }),
     onContextMenu: (e: MouseEvent) => fileMenu(f, e),
-    ...(kindOf(f.type).holds ? dropTarget(f.id, f.id) : {}),
+    ...(kindOf(f.type).holds ? { ...dropTarget(f.id, f.id), ...opensNew(() => windowOf.file(f)) } : {}),
     className: on(f.id) ? "is-drop" : undefined,
   });
 
@@ -353,7 +384,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const filters = home ? [] : all.filter((f) => f.type === "filter" && !f.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const filterNav = filters.length ? [{ label: "Filters", items: filters.map((f) => ({ id: `filter:${f.id}`, label: f.name, icon: "filter" as const })) }] : [];
   const pickFilter = (id: string) => { const fid = id.slice(7); setQ(""); setTypes([]); setFilterFile(fid); setNav("all"); clear(); };
-  const quick = <SidebarNav value={entry === "files" ? undefined : entry} onChange={(id) => onEntry(id as Entry)} sections={[{ label: "Quick access", items: [...(entry === "files" ? [] : [{ id: "files", label: "Folders", icon: "folder" as const }]), ...QUICK] }]} />;
+  const quick = <SidebarNav value={entry === "files" ? undefined : entry} onChange={(id) => onEntry(id as Entry)} itemProps={(id) => sidePlace(() => onEntry(id as Entry), () => windowOf.entry(id))} sections={[{ label: "Quick access", items: [...(entry === "files" ? [] : [{ id: "files", label: "Folders", icon: "folder" as const }]), ...QUICK] }]} />;
+  const treePlace = (id: string, inHome: boolean) => { const folder = id === "root" || id === "home" ? null : id; return sidePlace(() => go({ home: inHome, folder }), () => windowOf.folder(folder, inHome)); };
   const sidebar = shotsOnly ? (
     <div className="st-side">
       {quick}
@@ -365,7 +397,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   ) : media ? (
     <div className="st-side">
       {quick}
-      <SidebarNav value={mnav} onChange={(id) => { setMnav(id as MediaNav); clear(); }} sections={[
+      <SidebarNav value={mnav} onChange={(id) => goMedia(id as MediaNav)} itemProps={(id) => (id.startsWith("coll:") ? sidePlace(() => goMedia(id as MediaNav), () => windowOf.collection(id.slice(5))) : undefined)} sections={[
         { items: [{ id: "all", label: "All photos", icon: "image", count: all.filter((f) => f.type === "photo").length }, { id: "collections", label: "Collections", icon: "layers", count: collections.length }, { id: "loose", label: "Not in a collection", icon: "file" }] },
         ...(collections.length ? [{ label: "Collections", items: collections.map((c) => ({ id: `coll:${c.id}`, label: c.name, icon: "layers" as const, count: photosOf(c, all).length })) }] : []),
       ]} />
@@ -374,10 +406,10 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     <div className="st-side">
       <Tree nodes={[{ id: "root", label: project?.name ?? "Project", icon: "slate", children: ops.folderNodes(home ? [] : all, null) }]} defaultExpanded={["root"]} expanded={home ? [] : ["root", ...path.map((f) => f.id)]}
         selected={nav === "all" && !home ? here ?? "root" : undefined} onSelect={(id) => go({ home: false, folder: id === "root" ? null : id })}
-        rowProps={(id) => (home ? undefined : { ...dropTarget(`tree-${id}`, id === "root" ? null : id), className: on(`tree-${id}`) ? "is-drop" : undefined })} />
+        rowProps={(id) => ({ ...treePlace(id, false), ...(home ? {} : { ...dropTarget(`tree-${id}`, id === "root" ? null : id), className: on(`tree-${id}`) ? "is-drop" : undefined }) })} />
       <Tree nodes={[{ id: "home", label: homeLabel, icon: "home", children: ops.folderNodes(home ? all : [], null) }]} defaultExpanded={[]} expanded={home ? ["home", ...path.map((f) => f.id)] : []}
         selected={nav === "all" && home ? here ?? "home" : undefined} onSelect={(id) => go({ home: true, folder: id === "home" ? null : id })}
-        rowProps={(id) => (home ? { ...dropTarget(`tree-${id}`, id === "home" ? null : id), className: on(`tree-${id}`) ? "is-drop" : undefined } : undefined)} />
+        rowProps={(id) => ({ ...treePlace(id, true), ...(home ? { ...dropTarget(`tree-${id}`, id === "home" ? null : id), className: on(`tree-${id}`) ? "is-drop" : undefined } : {}) })} />
       <SidebarNav value={nav === "bin" ? "bin" : savedFilter ? `filter:${savedFilter.id}` : undefined} onChange={(id) => { if (id === "bin") { setNav("bin"); clear(); } else pickFilter(id); }}
         sections={[...filterNav, { items: [{ id: "bin", label: "Recycle bin", icon: "trash", count: bin?.length || undefined }] }]} />
       {quick}
