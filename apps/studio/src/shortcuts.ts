@@ -187,6 +187,7 @@ export const SHORTCUTS = [
   { scope: "shot", action: "paste", keys: ["Mod+v"], label: "Paste after the selected items, or at the playhead" },
   { scope: "shot", action: "duplicate", keys: ["Mod+d"], label: "Duplicate the selected items" },
   { scope: "shot", action: "all", keys: ["Mod+a"], label: "Select every item" },
+  { scope: "shot", action: "rename", keys: ["F2"], label: "Rename the focused item of the content in place (a file made inside the shot, set or location; also in a timeline)" },
   { scope: "shot", action: "undo", keys: ["Mod+z"], label: "Undo" },
   { scope: "shot", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
   { scope: "shot", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection, or back to the playhead" },

@@ -58,9 +58,10 @@ function CanvasView({ win, projectId, setTitle, setRoute, focused }: AppProps) {
   return <Editing key={file.id} live={project?.canvas_live} active={focused} file={file} files={files} projectId={projectId} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={(u) => (u === me?.id ? "You" : people.get(u) ?? "Someone")} />;
 }
 
-export function Editing({ file, files, projectId, me, nameOf, active, hosted, live, backdrop }: { file: FileRec; files: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; live?: api.CanvasLive; backdrop?: ComponentChildren }) {
+export function Editing({ file, files, projectId, me, nameOf, active, hosted, live, backdrop, holderRef }: { file: FileRec; files: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; live?: api.CanvasLive; backdrop?: ComponentChildren; /** Told the lock's token, for what the host saves on this canvas meanwhile (its name). */ holderRef?: { current: string | null } }) {
   // The window's own token for the lock: a second window of the same person is someone else.
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
+  if (holderRef) holderRef.current = holder;
   const [doc, setDoc] = useState<CanvasBody>(() => file.body as unknown as CanvasBody);
   const [baseId, setBaseId] = useState<string | null>(() => file.refs?.find((r) => r.kind === "base")?.to ?? null);
   const [rev, setRev] = useState(0);

@@ -77,11 +77,11 @@ export async function canvasFromPhoto(photo: FileRec, files: ReadonlyMap<string,
 }
 
 /** Rename in a dialog: only for a file that is not in sight as a row, card or icon (`useNaming` names those in place). Returns whether a name was confirmed. */
-export async function renameFile(f: FileRec): Promise<boolean> {
+export async function renameFile(f: FileRec, save: (f: FileRec, name: string) => Promise<unknown> = store.rename): Promise<boolean> {
   const name = await prompt({ title: `Rename ${kindOf(f.type).label.toLowerCase()}`, label: "Name", value: f.name, confirmLabel: "Rename", check: nameCheck });
   if (!name) return false;
   if (name === f.name) return true;
-  try { await store.rename(f, name); return true; } catch (e) { toastError(e); return false; }
+  try { await save(f, name); return true; } catch (e) { toastError(e); return false; }
 }
 
 /** To the recycle bin, with Undo. Fixed folders stay. */

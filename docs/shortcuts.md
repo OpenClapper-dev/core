@@ -167,6 +167,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + V | Paste after the selected items, or at the playhead |
 | Ctrl + D | Duplicate the selected items |
 | Ctrl + A | Select every item |
+| F2 | Rename the focused item of the content in place (a file made inside the shot, set or location; also in a timeline) |
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z | Redo |
 | Esc | Clear the selection, or back to the playhead |
