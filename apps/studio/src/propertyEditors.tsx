@@ -2,8 +2,10 @@
 // type, for one file or several ticked at once (bulk edit), saved as soon as a value is committed. The
 // shared rules check every value; the server checks again.
 import { AppIcon, Button, Combobox, colorCss, DateInput, DropdownMenu, Icon, NumberInput, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
-import { allowedOptions, isDate, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, type PropertyDef } from "@openclapper/model";
+import { allowedOptions, editTargets, isDate, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, type PropertyDef } from "@openclapper/model";
 import type { FileRec } from "./api";
+import { counted } from "./bulk";
+import { photosOf } from "./collections";
 import { fileSlate, kindOf } from "./fileKinds";
 import { openFile } from "./fileOps";
 import { openDialog, toastError } from "./hosts";
@@ -119,16 +121,30 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
  * The project's properties of the given files, in their sections: those shown on every one of their
  * types. One file, or several (bulk edit: a value set here goes to all; differing values show "Mixed").
  * `files`: the store's list of the project (`readerOf`).
+ *
+ * A collection among them stands for its photos (#580); the properties it carries itself have sections of their own.
  */
-export function PropertySections(p: SectionsProps) {
+export function PropertySections({ targets, ...p }: Omit<SectionsProps, "title">) {
+  const { files, collections } = editTargets(targets, (c) => photosOf(c, p.files)), n = files.length;
+  const title = collections.length && targets.length === 1 ? (n === 1 ? "Properties of its photo" : `Properties of its ${n} photos`) : null;
+  const own = collections.length === 1 ? "Of the collection" : `Of the ${collections.length} collections`;
   // Other files: every field starts afresh, so nothing typed or on its way for one shows on the next.
-  return <Sections key={p.targets.map((f) => f.id).join()} {...p} />;
+  return (
+    <>
+      {n > 0 && <Sections key={files.map((f) => f.id).join()} {...p} targets={files} title={(s) => (title ? [title, s].filter(Boolean).join(" · ") : s || (n > 1 ? `Properties · ${counted(files)}` : "Properties"))} />}
+      {collections.length > 0 && <Sections key={`own:${collections.map((f) => f.id).join()}`} {...p} targets={collections} title={(s) => [own, s].filter(Boolean).join(" · ")} />}
+    </>
+  );
 }
 
-interface SectionsProps { projectId: string; targets: readonly FileRec[]; defs: readonly Definition[]; files: readonly FileRec[] }
+interface SectionsProps {
+  projectId: string; targets: readonly FileRec[]; defs: readonly Definition[]; files: readonly FileRec[];
+  /** The heading over the properties of a section; "": those in none. */
+  title: (section: string) => string;
+}
 const NOTHING: Record<string, unknown> = {};
 
-function Sections({ projectId, targets, defs, files }: SectionsProps) {
+function Sections({ projectId, targets, defs, files, title }: SectionsProps) {
   // The values set here and not stored yet, over the stored ones.
   const [pending, change] = usePending(NOTHING);
   const types = [...new Set(targets.map((f) => f.type))];
@@ -141,7 +157,7 @@ function Sections({ projectId, targets, defs, files }: SectionsProps) {
   return (
     <>
       {sections.map((s) => (
-        <PropertySection key={s || "none"} title={s || (targets.length > 1 ? `Properties · ${targets.length} files` : "Properties")} icon="tag">
+        <PropertySection key={s || "none"} title={title(s)} icon="tag">
           {shown.filter((d) => (d.def.section ?? "") === s).map((d) => {
             const parent = d.def.dependsOn ? valueOf(d.def.dependsOn.property) : undefined;
             return (

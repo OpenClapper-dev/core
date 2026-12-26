@@ -9,8 +9,8 @@ import { cx } from "../util";
  * browser's menu, so it looks the same everywhere and in both themes. It floats above panels and dialogs and opens upward when there is no room below.
  */
 export interface SelectProps extends Omit<JSX.HTMLAttributes<HTMLButtonElement>, "size" | "value" | "onChange" | "style"> {
-  /** `disabled`: shown, not picked (an option that does not fit now, its label saying why). */
-  options: { value: string; label: string; disabled?: boolean }[];
+  /** `disabled`: shown, not picked (an option that does not fit now, its label saying why). `hint`: what kind of thing it is, after the label in the list. */
+  options: { value: string; label: string; hint?: string; disabled?: boolean }[];
   value?: string;
   onChange?: (value: string) => void;
   size?: "sm" | "md" | "lg";
@@ -55,7 +55,7 @@ export function Select({ options = [], value, onChange, size = "md", invalid, di
           {options.map((o, i) => (
             <li key={o.value} role="option" aria-selected={o.value === value} aria-disabled={o.disabled || undefined} className={cx("oc-option", i === cursor && "is-cursor", o.disabled && "is-disabled")}
               onMouseDown={e => { e.preventDefault(); pick(i); }} onMouseEnter={() => setCursor(i)}>
-              <Icon name="check" className="oc-option__check" />{o.label}
+              <Icon name="check" className="oc-option__check" />{o.label}{o.hint && <small className="oc-option__also">{o.hint}</small>}
             </li>
           ))}
         </ul></Floating>

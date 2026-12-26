@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canGroup, filesBelow, groupFiles, holdersOf, NO_VALUE, sortFiles } from "./browse.ts";
+import { canGroup, canLane, editTargets, filesBelow, groupFiles, holdersOf, lanesOf, NO_VALUE, sortFiles, stackCollections } from "./browse.ts";
 import type { Named, PropertyDef } from "./properties.ts";
 import { propertyReader } from "./values.ts";
 
@@ -59,4 +59,57 @@ test("two sets of one name are two groups", () => {
 test("a choice, a reference to one file and yes / no group a list", () => {
   assert.deepEqual([STATUS, SET, NIGHT].map((d) => canGroup(d.def)), [true, true, true]);
   for (const d of [{ field: "multi" }, { field: "text" }, { field: "reference", many: true }, { field: "date" }] as Partial<PropertyDef>[]) assert.equal(canGroup(prop("x", d).def), false);
+});
+
+test("lanes of a reference: every file it may refer to by its label, also empty ones, No value last", () => {
+  const sets = [file("Set 10", "set"), file("Set 2", "set"), file("Attic", "set")];
+  const binned = { ...file("Binned", "set"), deleted_at: "2026-12-02" }, internal = { ...file("Inside", "set"), internal_of: "x" };
+  const shots = [file("1", "shot", { Set: [sets[0].id] }), file("2"), file("3", "shot", { Set: ["gone"] }), file("4", "photo")];
+  const all = [...shots, ...sets, binned, internal, file("Not a set", "location")], read = propertyReader([SET, STATUS], all);
+  const lanes = lanesOf(shots, SET, read, all);
+  assert.deepEqual(lanes.map((l) => `${l.label}: ${l.files.map((f) => f.name).join()}`), ["Attic: ", "Missing file: 3", "Set 2: ", "Set 10: 1", "No value: 2"], "a photo does not carry it");
+  assert.deepEqual(lanes.map((l) => l.target?.name), ["Attic", undefined, "Set 2", "Set 10", undefined]);
+  assert.equal(lanes.at(-1)!.value, null);
+  assert.deepEqual(lanesOf(shots, SET, read, all, { hideEmpty: true }).map((l) => l.label), ["Missing file", "Set 10", "No value"]);
+  assert.deepEqual(lanesOf([shots[0]], SET, read, all, { hideEmpty: true }).map((l) => l.label), ["Set 10"]);
+});
+
+test("lanes of a choice stand in the order of its options; a reference to any type has lanes for what is named", () => {
+  const shots = [file("1", "shot", { Status: "a" }), file("2")], read = propertyReader([STATUS], shots);
+  assert.deepEqual(lanesOf(shots, STATUS, read, shots).map((l) => [l.value, l.files.length]), [["w", 0], ["a", 1], [null, 1]]);
+  const any = prop("Any", { field: "reference", many: false }), pier = file("Pier", "location"), shot = file("3", "shot", { Any: [pier.id] }), all = [shot, pier, ...shots];
+  assert.deepEqual(lanesOf([shot], any, propertyReader([any], all), all).map((l) => l.label), ["Pier", "No value"]);
+});
+
+test("a choice and a reference to one file make lanes", () => {
+  assert.deepEqual([STATUS, SET, NIGHT, prop("x", { field: "multi" }), prop("y", { field: "reference", many: true })].map((d) => canLane(d.def)), [true, true, false, false, false]);
+});
+
+const HELD: Record<string, string[]> = { c1: ["p1", "p2"], c2: ["p3"], empty: [] };
+const item = (id: string) => ({ id, type: id.startsWith("p") ? "photo" : id.startsWith("s") ? "shot" : "collection" });
+const photosOf = (c: { id: string }) => HELD[c.id].map(item);
+
+test("a change of properties goes to a collection's photos, each once", () => {
+  const t = editTargets(["p1", "c1", "p9", "c2", "s1", "empty"].map(item), photosOf);
+  assert.deepEqual(t.files.map((f) => f.id), ["p1", "p9", "s1", "p2", "p3"]);
+  assert.deepEqual([t.through, t.collections.length], [2, 3], "p1 is selected itself");
+  assert.deepEqual(editTargets([item("p1")], photosOf), { files: [item("p1")], collections: [], through: 0 });
+});
+
+test("a list shows a collection as one card or as its photos, each photo once", () => {
+  const files = ["c1", "empty", "p1", "p2", "p9"].map(item);
+  const ids = (o: Partial<Parameters<typeof stackCollections<ReturnType<typeof item>>>[1]>) => stackCollections(files, { photosOf, matches: () => true, ...o }).map((f) => f.id);
+  assert.deepEqual(ids({}), ["c1", "empty", "p9"]);
+  assert.deepEqual(ids({ spread: true }), ["p1", "p2", "empty", "p9"], "an empty one has nothing to spread");
+  assert.deepEqual(ids({ matches: (f) => f.id === "p1" || f.id === "p2" }), ["c1"], "all of its photos match");
+  assert.deepEqual(ids({ matches: (f) => f.id === "p1" }), ["p1"], "one card would stand for a photo that does not match");
+  assert.deepEqual(ids({ matches: (f) => f.id === "p1", whole: true }), ["p1"], "listed itself; the collection adds nothing");
+  assert.deepEqual(ids({ matches: (f) => f.id === "c1" }), ["c1"], "found by its own name");
+  assert.deepEqual(ids({ together: () => false }), ["p1", "p2", "empty", "p9"]);
+});
+
+test("a collection stands in the group of its photos", () => {
+  const photo = file("p", "photo", { Mood: "a" }), coll = file("c", "collection"), mood = prop("Mood", { field: "choice", options: STATUS.def.options, attached: [{ type: "photo" }] });
+  const read = propertyReader([mood], [photo, coll]);
+  assert.deepEqual(groupFiles([coll], mood, read, () => photo).map((g) => g.label), ["Approved"]);
 });
