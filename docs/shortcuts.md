@@ -44,7 +44,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | J / ↓ | Next file |
 | K / ↑ | Previous file |
 | ↵ | Open the file (a folder: go into it) |
-| ⌫ / Alt + ↑ | Up to the folder above (in Media: back from a collection) |
+| ⌫ / Alt + ↑ | Up to the folder above (without folders: back from a collection) |
 | F2 | Rename in place (or click the name of the selected file, after a pause) |
 | Del | Move to the recycle bin |
 | Shift + N | New folder here |

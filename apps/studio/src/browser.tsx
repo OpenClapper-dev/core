@@ -1,0 +1,324 @@
+// The Studio's half of the file browser (#574, docs/design.md "The file browser"): `FileBrowser` of @openclapper/design
+// draws and selects, this gives it a project's files. What is listed in a folder, below it while something is searched
+// or filtered, or without folders; in which order and groups; what a row and a card show; the search, the Filter menu
+// and the choices kept per browser. What one does with the files (menus, dragging, opening) is the caller's: the Files
+// app moves and names them, a panel docked in another window hands them to that window.
+import type { ComponentChildren } from "preact";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import {
+  CollectionTag, colorCss, DropdownMenu, Highlight, Icon, SearchInput, Segmented, shownIds, UploadBadge,
+  type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
+} from "@openclapper/design";
+import {
+  attachedTo, belongings, canGroup, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, matchesSearch, matchingValue, sortFiles,
+  type FilterBody, type FilterGroup, type SortKey,
+} from "@openclapper/model";
+import type { FileRec, Root } from "./api";
+import { appDef } from "./apps/registry";
+import { collectionOf, photosOf, tintOf } from "./collections";
+import { Repeated } from "./composed";
+import { count } from "./count";
+import { useFileArt } from "./fileArt";
+import { kindOf, lookOf, targetOf } from "./fileKinds";
+import { folderNodes } from "./fileOps";
+import * as store from "./files";
+import { filterFields, ruleCount } from "./FilterBuilder";
+import { FilterMenu } from "./FilterMenu";
+import { contextMenu, toast, toastError, type MenuEntry } from "./hosts";
+import { FileLabel } from "./labels";
+import { useUploads } from "./media";
+import { useNaming } from "./naming";
+import { setPrefs, usePrefs } from "./prefs";
+import { labelOf, ownNameOf, readerOf, type Definition } from "./props";
+
+const VIEWS = ["list", "cards", "lanes", "map"] as const;
+export type BrowserView = (typeof VIEWS)[number];
+/** A column a list is ordered by: one of the browser's own ("name", "type", "created", "taken") or a property ("p:<id>"). */
+export interface Sort { key: string; dir: "asc" | "desc" }
+/** Files a person does not browse among the others: they live in a Settings folder and open in Settings. */
+const SETTINGS_TYPES = ["property", "naming", "settings", "preferences"];
+/** Records that are reached through their settings page, never listed (#426: one file per settings tab). */
+const HIDDEN_TYPES = ["property", "naming", "preferences"];
+
+export const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
+export const remember = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
+/** A state kept in this browser under a key. */
+export function useRemembered<T>(key: string, fallback: T): [T, (v: T) => void] {
+  const [v, set] = useState<T>(() => remembered(key, fallback));
+  return [v, (to) => { set(to); remember(key, to); }];
+}
+export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+const byName = (a: FileRec, b: FileRec) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+const NO_FILTER: FilterGroup = { match: "all", rules: [] };
+
+/** Which files a browser is about and where it stands. */
+export interface BrowserScope {
+  root: Root;
+  /** Its choices (sort, view, grouping) are kept under this name, its columns under `columns`. */
+  keep: string;
+  columns: string;
+  /** The file types it lists, folders shown only where one of them lies; null: everything. */
+  offer: readonly string[] | null;
+  /** The folder it shows; null: the top level. */
+  folder: string | null;
+  /** Everything it offers in one list, without folders. */
+  flat?: boolean;
+  /** A list of the caller's own in place of the folder's (a collection's photos); `deep`: something is searched or filtered. */
+  own?: (deep: boolean) => FileRec[];
+  /** The caller's list has an order of its own: it is neither sorted nor grouped. */
+  ordered?: boolean;
+  first?: { sort?: Sort; view?: BrowserView };
+  /** A filter file to start with. */
+  filter?: string | null;
+  onOpen: (f: FileRec) => void;
+}
+
+/** The state and the parts of one file browser; the caller puts them into `FileBrowser` and adds what one can do. */
+export function useBrowser({ root, keep, columns, offer, folder, flat, own, ordered, first, filter: startFilter, onOpen }: BrowserScope) {
+  const home = root === "home";
+  const { files } = store.useRoot(root);
+  const all = files ?? [];
+  const map = useMemo(() => store.byId(all), [files]);
+  const art = useFileArt(files, map);
+  const uploads = useUploads();
+  const prefs = usePrefs();
+  const read = readerOf(files), defs = read.defs;
+  const photosOnly = !!offer?.includes("photo") && offer.every((t) => t === "photo" || t === "collection");
+  const only = offer?.length === 1 ? offer[0] : null;
+  const pane = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLSpanElement>(null);
+  const naming = useNaming(pane, map, onOpen);
+
+  // ---- What is chosen: the look, kept per browser; the search and the filter; the selection.
+  const [sort, setSort] = useRemembered<Sort>(`${keep}.sort`, first?.sort ?? { key: "name", dir: "asc" });
+  const [keptView, setView] = useRemembered<BrowserView>(`${keep}.view`, first?.view ?? "list");
+  const view = VIEWS.includes(keptView) ? keptView : first?.view ?? "list";
+  const [group, setGroup] = useRemembered<string | null>(`${keep}.group`, null);
+  const [folds, setFolds] = useState<string[]>([]);
+  const [q, setQ] = useState("");
+  // Rules made here, or a filter file opened (its body, editable and saved back).
+  const [filterFile, setFilterFile] = useState<string | null>(startFilter ?? null);
+  const [rules, setRules] = useState<FilterGroup>(NO_FILTER);
+  const [types, setTypes] = useState<string[]>([]);
+  // The selection (what the inspector shows and actions act on) and its anchor: the file last clicked or reached with the keys.
+  const [cur, setCur] = useState<string | null>(null);
+  const [sel, setSel] = useState<string[]>([]);
+  const clear = () => { setSel([]); setCur(null); };
+  /** One file selected and the anchor on it (the keys, a right-click outside the selection). */
+  const selectOnly = (id: string) => { setSel([id]); setCur(id); };
+
+  const saved = filterFile ? map.get(filterFile) ?? null : null;
+  useEffect(() => { if (saved) { const b = saved.body as unknown as FilterBody; setRules({ match: b.match, rules: b.rules }); setTypes(b.types ?? []); setQ(b.q ?? ""); } }, [saved?.id, saved?.updated_at]);
+  useEffect(() => { if (files && filterFile && !saved) setFilterFile(null); }, [files, filterFile, saved]);
+  const clearFilter = () => { if (saved) setQ(""); setRules(NO_FILTER); setTypes([]); setFilterFile(null); };
+  const openFilter = (id: string | null) => { if (id === null) { clearFilter(); return; } setQ(""); setTypes([]); setFilterFile(id); clear(); };
+  /** The filter as a file's body. */
+  const body = (): FilterBody => ({ ...rules, ...(types.length ? { types } : {}), ...(q ? { q } : {}) });
+  const wasSaved = saved?.body as unknown as FilterBody | undefined;
+  const changed = !!wasSaved && JSON.stringify([rules.match, rules.rules, types, q]) !== JSON.stringify([wasSaved.match, wasSaved.rules, wasSaved.types ?? [], wasSaved.q ?? ""]);
+  const saveFilter = async () => {
+    try {
+      if (saved) { await store.saveBody(saved, body() as unknown as Record<string, unknown>); toast(`“${labelOf(saved)}” saved`); return; }
+      const id = crypto.randomUUID();
+      // A filter lies where one is in Files; a browser of some types is no place in the project's folders.
+      await store.create(root, "filter", { id, container: offer ? null : folder, body: body() as unknown as Record<string, unknown> });
+      setFilterFile(id);
+      toast("Saved as a filter");
+    } catch (e) { toastError(e); }
+  };
+
+  // ---- What is listed.
+  const visible = useMemo(() => all.filter((f) => !f.internal_of && !HIDDEN_TYPES.includes(f.type)), [files]);
+  const offered = (f: FileRec) => !offer || offer.includes(f.type);
+  const offers = offer?.join() ?? "";
+  /** The folders of a browser that offers some types: those that hold one of them, at any depth. */
+  const places = useMemo(() => {
+    if (!offer) return visible;
+    const holding = holdersOf(visible, offered);
+    return visible.filter((f) => kindOf(f.type).holds && (holding.has(f.id) || offered(f)));
+  }, [visible, offers]);
+  const belongsTo = useMemo(() => belongings(defs, all), [files]);
+  const filtering = ruleCount(rules) > 0;
+  // Lanes and a map show no folders, so a browser of some types looks through them.
+  const through = !!offer && (view === "lanes" || view === "map");
+  const narrowed = q !== "" || types.length > 0 || filtering, deep = narrowed || through;
+  /** What search reads of a file: its name and its property values as text. */
+  const texts = (f: FileRec) => [f.name, ...read.texts(f).map((v) => v.text)];
+  const matches = (f: FileRec) => evaluate(rules, {
+    name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null,
+    valueOf: (id) => { const d = defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongsTo(f.id),
+  });
+  const listed = own ? own(deep)
+    : flat ? visible.filter(offered)
+    : deep ? filesBelow(visible, folder).filter((f) => (offer ? offered(f) : !f.fixed && !SETTINGS_TYPES.includes(f.type)))
+    : offer ? [...visible.filter((f) => f.container === folder && offered(f)), ...places.filter((f) => f.container === folder && !offered(f))]
+    : visible.filter((f) => f.container === folder);
+  const lookOfList = [q, types.join(), JSON.stringify(rules), sort.key, sort.dir, view, folder, flat, ordered, offers, naming.id, listed.map((f) => f.id).join()].join("\n");
+  const items = useMemo(() => {
+    // The file being named stays listed whatever is searched or filtered: a new one matches nothing yet.
+    const out = listed.filter((f) => f.id === naming.id || ((!types.length || types.includes(f.type)) && matchesSearch(q, texts(f)) && (!filtering || matches(f))));
+    if (ordered) return out;
+    const takenOf = (f: FileRec) => f.photo?.taken_at ?? f.created_at;
+    const by = sort.key.startsWith("p:") ? defs.find((d) => d.id === sort.key.slice(2)) : undefined;
+    const key = (f: FileRec): SortKey | null => (by ? read.sort(f, by) : sort.key === "type" ? kindOf(f.type).label : sort.key === "created" ? f.created_at
+      // A collection is as old as its newest photo, so it sits among them by time.
+      : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosOf(f, all).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : f.name);
+    // Folders first, whatever the order: a folder is where one goes, not what one looks for.
+    const place = (f: FileRec) => kindOf(f.type).holds && !offer?.includes(f.type), dir = sort.dir === "asc" ? 1 : -1;
+    return [...sortFiles(out.filter(place), key, dir), ...sortFiles(out.filter((f) => !place(f)), key, dir)];
+  }, [files, lookOfList]);
+
+  // ---- Groups: by a property some of what is listed carries, in the list and on cards.
+  const groupDefs = ordered || home ? [] : defs.filter((d) => canGroup(d.def) && (offer ? offer.some((t) => attachedTo(d.def, t)) : d.def.attached.length > 0));
+  const groupBy = view === "list" || view === "cards" ? groupDefs.find((d) => d.id === group && items.some((f) => f.type !== "folder" && attachedTo(d.def, f.type))) : undefined;
+  const sections = useMemo((): BrowserSection[] => {
+    if (!groupBy) return [{ id: "all", ids: items.map((f) => f.id) }];
+    const folders = items.filter((f) => f.type === "folder"), target = groupBy.def.targets?.length === 1 ? kindOf(groupBy.def.targets[0]).glyph : undefined;
+    const made: BrowserSection[] = [
+      ...(folders.length ? [{ id: "folders", head: { label: "Folders", icon: "folder" as IconName }, ids: folders.map((f) => f.id) }] : []),
+      ...groupFiles(items.filter((f) => f.type !== "folder"), groupBy, read).map((g) => {
+        const option = groupBy.def.options?.find((o) => o.id === g.value);
+        return { id: g.id, head: { label: g.label, icon: g.value === undefined ? undefined : target, color: option && colorCss(option.color) }, ids: g.files.map((f) => f.id) };
+      }),
+    ];
+    // The group of a file being named is open: the name is edited in it.
+    return made.map((s) => ({ ...s, folded: folds.includes(`${groupBy.id}:${s.id}`) && !s.ids.includes(naming.id ?? "") }));
+  }, [items, groupBy, folds, naming.id]);
+  const fold = (id: string) => {
+    const key = `${groupBy!.id}:${id}`, folding = !folds.includes(key);
+    setFolds(folding ? [...folds, key] : folds.filter((x) => x !== key));
+    // What is out of sight is not selected: an action would reach files nobody sees.
+    if (folding) { const gone = sections.find((s) => s.id === id)?.ids ?? []; setSel(sel.filter((x) => !gone.includes(x))); if (cur && gone.includes(cur)) setCur(null); }
+  };
+  const ids = shownIds(sections);
+  const chosen = sel.map((id) => map.get(id)).filter((f): f is FileRec => !!f);
+
+  // ---- Columns (#426): every column this kind of list can show, the ones shown, their order and widths, kept with the
+  // account per kind. Properties are columns too; a list of one type starts with its own.
+  const propCols = (offer ? defs.filter((d) => offer.some((t) => (t !== "collection" || !photosOnly) && attachedTo(d.def, t))) : defs).map((d) => ({ key: `p:${d.id}`, label: d.name, sortable: true, def: d }));
+  const nameCol = { key: "name", label: "Name", sortable: true, width: 280 }, createdCol = { key: "created", label: "Created", sortable: true, mono: true, width: 150 };
+  const whereCol = deep || flat ? [{ key: "where", label: "In" }] : [];
+  const baseCols: { key: string; label: string; sortable?: boolean; mono?: boolean; numeric?: boolean; width?: number }[] = photosOnly
+    ? [nameCol, { key: "coll", label: "Collection" }, { key: "taken", label: "Taken", sortable: true, mono: true, width: 150 }, { key: "size", label: "Size", numeric: true, width: 130 }, createdCol, ...whereCol]
+    : only ? [nameCol, createdCol, ...whereCol]
+    : [nameCol, { key: "type", label: "Type", sortable: true, width: 150 }, ...whereCol, createdCol];
+  const plain = propCols.map(({ def: _def, ...c }) => c);
+  const defaultCols = [...baseCols.slice(0, 1), ...(only ? plain : []), ...baseCols.slice(1), ...(only ? [] : plain)];
+  const defaultVisible = photosOnly ? ["coll", "taken", "size"] : only ? [...propCols.filter((c) => c.def.def.attached.some((a) => a.type === only && !a.hidden)).map((c) => c.key), "created"] : ["type", "where", "created"];
+  const setup = prefs.columns[columns] ?? {};
+  // The user's order first; a column it does not name (a new property) keeps its default place after them.
+  const rank = (key: string, i: number) => { const at = setup.order?.indexOf(key) ?? -1; return at >= 0 ? at : 10_000 + i; };
+  const allCols = defaultCols.map((c, i) => ({ c, n: rank(c.key, i) })).sort((a, b) => a.n - b.n).map((x) => x.c);
+  const shown = new Set(["name", ...(setup.visible ?? defaultVisible)]);
+  const shownCols = allCols.filter((c) => shown.has(c.key)).map((c) => ({ ...c, width: setup.widths?.[c.key] ?? (c as { width?: number }).width }));
+  const columnDefs = propCols.filter((c) => shown.has(c.key)).map((c) => c.def);
+  const setColumns = (patch: { visible?: string[]; widths?: Record<string, number>; order?: string[] }) => setPrefs({ columns: { ...prefs.columns, [columns]: { ...setup, ...patch } } });
+  // The shown columns in their new order, the hidden ones keeping their places among them.
+  const reorderColumns = (keys: string[]) => { let j = 0; setColumns({ order: allCols.map((c) => (shown.has(c.key) ? keys[j++] : c.key)) }); };
+  const toggleColumn = (key: string) => setColumns({ visible: allCols.map((c) => c.key).filter((k) => k !== "name" && (k === key ? !shown.has(k) : shown.has(k))) });
+  /** The menu of the header row (#582): what the column under the pointer can do, then every column to show or hide. */
+  const headerMenu = (at: HeaderMenuAt, key: string | null, fit: (() => void) | null) => {
+    const sorts = !ordered && !!key && !!allCols.find((c) => c.key === key)?.sortable;
+    const by = (dir: Sort["dir"], label: string, icon: "arrow-up" | "arrow-down"): MenuEntry => ({ id: dir, label, icon, checked: sort.key === key && sort.dir === dir ? true : undefined, run: () => setSort({ key: key!, dir }) });
+    contextMenu(at, [
+      sorts && by("asc", "Sort ascending", "arrow-up"),
+      sorts && by("desc", "Sort descending", "arrow-down"),
+      !!fit && { id: "fit", label: "Size to fit", icon: "columns", run: fit },
+      !!fit && { separator: true },
+      { heading: "Columns" },
+      ...allCols.map((c): MenuEntry => ({ id: `col-${c.key}`, label: c.label, checked: shown.has(c.key), disabled: c.key === "name", run: () => toggleColumn(c.key) })),
+      { separator: true },
+      { id: "reset", label: "Reset columns", icon: "refresh", run: () => setColumns({ visible: undefined, widths: undefined, order: undefined }) },
+    ]);
+  };
+
+  // ---- What a file shows.
+  const inCollection = ordered && !!folder && map.get(folder)?.type === "collection";
+  const where = (f: FileRec) => (f.container ? (map.has(f.container) ? labelOf(map.get(f.container)!) : "") : "Top level");
+  const facts = (f: FileRec) => {
+    if (f.type === "collection") return count(photosOf(f, all).length, "photo");
+    if (f.type === "photo") { const c = collectionOf(f, map); return c && !inCollection ? labelOf(c) : f.photo ? new Date(f.photo.taken_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Photo"; }
+    if (kindOf(f.type).holds) return holdsText(all.filter((c) => !HIDDEN_TYPES.includes(c.type)), f.id);
+    if (f.type === "filter") return `Filter · ${count(ruleCount(f.body as unknown as FilterGroup), "rule")}`;
+    if (f.type === "shortcut") { const t = targetOf(f, map); return !t ? "Opens something that is gone" : "app" in t ? `Opens ${appDef(t.app)?.name}` : `To ${kindOf(t.file.type).label.toLowerCase()} “${labelOf(t.file)}”`; }
+    return kindOf(f.type).label;
+  };
+  const uploadOf = (f: FileRec) => uploads.get(f.id)?.state ?? (f.type === "photo" && f.photo && !f.photo.stored.original ? (f.photo.stored.preview ? "preview" : "waiting") : undefined);
+  // A search that matched in a property says so where the property is not shown: a row without its column, a card.
+  const hiddenMatch = (f: FileRec, inSight: (id: string) => boolean) => {
+    if (!q) return null;
+    const values = read.texts(f), seen = [f.name, labelOf(f), ...values.filter((v) => inSight(v.id)).map((v) => v.text)].join("\n");
+    const v = matchingValue(q, seen, values.filter((x) => !inSight(x.id)));
+    return v && <>{v.label}: <Highlight text={v.text} query={q} /></>;
+  };
+  const card = (f: FileRec): ReturnType<FileBrowserProps["card"]> => {
+    const coll = f.type === "collection" ? f : collectionOf(f, map);
+    return {
+      name: labelOf(f), own: ownNameOf(f), query: q, meta: hiddenMatch(f, () => false) ?? facts(f), ...art.card(f),
+      tint: coll && !(inCollection && f.type === "photo") ? tintOf(coll) : undefined, mark: prefs.collectionMark, upload: uploadOf(f),
+      title: f.type === "photo" && coll ? `In the collection “${labelOf(coll)}”` : undefined, nameEdit: naming.edit(f),
+    };
+  };
+  const nameCell = (f: FileRec) => {
+    const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(`p:${id}`));
+    return <span className="st-name">{art.icon(f)}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
+  };
+  const valueCell = (d: Definition, f: FileRec) => {
+    const v = read.value(f, d);
+    if (v === undefined) return <span className="st-note">–</span>;
+    if (d.def.field === "choice" || d.def.field === "multi") return <span className="st-tags">{(Array.isArray(v) ? v : [v]).map((id) => { const o = d.def.options?.find((x) => x.id === id); return o ? <span key={o.id} className="st-tag st-tag--static"><i style={{ background: colorCss(o.color) }} /><Highlight text={o.label} query={q} /></span> : null; })}</span>;
+    const text = <Highlight text={read.text(f, d)} query={q} />;
+    return read.repeated(f, d) ? <span className="st-inline">{text}<Repeated /></span> : text;
+  };
+  const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : labelOf(c)}</CollectionTag> : <span className="st-note">–</span>; };
+  const row = (f: FileRec): Record<string, ComponentChildren> => ({
+    ...Object.fromEntries(columnDefs.map((d) => [`p:${d.id}`, valueCell(d, f)])),
+    name: nameCell(f), type: kindOf(f.type).label, where: where(f), created: day(f.created_at), coll: collCell(f),
+    taken: f.photo ? day(f.photo.taken_at) : "", size: f.photo ? `${f.photo.width} × ${f.photo.height}` : "",
+  });
+
+  // ---- The controls.
+  const fields = useMemo(() => filterFields(defs, all), [files]);
+  const pickable = useMemo(() => (photosOnly || only ? [] : fileTypes().filter((t) => !SETTINGS_TYPES.includes(t.type) && visible.some((f) => f.type === t.type && !f.fixed && offered(f)))), [visible, offers]);
+  /** The project's saved filters. */
+  const filters = useMemo(() => (home ? [] : visible.filter((f) => f.type === "filter").sort(byName)), [visible]);
+  const here = folder ? map.get(folder) : undefined;
+  const tools = (
+    <>
+      <span ref={search} className="st-search"><SearchInput size="sm" value={q} onChange={setQ} placeholder={here ? `Search in ${labelOf(here)}` : home ? "Names" : "Names and properties"} style={{ width: "100%" }} /></span>
+      <FilterMenu filter={{ group: rules, types, saved, changed, savable: saved ? changed : filtering || types.length > 0 || q !== "" }} fields={fields} types={pickable} filters={filters} matching={items.length}
+        onGroup={setRules} onTypes={setTypes} onPick={openFilter} onClear={clearFilter} onSave={home ? undefined : () => void saveFilter()} />
+    </>
+  );
+  const groupMenu = groupDefs.length > 0 && (view === "list" || view === "cards") && (
+    <DropdownMenu size="sm" variant={groupBy ? "secondary" : "quiet"} icon="rows" label={<span>Group{groupBy && <span className="st-wide">: {groupBy.name}</span>}</span>} align="end"
+      items={[{ heading: "Group by" }, { id: "", label: "None", checked: !groupBy }, ...groupDefs.map((d) => ({ id: d.id, label: d.name, checked: d.id === groupBy?.id }))]} onSelect={(id) => setGroup(id || null)} />
+  );
+  /** List or cards, and the views only some browsers have. */
+  const viewSwitch = (more: { lanes?: boolean; map?: boolean } = {}) => (
+    <Segmented label="View" value={view === "map" && !more.map ? "list" : view} onChange={(v) => setView(v as BrowserView)} options={[
+      { value: "list", icon: "list", title: "List" }, { value: "cards", icon: "grid", title: "Cards" },
+      ...(more.lanes ? [{ value: "lanes", icon: "columns" as const, title: "Lanes by a property" }] : []), ...(more.map ? [{ value: "map", icon: "pin" as const, title: "Map: the files with a position" }] : []),
+    ]} />
+  );
+  const tree: TreeNodeData[] = useMemo(() => folderNodes(offer ? places : all, null), [files, places]);
+
+  return {
+    files, all, map, art, defs, naming, pane, search,
+    q, setQ, narrowed, deep, clearFilter, openFilter, saved, filters, sort, view, setView,
+    items, sections, ids, fold, sel, setSel, cur, setCur, selectOnly, clear, chosen,
+    facts, where, tools, groupMenu, viewSwitch,
+    /** The folders as tree nodes, without the root's own. */
+    tree,
+    /** Where a search or a filter looks, for the status bar; empty while the list is one folder's. */
+    scope: !deep || flat || own ? "" : here ? ` in “${labelOf(here)}” and below` : home ? " in your home" : " in the whole project",
+    /** What `FileBrowser` needs to draw and select the files. */
+    listing: {
+      view: view === "cards" ? "cards" as const : "list" as const, sections, onFold: fold,
+      list: { columns: shownCols, sort: ordered ? undefined : sort, onSort: (s: { key: string; dir: "asc" | "desc" }) => setSort(s), onResize: (key: string, w: number) => setColumns({ widths: { ...setup.widths, [key]: w } }), onReorder: reorderColumns, onHeaderMenu: headerMenu },
+      row: (id: string) => row(map.get(id)!), card: (id: string) => card(map.get(id)!),
+      selected: sel, onSelect: setSel, cursor: cur, onCursor: setCur, onOpen: (id: string) => onOpen(map.get(id)!),
+      onItemClick: (id: string, e: MouseEvent) => naming.click(e, id, sel.length === 1 && sel[0] === id), paneRef: pane,
+    },
+  };
+}

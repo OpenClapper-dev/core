@@ -111,7 +111,7 @@ Over names and property values as text (choices by label, references by the labe
 
 ## Filters (`packages/model/src/filters.ts`)
 
-A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view) and any property (`p:<id>`), with the operators of its kind:
+A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view), what a file belongs to (`belongs:shot`, `belongs:set`, `belongs:location`) and any property (`p:<id>`), with the operators of its kind:
 
 | Kind | Fields | Operators |
 | --- | --- | --- |
@@ -120,9 +120,19 @@ A saved query, itself a file of the type `filter`: a group of rules joined by **
 | date | Created, changed, taken, date | is, before, after, between, is empty, is set |
 | enum | Type, single choice, yes / no | is, is not, is one of, is none of, is empty, is set |
 | set, ref | Multiple choice, reference, folder | is one of, is none of, is empty, is set |
+| belongs | Belongs to shot, set, location | is one of, is none of |
 | presence | Position | is empty, is set |
 
 A light property is an enum (its five values).
+
+**Belongs to follows the chain** (#574, `relations.ts`, `belongings`), however many steps it takes, so "belongs to set Pier" finds the shots that play there and what those shots hold. A file belongs to
+
+- the shot, set or location that has it in its content;
+- the shot whose progression shows it, as an item or as the overlay;
+- the file it lives in (an internal file);
+- a set or location that one of its reference properties names (a shot its set, a set its locations; only upward, so a shot that names another shot is not part of it);
+
+and to everything those belong to. Never to itself. A photo placed on a canvas does not belong to the canvas's shot. A file in the recycle bin ends the chain.
 
 Evaluated by the clients on what they loaded (`evaluate`), the same code everywhere. A rule on a deleted property matches as empty.
 
@@ -151,10 +161,10 @@ A conflict only the server sees (a file in the recycle bin, a value set meanwhil
 - **The properties panel** shows a file's project properties in their sections, below its facts, each with the control of its field type (`propertyEditors.tsx`): text and long text committed when left, a number with its unit, yes / no, a single choice (only what a dependent choice's parent allows), a multiple choice as coloured tags, a date typed or picked from a calendar (`DateInput`, [dates and times](../design.md#dates-and-times)), a reference as the named files plus a picker of the files it may point at, a position as "latitude, longitude" or a pasted map link, a light as one of its five values or Any time, a composed property read only, with what it is composed from and a warning mark when it should be unique and is not. Every value is saved at once; one that is typed when its field is left or on Enter, and Esc puts the stored one back. A number emptied is cleared.
 - **Bulk edit**: with several files selected, the panel shows the properties all of their types carry (a composed one read only); a value set there goes to every selected file (`POST /api/properties/set`), values that differ read "Mixed".
 - **Search** looks at names and property values (choices by label, references by their files' labels), every word, case, accents and ß folded.
-- **Sort**: every property column sorts by its type's key; files without a value come last.
-- **Filter** (toolbar): the builder above the list (`FilterBuilder.tsx`) with nested all/any groups and the operators of each field's kind, dates with the date picker; the list follows as it is built, across the whole project. "Save as a filter" makes a filter file (with the search text and types); a filter file opens in the browser, lists what matches now, and its changes are saved with "Save". The sidebar lists the project's filters.
-- **Board** (the third view): lanes by a single-choice property the listed files carry, plus "No value"; dragging a file, or the selected ones, to a lane sets it (a dependent choice refuses a lane its parent does not allow). Lanes as columns or rows, in S · M · L or Fit, remembered per entry. Files that do not carry the property are counted, not shown. Without a single choice on the listed files it says so and points at Properties.
-- **Shots** (quick access in Files): the browser set to shots, the shot list as a table with the shot properties as columns, new shots from New or the context menu (named by the pattern), the board, filters in the sidebar. A shot opens in a window of its own (double-click; [shots](shots.md)); its card shows its cover through its frame. Files also makes shots (New, Shot).
+- **Sort**: every property column sorts by its type's key; files without a value come last. Files with the same value stand by name, then the older first. **Group** ([files](files.md)) puts files with the same value under a heading.
+- **Filter** (toolbar, `FilterMenu.tsx`): opens the saved filters, the file types and the builder (`FilterBuilder.tsx`) with nested all/any groups and the operators of each field's kind, dates with the date picker; the list follows as it is built, through everything below the open folder. The filter in force is a chip beside the button; its cross removes it. "Save as a filter" makes a filter file (with the search text and types); a filter file opens in the browser, lists what matches now, says "changed" once it is, and its changes are saved with "Save". The sidebar lists the project's filters.
+- **Lanes** (the third view, `Lanes.tsx`): lanes by a single-choice property the listed files carry, plus "No value"; dragging a file, or the selected ones, to a lane sets it (a dependent choice refuses a lane its parent does not allow). Lanes as columns or rows, in S · M · L or Fit, remembered per entry. Files that do not carry the property are counted, not shown. Without a single choice on the listed files it says so and points at Properties.
+- **Shots** (quick access in Files): the browser set to shots, the shot list as a table with the shot properties as columns, new shots from New or the context menu (named by the pattern), lanes, filters in the sidebar. A shot opens in a window of its own (double-click; [shots](shots.md)); its card shows its cover through its frame. Files also makes shots (New, Shot).
 
 ## On the phone
 

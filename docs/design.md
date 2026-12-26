@@ -92,7 +92,21 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | --- | --- |
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
-| Files, Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows, the start screens | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first three only; nothing new uses them |
+| Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
+| Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows, the start screens | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
+
+### The file browser
+
+**Every place in the Studio that lists or picks files is built on `FileBrowser`** of `@openclapper/design` (#574): folders, the path line, a list or cards, groups with headings that fold, the selection, and room for what is selected. The card "File browser" (`#/card/file-browser`) shows both shapes.
+
+| `frame` | For | Folders | What is selected |
+| --- | --- | --- | --- |
+| `window` | The Files app | A panel the person arranges, on `AppFrame` | The Properties panel, always there |
+| `panel` | Docked in another window (#568; not in use yet) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
+
+- **It draws and selects, nothing else.** Files are ids to it; the caller hands in the rows' cells, the cards and what each may do (`item`: dragging, a menu). Another view (lanes, a map) takes the place of the list through `other` and gets the same cards.
+- **In the Studio `useBrowser`** (`browser.tsx`) fills it: what lies in a folder or below it, narrowed to the types on offer (`offer`), search, the Filter menu, groups, columns, icons and labels, and the choices kept under `keep`. The rules behind it are pure and in `packages/model` (`browse.ts`, `relations.ts`, `filters.ts`).
+- **The keys run over `shownIds(sections)`**: what is in a folded group is out of sight and never selected by them.
 
 **On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.
 
@@ -154,7 +168,7 @@ A field whose value goes to the server never sends a request per key or per poin
 
 ## Columns
 
-**Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". Files is the one list with optional columns so far.
+**Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". The file browser is the one list with optional columns so far.
 
 ## Dates and times
 
@@ -288,7 +302,7 @@ Epic [#156](https://github.com/OpenClapper-dev/core/issues/156). Web only (the p
 **Rules**:
 - Menus, popovers, context menus and Select/Combobox lists enter but never exit: native desktops close menus at once, and an exit would keep stale handlers and `[data-overlay]` (which pauses shortcuts) alive.
 - Select, Combobox and Popover lists hang below their anchor unless the list does not fit there and there is more room above (`useDropDirection` in `hooks.ts`, #196); either way they are capped to the room on that side and scroll. Room is measured inside the nearest ancestor that clips vertically (a window, a panel), else the window. A list that opened upward slides up out of its anchor with its own animation (`f-drop-up`).
-- **A floating surface keeps itself on the screen** (`Floating`, used by Select, Combobox, DropdownMenu and Popover; the placement rule is `floatLeft` in `overlays/place.ts`): it opens upward when there is no room below, and sideways it lines up with the wanted edge of its anchor (`align`, a preference) when that fits, with the other edge when only that fits, and is pushed in from the screen's edge when neither does. It is placed again when its content grows. So a caller never sets `align` to keep a menu on the screen; a new floating thing is built on `Floating`, not positioned by hand. The context menu (`hosts.tsx`) flips the same way at the pointer.
+- **A floating surface keeps itself on the screen** (`Floating`, used by Select, Combobox, DropdownMenu and Popover; the placement rule is `floatLeft` in `overlays/place.ts`): it opens upward when there is no room below, and sideways it lines up with the wanted edge of its anchor (`align`, a preference) when that fits, with the other edge when only that fits, and is pushed in from the screen's edge when neither does. One opened from inside another (a select or a date picker in a popover) belongs to it: a press in it leaves the outer one open, and Esc closes the innermost. It is placed again when its content grows. So a caller never sets `align` to keep a menu on the screen; a new floating thing is built on `Floating`, not positioned by hand. The context menu (`hosts.tsx`) flips the same way at the pointer.
 - Use the `translate` and `scale` properties, not `transform`, where code measures the element (`getBoundingClientRect`) or writes `transform` itself.
 - **Never moves**: focus rings, the press `translateY(1px)`, text, photos, frames and masks (their geometry is measured), anything a gesture writes per frame (window drag and resize, the split grip, icon drag, the panel grip), scroll positions, the list cursor `is-hi`. While a window gesture runs, `body.wm-gesture` switches transitions off.
 - **Reduced motion** (`prefers-reduced-motion: reduce`): the duration tokens are zeroed, not `transition: none`, so meaningful keyframes (spinner, skeleton) keep running. JS-driven motion asks `reducedMotion()`; `withViewTransition` then just runs the change.

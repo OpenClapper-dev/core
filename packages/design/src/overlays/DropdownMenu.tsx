@@ -23,7 +23,7 @@ export function DropdownMenu({ label, icon, variant = "secondary", size = "md", 
   const [open, setOpen] = useState(!!defaultOpen);
   const host = useRef<HTMLSpanElement>(null);
   return (
-    <span ref={host} className={cx("oc-menu-host", align === "end" && "oc-menu-host--end", className)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+    <span ref={host} className={cx("oc-menu-host", align === "end" && "oc-menu-host--end", className)} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); setOpen(false); } }}>
       <Button variant={variant} size={size} icon={icon} iconAfter={label ? "chevron-down" : undefined} label={label ? undefined : "Menu"} aria-haspopup="menu" aria-expanded={open} selected={open || undefined} onClick={() => setOpen((o) => !o)}>{label}</Button>
       {open && <Floating anchor={host} align={align} onDismiss={() => setOpen(false)}><Menu items={items} onSelect={(id) => { setOpen(false); if (onSelect) onSelect(id); }} /></Floating>}
     </span>

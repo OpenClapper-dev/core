@@ -170,7 +170,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
   return (
     <>
       <FormField label="Name"><TextInput value={d.name} required maxLength={120} onCommit={(to) => saveDefinition(d, { name: to }).catch(toastError)} /></FormField>
-      <FormField label="Field type" hint={draft.field === "reference" ? "Refers to files; search, filters and the board work with it." : draft.field === "position" ? "A place as latitude and longitude."
+      <FormField label="Field type" hint={draft.field === "reference" ? "Refers to files; search, filters and groups work with it." : draft.field === "position" ? "A place as latitude and longitude."
         : draft.field === "light" ? "The light a file needs. Its values are fixed."
           : draft.field === "composed" ? "Made from other properties by a pattern, never typed." : undefined}>
         <Select value={draft.field} onChange={(v) => setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
@@ -193,7 +193,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
       )}
       {draft.field === "composed" && <PatternField self={d} def={draft} defs={defs} files={files} onSave={(c) => save((now) => ({ ...now, ...c }))} />}
       {draft.options && (
-        <FormField label="Options" hint="A colour each, and an abbreviation for composed properties (“CU”). The order here is the order in menus and on the board. Renaming keeps the values.">
+        <FormField label="Options" hint="A colour each, and an abbreviation for composed properties (“CU”). The order here is the order in menus, groups and lanes. Renaming keeps the values.">
           <div className="pc-options">
             {draft.options.map((o, i) => (
               <div key={o.id} className="pc-option">

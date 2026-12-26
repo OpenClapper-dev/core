@@ -85,7 +85,7 @@ export const SHORTCUTS = [
   { scope: "files", action: "down", keys: ["j", "ArrowDown"], label: "Next file" },
   { scope: "files", action: "up", keys: ["k", "ArrowUp"], label: "Previous file" },
   { scope: "files", action: "open", keys: ["Enter"], label: "Open the file (a folder: go into it)" },
-  { scope: "files", action: "parent", keys: ["Backspace", "Alt+ArrowUp"], label: "Up to the folder above (in Media: back from a collection)" },
+  { scope: "files", action: "parent", keys: ["Backspace", "Alt+ArrowUp"], label: "Up to the folder above (without folders: back from a collection)" },
   { scope: "files", action: "rename", keys: ["F2"], label: "Rename in place (or click the name of the selected file, after a pause)" },
   { scope: "files", action: "remove", keys: ["Delete"], label: "Move to the recycle bin" },
   { scope: "files", action: "newFolder", keys: ["Shift+N"], label: "New folder here" },

@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { canGroup, filesBelow, groupFiles, holdersOf, NO_VALUE, sortFiles } from "./browse.ts";
+import type { Named, PropertyDef } from "./properties.ts";
+import { propertyReader } from "./values.ts";
+
+const at = (id: string, type: string, container: string | null = null) => ({ id, type, container });
+const TREE = [at("moves", "folder"), at("old", "folder", "moves"), at("empty", "folder"), at("coll", "collection", "old"), at("photo", "photo", "coll"), at("shot", "shot", "moves"), at("top", "shot")];
+
+test("the tree narrowed to a type keeps the folders that hold it at any depth", () => {
+  assert.deepEqual([...holdersOf(TREE, (f) => f.type === "photo")].sort(), ["coll", "moves", "old"]);
+  assert.deepEqual([...holdersOf(TREE, (f) => f.type === "shot")], ["moves"]);
+  assert.equal(holdersOf(TREE, (f) => f.type === "set").size, 0);
+});
+
+test("below a folder is everything inside it, not the folder itself", () => {
+  const ids = (folder: string | null) => filesBelow(TREE, folder).map((f) => f.id);
+  assert.deepEqual(ids("moves"), ["old", "coll", "photo", "shot"]);
+  assert.deepEqual(ids("empty"), []);
+  assert.equal(ids(null).length, TREE.length);
+  assert.deepEqual(filesBelow([at("a", "folder", "b"), at("b", "folder", "a")], "x"), [], "a ring of folders ends");
+});
+
+let n = 0;
+const file = (name: string, type = "shot", values: Record<string, unknown> = {}, created_at = "2026-12-01T00:00:00Z") => ({ id: `f${++n}`, name, type, created_at, values });
+const prop = (id: string, def: Partial<PropertyDef>): Named => ({ id, name: id, def: { field: "text", attached: [{ type: "shot" }], order: 0, ...def } });
+const STATUS = prop("Status", { field: "choice", options: [{ id: "w", label: "Wanted", color: 1 }, { id: "a", label: "Approved", color: 2 }] });
+const SET = prop("Set", { field: "reference", targets: ["set"], many: false });
+const NIGHT = prop("Night", { field: "yesno" });
+
+test("one key, then name and age, whichever the direction; without a value last", () => {
+  const list = [file("Shot 10"), file("Shot 2"), file("Same", "shot", {}, "2026-12-03T00:00:00Z"), file("Same", "shot", {}, "2026-12-02T00:00:00Z")];
+  const keys: Record<string, number | null> = { [list[0].id]: 1, [list[1].id]: 1, [list[2].id]: null, [list[3].id]: null };
+  const order = (dir: 1 | -1) => sortFiles(list, (f) => keys[f.id], dir).map((f) => `${f.name} ${f.created_at.slice(9, 10)}`);
+  assert.deepEqual(order(1), ["Shot 2 1", "Shot 10 1", "Same 2", "Same 3"]);
+  assert.deepEqual(order(-1), order(1));
+  assert.deepEqual(sortFiles(list, (f) => f.name, -1).map((f) => f.name), ["Shot 10", "Shot 2", "Same", "Same"]);
+});
+
+test("groups stand in the order of the property, No value last", () => {
+  const front = file("Front", "set"), back = file("Back", "set");
+  const files = [
+    file("1", "shot", { Status: "a", Set: [front.id], Night: true }), file("2", "shot", {}), file("3", "shot", { Status: "w", Set: [back.id], Night: false }),
+    file("4", "shot", { Status: "a", Set: ["gone"] }), file("5", "photo", { Status: "w" }),
+  ];
+  const read = propertyReader([STATUS, SET, NIGHT], [...files, front, back]);
+  const groups = (by: Named) => groupFiles(files, by, read).map((g) => `${g.label}: ${g.files.map((f) => f.name).join()}`);
+  assert.deepEqual(groups(STATUS), ["Wanted: 3", "Approved: 1,4", "No value: 2,5"], "the options' order, not the alphabet's; a photo does not carry it");
+  assert.deepEqual(groups(SET), ["Back: 3", "Front: 1", "Missing file: 4", "No value: 2,5"]);
+  assert.deepEqual(groups(NIGHT), ["No: 3", "Yes: 1", "No value: 2,4,5"]);
+  assert.equal(groupFiles(files, STATUS, read).at(-1)!.id, NO_VALUE);
+});
+
+test("two sets of one name are two groups", () => {
+  const a = file("Front", "set"), b = file("Front", "set"), files = [file("1", "shot", { Set: [a.id] }), file("2", "shot", { Set: [b.id] })];
+  assert.equal(groupFiles(files, SET, propertyReader([SET], [...files, a, b])).length, 2);
+});
+
+test("a choice, a reference to one file and yes / no group a list", () => {
+  assert.deepEqual([STATUS, SET, NIGHT].map((d) => canGroup(d.def)), [true, true, true]);
+  for (const d of [{ field: "multi" }, { field: "text" }, { field: "reference", many: true }, { field: "date" }] as Partial<PropertyDef>[]) assert.equal(canGroup(prop("x", d).def), false);
+});
