@@ -61,7 +61,7 @@
 .pc-token:active { background: var(--accent-pressed); color: var(--text-on-accent); }
 .pc-token:focus-visible { outline: 0; box-shadow: var(--ring-gap); }
 .pc-names { display: grid; }
-.pc-names__head, .pc-names__row { display: grid; grid-template-columns: 150px minmax(220px, 1.2fr) 84px minmax(200px, 1fr); align-items: center; column-gap: var(--space-6); min-height: 40px; padding: 4px 0; box-sizing: border-box; border-bottom: var(--border-w) solid var(--border-divider); }
+.pc-names__head, .pc-names__row { display: grid; grid-template-columns: 112px minmax(160px, 1.2fr) 64px minmax(104px, 1fr) minmax(140px, 200px); align-items: center; column-gap: var(--space-6); min-height: 40px; padding: 4px 0; box-sizing: border-box; border-bottom: var(--border-w) solid var(--border-divider); }
 .pc-names__row > * { min-width: 0; }
 .pc-names__row .oc-selectbox { width: 100%; min-width: 0; }
 .pc-names__row > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

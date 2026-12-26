@@ -4,6 +4,7 @@ import { randomUUID } from "expo-crypto";
 import { emptyCanvas } from "@openclapper/model";
 import { canCall, putFile } from "../api";
 import { loadLibrary, useCanvases } from "../media/library";
+import { useNames } from "../media/values";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen } from "../shell/nav";
@@ -19,7 +20,7 @@ import { registerApp } from "./registry";
  */
 function Canvases({ active }: { active: boolean }) {
   const project = useProject();
-  const canvases = useCanvases();
+  const canvases = useCanvases(), names = useNames();
   const { width } = useWindowDimensions();
   const [open, setOpen] = useState<string | null>(null);
   const cols = Math.max(2, Math.floor(width / 200));
@@ -41,7 +42,7 @@ function Canvases({ active }: { active: boolean }) {
           ListEmptyComponent={<Empty icon="brush" title="No canvases yet" body="Make one with the plus." />}
           renderItem={({ item }) => <View style={{ flex: 1 / cols, aspectRatio: 4 / 3 }}><CanvasTile v={item} onPress={() => setOpen(item.id)} /></View>} />
       </Screen>
-      {open && <CanvasWeb id={open} name={editing?.name ?? "Canvas"} onClose={() => setOpen(null)} />}
+      {open && <CanvasWeb id={open} name={editing ? names.label(editing) : "Canvas"} onClose={() => setOpen(null)} />}
     </Layers>
   );
 }

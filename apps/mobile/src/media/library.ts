@@ -97,7 +97,7 @@ export function loadLibrary(): Promise<void> {
   loading = (async () => {
     try {
       const root = { project_id: project.id };
-      // Everything with its property values: a composed one can read any file (#609). Folders, collections and the property definitions with their bodies.
+      // Everything with its property values: a composed one can read any file (#609). Folders, collections, the property definitions and what each type is shown as (naming) with their bodies.
       // Canvases without their bodies (those can be large): a canvas's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; canvases made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
@@ -105,7 +105,7 @@ export function loadLibrary(): Promise<void> {
       // shortcuts so that a folder counts what the Studio counts (#596).
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,canvas", values: true, refs: true, internal: true }),
-        listFiles(root, { type: "folder,collection,property,preset", body: true, values: true }),
+        listFiles(root, { type: "folder,collection,property,naming,preset", body: true, values: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
         listFiles(root, { type: "flow,timeline,filter,shortcut", values: true }),
       ]);

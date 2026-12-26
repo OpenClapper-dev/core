@@ -9,8 +9,8 @@
  */
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import {
-  attachedTo, composedProblems, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, partReads, patternParts, patternProblems, planChange, propertyReader, renderName, valueError,
-  type HeldValue, type PropertyDef, type PropertyFile,
+  attachedTo, composedProblems, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, partReads, patternParts, patternProblems, planChange, propertyReader, renderName, shownAsAmong, shownAsProblem, valueError,
+  type HeldValue, type PropertyDef, type PropertyFile, type ShownAs,
 } from "@openclapper/model";
 import { accessFile, changedOnly } from "./files.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -22,6 +22,13 @@ export async function definitions(env: Env, projectId: string): Promise<Def[]> {
   const { results } = await env.DB.prepare("SELECT id, name, body, deleted_at FROM files WHERE project_id = ?1 AND type = 'property' ORDER BY id")
     .bind(projectId).all<{ id: string; name: string; body: string; deleted_at: string | null }>();
   return results.map((r) => ({ id: r.id, name: r.name, def: JSON.parse(r.body) as PropertyDef, deleted: r.deleted_at !== null }));
+}
+
+/** What the project's file types are shown as instead of their names (#609). */
+async function shownAsOf(env: Env, projectId: string): Promise<ShownAs> {
+  const { results } = await env.DB.prepare("SELECT id, type, created_at, body FROM files WHERE project_id = ?1 AND type = 'naming' AND deleted_at IS NULL")
+    .bind(projectId).all<{ id: string; type: string; created_at: string; body: string }>();
+  return shownAsAmong(results.map((r) => ({ ...r, body: JSON.parse(r.body) as Record<string, unknown> })));
 }
 
 /** The values of these files, by file and definition. */
@@ -83,34 +90,43 @@ async function patternOf(env: Env, projectId: string, type: string): Promise<{ p
 /**
  * What search looks at for each file: its name and its values as text, read as the clients read them. A composed
  * value can depend on any file of the project (its siblings, the files it refers to), so a project that has one is
- * read whole; else the files that references name are enough.
+ * read whole; else the files that references name are enough (with their values, when files are shown as a property).
  */
 export async function searchTexts(env: Env, projectId: string | null, files: readonly { id: string; name: string; type: string; created_at: string; ph_taken_at?: string | null }[]): Promise<Map<string, string[]>> {
   if (!projectId || !files.length) return new Map(files.map((f) => [f.id, [f.name]]));
-  const defs = (await definitions(env, projectId)).filter((d) => !d.deleted), byId = new Map(defs.map((d) => [d.id, d.def]));
+  const shownAs = await shownAsOf(env, projectId), defs = (await definitions(env, projectId)).filter((d) => !d.deleted), byId = new Map(defs.map((d) => [d.id, d.def]));
   type Row = { id: string; name: string; type: string; created_at: string; taken_at: string | null };
   const read = (where: string, bind: string) => env.DB.prepare(`SELECT f.id, f.name, f.type, f.created_at, ph.taken_at FROM files f LEFT JOIN photos ph ON ph.file_id = f.id WHERE f.deleted_at IS NULL AND ${where}`).bind(bind).all<Row>().then((r) => r.results);
   const whole = defs.some((d) => d.def.field === "composed") ? await read("f.project_id = ?1", projectId) : null;
   const found = files.map((f): Row => ({ id: f.id, name: f.name, type: f.type, created_at: f.created_at, taken_at: f.ph_taken_at ?? null }));
   const values = await valuesOf(env, [...new Set([...(whole ?? []), ...found].map((f) => f.id))]);
   const others = whole ?? await read("f.id IN (SELECT value FROM json_each(?1))", JSON.stringify([...new Set([...values.values()].flatMap((v) => Object.entries(v).flatMap(([d, x]) => (byId.has(d) ? filesNamed(byId.get(d)!, x) : []))))]));
+  if (!whole && Object.keys(shownAs).length) for (const [id, v] of await valuesOf(env, others.map((f) => f.id))) values.set(id, v);
   const asFile = (f: Row): PropertyFile => ({ id: f.id, name: f.name, type: f.type, created_at: f.created_at, values: values.get(f.id), photo: f.taken_at ? { taken_at: f.taken_at } : null });
-  const reader = propertyReader(defs, others.map(asFile));
+  const reader = propertyReader(defs, others.map(asFile), shownAs);
   return new Map(found.map((f) => [f.id, [f.name, ...reader.texts(asFile(f)).map((x) => x.text)]]));
 }
 
-// ---------- A composed definition ----------
+// ---------- What a definition or a label is made from ----------
 
 /**
- * Refuses a composed definition that would be made from itself, or that names a property this project does not have.
- * One it named before (`was`) and that is purged since may stay: it reads as nothing, and the rest can still change.
+ * Refuses a definition that would be made from itself (a reference can be too: it reads as what its files are shown
+ * as), and a composed one that names a property this project does not have. One it named before (`was`) and that is purged since may stay: it reads as nothing, and the rest can still change.
  */
 export async function assertComposed(env: Env, projectId: string, self: { id: string; name: string }, def: PropertyDef, was: PropertyDef | null) {
-  if (def.field !== "composed") return;
-  const { unknown, cycle } = composedProblems(self, def, await definitions(env, projectId));
+  if (def.field !== "composed" && def.field !== "reference") return;
+  const { unknown, cycle } = composedProblems(self, def, await definitions(env, projectId), await shownAsOf(env, projectId));
   if (cycle) throw new HttpError(400, `"${self.name}" would be made from itself: ${cycle.join(" → ")}`);
   const had = new Set(patternParts(was?.pattern).flatMap(partReads));
   if (unknown.some((id) => !had.has(id))) throw new HttpError(400, `"${self.name}": its pattern names a property that is not in this project`);
+}
+
+/** Refuses a naming file that shows its type as a property that cannot label it. One set before (`was`) may stay when its property is gone since: the name is shown then, and the pattern can still change. */
+export async function assertShownAs(env: Env, projectId: string, body: Record<string, unknown>, was: Record<string, unknown> | null) {
+  const { for: type, shownAs: id } = body as { for: string; shownAs?: string };
+  if (id === undefined || (was?.shownAs === id && was.for === type)) return;
+  const problem = shownAsProblem(type, id, (await definitions(env, projectId)).filter((d) => !d.deleted), await shownAsOf(env, projectId));
+  if (problem) throw new HttpError(400, `shownAs: ${problem}`);
 }
 
 // ---------- A definition changed ----------

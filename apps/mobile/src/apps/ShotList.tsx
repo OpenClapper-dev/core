@@ -13,7 +13,7 @@ import {
 } from "@openclapper/model";
 import { canCall, putFile, type FileRec } from "../api";
 import { loadLibrary, takeFile, useLibraryMap, usePresets } from "../media/library";
-import { usePropertyReader } from "../media/values";
+import { useNames, usePropertyReader } from "../media/values";
 import { isOfflineMode, useOnline } from "../net";
 import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
 import { ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
@@ -123,7 +123,7 @@ function ShotListApp({ active }: { active: boolean }) {
   const doc = cur?.doc ?? null;
   const location = doc ? live(files, doc.location) : undefined;
   const pos = location ? positionOf(location, defs) : null;
-  const place = location ? { name: location.name, position: pos } : null;
+  const place = location ? { name: read.label(location), position: pos } : null;
   useEffect(() => { if (active && cur && pos) void refreshForecast(cur.f.id, pos, cur.doc.date); }, [active, cur?.f.id, cur?.doc.date, pos?.lat, pos?.lng, online]);
 
   /** Rows, name, date, crew call or location: saved at once, needs a connection. */
@@ -154,13 +154,13 @@ function ShotListApp({ active }: { active: boolean }) {
   let n = 0;
   /** Per row: its running number among the shots, and its ID (null: none, the number is shown). */
   const names = (doc?.rows ?? []).map((r) => (r.kind === "shot" ? { no: ++n, id: shotId(live(files, r.shot), read) } : { no: 0, id: null }));
-  const labelOf = (i: number) => names[i].id?.text ?? `#${names[i].no}`;
+  const pillOf = (i: number) => names[i].id?.text ?? `#${names[i].no}`;
   const noLight = !lightProperty(defs);
   const planHead = p && sun && doc ? {
     from: p.from, wrap: p.wrap, mark: nowMin == null && callMin != null,
     band: (at: (m: number) => number, slim: boolean) => <PlanStrip at={at} slim={slim} call={nowMin == null ? callMin : null} items={doc.rows.flatMap((r, i): StripItem[] => {
       const sl = p.slots[i];
-      return sl ? [{ key: rowKey(r), start: sl.start, end: sl.end, label: labelOf(i), block: r.kind === "block", light: r.kind === "shot" ? lightOf(r.shot) : null, out: sl.state !== "ok" }] : [];
+      return sl ? [{ key: rowKey(r), start: sl.start, end: sl.end, label: pillOf(i), block: r.kind === "block", light: r.kind === "shot" ? lightOf(r.shot) : null, out: sl.state !== "ok" }] : [];
     })} />,
     after: <><Budgets p={p} sun={sun} portrait={portrait} /><Summary p={p} call={callMin} live={nowMin != null} noLight={noLight} /></>,
     slimAfter: <Summary p={p} call={callMin} live={nowMin != null} problems />,
@@ -207,11 +207,11 @@ function ShotListApp({ active }: { active: boolean }) {
       );
     }
     const shot = live(files, r.shot), facts = shotFacts(shot, read);
-    const name = shot?.name ?? "A shot that is gone";
+    const name = shot ? read.label(shot) : "A shot that is gone", own = shot && read.ownName(shot);
     const light = lightOf(r.shot), prob = sl ? slotProblem(light, sl) : null;
     const sub = prob
       ? <View style={s.prob}><Icon name="warning" size={16} color={c.danger} /><Text style={s.probText} numberOfLines={1}>{prob}</Text></View>
-      : <Text style={s.set} numberOfLines={1}>{facts.set ?? (shot ? "No set" : "")}</Text>;
+      : <Text style={s.set} numberOfLines={1}>{own && `${own} · `}{facts.set ?? (shot ? "No set" : "")}</Text>;
     const tag = !noLight && <LightTag light={light} />;
     const pill = <View style={s.noCol}><IdPill id={names[i].id} no={names[i].no} done={r.done} /></View>;
     if (view === "cards") {
@@ -301,7 +301,7 @@ function ShotListApp({ active }: { active: boolean }) {
       {sheet === "add" && doc && <AddSheet doc={doc} files={files} read={read} onClose={() => setSheet(null)}
         onAdd={(ids) => { setSheet(null); setRows([...doc.rows, ...ids.map((shot): ShotListRow => ({ kind: "shot", shot, done: false, minutes: null }))]); }} />}
       {menu !== null && doc && menuRow && (
-        <Sheet visible title={menuRow.kind === "block" ? `Block: ${menuRow.name}` : live(files, menuRow.shot)?.name ?? "A shot that is gone"} onClose={() => setMenu(null)} doneLabel={null}>
+        <Sheet visible title={menuRow.kind === "block" ? `Block: ${menuRow.name}` : (live(files, menuRow.shot) ? read.label(live(files, menuRow.shot)!) : "A shot that is gone")} onClose={() => setMenu(null)} doneLabel={null}>
           <SheetList>
             {menuRow.kind === "shot" && live(files, menuRow.shot) && <ListRow icon="slate" title="Open the shot" onPress={() => { const i = menu; setMenu(null); setOpen(i); }} />}
             <ListRow icon="hourglass" title={menuRow.kind === "shot" ? "How long it takes" : "Name and duration"} onPress={() => { setMenu(null); setDur({ key: rowKey(menuRow) }); }} />
@@ -313,7 +313,7 @@ function ShotListApp({ active }: { active: boolean }) {
       )}
       {durRow && cur && doc && (
         <DurSheet row={durRow} fresh={dur?.fresh} online={online} onClose={() => setDur(null)}
-          title={durRow.kind === "block" ? (dur?.fresh ? "New block" : "Block") : `How long does ${live(files, durRow.shot)?.name ?? "this shot"} take?`}
+          title={durRow.kind === "block" ? (dur?.fresh ? "New block" : "Block") : `How long does ${live(files, durRow.shot) ? read.label(live(files, durRow.shot)!) : "this shot"} take?`}
           planLine={<PlanLine row={durRow} slot={p?.slots[durIndex]} light={durRow.kind === "shot" ? lightOf(durRow.shot) : null} sun={sun} live={nowMin != null} />}
           onPatch={(ch) => patch(rowKey(durRow), ch)} onTick={() => tick(cur.f.id, rowKey(durRow), !durRow.done)} onRemove={() => setRows(doc.rows.filter((r) => r !== durRow))} />
       )}
@@ -328,10 +328,10 @@ function ShotListApp({ active }: { active: boolean }) {
 
 /** The project's lists: coming days first, the next one marked; past days after them. */
 function ListsSheet({ lists, cur, today, online, files, onPick, onNew, onClose }: { lists: { f: FileRec; doc: ShotListDoc }[]; cur: string | null; today: string; online: boolean; files: ReadonlyMap<string, FileRec>; onPick: (id: string) => void; onNew: () => void; onClose: () => void }) {
-  const next = nextListDate(lists.map((l) => ({ ...l, date: l.doc.date })), today);
+  const next = nextListDate(lists.map((l) => ({ ...l, date: l.doc.date })), today), names = useNames();
   const row = (l: { f: FileRec; doc: ShotListDoc }) => (
     <ListRow key={l.f.id} icon="calendar-event" selected={l.f.id === cur} title={`${fmtDate(l.doc.date, today)} · ${l.f.name}${l.f.id === next?.f.id ? " · next" : ""}`}
-      meta={`${fmtAhead(l.doc.date, today)} · ${live(files, l.doc.location)?.name ?? "No location"} · ${countLabel(l.doc)}`} trailing={null} onPress={() => onPick(l.f.id)} />
+      meta={`${fmtAhead(l.doc.date, today)} · ${live(files, l.doc.location) ? names.label(live(files, l.doc.location)!) : "No location"} · ${countLabel(l.doc)}`} trailing={null} onPress={() => onPick(l.f.id)} />
   );
   const past = lists.filter((l) => l.doc.date < today).reverse();
   return (
@@ -348,7 +348,7 @@ function ListsSheet({ lists, cur, today, online, files, onPick, onNew, onClose }
 
 /** Name, date, crew call and location of a list, or a new one. The date from the calendar, with a day back and forth. */
 function EditSheet({ title, name: name0, doc, files, defs, done, onDone, onClose }: { title: string; name: string; doc: ShotListDoc; files: ReadonlyMap<string, FileRec>; defs: Defs; done: string; onDone: (name: string, date: string, location: string | null, call: string | null) => void; onClose: () => void }) {
-  const s = useStyles();
+  const s = useStyles(), names = useNames();
   const today = localDate();
   const [name, setName] = useState(name0);
   const [date, setDate] = useState(doc.date);
@@ -373,7 +373,7 @@ function EditSheet({ title, name: name0, doc, files, defs, done, onDone, onClose
       <Text style={[s.label, { marginTop: 12 }]}>Location</Text>
       <SheetList flushTop={false}>
         <ListRow icon="close" title="No location" selected={loc === null} trailing={null} onPress={() => setLoc(null)} />
-        {locations.map((l) => <ListRow key={l.id} icon="location" title={l.name} meta={positionOf(l, defs) ? undefined : "No Position: no sun times and no forecast until it has one"} selected={loc === l.id} trailing={null} onPress={() => setLoc(l.id)} />)}
+        {locations.map((l) => <ListRow key={l.id} icon="location" title={names.label(l)} meta={positionOf(l, defs) ? names.own(l) : "No Position: no sun times and no forecast until it has one"} selected={loc === l.id} trailing={null} onPress={() => setLoc(l.id)} />)}
       </SheetList>
     </Sheet>
   );
@@ -385,7 +385,7 @@ function AddSheet({ doc, files, read, onAdd, onClose }: { doc: ShotListDoc; file
   const [picked, setPicked] = useState<string[]>([]);
   const have = new Set(shotRows(doc.rows).map((e) => e.shot));
   const all = [...files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: shotFacts(f, read), id: shotId(f, read) }))
-    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? "", x.id?.text ?? ""]))
+    .filter((x) => matchesSearch(q, [read.label(x.f), x.f.name, x.facts.set ?? "", x.id?.text ?? ""]))
     .sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   const shots = [...all.filter((x) => !have.has(x.f.id)), ...all.filter((x) => have.has(x.f.id))];
   const n = picked.length;
@@ -396,9 +396,9 @@ function AddSheet({ doc, files, read, onAdd, onClose }: { doc: ShotListDoc; file
       <SheetList flushTop={false}>
         {!shots.length && <Block><Hint>{q ? "No shot matches." : "No shots in this project yet."}</Hint></Block>}
         {shots.map(({ f, facts, id }) => {
-          const taken = have.has(f.id);
-          return <ListRow key={f.id} icon="slate" title={f.name} query={q} disabled={taken} selected={picked.includes(f.id)} trailing={null}
-            meta={taken ? "In this list" : <>{id && <><Highlight text={id.text} query={q} /> · </>}{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}{facts.chips.map((x) => ` · ${chipText(x)}`).join("")}</>}
+          const taken = have.has(f.id), own = read.ownName(f);
+          return <ListRow key={f.id} icon="slate" title={read.label(f)} query={q} disabled={taken} selected={picked.includes(f.id)} trailing={null}
+            meta={taken ? "In this list" : <>{own && <><Highlight text={own} query={q} /> · </>}{id && <><Highlight text={id.text} query={q} /> · </>}{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}{facts.chips.map((x) => ` · ${chipText(x)}`).join("")}</>}
             onPress={() => setPicked((p) => (p.includes(f.id) ? p.filter((x) => x !== f.id) : [...p, f.id]))} />;
         })}
       </SheetList>
@@ -446,7 +446,8 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
     if (!o) return;
     if (openApp(o.app, x.id)) onClose(); else toast(`${o.tab} is not a tab on this device (Settings › Tabs)`, "danger");
   };
-  const near = (i: number) => { const r = doc.rows[i]; return (r?.kind === "shot" && live(files, r.shot)?.name) || "A shot that is gone"; };
+  const own = shot && read.ownName(shot);
+  const near = (i: number) => { const r = doc.rows[i]; return r?.kind === "shot" && live(files, r.shot) ? read.label(live(files, r.shot)!) : "A shot that is gone"; };
   const panelW = width - 32 - ins.left - ins.right, bodyW = portrait ? panelW - 48 : ((panelW - 72) * 3) / 5;
   const picH = Math.min(bodyW * 0.6, (height - ins.top - ins.bottom) * (portrait ? 0.38 : 0.5));
   const edit = () => { if (openApp("shots", e.shot)) onClose(); else toast("Shots is not a tab on this device (Settings › Tabs)", "danger"); };
@@ -457,8 +458,8 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
           <View style={s.panelHead}>
             <IdPill id={names[index].id} no={names[index].no} big />
             <View style={s.main}>
-              <Text style={s.panelName} numberOfLines={1}>{shot?.name ?? "A shot that is gone"}</Text>
-              <Text style={s.set} numberOfLines={1}>{names[index].no} of {count} · {facts.set ?? "No set"}</Text>
+              <Text style={s.panelName} numberOfLines={1}>{shot ? read.label(shot) : "A shot that is gone"}</Text>
+              <Text style={s.set} numberOfLines={1}>{own && `${own} · `}{names[index].no} of {count} · {facts.set ?? "No set"}</Text>
             </View>
             {shot && <Button kind="secondary" icon="slate" label="Edit in Shots" onPress={edit} />}
             <IconButton plain icon="close" label="Close" onPress={onClose} />
@@ -513,19 +514,19 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
 function ContentRow({ id, files, shot, entryPic, on, onPress }: { id: string; files: ReadonlyMap<string, FileRec>; shot: FileRec | undefined; entryPic: (id: string) => { ref: PicRef; def: FrameValues | null } | null; on: boolean; onPress: (x: FileRec) => void }) {
   const s = useStyles();
   const { c } = useTheme();
-  const x = live(files, id);
+  const x = live(files, id), names = useNames(), name = x ? names.label(x) : "A file that is gone";
   const pic = x && PICTURES.includes(x.type) ? entryPic(id) : null;
   const opens = !!x && (x.type === "progression" ? !!pic : !!OPENS[x.type]);
   const label = x ? fileType(x.type)?.label ?? x.type : null;
   const meta = !x ? "Gone: deleted, or not kept on this device" : x.type === "progression" ? (on ? "Progression · in the picture" : "Progression · plays in the picture") : OPENS[x.type] ? `${label} · opens in ${OPENS[x.type].tab}` : `${label} · opened in the Studio`;
   return (
-    <Pressable onPress={() => x && onPress(x)} disabled={!opens} accessibilityRole="button" accessibilityLabel={`${x?.name ?? "A file that is gone"}, ${meta}`}
+    <Pressable onPress={() => x && onPress(x)} disabled={!opens} accessibilityRole="button" accessibilityLabel={`${name}, ${meta}`}
       style={({ pressed }) => [s.entry, on && s.entryOn, pressed && { backgroundColor: c.surfaceSunken }]}>
       {pic ? <Thumb shot={shot} files={files} w={64} h={48} r={pic.ref} def={pic.def} />
         : <View style={s.entryGlyph}><Icon name={x ? GLYPHS[x.type] ?? "file" : "alert"} color={x ? c.text : c.textDim} /></View>}
       <View style={s.main}>
-        <Text style={[s.entryName, !x && { color: c.textDim }]} numberOfLines={1}>{x?.name ?? "A file that is gone"}</Text>
-        <Text style={s.set} numberOfLines={1}>{meta}</Text>
+        <Text style={[s.entryName, !x && { color: c.textDim }]} numberOfLines={1}>{name}</Text>
+        <Text style={s.set} numberOfLines={1}>{x ? names.line(x, meta) : meta}</Text>
       </View>
       {opens && <Icon name={x!.type === "progression" ? "play" : "chevron-right"} color={c.textDim} />}
     </Pressable>

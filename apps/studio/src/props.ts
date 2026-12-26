@@ -1,7 +1,7 @@
-import { defaultPattern, definitionsAmong, optionId, propertyReader, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
+import { defaultPattern, definitionsAmong, optionId, propertyReader, shownAsAmong, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
-import { create, fixedFolder, getRoot, loadFiles, loadRoot, saveBody, saveFile, useRoot } from "./files";
+import { create, fixedFolder, getRoot, loadFiles, loadRoot, rootOf, saveBody, saveFile, useRoot } from "./files";
 import { saveInOrder } from "./saving";
 
 /**
@@ -28,9 +28,23 @@ const NONE: readonly FileRec[] = [];
 export function readerOf(files: readonly FileRec[] | null): PropertyReader<Definition> {
   const of = files ?? NONE;
   let r = readers.get(of);
-  if (!r) readers.set(of, r = propertyReader(definitionsIn(of), of));
+  if (!r) readers.set(of, r = propertyReader(definitionsIn(of), of, shownAsAmong(of)));
   return r;
 }
+
+/** What a project's file is called by its reader; one of an account home, where nothing is shown as something else, by its name. */
+const readerFor = (f: FileRec) => (f.project_id ? readerOf(getRoot(rootOf(f)).files) : null);
+/**
+ * What a file is called wherever it is shown (#609, docs/features/properties.md "Shown as"): every place that names a
+ * file asks this, never `f.name`. The name is for naming the file, the title of its own window and sorting by name.
+ */
+export const labelOf = (f: FileRec): string => readerFor(f)?.label(f) ?? f.name;
+/** The file's name where its label is something else, to show beside it. */
+export const ownNameOf = (f: FileRec): string | null => readerFor(f)?.ownName(f) ?? null;
+/** Label and name in one line, for a tooltip. */
+export const labelTip = (f: FileRec): string => [labelOf(f), ownNameOf(f)].filter(Boolean).join(" · ");
+/** What a search by name looks at: both. */
+export const namesOf = (f: FileRec): string[] => [labelOf(f), f.name];
 
 export function useCatalogue(projectId: string) {
   const root = useRoot({ project: projectId });
@@ -69,18 +83,19 @@ export const addStarter = (projectId: string, files: readonly FileRec[] | null, 
 /** A new option for a choice: a free id and the next colour. */
 export const newOption = (def: PropertyDef, label: string) => ({ id: optionId(label, (def.options ?? []).map((o) => o.id)), label, color: ((def.options?.length ?? 0) % 8) + 1 });
 
-/** The naming pattern of a type: its file, or the default. */
-export function patternOf(patterns: readonly FileRec[], type: string): { file: FileRec | null; pattern: string; digits: number } {
+/** How a type's files are named: its naming file (the pattern, and the property they are shown as; none: their name), or the default. */
+export function patternOf(patterns: readonly FileRec[], type: string): { file: FileRec | null; pattern: string; digits: number; shownAs?: string } {
   const f = [...patterns].filter((p) => p.body?.for === type).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-  return f ? { file: f, pattern: String(f.body!.pattern), digits: Number(f.body!.digits) } : { file: null, ...defaultPattern(type) };
+  return f ? { file: f, pattern: String(f.body!.pattern), digits: Number(f.body!.digits), ...(typeof f.body!.shownAs === "string" ? { shownAs: f.body!.shownAs } : {}) } : { file: null, ...defaultPattern(type) };
 }
 
-/** Saves a type's pattern: changes its file, or makes one in Settings. In line, so two quick changes do not make two. */
-export const savePattern = (projectId: string, type: string, pattern: string, digits: number) =>
-  saveInOrder(`naming:${projectId}:${type}`, { pattern, digits }, async (c) => {
+/** Saves how a type's files are named (`shownAs` null: by their name): changes its file, or makes one in Settings. In line, so two quick changes do not make two. */
+export const saveNaming = (projectId: string, type: string, change: { pattern?: string; digits?: number; shownAs?: string | null }) =>
+  saveInOrder(`naming:${projectId}:${type}`, change, async (c) => {
     const files = getRoot({ project: projectId }).files;
     const cur = patternOf((files ?? []).filter((f) => f.type === "naming" && f.body), type);
-    const body = { for: type, ...c };
+    const shownAs = c.shownAs === undefined ? cur.shownAs : c.shownAs;
+    const body = { for: type, pattern: c.pattern ?? cur.pattern, digits: c.digits ?? cur.digits, ...(shownAs ? { shownAs } : {}) };
     if (cur.file) await saveBody(cur.file, body);
     else await create({ project: projectId }, "naming", { name: `Names of ${type}`, container: settingsOf(files), body });
   });

@@ -24,7 +24,7 @@ import { presetsIn } from "../optics";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { PhotoFactsSections } from "../photoParts";
-import { addStarter, readerOf } from "../props";
+import { addStarter, labelOf, labelTip, ownNameOf, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { useProjects } from "../projects";
 import { keyFor } from "../shortcuts";
@@ -42,6 +42,7 @@ import { Editing } from "./CanvasApp";
 import { StartScreen } from "./StartScreen";
 import { count } from "../count";
 import type { AppProps } from "./registry";
+import { FileLabel } from "../labels";
 
 const SOURCE = { own: "its own frame", default: "the default frame", picture: "the canvas's picture", none: "no frame" } as const;
 const PANELS: DockLayout = { right: { tabs: ["props"] }, bottom: { dir: "col", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }] } };
@@ -213,7 +214,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   /** Moves a file to the top of the content (adding it when it is not listed): the shot's thumbnail now. */
   const toTop = (id: string) => {
     change((x) => ({ content: [id, ...x.content.filter((c) => c !== id)] }));
-    toast(`“${map.get(id)?.name ?? "It"}” is the shot's thumbnail now${map.get(id)?.type === "progression" ? ": its first picture" : ""}`, { tone: "info" });
+    toast(`“${map.get(id) ? labelOf(map.get(id)!) : "It"}” is the shot's thumbnail now${map.get(id)?.type === "progression" ? ": its first picture" : ""}`, { tone: "info" });
   };
   const removeEntry = (i: number) => {
     const id = doc.content[i], x = map.get(id), content = doc.content.filter((_, j) => j !== i);
@@ -350,11 +351,11 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     } catch (e) { toastError(e); }
   };
   const release = async (x: FileRec) => {
-    if (!(await confirm({ title: `Make “${x.name}” a project file?`, message: `It appears in Files and in search, and other files can use it. This cannot be undone.`, confirmLabel: "Make it a project file" }))) return;
-    try { await api.releaseFile(x.id); await store.loadRoot({ project: projectId }); toast(`“${x.name}” is now a file of the project`, { tone: "info" }); } catch (e) { toastError(e); }
+    if (!(await confirm({ title: `Make “${labelOf(x)}” a project file?`, message: `It appears in Files and in search, and other files can use it. This cannot be undone.`, confirmLabel: "Make it a project file" }))) return;
+    try { await api.releaseFile(x.id); await store.loadRoot({ project: projectId }); toast(`“${labelOf(x)}” is now a file of the project`, { tone: "info" }); } catch (e) { toastError(e); }
   };
   const binIt = async () => {
-    if (!(await confirm({ danger: true, title: `Move “${f.name}” to the recycle bin?`, confirmLabel: "Move to the recycle bin", message: internal.length ? `Its ${count(internal.length, "internal file")} (${internal.map((x) => x.name).join(", ")}) ${internal.length === 1 ? "goes" : "go"} with it. The files in its content stay where they are.` : "The files in its content stay where they are." }))) return;
+    if (!(await confirm({ danger: true, title: `Move “${f.name}” to the recycle bin?`, confirmLabel: "Move to the recycle bin", message: internal.length ? `Its ${count(internal.length, "internal file")} (${internal.map(labelOf).join(", ")}) ${internal.length === 1 ? "goes" : "go"} with it. The files in its content stay where they are.` : "The files in its content stay where they are." }))) return;
     await flush();
     try { await store.bin({ project: projectId }, [f.id]); } catch (e) { toastError(e); }
   };
@@ -376,7 +377,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   // A content card dragged out of its list onto the track becomes an item there, or starts a progression.
   const toTrack = ontoTargets(() => contentRef.current, (i) => {
     const x = map.get(doc.content[i]);
-    return shot && !readonly && x && isPicture(x) ? CONTENT.of({ shot: f.id, id: x.id }, { icon: <AppIcon {...fileSlate(x)} size={20} />, name: x.name }) : null;
+    return shot && !readonly && x && isPicture(x) ? CONTENT.of({ shot: f.id, id: x.id }, { icon: <AppIcon {...fileSlate(x)} size={20} />, name: labelOf(x) }) : null;
   });
   const drops = useDropTargets();
   const pictureIn = (d: Dragged) => { const c = CONTENT.in(d); return c?.shot === f.id ? c.id : null; };
@@ -393,15 +394,15 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
       {shot ? "Add photos or canvases when there are pictures for it." : "Add photos, floor plans and other files that belong to it."}
     </EmptyState>
   ) : seen.missing ? (
-    <EmptyState icon="warning" title={seen.file ? `“${seen.file.name}” is in the recycle bin` : "This file is gone"}
-      action={<span className="sh-bar">{seen.file && <Button icon="history" onClick={() => void store.restore({ project: projectId }, [seen.file!.id]).then(() => toast(`Restored “${seen.file!.name}”, also everywhere else it was used`, { tone: "info" }), toastError)}>Restore it</Button>}
+    <EmptyState icon="warning" title={seen.file ? `“${labelOf(seen.file)}” is in the recycle bin` : "This file is gone"}
+      action={<span className="sh-bar">{seen.file && <Button icon="history" onClick={() => void store.restore({ project: projectId }, [seen.file!.id]).then(() => toast(`Restored “${labelOf(seen.file!)}”, also everywhere else it was used`, { tone: "info" }), toastError)}>Restore it</Button>}
         {previewing && <Button variant="quiet" icon="close" onClick={() => removeEntry(doc.content.indexOf(previewing))}>Remove the item</Button>}</span>} />
   ) : (
     <>
       <div className="sh-box" onDblClick={() => entry && (entry.type === "canvas" ? edit(entry.id) : open(entry))}>{isPicture(entry ?? undefined) ? <Pic seen={seen} mode={mode} overlay={over} label /> : <Pic seen={seen} />}</div>
       <span className="sh-caption">
         {fromProg && <><span className="sh-rec" />{progFile!.name} · <span className="oc-num">{clock(tt)}</span> ·</>}
-        <AppIcon {...fileSlate(entry!)} size={20} />{entry!.name}{seen.name && <> · {seen.name} <small>({SOURCE[seen.source]})</small></>}{entry!.internal_of && <Badge icon="lock">internal</Badge>}
+        <AppIcon {...fileSlate(entry!)} size={20} />{labelOf(entry!)}{seen.name && <> · {seen.name} <small>({SOURCE[seen.source]})</small></>}{entry!.internal_of && <Badge icon="lock">internal</Badge>}
       </span>
       <span className="sh-stageacts">
         {previewing && pdoc && <Button size="sm" icon="slideshow" title="Show the picture at the progression's playhead again" onClick={() => setPreview(null)}>Back to the playhead</Button>}
@@ -442,8 +443,8 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
         {internal.length > 0 && (
           <PropertySection title={`Internal files · ${internal.length}`} icon="lock">
             <ul className="sh-internal">{internal.map((x) => (
-              <li key={x.id}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-internal__name">{x.name}<small>{role(x)}</small></span>
-                {x.type === "canvas" && <Button size="sm" variant="quiet" icon="edit" label={`Edit ${x.name} here`} onClick={() => edit(x.id)} />}
+              <li key={x.id}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-internal__name">{labelOf(x)}<small>{ownNameOf(x) && `${ownNameOf(x)} · `}{role(x)}</small></span>
+                {x.type === "canvas" && <Button size="sm" variant="quiet" icon="edit" label={`Edit ${labelOf(x)} here`} onClick={() => edit(x.id)} />}
                 {x.type === "progression" && <Button size="sm" variant="quiet" icon="slideshow" label={`Open ${x.name} in the panel`} onClick={() => pickProgression(x.id)} />}
                 {!readonly && (x.type !== "progression" || !doc.content.includes(x.id)) && <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[...(unused(x) ? [{ id: "list", label: "List it in the content", icon: "plus" as const }] : []), ...(x.type === "progression" ? [] : [{ id: "release", label: "Make it a project file…", icon: "external" as const }, { id: "delete", label: "Delete", icon: "trash" as const, danger: true, disabled: !unused(x) }])]}
                   onSelect={(a) => (a === "list" ? change((c) => ({ content: [...c.content, x.id] })) : a === "release" ? void release(x) : void store.bin({ project: projectId }, [x.id]).catch(toastError))} />}
@@ -478,7 +479,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
           ? <span className="sh-bar"><NumberInput size="sm" value={it.data.ms / n / 1000} unit="s" min={0.1} max={600 / n} step={0.1} onChange={(v) => patchItem(it.key, { ms: Math.min(Math.floor(ITEM_MS.max / n / 100) * 100, Math.max(100, Math.round(v * 10) * 100)) * n })} />{n > 1 && <small className="oc-num">{clock(it.data.ms)} in all</small>}</span>
           : <span className="oc-num">{clock(times[i])} of {clock(total)}</span>}</PropertyRow>
         {k === "zoom" && <PropertyRow label="Zoom" value={it.data.zoom!.mode === "steps" ? `In steps: ${frames.map((x) => x.name).join(", ")}` : `Smooth, ${frames[0]?.name ?? "?"} → ${frames[frames.length - 1]?.name ?? "?"}${it.data.zoom!.ease ? ", eased" : ""}`} />}
-        {k === "zoom" && base && <PropertyRow label="Made from" value={base.name} />}
+        {k === "zoom" && base && <PropertyRow label="Made from" value={labelOf(base)} />}
         {it.data.move && <PropertyRow label="Moves"><Checkbox checked={it.data.move.ease} onChange={(c) => patchItem(it.key, { move: { ...it.data.move!, ease: c } })}>Ease in and out</Checkbox></PropertyRow>}
         {(it.data.move || it.data.zoom?.mode === "smooth") && <PropertyRow label="Look through"><span className="sh-bar" style={{ flex: 1 }}><Slider min={0} max={100} value={Math.round((i === atI ? atU : 0) * 100)} onChange={(v) => { setPlaying(false); seek(starts[i] + (v / 100) * times[i] * 0.999); }} /><b className="oc-num">{focusSeen?.name}</b></span></PropertyRow>}
         {k !== "zoom" && !it.data.move && frames.length > 0 && <PropertyRow label="Shows"><Select size="sm" value={it.data.frame ?? ""} onChange={(v) => patchItem(it.key, { frame: v || undefined })} options={[{ value: "", label: "The canvas as a whole" }, ...frames.map((x) => ({ value: x.id, label: `Frame ${x.name}` }))]} /></PropertyRow>}
@@ -498,10 +499,10 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     <>
       <header className="sh-head">
         <span className="sh-head__art sh-box"><Pic seen={(focusSeen ?? seen)!} overlay={focusItem && prog?.overlayShown ? overlaySrc : null} /></span>
-        <strong>{tabFile.name}</strong>
+        <strong title={labelTip(tabFile)}>{labelOf(tabFile)}</strong>
         <span className="sh-head__type"><AppIcon {...fileSlate(tabFile)} size={20} />{kindOf(tabFile.type).label}<span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="external" onClick={() => open(tabFile)}>Open</Button>{tabFile.type === "canvas" && <Button size="sm" icon="edit" onClick={() => edit(tabFile.id)}>Edit here</Button>}</span>
       </header>
-      {tabFile.internal_of && <Banner tone="info" icon="lock" action={tabFile.internal_of === f.id ? <Button size="sm" variant="quiet" onClick={() => void release(tabFile)}>Make it a project file</Button> : undefined}>An internal file of {tabFile.internal_of === f.id ? `this ${kind.label.toLowerCase()}` : map.get(tabFile.internal_of)?.name ?? "this shot"}.</Banner>}
+      {tabFile.internal_of && <Banner tone="info" icon="lock" action={tabFile.internal_of === f.id ? <Button size="sm" variant="quiet" onClick={() => void release(tabFile)}>Make it a project file</Button> : undefined}>An internal file of {tabFile.internal_of === f.id ? `this ${kind.label.toLowerCase()}` : map.get(tabFile.internal_of) ? labelOf(map.get(tabFile.internal_of)!) : "this shot"}.</Banner>}
       <PropertyList key={tabFile.id + (focusItem ? focusItem.key : "c")}>
         {focusItem && prog && itemSection(focusItem, fi)}
         {tabFile.type === "photo" && <PhotoFactsSections f={tabFile} map={map} />}
@@ -509,7 +510,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
       </PropertyList>
     </>
   );
-  const entryLabel = chosen.length > 1 && !previewing ? `${chosen.length} items` : tabFile?.name;
+  const entryLabel = chosen.length > 1 && !previewing ? `${chosen.length} items` : tabFile && labelOf(tabFile);
 
   // ---------- The progression panel ----------
   const progBody = shot && (pdoc ? editor.body : (
@@ -573,7 +574,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     if (editing) { if (x?.type === "canvas") setEditing(id); else done(); }
   };
   const openEntry = (id: string) => { const x = map.get(id); if (x && !x.deleted_at) { if (x.type === "progression") pickProgression(id); else if (x.type === "canvas") edit(id); else open(x); } };
-  const missingName = (x?: FileRec) => (x ? `${x.name} · in the recycle bin` : "Missing file");
+  const missingName = (x?: FileRec) => (x ? `${labelOf(x)} · in the recycle bin` : "Missing file");
   const metaOf = (x: FileRec | undefined) => {
     if (!x) return "";
     if (x.type === "progression") { const p = x.id === progFile?.id ? pdoc : null, its = p?.items ?? (x.refs ?? []).filter((r) => r.kind === "item"), ms = x.id === progFile?.id ? total : timesOf({ ...newProgression(), ...(x.body as Partial<Progression>) }, (x.refs ?? []).filter((r) => r.kind === "item").map((r) => ({ to: r.to, data: r.data as unknown as ItemData })), map).reduce((a, b) => a + b, 0); return `${count(its.length, "item")} · ${clock(ms)}`; }
@@ -595,7 +596,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const throughList = through.length > 0 && (
     <details className="sh-through"><summary>{through.length} {through.length === 1 ? "file counts" : "files count"} as content through a progression without being listed</summary>
       <div className="sh-chips">{through.map((id) => { const x = map.get(id)!, edited = naming.edit(x); return edited ? <span key={id} data-file-id={id}>{edited}</span> : <button key={id} data-file-id={id} type="button" className="st-tag" onClick={() => { setPreview(null); setPlaying(false); const i = items.findIndex((it) => it.to === id); if (i >= 0) { seek(starts[i]); setSel([items[i].key]); } }}
-        onContextMenu={(e) => { e.preventDefault(); if (!readonly) contextMenu(e, [{ id: "list", label: "List it in the content", icon: "plus", run: () => change((c) => ({ content: [...c.content, id] })) }, { id: "thumb", label: "Use as thumbnail", icon: "image", run: () => toTop(id) }, named(x) && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("shot", "rename"), run: () => naming.rename(x) }]); }}><AppIcon {...fileSlate(x)} size={16} />{x.name}</button>; })}</div>
+        onContextMenu={(e) => { e.preventDefault(); if (!readonly) contextMenu(e, [{ id: "list", label: "List it in the content", icon: "plus", run: () => change((c) => ({ content: [...c.content, id] })) }, { id: "thumb", label: "Use as thumbnail", icon: "image", run: () => toTop(id) }, named(x) && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("shot", "rename"), run: () => naming.rename(x) }]); }}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button>; })}</div>
     </details>
   );
   const isCur = (id: string) => (map.get(id)?.type === "progression" ? id === progFile?.id : previewing === id);
@@ -607,13 +608,13 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
           return (
             <li key={id} data-sort data-file-id={id} role="button" tabIndex={0} className={cx("sh-line", isCur(id) && "is-current", missing && "is-missing")} style={sortL.style(i)} onPointerDown={readonly ? undefined : sortL.start(i)} onKeyDown={readonly ? undefined : sortL.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}>
               <Icon name="grip" size={12} /><span className="sh-line__art sh-box"><Pic seen={s} /></span>
-              <span className="sh-line__name">{missing ? missingName(x) : naming.edit(x!) ?? x!.name}{i === thumbAt && <> <Badge tone="accent">Thumbnail</Badge></>}</span>
+              <span className="sh-line__name">{missing ? missingName(x) : naming.edit(x!) ?? <FileLabel f={x!} />}{i === thumbAt && <> <Badge tone="accent">Thumbnail</Badge></>}</span>
               <span className="sh-line__type">{x && !missing && <><AppIcon {...fileSlate(x)} size={20} />{metaOf(x)}</>}</span>
               {menuOf(id, i)}
             </li>
           );
         })}
-        {sortL.ghost((i) => <div className="sh-line is-current"><Icon name="grip" size={12} /><span className="sh-line__art sh-box"><Pic seen={entryOf(doc.content[i]).s} /></span><span className="sh-line__name">{map.get(doc.content[i])?.name}</span></div>)}
+        {sortL.ghost((i) => <div className="sh-line is-current"><Icon name="grip" size={12} /><span className="sh-line__art sh-box"><Pic seen={entryOf(doc.content[i]).s} /></span><span className="sh-line__name">{map.has(doc.content[i]) && labelOf(map.get(doc.content[i])!)}</span></div>)}
       </ul>
       {throughList}
     </>
@@ -625,13 +626,13 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
           return (
             <div key={id} data-sort data-file-id={id} role="button" tabIndex={0} className={cx("sh-tile", isCur(id) && "is-current", id === progFile?.id && "is-active", missing && "is-missing")} style={sortC.style(i)} onPointerDown={readonly ? undefined : sortC.start(i)} onKeyDown={readonly ? undefined : sortC.keys(i)} onClick={() => clickEntry(id)} onDblClick={() => openEntry(id)} onContextMenu={rightMenu(id, i)}>
               <span className="sh-tile__art sh-box"><Pic seen={s} />{x && !missing && x.type !== "photo" && <span className="sh-tile__type"><AppIcon {...fileSlate(x)} size={20} /></span>}{x?.internal_of && <span className="sh-tile__lock" title="An internal file"><Icon name="lock" size={10} /></span>}{i === thumbAt && <span className="sh-tile__thumb">Thumbnail</span>}</span>
-              <span className="sh-tile__name">{missing ? missingName(x) : naming.edit(x!) ?? x!.name}</span>
+              <span className="sh-tile__name" title={missing ? undefined : labelTip(x!)}>{missing ? missingName(x) : naming.edit(x!) ?? labelOf(x!)}</span>
               <span className="sh-tile__meta">{!missing && metaOf(x)}</span>
               {menuOf(id, i)}
             </div>
           );
         })}
-        {sortC.ghost((i) => <div className="sh-tile is-current"><span className="sh-tile__art sh-box"><Pic seen={entryOf(doc.content[i]).s} /></span><span className="sh-tile__name">{map.get(doc.content[i])?.name}</span></div>)}
+        {sortC.ghost((i) => <div className="sh-tile is-current"><span className="sh-tile__art sh-box"><Pic seen={entryOf(doc.content[i]).s} /></span><span className="sh-tile__name">{map.has(doc.content[i]) && labelOf(map.get(doc.content[i])!)}</span></div>)}
       </div>
       {throughList}
     </>
@@ -658,20 +659,20 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
           <div className="sh-edit">
             <div className="sh-host">
               <Button size="sm" icon="arrow-left" onClick={done}>Back to {f.name}</Button>
-              <span className="sh-host__crumb"><AppIcon {...fileSlate(f)} size={20} />{f.name}{editFile.internal_of && editFile.internal_of !== f.id && <><Icon name="chevron-right" size={12} /><AppIcon kind="file" glyph="slideshow" color={10} size={20} />{map.get(editFile.internal_of)?.name}</>}<Icon name="chevron-right" size={12} /><AppIcon {...fileSlate(editFile)} size={20} /><strong>{editFile.id === pdoc?.overlay ? "Overlay" : editFile.name}</strong></span>
+              <span className="sh-host__crumb"><AppIcon {...fileSlate(f)} size={20} />{f.name}{editFile.internal_of && editFile.internal_of !== f.id && <><Icon name="chevron-right" size={12} /><AppIcon kind="file" glyph="slideshow" color={10} size={20} />{map.get(editFile.internal_of)?.name}</>}<Icon name="chevron-right" size={12} /><AppIcon {...fileSlate(editFile)} size={20} /><strong>{editFile.id === pdoc?.overlay ? "Overlay" : labelOf(editFile)}</strong></span>
               <span className="sh-host__note">{editFile.internal_of ? <><Icon name="lock" size={12} /> Internal file of this {kind.label.toLowerCase()}</> : <><Icon name="link" size={12} /> A project file: changes show everywhere it is used</>}</span>
               <span style={{ flex: 1 }} />
               {overlayEditing && <Checkbox checked={dim} onChange={setDim}>Dim the backdrop</Checkbox>}
               <Button size="sm" variant="primary" icon="check" onClick={done}>Done</Button>
             </div>
-            {overlayEditing && <div className="sh-backnote"><Icon name="image" size={12} />{backdropSeen?.file && !backdropSeen.missing ? <>Behind the overlay: <strong>{backdropSeen.file.name}</strong>{backdropSeen.name && <> · {backdropSeen.name}</>} at <span className="oc-num">{clock(tt)}</span>. Scrub the progression to change it.</> : "The progression is empty: nothing behind the overlay."}</div>}
+            {overlayEditing && <div className="sh-backnote"><Icon name="image" size={12} />{backdropSeen?.file && !backdropSeen.missing ? <>Behind the overlay: <strong>{labelOf(backdropSeen.file)}</strong>{backdropSeen.name && <> · {backdropSeen.name}</>} at <span className="oc-num">{clock(tt)}</span>. Scrub the progression to change it.</> : "The progression is empty: nothing behind the overlay."}</div>}
             <Editing key={editFile.id} holderRef={canvasHolder} file={editFile} files={files} projectId={projectId} active={active} hosted live={project?.canvas_live}
               me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf}
               backdrop={overlayEditing && backdropSeen && !backdropSeen.missing ? <span className={cx("sh-box sh-backdrop", dim && "is-dim")}><Pic seen={backdropSeen} mode="crop" /></span> : undefined} />
           </div>
         ) : <div className={cx("sh-stage", (!seen || seen.missing) && "is-empty")}>{stage}</div>}
       </Dock>
-      <StatusBar>{doc.content.length} in the content{through.length > 0 && <>, {through.length} more through progressions</>}{progFile && pdoc && <> · {progFile.name}: {count(items.length, "item")}, {clock(total)}{sel.length > 0 && <>, {sel.length} selected</>}</>}{internal.length > 0 && <> · {count(internal.length, "internal file")}</>}{playing && <> · playing <strong className="oc-num">{clock(tt)}</strong></>}{editing && <> · editing <strong>{editFile?.name}</strong> in place</>}{readonly && <> · read-only{lock.live ? ", live" : " · updated every 5 s"}</>}</StatusBar>
+      <StatusBar>{doc.content.length} in the content{through.length > 0 && <>, {through.length} more through progressions</>}{progFile && pdoc && <> · {progFile.name}: {count(items.length, "item")}, {clock(total)}{sel.length > 0 && <>, {sel.length} selected</>}</>}{internal.length > 0 && <> · {count(internal.length, "internal file")}</>}{playing && <> · playing <strong className="oc-num">{clock(tt)}</strong></>}{editing && <> · editing <strong>{editFile && labelOf(editFile)}</strong> in place</>}{readonly && <> · read-only{lock.live ? ", live" : " · updated every 5 s"}</>}</StatusBar>
       {adding && <AddFiles title={adding.to === "prog" ? `Add pictures to ${progFile?.name ?? "a new progression"}` : `Add files to the content of ${f.name}`} pictures={adding.to === "prog"} files={files} ctx={ctx} self={f.id} onAdd={addRefs} onClose={() => setAdding(null)} />}
       {gen != null && <Generator files={files} presets={presetList} ctx={ctx} inShot={inShot} start={gen.start ?? (entry?.type === "photo" ? entry.id : undefined)}
         editing={gen.edit && map.get(gen.edit.to) ? { canvas: map.get(gen.edit.to)!, data: gen.edit.data } : undefined}
@@ -683,5 +684,5 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
 
 /** A file as a chip that opens it. */
 function Chip({ f, onOpen }: { f: FileRec; onOpen: (f: FileRec) => void }) {
-  return <button type="button" className="st-tag" title={`Open ${f.name}`} onClick={() => onOpen(f)}><AppIcon {...fileSlate(f)} size={16} />{f.name}</button>;
+  return <button type="button" className="st-tag" title={`Open ${labelTip(f)}`} onClick={() => onOpen(f)}><AppIcon {...fileSlate(f)} size={16} />{labelOf(f)}</button>;
 }

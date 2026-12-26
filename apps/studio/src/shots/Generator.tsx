@@ -14,6 +14,7 @@ import type { Preset } from "../optics";
 import { Pic } from "./Pic";
 import { seeBetween, seeFrame, type PicCtx } from "./picture";
 import { clock } from "./progressionParts";
+import { labelOf, labelTip } from "../props";
 
 /** What the generator hands back: the canvas's photo, name and frames, and the zoom block's data; `canvas` when it changes one. */
 export interface Made { photo: string; name: string; frames: CanvasFrame[]; item: ItemData; canvas?: string }
@@ -116,15 +117,15 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
   const card = (p: FileRec) => {
     const why = zoomBlocker(p);
     return (
-      <ThumbnailTile key={p.id} className={cx("sh-src", why && "is-off")} src={p.photo?.stored.thumbnail ? imageUrl(p.id, "thumbnail") : undefined} name={p.name}
-        meta={why ?? (p.photo?.frame?.focal ? `taken at ${p.photo.frame.focal} mm` : `angle of view ${Math.round(p.photo!.angle_of_view!.horizontal)}°`)} selected={p.id === photo.id} disabled={!!why} title={why ?? p.name}
+      <ThumbnailTile key={p.id} className={cx("sh-src", why && "is-off")} src={p.photo?.stored.thumbnail ? imageUrl(p.id, "thumbnail") : undefined} name={labelOf(p)}
+        meta={why ?? (p.photo?.frame?.focal ? `taken at ${p.photo.frame.focal} mm` : `angle of view ${Math.round(p.photo!.angle_of_view!.horizontal)}°`)} selected={p.id === photo.id} disabled={!!why} title={why ?? labelTip(p)}
         onClick={() => { if (!why) { setPhoto(p.id); setAt(0); } }} />
     );
   };
 
   return (
     <Dialog fixed className="sh-gen" title={title} onClose={onClose}
-      footer={<><span className="sh-hint">{smooth ? `One internal canvas on ${photo.name} with the start and end frame, and one smooth zoom (${clock(total)}), ${where}.` : `One internal canvas on ${photo.name} with ${frames.length} frames, and one zoom block of ${frames.length} pictures (${clock(total)}), ${where}.`}</span><span style={{ flex: 1 }} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => onMake({ photo: photo.id, name: name.trim() || fallback, frames, item, canvas: editing?.canvas.id })}>{editing ? "Apply" : "Generate"}</Button></>}>
+      footer={<><span className="sh-hint">{smooth ? `One internal canvas on ${labelOf(photo)} with the start and end frame, and one smooth zoom (${clock(total)}), ${where}.` : `One internal canvas on ${labelOf(photo)} with ${frames.length} frames, and one zoom block of ${frames.length} pictures (${clock(total)}), ${where}.`}</span><span style={{ flex: 1 }} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => onMake({ photo: photo.id, name: name.trim() || fallback, frames, item, canvas: editing?.canvas.id })}>{editing ? "Apply" : "Generate"}</Button></>}>
       <div className="sh-gen__grid">
         <div className="sh-gen__form">
           <FormField label="Photo" hint="A zoom is cut from one photo. It needs the photo's angle of view.">
@@ -175,7 +176,7 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
           {many && <Banner tone="warning">{mms.length} focal lengths: only the first {MAX} are made. Take a larger step, or a smooth zoom.</Banner>}
           {!ok && <Banner tone="warning">{smooth ? "Start and end are the same focal length." : "At least two focal lengths are needed."}</Banner>}
           {beyond.length > 0 && <Banner tone="info">{beyond.length === frames.length ? "Every frame" : beyond.map((f) => f.name).join(", ")}: sees more than the photo shows.</Banner>}
-          {!inShot.has(photo.id) && <Banner tone="info">{photo.name} is not in this shot yet; the zoom brings it in.</Banner>}
+          {!inShot.has(photo.id) && <Banner tone="info">{labelOf(photo)} is not in this shot yet; the zoom brings it in.</Banner>}
         </div>
       </div>
     </Dialog>

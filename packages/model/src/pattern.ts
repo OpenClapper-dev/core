@@ -92,4 +92,10 @@ export const partReads = (p: PatternPart): string[] => [
   p.fallback && "property" in p.fallback ? p.fallback.property : undefined,
 ].filter((x): x is string => !!x);
 
+/** Those of them whose text it takes: not a reference it only follows, nor what a counter groups by. */
+export const partTexts = (p: PatternPart): string[] => [
+  "property" in p ? p.of ?? p.property : "counter" in p && p.orderBy !== BY_NAME ? p.orderBy : undefined,
+  p.fallback && "property" in p.fallback ? p.fallback.property : undefined,
+].filter((x): x is string => !!x);
+
 export const patternParts = (p: Pattern | undefined): PatternPart[] => (p ?? []).filter((x): x is PatternPart => typeof x !== "string");

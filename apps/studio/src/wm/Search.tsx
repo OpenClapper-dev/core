@@ -6,7 +6,7 @@ import * as store from "../files";
 import { useFileArt } from "../fileArt";
 import { kindOf } from "../fileKinds";
 import * as ops from "../fileOps";
-import { readerOf } from "../props";
+import { labelOf, ownNameOf, readerOf } from "../props";
 import * as wm from "./wm";
 
 /** Results per group: the newest files first, so an empty query shows the recent ones. */
@@ -28,11 +28,12 @@ export function Search({ projectId, onClose }: { projectId: string; onClose: () 
   const art = useFileArt(both, byId);
 
   const where = (f: FileRec, inHome: boolean) => {
-    const path = store.pathOf(inHome ? homeFiles : files, f.container).map((x) => x.name);
+    const path = store.pathOf(inHome ? homeFiles : files, f.container).map(labelOf);
     return `${kindOf(f.type).label} · ${[inHome ? "Home" : "Project", ...path].join(" › ")}`;
   };
   const fileItem = (f: FileRec, inHome: boolean): PaletteItem => {
-    return { id: `file-${f.id}`, group: "Files", label: f.name, meta: where(f, inHome), values: inHome ? [] : readerOf(project.files).texts(f), art: art.icon(f, 24) };
+    const own = ownNameOf(f);
+    return { id: `file-${f.id}`, group: "Files", label: labelOf(f), also: own ?? undefined, meta: where(f, inHome), values: inHome ? [] : readerOf(project.files).texts(f), art: art.icon(f, 24) };
   };
   const items: PaletteItem[] = useMemo(() => {
     const listed = (list: FileRec[]) => list.filter((f) => !f.internal_of && !f.fixed && !["preferences", "property", "naming"].includes(f.type)).sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));

@@ -5,6 +5,7 @@ import { aspectFrame, opticsFrame } from "@openclapper/fov-math";
 import { frameOptics, type CanvasBody, type PresetBody } from "@openclapper/model";
 import { authHeaders, canvasImageUrl, getFile, webUrl, type FileRec } from "../api";
 import { libraryFile, loadLibrary } from "../media/library";
+import { useNames } from "../media/values";
 import { useBack } from "../shell/back";
 import { Block, Button, FIXED, Header, Hint, makeStyles, Screen, Seg, type, useTheme } from "../ui";
 
@@ -40,6 +41,7 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
   const [baseId, setBaseId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("crop");
   const [failed, setFailed] = useState(false);
+  const names = useNames();
   useEffect(() => { getFile(canvas.id).then((f) => { setBody(f.body as unknown as CanvasBody); setBaseId(((f as FileRec & { refs?: { kind: string; to: string }[] }).refs ?? []).find((r) => r.kind === "base")?.to ?? null); }, () => setFailed(true)); }, [canvas.id, canvas.updated_at]);
   const base = baseId ? libraryFile(baseId) : null;
   const aspect = body ? (body.surface.kind === "photo" ? (base?.photo ? base.photo.width / base.photo.height : 4 / 3) : body.surface.aspect) : 4 / 3;
@@ -52,7 +54,7 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
   const img = { uri: canvasImageUrl(canvas, "render"), headers: authHeaders() };
   const surfaceW = shown === "crop" && pic ? bw / pic.w : bw, surfaceH = surfaceW / aspect;
   return (
-    <Screen header={<Header title={canvas.name} sub="Canvas" onBack={back} actions={[{ icon: "brush", label: "Edit the canvas", onPress: onEdit }]} />}>
+    <Screen header={<Header title={names.label(canvas)} sub={names.line(canvas, "Canvas")} onBack={back} actions={[{ icon: "brush", label: "Edit the canvas", onPress: onEdit }]} />}>
       <View style={{ alignItems: "center", paddingVertical: 16 }}>
         <View style={{ width: bw, height: bh, overflow: "hidden", backgroundColor: FIXED.photoBg }}>
           <Image source={img} onError={() => setFailed(true)} style={{ position: "absolute", width: surfaceW, height: surfaceH, left: shown === "crop" && pic ? -pic.x * surfaceW : 0, top: shown === "crop" && pic ? -pic.y * surfaceH : 0 }} />

@@ -6,7 +6,7 @@ import { Button, DateInput, DropdownMenu, NumberInput, Segmented, Select, TextIn
 import { isDate, isGroup, OP_LABELS, OPS_BY_KIND, propertyField, SYSTEM_FIELDS, type FilterField, type FilterGroup, type FilterOp, type FilterRule } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { kindOf } from "./fileKinds";
-import type { Definition } from "./props";
+import { labelOf, type Definition } from "./props";
 
 const needsValue = (op: FilterOp) => op !== "empty" && op !== "not_empty";
 const isList = (op: FilterOp) => op === "in" || op === "not_in";
@@ -17,12 +17,12 @@ export function filterFields(defs: readonly Definition[], files: readonly FileRe
   const types = [...new Set(files.filter((f) => !f.fixed && !["property", "naming"].includes(f.type)).map((f) => f.type))];
   const holders = files.filter((f) => kindOf(f.type).holds && !f.fixed);
   return [
-    ...SYSTEM_FIELDS.map((f) => (f.id === "type" ? { ...f, options: types.map((t) => ({ id: t, label: kindOf(t).label })) } : f.id === "container" ? { ...f, options: holders.map((h) => ({ id: h.id, label: h.name })) } : f)),
+    ...SYSTEM_FIELDS.map((f) => (f.id === "type" ? { ...f, options: types.map((t) => ({ id: t, label: kindOf(t).label })) } : f.id === "container" ? { ...f, options: holders.map((h) => ({ id: h.id, label: labelOf(h) })) } : f)),
     ...defs.map((d) => {
       const field = propertyField(d.id, d.name, d.def);
       if (d.def.field !== "reference") return field;
       const targets = d.def.targets ?? [];
-      return { ...field, options: files.filter((f) => !f.fixed && !f.internal_of && (targets.length ? targets.includes(f.type) : true)).map((f) => ({ id: f.id, label: f.name })) };
+      return { ...field, options: files.filter((f) => !f.fixed && !f.internal_of && (targets.length ? targets.includes(f.type) : true)).map((f) => ({ id: f.id, label: labelOf(f) })) };
     }),
   ];
 }

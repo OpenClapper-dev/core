@@ -8,6 +8,7 @@ import { appDef, appFor, launch } from "./apps/registry";
 import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { openDialog, prompt, toast, toastError } from "./hosts";
+import { labelOf } from "./props";
 
 /**
  * What a person does with files, wherever they do it (the Files app, the desktop, the bin): each
@@ -22,7 +23,7 @@ export const dragFiles = (e: PointerEvent, map: ReadonlyMap<string, FileRec>, li
   const files = list(), [f] = files;
   if (!f) return null;
   const l = lookOf(f, map), many = files.length > 1;
-  return FILES.of(files.map((x) => x.id), { icon: many ? <Icon name="files" /> : <AppIcon {...l.slate} size={20} />, name: many ? count(files.length) : f.name, count: files.length });
+  return FILES.of(files.map((x) => x.id), { icon: many ? <Icon name="files" /> : <AppIcon {...l.slate} size={20} />, name: many ? count(files.length) : labelOf(f), count: files.length });
 }, onEnd);
 
 /** What is wrong with a file's name, or null. */
@@ -91,7 +92,7 @@ export async function binFiles(root: Root, list: FileRec[]): Promise<void> {
   const ids = ok.map((f) => f.id);
   try {
     await store.bin(root, ids);
-    toast(ok.length === 1 ? `“${ok[0].name}” moved to the recycle bin` : `${count(ok.length)} moved to the recycle bin`, { action: { label: "Undo", onClick: () => void store.restore(root, ids).catch(toastError) } });
+    toast(ok.length === 1 ? `“${labelOf(ok[0])}” moved to the recycle bin` : `${count(ok.length)} moved to the recycle bin`, { action: { label: "Undo", onClick: () => void store.restore(root, ids).catch(toastError) } });
   } catch (e) { toastError(e); }
 }
 
@@ -118,8 +119,8 @@ export async function moveFiles(root: Root, files: readonly FileRec[], list: Fil
   const from = new Map(moving.map((f) => [f.id, f.container]));
   try {
     await store.move(root, moving.map((f) => f.id), container);
-    const where = container ? `“${store.byId(files).get(container)?.name ?? "the folder"}”` : "the top level";
-    toast(`${moving.length === 1 ? `“${moving[0].name}”` : count(moving.length)} moved to ${where}`, {
+    const into = container ? store.byId(files).get(container) : null, where = container ? `“${into ? labelOf(into) : "the folder"}”` : "the top level";
+    toast(`${moving.length === 1 ? `“${labelOf(moving[0])}”` : count(moving.length)} moved to ${where}`, {
       action: { label: "Undo", onClick: () => { for (const back of new Set(from.values())) void store.move(root, moving.filter((f) => from.get(f.id) === back).map((f) => f.id), back).catch(toastError); } },
     });
     return true;
@@ -146,7 +147,7 @@ export async function makeShortcut(root: Root, files: readonly FileRec[], target
 export function folderNodes(files: readonly FileRec[], parent: string | null, skip: ReadonlySet<string> = new Set()): TreeNodeData[] {
   return files.filter((f) => kindOf(f.type).holds && f.container === parent && !f.internal_of && !skip.has(f.id))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }))
-    .map((f) => ({ id: f.id, label: f.name, icon: f.fixed ? fixedGlyph(f.fixed) : kindOf(f.type).glyph, children: folderNodes(files, f.id, skip) }));
+    .map((f) => ({ id: f.id, label: labelOf(f), icon: f.fixed ? fixedGlyph(f.fixed) : kindOf(f.type).glyph, children: folderNodes(files, f.id, skip) }));
 }
 
 function FolderPicker({ files, rootLabel, skip, title, onPick, close }: { files: readonly FileRec[]; rootLabel: string; skip: ReadonlySet<string>; title: string; onPick: (container: string | null) => void; close: () => void }) {
@@ -161,5 +162,5 @@ function FolderPicker({ files, rootLabel, skip, title, onPick, close }: { files:
 /** Ask where to, then move. */
 export function moveFilesTo(root: Root, files: readonly FileRec[], list: FileRec[], rootLabel: string) {
   const skip = new Set(list.flatMap((f) => [...store.subtree(files, f.id)]));
-  openDialog((close) => <FolderPicker files={files} rootLabel={rootLabel} skip={skip} close={close} title={list.length === 1 ? `Move “${list[0].name}” to…` : `Move ${count(list.length)} to…`} onPick={(c) => void moveFiles(root, files, list, c)} />);
+  openDialog((close) => <FolderPicker files={files} rootLabel={rootLabel} skip={skip} close={close} title={list.length === 1 ? `Move “${labelOf(list[0])}” to…` : `Move ${count(list.length)} to…`} onPick={(c) => void moveFiles(root, files, list, c)} />);
 }

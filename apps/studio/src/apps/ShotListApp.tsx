@@ -21,7 +21,7 @@ import { usePending } from "../saving";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn } from "../optics";
 import { positionOf } from "../places/map";
-import { readerOf, setValues, type Definition } from "../props";
+import { labelOf, ownNameOf, readerOf, setValues, type Definition } from "../props";
 import { CoverArt, coverOf } from "../shots/Cover";
 import { registerFileLook } from "../fileKinds";
 import { Day, useNow } from "../shotlist/day";
@@ -97,7 +97,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
   const location = live(ctx, doc.location);
   const locations = [...ctx.files.values()].filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const pos = location ? positionOf(location, ctx.defs) : null;
-  const place = location ? { name: location.name, position: pos } : null;
+  const place = location ? { name: labelOf(location), position: pos } : null;
   const shots = shotRows(doc.rows);
   const done = shots.filter((e) => e.done).length;
   const duplicate = async () => {
@@ -131,7 +131,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
       const s = p.slots[i];
       if (!s) return [];
       return [{ key: rowKey(r), start: s.start, end: s.end, label: labels[i], block: r.kind === "block", light: r.kind === "shot" ? lightOf(r.shot) : null, out: s.state !== "ok",
-        title: `${r.kind === "block" ? r.name : `${labels[i]} · ${live(ctx, r.shot)?.name ?? "A shot that is gone"}`} · ${clockOf(s.start)}–${clockOf(s.end)}` }];
+        title: `${r.kind === "block" ? r.name : `${labels[i]} · ${live(ctx, r.shot) ? labelOf(live(ctx, r.shot)!) : "A shot that is gone"}`} · ${clockOf(s.start)}–${clockOf(s.end)}` }];
     })} />,
     after: <><Budgets p={p} sun={sun} /><Summary p={p} call={callMin} live={nowMin != null} noLight={!lightDef} /></>,
   } : undefined;
@@ -147,7 +147,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
           </span>
           <Icon name="pin" />
           <Select aria-label="Location" style={{ width: 220 }} value={doc.location ?? ""} onChange={(v) => void save({ location: v || null })}
-            options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, ctx.defs) ? l.name : `${l.name} (no Position)` })),
+            options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, ctx.defs) ? labelOf(l) : `${labelOf(l)} (no Position)` })),
               ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
           <ToolbarSpacer />
           <DropdownMenu icon="hourglass" label="Add block" align="end" onSelect={addBlock}
@@ -245,7 +245,7 @@ function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf
       );
     }
     const shot = missing.has(r.shot) ? undefined : live(ctx, r.shot);
-    const facts = shotFacts(shot, ctx.read);
+    const facts = shotFacts(shot, ctx.read), own = shot && ownNameOf(shot);
     const prob = s && slotProblem(light, s);
     return (
       <>
@@ -254,8 +254,8 @@ function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf
         {when}
         <Thumb f={shot} ctx={ctx} />
         <span className="sl-row__main">
-          <span className="sl-row__name">{shot?.name ?? "A shot that is gone (in the recycle bin or deleted)"}</span>
-          {prob ? <span className="slp-prob"><Icon name="warning" size={12} />{prob}</span> : <span className="sl-row__set">{facts.set ? <><Icon name="building" size={12} />{facts.set}</> : shot ? "No set" : ""}</span>}
+          <span className="sl-row__name">{shot ? labelOf(shot) : "A shot that is gone (in the recycle bin or deleted)"}</span>
+          {prob ? <span className="slp-prob"><Icon name="warning" size={12} />{prob}</span> : <span className="sl-row__set">{own && <span>{own} ·</span>}{facts.set ? <><Icon name="building" size={12} />{facts.set}</> : shot ? "No set" : ""}</span>}
         </span>
         {lightDef && shotAlive && <span data-nodrag><DropdownMenu className="slp-pick" variant="quiet" size="sm" label={<LightTag light={light} bare />} onSelect={pick} items={lightItems.slice(1, -1)} /></span>}
         <Chips chips={facts.chips} />
@@ -295,7 +295,7 @@ function Picker({ title, ctx, have, onAdd, onClose }: { title: string; ctx: Ctx;
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const all = [...ctx.files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: shotFacts(f, ctx.read), id: shotId(f, ctx.read) }))
-    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? "", x.id?.text ?? ""]))
+    .filter((x) => matchesSearch(q, [labelOf(x.f), x.f.name, x.facts.set ?? "", x.id?.text ?? ""]))
     .sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   // Those that can be added first; the ones already in the list after them.
   const shots = [...all.filter((x) => !have.includes(x.f.id)), ...all.filter((x) => have.includes(x.f.id))];
@@ -308,12 +308,12 @@ function Picker({ title, ctx, have, onAdd, onClose }: { title: string; ctx: Ctx;
       <div className="sl-picks">
         {!shots.length && <EmptyState icon="slate" title={q ? "No shot matches" : "No shots in this project yet"} />}
         {shots.map(({ f, facts, id }) => {
-          const taken = have.includes(f.id);
+          const taken = have.includes(f.id), own = ownNameOf(f);
           return (
             <label key={f.id} className={cx("sl-pick", taken && "is-taken")}>
               <Checkbox checked={taken || picked.includes(f.id)} disabled={taken} onChange={() => toggle(f.id)} />
               <Thumb f={f} ctx={ctx} />
-              <span className="sl-row__main"><span className="sl-row__name"><Highlight text={f.name} query={q} /></span><span className="sl-row__set">{id && <><Highlight text={id.text} query={q} /> · </>}{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}</span></span>
+              <span className="sl-row__main"><span className="sl-row__name"><Highlight text={labelOf(f)} query={q} /></span><span className="sl-row__set">{own && <><Highlight text={own} query={q} /> · </>}{id && <><Highlight text={id.text} query={q} /> · </>}{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}</span></span>
               {taken ? <span className="sl-pick__taken">In this list</span> : <Chips chips={facts.chips} />}
             </label>
           );

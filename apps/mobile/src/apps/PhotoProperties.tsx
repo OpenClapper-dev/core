@@ -3,8 +3,8 @@ import { Text, TextInput, View } from "react-native";
 import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
 import { listFiles, type FileRec } from "../api";
 import { currentProject } from "../projects";
-import { libraryFile, useProjectFiles } from "../media/library";
-import { setValue, usePropertyReader, useValues } from "../media/values";
+import { useProjectFiles } from "../media/library";
+import { setValue, useNames, usePropertyReader, useValues } from "../media/values";
 import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
 
 /**
@@ -41,10 +41,9 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
   );
 }
 
-const nameOf = (id: string) => libraryFile(id)?.name;
-
 function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name: string; def: PropertyDef; value: unknown; parent: unknown; onOpen: () => void; onChange: (v: unknown) => void }) {
   const s = useStyles();
+  const names = useNames(), files = useProjectFiles();
   switch (def.field) {
     case "text": case "long": case "number": case "position":
       return <TypedRow name={name} def={def} value={value} onChange={onChange} />;
@@ -65,7 +64,7 @@ function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name:
       return <FieldRow label={name} value={valueText(def, value)} placeholder={blocked ? "Choose what it depends on first" : "Not set"} onPress={blocked ? undefined : onOpen} trailing={<Swatches def={def} value={value} />} />;
     }
     case "reference":
-      return <FieldRow label={name} value={valueText(def, value, nameOf)} onPress={onOpen} />;
+      return <FieldRow label={name} value={valueText(def, value, (id) => { const f = files.find((x) => x.id === id); return f && names.label(f); })} onPress={onOpen} />;
   }
 }
 
@@ -109,6 +108,7 @@ function TypedRow({ name, def, value, onChange }: { name: string; def: PropertyD
 /** A choice, several choices, or files to point at, in a sheet. */
 function ChoiceSheet({ name, def, value, parent, onClose, onChange }: { name: string; def: PropertyDef; value: unknown; parent: unknown; onClose: () => void; onChange: (v: unknown) => void }) {
   const { c } = useTheme();
+  const names = useNames();
   const [files, setFiles] = useState<FileRec[] | null>(null);
   useEffect(() => {
     if (def.field !== "reference") return;
@@ -123,7 +123,7 @@ function ChoiceSheet({ name, def, value, parent, onClose, onChange }: { name: st
         <SheetList>
           {list.length > 0 && <ListRow icon="close" title="Clear" trailing={null} onPress={() => { onChange(null); onClose(); }} />}
           {files === null ? <Block><Hint>Loading…</Hint></Block> : !files.length ? <Block><Hint>Nothing to pick, or no connection.</Hint></Block>
-            : files.map((f) => <ListRow key={f.id} title={f.name} selected={list.includes(f.id)} trailing={null}
+            : files.map((f) => <ListRow key={f.id} title={names.label(f)} meta={names.own(f)} selected={list.includes(f.id)} trailing={null}
               onPress={() => { if (def.many) onChange(list.includes(f.id) ? list.filter((x) => x !== f.id) : [...list, f.id]); else { onChange([f.id]); onClose(); } }} />)}
         </SheetList>
       </Sheet>

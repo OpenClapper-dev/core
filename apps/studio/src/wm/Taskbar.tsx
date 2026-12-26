@@ -17,6 +17,7 @@ import { windowMenu } from "./Window";
 import { keyFor, tip } from "../shortcuts";
 import * as wm from "./wm";
 import type { Win } from "./wm";
+import { labelOf } from "../props";
 
 function useClock(): string {
   const fmt = () => new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
@@ -154,7 +155,7 @@ export function Taskbar({ projectId }: { projectId: string }) {
           const file = "file" in p ? fileMap.get(p.file) : undefined;
           const slate = file ? lookOf(file, fileMap).slate : appSlate("app" in p ? p.app : "");
           const wins = winsOf(p);
-          return { id: pinId(p), title: wins.length > 1 ? `${def?.name} · ${wins.length} windows` : wins[0]?.title ?? def?.name ?? file?.name ?? "", icon: <AppIcon {...slate} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
+          return { id: pinId(p), title: wins.length > 1 ? `${def?.name} · ${wins.length} windows` : wins[0]?.title ?? def?.name ?? (file && labelOf(file)) ?? "", icon: <AppIcon {...slate} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
         })}
         tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <AppIcon {...appSlate(w.app)} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
         {env !== "production" && <EnvMarker env={env} className="st-env" />}

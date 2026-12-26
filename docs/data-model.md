@@ -50,6 +50,8 @@ A new numbered file for every change; an applied one is never edited.
 
 `renders(file_id → files CASCADE, part render|thumbnail, type, bytes, at)`: a canvas's flattened images in R2 under `canvases/<file id>/<part>`.
 
+What the files of a type are shown as instead of their name (#609) is no column: it is `shownAs`, a definition's id, in the body of the type's `naming` file. Nothing cleans it up when the definition is purged; it then reads as the name.
+
 `name_counters(project_id → projects CASCADE, type, next)`: the counter of a file type's naming pattern in a project, raised in the statement that reads it.
 
 ## What is a table and what is a body

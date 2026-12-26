@@ -8,7 +8,7 @@ import { fileSlate, kindOf } from "./fileKinds";
 import { openFile } from "./fileOps";
 import { openDialog, toastError } from "./hosts";
 import { PinDialog } from "./places/map";
-import { setValues, type Definition } from "./props";
+import { labelOf, labelTip, ownNameOf, setValues, type Definition } from "./props";
 import { usePending } from "./saving";
 import { ComposedValue } from "./composed";
 
@@ -101,13 +101,13 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
           {list.map((id) => { const f = byId.get(id); return (
             // The chip opens the file; its cross takes it out of the value.
             <span key={id} className="st-tag st-tag--ref">
-              <button type="button" className="st-tag__open" title={f ? `Open ${f.name}` : "The file is gone"} disabled={!f} onClick={() => f && openFile(f, byId)}>{f && <AppIcon {...fileSlate(f)} size={16} />}{f?.name ?? "Missing file"}</button>
-              <button type="button" className="st-tag__x" aria-label={`Remove ${f?.name ?? "the missing file"}`} onClick={() => onChange(list.filter((x) => x !== id))}><Icon name="close" size={12} /></button>
+              <button type="button" className="st-tag__open" title={f ? `Open ${labelTip(f)}` : "The file is gone"} disabled={!f} onClick={() => f && openFile(f, byId)}>{f && <AppIcon {...fileSlate(f)} size={16} />}{f ? labelOf(f) : "Missing file"}</button>
+              <button type="button" className="st-tag__x" aria-label={`Remove ${f ? labelOf(f) : "the missing file"}`} onClick={() => onChange(list.filter((x) => x !== id))}><Icon name="close" size={12} /></button>
             </span>
           ); })}
           {(def.many || !list.length) && (
             <Combobox size="sm" value="" placeholder={candidates.length ? `Pick ${targets.length === 1 ? `a ${kindOf(targets[0]).label.toLowerCase()}` : "a file"}` : `No ${targets.length === 1 ? kindOf(targets[0]).plural.toLowerCase() : "files"} yet`}
-              disabled={!candidates.length} options={candidates.map((f) => ({ value: f.id, label: f.name }))} onChange={(id) => { if (id) onChange(def.many ? [...list, id] : [id]); }} />
+              disabled={!candidates.length} options={candidates.map((f) => ({ value: f.id, label: labelOf(f), also: ownNameOf(f) ?? undefined }))} onChange={(id) => { if (id) onChange(def.many ? [...list, id] : [id]); }} />
           )}
         </span>
       );

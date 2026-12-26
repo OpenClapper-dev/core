@@ -8,7 +8,7 @@ import type { FileRec } from "../../api";
 import { count } from "../../count";
 import { fileSlate, kindOf } from "../../fileKinds";
 import { PropertyEditor } from "../../propertyEditors";
-import { heldValues, newOption, type Definition } from "../../props";
+import { heldValues, labelOf, labelTip, newOption, type Definition } from "../../props";
 
 /** A file whose value does not fit the change; named by the server when it is not in the list (the recycle bin). */
 export interface ConflictRow extends HeldValue { name: string; type: string; binned?: boolean }
@@ -45,7 +45,7 @@ export function ChangeStep({ d, change, dependents, files, onApply, onClose }: {
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const all = files ?? [], byId = new Map(all.map((f) => [f.id, f])), nameOf = (id: string) => byId.get(id)?.name;
+  const all = files ?? [], byId = new Map(all.map((f) => [f.id, f])), nameOf = (id: string) => { const f = byId.get(id); return f && labelOf(f); };
   const holds = to.field !== "composed"; // Its value is made, not stored.
   /** The new value of a file: null is cleared, undefined still open. */
   const valueOf = (r: ConflictRow): PropertyValue | null | undefined => (r.id in chosen ? chosen[r.id].v : suggestValue(was, to, r.value, r.parent, nameOf) ?? undefined);
@@ -123,11 +123,11 @@ export function ChangeStep({ d, change, dependents, files, onApply, onClose }: {
               const f = byId.get(r.id), k = kindOf(r.type), v = valueOf(r), old = valueText(was, r.value, nameOf);
               return (
                 <div key={r.id} className="cs-row">
-                  <span className="cs-file">{f ? <AppIcon {...fileSlate(f)} size={20} /> : <AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} />}<span title={r.name}>{r.name}</span>{r.binned && <span className="cs-n">in the recycle bin</span>}</span>
+                  <span className="cs-file">{f ? <AppIcon {...fileSlate(f)} size={20} /> : <AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} />}<span title={f ? labelTip(f) : r.name}>{f ? labelOf(f) : r.name}</span>{r.binned && <span className="cs-n">in the recycle bin</span>}</span>
                   <span className="cs-old" title={old}>{old}</span>
                   <Icon name="arrow-right" />
                   <span className="cs-new">
-                    <PropertyEditor name={`New value of ${r.name}`} def={to} value={v ?? null} parent={r.parent} files={all} onChange={(x) => setChosen((c) => ({ ...c, [r.id]: { v: isEmptyValue(x) ? null : (x as PropertyValue), hand: true } }))} onCreateOption={addOption} />
+                    <PropertyEditor name={`New value of ${f ? labelOf(f) : r.name}`} def={to} value={v ?? null} parent={r.parent} files={all} onChange={(x) => setChosen((c) => ({ ...c, [r.id]: { v: isEmptyValue(x) ? null : (x as PropertyValue), hand: true } }))} onCreateOption={addOption} />
                     {v === null ? <span className="cs-n">Cleared</span> : v === undefined && tried && <Icon name="warning" size={12} />}
                   </span>
                 </div>

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { definitionError, definitionsAmong, fitValue, valueError, type FieldType, type Named, type PropertyDef } from "./properties.ts";
+import { definitionError, definitionsAmong, fitValue, shownAsAmong, valueError, type FieldType, type Named, type PropertyDef } from "./properties.ts";
 import type { Pattern, PatternPart } from "./pattern.ts";
-import { bySortKey, composedProblems, CONTRACT, dateAs, fillPattern, letters, partName, patternFromText, propertyReader, valueText, type PropertyFile } from "./values.ts";
+import { bySortKey, composedProblems, CONTRACT, dateAs, fillPattern, letters, partName, patternFromText, propertyReader, shownAsProblem, valueText, type PropertyFile } from "./values.ts";
 import "./types.ts";
 
 const uid = (n: number) => `${String(n).padStart(8, "0")}-1a2b-4c3d-8e4f-5a6b7c8d9e0f`;
@@ -181,6 +181,46 @@ test("the reader: value, text, sort and what a search sees, stored and composed 
   assert.ok(bySortKey(r.sort(a, d), r.sort(b, d)) > 0, "9A before 10A");
   assert.equal(r.sort(b, base[4]), null);
   assert.equal(r.value(file("set", {}, { type: "set" }), d), undefined, "only on the types it is on");
+});
+
+test("a file is labelled by what its type is shown as; empty, deleted, detached or of another type of field: its name", () => {
+  const id = composed([{ property: SCENE }, { counter: "letter", groupBy: SCENE, when: "several" }]);
+  const a = file("One", { [SCENE]: "4" }), b = file("Two"), pier = file("Pier", { [CODE]: "PR" }, { type: "set" }), c = file("Three", { [SCENE]: " 5 ", [SET]: [pier.id] });
+  const all = [a, b, c, pier], labels = (defs: Named[], shownAs = {}) => { const r = propertyReader(defs, all, shownAs); return all.map((f) => [r.label(f), r.ownName(f)]); };
+  const names = [["One", null], ["Two", null], ["Three", null], ["Pier", null]];
+  assert.deepEqual(labels([...base, id]), names);
+  assert.deepEqual(labels([...base, id], { shot: SCENE }), [["4", "One"], ["Two", null], ["5", "Three"], ["Pier", null]]);
+  assert.deepEqual(labels([...base, id], { shot: ID, set: CODE }), [["4", "One"], ["Two", null], ["5", "Three"], ["PR", "Pier"]]);
+  assert.deepEqual(labels(base, { shot: ID }), names, "deleted");
+  assert.deepEqual(labels([...base, { ...id, def: { ...id.def, attached: [{ type: "set" }] } }], { shot: ID }), names, "detached");
+  assert.deepEqual(labels(base, { shot: LENS }), names, "not a text");
+  // A reference names a file by its label, as a value, in a pattern and for sorting; the fact Name stays the name.
+  const outer = composed([{ property: SET }, "/", { fact: "name" }], {}, OUTER, "Slate"), r = propertyReader([...base, outer], all, { set: CODE });
+  assert.equal(r.text(c, base[2]), "PR");
+  assert.equal(r.sort(c, base[2]), "PR");
+  assert.equal(r.text(c, outer), "PR/Three");
+});
+
+test("what a type is shown as is read from its naming files; the oldest counts", () => {
+  const naming = (id: string, created_at: string, body: Record<string, unknown> | null) => ({ id, type: "naming", created_at, body });
+  assert.deepEqual(shownAsAmong([naming("b", "2", { for: "shot", shownAs: SCENE }), naming("a", "1", { for: "shot", shownAs: ID }), naming("c", "1", { for: "set" }), naming("d", "2", { for: "set", shownAs: CODE }), naming("e", "1", null), { id: "f", type: "shot", created_at: "1", body: { for: "photo", shownAs: ID } }]), { shot: ID });
+});
+
+test("a label made from itself through a reference is refused, and ends at the name should one exist", () => {
+  const BEFORE = uid(12), before: Named = { id: BEFORE, name: "Before", def: def("reference", { targets: ["shot"] }) }, id = composed([{ property: SCENE }, "<", { property: BEFORE }]);
+  const defs = [...base, before, id];
+  assert.match(shownAsProblem("shot", ID, defs, {})!, /ID → Before → ID/);
+  assert.equal(shownAsProblem("shot", SCENE, defs, {}), null);
+  // Only followed or grouped by, the reference gives no label.
+  const followed = composed([{ property: BEFORE, of: SCENE }, { counter: "letter", groupBy: BEFORE }]);
+  assert.equal(shownAsProblem("shot", ID, [...base, before, followed], {}), null);
+  assert.deepEqual(composedProblems(before, before.def, defs, { shot: ID }).cycle, ["Before", "ID", "Before"]);
+  assert.match(shownAsProblem("set", SCENE, defs, {})!, /not on sets/);
+  assert.match(shownAsProblem("shot", LENS, defs, {})!, /neither a text/);
+  assert.match(shownAsProblem("shot", uid(99), defs, {})!, /not in this project/);
+  const a = file("One", { [SCENE]: "1" }), b = file("Two", { [SCENE]: "2", [BEFORE]: [a.id] });
+  a.values = { ...a.values, [BEFORE]: [b.id] };
+  assert.equal(propertyReader(defs, [a, b], { shot: ID }).label(a), "1<2<One");
 });
 
 test("a value that should be unique is marked on every file that has it", () => {

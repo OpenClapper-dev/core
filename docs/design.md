@@ -144,6 +144,14 @@ A field whose value goes to the server never sends a request per key or per poin
 - **What can be made** is one list, `makeableIn` (`fileKinds.ts`), for every New button and menu; a type joins it with `registerMakeable` (#586).
 - The card "Naming in place" of the specimen app (`#/card/naming`) shows it.
 
+## A file's label
+
+**A file is called by the label helper, never by `f.name`** (#609, [shown as](features/properties.md#shown-as)): the project can show a type's files as a property instead of their name.
+
+- **Studio**: `labelOf(f)` (`props.ts`), and `ownNameOf(f)` for the name where the label is something else; `namesOf(f)` is what a search by name looks at. **Phone**: `useNames()` (`media/values.ts`: `label`, `own`, `line`).
+- **The name stays reachable** wherever the label replaces it: a second, quieter line or text where there is room (`FileCard`'s `own`, `CommandPalette`'s and `Combobox`'s `also`, `FileLabel` and `OwnName` of `labels.tsx`), else the tooltip (`labelTip`).
+- **`f.name` is for** naming the file (`NameEdit`, a name field), its own window's title, sorting by name, and new files named after it.
+
 ## Columns
 
 **Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". Files is the one list with optional columns so far.

@@ -56,6 +56,12 @@ body.wm-gesture { user-select: none; }
 .st-inline { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .st-inline--end { justify-content: flex-end; }
 .st-note { margin: 0; color: var(--text-secondary); }
+/* A file's own name after its label (labels.tsx). */
+.st-named { display: inline-flex; align-items: baseline; gap: var(--space-3); min-width: 0; max-width: 100%; vertical-align: bottom; white-space: nowrap; }
+.st-named__label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-named small { flex: none; max-width: 55%; overflow: hidden; text-overflow: ellipsis; color: var(--text-secondary); font-size: var(--font-size-2xs); font-weight: var(--weight-regular); }
+.st-name:has(.st-named) { max-width: 100%; }
+.st-name > [data-filename]:has(.st-named) { display: inline-flex; min-width: 0; }
 .st-keys { display: grid; gap: 0; margin: 0; }
 .st-keys > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); min-height: var(--row-h); padding: var(--space-2) 0; border-bottom: var(--border-w) solid var(--border-divider); }
 .st-keys dt { min-width: 0; }

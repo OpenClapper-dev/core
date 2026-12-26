@@ -8,7 +8,7 @@ import { Board, BOARD_DEFAULT, type BoardLayout } from "../Board";
 import { FilterBuilder, filterFields, ruleCount } from "../FilterBuilder";
 import { PropertySections } from "../propertyEditors";
 import { Repeated } from "../composed";
-import { addStarter, readerOf, type Definition } from "../props";
+import { addStarter, labelOf, ownNameOf, readerOf, type Definition } from "../props";
 import { fetchUses, type FileRec, type FileUse, type Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, tintOf, ungroup } from "../collections";
 import { useFileArt } from "../fileArt";
@@ -33,6 +33,7 @@ import { pinsOf, togglePin as togglePinIn } from "../wm/Taskbar";
 import * as wm from "../wm/wm";
 import { BinView } from "./BinView";
 import { appDef, launch, type AppProps } from "./registry";
+import { FileLabel } from "../labels";
 
 type View = "list" | "grid" | "board" | "map";
 /** A column a list is ordered by: one of the browser's own ("name", "type", "created", "taken") or a property ("p:<id>"). */
@@ -285,7 +286,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // the import dialog (#521).
   const importTo = () => (media ? openColl?.id ?? null : here);
   /** What a container is called in the import dialog ("into …"). */
-  const whereOf = (container: string | null) => { const c = container ? map.get(container) : undefined; return c ? `“${c.name}”` : media ? `${rootLabel}, in no collection` : `${rootLabel}, at the top level`; };
+  const whereOf = (container: string | null) => { const c = container ? map.get(container) : undefined; return c ? `“${labelOf(c)}”` : media ? `${rootLabel}, in no collection` : `${rootLabel}, at the top level`; };
   const importAll = (list: FileList | File[], container = importTo()) => {
     if (home) { toast("Open a project to import photos", { tone: "info" }); return; }
     previewImport(root, list, container, whereOf(container));
@@ -400,7 +401,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
       {quick}
       <SidebarNav value={mnav} onChange={(id) => goMedia(id as MediaNav)} itemProps={(id) => (id.startsWith("coll:") ? sidePlace(() => goMedia(id as MediaNav), () => windowOf.collection(id.slice(5))) : undefined)} sections={[
         { items: [{ id: "all", label: "All photos", icon: "image", count: all.filter((f) => f.type === "photo").length }, { id: "collections", label: "Collections", icon: "layers", count: collections.length }, { id: "loose", label: "Not in a collection", icon: "file" }] },
-        ...(collections.length ? [{ label: "Collections", items: collections.map((c) => ({ id: `coll:${c.id}`, label: c.name, icon: "layers" as const, count: photosOf(c, all).length })) }] : []),
+        ...(collections.length ? [{ label: "Collections", items: collections.map((c) => ({ id: `coll:${c.id}`, label: labelOf(c), icon: "layers" as const, count: photosOf(c, all).length })) }] : []),
       ]} />
     </div>
   ) : (
@@ -420,8 +421,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // ---- Toolbar.
   const allTypes = fileTypes().filter((t) => all.some((f) => f.type === t.type && !f.fixed));
   const crumbs = media
-    ? [{ id: "all", label: "Photos" }, ...(openColl ? [{ id: openColl.id, label: openColl.name }] : mnav === "collections" ? [{ id: "collections", label: "Collections" }] : mnav === "loose" ? [{ id: "loose", label: "Not in a collection" }] : [])]
-    : [{ id: "root", label: rootLabel }, ...path.map((f) => ({ id: f.id, label: f.name }))];
+    ? [{ id: "all", label: "Photos" }, ...(openColl ? [{ id: openColl.id, label: labelOf(openColl) }] : mnav === "collections" ? [{ id: "collections", label: "Collections" }] : mnav === "loose" ? [{ id: "loose", label: "Not in a collection" }] : [])]
+    : [{ id: "root", label: rootLabel }, ...path.map((f) => ({ id: f.id, label: labelOf(f) }))];
   // ---- Columns (#426): every column this kind of list can show, the ones shown, their order and widths, kept with the account
   // per kind (folders, Photos, Shots, Sets, Locations). Properties are columns too; the Shots list starts with its own.
   const listKind = home ? "home" : entry;
@@ -463,7 +464,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // A search that matched in a property says so where the property is not shown: a row without its column, a card.
   const hiddenMatch = (f: FileRec, shown: (id: string) => boolean) => {
     if (!q) return null;
-    const values = read.texts(f), seen = [f.name, ...values.filter((v) => shown(v.id)).map((v) => v.text)].join("\n");
+    const values = read.texts(f), seen = [f.name, labelOf(f), ...values.filter((v) => shown(v.id)).map((v) => v.text)].join("\n");
     const v = matchingValue(q, seen, values.filter((x) => !shown(x.id)));
     return v && <>{v.label}: <Highlight text={v.text} query={q} /></>;
   };
@@ -488,13 +489,13 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   );
 
   // ---- Main area.
-  const where = (f: FileRec) => (f.container ? map.get(f.container)?.name ?? "" : "Top level");
+  const where = (f: FileRec) => (f.container ? (map.has(f.container) ? labelOf(map.get(f.container)!) : "") : "Top level");
   const facts = (f: FileRec) => {
     if (f.type === "collection") return count(photosOf(f, all).length, "photo");
-    if (f.type === "photo") { const c = collectionOf(f, map); return c && (media ? !openColl : true) ? c.name : f.photo ? new Date(f.photo.taken_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Photo"; }
+    if (f.type === "photo") { const c = collectionOf(f, map); return c && (media ? !openColl : true) ? labelOf(c) : f.photo ? new Date(f.photo.taken_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Photo"; }
     if (kindOf(f.type).holds) return holdsText(all.filter((c) => !HIDDEN_TYPES.includes(c.type)), f.id);
     if (f.type === "filter") return `Filter · ${ruleCount(f.body as unknown as FilterGroup)} rules`;
-    if (f.type === "shortcut") { const t = targetOf(f, map); return !t ? "Opens something that is gone" : "app" in t ? `Opens ${appDef(t.app)?.name}` : `To ${kindOf(t.file.type).label.toLowerCase()} “${t.file.name}”`; }
+    if (f.type === "shortcut") { const t = targetOf(f, map); return !t ? "Opens something that is gone" : "app" in t ? `Opens ${appDef(t.app)?.name}` : `To ${kindOf(t.file.type).label.toLowerCase()} “${labelOf(t.file)}”`; }
     return kindOf(f.type).label;
   };
   const uploadOf = (f: FileRec) => uploads.get(f.id)?.state ?? (f.type === "photo" && f.photo && !f.photo.stored.original ? (f.photo.stored.preview ? "preview" : "waiting") : undefined);
@@ -502,16 +503,16 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const card = (f: FileRec, i: number) => {
     const coll = f.type === "collection" ? f : collectionOf(f, map);
     return (
-      <FileCard key={f.id} name={f.name} query={q} meta={hiddenMatch(f, () => false) ?? facts(f)} {...art.card(f)}
+      <FileCard key={f.id} name={labelOf(f)} own={ownNameOf(f)} query={q} meta={hiddenMatch(f, () => false) ?? facts(f)} {...art.card(f)}
         tint={coll && !(openColl && f.type === "photo") ? tintOf(coll) : undefined} mark={mark} upload={uploadOf(f)}
-        title={f.type === "photo" && coll && f.type !== coll.type ? `In the collection “${coll.name}”` : undefined}
+        title={f.type === "photo" && coll && f.type !== coll.type ? `In the collection “${labelOf(coll)}”` : undefined}
         selected={sel.includes(f.id)} dropTarget={on(f.id)} nameEdit={naming.edit(f)} onClick={(e) => { nameClick(e, f); pick(f.id, e); }} onOpen={() => open(f)} data-file-id={f.id} {...rowDrag(f, i)} />
     );
   };
   const nameCell = (f: FileRec) => {
     const up = uploadOf(f);
     const hit = hiddenMatch(f, (id) => visible.has(`p:${id}`));
-    return <span className="st-name">{art.icon(f)}{naming.edit(f) ?? <span data-filename><Highlight text={f.name} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
+    return <span className="st-name">{art.icon(f)}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
     const v = read.value(f, d);
@@ -520,7 +521,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     const text = <Highlight text={read.text(f, d)} query={q} />;
     return read.repeated(f, d) ? <span className="st-inline">{text}<Repeated /></span> : text;
   };
-  const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : c.name}</CollectionTag> : <span className="st-note">–</span>; };
+  const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : labelOf(c)}</CollectionTag> : <span className="st-note">–</span>; };
   const empty = media
     ? <EmptyState icon={q ? "search" : "image"} title={q ? "Nothing matches" : openColl ? "This collection is empty" : "No photos yet"} action={!q ? <Button variant="primary" icon="upload" onClick={() => picker.current?.click()}>Import photos</Button> : undefined}>{q ? "" : "Drop JPEG, PNG or WebP files here."}</EmptyState>
     : <EmptyState icon={q ? "search" : "folder-open"} title={q || types.length ? "Nothing matches" : "Nothing here yet"} action={!flat && makeable.some((m) => m.type === "folder") ? <Button icon="folder-plus" onClick={() => void make("folder")}>New folder</Button> : undefined}>{q ? "Search looks at names, in every folder." : !flat ? "Drop files or images here, or make a folder." : ""}</EmptyState>;
@@ -542,7 +543,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // ---- Properties: nothing chosen, one file, or several.
   const info = (
     <div className="st-info">
-      {!chosen.length ? <EmptyState icon="info" title={media ? (openColl?.name ?? "Media") : path.length ? path[path.length - 1].name : rootLabel}>{count(items.length, "file")}. Select one to see its properties.</EmptyState>
+      {!chosen.length ? <EmptyState icon="info" title={media ? (openColl ? labelOf(openColl) : "Media") : path.length ? labelOf(path[path.length - 1]) : rootLabel}>{count(items.length, "file")}. Select one to see its properties.</EmptyState>
         : one ? <OneFile key={one.id} f={one} files={all} map={map} facts={facts(one)} where={where(one)} who={(id) => (id === me?.id ? "You" : (id && people.get(id)) || "Someone else")} onOpen={() => open(one)} icon={art.icon(one, 48)}
           props={!home ? <PropertySections projectId={projectId} targets={[one]} defs={defs} files={all} /> : null} />
         : (
@@ -625,7 +626,7 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
         </PropertySection>
         {uses && uses.length > 0 && (
           <PropertySection title={`Used in · ${uses.length}`} icon="link">
-            {uses.map((u) => <PropertyRow key={`${u.id}-${u.kind}`} label={kindOf(u.type).label} value={map.get(u.id)?.name ?? u.name} overflow="truncate" />)}
+            {uses.map((u) => <PropertyRow key={`${u.id}-${u.kind}`} label={kindOf(u.type).label} value={map.has(u.id) ? labelOf(map.get(u.id)!) : u.name} overflow="truncate" />)}
           </PropertySection>
         )}
       </PropertyList>

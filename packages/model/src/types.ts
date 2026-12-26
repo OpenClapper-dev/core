@@ -280,15 +280,19 @@ export const PROPERTY: FileType = {
   check: (body) => definitionError(body),
 };
 
-/** How new files of one type are named (04-shots.md, "Names"): a pattern with tokens and the digits of its counter. A file in Settings, one per file type. */
+/**
+ * How the files of one type are named (04-shots.md, "Names"): for new ones a pattern with tokens and the digits of its
+ * counter; for all, the property they are shown as instead of their name (`shownAs`, #609; none: the name). A file in Settings, one per file type.
+ */
 export const NAMING: FileType = {
   type: "naming", label: "Naming pattern", plural: "Naming patterns", roots: ["project"], onlyIn: "settings", version: 1,
   empty: () => ({ for: "shot", ...defaultPattern("shot") }),
   check(body) {
-    for (const k of Object.keys(body)) if (!["for", "pattern", "digits"].includes(k)) return `a naming pattern has no "${k}"`;
+    for (const k of Object.keys(body)) if (!["for", "pattern", "digits", "shownAs"].includes(k)) return `a naming pattern has no "${k}"`;
     if (typeof body.for !== "string" || !/^[a-z][a-z0-9-]{0,39}$/.test(body.for)) return "for names a file type";
     if (typeof body.pattern !== "string" || body.pattern.length > 80) return "pattern is a text of at most 80 characters";
     if (!Number.isInteger(body.digits) || (body.digits as number) < 1 || (body.digits as number) > MAX_DIGITS) return `digits is 1 to ${MAX_DIGITS}`;
+    if (body.shownAs !== undefined && (typeof body.shownAs !== "string" || !UUID.test(body.shownAs))) return "shownAs names a property by its id";
     return null;
   },
 };

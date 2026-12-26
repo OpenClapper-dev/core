@@ -9,6 +9,7 @@ import { photosOf } from "../collections";
 import { fileSlate, kindOf } from "../fileKinds";
 import { Pic } from "../shots/Pic";
 import { see, type Mode, type PicCtx, type Seen } from "../shots/picture";
+import { labelOf } from "../props";
 import { blocksOf } from "./cut";
 
 /** What goes into the cut: a file, or one frame of a canvas. */
@@ -18,16 +19,16 @@ interface Member { key: string; label: string; seen: Seen | null; overlay?: stri
 
 /** The pictures a file holds, in order: a collection's photos, a canvas and its frames, a shot's progression. */
 function membersOf(x: FileRec, files: FileRec[], map: ReadonlyMap<string, FileRec>, ctx: PicCtx, overlaySrc: (id: string | null | undefined) => string | null): Member[] {
-  if (x.type === "collection") return photosOf(x, files).map((p) => ({ key: p.id, label: p.name, seen: see({ to: p.id }, ctx), add: { file: p.id } }));
+  if (x.type === "collection") return photosOf(x, files).map((p) => ({ key: p.id, label: labelOf(p), seen: see({ to: p.id }, ctx), add: { file: p.id } }));
   if (x.type === "shot") {
     // As the cut plays it: one segment per picture of its progression (or its first picture); the shot goes in whole.
     const segs = blocksOf([{ id: "source", file: x.id, ms: 1 }], map)[0]?.segs ?? [];
-    return segs.map((s, i) => ({ key: String(i), label: segs.length > 1 ? `Picture ${i + 1}` : x.name, seen: s.ref ? see(s.ref, ctx, s.def ?? null) : null, overlay: overlaySrc(s.overlay), add: { file: x.id } }));
+    return segs.map((s, i) => ({ key: String(i), label: segs.length > 1 ? `Picture ${i + 1}` : labelOf(x), seen: s.ref ? see(s.ref, ctx, s.def ?? null) : null, overlay: overlaySrc(s.overlay), add: { file: x.id } }));
   }
-  const whole: Member = { key: "", label: x.name, seen: see({ to: x.id }, ctx), add: { file: x.id } };
+  const whole: Member = { key: "", label: labelOf(x), seen: see({ to: x.id }, ctx), add: { file: x.id } };
   if (x.type !== "canvas") return [whole];
   const frames = (x.body as unknown as CanvasBody | undefined)?.frames ?? [];
-  return [whole, ...frames.map((fr) => ({ key: fr.id, label: `${x.name} · ${fr.name}`, seen: see({ to: x.id, frame: fr.id }, ctx), add: { file: x.id, frame: fr.id } }))];
+  return [whole, ...frames.map((fr) => ({ key: fr.id, label: `${labelOf(x)} · ${fr.name}`, seen: see({ to: x.id, frame: fr.id }, ctx), add: { file: x.id, frame: fr.id } }))];
 }
 
 export function SourcePane({ x, frame, files, map, ctx, mode, overlaySrc, canAdd, onAdd, drag }: {
@@ -47,7 +48,7 @@ export function SourcePane({ x, frame, files, map, ctx, mode, overlaySrc, canAdd
   const head = (
     <div className="tl-panehead">
       <b>Source</b>
-      {x && <><AppIcon {...fileSlate(x)} size={16} /><span className="tl-panehead__name">{m?.label ?? x.name}</span></>}
+      {x && <><AppIcon {...fileSlate(x)} size={16} /><span className="tl-panehead__name">{m?.label ?? labelOf(x)}</span></>}
       {members.length > 1 && <span className="oc-num tl-panehead__count">{i + 1} / {members.length}</span>}
       <span style={{ flex: 1 }} />
       {m?.add && <Button size="sm" variant="quiet" icon="plus" disabled={!canAdd} title="After the selected clip" onClick={() => onAdd(m.add!)}>Add to the timeline</Button>}
@@ -63,7 +64,7 @@ export function SourcePane({ x, frame, files, map, ctx, mode, overlaySrc, canAdd
             : <EmptyState icon="slate" title="No picture yet" />}
       </div>
       {members.length > 1 && (
-        <div className="tl-source__strip" role="listbox" aria-label={`What ${x.name} holds`}>
+        <div className="tl-source__strip" role="listbox" aria-label={`What ${labelOf(x)} holds`}>
           {members.map((y, k) => (
             <button type="button" key={y.key} role="option" aria-selected={k === i} className={cx("tl-source__cell", k === i && "is-on")} title={y.label} onClick={() => setAt(k)}>
               <span className="sh-box">{y.seen ? <Pic seen={y.seen} overlay={y.overlay} /> : null}</span>

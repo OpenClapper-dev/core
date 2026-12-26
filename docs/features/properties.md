@@ -25,7 +25,7 @@ A definition is a file of the type `property` in the project's **Settings** fold
 
 | Part | Reads |
 | --- | --- |
-| `{ property, of? }` | A property of the file, of any type, another composed one too. For a reference: the name of the file it refers to, or with `of` that file's own property (one step) |
+| `{ property, of? }` | A property of the file, of any type, another composed one too. For a reference: the label of the file it refers to ([shown as](#shown-as)), or with `of` that file's own property (one step) |
 | `{ fact }` | `name`, `type`, `created`, `taken` (photos). Days are UTC, as in filters |
 | `{ counter, groupBy?, orderBy?, when? }` | The file's place among its siblings, as `number` or `letter` (A … Z, AA): the live files of its type in the project with the same value of `groupBy` (none: all of the type; a file without a value is in no group and gets no place). `orderBy`: when created (left out), `name`, or a property (those without its value last); ties go by creation. `when: "several"` shows it only when the group has more than one: `{Scene}{Counter}` gives "1" for the only shot of scene 1, "2A" and "2B" for two |
 
@@ -82,22 +82,32 @@ Rows of `property_values` ([data model](../data-model.md)); set through `PUT /ap
 | Yes / no | Yes, No | Y, N | no before yes |
 | Single, multiple choice | the labels | the abbreviations, where an option has one | the order of the options |
 | Date | Tue 22 Dec 2026 | 2026-12-22 | the day |
-| Reference | the names of the files | the same | the names |
+| Reference | the labels of the files ([shown as](#shown-as)) | the same | the labels |
 | Position | five decimals | three | latitude |
 | Light | Golden hour | Golden | the order of the day |
 | Composed | the value it is made to | the same | as text |
 
-**One reader** (`propertyReader(defs, files)`) gives a file's value, text, sort key, everything a search looks at, and whether a unique value repeats. Everything that shows, finds, filters or orders by a value goes through it, never through a file's `values` (#621: a composed value is not there). The Studio has one per state of a project's files (`readerOf`, `apps/studio/src/props.ts`), the phone one that also has the changes still to be sent (`usePropertyReader`, `apps/mobile/src/media/values.ts`), the Worker makes one for a search. Composed values, the groups of counters and repeats are worked out once per reader, on first use: 5000 shots with a grouped, ordered counter and the check for repeats take about 50 ms in Node. What another file is called where a reference names it is one function, `fileLabel`.
+**One reader** (`propertyReader(defs, files)`) gives a file's value, text, sort key, everything a search looks at, and whether a unique value repeats. Everything that shows, finds, filters or orders by a value goes through it, never through a file's `values` (#621: a composed value is not there). It also says what a file is called (`label`, `ownName`). The Studio has one per state of a project's files (`readerOf`, `apps/studio/src/props.ts`), the phone one that also has the changes still to be sent (`usePropertyReader`, `apps/mobile/src/media/values.ts`), the Worker makes one for a search. Composed values, the groups of counters and repeats are worked out once per reader, on first use: 5000 shots with a grouped, ordered counter and the check for repeats take about 50 ms in Node.
 
 Editing a stored value, converting values and following a reference or a position to its file read `values` as they are.
 
+## Shown as
+
+**Which property labels the files of a type** ([#609](https://github.com/OpenClapper-dev/core/issues/609)): their name (the default), or a text or composed property on that type, for example a shot's ID. Set per file type in the project, beside its naming pattern: `shownAs`, the property's id, in the type's `naming` file (`shownAsAmong` reads them; of two files for one type the older counts).
+
+- **One place decides**: the reader's `label(file)`. Every card, list row, chip, clip, search result and reference value asks it, never `f.name`. `ownName(file)` is the name where the label is something else, to show beside it.
+- **The name shows instead** when the label is empty on a file, and when the property is deleted, taken off the type or changed to another field type; the setting stays, so a restored property labels again.
+- **The name stays** what the file is called itself: renaming and naming in place, the title of the file's own window, the name field, sorting by name, a counter ordered by name, the fact "Name" in a composed property, filters on Name, and the recycle bin (a file there has lost its place among its siblings). Files that carry no properties (filters, shot lists, presets, flows, devices, the account home) are always shown by name.
+- **A search finds both**: the label is a property value, and the name is always looked at.
+- **No label is made from itself.** A reference reads as the labels of the files it points at, so a shot's ID that names another shot would need that shot's ID. The Worker refuses it from every side: choosing the label, changing the pattern, or letting a reference point at the type (`shownAsProblem`, `composedProblems`). One that exists anyway (both sides changed at the same moment, a deleted property restored) ends at the name.
+
 ## Naming patterns
 
-Every file of a project gets a name when it is made: the type's pattern, a file of the type `naming` in Settings (`{ for, pattern, digits }`), else the default "{type} {counter}" (photos with 4 digits, others 3: "Shot 001", "Photo 0001"). Tokens: `{type}`, `{counter}` (per project and file type, `name_counters`), `{date}`, `{time}`, and on photos `{device}` (the readout's model) and `{focal}` (35 mm). A pattern with an unknown token, a photo token on another type or an unmatched brace is not used until fixed (`patternProblems`). Names stay editable and need not be unique; files that exist keep their names.
+Every file of a project gets a name when it is made: the type's pattern, a file of the type `naming` in Settings (`{ for, pattern, digits, shownAs? }`; `shownAs`: [above](#shown-as)), else the default "{type} {counter}" (photos with 4 digits, others 3: "Shot 001", "Photo 0001"). Tokens: `{type}`, `{counter}` (per project and file type, `name_counters`), `{date}`, `{time}`, and on photos `{device}` (the readout's model) and `{focal}` (35 mm). A pattern with an unknown token, a photo token on another type or an unmatched brace is not used until fixed (`patternProblems`). Names stay editable and need not be unique; files that exist keep their names.
 
 ## Search
 
-Over names and property values as text (choices by label, references by the names of the files they name), every word must match, case, accents and ß folded (`matchesSearch`, `fold`): "uber strasse" finds "Über der Straße". What matched is marked (`matchRanges`, [design](../design.md#search)): in the name, in the property columns, and, when it is in a property the list does not show, after the name in a row and under it on a card ("Set: Side wing"). `GET /api/files?q=` runs it in the Worker; in a project with a composed property it reads the whole project's values, since siblings and referenced files count.
+Over names and property values as text (choices by label, references by the labels of the files they name), every word must match, case, accents and ß folded (`matchesSearch`, `fold`): "uber strasse" finds "Über der Straße". What matched is marked (`matchRanges`, [design](../design.md#search)): in the name, in the property columns, and, when it is in a property the list does not show, after the name in a row and under it on a card ("Set: Side wing"). `GET /api/files?q=` runs it in the Worker; in a project with a composed property it reads the whole project's values, since siblings and referenced files count.
 
 ## Filters (`packages/model/src/filters.ts`)
 
@@ -134,13 +144,13 @@ A conflict only the server sees (a file in the recycle bin, a value set meanwhil
 
 **Edit with AI** (`AiEdit.tsx`): three steps. Ask: the mode (add properties, or change and add) and the request; the prompt is built live from the request, the catalogue (with ids) and the answer format, and copied with one click. Paste the answer (a code fence is accepted). Review: new properties drawn as the inputs they will be; changed ones now and after, with what each change costs from the project's values ("6 files use 'Idea' and lose the value", "2 files have a value that does not fit and lose it"; what converts is converted, without the migration step); a proposed deletion never selected; entries that cannot be used, with the reason. Options keep their ids and abbreviations by label, so values survive. A composed property cannot be made here, and its pattern stays as it is. Nothing is saved before "Apply".
 
-**Naming patterns** (`Naming.tsx`): a pattern and its digits per file type, the tokens drawn as boxes behind the text (red and underlined when unknown or not for this type, with the reason; such a pattern is not used), the name a file would get, and tokens put in at the caret by clicking them. Saved when the field is left or on Enter; Esc puts the stored pattern back, and so does an empty one. "Edit with AI" runs the same three steps with a now-and-after review of each changed pattern.
+**Naming patterns** (`Naming.tsx`): a pattern and its digits per file type, the tokens drawn as boxes behind the text (red and underlined when unknown or not for this type, with the reason; such a pattern is not used), the name a file would get, and tokens put in at the caret by clicking them. Saved when the field is left or on Enter; Esc puts the stored pattern back, and so does an empty one. **Shown as**, the last column, picks what the type's files are called ([above](#shown-as)): Name, or a text or composed property on the type; one made from this very label is listed and cannot be picked, and a property that is gone since says so. "Edit with AI" runs the same three steps with a now-and-after review of each changed pattern.
 
 ## In the Studio: the file browser (`apps/studio/src/apps/FilesApp.tsx`)
 
 - **The properties panel** shows a file's project properties in their sections, below its facts, each with the control of its field type (`propertyEditors.tsx`): text and long text committed when left, a number with its unit, yes / no, a single choice (only what a dependent choice's parent allows), a multiple choice as coloured tags, a date typed or picked from a calendar (`DateInput`, [dates and times](../design.md#dates-and-times)), a reference as the named files plus a picker of the files it may point at, a position as "latitude, longitude" or a pasted map link, a light as one of its five values or Any time, a composed property read only, with what it is composed from and a warning mark when it should be unique and is not. Every value is saved at once; one that is typed when its field is left or on Enter, and Esc puts the stored one back. A number emptied is cleared.
 - **Bulk edit**: with several files selected, the panel shows the properties all of their types carry (a composed one read only); a value set there goes to every selected file (`POST /api/properties/set`), values that differ read "Mixed".
-- **Search** looks at names and property values (choices by label, references by name), every word, case, accents and ß folded.
+- **Search** looks at names and property values (choices by label, references by their files' labels), every word, case, accents and ß folded.
 - **Sort**: every property column sorts by its type's key; files without a value come last.
 - **Filter** (toolbar): the builder above the list (`FilterBuilder.tsx`) with nested all/any groups and the operators of each field's kind, dates with the date picker; the list follows as it is built, across the whole project. "Save as a filter" makes a filter file (with the search text and types); a filter file opens in the browser, lists what matches now, and its changes are saved with "Save". The sidebar lists the project's filters.
 - **Board** (the third view): lanes by a single-choice property the listed files carry, plus "No value"; dragging a file, or the selected ones, to a lane sets it (a dependent choice refuses a lane its parent does not allow). Lanes as columns or rows, in S · M · L or Fit, remembered per entry. Files that do not carry the property are counted, not shown. Without a single choice on the listed files it says so and points at Properties.
@@ -148,4 +158,4 @@ A conflict only the server sees (a file in the recycle bin, a value set meanwhil
 
 ## On the phone
 
-A photo's page (and a shot's form in Shots) lists its properties with touch controls (a light in a sheet of its five values, a composed one read only with its parts named) and keeps edits made offline until they are sent ([phone app](phone-app.md#media-srcappsmediatsx-srcmedialibraryts)). New photos are named by the server.
+A photo's page (and a shot's form in Shots) lists its properties with touch controls (a light in a sheet of its five values, a composed one read only with its parts named) and keeps edits made offline until they are sent ([phone app](phone-app.md#media-srcappsmediatsx-srcmedialibraryts)). Files are called by their label, with the name below it ([shown as](#shown-as)); what a type is shown as is set in the Studio. New photos are named by the server.

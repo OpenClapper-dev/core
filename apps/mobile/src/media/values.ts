@@ -1,4 +1,5 @@
-import { definitionsAmong, propertyReader, type PropertyReader } from "@openclapper/model";
+import { useMemo } from "react";
+import { definitionsAmong, propertyReader, shownAsAmong, type PropertyReader } from "@openclapper/model";
 import { ApiError, canCall, isRejection, putValues, type FileRec } from "../api";
 import { log } from "../log";
 import { persisted } from "../store";
@@ -31,7 +32,7 @@ const readers = new WeakMap<readonly FileRec[], { pending: unknown; read: Proper
 function readerFor(files: readonly FileRec[], p: Record<string, Record<string, unknown>>): PropertyReader {
   const had = readers.get(files);
   if (had?.pending === p) return had.read;
-  const read = propertyReader(definitionsAmong(files), files.map((f) => (p[f.id] ? { ...f, values: over(f.values, p[f.id]) } : f)));
+  const read = propertyReader(definitionsAmong(files), files.map((f) => (p[f.id] ? { ...f, values: over(f.values, p[f.id]) } : f)), shownAsAmong(files));
   readers.set(files, { pending: p, read });
   return read;
 }
@@ -42,6 +43,25 @@ function readerFor(files: readonly FileRec[], p: Record<string, Record<string, u
 export function usePropertyReader(): PropertyReader {
   const files = useProjectFiles(), p = pending.use();
   return readerFor(files, p);
+}
+
+/** What the phone calls files (docs/features/properties.md, "Shown as"). A file is asked for by its record or by what Media keeps of it. */
+export interface FileNames {
+  /** The label: what every list, tile, row and title shows, never `f.name`. The name is for the name field and sorting by name. */
+  label(f: { id: string; name: string }): string;
+  /** The name where the label is something else, to show beside it. */
+  own(f: { id: string; name: string }): string | null;
+  /** A second line: that name before the facts; undefined with neither. */
+  line(f: { id: string; name: string }, facts?: string | null): string | undefined;
+}
+export function useNames(): FileNames {
+  const read = usePropertyReader();
+  return useMemo(() => {
+    // The reader looks the file up by its id; one it does not know is called by its name.
+    const asked = (f: { id: string; name: string }) => ({ type: "", created_at: "", ...f });
+    const own = (f: { id: string; name: string }) => read.ownName(asked(f));
+    return { label: (f) => read.label(asked(f)), own, line: (f, facts) => [own(f), facts].filter(Boolean).join(" · ") || undefined };
+  }, [read]);
 }
 
 export function setValue(fileId: string, defId: string, value: unknown) {

@@ -2,6 +2,7 @@ import { opticsFrame, type PhotoView } from "@openclapper/fov-math";
 import type { CanvasBody, PresetBody } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { imageUrl } from "./media";
+import { labelOf } from "./props";
 
 /**
  * Optics presets and frames in the Studio (docs/features/canvas.md): the presets of a project, which
@@ -53,5 +54,5 @@ export const CHART: Example = (() => {
 export function examplesIn(files: readonly FileRec[] | null, max = 6): Example[] {
   const photos = (files ?? []).filter((f) => f.type === "photo" && f.photo?.angle_of_view && f.photo.stored.preview)
     .sort((a, b) => (b.photo!.taken_at ?? "").localeCompare(a.photo!.taken_at ?? "")).slice(0, max);
-  return [CHART, ...photos.map((f) => ({ id: f.id, label: f.name, src: imageUrl(f.id, "preview"), view: f.photo!.angle_of_view!, aspect: f.photo!.width / f.photo!.height }))];
+  return [CHART, ...photos.map((f) => ({ id: f.id, label: labelOf(f), src: imageUrl(f.id, "preview"), view: f.photo!.angle_of_view!, aspect: f.photo!.width / f.photo!.height }))];
 }

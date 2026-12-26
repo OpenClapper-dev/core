@@ -11,6 +11,8 @@ const FILE_KIND: Record<string, Slate> = {
 /** A file or folder on the desktop or in a file browser, at icon, list or grid size. */
 export interface FileTileProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "name" | "icon" | "selected"> {
   name: string;
+  /** The file's own name, where `name` is another label of it: in the tooltip. */
+  own?: string | null;
   kind?: "file" | "folder" | "image" | "bin" | "app";
   view?: "icon" | "list" | "grid";
   /** Overrides the default icon. */
@@ -26,7 +28,7 @@ export interface FileTileProps extends Omit<JSX.ButtonHTMLAttributes<HTMLButtonE
   nameEdit?: ComponentChildren;
 }
 
-export function FileTile({ name, kind = "file", view = "icon", icon, src, meta, selected, shortcut, dropTarget, dragging, nameEdit, className, ...rest }: FileTileProps) {
+export function FileTile({ name, own, kind = "file", view = "icon", icon, src, meta, selected, shortcut, dropTarget, dragging, nameEdit, className, ...rest }: FileTileProps) {
   const px = view === "list" ? 16 : view === "grid" ? 56 : 36;
   const art = kind === "image"
     ? <span className="oc-file__pic">{src ? <img src={src} alt="" /> : null}</span>
@@ -38,7 +40,7 @@ export function FileTile({ name, kind = "file", view = "icon", icon, src, meta, 
   return (
     <button type="button" aria-pressed={selected == null ? undefined : !!selected} className={cls} {...rest}>
       {picture}
-      <span className="oc-file__name" data-filename title={typeof name === "string" ? name : undefined}>{name}</span>
+      <span className="oc-file__name" data-filename title={own ? `${name} · ${own}` : name}>{name}</span>
       {meta && <span className="oc-file__meta">{meta}</span>}
     </button>
   );

@@ -11,6 +11,8 @@ import { cx } from "../util";
 export interface PaletteItem {
   id: string;
   label: string;
+  /** Another name of it (a file's name under its label): searched, first on the second line. */
+  also?: string;
   icon?: IconName;
   /** Drawn instead of the icon: a file's thumbnail or its type's app icon. */
   art?: ComponentChildren;
@@ -48,7 +50,7 @@ export function CommandPalette({ items = [], onSelect, onClose, placeholder = "T
   useEffect(() => { input.current?.focus(); }, []);
   const perGroup = new Map<string, number>();
   const shown = items.filter((i) => {
-    if (!matchesSearch(query, [i.label, ...(i.values ?? []).map((v) => v.text)])) return false;
+    if (!matchesSearch(query, [i.label, i.also ?? "", ...(i.values ?? []).map((v) => v.text)])) return false;
     if (!limit) return true;
     const g = i.group ?? "", n = perGroup.get(g) ?? 0;
     perGroup.set(g, n + 1);
@@ -71,13 +73,13 @@ export function CommandPalette({ items = [], onSelect, onClose, placeholder = "T
           {shown.map((it, i) => {
             const head = it.group && it.group !== group ? <div key={`g${i}`} className="oc-menu__heading">{it.group}</div> : null;
             group = it.group;
-            const hit = it.values && matchingValue(query, it.label, it.values);
+            const hit = it.values && matchingValue(query, `${it.label}\n${it.also ?? ""}`, it.values);
             return (
               <Fragment key={it.id}>
                 {head}
                 <button type="button" role="option" aria-selected={i === cursor} className={cx("oc-menu__item", "oc-palette__item", i === cursor && "is-cursor")} onMouseEnter={() => setCursor(i)} onClick={() => onSelect && onSelect(it.id)}>
                   {it.art ? <span className="oc-palette__art">{it.art}</span> : it.icon ? <Icon name={it.icon} /> : <span className="oc-menu__slot" />}
-                  <span className="oc-palette__text"><span className="oc-menu__label"><Highlight text={it.label} query={query} /></span>{(it.meta || hit) && <span className="oc-palette__meta">{hit && <>{hit.label}: <Highlight text={hit.text} query={query} />{it.meta && " · "}</>}{it.meta}</span>}</span>
+                  <span className="oc-palette__text"><span className="oc-menu__label"><Highlight text={it.label} query={query} /></span>{(it.also || it.meta || hit) && <span className="oc-palette__meta">{it.also && <><Highlight text={it.also} query={query} />{(it.meta || hit) && " · "}</>}{hit && <>{hit.label}: <Highlight text={hit.text} query={query} />{it.meta && " · "}</>}{it.meta}</span>}</span>
                   {it.kbd && <Kbd keys={it.kbd} />}
                 </button>
               </Fragment>

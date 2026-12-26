@@ -187,6 +187,59 @@ describe("a composed property (#609)", () => {
   });
 });
 
+describe("what a file type is shown as (#609)", () => {
+  const naming = async (body: Record<string, unknown>, status: number | number[] = 201, id = uuid()) => ({ id, error: (await put(id, { type: "naming", project_id: project, name: "Shots", container: await settings(), body: { for: "shot", pattern: "{type} {counter}", digits: 3, ...body } }, status)).error });
+  const composed = (pattern: unknown[], more = {}) => defBody({ field: "composed", pattern, ...more });
+  const bin = (id: string) => ok(api(u.token, "POST", "/api/files/bin", { ids: [id] }));
+
+  test("a text or composed property of the project, on that type", async () => {
+    await newProject();
+    const scene = await newDef("Scene", {}), take = await newDef("Take", { field: "number" }), code = await newDef("Code", { attached: [{ type: "set" }] }), gone = await newDef("Gone", {}), id = await newDef("ID", composed([{ property: scene }]));
+    await bin(gone);
+    expect((await naming({ shownAs: "Scene" }, 400)).error).toMatch(/by its id/);
+    expect((await naming({ shownAs: uuid() }, 400)).error).toMatch(/not in this project/);
+    expect((await naming({ shownAs: gone }, 400)).error).toMatch(/not in this project/);
+    expect((await naming({ shownAs: code }, 400)).error).toMatch(/"Code" is not on shots/);
+    expect((await naming({ shownAs: take }, 400)).error).toMatch(/"Take" is neither a text nor a composed/);
+    const n = await naming({ shownAs: scene });
+    await naming({ shownAs: id }, 200, n.id);
+    expect((await list("&type=naming&body=1"))[0].body).toEqual({ for: "shot", pattern: "{type} {counter}", digits: 3, shownAs: id });
+    // Back to the name.
+    await naming({}, 200, n.id);
+    expect((await list("&type=naming&body=1"))[0].body).toEqual({ for: "shot", pattern: "{type} {counter}", digits: 3 });
+  });
+
+  test("one whose property is deleted later stays, and the pattern can still change", async () => {
+    await newProject();
+    const scene = await newDef("Scene", {}), n = await naming({ shownAs: scene });
+    await bin(scene);
+    await naming({ shownAs: scene, pattern: "S{counter}" }, 200, n.id);
+    expect((await put(uuid(), { type: "shot", project_id: project }, 201)).file.name).toBe("S001");
+  });
+
+  test("a label made from itself through a reference is refused, from either side", async () => {
+    await newProject();
+    const before = await newDef("Before", { field: "reference", targets: ["shot"] }), id = await newDef("ID", composed([{ property: before }, "+"]));
+    expect((await naming({ shownAs: id }, 400)).error).toMatch(/made from itself: ID → Before → ID/);
+    await put(before, { body: defBody({ field: "reference", targets: ["set"] }) }, 200);
+    await naming({ shownAs: id });
+    expect((await put(before, { body: defBody({ field: "reference", targets: ["shot"] }) }, 400)).error).toMatch(/made from itself/);
+  });
+
+  test("the search finds a file by its name, its label and the label of a file it refers to", async () => {
+    await newProject();
+    const set = await newDef("Set", SET), code = await newDef("Code", { attached: [{ type: "set" }] }), a = await shot("One"), pier = uuid();
+    await put(pier, { type: "set", project_id: project, name: "Pier" }, 201);
+    await setProps(pier, { [code]: "PR-7" });
+    await setProps(a, { [set]: [pier] });
+    const found = async (q: string) => (await list(`&q=${encodeURIComponent(q)}`)).map((f) => f.name).sort();
+    expect(await found("pr-7")).toEqual(["Pier"]);
+    await naming({ for: "set", shownAs: code });
+    expect(await found("pr-7")).toEqual(["One", "Pier"]);
+    expect(await found("pier")).toEqual(["Pier"]);
+  });
+});
+
 describe("a definition that changes", () => {
   type Conflicts = { error: string; conflicts: { id: string; name: string; type: string; value: unknown; parent?: unknown; binned: boolean }[] };
   const change = (id: string, body: Record<string, unknown>, values?: Record<string, unknown>, status = 200) => ok<Conflicts>(api(u.token, "PUT", `/api/files/${id}`, { body: defBody(body), ...(values ? { values } : {}) }), status);

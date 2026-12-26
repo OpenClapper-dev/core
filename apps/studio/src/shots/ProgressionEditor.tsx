@@ -20,6 +20,7 @@ import { Pic } from "./Pic";
 import { see, type PicCtx } from "./picture";
 import { frameIdsOf, itemKey, pictureOf, type Item } from "./progression";
 import { DefaultFrame, clock } from "./progressionParts";
+import { labelOf, ownNameOf } from "../props";
 
 const PAD = 16;
 const SCALE = { min: 10, max: 400 };
@@ -263,12 +264,12 @@ export function useProgressionEditor(p: EditorProps) {
     const room = Math.max(1, Math.floor(w / 26));
     if (us.length > room) us = Array.from({ length: room }, (_, j) => us[Math.floor((j * us.length) / room)]);
     const f = files.get(it.to), missing = !f || !!f.deleted_at;
-    const name = missing ? "Missing file" : f.name;
+    const name = missing ? "Missing file" : labelOf(f), own = missing ? null : ownNameOf(f);
     const sub = k === "zoom" ? (it.data.zoom!.mode === "steps" ? `${n} steps` : "smooth") : k === "move" ? "smooth" : k === "frame" ? ((f?.body as { frames?: { id: string; name: string }[] } | undefined)?.frames?.find((x) => x.id === it.data.frame)?.name ?? "frame") : "";
     const smooth = k === "move" || (k === "zoom" && it.data.zoom!.mode === "smooth");
     return (
       <div key={it.key} data-key={it.key} className={cx("pg-clip", p.sel.includes(it.key) && "is-sel", i === atIndex && "is-cur", missing && "is-missing")}
-        style={{ left: PAD + px(p.starts[i] ?? 0), width: w }} title={`${name}${sub ? ` · ${sub}` : ""} · ${KIND[k]} · ${clock(d)}`}
+        style={{ left: PAD + px(p.starts[i] ?? 0), width: w }} title={`${name}${own ? ` · ${own}` : ""}${sub ? ` · ${sub}` : ""} · ${KIND[k]} · ${clock(d)}`}
         onPointerDown={startClip(i)} onContextMenu={clipMenu(i)}
         onDblClick={() => { p.seek(p.starts[i]); if (k === "zoom") { if (!readonly) p.editZoom(it); } else if (f?.type === "canvas") p.editCanvas(it.to); }}>
         <span className="pg-clip__cells">{us.map((u, j) => { const at = pictureOf(it, files, u); return <span key={j} className="pg-cell">{j > 0 && smooth && <i className="pg-cell__arrow"><Icon name="arrow-right" size={10} /></i>}<span className="sh-box"><Pic seen={see(at.ref, ctx, body.frame, at.u)} overlay={body.overlayShown ? p.overlaySrc : null} /></span></span>; })}</span>

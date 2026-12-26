@@ -4,7 +4,7 @@ import { Fragment } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Button, Checkbox, cx, DropdownMenu, FormField, Icon, Segmented, Select, Switch, TextInput, type MenuItemData } from "@openclapper/design";
 import {
-  attachedTo, BY_NAME, composedProblems, DATE_FORMATS, dateAs, FACT_LABELS, FACTS, isChoice, localDate, MAX_PART_DIGITS, MAX_PARTS, MAX_PATTERN_TEXT, partName, partReads, patternFromText, propertyReader,
+  attachedTo, BY_NAME, composedProblems, DATE_FORMATS, dateAs, FACT_LABELS, FACTS, isChoice, localDate, MAX_PART_DIGITS, MAX_PARTS, MAX_PATTERN_TEXT, partName, partReads, patternFromText, propertyReader, shownAsAmong,
   type CounterPart, type DateFormat, type FactId, type FieldType, type Pattern, type PatternPart, type PropertyDef,
 } from "@openclapper/model";
 import type { FileRec } from "../../api";
@@ -38,20 +38,20 @@ export function PatternField({ self, def, defs, files, onSave }: { self: Definit
   const [inside, setInside] = useState(false);
   const part = sel === null ? undefined : draft.parts[sel];
 
-  const others = defs.filter((d) => d.id !== self.id);
+  const others = defs.filter((d) => d.id !== self.id), shownAs = shownAsAmong(files ?? []);
   /** Whether a property can be read here without this one being made from itself. */
-  const usable = (d: Definition) => !composedProblems(self, { ...def, pattern: [{ property: d.id }] }, defs).cycle;
+  const usable = (d: Definition) => !composedProblems(self, { ...def, pattern: [{ property: d.id }] }, defs, shownAs).cycle;
   const pattern = toPattern(draft);
   const unread = draft.texts.flatMap((t) => patternFromText(t, others).unknown), unknown = unread.filter((t) => /^\{[^{}]*\}$/.test(t));
   // A brace just opened is not wrong yet.
   const stray = unread.length > unknown.length && !inside;
-  const { unknown: gone, cycle } = composedProblems(self, { ...def, pattern }, defs);
+  const { unknown: gone, cycle } = composedProblems(self, { ...def, pattern }, defs, shownAs);
 
   const put = (d: Draft) => setHeld({ of: key, draft: d });
   const save = (d: Draft) => {
     const next = toPattern(d), same = JSON.stringify(next) === key;
     // One that cannot be used stays in the field to be fixed; the stored one is in use meanwhile.
-    if (!same && (d.texts.some((t) => /[{}]/.test(t)) || composedProblems(self, { ...def, pattern: next }, defs).cycle)) { put(d); return; }
+    if (!same && (d.texts.some((t) => /[{}]/.test(t)) || composedProblems(self, { ...def, pattern: next }, defs, shownAs).cycle)) { put(d); return; }
     setHeld(null);
     if (!same) onSave({ pattern: next });
   };
@@ -187,7 +187,7 @@ const SAMPLE = 6;
 /** What the pattern gives on the files it is on, as it is typed: those with a value first. */
 function Preview({ self, def, defs, files }: { self: Definition; def: PropertyDef; defs: Definition[]; files: FileRec[] | null }) {
   const { rows, repeated } = useMemo(() => {
-    const d = { ...self, def }, read = propertyReader(defs.map((x) => (x.id === self.id ? d : x)), files ?? []);
+    const d = { ...self, def }, read = propertyReader(defs.map((x) => (x.id === self.id ? d : x)), files ?? [], shownAsAmong(files ?? []));
     const all = (files ?? []).filter((f) => attachedTo(def, f.type) && !f.internal_of).map((f) => ({ f, text: read.text(f, d), repeated: read.repeated(f, d) }));
     return { rows: [...all.filter((r) => r.text), ...all.filter((r) => !r.text)].slice(0, SAMPLE), repeated: all.filter((r) => r.repeated).length };
   }, [files, JSON.stringify(def)]);
