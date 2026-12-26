@@ -1,6 +1,7 @@
-import { defaultPattern, definitionsAmong, optionId, propertyReader, shownAsAmong, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
+import { defaultPattern, definitionsAmong, MAX_BULK, optionId, propertyReader, shownAsAmong, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
+import { inParts } from "./bulk";
 import { create, fixedFolder, getRoot, loadFiles, loadRoot, rootOf, saveBody, saveFile, useRoot } from "./files";
 import { saveInOrder } from "./saving";
 
@@ -100,10 +101,13 @@ export const saveNaming = (projectId: string, type: string, change: { pattern?: 
     else await create({ project: projectId }, "naming", { name: `Names of ${type}`, container: settingsOf(files), body });
   });
 
-/** Sets property values on one file or many; the store reads those files again (the project, when they are many). */
+/**
+ * Sets property values on one file or many; the store reads those files again (the project, when they are many). More
+ * than one request takes go out in parts: one that is refused ends it, and the parts before it stay changed.
+ */
 export async function setValues(projectId: string, ids: string[], values: Record<string, unknown>) {
   // In line per property only: values that belong together (a choice and what depends on it) must not arrive as one.
   const line = `values:${ids.join()}:${Object.keys(values).join()}`;
-  try { await saveInOrder(line, values, (v): Promise<unknown> => (ids.length === 1 ? api.putValues(ids[0], v) : api.setValuesOn(ids, v))); }
+  try { await saveInOrder(line, values, async (v): Promise<void> => { if (ids.length === 1) await api.putValues(ids[0], v); else for (const part of inParts(ids, MAX_BULK)) await api.setValuesOn(part, v); }); }
   finally { await loadFiles({ project: projectId }, ids); }
 }

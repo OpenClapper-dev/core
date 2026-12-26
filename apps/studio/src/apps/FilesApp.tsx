@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppIcon, BrowserLayout, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Icon, PropertyList, PropertyRow, PropertySection, Segmented, SidebarNav, TextInput, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { editTargets } from "@openclapper/model";
 import { day, remember, remembered, useBrowser, useRemembered } from "../browser";
-import { Lanes, LANES_DEFAULT, type LanesLayout } from "../Lanes";
+import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
 import { PropertySections } from "../propertyEditors";
 import { addStarter, labelOf } from "../props";
 import { fetchUses, type FileRec, type FileUse, type Root } from "../api";
@@ -13,6 +14,7 @@ import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { keyFor } from "../shortcuts";
 import { count } from "../count";
+import { targetsLine } from "../bulk";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
 import { previewImport } from "../importDialog";
 import { usePanels } from "../panels";
@@ -101,7 +103,6 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const here = at && kindOf(at.type).holds && (mode === "folders" || openColl) ? at.id : null;
   useEffect(() => { if (files && folder && !here) setFolder(null); }, [files, folder, here]);
 
-  const [spread, setSpread] = useRemembered("media.spread", false);
   const [lanes, setLanes] = useRemembered<LanesLayout>(`${entry}.lanes`, LANES_DEFAULT);
   const [dropOn, setDropOn] = useState<string | null>(null);
   const [panels, setPanels, resetPanels] = usePanels("files", { left: { tabs: ["nav"] }, right: { tabs: ["info"] } }, typed ? entry : undefined);
@@ -109,14 +110,14 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const collections = all.filter((f) => f.type === "collection" && !f.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
   /** The lists of Photos that are no folder's: a collection in its order, every photo, the collections, the photos in none. */
-  const photoList = (deep: boolean) => {
+  const photoList = () => {
     if (openColl) return photosOf(openColl, all);
-    const photos = all.filter((f) => f.type === "photo" && !f.internal_of), loose = () => photos.filter((f) => !collectionOf(f, map));
-    return mode === "collections" ? collections : mode === "loose" ? loose() : spread || deep ? photos : [...collections, ...loose()];
+    const photos = all.filter((f) => f.type === "photo" && !f.internal_of);
+    return mode === "collections" ? collections : mode === "loose" ? photos.filter((f) => !collectionOf(f, map)) : [...collections, ...photos];
   };
   const b = useBrowser({
     root, keep: entry, columns: home ? "home" : entry, offer: media ? PHOTOS : only ? [only] : null, folder: here, flat: mode !== "folders", ordered: !!openColl, filter: asked?.filter,
-    own: media && (openColl || mode !== "folders") ? photoList : undefined, first: media ? { view: "cards", sort: { key: "taken", dir: "desc" } } : undefined, onOpen: (f) => open(f),
+    own: media && (openColl || mode !== "folders") ? photoList : undefined, whole: media && mode === "collections", laneBy: lanes.by, first: media ? { view: "cards", sort: { key: "taken", dir: "desc" } } : undefined, onOpen: (f) => open(f),
   });
   const { chosen } = b;
   useEffect(() => {
@@ -287,7 +288,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     return {
       onPointerDown: f.fixed ? undefined : (e: PointerEvent) => ops.dragFiles(e, map, () => group(f)),
       onContextMenu: (e: MouseEvent) => fileMenu(f, e),
-      ...(kindOf(f.type).holds ? { ...dropTarget(f.id, f.id), ...opensNew(() => windowOf.place(f.id, f.home)) } : {}),
+      // In lanes a drop is for the lane: a collection's card there would take the file into the collection instead.
+      ...(kindOf(f.type).holds ? { ...(b.view === "lanes" ? {} : dropTarget(f.id, f.id)), ...opensNew(() => windowOf.place(f.id, f.home)) } : {}),
       className: on(f.id) ? "is-drop" : undefined,
     };
   };
@@ -353,7 +355,9 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const mapped = !home && (entry === "locations" || b.items.some((f) => positionOf(f, b.defs)));
   const byId = (id: string) => map.get(id)!;
   const other = !b.items.length ? undefined : b.view === "map" && mapped ? () => <MapView items={b.items} defs={b.defs} current={b.cur} onCurrent={b.selectOnly} onOpen={open} onAddPosition={home ? undefined : () => void addStarter(projectId, files, "position").catch(toastError)} />
-    : b.view === "lanes" && !home ? (card: (id: string) => preact.ComponentChildren) => <Lanes projectId={projectId} items={b.items} files={files} defs={b.defs} layout={lanes} onLayout={setLanes} selected={b.sel} card={(f) => card(f.id)} />
+    : b.view === "lanes" && !home ? (card: (id: string) => preact.ComponentChildren) => (b.laneBy
+        ? <Lanes projectId={projectId} items={b.items} files={files} map={map} by={b.laneBy} from={b.laneDefs} standsFor={b.standsFor} photosOf={b.photosIn} layout={lanes} onLayout={setLanes} selected={b.sel} icon={b.art.icon} onOpen={open} card={(f) => card(f.id)} />
+        : <NoLanes defs={b.defs} types={b.listedTypes} />)
     : undefined;
   const empty = error && !files ? <EmptyState icon="cloud-off" title="Could not load the files" action={<Button onClick={() => void store.loadRoot(root).catch(toastError)}>Try again</Button>}>{error}</EmptyState>
     : !files ? null
@@ -362,7 +366,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     : <EmptyState icon="folder-open" title="Nothing here yet" action={makeable.some((m) => m.type === "folder") ? <Button icon="folder-plus" onClick={() => void make("folder")}>New folder</Button> : undefined}>{typed ? "" : "Drop files or images here, or make a folder."}</EmptyState>;
 
   // ---- Properties: nothing selected, one file, or several.
-  const one = chosen.length === 1 ? chosen[0] : null;
+  const one = chosen.length === 1 ? chosen[0] : null, targets = editTargets(chosen, b.photosIn);
   const info = (
     <div className="st-info">
       {!chosen.length ? <EmptyState icon="info" title={here ? labelOf(byId(here)) : mode === "folders" ? rootLabel : modeLabel}>{count(b.items.length, "file")}. Select one to see its properties.</EmptyState>
@@ -373,6 +377,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
             <header className="st-info__head">
               <span className="st-info__icon"><Icon name="files" size={20} /><strong>{count(chosen.length, "file")} selected</strong></span>
               <span className="st-note">{[...new Set(chosen.map((f) => kindOf(f.type).plural))].join(", ")}</span>
+              {!home && targets.collections.length > 0 && <span className="st-note">{targetsLine(targets)}</span>}
             </header>
             <div className="st-info__acts">
               {!home && photosIn(chosen).length > 0 && <Button size="sm" icon="layers" onClick={() => void groupInto(root, all, photosIn(chosen)).then(b.clear)}>Group into a collection…</Button>}
@@ -409,7 +414,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
       }}
       views={<>
         {b.groupMenu}
-        {media && mode === "all" && !openColl && !b.narrowed && <Segmented label="Collections" value={spread ? "spread" : "stack"} onChange={(v) => setSpread(v === "spread")} options={[{ value: "stack", icon: "layers", title: "Collections as one card" }, { value: "spread", icon: "grid", title: "Collections spread out" }]} />}
+        {b.collectionSwitch}
         {b.viewSwitch({ lanes: !home, map: mapped })}
       </>}
       path={{

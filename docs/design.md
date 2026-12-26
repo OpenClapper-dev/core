@@ -106,6 +106,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 
 - **It draws and selects, nothing else.** Files are ids to it; the caller hands in the rows' cells, the cards and what each may do (`item`: dragging, a menu). Another view (lanes, a map) takes the place of the list through `other` and gets the same cards.
 - **In the Studio `useBrowser`** (`browser.tsx`) fills it: what lies in a folder or below it, narrowed to the types on offer (`offer`), search, the Filter menu, groups, columns, icons and labels, and the choices kept under `keep`. The rules behind it are pure and in `packages/model` (`browse.ts`, `relations.ts`, `filters.ts`).
+- **A collection listed as one card stands for all its photos** (`stackCollections`), and a change of properties goes to them (`editTargets`, #580). `PropertySections` does that by itself: hand it the selection, collections included.
 - **The keys run over `shownIds(sections)`**: what is in a folded group is out of sight and never selected by them.
 
 **On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.

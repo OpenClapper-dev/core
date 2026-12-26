@@ -157,14 +157,23 @@ body.wm-gesture { user-select: none; }
 .st-fgroup__head > span { color: var(--text-secondary); }
 /* The Lanes view (Lanes.tsx). */
 .st-lanes-wrap { display: flex; flex-direction: column; gap: var(--space-4); min-height: 100%; }
-.st-lanes__bar { display: flex; align-items: center; gap: var(--space-4); }
-.st-lanes__none, .st-lanes__note { margin: 0; }
+.st-lanes__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-4); white-space: nowrap; }
+.st-lanes__none { display: grid; padding: var(--space-5) var(--space-4); gap: var(--space-4); justify-items: start; }
+.st-lanes__none p, .st-lanes__note { margin: 0; }
 .st-lanes { display: flex; gap: var(--space-4); flex: 1; min-height: 0; }
 .st-lanes--rows { flex-direction: column; }
 .st-lane { display: flex; flex-direction: column; min-width: 0; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-card); background: var(--surface-sunken); }
 .st-lane.is-drop { border-color: var(--selection-border); background: var(--selection); }
-.st-lane__head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
-.st-lane__head i { width: 9px; height: 9px; border-radius: 50%; }
+.st-lane__head { display: flex; align-items: center; box-sizing: content-box; min-height: 20px; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
+.st-lane__head i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+.st-lane__head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* In a narrow lane the count of the selected gives way before the name does. */
+.st-lane__head .st-note { flex: none; white-space: nowrap; }
+.st-lane__head .st-note + .st-note { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The lane of a file: a double click opens it. */
+.st-lane__head--file { user-select: none; }
+.st-lane__head--file:hover { background: var(--wash-hover); }
+.st-lane__head--file:active { background: var(--wash-pressed); }
 .st-lane__cards { display: grid; gap: var(--space-3); padding: var(--space-3); align-content: start; overflow: auto; }
 .st-lanes--columns .st-lane { flex: none; }
 .st-lanes--columns.st-lanes--s .st-lane { width: 200px; }

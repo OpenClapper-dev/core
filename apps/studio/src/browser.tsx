@@ -10,7 +10,7 @@ import {
   type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
 } from "@openclapper/design";
 import {
-  attachedTo, belongings, canGroup, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, matchesSearch, matchingValue, sortFiles,
+  attachedTo, belongings, canGroup, canLane, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, sortFiles, stackCollections,
   type FilterBody, type FilterGroup, type SortKey,
 } from "@openclapper/model";
 import type { FileRec, Root } from "./api";
@@ -49,6 +49,8 @@ export function useRemembered<T>(key: string, fallback: T): [T, (v: T) => void] 
 }
 export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 const byName = (a: FileRec, b: FileRec) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+/** The collection among what a search reads of a photo, beside the ids of its properties. */
+const COLLECTION = "collection";
 const NO_FILTER: FilterGroup = { match: "all", rules: [] };
 
 /** Which files a browser is about and where it stands. */
@@ -63,8 +65,12 @@ export interface BrowserScope {
   folder: string | null;
   /** Everything it offers in one list, without folders. */
   flat?: boolean;
-  /** A list of the caller's own in place of the folder's (a collection's photos); `deep`: something is searched or filtered. */
-  own?: (deep: boolean) => FileRec[];
+  /** A list of the caller's own in place of the folder's (a collection's photos). */
+  own?: () => FileRec[];
+  /** A list of collections: each stays one card, whatever is chosen. */
+  whole?: boolean;
+  /** The property the lanes are by; the first that can make lanes when the files listed do not carry it. */
+  laneBy?: string | null;
   /** The caller's list has an order of its own: it is neither sorted nor grouped. */
   ordered?: boolean;
   first?: { sort?: Sort; view?: BrowserView };
@@ -74,12 +80,14 @@ export interface BrowserScope {
 }
 
 /** The state and the parts of one file browser; the caller puts them into `FileBrowser` and adds what one can do. */
-export function useBrowser({ root, keep, columns, offer, folder, flat, own, ordered, first, filter: startFilter, onOpen }: BrowserScope) {
+export function useBrowser({ root, keep, columns, offer, folder, flat, own, whole, laneBy: askedLanes, ordered, first, filter: startFilter, onOpen }: BrowserScope) {
   const home = root === "home";
   const { files } = store.useRoot(root);
   const all = files ?? [];
   const map = useMemo(() => store.byId(all), [files]);
   const art = useFileArt(files, map);
+  /** A collection's photos, looked for once per state of the files. */
+  const photosIn = useMemo(() => { const had = new Map<string, FileRec[]>(); return (c: FileRec) => { let l = had.get(c.id); if (!l) had.set(c.id, l = photosOf(c, all)); return l; }; }, [files]);
   const uploads = useUploads();
   const prefs = usePrefs();
   const read = readerOf(files), defs = read.defs;
@@ -95,6 +103,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, orde
   const view = VIEWS.includes(keptView) ? keptView : first?.view ?? "list";
   const [group, setGroup] = useRemembered<string | null>(`${keep}.group`, null);
   const [folds, setFolds] = useState<string[]>([]);
+  const [keptSpread, setSpread] = useRemembered(`${keep}.spread`, false);
   const [q, setQ] = useState("");
   // Rules made here, or a filter file opened (its body, editable and saved back).
   const [filterFile, setFilterFile] = useState<string | null>(startFilter ?? null);
@@ -142,41 +151,61 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, orde
   // Lanes and a map show no folders, so a browser of some types looks through them.
   const through = !!offer && (view === "lanes" || view === "map");
   const narrowed = q !== "" || types.length > 0 || filtering, deep = narrowed || through;
-  /** What search reads of a file: its name and its property values as text. */
-  const texts = (f: FileRec) => [f.name, ...read.texts(f).map((v) => v.text)];
+  /** The collection a photo is in, where the list is not that collection's own. */
+  const collectionBeside = (f: FileRec) => (f.container === folder ? undefined : collectionOf(f, map));
+  /** What search reads of a file: its name, its property values as text, and the collection it is in. */
+  const texts = (f: FileRec) => { const c = collectionBeside(f); return [f.name, ...read.texts(f).map((v) => v.text), ...(c ? [labelOf(c)] : [])]; };
   const matches = (f: FileRec) => evaluate(rules, {
     name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null,
     valueOf: (id) => { const d = defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongsTo(f.id),
   });
-  const listed = own ? own(deep)
+  /** Rules about what a collection does not have itself but its photos do: they are asked, or every collection would be "without a Set". */
+  const asksPhotos = (g: FilterGroup): boolean => g.rules.some((r) => (isGroup(r) ? asksPhotos(r) : r.field === "taken" || r.field === "aov" || (r.field.startsWith("p:") && !defs.some((d) => `p:${d.id}` === r.field && attachedTo(d.def, "collection")))));
+  const photoRules = filtering && asksPhotos(rules);
+  const listed = own ? own()
     : flat ? visible.filter(offered)
     : deep ? filesBelow(visible, folder).filter((f) => (offer ? offered(f) : !f.fixed && !SETTINGS_TYPES.includes(f.type)))
     : offer ? [...visible.filter((f) => f.container === folder && offered(f)), ...places.filter((f) => f.container === folder && !offered(f))]
     : visible.filter((f) => f.container === folder);
-  const lookOfList = [q, types.join(), JSON.stringify(rules), sort.key, sort.dir, view, folder, flat, ordered, offers, naming.id, listed.map((f) => f.id).join()].join("\n");
+  // ---- Collections among them (#580): one card each, or spread out into their photos.
+  const hasCollections = !whole && listed.some((f) => f.type === "collection");
+  // A map shows places, which only the photos have; a type picked in the filter says which of the two is wanted.
+  const spread = !whole && (view === "map" || (types.includes("photo") !== types.includes("collection") ? types.includes("photo") : keptSpread));
+  const listedTypes = new Set(listed.flatMap((f) => (f.type === "collection" ? [f.type, "photo"] : [f.type])));
+  const laneDefs = view === "lanes" && !home ? defs.filter((d) => canLane(d.def) && d.def.attached.some((a) => listedTypes.has(a.type) && !a.hidden)) : [];
+  const laneBy = laneDefs.find((d) => d.id === askedLanes) ?? laneDefs[0] ?? null;
+  const groupDefs = ordered || home ? [] : defs.filter((d) => canGroup(d.def) && (offer ? offer.some((t) => attachedTo(d.def, t)) : d.def.attached.length > 0));
+  const askedGroup = view === "list" || view === "cards" ? groupDefs.find((d) => d.id === group) : undefined;
+  /** The file whose value of a property counts for this one: a collection's first photo, since its photos share the value where it is one card. */
+  const standsFor = (f: FileRec, d: Definition) => (f.type === "collection" && attachedTo(d.def, "photo") ? photosIn(f)[0] ?? f : f);
+  const parts = laneBy ?? askedGroup;
+  const together = (photos: readonly FileRec[]) => !parts || !attachedTo(parts.def, "photo") || new Set(photos.map((f) => String(read.value(f, parts) ?? ""))).size === 1;
+  const lookOfList = [q, types.join(), JSON.stringify(rules), sort.key, sort.dir, view, folder, flat, ordered, offers, spread, whole, parts?.id, naming.id, listed.map((f) => f.id).join()].join("\n");
   const items = useMemo(() => {
     // The file being named stays listed whatever is searched or filtered: a new one matches nothing yet.
-    const out = listed.filter((f) => f.id === naming.id || ((!types.length || types.includes(f.type)) && matchesSearch(q, texts(f)) && (!filtering || matches(f))));
+    const out = stackCollections(listed, {
+      photosOf: photosIn, spread, whole, together,
+      matches: (f) => f.id === naming.id || ((!types.length || types.includes(f.type)) && matchesSearch(q, texts(f)) && (!filtering || (matches(f) && !(photoRules && f.type === "collection" && photosIn(f).length > 0)))),
+    });
     if (ordered) return out;
     const takenOf = (f: FileRec) => f.photo?.taken_at ?? f.created_at;
     const by = sort.key.startsWith("p:") ? defs.find((d) => d.id === sort.key.slice(2)) : undefined;
     const key = (f: FileRec): SortKey | null => (by ? read.sort(f, by) : sort.key === "type" ? kindOf(f.type).label : sort.key === "created" ? f.created_at
       // A collection is as old as its newest photo, so it sits among them by time.
-      : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosOf(f, all).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : f.name);
+      : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosIn(f).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : f.name);
     // Folders first, whatever the order: a folder is where one goes, not what one looks for.
     const place = (f: FileRec) => kindOf(f.type).holds && !offer?.includes(f.type), dir = sort.dir === "asc" ? 1 : -1;
     return [...sortFiles(out.filter(place), key, dir), ...sortFiles(out.filter((f) => !place(f)), key, dir)];
   }, [files, lookOfList]);
 
   // ---- Groups: by a property some of what is listed carries, in the list and on cards.
-  const groupDefs = ordered || home ? [] : defs.filter((d) => canGroup(d.def) && (offer ? offer.some((t) => attachedTo(d.def, t)) : d.def.attached.length > 0));
-  const groupBy = view === "list" || view === "cards" ? groupDefs.find((d) => d.id === group && items.some((f) => f.type !== "folder" && attachedTo(d.def, f.type))) : undefined;
+  const groupBy = askedGroup && items.some((f) => f.type !== "folder" && attachedTo(askedGroup.def, standsFor(f, askedGroup).type)) ? askedGroup : undefined;
   const sections = useMemo((): BrowserSection[] => {
     if (!groupBy) return [{ id: "all", ids: items.map((f) => f.id) }];
     const folders = items.filter((f) => f.type === "folder"), target = groupBy.def.targets?.length === 1 ? kindOf(groupBy.def.targets[0]).glyph : undefined;
     const made: BrowserSection[] = [
       ...(folders.length ? [{ id: "folders", head: { label: "Folders", icon: "folder" as IconName }, ids: folders.map((f) => f.id) }] : []),
-      ...groupFiles(items.filter((f) => f.type !== "folder"), groupBy, read).map((g) => {
+      ...groupFiles(items.filter((f) => f.type !== "folder"), groupBy, read, (f) => standsFor(f, groupBy)).map((g) => {
         const option = groupBy.def.options?.find((o) => o.id === g.value);
         return { id: g.id, head: { label: g.label, icon: g.value === undefined ? undefined : target, color: option && colorCss(option.color) }, ids: g.files.map((f) => f.id) };
       }),
@@ -236,7 +265,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, orde
   const inCollection = ordered && !!folder && map.get(folder)?.type === "collection";
   const where = (f: FileRec) => (f.container ? (map.has(f.container) ? labelOf(map.get(f.container)!) : "") : "Top level");
   const facts = (f: FileRec) => {
-    if (f.type === "collection") return count(photosOf(f, all).length, "photo");
+    if (f.type === "collection") return count(photosIn(f).length, "photo");
     if (f.type === "photo") { const c = collectionOf(f, map); return c && !inCollection ? labelOf(c) : f.photo ? new Date(f.photo.taken_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "Photo"; }
     if (kindOf(f.type).holds) return holdsText(all.filter((c) => !HIDDEN_TYPES.includes(c.type)), f.id);
     if (f.type === "filter") return `Filter · ${count(ruleCount(f.body as unknown as FilterGroup), "rule")}`;
@@ -247,7 +276,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, orde
   // A search that matched in a property says so where the property is not shown: a row without its column, a card.
   const hiddenMatch = (f: FileRec, inSight: (id: string) => boolean) => {
     if (!q) return null;
-    const values = read.texts(f), seen = [f.name, labelOf(f), ...values.filter((v) => inSight(v.id)).map((v) => v.text)].join("\n");
+    const c = collectionBeside(f), values = [...read.texts(f), ...(c ? [{ id: COLLECTION, label: "Collection", text: labelOf(c) }] : [])], seen = [f.name, labelOf(f), ...values.filter((v) => inSight(v.id)).map((v) => v.text)].join("\n");
     const v = matchingValue(q, seen, values.filter((x) => !inSight(x.id)));
     return v && <>{v.label}: <Highlight text={v.text} query={q} /></>;
   };
@@ -260,8 +289,8 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, orde
     };
   };
   const nameCell = (f: FileRec) => {
-    const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(`p:${id}`));
-    return <span className="st-name">{art.icon(f)}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
+    const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(id === COLLECTION ? "coll" : `p:${id}`)), c = shown.has("coll") ? undefined : collectionBeside(f);
+    return <span className="st-name">{art.icon(f)}{c && <i role="img" className="st-dot" style={{ background: tintOf(c) }} title={`In the collection “${labelOf(c)}”`} aria-label={`In the collection “${labelOf(c)}”`} />}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
     const v = read.value(f, d);
@@ -270,7 +299,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, orde
     const text = <Highlight text={read.text(f, d)} query={q} />;
     return read.repeated(f, d) ? <span className="st-inline">{text}<Repeated /></span> : text;
   };
-  const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : labelOf(c)}</CollectionTag> : <span className="st-note">–</span>; };
+  const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosIn(f).length, "photo") : <Highlight text={labelOf(c)} query={q} />}</CollectionTag> : <span className="st-note">–</span>; };
   const row = (f: FileRec): Record<string, ComponentChildren> => ({
     ...Object.fromEntries(columnDefs.map((d) => [`p:${d.id}`, valueCell(d, f)])),
     name: nameCell(f), type: kindOf(f.type).label, where: where(f), created: day(f.created_at), coll: collCell(f),
@@ -301,13 +330,19 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, orde
       ...(more.lanes ? [{ value: "lanes", icon: "columns" as const, title: "Lanes by a property" }] : []), ...(more.map ? [{ value: "map", icon: "pin" as const, title: "Map: the files with a position" }] : []),
     ]} />
   );
+  /** Collections as one card or as their photos, where some are listed. */
+  const collectionSwitch = hasCollections && view !== "map" && (
+    <Segmented label="Collections" value={keptSpread ? "spread" : "stack"} onChange={(v) => { setSpread(v === "spread"); clear(); }} options={[{ value: "stack", icon: "layers", title: "Collections as one card" }, { value: "spread", icon: "image", title: "Collections spread out" }]} />
+  );
   const tree: TreeNodeData[] = useMemo(() => folderNodes(offer ? places : all, null), [files, places]);
 
   return {
     files, all, map, art, defs, naming, pane, search,
     q, setQ, narrowed, deep, clearFilter, openFilter, saved, filters, sort, view, setView,
     items, sections, ids, fold, sel, setSel, cur, setCur, selectOnly, clear, chosen,
-    facts, where, tools, groupMenu, viewSwitch,
+    facts, where, tools, groupMenu, collectionSwitch, viewSwitch,
+    /** The property the lanes are by (null: none can make them), those that can, and the types a property has to be on to count. */
+    laneBy, laneDefs, listedTypes, standsFor, photosIn,
     /** The folders as tree nodes, without the root's own. */
     tree,
     /** Where a search or a filter looks, for the status bar; empty while the list is one folder's. */
