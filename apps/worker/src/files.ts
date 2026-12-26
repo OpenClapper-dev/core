@@ -1,12 +1,12 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, MAX_BULK, MAX_CONTAINER_DEPTH, MAX_FILE_NAME,
-  insideError, nameError, placementError, type Body, type CanvasBody, type FileType, type PresetBody, type Progression, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
+  insideError, nameError, placementError, type Body, type CanvasBody, type FileType, type PresetBody, type Progression, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
 import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, defaultFrameStatements, frameStatements, removeRenders, renderKeys } from "./canvas.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
-import { nextName, refitValues, searchTexts, valuesOf } from "./properties.ts";
+import { changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
 import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
 
 /**
@@ -453,6 +453,15 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // An optics preset changes additively only: lenses frames use stay.
     if (t.type === "preset" && stored && save && b.body !== undefined) await assertPresetChange(env, fid, parseBody(stored) as unknown as PresetBody, save.body as unknown as PresetBody);
 
+    // A changed definition takes the values it has along, in the same batch; one that would lose something stops the save.
+    const redefined = t.type === "property" && stored && save && b.body !== undefined && root.projectId;
+    if (b.values !== undefined && !redefined) throw new HttpError(400, "values go with the changed body of a property");
+    const fitted = redefined ? await changeDefinition(env, root.projectId!, { id: fid, name }, parseBody(stored) as unknown as PropertyDef, save!.body as unknown as PropertyDef, b.values) : null;
+    if (fitted?.conflicts.length) {
+      const n = fitted.conflicts.length;
+      return json({ error: `"${name}": ${n === 1 ? "1 file has a value that does" : `${n} files have values that do`} not fit the change`, conflicts: fitted.conflicts }, 409);
+    }
+
     const at = now();
     const stmts: D1PreparedStatement[] = [];
     if (stored) {
@@ -470,15 +479,13 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (t.type === "progression" && save) stmts.push(...defaultFrameStatements(env, fid, (save.body as unknown as Progression).frame));
     // What changes inside a file under its parent's lock changes the parent: its watchers read it again.
     if (underParent) stmts.push(env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(parent!.id, at));
+    if (fitted) stmts.push(...fitted.stmts);
     await env.DB.batch(stmts);
-    // A changed definition: values that no longer fit it are fitted or dropped.
-    if (t.type === "property" && stored && save && root.projectId) await refitValues(env, root.projectId, fid);
     // Whoever watches a lockable file hears at once that it was saved (#426: from any client, the device's too).
     if (stored && t.lockable) await tellRoom(env, fid, { type: "saved" });
     if (underParent) await tellRoom(env, parent!.id, { type: "saved" });
     // The root's watchers read this file only, unless the write reached others: a definition's values, references to a new file.
-    const refitted = t.type === "property" && !!stored && !!save;
-    if (!refitted && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
+    if (!redefined && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
     return json({ file: await fileOut(env, fid) }, stored ? 200 : 201);
   });
 

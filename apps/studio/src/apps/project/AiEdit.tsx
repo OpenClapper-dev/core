@@ -5,12 +5,12 @@
 // before "Apply".
 import { useState } from "preact/hooks";
 import { Badge, Button, Checkbox, Dialog, Icon, Segmented, TextArea, cx } from "@openclapper/design";
-import { FIELD_TYPES, isChoice, optionId, type FieldType, type PropertyDef } from "@openclapper/model";
+import { FIELD_TYPES, fitValue, isChoice, optionId, planChange, type FieldType, type PropertyDef, type PropertyValue } from "@openclapper/model";
 import type { FileRec } from "../../api";
 import { kindOf } from "../../fileKinds";
 import { bin, loadRoot } from "../../files";
 import { toast, toastError } from "../../hosts";
-import { createDefinition, PROPERTY_TYPES, saveDefinition, type Definition } from "../../props";
+import { createDefinition, heldValues, PROPERTY_TYPES, saveDefinition, type Definition } from "../../props";
 import { FieldPreview, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { usesOf } from "./Properties";
 import { keyLabel } from "../../shortcuts";
@@ -18,7 +18,7 @@ import { keyLabel } from "../../shortcuts";
 type Mode = "add" | "change";
 interface Entry { remove?: boolean; id?: string; name?: string; type?: string; options?: unknown[]; on?: string[]; section?: string; target?: string; many?: boolean }
 interface Change { what: string; from?: string; to?: string; added?: string[]; removed?: string[]; cost?: string }
-interface Item { key: string; kind: "new" | "changed" | "removed"; before?: Definition; name: string; after: PropertyDef; changes: Change[]; problems: string[] }
+interface Item { key: string; kind: "new" | "changed" | "removed"; before?: Definition; name: string; after: PropertyDef; changes: Change[]; problems: string[]; /** What is left of the values that do not fit a change: null clears one. */ values?: Record<string, PropertyValue | null> }
 
 const REF_TARGETS = ["set", "location", "shot", "photo", "canvas", "collection", "timeline"];
 const slim = (d: Definition) => ({
@@ -114,24 +114,27 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
     }
     if (f === "number" && before?.def.unit) after.unit = before.def.unit;
     const changes: Change[] = [];
+    // The review says what is lost, so no migration step follows: what is left of a value stays, the rest is cleared.
+    const conflicts = before ? planChange(before.def, after, heldValues(files, before.id, after.dependsOn?.property)).conflicts : [];
+    const values = Object.fromEntries(conflicts.map((c) => [c.id, before!.def.field === f ? fitValue(after, c.value, c.parent) : null]));
+    const lose = conflicts.length ? `${conflicts.length} ${conflicts.length === 1 ? "file has a value that does not fit and loses" : "files have a value that does not fit and lose"} it.` : undefined;
     if (before) {
-      const n = usesOf(files, before.id);
       if (before.name !== name) changes.push({ what: "Name", from: before.name, to: name });
-      if (before.def.field !== f) changes.push({ what: "Field type", from: fieldLabel(before.def.field), to: fieldLabel(f), cost: n ? `${n} files have a value; values that do not fit the new type are cleared.` : undefined });
+      if (before.def.field !== f) changes.push({ what: "Field type", from: fieldLabel(before.def.field), to: fieldLabel(f), cost: lose });
       const was = (before.def.options ?? []).map((o) => o.label), now = (after.options ?? []).map((o) => o.label);
       const added = now.filter((v) => !was.some((w) => w.toLowerCase() === v.toLowerCase())), removed = was.filter((v) => !now.some((w) => w.toLowerCase() === v.toLowerCase()));
       if (added.length || removed.length) {
         const lost = removed.map((v) => [v, usesOf(files, before.id, before.def.options!.find((o) => o.label === v)!.id)] as const).filter(([, k]) => k > 0);
-        changes.push({ what: "Options", added, removed, cost: lost.length ? `${lost.map(([v, k]) => `${k} ${k === 1 ? "file uses" : "files use"} “${v}” and ${k === 1 ? "loses" : "lose"} the value`).join("; ")}.` : undefined });
+        changes.push({ what: "Options", added, removed, /* With another field type, its line says what is lost. */ cost: lost.length && before.def.field === f ? `${lost.map(([v, k]) => `${k} ${k === 1 ? "file uses" : "files use"} “${v}” and ${k === 1 ? "loses" : "lose"} the value`).join("; ")}.` : undefined });
       } else if (was.join("|") !== now.join("|") && now.length) changes.push({ what: "Order of options", from: was.join(", "), to: now.join(", ") });
       const bOn = before.def.attached.map((a) => a.type), aOn = after.attached.map((a) => a.type);
       const onAdded = aOn.filter((t) => !bOn.includes(t)), onRemoved = bOn.filter((t) => !aOn.includes(t));
       if (onAdded.length || onRemoved.length) changes.push({ what: "On", added: plurals(onAdded), removed: plurals(onRemoved), cost: onRemoved.length ? "Its values on those files are kept but no longer shown." : undefined });
       if ((before.def.section ?? "") !== (after.section ?? "")) changes.push({ what: "Section", from: before.def.section ?? "none", to: after.section ?? "none" });
-      if (JSON.stringify(before.def.targets ?? []) !== JSON.stringify(after.targets ?? []) || !!before.def.many !== !!after.many) if (f === "reference") changes.push({ what: "Refers to", from: plurals(before.def.targets ?? []).join(", ") || "any file", to: `${plurals(after.targets ?? []).join(", ") || "any file"}${after.many ? ", several" : ""}` });
+      if (JSON.stringify(before.def.targets ?? []) !== JSON.stringify(after.targets ?? []) || !!before.def.many !== !!after.many) if (f === "reference") changes.push({ what: "Refers to", from: plurals(before.def.targets ?? []).join(", ") || "any file", to: `${plurals(after.targets ?? []).join(", ") || "any file"}${after.many ? ", several" : ""}`, cost: before.def.field === f ? lose : undefined });
       if (!changes.length) problems.push("Nothing would change.");
     }
-    return { key: `${i}`, kind: before ? "changed" : "new", before, name: name || "Unnamed", after, changes, problems };
+    return { key: `${i}`, kind: before ? "changed" : "new", before, name: name || "Unnamed", after, changes, problems, values };
   });
   return { items, error: "" };
 }
@@ -161,7 +164,7 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
       let order = defs.reduce((m, d) => Math.max(m, d.def.order), -1) + 1;
       for (const i of take) {
         if (i.kind === "new") await createDefinition(projectId, files, i.name, i.after, order++);
-        else if (i.kind === "changed") await saveDefinition(i.before!, { name: i.name, def: i.after });
+        else if (i.kind === "changed") await saveDefinition(i.before!, { name: i.name, def: i.after, values: i.values });
         else await bin({ project: projectId }, [i.before!.id]);
         done++;
       }

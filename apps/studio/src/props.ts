@@ -1,4 +1,4 @@
-import { defaultPattern, optionId, STARTERS, valueText, type PropertyDef } from "@openclapper/model";
+import { defaultPattern, optionId, STARTERS, valueText, type HeldValue, type PropertyDef, type PropertyValue } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
 import { create, fixedFolder, getRoot, loadFiles, loadRoot, saveBody, saveFile, useRoot } from "./files";
@@ -41,9 +41,16 @@ export async function createDefinition(projectId: string, files: readonly FileRe
   return id;
 }
 
-/** Saves a definition's name and/or body, one save after the other; the server fits the values it has to a changed body. */
-export async function saveDefinition(d: Definition, change: { name?: string; def?: PropertyDef }) {
-  try { await saveFile(d.id, { ...(change.name !== undefined ? { name: change.name } : {}), ...(change.def ? { body: change.def } : {}) }); }
+/** The values files have of a property, as the shared rules read them; `parent`: the property it depends on. */
+export const heldValues = (files: readonly FileRec[] | null, id: string, parent?: string): (HeldValue & { name: string; type: string })[] =>
+  (files ?? []).flatMap((f) => (f.values?.[id] === undefined ? [] : [{ id: f.id, name: f.name, type: f.type, value: f.values[id], ...(parent ? { parent: f.values[parent] } : {}) }]));
+
+/**
+ * Saves a definition's name and/or body, one save after the other; the server converts the values it has to a changed
+ * body. `values`: the new ones of the files whose value does not convert (null clears it); one missing is refused (409).
+ */
+export async function saveDefinition(d: Definition, change: { name?: string; def?: PropertyDef; values?: Record<string, PropertyValue | null> }) {
+  try { await saveFile(d.id, { ...(change.name !== undefined ? { name: change.name } : {}), ...(change.def ? { body: change.def } : {}), ...(change.values && Object.keys(change.values).length ? { values: change.values } : {}) }); }
   finally { await loadRoot({ project: d.file.project_id! }); }
 }
 

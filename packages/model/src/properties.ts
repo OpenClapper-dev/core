@@ -164,7 +164,7 @@ export const isEmptyValue = (v: unknown) => v === null || v === undefined || v =
 /** The files a value names (a reference), for the `refs` rows of kind "property". */
 export const filesNamed = (def: PropertyDef, v: unknown): string[] => (def.field === "reference" && Array.isArray(v) ? (v as string[]) : []);
 
-/** A value after its definition changed: kept when it still fits, else dropped (null). Options are matched by id, so renamed ones stay. */
+/** What is left of a value under a definition: all of it, the options of a multiple choice that still exist, or nothing (null). Options are matched by id, so renamed ones stay. A changed definition converts first: `convertValue`. */
 export function fitValue(def: PropertyDef, v: unknown, parent?: unknown): PropertyValue | null {
   if (isEmptyValue(v)) return null;
   if (def.field === "multi" && Array.isArray(v)) {
@@ -172,7 +172,6 @@ export function fitValue(def: PropertyDef, v: unknown, parent?: unknown): Proper
     const kept = (v as unknown[]).filter((x): x is string => typeof x === "string" && ok.has(x));
     return kept.length ? kept : null;
   }
-  if (def.field === "reference" && Array.isArray(v) && !def.many) return valueError(def, v.slice(0, 1)) ? null : (v.slice(0, 1) as string[]);
   return valueError(def, v, parent) ? null : (v as PropertyValue);
 }
 

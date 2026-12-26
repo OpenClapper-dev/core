@@ -9,8 +9,8 @@
  */
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import {
-  attachedTo, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, patternProblems, renderName, valueError, valueText,
-  type PropertyDef,
+  attachedTo, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, patternProblems, planChange, renderName, valueError, valueText,
+  type HeldValue, type PropertyDef,
 } from "@openclapper/model";
 import { accessFile, changedOnly } from "./files.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -35,15 +35,15 @@ export async function valuesOf(env: Env, ids: readonly string[]): Promise<Map<st
   return out;
 }
 
-/** Rewrites a file's "property" references from its reference values. */
-export const propertyRefs = (env: Env, fileId: string): D1PreparedStatement[] => [
-  env.DB.prepare("DELETE FROM refs WHERE from_file = ?1 AND kind = 'property'").bind(fileId),
+/** Rewrites the "property" references of files from their reference values. */
+const propertyRefs = (env: Env, fileIds: readonly string[]): D1PreparedStatement[] => [
+  env.DB.prepare("DELETE FROM refs WHERE from_file IN (SELECT value FROM json_each(?1)) AND kind = 'property'").bind(JSON.stringify(fileIds)),
   env.DB.prepare(
     `INSERT INTO refs (from_file, kind, position, to_file, data)
-     SELECT v.file_id, 'property', row_number() OVER (ORDER BY v.definition_id, j.key) - 1, j.value, json_object('property', v.definition_id)
+     SELECT v.file_id, 'property', row_number() OVER (PARTITION BY v.file_id ORDER BY v.definition_id, j.key) - 1, j.value, json_object('property', v.definition_id)
      FROM property_values v JOIN files d ON d.id = v.definition_id JOIN json_each(v.value) j
-     WHERE v.file_id = ?1 AND json_extract(d.body, '$.field') = 'reference'`,
-  ).bind(fileId),
+     WHERE v.file_id IN (SELECT value FROM json_each(?1)) AND json_extract(d.body, '$.field') = 'reference'`,
+  ).bind(JSON.stringify(fileIds)),
 ];
 
 // ---------- Names ----------
@@ -98,32 +98,80 @@ export async function searchTexts(env: Env, projectId: string | null, files: rea
 
 // ---------- A definition changed ----------
 
-/**
- * After a definition was saved: values that no longer fit it (another field type, an option that is
- * gone, a reference that may hold one file now) are fitted or dropped, and so are the values of
- * choices that depend on it. Options are kept by id, so a renamed one keeps its values.
- */
-export async function refitValues(env: Env, projectId: string, defId: string): Promise<void> {
-  const defs = await definitions(env, projectId);
-  const affected = defs.filter((d) => d.id === defId || d.def.dependsOn?.property === defId);
-  const stmts: D1PreparedStatement[] = [];
-  const touched = new Set<string>();
-  for (const d of affected) {
-    const { results } = await env.DB.prepare("SELECT file_id, value FROM property_values WHERE definition_id = ?1").bind(d.id).all<{ file_id: string; value: string }>();
-    const parentId = d.def.dependsOn?.property;
-    const parents = parentId ? await valuesOf(env, results.map((r) => r.file_id)) : null;
-    for (const r of results) {
-      const v = JSON.parse(r.value) as unknown;
-      const fit = fitValue(d.def, v, parentId ? parents?.get(r.file_id)?.[parentId] : undefined);
-      if (JSON.stringify(fit) === r.value) continue;
-      touched.add(r.file_id);
-      stmts.push(fit === null
-        ? env.DB.prepare("DELETE FROM property_values WHERE file_id = ?1 AND definition_id = ?2").bind(r.file_id, d.id)
-        : env.DB.prepare("UPDATE property_values SET value = ?3 WHERE file_id = ?1 AND definition_id = ?2").bind(r.file_id, d.id, JSON.stringify(fit)));
-    }
+/** A value a changed definition cannot keep: the file, and what a client needs to ask for its new value. */
+interface Conflict extends HeldValue { name: string; type: string; binned: boolean }
+
+/** A list in parts D1 takes as one bound value each (at most 2 MB). */
+function parts<T>(all: readonly T[]): string[] {
+  const out: string[] = [];
+  let part: string[] = [], size = 0;
+  for (const x of all) {
+    const s = JSON.stringify(x);
+    if (part.length && size + s.length > 500_000) { out.push(`[${part}]`); part = []; size = 0; }
+    part.push(s); size += s.length;
   }
-  for (const id of touched) stmts.push(...propertyRefs(env, id));
-  for (let i = 0; i < stmts.length; i += 100) await env.DB.batch(stmts.slice(i, i + 100));
+  if (part.length) out.push(`[${part}]`);
+  return out;
+}
+
+/** Writes a definition's changed values; null removes one. A few statements whatever the count, so they fit one batch. */
+function writeValues(env: Env, defId: string, changed: ReadonlyMap<string, unknown>): D1PreparedStatement[] {
+  const gone = [...changed].filter(([, v]) => v === null).map(([id]) => id), set = [...changed].filter(([, v]) => v !== null).map(([id, v]) => [id, JSON.stringify(v)]);
+  return [
+    ...parts(gone).map((p) => env.DB.prepare("DELETE FROM property_values WHERE definition_id = ?1 AND file_id IN (SELECT value FROM json_each(?2))").bind(defId, p)),
+    ...parts(set).map((p) => env.DB.prepare(
+      `INSERT INTO property_values (file_id, definition_id, value) SELECT json_extract(value, '$[0]'), ?1, json_extract(value, '$[1]') FROM json_each(?2) WHERE true
+       ON CONFLICT (file_id, definition_id) DO UPDATE SET value = excluded.value`,
+    ).bind(defId, p)),
+  ];
+}
+
+/**
+ * What saving a changed definition does to the values it has, as statements for the save's own batch (#598): a value
+ * that converts without a loss is converted, one the caller settled (`resolved`: file id to value, null clears it)
+ * is written as given, strictly checked. Any other is a conflict: then nothing may be saved, so no value is ever
+ * cleared unasked, not even one the client does not see (a file in the recycle bin, a value set meanwhile).
+ * Choices that depend on this one keep what the parent's new value allows, as when a parent is changed on a file.
+ */
+export async function changeDefinition(env: Env, projectId: string, d: { id: string; name: string }, was: PropertyDef, to: PropertyDef, resolved: unknown): Promise<{ conflicts: Conflict[]; stmts: D1PreparedStatement[] }> {
+  if (resolved !== undefined && (typeof resolved !== "object" || resolved === null || Array.isArray(resolved))) throw new HttpError(400, "values must be an object of file ids to values");
+  const given = new Map(Object.entries((resolved ?? {}) as Record<string, unknown>).map(([k, v]) => [assertUuid(k, "a file id"), isEmptyValue(v) ? null : v]));
+  if (given.size) {
+    const { n } = (await env.DB.prepare("SELECT count(*) AS n FROM files WHERE project_id = ?1 AND id IN (SELECT value FROM json_each(?2))").bind(projectId, JSON.stringify([...given.keys()])).first<{ n: number }>())!;
+    if (n !== given.size) throw new HttpError(400, `"${d.name}": a file with a new value is not in this project`);
+  }
+  const held = async (defId: string, parentId: string | undefined) => (await env.DB.prepare(
+    `SELECT v.file_id, v.value, p.value AS parent, f.name, f.type, f.deleted_at FROM property_values v JOIN files f ON f.id = v.file_id
+     LEFT JOIN property_values p ON p.file_id = v.file_id AND p.definition_id = ?2 WHERE v.definition_id = ?1 ORDER BY f.name COLLATE NOCASE, f.id`,
+  ).bind(defId, parentId ?? "").all<{ file_id: string; value: string; parent: string | null; name: string; type: string; deleted_at: string | null }>()).results
+    .map((r): Conflict => ({ id: r.file_id, name: r.name, type: r.type, binned: r.deleted_at !== null, value: JSON.parse(r.value) as unknown, ...(r.parent === null ? {} : { parent: JSON.parse(r.parent) as unknown }) }));
+
+  const own = await held(d.id, to.dependsOn?.property);
+  const { values, conflicts } = planChange(was, to, own.filter((h) => !given.has(h.id)));
+  if (conflicts.length) return { conflicts, stmts: [] };
+  const next = new Map<string, unknown>(values);
+  // A file that lost its value meanwhile needs no new one.
+  for (const h of own) if (given.has(h.id)) {
+    const v = given.get(h.id);
+    const wrong = v === null ? null : valueError(to, v, h.parent);
+    if (wrong) throw new HttpError(400, `"${d.name}" on "${h.name}": ${wrong}`);
+    next.set(h.id, v);
+  }
+  if (to.field === "reference") await assertNamed(env, projectId, d.name, to, own.filter((h) => given.has(h.id)).flatMap((h) => filesNamed(to, next.get(h.id))));
+
+  const changed = new Map(own.map((h) => [h.id, next.get(h.id) ?? null, h.value] as const).filter(([, v, old]) => JSON.stringify(v) !== JSON.stringify(old)).map(([id, v]) => [id, v]));
+  const stmts = writeValues(env, d.id, changed);
+  if (was.field === "reference" || to.field === "reference") stmts.push(...parts([...changed.keys()]).flatMap((p) => propertyRefs(env, JSON.parse(p) as string[])));
+  for (const x of await definitions(env, projectId)) {
+    if (x.def.dependsOn?.property !== d.id) continue;
+    const lost = new Map<string, unknown>();
+    for (const h of await held(x.id, d.id)) {
+      const fit = fitValue(x.def, h.value, next.has(h.id) ? next.get(h.id) : h.parent);
+      if (JSON.stringify(fit) !== JSON.stringify(h.value)) lost.set(h.id, fit);
+    }
+    stmts.push(...writeValues(env, x.id, lost));
+  }
+  return { conflicts, stmts };
 }
 
 // ---------- Setting values ----------
@@ -136,6 +184,16 @@ function readChange(v: unknown): Change {
   for (const [k, x] of Object.entries(v)) out[assertUuid(k, "a property id")] = x;
   if (Object.keys(out).length > 200) throw new HttpError(400, "at most 200 properties at once");
   return out;
+}
+
+/** Refuses a reference to anything but live files of the project, of a type the property allows. */
+async function assertNamed(env: Env, projectId: string, name: string, def: PropertyDef, ids: readonly string[]) {
+  const named = [...new Set(ids)];
+  if (!named.length) return;
+  const { results } = await env.DB.prepare("SELECT id, type FROM files WHERE project_id = ?2 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(named), projectId).all<{ id: string; type: string }>();
+  if (results.length !== named.length) throw new HttpError(400, `"${name}": a file it names is not in this project`);
+  const targets = def.targets ?? [];
+  if (targets.length && results.some((r) => !targets.includes(r.type))) throw new HttpError(400, `"${name}" points at ${targets.join(" or ")} only`);
 }
 
 /**
@@ -156,16 +214,7 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
     const d = defs.get(id);
     if (!d) throw new HttpError(400, `no property ${id} in this project`);
     for (const f of files) if (!attachedTo(d.def, f.type)) throw new HttpError(400, `"${d.name}" is not a property of ${fileType(f.type)?.plural.toLowerCase() ?? f.type}`);
-    if (v !== null && d.def.field === "reference") {
-      const named = filesNamed(d.def, v);
-      if (named.length) {
-        const { results } = await env.DB.prepare("SELECT id, type FROM files WHERE project_id = ?2 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(named), projectId).all<{ id: string; type: string }>();
-        if (results.length !== new Set(named).size) throw new HttpError(400, `"${d.name}": a file it names is not in this project`);
-        const targets = d.def.targets ?? [];
-        const wrong = targets.length ? results.find((r) => !targets.includes(r.type)) : undefined;
-        if (wrong) throw new HttpError(400, `"${d.name}" points at ${targets.join(" or ")} only`);
-      }
-    }
+    if (v !== null) await assertNamed(env, projectId, d.name, d.def, filesNamed(d.def, v));
   }
   const current = await valuesOf(env, ids);
   const stmts: D1PreparedStatement[] = [];
@@ -193,7 +242,7 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
         ? env.DB.prepare("DELETE FROM property_values WHERE file_id = ?1 AND definition_id = ?2").bind(f.id, id)
         : env.DB.prepare("INSERT INTO property_values (file_id, definition_id, value) VALUES (?1, ?2, ?3) ON CONFLICT (file_id, definition_id) DO UPDATE SET value = excluded.value").bind(f.id, id, JSON.stringify(v)));
     }
-    stmts.push(...propertyRefs(env, f.id), env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(f.id, at));
+    stmts.push(...propertyRefs(env, [f.id]), env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(f.id, at));
   }
   await env.DB.batch(stmts);
   // Values are the file's own: its watchers read the files that got them.

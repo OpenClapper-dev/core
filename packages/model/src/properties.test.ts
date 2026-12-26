@@ -56,7 +56,7 @@ test("fitting a value to a changed definition keeps what still fits", () => {
   const multi: PropertyDef = { ...line, field: "multi" };
   assert.deepEqual(fitValue({ ...multi, options: [line.options![0]] }, ["u1", "u4"]), ["u1"]);
   assert.equal(fitValue({ field: "number", attached: [], order: 0 }, "x"), null);
-  assert.deepEqual(fitValue({ field: "reference", attached: [], order: 0 }, [PARENT, PARENT.replace(/b$/, "c")]), [PARENT]);
+  assert.equal(fitValue({ field: "reference", attached: [], order: 0 }, [PARENT, PARENT.replace(/b$/, "c")]), null, "which of several files stays is not chosen here");
 });
 
 test("value text", () => {
