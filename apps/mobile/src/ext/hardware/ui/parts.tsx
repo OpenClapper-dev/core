@@ -1,7 +1,7 @@
-import { useState } from "react";
 import { Text, View } from "react-native";
 import { modelOf, reconnectScope, TYPE_LABELS, type FixtureLive, type HardwareType } from "@openclapper/ext-hardware";
 import { canCall } from "../../../api";
+import { isOnline } from "../../../net";
 import { catColor, Hint, IconButton, makeStyles, num, toast, Toggle, type, useTheme, type IconName } from "../../../ui";
 import { setAsleep, setKeepOn, type HardwareDevice } from "../library";
 import { request } from "../proxy";
@@ -62,11 +62,14 @@ export function chargeOf(d: HardwareDevice, all: HardwareDevice[], live: (id: st
   return bat ? { charge: t?.battery, minutes: t?.minutesLeft, from: bat.name } : {};
 }
 
+/** Added to what a switch says while the server does not answer: the change is on this phone, not saved there yet. */
+export const savedLater = () => (canCall() && isOnline() ? "" : " · saved to the server when it answers");
+
 /** Sleep or wake, from any of the phone's views: at once, also offline (library.ts setAsleep). */
 export function toggleSleep(d: HardwareDevice) {
   const asleep = !d.body.asleep;
   setAsleep(d, asleep);
-  toast(`${d.name} ${asleep ? "asleep" : "woken"}${canCall() ? "" : " · saved to the server when it answers"}`, "neutral");
+  toast(`${d.name} ${asleep ? "asleep" : "woken"}${savedLater()}`, "neutral");
 }
 
 /** The compact Sleep / Wake button of a table row or a card. */
@@ -105,19 +108,15 @@ const useStyles = makeStyles((c) => ({
 
 /**
  * Passive mode on a light's card and screen (#426): Keep on holds it on while nothing else does, and a line says
- * when it is kept at 0 now (nothing holds it, or a flow switched to Passive).
+ * when it is kept at 0 now (nothing holds it, or a flow switched to Passive). It takes effect at once, also offline
+ * (#629, library.ts setKeepOn), and says so the way Sleep does while the server has not got it.
  */
-export function KeepOn({ d, live, request }: { d: HardwareDevice; live: FixtureLive | undefined; request: () => void }) {
-  const [busy, setBusy] = useState(false);
+export function KeepOn({ d, live }: { d: HardwareDevice; live: FixtureLive | undefined }) {
   if (modelOf(d.body.model)?.type !== "light" || d.body.asleep) return null;
-  const on = !!d.body.keepOn;
-  const toggle = async (v: boolean) => {
-    setBusy(true);
-    try { await setKeepOn(d, v); request(); } catch (e) { toast(`Not saved: ${e instanceof Error ? e.message : String(e)}`); } finally { setBusy(false); }
-  };
+  const toggle = (v: boolean) => { setKeepOn(d, v); const later = savedLater(); if (later) toast(`${d.name}: Keep on ${v ? "on" : "off"}${later}`, "neutral"); };
   return (
     <View>
-      <Toggle label="Keep on" meta="Stays on when nothing drives it" value={on} disabled={busy} onChange={(v) => void toggle(v)} />
+      <Toggle label="Keep on" meta="Stays on when nothing drives it" value={!!d.body.keepOn} onChange={toggle} />
       {live?.hold === "passive" && <Hint>Passive: kept at 0 % while nothing drives it.</Hint>}
       {live?.hold === "flowOff" && <Hint>Kept at 0 % by a flow set to Passive.</Hint>}
     </View>

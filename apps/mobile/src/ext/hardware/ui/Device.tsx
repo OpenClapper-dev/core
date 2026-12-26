@@ -72,7 +72,7 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
         <Block key={g.group}>
           <SectionLabel>{g.group}</SectionLabel>
           {g.controls.map((c) => <ControlView key={c.id} m={m} c={c} live={l} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} />)}
-          {i === 0 && <KeepOn d={d} live={l} request={() => request({ type: "sync" })} />}
+          {i === 0 && <KeepOn d={d} live={l} />}
         </Block>
       ))}
 
