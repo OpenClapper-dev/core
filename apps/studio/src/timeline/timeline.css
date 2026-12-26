@@ -47,7 +47,6 @@
 .tl-clip__label i { font-style: normal; color: var(--text-secondary); }
 .tl-clip:hover .sh-item__grip::after { opacity: .9; }
 .tl-lanes > .oc-playhead { bottom: var(--space-4); }
-.tl-insert { position: fixed; z-index: 900; width: 3px; margin-left: -1px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent); pointer-events: none; }
 
 /* Lists in the side panels. */
 .tl-files { list-style: none; margin: 0; padding: var(--space-2); display: grid; gap: 1px; }
@@ -60,34 +59,9 @@
 .tl-file.is-missing { color: var(--danger); }
 .tl-file > b { flex: none; min-width: 14px; text-align: center; color: var(--text-secondary); }
 .tl-file > .oc-icon:first-child { flex: none; color: var(--text-disabled); }
-.tl-file--coll { cursor: pointer; }
 .tl-dot { flex: none; width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; }
 
 /* Editing a file in place locks the cut until Done (the strip is inert meanwhile). */
 .tl-scroll.is-locked { opacity: .55; }
 .tl-locked { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-2xs); }
 
-/* The Files panel as cards: two or more across the panel; a card drags into the cut, its plus adds it. */
-.tl-cards { gap: var(--space-4); padding: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-.tl-cards .oc-filecard { touch-action: none; user-select: none; }
-.tl-cardadd { display: grid; border-radius: var(--radius-control); background: var(--surface); box-shadow: 0 0 0 var(--border-w) var(--border-control); }
-
-/* Source and Master: the file looked at beside the cut, each with a small head naming it. */
-.tl-source, .tl-master { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-/* An outline, not the ring: what fills the pane would cover a shadow on its inside. */
-.tl-source:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -2px; }
-.tl-source > .sh-stage { touch-action: none; }
-.tl-split { flex: 1; display: flex; min-width: 0; min-height: 0; }
-.tl-panehead { flex: none; display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 var(--space-3) 0 var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); color: var(--text-secondary); font-size: var(--font-size-2xs); }
-.tl-panehead > b { color: var(--text); text-transform: uppercase; letter-spacing: .06em; }
-.tl-panehead__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
-.tl-panehead__count { flex: none; }
-.tl-source__strip { flex: none; display: flex; gap: var(--space-2); padding: var(--space-3); overflow-x: auto; border-top: var(--border-w) solid var(--border-divider); background: var(--surface); }
-.tl-source__cell { flex: none; width: 72px; height: 48px; padding: 0; border: 2px solid transparent; border-radius: 3px; background: none; cursor: pointer; }
-.tl-source__cell > .sh-box { width: 100%; height: 100%; border-radius: 2px; }
-.tl-source__cell:hover { border-color: var(--border-control); }
-.tl-source__cell:active { border-color: var(--text); }
-.tl-source__cell.is-on { border-color: var(--accent); }
-.tl-source__cell:focus-visible { outline: 0; box-shadow: var(--ring); }
-.tl-cards--1 { grid-template-columns: minmax(0, 1fr); }
-.tl-cards--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

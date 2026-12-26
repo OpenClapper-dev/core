@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX, Ref } from "preact";
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Button } from "../actions/Button";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
@@ -25,12 +25,12 @@ export interface BrowserSection {
 /** The files in sight in their order: what the keys, a Shift-click and "select all" run over. A folded group's are not among them. */
 export const shownIds = (sections: readonly BrowserSection[]): string[] => sections.flatMap((s) => (s.folded ? [] : s.ids));
 
-/** A window of its own: an app frame, its panels arranged by the person (the folders and the inspector are two of them). */
+/** A window of its own: an app frame, its panels arranged by the person (the inspector is one, the folders another where there are `places`). */
 export interface BrowserWindowFrame extends Pick<AppFrameProps, "slate" | "name" | "action" | "menu"> {
   kind: "window";
   dock: Pick<NonNullable<AppFrameProps["dock"]>, "layout" | "onLayoutChange" | "onReset">;
-  /** The ids of the two panels in `dock.layout`, and the folders' title. */
-  panels: { places: { id: string; title: string; icon: IconName }; inspector: { id: string } };
+  /** The ids of the panels in `dock.layout`, and the folders' title. */
+  panels: { places?: { id: string; title: string; icon: IconName }; inspector: { id: string } };
 }
 /** A panel inside another window: its controls on top, the folders beside the list, what is selected large below both. */
 export interface BrowserPanelFrame {
@@ -55,10 +55,10 @@ export interface FileBrowserProps {
   tools?: ComponentChildren;
   /** How the files are shown: grouping, list or cards. */
   views?: ComponentChildren;
-  /** Where one can go: the folder tree, and what else leads somewhere. */
-  places: ComponentChildren;
+  /** Where one can go: the folder tree, and what else leads somewhere. Absent where there is one list only (a start screen). */
+  places?: ComponentChildren;
   /** The way to what is listed, above it. */
-  path: Pick<BreadcrumbProps, "items" | "onNavigate" | "itemProps">;
+  path?: Pick<BreadcrumbProps, "items" | "onNavigate" | "itemProps">;
   /** At the end of the path line: a switch of what is listed. */
   pathEnd?: ComponentChildren;
   /** About what is selected. A window always shows it; a panel only while it is not null. */
@@ -128,11 +128,11 @@ function Listing(p: FileBrowserProps) {
   const frame = p.frame, { className, ...pane } = p.pane ?? {};
   return (
     <div className="oc-browser">
-      <div className="oc-browser__path">
+      {p.path && <div className="oc-browser__path">
         {frame.kind === "panel" && <Button size="sm" variant="quiet" icon="sidebar" label={frame.places ? "Hide the folders" : "Show the folders"} title={frame.places ? "Hide the folders" : "Show the folders"} selected={frame.places} onClick={() => frame.onPlaces(!frame.places)} />}
         <Breadcrumb {...p.path} />
         {p.pathEnd && <span className="oc-browser__end">{p.pathEnd}</span>}
-      </div>
+      </div>}
       <div ref={p.paneRef} className={cx("oc-browser__pane", className as string | undefined)} {...pane} onPointerDown={marquee.onPointerDown}>
         {p.other ? p.other(card) : !sections.some((s) => s.ids.length) ? p.empty : p.view === "list" ? table() : cards()}
         {marquee.band}
@@ -147,14 +147,25 @@ export function FileBrowser(p: FileBrowserProps) {
   const { layout, onLayoutChange, onReset } = frame.dock, at = frame.panels;
   return (
     <AppFrame className="oc-browserwindow" slate={frame.slate} name={frame.name} tools={tools} views={views} action={frame.action} menu={frame.menu} status={status}
-      dock={{ layout, onLayoutChange, onReset, zoneSizes: { left: 220, right: 300, bottom: 220 }, panels: [{ ...at.places, body: places }, { ...at.inspector, title: "Properties", icon: "info", body: inspector }] }}>
+      dock={{ layout, onLayoutChange, onReset, zoneSizes: { left: 220, right: 300, bottom: 220 }, panels: [...(at.places ? [{ ...at.places, body: places }] : []), { ...at.inspector, title: "Properties", icon: "info", body: inspector }] }}>
       <Listing {...p} />
     </AppFrame>
   );
 }
 
+/** How long the preview waits after a first file is selected, in ms: it takes the lower part of the list, where the second click of a double click may still be on its way. */
+const PREVIEW_AFTER = 350;
+
 function DockedBrowser(p: FileBrowserProps & { frame: BrowserPanelFrame }) {
   const ref = useRef<HTMLDivElement>(null);
+  const wanted = p.inspector != null, [open, setOpen] = useState(wanted);
+  useEffect(() => {
+    if (!wanted) { setOpen(false); return; }
+    const t = setTimeout(() => setOpen(true), PREVIEW_AFTER);
+    return () => clearTimeout(t);
+  }, [wanted]);
+  // The file that was selected may lie where the preview is now.
+  useEffect(() => { if (open && p.cursor) [...ref.current?.parentElement?.querySelectorAll("[data-file-id]") ?? []].find((el) => el.getAttribute("data-file-id") === p.cursor)?.scrollIntoView({ block: "nearest" }); }, [open]);
   const { previewSize, onPreviewSize } = p.frame;
   // The list keeps room for its path line and a few rows.
   const [most, setMost] = useState(560);
@@ -167,7 +178,7 @@ function DockedBrowser(p: FileBrowserProps & { frame: BrowserPanelFrame }) {
         {p.frame.places && <div className="oc-browser__places">{p.places}</div>}
         <Listing {...p} />
       </div>
-      {p.inspector != null && (
+      {wanted && open && (
         <div ref={ref} className="oc-browser__preview" style={{ height: previewSize }}>
           <button type="button" role="separator" aria-orientation="horizontal" aria-label="Resize the preview" title="Drag to resize" aria-valuenow={previewSize} aria-valuemin={140} aria-valuemax={most}
             className={cx("oc-grip", "oc-grip--v", grip.dragging && "is-dragging")} onPointerEnter={measure} onFocus={measure} {...grip.props} />

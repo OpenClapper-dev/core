@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "desktop" | "bin" | "photo" | "canvas" | "start" | "timeline" | "shot" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "canvas" | "start" | "timeline" | "shot" | "flows";
 
 export interface Scope {
   label: string;
@@ -25,6 +25,7 @@ export const SCOPES: Record<ScopeId, Scope> = {
   global: { label: "Everywhere", with: [] },
   wm: { label: "Windows (always live, like Everywhere)", with: [] },
   files: { label: "Files", with: [] },
+  panel: { label: "Files panel in a shot, set, location or timeline (after a click in it)", with: [] },
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
   photo: { label: "Photo", with: [] },
@@ -149,9 +150,26 @@ export const SHORTCUTS = [
   { scope: "canvas", action: "zoomOut", keys: ["-"], info: true, label: "Zoom out" },
   { scope: "canvas", action: "fit", keys: ["0"], info: true, label: "Fit the canvas into the view" },
 
-  // ---- Start screens (docs/features/files.md)
-  { scope: "start", action: "rename", keys: ["F2"], info: true, label: "Rename the focused file in place" },
-  { scope: "start", action: "menu", keys: ["Right-click"], info: true, label: "On a file: open, rename" },
+  // ---- Start screens (docs/features/desktop.md)
+  { scope: "start", action: "search", keys: ["/"], label: "Focus the search" },
+  { scope: "start", action: "down", keys: ["j", "ArrowDown"], label: "Next file" },
+  { scope: "start", action: "up", keys: ["k", "ArrowUp"], label: "Previous file" },
+  { scope: "start", action: "open", keys: ["Enter"], label: "Open the file in this window" },
+  { scope: "start", action: "rename", keys: ["F2"], label: "Rename in place" },
+  { scope: "start", action: "remove", keys: ["Delete"], label: "Move to the recycle bin" },
+  { scope: "start", action: "all", keys: ["Mod+a"], label: "Select everything listed (Ctrl + click selects one more file, Shift + click a range)" },
+  { scope: "start", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
+  { scope: "start", action: "menu", keys: ["Right-click"], info: true, label: "On a file: open, rename, duplicate, move, recycle bin" },
+
+  // ---- Files panel docked in a window (docs/features/files.md)
+  { scope: "panel", action: "search", keys: ["/"], label: "Focus the search" },
+  { scope: "panel", action: "down", keys: ["j", "ArrowDown"], label: "Next file" },
+  { scope: "panel", action: "up", keys: ["k", "ArrowUp"], label: "Previous file" },
+  { scope: "panel", action: "add", keys: ["Enter"], label: "Add the selected files (a folder or a collection: go into it)" },
+  { scope: "panel", action: "parent", keys: ["Backspace"], label: "Up to the folder above" },
+  { scope: "panel", action: "all", keys: ["Mod+a"], label: "Select everything listed" },
+  { scope: "panel", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
+  { scope: "panel", action: "drag", keys: ["Drag"], info: true, label: "Onto the content, the progression, the timeline or the stage: add there" },
 
   // ---- Timeline (docs/features/timeline.md)
   { scope: "timeline", action: "play", keys: [" "], display: "Space", label: "Play or pause" },

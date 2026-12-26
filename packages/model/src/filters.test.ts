@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluate, filterError, propertyField, type Filterable } from "./filters.ts";
+import { evaluate, evaluateRule, filterError, propertyField, type Filterable } from "./filters.ts";
 
 const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
 const shot = (values: Record<string, unknown>, more: Partial<Filterable> = {}): Filterable => ({ name: "Shot 4", type: "shot", created_at: "2026-11-24T10:00:00Z", updated_at: "2026-11-24T10:00:00Z", container: null, valueOf: (id) => values[id], belongsTo: () => [], ...more });
@@ -45,4 +45,15 @@ test("belongs to is a rule on every owner found on the way up", () => {
   assert.ok(!evaluate(f("in", ["set-1"]), shot({})));
   assert.equal(filterError({ ...f("in", ["set-1"]) }), null);
   assert.match(filterError({ match: "all", rules: [{ field: "belongs:photo", op: "in" }] })!, /names a field/);
+});
+
+test("in the last so many days counts from now, to the minute where it is known", () => {
+  const at = (updated_at: string) => shot({}, { updated_at }), now = Date.parse("2026-12-26T12:00:00Z");
+  const r = (value: number) => ({ field: "updated", op: "within" as const, value });
+  assert.ok(evaluateRule(r(1), at("2026-12-25T13:00:00Z"), now));
+  assert.ok(!evaluateRule(r(1), at("2026-12-25T11:00:00Z"), now));
+  assert.ok(evaluateRule(r(7), at("2026-12-20T11:00:00Z"), now));
+  assert.ok(!evaluateRule({ field: `p:${P}`, op: "within", value: 7 }, shot({ [P]: "2026-12-30" }), now), "a day still to come");
+  assert.ok(!evaluateRule(r(1), { ...at(""), updated_at: "" }, now));
+  assert.equal(filterError({ match: "all", rules: [r(1)] }), null);
 });

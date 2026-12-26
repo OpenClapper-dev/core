@@ -1,12 +1,12 @@
 /**
- * What a file belongs to (#574): the shots, sets and locations found by following the project's references upward,
+ * What a file belongs to (#574): the shots, sets, locations and timelines found by following the project's references upward,
  * however many steps it takes. One rule for the filters of every client, so "belongs to set X" finds the shots that
  * play there and everything those shots hold.
  */
 import { filesNamed, type Named } from "./properties.ts";
 
-/** The types a file can belong to, from the nearest up. */
-export const OWNER_TYPES = ["shot", "set", "location"] as const;
+/** The types a file can belong to: those of the story from the nearest up, and a timeline, which holds what its clips show. */
+export const OWNER_TYPES = ["shot", "set", "location", "timeline"] as const;
 export type OwnerType = (typeof OWNER_TYPES)[number];
 
 /** What the rule needs of a file; the records of both clients are ones, if they were read with references, values and internal files. */
@@ -17,11 +17,13 @@ export interface RelatedFile {
 }
 
 /** The kinds of reference that make what they point at part of the file that keeps them. */
-const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["item", "overlay"] };
-const rank = (type: string) => OWNER_TYPES.indexOf(type as OwnerType);
+const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["item", "overlay"], timeline: ["clip"] };
+/** How far up the story a type stands. A timeline is no part of it: a property that names one makes nothing belong to it. */
+const rank = (type: string) => ["shot", "set", "location"].indexOf(type);
+const owns = (type: string) => OWNER_TYPES.includes(type as OwnerType);
 
 /**
- * Answers for a file every shot, set and location it belongs to: what holds it (a content list, a progression that shows
+ * Answers for a file every shot, set, location and timeline it belongs to: what holds it (a content list, a progression that shows
  * it, the file it lives in) and what a reference property of it names higher up (a shot its set, a set its locations),
  * and so on from there. Never the file itself. Made once per state of the files; each answer is worked out once.
  */
@@ -43,7 +45,7 @@ export function belongings(defs: readonly Named[], files: Iterable<RelatedFile>)
     const had = known.get(id);
     if (had) return had;
     const seen = new Set([id]), out = new Set<string>();
-    for (const at of seen) for (const to of up.get(at) ?? []) { if (!seen.has(to) && rank(live.get(to)!.type) >= 0) out.add(to); seen.add(to); }
+    for (const at of seen) for (const to of up.get(at) ?? []) { if (!seen.has(to) && owns(live.get(to)!.type)) out.add(to); seen.add(to); }
     known.set(id, out);
     return out;
   };

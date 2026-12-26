@@ -44,4 +44,6 @@
 .oc-browser__top{flex:1;display:flex;min-width:0;min-height:0}
 .oc-browser__places{flex:none;width:176px;overflow:auto;border-right:var(--border-w) solid var(--border-divider);background:var(--surface-sunken)}
 .oc-browser__preview{flex:none;display:flex;flex-direction:column;min-height:140px;max-height:calc(100% - 160px);background:var(--surface);color:var(--text)}
-.oc-browser__inspector{flex:1;min-height:0;overflow:auto}
+.oc-browser__inspector{flex:1;min-height:0;overflow:auto;animation:oc-browser-settle .3s}
+/* A click that was meant for the list the preview has just covered does nothing. */
+@keyframes oc-browser-settle{0%,99%{pointer-events:none}}

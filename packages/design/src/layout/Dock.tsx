@@ -1,9 +1,9 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, RefObject } from "preact";
 import { createPortal } from "preact/compat";
-import { useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
-import { layerOf, setDragCursor } from "../drag/session";
+import { layerOf, setDragCursor, viewOf } from "../drag/session";
 import { useSort, type SortOut } from "../drag/useSort";
 import { cx } from "../util";
 import { ResizablePanel } from "./ResizablePanel";
@@ -16,7 +16,8 @@ export interface DockGroup { tabs: string[]; active?: string; collapsed?: boolea
 export interface DockSplit { dir: "row" | "col"; kids: DockNode[]; sizes?: number[] }
 export type DockNode = DockGroup | DockSplit;
 /** Where every panel of a window sits: left and right of the middle, and below it. */
-export type DockLayout = Partial<Record<DockZone, DockNode | null>>;
+export type DockLayout = Partial<Record<DockZone, DockNode | null>> & { /** The side opened last: the one that stays open where there is room for one only (`oneSide`). */ front?: DockSide };
+export type DockSide = "left" | "right";
 export interface DockPanel { id: string; title: string; icon?: IconName; /** The panel's own controls: a row inside the panel, under the head. The head carries only the tabs and the collapse button. */ actions?: ComponentChildren; body: ComponentChildren; /** Needs little room (a strip of tools): its place is only as big as its content, a rail at a side or beside another panel, a bar above or below one. */ slim?: boolean; /** A few settings: as big as its content along its split until its border is dragged (a double-click on the border returns it to its content), but otherwise a whole panel (name, collapse); the others share the rest. */ fit?: boolean }
 type Side = "left" | "right" | "top" | "bottom" | "center";
 type Target = { zone: DockZone } | { panel: string; side: Side } | { tab: string; before: boolean };
@@ -43,7 +44,10 @@ const put = (n: DockNode, target: string, id: string, side: Side): DockNode => {
   return { ...n, kids: n.kids.map((k) => put(k, target, id, side)) };
 };
 const mapGroups = (n: DockNode | null | undefined, fn: (g: DockGroup) => DockGroup): DockNode | null => (!n ? null : isGroup(n) ? fn(n) : { ...n, kids: n.kids.map((k) => mapGroups(k, fn)!) });
-const each = (l: DockLayout, fn: (n: DockNode | null | undefined) => DockNode | null): DockLayout => ({ left: fn(l.left), right: fn(l.right), bottom: fn(l.bottom) });
+const each = (l: DockLayout, fn: (n: DockNode | null | undefined) => DockNode | null): DockLayout => ({ left: fn(l.left), right: fn(l.right), bottom: fn(l.bottom), ...(l.front ? { front: l.front } : {}) });
+/** The side a panel stands at, if it stands at one. */
+const sideOf = (l: DockLayout, id: string): DockSide | undefined => (["left", "right"] as const).find((z) => l[z] && holds(l[z], id));
+const fronted = (l: DockLayout, id: string): DockLayout => { const front = sideOf(l, id); return front ? { ...l, front } : l; };
 
 /** The layout with a panel taken from where it was and put into a zone, next to another panel, or into its tabs. */
 export function dockMove(l: DockLayout, id: string, to: Target): DockLayout {
@@ -55,7 +59,10 @@ export function dockMove(l: DockLayout, id: string, to: Target): DockLayout {
   return each(out, (n) => (n ? put(n, to.panel, id, to.side) : null));
 }
 /** The layout with a panel brought to the front of its tabs, and its place opened unless `open` is false. */
-export const dockShow = (l: DockLayout, id: string, open = true): DockLayout => each(l, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, active: id, collapsed: open ? false : g.collapsed } : g)));
+export const dockShow = (l: DockLayout, id: string, open = true): DockLayout => {
+  const out = each(l, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, active: id, collapsed: open ? false : g.collapsed } : g)));
+  return open ? fronted(out, id) : out;
+};
 /** The layout with the place of a panel collapsed or opened. */
 export const dockCollapse = (l: DockLayout, id: string, collapsed: boolean): DockLayout => each(l, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, collapsed } : g)));
 /** Whether a panel can be seen right now: in front of its tabs, in a place that is open. */
@@ -77,6 +84,11 @@ export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "chi
   zones?: DockZone[];
   /** Starting size of each zone in px. */
   zoneSizes?: Partial<Record<DockZone, number>>;
+  /**
+   * For a window whose side panels are wide: while it is too narrow for both of them, only the one opened last is open,
+   * the other folds to its rail. The layout keeps both, so they are back once there is room.
+   */
+  oneSide?: boolean;
   /** The middle: what the panels are about. */
   children?: ComponentChildren;
 }
@@ -107,14 +119,48 @@ function DockTabs({ tabs, active, byId, slim, folded, rail, out, onOrder, onOpen
   );
 }
 
-export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, children, className, ...rest }: DockProps) {
+/** The width the middle keeps between two open sides, in px; with less, one of them folds (`oneSide`). */
+const MIDDLE = 200;
+/** The width of an element, followed as it changes; 0 until it is measured. */
+function useWidth(ref: RefObject<HTMLElement>, on: boolean): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return;
+    const read = () => setWidth(el.clientWidth), watch = new (viewOf(el).ResizeObserver)(read);
+    read(); watch.observe(el);
+    return () => watch.disconnect();
+  }, [on]);
+  return width;
+}
+
+export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, children, className, ...rest }: DockProps) {
   const root = useRef<HTMLDivElement>(null);
+  const width = useWidth(root, oneSide);
+  /** How wide each side was when it was last open. */
+  const wide = useRef({ left: zoneSizes?.left ?? 260, right: zoneSizes?.right ?? 320 });
   const [drag, setDrag] = useState<Drag | null>(null);
   const byId = new Map(panels.map((p) => [p.id, p]));
-  const shown = (z: DockZone) => (zones.includes(z) ? keep(layout[z], (id) => byId.has(id)) : null);
   const slimOf = (g: DockGroup) => g.tabs.every((t) => byId.get(t)?.slim);
+  const kept = (z: DockZone) => (zones.includes(z) ? keep(layout[z], (id) => byId.has(id)) : null);
+  const isOpen = (z: DockZone) => groupsOf(kept(z)).some((g) => !g.collapsed && !slimOf(g));
+  const folded = (n: DockNode | null | undefined) => mapGroups(n, (g) => (slimOf(g) ? g : { ...g, collapsed: true }));
+  /** The side that is folded for want of room, though the layout has it open. */
+  const shut: DockSide | null = oneSide && width > 0 && isOpen("left") && isOpen("right") && wide.current.left + wide.current.right + MIDDLE > width ? (layout.front === "right" ? "left" : "right") : null;
+  const shown = (z: DockZone) => (z === shut ? folded(kept(z)) : kept(z));
+  useLayoutEffect(() => {
+    if (!oneSide) return;
+    for (const z of ["left", "right"] as const) { const el = root.current?.querySelector<HTMLElement>(`:scope > .oc-dock__zone--${z}:not(.is-min)`); if (el) wide.current[z] = el.offsetWidth; }
+  });
   const fitOf = (g: DockGroup) => !g.collapsed && !!byId.get(g.active && g.tabs.includes(g.active) ? g.active : g.tabs[0])?.fit;
-  const patch = (id: string, c: Partial<DockGroup>) => onLayoutChange(each(layout, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, ...c } : g))));
+  const patch = (id: string, c: Partial<DockGroup>) => {
+    let next = each(layout, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, ...c } : g)));
+    const side = sideOf(layout, id);
+    if (c.collapsed === false) next = fronted(next, id);
+    // Folding the one open side must not open the other in its place.
+    if (c.collapsed && shut && side && side !== shut) next = { ...next, [shut]: folded(next[shut]) };
+    onLayoutChange(next);
+  };
 
   /** With a grip focused: ← → ↓ put the panel at that edge, Enter folds or opens its place (Alt with an arrow is the row's own, `useSort`). Focus follows the panel. */
   const gripKey = (id: string) => (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
@@ -123,7 +169,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     if (e.altKey || ((!zone || !zones.includes(zone)) && !fold)) return;
     e.preventDefault(); e.stopPropagation();
     if (zone) { if (!holds(layout[zone] ?? { tabs: [] }, id)) onLayoutChange(dockMove(layout, id, { zone })); }
-    else if (!byId.get(id)?.slim) { const g = ZONES.flatMap((z) => groupsOf(layout[z])).find((x) => x.tabs.includes(id)); patch(id, { active: id, collapsed: !g?.collapsed }); }
+    else if (!byId.get(id)?.slim) { const g = ZONES.flatMap((z) => groupsOf(layout[z])).find((x) => x.tabs.includes(id)); patch(id, { active: id, collapsed: !g?.collapsed && (!shut || sideOf(layout, id) !== shut) }); }
     requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-dock-tab="${id}"] .oc-dock__grip`)?.focus());
   };
 
@@ -211,7 +257,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
   /** While a panel is dragged, an empty zone shows where it is. */
   const edge = (z: DockZone) => zones.includes(z) && !shown(z) && <div key={z} data-dock-zone={z} className={cx("oc-dock__edge", `oc-dock__edge--${z}`)}><Icon name="plus" size={12} />{z === "bottom" ? "Below" : z === "left" ? "Left" : "Right"}</div>;
   return (
-    <div ref={root} className={cx("oc-dock", className)} {...rest}>
+    <div ref={root} className={cx("oc-dock", oneSide && "oc-dock--oneside", className)} {...rest}>
       {zoneEl("left")}
       <div className="oc-dock__mid"><div className="oc-dock__center">{children}</div>{zoneEl("bottom")}{drag && edge("bottom")}</div>
       {zoneEl("right")}

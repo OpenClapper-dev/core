@@ -3,15 +3,18 @@
 // and below the progression editor (shots only: one of the shot's progressions as a small timeline) and the content
 // list. A canvas is edited in place: the canvas tool takes the stage. What is made inside a shot is an internal file
 // of it; a progression is one too (#426 feedback 4), and the canvases made for it (its zooms, its overlay) are its own.
+// Files are gathered from the docked Files panel (#568): into the content once each, into a progression as often as wanted.
 import { takenFrame } from "../canvas/geometry";
 import { getPrefs } from "../prefs";
 import "../shots/shots.css";
+import type { JSX } from "preact";
+import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppIcon, Badge, Banner, Button, Checkbox, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, Spinner, StatusBar, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockCollapse, moved, ontoTargets, useDropTargets, useSort, type DockLayout, type DockPanel, type Dragged,
+  cx, dockCollapse, dockShow, insertAt, layerOf, moved, ontoTargets, useDropTargets, useSort, type DockLayout, type DockPanel, type Dragged,
 } from "@openclapper/design";
-import { DEFAULT_ITEM_MS, ITEM_MS, emptyCanvas, itemUnits, newProgression, type CanvasBody, type ItemData, type PresetBody, type Progression } from "@openclapper/model";
+import { DEFAULT_ITEM_MS, ITEM_MS, emptyCanvas, fileTypes, itemUnits, newProgression, type CanvasBody, type ItemData, type PresetBody, type Progression } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { fileSlate, kindOf } from "../fileKinds";
@@ -30,7 +33,9 @@ import { useProjects } from "../projects";
 import { keyFor } from "../shortcuts";
 import { useUser } from "../user";
 import { useEditLock, type EditLock } from "../lock";
-import { AddFiles } from "../shots/AddFiles";
+import type { BrowserSession } from "../browser";
+import { FilesPanel, type FilesTarget } from "../FilesPanel";
+import { picksIn, PICTURES } from "../picking";
 import { progChange, useDoc, useProgDoc, type Item, type ProgDoc } from "../shots/doc";
 import { coverOf, frameIdsOf, pictureOf, progressionsOf, timesOf } from "../shots/progression";
 import { Generator, zoomBlocker, type Made } from "../shots/Generator";
@@ -45,11 +50,16 @@ import type { AppProps } from "./registry";
 import { FileLabel } from "../labels";
 
 const SOURCE = { own: "its own frame", default: "the default frame", picture: "the canvas's picture", none: "no frame" } as const;
-const PANELS: DockLayout = { right: { tabs: ["props"] }, bottom: { dir: "col", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }] } };
-const PLACE_PANELS: DockLayout = { right: { tabs: ["props"] }, bottom: { tabs: ["content"] } };
+/** Folded until files are added: the panel is wide, and most of the time a shot is only looked at. */
+const FILES_FOLDED: DockLayout["left"] = { tabs: ["files"], collapsed: true };
+const PANELS: DockLayout = { left: FILES_FOLDED, right: { tabs: ["props"] }, bottom: { dir: "col", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }] } };
+const PLACE_PANELS: DockLayout = { left: FILES_FOLDED, right: { tabs: ["props"] }, bottom: { tabs: ["content"] } };
 /** Mounted in a timeline the room is smaller: the progression and the content share the lower place as tabs. */
-const HOSTED_PANELS: DockLayout = { right: { tabs: ["props"] }, bottom: { tabs: ["prog", "content"] } };
+const HOSTED_PANELS: DockLayout = { left: FILES_FOLDED, right: { tabs: ["props"] }, bottom: { tabs: ["prog", "content"] } };
 const isPicture = (f: FileRec | undefined) => !!f && (f.type === "photo" || f.type === "canvas");
+
+/** What the content of a set or a location takes: any file a person makes or imports, but not what only sorts, points or sets up. A shot takes pictures. */
+const PLACE_TAKES = () => fileTypes().filter((t) => t.roots.includes("project") && !t.holds && !t.onlyIn && !t.insideOf && !["shortcut", "filter", "preset"].includes(t.type)).map((t) => t.type);
 const COVER_TYPES = new Set(["photo", "canvas", "progression"]);
 const EMPTY: ProgDoc = { body: newProgression(), items: [], overlay: null };
 
@@ -102,7 +112,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const [sel, setSel] = useState<string[]>([]);
   /** A content entry looked at on the stage instead of the playhead's picture. */
   const [preview, setPreview] = useState<string | null>(null);
-  const [adding, setAdding] = useState<{ to: "content" } | { to: "prog"; gap: number } | null>(null);
+  const filesSession = useRef<BrowserSession | null>(null);
   const [gen, setGen] = useState<{ gap: number; edit?: Item; start?: string } | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [lines, setLines] = useState("cards");
@@ -206,6 +216,8 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const backdropSeen = atPic ? see(atPic.ref, ctx, prog!.frame, atPic.u) : null;
   const done = () => { if (editing) fold(false); setEditing(null); };
   const open = (x: FileRec) => openFile(x, map);
+  /** Brings the Files panel up; a canvas edited here gives the sides back first. */
+  const showFiles = () => { setPanels(dockShow(editing ? dockCollapse(dockCollapse(panels, "prog", false), "content", false) : panels, "files")); setEditing(null); };
   const patchItem = (key: string, data: Partial<ItemData>) => editProg((d) => ({ ...d, items: d.items.map((i) => (i.key === key ? { ...i, data: { ...i.data, ...data } } : i)) }));
 
   /** Whether anything of this shot still points at a file: its content, or an item or the overlay of one of its progressions. */
@@ -241,13 +253,12 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     if (pdoc) editor.insertItems(made, gap);
     else void newProgressionFile({ items: made }).catch(toastError);
   };
-  const addRefs = (refs: PicRef[]) => {
-    if (adding?.to === "content") {
-      const ids = [...new Set(refs.map((r) => r.to))].filter((x) => !doc.content.includes(x));
-      change({ content: [...doc.content, ...ids] });
-      toast(ids.length ? `${ids.length} added to the content` : "Already in the content", { tone: "info" });
-    } else if (adding) insertFiles(refs, adding.gap);
-    setAdding(null);
+  /** Files into the content at a place, each once. */
+  const addContent = (refs: PicRef[], at = doc.content.length) => {
+    const ids = [...new Set(refs.map((r) => r.to))].filter((x) => !doc.content.includes(x));
+    if (!ids.length) return;
+    change((x) => ({ content: [...x.content.slice(0, at), ...ids, ...x.content.slice(at)] }));
+    toast(`${count(ids.length, "file")} added to the content`, { tone: "info" });
   };
   /** A new canvas made inside this file (blank, or on a photo), put into its content after `after`, and edited here. */
   const newCanvas = async (photo?: FileRec, afterIndex?: number) => {
@@ -363,14 +374,16 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   // ---------- The progression editor ----------
   const editor = useProgressionEditor({
     shot: f.id, file: progFile ?? f, doc: pdoc ?? EMPTY, progs, files: map, ctx, presets: presetList, readonly,
-    keys: active && shot && !hosted && !!pdoc && !editing && !adding && gen == null,
+    keys: active && shot && !hosted && !!pdoc && !editing && gen == null,
     overlaySrc, overlayEditing: !!pdoc?.overlay && editing === pdoc.overlay,
     times, starts, total, t: tt, seek, playing, togglePlay, sel, setSel: (k) => { setSel(k); if (k.length) { setPreview(null); setTab("entry"); } },
     edit: editProg, undo: () => jump("past"), redo: () => jump("future"), canUndo: hist.current.past.length > 0, canRedo: hist.current.future.length > 0,
     isThumb, useAsThumb: () => progFile && toTop(progFile.id),
     pick: pickProgression, addNew: () => void newProgressionFile().catch(toastError),
     rename: () => progFile && naming.rename(progFile), duplicate: () => progFile && void duplicateProgression(progFile), remove: () => progFile && void removeProgression(progFile),
-    generate: (gap) => setGen({ gap }), editZoom: (it) => setGen({ gap: items.indexOf(it), edit: it }), split: (it) => split(it), addPictures: (gap) => setAdding({ to: "prog", gap }),
+    generate: (gap) => setGen({ gap }), editZoom: (it) => setGen({ gap: items.indexOf(it), edit: it }), split: (it) => split(it),
+    // The panel adds at the playhead, so that goes to where the pictures are wanted.
+    addPictures: (gap) => { seek(starts[gap] ?? total); showFiles(); toast(`Drag pictures onto the track, or select one and add it to ${progFile?.name ?? "the progression"}`, { tone: "info" }); },
     addOverlay: () => void addOverlay(), editOverlay: () => pdoc?.overlay && (editing === pdoc.overlay ? done() : edit(pdoc.overlay)),
     editCanvas: edit, thumbFile: toTop, insertFiles,
   });
@@ -380,8 +393,24 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     return shot && !readonly && x && isPicture(x) ? CONTENT.of({ shot: f.id, id: x.id }, { icon: <AppIcon {...fileSlate(x)} size={20} />, name: labelOf(x) }) : null;
   });
   const drops = useDropTargets();
-  const pictureIn = (d: Dragged) => { const c = CONTENT.in(d); return c?.shot === f.id ? c.id : null; };
-  const startProg = drops.target("start", { accepts: (d) => shot && !readonly && pictureIn(d) !== null, onDrop: (d) => insertFiles([{ to: pictureIn(d)! }], 0) });
+  const picturesIn = (d: Dragged) => { const c = CONTENT.in(d); return c ? (c.shot === f.id ? [{ to: c.id }] : []) : picksIn(d, map, PICTURES); };
+  const startProg = drops.target("start", { accepts: (d) => shot && !readonly && picturesIn(d).length > 0, onDrop: (d) => insertFiles(picturesIn(d), 0) });
+  // Files from the Files panel, a Files window or the desktop: into the content where they are dropped, at its end on the stage.
+  const contentTakes = useMemo(() => (shot ? PICTURES : PLACE_TAKES()), [shot]);
+  const newIn = (d: Dragged) => (readonly ? [] : picksIn(d, map, contentTakes).filter((r) => r.to !== f.id && !doc.content.includes(r.to)));
+  const [gapLine, setGapLine] = useState<{ at: JSX.CSSProperties; layer: Element } | null>(null);
+  const gapAt = (el: HTMLElement, e: PointerEvent) => insertAt(el, [...el.querySelectorAll("[data-sort]")], e, lines === "list" ? "y" : "grid");
+  const intoContent = drops.target("content", {
+    accepts: (d) => newIn(d).length > 0,
+    onOver: (_d, e, el) => {
+      if (!e || !doc.content.length) { setGapLine(null); return; }
+      // A tile that is half scrolled out has its line only where the list is seen.
+      const { line } = gapAt(el, e), box = el.parentElement!.getBoundingClientRect(), top = Math.max(line.top, box.top);
+      setGapLine({ at: { ...line, top, height: Math.min(line.top + line.height, box.bottom) - top }, layer: layerOf(el) });
+    },
+    onDrop: (d, e, el) => { addContent(newIn(d), gapAt(el, e).index); setGapLine(null); },
+  });
+  const ontoStage = drops.target("stage", { accepts: (d) => newIn(d).length > 0, onDrop: (d) => addContent(newIn(d)) });
   const sortC = useSort("grid", (a, b) => change({ content: moved(doc.content, a, b) }), toTrack);
   const sortL = useSort("y", (a, b) => change({ content: moved(doc.content, a, b) }), toTrack);
 
@@ -390,7 +419,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const stage = !seen ? (
     pdoc ? <EmptyState icon="slideshow" title={`${progFile!.name} is empty`}>Drag photos or canvases onto its track, or generate a zoom.</EmptyState>
     : <EmptyState icon={kind.glyph} title={shot ? "A shot with a name only" : `Nothing gathered for this ${kind.label.toLowerCase()} yet`}
-      action={<span className="sh-bar"><Button icon="plus" onClick={() => setAdding({ to: "content" })}>Add files</Button><Button icon="brush" onClick={() => void newCanvas()}>Draw a canvas</Button></span>}>
+      action={<span className="sh-bar"><Button icon="plus" onClick={showFiles}>Add files</Button><Button icon="brush" onClick={() => void newCanvas()}>Draw a canvas</Button></span>}>
       {shot ? "Add photos or canvases when there are pictures for it." : "Add photos, floor plans and other files that belong to it."}
     </EmptyState>
   ) : seen.missing ? (
@@ -590,7 +619,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
       <Segmented label="Content as" value={lines} onChange={setLines} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "list", icon: "list", title: "Rows" }]} />
       {shot && <Button size="sm" variant="quiet" icon="slideshow" title="A new progression, made inside this shot" onClick={() => void newProgressionFile().catch(toastError)}>New progression</Button>}
       <Button size="sm" variant="quiet" icon="brush" title={`A new canvas, made inside this ${kind.label.toLowerCase()}`} onClick={() => void newCanvas()}>New canvas</Button>
-      <Button size="sm" icon="plus" onClick={() => setAdding({ to: "content" })}>Add files</Button>
+      <Button size="sm" icon="plus" onClick={showFiles}>Add files</Button>
     </div>
   );
   const throughList = through.length > 0 && (
@@ -638,10 +667,15 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
     </>
   );
 
+  const filesTargets: FilesTarget[] = [
+    { id: "content", where: "the content", takes: contentTakes, used: (id) => (doc.content.includes(id) ? 1 : 0), add: (refs) => addContent(refs) },
+    ...(pdoc ? [{ id: "prog", where: progFile!.name, takes: PICTURES, again: true, frames: true, used: (id: string) => items.filter((i) => i.to === id).length, add: (refs: PicRef[]) => insertFiles(refs, editor.playheadGap()) }] : []),
+  ];
   const dockPanels: DockPanel[] = [
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes={shot ? "photos and canvases only" : undefined} disabled={readonly} session={filesSession} /> },
     { id: "props", title: "Properties", icon: "info", body: <div className="sh-side"><div className="sh-tabs"><Segmented label="Side panel" value={entryLabel ? tab : "file"} onChange={setTab} options={[{ value: "file", label: kind.label, icon: kind.glyph }, ...(entryLabel ? [{ value: "entry", label: entryLabel, icon: tabFile ? kindOf(tabFile.type).glyph : "slideshow" as const }] : [])]} /></div>{tab === "entry" && entryLabel ? entryTab : fileTab}</div> },
     ...(shot ? [{ id: "prog", title: "Progression", icon: "slideshow" as const, actions: pdoc ? <div {...(readonly ? { className: "sh-readonly" } : {})}>{editor.head}</div> : undefined, body: progBody || null }] : []),
-    { id: "content", title: "Content", icon: "files", actions: contentActions, body: <div ref={contentRef} className="sh-content">{contentBody}</div> },
+    { id: "content", title: "Content", icon: "files", actions: contentActions, body: <div ref={contentRef} className={cx("sh-content", drops.over === "content" && "is-drop")} {...intoContent}>{contentBody}</div> },
   ];
 
   return (
@@ -654,7 +688,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Reset panels", icon: "refresh" }, { separator: true }, { id: "dup", label: "Duplicate", icon: "copy" }, { id: "bin", label: "Move to the recycle bin…", icon: "trash", danger: true }]}
           onSelect={(x) => (x === "panels" ? resetPanels() : x === "bin" ? void binIt() : void flush().then(() => duplicateFile(f)))} />
       </Toolbar>
-      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zones={editing ? ["bottom"] : undefined} zoneSizes={{ left: 320, right: hosted ? 300 : 340, bottom: hosted ? 200 : shot ? 480 : 220 }}>
+      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zones={editing ? ["bottom"] : undefined} oneSide zoneSizes={{ left: 540, right: hosted ? 300 : 340, bottom: hosted ? 200 : shot ? 480 : 220 }}>
         {editing && editFile ? (
           <div className="sh-edit">
             <div className="sh-host">
@@ -670,10 +704,10 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
               me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf}
               backdrop={overlayEditing && backdropSeen && !backdropSeen.missing ? <span className={cx("sh-box sh-backdrop", dim && "is-dim")}><Pic seen={backdropSeen} mode="crop" /></span> : undefined} />
           </div>
-        ) : <div className={cx("sh-stage", (!seen || seen.missing) && "is-empty")}>{stage}</div>}
+        ) : <div className={cx("sh-stage", (!seen || seen.missing) && "is-empty", drops.over === "stage" && "is-drop")} {...ontoStage}>{stage}</div>}
       </Dock>
       <StatusBar>{doc.content.length} in the content{through.length > 0 && <>, {through.length} more through progressions</>}{progFile && pdoc && <> · {progFile.name}: {count(items.length, "item")}, {clock(total)}{sel.length > 0 && <>, {sel.length} selected</>}</>}{internal.length > 0 && <> · {count(internal.length, "internal file")}</>}{playing && <> · playing <strong className="oc-num">{clock(tt)}</strong></>}{editing && <> · editing <strong>{editFile && labelOf(editFile)}</strong> in place</>}{readonly && <> · read-only{lock.live ? ", live" : " · updated every 5 s"}</>}</StatusBar>
-      {adding && <AddFiles title={adding.to === "prog" ? `Add pictures to ${progFile?.name ?? "a new progression"}` : `Add files to the content of ${f.name}`} pictures={adding.to === "prog"} files={files} ctx={ctx} self={f.id} onAdd={addRefs} onClose={() => setAdding(null)} />}
+      {gapLine && createPortal(<i className="oc-drop-line" style={gapLine.at} />, gapLine.layer)}
       {gen != null && <Generator files={files} presets={presetList} ctx={ctx} inShot={inShot} start={gen.start ?? (entry?.type === "photo" ? entry.id : undefined)}
         editing={gen.edit && map.get(gen.edit.to) ? { canvas: map.get(gen.edit.to)!, data: gen.edit.data } : undefined}
         where={gen.edit ? "in place of the block" : pdoc ? `inserted into ${progFile!.name} at ${clock(starts[gen.gap] ?? total)}` : "in a new progression"}

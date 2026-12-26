@@ -1,5 +1,5 @@
 // How a file is drawn, in a row and on a card (#578, docs/design.md "Icons"). One place decides it from the file and
-// the person's settings (Settings, Appearance), so Files, the start screens, Add files, the timeline's files, the
+// the person's settings (Settings, Appearance), so Files, the start screens, the docked Files panel, the
 // bin, the desktop and the search cannot drift apart.
 import { AppIcon, Icon, type FileCardProps } from "@openclapper/design";
 import type { ComponentChildren } from "preact";

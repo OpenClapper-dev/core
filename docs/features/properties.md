@@ -111,16 +111,16 @@ Over names and property values as text (choices by label, references by the labe
 
 ## Filters (`packages/model/src/filters.ts`)
 
-A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view), what a file belongs to (`belongs:shot`, `belongs:set`, `belongs:location`) and any property (`p:<id>`), with the operators of its kind:
+A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view), what a file belongs to (`belongs:shot`, `belongs:set`, `belongs:location`, `belongs:timeline`) and any property (`p:<id>`), with the operators of its kind:
 
 | Kind | Fields | Operators |
 | --- | --- | --- |
 | text | Name, text, long text, composed | contains, does not contain, is, is not, is empty, is set |
 | number | Number, angle of view | =, <, >, between, is empty, is set |
-| date | Created, changed, taken, date | is, before, after, between, is empty, is set |
+| date | Created, changed, taken, date | is, before, after, between, is in the last (so many days, to the minute for created, changed and taken), is empty, is set |
 | enum | Type, single choice, yes / no | is, is not, is one of, is none of, is empty, is set |
 | set, ref | Multiple choice, reference, folder | is one of, is none of, is empty, is set |
-| belongs | Belongs to shot, set, location | is one of, is none of |
+| belongs | Belongs to shot, set, location, timeline | is one of, is none of |
 | presence | Position | is empty, is set |
 
 A light property is an enum (its five values).
@@ -128,6 +128,7 @@ A light property is an enum (its five values).
 **Belongs to follows the chain** (#574, `relations.ts`, `belongings`), however many steps it takes, so "belongs to set Pier" finds the shots that play there and what those shots hold. A file belongs to
 
 - the shot, set or location that has it in its content;
+- the timeline one of whose clips shows it;
 - the shot whose progression shows it, as an item or as the overlay;
 - the file it lives in (an internal file);
 - a set or location that one of its reference properties names (a shot its set, a set its locations; only upward, so a shot that names another shot is not part of it);

@@ -1,25 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppIcon, BrowserLayout, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Icon, PropertyList, PropertyRow, PropertySection, Segmented, SidebarNav, TextInput, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
-import { editTargets } from "@openclapper/model";
-import { day, remember, remembered, useBrowser, useRemembered } from "../browser";
+import { BrowserLayout, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { FileInspector } from "../FileInspector";
+import { remember, remembered, useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
-import { PropertySections } from "../propertyEditors";
 import { addStarter, labelOf } from "../props";
-import { fetchUses, type FileRec, type FileUse, type Root } from "../api";
+import type { FileRec, Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, ungroup } from "../collections";
-import { fileSlate, kindOf, makeableIn, targetOf } from "../fileKinds";
+import { kindOf, makeableIn, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { keyFor } from "../shortcuts";
 import { count } from "../count";
-import { targetsLine } from "../bulk";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
 import { previewImport } from "../importDialog";
 import { usePanels } from "../panels";
-import { usePeople } from "../people";
-import { CollectionSections, PhotoFactsSections, thumbOf } from "../photoParts";
 import { MapView, positionOf } from "../places/map";
 import { usePrefs, type Pin } from "../prefs";
 import { useProjects } from "../projects";
@@ -30,9 +26,9 @@ import { BinView } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
-export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "canvases";
+export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "canvases" | "timelines";
 /** The entries set to one file type. */
-const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", canvases: "canvas" };
+const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", canvases: "canvas", timelines: "timeline" };
 /** What a type's entry lists: the folders that hold the type (the default), or everything without folders; Photos also its collections, or the photos in none. */
 type Mode = "folders" | "all" | "collections" | "loose";
 /** `folder`: a folder or a collection. */
@@ -42,8 +38,11 @@ const PHOTOS = ["photo", "collection"];
 
 /** The quick-access entries of the side bar (#426): the one browser set to a type, like an OS's Pictures or Documents. */
 const QUICK: { id: Entry; label: string; icon: IconName }[] = [
-  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "canvases", label: "Canvases", icon: "brush" },
+  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "canvases", label: "Canvases", icon: "brush" }, { id: "timelines", label: "Timelines", icon: "timeline" },
 ];
+
+/** The entry that is Files narrowed to a type; null where there is none. */
+export const entryOf = (type: string): Entry | null => (type === "photo" ? "media" : (Object.keys(TYPED) as Entry[]).find((e) => TYPED[e] === type) ?? null);
 
 /** What follows `#/files` in the address bar, as a launch. */
 export function filesFromRoute(rest: string): { state: Launch } {
@@ -90,7 +89,6 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId);
-  const people = usePeople(project?.workspace_id);
   const prefs = usePrefs();
   const homeLabel = `${me?.name ?? me?.email ?? "My"}’s home`;
   const rootLabel = home ? homeLabel : project?.name ?? "Project";
@@ -365,32 +363,6 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     : media ? <EmptyState icon="image" title={openColl ? "This collection is empty" : "No photos yet"} action={<Button variant="primary" icon="upload" onClick={() => picker.current?.click()}>Import photos</Button>}>Drop JPEG, PNG or WebP files here.</EmptyState>
     : <EmptyState icon="folder-open" title="Nothing here yet" action={makeable.some((m) => m.type === "folder") ? <Button icon="folder-plus" onClick={() => void make("folder")}>New folder</Button> : undefined}>{typed ? "" : "Drop files or images here, or make a folder."}</EmptyState>;
 
-  // ---- Properties: nothing selected, one file, or several.
-  const one = chosen.length === 1 ? chosen[0] : null, targets = editTargets(chosen, b.photosIn);
-  const info = (
-    <div className="st-info">
-      {!chosen.length ? <EmptyState icon="info" title={here ? labelOf(byId(here)) : mode === "folders" ? rootLabel : modeLabel}>{count(b.items.length, "file")}. Select one to see its properties.</EmptyState>
-        : one ? <OneFile key={one.id} f={one} files={all} map={map} facts={b.facts(one)} where={b.where(one)} who={(id) => (id === me?.id ? "You" : (id && people.get(id)) || "Someone else")} onOpen={() => open(one)} icon={b.art.icon(one, 48)}
-          props={!home ? <PropertySections projectId={projectId} targets={[one]} defs={b.defs} files={all} /> : null} />
-        : (
-          <>
-            <header className="st-info__head">
-              <span className="st-info__icon"><Icon name="files" size={20} /><strong>{count(chosen.length, "file")} selected</strong></span>
-              <span className="st-note">{[...new Set(chosen.map((f) => kindOf(f.type).plural))].join(", ")}</span>
-              {!home && targets.collections.length > 0 && <span className="st-note">{targetsLine(targets)}</span>}
-            </header>
-            <div className="st-info__acts">
-              {!home && photosIn(chosen).length > 0 && <Button size="sm" icon="layers" onClick={() => void groupInto(root, all, photosIn(chosen)).then(b.clear)}>Group into a collection…</Button>}
-              {!home && photosIn(chosen).length > 0 && <Button size="sm" icon="plus" onClick={() => addToCollection(root, all, photosIn(chosen))}>Add to collection…</Button>}
-              <Button size="sm" icon="folder" onClick={() => ops.moveFilesTo(root, all, chosen, rootLabel)}>Move to…</Button>
-              <Button size="sm" variant="danger" icon="trash" onClick={() => { void ops.binFiles(root, chosen); b.clear(); }}>To the recycle bin</Button>
-            </div>
-            {!home && <PropertyList><PropertySections projectId={projectId} targets={chosen} defs={b.defs} files={all} /></PropertyList>}
-          </>
-        )}
-    </div>
-  );
-
   const waiting = [...uploads.values()];
   const stuck = waiting.filter((u) => u.state === "stuck");
   const crumbs = [
@@ -399,7 +371,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   ];
   const crumbTo = (id: string) => (id === "root" ? null : id);
   return (
-    <FileBrowser {...b.listing} places={sidebar} inspector={info} tools={b.tools} other={other} empty={empty} item={item}
+    <FileBrowser {...b.listing} places={sidebar} inspector={<FileInspector b={b} root={root} projectId={projectId} rootLabel={rootLabel} title={here ? labelOf(byId(here)) : mode === "folders" ? rootLabel : modeLabel} open={open} />} tools={b.tools} other={other} empty={empty} item={item}
       frame={{
         kind: "window", slate: appSlate("files"), name: plural,
         action: (
@@ -430,41 +402,5 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
         {stuck.length > 0 && <> · <strong>{stuck.length} stuck</strong> ({stuck[0].error}) <Chip icon="refresh" onToggle={retryUploads}>Try again</Chip> <Chip icon="close" onToggle={dropStuck}>Remove</Chip></>}
         {handOrder && <> · drag photos to set their order</>}
       </>} />
-  );
-}
-
-/** The properties of one file: its name (editable), what it is, its facts or settings, its system properties, and where it is used. */
-function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f: FileRec; files: readonly FileRec[]; map: ReadonlyMap<string, FileRec>; facts: string; where: string; who: (id: string | null) => string; onOpen: () => void; icon: preact.ComponentChildren; props?: preact.ComponentChildren }) {
-  const [uses, setUses] = useState<FileUse[] | null>(null);
-  useEffect(() => { let on = true; void fetchUses(f.id).then((u) => { if (on) setUses(u); }, () => {}); return () => { on = false; }; }, [f.id, f.updated_at]);
-  const k = kindOf(f.type);
-  const thumb = f.type === "photo" && f.photo?.stored.preview ? imageUrl(f.id, "preview") : thumbOf(f, files);
-  return (
-    <>
-      <header className="st-info__head">
-        {thumb ? <img className="st-info__pic" src={thumb} alt="" onDblClick={onOpen} /> : <span className="st-info__icon">{icon}</span>}
-        <TextInput value={f.name} required disabled={!!f.fixed} aria-label="Name" maxLength={120} onCommit={(to) => store.rename(f, to).catch(toastError)} />
-        <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{k.label}{f.fixed && " · fixed folder"}<span style={{ flex: 1 }} /><Button size="sm" variant="quiet" onClick={onOpen}>Open</Button></span>
-      </header>
-      <PropertyList>
-        {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : (
-          <PropertySection title={k.label} icon="info">
-            <PropertyRow label={k.holds ? "Holds" : f.type === "shortcut" ? "Opens" : "Kind"} value={facts} />
-          </PropertySection>
-        )}
-        {props}
-        <PropertySection title="System" icon="clock" defaultOpen={f.type !== "photo"}>
-          <PropertyRow label="In" value={where} overflow="truncate" />
-          <PropertyRow label="Created" value={day(f.created_at)} />
-          <PropertyRow label="Created by" value={who(f.created_by)} />
-          {f.updated_at && <PropertyRow label="Changed" value={day(f.updated_at)} />}
-        </PropertySection>
-        {uses && uses.length > 0 && (
-          <PropertySection title={`Used in · ${uses.length}`} icon="link">
-            {uses.map((u) => <PropertyRow key={`${u.id}-${u.kind}`} label={kindOf(u.type).label} value={map.has(u.id) ? labelOf(map.get(u.id)!) : u.name} overflow="truncate" />)}
-          </PropertySection>
-        )}
-      </PropertyList>
-    </>
   );
 }

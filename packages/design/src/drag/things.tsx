@@ -2,6 +2,7 @@ import { render, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { cx } from "../util";
 import { autoScroll, edgeSpeed, layerOf, mayDrag, scrollerOf, setDragCursor, startDrag, viewOf } from "./session";
+import { gridGap, type SortAxis } from "./order";
 import type { SortOut } from "./useSort";
 
 /** What follows the pointer: a small card with an icon and a name ("Shot 012", "12 files"), drawn as a pile when it stands for several. */
@@ -118,9 +119,13 @@ export function ontoTargets(from: () => Element | null, what: (i: number) => Dra
   return { over: (i, e) => of(i)?.move(e) ?? false, drop: (i, e) => of(i)?.drop(e) ?? false, card: (i) => { const d = what(i); return d && <DragCard {...d.card} />; }, end: () => { ride?.leave(); ride = null; } };
 }
 
-/** Where a thing goes into a line of items: before the first one whose middle the pointer has not passed, and the box of the line that marks the gap. */
-export function insertAt(host: Element, items: readonly Element[], e: { clientX: number; clientY: number }, axis: "x" | "y"): { index: number; line: { left: number; top: number; width: number; height: number } } {
-  const x = axis === "x", box = host.getBoundingClientRect(), kids = items.map((k) => k.getBoundingClientRect());
+/** Where a thing goes into a line of items: before the first one whose middle the pointer has not passed, and the box of the line that marks the gap. "grid": items that wrap, in the pointer's row. */
+export function insertAt(host: Element, items: readonly Element[], e: { clientX: number; clientY: number }, axis: SortAxis): { index: number; line: { left: number; top: number; width: number; height: number } } {
+  const x = axis !== "y", box = host.getBoundingClientRect(), kids = items.map((k) => k.getBoundingClientRect());
+  if (axis === "grid" && kids.length) {
+    const { index, beside, after } = gridGap(kids, { x: e.clientX, y: e.clientY }), r = kids[beside];
+    return { index, line: { left: after ? r.right + 1 : r.left - 3, top: r.top, width: 2, height: r.height } };
+  }
   const index = kids.filter((r) => (x ? r.left + r.width / 2 < e.clientX : r.top + r.height / 2 < e.clientY)).length, r = kids[index], last = kids[kids.length - 1];
   const at = r ? (x ? r.left : r.top) - 3 : last ? (x ? last.right : last.bottom) + 1 : (x ? box.left : box.top) + 4;
   return { index, line: x ? { left: at, top: box.top + 3, width: 2, height: box.height - 6 } : { left: box.left + 3, top: at, width: box.width - 6, height: 2 } };

@@ -41,6 +41,13 @@ test("a set's own content belongs to it; a shot list and a shot that is followed
   assert.deepEqual(of(FILES, "s2"), []);
 });
 
+test("a timeline holds what its clips show, and what those hold", () => {
+  const files = [...FILES, f("cut", "timeline", { refs: [{ kind: "clip", to: "loose" }, { kind: "clip", to: "s2" }] })];
+  assert.deepEqual(of(files, "loose"), ["cut"]);
+  assert.deepEqual(of(files, "p2"), ["cut", "harbour", "pier", "s1", "s2"]);
+  assert.deepEqual(of(files, "harbour"), []);
+});
+
 test("a binned file ends the chain, and a way back to itself does too", () => {
   assert.deepEqual(of(FILES.map((x) => (x.id === "pier" ? { ...x, deleted_at: "2026-12-26" } : x)), "p1"), ["s1"]);
   assert.deepEqual(of([f("a", "shot", { refs: content("b") }), f("b", "shot", { refs: content("a") })], "a"), ["b"]);

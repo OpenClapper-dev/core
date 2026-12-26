@@ -46,8 +46,8 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 
 | Where | With a picture | "Icon only" |
 | --- | --- | --- |
-| A row (Files, the recycle bin, Add files, the timeline's Files and In use), the search, a desktop icon | The slate with the picture on the board below the plain stick (`AppIcon`'s `picture`), cut to fill it, with no border, rim or edge: a white picture on a white row shows only its stick. A table's row is 32 px high with a 24 px slate | The plain slate with its glyph, in a table at 20 px in a 28 px row |
-| A card (Files, start screens, Add files, the timeline's Files) | The picture with the type's slate as a mark in the corner, S 20, M 28 (the default) or L 36 px; a photo has no mark | The slate at 48 px |
+| A row (Files, the docked Files panel, the recycle bin, the timeline's In use), the search, a desktop icon | The slate with the picture on the board below the plain stick (`AppIcon`'s `picture`), cut to fill it, with no border, rim or edge: a white picture on a white row shows only its stick. A table's row is 32 px high with a 24 px slate | The plain slate with its glyph, in a table at 20 px in a 28 px row |
+| A card (Files, start screens, the docked Files panel) | The picture with the type's slate as a mark in the corner, S 20, M 28 (the default) or L 36 px; a photo has no mark | The slate at 48 px |
 
 - `AppIcon` draws the glyph below 20 px, where a picture is noise, and while a picture cannot be loaded (a canvas not rendered yet).
 - The three choices (rows, cards, the mark's size) are the person's: Settings, Appearance, kept with the account (`rowArt`, `cardArt`, `cardMark`).
@@ -86,6 +86,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 - **A second bar** (`second`) under the toolbar is for a transport or for filters.
 - **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes) are a panel at the bottom.
 - **The status bar** (`status`) is in every window: a count, the selection, facts about what is open.
+- **Two wide sides** (`dock.oneSide`): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some.
 - **Where the panels sit** is kept with the account under the app's id: `usePanels(app, initial, variant?)` (`apps/studio/src/panels.ts`) hands `dock` its layout, setter and reset. `Dock` itself is controlled and keeps nothing.
 
 | Case | Use |
@@ -93,7 +94,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
 | Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
-| Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows, the start screens | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
+| Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
 
 ### The file browser
 
@@ -101,11 +102,13 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 
 | `frame` | For | Folders | What is selected |
 | --- | --- | --- | --- |
-| `window` | The Files app | A panel the person arranges, on `AppFrame` | The Properties panel, always there |
-| `panel` | Docked in another window (#568; not in use yet) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
+| `window` | The Files app, the start screens (no folders, no path) | A panel the person arranges, on `AppFrame` | The Properties panel, always there |
+| `panel` | Docked in another window: `FilesPanel` in Shot, Set, Location and Timeline (#568) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
 
 - **It draws and selects, nothing else.** Files are ids to it; the caller hands in the rows' cells, the cards and what each may do (`item`: dragging, a menu). Another view (lanes, a map) takes the place of the list through `other` and gets the same cards.
 - **In the Studio `useBrowser`** (`browser.tsx`) fills it: what lies in a folder or below it, narrowed to the types on offer (`offer`), search, the Filter menu, groups, columns, icons and labels, and the choices kept under `keep`. The rules behind it are pure and in `packages/model` (`browse.ts`, `relations.ts`, `filters.ts`).
+- **In the docked panel the preview waits a moment** after the first click (350 ms): it covers the lower part of the list, where the second click of a double click may still be on its way.
+- **A window that gathers files docks `FilesPanel`** and says what it takes; it never opens a dialog or lists files itself ([files](features/files.md#the-docked-files-panel-appsstudiosrcfilespaneltsx-568)). `FileInspector` is the Properties panel of Files and the start screens.
 - **A collection listed as one card stands for all its photos** (`stackCollections`), and a change of properties goes to them (`editTargets`, #580). `PropertySections` does that by itself: hand it the selection, collections included.
 - **The keys run over `shownIds(sections)`**: what is in a folded group is out of sight and never selected by them.
 
@@ -155,7 +158,7 @@ A field whose value goes to the server never sends a request per key or per poin
 
 - **One editor**: `NameEdit` of `@openclapper/design` (`forms/NameEdit.tsx`, on `useCommit`), in a `Table` cell, or as `nameEdit` of `FileCard` and `FileTile`. The whole name is selected. Enter, Tab and a click outside save; Esc and a blank name leave it as it was; what is wrong with a name (`check`, or the server's answer) stands under the field, which stays open.
 - **One hook in the Studio**: `useNaming` (`apps/studio/src/naming.tsx`) makes a file and opens its name (`make`), renames (`rename`; `save` passes an edit lock along, as the shot's content does for the files made inside it), and falls back to the dialog for a file the view does not show as a row, card or icon (a pin on the map).
-- **Click, pause, click** on the name of the only selected file renames too (`useNameClick`; the name's element carries `data-filename`). Not where a single click opens (the start screens).
+- **Click, pause, click** on the name of the only selected file renames too (`useNameClick`; the name's element carries `data-filename`).
 - **What can be made** is one list, `makeableIn` (`fileKinds.ts`), for every New button and menu; a type joins it with `registerMakeable` (#586).
 - The card "Naming in place" of the specimen app (`#/card/naming`) shows it.
 
@@ -258,7 +261,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 | Kind | Looks like | Use |
 | --- | --- | --- |
 | **Another order** | The item lifts, tilts and follows the pointer, the others make room, the release drops it in | `useSort("y" \| "x" \| "grid", onMove)`: a column, a row, items that wrap (#572). It scrolls the list near its edges and stays right while the list scrolls (#584). Always put `keys(i)` on what can be focused: Alt with an arrow moves the item, in a grid in all four directions |
-| **Onto a target** | A small card follows the pointer: icon and name, "12 files" for several. A target that takes it lights up (`is-drop`, `dropTarget`); in a lane or a list a line marks the gap. One that does not take it shows nothing | `dragKind` names what is dragged, `dragThing` starts it, `useDropTargets` makes the targets, `insertAt` finds the gap and its line (`oc-drop-line`). Files in the Studio: `dragFiles` and `FILES` (`apps/studio/src/fileOps.tsx`) |
+| **Onto a target** | A small card follows the pointer: icon and name, "12 files" for several. A target that takes it lights up (`is-drop`, `dropTarget`); in a lane or a list a line marks the gap. One that does not take it shows nothing | `dragKind` names what is dragged, `dragThing` starts it, `useDropTargets` makes the targets, `insertAt` finds the gap and its line, in a row, a column or items that wrap (`oc-drop-line`). Files in the Studio: `dragFiles` and `FILES` (`apps/studio/src/fileOps.tsx`) |
 | **Both**: a list's item that can also go onto a target | The lifted item; over a target the small card | `useSort` with `ontoTargets(…)` as its `out` |
 | **A border** | The border itself, live | `useGrip` (a panel, a split), `dragBorder` (anything else with a border) |
 | **A rectangle** | The rectangle; what it touches is selected live | `useMarquee` |

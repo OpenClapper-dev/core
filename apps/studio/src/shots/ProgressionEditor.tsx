@@ -11,6 +11,7 @@ import { ITEM_MS, TOTAL_MS, itemUnits, type ItemData, type Progression } from "@
 import type { FileRec } from "../api";
 import { fileSlate } from "../fileKinds";
 import { FILES } from "../fileOps";
+import { picksIn, PICTURES } from "../picking";
 import { contextMenu, toast } from "../hosts";
 import { bind, isTyping, useKeys } from "../keys";
 import { keyFor, tip } from "../shortcuts";
@@ -41,6 +42,7 @@ export const itemKindLabel = (k: string) => KIND[k] ?? k;
 const board: { items: Pick<Item, "to" | "data">[] | null } = { items: null };
 
 /** A card of a shot's content dragged out of its list: onto the track of the same shot. */
+
 export const CONTENT = dragKind<{ shot: string; id: string }>("shot-content");
 
 export interface EditorProps {
@@ -198,15 +200,13 @@ export function useProgressionEditor(p: EditorProps) {
 
   // Files dragged from a Files window or the desktop, or a card of this shot's content: photos and canvases become items where they land.
   const drops = useDropTargets();
-  const dragged = (d: Dragged) => FILES.in(d) ?? (CONTENT.in(d)?.shot === p.shot ? [CONTENT.in(d)!.id] : []);
-  const pictures = (ids: string[]) => ids.filter((id) => ["photo", "canvas"].includes(files.get(id)?.type ?? ""));
+  const pictures = (d: Dragged) => { const own = CONTENT.in(d); return !own ? picksIn(d, files, PICTURES) : own.shot === p.shot && PICTURES.includes(files.get(own.id)?.type ?? "") ? [{ to: own.id }] : []; };
   const drop = drops.target("track", {
-    accepts: (d) => !readonly && pictures(dragged(d)).length > 0,
+    accepts: (d) => !readonly && pictures(d).length > 0,
     onOver: (_, e) => setInsert(e && gapAt(e.clientX)),
     onDrop: (d, e) => {
-      const ids = dragged(d), ok = pictures(ids);
-      if (ok.length < ids.length) toast("A progression shows photos and canvases only; the rest was left out", { tone: "info" });
-      p.insertFiles(ok.map((to) => ({ to })), gapAt(e.clientX) ?? items.length);
+      if ((FILES.in(d) ?? []).some((id) => !["collection", ...PICTURES].includes(files.get(id)?.type ?? ""))) toast("A progression shows photos and canvases only; the rest was left out", { tone: "info" });
+      p.insertFiles(pictures(d), gapAt(e.clientX) ?? items.length);
     },
   });
 

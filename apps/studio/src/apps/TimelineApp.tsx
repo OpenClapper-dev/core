@@ -1,19 +1,18 @@
 // The Timeline app (docs/features/timeline.md, docs/rewrite/ux-4-timeline.md): one window per timeline. The stage
 // plays the cut under the playhead; below it the strip (a ruler, the chapters, the clips, each as wide as it lasts);
-// around it the project's files, the files in use, the chapters and the chosen clips. One person edits a timeline
+// around it the Files panel, the files in use, the chapters and the chosen clips. One person edits a timeline
 // at a time (the edit lock); others watch it read-only. Edits save on their own and can be undone.
 import { takenFrame } from "../canvas/geometry";
 import "../shots/shots.css";
 import "../timeline/timeline.css";
-import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppIcon, Badge, Banner, FileCard, Button, SplitView, Checkbox, ColorChooser, colorCss, type ChosenColor, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockCollapse, dockShow, useSort, type DockPanel,
+  AppIcon, Badge, Banner, Button, Checkbox, ColorChooser, colorCss, type ChosenColor, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
+  cx, dockCollapse, dockShow, layerOf, useDropTargets, useSort, type DockPanel, type Dragged,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
-import { emptyCanvas, HOLD_MS, matchesSearch, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
+import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { useFileArt } from "../fileArt";
@@ -29,18 +28,19 @@ import { presetsIn } from "../optics";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { getPrefs, setPrefs, usePrefs } from "../prefs";
-import { labelOf, namesOf, ownNameOf, readerOf } from "../props";
+import { labelOf, ownNameOf, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
 import { Pic } from "../shots/Pic";
-import { see, type Mode, type PicCtx } from "../shots/picture";
+import { see, type Mode, type PicCtx, type PicRef } from "../shots/picture";
 import { clock } from "../shots/progressionParts";
 import { at as atTime, blocksOf, chaptersOf, moveClips, type Block, type Seg } from "../timeline/cut";
-import { FilesPanel, type FilesCols, type FilesView } from "../timeline/FilesPanel";
-import { SourcePane, type ClipRef } from "../timeline/SourcePane";
+import type { BrowserSession } from "../browser";
+import { FilesPanel, type FilesTarget } from "../FilesPanel";
+import { picksIn } from "../picking";
 import { Editing } from "./CanvasApp";
-import { type AppProps, appSlate, launch } from "./registry";
+import { type AppProps, launch } from "./registry";
 import { StartScreen } from "./StartScreen";
 import * as wm from "../wm/wm";
 import { MasterApp } from "./MasterApp";
@@ -53,10 +53,8 @@ const STEP_MS = 500;
 let n = 0;
 const uid = () => `c${Date.now().toString(36)}${(++n).toString(36)}`;
 const clampHold = (ms: number) => Math.min(HOLD_MS.max, Math.max(HOLD_MS.min, Math.round(ms / 100) * 100));
-const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
-const remember = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
-/** Which panes the centre shows: the file looked at (Source), the cut (Master), or both side by side. */
-type StageView = "source" | "both" | "master";
+/** What a clip shows. */
+const CLIP_TAKES = ["photo", "canvas", "shot"];
 const bodyOf = (f: FileRec): TimelineBody => ({ clips: [], holdMs: null, ...(f.body as Partial<TimelineBody> | undefined) });
 
 /** `#/timeline/<id>?t=12.5`: the timeline and where the playhead was. */
@@ -69,24 +67,17 @@ export function timelineFromRoute(rest: string) {
 
 /**
  * A timeline, or the project's master timeline (the order of its timelines, #426: one app); opened
- * without one, the start screen of the project's timelines with the master first.
+ * without one, the start screen of the project's timelines, with the master in its toolbar.
  */
 export function TimelineApp(p: AppProps) {
   if (p.resource?.type === "master") return <MasterApp {...p} />;
   if (p.resource) return <TimelineView {...p} />;
-  const master = <FileCard key="master" name="Master timeline" meta="The order of the timelines" art={<AppIcon {...appSlate("timeline")} size={48} />} title="Open the master timeline" onClick={() => wm.setResource(p.win.id, MASTER)} />;
-  return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" extra={master} setTitle={p.setTitle} setRoute={p.setRoute} />;
+  const master = <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => wm.setResource(p.win.id, MASTER)}>Master timeline</Button>;
+  return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" action={master} setTitle={p.setTitle} setRoute={p.setRoute} />;
 }
 /** The master timeline as a window's resource: one per project, so one id stands for it. */
 export const MASTER = { type: "master", id: "master" } as const;
 
-/** Source and Master side by side, starting at half the width each (the grip moves it). */
-function HalfSplit({ children }: { children: ComponentChildren }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(0);
-  useEffect(() => { setW(ref.current?.clientWidth ?? 0); }, []);
-  return <div ref={ref} className="tl-split">{w > 0 && <SplitView defaultSize={Math.round(w / 2)} min={240} max={Math.max(240, w - 240)}>{children}</SplitView>}</div>;
-}
 
 function TimelineView({ win, resource, projectId, setTitle, setRoute, focused }: AppProps) {
   const id = resource?.id ?? "";
@@ -275,21 +266,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const [spread, setSpread] = useState("spread");
   const [scale, setScale] = useState(56);
   const [mode, setMode] = useState<Mode>("crop");
-  const [q, setQ] = useState("");
-  const [kind, setKind] = useState("all");
-  // Per browser, as the Files app keeps its view: how the Files panel lists, which panes the centre shows.
-  const [filesView, setFilesViewState] = useState<FilesView>(() => remembered("timeline.files.view", "list"));
-  const setFilesView = (v: FilesView) => { setFilesViewState(v); remember("timeline.files.view", v); };
-  // How many cards across the Files panel: as many as fit (auto), or one or two whatever its width.
-  const [filesCols, setFilesColsState] = useState<FilesCols>(() => remembered("timeline.files.cols", "auto"));
-  const setFilesCols = (v: FilesCols) => { setFilesColsState(v); remember("timeline.files.cols", v); };
-  const [stageView, setStageViewState] = useState<StageView>(() => remembered("timeline.stage", "master"));
-  const setStageView = (v: StageView) => { setStageViewState(v); remember("timeline.stage", v); };
-  // The file looked at in Source (this window only).
-  const [source, setSource] = useState<ClipRef | null>(null);
-  /** A click looks at a file in Source (seen when the pane shows); a double-click opens it in its own app. */
-  const look = (r: ClipRef) => setSource(r);
-  const openOwn = (fid: string) => { const x = map.get(fid); if (x) openFile(x, map); };
+  const filesSession = useRef<BrowserSession | null>(null);
   const [uses, setUses] = useState<FileUse[]>([]);
   const useFile = one?.file && !one.file.deleted_at ? one.file : null;
   useEffect(() => { if (useFile) void api.fetchUses(useFile.id).then(setUses, () => setUses([])); else setUses([]); }, [useFile?.id]);
@@ -299,30 +276,26 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const clipLabel = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : b.clip.frame ? `${labelOf(b.file)} · ${((b.file.body as unknown as CanvasBody | undefined)?.frames ?? []).find((x) => x.id === b.clip.frame)?.name ?? "frame"}` : labelOf(b.file));
   const seenOf = (s: Seg, u = 0) => (s.ref ? see(s.ref, ctx, s.def ?? null, u) : null);
 
-  // A file dragged from the Files panel: a ghost at the pointer; a line where it would land, or a placeholder lit up.
-  // A collection drags all its photos, in its order, as clips side by side (it never fills a placeholder).
-  const [drop, setDrop] = useState<{ x: number; y: number; label: string; line: [number, number, number] | null; at: number | null; into: string | null } | null>(null);
-  const fileDrag = (r: ClipRef | ClipRef[], label: string) => (e: PointerEvent) => {
-    const refs = Array.isArray(r) ? r : [r];
-    if (e.button !== 0 || readonly || editing || !refs.length) return;
-    const sx = e.clientX, sy = e.clientY;
-    let live: typeof drop = null;
-    const move = (m: PointerEvent) => {
-      if (!live && Math.hypot(m.clientX - sx, m.clientY - sy) < 5) return;
-      const box = track.current?.getBoundingClientRect(), inside = box && m.clientY > box.top - 40 && m.clientY < box.bottom + 16 && m.clientX > box.left - 8;
-      let index: number | null = null, line: [number, number, number] | null = null, into: string | null = null;
-      if (box && inside) {
-        const els = [...track.current!.querySelectorAll<HTMLElement>(":scope > [data-sort]")], rs = els.map((c) => c.getBoundingClientRect());
-        // Over the middle of a placeholder: it is filled. Elsewhere: a new clip goes between two.
-        const hit = refs.length > 1 ? -1 : els.findIndex((el, i) => el.dataset.placeholder === "1" && m.clientX > rs[i].left + rs[i].width * 0.25 && m.clientX < rs[i].right - rs[i].width * 0.25);
-        if (hit >= 0) into = els[hit].dataset.clip ?? null;
-        else { index = rs.filter((x) => x.left + x.width / 2 < m.clientX).length; line = [index < rs.length ? rs[index].left - 2 : (rs[rs.length - 1]?.right ?? box.left) + 1, box.top, box.height]; }
-      }
-      live = { x: m.clientX, y: m.clientY, label, line, at: index, into }; setDrop(live);
-    };
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); setDrop(null); if (live?.into) fill(live.into, refs[0]); else if (live?.at != null) insert(refs, live.at); };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  // Files dragged from the Files panel, a Files window or the desktop: a line where they would land, or a placeholder lit
+  // up. A collection brings its photos, in its order, as clips side by side (several never fill a placeholder).
+  const asClip = (r: PicRef) => ({ file: r.to, ...(r.frame ? { frame: r.frame } : {}) });
+  const drops = useDropTargets();
+  const [drop, setDrop] = useState<{ line: { left: number; top: number; width: number; height: number } | null; into: string | null; layer: Element } | null>(null);
+  const clipsIn = (d: Dragged) => (readonly || editing ? [] : picksIn(d, map, CLIP_TAKES).map(asClip));
+  /** Where a drag would put clips: over the middle of a placeholder into it, elsewhere between two clips. */
+  const placeAt = (n: number, x: number): { index: number; into: string | null; line: { left: number; top: number; width: number; height: number } | null } => {
+    const box = track.current!.getBoundingClientRect(), els = [...track.current!.querySelectorAll<HTMLElement>(":scope > [data-sort]")], rs = els.map((c) => c.getBoundingClientRect());
+    const hit = n > 1 ? -1 : els.findIndex((el, i) => el.dataset.placeholder === "1" && x > rs[i].left + rs[i].width * 0.25 && x < rs[i].right - rs[i].width * 0.25);
+    const index = rs.filter((r) => r.left + r.width / 2 < x).length;
+    if (hit >= 0) return { index, into: els[hit].dataset.clip ?? null, line: null };
+    return { index, into: null, line: rs.length ? { left: index < rs.length ? rs[index].left - 2 : rs[rs.length - 1].right, top: box.top, width: 2, height: box.height } : null };
   };
+  const ontoTrack = drops.target("track", {
+    accepts: (d) => clipsIn(d).length > 0,
+    onOver: (d, e, el) => { if (!e) { setDrop(null); return; } const { line, into } = placeAt(clipsIn(d).length, e.clientX); setDrop({ line, into, layer: layerOf(el) }); },
+    onDrop: (d, e) => { const refs = clipsIn(d), at = placeAt(refs.length, e.clientX); setDrop(null); if (at.into) fill(at.into, refs[0]); else insert(refs, at.index); },
+  });
+  const ontoStage = drops.target("stage", { accepts: (d) => clipsIn(d).length > 0, onDrop: (d) => insert(clipsIn(d)) });
   const stretch = (b: Block<FileRec>) => (e: PointerEvent) => {
     e.preventDefault(); e.stopPropagation();
     if (readonly) return;
@@ -357,7 +330,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     </div>
   ) : (
     <div className="tl-stage">
-      <div className={cx("sh-stage", (!seg || seg.kind !== "pic" && seg.kind !== "prog") && "is-empty")}>
+      <div className={cx("sh-stage", (!seg || seg.kind !== "pic" && seg.kind !== "prog") && "is-empty", drops.over === "stage" && "is-drop")} {...ontoStage}>
         {!seg ? <EmptyState icon="timeline" title="An empty timeline">Drag files in from the Files panel, or add a {tip("placeholder", "timeline", "placeholder")}.</EmptyState>
           : seg.kind === "placeholder" ? <div className="tl-card"><Icon name="hourglass" size={20} /><strong>{here!.block.clip.title || "Placeholder"}</strong><span>A placeholder: something is still missing here.</span></div>
             : seg.kind === "missing" ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>{clipLabel(here!.block)}</strong></div>
@@ -368,29 +341,19 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     </div>
   );
 
-  // ---------- Source and Master ----------
-  const sourceFile = source ? map.get(source.file) : undefined;
-  const sourcePane = <SourcePane key={source ? `${source.file}${source.frame ?? ""}` : "none"} x={sourceFile} frame={source?.frame} files={files} map={map} ctx={ctx} mode={mode} overlaySrc={overlaySrc}
-    canAdd={!readonly && !editing} onAdd={(r) => insert([r])} drag={(r, label) => fileDrag(r, label)} />;
-  const masterPane = <div className="tl-master">{stageView !== "master" && <div className="tl-panehead"><b>Master</b><span className="tl-panehead__name">{f.name}</span></div>}{stage}</div>;
-  // While a file is edited in place its editor takes the whole centre; the panes come back after Done.
-  const centre = editFile || stageView === "master" ? stage : stageView === "source" ? sourcePane
-    : <HalfSplit>{sourcePane}{masterPane}</HalfSplit>;
-
   // ---------- The strip ----------
-
   const scrub = useTimeScrub(scale, seek);
   const fit = () => { const w = view.current?.clientWidth; if (w && total) setScale(Math.max(2, (w - 34) / (total / 1000))); };
   const px = (ms: number) => (ms / 1000) * scale;
   // An empty cut is a drop zone too: the drag measures the track, so it stays mounted (#550).
   const strip = !blocks.length ? (
-    <div className="tl-scroll" ref={view}>
-      <div ref={track} className={cx("tl-track tl-track--empty", drop?.at != null && "is-target")}>
+    <div className="tl-scroll" ref={view} {...ontoTrack}>
+      <div ref={track} className={cx("tl-track tl-track--empty", drops.over === "track" && "is-target")}>
         <p className="sh-note">Nothing in this timeline yet.</p>
       </div>
     </div>
   ) : (
-    <div className={cx("tl-scroll", editing && "is-locked")} ref={view} inert={!!editing} onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(240, Math.max(2, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
+    <div className={cx("tl-scroll", editing && "is-locked")} ref={view} {...ontoTrack} inert={!!editing} onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(240, Math.max(2, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
         <div className="tl-chapters">{chapters.map((c) => <button type="button" key={c.clip} style={{ left: px(c.start), width: px(c.len), "--c": colorCss(c.color) }} title={`Chapter “${c.title}”`} onClick={(e) => pick(blocks.find((b) => b.clip.id === c.clip)!, e)}><Icon name="bookmark" size={10} />{c.title}</button>)}</div>
@@ -463,9 +426,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   );
 
   // ---------- The side panels ----------
-  const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && matchesSearch(q, namesOf(x)));
-  const filesBody = <FilesPanel view={filesView} cols={filesCols} query={q} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
-    look={look} open={openOwn} add={(r) => insert(Array.isArray(r) ? r : [r])} drag={(r, label) => fileDrag(r, label)} />;
+  const filesTargets: FilesTarget[] = [{ id: "timeline", where: "the timeline", takes: CLIP_TAKES, again: true, frames: true, used: (fid) => clips.filter((c) => c.file === fid).length, add: (refs) => insert(refs.map(asClip)) }];
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
   const placeholders = clips.filter((c) => !c.file);
   /** A click on a file in use goes to its next clip after the chosen one. */
@@ -555,10 +516,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     );
 
   const dockPanels: DockPanel[] = [
-    { id: "files", title: "Files", icon: "folder", actions: <div className="sh-row"><SearchInput size="sm" value={q} onChange={setQ} placeholder="Name" style={{ flex: 1, minWidth: 90 }} /><Segmented label="View" value={filesView} onChange={(v) => setFilesView(v as FilesView)} options={[{ value: "list", icon: "list", title: "List" }, { value: "cards", icon: "grid", title: "Cards" }]} /><Segmented label="Type" value={kind} onChange={setKind} options={[{ value: "all", label: "All" }, { value: "shot", icon: "slate", title: "Shots" }, { value: "photo", icon: "image", title: "Photos" }, { value: "canvas", icon: "brush", title: "Canvases" }]} />
-      <DropdownMenu size="sm" variant="quiet" icon="more" align="end"
-        items={[{ heading: "Cards across" }, ...(["auto", "1", "2"] as const).map((c) => ({ id: `cols:${c}`, label: c === "auto" ? "As many as fit" : c === "1" ? "One column" : "Two columns", checked: filesCols === c, disabled: filesView !== "cards" }))]}
-        onSelect={(id) => { if (id.startsWith("cols:")) setFilesCols(id.slice(5) as FilesCols); }} /></div>, body: filesBody },
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes="photos, canvases and shots only" disabled={readonly || !!editing} session={filesSession} /> },
     { id: "used", title: "In use", icon: "files", body: usedBody },
     { id: "chapters", title: "Chapters", icon: "bookmark", body: chaptersBody },
     { id: "clip", title: chosen.length > 1 ? "Clips" : "Clip", icon: "info", body: <div className={cx((readonly || editing) && "tl-readonly-soft")} inert={!!editing}>{clipBody}</div> },
@@ -574,13 +532,13 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
         <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>
         <LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(flush)} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
         <ToolbarSpacer />
-        <Segmented label="View mode" value={mode} disabled={!!editFile} title="How Source and Master draw a picture through its frame" onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />
-        <Segmented label="Stage" value={stageView} disabled={!!editFile} onChange={(v) => setStageView(v as StageView)} options={[{ value: "source", label: "Source", title: "Only the file you look at" }, { value: "both", label: "Both", title: "The file you look at beside the timeline" }, { value: "master", label: "Master", title: "Only the timeline" }]} />
+        <Segmented label="View mode" value={mode} disabled={!!editFile} onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />
+
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Reset panels", icon: "refresh" }]} onSelect={() => resetPanels()} />
       </Toolbar>
-      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 300, right: 320, bottom: 300 }}>{centre}</Dock>
+      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} oneSide zoneSizes={{ left: 540, right: 320, bottom: 300 }}>{stage}</Dock>
       <StatusBar>{count(clips.length, "clip")} · {clock(total)} · {count(chapters.length, "chapter")}{placeholders.length > 0 && <> · {count(placeholders.length, "placeholder")}</>}{sel.length > 1 && <> · {sel.length} selected</>}{playing && <> · playing</>}{editFile && <> · editing <strong>{labelOf(editFile)}</strong></>} · {readonly ? (lock.live ? "Read-only, live" : "Read-only · updated every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
-      {drop && createPortal(<>{drop.line && <i className="tl-insert" style={{ left: drop.line[0], top: drop.line[1], height: drop.line[2] }} />}<div className="oc-dock__ghost" style={{ left: drop.x + 12, top: drop.y + 12 }}><Icon name={drop.into ? "check" : "plus"} size={12} />{drop.into ? `Fill the placeholder with ${drop.label}` : drop.label}</div></>, document.body)}
+      {drop?.line && createPortal(<i className="oc-drop-line" style={drop.line} />, drop.layer)}
     </div>
   );
 }
