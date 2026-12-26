@@ -3,7 +3,10 @@ import { useRef, useState } from "preact/hooks";
 import { Floating } from "./Floating";
 import { cx } from "../util";
 
-/** A small non-modal surface anchored to a control, for a few fields or details. */
+/**
+ * A small non-modal surface anchored to a control, for a few fields or details. A select, a menu or a date picker in it
+ * opens over it and leaves it open; Esc closes the innermost one.
+ */
 export interface PopoverProps {
   trigger: ComponentChildren;
   open?: boolean;
@@ -20,11 +23,13 @@ export function Popover({ trigger, open, defaultOpen, onOpenChange, align = "sta
   const [inner, setInner] = useState(!!defaultOpen);
   const shown = open != null ? open : inner;
   const host = useRef<HTMLSpanElement>(null);
+  // The surface is drawn elsewhere in the page, so its keys do not pass the host: both listen. Esc ends here, not in the window behind.
+  const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && shown) { e.stopPropagation(); set(false); } };
   const set = (v: boolean) => { setInner(v); if (onOpenChange) onOpenChange(v); };
   return (
-    <span ref={host} className={cx("oc-menu-host", align === "end" && "oc-menu-host--end")} onKeyDown={(e) => { if (e.key === "Escape") set(false); }}>
+    <span ref={host} className={cx("oc-menu-host", align === "end" && "oc-menu-host--end")} onKeyDown={esc}>
       <span onClick={() => set(!shown)} style={{ display: "inline-flex" }}>{trigger}</span>
-      {shown && <Floating anchor={host} align={align} onDismiss={() => set(false)}><div role="dialog" className={cx("oc-popover", className)} style={maxWidth ? { maxWidth } : undefined}>{children}</div></Floating>}
+      {shown && <Floating anchor={host} align={align} onDismiss={() => set(false)}><div role="dialog" onKeyDown={esc} className={cx("oc-popover", className)} style={maxWidth ? { maxWidth } : undefined}>{children}</div></Floating>}
     </span>
   );
 }
