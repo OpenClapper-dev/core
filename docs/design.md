@@ -112,6 +112,8 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 - **A collection listed as one card stands for all its photos** (`stackCollections`), and a change of properties goes to them (`editTargets`, #580). `PropertySections` does that by itself: hand it the selection, collections included.
 - **The keys run over `shownIds(sections)`**: what is in a folded group is out of sight and never selected by them.
 
+**On the phone** every list of files is `Listing` with `useShelf` (`apps/mobile/src/browse/parts.tsx`), as rows or as cards: Files, Media and the start screens ([phone app](features/phone-app.md#lists-of-files-srcbrowse-597)). A page of one file is `FilePage`, wherever it is opened from.
+
 **On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.
 
 ## States
@@ -385,9 +387,9 @@ Domain pieces that draw photos (`Framed`, `FramedThumb`, `ShotCard`) stay next t
 | `actions.tsx` | `Button`, `IconButton` (`on` makes it a toggle, filled while on), `SideBySide` (two controls 8 dp apart) |
 | `forms.tsx` | `Chip`, `ChipRow`, `ChipGrid`/`ChipCell`, `Input`, `PasswordInput` (an eye button beside it shows the password), `Switch`, `Toggle`, `Checkbox`, `Row`, `Slider` (drag on a 48 dp track, the thumb kept inside it, or − and + for exact steps; lights) |
 | `navigation.tsx` | `Seg` (`block`: the full width, each option by its label; a label of several words wraps) |
-| `data.tsx` | `StateMarker`, `SeqBadge`, `PhotoTag`, `ListRow` |
+| `data.tsx` | `StateMarker`, `SeqBadge`, `PhotoTag`, `ListRow` (`art`: a picture in the icon's place) |
 | `feedback.tsx` | `Banner`, `Empty`, `Skeleton`, `ErrorText`, `useRefreshControl` |
-| `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle; with `keep` (a name) that height is kept on the device and used when it opens again, #426), `SheetList` (edge-to-edge rows), `SheetSearch` |
+| `overlays.tsx` | `Sheet` (keeps clear of the system bars; one with a height is dragged taller by its handle; with `keep` (a name) that height is kept on the device and used when it opens again, #426), `SheetList` (edge-to-edge rows), `SearchStrip` (a search field above a list, in a sheet or on a screen) |
 | `pickers.tsx` | `DateField`, `TimeField` (in a form), `DateSheet`, `TimeSheet` (opened by a row): see "Dates and times" |
 | `dialogs.tsx` | `confirm`, `notice`, `ConfirmHost`, `toast`, `ToastHost`, `useToastOffset` |
 | `chrome.tsx` | `AppHeader`, `PushScreen`, `Block`, `OfflineBanner`, `SyncIcon`, `SyncCard`, `Badge`, `FieldRow`, `ActionBar`, `Layers` (what is opened from a list lies over it, the list keeps its place) |

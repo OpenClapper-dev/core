@@ -16,14 +16,15 @@ export function PhotoTag({ children, big, icon }: { children: ReactNode; big?: b
   );
 }
 
-/** 64 dp list row: icon, title, meta, trailing (chevron by default). Hub rows, pickers, rig list. `query`: what is typed in the list's search, marked in the title. */
-export function ListRow({ icon, iconColor, title, query, meta, onPress, onLongPress, trailing, selected, disabled, titleColor }: { icon?: IconName; iconColor?: string; title: string; query?: string; meta?: ReactNode; onPress?: () => void; onLongPress?: () => void; trailing?: ReactNode | null; selected?: boolean; disabled?: boolean; titleColor?: string }) {
+/** 64 dp list row: icon, title, meta, trailing (chevron by default). Hub rows, pickers, rig list. `query`: what is typed in the list's search, marked in the title. `art`: a picture in the icon's place. */
+export function ListRow({ icon, art, iconColor, title, query, meta, onPress, onLongPress, trailing, selected, disabled, titleColor }: { icon?: IconName; art?: ReactNode; iconColor?: string; title: string; query?: string; meta?: ReactNode; onPress?: () => void; onLongPress?: () => void; trailing?: ReactNode | null; selected?: boolean; disabled?: boolean; titleColor?: string }) {
   const s = useStyles();
   const { c } = useTheme();
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} disabled={disabled || !onPress} accessibilityRole="button" accessibilityState={{ selected: !!selected, disabled }}
       style={({ pressed }) => [s.listRow, selected && s.listRowOn, pressed && { backgroundColor: c.surfaceSunken }]}>
-      {selected ? <Icon name="check" color={c.accent} /> : icon ? <Icon name={icon} color={iconColor ?? (disabled ? c.textDisabled : c.text)} /> : null}
+      {selected ? <Icon name="check" color={c.accent} /> : icon && !art ? <Icon name={icon} color={iconColor ?? (disabled ? c.textDisabled : c.text)} /> : null}
+      {art}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[s.listTitle, selected && s.listTitleOn, disabled && { color: c.textDisabled }, titleColor ? { color: titleColor } : null]} numberOfLines={2}><Highlight text={title} query={query} /></Text>
         {!!meta && <Text style={s.listMeta} numberOfLines={2}>{meta}</Text>}

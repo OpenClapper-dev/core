@@ -151,7 +151,7 @@ The Workers free plan allows 10 ms of CPU per request. Checking a password with 
 
 ## Outside services the clients call
 
-Besides your instance, the clients load from two outside services, straight from the browser or the phone (not through your Worker): the map tiles from OpenStreetMap (`tile.openstreetmap.org`, the Locations map and the shot list's weather dialog), and the weather forecast from Open-Meteo (`api.open-meteo.com`, the shot list, [shot list](features/shot-list.md)). A forecast request carries the Position of the shot list's location and its date; the weather dialog's map loads the tiles around it. Both are named in the Studio's Content-Security-Policy (`apps/studio/public/_headers`).
+Besides your instance, the clients load from two outside services, straight from the browser or the phone (not through your Worker): the map tiles from OpenStreetMap (`tile.openstreetmap.org`, the Studio's Locations map, a location's form on the phone and the shot list's weather dialog), and the weather forecast from Open-Meteo (`api.open-meteo.com`, the shot list, [shot list](features/shot-list.md)). A forecast request carries the Position of the shot list's location and its date; the weather dialog's map loads the tiles around it. Both are named in the Studio's Content-Security-Policy (`apps/studio/public/_headers`).
 
 ## Your own sign-in
 

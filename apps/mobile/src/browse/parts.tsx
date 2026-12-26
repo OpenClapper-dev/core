@@ -1,0 +1,213 @@
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
+import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Image } from "expo-image";
+import { holdsText, localDate, matchesSearch, matchingValue, showDate } from "@openclapper/model";
+import { authHeaders, canvasImageUrl, type FileRec } from "../api";
+import { imageSource } from "../media/cache";
+import { onLoading, usePresets, useProjectFiles, loadLibrary } from "../media/library";
+import { queue, queuedUri } from "../media/queue";
+import { stateOf, type QueueState } from "../media/steps";
+import { useNames, usePropertyReader } from "../media/values";
+import { coverRef } from "../places/cover";
+import { Picture, useFrameIds, useSeen } from "../places/picture";
+import { usePrefs, type Prefs } from "../prefs";
+import { BORDER, catColor, FIXED, Highlight, Icon, ListRow, makeStyles, num, RADIUS, SearchStrip, type, useLayoutSize, useRefreshControl, useTheme, type HeadAction } from "../ui";
+import { countOf, kindOf } from "./kinds";
+import { browsable, photosIn, takenOf } from "./listing";
+import { UPLOAD_STATE } from "./uploads";
+import type { View as ListView } from "./views";
+
+/**
+ * How the phone lists files (#597): the same rows and cards in Files and on every app's start screen. What is listed
+ * is the caller's; here is what a file looks like and says of itself.
+ */
+
+/** What every row and card of a list reads of the project; asked for once per list. */
+export function useShelf() {
+  const all = useProjectFiles(), read = usePropertyReader(), names = useNames();
+  const waiting = queue.use();
+  const files = useMemo(() => browsable(all), [all]);
+  const map = useMemo(() => new Map(all.map((f) => [f.id, f])), [all]);
+  const uploads = useMemo(() => new Map(waiting.map((q) => [q.id, { state: stateOf(q), uri: queuedUri(q) }])), [waiting]);
+  const photos = useMemo(() => { const known = new Map<string, FileRec[]>(); return (id: string) => { let list = known.get(id); if (!list) known.set(id, (list = photosIn(files, id))); return list; }; }, [files]);
+  const holds = useMemo(() => { const known = new Map<string, string>(); return (id: string) => { let text = known.get(id); if (text === undefined) known.set(id, (text = holdsText(files, id))); return text; }; }, [files]);
+  const holder = (f: FileRec) => (f.container ? map.get(f.container) : undefined);
+  const collection = (f: FileRec) => { const h = holder(f); return f.type === "photo" && h?.type === "collection" ? h : undefined; };
+  /** What a search reads of a file, as the Studio's does: its name, its values, the collection a photo is in. */
+  const values = (f: FileRec) => { const c = collection(f); return [...read.texts(f), ...(c ? [{ id: "collection", label: "Collection", text: names.label(c) }] : [])]; };
+  const matches = (q: string) => (f: FileRec) => matchesSearch(q, [f.name, ...values(f).map((v) => v.text)]);
+  /** The line of facts. `typed`: say what kind of file it is, where a list has several. */
+  const facts = (f: FileRec, typed = false): string => {
+    if (f.type === "folder") return holds(f.id);
+    if (f.type === "collection") return countOf(photos(f.id).length, "photo");
+    const day = (iso: string) => showDate(localDate(new Date(iso)));
+    const up = uploads.get(f.id);
+    // What it belongs to next: a shot its set, a set its locations.
+    const above = f.type === "shot" ? "set" : f.type === "set" ? "location" : null;
+    const owner = above && read.defs.filter((d) => d.def.field === "reference" && d.def.targets?.includes(above)).map((d) => read.text(f, d)).find(Boolean);
+    return [typed && kindOf(f.type).label, owner, up && UPLOAD_STATE[up.state], f.type === "photo" ? day(takenOf(f)) : `Changed ${day(f.updated_at ?? f.created_at)}`].filter(Boolean).join(" · ");
+  };
+  /** The value a search found where the row shows none of it. */
+  const found = (f: FileRec, q: string) => (q ? matchingValue(q, `${f.name}\n${names.label(f)}`, values(f)) : null);
+  return { files, map, names, uploads, photos, holder, collection, matches, facts, found };
+}
+export type Shelf = ReturnType<typeof useShelf>;
+
+/** The spinner of the library's own loading, also when it loads by itself, and pulling down to load again. */
+export function useLibraryRefresh() {
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onLoading(setBusy), []);
+  return useRefreshControl(busy, () => void loadLibrary());
+}
+
+/** The header's search button, the field it opens under the header, and what is typed. */
+export function useSearch(what: string) {
+  const [q, setQ] = useState<string | null>(null);
+  const close = () => setQ(null);
+  const action: HeadAction = q === null ? { icon: "search", label: "Search", onPress: () => setQ("") } : { icon: "close", label: "Close the search", onPress: close };
+  const field = q === null ? null : <SearchStrip value={q} onChangeText={setQ} placeholder={`Search ${what}`} autoFocus autoCorrect={false} returnKeyType="search" />;
+  return { q: q?.trim() ?? "", open: q !== null, close, action, field };
+}
+
+/** The header's button that changes between a list and a grid: it names what it changes to. */
+export const viewAction = (view: ListView, set: (v: ListView) => void): HeadAction => (view === "list" ? { icon: "grid", label: "Grid", onPress: () => set("grid") } : { icon: "list", label: "List", onPress: () => set("list") });
+
+function PlaceArt({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: number }) {
+  const presets = usePresets();
+  const cover = coverRef(f, shelf.map, useFrameIds(shelf.map));
+  const seen = useSeen(cover?.ref ?? null, shelf.map, presets, cover?.def ?? null);
+  return cover ? <Picture seen={seen} width={w} height={h} /> : <Glyph f={f} w={w} h={h} />;
+}
+/** The Desktop is no folder of one's own: it has its glyph, as in the Studio. */
+const glyphOf = (f: FileRec) => (f.fixed === "desktop" ? "desktop" : kindOf(f.type).glyph);
+/** Without a picture: the type's glyph, on a card in its upper part, clear of the name. */
+function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
+  const s = useStyles();
+  return <View style={[s.none, { width: w, height: h }, h > THUMB.h && { justifyContent: "flex-start", paddingTop: h * 0.16 }]}><Icon name={glyphOf(f)} size={28} color={FIXED.white} /></View>;
+}
+
+/** A file's picture filling a box: its own, a collection's first, a shot's cover; the type's glyph without one. */
+function Art({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: number }) {
+  const [none, setNone] = useState(false);
+  const photo = f.type === "photo" ? f : f.type === "collection" ? shelf.photos(f.id)[0] : undefined;
+  if (photo) { const uri = shelf.uploads.get(photo.id)?.uri; return <Image source={uri ? { uri } : imageSource(photo.id, "thumbnail")} style={{ width: w, height: h }} contentFit="cover" recyclingKey={photo.id} cachePolicy="disk" />; }
+  if (f.type === "canvas" && !none) return <Image source={{ uri: canvasImageUrl(f, "thumbnail"), headers: authHeaders() }} style={{ width: w, height: h }} contentFit="cover" recyclingKey={f.id} cachePolicy="disk" onError={() => setNone(true)} />;
+  if (["shot", "set", "location"].includes(f.type)) return <PlaceArt f={f} shelf={shelf} w={w} h={h} />;
+  return <Glyph f={f} w={w} h={h} />;
+}
+
+const STATE_ICON: Record<QueueState, "warning" | "cloud-upload" | "clock"> = { stuck: "warning", preview: "cloud-upload", waiting: "clock" };
+const Upload = ({ state }: { state: QueueState }) => { const s = useStyles(); return <View style={[s.badge, state === "stuck" && { backgroundColor: FIXED.record }]}><Icon name={STATE_ICON[state]} size={14} color={FIXED.white} /></View>; };
+
+/** How a photo shows its collection: a bar below or at the left, a dot, or a frame (the account's preference). */
+function Mark({ mark, color }: { mark: Prefs["collectionMark"]; color: string }) {
+  const st = mark === "bar" ? { left: 0, right: 0, bottom: 0, height: 5 } : mark === "barleft" ? { left: 0, top: 0, bottom: 0, width: 5 } : mark === "dot" ? { right: 6, bottom: 6, width: 12, height: 12, borderRadius: 6, borderWidth: BORDER.badge, borderColor: FIXED.white } : null;
+  return <View pointerEvents="none" style={[{ position: "absolute" }, st ? { backgroundColor: color, ...st } : { top: 0, left: 0, right: 0, bottom: 0, borderWidth: 4, borderColor: color }]} />;
+}
+const colorOf = (f: FileRec) => (f.body?.color as number | string | undefined) ?? 1;
+
+interface ItemProps {
+  f: FileRec; shelf: Shelf; query: string;
+  /** Several types in one list: each says which it is. */
+  typed: boolean;
+  /** Files of several places in one list: each says where it is. */
+  where: boolean;
+  /** Selected or not, while files are being selected. */
+  picked: boolean | null;
+  onPress: () => void; onLongPress?: () => void;
+}
+
+function Row({ f, shelf, query, typed, where, picked, onPress, onLongPress }: ItemProps) {
+  const s = useStyles();
+  const { c } = useTheme();
+  const own = shelf.names.own(f), found = shelf.found(f, query), at = where ? shelf.holder(f) : undefined, up = shelf.uploads.get(f.id);
+  const color = f.type === "collection" ? catColor(c, colorOf(f)) : null;
+  return (
+    <ListRow title={shelf.names.label(f)} query={query} onPress={onPress} onLongPress={onLongPress} selected={picked ?? undefined}
+      art={f.type === "folder" ? <View style={s.folder}><Icon name={glyphOf(f)} size={28} /></View> : <View style={[s.thumb, color ? { borderWidth: BORDER.control, borderColor: color } : null]}><Art key={f.updated_at} f={f} shelf={shelf} w={THUMB.w} h={THUMB.h} />{up && <Upload state={up.state} />}</View>}
+      meta={<>{own && <><Highlight text={own} query={query} /> · </>}{found && <>{found.label}: <Highlight text={found.text} query={query} /> · </>}{shelf.facts(f, typed)}{at && ` · in “${shelf.names.label(at)}”`}</>}
+      trailing={picked === null ? undefined : null} />
+  );
+}
+const THUMB = { w: 72, h: 54 };
+
+function Card({ f, shelf, query, typed, picked, onPress, onLongPress, w, h }: Omit<ItemProps, "where"> & { w: number; h: number }) {
+  const s = useStyles();
+  const { c } = useTheme();
+  const mark = usePrefs().collectionMark;
+  const label = shelf.names.label(f), own = shelf.names.own(f), kind = kindOf(f.type), up = shelf.uploads.get(f.id), found = shelf.found(f, query);
+  const coll = shelf.collection(f), color = f.type === "collection" ? catColor(c, colorOf(f)) : null;
+  // A photo speaks for itself; its name shows once it was searched for.
+  const named = f.type !== "photo" || !!query, second = found ? null : own ?? (f.type === "folder" ? shelf.facts(f) : null);
+  const n = f.type === "collection" ? shelf.photos(f.id).length : null;
+  return (
+    <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityState={{ selected: !!picked }} accessibilityHint={onLongPress && picked === null ? "Press and hold to select photos for a collection" : undefined}
+      accessibilityLabel={[typed && kind.label, label, own, coll && `in ${shelf.names.label(coll)}`, n !== null && countOf(n, "photo"), up && UPLOAD_STATE[up.state]].filter(Boolean).join(", ")}
+      style={[s.card, { width: w, height: h }]}>
+      <Art key={f.updated_at} f={f} shelf={shelf} w={w} h={h} />
+      {coll && !named && <Mark mark={mark} color={catColor(c, colorOf(coll))} />}
+      {named && (
+        <View style={s.nameBar}>
+          {typed && f.type !== "folder" && <Icon name={kind.glyph} size={14} color={FIXED.white} />}
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.nameText} numberOfLines={2}><Highlight text={label} query={query} /></Text>
+            {found ? <Text style={s.ownText} numberOfLines={1}>{found.label}: <Highlight text={found.text} query={query} /></Text> : second && <Text style={s.ownText} numberOfLines={f.type === "folder" ? 2 : 1}><Highlight text={second} query={own ? query : ""} /></Text>}
+          </View>
+        </View>
+      )}
+      {(color || picked) && <View pointerEvents="none" style={[s.frame, { borderColor: picked ? c.accent : color! }]} />}
+      {n !== null && <View style={[s.count, { backgroundColor: color! }]}><Text style={s.countText}>{n}</Text></View>}
+      {up && <Upload state={up.state} />}
+      {picked !== null && <View style={[s.tick, picked && { backgroundColor: c.accent, borderColor: c.accent }]}>{picked && <Icon name="check" size={14} color={c.onAccent} />}</View>}
+    </Pressable>
+  );
+}
+
+/** The size of a grid's cards: at least this wide, at least so many beside each other, and their shape. */
+export interface CardSize { min: number; cols: number; ratio: number }
+const CARDS: CardSize = { min: 200, cols: 2, ratio: 4 / 3 };
+/** Photos stand closer: more of them at once. */
+export const PHOTO_CARDS: CardSize = { min: 132, cols: 3, ratio: 1 };
+const GAP = 2;
+
+/** Files as rows or as a grid of cards, measured by the room it has, so it is right beside the tab bar too. */
+export function Listing({ items, shelf, view, cards = CARDS, query = "", typed = false, where = false, picked = null, onPress, onLongPress, head, foot, empty, refresh }: {
+  items: FileRec[]; shelf: Shelf; view: ListView; cards?: CardSize; query?: string; typed?: boolean; where?: boolean;
+  /** The files selected, while files are being selected. */
+  picked?: string[] | null;
+  onPress: (f: FileRec) => void; onLongPress?: (f: FileRec) => void;
+  head?: ReactNode; foot?: ReactNode; empty: ReactElement; refresh: ReturnType<typeof useRefreshControl>;
+}) {
+  const [box, onLayout] = useLayoutSize();
+  const { width } = useWindowDimensions();
+  const room = box.width || width;
+  const cols = view === "list" ? 1 : Math.max(cards.cols, Math.floor(room / cards.min));
+  const w = Math.floor((room - GAP * (cols + 1)) / cols), h = Math.round(w / cards.ratio);
+  const item = (f: FileRec): ItemProps => ({ f, shelf, query, typed, where, picked: picked ? picked.includes(f.id) : null, onPress: () => onPress(f), onLongPress: onLongPress && (() => onLongPress(f)) });
+  return (
+    <View style={{ flex: 1 }} onLayout={onLayout}>
+      <FlatList key={cols} data={items} numColumns={cols} keyExtractor={(f) => f.id} refreshControl={refresh} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}
+        columnWrapperStyle={cols > 1 ? { gap: GAP, paddingHorizontal: GAP, marginBottom: GAP } : undefined}
+        ListHeaderComponent={<>{head}</>} ListFooterComponent={<>{foot}</>} ListEmptyComponent={empty}
+        renderItem={({ item: f }) => (view === "list" ? <Row {...item(f)} /> : <Card {...item(f)} w={w} h={h} />)} />
+    </View>
+  );
+}
+
+/** The last row of a start screen (#597): the way to all files of the type, in their folders. */
+export const BrowseRow = ({ n, type: t, onPress }: { n: number; type: string; onPress: () => void }) => (n ? <ListRow icon="folder-open" title="Browse in Files" meta={n === 1 ? countOf(1, t) : `All ${countOf(n, t)}`} onPress={onPress} /> : null);
+
+const useStyles = makeStyles((c) => ({
+  none: { alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg },
+  thumb: { width: THUMB.w, height: THUMB.h, borderRadius: RADIUS.xs, overflow: "hidden", backgroundColor: c.surfaceSunken },
+  folder: { width: THUMB.w, height: THUMB.h, alignItems: "center", justifyContent: "center" },
+  card: { overflow: "hidden", backgroundColor: c.surfaceSunken },
+  frame: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: BORDER.selected },
+  badge: { position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: FIXED.glass, alignItems: "center", justifyContent: "center" },
+  tick: { position: "absolute", top: 6, left: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: FIXED.white, backgroundColor: FIXED.glass, alignItems: "center", justifyContent: "center" },
+  count: { position: "absolute", top: 6, right: 6, minWidth: 24, minHeight: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center" },
+  countText: { ...type("caption", "heavy"), color: FIXED.white, ...num },
+  nameBar: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: FIXED.glass },
+  nameText: { ...type("small", "semibold"), color: FIXED.white },
+  ownText: { ...type("caption"), color: FIXED.white },
+}));

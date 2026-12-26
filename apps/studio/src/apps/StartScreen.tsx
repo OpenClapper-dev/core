@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Button, Chip, EmptyState, FileBrowser, Spinner } from "@openclapper/design";
+import { changedLast, START_FILES } from "@openclapper/model";
 import { day, useBrowser } from "../browser";
 import { FileInspector } from "../FileInspector";
 import { count } from "../count";
@@ -17,8 +18,6 @@ import * as wm from "../wm/wm";
 import { entryOf } from "./FilesApp";
 import { appFor, appSlate, launch } from "./registry";
 
-/** How many files a start screen lists; Files has them all. */
-const LAST = 24;
 const changed = (f: FileRec) => f.updated_at ?? f.created_at;
 
 /**
@@ -39,10 +38,10 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCre
   const [panels, setPanels, resetPanels] = usePanels(app, { right: { tabs: ["info"] } }, "start");
   const [busy, setBusy] = useState(false);
   const { files } = store.useRoot(root);
-  const mine = (files ?? []).filter((f) => f.type === type && !f.internal_of).sort((a, b) => changed(b).localeCompare(changed(a)));
+  const mine = changedLast((files ?? []).filter((f) => f.type === type && !f.internal_of));
   const open = (f: FileRec) => { wm.setResource(winId, { type: f.type, id: f.id }); };
   const b = useBrowser({
-    root, keep: `start-${type}`, columns: `start-${type}`, offer: [type], folder: null, ordered: true, own: (narrowed) => (narrowed ? mine : mine.slice(0, LAST)),
+    root, keep: `start-${type}`, columns: `start-${type}`, offer: [type], folder: null, ordered: true, own: (narrowed) => (narrowed ? mine : mine.slice(0, START_FILES)),
     first: { view: "cards" }, meta: (f) => day(changed(f)), onOpen: open,
   });
   useEffect(() => { setTitle(kind.label); setRoute(""); }, [type]);

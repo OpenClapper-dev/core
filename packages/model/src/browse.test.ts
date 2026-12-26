@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canGroup, canLane, editTargets, filesBelow, groupFiles, holdersOf, lanesOf, NO_VALUE, sortFiles, stackCollections } from "./browse.ts";
+import { canGroup, canLane, changedLast, editTargets, filesBelow, groupFiles, holdersOf, lanesOf, NO_VALUE, sortFiles, stackCollections } from "./browse.ts";
 import type { Named, PropertyDef } from "./properties.ts";
 import { propertyReader } from "./values.ts";
 
@@ -35,6 +35,11 @@ test("one key, then name and age, whichever the direction; without a value last"
   assert.deepEqual(order(1), ["Shot 2 1", "Shot 10 1", "Same 2", "Same 3"]);
   assert.deepEqual(order(-1), order(1));
   assert.deepEqual(sortFiles(list, (f) => f.name, -1).map((f) => f.name), ["Shot 10", "Shot 2", "Same", "Same"]);
+});
+
+test("a start screen lists what was changed last first, a file never changed by when it was made", () => {
+  const f = (id: string, created_at: string, updated_at: string | null = null) => ({ id, created_at, updated_at });
+  assert.deepEqual(changedLast([f("a", "2026-12-01"), f("b", "2026-12-02"), f("c", "2026-11-01", "2026-12-03")]).map((x) => x.id), ["c", "b", "a"]);
 });
 
 test("groups stand in the order of the property, No value last", () => {

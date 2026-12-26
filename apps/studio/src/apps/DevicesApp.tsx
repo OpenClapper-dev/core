@@ -21,7 +21,7 @@ import { sendLink, usePhoneLink } from "../phoneLink";
 import { type AppProps, appSlate, extensionOn } from "./registry";
 
 /** The core's apps a phone or tablet can show as tabs (its touch forms); Setup is always the last and not listed. */
-const CORE_TABS: [string, string, IconName][] = [["camera", "Camera", "camera"], ["media", "Media", "image"], ["shots", "Shots", "slate"], ["sets", "Sets", "home"], ["locations", "Locations", "location"], ["canvas", "Canvas", "brush"]];
+const CORE_TABS: [string, string, IconName][] = [["camera", "Camera", "camera"], ["files", "Files", "folder"], ["media", "Media", "image"], ["shots", "Shots", "slate"], ["sets", "Sets", "home"], ["locations", "Locations", "location"], ["canvas", "Canvas", "brush"]];
 interface DeviceBody { kind: "phone" | "tablet"; make: string; model: string; lenses: { id: string; name: string; focal35: number | null }[]; screen: { portrait: { w: number; h: number } } | null; camera?: { portrait: { w: number; h: number }; landscape: { w: number; h: number } } | null; tabs: string[]; app: string; layout?: string }
 /** Phones and tablets are one group with one colour, as each hardware type has one. */
 const PHONE_COLOR = 6;
