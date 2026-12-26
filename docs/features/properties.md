@@ -25,9 +25,33 @@ A definition is a file of the type `property` in the project's **Settings** fold
 
 **Kinds**: system properties (name, type, created, updated, created by) are not definitions and only the name is editable; facts of a file type (a photo's size, time taken, angle of view, device) are read-only; definitions are the project's. The fourth kind, provided by an app or extension, is reserved.
 
-**Changing a definition** fits its values (`refitValues`, Worker): a removed option, another field type or a reference that may now hold one file drops or trims what no longer fits, also for the choices that depend on it. **Deleting** a definition bins it with its values; restoring brings both back; purging removes them and the references they kept.
+**Deleting** a definition bins it with its values; restoring brings both back; purging removes them and the references they kept.
 
 **A new project starts without properties** (#426; project templates come later). A view that needs one offers to add it with one click, made as "New property" makes one (`STARTERS` in `packages/model/src/properties.ts`): the map a Position on locations, a set's "Shots that play here" a Set on shots (a reference to one set), a location's "Sets filmed here" Locations on sets (a reference to any number). They are ordinary definitions: change, hide or delete them.
+
+## Changing a definition
+
+A changed definition never clears a value that fits it, and never clears one unasked (#598). The rules are shared (`packages/model/src/propertyChange.ts`): the Studio runs them before it saves (`planChange`), the Worker on the save (`changeDefinition`), which writes the definition and all values at once or nothing ([api](../api.md#a-changed-definition)).
+
+**What converts by itself**, because nothing is lost (`convertValue`):
+
+| From | To | When |
+| --- | --- | --- |
+| Multiple choice | Single choice | One option is chosen |
+| Single choice | Multiple choice | Always |
+| Text | Long text | Always |
+| Long text | Text | One line, within 500 characters |
+| Number, date | Text, long text | Always, as written (a number without its unit, a date as YYYY-MM-DD) |
+| Text, long text | Number, date | It is written exactly as one: `35`, `2026-12-04`; not `007` or `35 mm` |
+| Text, long text | Single or multiple choice | It equals an option's label, case and accents ignored |
+| Single or multiple choice, light | Text, long text | Always, as the labels, separated by commas |
+| Reference to several files | to one file | One file is named |
+
+Everything else is a **conflict**: two options for a single choice, yes / no and a choice, a chosen option that is removed, several files where one is allowed, an option the parent no longer allows.
+
+**The migration step** (Studio) settles the conflicts before anything is saved; see [below](#in-the-studio-settings-the-projects-pages-appsstudiosrcappsproject). **Choices that depend on** the changed property follow it as they do on a file: an option the parent's new value does not allow is cleared, and the step says how many files that affects.
+
+A change of the file types a property is on, its section, unit or option labels touches no value.
 
 ## Values
 
@@ -60,9 +84,19 @@ Evaluated by the clients on what they loaded (`evaluate`), the same code everywh
 
 ## In the Studio: Settings, the project's pages (`apps/studio/src/apps/project/`)
 
-**Properties** (`Properties.tsx`): the catalogue in its sections, narrowed by file type (then also listing the system properties and the type's read-only facts), with each property's field type, option count and the file types it is on. "New property" starts a text property on the type the list is narrowed to. The editor beside it (resizable) saves every change at once, a text (name, unit, an option's name) when its field is left or on Enter (Esc puts the stored one back, and so does an empty name) and a colour when the picker is let go ([fields that save](../design.md#fields-that-save)): name, field type (asks first when files have values), unit, what a reference refers to and whether it holds several, options (colour from the design system's chooser, rename, reorder, remove with the count of files that lose the value, add), what a single choice depends on and which of its options each parent option allows, a light's fixed values, an ID's pattern (typed with property names, an insert button per property it may use, an unknown name flagged and not saved, and what it gives on the first files of its type), the file types it is on with hide, the section (pick or type a new one), and Delete (to the recycle bin with its values). A project without properties says so; there is no default set to add.
+**Properties** (`Properties.tsx`): the catalogue in its sections, narrowed by file type (then also listing the system properties and the type's read-only facts), with each property's field type, option count and the file types it is on. "New property" starts a text property on the type the list is narrowed to. The editor beside it (resizable) saves every change at once, a text (name, unit, an option's name) when its field is left or on Enter (Esc puts the stored one back, and so does an empty name) and a colour when the picker is let go ([fields that save](../design.md#fields-that-save)): name, field type, unit, what a reference refers to and whether it holds several, options (colour from the design system's chooser, rename, reorder, remove, add), what a single choice depends on and which of its options each parent option allows, a light's fixed values, an ID's pattern (typed with property names, an insert button per property it may use, an unknown name flagged and not saved, and what it gives on the first files of its type), the file types it is on with hide, the section (pick or type a new one), and Delete (to the recycle bin with its values). A project without properties says so; there is no default set to add.
 
-**Edit with AI** (`AiEdit.tsx`): three steps. Ask: the mode (add properties, or change and add) and the request; the prompt is built live from the request, the catalogue (with ids) and the answer format, and copied with one click. Paste the answer (a code fence is accepted). Review: new properties drawn as the inputs they will be; changed ones now and after, with what each change costs from the project's values ("6 files use 'Idea' and lose the value"); a proposed deletion never selected; entries that cannot be used, with the reason. Options keep their ids by label, so values survive. Nothing is saved before "Apply".
+**The migration step** (`ChangeStep.tsx`). Every change of a definition is tried on the files' values first ([changing a definition](#changing-a-definition)). Without a conflict it is saved at once, and a notice says how many values were converted. With conflicts a dialog opens; nothing is saved before its last button, and Cancel changes nothing. It has:
+
+- **The files**: each with its old value and the new one in the control of the new type, filled in where the old value itself says it (`suggestValue`: "35 mm" is 35, what is left of a multiple choice, yes / no as text). A control that is emptied clears the value.
+- **Rules** (`changeRules`): from multiple to single choice, keep the first, the last or the one that comes first in the options; from several files to one, keep the first or the last; from text to number, take the first number in the text. A rule leaves the files changed by hand alone.
+- **Old values to new ones** (`conflictGroups`): every old value that several files share, once, with the new value for all of them (yes to "Day", no to "Night"); single options and yes / no always. A removed option is moved to another here.
+- **New options**: a property that becomes a choice starts without options; typing a new one makes it, and files whose text equals it take it.
+- **Clear the rest**, with the count, for the files that have no new value yet. The change is made only when none is left.
+
+A conflict only the server sees (a file in the recycle bin, a value set meanwhile) opens the same step with those files. There is no undo.
+
+**Edit with AI** (`AiEdit.tsx`): three steps. Ask: the mode (add properties, or change and add) and the request; the prompt is built live from the request, the catalogue (with ids) and the answer format, and copied with one click. Paste the answer (a code fence is accepted). Review: new properties drawn as the inputs they will be; changed ones now and after, with what each change costs from the project's values ("6 files use 'Idea' and lose the value", "2 files have a value that does not fit and lose it"; what converts is converted, without the migration step); a proposed deletion never selected; entries that cannot be used, with the reason. Options keep their ids by label, so values survive. Nothing is saved before "Apply".
 
 **Naming patterns** (`Naming.tsx`): a pattern and its digits per file type, the tokens drawn as boxes behind the text (red and underlined when unknown or not for this type, with the reason; such a pattern is not used), the name a file would get, and tokens put in at the caret by clicking them. Saved when the field is left or on Enter; Esc puts the stored pattern back, and so does an empty one. "Edit with AI" runs the same three steps with a now-and-after review of each changed pattern.
 

@@ -29,8 +29,17 @@ export function parsePosition(text: string): { lat: number; lng: number } | null
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : null;
 }
 
-function Editor({ name, def, value, parent, files, onChange }: { name: string; def: PropertyDef; value: Shown; parent: unknown; files: readonly FileRec[]; onChange: (v: unknown) => void }) {
-  const mixed = value === MIXED;
+interface EditorProps {
+  name: string; def: PropertyDef; value: unknown; files: readonly FileRec[]; onChange: (v: unknown) => void;
+  /** The files' values differ. */
+  mixed?: boolean;
+  parent?: unknown;
+  /** Makes an option of a choice from what is typed and gives its id (the migration step of a changed property). */
+  onCreateOption?: (label: string) => string;
+}
+
+/** The control of a property's field type, for one value. */
+export function PropertyEditor({ name, def, value, mixed, parent, files, onChange, onCreateOption }: EditorProps) {
   const v = mixed ? null : value;
   const hint = mixed ? "Mixed" : undefined;
   switch (def.field) {
@@ -60,6 +69,12 @@ function Editor({ name, def, value, parent, files, onChange }: { name: string; d
     case "choice": {
       const opts = allowedOptions(def, parent);
       if (def.dependsOn && !opts.length) return <span className="st-note">Choose the property it depends on first</span>;
+      if (onCreateOption) return (
+        <span className="st-inline">
+          <Combobox size="sm" value={typeof v === "string" ? v : ""} placeholder={hint ?? "Pick or type an option"} options={opts.map((o) => ({ value: o.id, label: o.label }))} onChange={onChange} onCreate={(label) => onChange(onCreateOption(label))} />
+          {typeof v === "string" && <Button size="sm" variant="quiet" icon="close" label="Clear" onClick={() => onChange(null)} />}
+        </span>
+      );
       return <Select size="sm" value={typeof v === "string" ? v : ""} onChange={(x) => onChange(x || null)} options={[{ value: "", label: hint ?? "–" }, ...opts.map((o) => ({ value: o.id, label: o.label }))]} />;
     }
     case "multi": {
@@ -69,8 +84,9 @@ function Editor({ name, def, value, parent, files, onChange }: { name: string; d
         <span className="st-tags">
           {mixed && <span className="st-note">Mixed</span>}
           {list.map((id) => { const o = def.options?.find((x) => x.id === id); return o ? <button type="button" key={id} className="st-tag" title={`Remove ${o.label}`} onClick={() => onChange(list.filter((x) => x !== id))}><i style={{ background: colorCss(o.color) }} />{o.label}<Icon name="close" size={12} /></button> : null; })}
-          <DropdownMenu size="sm" variant="quiet" icon="plus" label={list.length ? undefined : "Add"} items={opts.map((o) => ({ id: o.id, label: o.label, checked: list.includes(o.id) }))}
-            onSelect={(id) => onChange(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])} />
+          {onCreateOption ? <Combobox size="sm" value="" placeholder="Pick or type an option" options={opts.filter((o) => !list.includes(o.id)).map((o) => ({ value: o.id, label: o.label }))} onChange={(id) => { if (id) onChange([...list, id]); }} onCreate={(label) => onChange([...list, onCreateOption(label)])} />
+            : <DropdownMenu size="sm" variant="quiet" icon="plus" label={list.length ? undefined : "Add"} items={opts.map((o) => ({ id: o.id, label: o.label, checked: list.includes(o.id) }))}
+            onSelect={(id) => onChange(list.includes(id) ? list.filter((x) => x !== id) : [...list, id])} />}
         </span>
       );
     }
@@ -129,7 +145,7 @@ function Sections({ projectId, targets, defs, files }: SectionsProps) {
             const parent = d.def.dependsOn ? valueOf(d.def.dependsOn.property) : undefined;
             return (
               <PropertyRow key={d.id} label={d.name}>
-                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <Editor name={d.name} def={d.def} value={valueOf(d.id)} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
+                {d.def.field === "id" ? <IdValue def={d.def} targets={targets} defs={defs} /> : <PropertyEditor name={d.name} def={d.def} value={valueOf(d.id)} mixed={valueOf(d.id) === MIXED} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
               </PropertyRow>
             );
           })}

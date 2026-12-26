@@ -8,6 +8,7 @@ export * from "./holds.ts";
 export * from "./exif.ts";
 export * from "./dates.ts";
 export * from "./properties.ts";
+export * from "./propertyChange.ts";
 export * from "./filters.ts";
 export * from "./canvas.ts";
 export * from "./drawing.ts";

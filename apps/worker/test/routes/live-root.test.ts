@@ -85,7 +85,7 @@ describe("a root's live room names the files a write changed (#599)", () => {
     expect(await named("a value on one file", [shot], () => ok(api(u.token, "PUT", `/api/files/${shot}/properties`, { values: { [def]: "calm" } })))).toEqual([shot]);
     await named("a value on several files", [shot, shot2], () => post("/api/properties/set", { ids: [shot, shot2], values: { [def]: "calm" } }));
     await named("a property renamed", [def], () => put(def, { name: "Mood of the scene" }));
-    await wide("a changed definition", () => put(def, { body: choice("Tense") }), shot);
+    await wide("a changed definition", () => put(def, { body: choice("Tense"), values: { [shot]: null, [shot2]: "tense" } }), shot);
 
     // A photo and its images, a canvas and its render.
     await named("a photo", [photo], () => ok(api(u.token, "PUT", `/api/photos/${photo}`, { ...p, origin: "import", media_type: "image/jpeg", taken_at: "2026-11-01T10:00:00Z", width: 4000, height: 3000, exif: {}, readout: {} })));

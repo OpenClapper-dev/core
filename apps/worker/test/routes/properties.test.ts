@@ -124,7 +124,12 @@ describe("search", () => {
 });
 
 describe("a definition that changes", () => {
-  test("keeps values of renamed options and drops those of removed ones", async () => {
+  type Conflicts = { error: string; conflicts: { id: string; name: string; type: string; value: unknown; parent?: unknown; binned: boolean }[] };
+  const change = (id: string, body: Record<string, unknown>, values?: Record<string, unknown>, status = 200) => ok<Conflicts>(api(u.token, "PUT", `/api/files/${id}`, { body: defBody(body), ...(values ? { values } : {}) }), status);
+  const held = async () => Object.fromEntries((await list("&type=shot&values=1")).map((f) => [f.id, f.values!]));
+  const fieldOf = async (id: string) => (await list("&type=property&body=1")).find((f) => f.id === id)!.body!.field;
+
+  test("keeps values of renamed options; those of a removed one are cleared only when the save says so", async () => {
     await newProject();
     await newDef("Shot size", choice("EWS", "WS", "MS"));
     const d = await defs();
@@ -134,13 +139,106 @@ describe("a definition that changes", () => {
     await setProps(a, { [size.id]: options[0].id });
     await setProps(b, { [size.id]: options[1].id });
     const next = options.slice(1).map((o, i) => (i === 0 ? { ...o, label: "Wide" } : o));
-    await ok(api(u.token, "PUT", `/api/files/${size.id}`, { body: { ...size.body, options: next } }), 200);
+    await ok(api(u.token, "PUT", `/api/files/${size.id}`, { body: { ...size.body, options: next } }), 409);
+    expect(await held()).toEqual({ [a]: { [size.id]: options[0].id }, [b]: { [size.id]: options[1].id } });
+    await ok(api(u.token, "PUT", `/api/files/${size.id}`, { body: { ...size.body, options: next }, values: { [a]: null } }), 200);
     const vals = Object.fromEntries((await list("&type=shot&values=1")).map((f) => [f.id, f.values]));
     expect(vals[a]).toEqual({});
     expect(vals[b]).toEqual({ [size.id]: options[1].id });
-    // Another field type: the values that do not fit go.
-    await ok(api(u.token, "PUT", `/api/files/${size.id}`, { body: { field: "number", attached: [{ type: "shot" }], order: 0 } }), 200);
-    expect((await list("&type=shot&values=1")).every((f) => !(size.id in f.values!))).toBe(true);
+  });
+
+  test("converts what loses nothing, without being asked", async () => {
+    await newProject();
+    const opts = choice("Day", "Night").options;
+    const time = await newDef("Time", { field: "multi", options: opts });
+    const s = await shot();
+    await setProps(s, { [time]: ["night"] });
+    await change(time, { field: "choice", options: opts });
+    expect((await held())[s]).toEqual({ [time]: "night" });
+    await change(time, { field: "multi", options: opts });
+    expect((await held())[s]).toEqual({ [time]: ["night"] });
+    await change(time, {});
+    expect((await held())[s]).toEqual({ [time]: "Night" });
+    await setProps(s, { [time]: "35" });
+    await change(time, { field: "number" });
+    expect((await held())[s]).toEqual({ [time]: 35 });
+  });
+
+  test("a value that would lose something stops the save; the settled values go with it", async () => {
+    await newProject();
+    const opts = choice("Day", "Night").options;
+    const time = await newDef("Time", { field: "multi", options: opts });
+    const a = await shot("A"), b = await shot("B"), c = await shot("C");
+    await setProps(a, { [time]: ["day", "night"] });
+    await setProps(b, { [time]: ["night", "day"] });
+    await setProps(c, { [time]: ["day"] });
+    // A file in the recycle bin keeps its values too.
+    await ok(api(u.token, "POST", "/api/files/bin", { ids: [b] }), 200);
+    const single = { field: "choice", options: opts };
+    const no = await change(time, single, undefined, 409);
+    expect(no.error).toMatch(/Time.*2 files/);
+    expect(no.conflicts).toEqual([
+      { id: a, name: "A", type: "shot", binned: false, value: ["day", "night"] },
+      { id: b, name: "B", type: "shot", binned: true, value: ["night", "day"] },
+    ]);
+    expect(await fieldOf(time)).toBe("multi");
+    // One settled only: the other still stops it, and nothing was written.
+    expect((await change(time, single, { [a]: "night" }, 409)).conflicts.map((x) => x.id)).toEqual([b]);
+    expect((await held())[a]).toEqual({ [time]: ["day", "night"] });
+    await change(time, single, { [a]: "night", [b]: null });
+    expect(await fieldOf(time)).toBe("choice");
+    await ok(api(u.token, "POST", "/api/files/restore", { ids: [b] }), 200);
+    expect(await held()).toEqual({ [a]: { [time]: "night" }, [b]: {}, [c]: { [time]: "day" } });
+  });
+
+  test("settled values are checked strictly, and nothing is saved when one is wrong", async () => {
+    await newProject();
+    const note = await newDef("Note", {});
+    const a = await shot("A"), plain = await shot("B");
+    await setProps(a, { [note]: "35 mm" });
+    expect((await change(note, { field: "number" }, { [a]: "35" }, 400)).error).toMatch(/Note.*A.*a number/);
+    expect((await change(note, { field: "number" }, { [uuid()]: 1 }, 400)).error).toMatch(/not in this project/);
+    await ok(api(u.token, "PUT", `/api/files/${note}`, { body: defBody({ field: "number" }), values: [35] }), 400);
+    expect((await ok<{ error: string }>(api(u.token, "PUT", `/api/files/${note}`, { name: "Notes", values: { [a]: 1 } }), 400)).error).toMatch(/changed body/);
+    expect((await held())[a]).toEqual({ [note]: "35 mm" });
+    // A file without a value gets none.
+    await change(note, { field: "number" }, { [a]: 35, [plain]: 1 });
+    expect(await held()).toEqual({ [a]: { [note]: 35 }, [plain]: {} });
+  });
+
+  test("several files to one: which one stays is settled, and the uses follow", async () => {
+    await newProject();
+    const cast = await newDef("Cast", { field: "reference", targets: [], many: true });
+    const s = await shot("S"), one = await shot("One"), two = await shot("Two");
+    await setProps(s, { [cast]: [one, two] });
+    const single = { field: "reference", targets: [], many: false };
+    await change(cast, single, undefined, 409);
+    expect((await change(cast, single, { [s]: [uuid()] }, 400)).error).toMatch(/not in this project/);
+    await change(cast, single, { [s]: [two] });
+    expect((await held())[s]).toEqual({ [cast]: [two] });
+    const uses = async (id: string) => (await ok<{ uses: { id: string }[] }>(api(u.token, "GET", `/api/files/${id}/uses`))).uses.map((x) => x.id);
+    expect(await uses(one)).toEqual([]);
+    expect(await uses(two)).toEqual([s]);
+    // No reference any more: it stops counting as a use.
+    await change(cast, {}, { [s]: "Two" });
+    expect(await uses(two)).toEqual([]);
+  });
+
+  test("a changed map is a conflict of the choice itself; what depends on a changed parent follows it", async () => {
+    await newProject();
+    const lines = choice("U1", "U4").options, stops = choice("Kudamm", "Nolle").options;
+    const line = await newDef("Line", { field: "choice", options: lines });
+    const map = { u1: ["kudamm"], u4: ["nolle", "kudamm"] };
+    const station = await newDef("Station", { field: "choice", options: stops, dependsOn: { property: line, map } });
+    const s = await shot("S"), t = await shot("T");
+    await setProps(s, { [line]: "u4", [station]: "nolle" });
+    await setProps(t, { [line]: "u4", [station]: "kudamm" });
+    const narrowed = { field: "choice", options: stops, dependsOn: { property: line, map: { ...map, u4: ["kudamm"] } } };
+    expect((await change(station, narrowed, undefined, 409)).conflicts).toEqual([{ id: s, name: "S", type: "shot", binned: false, value: "nolle", parent: "u4" }]);
+    expect((await change(station, narrowed, { [s]: "nolle" }, 400)).error).toMatch(/fits the property it depends on/);
+    // The parent loses an option: moved to U1, which does not allow Nolle.
+    await change(line, { field: "choice", options: lines.slice(0, 1) }, { [s]: "u1", [t]: "u1" });
+    expect(await held()).toEqual({ [s]: { [line]: "u1" }, [t]: { [line]: "u1", [station]: "kudamm" } });
   });
 
   test("purged, its values and the references they kept go with it", async () => {
