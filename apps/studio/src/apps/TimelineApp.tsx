@@ -29,7 +29,7 @@ import { presetsIn } from "../optics";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { getPrefs, setPrefs, usePrefs } from "../prefs";
-import { definitionsIn } from "../props";
+import { readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
@@ -293,7 +293,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const useFile = one?.file && !one.file.deleted_at ? one.file : null;
   useEffect(() => { if (useFile) void api.fetchUses(useFile.id).then(setUses, () => setUses([])); else setUses([]); }, [useFile?.id]);
   const track = useRef<HTMLDivElement>(null), view = useRef<HTMLDivElement>(null);
-  const defs = definitionsIn(files);
+  const defs = readerOf(files).defs;
   const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.updated_at !== o.created_at ? api.renderUrl(o, "render") : null; };
   const labelOf = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : b.clip.frame ? `${b.file.name} · ${((b.file.body as unknown as CanvasBody | undefined)?.frames ?? []).find((x) => x.id === b.clip.frame)?.name ?? "frame"}` : b.file.name);
   const seenOf = (s: Seg, u = 0) => (s.ref ? see(s.ref, ctx, s.def ?? null, u) : null);

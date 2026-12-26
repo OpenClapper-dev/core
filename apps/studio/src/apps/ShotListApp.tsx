@@ -12,7 +12,7 @@ import {
 import {
   addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, matchesSearch, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
   parseClock, planDay, planEntries, readShotList, rowKey, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem,
-  type DayMinutes, type Light, type Plan, type PresetBody, type ShotChip, type ShotListDoc, type ShotListRow,
+  type DayMinutes, type Light, type Plan, type PresetBody, type PropertyReader, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
@@ -21,7 +21,7 @@ import { usePending } from "../saving";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn } from "../optics";
 import { positionOf } from "../places/map";
-import { definitionsIn, setValues, type Definition } from "../props";
+import { readerOf, setValues, type Definition } from "../props";
 import { CoverArt, coverOf } from "../shots/Cover";
 import { registerFileLook } from "../fileKinds";
 import { Day, useNow } from "../shotlist/day";
@@ -30,7 +30,7 @@ import type { AppProps } from "./registry";
 
 registerFileLook("shotlist", { glyph: "list", color: 11 });
 
-interface Ctx { files: Map<string, FileRec>; presets: Map<string, PresetBody>; defs: Definition[] }
+interface Ctx { files: Map<string, FileRec>; presets: Map<string, PresetBody>; defs: readonly Definition[]; read: PropertyReader<Definition> }
 const live = (ctx: Ctx, id: string | null) => { const f = id ? ctx.files.get(id) : undefined; return f && !f.deleted_at ? f : undefined; };
 
 export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppProps) {
@@ -38,7 +38,7 @@ export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppPro
   const { files } = useRoot(root);
   const now = useNow();
   const today = localDate(now);
-  const ctx = useMemo<Ctx>(() => ({ files: byId(files ?? []), presets: new Map(presetsIn(files).map((p) => [p.id, p.body])), defs: definitionsIn(files) }), [files]);
+  const ctx = useMemo<Ctx>(() => ({ files: byId(files ?? []), presets: new Map(presetsIn(files).map((p) => [p.id, p.body])), defs: readerOf(files).defs, read: readerOf(files) }), [files]);
   const lists = (files ?? []).filter((f) => f.type === "shotlist" && !f.deleted_at).map((f) => ({ f, date: readShotList(f.body, f.refs).date })).sort((a, b) => a.date.localeCompare(b.date) || a.f.name.localeCompare(b.f.name));
   const asked = win.resource?.type === "shotlist" ? win.resource.id : null;
   const [cur, setCur] = useState<string | null>(asked);
@@ -120,11 +120,11 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
   // The plan: the rows from the crew call (or, on the list's own day, what is left from now) in their light.
   const sun = useMemo(() => (pos ? dayMinutes(doc.date, pos.lat, pos.lng) : null), [doc.date, pos?.lat, pos?.lng]);
   const lightDef = lightProperty(ctx.defs);
-  const lightOf = (shot: string) => shotLight(live(ctx, shot)?.values, ctx.defs);
+  const lightOf = (shot: string) => shotLight(live(ctx, shot), ctx.read);
   const callMin = doc.call ? parseClock(doc.call) : null;
   const nowMin = doc.date === today ? minutesNow(now) : null;
   const p = sun ? planDay(planEntries(doc.rows, lightOf), sun, callMin, nowMin) : null;
-  const labels = rowLabels(doc.rows, ctx);
+  const names = rowNames(doc.rows, ctx), labels = names.map((x) => x.id?.text ?? (x.no ? `#${x.no}` : ""));
   const planHead = p && sun ? {
     from: p.from, wrap: p.wrap, mark: nowMin == null && callMin != null,
     band: (pct: (m: number) => string) => <PlanStrip pct={pct} call={nowMin == null ? callMin : null} items={doc.rows.flatMap((r, i): StripItem[] => {
@@ -161,7 +161,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
         <div className="st-scroll">
           <Day date={doc.date} place={place} now={now} plan={planHead} onOpenPlace={location ? () => open({ app: "location", resource: { type: "location", id: location.id } }) : undefined} />
           {doc.rows.length
-            ? <Rows doc={doc} ctx={ctx} missing={missing} labels={labels} p={p} sun={sun} callMin={callMin} live={nowMin != null} lightOf={lightOf} lightDef={lightDef?.id ?? null} onRows={setRows} onOpenShot={openShot} />
+            ? <Rows doc={doc} ctx={ctx} missing={missing} names={names} p={p} sun={sun} callMin={callMin} live={nowMin != null} lightOf={lightOf} lightDef={lightDef?.id ?? null} onRows={setRows} onOpenShot={openShot} />
             : <EmptyState icon="film" title="No shots in this list" action={<Button icon="plus" onClick={() => setAdding(true)}>Add shots</Button>}>Add the shots of this day, then drag them into the order they are shot.</EmptyState>}
         </div>
       </BrowserLayout>
@@ -179,11 +179,11 @@ const Thumb = ({ f, ctx }: { f: FileRec | undefined; ctx: Ctx }) => (
 const Chips = ({ chips }: { chips: ShotChip[] }) => (
   <span className="sl-props">{chips.map((p) => ("yes" in p ? <Badge key={p.name} icon={p.yes ? "check" : "close"}>{p.name}</Badge> : <Badge key={p.name}><span className="sl-props__name">{p.name}</span> {p.value}</Badge>))}</span>
 );
-const nameOf = (ctx: Ctx) => (id: string) => ctx.files.get(id)?.name;
-/** What names each row: a shot's ID, else its running number ("#9"); a block nothing. */
-function rowLabels(rows: readonly ShotListRow[], ctx: Ctx): string[] {
+/** What names a row: a shot's ID (null: none) and its running number; a block has neither (0). */
+interface RowName { id: ReturnType<typeof shotId>; no: number }
+function rowNames(rows: readonly ShotListRow[], ctx: Ctx): RowName[] {
   let n = 0;
-  return rows.map((r) => (r.kind === "shot" ? (n++, shotId(live(ctx, r.shot)?.values, ctx.defs) ?? `#${n}`) : ""));
+  return rows.map((r) => (r.kind === "shot" ? { id: shotId(live(ctx, r.shot), ctx.read), no: ++n } : { id: null, no: 0 }));
 }
 
 /** A duration typed in minutes, saved when it is left. */
@@ -196,7 +196,7 @@ const BlockName = ({ value, onSet }: { value: string; onSet: (n: string) => void
 );
 
 interface RowsProps {
-  doc: ShotListDoc; ctx: Ctx; missing: ReadonlySet<string>; labels: string[]; p: Plan | null; sun: DayMinutes | null; callMin: number | null; live: boolean;
+  doc: ShotListDoc; ctx: Ctx; missing: ReadonlySet<string>; names: RowName[]; p: Plan | null; sun: DayMinutes | null; callMin: number | null; live: boolean;
   lightOf: (shot: string) => Light | null; lightDef: string | null; onRows: (rows: ShotListRow[]) => void; onOpenShot: (id: string) => void;
 }
 
@@ -204,7 +204,7 @@ interface RowsProps {
  * The list in shooting order as an agenda: shots and blocks, dragged by the handle (or Alt with the arrows on it),
  * ticked, removed; between them the crew call, the sun's times the day passes and the waits.
  */
-function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightOf, lightDef, onRows, onOpenShot }: RowsProps) {
+function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf, lightDef, onRows, onOpenShot }: RowsProps) {
   const rows = doc.rows;
   const sort = useSort("y", (from, to) => onRows(moved(rows, from, to)));
   const patch = (i: number, c: Partial<{ done: boolean; minutes: number | null; name: string }>) => onRows(rows.map((x, k) => (k === i ? ({ ...x, ...c } as ShotListRow) : x)));
@@ -245,13 +245,12 @@ function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightO
       );
     }
     const shot = missing.has(r.shot) ? undefined : live(ctx, r.shot);
-    const facts = shotFacts(shot?.values, ctx.defs, nameOf(ctx));
+    const facts = shotFacts(shot, ctx.read);
     const prob = s && slotProblem(light, s);
-    const no = rows.slice(0, i + 1).filter((x) => x.kind === "shot").length;
     return (
       <>
         {grip}
-        <span className="sl-row__no slp-no"><IdPill id={labels[i] === `#${no}` ? null : labels[i]} no={no} /></span>
+        <span className="sl-row__no slp-no"><IdPill {...names[i]} /></span>
         {when}
         <Thumb f={shot} ctx={ctx} />
         <span className="sl-row__main">
@@ -295,8 +294,8 @@ function Rows({ doc, ctx, missing, labels, p, sun, callMin, live: isLive, lightO
 function Picker({ title, ctx, have, onAdd, onClose }: { title: string; ctx: Ctx; have: string[]; onAdd: (ids: string[]) => void; onClose: () => void }) {
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
-  const all = [...ctx.files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: shotFacts(f.values, ctx.defs, nameOf(ctx)) }))
-    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? ""]))
+  const all = [...ctx.files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: shotFacts(f, ctx.read), id: shotId(f, ctx.read) }))
+    .filter((x) => matchesSearch(q, [x.f.name, x.facts.set ?? "", x.id?.text ?? ""]))
     .sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   // Those that can be added first; the ones already in the list after them.
   const shots = [...all.filter((x) => !have.includes(x.f.id)), ...all.filter((x) => have.includes(x.f.id))];
@@ -305,16 +304,16 @@ function Picker({ title, ctx, have, onAdd, onClose }: { title: string; ctx: Ctx;
   return (
     <Dialog className="sl-picker" title={title} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!n} onClick={() => onAdd(picked)}>{n === 0 ? "Add shots" : n === 1 ? "Add 1 shot" : `Add ${n} shots`}</Button></>}>
-      <SearchInput value={q} onChange={setQ} placeholder="Search shots and sets" />
+      <SearchInput value={q} onChange={setQ} placeholder="Search shots, sets and IDs" />
       <div className="sl-picks">
         {!shots.length && <EmptyState icon="slate" title={q ? "No shot matches" : "No shots in this project yet"} />}
-        {shots.map(({ f, facts }) => {
+        {shots.map(({ f, facts, id }) => {
           const taken = have.includes(f.id);
           return (
             <label key={f.id} className={cx("sl-pick", taken && "is-taken")}>
               <Checkbox checked={taken || picked.includes(f.id)} disabled={taken} onChange={() => toggle(f.id)} />
               <Thumb f={f} ctx={ctx} />
-              <span className="sl-row__main"><span className="sl-row__name"><Highlight text={f.name} query={q} /></span><span className="sl-row__set">{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}</span></span>
+              <span className="sl-row__main"><span className="sl-row__name"><Highlight text={f.name} query={q} /></span><span className="sl-row__set">{id && <><Highlight text={id.text} query={q} /> · </>}{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}</span></span>
               {taken ? <span className="sl-pick__taken">In this list</span> : <Chips chips={facts.chips} />}
             </label>
           );

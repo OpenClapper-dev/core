@@ -25,7 +25,7 @@
 .pc-edit { display: grid; gap: var(--space-6); align-content: start; padding: var(--space-6); }
 .pc-edit .oc-combo { display: block; }
 .pc-options { display: grid; gap: 4px; }
-.pc-option { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); }
+.pc-option { display: grid; grid-template-columns: 22px minmax(0, 1fr) 72px auto; align-items: center; gap: var(--space-3); }
 .pc-swatch { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
 .pc-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
 .pc-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
@@ -143,3 +143,29 @@
 .cs-n { flex: none; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .cs-old .cs-n { margin-left: var(--space-4); }
 .cs-open { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--danger); font-size: var(--font-size-2xs); }
+/* A composed property's editor (PatternEditor.tsx): the pattern reads as one field, texts and part chips in a row that wraps. */
+.pe-pattern { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 0; min-height: var(--control-h); box-sizing: border-box; padding: 4px 8px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--field, var(--surface)); cursor: text; }
+.pe-pattern:hover { border-color: var(--text); }
+.pe-pattern:focus-within { border-color: var(--focus); box-shadow: var(--ring); }
+.pe-pattern.is-bad { border-color: var(--danger); }
+.pe-text { field-sizing: content; min-width: 6px; max-width: 100%; box-sizing: border-box; padding: 0 1px; border: 0; outline: 0; background: transparent; color: var(--text); font: var(--font-size-sm)/20px var(--font-mono); letter-spacing: 0; }
+.pe-text.is-last { flex: 1; }
+.pe-part { max-width: 100%; overflow: hidden; padding: 0 6px; border: 0; border-radius: 3px; background: var(--accent-tint); box-shadow: 0 0 0 1px var(--accent); color: var(--text); font: var(--font-size-sm)/20px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+.pe-part:hover, .pe-part.is-current { background: var(--accent); color: var(--text-on-accent); }
+.pe-part:active { background: var(--accent-pressed); color: var(--text-on-accent); }
+.pe-part:focus-visible { outline: 0; box-shadow: var(--ring-gap); }
+.pe-part.is-bad { background: var(--danger-tint); box-shadow: 0 0 0 1px var(--danger); color: var(--text); text-decoration: underline wavy var(--danger); text-underline-offset: 3px; }
+.pe-insert { margin-top: calc(-1 * var(--space-4)); }
+.pe-settings { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-5) var(--space-5); border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); background: var(--surface-sunken); }
+.pe-settings > header { display: flex; align-items: center; min-width: 0; }
+.pe-settings > header > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pe-fields { display: grid; gap: var(--space-4); }
+.pe-fields .oc-seg { justify-self: start; }
+.pe-fields .oc-selectbox { width: 100%; }
+.pe-values { display: flex; flex-direction: column; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
+.pe-values > div { display: flex; align-items: center; gap: var(--space-4); min-height: 30px; padding: 0 var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
+.pe-values > div:last-child { border-bottom: 0; }
+.pe-values strong { overflow: hidden; font: var(--weight-bold) var(--font-size-sm)/1.3 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
+.pe-values__file { flex: 1; min-width: 30%; overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-2xs); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.pe-repeated { display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-2xs); }
+.pe-repeated .oc-icon { color: var(--warning); }

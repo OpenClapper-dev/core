@@ -110,7 +110,7 @@ export function fillPattern(pattern: Pattern, valueOf: (part: PatternPart) => st
 export interface PropertyFile {
   id: string; name: string; type: string; created_at: string; deleted_at?: string | null;
   values?: Readonly<Record<string, unknown>>;
-  photo?: { taken_at: string } | null;
+  photo?: { taken_at: string | null } | null;
 }
 
 /** What names a file where another one refers to it. One place, for "Shown as" (#609, second part). */
@@ -134,7 +134,8 @@ export interface PropertyReader<D extends Named = Named> {
  * Reads the property values of a project's files. Made once per state of the files (a list's render, a search) and
  * shared: what it composes, the groups of the counters and the repeated values are worked out on first use, each once,
  * so a list costs one pass over the files however many cells it has. `files`: every file of the project the client
- * knows, for the siblings and for what references name.
+ * knows, for the siblings and for what references name; a file among them is read as it is there, whichever record of it
+ * is asked with (the phone puts what waits to be sent on top).
  */
 export function propertyReader<D extends Named>(defs: readonly D[], files: Iterable<PropertyFile>): PropertyReader<D> {
   const live = [...files].filter((f) => !f.deleted_at);
@@ -146,7 +147,10 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
   // A cycle is refused when a definition is saved; one that got here anyway ends in an empty part.
   const busy = new Set<string>();
 
-  function compose(f: PropertyFile, d: Named): string {
+  const now = (f: PropertyFile) => byId.get(f.id) ?? f;
+
+  function compose(asked: PropertyFile, d: Named): string {
+    const f = now(asked);
     let mine = made.get(d.id);
     if (!mine) made.set(d.id, mine = new Map());
     const had = mine.get(f.id);
@@ -162,7 +166,7 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
   }
 
   const value = (f: PropertyFile, d: Named): unknown => {
-    const v = d.def.field === "composed" ? compose(f, d) : f.values?.[d.id];
+    const v = d.def.field === "composed" ? compose(f, d) : now(f).values?.[d.id];
     return isEmptyValue(v) ? undefined : v;
   };
   const text = (f: PropertyFile, d: Named) => valueText(d.def, value(f, d), labelOf);

@@ -190,10 +190,12 @@ test("a shot's light and ID by the first such properties shown on shots", () => 
     { id: NO, name: "Shot no.", def: { field: "number", attached: [{ type: "shot" }], order: 2 } },
     { id: ID, name: "ID", def: { field: "composed", pattern: [{ property: SCENE }, ".", { property: NO }], attached: [{ type: "shot" }], order: 3 } },
   ] satisfies Named[] as Named[];
-  const id = (values: Record<string, unknown>, by = defs) => { const f = { id: "s", name: "Shot 1", type: "shot", created_at: "2026-12-22T10:00:00Z", values }; return shotId(f, propertyReader(by, [f])); };
-  assert.equal(shotLight({ [LIGHT]: "night" }, defs), "night");
-  assert.equal(shotLight({ [LIGHT]: "noon" }, defs), null);
-  assert.equal(shotLight({}, defs), null);
+  const shot = (values: Record<string, unknown>) => ({ id: "s", name: "Shot 1", type: "shot", created_at: "2026-12-22T10:00:00Z", values });
+  const id = (values: Record<string, unknown>, by = defs) => shotId(shot(values), propertyReader(by, [shot(values)]));
+  const light = (values: Record<string, unknown>) => shotLight(shot(values), propertyReader(defs, []));
+  assert.equal(light({ [LIGHT]: "night" }), "night");
+  assert.equal(light({ [LIGHT]: "noon" }), null);
+  assert.equal(light({}), null);
   assert.deepEqual(id({ [SCENE]: "4", [NO]: 2 }), { text: "4.2", repeated: false });
   assert.equal(id({ [SCENE]: "4" })?.text, "4");
   assert.equal(id({}), null);

@@ -49,7 +49,7 @@ ANSWER FORMAT
 Answer with one JSON array and nothing else: no explanation, no code fence. Each entry is an object:
 - "id": only for a property you change; copied from the list above. New properties have no "id".
 - "name": short, it is used as a column heading.
-- "type": one of "text", "long" (several lines), "number", "yesno", "choice" (one of the options), "multi" (several of the options), "date", "reference" (points at files), "position" (a place on the map).
+- "type": one of "text", "long" (several lines), "number", "yesno", "choice" (one of the options), "multi" (several of the options), "date", "reference" (points at files), "position" (a place on the map). "composed" (made from other properties) stays as it is: never give a new property this type.
 - "options": for "choice" and "multi" only. 2 to 30 strings without duplicates, in the order they should appear.
 - "target" and "many": for "reference" only. "target" is one of ${REF_TARGETS.map((t) => `"${t}"`).join(", ")}; "many" is true when it can hold several.
 - "on": the file types that carry the property, from ${PROPERTY_TYPES.map((t) => `"${t}"`).join(", ")}.
@@ -94,8 +94,8 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
     if (!before && defs.some((d) => d.name.toLowerCase() === name.toLowerCase())) problems.push("A property with this name already exists.");
     const f = field ?? "text";
     const after: PropertyDef = { field: f, attached: on.filter((t) => PROPERTY_TYPES.includes(t)).map((t) => ({ type: t, ...(before?.def.attached.find((a) => a.type === t)?.hidden ? { hidden: true } : {}) })), order: before?.def.order ?? 0 };
-    // INTERIM (#617): an ID made here starts without a pattern; it is typed in its editor.
-    if (f === "id") after.pattern = before?.def.pattern ?? "";
+    // A pattern is made in its own editor; what is said here about a composed property leaves it as it is.
+    if (f === "composed") { if (before?.def.field === "composed") { after.pattern = before.def.pattern; if (before.def.unique) after.unique = true; } else problems.push("A composed property is made in its own editor, not here."); }
     if (typeof e.section === "string" && e.section.trim()) after.section = e.section.trim().slice(0, 60);
     if (isChoice(f)) {
       const ids: string[] = [];
@@ -103,7 +103,7 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
         const was = before?.def.options?.find((o) => o.label.toLowerCase() === label.toLowerCase());
         const id = was?.id ?? optionId(label, [...ids, ...(before?.def.options ?? []).map((o) => o.id)]);
         ids.push(id);
-        return { id, label, color: was?.color ?? (((before?.def.options?.length ?? 0) + n) % 8) + 1 };
+        return { id, label, color: was?.color ?? (((before?.def.options?.length ?? 0) + n) % 8) + 1, ...(was?.short ? { short: was.short } : {}) };
       });
       if (f === "choice" && before?.def.dependsOn) after.dependsOn = { ...before.def.dependsOn, map: Object.fromEntries(Object.entries(before.def.dependsOn.map).map(([k, v]) => [k, v.filter((x) => ids.includes(x))])) };
     }

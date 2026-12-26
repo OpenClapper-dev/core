@@ -3,7 +3,7 @@
 // saved at once, a text once its field is left. A change that some files' values do not fit asks first what becomes of them (ChangeStep.tsx).
 import { useState } from "preact/hooks";
 import { AppIcon, Button, Checkbox, Combobox, colorCss, FormField, Icon, ResizablePanel, Select, TextInput, cx } from "@openclapper/design";
-import { FIELD_TYPES, fitValue, isChoice, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, planChange, type FieldType, type PropertyDef, type PropertyValue } from "@openclapper/model";
+import { FIELD_TYPES, fitValue, isChoice, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, MAX_SHORT, planChange, type FieldType, type PropertyDef, type PropertyValue } from "@openclapper/model";
 import { ApiError, type FileRec } from "../../api";
 import { count } from "../../count";
 import { kindOf } from "../../fileKinds";
@@ -14,8 +14,7 @@ import { usePending } from "../../saving";
 import { ColourButton, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { AiEdit } from "./AiEdit";
 import { ChangeStep, type Change, type ConflictRow } from "./ChangeStep";
-// INTERIM (#617): the ID field type's pattern editor; #609 replaces it.
-import { IdPatternField } from "../../idfield/idfield";
+import { PatternField } from "./PatternEditor";
 
 /** Read-only properties every file has, and the facts a file type brings, so the catalogue shows the whole picture. */
 const SYSTEM = ["Name", "Type", "Created", "Changed", "Created by"];
@@ -133,7 +132,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
       tell(type ? c.fits.size + n : 0, type ? 0 : n, Object.keys(values).length - n);
     } catch (e) { refused(e, { ...c, to, settled: values }); }
   };
-  const setOption = (id: string, c: Partial<{ label: string; color: number | string }>) => save((x) => ({ ...x, options: x.options?.map((o) => (o.id === id ? { ...o, ...c } : o)) }));
+  const setOption = (id: string, c: Partial<{ label: string; color: number | string; short: string | undefined }>) => save((x) => ({ ...x, options: x.options?.map((o) => (o.id === id ? { ...o, ...c } : o)) }));
   const used = usesOf(files, d.id);
 
   const setField = (f: FieldType) => {
@@ -144,7 +143,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
       if (isChoice(f)) next.options = keepOptions ? now.options : [];
       if (keepOptions && f === "choice" && now.dependsOn) next.dependsOn = now.dependsOn;
       if (f === "reference") { next.targets = []; next.many = false; }
-      if (f === "id") next.pattern = ""; // INTERIM (#617)
+      if (f === "composed") next.pattern = [];
       return next;
     }, { title: `Change “${d.name}” to ${fieldLabel(f)}?`, action: "Change" });
   };
@@ -171,7 +170,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
       <FormField label="Name"><TextInput value={d.name} required maxLength={120} onCommit={(to) => saveDefinition(d, { name: to }).catch(toastError)} /></FormField>
       <FormField label="Field type" hint={draft.field === "reference" ? "Refers to files; search, filters and the board work with it." : draft.field === "position" ? "A place as latitude and longitude."
         : draft.field === "light" ? "The light a file needs. Its values are fixed."
-          : draft.field === "id" ? "Made from other properties of the file by a pattern." : undefined}>
+          : draft.field === "composed" ? "Made from other properties by a pattern, never typed." : undefined}>
         <Select value={draft.field} onChange={(v) => setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
       </FormField>
       {draft.field === "number" && (
@@ -190,14 +189,15 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
           <div className="pc-lights">{LIGHTS.map((l) => <div key={l}><strong>{LIGHT_LABELS[l]}</strong><span>{LIGHT_SPANS[l]}</span></div>)}</div>
         </FormField>
       )}
-      {draft.field === "id" && <IdPatternField def={draft} self={d.id} defs={defs} files={files} onSave={(pattern) => save((now) => ({ ...now, pattern }))} />}
+      {draft.field === "composed" && <PatternField self={d} def={draft} defs={defs} files={files} onSave={(c) => save((now) => ({ ...now, ...c }))} />}
       {draft.options && (
-        <FormField label="Options" hint="A colour each. The order here is the order in menus and on the board. Renaming keeps the values.">
+        <FormField label="Options" hint="A colour each, and an abbreviation for composed properties (“CU”). The order here is the order in menus and on the board. Renaming keeps the values.">
           <div className="pc-options">
             {draft.options.map((o, i) => (
               <div key={o.id} className="pc-option">
                 <ColourButton value={o.color} label={`Colour of ${o.label}`} onChange={(color) => setOption(o.id, { color })} />
                 <TextInput size="sm" value={o.label} maxLength={80} aria-label="Option" required onCommit={(label) => setOption(o.id, { label })} />
+                <TextInput size="sm" value={o.short ?? ""} maxLength={MAX_SHORT} placeholder="Short" aria-label={`Abbreviation of ${o.label}`} onCommit={(short) => setOption(o.id, { short: short || undefined })} />
                 <span className="pc-option__acts">
                   <Button size="sm" variant="quiet" icon="arrow-up" label="Earlier" disabled={i === 0} onClick={() => moveOption(i, -1)} />
                   <Button size="sm" variant="quiet" icon="arrow-down" label="Later" disabled={i === draft.options!.length - 1} onClick={() => moveOption(i, 1)} />
@@ -243,7 +243,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
         <Combobox value={draft.section ?? ""} placeholder="No section" options={[{ value: "", label: "No section" }, ...sections.map((x) => ({ value: x, label: x }))]}
           onChange={(v) => save(({ section: _s, ...rest }) => (v ? { ...rest, section: v } : rest))} onCreate={(v) => save((now) => ({ ...now, section: v.slice(0, 60) }))} />
       </FormField>
-      <p className="pc-empty">{used ? `${used} file${used === 1 ? " has" : "s have"} a value.` : "No file has a value yet."}</p>
+      <p className="pc-empty">{draft.field === "composed" ? "Its values are calculated, not stored." : used ? `${used} file${used === 1 ? " has" : "s have"} a value.` : "No file has a value yet."}</p>
       <div className="pc-foot"><Button variant="danger" icon="trash" onClick={() => void remove()}>Delete</Button></div>
       {step && <ChangeStep key={step.conflicts.map((c) => c.id).join()} d={d} change={step} dependents={dependents} files={files} onApply={(to, values) => apply(step, to, values)} onClose={() => setStep(null)} />}
     </>

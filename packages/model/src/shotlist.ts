@@ -261,9 +261,8 @@ export const idProperty = <D extends Named>(defs: readonly D[]): D | undefined =
 };
 
 /** A shot's light by the list's Light property; null: any time (or no such property). */
-export function shotLight(values: Record<string, unknown> | undefined, defs: readonly Named[]): Light | null {
-  const d = lightProperty(defs);
-  const v = d ? values?.[d.id] : undefined;
+export function shotLight(f: PropertyFile | undefined, read: PropertyReader): Light | null {
+  const d = lightProperty(read.defs), v = f && d ? read.value(f, d) : undefined;
   return isLight(v) ? v : null;
 }
 /** A shot's ID by the list's ID property, and whether another file has the same; null when it has none (the list then shows its running number). */

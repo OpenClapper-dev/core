@@ -20,7 +20,9 @@ export const LightTag = ({ light, bare }: { light: Light | null; bare?: boolean 
 };
 
 /** What names a shot in the list: its ID as a pill, or its running number ("#9") in the same shape, dimmer. */
-export const IdPill = ({ id, no }: { id: string | null; no: number }) => <span className={cx("slp-id", id == null && "slp-id--plain")}>{id ?? `#${no}`}</span>;
+export const IdPill = ({ id, no }: { id: { text: string; repeated: boolean } | null; no: number }) => (
+  <span className={cx("slp-id", !id && "slp-id--plain")} title={id?.repeated ? `${id.text}: another shot has the same ID` : id?.text}>{id?.repeated && <Icon name="warning" size={12} label="Another shot has the same ID" />}{id?.text ?? `#${no}`}</span>
+);
 
 /** What a light has left: over its budget, shots pushed out of it by the order, or what is spare. */
 function BudgetState({ b }: { b: Budget }) {

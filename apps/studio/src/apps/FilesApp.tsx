@@ -3,11 +3,12 @@ import {
   AppIcon, Badge, Breadcrumb, BrowserLayout, Button, Chip, clickSelect, CollectionTag, colorCss, DropdownMenu, EmptyState, FileCard, FileGrid, Highlight, Icon, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, SidebarNav,
   StatusBar, Table, TextInput, Toolbar, ToolbarSpacer, Tree, UploadBadge, moved, useDropTargets, useMarquee, useSort, type Dragged, type HeaderMenuAt,
 } from "@openclapper/design";
-import { evaluate, fileTypes, holdsText, matchesSearch, matchingValue, valueText, type FilterBody, type FilterGroup } from "@openclapper/model";
+import { bySortKey, evaluate, fileTypes, holdsText, matchesSearch, matchingValue, type FilterBody, type FilterGroup } from "@openclapper/model";
 import { Board, BOARD_DEFAULT, type BoardLayout } from "../Board";
 import { FilterBuilder, filterFields, ruleCount } from "../FilterBuilder";
 import { PropertySections } from "../propertyEditors";
-import { addStarter, definitionsIn, propertyTexts, type Definition } from "../props";
+import { Repeated } from "../composed";
+import { addStarter, readerOf, type Definition } from "../props";
 import { fetchUses, type FileRec, type FileUse, type Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, tintOf, ungroup } from "../collections";
 import { useFileArt } from "../fileArt";
@@ -34,8 +35,8 @@ import { BinView } from "./BinView";
 import { appDef, launch, type AppProps } from "./registry";
 
 type View = "list" | "grid" | "board" | "map";
-type SortKey = "name" | "type" | "created" | "taken";
-interface Sort { key: SortKey; dir: "asc" | "desc" }
+/** A column a list is ordered by: one of the browser's own ("name", "type", "created", "taken") or a property ("p:<id>"). */
+interface Sort { key: string; dir: "asc" | "desc" }
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): the same browser, set to all files or to photos. */
 export type Entry = "files" | "media" | "shots" | "sets" | "locations";
 /** The entries set to one file type: the shot list, the sets, the locations. */
@@ -125,7 +126,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const [types, setTypes] = useState<string[]>([]);
   const [sort, setSortState] = useState<Sort>(() => remembered(`${entry}.sort`, media ? { key: "taken", dir: "desc" } : { key: "name", dir: "asc" }));
   const [view, setViewState] = useState<View>(() => remembered(`${entry}.view`, media ? "grid" : entry === "locations" ? "map" : "list"));
-  const defs: Definition[] = useMemo(() => definitionsIn(files), [files]);
+  const read = readerOf(files), defs = read.defs;
   const [spread, setSpreadState] = useState<boolean>(() => remembered("media.spread", false));
   const setSort = (s: Sort) => { setSortState(s); remember(`${entry}.sort`, s); };
   const setView = (v: View) => { setViewState(v); remember(`${entry}.view`, v); };
@@ -159,9 +160,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const filtering = ruleCount(filter) > 0;
   const flat = q !== "" || types.length > 0 || filtering || shotsOnly;
   /** What search reads of a file: its name and its property values as text. */
-  const valuesOf = (f: FileRec) => propertyTexts(f, defs, map);
-  const texts = (f: FileRec) => [f.name, ...valuesOf(f).map((v) => v.text)];
-  const matches = (f: FileRec) => evaluate(filter, { name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null, values: f.values ?? {} });
+  const texts = (f: FileRec) => [f.name, ...read.texts(f).map((v) => v.text)];
+  const matches = (f: FileRec) => evaluate(filter, { name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null, valueOf: (id) => { const d = defs.find((x) => x.id === id); return d && read.value(f, d); } });
   const mark = prefs.collectionMark;
 
   useEffect(() => {
@@ -195,7 +195,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     const dir = sort.dir === "asc" ? 1 : -1;
     // Folders first, whatever the order: a folder is where one goes, not what one looks for.
     const first = (f: FileRec) => Number(f.type !== "photo" && kindOf(f.type).holds && !media);
-    return [...out].sort((a, b) => first(b) - first(a) || dir * k(a).localeCompare(k(b), undefined, { numeric: true, sensitivity: "base" }));
+    const by = sort.key.startsWith("p:") ? defs.find((d) => d.id === sort.key.slice(2)) : undefined, keys = new Map(by ? out.map((f) => [f.id, read.sort(f, by)]) : []);
+    return [...out].sort((a, b) => first(b) - first(a) || (by ? bySortKey(keys.get(a.id)!, keys.get(b.id)!, dir) : 0) || dir * k(a).localeCompare(k(b), undefined, { numeric: true, sensitivity: "base" }));
   }, [files, here, q, types.join(), sort.key, sort.dir, flat, media, mnav, spread, openColl, JSON.stringify(filter), naming.id]);
   const ids = items.map((f) => f.id);
   const chosen = sel.map((id) => map.get(id)).filter((f): f is FileRec => !!f);
@@ -425,12 +426,12 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // per kind (folders, Photos, Shots, Sets, Locations). Properties are columns too; the Shots list starts with its own.
   const listKind = home ? "home" : entry;
   const typeDefs = (type: string) => defs.filter((d) => d.def.attached.some((a) => a.type === type));
-  const propCols = (media ? typeDefs("photo") : only ? typeDefs(only) : defs).map((d) => ({ key: `p:${d.id}`, label: d.name, def: d }));
+  const propCols = (media ? typeDefs("photo") : only ? typeDefs(only) : defs).map((d) => ({ key: `p:${d.id}`, label: d.name, sortable: true, def: d }));
   const baseCols: { key: string; label: string; sortable?: boolean; mono?: boolean; numeric?: boolean; width?: number }[] = media
     ? [{ key: "name", label: "Name", sortable: true, width: 280 }, { key: "coll", label: "Collection" }, { key: "taken", label: "Taken", sortable: true, mono: true, width: 150 }, { key: "size", label: "Size", numeric: true, width: 130 }, { key: "created", label: "Created", sortable: true, mono: true, width: 150 }]
     : only ? [{ key: "name", label: "Name", sortable: true, width: 280 }, { key: "created", label: "Created", sortable: true, mono: true, width: 150 }]
     : [{ key: "name", label: "Name", sortable: true, width: 280 }, { key: "type", label: "Type", sortable: true, width: 150 }, ...(flat ? [{ key: "where", label: "In" }] : []), { key: "created", label: "Created", sortable: true, mono: true, width: 150 }];
-  const defaultCols = [...baseCols.slice(0, 1), ...(only ? propCols.map((c) => ({ key: c.key, label: c.label })) : []), ...baseCols.slice(1), ...(only ? [] : propCols.map((c) => ({ key: c.key, label: c.label })))];
+  const defaultCols = [...baseCols.slice(0, 1), ...(only ? propCols.map(({ def: _d, ...c }) => c) : []), ...baseCols.slice(1), ...(only ? [] : propCols.map(({ def: _d, ...c }) => c))];
   const defaultVisible = media ? ["name", "coll", "taken", "size"] : only ? ["name", ...propCols.filter((c) => c.def.def.attached.some((a) => a.type === only && !a.hidden)).map((c) => c.key), "created"] : ["name", "type", "where", "created"];
   const setup = prefs.columns[listKind] ?? {};
   // The user's order first; a column it does not name (a new property) keeps its default place after them.
@@ -447,7 +448,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   const headerMenu = (at: HeaderMenuAt, key: string | null, fit: (() => void) | null) => {
     const col = key ? allCols.find((c) => c.key === key) : undefined;
     const sorts = !openColl && !!col && "sortable" in col && !!col.sortable;
-    const by = (dir: Sort["dir"], label: string, icon: "arrow-up" | "arrow-down"): MenuEntry => ({ id: dir, label, icon, checked: sort.key === key && sort.dir === dir ? true : undefined, run: () => setSort({ key: key as SortKey, dir }) });
+    const by = (dir: Sort["dir"], label: string, icon: "arrow-up" | "arrow-down"): MenuEntry => ({ id: dir, label, icon, checked: sort.key === key && sort.dir === dir ? true : undefined, run: () => setSort({ key: key!, dir }) });
     contextMenu(at, [
       sorts && by("asc", "Sort ascending", "arrow-up"),
       sorts && by("desc", "Sort descending", "arrow-down"),
@@ -462,7 +463,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
   // A search that matched in a property says so where the property is not shown: a row without its column, a card.
   const hiddenMatch = (f: FileRec, shown: (id: string) => boolean) => {
     if (!q) return null;
-    const values = valuesOf(f), seen = [f.name, ...values.filter((v) => shown(v.id)).map((v) => v.text)].join("\n");
+    const values = read.texts(f), seen = [f.name, ...values.filter((v) => shown(v.id)).map((v) => v.text)].join("\n");
     const v = matchingValue(q, seen, values.filter((x) => !shown(x.id)));
     return v && <>{v.label}: <Highlight text={v.text} query={q} /></>;
   };
@@ -513,10 +514,11 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     return <span className="st-name">{art.icon(f)}{naming.edit(f) ?? <span data-filename><Highlight text={f.name} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
-    const v = f.values?.[d.id];
+    const v = read.value(f, d);
     if (v === undefined) return <span className="st-note">–</span>;
     if (d.def.field === "choice" || d.def.field === "multi") return <span className="st-tags">{(Array.isArray(v) ? v : [v]).map((id) => { const o = d.def.options?.find((x) => x.id === id); return o ? <span key={o.id} className="st-tag st-tag--static"><i style={{ background: colorCss(o.color) }} /><Highlight text={o.label} query={q} /></span> : null; })}</span>;
-    return <Highlight text={valueText(d.def, v, (id) => map.get(id)?.name)} query={q} />;
+    const text = <Highlight text={read.text(f, d)} query={q} />;
+    return read.repeated(f, d) ? <span className="st-inline">{text}<Repeated /></span> : text;
   };
   const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosOf(f, all).length, "photo") : c.name}</CollectionTag> : <span className="st-note">–</span>; };
   const empty = media
@@ -526,7 +528,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start, onEntry }: 
     : !files ? null
     : !items.length ? empty
     : shownView === "map" ? <MapView items={items} defs={defs} current={cur} onCurrent={selectOnly} onOpen={open} onAddPosition={home ? undefined : () => void addStarter(projectId, files, "position").catch(toastError)} />
-    : shownView === "board" && !home ? <Board projectId={projectId} items={items} defs={defs} layout={board} onLayout={setBoard} selected={sel} card={card} />
+    : shownView === "board" && !home ? <Board projectId={projectId} items={items} files={files} defs={defs} layout={board} onLayout={setBoard} selected={sel} card={card} />
     : shownView === "list" ? (
       <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => open(map.get(id)!)} sort={openColl ? undefined : sort} onSort={(s) => setSort(s as Sort)} rowProps={(id) => ({ ...rowDrag(map.get(id)!), "data-file-id": id, onClick: (e: MouseEvent) => nameClick(e, map.get(id)!) })}
         columns={shownCols} onResize={(key, w) => setColumns({ widths: { ...setup.widths, [key]: w } })} onReorder={reorderColumns} onHeaderMenu={headerMenu}
