@@ -78,6 +78,8 @@ button.oc-card:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-dock__center{position:relative;flex:1;display:flex;min-width:0;min-height:0}
 .oc-dock__zone>.oc-panel__body{overflow:hidden}
 .oc-dock__zone.is-min{width:auto!important;height:auto!important}
+/* However wide a side was made, the middle keeps 240 px beside it and the other side's rail. */
+.oc-dock--oneside>.oc-dock__zone--left,.oc-dock--oneside>.oc-dock__zone--right{max-width:calc(100% - 280px)}
 .oc-dock__zone.is-min>.oc-grip{display:none}
 .oc-dock__zone--left.is-min,.oc-dock__zone--right.is-min{border-inline:var(--border-w) solid var(--border-divider)}
 .oc-dock__zone--bottom.is-min{border-top:var(--border-w) solid var(--border-divider)}

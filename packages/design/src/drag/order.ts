@@ -22,6 +22,25 @@ export function rowStarts(boxes: readonly Box[]): number[] {
   return out;
 }
 
+/** The first and the last item of the pointer's row: the row whose lower edge, with half the gap to the next one, is the first below it. */
+function rowAt(boxes: readonly Box[], p: Point): { first: number; last: number } {
+  const starts = rowStarts(boxes);
+  let r = starts.length - 1;
+  for (let k = 0; k < starts.length - 1; k++) {
+    const row = boxes.slice(starts[k], starts[k + 1]), bottom = Math.max(...row.map((b) => b.top + b.height));
+    if (p.y < (bottom + boxes[starts[k + 1]].top) / 2) { r = k; break; }
+  }
+  return { first: starts[r], last: (starts[r + 1] ?? boxes.length) - 1 };
+}
+
+/** Where something new goes into items that wrap (at least one): its index, and the item the gap is marked beside (`after`: behind it, where the row ends). */
+export function gridGap(boxes: readonly Box[], p: Point): { index: number; beside: number; after: boolean } {
+  const { first, last } = rowAt(boxes, p);
+  let index = first;
+  while (index <= last && midX(boxes[index]) < p.x) index++;
+  return index > last ? { index, beside: last, after: true } : { index, beside: index, after: false };
+}
+
 /**
  * The index the item `from` takes when it is dropped at `p`: after every other item whose middle the pointer has
  * passed. In a grid the pointer's row is found first, and the item stays in that row (its first or last place) even
@@ -29,14 +48,7 @@ export function rowStarts(boxes: readonly Box[]): number[] {
  */
 export function dropIndex(boxes: readonly Box[], from: number, p: Point, axis: SortAxis): number {
   if (axis !== "grid") return boxes.filter((b, i) => i !== from && (axis === "x" ? midX(b) < p.x : midY(b) < p.y)).length;
-  const starts = rowStarts(boxes);
-  // The row whose lower edge, with half the gap to the next one, is the first below the pointer.
-  let r = starts.length - 1;
-  for (let k = 0; k < starts.length - 1; k++) {
-    const row = boxes.slice(starts[k], starts[k + 1]), bottom = Math.max(...row.map((b) => b.top + b.height));
-    if (p.y < (bottom + boxes[starts[k + 1]].top) / 2) { r = k; break; }
-  }
-  const first = starts[r], last = (starts[r + 1] ?? boxes.length) - 1;
+  const { first, last } = rowAt(boxes, p);
   let to = 0;
   boxes.forEach((b, i) => { if (i !== from && (i < first || (i <= last && midX(b) < p.x))) to++; });
   return Math.max(first, Math.min(last, to));

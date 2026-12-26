@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { dropIndex, keyIndex, moved, rowStarts, shiftOf, unscrolled, type Box } from "./order.ts";
+import { dropIndex, gridGap, keyIndex, moved, rowStarts, shiftOf, unscrolled, type Box } from "./order.ts";
 
 const column = (n: number, h = 30, gap = 2): Box[] => Array.from({ length: n }, (_, i) => ({ left: 0, top: i * (h + gap), width: 200, height: h }));
 /** Cards of 100 × 80 with gaps of 10, `cols` to a row. */
@@ -75,3 +75,11 @@ test("keys: along the line, and in a grid to the nearest item of the next row", 
 });
 
 test("moved", () => assert.deepEqual(moved(["a", "b", "c", "d"], 0, 2), ["b", "c", "a", "d"]));
+
+test("something new in items that wrap goes into the pointer's row", () => {
+  const b = grid(8, 3);
+  assert.deepEqual(gridGap(b, { x: 60, y: 100 }), { index: 4, beside: 4, after: false });
+  assert.deepEqual(gridGap(b, { x: 9999, y: 10 }), { index: 3, beside: 2, after: true }, "past the row's end: behind its last item");
+  assert.deepEqual(gridGap(b, { x: 9999, y: 9999 }), { index: 8, beside: 7, after: true });
+  assert.deepEqual(gridGap(b, { x: 0, y: -5 }), { index: 0, beside: 0, after: false });
+});
