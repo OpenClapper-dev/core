@@ -215,6 +215,27 @@ export const STARTERS: Record<"position" | "set" | "locations", Starter> = {
   locations: { name: "Locations", def: { field: "reference", targets: ["location"], many: true, section: "Places", attached: [{ type: "set" }] } },
 };
 
+// ---------- Shown as ----------
+
+/** The property that labels the files of a type instead of their name, by file type (#609); a type that is not there shows the name. */
+export type ShownAs = Readonly<Record<string, string>>;
+
+/** What the project's naming files say its file types are shown as; of two files for one type the older counts, as for its pattern. */
+export function shownAsAmong(files: Iterable<{ id: string; type: string; created_at: string; body?: Record<string, unknown> | null }>): ShownAs {
+  const naming = [...files].filter((f) => f.type === "naming" && f.body).sort((a, b) => (a.created_at === b.created_at ? (a.id < b.id ? -1 : 1) : a.created_at < b.created_at ? -1 : 1));
+  const out: Record<string, string> = {}, seen = new Set<string>();
+  for (const { body } of naming) {
+    const type = String(body!.for);
+    if (seen.has(type)) continue;
+    seen.add(type);
+    if (typeof body!.shownAs === "string") out[type] = body!.shownAs;
+  }
+  return out;
+}
+
+/** Whether a property can label the files of a type: one line of text, on that type. */
+export const canLabel = (def: PropertyDef, type: string) => (def.field === "text" || def.field === "composed") && attachedTo(def, type);
+
 // ---------- Naming patterns ----------
 
 /** Tokens of a naming pattern (04-shots.md, "Names"). Facts of a photo only work on photos. */

@@ -97,6 +97,8 @@ Values of a project's properties on its files ([properties](features/properties.
 
 A `composed` definition ([properties](features/properties.md#definitions-packagesmodelsrcpropertiests)) is refused (`400`) when its pattern has the wrong form, when it would be made from itself (the error names the way), or when it newly names a property that is not in the project.
 
+A `reference` definition is refused the same way when a label would be made from itself through it. A `naming` file's `shownAs` ([shown as](features/properties.md#shown-as)) must name a live property of the project, a `text` or `composed` one on the type in `for`, whose value is not made from that label (`400`); one stored before may stay when its property is gone since. Leave `shownAs` out to show the name.
+
 A new project (`PUT /api/projects/:id`) starts without property definitions (#426); the clients add them to its Settings folder. Definitions are not counted in `file_count` and do not keep a project from being deleted.
 
 ## Canvases and the edit lock (`canvas.ts`)

@@ -6,7 +6,7 @@ import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper
 import type { Ctx, Env } from "./index.ts";
 import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, defaultFrameStatements, frameStatements, removeRenders, renderKeys } from "./canvas.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
-import { assertComposed, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
+import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
 import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
 
 /**
@@ -454,6 +454,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (t.type === "preset" && stored && save && b.body !== undefined) await assertPresetChange(env, fid, parseBody(stored) as unknown as PresetBody, save.body as unknown as PresetBody);
 
     if (t.type === "property" && save && (!stored || b.body !== undefined) && root.projectId) await assertComposed(env, root.projectId, { id: fid, name }, save.body as unknown as PropertyDef, stored ? (parseBody(stored) as unknown as PropertyDef) : null);
+    if (t.type === "naming" && save && root.projectId) await assertShownAs(env, root.projectId, save.body, stored ? parseBody(stored) : null);
 
     // A changed definition takes the values it has along, in the same batch; one that would lose something stops the save.
     const redefined = t.type === "property" && stored && save && b.body !== undefined && root.projectId;

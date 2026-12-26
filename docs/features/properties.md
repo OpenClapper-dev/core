@@ -25,7 +25,7 @@ A definition is a file of the type `property` in the project's **Settings** fold
 
 | Part | Reads |
 | --- | --- |
-| `{ property, of? }` | A property of the file, of any type, another composed one too. For a reference: the name of the file it refers to, or with `of` that file's own property (one step) |
+| `{ property, of? }` | A property of the file, of any type, another composed one too. For a reference: the label of the file it refers to ([shown as](#shown-as)), or with `of` that file's own property (one step) |
 | `{ fact }` | `name`, `type`, `created`, `taken` (photos). Days are UTC, as in filters |
 | `{ counter, groupBy?, orderBy?, when? }` | The file's place among its siblings, as `number` or `letter` (A … Z, AA): the live files of its type in the project with the same value of `groupBy` (none: all of the type; a file without a value is in no group and gets no place). `orderBy`: when created (left out), `name`, or a property (those without its value last); ties go by creation. `when: "several"` shows it only when the group has more than one: `{Scene}{Counter}` gives "1" for the only shot of scene 1, "2A" and "2B" for two |
 
@@ -82,22 +82,32 @@ Rows of `property_values` ([data model](../data-model.md)); set through `PUT /ap
 | Yes / no | Yes, No | Y, N | no before yes |
 | Single, multiple choice | the labels | the abbreviations, where an option has one | the order of the options |
 | Date | Tue 22 Dec 2026 | 2026-12-22 | the day |
-| Reference | the names of the files | the same | the names |
+| Reference | the labels of the files ([shown as](#shown-as)) | the same | the labels |
 | Position | five decimals | three | latitude |
 | Light | Golden hour | Golden | the order of the day |
 | Composed | the value it is made to | the same | as text |
 
-**One reader** (`propertyReader(defs, files)`) gives a file's value, text, sort key, everything a search looks at, and whether a unique value repeats. Everything that shows, finds, filters or orders by a value goes through it, never through a file's `values` (#621: a composed value is not there). The Studio has one per state of a project's files (`readerOf`, `apps/studio/src/props.ts`), the phone one that also has the changes still to be sent (`usePropertyReader`, `apps/mobile/src/media/values.ts`), the Worker makes one for a search. Composed values, the groups of counters and repeats are worked out once per reader, on first use: 5000 shots with a grouped, ordered counter and the check for repeats take about 50 ms in Node. What another file is called where a reference names it is one function, `fileLabel`.
+**One reader** (`propertyReader(defs, files)`) gives a file's value, text, sort key, everything a search looks at, and whether a unique value repeats. Everything that shows, finds, filters or orders by a value goes through it, never through a file's `values` (#621: a composed value is not there). It also says what a file is called (`label`, `ownName`). The Studio has one per state of a project's files (`readerOf`, `apps/studio/src/props.ts`), the phone one that also has the changes still to be sent (`usePropertyReader`, `apps/mobile/src/media/values.ts`), the Worker makes one for a search. Composed values, the groups of counters and repeats are worked out once per reader, on first use: 5000 shots with a grouped, ordered counter and the check for repeats take about 50 ms in Node.
 
 Editing a stored value, converting values and following a reference or a position to its file read `values` as they are.
 
+## Shown as
+
+**Which property labels the files of a type** ([#609](https://github.com/OpenClapper-dev/core/issues/609)): their name (the default), or a text or composed property on that type, for example a shot's ID. Set per file type in the project, beside its naming pattern: `shownAs`, the property's id, in the type's `naming` file (`shownAsAmong` reads them; of two files for one type the older counts).
+
+- **One place decides**: the reader's `label(file)`. Every card, list row, chip, clip, search result and reference value asks it, never `f.name`. `ownName(file)` is the name where the label is something else, to show beside it.
+- **The name shows instead** when the label is empty on a file, and when the property is deleted, taken off the type or changed to another field type; the setting stays, so a restored property labels again.
+- **The name stays** what the file is called itself: renaming and naming in place, the title of the file's own window, the name field, sorting by name, a counter ordered by name, the fact "Name" in a composed property, filters on Name, and the recycle bin (a file there has lost its place among its siblings). Files that carry no properties (filters, shot lists, presets, flows, devices, the account home) are always shown by name.
+- **A search finds both**: the label is a property value, and the name is always looked at.
+- **No label is made from itself.** A reference reads as the labels of the files it points at, so a shot's ID that names another shot would need that shot's ID. The Worker refuses it from every side: choosing the label, changing the pattern, or letting a reference point at the type (`shownAsProblem`, `composedProblems`). One that exists anyway (both sides changed at the same moment, a deleted property restored) ends at the name.
+
 ## Naming patterns
 
-Every file of a project gets a name when it is made: the type's pattern, a file of the type `naming` in Settings (`{ for, pattern, digits }`), else the default "{type} {counter}" (photos with 4 digits, others 3: "Shot 001", "Photo 0001"). Tokens: `{type}`, `{counter}` (per project and file type, `name_counters`), `{date}`, `{time}`, and on photos `{device}` (the readout's model) and `{focal}` (35 mm). A pattern with an unknown token, a photo token on another type or an unmatched brace is not used until fixed (`patternProblems`). Names stay editable and need not be unique; files that exist keep their names.
+Every file of a project gets a name when it is made: the type's pattern, a file of the type `naming` in Settings (`{ for, pattern, digits, shownAs? }`; `shownAs`: [above](#shown-as)), else the default "{type} {counter}" (photos with 4 digits, others 3: "Shot 001", "Photo 0001"). Tokens: `{type}`, `{counter}` (per project and file type, `name_counters`), `{date}`, `{time}`, and on photos `{device}` (the readout's model) and `{focal}` (35 mm). A pattern with an unknown token, a photo token on another type or an unmatched brace is not used until fixed (`patternProblems`). Names stay editable and need not be unique; files that exist keep their names.
 
 ## Search
 
-Over names and property values as text (choices by label, references by the names of the files they name), every word must match, case, accents and ß folded (`matchesSearch`, `fold`): "uber strasse" finds "Über der Straße". What matched is marked (`matchRanges`, [design](../design.md#search)): in the name, in the property columns, and, when it is in a property the list does not show, after the name in a row and under it on a card ("Set: Side wing"). `GET /api/files?q=` runs it in the Worker; in a project with a composed property it reads the whole project's values, since siblings and referenced files count.
+Over names and property values as text (choices by label, references by the labels of the files they name), every word must match, case, accents and ß folded (`matchesSearch`, `fold`): "uber strasse" finds "Über der Straße". What matched is marked (`matchRanges`, [design](../design.md#search)): in the name, in the property columns, and, when it is in a property the list does not show, after the name in a row and under it on a card ("Set: Side wing"). `GET /api/files?q=` runs it in the Worker; in a project with a composed property it reads the whole project's values, since siblings and referenced files count.
 
 ## Filters (`packages/model/src/filters.ts`)
 

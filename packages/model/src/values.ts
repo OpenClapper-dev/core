@@ -6,8 +6,8 @@
  */
 import { isDate, showDate } from "./dates.ts";
 import { fileType } from "./files.ts";
-import { BY_NAME, FACT_LABELS, FACTS, partReads, patternParts, type CounterPart, type DateFormat, type FactId, type PartFormat, type Pattern, type PatternPart } from "./pattern.ts";
-import { attachedTo, isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, MAX_TEXT, type FieldType, type Named, type PropertyDef } from "./properties.ts";
+import { BY_NAME, FACT_LABELS, FACTS, partReads, partTexts, patternParts, type CounterPart, type DateFormat, type FactId, type PartFormat, type Pattern, type PatternPart } from "./pattern.ts";
+import { attachedTo, canLabel, isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, MAX_TEXT, type FieldType, type Named, type PropertyDef, type ShownAs } from "./properties.ts";
 
 // ---------- One contract per field type ----------
 
@@ -113,9 +113,6 @@ export interface PropertyFile {
   photo?: { taken_at: string | null } | null;
 }
 
-/** What names a file where another one refers to it. One place, for "Shown as" (#609, second part). */
-export const fileLabel = (f: Pick<PropertyFile, "name">): string => f.name;
-
 export interface PropertyReader<D extends Named = Named> {
   readonly defs: readonly D[];
   /** The value: as stored, or made from its pattern. Undefined: none. */
@@ -126,6 +123,13 @@ export interface PropertyReader<D extends Named = Named> {
   sort(f: PropertyFile, d: Named): SortKey | null;
   /** Every property the file has a value of, as text: what a search looks at. */
   texts(f: PropertyFile): { id: string; label: string; text: string }[];
+  /**
+   * What the file is called wherever it is shown: the property its type is shown as, or its name when there is none or it
+   * is empty (#609). The name itself is for naming the file, sorting by name and files that are not the project's.
+   */
+  label(f: PropertyFile): string;
+  /** The file's name where the label is something else, to show beside it; null when the label is the name. */
+  ownName(f: PropertyFile): string | null;
   /** Whether the property should be unique and another file has the same value. */
   repeated(f: PropertyFile, d: Named): boolean;
 }
@@ -138,14 +142,14 @@ export const REPEATED_VALUE = "Another file has the same value";
  * shared: what it composes, the groups of the counters and the repeated values are worked out on first use, each once,
  * so a list costs one pass over the files however many cells it has. `files`: every file of the project the client
  * knows, for the siblings and for what references name; a file among them is read as it is there, whichever record of it
- * is asked with (the phone puts what waits to be sent on top).
+ * is asked with (the phone puts what waits to be sent on top). `shownAs`: what labels a file of each type (`shownAsAmong`).
  */
-export function propertyReader<D extends Named>(defs: readonly D[], files: Iterable<PropertyFile>): PropertyReader<D> {
+export function propertyReader<D extends Named>(defs: readonly D[], files: Iterable<PropertyFile>, shownAs: ShownAs = {}): PropertyReader<D> {
   const live = [...files].filter((f) => !f.deleted_at);
   const byId = new Map(live.map((f) => [f.id, f])), defOf = new Map(defs.map((d) => [d.id, d as Named]));
   const ofType = new Map<string, PropertyFile[]>();
   for (const f of live) { const l = ofType.get(f.type); if (l) l.push(f); else ofType.set(f.type, [f]); }
-  const labelOf: Labels = (id) => { const f = byId.get(id); return f && fileLabel(f); };
+  const labelOf: Labels = (id) => { const f = byId.get(id); return f && label(f); };
   const made = new Map<string, Map<string, string>>(), places = new Map<string, Map<string, { at: number; of: number }>>(), seen = new Map<string, Map<string, number>>();
   // A cycle is refused when a definition is saved; one that got here anyway ends in an empty part.
   const busy = new Set<string>();
@@ -173,6 +177,11 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
     return isEmptyValue(v) ? undefined : v;
   };
   const text = (f: PropertyFile, d: Named) => valueText(d.def, value(f, d), labelOf);
+  /** A property that is gone, no longer on the type or of another field type now is no label: the name is. */
+  function label(asked: PropertyFile): string {
+    const f = now(asked), d = defOf.get(shownAs[f.type] ?? "");
+    return (d && canLabel(d.def, f.type) && text(f, d).trim()) || f.name;
+  }
 
   /** A property's value in a part's format; a file that is gone is no value here. */
   function propertyText(f: PropertyFile, id: string, p: PartFormat, of?: string): string {
@@ -180,7 +189,7 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
     if (!d || v === undefined) return "";
     if (d.def.field === "reference") {
       const named = (v as string[]).flatMap((x) => byId.get(x) ?? []);
-      return named.map((x) => (of ? propertyText(x, of, p) : fileLabel(x))).filter(Boolean).join(", ");
+      return named.map((x) => (of ? propertyText(x, of, p) : label(x))).filter(Boolean).join(", ");
     }
     if (d.def.field === "date" && isDate(v)) return p.short && !p.date ? dateAs(v, "iso") : dateAs(v, p.date);
     if (d.def.field === "number") return `${padded(v as number, p.digits)}${d.def.unit && !p.short ? ` ${d.def.unit}` : ""}`;
@@ -238,7 +247,8 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
   }
 
   return {
-    defs, value, text, sort,
+    defs, value, text, sort, label,
+    ownName: (f) => (label(f) === now(f).name ? null : now(f).name),
     texts: (f) => defs.flatMap((d) => { const t = text(f, d); return t ? [{ id: d.id, label: d.name, text: t }] : []; }),
     repeated(f, d) {
       if (d.def.field !== "composed" || !d.def.unique) return false;
@@ -255,11 +265,16 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
 // ---------- What is wrong with a pattern, and its parts by name ----------
 
 /**
- * What a composed definition cannot be used with: `unknown`, the properties it names that are not among `defs`;
- * `cycle`, the names on the way back to itself (it would be made from itself), or null.
+ * What a definition cannot be used with: `unknown`, the properties a composed one names that are not among `defs`;
+ * `cycle`, the names on the way back to itself (it would be made from itself), or null. A reference read as text gives
+ * the labels of the files it may point at, so what those types are shown as (`shownAs`) is on the way too.
  */
-export function composedProblems(self: { id: string; name: string }, def: PropertyDef, defs: readonly Named[]): { unknown: string[]; cycle: string[] | null } {
-  const byId = new Map(defs.map((d) => [d.id, d])), reads = (d: PropertyDef) => (d.field === "composed" ? [...new Set(patternParts(d.pattern).flatMap(partReads))] : []);
+export function composedProblems(self: { id: string; name: string }, def: PropertyDef, defs: readonly Named[], shownAs: ShownAs = {}): { unknown: string[]; cycle: string[] | null } {
+  const byId = new Map(defs.map((d) => [d.id, d])), parts = (d: PropertyDef) => (d.field === "composed" ? [...new Set(patternParts(d.pattern).flatMap(partReads))] : []);
+  const fieldOf = (id: string) => (id === self.id ? def : byId.get(id)?.def)?.field;
+  // A reference only followed (`of`) or grouped by gives no label.
+  const reads = (d: PropertyDef): string[] => (d.field === "reference" ? Object.entries(shownAs).flatMap(([type, id]) => (!d.targets?.length || d.targets.includes(type) ? [id] : []))
+    : [...new Set(patternParts(d.pattern).flatMap((p) => partReads(p).filter((id) => fieldOf(id) !== "reference" || partTexts(p).includes(id))))]);
   const tried = new Set<string>();
   const back = (ids: string[]): string[] | null => {
     for (const id of ids) {
@@ -273,7 +288,17 @@ export function composedProblems(self: { id: string; name: string }, def: Proper
     return null;
   };
   const way = back(reads(def));
-  return { unknown: reads(def).filter((id) => id !== self.id && !byId.has(id)), cycle: way && [self.name, ...way] };
+  return { unknown: parts(def).filter((id) => id !== self.id && !byId.has(id)), cycle: way && [self.name, ...way] };
+}
+
+/** Why the files of a type cannot be shown as this property, or null: it is not one of the project's, not on the type, not a text, or made from the label itself. */
+export function shownAsProblem(type: string, id: string, defs: readonly Named[], shownAs: ShownAs): string | null {
+  const d = defs.find((x) => x.id === id);
+  if (!d) return "the property is not in this project";
+  if (!attachedTo(d.def, type)) return `"${d.name}" is not on ${(fileType(type)?.plural ?? type).toLowerCase()}`;
+  if (!canLabel(d.def, type)) return `"${d.name}" is neither a text nor a composed property`;
+  const { cycle } = composedProblems(d, d.def, defs, { ...shownAs, [type]: id });
+  return cycle && `"${d.name}" would be made from itself: ${cycle.join(" → ")}`;
 }
 
 /** What a part is called: its property's name ("Set → Code" for a referenced file's), a fact, "Counter". */
