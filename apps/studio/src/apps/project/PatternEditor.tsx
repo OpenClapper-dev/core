@@ -1,7 +1,7 @@
 // The editor of a composed property (#609; docs/features/properties.md, "Composed"): its pattern as text with the
 // parts as chips (typed braces become one), the settings of the part selected, and what it gives on real files.
 import { Fragment } from "preact";
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Button, Checkbox, cx, DropdownMenu, FormField, Icon, Segmented, Select, Switch, TextInput, type MenuItemData } from "@openclapper/design";
 import {
   attachedTo, BY_NAME, composedProblems, DATE_FORMATS, dateAs, FACT_LABELS, FACTS, isChoice, localDate, MAX_PART_DIGITS, MAX_PARTS, MAX_PATTERN_TEXT, partName, partReads, patternFromText, propertyReader,
@@ -55,6 +55,10 @@ export function PatternField({ self, def, defs, files, onSave }: { self: Definit
     setHeld(null);
     if (!same) onSave({ pattern: next });
   };
+  // Taken away while it is typed in (its window closed by a key): what was typed is not lost.
+  const last = useRef(() => {});
+  last.current = () => save(draft);
+  useEffect(() => () => last.current(), []);
   const setPart = (p: PatternPart) => save({ ...draft, parts: draft.parts.map((x, i) => (i === sel ? tidy(p) : x)) });
   const text = (i: number) => box.current?.querySelectorAll<HTMLInputElement>("input[data-text]")[i];
   const focus = (i: number, pos: number) => requestAnimationFrame(() => { const el = text(i); el?.focus(); el?.setSelectionRange(pos, pos); });
@@ -79,7 +83,7 @@ export function PatternField({ self, def, defs, files, onSave }: { self: Definit
 
   const onKey = (i: number) => (e: KeyboardEvent & { currentTarget: HTMLInputElement }) => {
     const el = e.currentTarget, none = el.selectionStart === el.selectionEnd, start = none && el.selectionStart === 0, end = none && el.selectionStart === el.value.length;
-    if (e.key === "Enter") { e.preventDefault(); save(draft); }
+    if (e.key === "Enter") { e.preventDefault(); el.blur(); }
     else if (e.key === "Escape") { e.stopPropagation(); back.current = true; setHeld(null); el.blur(); }
     else if (e.key === "Backspace" && start && i > 0) { e.preventDefault(); const pos = draft.texts[i - 1].length; put(without(i - 1)); setSel(null); focus(i - 1, pos); }
     else if (e.key === "Delete" && end && i < draft.parts.length) { e.preventDefault(); put(without(i)); setSel(null); focus(i, el.value.length); }
@@ -126,7 +130,7 @@ export function PatternField({ self, def, defs, files, onSave }: { self: Definit
           <PartSettings part={part} defs={others.filter(usable)} onChange={setPart} />
         </section>
       )}
-      <Switch checked={!!def.unique} onChange={(unique) => onSave({ unique: unique || undefined })}>Should be unique<span className="st-note"> · files with the same value are marked</span></Switch>
+      <FormField hint="Files with the same value are marked."><Switch checked={!!def.unique} onChange={(unique) => onSave({ unique: unique || undefined })}>Should be unique</Switch></FormField>
       <Preview self={self} def={{ ...def, pattern: unread.length || cycle ? stored : pattern }} defs={defs} files={files} />
     </>
   );

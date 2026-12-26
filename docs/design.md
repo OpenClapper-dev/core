@@ -215,6 +215,7 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | New … / Create / Make | The command / the button that confirms its dialog / turning one thing into another | Make a …, Add new |
 | proxy | The phone or tablet that holds the Bluetooth connections; explained once, at its switch | the device that holds the connections |
 | the phone, the light, the camera | Each by its name where a sentence has both | the device, twice |
+| composed property | A property made from others by its pattern; its pieces are parts, its place among siblings the counter | formula, token, ID field |
 | Settings › Properties | Where a project's properties are edited | the Project app |
 | Files | The Files app | file browser |
 | is gone / Missing file | In a sentence / as the name in its place | no longer exists |
