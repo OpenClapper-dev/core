@@ -6,7 +6,7 @@ import {
   AppFrame, AppIcon, Badge, Button, PropertyList, PropertyRow, PropertySection, Segmented,
   cx, dockCollapse, dockShow, dockShown, insertAt, useDropTargets, type DockLayout, type DockPanel, type Dragged,
 } from "@openclapper/design";
-import { FILES, LOOK, PLACE, SET, SHOTS, count, labelOf, pic, slateOf } from "./data";
+import { FILES, FOLDERS, LOOK, PLACE, SET, SHOTS, count, labelOf, pic, slateOf } from "./data";
 import { PANEL_FILES, useFilesPanel, type PanelOpts } from "./panel";
 
 export interface WinOpts extends PanelOpts {
@@ -28,11 +28,11 @@ const tilesOf = (el: Element) => [...el.querySelectorAll("[data-fp-item]")];
 /** A window that gathers files: its Files panel at the left, what it gathers below the stage. */
 export function Win(o: WinOpts) {
   const timeline = o.target === "timeline";
-  const all = timeline ? [...SHOTS, ...FILES] : FILES;
+  const all = timeline ? [...FOLDERS, ...SHOTS, ...FILES] : [...FOLDERS, ...FILES];
   const byId = new Map(all.map((f) => [f.id, f]));
   const [content, setContent] = useState(o.content ?? CONTENT);
   // A lane takes a file as often as it is put there: its entries are counted, not looked up.
-  const [clips, setClips] = useState<string[]>(timeline ? ["s-01", "p-wide", "p-wide", "s-02"] : ["p-wide", "p-lamp"]);
+  const [clips, setClips] = useState<string[]>(timeline ? ["s-01", "p-wide", "s-03", "s-03"] : ["p-wide", "p-lamp"]);
   const [shown, setShown] = useState<string | null>(timeline ? "s-01" : (o.content ?? CONTENT)[0] ?? null);
   const [said, setSaid] = useState("");
   const [view, setView] = useState("mask");
@@ -133,7 +133,7 @@ export function Win(o: WinOpts) {
         lock={<Badge icon="edit">You are editing</Badge>}
         views={<Segmented label="Frame" value={view} onChange={setView} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }]} />}
         menu={[{ id: "dup", label: "Duplicate", icon: "copy", run: () => {} }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => {} }]}
-        dock={{ panels, layout, onLayoutChange: setLayout, zoneSizes: { left: o.filesW ?? 320, right: 280, bottom: timeline ? 190 : 372 }, onReset: () => setLayout(start) }}
+        dock={{ panels, layout, onLayoutChange: setLayout, zoneSizes: { left: o.filesW ?? 540, right: 260, bottom: timeline ? 190 : 372 }, onReset: () => setLayout(start) }}
         status={<>{timeline ? `${count(clips.length, "clip")}` : `${content.length} in the content · Progression: ${count(clips.length, "item")}`}{said && <> · {said}</>}</>}>
         <div className={cx("fp-stage", drops.over === "stage" && "is-drop")}
           {...drops.target("stage", { accepts: mine, onDrop: (d) => (timeline ? addClips(PANEL_FILES.in(d)!) : addAt(PANEL_FILES.in(d)!, content.length)) })}>

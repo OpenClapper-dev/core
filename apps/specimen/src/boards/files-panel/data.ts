@@ -3,7 +3,7 @@
 // nothing here is read by Studio code. The project itself is the shared fixture's.
 import type { IconName, Slate } from "@openclapper/design";
 
-export type Kind = "photo" | "canvas" | "collection" | "shot" | "set" | "location" | "timeline";
+export type Kind = "folder" | "photo" | "canvas" | "collection" | "shot" | "set" | "location" | "timeline";
 
 export interface F {
   id: string;
@@ -13,6 +13,8 @@ export interface F {
   label?: string;
   /** The collection a photo is in. */
   in?: string;
+  /** The folder it lies in; none: the project's top level. */
+  folder?: string;
   /** Which drawn picture it has. */
   scene: number;
   /** A collection's colour. */
@@ -29,6 +31,7 @@ export interface F {
 
 /** As `LOOK` in the Studio's fileKinds.ts. */
 export const LOOK: Record<Kind, { label: string; plural: string; glyph: IconName; color: number }> = {
+  folder: { label: "Folder", plural: "Folders", glyph: "folder", color: 5 },
   photo: { label: "Photo", plural: "Photos", glyph: "image", color: 4 },
   collection: { label: "Collection", plural: "Collections", glyph: "layers", color: 4 },
   canvas: { label: "Canvas", plural: "Canvases", glyph: "brush", color: 7 },
@@ -62,36 +65,45 @@ const photo = (id: string, name: string, scene: number, taken: string, age: numb
 
 export const SET = "Night pier", PLACE = "Old harbour, pier 4";
 
+const folder = (id: string, name: string, parent?: string): F => ({ id, type: "folder", name, folder: parent, scene: 0, changed: "9 Nov", age: 80 });
+
+/** The project's folders. "Shots" holds only shots: a window that takes none of them does not show it. */
+export const FOLDERS: F[] = [
+  folder("d-scout", "Scouting"), folder("d-pier", "Night pier", "d-scout"), folder("d-ware", "Warehouse", "d-scout"),
+  folder("d-boards", "Storyboards"), folder("d-shots", "Shots"),
+];
+
 /** What a shot, a set or a location can gather, and a timeline can show. */
 export const FILES: F[] = [
-  { id: "c-pier", type: "collection", name: "Pier at night", scene: 0, tint: "var(--cat-3)", set: SET, place: PLACE, changed: "10 Nov", age: 30 },
+  { id: "c-pier", type: "collection", name: "Pier at night", folder: "d-pier", scene: 0, tint: "var(--cat-3)", set: SET, place: PLACE, changed: "10 Nov", age: 30 },
   photo("p-wide", "Pier, wide", 0, "10 Nov, 21:04", 30, { in: "c-pier", set: SET, place: PLACE }),
   photo("p-lamp", "Pier, lamp", 8, "10 Nov, 21:06", 30, { in: "c-pier", set: SET, place: PLACE }),
   photo("p-rail", "Pier, railing", 16, "10 Nov, 21:09", 30, { in: "c-pier", place: PLACE }),
   photo("p-ferry", "Ferry ramp", 1, "10 Nov, 21:15", 30, { in: "c-pier", set: SET, place: PLACE }),
-  { id: "c-ware", type: "collection", name: "Warehouse, day", scene: 3, tint: "var(--cat-6)", place: PLACE, changed: "11 Nov", age: 20 },
+  { id: "c-ware", type: "collection", name: "Warehouse, day", folder: "d-ware", scene: 3, tint: "var(--cat-6)", place: PLACE, changed: "11 Nov", age: 20 },
   photo("p-gate", "Warehouse gate", 3, "11 Nov, 10:12", 20, { in: "c-ware", place: PLACE }),
   photo("p-hall", "Warehouse hall", 4, "11 Nov, 10:20", 20, { in: "c-ware", place: PLACE }),
   photo("p-roof", "Warehouse roof", 7, "11 Nov, 10:31", 20, { in: "c-ware", place: PLACE }),
-  photo("p-crane", "Crane from below", 2, "11 Nov, 17:40", 6, { place: PLACE }),
+  photo("p-crane", "Crane from below", 2, "11 Nov, 17:40", 6, { place: PLACE, folder: "d-scout" }),
   photo("p-office", "Harbour office, door", 5, "11 Nov, 17:52", 5),
-  photo("p-quay", "Quay at dawn", 13, "12 Nov, 06:48", 2, { set: SET, place: PLACE }),
+  photo("p-quay", "Quay at dawn", 13, "12 Nov, 06:48", 2, { set: SET, place: PLACE, folder: "d-pier" }),
   photo("p-buoy", "Buoy, fog", 12, "12 Nov, 07:02", 1),
-  { id: "v-board", type: "canvas", name: "Arrival, storyboard", scene: 9, set: SET, place: PLACE, size: "2 frames", changed: "12 Nov", age: 3 },
-  { id: "v-plan", type: "canvas", name: "Pier plan", scene: 6, place: PLACE, size: "1 frame", changed: "11 Nov", age: 22 },
+  { id: "v-board", type: "canvas", name: "Arrival, storyboard", folder: "d-boards", scene: 9, set: SET, place: PLACE, size: "2 frames", changed: "12 Nov", age: 3 },
+  { id: "v-plan", type: "canvas", name: "Pier plan", folder: "d-boards", scene: 6, place: PLACE, size: "1 frame", changed: "11 Nov", age: 22 },
 ];
 
-/** The project's shots, for the start screens and the timeline; the label is what "Shown as" composes (set, counter). */
+const SHOT_SETS: Record<string, [string, string | undefined]> = { NP: [SET, PLACE], WH: ["Warehouse", PLACE], QU: ["Quay", PLACE], OF: ["Harbour office", undefined] };
+/** The set each of the names below plays at. */
+const SHOT_AT = "NP NP NP WH WH QU OF QU NP NP OF NP OF WH NP OF NP WH QU WH WH QU NP".split(" ");
+const SHOT_NAMES = ["Arrival, wide", "Lamp flickers", "Ferry leaves", "Gate opens", "Hall, tracking", "Crane, low angle", "Office door", "Dawn, empty quay", "Rope, close", "Footsteps", "Window, from outside", "Gulls lift off", "Keys on the desk", "Truck backs in", "Rain on the ramp", "Phone rings", "She waits", "Headlights", "Ladder", "The crate", "Stairs, handheld", "Fog bank", "Last ferry"];
+/** The project's shots opened or changed last, newest first, for the start screens and the timeline; the label is what "Shown as" composes (set, counter). The last one has no set, so it is called by its name. */
 export const SHOTS: F[] = [
-  { id: "s-01", type: "shot", name: "Arrival, wide", label: "NP-01", scene: 0, set: SET, place: PLACE, changed: "12 Nov", age: 1 },
-  { id: "s-02", type: "shot", name: "Lamp flickers", label: "NP-02", scene: 8, set: SET, place: PLACE, changed: "12 Nov", age: 2 },
-  { id: "s-03", type: "shot", name: "Ferry leaves", label: "NP-03", scene: 1, set: SET, place: PLACE, changed: "12 Nov", age: 4 },
-  { id: "s-04", type: "shot", name: "Gate opens", label: "WH-01", scene: 3, set: "Warehouse", place: PLACE, changed: "11 Nov", age: 19 },
-  { id: "s-05", type: "shot", name: "Hall, tracking", label: "WH-02", scene: 4, set: "Warehouse", place: PLACE, changed: "11 Nov", age: 20 },
-  { id: "s-06", type: "shot", name: "Crane, low angle", label: "QU-01", scene: 2, set: "Quay", place: PLACE, changed: "11 Nov", age: 26 },
-  { id: "s-07", type: "shot", name: "Office door", label: "OF-01", scene: 5, set: "Harbour office", changed: "10 Nov", age: 40 },
-  { id: "s-08", type: "shot", name: "Dawn, empty quay", label: "QU-02", scene: 13, set: "Quay", place: PLACE, changed: "10 Nov", age: 44 },
-  { id: "s-09", type: "shot", name: "Buoy in fog", scene: 12, changed: "9 Nov", age: 70 },
+  ...SHOT_NAMES.map((name, i): F => {
+    const short = SHOT_AT[i], [set, place] = SHOT_SETS[short];
+    const n = SHOT_AT.slice(0, i).filter((x) => x === short).length + 1;
+    return { id: `s-${String(i + 1).padStart(2, "0")}`, type: "shot", name, label: `${short}-${String(n).padStart(2, "0")}`, folder: "d-shots", scene: [0, 8, 1, 3, 4, 2, 5, 13][i % 8] + (i >= 8 ? 8 : 0), set, place, changed: `${12 - Math.floor(i / 6)} Nov`, age: 1 + i * 3 };
+  }),
+  { id: "s-24", type: "shot", name: "Buoy in fog", folder: "d-shots", scene: 12, changed: "8 Nov", age: 90 },
 ];
 /** How many shots the pretended project holds: more than a start screen lists. */
 export const ALL_SHOTS = 42;

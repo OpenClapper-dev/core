@@ -1,20 +1,16 @@
 // An app's start screen on the board (#574, #573): the Shot app opened without a file. On the real `AppFrame`, with the
 // design system's cards, table, naming in place, rectangle selection and property list; the shots are the board's own.
 import type { ComponentChildren, JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Button, EmptyState, FileCard, FileGrid, Highlight, Icon, NameEdit, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Select, Table, TextInput,
-  clickSelect, dockCollapse, useMarquee, type DockLayout,
+  AppFrame, AppIcon, Button, EmptyState, FileCard, FileGrid, Highlight, NameEdit, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Select, Table, TextInput,
+  clickSelect, useMarquee, type DockLayout,
 } from "@openclapper/design";
 import { matchesSearch } from "@openclapper/model";
 import { ALL_SHOTS, SHOTS, appSlate, count, labelOf, namesOf, ownOf, pic, slateOf, type F } from "./data";
 
 export interface StartOpts {
   view?: "cards" | "list";
-  /** Where New and "Browse in Files" sit: in the toolbar's fixed places, or as the first and last card. */
-  actions?: "toolbar" | "grid";
-  /** The inspector: a pane that stays, or one that opens with a selection. */
-  inspector?: "docked" | "onselect";
   empty?: boolean;
   sel?: string[];
   query?: string;
@@ -27,19 +23,15 @@ const INTEXT = ["INT", "EXT"], REVIEW = ["To review", "Approved", "Dropped"];
 const MIXED = { value: "", label: "Mixed", disabled: true };
 
 export function Start(o: StartOpts) {
-  const [shots, setShots] = useState<Shot[]>(() => (o.empty ? [] : SHOTS.map((s, i) => ({ ...s, intext: i === 3 || i === 4 || i === 6 ? "INT" : "EXT", review: i < 2 ? "Approved" : "To review" }))));
+  const [shots, setShots] = useState<Shot[]>(() => (o.empty ? [] : SHOTS.map((s, i) => ({ ...s, intext: s.set === "Warehouse" || s.set === "Harbour office" ? "INT" : "EXT", review: i < 2 ? "Approved" : "To review" }))));
   const [q, setQ] = useState(o.query ?? "");
   const [view, setView] = useState(o.view ?? "cards");
   const [sel, setSel] = useState<string[]>(o.sel ?? []);
   const [anchor, setAnchor] = useState<string | null>(o.sel?.[0] ?? null);
   const [naming, setNaming] = useState<string | null>(o.naming ?? null);
   const [said, setSaid] = useState("");
-  const onSelect = o.inspector === "onselect";
-  const start: DockLayout = { right: { tabs: ["props"], collapsed: onSelect && !o.sel?.length } };
+  const start: DockLayout = { right: { tabs: ["props"] } };
   const [layout, setLayout] = useState(start);
-  // The pane that opens with a selection and folds without one.
-  const any = sel.length > 0;
-  useEffect(() => { if (onSelect) setLayout((l) => dockCollapse(l, "props", !any)); }, [any]);
 
   const list = shots.filter((s) => s.id === naming || matchesSearch(q, namesOf(s))).sort((a, b) => a.age - b.age);
   const order = list.map((s) => s.id);
@@ -56,7 +48,7 @@ export function Start(o: StartOpts) {
     setSaid(`${count(sel.length, "shot")} moved to the recycle bin`); setSel([]);
   };
   const create = () => {
-    const n = shots.length + 1, id = `s-new-${n}`;
+    const n = ALL_SHOTS + 1 + shots.length - SHOTS.length, id = `s-new-${n}`;
     setShots((all) => [{ id, type: "shot", name: `Shot ${String(n).padStart(3, "0")}`, scene: n + 4, changed: "12 Nov", age: 0, intext: "EXT", review: "To review" }, ...all]);
     setSel([id]); setAnchor(id); setNaming(id);
   };
@@ -76,12 +68,10 @@ export function Start(o: StartOpts) {
   const newButton = <Button size="sm" variant="primary" icon="plus" onClick={create}>New shot</Button>;
   const cards = (
     <FileGrid>
-      {o.actions === "grid" && <button type="button" className="fp-ghost" onClick={create}><Icon name="plus" size={20} /><span>New shot</span></button>}
       {list.map((s) => (
         <FileCard key={s.id} data-file-id={s.id} name={labelOf(s)} own={ownOf(s)} query={q} meta={s.changed} art={<img src={pic(s.scene)} alt="" draggable={false} />} picture
           badge={<AppIcon {...slateOf(s)} size={28} />} selected={sel.includes(s.id)} nameEdit={editor(s)} onClick={(e) => click(s, e)} onOpen={() => open(s)} />
       ))}
-      {o.actions === "grid" && <button type="button" className="fp-ghost" onClick={browse}><Icon name="folder-open" size={20} /><span>Browse in Files</span><small>All {ALL_SHOTS} shots</small></button>}
     </FileGrid>
   );
   const table = (
@@ -132,9 +122,9 @@ export function Start(o: StartOpts) {
   return (
     <div className="fp-win">
       <AppFrame slate={appSlate("shot")} name="Shots"
-        tools={<><SearchInput size="sm" className="fp-search" placeholder="Search shots" value={q} onChange={setQ} />{o.actions !== "grid" && <Button size="sm" variant="quiet" icon="folder-open" onClick={browse}>Browse in Files</Button>}</>}
+        tools={<><SearchInput size="sm" className="fp-search" placeholder="Search shots" value={q} onChange={setQ} /><Button size="sm" variant="quiet" icon="folder-open" onClick={browse}>Browse in Files</Button></>}
         views={<Segmented label="Shots as" value={view} onChange={(v) => setView(v as "cards" | "list")} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "list", icon: "list", title: "List" }]} />}
-        action={o.actions !== "grid" || view === "list" ? newButton : undefined}
+        action={newButton}
         dock={{ panels: [{ id: "props", title: "Properties", icon: "info", body: inspector }], layout, onLayoutChange: setLayout, zoneSizes: { right: 300 }, onReset: () => setLayout(start) }}
         status={<>{shots.length ? `${list.length} of ${ALL_SHOTS} shots, opened or changed last` : "No shots"}{sel.length > 0 && <> · {sel.length} selected</>}{said && <> · {said}</>}</>}>
         <div ref={pane} className="fp-start" onPointerDown={marquee.onPointerDown} onKeyDown={keys}>

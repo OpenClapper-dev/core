@@ -6,17 +6,24 @@
 .fp-count { color: var(--text-secondary); font-size: var(--font-size-sm); white-space: nowrap; }
 .fp-grow { flex: 1; }
 
-/* The panel: filters, the list with its count, the preview. */
-.fp-panel { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+/* The panel: the folder tree beside the list with its path and count, the preview below both. */
+.fp-panel { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .fp-split { flex: 1; min-height: 0; }
 .fp-split > .oc-split__pane { overflow: hidden; }
-.fp-top { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.fp-top--side { flex-direction: row; }
-.fp-side { flex: none; width: 148px; overflow: auto; border-right: var(--border-w) solid var(--border-divider); }
-.fp-chips { flex: none; display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
+.fp-top { flex: 1; display: flex; min-width: 0; min-height: 0; }
+.fp-treecol { flex: none; width: 176px; overflow: auto; border-right: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }
+.fp-tree { padding: var(--space-2) 0; }
+.fp-treemenu { min-width: 220px; max-height: 320px; overflow: auto; }
+.fp-path { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--row-h-lg); padding: 0 var(--space-3); border-bottom: var(--border-w) solid var(--border-divider); overflow: hidden; }
 .fp-listing { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .fp-scroll { flex: 1; min-height: 0; overflow: auto; }
 .fp-foot { flex: none; margin: 0; padding: var(--space-2) var(--space-4); border-top: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--font-size-sm); }
+/* The Filter menu: ready-made and saved filters, then the rules (after the Studio's st-fgroup, st-frule). */
+.fp-fmenu { position: absolute; z-index: 2; top: var(--space-2); right: var(--space-3); display: grid; gap: var(--space-2); width: 420px; max-width: calc(100% - 2 * var(--space-3)); max-height: calc(100% - 2 * var(--space-2)); padding: var(--space-2); box-sizing: border-box; overflow: auto; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
+.fp-fmenu__label { padding: var(--space-3) var(--space-3) 0; border-top: var(--border-w) solid var(--border-divider); color: var(--text-secondary); font-size: var(--font-size-sm); }
+.fp-fgroup { display: grid; gap: var(--space-3); padding: 0 var(--space-3) var(--space-2); }
+.fp-fgroup__head, .fp-fgroup__foot, .fp-frule { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.fp-fgroup__head > span, .fp-fnote { color: var(--text-secondary); }
 .fp-row { gap: var(--space-3); padding: 0 var(--space-3) 0 var(--space-4); }
 .fp-row--kid { padding-left: calc(var(--space-4) + 20px); }
 .fp-name { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; }
@@ -39,10 +46,13 @@
 .fp-prev__facts dt { color: var(--text-secondary); }
 .fp-prev__facts dd { margin: 0; }
 .fp-prev__acts { flex: none; display: flex; gap: var(--space-3); }
-.fp-prev--compact { flex: none; flex-direction: row; align-items: center; border-top: var(--border-w) solid var(--border-divider); }
-.fp-prev--compact .fp-prev__art { flex: none; width: 96px; height: 72px; }
-.fp-prev--compact .fp-prev__text { flex: 1; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; gap: 2px; }
-.fp-prev--compact .fp-prev__text strong { max-width: 100%; font-size: var(--font-size-md); }
+.fp-prev__about { flex: none; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.fp-prev--wide { flex-direction: row; gap: var(--space-5); }
+.fp-prev--wide .fp-prev__art { flex: 3; }
+.fp-prev--wide .fp-prev__about { flex: 2; }
+.fp-prev--wide .fp-prev__facts { grid-template-columns: 1fr; }
+.fp-prev--wide .fp-prev__facts > div { display: grid; grid-template-columns: 76px 1fr; }
+.fp-prev--wide .fp-prev__acts { flex-wrap: wrap; margin-top: auto; }
 
 /* The window around it: stage, lane, content. */
 .fp-stage { flex: 1; display: grid; place-items: center; min-height: 0; padding: var(--space-5); box-sizing: border-box; background: var(--photo-bg); }
@@ -80,10 +90,6 @@
 .fp-start { position: relative; flex: 1; min-height: 0; overflow: auto; }
 .fp-cell { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .fp-cell small { color: var(--text-secondary); font-size: var(--font-size-sm); font-weight: var(--weight-regular); }
-.fp-ghost { display: grid; place-content: center; justify-items: center; gap: var(--space-2); min-height: 150px; border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-control); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
-.fp-ghost:hover { background: var(--wash-hover); }
-.fp-ghost:active { background: var(--wash-pressed); }
-.fp-ghost small { color: var(--text-secondary); font-size: var(--font-size-sm); }
 .fp-insp { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-4); }
 .fp-insp .oc-props { margin: 0 calc(-1 * var(--space-4)); }
 .fp-insp__art { aspect-ratio: 16 / 10; border-radius: var(--radius-sm); background: var(--photo-bg); overflow: hidden; }
@@ -111,3 +117,6 @@
 .fp-mtile img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .fp-mtile__name { position: absolute; inset: auto 0 0 0; display: grid; padding: 18px 6px 4px; background: linear-gradient(transparent, var(--over-mask)); color: var(--over-paper); font-size: 13px; line-height: 16px; text-align: left; }
 .fp-mtile__name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fp-frule { flex-wrap: nowrap; }
+.fp-frule > :not(button):not(.fp-grow) { flex: 1 1 0; min-width: 0; }
+.fp-frule > .fp-grow { display: none; }
