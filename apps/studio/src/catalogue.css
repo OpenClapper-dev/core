@@ -5,9 +5,12 @@
 .pc-tag i { width: 7px; height: 7px; border-radius: 50%; }
 .pc-ref { display: inline-flex; align-items: center; gap: 5px; padding: 1px 6px 1px 1px; border-radius: 5px; background: var(--surface-sunken); line-height: 20px; font-size: var(--font-size-2xs); white-space: nowrap; }
 .oc-popover .u1-chooser > .oc-color { margin: 0; }
+/* The list gives way to the editor down to 240px, the editor to 300px; narrower than both, they stand one above the other. */
+.pc-props { min-width: 0; min-height: 0; container-type: inline-size; }
 .pc-split { display: flex; height: 100%; min-height: 0; border-top: var(--border-w) solid var(--border-divider); }
-.pc-list { flex: 1; min-width: 0; overflow: auto; padding: var(--space-5) var(--space-6); }
-.pc-listhead { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-5); }
+.pc-list { flex: 1 0 240px; box-sizing: border-box; min-width: 0; container-type: inline-size; overflow: auto; padding: var(--space-5) var(--space-6); }
+.pc-editpanel { flex: 0 1 auto; min-width: 300px; }
+.pc-listhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-5); }
 .pc-group { margin-bottom: var(--space-6); }
 .pc-group h3 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); color: var(--text-secondary); font: var(--weight-medium, 500) var(--font-size-2xs)/1.4 var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
 .pc-row { display: grid; grid-template-columns: 20px minmax(120px, 1fr) minmax(120px, 1fr) 96px; align-items: center; gap: var(--space-5); width: 100%; min-height: 32px; padding: 2px var(--space-4); border: var(--border-w) solid transparent; border-bottom-color: var(--border-divider); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -19,6 +22,17 @@
 .pc-row__name { font-weight: var(--weight-medium, 500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-row__type { color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
 .pc-row__on { display: inline-flex; gap: 3px; justify-content: flex-end; }
+@container (max-width: 480px) {
+  .pc-row { grid-template-columns: 20px minmax(0, 1fr) auto; row-gap: 0; padding-block: 4px; }
+  .pc-row__type { grid-area: 2 / 2; white-space: normal; }
+  .pc-row__on { grid-area: 1 / 3 / span 2; }
+}
+@container (max-width: 540px) {
+  .pc-split { flex-direction: column; }
+  .pc-list { flex: 1 1 80px; min-height: 0; }
+  .pc-split > .pc-editpanel { flex: 2 1 150px; width: auto !important; min-width: 0; border-left: 0; border-top: var(--border-w) solid var(--border-divider); }
+  .pc-editpanel > .oc-grip { display: none; }
+}
 .pc-fixed { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 var(--space-4); }
 .pc-fixed span { padding: 1px 8px; border: var(--border-w) dashed var(--border-control); border-radius: 10px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .pc-empty { margin: 0; color: var(--text-secondary); }
@@ -163,9 +177,9 @@
 .pe-fields .oc-seg { justify-self: start; }
 .pe-fields .oc-selectbox { width: 100%; }
 .pe-values { display: flex; flex-direction: column; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
-.pe-values > div { display: flex; align-items: center; gap: var(--space-4); min-height: 30px; padding: 0 var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
+.pe-values > div { display: flex; align-items: center; gap: var(--space-4); min-height: 30px; box-sizing: border-box; padding: 4px var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
 .pe-values > div:last-child { border-bottom: 0; }
-.pe-values strong { overflow: hidden; font: var(--weight-bold) var(--font-size-sm)/1.3 var(--font-mono); text-overflow: ellipsis; white-space: nowrap; }
-.pe-values__file { flex: 1; min-width: 30%; overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-2xs); text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.pe-values strong { min-width: 0; font: var(--weight-bold) var(--font-size-sm)/1.3 var(--font-mono); overflow-wrap: anywhere; }
+.pe-values__file { flex: 1; min-width: 30%; color: var(--text-secondary); font-size: var(--font-size-2xs); line-height: 1.3; text-align: right; overflow-wrap: anywhere; }
 .pe-repeated { display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-2xs); }
 .pe-repeated .oc-icon { color: var(--warning); }

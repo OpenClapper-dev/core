@@ -47,46 +47,48 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
   };
 
   return (
-    <div className="pc-split">
-      <div className="pc-list">
-        <div className="pc-listhead">
-          <Select size="sm" value={scope} onChange={setScope} aria-label="Narrow to a file type" options={[{ value: "all", label: "All file types" }, ...PROPERTY_TYPES.map((t) => ({ value: t, label: `On ${kindOf(t).plural.toLowerCase()}` }))]} />
-          <span style={{ flex: 1 }} />
-          <Button size="sm" icon="bulb" onClick={() => setAi(true)}>Edit with AI…</Button>
-          <Button size="sm" variant="primary" icon="plus" onClick={() => void add()}>New property</Button>
+    <div className="pc-props">
+      <div className="pc-split">
+        <div className="pc-list">
+          <div className="pc-listhead">
+            <Select size="sm" value={scope} onChange={setScope} aria-label="Narrow to a file type" options={[{ value: "all", label: "All file types" }, ...PROPERTY_TYPES.map((t) => ({ value: t, label: `On ${kindOf(t).plural.toLowerCase()}` }))]} />
+            <span style={{ flex: 1 }} />
+            <Button size="sm" icon="bulb" onClick={() => setAi(true)}>Edit with AI…</Button>
+            <Button size="sm" variant="primary" icon="plus" onClick={() => void add()}>New property</Button>
+          </div>
+          {scope !== "all" && (
+            <section className="pc-group">
+              <h3><Icon name="lock" size={12} /> Always there</h3>
+              <p className="pc-fixed">{SYSTEM.map((n) => <span key={n}>{n}</span>)}</p>
+              {FACTS[scope] && <><h3><Icon name="lock" size={12} /> Facts of a {kindOf(scope).label.toLowerCase()} · read-only</h3><p className="pc-fixed">{FACTS[scope].map((n) => <span key={n}>{n}</span>)}</p></>}
+            </section>
+          )}
+          {!defs.length && (
+            <section className="pc-group">
+              <p className="pc-empty">This project has no properties yet.</p>
+            </section>
+          )}
+          {sections.map((s) => (
+            <section key={s || "none"} className="pc-group">
+              <h3>{s || "No section"}</h3>
+              {shown.filter((d) => (d.def.section ?? "") === s).map((d) => (
+                <button type="button" key={d.id} className={cx("pc-row", open === d.id && "is-current")} onClick={() => setOpen(d.id)}>
+                  <Icon name={FIELD_ICON[d.def.field]} />
+                  <span className="pc-row__name">{d.name}</span>
+                  <span className="pc-row__type">{fieldLabel(d.def.field)}{d.def.field === "reference" && d.def.targets?.length ? ` → ${d.def.targets.map((t) => kindOf(t).label).join(", ")}` : ""}{d.def.options ? ` · ${d.def.options.length}` : ""}{d.def.dependsOn ? " · depends" : ""}</span>
+                  <OnIcons def={d.def} />
+                </button>
+              ))}
+            </section>
+          ))}
+          <section className="pc-group"><h3><Icon name="extension" size={12} /> Provided by apps and extensions</h3><p className="pc-empty">None yet.</p></section>
         </div>
-        {scope !== "all" && (
-          <section className="pc-group">
-            <h3><Icon name="lock" size={12} /> Always there</h3>
-            <p className="pc-fixed">{SYSTEM.map((n) => <span key={n}>{n}</span>)}</p>
-            {FACTS[scope] && <><h3><Icon name="lock" size={12} /> Facts of a {kindOf(scope).label.toLowerCase()} · read-only</h3><p className="pc-fixed">{FACTS[scope].map((n) => <span key={n}>{n}</span>)}</p></>}
-          </section>
-        )}
-        {!defs.length && (
-          <section className="pc-group">
-            <p className="pc-empty">This project has no properties yet.</p>
-          </section>
-        )}
-        {sections.map((s) => (
-          <section key={s || "none"} className="pc-group">
-            <h3>{s || "No section"}</h3>
-            {shown.filter((d) => (d.def.section ?? "") === s).map((d) => (
-              <button type="button" key={d.id} className={cx("pc-row", open === d.id && "is-current")} onClick={() => setOpen(d.id)}>
-                <Icon name={FIELD_ICON[d.def.field]} />
-                <span className="pc-row__name">{d.name}</span>
-                <span className="pc-row__type">{fieldLabel(d.def.field)}{d.def.field === "reference" && d.def.targets?.length ? ` → ${d.def.targets.map((t) => kindOf(t).label).join(", ")}` : ""}{d.def.options ? ` · ${d.def.options.length}` : ""}{d.def.dependsOn ? " · depends" : ""}</span>
-                <OnIcons def={d.def} />
-              </button>
-            ))}
-          </section>
-        ))}
-        <section className="pc-group"><h3><Icon name="extension" size={12} /> Provided by apps and extensions</h3><p className="pc-empty">None yet.</p></section>
+        <ResizablePanel side="right" defaultSize={380} min={300} max={560} className="pc-editpanel" aria-label="Property">
+          <div className="pc-edit">
+            {!def ? <p className="pc-empty">Choose a property to edit it.</p> : <Editor key={def.id} d={def} defs={defs} files={files} onGone={() => setOpen(null)} />}
+          </div>
+        </ResizablePanel>
       </div>
-      <ResizablePanel side="right" defaultSize={380} min={300} max={560} className="pc-editpanel" aria-label="Property">
-        <div className="pc-edit">
-          {!def ? <p className="pc-empty">Choose a property to edit it.</p> : <Editor key={def.id} d={def} defs={defs} files={files} onGone={() => setOpen(null)} />}
-        </div>
-      </ResizablePanel>
       {ai && <AiEdit projectId={projectId} files={files} defs={defs} onClose={() => setAi(false)} />}
     </div>
   );
