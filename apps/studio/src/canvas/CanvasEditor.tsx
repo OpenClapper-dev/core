@@ -59,7 +59,8 @@ function ColourButton({ value, onChange, label, kept }: { value: Colour; onChang
 }
 
 export interface Preset { id: string; name: string; body: PresetBody }
-export interface PlaceablePhoto { id: string; name: string; thumb: string; src: string }
+/** `name` names the object placed, `label` the photo in the picker. */
+export interface PlaceablePhoto { id: string; name: string; label: string; thumb: string; src: string }
 
 export interface CanvasEditorProps {
   body: CanvasBody;
@@ -419,8 +420,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const layers = useSort("y", (from, to) => reorder(order[from].id, order.length - 1 - to));
   const look = (l: Look, set: (l: Look) => void) => ([["exposure", "Exposure", -2, 2], ["contrast", "Contrast", -0.6, 0.6], ["saturation", "Saturation", -1, 1]] as const).map(([k, label, min, max]) => <PropertyLine key={k} label={label}><NumberSlider label={label} min={min} max={max} step={0.02} digits={2} value={l[k]} onChange={(v) => set({ ...l, [k]: v })} /></PropertyLine>);
   const photoPicker = (value: string | null, onPick: (id: string) => void, label: string) => (
-    <Popover maxWidth={420} trigger={<Button size="sm" icon="image" iconAfter="chevron-down">{photos.find((p) => p.id === value)?.name ?? label}</Button>}>
-      {photos.length ? <div className="cv-photos">{photos.map((p) => <button type="button" key={p.id} title={p.name} className={cx(value === p.id && "is-on")} onClick={() => onPick(p.id)}><img src={p.thumb} alt="" /><span>{p.name}</span></button>)}</div> : <p className="cv-note">No photos in this project yet.</p>}
+    <Popover maxWidth={420} trigger={<Button size="sm" icon="image" iconAfter="chevron-down">{photos.find((p) => p.id === value)?.label ?? label}</Button>}>
+      {photos.length ? <div className="cv-photos">{photos.map((p) => <button type="button" key={p.id} title={p.label === p.name ? p.name : `${p.label} · ${p.name}`} className={cx(value === p.id && "is-on")} onClick={() => onPick(p.id)}><img src={p.thumb} alt="" /><span>{p.label}</span></button>)}</div> : <p className="cv-note">No photos in this project yet.</p>}
     </Popover>
   );
   const [gridCell, setGridCell] = useState(surface.kind === "blank" && surface.grid ? surface.grid : 60);

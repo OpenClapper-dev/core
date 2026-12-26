@@ -13,6 +13,7 @@ import { PhotoFactsSections } from "../photoParts";
 import * as wm from "../wm/wm";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
+import { labelOf } from "../props";
 
 /**
  * The Photo app (docs/rewrite/09-shells.md): one photo, large, with its facts. ← and → step through
@@ -73,7 +74,7 @@ function PhotoView({ win, resource, projectId, setTitle, setRoute }: AppProps) {
       action={<Button size="sm" icon="brush" onClick={() => void canvasFromPhoto(f, map)}>Make a canvas</Button>}
       menu={[{ id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: download }]}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { right: 300 }, panels: [{ id: "facts", title: "Properties", icon: "info", body: <div className="st-info"><PropertyList><PhotoFactsSections f={f} map={map} /></PropertyList></div> }] }}
-      status={<>{at >= 0 ? `${at + 1} of ${list.length} · ` : ""}{coll ? `in “${coll.name}” · ` : ""}{p.width} × {p.height}{original && loaded !== original ? " · loading the original…" : ""}</>}>
+      status={<>{at >= 0 ? `${at + 1} of ${list.length} · ` : ""}{coll ? `in “${labelOf(coll)}” · ` : ""}{p.width} × {p.height}{original && loaded !== original ? " · loading the original…" : ""}</>}>
       <div className="st-stage">{src ? <img key={src} src={src} alt={f.name} /> : <EmptyState icon="cloud-upload" title="Not uploaded yet" />}</div>
     </AppFrame>
   );

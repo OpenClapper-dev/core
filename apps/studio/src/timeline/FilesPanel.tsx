@@ -10,6 +10,8 @@ import type { FileRec } from "../api";
 import { photosOf, tintOf } from "../collections";
 import { useFileArt } from "../fileArt";
 import { kindOf } from "../fileKinds";
+import { OwnName } from "../labels";
+import { labelOf, ownNameOf } from "../props";
 import type { ClipRef } from "./SourcePane";
 
 export type FilesView = "list" | "cards";
@@ -19,7 +21,7 @@ export type FilesCols = "auto" | "1" | "2";
 export function FilesPanel({ view, cols = "auto", query, offered, files, map, mark, shown, canAdd, look, open: openOwn, add, drag }: {
   view: FilesView;
   cols?: FilesCols;
-  /** What is typed in the panel's search, marked in the names. */
+  /** What is typed in the panel's search, marked in the labels and names. */
   query: string;
   /** The files that pass the panel's search and type filter. */
   offered: FileRec[];
@@ -52,9 +54,9 @@ export function FilesPanel({ view, cols = "auto", query, offered, files, map, ma
         // A collection goes in as all its photos; a single one is chosen in Source (or in the list).
         const coll = x.type === "collection";
         const kids = coll ? photosOf(x, files) : [];
-        const what: ClipRef | ClipRef[] = coll ? photoRefs(kids) : r, label = coll ? many(kids.length, x.name) : x.name;
+        const what: ClipRef | ClipRef[] = coll ? photoRefs(kids) : r, label = coll ? many(kids.length, labelOf(x)) : labelOf(x);
         return (
-          <FileCard key={x.id} name={x.name} query={query} {...drawn} selected={shown?.file === x.id}
+          <FileCard key={x.id} name={labelOf(x)} own={ownNameOf(x)} query={query} {...drawn} selected={shown?.file === x.id}
             meta={x.type === "collection" ? `${kids.length} photos` : frames.length ? `Canvas · ${frames.length} frame${frames.length === 1 ? "" : "s"}` : kindOf(x.type).label}
             badge={<>{drawn.badge}{(!coll || kids.length > 0) && <span className="tl-cardadd" data-nodrag>{plus(what, label)}</span>}</>}
             tint={x.type === "collection" ? tintOf(x) : undefined} mark={mark}
@@ -67,7 +69,7 @@ export function FilesPanel({ view, cols = "auto", query, offered, files, map, ma
   const row = (x: FileRec, r: ClipRef, label: string, depth = 0, extra?: ComponentChildren) => (
     <li key={`${r.file}${r.frame ?? ""}`} className={cx("tl-file", isShown(r) && "is-on")} style={{ paddingLeft: 6 + depth * 18 }} onPointerDown={drag(r, label)} onClick={() => look(r)} onDblClick={() => openOwn(r.file)}>
       {art.icon(x, 24, r.frame)}
-      <span className="sh-pickrow__name"><Highlight text={label} query={query} /><small>{r.frame ? "One frame of the canvas" : kindOf(x.type).label}</small></span>
+      <span className="sh-pickrow__name"><Highlight text={label} query={query} /><small><OwnName f={x} query={query} sep=" · " />{r.frame ? "One frame of the canvas" : kindOf(x.type).label}</small></span>
       {extra && <span data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{extra}</span>}
       {plus(r, label)}
     </li>
@@ -80,16 +82,16 @@ export function FilesPanel({ view, cols = "auto", query, offered, files, map, ma
         if (x.type === "collection") {
           const kids = photosOf(x, files);
           return [
-            <li key={x.id} className={cx("tl-file tl-file--coll", shown?.file === x.id && "is-on")} onPointerDown={drag(photoRefs(kids), many(kids.length, x.name))} onClick={() => look({ file: x.id })} onDblClick={() => openOwn(x.id)}>
-              {art.icon(x, 24)}<span className="sh-pickrow__name"><Highlight text={x.name} query={query} /><small>Collection: drag it in for all its photos</small></span>
+            <li key={x.id} className={cx("tl-file tl-file--coll", shown?.file === x.id && "is-on")} onPointerDown={drag(photoRefs(kids), many(kids.length, labelOf(x)))} onClick={() => look({ file: x.id })} onDblClick={() => openOwn(x.id)}>
+              {art.icon(x, 24)}<span className="sh-pickrow__name"><Highlight text={labelOf(x)} query={query} /><small><OwnName f={x} query={query} sep=" · " />Collection: drag it in for all its photos</small></span>
               <span data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>{twist(x.id, kids.length, "photos")}</span>
-              {kids.length > 0 && plus(photoRefs(kids), many(kids.length, x.name))}
+              {kids.length > 0 && plus(photoRefs(kids), many(kids.length, labelOf(x)))}
             </li>,
-            ...(on ? kids.map((c) => row(c, { file: c.id }, c.name, 1)) : []),
+            ...(on ? kids.map((c) => row(c, { file: c.id }, labelOf(c), 1)) : []),
           ];
         }
         const frames = framesOf(x);
-        return [row(x, { file: x.id }, x.name, 0, frames.length ? twist(x.id, frames.length, "frames") : undefined), ...(on ? frames.map((fr) => row(x, { file: x.id, frame: fr.id }, `${x.name} · ${fr.name}`, 1)) : [])];
+        return [row(x, { file: x.id }, labelOf(x), 0, frames.length ? twist(x.id, frames.length, "frames") : undefined), ...(on ? frames.map((fr) => row(x, { file: x.id, frame: fr.id }, `${labelOf(x)} · ${fr.name}`, 1)) : [])];
       })}
     </ul>
   );

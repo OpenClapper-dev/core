@@ -29,7 +29,7 @@ import { presetsIn } from "../optics";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { getPrefs, setPrefs, usePrefs } from "../prefs";
-import { readerOf } from "../props";
+import { labelOf, namesOf, ownNameOf, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
@@ -45,6 +45,7 @@ import { StartScreen } from "./StartScreen";
 import * as wm from "../wm/wm";
 import { MasterApp } from "./MasterApp";
 import { ShotWindow } from "./ShotApp";
+import { OwnName } from "../labels";
 
 const SAVE_AFTER_MS = 600;
 const HISTORY = 100;
@@ -234,7 +235,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
       await api.createFile({ project: projectId }, id, { type: "canvas", container: photo.container && map.get(photo.container)?.type === "collection" ? map.get(photo.container)!.container : photo.container, body: { ...emptyCanvas(), surface: { kind: "photo" }, ...takenFrame(photo, new Set([...files].filter((x) => x.type === "preset" && !x.deleted_at).map((x) => x.id)), getPrefs().canvasTakesFrame) }, refs: [{ kind: "base", to: photo.id }] });
       await store.loadRoot({ project: projectId });
       patch([b.clip.id], { file: id, frame: undefined });
-      toast(`“${photo.name}” is now a canvas in this clip`, { tone: "info" });
+      toast(`“${labelOf(photo)}” is now a canvas in this clip`, { tone: "info" });
     } catch (e) { toastError(e); }
   };
 
@@ -263,7 +264,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     try {
       const copy = await store.duplicate(b.file);
       patch([b.clip.id], { file: copy.id });
-      toast(`This clip shows “${copy.name}” now; “${b.file.name}” stays as it is`, { tone: "info" });
+      toast(`This clip shows “${labelOf(copy)}” now; “${labelOf(b.file)}” stays as it is`, { tone: "info" });
     } catch (e) { toastError(e); }
   };
 
@@ -295,7 +296,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const track = useRef<HTMLDivElement>(null), view = useRef<HTMLDivElement>(null);
   const defs = readerOf(files).defs;
   const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.updated_at !== o.created_at ? api.renderUrl(o, "render") : null; };
-  const labelOf = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : b.clip.frame ? `${b.file.name} · ${((b.file.body as unknown as CanvasBody | undefined)?.frames ?? []).find((x) => x.id === b.clip.frame)?.name ?? "frame"}` : b.file.name);
+  const clipLabel = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : b.clip.frame ? `${labelOf(b.file)} · ${((b.file.body as unknown as CanvasBody | undefined)?.frames ?? []).find((x) => x.id === b.clip.frame)?.name ?? "frame"}` : labelOf(b.file));
   const seenOf = (s: Seg, u = 0) => (s.ref ? see(s.ref, ctx, s.def ?? null, u) : null);
 
   // A file dragged from the Files panel: a ghost at the pointer; a line where it would land, or a placeholder lit up.
@@ -343,8 +344,8 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     <div className="sh-edit">
       <div className="sh-host">
         <Button size="sm" icon="arrow-left" onClick={() => setEditing(null)}>Back to the timeline</Button>
-        <span className="sh-host__crumb"><AppIcon {...fileSlate(f)} size={20} />{f.name}<Icon name="chevron-right" size={12} /><AppIcon {...fileSlate(editFile)} size={20} /><strong>{editFile.name}</strong></span>
-        <span className="sh-host__note">{elsewhere.length ? <><Icon name="link" size={12} /> You are changing the file itself. Also used in: {elsewhere.map((u) => u.name).join(", ")}</> : <><Icon name="file" size={12} /> Used only in this timeline</>}</span>
+        <span className="sh-host__crumb"><AppIcon {...fileSlate(f)} size={20} />{f.name}<Icon name="chevron-right" size={12} /><AppIcon {...fileSlate(editFile)} size={20} /><strong>{labelOf(editFile)}</strong></span>
+        <span className="sh-host__note">{elsewhere.length ? <><Icon name="link" size={12} /> You are changing the file itself. Also used in: {elsewhere.map((u) => (map.has(u.id) ? labelOf(map.get(u.id)!) : u.name)).join(", ")}</> : <><Icon name="file" size={12} /> Used only in this timeline</>}</span>
         <span style={{ flex: 1 }} />
         {elsewhere.length > 0 && !readonly && <Button size="sm" variant="quiet" icon="copy" title="A copy of the file takes its place in this clip and is edited here; the original stays as it is" onClick={() => void editCopy(editBlock!)}>Edit a copy instead</Button>}
         <Button size="sm" variant="quiet" icon="external" onClick={() => openFile(editFile, map)}>Open in {kindOf(editFile.type).label}</Button>
@@ -359,10 +360,10 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
       <div className={cx("sh-stage", (!seg || seg.kind !== "pic" && seg.kind !== "prog") && "is-empty")}>
         {!seg ? <EmptyState icon="timeline" title="An empty timeline">Drag files in from the Files panel, or add a {tip("placeholder", "timeline", "placeholder")}.</EmptyState>
           : seg.kind === "placeholder" ? <div className="tl-card"><Icon name="hourglass" size={20} /><strong>{here!.block.clip.title || "Placeholder"}</strong><span>A placeholder: something is still missing here.</span></div>
-            : seg.kind === "missing" ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>{labelOf(here!.block)}</strong></div>
-              : seg.kind === "empty" || !stageSeen ? <div className="tl-card"><Icon name="slate" size={20} /><strong>{labelOf(here!.block)}</strong><span>This shot has no picture yet.</span></div>
+            : seg.kind === "missing" ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>{clipLabel(here!.block)}</strong></div>
+              : seg.kind === "empty" || !stageSeen ? <div className="tl-card"><Icon name="slate" size={20} /><strong>{clipLabel(here!.block)}</strong><span>This shot has no picture yet.</span></div>
                 : <div className="sh-box"><Pic seen={stageSeen} mode={mode} overlay={overlaySrc(seg.overlay)} label /></div>}
-        {seg && here && <span className="sh-caption">{chapterAt && <b className="tl-chap" style={{ background: colorCss(chapterAt.color) }}>{chapterAt.title}</b>}{labelOf(here.block)}{here.block.segs.length > 1 && <small> · picture {here.block.segs.indexOf(seg) + 1} of {here.block.segs.length}</small>}</span>}
+        {seg && here && <span className="sh-caption">{chapterAt && <b className="tl-chap" style={{ background: colorCss(chapterAt.color) }}>{chapterAt.title}</b>}{clipLabel(here.block)}{here.block.segs.length > 1 && <small> · picture {here.block.segs.indexOf(seg) + 1} of {here.block.segs.length}</small>}</span>}
       </div>
     </div>
   );
@@ -401,7 +402,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
             return (
               <div key={b.clip.id} data-sort data-clip={b.clip.id} data-placeholder={kindOfSeg === "placeholder" ? "1" : undefined} role="button" tabIndex={0}
                 className={cx("tl-clip", sel.includes(b.clip.id) && "is-current", many && "is-group", kindOfSeg === "placeholder" && "is-placeholder", kindOfSeg === "missing" && "is-missing", drop?.into === b.clip.id && "is-target")}
-                style={{ width: px(b.len), ...sort.style(i) }} title={labelOf(b)} onPointerDown={readonly ? undefined : sort.start(i)} onClick={(e) => pick(b, e)}
+                style={{ width: px(b.len), ...sort.style(i) }} title={b.file && ownNameOf(b.file) ? `${clipLabel(b)} · ${b.file.name}` : clipLabel(b)} onPointerDown={readonly ? undefined : sort.start(i)} onClick={(e) => pick(b, e)}
                 onDblClick={() => { if (!b.file || b.file.deleted_at) return; if (b.file.type === "canvas" || b.file.type === "shot") editHere(b); else openFile(b.file, map); }}>
                 <span className="tl-clip__cells">
                   {cells.map((s, k) => { const from = s0; s0 += s.ms; const sn = s.kind === "missing" ? null : seenOf(s); return (
@@ -410,12 +411,12 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
                     </span>
                   ); })}
                 </span>
-                <span className="tl-clip__label">{b.file && <AppIcon {...fileSlate(b.file)} size={20} />}<b>{labelOf(b)}</b>{many && <small title={spread === "spread" ? "A progression, spread" : "A progression, collapsed"}><Icon name="layers" size={10} />{b.segs.length}</small>}<i className="oc-num">{clock(b.len)}</i></span>
+                <span className="tl-clip__label">{b.file && <AppIcon {...fileSlate(b.file)} size={20} />}<b>{clipLabel(b)}</b>{many && <small title={spread === "spread" ? "A progression, spread" : "A progression, collapsed"}><Icon name="layers" size={10} />{b.segs.length}</small>}<i className="oc-num">{clock(b.len)}</i></span>
                 {!b.fixed && !readonly && <i data-nodrag className="sh-item__grip" title="Drag to change how long it holds" onPointerDown={stretch(b)} />}
               </div>
             );
           })}
-          {sort.ghost((i) => <div className="tl-clip is-current" style={{ width: "100%" }}><span className="tl-clip__cells"><span className="tl-cell" style={{ flex: 1 }}><span className="sh-item__art sh-box">{(() => { const s = blocks[i].segs[0], sn = s.kind === "missing" ? null : seenOf(s); return sn ? <Pic seen={sn} /> : null; })()}</span></span></span><span className="tl-clip__label"><b>{labelOf(blocks[i])}</b></span></div>)}
+          {sort.ghost((i) => <div className="tl-clip is-current" style={{ width: "100%" }}><span className="tl-clip__cells"><span className="tl-cell" style={{ flex: 1 }}><span className="sh-item__art sh-box">{(() => { const s = blocks[i].segs[0], sn = s.kind === "missing" ? null : seenOf(s); return sn ? <Pic seen={sn} /> : null; })()}</span></span></span><span className="tl-clip__label"><b>{clipLabel(blocks[i])}</b></span></div>)}
         </div>
         <Playhead left={16 + px(Math.min(t, total))} scrub={scrub} />
       </div>
@@ -434,7 +435,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const stripActions = editFile ? (
     <div className="sh-row">
       <span className="sh-count oc-num">{count(clips.length, "clip")} · {clock(total)}</span>
-      <span className="tl-locked"><Icon name="lock" size={12} />The timeline is locked while you edit “{editFile.name}”</span>
+      <span className="tl-locked"><Icon name="lock" size={12} />The timeline is locked while you edit “{labelOf(editFile)}”</span>
       <span style={{ flex: 1 }} />
       <Button size="sm" variant="primary" icon="check" onClick={() => setEditing(null)}>Done</Button>
     </div>
@@ -462,7 +463,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   );
 
   // ---------- The side panels ----------
-  const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && matchesSearch(q, [x.name]));
+  const offered = files.filter((x) => !x.internal_of && ["photo", "canvas", "shot", "collection"].includes(x.type) && (kind === "all" || x.type === kind || (kind === "photo" && x.type === "collection")) && matchesSearch(q, namesOf(x)));
   const filesBody = <FilesPanel view={filesView} cols={filesCols} query={q} offered={offered} files={files} map={map} mark={prefs.collectionMark} shown={source} canAdd={!readonly && !editing}
     look={look} open={openOwn} add={(r) => insert(Array.isArray(r) ? r : [r])} drag={(r, label) => fileDrag(r, label)} />;
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
@@ -474,7 +475,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
       {used.map(({ fid, x, count }) => (
         <li key={fid} className={cx("tl-file", (!x || x.deleted_at) && "is-missing")} onClick={() => nextUse((c) => c.file === fid)} title="Go to its next clip">
           {x && !x.deleted_at ? art.icon(x, 24) : <Icon name="warning" size={24} />}
-          <span className="sh-pickrow__name">{x ? x.name : "Missing file"}<small>{x?.deleted_at ? "In the recycle bin" : x ? kindOf(x.type).label : ""}</small></span>
+          <span className="sh-pickrow__name">{x ? labelOf(x) : "Missing file"}<small>{x && <OwnName f={x} sep=" · " />}{x?.deleted_at ? "In the recycle bin" : x ? kindOf(x.type).label : ""}</small></span>
           <Badge>{count}×</Badge>
         </li>
       ))}
@@ -515,7 +516,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
       <div className="sh-side">
         <header className="sh-head">
           <span className="sh-head__art sh-box">{one.segs[0].kind !== "missing" && seenOf(one.segs[0]) ? <Pic seen={seenOf(one.segs[0])!} /> : <span className="tl-cell__none"><Icon name={one.clip.file ? "warning" : "hourglass"} size={20} /></span>}</span>
-          {one.clip.file ? <strong>{labelOf(one)}</strong> : <TextInput size="sm" value={one.clip.title ?? ""} disabled={readonly} aria-label="Title of the placeholder" placeholder="What is missing here" onInput={(e) => patch([one.clip.id], { title: e.currentTarget.value.slice(0, 200) })} />}
+          {one.clip.file ? <strong>{clipLabel(one)}</strong> : <TextInput size="sm" value={one.clip.title ?? ""} disabled={readonly} aria-label="Title of the placeholder" placeholder="What is missing here" onInput={(e) => patch([one.clip.id], { title: e.currentTarget.value.slice(0, 200) })} />}
           {file && <span className="sh-head__type"><AppIcon {...fileSlate(file)} size={20} />{kindOf(file.type).label}</span>}
         </header>
         {one.segs[0].kind === "missing" && <Banner tone="warning" action={file && <Button size="sm" variant="quiet" onClick={() => void store.restore({ project: projectId }, [file.id]).catch(toastError)}>Restore</Button>}>The file is {file ? "in the recycle bin" : "gone"}. The clip keeps its place.</Banner>}
@@ -545,7 +546,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
           </PropertySection>
           {useFile && uses.filter((u) => u.id !== f.id).length > 0 && (
             <PropertySection title={`The file is also used in · ${uses.filter((u) => u.id !== f.id).length}`} icon="link" defaultOpen={false}>
-              <div className="sh-chips">{uses.filter((u) => u.id !== f.id).map((u) => { const x = map.get(u.id); return x ? <button type="button" key={u.id + u.kind} className="st-tag" onClick={() => openFile(x, map)}><AppIcon {...fileSlate(x)} size={16} />{x.name}</button> : null; })}</div>
+              <div className="sh-chips">{uses.filter((u) => u.id !== f.id).map((u) => { const x = map.get(u.id); return x ? <button type="button" key={u.id + u.kind} className="st-tag" onClick={() => openFile(x, map)}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button> : null; })}</div>
             </PropertySection>
           )}
           {useFile && <PropertySections projectId={projectId} targets={[useFile]} defs={defs} files={files} />}
@@ -578,7 +579,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Reset panels", icon: "refresh" }]} onSelect={() => resetPanels()} />
       </Toolbar>
       <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 300, right: 320, bottom: 300 }}>{centre}</Dock>
-      <StatusBar>{count(clips.length, "clip")} · {clock(total)} · {count(chapters.length, "chapter")}{placeholders.length > 0 && <> · {count(placeholders.length, "placeholder")}</>}{sel.length > 1 && <> · {sel.length} selected</>}{playing && <> · playing</>}{editFile && <> · editing <strong>{editFile.name}</strong></>} · {readonly ? (lock.live ? "Read-only, live" : "Read-only · updated every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
+      <StatusBar>{count(clips.length, "clip")} · {clock(total)} · {count(chapters.length, "chapter")}{placeholders.length > 0 && <> · {count(placeholders.length, "placeholder")}</>}{sel.length > 1 && <> · {sel.length} selected</>}{playing && <> · playing</>}{editFile && <> · editing <strong>{labelOf(editFile)}</strong></>} · {readonly ? (lock.live ? "Read-only, live" : "Read-only · updated every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
       {drop && createPortal(<>{drop.line && <i className="tl-insert" style={{ left: drop.line[0], top: drop.line[1], height: drop.line[2] }} />}<div className="oc-dock__ghost" style={{ left: drop.x + 12, top: drop.y + 12 }}><Icon name={drop.into ? "check" : "plus"} size={12} />{drop.into ? `Fill the placeholder with ${drop.label}` : drop.label}</div></>, document.body)}
     </div>
   );

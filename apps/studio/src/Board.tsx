@@ -8,7 +8,7 @@ import type { FileRec } from "./api";
 import { count } from "./count";
 import * as ops from "./fileOps";
 import { toastError } from "./hosts";
-import { readerOf, setValues, type Definition } from "./props";
+import { labelOf, readerOf, setValues, type Definition } from "./props";
 
 export type BoardLayout = { by: string | null; dir: "columns" | "rows"; size: "s" | "m" | "l" | "fit" };
 export const BOARD_DEFAULT: BoardLayout = { by: null, dir: "columns", size: "m" };
@@ -50,7 +50,7 @@ export function Board({ projectId, items, files, defs, layout, onLayout, selecte
     // A lane a dependent choice does not allow for a file's parent value is refused by the server, with the reason.
     if (def.dependsOn && lane) {
       const bad = moving.find((id) => !allowedOptions(def, parent && read.value(shown.find((f) => f.id === id)!, parent)).some((o) => o.id === lane));
-      if (bad) { toastError(new Error(`“${shown.find((f) => f.id === bad)!.name}”: this ${by.name.toLowerCase()} does not fit the property it depends on`)); return; }
+      if (bad) { toastError(new Error(`“${labelOf(shown.find((f) => f.id === bad)!)}”: this ${by.name.toLowerCase()} does not fit the property it depends on`)); return; }
     }
     void setValues(projectId, moving, { [by.id]: lane || null }).catch(toastError);
   };

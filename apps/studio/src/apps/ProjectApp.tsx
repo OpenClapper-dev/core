@@ -71,7 +71,7 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
   return (
     <>
       {tab === "properties" && <PropertiesPage projectId={projectId} files={catalogue.files} defs={catalogue.defs} />}
-      {tab === "naming" && <NamingPage projectId={projectId} patterns={catalogue.patterns} />}
+      {tab === "naming" && <NamingPage projectId={projectId} patterns={catalogue.patterns} defs={catalogue.defs} />}
       {tab === "extensions" && current && <ExtensionsPage project={current} />}
       {/* Customizations (#426): how this project behaves for everyone in it; user policies join here later. */}
       {tab === "customizations" && current && (

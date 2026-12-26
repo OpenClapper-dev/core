@@ -3,6 +3,8 @@ import { Button, Dialog, List, ListRow, colorCss, type ChosenColor } from "@open
 import { nextName, type FileRec, type Root } from "./api";
 import { moveFiles } from "./fileOps";
 import * as store from "./files";
+import { FileLabel } from "./labels";
+import { labelOf } from "./props";
 import { openDialog, prompt, toast, toastError } from "./hosts";
 
 /**
@@ -45,7 +47,7 @@ export async function groupInto(root: Root, files: readonly FileRec[], photos: F
   try {
     const coll = await store.create(root, "collection", { name, container, body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
     await store.move(root, list.map((f) => f.id), coll.id);
-    toast(`${count(list.length)} in the collection “${coll.name}”`);
+    toast(`${count(list.length)} in the collection “${labelOf(coll)}”`);
   } catch (e) { toastError(e); }
 }
 
@@ -66,7 +68,7 @@ export async function ungroup(root: Root, files: readonly FileRec[], c: FileRec)
   try {
     if (list.length) await store.move(root, list.map((f) => f.id), c.container);
     await store.bin(root, [c.id]);
-    toast(`“${c.name}” ungrouped; its ${count(list.length)} stay`);
+    toast(`“${labelOf(c)}” ungrouped; its ${count(list.length)} stay`);
   } catch (e) { toastError(e); }
 }
 
@@ -84,7 +86,7 @@ function CollectionPicker({ files, onPick, close }: { files: readonly FileRec[];
     <Dialog fixed title="Add to collection" onClose={close} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" disabled={!sel} onClick={() => { close(); onPick(list.find((c) => c.id === sel)!); }}>Add</Button></>}>
       {list.length ? (
         <List className="st-pick__list">
-          {list.map((c) => <ListRow key={c.id} selected={c.id === sel} leading={<i className="st-dot" style={{ background: tintOf(c) }} />} meta={count(photosOf(c, files).length)} onClick={() => setSel(c.id)} onDblClick={() => { close(); onPick(c); }}>{c.name}</ListRow>)}
+          {list.map((c) => <ListRow key={c.id} selected={c.id === sel} leading={<i className="st-dot" style={{ background: tintOf(c) }} />} meta={count(photosOf(c, files).length)} onClick={() => setSel(c.id)} onDblClick={() => { close(); onPick(c); }}><FileLabel f={c} /></ListRow>)}
         </List>
       ) : <p className="st-note">There is no collection yet. Use “Group into a collection”.</p>}
     </Dialog>

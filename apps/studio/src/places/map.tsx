@@ -7,7 +7,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { Button, Dialog, cx } from "@openclapper/design";
 import type { FileRec } from "../api";
 import { kindOf } from "../fileKinds";
-import type { Definition } from "../props";
+import { labelOf, labelTip, ownNameOf, type Definition } from "../props";
 
 export interface LatLng { lat: number; lng: number }
 const START: LatLng = { lat: 51, lng: 10 };
@@ -58,13 +58,13 @@ export function MapView({ items, defs, current, onCurrent, onOpen, onAddPosition
       const pop = document.createElement("div");
       pop.className = "pl-pop";
       pop.innerHTML = `<strong></strong><small></small>`;
-      pop.querySelector("strong")!.textContent = f.name;
-      pop.querySelector("small")!.textContent = `${kindOf(f.type).label} · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
+      pop.querySelector("strong")!.textContent = labelOf(f);
+      pop.querySelector("small")!.textContent = `${ownNameOf(f) ? `${ownNameOf(f)} · ` : ""}${kindOf(f.type).label} · ${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}`;
       const open = document.createElement("button");
       open.type = "button"; open.className = "oc-btn oc-btn--sm"; open.textContent = "Open";
       open.onclick = () => onOpen(f);
       pop.appendChild(open);
-      L.marker([p.lat, p.lng], { icon: pinIcon(kindOf(f.type).color, f.id === current), title: f.name }).addTo(g).bindPopup(pop).on("click", () => onCurrent(f.id));
+      L.marker([p.lat, p.lng], { icon: pinIcon(kindOf(f.type).color, f.id === current), title: labelTip(f) }).addTo(g).bindPopup(pop).on("click", () => onCurrent(f.id));
     }
     if (!fitted.current && placed.length) {
       fitted.current = true;

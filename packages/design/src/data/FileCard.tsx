@@ -32,8 +32,11 @@ export function UploadBadge({ state, className, ...rest }: { state: UploadState 
  * collection, and the collection itself, carry the collection's colour (`tint`) as a `mark`.
  */
 export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "name" | "selected"> {
+  /** What the file is called: its label, which can be something else than its name. */
   name: string;
-  /** The typed query of the list it is in: what matched in the name is marked. */
+  /** The file's own name, where `name` is another label of it: quieter, before the facts. */
+  own?: string | null;
+  /** The typed query of the list it is in: what matched in the names is marked. */
   query?: string;
   meta?: ComponentChildren;
   /** The picture, or the file type's icon. */
@@ -57,7 +60,9 @@ export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   nameEdit?: ComponentChildren;
 }
 
-export function FileCard({ name, query = "", meta, art, picture, badge, selected, dropTarget, onOpen, stack, tint, mark = "bar", upload, nameEdit, className, style, ...rest }: FileCardProps) {
+export function FileCard({ name, own: ownName, query = "", meta, art, picture, badge, selected, dropTarget, onOpen, stack, tint, mark = "bar", upload, nameEdit, className, style, ...rest }: FileCardProps) {
+  // While the name is edited in the label's place it is not said twice.
+  const own = nameEdit ? null : ownName;
   const [scrub, setScrub] = useState<{ i: number; x: number } | null>(null);
   const move = (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
     if (!stack || stack.srcs.length < 2) return;
@@ -77,8 +82,8 @@ export function FileCard({ name, query = "", meta, art, picture, badge, selected
         {upload && <UploadBadge state={upload} className="oc-filecard__upload" />}
       </span>
       {nameEdit ? <span className="oc-filecard__name is-edited">{nameEdit}</span>
-        : <span className="oc-filecard__name" data-filename title={name}>{tint && mark === "dot" && <i className="oc-filecard__dot" />}<Highlight text={name} query={query} /></span>}
-      {meta != null && <span className="oc-filecard__meta">{meta}</span>}
+        : <span className="oc-filecard__name" data-filename title={own ? `${name} · ${own}` : name}>{tint && mark === "dot" && <i className="oc-filecard__dot" />}<Highlight text={name} query={query} /></span>}
+      {(own || meta != null) && <span className="oc-filecard__meta">{own && <Highlight text={own} query={query} />}{own && meta != null && " · "}{meta}</span>}
     </div>
   );
 }

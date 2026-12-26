@@ -27,6 +27,8 @@ import { at as atTime, blocksOf, filmOf, type Seg } from "../timeline/cut";
 import { tip } from "../shortcuts";
 import { count } from "../count";
 import type { AppProps } from "./registry";
+import { OwnName } from "../labels";
+import { labelOf, labelTip } from "../props";
 
 /** A timeline in the master: all it plays, where it starts and how long it lasts. */
 interface Reel { file: FileRec; segs: Seg[]; clips: number; start: number; len: number }
@@ -91,11 +93,11 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
     <div className="tl-stage">
       <div className={cx("sh-stage", (!seg || (seg.kind !== "pic" && seg.kind !== "prog")) && "is-empty")}>
         {!reels.length ? <EmptyState icon="film" title="The master timeline is empty">Add timelines from the Timelines panel: they play one after the other.</EmptyState>
-          : !seg ? <div className="tl-card"><Icon name="timeline" size={20} /><strong>{here?.file.name}</strong><span>An empty timeline.</span></div>
-            : seg.kind === "placeholder" ? <div className="tl-card"><Icon name="hourglass" size={20} /><strong>{inside!.block.clip.title || "Placeholder"}</strong><span>A placeholder in “{here!.file.name}”.</span></div>
-              : !stageSeen ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>Missing</strong><span>A file of “{here!.file.name}” is gone or has no picture.</span></div>
+          : !seg ? <div className="tl-card"><Icon name="timeline" size={20} /><strong>{here && labelOf(here.file)}</strong><span>An empty timeline.</span></div>
+            : seg.kind === "placeholder" ? <div className="tl-card"><Icon name="hourglass" size={20} /><strong>{inside!.block.clip.title || "Placeholder"}</strong><span>A placeholder in “{labelOf(here!.file)}”.</span></div>
+              : !stageSeen ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>Missing</strong><span>A file of “{labelOf(here!.file)}” is gone or has no picture.</span></div>
                 : <div className="sh-box"><Pic seen={stageSeen} mode={mode} overlay={overlaySrc(seg.overlay)} /></div>}
-        {here && <span className="sh-caption"><b className="tl-chap" style={{ background: `var(--cat-${CHAPTER_COLOURS[ci % 8]})` }}>{here.file.name}</b>{inside?.block.file?.name ?? inside?.block.clip.title ?? ""}</span>}
+        {here && <span className="sh-caption"><b className="tl-chap" style={{ background: `var(--cat-${CHAPTER_COLOURS[ci % 8]})` }}>{labelOf(here.file)}</b>{(inside?.block.file && labelOf(inside.block.file)) ?? inside?.block.clip.title ?? ""}</span>}
       </div>
       <div className="tl-transport">
         <Button size="sm" variant="quiet" icon="skip-back" label="To the start" onClick={() => seek(0)} />
@@ -120,22 +122,22 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
     <div className="tl-scroll" onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(160, Math.max(1, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
-        <div className="tl-chapters">{reels.map((r, i) => <button type="button" key={r.file.id} style={{ left: px(r.start), width: px(r.len), "--c": `var(--cat-${CHAPTER_COLOURS[i % 8]})` }} onClick={() => pick(r)}><Icon name="timeline" size={10} />{r.file.name}</button>)}</div>
+        <div className="tl-chapters">{reels.map((r, i) => <button type="button" key={r.file.id} style={{ left: px(r.start), width: px(r.len), "--c": `var(--cat-${CHAPTER_COLOURS[i % 8]})` }} onClick={() => pick(r)}><Icon name="timeline" size={10} />{labelOf(r.file)}</button>)}</div>
         <div className="tl-track">
           {reels.map((r, i) => {
             // A film strip: as many pictures as the width holds, the first and the last always.
             const cells = r.segs.length ? filmOf(r.segs, Math.floor(px(r.len) / 96)) : [];
             return (
-              <div key={r.file.id} data-sort role="button" tabIndex={0} className={cx("tl-clip", sel === r.file.id && "is-current")} style={{ width: Math.max(24, px(r.len)), ...sort.style(i) }} title={r.file.name}
+              <div key={r.file.id} data-sort role="button" tabIndex={0} className={cx("tl-clip", sel === r.file.id && "is-current")} style={{ width: Math.max(24, px(r.len)), ...sort.style(i) }} title={labelTip(r.file)}
                 onPointerDown={sort.start(i)} onClick={() => pick(r)} onDblClick={() => open(r.file)}>
                 <span className="tl-clip__cells">
                   {cells.map((s, k) => { const sn = seenOf(s); return <span key={k} className="tl-cell" style={{ flex: 1 }}><span className="sh-item__art sh-box">{sn ? <Pic seen={sn} /> : <span className="tl-cell__none"><Icon name={s.kind === "placeholder" ? "hourglass" : "warning"} /></span>}</span></span>; })}
                 </span>
-                <span className="tl-clip__label"><AppIcon {...fileSlate(r.file)} size={20} /><b>{r.file.name}</b><i className="oc-num">{clock(r.len)}</i></span>
+                <span className="tl-clip__label"><AppIcon {...fileSlate(r.file)} size={20} /><b>{labelOf(r.file)}</b><i className="oc-num">{clock(r.len)}</i></span>
               </div>
             );
           })}
-          {sort.ghost((i) => <div className="tl-clip is-current" style={{ width: "100%" }}><span className="tl-clip__label"><b>{reels[i].file.name}</b></span></div>)}
+          {sort.ghost((i) => <div className="tl-clip is-current" style={{ width: "100%" }}><span className="tl-clip__label"><b>{labelOf(reels[i].file)}</b></span></div>)}
         </div>
         <Playhead left={16 + px(Math.min(t, total))} scrub={scrub} />
       </div>
@@ -155,15 +157,15 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
         {reels.map((r, i) => (
           <li key={r.file.id} data-sort className={cx("tl-file", sel === r.file.id && "is-on")} style={sortL.style(i)} onPointerDown={sortL.start(i)} onClick={() => pick(r)} onDblClick={() => open(r.file)}>
             <Icon name="grip" size={12} /><b className="oc-num">{i + 1}</b>
-            <span className="sh-pickrow__name">{r.file.name}<small className="oc-num">{count(r.clips, "clip")} · {clock(r.len)}</small></span>
+            <span className="sh-pickrow__name">{labelOf(r.file)}<small className="oc-num">{count(r.clips, "clip")} · {clock(r.len)}</small></span>
             <Button size="sm" variant="quiet" icon="close" label="Remove from the master" data-nodrag onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); save(order.filter((x) => x !== r.file.id)); }} />
           </li>
         ))}
-        {sortL.ghost((i) => <div className="tl-file is-on"><Icon name="grip" size={12} /><span className="sh-pickrow__name">{reels[i].file.name}</span></div>)}
+        {sortL.ghost((i) => <div className="tl-file is-on"><Icon name="grip" size={12} /><span className="sh-pickrow__name">{labelOf(reels[i].file)}</span></div>)}
       </ul>
       <p className="sh-note">Not in the master</p>
       <ul className="tl-files">
-        {outside.map((x) => <li key={x.id} className="tl-file" onDblClick={() => open(x)}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-pickrow__name">{x.name}<small className="oc-num">{count(((x.body as Partial<TimelineBody> | undefined)?.clips ?? []).length, "clip")}</small></span><Button size="sm" variant="quiet" icon="plus" onClick={() => save([...order, x.id])}>Add</Button></li>)}
+        {outside.map((x) => <li key={x.id} className="tl-file" onDblClick={() => open(x)}><AppIcon {...fileSlate(x)} size={20} /><span className="sh-pickrow__name">{labelOf(x)}<small className="oc-num"><OwnName f={x} sep=" · " />{count(((x.body as Partial<TimelineBody> | undefined)?.clips ?? []).length, "clip")}</small></span><Button size="sm" variant="quiet" icon="plus" onClick={() => save([...order, x.id])}>Add</Button></li>)}
         {!outside.length && <li className="sh-note">Every timeline of the project is in the master.</li>}
       </ul>
       <div className="sh-row" style={{ borderBottom: 0 }}><Button size="sm" icon="plus" onClick={() => void newTimeline()}>New timeline</Button></div>

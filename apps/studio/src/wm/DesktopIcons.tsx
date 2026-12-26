@@ -16,6 +16,8 @@ import { cellAt, cellKey, cellSpot, layOut, nearestFreeCell, type Cell, type Gri
 import { useOverlay } from "./overlays";
 import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
+import { FileLabel } from "../labels";
+import { labelOf, namesOf, ownNameOf } from "../props";
 
 const CELL = { w: 92, h: 96 };
 const PAD = 12;
@@ -31,14 +33,14 @@ function ShortcutPicker({ files, onPick, close }: { files: readonly FileRec[]; o
   useEffect(() => { box.current?.querySelector("input")?.focus(); }, []);
   const map = store.byId(files);
   const hitApps = apps().filter((a) => matchesSearch(q, [a.name]));
-  const hitFiles = files.filter((f) => !f.internal_of && f.type !== "shortcut" && f.fixed !== "desktop" && matchesSearch(q, [f.name])).slice(0, 40);
+  const hitFiles = files.filter((f) => !f.internal_of && f.type !== "shortcut" && f.fixed !== "desktop" && matchesSearch(q, namesOf(f))).slice(0, 40);
   return (
     <Dialog fixed title="New shortcut" onClose={close}>
       <div ref={box} className="st-pick">
         <SearchInput value={q} onChange={setQ} placeholder="Apps, folders and files" />
         <List className="st-pick__list">
           {hitApps.map((a) => <ListRow key={a.id} leading={<AppIcon {...appSlate(a.id)} size={20} />} meta="App" onClick={() => { close(); onPick({ app: a.id }); }}><Highlight text={a.name} query={q} /></ListRow>)}
-          {hitFiles.map((f) => { const l = lookOf(f, map); return <ListRow key={f.id} leading={<AppIcon {...l.slate} size={20} />} meta={kindOf(f.type).label} onClick={() => { close(); onPick({ file: f }); }}><Highlight text={f.name} query={q} /></ListRow>; })}
+          {hitFiles.map((f) => { const l = lookOf(f, map); return <ListRow key={f.id} leading={<AppIcon {...l.slate} size={20} />} meta={kindOf(f.type).label} onClick={() => { close(); onPick({ file: f }); }}><FileLabel f={f} query={q} /></ListRow>; })}
           {!hitApps.length && !hitFiles.length && <ListRow disabled>Nothing matches</ListRow>}
         </List>
       </div>
@@ -215,7 +217,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
         const folderLike = kindOf(f.type).holds;
         return (
           <div key={f.id} className="st-icon" style={at(f.id)} data-icon-id={f.id} onPointerDown={dragStart(f.id)} {...(folderLike ? dropInto(f) : {})}>
-            <FileTile name={f.name} icon={art.icon(f, 36)} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id} nameEdit={naming.edit(f)}
+            <FileTile name={labelOf(f)} own={ownNameOf(f)} icon={art.icon(f, 36)} shortcut={l.shortcut} selected={sel.includes(f.id)} dropTarget={drops.over === f.id} nameEdit={naming.edit(f)}
               onClick={(e) => { naming.click(e, f.id, sel.length === 1 && sel[0] === f.id); pick(f.id, e); }} onDblClick={() => open(f)} onContextMenu={(e) => iconMenu(f, e)} />
           </div>
         );

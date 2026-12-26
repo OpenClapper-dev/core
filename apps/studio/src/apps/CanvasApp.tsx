@@ -21,6 +21,7 @@ import { useProjects } from "../projects";
 import { useUser } from "../user";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
+import { labelOf } from "../props";
 
 const SAVE_AFTER_MS = 700;
 const RENEW_MS = 20_000;
@@ -35,7 +36,7 @@ const SEND_MS = 120;
 const MAX_SEND = 1_000_000;
 
 export const baseOf = (f: FileRec | undefined): BasePhoto | null => (f && f.type === "photo" ? {
-  id: f.id, name: f.name, src: imageUrl(f.id, "preview"), aspect: f.photo && f.photo.height ? f.photo.width / f.photo.height : 4 / 3,
+  id: f.id, name: labelOf(f), src: imageUrl(f.id, "preview"), aspect: f.photo && f.photo.height ? f.photo.width / f.photo.height : 4 / 3,
   view: f.photo?.angle_of_view ? { horizontal: f.photo.angle_of_view.horizontal, vertical: f.photo.angle_of_view.vertical } : null,
 } : null);
 
@@ -193,7 +194,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   const base = baseOf(baseId ? byId.get(baseId) : undefined);
   const presets = presetsIn(files).map((p) => ({ id: p.id, name: p.name, body: p.body }));
   const photos: PlaceablePhoto[] = files.filter((f) => f.type === "photo" && f.photo?.stored.preview).sort((a, b) => (b.photo!.taken_at ?? "").localeCompare(a.photo!.taken_at ?? ""))
-    .map((f) => ({ id: f.id, name: f.name, thumb: imageUrl(f.id, "thumbnail"), src: imageUrl(f.id, "preview") }));
+    .map((f) => ({ id: f.id, name: f.name, label: labelOf(f), thumb: imageUrl(f.id, "thumbnail"), src: imageUrl(f.id, "preview") }));
 
   async function save() {
     pending.current = null;

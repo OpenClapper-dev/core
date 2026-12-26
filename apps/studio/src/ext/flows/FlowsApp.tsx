@@ -33,6 +33,7 @@ import { Customize, usePanelHides } from "./customize";
 import { LightInspect, ObjectInspect, ObjectsInspect, PaperDialog, PlacePalette, placeLight, StagePane, type StageDrawing, type StagePhoto, type StageSel, type StageTool } from "./stage";
 import { imageUrl } from "../../media";
 import { toEdit, toStore } from "../../canvas/geometry";
+import { labelOf } from "../../props";
 
 const SAVE_AFTER_MS = 400;
 const TRACK_MODELS = CATALOGUE.filter((m) => m.type === "light" || m.type === "camera");
@@ -259,7 +260,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const [flash, setFlash] = useState<string | null>(null);
   const { files: projectFiles } = store.useRoot({ project: projectId });
   const photos = useMemo<StagePhoto[]>(() => (projectFiles ?? []).filter((x) => x.type === "photo" && x.photo?.stored.preview)
-    .map((x) => ({ id: x.id, name: x.name, thumb: imageUrl(x.id, "thumbnail"), src: imageUrl(x.id, "preview") })), [projectFiles]);
+    .map((x) => ({ id: x.id, name: labelOf(x), thumb: imageUrl(x.id, "thumbnail"), src: imageUrl(x.id, "preview") })), [projectFiles]);
   // One selection: choosing in the lanes lets go of what was chosen on the stage, and the other way round (pickOnStage).
   useEffect(() => { if (sel.size || tile || trackPick) setStageSel(null); }, [sel, tile, trackPick]);
   // What is chosen on the stage must still be there (an undo, someone else's save).
