@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { Image } from "expo-image";
-import { describePhotoFrame, framesOf, pictureIn, TAKEN, throughFrame, type FramedPhoto, type FrameRect, type PhotoThrough } from "@openclapper/model";
+import { describePhotoFrame, framesOf, pictureIn, TAKEN, throughFrame, type FramedPhoto, type FrameRect, type PhotoFrame, type PhotoThrough } from "@openclapper/model";
 import { useLibraryMap, usePresets } from "../media/library";
 import { Block, Button, catColor, FIXED, Icon, ListRow, makeStyles, SectionLabel, Seg, useTheme } from "../ui";
 
@@ -52,6 +52,14 @@ export function FramedPicture({ src, aspect, through, mode }: { src: { uri: stri
   );
 }
 
+/** What a frame is, below its name; where the name says that already, what kind of frame. */
+function metaOf(f: PhotoFrame, photo: FramedPhoto, presetName: (id: string) => string | undefined): string | undefined {
+  if (f.id === TAKEN) return "When taken";
+  const what = describePhotoFrame(f, photo, presetName);
+  if (!f.name.includes(what)) return what;
+  return f.kind === "aspect" ? "Aspect ratio" : f.kind === "free" ? `Free-form · ${f.format?.[0]} × ${f.format?.[1]} mm` : undefined;
+}
+
 /** The section of a photo's page: how it is looked at, its frames to pick from, and the way to change them. */
 export function PhotoFrames({ photo, look, onEdit }: { photo: FramedPhoto; look: ReturnType<typeof usePhotoThrough>; onEdit?: () => void }) {
   const files = useLibraryMap(), { c } = useTheme();
@@ -60,7 +68,7 @@ export function PhotoFrames({ photo, look, onEdit }: { photo: FramedPhoto; look:
       <Block><SectionLabel>Frames</SectionLabel></Block>
       {look.all.length > 0 && <Block><Seg block options={[{ id: "crop", label: "Crop" }, { id: "mask", label: "Mask" }, { id: "outline", label: "Outline" }, { id: "full", label: "Full" }]} value={look.mode} onChange={look.setMode} accessibilityLabel="View mode" /></Block>}
       {look.all.map(({ frame: f }) => (
-        <ListRow key={f.id} title={f.name} meta={f.id === TAKEN ? "When taken" : describePhotoFrame(f, photo, (id) => files.get(id)?.name)} selected={look.mode !== "full" && look.through?.frame.id === f.id} onPress={() => look.pick(f.id)}
+        <ListRow key={f.id} title={f.name} meta={metaOf(f, photo, (id) => files.get(id)?.name)} selected={look.mode !== "full" && look.through?.frame.id === f.id} onPress={() => look.pick(f.id)}
           trailing={f.id === TAKEN ? <Icon name="camera" /> : <View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: catColor(c, f.color) }} />} />
       ))}
       {onEdit && <Block><Button kind="secondary" icon="frame" label={look.all.length ? "Edit the frames" : "Try cameras and lenses"} onPress={onEdit} /></Block>}
