@@ -198,7 +198,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const seen = shown ? see(shown.ref, ctx, shown.def, pic?.u ?? 0) : null;
   const entry = seen?.file && !seen.missing ? seen.file : null;
   const overlayFile = prog && pdoc?.overlay ? map.get(pdoc.overlay) : undefined;
-  const overlaySrc = overlayFile && !overlayFile.deleted_at && overlayFile.updated_at !== overlayFile.created_at ? api.renderUrl(overlayFile, "render") : null;
+  const overlaySrc = overlayFile && !overlayFile.deleted_at && overlayFile.rendered ? api.renderUrl(overlayFile, "render") : null;
   const over = item && prog?.overlayShown ? overlaySrc : null;
   const internal = files.filter((x) => x.internal_of === f.id);
   const cover = coverOf({ type: f.type, refs: contentRefs }, map);

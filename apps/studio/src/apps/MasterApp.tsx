@@ -81,7 +81,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   const open = (x: FileRec) => openFile(x, map);
   const sort = useSort("x", (a, b) => save(moved(order, a, b)));
   const sortL = useSort("y", (a, b) => save(moved(order, a, b)));
-  const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.updated_at !== o.created_at ? api.renderUrl(o, "render") : null; };
+  const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.rendered ? api.renderUrl(o, "render") : null; };
   const seenOf = (s: Seg, u = 0) => (s.ref && s.kind !== "missing" ? see(s.ref, ctx, s.def ?? null, u) : null);
   const px = (ms: number) => (ms / 1000) * scale;
   const chosen = reels.find((r) => r.file.id === sel) ?? null;

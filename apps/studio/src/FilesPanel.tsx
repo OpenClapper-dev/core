@@ -153,7 +153,7 @@ interface Member { key: string; label: string; seen: Seen | null; overlay?: stri
 function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, ctx: PicCtx, photosIn: (c: FileRec) => FileRec[]): Member[] {
   if (f.type === "collection") return photosIn(f).map((p) => ({ key: p.id, label: labelOf(p), seen: see({ to: p.id }, ctx), ref: { to: p.id } }));
   if (f.type === "shot") {
-    const over = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && o.updated_at !== o.created_at ? renderUrl(o, "render") : null; };
+    const over = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o?.rendered ? renderUrl(o, "render") : null; };
     const segs = blocksOf([{ id: "preview", file: f.id, ms: 1 }], map)[0]?.segs ?? [];
     return segs.map((s, i) => ({ key: String(i), label: `Picture ${i + 1}`, seen: s.ref ? see(s.ref, ctx, s.def ?? null) : null, overlay: over(s.overlay), ref: null }));
   }

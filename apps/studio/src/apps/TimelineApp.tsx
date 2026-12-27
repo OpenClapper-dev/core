@@ -272,7 +272,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   useEffect(() => { if (useFile) void api.fetchUses(useFile.id).then(setUses, () => setUses([])); else setUses([]); }, [useFile?.id]);
   const track = useRef<HTMLDivElement>(null), view = useRef<HTMLDivElement>(null);
   const defs = readerOf(files).defs;
-  const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.updated_at !== o.created_at ? api.renderUrl(o, "render") : null; };
+  const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.rendered ? api.renderUrl(o, "render") : null; };
   const clipLabel = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : b.clip.frame ? `${labelOf(b.file)} · ${((b.file.body as unknown as CanvasBody | undefined)?.frames ?? []).find((x) => x.id === b.clip.frame)?.name ?? "frame"}` : labelOf(b.file));
   const seenOf = (s: Seg, u = 0) => (s.ref ? see(s.ref, ctx, s.def ?? null, u) : null);
 

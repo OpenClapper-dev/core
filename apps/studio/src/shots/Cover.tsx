@@ -18,7 +18,7 @@ function small(s: Seen): Seen {
   const f = s.file;
   // A photo, or a canvas never saved, which shows its base photo; the thumbnail is the first image that arrives.
   if (s.src?.endsWith("size=preview")) return { ...s, src: s.src.replace("size=preview", "size=thumbnail") };
-  if (f?.type !== "canvas" || !f.updated_at || f.updated_at === f.created_at || s.source === "own" || s.source === "default") return s;
+  if (f?.type !== "canvas" || !f.rendered || s.source === "own" || s.source === "default") return s;
   // A canvas's thumbnail is cut to its picture already.
   return { ...s, src: renderUrl(f, "thumbnail"), aspect: s.rect ? (s.rect.w * s.aspect) / s.rect.h : s.aspect, rect: undefined, inner: null };
 }
