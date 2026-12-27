@@ -6,7 +6,8 @@ import { authHeaders, sketchImageUrl, getFile, webUrl, type FileRec } from "../a
 import { libraryFile, loadLibrary } from "../media/library";
 import { useNames } from "../media/values";
 import { useBack } from "../shell/back";
-import { Block, Button, FIXED, Header, Hint, makeStyles, Screen, type, useTheme } from "../ui";
+import { Block, Button, FIXED, Header, Hint, makeStyles, Screen, type, useKeyboardOver, useTheme } from "../ui";
+import { editorMessage } from "./editorMessage";
 
 /** A sketch on the phone (docs/features/sketch.md): its picture, and the editor, the Studio's in a web view (the tablet's way to draw). */
 export function SketchPage({ sketch, back, onEdit }: { sketch: FileRec; back: () => void; onEdit: () => void }) {
@@ -35,35 +36,39 @@ export function SketchPage({ sketch, back, onEdit }: { sketch: FileRec; back: ()
   );
 }
 
-/** The longest wait for the editor's last save as it closes. */
-const CLOSE_MS = 5000;
+/** The longest wait for the editor's last save as it closes; a board draws its picture from everything on it. */
+const CLOSE_MS = { sketch: 5000, photo: 5000, board: 10_000 } as const;
+const SAYS = { sketch: "Sketch", photo: "Framing", board: "Board" } as const;
 /**
- * An editor of the Studio in a web view (05-composition.md: the embedded way first): a sketch, or a photo's framing
- * mode. The web view opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
+ * An editor of the Studio in a web view (05-composition.md: the embedded way first): a sketch, a board, or a photo's
+ * framing mode. The web view opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
  * sends it on to the editor page. Back closes it; the editor saves on its own and lets the lock go.
  */
 export const SketchWeb = (p: { id: string; name: string; onClose: () => void; active: boolean }) => <EditorWeb type="sketch" {...p} />;
-export function EditorWeb({ type: kind, id, name, onClose, active }: { type: "sketch" | "photo"; id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
+export function EditorWeb({ type: kind, id, name, onClose, active, opens = [], onOpen }: { type: keyof typeof SAYS; /** The types of file this app can open for the editor, and what opens one. */ opens?: readonly string[]; onOpen?: (id: string) => void; id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
   const { name: theme } = useTheme();
   const s = useStyles();
   const [error, setError] = useState<string | null>(null);
   const web = useRef<WebView>(null), loaded = useRef(false), wait = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [closing, setClosing] = useState(false);
+  // The page ends above the keyboard, as every screen: what is typed in a panel at its foot stays in sight.
+  const box = useRef<View>(null), over = useKeyboardOver(box);
   const gone = () => { if (wait.current) clearTimeout(wait.current); wait.current = null; void loadLibrary(); onClose(); };
   /** The web view goes without a word to its page: the page saves the last change and lets the lock go first, and answers "closed". A second press does not wait. */
   const close = () => {
     if (closing || error || !loaded.current) { gone(); return; }
     setClosing(true);
-    wait.current = setTimeout(gone, CLOSE_MS);
+    wait.current = setTimeout(gone, CLOSE_MS[kind]);
     web.current?.injectJavaScript('if (window.openclapperClose) window.openclapperClose(); else window.ReactNativeWebView.postMessage("closed"); true;');
   };
   useEffect(() => () => { if (wait.current) clearTimeout(wait.current); }, []);
   useBack(close, active);
+  const hear = (data: string) => { const m = editorMessage(data); if (!m) return; if ("closed" in m) gone(); else if (!closing) onOpen?.(m.open); };
   return (
-    <View style={s.page}>
-      <Header title={name} sub={closing ? "Saving…" : `${kind === "photo" ? "Framing" : "Sketch"} · saves on its own`} onBack={close} />
+    <View ref={box} collapsable={false} style={[s.page, over > 0 && { paddingBottom: over }]}>
+      <Header title={name} sub={closing ? "Saving…" : `${SAYS[kind]} · saves on its own`} onBack={close} />
       {error ? <Block><Text style={s.err}>{error}</Text><Hint>The editor needs a connection to the server.</Hint></Block> : (
-        <WebView ref={web} onLoadEnd={() => { loaded.current = true; }} onMessage={(e) => { if (e.nativeEvent.data === "closed") gone(); }} source={{ uri: webUrl(`/#/embed/${kind}/${id}?theme=${theme}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
+        <WebView ref={web} onLoadEnd={() => { loaded.current = true; }} onMessage={(e) => hear(e.nativeEvent.data)} overScrollMode="never" source={{ uri: webUrl(`/#/embed/${kind}/${id}?theme=${theme}${opens.length ? `&opens=${opens.join(",")}` : ""}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
           setSupportMultipleWindows={false} startInLoadingState renderLoading={() => <ActivityIndicator style={{ marginTop: 32 }} />}
           onError={(e) => setError(e.nativeEvent.description || "The editor could not be opened")} onHttpError={(e) => setError(`The server answered ${e.nativeEvent.statusCode}`)} />
       )}

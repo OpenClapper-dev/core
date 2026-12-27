@@ -85,13 +85,13 @@ export function loadLibrary(): Promise<void> {
       // Sketches without their bodies (those can be large): a sketch's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; sketches made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
-      // Flows and timelines by name only (no bodies), so Files and a shot's content name them offline; a shortcut with what it opens.
+      // Boards by name too: their page shows their picture. Flows and timelines by name only (no bodies), so Files and a shot's content name them offline; a shortcut with what it opens.
       // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,sketch", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
-        listFiles(root, { type: "flow,timeline", values: true }),
+        listFiles(root, { type: "flow,timeline,board", values: true }),
       ]);
       store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named], loaded: new Date().toISOString() });
       if (settings.get().keepProject) void keepOnPhone();

@@ -16,7 +16,7 @@ export interface LockControlProps {
 }
 
 export function LockControl({ what, editing, by, onStop, onEdit, onTakeOver }: LockControlProps) {
-  if (editing) return <Button size="sm" variant="quiet" icon="eye" title="Saves it; someone else can edit it then" onClick={onStop}>Stop editing</Button>;
+  if (editing) return <Button size="sm" variant="quiet" icon="eye" title="Saves it; someone else can edit it then" aria-label="Stop editing" onClick={onStop}><span className="oc-lock__word">Stop editing</span></Button>;
   const own = by === "You";
   return (
     <span className="oc-lock">

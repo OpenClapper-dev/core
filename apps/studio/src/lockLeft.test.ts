@@ -39,3 +39,16 @@ test("what a page leaves is let go by the next page of the tab, once, and only f
   await after.free("b");
   assert.deepEqual(gone, ["a h1"]);
 });
+
+test("whoever takes the page away waits for the last save, also past the patience of the next window", async () => {
+  const l = new LocksLeft(async () => {}, storage(), { patience: 1 });
+  let saved!: () => void, over = false;
+  void l.close("a", "h1", () => new Promise<void>((r) => { saved = r; }));
+  void l.gone("a").then(() => { over = true; });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(over, false);
+  saved();
+  await turn();
+  assert.equal(over, true);
+  await l.gone("a");
+});

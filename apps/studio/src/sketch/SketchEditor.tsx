@@ -4,14 +4,14 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  Button, Checkbox, colorCss, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, PropertyLine, PropertyList, PropertySection, Segmented, Select, StatusBar, Switch, TextArea, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow, useDropTargets, type Dragged,
+  Button, Checkbox, colorCss, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, PropertyLine, PropertyList, PropertySection, Segmented, Select, StatusBar, Switch, TextArea, Toolbar, ToolbarSpacer, ToolRail, cx, dockCollapse, dockShow, dockShown, useDropTargets, type DockSheets, type Dragged,
 } from "@openclapper/design";
 import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, lookFilter, newId, NO_LOOK, StencilPicker, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
 import { GRID_PX, paperSize, resizePaper, type Look, type SketchBody, type SketchComment as Comment } from "@openclapper/model";
 import "./sketch.css";
 import { contextMenu } from "../hosts";
 import { bind, useKeys } from "../keys";
-import { usePanels } from "../panels";
+import { useEditorPanels } from "../panels";
 import { setPrefs, usePrefs } from "../prefs";
 import type { BasePhoto } from "./base";
 import { keyFor, tip } from "../shortcuts";
@@ -55,6 +55,8 @@ export interface SketchEditorProps {
   backdrop?: ComponentChildren;
   /** Mounted in another app (the tablet's web view): its own key for the panel layout. */
   hosted?: boolean;
+  /** The whole page of that web view, whose header names the sketch; and how its panels show on a small screen. */
+  alone?: boolean; sheets?: DockSheets;
   /** Told the document the editor stands in: what is drawn from the sketch elsewhere (its render) takes theme and fonts from it. */
   page?: { current: Document | null };
   /** Whether its window has the focus: keys act only then. */
@@ -62,7 +64,7 @@ export interface SketchEditorProps {
 }
 
 export function SketchEditor(props: SketchEditorProps) {
-  const { base, photos, me, access } = props;
+  const { base, photos, me, access, sheets } = props;
   const locked = !access.editing;
   // The body is the app's; a change starts from the newest one, also between two draws.
   const { surface, comments, colours } = props.body;
@@ -81,8 +83,12 @@ export function SketchEditor(props: SketchEditorProps) {
 
   const [sel, setSel] = useState<string[]>([]);
   const [rootSel, setRootSel] = useState(false);
-  const [panels, setPanels] = usePanels("sketch", { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"], collapsed: true }], sizes: [1, 1] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
-  const setTab = (id: string) => setPanels(dockShow(panels, id, false));
+  const [panels, setPanels] = useEditorPanels("sketch", { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"], collapsed: true }], sizes: [1, 1] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "comments"] }], sizes: [1, 1] } }, { hosted: props.hosted, sheets, list: ["files", "properties", "layers", "comments"] });
+  // Where one panel shows at a time it is the person who changes it.
+  const setTab = (id: string) => { if (!sheets) setPanels(dockShow(panels, id, false)); };
+  // The photo asked for was chosen: the sheet it was chosen in covers most of the paper.
+  const under = useRef(base?.id);
+  useEffect(() => { if (sheets && base && base.id !== under.current && dockShown(panels, "files")) setPanels(dockCollapse(panels, "files", true)); under.current = base?.id; }, [base?.id]);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { if (props.page && root.current) props.page.current = root.current.ownerDocument; });
   /** Too narrow for what a tool draws with beside the rest of the toolbar: it gets a row of its own, always there while editing, so the paper keeps its size (as on a flow's stage). */
@@ -94,7 +100,7 @@ export function SketchEditor(props: SketchEditorProps) {
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const narrow = width < 1080;
+  const narrow = width < 1080 && sheets !== "side";
   const [redraw, setRedraw] = useState<string | null>(null);
   const [selC, setSelC] = useState<string | null>(null);
   const [showC, setShowC] = useState(true);
@@ -166,7 +172,7 @@ export function SketchEditor(props: SketchEditorProps) {
   /** The Files panel to choose the photo in. */
   const pickPhoto = (label: string) => <Button size="sm" icon="image" onClick={() => setPanels(dockShow(panels, "files"))}>{label}</Button>;
   const drops = useDropTargets(), photoIn = (d: Dragged) => (locked ? null : photos.in(d));
-  const under = drops.target("under", { accepts: (d) => !!photoIn(d), onDrop: (d) => props.onBase(photoIn(d)) });
+  const onto = drops.target("under", { accepts: (d) => !!photoIn(d), onDrop: (d) => props.onBase(photoIn(d)) });
   const [gridCell, setGridCell] = useState(surface.kind === "blank" && surface.grid ? surface.grid : 60);
   /** The view's zoom at which a paper of this size shows at `s` screen pixels per paper pixel (the stage is fitted to the view). */
   const zoomFor = (s: number, w: number, h: number) => {
@@ -281,25 +287,25 @@ export function SketchEditor(props: SketchEditorProps) {
   return (
     <div ref={root} className={cx("sk", props.hosted && "sk--hosted")}>
       <div className="sk-work">
-        <EditorLayout className="sk-editor" dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 340, left: 400, bottom: 260 }, panels: [
+        <EditorLayout className="sk-editor" dock={{ layout: panels, onLayoutChange: setPanels, sheets, zoneSizes: { right: 340, left: 400, bottom: 260 }, panels: [
           { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={setTool} tools={[move, scaleTool, { separator: true }, ...rest.slice(0, 6), { separator: true }, ...rest.slice(6, 8), { separator: true }, ...rest.slice(8)]} /></div> },
-          { id: "files", title: "Files", icon: "folder", body: photos.panel },
+          { id: "files", title: "Files", icon: "folder", tall: true, body: photos.panel },
           { id: "properties", title: "Properties", icon: "sliders", body: <PropertyList {...ro} className={cx("sk-inspector", ro.className)}>{propsTab}</PropertyList> },
           { id: "layers", title: "Layers", icon: "layers", body: <PropertyList {...ro} className={cx("sk-inspector", ro.className)}>{layersTab}</PropertyList> },
           { id: "comments", title: `Comments · ${comments.filter((c) => !c.resolved).length}`, icon: "comment", body: <PropertyList className="sk-inspector">{commentsTab}</PropertyList> },
         ] }}
           toolbar={<><Toolbar>
-            <strong className="sk-title" title={typeof props.title === "string" ? props.title : undefined}>{props.title}</strong>
+            {!props.alone && <strong className="sk-title" title={typeof props.title === "string" ? props.title : undefined}>{props.title}</strong>}
             <LockControl what="sketch" {...access} />
-            <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "sketch", "undo")} disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "sketch", "redo")} disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
+            {!(props.alone && locked) && <><Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "sketch", "undo")} disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "sketch", "redo")} disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} /></>}
             {!narrow && drawOptions}
             <ToolbarSpacer />
-            <ZoomButtons view={view} labels={{ out: tip("Zoom out", "sketch", "zoomOut"), fit: tip("Fit the sketch into the view", "sketch", "fit"), in: tip("Zoom in", "sketch", "zoomIn") }} />
-            <SnapButton draw={draw} />
+            <ZoomButtons view={view} fingers={props.alone} labels={{ out: tip("Zoom out", "sketch", "zoomOut"), fit: tip("Fit the sketch into the view", "sketch", "fit"), in: tip("Zoom in", "sketch", "zoomIn") }} />
+            {!(props.alone && locked) && <SnapButton draw={draw} />}
             <Button size="sm" variant="quiet" icon="comment" selected={showC} aria-label={showC ? "Hide comments on the sketch" : "Show comments on the sketch"} title={showC ? "Hide comments on the sketch" : "Show comments on the sketch"} onClick={() => setShowC(!showC)}>{comments.filter((c) => !c.resolved).length || ""}</Button>
           </Toolbar>{narrow && !locked && <Toolbar className="sk-opts" aria-label="Tool options">{drawOptions}</Toolbar>}</>}
           canvas={<>
-            <div ref={view.fit} className={cx("sk-fit dr-view", drops.over === "under" && "is-drop")} style={{ "--aspect": aspect }} {...view.props} {...under}>
+            <div ref={view.fit} className={cx("sk-fit dr-view", drops.over === "under" && "is-drop")} style={{ "--aspect": aspect }} {...view.props} {...onto}>
               <div className="sk-stage" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / view.view.z }}>
                 <DrawObjects draw={draw} className={cx("sk-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}
                   remote={locked && props.remoteDraft?.tool !== "comment" ? props.remoteDraft : null}>

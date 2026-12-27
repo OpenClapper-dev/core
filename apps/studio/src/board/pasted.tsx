@@ -102,6 +102,8 @@ export function usePasted({ f, files, projectId, off, active, host, at, middle, 
 
   return {
     over,
+    /** Pictures chosen on this device: they go to the middle of the view, as a dropped file does. */
+    add: (list: File[]) => { if (!off) void take(list, middle(), false); },
     /** For the element the board is seen in. */
     props: {
       onPointerMove: (e: PointerEvent) => { pointer.current = { clientX: e.clientX, clientY: e.clientY }; },

@@ -5,6 +5,7 @@ import { MAX_FILE_NAME, fileType, placementError } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
+import { getOutside } from "./elsewhere";
 import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
@@ -52,9 +53,11 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
     openFile(t.file, files);
     return;
   }
-  if (kindOf(f.type).holds) { openFolder(f.id, f.home, f.type); return; }
   // A file made only inside another (a shot's progression) opens with the file it lives in.
   if (f.internal_of && fileType(f.type)?.insideOf) { const parent = files.get(f.internal_of); if (parent) { openFile(parent, files); return; } }
+  const outside = getOutside();
+  if (outside) { if (outside.types.includes(f.type)) outside.open(f.id); else toast(`“${labelOf(f)}” opens in the Studio`, { tone: "info" }); return; }
+  if (kindOf(f.type).holds) { openFolder(f.id, f.home, f.type); return; }
   // A filter opens in the file browser, which lists what matches it now.
   if (f.type === "filter") { launch({ app: "files", state: { filter: f.id } }); return; }
   const app = appFor(f.type);

@@ -7,6 +7,7 @@ import { layerOf, setDragCursor, viewOf } from "../drag/session";
 import { useSort, type SortOut } from "../drag/useSort";
 import { cx } from "../util";
 import { ResizablePanel } from "./ResizablePanel";
+import { SHUT, sheetShare, type DockSheets } from "./sheets.ts";
 import { dragBorder } from "./useGrip";
 
 export type DockZone = "left" | "right" | "bottom";
@@ -18,7 +19,7 @@ export type DockNode = DockGroup | DockSplit;
 /** Where every panel of a window sits: left and right of the middle, and below it. */
 export type DockLayout = Partial<Record<DockZone, DockNode | null>> & { /** The side opened last: the one that stays open where there is room for one only (`oneSide`). */ front?: DockSide };
 export type DockSide = "left" | "right";
-export interface DockPanel { id: string; title: string; icon?: IconName; /** The panel's own controls: a row inside the panel, under the head. The head carries only the tabs and the collapse button. */ actions?: ComponentChildren; body: ComponentChildren; /** Needs little room (a strip of tools): its place is only as big as its content, a rail at a side or beside another panel, a bar above or below one. */ slim?: boolean; /** A few settings: as big as its content along its split until its border is dragged (a double-click on the border returns it to its content), but otherwise a whole panel (name, collapse); the others share the rest. */ fit?: boolean }
+export interface DockPanel { id: string; title: string; icon?: IconName; /** The panel's own controls: a row inside the panel, under the head. The head carries only the tabs and the collapse button. */ actions?: ComponentChildren; body: ComponentChildren; /** Needs little room (a strip of tools): its place is only as big as its content, a rail at a side or beside another panel, a bar above or below one. */ slim?: boolean; /** A few settings: as big as its content along its split until its border is dragged (a double-click on the border returns it to its content), but otherwise a whole panel (name, collapse); the others share the rest. */ fit?: boolean; /** A list to look through: as a sheet (`sheets`) it opens taller. */ tall?: boolean }
 type Side = "left" | "right" | "top" | "bottom" | "center";
 type Target = { zone: DockZone } | { panel: string; side: Side } | { tab: string; before: boolean };
 
@@ -68,6 +69,9 @@ export const dockCollapse = (l: DockLayout, id: string, collapsed: boolean): Doc
 /** Whether a panel can be seen right now: in front of its tabs, in a place that is open. */
 export const dockShown = (l: DockLayout, id: string) => ZONES.some((z) => groupsOf(l[z]).some((g) => !g.collapsed && (g.active && g.tabs.includes(g.active) ? g.active : g.tabs[0]) === id));
 
+/** The layout with one of these panels open and the others folded, or all of them folded (null). */
+const dockOnly = (l: DockLayout, among: readonly DockPanel[], id: string | null): DockLayout => { const shut = among.reduce((x, p) => dockCollapse(x, p.id, true), l); return id === null ? shut : dockShow(shut, id); };
+
 /** The ids of every panel a layout places, for whoever keeps one to see whether it still fits the app's panels. */
 export const dockPanels = (l: DockLayout): string[] => ZONES.flatMap((z) => groupsOf(l[z]).flatMap((g) => g.tabs));
 
@@ -89,6 +93,11 @@ export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "chi
    * the other folds to its rail. The layout keeps both, so they are back once there is room.
    */
   oneSide?: boolean;
+  /**
+   * On a small screen (`sheetsFor`): no panel stands at a side. The slim ones are a strip, the others a row of buttons that
+   * open one panel at a time as a sheet, and the middle keeps the rest. Which one is open is the layout's: `dockShow`.
+   */
+  sheets?: DockSheets;
   /** The middle: what the panels are about. */
   children?: ComponentChildren;
 }
@@ -134,7 +143,42 @@ function useWidth(ref: RefObject<HTMLElement>, on: boolean): number {
   return width;
 }
 
-export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, children, className, ...rest }: DockProps) {
+/** How tall a sheet opens, as a share of the window. */
+const SHEET = 0.5, TALL = 0.72;
+/** The panels of a small screen, after the middle: the open one, the strip of tools, the buttons. */
+function Sheets({ panels, layout, onLayoutChange, sheets, root }: Pick<DockProps, "panels" | "layout" | "onLayoutChange"> & { sheets: DockSheets; root: RefObject<HTMLDivElement> }) {
+  const slim = panels.filter((p) => p.slim), rest = panels.filter((p) => !p.slim), below = sheets === "below";
+  const open = rest.find((p) => dockShown(layout, p.id)), show = (id: string | null) => onLayoutChange(dockOnly(layout, rest, id));
+  const [shares, setShares] = useState<Record<string, number>>({}), sheet = useRef<HTMLElement>(null);
+  const share = open ? shares[open.id] ?? (open.tall ? TALL : SHEET) : 0, set = (to: number) => setShares((was) => ({ ...was, [open!.id]: to }));
+  const pull = (e: JSX.TargetedPointerEvent<HTMLElement>) => {
+    const size = sheet.current!.offsetHeight, whole = root.current!.clientHeight, from = share;
+    let now = size;
+    dragBorder(e, true, { move: (d) => { now = size - d; set(sheetShare(now, whole)); }, drop: () => { if (now < whole * SHUT) { set(from); show(null); } }, cancel: () => set(from) });
+  };
+  return (
+    <>
+      {open && (
+        <section key="sheet" ref={sheet} className="oc-dock__sheet" aria-label={open.title} style={below ? { flexBasis: `${share * 100}%` } : undefined}>
+          <header className="oc-dock__sheethead">
+            {below && <button type="button" role="separator" aria-orientation="horizontal" aria-label={`Resize ${open.title}`} className="oc-dock__pull" onPointerDown={pull}
+              onKeyDown={(e) => { const d = e.key === "ArrowUp" ? 0.05 : e.key === "ArrowDown" ? -0.05 : 0; if (d) { e.preventDefault(); set(sheetShare(share + d, 1)); } }} />}
+            {open.icon && <Icon name={open.icon} />}<strong>{open.title}</strong>
+            <button type="button" className="oc-dock__fold" aria-label={`Close ${open.title}`} title="Close" onClick={() => show(null)}><Icon name="close" /></button>
+          </header>
+          {open.actions != null && <div className="oc-dock__actions">{open.actions}</div>}
+          <div key={open.id} className="oc-dock__body">{open.body}</div>
+        </section>
+      )}
+      {slim.length > 0 && <div key="strip" className="oc-dock__strip">{slim.map((p) => <div key={p.id}>{p.body}</div>)}</div>}
+      <div key="buttons" className="oc-dock__buttons" role="toolbar" aria-label="Panels">
+        {rest.map((p) => <button key={p.id} type="button" aria-expanded={p === open} className={cx("oc-dock__button", p === open && "is-open")} onClick={() => show(p === open ? null : p.id)}>{p.icon && <Icon name={p.icon} />}<span>{p.title}</span></button>)}
+      </div>
+    </>
+  );
+}
+
+export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, sheets, children, className, ...rest }: DockProps) {
   const root = useRef<HTMLDivElement>(null);
   const width = useWidth(root, oneSide);
   /** How wide each side was when it was last open. */
@@ -257,10 +301,11 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
   /** While a panel is dragged, an empty zone shows where it is. */
   const edge = (z: DockZone) => zones.includes(z) && !shown(z) && <div key={z} data-dock-zone={z} className={cx("oc-dock__edge", `oc-dock__edge--${z}`)}><Icon name="plus" size={12} />{z === "bottom" ? "Below" : z === "left" ? "Left" : "Right"}</div>;
   return (
-    <div ref={root} className={cx("oc-dock", oneSide && "oc-dock--oneside", className)} {...rest}>
-      {zoneEl("left")}
-      <div className="oc-dock__mid"><div className="oc-dock__center">{children}</div>{zoneEl("bottom")}{drag && edge("bottom")}</div>
-      {zoneEl("right")}
+    <div ref={root} className={cx("oc-dock", oneSide && !sheets && "oc-dock--oneside", sheets && `oc-dock--sheets is-${sheets}`, className)} {...rest}>
+      {!sheets && zoneEl("left")}
+      {/* Keyed: the middle stays the same one when the screen is turned and the panels change their shape. */}
+      <div key="mid" className="oc-dock__mid"><div className="oc-dock__center">{children}</div>{!sheets && zoneEl("bottom")}{drag && edge("bottom")}</div>
+      {sheets ? <Sheets key="sheets" panels={panels} layout={layout} onLayoutChange={onLayoutChange} sheets={sheets} root={root} /> : zoneEl("right")}
       {drag && (["left", "right"] as DockZone[]).map(edge)}
       {drag && createPortal(<>{drag.box && <div className="oc-dock__drop" style={{ left: drag.box[0], top: drag.box[1], width: drag.box[2], height: drag.box[3] }}>{drag.to && "side" in drag.to && drag.to.side === "center" && <span>As a tab</span>}</div>}</>, drag.layer)}
     </div>

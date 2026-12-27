@@ -2,7 +2,7 @@
 // the others watch it read-only as it changes. It saves every change on its own a moment after it was made, keeps the
 // history for undo and redo, and draws and uploads the board's picture once the board rests.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { EmptyState, Spinner, type SavedState } from "@openclapper/design";
+import { EmptyState, Spinner, type DockSheets, type SavedState } from "@openclapper/design";
 import { History, type Draft, type Steps } from "@openclapper/draw";
 import { boardRefs, emptyBoard, type BoardBody } from "@openclapper/model";
 import * as api from "../api";
@@ -48,7 +48,8 @@ function BoardView({ win, projectId, setTitle, setRoute, focused, close }: AppPr
 
 const bodyOf = (f: { body?: Record<string, unknown> }): BoardBody => ({ ...emptyBoard(), ...(f.body as Partial<BoardBody> | undefined) });
 
-function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; close: () => void }) {
+/** A board being edited or watched. `hosted`: alone in the phone app's web view (embed.tsx), on a small screen with its panels as `sheets`. */
+export function Editing({ f, files, bin, projectId, active, close, hosted, sheets }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; close?: () => void; hosted?: boolean; sheets?: DockSheets }) {
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
@@ -124,11 +125,11 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
   useEffect(() => { const first = drawn.current === null; drawn.current = looks; if (!first && lock.held()) soon("picture", PICTURE_AFTER_MS, picture); }, [looks]);
 
   return (
-    <BoardEditor f={f} files={files} projectId={projectId} body={body} onChange={change} steps={steps} placing={placing} active={active} page={page}
+    <BoardEditor f={f} files={files} projectId={projectId} body={body} onChange={change} steps={steps} placing={placing} active={active} page={page} hosted={hosted} sheets={sheets}
       access={lock.editing ? { editing: true, onStop: () => void lock.stop(async () => { await flush(); }) } : { editing: false, by: lock.by, onEdit: () => void lock.edit(), onTakeOver: () => void lock.takeOver() }}
       undo={{ can: history.canUndo, run: undo }} redo={{ can: history.canRedo, run: redo }} links={links}
       onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
-      menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void flush().then(() => binFiles({ project: projectId }, [f])).then(close) }]}
+      menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, ...(hosted ? [] : [{ separator: true } as const, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void flush().then(() => binFiles({ project: projectId }, [f])).then(close) } as const])]}
       saved={saved} onDraft={lock.sendDraft} remoteDraft={lock.editing ? null : remote}
       status={lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"} />
   );

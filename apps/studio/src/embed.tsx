@@ -1,22 +1,26 @@
-// An editor alone, for the phone and tablet app's web view (docs/features/sketch.md, "The tablet"): a sketch, or a
-// photo's framing mode (docs/features/media.md): `#/embed/sketch|photo/<id>?theme=light|dark`. No desktop, no taskbar: the app around it has its own header.
-// The session arrives as the cookie the web route set (GET /api/web).
+// An editor alone, for the phone and tablet app's web view (docs/features/sketch.md, "On the phone and the tablet"): a
+// sketch, a board, or a photo's framing mode (docs/features/media.md): `#/embed/sketch|board|photo/<id>?theme=light|dark`.
+// No desktop, no taskbar: the app around it has its own header, and opens the files a board leads to (`&opens=photo,shot`:
+// the types it has a page for; elsewhere.ts). The session arrives as the cookie the web route set (GET /api/web).
 import { useEffect, useState } from "preact/hooks";
-import { EmptyState, Spinner } from "@openclapper/design";
+import { EmptyState, sheetsFor, Spinner, type DockSheets } from "@openclapper/design";
 import * as api from "./api";
+import { Editing as EditingBoard } from "./apps/BoardApp";
 import { Editing } from "./apps/SketchApp";
+import { openMessage, setOutside } from "./elsewhere";
 import { byId, useRoot } from "./files";
 import { saveFrames } from "./framing/frames";
 import { PhotoEditor } from "./framing/PhotoEditor";
 import { Hosts } from "./hosts";
 import { usePeople } from "./people";
 import { loadPrefs } from "./prefs";
+import { loadProjects, useProjects } from "./projects";
 import { setTheme } from "./theme";
 import { boot, useUser } from "./user";
 
-export const embedOf = (hash: string): { kind: string; id: string; theme: string | null } | null => {
-  const m = /^#\/embed\/([a-z][a-z0-9-]{1,39})\/([0-9a-f-]{36})(?:\?(.*))?$/i.exec(hash);
-  return m ? { kind: m[1], id: m[2], theme: new URLSearchParams(m[3] ?? "").get("theme") } : null;
+export const embedOf = (hash: string): { kind: string; id: string; theme: string | null; opens: string[] } | null => {
+  const m = /^#\/embed\/([a-z][a-z0-9-]{1,39})\/([0-9a-f-]{36})(?:\?(.*))?$/i.exec(hash), q = new URLSearchParams(m?.[3] ?? "");
+  return m ? { kind: m[1], id: m[2], theme: q.get("theme"), opens: (q.get("opens") ?? "").split(",").filter(Boolean) } : null;
 };
 
 /** An editor an extension offers to the phone's web view (`#/embed/<type>/<id>`): it gets the file and its project. */
@@ -36,27 +40,40 @@ export function EmbedFile({ kind, id, theme }: { kind: string; id: string; theme
   return embeds.get(kind)!({ file, projectId: file.project_id });
 }
 
-/** The core's own editors: a sketch, a photo's framing mode. */
-export const isCoreEmbed = (kind: string): kind is "sketch" | "photo" => kind === "sketch" || kind === "photo";
-export function EmbedEditor({ kind, id, theme }: { kind: "sketch" | "photo"; id: string; theme: string | null }) {
+/** The core's own editors: a sketch, a board, a photo's framing mode. */
+type CoreKind = "sketch" | "board" | "photo";
+export const isCoreEmbed = (kind: string): kind is CoreKind => kind === "sketch" || kind === "board" || kind === "photo";
+
+/** How the panels show on this screen, as it is turned; and what is pressed made large enough for a finger (`data-touch`). */
+function useSmallScreen(on: boolean): DockSheets | undefined {
+  const now = () => (on ? sheetsFor(window.innerWidth, window.screen) : undefined);
+  const [sheets, setSheets] = useState(now);
+  useEffect(() => { const read = () => setSheets(now()); window.addEventListener("resize", read); return () => window.removeEventListener("resize", read); }, []);
+  useEffect(() => { if (on) document.documentElement.dataset.touch = sheets ?? ""; }, [sheets]);
+  return sheets;
+}
+
+export function EmbedEditor({ kind, id, theme, opens }: { kind: CoreKind; id: string; theme: string | null; opens: readonly string[] }) {
   const user = useUser();
   // The account's preferences, as on the desktop: the text size used last (#571), where the panels sit.
   const who = user.status === "signed-in" ? user.me.user.id : null;
   useEffect(() => { if (who) void loadPrefs(who, true); }, [who]);
   const [file, setFile] = useState<api.FileRec | null | "gone">(null);
-  const [project, setProject] = useState<api.Project | undefined>();
-  useEffect(() => { if (theme === "light" || theme === "dark") setTheme(theme); void boot(); }, []);
+  const sheets = useSmallScreen(kind !== "photo");
+  useEffect(() => { if (theme === "light" || theme === "dark") setTheme(theme); setOutside({ types: opens, open: (to) => window.ReactNativeWebView?.postMessage(openMessage(to)) }); void boot(); }, []);
   useEffect(() => {
     if (user.status !== "signed-in") return;
     void api.get<{ file: api.FileRec }>(`/api/files/${id}`).then((r) => setFile(r.file), () => setFile("gone"));
   }, [user.status]);
   const projectId = file && file !== "gone" ? file.project_id : null;
-  useEffect(() => { if (projectId) void api.fetchProjects().then((ps) => setProject(ps.find((p) => p.id === projectId)), () => {}); }, [projectId]);
+  const { list } = useProjects(), project = list?.find((p) => p.id === projectId);
+  useEffect(() => { if (projectId) void loadProjects(); }, [projectId]);
   if (user.status === "checking" || (user.status === "signed-in" && file === null)) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open the {kind} from the app again.</EmptyState>;
-  if (file === "gone" || !file || file.type !== kind || !projectId) return <EmptyState icon={kind === "photo" ? "image" : "brush"} title={`This ${kind} is gone`}>It was deleted, or it is not yours to open.</EmptyState>;
+  if (file === "gone" || !file || file.type !== kind || !projectId) return <EmptyState icon={kind === "photo" ? "image" : kind === "board" ? "board" : "brush"} title={`This ${kind} is gone`}>It was deleted, or it is not yours to open.</EmptyState>;
   if (file.type === "photo") return <EmbeddedPhoto file={file} projectId={projectId} />;
-  return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.live} me={user.me.user} />;
+  if (file.type === "board") return <EmbeddedBoard file={file} projectId={projectId} sheets={sheets} />;
+  return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.live} me={user.me.user} sheets={sheets} />;
 }
 
 declare global { interface Window { /** For the app around the page: closes the editor, then posts "closed". */ openclapperClose?: () => void; ReactNativeWebView?: { postMessage: (data: string) => void } } }
@@ -79,16 +96,25 @@ function EmbeddedPhoto({ file, projectId }: { file: api.FileRec; projectId: stri
   return <div className="fr-standalone"><PhotoEditor hosted f={f} files={files} map={byId(files)} projectId={projectId} active framing onFraming={() => {}} /><Hosts /></div>;
 }
 
-function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.LiveUpdates | undefined; me: api.Me["user"] }) {
+function EmbeddedBoard({ file, projectId, sheets }: { file: api.FileRec; projectId: string; sheets: DockSheets | undefined }) {
+  const { files, bin } = useRoot({ project: projectId });
+  const f = files?.find((x) => x.id === file.id), closing = useClosing(() => api.locksLeft.gone(file.id));
+  if (closing || !files) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
+  // Moved to the recycle bin meanwhile, here or elsewhere.
+  if (!f) return <EmptyState icon="board" title="This board is gone">It was deleted or moved to the recycle bin.</EmptyState>;
+  return <div className="bd-standalone"><EditingBoard hosted sheets={sheets} f={f} files={files} bin={bin ?? []} projectId={projectId} active /><Hosts /></div>;
+}
+
+function Embedded({ file, projectId, workspaceId, live, me, sheets }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.LiveUpdates | undefined; me: api.Me["user"]; sheets: DockSheets | undefined }) {
   const { files } = useRoot({ project: projectId });
   const people = usePeople(workspaceId);
   const current = files?.find((f) => f.id === file.id) ?? null;
   // The last change is saved and the lock let go (lockLeft.ts) before the app hears that it is closed.
-  const closing = useClosing(() => api.locksLeft.free(file.id));
+  const closing = useClosing(() => api.locksLeft.gone(file.id));
   if (!files || !current || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   return (
     <div className="sk-standalone">
-      <Editing live={live} file={current} files={files} projectId={projectId} active hosted alone me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
+      <Editing live={live} file={current} files={files} projectId={projectId} active hosted alone sheets={sheets} me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
       <Hosts />
     </div>
   );

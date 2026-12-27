@@ -42,6 +42,8 @@ export interface AppFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   second?: ComponentChildren;
   /** Panels around the middle (see Dock); `onReset` puts them back to the app's own arrangement. */
   dock?: Omit<DockProps, "children"> & { onReset: () => void };
+  /** The frame is the whole page inside another app, whose header names the file: its icon and name are left out. */
+  hosted?: boolean;
   /** The status bar: counts and the selection. */
   status: ComponentChildren;
   /** The middle: what the panels are about. */
@@ -50,29 +52,34 @@ export interface AppFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
 
 const RESET = "frame.panels";
 
-export function AppFrame({ slate, name, file, onRename, lock, saved, tools, views, action, menu = [], second, dock, status, children, className, ...rest }: AppFrameProps) {
+export function AppFrame({ slate, name, file, onRename, lock, saved, tools, views, action, menu = [], second, dock, hosted, status, children, className, ...rest }: AppFrameProps) {
   const { onReset, ...panels } = dock ?? {};
+  // Sheets are not arranged: there is nothing to put back.
+  const arranged = !!onReset && !dock?.sheets;
   const items: MenuItemData[] = [
-    ...(onReset ? [{ id: RESET, label: "Reset panels", icon: "refresh" as const }] : []),
-    ...(onReset && menu.length ? [{ separator: true as const }] : []),
+    ...(arranged ? [{ id: RESET, label: "Reset panels", icon: "refresh" as const }] : []),
+    ...(arranged && menu.length ? [{ separator: true as const }] : []),
     ...menu.map((m): MenuItemData => { if ("separator" in m) return m; const { run: _run, ...item } = m; return item; }),
   ];
   const pick = (id: string) => { if (id === RESET) onReset?.(); else for (const m of menu) if (!("separator" in m) && m.id === id) m.run(); };
+  // On a screen held sideways height is what is short: the second bar goes into the first.
+  const flat = dock?.sheets === "side";
   const middle = <div className="oc-app__main">{children}</div>;
   return (
     <div className={cx("oc-app", className)} {...rest}>
       <Toolbar>
-        <AppIcon kind={slate.kind} glyph={slate.glyph} color={slate.color} stick={slate.stick} size={24} />
-        {onRename ? <TextInput key={file} size="sm" className="oc-app__rename" value={name} required aria-label="Name" maxLength={120} onCommit={onRename} /> : <strong className="oc-app__name">{name}</strong>}
+        {!hosted && <AppIcon kind={slate.kind} glyph={slate.glyph} color={slate.color} stick={slate.stick} size={24} />}
+        {hosted ? null : onRename ? <TextInput key={file} size="sm" className="oc-app__rename" value={name} required aria-label="Name" maxLength={120} onCommit={onRename} /> : <strong className="oc-app__name">{name}</strong>}
         {lock}
         {saved}
         {tools}
+        {flat && second}
         <ToolbarSpacer />
         {views}
         {action}
         {items.length > 0 && <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={items} onSelect={pick} />}
       </Toolbar>
-      {second && <Toolbar>{second}</Toolbar>}
+      {second && !flat && <Toolbar>{second}</Toolbar>}
       {dock ? <Dock {...(panels as Omit<DockProps, "children">)}>{middle}</Dock> : middle}
       <StatusBar>{status}</StatusBar>
     </div>

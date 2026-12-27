@@ -99,4 +99,10 @@ Only what lies in the view, and half a view around it, is drawn, and a picture i
 
 ## On the phone
 
-Not yet: boards are not listed there ([#610](https://github.com/OpenClapper-dev/core/issues/610), the last step).
+- **Board** is a tab one adds (Settings, Tabs on this device, or the Studio's Devices; off by default), on the shared [start screen](phone-app.md#start-screens-srcappsstartscreentsx-597): the boards changed last, New (needs a connection; it opens in the editor), search, Browse in Files. **Files** lists boards in their folders and with a chip of their own.
+- **A board's page** (`apps/mobile/src/apps/BoardView.tsx`) shows its picture as it was last saved, kept on the phone once seen, so it is there offline. **Edit the board** needs a connection.
+- **The editor** is the Studio's in a web view (`#/embed/board/<id>`), as for a [sketch](sketch.md#on-the-phone-and-the-tablet): signed in, under the edit lock, saving on its own. Back waits up to 10 s ("Saving…"; a second press does not) for the last save, the picture and the lock.
+- **Its panels are sheets** on a phone and an upright tablet ([on a small screen](../design.md#on-a-small-screen)); a tablet held sideways has them at the sides, Files folded at first.
+- **By finger**: one finger draws or moves, two pan and zoom, a long press opens the menu. An area is taken by 40 px of the screen around its bar at any zoom (files in it are pressed first). The magnifier with the percentage shows everything. Without a Shift key several objects are selected by a box from the empty board.
+- **Files** are added with the plus in the Files sheet. **Pictures of the phone** come in with the picture button (the system's chooser): photos made inside the board, as a dropped image is. A finger has no paste there.
+- **Opening a placed file** (a double tap, Open in the menu or the properties) shows its page of the phone app over the board, for photos, sketches, shots, sets and locations; back returns to the board, which keeps its lock meanwhile. The page asks the app with `{"open":"<id>"}`, and the app says in the address which types it opens (`opens=`). Show in Files and Move to the recycle bin are not offered there.

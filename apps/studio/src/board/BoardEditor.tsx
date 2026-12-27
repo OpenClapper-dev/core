@@ -4,7 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Button, Checkbox, colorCss, cx, dockShow, DropdownMenu, EmptyState, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type Dragged, type FrameMenuItem, type SavedState,
+  AppFrame, AppIcon, Button, Checkbox, colorCss, cx, dockShow, DropdownMenu, EmptyState, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type DockSheets, type Dragged, type FrameMenuItem, type SavedState,
 } from "@openclapper/design";
 import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
@@ -14,13 +14,14 @@ import {
 import "./board.css";
 import type { FileRec } from "../api";
 import type { BrowserSession } from "../browser";
+import { getOutside, opensHere } from "../elsewhere";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { fileSlate } from "../fileKinds";
 import { openFile, releaseFile, showInFiles } from "../fileOps";
 import * as store from "../files";
 import { contextMenu, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
-import { usePanels } from "../panels";
+import { useEditorPanels } from "../panels";
 import { picksIn } from "../picking";
 import { setPrefs, usePrefs } from "../prefs";
 import { PropertySections } from "../propertyEditors";
@@ -67,9 +68,11 @@ export interface BoardEditorProps {
   /** Told the document the board stands in: its picture takes theme and fonts from it. */
   page: { current: Document | null };
   active: boolean;
+  /** Alone in the phone app's web view, which names the board and has no other window; and how its panels show on a small screen. */
+  hosted?: boolean; sheets?: DockSheets;
 }
 
-export function BoardEditor({ f, files, projectId, body, onChange, steps: history, links, placing, access, undo, redo, onRename, menu, saved, onDraft, remoteDraft, status, page, active }: BoardEditorProps) {
+export function BoardEditor({ f, files, projectId, body, onChange, steps: history, links, placing, access, undo, redo, onRename, menu, saved, onDraft, remoteDraft, status, page, active, hosted, sheets }: BoardEditorProps) {
   const locked = !access.editing, { map } = placing, { surface } = body;
   const now = useRef(body);
   now.current = body;
@@ -115,7 +118,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   /** What the next file chosen in the Files panel is for: it takes the place of this placed file, or this area stands for it. */
   const [asking, setAsking] = useState<{ id: string; as: "place" | "area" } | null>(null);
   const replacing = asking?.as === "place" ? asking.id : null, naming = asking?.as === "area" ? asking.id : null;
-  const [panels, setPanels, resetPanels] = usePanels("board", { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"] }], sizes: [1, 1] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers"] }], sizes: [3, 2] } });
+  const [panels, setPanels, resetPanels] = useEditorPanels("board", { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"], ...(hosted ? { collapsed: true } : {}) }], sizes: [1, 1] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers"] }], sizes: [3, 2] } }, { hosted, sheets, list: ["files", "properties", "layers"] });
   const session = useRef<BrowserSession | null>(null);
 
   // ---------- The surface ----------
@@ -139,7 +142,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   useEffect(() => { if (room && room.w > 0 && !opened.current) { opened.current = true; view.reset(); } }, [room]);
   const cell = surface.grid ? cellsAt(surface.grid, z) : null;
 
-  function onSelect(ids: string[], from: From): void { setSel(ids); if (asking && ids.join() !== asking.id) setAsking(null); if (ids.length && from !== "layers") setPanels(dockShow(panels, "properties", false)); }
+  function onSelect(ids: string[], from: From): void { setSel(ids); if (asking && ids.join() !== asking.id) setAsking(null); if (ids.length && from !== "layers" && !sheets) setPanels(dockShow(panels, "properties", false)); }
   const open = (o: AreaObject) => { const x = map.get(fileBehind(o) ?? ""); if (x) openFile(x, map); };
   const nameOf = (o: Obj) => (o.kind === "area" ? areaLook(o, placing).label : placed(o).label);
   const fileMenu = (os: readonly Obj[], held: boolean): DrawMenuEntry[] => {
@@ -155,9 +158,9 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     const show = (id: string, label: string, t: Through | undefined): DrawMenuEntry => ({ id, label, checked: o.through?.frame === t?.frame && o.through?.as === t?.as, run: () => setThrough(o.id, t) });
     return [
       ...link, ...(link.length ? [{ separator: true } as const] : []),
-      { id: "open", label: "Open", icon: "external", disabled: !x, run: () => open(o) },
+      ...(x && !opensHere(x.type) ? [] : [{ id: "open", label: "Open", icon: "external", disabled: !x, run: () => open(o) } as const]),
       ...(held ? [] : [{ id: "replace", label: "Replace with…", icon: "refresh", run: () => replace(o.id) } as const]),
-      { id: "files", label: "Show in Files", icon: "folder-open", disabled: !x, run: () => { if (x) showInFiles(x, map); } },
+      ...(getOutside() ? [] : [{ id: "files", label: "Show in Files", icon: "folder-open", disabled: !x, run: () => { if (x) showInFiles(x, map); } } as const]),
       ...(o.file && timesOf(o.file) > 1 ? [{ id: "next", label: "Go to the next place", icon: "arrow-right", kbd: keyFor("board", "nextPlace"), run: () => nextPlace(o) } as const] : []),
       ...(free.length ? [{ id: "unlink", label: "Remove the link", icon: "close", run: () => relink(free.map((l) => ({ link: l, file: o.file!, on: false }))) } as const] : []),
       ...(x?.internal_of === f.id && !locked ? [{ id: "release", label: "Make it a project file…", icon: "external", run: () => void releaseFile(x) } as const] : []),
@@ -170,7 +173,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     const inIt = objects.filter((x) => states.areas.get(o.id)?.unlinked.includes(x.id)), more = states.areas.get(o.id)?.notPlaced ?? [], x = map.get(fileBehind(o) ?? "");
     return [
       ...link,
-      ...(x ? [{ id: "open", label: "Open", icon: "external", run: () => open(o) } as const] : []),
+      ...(x && opensHere(x.type) ? [{ id: "open", label: "Open", icon: "external", run: () => open(o) } as const] : []),
       ...(!locked && inIt.length ? [{ id: "linkall", label: `Link the ${count(inIt.length, "file")} in it`, icon: "link", run: () => restore(inIt) } as const] : []),
       ...(!locked && more.length ? [{ id: "placeall", label: `Place ${count(more.length, "more file")}`, icon: "plus", run: () => placeIn(o.id, more) } as const] : []),
     ];
@@ -242,8 +245,10 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     change({ objects: os });
     draw.setTool("select"); onSelect([o.id], "surface");
   };
+  /** The file asked for was chosen: where one panel shows at a time, what it was chosen for is back in front. */
+  const answered = () => { if (sheets && asking) setPanels(dockShow(panels, "properties")); setAsking(null); };
   /** What an area stands for, and does. */
-  const bindTo = (id: string, link: AreaLink | null) => { alter(id, ({ link: _was, ...o }) => ({ ...o, ...(link ? { link } : {}) })); setAsking(null); };
+  const bindTo = (id: string, link: AreaLink | null) => { alter(id, ({ link: _was, ...o }) => ({ ...o, ...(link ? { link } : {}) })); answered(); };
   /** The middle of what is seen, in units; asked when a file is added, since the panel is not drawn again while the view moves. */
   const seenNow = useRef(view.view);
   seenNow.current = view.view;
@@ -259,7 +264,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       const s = placedSize(placed({ file }).aspect ?? 4 / 3), k = Math.max(o.w, o.h) / Math.max(s.w, s.h), w = s.w * k, h = s.h * k;
       return { ...o, file, x: o.x + (o.w - w) / 2, y: o.y + (o.h - h) / 2, w, h };
     });
-    setAsking(null);
+    answered();
     landed(before, [id], []);
   };
   const ask = (id: string, as: "place" | "area") => { setSel([id]); setAsking({ id, as }); setPanels(dockShow(panels, "files")); };
@@ -318,7 +323,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
         {naming === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
         {stands === "file" && look.file && naming !== o.id && <>
           <PropertyLine><span className="bd-of" title={labelTip(look.file)}><AppIcon {...fileSlate(look.file)} size={20} /><strong>{look.label}</strong></span></PropertyLine>
-          <div className="dr-bar"><Button size="sm" icon="external" onClick={() => open(o)}>Open</Button><Button size="sm" onClick={() => ask(o.id, "area")}>Choose another…</Button></div>
+          <div className="dr-bar">{opensHere(look.file.type) && <Button size="sm" icon="external" onClick={() => open(o)}>Open</Button>}<Button size="sm" onClick={() => ask(o.id, "area")}>Choose another…</Button></div>
           <PropertyLine label="On drop"><Select size="sm" aria-label="What a file dropped in gets" value={linkKey(l!)} onChange={(k) => bindTo(o.id, options.find((x) => linkKey(x) === k)!)}
             options={options.map((x) => ({ value: linkKey(x), label: x.kind === "file" ? `Gets it as ${placing.defs.find((d) => d.id === x.property)!.name}` : "Goes into its content" }))} /></PropertyLine>
         </>}
@@ -349,7 +354,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       <>
         <PropertyLine><span className="bd-of" title={x && labelTip(x)}>{x && <AppIcon {...fileSlate(x)} size={20} />}<strong>{p.label}</strong></span></PropertyLine>
         <div className="dr-bar">
-          <Button size="sm" icon="external" disabled={!x} onClick={() => open(o)}>Open</Button>
+          {(!x || opensHere(x.type)) && <Button size="sm" icon="external" disabled={!x} onClick={() => open(o)}>Open</Button>}
           <Button size="sm" selected={replacing === o.id} aria-pressed={replacing === o.id} onClick={() => (replacing === o.id ? setAsking(null) : replace(o.id))}>Replace with…</Button>
         </div>
         {replacing === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
@@ -408,22 +413,33 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   );
   // Long lists, and nothing in them depends on the view: they are left alone while it moves.
   const quiet = [objects, files, sel, asking, panels, locked];
-  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={naming ? "the area stands for the next one" : replacing ? "the next one replaces the selected file" : "photos, sketches, shots, sets and locations only"} disabled={locked} session={session} />, quiet);
+  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={naming ? "the area stands for the next one" : replacing ? "the next one replaces the selected file" : "photos, sketches, shots, sets and locations only"} disabled={locked} alone={hosted} session={session} />, quiet);
   const layers = useMemo(() => <PropertyList {...ro}><DrawLayers draw={draw} /></PropertyList>, [...quiet, draw.open]);
+
+  // By finger there is no pasting and no dragging in from outside: pictures of this device are chosen.
+  const chooser = useRef<HTMLInputElement>(null);
+  const fromDevice = hosted && <>
+    <Button size="sm" variant="quiet" icon="image" label="Add pictures from this device" onClick={() => chooser.current?.click()} />
+    <input ref={chooser} type="file" accept="image/*" multiple hidden onChange={(e) => { const el = e.currentTarget; pasted.add([...(el.files ?? [])]); el.value = ""; }} />
+  </>;
 
   const n = objs.filter((o) => o.kind === "file").length, areas = objs.filter((o) => o.kind === "area").length, drawn = objs.filter((o) => o.kind !== "group").length - n - areas;
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={onRename} menu={menu}
-      lock={<LockControl what="board" {...access} />} saved={<SavedMark state={saved} />}
+    <AppFrame hosted={hosted} slate={fileSlate(f)} name={f.name} file={f.id} onRename={onRename} menu={menu}
+      lock={<LockControl what="board" {...access} />} saved={!(hosted && locked) && <SavedMark state={saved} />}
       tools={<>
-        <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "board", "undo")} disabled={locked || !undo.can} onClick={undo.run} />
-        <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "board", "redo")} disabled={locked || !redo.can} onClick={redo.run} />
-        <ZoomButtons view={view} labels={{ out: tip("Zoom out", "board", "zoomOut"), fit: tip("Show everything", "board", "fit"), in: tip("Zoom in", "board", "zoomIn") }} />
+        {/* Who only watches in the phone app needs the room to read who edits. */}
+        {!(hosted && locked) && <>
+          <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "board", "undo")} disabled={locked || !undo.can} onClick={undo.run} />
+          <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "board", "redo")} disabled={locked || !redo.can} onClick={redo.run} />
+          {fromDevice}
+        </>}
+        <ZoomButtons view={view} fingers={hosted} labels={{ out: tip("Zoom out", "board", "zoomOut"), fit: tip("Show everything", "board", "fit"), in: tip("Zoom in", "board", "zoomIn") }} />
       </>}
       second={locked ? undefined : <><DrawOptions draw={draw} /><ToolbarSpacer /><SnapButton draw={draw} /></>}
-      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 440, right: 320 }, panels: [
+      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, sheets, zoneSizes: { left: 440, right: 320 }, panels: [
         { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={setTool} tools={[move, scaleTool, { separator: true }, ...rest.slice(0, 6), { separator: true }, ...rest.slice(6)]} /></div> },
-        { id: "files", title: "Files", icon: "folder", body: filesPanel },
+        { id: "files", title: "Files", icon: "folder", tall: true, body: filesPanel },
         { id: "properties", title: "Properties", icon: "info", body: properties },
         { id: "layers", title: "Layers", icon: "layers", body: layers },
       ] }}
@@ -437,7 +453,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
             {pasted.view}
           </DrawOverlay>
         </div>
-        {!objs.length && !draw.draft && <div className="bd-empty"><EmptyState icon="board" title="An empty board">{locked ? "" : "Drag files here from the Files panel, paste an image, or draw."}</EmptyState></div>}
+        {!objs.length && !draw.draft && <div className="bd-empty"><EmptyState icon="board" title="An empty board">{locked ? "" : hosted ? "Add files from the Files panel, or draw." : "Drag files here from the Files panel, paste an image, or draw."}</EmptyState></div>}
         <StencilPicker draw={draw} />
       </div>
     </AppFrame>

@@ -10,7 +10,7 @@ import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
 import { DRAWN, emptyGroup, hasFill, isOwn, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
-import { lockOf, underPoint } from "./locks.ts";
+import { lockOf, underPoint, type Under } from "./locks.ts";
 import { can, freeOf, menuFor, type DrawMenuEntry, type MenuAction, type MenuKey } from "./menu.ts";
 import { measureIn, rgbOf, textFontReady, textZoom } from "./measure.ts";
 import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
@@ -584,7 +584,9 @@ export function useDraw(s: DrawSurface) {
     if (!pointing) { e.preventDefault(); return; }
     if (on.closest(".dr-sel, .dr-node")) { openMenu(e, ids, "surface"); return; }
     if (isTheirs(on)) { e.preventDefault(); return; }
-    const p = toPx(at(e), paper), under = underPoint(live.current, p, paper, scale);
+    // A title that reaches further than it looks (a finger's) is worked out by nothing but where the press landed.
+    const title = on.closest(".dr-grab")?.closest<HTMLElement>("[data-obj]")?.dataset.obj;
+    const p = toPx(at(e), paper), under: Under = title && byId.has(title) ? { id: title, lock: false } : underPoint(live.current, p, paper, scale);
     if (under && !under.lock) {
       const o = byId.get(under.id)!, id = o.group && !ids.includes(o.id) ? o.group : o.id;
       openMenu(e, ids.includes(id) ? ids : [id], "surface");
