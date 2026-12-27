@@ -2,13 +2,37 @@
 // sketch (sketch/render.ts) and of a board (board/render.ts) have in common.
 import { viewOf } from "@openclapper/design";
 import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, taper, textDrawing, type Colour } from "@openclapper/model";
+import { evenTone } from "./tone";
 import { isOwn, textFont, textFontReady, type Obj, type P } from "@openclapper/draw";
 
-/** A colour as the 2D canvas takes it: the design system's categorical colours are read from the page's tokens. */
-export function paint(page: Document, c: Colour | null | undefined): string {
+const token = (el: Element, c: Colour | null | undefined) => viewOf(el).getComputedStyle(el).getPropertyValue(c ? `--cat-${c}` : "--text-secondary").trim();
+/** The colour of a number in one theme, whichever the page has. */
+function inTheme(page: Document, theme: "light" | "dark", c: Colour | null | undefined): string {
+  const el = page.createElement("i");
+  el.dataset.theme = theme; el.hidden = true;
+  page.body.append(el);
+  const v = token(el, c);
+  el.remove();
+  return v;
+}
+/** A colour as it looks on a photo, which is dark as the framing's ground is. */
+export const paintOnPhoto = (page: Document, c: Colour) => (typeof c === "string" ? c : inTheme(page, "dark", c) || "#ffffff");
+/** The drawing colours in the tone that reads on both themes, by their number. */
+const even = new Map<number, string>();
+/**
+ * A colour as the 2D canvas takes it: the design system's categorical colours are read from the page's tokens. `clear`:
+ * for a picture without a ground, which is seen in both themes whichever it is made in (tone.ts); a colour of one's own
+ * stays as it is.
+ */
+export function paint(page: Document, c: Colour | null | undefined, clear = false): string {
   if (typeof c === "string") return c;
-  const v = viewOf(page.documentElement).getComputedStyle(page.documentElement).getPropertyValue(c ? `--cat-${c}` : "--text-secondary").trim();
-  return v || "#ffffff";
+  if (!clear) return token(page.documentElement, c) || "#ffffff";
+  const known = even.get(c ?? 0);
+  if (known) return known;
+  // Always from Sun's, so the picture is the same whoever saves it.
+  const v = inTheme(page, "light", c), tone = /^#[0-9a-f]{6}$/i.test(v) ? evenTone(v) : v || "#808080";
+  even.set(c ?? 0, tone);
+  return tone;
 }
 
 /** The pictures loaded last: a render draws the same ones with every save. */
@@ -40,14 +64,15 @@ export async function wordsReady(page: Document, objs: readonly Pick<Obj, "text"
 /**
  * One object on a surface of `W` × `H` px, `unit` px to a thousandth of its width (what stroke widths are in). `own` draws
  * what only the surface knows (a placed file, an area) into its box, already turned and as see-through as the object is.
+ * `clear`: the picture has no ground (`paint`).
  */
-export async function drawObject(g: CanvasRenderingContext2D, page: Document, o: Obj, { W, H, unit, own }: { W: number; H: number; unit: number; own?: (o: Obj) => Promise<void> }): Promise<void> {
+export async function drawObject(g: CanvasRenderingContext2D, page: Document, o: Obj, { W, H, unit, clear, own }: { W: number; H: number; unit: number; clear?: boolean; own?: (o: Obj) => Promise<void> }): Promise<void> {
   g.save();
   const t = o.kind === "text" ? textDrawing(o, W, H, unit) : null;
   const cx = (o.x + o.w / 2) * W, cy = t ? t.y + t.h / 2 : (o.y + o.h / 2) * H;
   if (o.rot) { g.translate(cx, cy); g.rotate((o.rot * Math.PI) / 180); g.translate(-cx, -cy); }
   g.globalAlpha = o.opacity;
-  const colour = paint(page, o.stroke);
+  const colour = paint(page, o.stroke, clear);
   if (o.kind === "pen" || o.kind === "line" || o.kind === "arrow") {
     const q = (o.pts ?? []).map((p): P => [(o.x + p[0] * o.w) * W, (o.y + p[1] * o.h) * H]);
     const pen = PENS[o.pen ?? "pen"];
@@ -65,10 +90,10 @@ export async function drawObject(g: CanvasRenderingContext2D, page: Document, o:
     g.beginPath();
     if (o.kind === "rect") g.rect(x + bw / 2, y + bw / 2, Math.max(0, w - bw), Math.max(0, h - bw));
     else g.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2 - bw / 2), Math.max(0, h / 2 - bw / 2), 0, 0, Math.PI * 2);
-    if (o.fill != null) { g.fillStyle = paint(page, o.fill); g.fill(); }
+    if (o.fill != null) { g.fillStyle = paint(page, o.fill, clear); g.fill(); }
     g.strokeStyle = colour; g.lineWidth = bw; g.stroke();
   } else if (t) {
-    if (o.fill != null) { g.fillStyle = paint(page, o.fill); g.fillRect(t.x, t.y, t.w, t.h); }
+    if (o.fill != null) { g.fillStyle = paint(page, o.fill, clear); g.fillRect(t.x, t.y, t.w, t.h); }
     g.font = textFont(page, t.size); g.textRendering = "geometricPrecision"; g.textBaseline = "alphabetic"; g.fillStyle = colour;
     for (const l of t.lines) g.fillText(l.text, l.x, l.y);
   } else if (isOwn(o.kind)) await own?.(o);

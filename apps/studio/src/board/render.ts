@@ -5,7 +5,7 @@ import { boundsOf, boxOf, toEdit, type Obj } from "@openclapper/draw";
 import { GLYPHS, glyphPaths } from "@openclapper/design/glyphs";
 import { viewOf } from "@openclapper/design";
 import { AREA, BOARD_UNIT, pictureIn, type BoardBody } from "@openclapper/model";
-import { drawObject, lineImage, load, paint, shownOf, wordsReady } from "../drawn";
+import { drawObject, lineImage, load, paint, paintOnPhoto, shownOf, wordsReady } from "../drawn";
 import type { AreaLook } from "./area";
 import { layoutOf, needsLarge, type Placed } from "./placed";
 
@@ -46,7 +46,7 @@ async function drawFile(g: CanvasRenderingContext2D, page: Document, o: Obj, p: 
     const s = Math.min(pic.w, pic.h) * 0.3, none = await load(lineImage(glyphPaths(GLYPHS[p.file ? p.glyph : "file"][1]), token(page, "--text-secondary")));
     if (none) g.drawImage(none, pic.x + (pic.w - s) / 2, pic.y + (pic.h - s) / 2, s, s);
   }
-  if (p.outline) { const r = p.outline.rect; g.strokeStyle = paint(page, p.outline.frame.color); g.lineWidth = e; g.strokeRect(pic.x + r.x * pic.w + e / 2, pic.y + r.y * pic.h + e / 2, r.w * pic.w - e, r.h * pic.h - e); }
+  if (p.outline) { const r = p.outline.rect; g.strokeStyle = paintOnPhoto(page, p.outline.frame.color); g.lineWidth = e; g.strokeRect(pic.x + r.x * pic.w + e / 2, pic.y + r.y * pic.h + e / 2, r.w * pic.w - e, r.h * pic.h - e); }
 }
 
 /** An area, as `AreaView` draws it, without what is only for who works on the board (what is not placed, what is wrong). */
@@ -90,7 +90,7 @@ export async function renderBoard({ page, body, placed, area }: BoardInput, long
   g.setTransform(scale, 0, 0, scale, (pad - all.x) * scale, (pad - all.y) * scale);
   let since = performance.now();
   for (const o of objs) {
-    await drawObject(g, page, o, { W: PLANE.w, H: PLANE.h, unit: 1, own: (x) => (x.kind === "area" ? drawArea(g, page, x, area(x)) : drawFile(g, page, x, placed(x), scale)) });
+    await drawObject(g, page, o, { W: PLANE.w, H: PLANE.h, unit: 1, clear: body.surface.color === null, own: (x) => (x.kind === "area" ? drawArea(g, page, x, area(x)) : drawFile(g, page, x, placed(x), scale)) });
     // Hundreds of files are drawn while the board is being worked on: the page gets its turn in between.
     if (performance.now() - since > 8) { await new Promise((go) => setTimeout(go)); since = performance.now(); }
   }

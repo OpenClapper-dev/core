@@ -23,7 +23,7 @@ One editor at a time for every lockable type (sketch, board, shot, timeline, flo
 
 ## Renders
 
-Whoever edits a sketch uploads its render (the whole surface flattened) and a thumbnail with the save (`PUT /api/files/:id/render/render | thumbnail`, PNG, JPEG or WebP, at most 12 MB and 600 KB; R2 `renders/<id>/<part>`); a [board](board.md#its-picture-appsstudiosrcboardrenderts) has its own the same way. Viewers that cannot draw a sketch show the render. One on transparent paper is a PNG with transparency; wherever it is shown by itself it lies on the surface colour, so its drawing can be seen. A copy of a sketch copies its renders; purging removes them.
+Whoever edits a sketch uploads its render (the whole surface flattened) and a thumbnail with the save (`PUT /api/files/:id/render/render | thumbnail`, PNG, JPEG or WebP, at most 12 MB and 600 KB; R2 `renders/<id>/<part>`); a [board](board.md#its-picture-appsstudiosrcboardrenderts) has its own the same way. Viewers that cannot draw a sketch show the render. One on transparent paper is a PNG with transparency; wherever it is shown by itself it lies on the surface colour, so its drawing can be seen. The eight colours and the grey are painted there in one tone each that has about 4:1 against the surface of both themes, whichever theme it was saved in (`apps/studio/src/tone.ts`); colours of one's own stay as they are. A copy of a sketch copies its renders; purging removes them.
 
 ## In the Studio: the Sketch app (`apps/studio/src/apps/SketchApp.tsx`, `sketch/`)
 

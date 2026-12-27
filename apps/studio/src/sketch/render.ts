@@ -27,6 +27,6 @@ export async function renderSketch(inp: RenderInput, longEdge: number): Promise<
   const objs = body.objects.map(toEdit);
   await wordsReady(page, objs);
   // Stroke widths are in thousandths of the surface's width, as in the editor.
-  for (const o of shownOf(objs)) await drawObject(g, page, o, { W, H, unit: W / 1000 });
+  for (const o of shownOf(objs)) await drawObject(g, page, o, { W, H, unit: W / 1000, clear: body.surface.kind === "blank" && body.surface.color === null });
   return new Promise((resolve, reject) => cv.toBlob((b) => (b ? resolve(b) : reject(new Error("the render could not be made"))), body.surface.kind === "photo" ? "image/jpeg" : "image/png", 0.9));
 }
