@@ -5,7 +5,7 @@
 // the same.
 import { useEffect, useState } from "preact/hooks";
 import { Button, cx, Dialog, Icon, NumberInput, Popover, Segmented, Slider } from "@openclapper/design";
-import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, toPx, TOOLS, ZoomButtons, type Draw, type DrawTool, type DrawView, type P } from "@openclapper/draw";
+import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, toPx, TOOLS, ZoomButtons, type Draw, type DrawTool, type DrawView, type P, type Unit } from "@openclapper/draw";
 import type { ComponentChildren } from "preact";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
@@ -16,7 +16,7 @@ import "./stage.css";
 import { keyFor, tip, type ListedOf } from "../../shortcuts";
 
 /** The key of each tool in this app. */
-const TOOL_KEYS: Record<DrawTool, ListedOf<"flows">> = { select: "selectMode", pen: "stagePen", line: "stageLine", arrow: "stageArrow", rect: "stageRect", ellipse: "stageEllipse", text: "stageText", stencil: "stageStencil", eraser: "stageEraser" };
+const TOOL_KEYS: Record<DrawTool, ListedOf<"flows">> = { select: "selectMode", scale: "stageScale", pen: "stagePen", line: "stageLine", arrow: "stageArrow", rect: "stageRect", ellipse: "stageEllipse", text: "stageText", stencil: "stageStencil", eraser: "stageEraser" };
 /** What is selected on the stage: a light, or drawn objects. */
 export type StageSel = { kind: "light"; track: string } | { kind: "obj"; ids: string[] } | null;
 export interface StagePhoto { id: string; name: string; thumb: string; src: string }
@@ -29,6 +29,8 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 export const stagePaper = (s: FlowStage) => { const w = STAGE_W * stageScale(s); return { w, h: w / s.aspect }; };
 /** A square of the paper in those units. */
 export const STAGE_CELL = STAGE_W / STAGE_COLS;
+/** Places and sizes on it are in squares, as the paper's own size is (`PaperDialog`). */
+export const STAGE_UNIT: Unit = { name: "squares", px: STAGE_CELL };
 
 /** The frame clock while something on the stage moves by itself (an effect): a re-render each frame, nothing otherwise. */
 function useFrames(on: boolean): number {
@@ -157,7 +159,7 @@ export interface StagePaneProps {
 
 /** The stage pane: its bar (the stage picker, the drawing tools, the underlay) and the paper. */
 export function StagePane(p: StagePaneProps) {
-  const { stage, draw, view } = p, { tool } = draw, paper = draw.paper;
+  const { stage, draw, view } = p, { tool, pointing } = draw, paper = draw.paper;
   const turn = stage.turn ?? 0;
   // Zoom and pan are for this session; the turn is the stage's own and is saved.
   useEffect(() => view.reset(), [stage.id]);
@@ -168,7 +170,7 @@ export function StagePane(p: StagePaneProps) {
 
   const grabLight = (e: PointerEvent, l: StageLight, how: "move" | "turn") => {
     // With a tool in hand the light is no more in its way than anything else on the paper.
-    if (e.button !== 0 || (p.editing && tool !== "select")) return;
+    if (e.button !== 0 || (p.editing && !pointing)) return;
     e.stopPropagation();
     p.onSel({ kind: "light", track: l.track });
     if (!p.editing) return;
@@ -205,11 +207,11 @@ export function StagePane(p: StagePaneProps) {
         {/* The paper is dark in both themes, so the drawing's eight colours and the handles take Set's. */}
         <div className={cx("fl-paper", stage.grid === false && "is-plain")} data-theme="dark"
           style={{ "--aspect": stage.aspect, "--cols": stage.cols ?? STAGE_COLS, "--fl-grid": STAGE_INK.grid, "--c": Math.abs(Math.cos((turn * Math.PI) / 180)), "--s": Math.abs(Math.sin((turn * Math.PI) / 180)), "--inv": 1 / view.view.z, background: STAGE_INK.paper, transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z}) rotate(${turn}deg)` }}>
-          <DrawObjects draw={draw} className="fl-paper__in" over={<Widgets tags={p.tags} deviceName={p.deviceName} flow={p.flow} stage={stage} t={p.t} sel={p.sel} marked={p.marked} flash={p.flash} editing={p.editing && tool === "select"} onGrab={grabLight} />}>
+          <DrawObjects draw={draw} className="fl-paper__in" over={<Widgets tags={p.tags} deviceName={p.deviceName} flow={p.flow} stage={stage} t={p.t} sel={p.sel} marked={p.marked} flash={p.flash} editing={p.editing && pointing} onGrab={grabLight} />}>
             {stage.underlay && underlay && <img className="fl-paper__under" src={underlay.src} alt="" draggable={false} style={{ opacity: stage.underlay.opacity }} />}
           </DrawObjects>
           {!stage.lights.length && !stage.objects.length && <span className="fl-paper__hint">{p.editing ? "Draw a plan with the tools above; drag lights here from “Place a light”." : "Nothing on the stage yet."}</span>}
-          <DrawOverlay draw={draw} />
+          <DrawOverlay draw={draw} zoom={view.view.z} />
         </div>
         {/* The view (#426): turning the whole paper is the stage's own (saved, undoable); zoom is this window's. */}
         <div className="fl-st__view" onPointerDown={(e) => e.stopPropagation()}>

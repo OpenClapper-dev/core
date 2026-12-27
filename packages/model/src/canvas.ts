@@ -93,6 +93,11 @@ export interface CanvasObject {
   photo?: string;
   look?: Look;
   rot?: number; pen?: PenType;
+  /**
+   * The chain between width and height (#575): on, its handles scale it in proportion. Absent: on for a placed picture, off
+   * for anything else, a group included. A stencil always keeps its ratio, whatever this says.
+   */
+  keepRatio?: boolean;
   visible: boolean; locked: boolean; group?: string | null;
 }
 
@@ -168,6 +173,7 @@ export function canvasObjectError(o: unknown, ids: Set<string>, groups: Set<stri
   if (o.look !== undefined && (o.kind !== "picture" || lookError(o.look))) return "only a placed picture has a look";
   if (o.rot !== undefined && !num(o.rot, -3600, 3600)) return "rotation is degrees";
   if (o.pen !== undefined && !(PEN_TYPES as readonly unknown[]).includes(o.pen)) return "a pen is one of the kinds of pen";
+  if (o.keepRatio !== undefined && typeof o.keepRatio !== "boolean") return "keepRatio is yes or no";
   if (typeof o.visible !== "boolean" || typeof o.locked !== "boolean") return "visible and locked are yes or no";
   if (!(o.group === undefined || o.group === null || (typeof o.group === "string" && LOCAL_ID.test(o.group)))) return "group names a group";
   return null;

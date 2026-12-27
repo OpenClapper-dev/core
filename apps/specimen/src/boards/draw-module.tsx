@@ -25,7 +25,7 @@ export default defineBoard({
         <p>Click the frame, then drag a handle. With <strong>Move</strong> (<K k="V" />) every handle stretches: an edge changes the width or the height alone, a corner both, freely. With <strong>Scale</strong> (<K k="K" />) every handle, the edges too, scales the object in proportion, and its line width with it: watch “Line” in Properties. No key changes that; <K k="Shift" /> does nothing while resizing. <K k="Alt" /> resizes from the centre, with both tools.</p>
         <p>The chain between W and H keeps one object's ratio with Move too (its line width stays): it is on for the photo and always on for the stencil, and typing W then changes H. Rotate from just outside a corner (<K k="Shift" />: steps of 15°). <K k="Ctrl + Z" /> takes a drag back.</p>
         <p>Handles are white with a blue outline and a thin white edge, so they show on dark and on light objects. While Scale is on they are round and the box's line is dashed.</p>
-        <Open>how Scale shows (see “Still open”). An arrow has its two end points with Move and a box with Scale. The size is shown under the box while it changes.</Open>
+        <Open>an arrow has its two end points with Move and a box with Scale. The size is shown under the box while it changes.</Open>
       </>,
       frames: [{ id: "handles", title: "A rectangle, a photo, a stencil, an arrow and a pen stroke", size: SIZE, Component: frame(HANDLES) }],
     },
@@ -40,9 +40,9 @@ export default defineBoard({
     {
       heading: "3 · Groups and several objects",
       note: <>
-        <p>The group “Set” is selected: one box. With Move its handles stretch the box, and what is in it with it: lines stay as wide and the text as large as they were, and a stencil keeps its ratio. With Scale (<K k="K" />) every handle scales the group in proportion, lines and text too. Rotate from outside a corner: the whole group turns around the middle of its box, which then stands upright again.</p>
+        <p>The group “Set” is selected: one box. With Move its handles stretch the box, and what is in it with it: lines stay as wide and the text as large as they were. A stencil keeps its ratio here; decided since: a box that holds one scales in proportion as a whole. With Scale (<K k="K" />) every handle scales the group in proportion, lines and text too. Rotate from outside a corner: the whole group turns around the middle of its box, which then stands upright again.</p>
         <p>Several objects: drag a box over the photo and the rectangle from empty paper, or <K k="Shift" /> + click. <K k="Ctrl + G" /> groups, <K k="Ctrl + Shift + G" /> takes apart.</p>
-        <Open>the chain of a group and of several objects is off when they are made, as for a rectangle (see “Still open”). With Move a text keeps its letters: one with a wrap width gets a wider or narrower box, one without only moves.</Open>
+        <Open>with Move a text keeps its letters: one with a wrap width gets a wider or narrower box, one without only moves.</Open>
       </>,
       frames: [{ id: "groups", title: "One box for a group and for several objects", size: SIZE, Component: frame(GROUPS) }],
     },
@@ -95,14 +95,14 @@ export default defineBoard({
       </ul>,
     },
     {
-      heading: "Still open",
-      note: <ol>
-        <li><strong>The chain of a group and of several objects:</strong> off when they are made (shown), so Move stretches the box as it does a rectangle and Scale is the way to keep proportions; or on, so a group is safe from being squeezed by accident? Recommended: off, one rule for everything.</li>
-        <li><strong>How “Scale is on” shows</strong>, now that handles are white in both tools: round handles and a dashed box (shown); or the same handles and only the tool in the rail and the status line; or a label “Scale” at the box? Recommended: as shown.</li>
-        <li><strong>A stencil's handles with Move:</strong> all eight, each scaling in proportion since its ratio is fixed (shown); or corners only, so an edge handle always means “one side”? Recommended: as shown, the same as a photo with the chain on.</li>
-        <li><strong>A stencil or a photo with the chain on inside a stretched group:</strong> it keeps its ratio and takes the smaller of the two factors (shown), so it may no longer fill its place in the box; or it stretches with the group? Recommended: as shown.</li>
-        <li><strong>Arrow keys without Ctrl:</strong> move the selection by 1 px, with Shift by 10 (shown; new, the canvas has none today), or nothing? Recommended: as shown.</li>
-      </ol>,
+      heading: "Settled last, and built (#575, #589)",
+      note: <ul>
+        <li><strong>The chain of a group and of several objects</strong> is off when they are made.</li>
+        <li><strong>Scale is on:</strong> round handles and a dashed box.</li>
+        <li><strong>A stencil's handles with Move:</strong> all eight, each in proportion.</li>
+        <li><strong>A stencil or a photo with the chain on inside a group or a selection:</strong> the whole scales in proportion. The frames above still show the older answer (it keeps its ratio and the rest stretches); the canvas and the stage have the decided one.</li>
+        <li><strong>Arrow keys without Ctrl</strong> move the selection by 1 px, with Shift by 10.</li>
+      </ul>,
     },
   ],
 });

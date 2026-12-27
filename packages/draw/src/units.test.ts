@@ -8,11 +8,11 @@ const paper = { w: 1600, h: 800 };
 const stored: CanvasObject = { id: "a", kind: "line", name: "Line", x: 0.25, y: 0.5, w: 0.1, h: 0.2, pts: [0, 0, 1, 1], stroke: 1, width: 3, opacity: 1, visible: true, locked: false };
 const near = (a: readonly number[], b: readonly number[]) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} is not ${b}`));
 
-test("stored and back is the same; rounded to four decimals, nothing undefined", () => {
+test("stored and back is the same; rounded, within what a body holds, nothing undefined", () => {
   assert.deepEqual(toEdit(stored).pts, [[0, 0], [1, 1]]);
   assert.deepEqual(toStore(toEdit(stored)), stored);
-  const out = toStore({ ...toEdit(stored), x: 0.123456, rot: undefined });
-  assert.equal(out.x, 0.1235);
+  const out = toStore({ ...toEdit(stored), x: 0.12345678, w: 25, width: 260.00004, pts: [[0.123456, 0]], rot: undefined });
+  assert.deepEqual([out.x, out.w, out.width, out.pts], [0.123457, 20, 200, [0.1235, 0]]);
   assert.ok(!("rot" in out));
 });
 

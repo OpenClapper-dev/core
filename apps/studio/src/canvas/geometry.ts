@@ -4,8 +4,8 @@ import { aspectFrame, opticsFrame, opticsView, type FrameSize, type PhotoView } 
 import type { CanvasBody, CanvasFrame, PresetBody } from "@openclapper/model";
 import { frameOptics } from "../optics";
 
-/** The base photo as the canvas needs it: its picture, pixel aspect and angle of view (null: no optics frames). */
-export interface BasePhoto { id: string; name: string; src: string; aspect: number; view: PhotoView | null }
+/** The base photo as the canvas needs it: its picture, width in pixels, aspect and angle of view (null: no optics frames). */
+export interface BasePhoto { id: string; name: string; src: string; width: number; aspect: number; view: PhotoView | null }
 
 /** The context a frame is measured in. */
 export interface FrameCtx { base: BasePhoto | null; presets: ReadonlyMap<string, PresetBody> }

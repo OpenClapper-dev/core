@@ -69,6 +69,14 @@ export function snapResize(b: Box, h: Handle, f: P, m: ResizeMode, t: Targets, t
   return { f: [x.s, y.s], guides: [...x.guides, ...y.guides] };
 }
 
+/** What a resized box agrees with, in words: "same width as Blue"; both sides of one object are its size. Each side names one object. */
+export function sameAs(guides: readonly Guide[]): string[] {
+  const of = (side: "w" | "h") => guides.flatMap((g) => ("same" in g && g.same === side ? [g] : [])), w = of("w"), h = of("h");
+  const both = w.find((a) => h.some((b) => b.id === a.id));
+  if (both) return [`same size as ${both.as}`];
+  return [...(w[0] ? [`same width as ${w[0].as}`] : []), ...(h[0] ? [`same height as ${h[0].as}`] : [])];
+}
+
 /** A move by `d` held by what is near: the moved box's edges and middle against the lines, each direction on its own. */
 export function snapMove(b: Box, d: P, t: Targets, tol: number): { d: P; guides: Guide[] } {
   const guides: Guide[] = [], out: P = [d[0], d[1]];

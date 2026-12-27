@@ -39,14 +39,6 @@ export function inBox(b: Box, p: P, pad = 0): boolean {
   return Math.abs(l[0]) <= b.w / 2 + pad && Math.abs(l[1]) <= b.h / 2 + pad;
 }
 
-/**
- * Whether a resize keeps the aspect ratio (#575, as the owner settled it on the board): with Move every handle
- * stretches freely, an edge one side and a corner both; with the scale tool every handle, the edges too, scales in
- * proportion. The chain of an object makes its handles proportional with Move as well, and a stencil's ratio is
- * fixed. No key changes this: Shift does nothing while resizing.
- */
-export const keepsRatio = (with_: { lock: boolean; fixed?: boolean; scaling?: boolean }): boolean => !!(with_.scaling || with_.fixed || with_.lock);
-
 /** Where the box is held while a handle is dragged, in its own directions: the opposite corner or edge, or the centre. */
 const held = (h: Handle, centre: boolean): P => (centre ? [0, 0] : [-h[0], -h[1]]);
 
@@ -106,8 +98,6 @@ export interface Part extends Box {
   width: number;
   /** Text size. */
   size?: number;
-  /** It never changes its aspect ratio (a stencil, a picture with the lock on). */
-  fixed?: boolean;
 }
 
 /**
@@ -119,8 +109,7 @@ export interface Part extends Box {
 export function scalePart<T extends Part>(o: T, anchor: P, f: P, content: boolean): T {
   const c = centreOf(o), nc: P = [anchor[0] + (c[0] - anchor[0]) * f[0], anchor[1] + (c[1] - anchor[1]) * f[1]];
   const r = ((o.rot ?? 0) * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r);
-  let fw = Math.hypot(f[0] * cos, f[1] * sin), fh = Math.hypot(f[0] * sin, f[1] * cos);
-  if (o.fixed) fw = fh = Math.min(fw, fh);
+  const fw = Math.hypot(f[0] * cos, f[1] * sin), fh = Math.hypot(f[0] * sin, f[1] * cos);
   const w = o.w * fw, h = o.h * fh, k = Math.sqrt(Math.abs(f[0] * f[1]));
   return { ...o, x: nc[0] - w / 2, y: nc[1] - h / 2, w, h, width: content ? o.width * k : o.width, ...(content && o.size != null ? { size: o.size * k } : {}) };
 }

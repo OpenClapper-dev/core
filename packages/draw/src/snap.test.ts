@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { snapMove, snapResize, targetsOf, type Targets } from "./snap.ts";
+import { sameAs, snapMove, snapResize, targetsOf, type Targets } from "./snap.ts";
 import { resizeFactors, type Box, type Handle, type P } from "./geom.ts";
 
 const paper = { w: 1000, h: 500 };
@@ -36,6 +36,13 @@ test("a resize is held by a line, or by another's width", () => {
   assert.equal(same.f[0], 1.2);
   assert.deepEqual(same.guides, [{ same: "w", id: "a", as: "Blue", size: 120 }]);
   assert.deepEqual(resize(b, [1, 0], [250, 0], t).guides, []);
+});
+
+test("what it agrees with, in words", () => {
+  const g = (same: "w" | "h", id: string) => ({ same, id, as: id, size: 1 });
+  assert.deepEqual(sameAs([{ line: "v", at: 1 }, g("w", "Blue"), g("h", "Red")]), ["same width as Blue", "same height as Red"]);
+  assert.deepEqual(sameAs([g("w", "Red"), g("w", "Blue"), g("h", "Blue")]), ["same size as Blue"]);
+  assert.deepEqual(sameAs([]), []);
 });
 
 test("in proportion one thing holds the whole box; a turned box is not held", () => {

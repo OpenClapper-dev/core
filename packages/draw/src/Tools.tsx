@@ -34,14 +34,14 @@ export function StencilPick({ value, onChange, children }: { value: string; onCh
 }
 
 /**
- * For the surface's bar: with a tool in hand what it draws with, with Move the selection's colour and line width (and
+ * For the surface's bar: with a tool in hand what it draws with, with Move or Scale the selection's colour and line width (and
  * what the next object gets). `own`: the settings of a tool of the surface's own.
  */
 export function DrawOptions({ draw, own }: { draw: Draw; own?: ComponentChildren }) {
   const { tool, marks } = draw, first = marks[0];
   if (draw.readonly) return null;
-  const wide = (label: string, value: number, set: (v: number) => void) => <span className="dr-toolnum"><NumberSlider label={label} min={1} max={40} value={value} onChange={set} /></span>;
-  if (tool === "select") return marks.some((m) => m.kind !== "group" && m.kind !== "picture") ? (
+  const wide = (label: string, value: number, set: (v: number) => void) => <span className="dr-toolnum"><NumberSlider label={label} min={1} max={40} digits={1} value={value} onChange={set} /></span>;
+  if (draw.pointing) return marks.some((m) => m.kind !== "group" && m.kind !== "picture") ? (
     <span className="dr-toolopts"><span className="oc-meta">Selection</span>
       <ColourButton value={first.stroke} label="Colour of the selection" draw={draw} onChange={(c) => { draw.patch(draw.ids, { stroke: c }); draw.setStroke(c); }} />
       {marks.some((m) => hasStroke(m.kind)) && wide("Stroke width", first.width, (v) => { draw.patch(draw.ids, { width: v }); draw.setWidth(v); })}

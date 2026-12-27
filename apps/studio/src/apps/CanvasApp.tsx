@@ -36,7 +36,7 @@ const SEND_MS = 120;
 const MAX_SEND = 1_000_000;
 
 export const baseOf = (f: FileRec | undefined): BasePhoto | null => (f && f.type === "photo" ? {
-  id: f.id, name: labelOf(f), src: imageUrl(f.id, "preview"), aspect: f.photo && f.photo.height ? f.photo.width / f.photo.height : 4 / 3,
+  id: f.id, name: labelOf(f), src: imageUrl(f.id, "preview"), width: f.photo?.width || 1000, aspect: f.photo && f.photo.height ? f.photo.width / f.photo.height : 4 / 3,
   view: f.photo?.angle_of_view ? { horizontal: f.photo.angle_of_view.horizontal, vertical: f.photo.angle_of_view.vertical } : null,
 } : null);
 

@@ -13,12 +13,17 @@ export const toEdit = (o: CanvasObject): Obj => {
   const { pts, ...rest } = o;
   return pts ? { ...rest, pts: Array.from({ length: pts.length / 2 }, (_, i): P => [pts[2 * i], pts[2 * i + 1]]) } : rest;
 };
-const r4 = (v: number) => Math.round(v * 10000) / 10000;
-/** Back to the stored shape: points flat and everything rounded to 4 decimals, so a drawing with many strokes stays small. */
+const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;
+const within = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+/**
+ * Back to the stored shape: points flat and rounded to 4 decimals, so a drawing with many strokes stays small; a box to
+ * 6, so a pixel typed or nudged on the largest paper is kept (#575). Kept within what a body may hold
+ * (`canvasObjectError`), or a scale far beyond the paper could not be saved.
+ */
 export const toStore = (o: Obj): CanvasObject => {
   const { pts, ...rest } = o;
-  const out: CanvasObject = { ...rest, x: r4(o.x), y: r4(o.y), w: r4(o.w), h: r4(o.h) };
-  if (pts) out.pts = pts.flatMap((q) => [r4(q[0]), r4(q[1])]);
+  const out: CanvasObject = { ...rest, x: within(round(o.x, 6), -10, 10), y: within(round(o.y, 6), -10, 10), w: within(round(o.w, 6), 0, 20), h: within(round(o.h, 6), 0, 20), width: within(round(o.width, 3), 0, 200) };
+  if (pts) out.pts = pts.flatMap((q) => [round(q[0], 4), round(q[1], 4)]);
   for (const k of Object.keys(out) as (keyof CanvasObject)[]) if (out[k] === undefined) delete out[k];
   return out;
 };
