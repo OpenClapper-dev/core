@@ -1,6 +1,6 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
 import type { FrameValues } from "@openclapper/model";
-import { LocksLeft, pageShown } from "./lockLeft";
+import { LocksLeft, pageShown } from "./lockLeft.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
