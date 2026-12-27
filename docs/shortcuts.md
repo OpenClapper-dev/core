@@ -123,6 +123,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + G | Group the selected objects |
 | Ctrl + Shift + G | Ungroup |
 | Esc | Clear the selection, back to Move |
+| ↵ | Type in the selected text (or double-click it) |
 | Shift + click | Add an object to the selection, or leave it out |
 | Alt + drag | Drag a copy |
 | Ctrl | Held while moving: no snapping |
@@ -215,6 +216,14 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | T | Stage: text |
 | S | Stage: stencil |
 | E | Stage: eraser |
+| Ctrl + D | Stage: duplicate the selected objects |
+| Ctrl + G | Stage: group the selected objects |
+| Ctrl + Shift + G | Stage: ungroup |
+| ↵ | Stage: type in the selected text (or double-click it) |
+| + | Stage: zoom in |
+| - | Stage: zoom out |
+| 0 | Stage: fit it into the view |
+| Alt + drag | On the stage: drag a copy |
 | Shift + S | Show or hide the stage |
 | Alt + wheel | Over the tracks: the timeline wider or narrower, at the pointer |
 | Ctrl + wheel | Over the stage: zoom |

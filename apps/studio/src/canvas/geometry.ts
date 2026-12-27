@@ -1,29 +1,8 @@
-// What the canvas editor and its renderer share (docs/features/canvas.md): the editing shape of an object
-// (points as pairs), the kinds of pen, stroke paths, and where a frame sits on the photo. Pure, no DOM.
+// What a canvas has that no other drawing has (docs/features/canvas.md): its base photo, and where a frame sits on it.
+// Pure, no DOM.
 import { aspectFrame, opticsFrame, opticsView, type FrameSize, type PhotoView } from "@openclapper/fov-math";
-import type { CanvasBody, CanvasFrame, CanvasObject, Look, PresetBody } from "@openclapper/model";
+import type { CanvasBody, CanvasFrame, PresetBody } from "@openclapper/model";
 import { frameOptics } from "../optics";
-
-export type P = [number, number];
-/** An object as the editor holds it: points as pairs instead of the stored flat list. */
-export type Obj = Omit<CanvasObject, "pts"> & { pts?: P[] };
-
-export const toEdit = (o: CanvasObject): Obj => ({ ...o, pts: o.pts ? Array.from({ length: o.pts.length / 2 }, (_, i): P => [o.pts![2 * i], o.pts![2 * i + 1]]) : undefined });
-const r4 = (v: number) => Math.round(v * 10000) / 10000;
-/** Back to the stored shape: points flat and rounded to 4 decimals, so a canvas with many strokes stays small. */
-export const toStore = (o: Obj): CanvasObject => {
-  const { pts, ...rest } = o;
-  const out: CanvasObject = { ...rest, x: r4(o.x), y: r4(o.y), w: r4(o.w), h: r4(o.h) };
-  if (pts) out.pts = pts.flatMap((q) => [r4(q[0]), r4(q[1])]);
-  for (const k of Object.keys(out) as (keyof CanvasObject)[]) if (out[k] === undefined) delete out[k];
-  return out;
-};
-
-export const NO_LOOK: Look = { exposure: 0, contrast: 0, saturation: 0 };
-export const lookFilter = (l: Look | undefined) => (l && (l.exposure || l.contrast || l.saturation) ? `brightness(${Math.pow(2, l.exposure).toFixed(3)}) contrast(${(1 + l.contrast).toFixed(2)}) saturate(${(1 + l.saturation).toFixed(2)})` : undefined);
-
-// How objects are drawn is shared with the phone's stage (packages/model drawing.ts).
-export { PENS, smooth, taper } from "@openclapper/model";
 
 /** The base photo as the canvas needs it: its picture, pixel aspect and angle of view (null: no optics frames). */
 export interface BasePhoto { id: string; name: string; src: string; aspect: number; view: PhotoView | null }
