@@ -8,6 +8,8 @@ import {
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
 import { ApiError, authHeaders, canCall, lockFile, unlockFile } from "../../../api";
+import { signedInUserId } from "../../../auth";
+import { editorOf } from "../../../places/editing";
 import { API_URL } from "../../../config";
 import { log } from "../../../log";
 import { useBack } from "../../../shell/back";
@@ -92,14 +94,15 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       if (flow.updatedAt === null || !canCall()) { if (!stop) setLock({ state: "offline" }); return; }
       try {
         const l = await lockFile(flow.id, holder);
-        if (stop) return;
+        // Closed while it was asked for: let go again, or nobody could edit it for a minute.
+        if (stop) { void unlockFile(flow.id, holder).catch(() => undefined); return; }
         holderRef.current = holder;
         void l;
         setLock({ state: "mine", holder });
       } catch (e) {
         if (stop) return;
         // Someone else edits it: watch their saves (read again with each renewal).
-        if (e instanceof ApiError && e.status === 423) { holderRef.current = null; setLock({ state: "theirs", by: ((e.body as { lock?: { by?: string } } | null)?.lock?.by) ?? "Someone" }); void loadFlows(flow.projectId); }
+        if (e instanceof ApiError && e.status === 423) { holderRef.current = null; setLock({ state: "theirs", by: editorOf((e.body as { lock?: { by?: string } } | null)?.lock?.by, signedInUserId()) }); void loadFlows(flow.projectId); }
         else setLock({ state: "offline" });
       }
     };
@@ -247,7 +250,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </View>
     </View>
   );
-  const status = lock.state === "theirs" ? `${lock.by} is editing it: read-only here` : lock.state === "offline" ? (unsent ? "Offline · changes kept here" : "Offline · editing here") : unsent ? "Saving…" : "Saved";
+  const status = lock.state === "theirs" ? `${lock.by} editing it elsewhere: read-only here` : lock.state === "offline" ? (unsent ? "Offline · changes kept here" : "Offline · editing here") : unsent ? "Saving…" : "Saved";
   return (
     <View style={s.screen}>
       <Header title={name || "Flow"} sub={`${fmtSeconds(body.durationMs)} · ${status}`} onBack={back}
@@ -312,7 +315,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         </View>
       </View>
       </>}
-      {lock.state === "theirs" && <Block><Banner kind="info" icon="lock" title="Read-only" meta={`${lock.by} is editing this flow. You can still play it.`} /></Block>}
+      {lock.state === "theirs" && <Block><Banner kind="info" icon="lock" title="Read-only" meta={`${lock.by} editing this flow elsewhere. You can still play it.`} /></Block>}
       {unsent?.error && <Block><Banner kind="warn" icon="warning" title="Not saved to the server" meta={`${unsent.error}. It stays on this device; change it to try again.`} /></Block>}
       {!holds && <Block><Hint>Play drives the stage only until this device is the proxy.</Hint><Button kind="secondary" icon="bluetooth" label="Make this device the proxy" onPress={() => { startProxy(); }} /></Block>}
       {stageOn ? <>
