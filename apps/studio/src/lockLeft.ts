@@ -39,6 +39,8 @@ export class LocksLeft {
     const all = Promise.all([this.shown(), this.going.get(id), ...mine.map(([, h]) => quiet(this.release(id, h)))]);
     await Promise.race([all, new Promise((r) => setTimeout(r, this.patience))]);
   }
+  /** Once the lock of a window that has just closed is let go, however long its last save takes: whoever takes the page away waits for this. */
+  gone(id: string): Promise<void> { return this.going.get(id) ?? Promise.resolve(); }
   /** The page came back as it was (the browser had kept it): its tokens are in use again. */
   back() { this.write([]); }
 

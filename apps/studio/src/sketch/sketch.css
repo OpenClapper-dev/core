@@ -63,6 +63,7 @@
 /* The editor alone in the phone and tablet app's web view (embed.tsx). */
 .sk-standalone { position: fixed; inset: 0; display: flex; background: var(--surface); }
 .sk-standalone > .sk { position: relative; inset: auto; flex: 1; }
+[data-touch="below"] .sk-fit, [data-touch="side"] .sk-fit { padding: 12px; }
 
 /* The paper's grid (#554): square cells of the paper's pixels (--gw, --gh: a cell's share of its width and height); in the editor only, never in a render. */
 .sk-grid { position: absolute; inset: 0; pointer-events: none; --sk-grid-line: color-mix(in srgb, var(--text-secondary) 40%, transparent);

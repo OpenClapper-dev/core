@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { dockPanels, type DockLayout } from "@openclapper/design";
+import { dockPanels, type DockLayout, type DockSheets } from "@openclapper/design";
 import { getPrefs, onPrefsLoaded, setPrefs } from "./prefs";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -30,4 +30,15 @@ export function usePanels(app: string, initial: DockLayout, variant?: string): [
     setPrefs({ panels: others });
   };
   return [layout, set, reset];
+}
+
+/**
+ * The panels of an editor that also stands alone in the phone app (`hosted`): there it has an arrangement of its own, and
+ * on a small screen (`sheets`) its panels are sheets. All of those start closed each time, and nothing of it is kept.
+ */
+export function useEditorPanels(app: string, initial: DockLayout, { hosted, sheets, list }: { hosted?: boolean; sheets?: DockSheets; /** The panels that open as sheets. */ list: string[] }): ReturnType<typeof usePanels> {
+  const docked = usePanels(app, initial, hosted ? "hosted" : undefined);
+  const shut = (): DockLayout => ({ left: { tabs: ["tools"] }, bottom: { tabs: list, active: list[0], collapsed: true } });
+  const [layout, setLayout] = useState(shut);
+  return sheets ? [layout, setLayout, () => setLayout(shut())] : docked;
 }

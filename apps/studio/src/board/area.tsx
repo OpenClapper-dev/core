@@ -43,7 +43,8 @@ export function AreaView({ look, state, unlinked, onPlace }: {
   onPlace?: (e: MouseEvent) => void;
 }) {
   const more = state?.notPlaced.length ?? 0;
-  return (
+  return (<>
+    <span className="bd-area__hold dr-grab" style={{ "--bar": `${AREA.bar}px` }} />
     <span className={cx("bd-area", unlinked && "is-unlinked")} style={{ "--c": "app" in look.color ? `var(--app-${look.color.app})` : colorCss(look.color.cat), "--bar": `${AREA.bar}px`, "--letters": `${AREA.letters}px`, "--edge": `${AREA.edge}px` }}>
       <span className="bd-area__bar dr-grab" title={unlinked}>
         <Icon name={look.glyph} size={AREA.letters * 1.2} /><strong>{look.label}</strong>{look.does && <small>{look.does}</small>}
@@ -51,7 +52,7 @@ export function AreaView({ look, state, unlinked, onPlace }: {
         {more > 0 && (onPlace ? <button type="button" className="bd-area__more" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()} onClick={onPlace}>+{more} not placed</button> : <span className="bd-area__more">+{more} not placed</span>)}
       </span>
     </span>
-  );
+  </>);
 }
 
 /** How a file stands to an area's link, in words: "Not in the content of “Shot 012”", "Set is “The quay”". */

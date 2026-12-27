@@ -36,6 +36,11 @@ button.bd-area__more:hover { background: color-mix(in srgb, var(--app-glyph) 18%
 button.bd-area__more:active { background: color-mix(in srgb, var(--app-glyph) 30%, transparent); }
 button.bd-area__more:focus-visible { outline: 2px solid var(--app-glyph); outline-offset: 1px; }
 .dr-surface.is-drawing button.bd-area__more { pointer-events: none; }
+/* A finger takes an area by more than its bar: 40 px of the screen at any zoom, a little of it above the area. It is under the files in it, so they are pressed first. */
+.bd-area__hold { display: none; }
+@media (pointer: coarse) {
+  .bd-area__hold { display: block; position: absolute; left: 0; right: 0; top: calc(-10px * var(--inv, 1)); height: max(calc(var(--bar) + 10px * var(--inv, 1)), 40px * var(--inv, 1)); }
+}
 /* In an area, but the files say otherwise: dashed and greyed. */
 .bd-area.is-unlinked { border-style: dashed; }
 .bd-area.is-unlinked > .bd-area__bar { opacity: .55; }
@@ -48,3 +53,6 @@ button.bd-area__more:focus-visible { outline: 2px solid var(--app-glyph); outlin
 .bd-wait.is-stuck { border-color: var(--danger); }
 .bd-own { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bd-own > small { display: block; color: var(--text-secondary); }
+/* The board alone in the phone app's web view (embed.tsx). */
+.bd-standalone { position: fixed; inset: 0; display: flex; background: var(--surface); }
+.bd-standalone > .oc-app { flex: 1; min-width: 0; }

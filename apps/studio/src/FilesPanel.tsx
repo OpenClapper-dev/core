@@ -67,7 +67,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
 }) {
   const keep = `panel-${about.type}`;
   const [folder, setFolder] = useRemembered<string | null>(`${keep}.folder.${projectId}`, null);
-  const [tree, setTree] = useRemembered(`${keep}.tree`, true);
+  const [tree, setTree] = useRemembered(`${keep}.tree`, !alone);
   const [size, setSize] = useRemembered(`${keep}.preview`, 300);
   const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";
   const map = useMemo(() => store.byId(files), [files]);
@@ -148,7 +148,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
         frame={{ kind: "panel", places: tree, onPlaces: setTree, previewSize: size, onPreviewSize: setSize }}
         places={<Tree nodes={[{ id: "root", label: project, icon: "slate", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} />}
         path={{ items: [{ id: "root", label: project }, ...path.map((f) => ({ id: f.id, label: labelOf(f) }))], onNavigate: (id) => go(id === "root" ? null : id) }}
-        inspector={shown.length ? <Preview key={shown.map((f) => f.id).join()} b={b} shown={shown} wide={tree} projectId={projectId} targets={targets} disabled={disabled} alone={alone} fresh={fresh} used={usedOf} add={add} /> : null}
+        inspector={shown.length ? <Preview key={shown.map((f) => f.id).join()} b={b} shown={shown} wide={tree || !!alone} projectId={projectId} targets={targets} disabled={disabled} alone={alone} fresh={fresh} used={usedOf} add={add} /> : null}
         status={<>{count(b.items.length, "file")}{b.scope}{takes && <> · {takes}</>}{b.sel.length > 1 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />
     </div>
   );
