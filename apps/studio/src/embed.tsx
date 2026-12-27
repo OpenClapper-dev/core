@@ -7,6 +7,7 @@ import * as api from "./api";
 import { Editing } from "./apps/CanvasApp";
 import { useRoot } from "./files";
 import { usePeople } from "./people";
+import { loadPrefs } from "./prefs";
 import { setTheme } from "./theme";
 import { boot, useUser } from "./user";
 
@@ -34,6 +35,9 @@ export function EmbedFile({ kind, id, theme }: { kind: string; id: string; theme
 
 export function EmbedCanvas({ id, theme }: { id: string; theme: string | null }) {
   const user = useUser();
+  // The account's preferences, as on the desktop: the text size used last (#571), where the panels sit.
+  const who = user.status === "signed-in" ? user.me.user.id : null;
+  useEffect(() => { if (who) void loadPrefs(who, true); }, [who]);
   const [file, setFile] = useState<api.FileRec | null | "gone">(null);
   const [project, setProject] = useState<api.Project | undefined>();
   useEffect(() => { if (theme === "light" || theme === "dark") setTheme(theme); void boot(); }, []);
