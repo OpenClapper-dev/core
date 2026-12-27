@@ -211,7 +211,7 @@ export function landing(pieces: Els, els: Els, sameScript: boolean): ScriptEleme
 }
 /** Elements as plain text, for other programs: paragraphs apart, what is said under who says it. */
 export function plainText(pieces: Els): string {
-  return pieces.map((e, i) => `${i === 0 ? "" : (e.type === "dialogue" || e.type === "parenthetical") && ["character", "dialogue", "parenthetical"].includes(pieces[i - 1].type) ? "\n" : "\n\n"}${shownText(e)}`).join("");
+  return pieces.filter((e, _, all) => e.text || all.length === 1).map((e, i, all) => `${i === 0 ? "" : (e.type === "dialogue" || e.type === "parenthetical") && ["character", "dialogue", "parenthetical"].includes(all[i - 1].type) ? "\n" : "\n\n"}${shownText(e)}`).join("");
 }
 
 // ---------- What can be written next ----------

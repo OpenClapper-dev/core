@@ -6,7 +6,7 @@ import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { getOutside } from "./elsewhere";
-import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
+import { fixedGlyph, hasWindow, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
 import { labelOf } from "./props";
@@ -60,6 +60,7 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   if (kindOf(f.type).holds) { openFolder(f.id, f.home, f.type); return; }
   // A filter opens in the file browser, which lists what matches it now.
   if (f.type === "filter") { launch({ app: "files", state: { filter: f.id } }); return; }
+  if (!hasWindow(f.type)) { showInFiles(f, files); return; }
   const app = appFor(f.type);
   // An app that is one window in all opens as itself, told which file (`state.open`); any other opens a window for this file.
   if (app) launch(app.singleton ? { app: app.id, state: { open: { type: f.type, id: f.id } } } : { app: app.id, resource: { type: f.type, id: f.id }, title: f.name });

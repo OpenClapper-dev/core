@@ -112,15 +112,17 @@ const letters = (n: number): string => (n >= 26 ? letters(Math.floor(n / 26) - 1
 /**
  * The numbers of a script's scenes, in order. Counted 1, 2, 3 while none is fixed. Once some are (numbers are locked, or
  * came with an import), those stay and a scene between them takes the one before it with a letter: 12, 12A, 12B, 13; one
- * before the first takes the letter in front: A1. A number that is there already is not given twice.
+ * before the first takes the letter in front: A1. After the last one the count goes on: 13, 14. A number that is there already is not given twice.
  */
 export function sceneNumbers(scenes: readonly Pick<ScriptElement, "number">[]): string[] {
   const fixed = new Set(scenes.flatMap((s) => (s.number ? [s.number.toUpperCase()] : [])));
   if (!fixed.size) return scenes.map((_, i) => String(i + 1));
   const first = scenes.find((s) => s.number)!.number!;
-  let before: string | null = null, n = 0;
-  return scenes.map((s) => {
+  const last = scenes.reduce((at, s, i) => (s.number ? i : at), 0), whole = /^\d+/.exec(scenes[last].number!)?.[0];
+  let before: string | null = null, n = 0, next = Number(whole) + 1;
+  return scenes.map((s, i) => {
     if (s.number) { before = s.number; n = 0; return s.number; }
+    if (whole && i > last) { while (fixed.has(String(next))) next++; return String(next++); }
     let to: string;
     do { to = before === null ? `${letters(n)}${first}` : `${before}${letters(n)}`; n++; } while (fixed.has(to.toUpperCase()));
     return to;

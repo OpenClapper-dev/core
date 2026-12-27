@@ -1,0 +1,82 @@
+/* The Script app (docs/features/script.md): one flowing page as a screenplay is set, 60 characters of action to a line. */
+.sc-app { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; height: 100%; }
+.sc-app > .oc-banner { flex: none; margin: var(--space-3); }
+.sc-app__text { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sc-app__text[hidden] { display: none; }
+.sc-pane { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; background: var(--surface-sunken); container-type: inline-size; }
+.sc-page { box-sizing: border-box; width: min(100%, 85ch); min-height: 100%; margin: 0 auto; padding: 6em 10ch 40vh 15ch; background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: 15px; line-height: 1.35; }
+.sc-title { margin: 0 0 6em; text-align: center; }
+.sc-title h1 { margin: 2em 0 1.5em; font: inherit; font-weight: 700; text-transform: uppercase; }
+.sc-title p { margin: 0 0 1em; white-space: pre-wrap; }
+.sc-title > div { margin-top: 3em; text-align: left; }
+.sc-write { position: relative; }
+.sc-text { outline: none; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; min-height: 60vh; }
+.sc-page:has(.sc-text:focus-visible) { box-shadow: inset 0 2px 0 var(--focus); }
+
+/* No content-visibility: with one box per paragraph the browser's bookkeeping costs more than the layout it saves (4,300 elements: keys and scrolling both slower). */
+.sc-p { position: relative; margin: 0; padding: 1.35em 0 0; min-height: 1.35em; }
+.sc-p.is-caps { text-transform: uppercase; }
+.sc-p--scene { padding-top: 2.7em; font-weight: 700; }
+.sc-p--scene::before { content: attr(data-n); position: absolute; left: -9ch; width: 7ch; text-align: right; font-weight: 400; color: var(--text-secondary); pointer-events: none; }
+.sc-p--character { padding-left: 22ch; }
+.sc-p--dialogue { padding: 0 15ch 0 10ch; }
+.sc-p--parenthetical { padding: 0 19ch 0 16ch; }
+.sc-p--transition { text-align: right; }
+.sc-p.is-aside { padding: .2em 1ch .2em 1.5ch; margin: 1.35em 0 0; border-left: 3px solid var(--border-control); color: var(--text-secondary); font-family: var(--font-sans); }
+.sc-p--section { font-weight: 700; color: var(--text); }
+.sc-p--synopsis { font-style: italic; }
+.sc-p:first-child { padding-top: 0; margin-top: 0; }
+/* The writer's own lines say what they are at the margin. */
+.sc-p.is-aside::before { position: absolute; right: calc(100% + 1ch); width: 9ch; text-align: right; font-style: normal; font-weight: 400; font-size: var(--font-size-2xs); color: var(--text-secondary); pointer-events: none; }
+.sc-p--section::before { content: "Section"; } .sc-p--synopsis::before { content: "Synopsis"; } .sc-p--note::before { content: "Note"; }
+/* An empty line that is no action says what it will be. */
+.sc-text:not(.is-read) .sc-p:has(> br:only-child):not(.sc-p--action)::after { position: absolute; bottom: 0; color: var(--text-disabled); font-weight: 400; pointer-events: none; text-transform: none; }
+.sc-text:not(.is-read) .sc-p--scene:has(> br:only-child)::after { content: "Scene heading"; left: 0; }
+.sc-text:not(.is-read) .sc-p--character:has(> br:only-child)::after { content: "Character"; }
+.sc-text:not(.is-read) .sc-p--dialogue:has(> br:only-child)::after { content: "Dialogue"; }
+.sc-text:not(.is-read) .sc-p--transition:has(> br:only-child)::after { content: "Transition"; right: 1ch; }
+.sc-text:not(.is-read) .sc-p--shot:has(> br:only-child)::after { content: "Shot"; }
+.sc-text:not(.is-read) .sc-p--character:has(> br:only-child)::after { left: 22ch; }
+.sc-text:not(.is-read) .sc-p--dialogue:has(> br:only-child)::after { left: 10ch; }
+@container (max-width: 76ch) {
+  .sc-page { padding-left: 9ch; padding-right: 3ch; }
+  .sc-p--character { padding-left: 12ch; } .sc-p--dialogue { padding: 0 6ch 0 5ch; } .sc-p--parenthetical { padding: 0 8ch; }
+  .sc-text:not(.is-read) .sc-p--character:has(> br:only-child)::after { left: 12ch; } .sc-text:not(.is-read) .sc-p--dialogue:has(> br:only-child)::after { left: 5ch; }
+  .sc-p--scene::before { left: -8ch; }
+  .sc-p.is-aside::before { display: none; }
+}
+::highlight(sc-match) { background-color: var(--match); color: var(--match-text); }
+::highlight(sc-match-at) { background-color: var(--accent); color: var(--text-on-accent); }
+
+/* What is offered at the caret. */
+.sc-offers { position: absolute; z-index: 5; min-width: 18ch; max-width: 60ch; margin: 0; padding: var(--space-2); list-style: none; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); font-size: 14px; }
+.sc-offers > li { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
+.sc-offers > li:hover { background: var(--wash-hover); }
+.sc-offers > li:active { background: var(--wash-pressed); }
+.sc-offers > li.is-hi { background: var(--selection); font-weight: 700; }
+.sc-offers > li.is-hi:hover { background: var(--selection-hover); }
+
+/* The toolbar's own. */
+.sc-type { display: inline-flex; width: 148px; } .sc-type > * { width: 100%; }
+.sc-find { display: inline-flex; align-items: center; gap: var(--space-3); } .sc-find > .oc-input { width: 170px; }
+.sc-find__n { font-size: var(--font-size-2xs); color: var(--text-secondary); white-space: nowrap; }
+
+/* The scenes and the checkpoints. */
+.sc-none { padding: var(--space-4); }
+.sc-scenes, .sc-points { margin: 0; padding: var(--space-2); list-style: none; }
+.sc-scene { display: grid; grid-template-columns: 4ch minmax(0, 1fr); column-gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); outline: var(--border-w) solid transparent; background: var(--surface); cursor: pointer; user-select: none; font-size: var(--font-size-sm); }
+.sc-scene__no { grid-row: 1 / 3; text-align: right; color: var(--text-secondary); }
+.sc-scene__place { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.sc-scene__when { min-height: 1.3em; font-size: var(--font-size-2xs); color: var(--text-secondary); }
+.sc-point { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-sm); outline: var(--border-w) solid transparent; cursor: pointer; }
+.sc-point__text { flex: 1; min-width: 0; display: grid; gap: 2px; } .sc-point__text > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .sc-point__text > .is-auto { font-weight: 400; font-style: italic; }
+.sc-point__text > small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sc-scene:hover, .sc-point:hover { background: var(--wash-hover); }
+.sc-scene:active, .sc-point:active:not(:has(:is(button, input):active)) { background: var(--wash-pressed); }
+.sc-scene.is-current, .sc-point.is-current { background: var(--selection); outline-color: var(--accent); }
+.sc-scene.is-current:hover, .sc-point.is-current:hover { background: var(--selection-hover); }
+.sc-scene.is-current:active, .sc-point.is-current:active:not(:has(:is(button, input):active)) { background: var(--selection-pressed); }
+.sc-scene:focus-visible, .sc-point:focus-visible { box-shadow: var(--ring-inset); }
+
+.sc-titleform { display: grid; gap: var(--space-4); }
+.sc-changed { margin-top: var(--space-4); } .sc-changed > strong { display: flex; align-items: center; gap: var(--space-2); } .sc-changed > ul { margin: var(--space-2) 0 0; padding-left: 2em; }

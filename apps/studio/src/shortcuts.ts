@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "board" | "start" | "tracks" | "shot" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "board" | "script" | "start" | "tracks" | "shot" | "flows";
 
 export interface Scope {
   label: string;
@@ -32,6 +32,7 @@ export const SCOPES: Record<ScopeId, Scope> = {
   framing: { label: "Photo · framing", with: ["photo"] },
   sketch: { label: "Sketch", with: [] },
   board: { label: "Board", with: [] },
+  script: { label: "Script", with: [] },
   start: { label: "Start screens (an app opened without a file)", with: [] },
   tracks: { label: "Timeline and progression (play and the zoom also in the Master timeline)", with: ["shot"] },
   shot: { label: "Shot, set and location", with: ["tracks"] },
@@ -225,6 +226,32 @@ export const SHORTCUTS = [
   { scope: "board", action: "paste", keys: ["Mod+v"], info: true, label: "Paste a copied image at the pointer" },
 
   // ---- Start screens (docs/features/desktop.md)
+  // ---- script (docs/features/script.md); what Enter and Tab do is the text's own
+  { scope: "script", action: "enter", keys: ["Enter"], info: true, label: "The next element: action after a heading, dialogue after a character; twice after dialogue, action" },
+  { scope: "script", action: "same", keys: ["Shift+Enter"], info: true, label: "Another paragraph of the same element" },
+  { scope: "script", action: "tab", keys: ["Tab"], info: true, label: "On an empty line the next element type; after action a character, in dialogue a parenthetical" },
+  { scope: "script", action: "tabBack", keys: ["Shift+Tab"], info: true, label: "The element type before" },
+  { scope: "script", action: "offers", keys: ["ArrowDown", "ArrowUp"], info: true, label: "Through the characters, places and times offered; Enter or Tab takes one, Esc closes them" },
+  { scope: "script", action: "all", keys: ["Mod+a"], info: true, label: "Select the whole script" },
+  { scope: "script", action: "toScene", keys: ["Alt+1"], label: "Make it a scene heading" },
+  { scope: "script", action: "toAction", keys: ["Alt+2"], label: "Make it action" },
+  { scope: "script", action: "toCharacter", keys: ["Alt+3"], label: "Make it a character" },
+  { scope: "script", action: "toParenthetical", keys: ["Alt+4"], label: "Make it a parenthetical" },
+  { scope: "script", action: "toDialogue", keys: ["Alt+5"], label: "Make it dialogue" },
+  { scope: "script", action: "toTransition", keys: ["Alt+6"], label: "Make it a transition" },
+  { scope: "script", action: "toShot", keys: ["Alt+7"], label: "Make it a shot" },
+  { scope: "script", action: "toSection", keys: ["Alt+8"], label: "Make it a section" },
+  { scope: "script", action: "toSynopsis", keys: ["Alt+9"], label: "Make it a synopsis" },
+  { scope: "script", action: "toNote", keys: ["Alt+0"], label: "Make it a note" },
+  { scope: "script", action: "prevScene", keys: ["Alt+ArrowUp"], label: "To the scene before" },
+  { scope: "script", action: "nextScene", keys: ["Alt+ArrowDown"], label: "To the next scene" },
+  { scope: "script", action: "find", keys: ["Mod+f"], label: "Find in the script" },
+  { scope: "script", action: "findNext", keys: ["F3", "Mod+g"], label: "Next match" },
+  { scope: "script", action: "findPrev", keys: ["Shift+F3", "Mod+G"], display: "Shift+F3", label: "Previous match" },
+  { scope: "script", action: "save", keys: ["Mod+s"], label: "Save now (it saves by itself a moment after the last key)" },
+  { scope: "script", action: "checkpoint", keys: ["Mod+S"], label: "Set a checkpoint" },
+  { scope: "script", action: "undo", keys: ["Mod+z"], label: "Undo" },
+  { scope: "script", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
   { scope: "start", action: "search", keys: ["/"], label: "Focus the search" },
   { scope: "start", action: "down", keys: ["j", "ArrowDown"], label: "Next file" },
   { scope: "start", action: "up", keys: ["k", "ArrowUp"], label: "Previous file" },

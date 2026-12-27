@@ -39,7 +39,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 
 - **Striped = an app.** The launcher, taskbar pins and tasks, a window's title bar, the task view, apps found by a search, a shortcut to an app, the title of an app's start screen, a window's toolbar while no file is open. Three stripes from 24 px, two wider ones below.
 - **Plain = a file.** List rows, cards, reference chips, desktop files, files found by a search, crumbs and content lists, lists of file types, a window's toolbar with a file open, a file pinned to the taskbar.
-- **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour.
+- **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph.
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
 **A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, or a collection (its first photo); a folder never has one.
@@ -264,6 +264,13 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | device link | The live connection to phones and tablets | phone link |
 | card | A picture with its name in a grid | tile |
 | instance | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | installation |
+| script | The file, and the screenplay in it | screenplay (only where a script from outside is meant), book |
+| element | A paragraph of a script by its type: scene heading, action, character, dialogue, parenthetical, transition, shot, section, synopsis, note | block, line |
+| scene, scenes | A part of a script from its heading to the next; the file a breakdown makes of it | take, sequence |
+| checkpoint | A state of a script its writer set to go back to; one **rolls back** to it | version, snapshot, commit |
+| breakdown | Taking a script apart into files; what comes of it | analysis, tagging |
+| character(s), extra(s), prop(s), vehicle(s), costume(s), make-up, animal(s), sound(s), special effect(s), set dressing | What a scene needs, each a file type. Make-up and set dressing have no plural | element (that is a paragraph), asset |
+| plays in | A scene's set | location |
 | timeline | The file, and what is in it | the cut |
 | progression | The same inside a shot | sequence |
 | stage | What the clips stand on, with a shape and a colour | canvas, frame, viewer |
@@ -374,7 +381,7 @@ Epic [#156](https://github.com/OpenClapper-dev/core/issues/156). Web only (the p
 
 **Font and icons on the web** are bundled, not loaded from a CDN (#224): `@openclapper/ui` imports Atkinson Hyperlegible Next from `@fontsource/atkinson-hyperlegible-next` (weights 400 to 800, latin and latin-ext; SIL OFL 1.1, its licence ships in the package) and the icon font from `@mdi/font` (7.4.47, Apache 2.0), so Vite emits the font files with the build and the CSP needs `font-src 'self'` only.
 
-**App icons inside the product** (`AppIcon`, every app and file type of the Studio): the same family at small size, a **slate tile**. A dark board (`--app-body`) with the clapstick across its top in the app's colour and the glyph in white on the board; the stick is striped for an app and plain for a file ("Icons" above). It looks the same in both themes (fixed tokens), with a faint rim (`--app-rim`) on the Dark desktop only. Colours: `color` 0 light grey, 1 to 8 the categorical hues (their Dark values, bright enough on the board), 9 green, 10 cyan, 11 violet, 12 dark grey, 13 yellow (`--app-0` to `--app-13`); every app has its own. An extension that is not on is the dashed outline with a grey glyph.
+**App icons inside the product** (`AppIcon`, every app and file type of the Studio): the same family at small size, a **slate tile**. A dark board (`--app-body`) with the clapstick across its top in the app's colour and the glyph in white on the board; the stick is striped for an app and plain for a file ("Icons" above). It looks the same in both themes (fixed tokens), with a faint rim (`--app-rim`) on the Dark desktop only. Colours: `color` 0 light grey, 1 to 8 the categorical hues (their Dark values, bright enough on the board), 9 green, 10 cyan, 11 violet, 12 dark grey, 13 yellow, 14 tan (`--app-0` to `--app-14`); every app has its own. An extension that is not on is the dashed outline with a grey glyph.
 
 **App icon and mark** (#249, replacing the striped family of #170; the generator, its geometry and the review pages are in the gitignored `references/logo-redesign/`: `build-icons.mjs` writes every file below, `icons.json` holds the exact paths). One family: the **slate corner**, a clapperboard cropped to its hinge corner (the striped stick rising off the top-left, the hinge, the board running off the tile to the bottom-right), with a glyph per surface cut out of the board face:
 - **Phone**: a portrait phone with a lens.

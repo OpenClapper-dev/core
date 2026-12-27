@@ -45,8 +45,9 @@ test("scenes are counted until a number is fixed; then new ones take letters", (
   const nums = (...l: (string | undefined)[]) => sceneNumbers(l.map((number) => ({ number })));
   assert.deepEqual(nums(undefined, undefined, undefined), ["1", "2", "3"]);
   assert.deepEqual(nums("11", "12", undefined, undefined, "13"), ["11", "12", "12A", "12B", "13"]);
-  assert.deepEqual(nums(undefined, "1", undefined), ["A1", "1", "1A"]);
+  assert.deepEqual(nums(undefined, "1", undefined), ["A1", "1", "2"]);
   assert.deepEqual(nums("12", undefined, "12A"), ["12", "12B", "12A"]);
+  assert.deepEqual(nums("3", "12A", undefined, undefined), ["3", "12A", "13", "14"]);
   const els = [el("action", "FADE IN"), el("scene", "INT. A - DAY"), el("action", "x"), el("scene", "EXT. B - NIGHT")];
   assert.deepEqual(scenesOf(els).map((s) => [s.at, s.end, s.number, s.heading.place]), [[1, 3, "1", "A"], [3, 4, "2", "B"]]);
 });

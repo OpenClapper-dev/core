@@ -10,8 +10,8 @@ import { elementId, MAX_ELEMENT_TEXT, MAX_ELEMENTS, MAX_TITLE_TEXT, SCENE_NUMBER
 export const CHANGED = ["emphasis", "dual", "lyrics", "centred", "pages", "boneyard", "title", "number", "cut"] as const;
 export type Changed = (typeof CHANGED)[number];
 export const CHANGED_LABELS: Record<Changed, string> = {
-  emphasis: "lines lost their bold, italic or underline", dual: "speeches side by side stand one after the other", lyrics: "lines of lyrics are dialogue or action", centred: "centred lines are action",
-  pages: "forced page breaks are left out", boneyard: "parts taken out of the script are notes", title: "lines of the title page have no place and are notes", number: "scene numbers could not be read", cut: "paragraphs were too long and are split",
+  emphasis: "bold, italic or underline removed", dual: "speeches side by side put one after the other", lyrics: "a line of lyrics read as dialogue or action", centred: "a centred line read as action",
+  pages: "a forced page break left out", boneyard: "a part taken out of the script kept as a note", title: "a line of the title page without a place here kept as a note", number: "a scene number that cannot be used left out", cut: "a very long paragraph split",
 };
 export interface Imported { title: TitlePage; elements: ScriptElement[]; changed: Partial<Record<Changed, number>> }
 

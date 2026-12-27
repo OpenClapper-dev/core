@@ -5,11 +5,13 @@
 // write it, so each photo gets an angle of view. Then sketches (one on paper, one on a photo) and a shot with an
 // internal sketch and a progression (two tracks: photos with a push-in and a fade, over them a sketch, a drawn dimmer and a
 // text), in a timeline of shots with chapters and a placeholder, and a set, a location, a board with files placed on it, and a board with
-// areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them); a sketch and
+// areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them), and two scripts (one
+// written, with a checkpoint, one read from Fountain) with scenes, a character and a prop of a breakdown; a sketch and
 // a board get their picture when they are first saved in the editor. Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
 import { createHash } from "node:crypto";
+import { readFountain } from "../packages/model/src/fountain.ts";
 
 const API = process.env.API_URL ?? "http://localhost:8787";
 // Production holds real data: this script only ever talks to a local worker.
@@ -137,4 +139,59 @@ if (COUNT > 5) {
   ];
   if (COUNT > 13) await file("board:areas", "board", "Shots by set", { body: { surface: { color: null }, objects: areas }, refs: [...placedRefs(areas), ...["set:seed", "shot:wide", "shot:close"].map((x) => ({ kind: "target", to: uuid(x) }))] });
 }
-console.log("Sketches, shots, a timeline and boards are in it.");
+
+// ---------- Scripts (#619) ----------
+/** Ids that are the same on every run, as everything here. */
+const numbered = (name, list) => list.map((e, i) => ({ ...e, id: uuid(`${name}:${i}`).replace(/-/g, "").slice(0, 12) }));
+const quay = numbered("script:quay", [
+  ["scene", "EXT. QUAY - DAWN"], ["action", "Rain. ANNA (30) waits under a broken lamp, a rope over her shoulder."], ["character", "Anna"], ["dialogue", "It said six."],
+  ["scene", "INT. OLD BREWERY - HALL - DAY"], ["action", "Copper kettles, dust. BEN (50) counts coins on a crate."], ["character", "Ben"], ["parenthetical", "(not looking up)"], ["dialogue", "It always says six."], ["character", "Anna"], ["dialogue", "Then why do you never come?"], ["transition", "CUT TO:"],
+  ["scene", "EXT. QUAY - NIGHT"], ["note", "Shoot this at high tide."], ["action", "The boat is there. Nobody is on it."],
+].map(([type, text]) => ({ type, text })));
+await file("script:quay", "script", "The quay", { body: { title: { title: "The quay", credit: "Written by", author: "Dev" }, elements: quay }, refs: [] });
+await api("PUT", `/api/files/${uuid("script:quay")}/checkpoints/${uuid("checkpoint:first")}`, { name: "First draft" });
+const FOUNTAIN = `Title: Dachgeschoss
+Credit: Buch
+Author: A. Autorin
+Draft date: 1.12.2026
+
+# Erster Akt
+
+= Karl findet den Schlüssel.
+
+INNEN. TREPPENHAUS – TAG
+
+KARL (60) steigt die letzten *Stufen* hinauf. [[Knarren nicht vergessen.]]
+
+KARL
+(außer Atem)
+Fünf Stockwerke.
+
+LENA (O.S.) ^
+Sechs!
+
+INNEN/AUSSEN. DACH – ABENDDÄMMERUNG
+
+Die Stadt. Eine Taube auf der Antenne.
+
+> SCHNITT AUF:
+
+/* INNEN. KELLER – NACHT
+Gestrichen. */
+
+>ENDE<
+`;
+const read = readFountain(FOUNTAIN);
+await file("script:attic", "script", "Dachgeschoss", { body: { title: read.title, elements: numbered("script:attic", read.elements) }, refs: [] });
+// What a breakdown of the first would make: two of its scenes, a character and a prop, and a shot in one of them.
+await file("scene:quay-dawn", "scene", "Quay, dawn");
+await file("scene:brewery", "scene", "Brewery");
+await file("character:anna", "character", "Anna");
+await file("prop:rope", "prop", "Rope");
+const own = new Map((await (await fetch(`${API}/api/files?project_id=${project}&type=property&body=1`, { headers: auth })).json()).files.map((f) => [f.body.system, f.id]));
+const values = (id, v) => api("PUT", `/api/files/${uuid(id)}/properties`, { values: Object.fromEntries(Object.entries(v).map(([k, x]) => [own.get(k), x])) });
+const cast = { "scene.script": [uuid("script:quay")], "scene.character": [uuid("character:anna")] };
+await values("scene:quay-dawn", { ...cast, "scene.number": "1", "scene.side": "ext", "scene.time": "dawn", "scene.prop": [uuid("prop:rope")], ...(COUNT > 5 ? { "scene.set": [uuid("set:seed")] } : {}) });
+await values("scene:brewery", { ...cast, "scene.number": "2", "scene.side": "int", "scene.time": "day" });
+if (COUNT > 1) await values("shot:seed", { "shot.scene": [uuid("scene:quay-dawn")] });
+console.log("Sketches, shots, a timeline, boards and scripts are in it.");

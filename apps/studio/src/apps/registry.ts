@@ -7,6 +7,7 @@ import { FilesApp, filesFromRoute } from "./FilesApp";
 import { PhotoApp } from "./PhotoApp";
 import { SketchApp } from "./SketchApp";
 import { BoardApp } from "./BoardApp";
+import { ScriptApp } from "./ScriptApp";
 import { ShotApp } from "./ShotApp";
 import { TimelineApp, timelineFromRoute } from "./TimelineApp";
 import { LayoutsApp, layoutsFromRoute } from "./LayoutsApp";
@@ -39,7 +40,7 @@ export interface AppDef {
   id: string;
   name: string;
   glyph: IconName;
-  /** The clapstick colour of its icon: 0 light grey, 1 to 8 categorical, 9 green, 10 cyan, 11 violet, 12 dark grey, 13 yellow; every app its own (#426). */
+  /** The clapstick colour of its icon: 0 light grey, 1 to 8 categorical, 9 green, 10 cyan, 11 violet, 12 dark grey, 13 yellow, 14 tan; every app its own (#426). */
   color: number;
   tier: "core" | "standard" | "extension";
   /** The extension that brings it: listed only while the project has it on; a window of it says it needs it. */
@@ -79,6 +80,8 @@ const APPS: AppDef[] = [
     fromRoute: (rest) => ({ resource: rest ? { type: "sketch", id: rest } : null }), about: "Draw on a paper or on a photo" },
   { id: "board", name: "Board", glyph: "board", color: 13, tier: "core", singleton: false, opens: ["board"], defaultSize: { w: 1400, h: 860 }, minSize: { w: 720, h: 480 }, component: BoardApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "board", id: rest } : null }), about: "Files laid out on an endless surface, with drawings between them" },
+  { id: "script", name: "Script", glyph: "script", color: 14, tier: "core", singleton: false, opens: ["script"], defaultSize: { w: 1400, h: 880 }, minSize: { w: 640, h: 420 }, component: ScriptApp,
+    fromRoute: (rest) => ({ resource: rest ? { type: "script", id: rest } : null }), about: "Write a screenplay: scenes, action, dialogue" },
   { id: "presets", name: "Optics presets", glyph: "lens", color: 8, tier: "standard", singleton: true, opens: ["preset"], defaultSize: { w: 1000, h: 640 }, minSize: { w: 560, h: 380 }, component: PresetsApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "preset", id: rest } : null }), about: "Cameras with their lenses, for frames on photos" },
   // INTERIM (#617): one window for all shot lists; redone with the file browsing (#597).
