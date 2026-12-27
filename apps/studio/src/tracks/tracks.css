@@ -1,0 +1,132 @@
+/* The editor of a progression and of a timeline (docs/features/timeline.md): the stage, the player, the tracks. */
+
+/* The stage to look at: as large as fits its box (.sh-box). */
+.tk-stage { container-type: size; position: relative; display: block; overflow: hidden; width: min(100cqw, 100cqh * var(--a)); height: min(100cqh, 100cqw / var(--a)); }
+.tk-stage.is-filling { width: 100%; height: 100%; }
+.tk-stage .dr-obj, .tk-stage .dr-vec { cursor: inherit; }
+.tk-clippic { position: absolute; display: block; }
+.tk-cut { position: absolute; inset: 0; overflow: hidden; }
+.tk-cut > img { position: absolute; max-width: none; user-select: none; }
+.dr-obj--file > .tk-stage, .tk-clippic > .tk-stage { position: absolute; inset: 0; }
+/* A card where there is no picture. */
+.tk-none { container-type: size; position: absolute; inset: 0; display: grid; place-items: center; background: repeating-linear-gradient(135deg, #2a2d33 0 12px, #23262b 12px 24px); color: #fff; }
+.tk-none.is-missing { box-shadow: inset 0 0 0 2px var(--danger); }
+.tk-none > span { display: grid; justify-items: center; gap: var(--space-2); max-width: 90%; padding: var(--space-4); text-align: center; font-size: clamp(10px, 4cqw, var(--font-size-md, 15px)); }
+.tk-none small { opacity: .75; font-size: .8em; }
+.tk-player { display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 100%; height: 100%; }
+.tk-player > .sh-box { min-height: 0; cursor: pointer; }
+.tk-player__bar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+.tk-time { color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
+.tk-time strong { color: var(--text); }
+
+/* The stage to work on. */
+.tk-work { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; }
+.tk-fit { position: relative; flex: 1; min-width: 0; min-height: 0; container-type: size; display: grid; place-items: center; overflow: hidden; background: var(--surface-sunken); --room: 36px; }
+.tk-fit.is-drop::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }
+.tk-paper { position: relative; width: min(100cqw - 2 * var(--room), (100cqh - 2 * var(--room)) * var(--aspect)); height: min(100cqh - 2 * var(--room), (100cqw - 2 * var(--room)) / var(--aspect)); }
+.tk-surface { position: absolute; inset: 0; }
+/* What reaches over the stage's edges is not in the picture, but can be taken there: it is seen, dimmed by nothing but the edge itself. */
+.dr-surface.tk-surface { overflow: visible; box-shadow: 0 0 0 calc(1px * var(--inv, 1)) var(--border-control); }
+/* Beyond the stage: the ground covers it, so the stage looks as it plays. */
+.dr-over.tk-surface::before { content: ""; position: absolute; inset: 0; box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--tk-ground) 82%, transparent); pointer-events: none; }
+.tk-fit { --tk-ground: var(--surface-sunken); }
+.tk-paper.is-playing > :not(.tk-running) { visibility: hidden; }
+.tk-running { position: absolute; inset: 0; z-index: 6; cursor: pointer; }
+.tk-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #fff; }
+.tk-empty .oc-empty { pointer-events: none; }
+
+/* The tracks. */
+.tk { --tk-head: 172px; position: relative; flex: 1; min-height: 0; overflow: auto; background: var(--surface); }
+.tk-inner { position: relative; min-height: 100%; }
+.tk-top { position: sticky; top: 0; z-index: 5; display: flex; background: var(--surface); }
+.tk-corner { position: sticky; left: 0; z-index: 2; flex: none; display: flex; align-items: center; width: var(--tk-head); box-sizing: border-box; padding: 0 var(--space-3); border-right: var(--border-w) solid var(--border-divider); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); }
+.tk-times { flex: 1; min-width: 0; }
+.tk-chapters { position: relative; height: 20px; margin: 2px 0; }
+.tk-chapters > button { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px; box-sizing: border-box; overflow: hidden; border: 0; border-left: 3px solid var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 26%, var(--surface)); color: var(--text); font: var(--weight-bold) var(--font-size-2xs)/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
+.tk-chapters > button:hover { background: color-mix(in srgb, var(--c) 42%, var(--surface)); }
+.tk-chapters > button:active { background: color-mix(in srgb, var(--c) 52%, var(--surface)); }
+.tk-row { border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); }
+.tk-line { display: flex; height: 52px; }
+.tk-line--keys { height: 22px; border-top: var(--border-w) solid var(--border-divider); }
+.tk-head { position: sticky; left: 0; z-index: 4; flex: none; display: flex; align-items: center; gap: 2px; width: var(--tk-head, 172px); box-sizing: border-box; padding: 0 2px 0 4px; border-right: var(--border-w) solid var(--border-divider); background: var(--surface); font-size: var(--font-size-2xs); user-select: none; touch-action: none; cursor: pointer; }
+.tk-head:hover { background: var(--surface-hover); }
+.tk-head:active:not(:has(button:active)) { background: var(--surface-pressed); }
+.tk-head.is-current { background: var(--selection); box-shadow: inset 3px 0 0 var(--accent); }
+.tk-head.is-current:hover { background: var(--selection-hover); }
+.tk-head--key, .tk-head--key:hover, .tk-head--key:active { padding-left: 24px; background: var(--surface); color: var(--text-secondary); cursor: default; }
+.tk-head__twist { flex: none; display: grid; place-items: center; width: 18px; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--text-secondary); cursor: pointer; }
+.tk-head__twist:hover { background: var(--wash-hover); color: var(--text); }
+.tk-head__twist:active { background: var(--wash-pressed); }
+.tk-head__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-head__name:has(.oc-nameedit) { overflow: visible; }
+.tk-head__acts { flex: none; display: flex; }
+.tk-head__acts .oc-btn { min-width: 0; padding-inline: 4px; }
+.tk-lane { position: relative; flex: 1; min-width: 0; }
+.tk-lane.is-drop { background: var(--marquee); }
+.tk-row.is-locked .tk-lane { background: repeating-linear-gradient(135deg, transparent 0 8px, var(--surface-sunken) 8px 16px); }
+.tk-hint { position: absolute; left: 14px; top: 16px; margin: 0; color: var(--text-secondary); font-size: var(--font-size-2xs); pointer-events: none; }
+
+.tk-clip { --c: var(--app-4); position: absolute; top: 4px; bottom: 4px; box-sizing: border-box; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--c) 18%, var(--surface-sunken)); outline: var(--border-w) solid var(--border-control); outline-offset: -1px; cursor: pointer; user-select: none; touch-action: none; }
+.tk-clip--drawn { --c: var(--app-7); }
+.tk-clip--placeholder { outline-style: dashed; background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 8px, var(--surface) 8px 16px); }
+.tk-clip:hover { outline-color: var(--text); }
+.tk-clip:active { outline-width: 2px; }
+.tk-clip.is-missing { outline-style: dashed; outline-color: var(--danger); }
+.tk-clip.is-current { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 1; background: var(--selection); }
+.tk-clip.is-current:hover { outline-color: var(--accent-hover); }
+.tk-clip.is-hidden > .tk-clip__face { opacity: .45; }
+.tk-clip__face { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 3px; pointer-events: none; }
+.tk-clip__face > :not(img):first-child { margin-left: 6px; }
+.tk-clip__face > img { flex: none; height: calc(100% - 6px); max-width: 60px; object-fit: cover; border-radius: 2px; background: var(--photo-bg); }
+.tk-clip__face > img.is-clear { background: var(--surface); }
+.tk-clip__text { min-width: 0; display: grid; font-size: var(--font-size-2xs); line-height: 16px; }
+.tk-clip__text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-clip__text b { font-weight: var(--weight-medium, 500); }
+.tk-clip__text small { color: var(--text-secondary); font-size: 11px; }
+.tk-edge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; }
+.tk-edge--start { left: 0; } .tk-edge--end { right: 0; }
+.tk-edge::after { content: ""; position: absolute; top: 28%; bottom: 28%; left: 3px; width: 2px; border-radius: 1px; background: var(--text); opacity: 0; }
+.tk-clip:hover > .tk-edge::after, .tk-clip.is-current > .tk-edge::after { opacity: .75; }
+.tk-edge:hover::after { opacity: 1; top: 12%; bottom: 12%; }
+
+/* Keyframes: a diamond goes on smoothly, a square holds. */
+.tk-clip__keys { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; pointer-events: none; }
+.tk-keyspan { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: var(--surface-sunken); }
+.tk-key { position: absolute; bottom: 3px; width: 9px; height: 9px; margin-left: -4.5px; box-sizing: border-box; rotate: 45deg; background: var(--surface-raised); border: 1.5px solid var(--text); cursor: ew-resize; pointer-events: auto; touch-action: none; }
+.tk-keyspan > .tk-key { bottom: 3.5px; }
+.tk-key::after { content: ""; position: absolute; inset: -4px; }
+.tk-key.is-hold { rotate: 0deg; }
+.tk-key:hover { background: var(--text); }
+.tk-key:active { background: var(--text-secondary); }
+.tk-key.is-current { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--surface); }
+.tk-key.is-current:hover { background: var(--accent-hover); }
+
+.tk-snap { position: absolute; top: 26px; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; z-index: 3; }
+.tk-snap.is-drop { width: 3px; margin-left: -1px; border-radius: 2px; }
+.tk-inner > .oc-playhead { z-index: 3; }
+/* Two of them: the line goes under the tracks' heads, the knob stays with the ruler. */
+.tk-inner > .oc-playhead > b { display: none; }
+.tk-times { position: relative; }
+
+.tk-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); flex-wrap: wrap; }
+.tk-bar__sep { width: 1px; height: 18px; margin: 0 var(--space-2); background: var(--border-divider); }
+.tk-bar__grow { flex: 1; }
+.tk-bar__zoom { display: inline-flex; align-items: center; gap: var(--space-2); width: 110px; }
+.tk-bar > .tk-time { margin: 0 var(--space-3); }
+
+/* The properties of a clip. */
+.tk-props.is-playing { opacity: .6; }
+.tk-of { flex: 1; min-width: 0; display: inline-flex; align-items: center; gap: var(--space-3); }
+.tk-of > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tk-prop__keys { flex: none; display: inline-flex; align-items: center; margin-left: auto; }
+.tk-prop__keys .oc-btn { min-width: 0; padding-inline: 2px; }
+.tk-dia { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; cursor: pointer; }
+.tk-dia > i { width: 10px; height: 10px; box-sizing: border-box; rotate: 45deg; border: 1.5px solid var(--text-secondary); }
+.tk-dia:hover { background: var(--wash-hover); }
+.tk-dia:hover > i { border-color: var(--text); }
+.tk-dia:active { background: var(--wash-pressed); }
+.tk-dia.is-on > i { border-color: var(--accent); }
+.tk-dia.is-here > i { background: var(--accent); border-color: var(--accent); }
+.tk-dia:disabled { cursor: default; background: none; }
+.tk-dia:disabled > i { border-color: var(--text-disabled); }
+.tk-dia.is-here:disabled > i { background: var(--text-disabled); }

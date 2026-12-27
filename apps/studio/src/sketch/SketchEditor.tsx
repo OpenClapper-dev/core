@@ -48,11 +48,6 @@ export interface SketchEditorProps {
   /** A viewer: the editor's stroke or box being drawn, shown as it grows. */
   remoteDraft?: Draft | null;
   status?: ComponentChildren;
-  /**
-   * Something to see through transparent paper while drawing (#426 feedback 4: the picture at a progression's
-   * playhead behind its overlay). Not part of the sketch: never saved, never rendered.
-   */
-  backdrop?: ComponentChildren;
   /** Mounted in another app (the tablet's web view): its own key for the panel layout. */
   hosted?: boolean;
   /** The whole page of that web view, whose header names the sketch; and how its panels show on a small screen. */
@@ -307,9 +302,8 @@ export function SketchEditor(props: SketchEditorProps) {
           canvas={<>
             <div ref={view.fit} className={cx("sk-fit dr-view", drops.over === "under" && "is-drop")} style={{ "--aspect": aspect }} {...view.props} {...onto}>
               <div className="sk-stage" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / view.view.z }}>
-                <DrawObjects draw={draw} className={cx("sk-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}
+                <DrawObjects draw={draw} className={cx("sk-surface", surface.kind === "blank" && surface.color === null && "is-clear")} style={{ background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}
                   remote={locked && props.remoteDraft?.tool !== "comment" ? props.remoteDraft : null}>
-                  {props.backdrop && <div className="sk-backdrop" aria-hidden="true">{props.backdrop}</div>}
                   {photoImg}
                   {surface.kind === "blank" && surface.grid != null && <span className="sk-grid" style={{ "--gw": `${(surface.grid / paper.w) * 100}%`, "--gh": `${(surface.grid / paper.h) * 100}%`, ...(surface.gridColor != null ? { "--sk-grid-line": colorCss(surface.gridColor) } : {}) }} aria-hidden="true" />}
                 </DrawObjects>

@@ -1,60 +1,44 @@
-// The Timeline app (docs/features/timeline.md, docs/rewrite/ux-4-timeline.md): one window per timeline. The stage
-// plays the cut under the playhead; below it the strip (a ruler, the chapters, the clips, each as wide as it lasts);
-// around it the Files panel, the files in use, the chapters and the chosen clips. One person edits a timeline
-// at a time (the edit lock); others watch it read-only. Edits save on their own and can be undone.
+// The Timeline app (docs/features/timeline.md): one window per timeline, the editor of tracks/ at the scale of the project,
+// where a clip can be a whole shot. Around it the Files panel, the files in use and the chapters. One person edits a
+// timeline at a time (the edit lock); others watch it as it changes.
 import { sketchOn } from "../sketch/base";
 import "../shots/shots.css";
 import "../timeline/timeline.css";
-import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import {
-  AppIcon, Badge, Banner, Button, Checkbox, ColorChooser, colorCss, type ChosenColor, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyList, PropertyRow, PropertySection, Segmented, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockCollapse, dockShow, layerOf, useDropTargets, useSort, type DockPanel, type Dragged,
-  Playhead, TimeRuler, useTimeScrub,
-} from "@openclapper/design";
-import { HOLD_MS, MAX_FILE_NAME, timelineRefs, type Clip, type TimelineBody } from "@openclapper/model";
+import { AppFrame, AppIcon, Badge, Banner, Button, cx, dockCollapse, dockShow, EmptyState, Icon, LockControl, PropertyList, PropertySection, SavedMark, Spinner, type DockLayout, type DockPanel } from "@openclapper/design";
+import { allClips, chaptersOf, lengthOf, type Clip, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
+import type { BrowserSession } from "../browser";
+import { count } from "../count";
 import { useFileArt } from "../fileArt";
 import { fileSlate, kindOf } from "../fileKinds";
-import { openFile } from "../fileOps";
+import { binFiles, duplicateFile, openFile } from "../fileOps";
 import * as store from "../files";
+import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { toast, toastError } from "../hosts";
-import { bind, useKeys } from "../keys";
-import { tip } from "../shortcuts";
-import { count } from "../count";
-import { useEditLock } from "../lock";
+import { OwnName } from "../labels";
+import { useEditLock, type EditLock } from "../lock";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
-import { setPrefs, usePrefs } from "../prefs";
-import { labelOf, ownNameOf, readerOf } from "../props";
-import { PropertySections } from "../propertyEditors";
+import { PhotoFactsSections } from "../photoParts";
 import { useProjects } from "../projects";
+import { labelOf, readerOf } from "../props";
+import { PropertySections } from "../propertyEditors";
+import { ChapterList, ClipPanel } from "../tracks/ClipPanel";
+import { usePlaying } from "../tracks/clock";
+import { useTracksDoc } from "../tracks/doc";
+import { EditStage, StageBar, StageTools } from "../tracks/EditStage";
+import { worldOf } from "../tracks/shown";
+import { clock } from "../tracks/time";
+import { TracksBar, TracksPanel, useScale } from "../tracks/TracksPanel";
+import { useTracksEditor } from "../tracks/useEditor";
 import { useUser } from "../user";
-import { Pic } from "../shots/Pic";
-import { see } from "../shots/picture";
-import { clock } from "../shots/clock";
-import { at as atTime, blocksOf, chaptersOf, moveClips, type Block, type Seg } from "../timeline/cut";
-import type { BrowserSession } from "../browser";
-import { FilesPanel, type FilesTarget } from "../FilesPanel";
-import { picksIn } from "../picking";
-import { Editing } from "./SketchApp";
-import { type AppProps, launch } from "./registry";
-import { StartScreen } from "./StartScreen";
 import * as wm from "../wm/wm";
 import { MasterApp } from "./MasterApp";
-import { ShotWindow } from "./ShotApp";
-import { OwnName } from "../labels";
-
-const SAVE_AFTER_MS = 600;
-const HISTORY = 100;
-const STEP_MS = 500;
-let n = 0;
-const uid = () => `c${Date.now().toString(36)}${(++n).toString(36)}`;
-const clampHold = (ms: number) => Math.min(HOLD_MS.max, Math.max(HOLD_MS.min, Math.round(ms / 100) * 100));
-/** What a clip shows. */
-const CLIP_TAKES = ["photo", "sketch", "shot"];
-const bodyOf = (f: FileRec): TimelineBody => ({ clips: [], holdMs: null, ...(f.body as Partial<TimelineBody> | undefined) });
+import { type AppProps, launch } from "./registry";
+import { Editing } from "./SketchApp";
+import { StartScreen } from "./StartScreen";
 
 /** `#/timeline/<id>?t=12.5`: the timeline and where the playhead was. */
 export function timelineFromRoute(rest: string) {
@@ -71,467 +55,138 @@ export function timelineFromRoute(rest: string) {
 export function TimelineApp(p: AppProps) {
   if (p.resource?.type === "master") return <MasterApp {...p} />;
   if (p.resource) return <TimelineView {...p} />;
-  const master = <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => wm.setResource(p.win.id, MASTER)}>Master timeline</Button>;
+  const master = <Button size="sm" variant="quiet" icon="film" title="The order of the project's timelines" onClick={() => wm.setResource(p.win.id, MASTER)}>Master timeline</Button>;
   return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" action={master} setTitle={p.setTitle} setRoute={p.setRoute} />;
 }
 /** The master timeline as a window's resource: one per project, so one id stands for it. */
 export const MASTER = { type: "master", id: "master" } as const;
 
+const PANELS: DockLayout = { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files", "used", "chapters"], collapsed: true }], sizes: [1, 1] }, right: { tabs: ["props"] }, bottom: { tabs: ["tracks"] } };
 
-function TimelineView({ win, resource, projectId, setTitle, setRoute, focused }: AppProps) {
-  const id = resource?.id ?? "";
-  const { files, bin } = store.useRoot({ project: projectId });
+function TimelineView({ win, resource, projectId, setTitle, setRoute, focused, close }: AppProps) {
+  const id = resource?.id ?? "", { files, bin } = store.useRoot({ project: projectId });
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Timeline"); }, [f?.name]);
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
   if (!f || f.type !== "timeline") return <div className="oc-app"><EmptyState icon="timeline" title="This timeline is gone">It was deleted or moved to the recycle bin.</EmptyState></div>;
-  return <Cut key={f.id} f={f} files={files} bin={bin ?? []} projectId={projectId} active={focused} startAt={(win.state as { t?: number } | undefined)?.t ?? 0} setRoute={setRoute} />;
+  return <Timeline key={f.id} f={f} files={files} bin={bin ?? []} projectId={projectId} active={focused} start={(win.state as { t?: number } | undefined)?.t ?? 0} setRoute={setRoute} close={close} />;
 }
 
-function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; startAt: number; setRoute: (r: string) => void }) {
-  const user = useUser();
-  const me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId);
-  const people = usePeople(project?.workspace_id);
+function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; start: number; setRoute: (r: string) => void; close?: () => void }) {
+  const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
+  const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
-  const prefs = usePrefs();
-  const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
+  const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]), world = useMemo(() => worldOf(files, map), [files, map]);
   const art = useFileArt(files, map);
 
-  // ---------- The document, its history, saving under the lock ----------
-  const [body, setBody] = useState<TimelineBody>(() => bodyOf(f));
-  const latest = useRef(body);
-  latest.current = body;
-  const history = useRef<{ past: TimelineBody[]; future: TimelineBody[]; at: number }>({ past: [], future: [], at: 0 });
-  const [, tick] = useState(0);
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
-  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
-    { realtime: project?.live === "realtime", onRemote: (d) => { const b = { clips: [], holdMs: null, ...d.body } as TimelineBody; latest.current = b; setBody(b); } });
+  const lockRef = useRef<EditLock | null>(null), late = useRef<{ show: (b: unknown) => void; flush: () => Promise<unknown> } | null>(null);
+  const lock = useEditLock(f, nameOf, (x) => late.current?.show(x.body), () => late.current?.flush(), { realtime: project?.live === "realtime", onRemote: (d) => late.current?.show(d.body) });
+  lockRef.current = lock;
   const readonly = !lock.editing;
-  async function save() {
-    pending.current = null;
-    if (!lock.held()) return;
-    const b = latest.current;
-    setStatus("saving");
-    try {
-      await store.saveFile(f.id, { body: b, refs: timelineRefs(b) }, lock.holder);
-      setStatus(pending.current ? "waiting" : "saved");
-      void store.loadFiles({ project: projectId }, [f.id]);
-    } catch (e) {
-      setStatus("failed");
-      if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e);
-    }
-  }
-  const flush = async () => { if (pending.current) { clearTimeout(pending.current); await save(); } };
-  /** A change to the cut: shown at once, one step of the history (changes close together are one), saved a moment later. */
-  const change = (next: TimelineBody | ((b: TimelineBody) => TimelineBody)) => {
-    if (readonly) return;
-    const b = typeof next === "function" ? next(latest.current) : next;
-    const h = history.current, now = Date.now();
-    if (now - h.at > 600) { h.past = [...h.past, latest.current].slice(-HISTORY); h.future = []; }
-    h.at = now;
-    latest.current = b; setBody(b); tick((x) => x + 1);
-    setStatus("waiting");
-    if (pending.current) clearTimeout(pending.current);
-    pending.current = setTimeout(() => void save(), SAVE_AFTER_MS);
-    lock.send(() => ({ body: latest.current as unknown as Record<string, unknown> }));
-  };
-  const jump = (from: "past" | "future") => {
-    if (readonly) return;
-    const h = history.current, list = h[from];
-    if (!list.length) return;
-    const to = list[list.length - 1];
-    h[from] = list.slice(0, -1);
-    h[from === "past" ? "future" : "past"] = [...h[from === "past" ? "future" : "past"], latest.current];
-    h.at = 0;
-    latest.current = to; setBody(to); tick((x) => x + 1);
-    setStatus("waiting");
-    if (pending.current) clearTimeout(pending.current);
-    pending.current = setTimeout(() => void save(), SAVE_AFTER_MS);
-    lock.send(() => ({ body: latest.current as unknown as Record<string, unknown> }));
-  };
-  const clips = body.clips;
-  const setClips = (list: Clip[]) => change((b) => ({ ...b, clips: list }));
-  const patch = (ids: readonly string[], c: Partial<Clip> | ((x: Clip) => Clip)) => setClips(clips.map((x) => (ids.includes(x.id) ? (typeof c === "function" ? c(x) : { ...x, ...c }) : x)));
-  const hold = body.holdMs ?? prefs.clipHoldMs;
+  const doc = useTracksDoc(f, projectId, world, lockRef, lock.editing, (b: TracksBody) => lock.send(() => ({ body: b as unknown as Record<string, unknown> })));
+  late.current = doc;
 
-  // ---------- The clock ----------
-  const blocks = useMemo(() => blocksOf(clips, map), [clips, map]);
-  const total = blocks.length ? blocks[blocks.length - 1].start + blocks[blocks.length - 1].len : 0;
-  const [t, setT] = useState(startAt);
-  const [playing, setPlaying] = useState(false);
-  // A sketch or a shot mounted on the stage (editing in place): the clip it belongs to.
+  /** The clip whose sketch is edited in place. */
   const [editing, setEditingState] = useState<string | null>(null);
-  const [sel, setSel] = useState<string[]>(() => (clips[0] ? [clips[0].id] : []));
-  const here = atTime(blocks, t);
-  const chosen = blocks.filter((b) => sel.includes(b.clip.id));
-  const one = chosen.length === 1 ? chosen[0] : null;
-  const chapters = chaptersOf(blocks);
-  const chapterAt = [...chapters].reverse().find((c) => here && c.start <= t);
-  useEffect(() => {
-    if (!playing) return;
-    const t0 = performance.now() - t; let raf = 0;
-    const step = () => { const now = performance.now() - t0; if (now >= total) { setPlaying(false); setT(0); } else { setT(now); raf = requestAnimationFrame(step); } };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, total]);
-  // The address says where the playhead is when it stops.
-  useEffect(() => { if (!playing) setRoute(`${f.id}${t > 0 ? `?t=${(t / 1000).toFixed(1)}` : ""}`); }, [playing, t > 0 ? Math.round(t / 100) : 0, f.id]);
-  // While a file is edited in place the cut is locked (nothing moves the playhead or the clips) until Done.
-  const seek = (time: number) => { if (editing) return; setPlaying(false); const x = Math.max(0, Math.min(total, time)); setT(x); const b = atTime(blocks, x)?.block; if (b) setSel([b.clip.id]); };
-  const pick = (b: Block<FileRec>, e?: MouseEvent | KeyboardEvent, time = b.start) => {
-    if (editing) return;
-    setPlaying(false); setT(time);
-    if (e && (e.ctrlKey || e.metaKey)) { setSel(sel.includes(b.clip.id) ? sel.filter((x) => x !== b.clip.id) : [...sel, b.clip.id]); return; }
-    if (e?.shiftKey && sel.length) {
-      const a = blocks.findIndex((x) => x.clip.id === sel[sel.length - 1]), z = blocks.indexOf(b);
-      const [lo, hi] = a < z ? [a, z] : [z, a];
-      setSel(blocks.slice(lo, hi + 1).map((x) => x.clip.id));
-      return;
-    }
-    setSel([b.clip.id]);
-  };
+  const [panels, setPanels, resetPanels] = usePanels("timeline", PANELS);
+  const setEditing = (id: string | null) => { if (!!id !== !!editing) setPanels(dockCollapse(panels, "tracks", !!id)); setEditingState(id); };
+  const editFile = editing ? map.get(editing) : undefined, edits = !!editFile && !editFile.deleted_at;
+  const open = (x: FileRec) => openFile(x, map);
+  const ed = useTracksEditor({ kind: "timeline", file: f, world, doc, readonly, active: active && !edits, start, onOpen: open, onSketch: (x) => { ed.clock.pause(); setEditing(x.id); } });
+  const scale = useScale(ed), playing = usePlaying(ed.clock), clips = allClips(doc.body);
+  // The address says where the playhead is when it stands.
+  useEffect(() => { if (!playing) setRoute(`${f.id}${ed.t > 0 ? `?t=${(ed.t / 1000).toFixed(1)}` : ""}`); }, [playing, ed.t, f.id]);
 
-  // ---------- Changing the cut ----------
-  const insertAt = () => { const last = clips.map((c) => c.id).filter((x) => sel.includes(x)).pop(); return last ? clips.findIndex((c) => c.id === last) + 1 : clips.length; };
-  const insert = (ids: string[], index = insertAt()) => {
-    if (readonly || editing || !ids.length) return;
-    const made: Clip[] = ids.map((file) => ({ id: uid(), file, ms: hold }));
-    setClips([...clips.slice(0, index), ...made, ...clips.slice(index)]);
-    setSel(made.map((c) => c.id));
-  };
-  /** A placeholder gets the file and keeps its time and chapter. */
-  const fill = (clipId: string, file: string) => { if (editing) return; patch([clipId], (c) => { const { title: _t, ...rest } = c; void _t; return { ...rest, file }; }); setSel([clipId]); };
-  const placeholder = () => { if (readonly) return; const c: Clip = { id: uid(), file: null, ms: hold, title: "Placeholder" }, i = insertAt(); setClips([...clips.slice(0, i), c, ...clips.slice(i)]); setSel([c.id]); setPanels(dockShow(panels, "clip")); };
-  const remove = (ids: readonly string[]) => { if (readonly || !ids.length) return; setClips(clips.filter((c) => !ids.includes(c.id))); setSel([]); };
-  const nudge = (d: number) => patch(sel, (c) => ({ ...c, ms: clampHold(c.ms + d) }));
-  const shift = (d: -1 | 1) => {
-    if (readonly || !sel.length) return;
-    const idx = clips.map((c, i) => (sel.includes(c.id) ? i : -1)).filter((i) => i >= 0);
-    const to = d < 0 ? Math.max(0, idx[0] - 1) : Math.min(clips.length, idx[idx.length - 1] + 2);
-    setClips(moveClips(clips, sel, to));
-  };
-  /** Shown live while the picker is dragged: the cut is changed here and saved a moment later. */
-  const chapterColour = (color: ChosenColor) => { if (one) patch([one.clip.id], (x) => ({ ...x, chapter: { ...x.chapter!, color } })); };
-  const chapter = () => { if (!one) return; patch([one.clip.id], (c) => (c.chapter ? (({ chapter: _c, ...rest }) => (void _c, rest))(c) : { ...c, chapter: { title: "New chapter", color: 3 } })); };
-  const makeSketch = async (b: Block<FileRec>) => {
-    const photo = b.file;
-    if (!photo || readonly) return;
-    try {
-      const id = crypto.randomUUID();
-      await api.createFile({ project: projectId }, id, { type: "sketch", container: photo.container && map.get(photo.container)?.type === "collection" ? map.get(photo.container)!.container : photo.container, ...sketchOn(photo) });
-      await store.loadRoot({ project: projectId });
-      patch([b.clip.id], { file: id });
-      toast(`“${labelOf(photo)}” is now a sketch in this clip`, { tone: "info" });
-    } catch (e) { toastError(e); }
-  };
-
-  // ---------- Keys ----------
-  const holdInput = useRef<HTMLDivElement>(null);
-  const idx = one ? blocks.indexOf(one) : -1;
-  useKeys(bind("timeline", {
-    play: () => setPlaying(!playing),
-    prev: () => { if (blocks[idx - 1]) pick(blocks[idx - 1]); else if (idx < 0 && blocks.length) pick(blocks[0]); },
-    next: () => { if (blocks[idx + 1]) pick(blocks[idx + 1]); else if (idx < 0 && blocks.length) pick(blocks[0]); },
-    first: () => { if (blocks.length) pick(blocks[0]); },
-    last: () => { if (blocks.length) pick(blocks[blocks.length - 1]); },
-    moveEarlier: () => shift(-1), moveLater: () => shift(1),
-    shorter: () => nudge(-STEP_MS), longer: () => nudge(STEP_MS),
-    hold: () => { holdInput.current?.querySelector("input")?.focus(); },
-    placeholder, chapter,
-    remove: () => remove(sel),
-    all: () => setSel(clips.map((c) => c.id)),
-    undo: () => jump("past"), redo: () => jump("future"),
-  }), active && !editing);
-  /** Mounts the clip's sketch or shot on the stage; playback stops and the playhead stays on the clip. */
-  const editHere = (b: Block<FileRec>) => { if (!b.file || b.file.deleted_at || (b.file.type !== "sketch" && b.file.type !== "shot")) return; setPlaying(false); setT(b.start); setSel([b.clip.id]); setEditing(b.clip.id); };
-  /** Edit a copy: the clip points at a copy of the file, which is edited here; the original stays as it is. */
-  const editCopy = async (b: Block<FileRec>) => {
-    if (!b.file || readonly) return;
-    try {
-      const copy = await store.duplicate(b.file);
-      patch([b.clip.id], { file: copy.id });
-      toast(`This clip shows “${labelOf(copy)}” now; “${labelOf(b.file)}” stays as it is`, { tone: "info" });
-    } catch (e) { toastError(e); }
-  };
-
-  // ---------- Panels and view ----------
-  const [panels, setPanels, resetPanels] = usePanels("timeline", { left: { tabs: ["files", "used", "chapters"] }, right: { tabs: ["clip"] }, bottom: { tabs: ["strip"] } });
-  // While a file is edited in place, the file panels fold away to give it room; they come back after.
-  const setEditing = (id: string | null) => { if (!!id !== !!editing) setPanels(dockCollapse(panels, "files", !!id)); setEditingState(id); };
-  const [spread, setSpread] = useState("spread");
-  const [scale, setScale] = useState(56);
-  const filesSession = useRef<BrowserSession | null>(null);
+  const session = useRef<BrowserSession | null>(null);
+  const file = ed.one?.file ? map.get(ed.one.file) : undefined, live = file && !file.deleted_at ? file : null, asked = editFile ?? live;
   const [uses, setUses] = useState<FileUse[]>([]);
-  const useFile = one?.file && !one.file.deleted_at ? one.file : null;
-  useEffect(() => { if (useFile) void api.fetchUses(useFile.id).then(setUses, () => setUses([])); else setUses([]); }, [useFile?.id]);
-  const track = useRef<HTMLDivElement>(null), view = useRef<HTMLDivElement>(null);
-  const defs = readerOf(files).defs;
-  const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.rendered ? api.renderUrl(o, "render") : null; };
-  const clipLabel = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : labelOf(b.file));
-  const seenOf = (s: Seg) => (s.ref ? see(s.ref, map) : null);
+  useEffect(() => { if (asked) void api.fetchUses(asked.id).then(setUses, () => setUses([])); else setUses([]); }, [asked?.id]);
+  const elsewhere = uses.filter((u) => u.id !== f.id);
+  const nameIn = (u: FileUse) => (map.has(u.id) ? labelOf(map.get(u.id)!) : u.name);
 
-  // Files dragged from the Files panel, a Files window or the desktop: a line where they would land, or a placeholder lit
-  // up. A collection brings its photos, in its order, as clips side by side (several never fill a placeholder).
-  const drops = useDropTargets();
-  const [drop, setDrop] = useState<{ line: { left: number; top: number; width: number; height: number } | null; into: string | null; layer: Element } | null>(null);
-  const clipsIn = (d: Dragged) => (readonly || editing ? [] : picksIn(d, map, CLIP_TAKES));
-  /** Where a drag would put clips: over the middle of a placeholder into it, elsewhere between two clips. */
-  const placeAt = (n: number, x: number): { index: number; into: string | null; line: { left: number; top: number; width: number; height: number } | null } => {
-    const box = track.current!.getBoundingClientRect(), els = [...track.current!.querySelectorAll<HTMLElement>(":scope > [data-sort]")], rs = els.map((c) => c.getBoundingClientRect());
-    const hit = n > 1 ? -1 : els.findIndex((el, i) => el.dataset.placeholder === "1" && x > rs[i].left + rs[i].width * 0.25 && x < rs[i].right - rs[i].width * 0.25);
-    const index = rs.filter((r) => r.left + r.width / 2 < x).length;
-    if (hit >= 0) return { index, into: els[hit].dataset.clip ?? null, line: null };
-    return { index, into: null, line: rs.length ? { left: index < rs.length ? rs[index].left - 2 : rs[rs.length - 1].right, top: box.top, width: 2, height: box.height } : null };
+  /** The clip shows a sketch on its photo from now on, which is edited here. */
+  const drawOn = async (c: Clip, photo: FileRec) => {
+    try {
+      const id = crypto.randomUUID(), inside = photo.container ? map.get(photo.container) : undefined;
+      await api.createFile({ project: projectId }, id, { type: "sketch", container: inside?.type === "collection" ? inside.container : photo.container, ...sketchOn(photo) });
+      await store.loadRoot({ project: projectId });
+      ed.showIn(c.id, id); setEditing(id);
+    } catch (e) { toastError(e); }
   };
-  const ontoTrack = drops.target("track", {
-    accepts: (d) => clipsIn(d).length > 0,
-    onOver: (d, e, el) => { if (!e) { setDrop(null); return; } const { line, into } = placeAt(clipsIn(d).length, e.clientX); setDrop({ line, into, layer: layerOf(el) }); },
-    onDrop: (d, e) => { const ids = clipsIn(d), at = placeAt(ids.length, e.clientX); setDrop(null); if (at.into) fill(at.into, ids[0]); else insert(ids, at.index); },
-  });
-  const ontoStage = drops.target("stage", { accepts: (d) => clipsIn(d).length > 0, onDrop: (d) => insert(clipsIn(d)) });
-  const stretch = (b: Block<FileRec>) => (e: PointerEvent) => {
-    e.preventDefault(); e.stopPropagation();
-    if (readonly) return;
-    const sx = e.clientX, orig = b.clip.ms, cid = b.clip.id;
-    const move = (m: PointerEvent) => change((x) => ({ ...x, clips: x.clips.map((c) => (c.id === cid ? { ...c, ms: clampHold(orig + ((m.clientX - sx) / scale) * 1000) } : c)) }));
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+  /** The clips with this sketch point at a copy, which is edited; the sketch itself stays as it is. */
+  const editCopy = async (x: FileRec) => {
+    try {
+      const copy = await store.duplicate(x);
+      doc.command((b) => ({ ...b, tracks: b.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => (c.file === x.id ? { ...c, file: copy.id } : c)) })) }));
+      setEditing(copy.id);
+      toast(`This timeline shows “${labelOf(copy)}” now; “${labelOf(x)}” stays as it is`, { tone: "info" });
+    } catch (e) { toastError(e); }
   };
-  const sort = useSort("x", (a, b) => { if (!readonly) setClips(moveClips(clips, [clips[a].id], b > a ? b + 1 : b)); });
-
-  // ---------- The stage ----------
-  const seg = here?.seg;
-  const stageSeen = seg ? seenOf(seg) : null;
-  const editBlock = editing ? blocks.find((b) => b.clip.id === editing) : undefined;
-  const editFile = editBlock?.file && !editBlock.file.deleted_at ? editBlock.file : undefined;
-  const elsewhere = editFile ? uses.filter((u) => u.id !== f.id) : [];
-  const meEditor = { id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" };
-  const stage = editFile ? (
-    <div className="sh-edit">
-      <div className="sh-host">
-        <Button size="sm" icon="arrow-left" onClick={() => setEditing(null)}>Back to the timeline</Button>
-        <span className="sh-host__crumb"><AppIcon {...fileSlate(f)} size={20} />{f.name}<Icon name="chevron-right" size={12} /><AppIcon {...fileSlate(editFile)} size={20} /><strong>{labelOf(editFile)}</strong></span>
-        <span className="sh-host__note">{elsewhere.length ? <><Icon name="link" size={12} /> You are changing the file itself. Also used in: {elsewhere.map((u) => (map.has(u.id) ? labelOf(map.get(u.id)!) : u.name)).join(", ")}</> : <><Icon name="file" size={12} /> Used only in this timeline</>}</span>
-        <span style={{ flex: 1 }} />
-        {elsewhere.length > 0 && !readonly && <Button size="sm" variant="quiet" icon="copy" title="A copy of the file takes its place in this clip and is edited here; the original stays as it is" onClick={() => void editCopy(editBlock!)}>Edit a copy instead</Button>}
-        <Button size="sm" variant="quiet" icon="external" onClick={() => openFile(editFile, map)}>Open in {kindOf(editFile.type).label}</Button>
-        <Button size="sm" variant="primary" icon="check" onClick={() => setEditing(null)}>Done</Button>
-      </div>
-      {editFile.type === "sketch"
-        ? <Editing key={editFile.id} file={editFile} files={files} projectId={projectId} active={active} hosted live={project?.live} me={meEditor} nameOf={nameOf} />
-        : <ShotWindow key={editFile.id} f={editFile} files={files} bin={bin} projectId={projectId} active={active} hosted />}
-    </div>
-  ) : (
-    <div className="tl-stage">
-      <div className={cx("sh-stage", (!seg || seg.kind !== "pic" && seg.kind !== "prog") && "is-empty", drops.over === "stage" && "is-drop")} {...ontoStage}>
-        {!seg ? <EmptyState icon="timeline" title="An empty timeline">Drag files in from the Files panel, or add a {tip("placeholder", "timeline", "placeholder")}.</EmptyState>
-          : seg.kind === "placeholder" ? <div className="tl-card"><Icon name="hourglass" size={20} /><strong>{here!.block.clip.title || "Placeholder"}</strong><span>A placeholder: something is still missing here.</span></div>
-            : seg.kind === "missing" ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>{clipLabel(here!.block)}</strong></div>
-              : seg.kind === "empty" || !stageSeen ? <div className="tl-card"><Icon name="slate" size={20} /><strong>{clipLabel(here!.block)}</strong><span>This shot has no picture yet.</span></div>
-                : <div className="sh-box"><Pic seen={stageSeen} overlay={overlaySrc(seg.overlay)} /></div>}
-        {seg && here && <span className="sh-caption">{chapterAt && <b className="tl-chap" style={{ background: colorCss(chapterAt.color) }}>{chapterAt.title}</b>}{clipLabel(here.block)}{here.block.segs.length > 1 && <small> · picture {here.block.segs.indexOf(seg) + 1} of {here.block.segs.length}</small>}</span>}
-      </div>
-    </div>
-  );
-
-  // ---------- The strip ----------
-  const scrub = useTimeScrub(scale, seek);
-  const fit = () => { const w = view.current?.clientWidth; if (w && total) setScale(Math.max(2, (w - 34) / (total / 1000))); };
-  const px = (ms: number) => (ms / 1000) * scale;
-  // An empty cut is a drop zone too: the drag measures the track, so it stays mounted (#550).
-  const strip = !blocks.length ? (
-    <div className="tl-scroll" ref={view} {...ontoTrack}>
-      <div ref={track} className={cx("tl-track tl-track--empty", drops.over === "track" && "is-target")}>
-        <p className="sh-note">Nothing in this timeline yet.</p>
-      </div>
-    </div>
-  ) : (
-    <div className={cx("tl-scroll", editing && "is-locked")} ref={view} {...ontoTrack} inert={!!editing} onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(240, Math.max(2, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
-      <div className="tl-lanes" style={{ width: px(total) }}>
-        <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
-        <div className="tl-chapters">{chapters.map((c) => <button type="button" key={c.clip} style={{ left: px(c.start), width: px(c.len), "--c": colorCss(c.color) }} title={`Chapter “${c.title}”`} onClick={(e) => pick(blocks.find((b) => b.clip.id === c.clip)!, e)}><Icon name="bookmark" size={10} />{c.title}</button>)}</div>
-        <div className="tl-track" ref={track}>
-          {blocks.map((b, i) => {
-            const many = b.segs.length > 1, cells = many && spread === "spread" ? b.segs : [b.segs[0]];
-            let s0 = b.start;
-            const kindOfSeg = b.segs[0].kind;
-            return (
-              <div key={b.clip.id} data-sort data-clip={b.clip.id} data-placeholder={kindOfSeg === "placeholder" ? "1" : undefined} role="button" tabIndex={0}
-                className={cx("tl-clip", sel.includes(b.clip.id) && "is-current", many && "is-group", kindOfSeg === "placeholder" && "is-placeholder", kindOfSeg === "missing" && "is-missing", drop?.into === b.clip.id && "is-target")}
-                style={{ width: px(b.len), ...sort.style(i) }} title={b.file && ownNameOf(b.file) ? `${clipLabel(b)} · ${b.file.name}` : clipLabel(b)} onPointerDown={readonly ? undefined : sort.start(i)} onClick={(e) => pick(b, e)}
-                onDblClick={() => { if (!b.file || b.file.deleted_at) return; if (b.file.type === "sketch" || b.file.type === "shot") editHere(b); else openFile(b.file, map); }}>
-                <span className="tl-clip__cells">
-                  {cells.map((s, k) => { const from = s0; s0 += s.ms; const sn = s.kind === "missing" ? null : seenOf(s); return (
-                    <span key={k} className="tl-cell" style={{ flex: cells.length > 1 ? `${s.ms} 1 0px` : 1 }} onClick={(e) => { if (cells.length > 1) { e.stopPropagation(); pick(b, e, from); } }}>
-                      <span className="sh-item__art sh-box">{sn ? <Pic seen={sn} overlay={overlaySrc(s.overlay)} /> : <span className="tl-cell__none"><Icon name={s.kind === "placeholder" ? "hourglass" : s.kind === "missing" ? "warning" : "slate"} /></span>}</span>
-                    </span>
-                  ); })}
-                </span>
-                <span className="tl-clip__label">{b.file && <AppIcon {...fileSlate(b.file)} size={20} />}<b>{clipLabel(b)}</b>{many && <small title={spread === "spread" ? "A progression, spread" : "A progression, collapsed"}><Icon name="layers" size={10} />{b.segs.length}</small>}<i className="oc-num">{clock(b.len)}</i></span>
-                {!b.fixed && !readonly && <i data-nodrag className="sh-item__grip" title="Drag to change how long it holds" onPointerDown={stretch(b)} />}
-              </div>
-            );
-          })}
-          {sort.ghost((i) => <div className="tl-clip is-current" style={{ width: "100%" }}><span className="tl-clip__cells"><span className="tl-cell" style={{ flex: 1 }}><span className="sh-item__art sh-box">{(() => { const s = blocks[i].segs[0], sn = s.kind === "missing" ? null : seenOf(s); return sn ? <Pic seen={sn} /> : null; })()}</span></span></span><span className="tl-clip__label"><b>{clipLabel(blocks[i])}</b></span></div>)}
-        </div>
-        <Playhead left={16 + px(Math.min(t, total))} scrub={scrub} />
-      </div>
-    </div>
-  );
-  // The transport moves the playhead, so it sits with the cut (#549 feedback); how pictures are drawn is the window's.
-  const transport = (
-    <span className="tl-transport">
-      <Button size="sm" variant="quiet" icon="skip-back" label={tip("To the start", "timeline", "first")} onClick={() => seek(0)} />
-      <Button size="sm" variant="quiet" icon="chevron-left" label={tip("Previous clip", "timeline", "prev")} disabled={idx <= 0} onClick={() => blocks[idx - 1] && pick(blocks[idx - 1])} />
-      <Button size="sm" variant="primary" icon={playing ? "pause" : "play"} label={tip(playing ? "Pause" : "Play", "timeline", "play")} disabled={!blocks.length} onClick={() => setPlaying(!playing)} />
-      <Button size="sm" variant="quiet" icon="chevron-right" label={tip("Next clip", "timeline", "next")} disabled={idx >= blocks.length - 1} onClick={() => blocks[idx + 1] && pick(blocks[idx + 1])} />
-      <span className="tl-time oc-num"><strong>{clock(Math.min(t, total))}</strong> / {clock(total)}</span>
-    </span>
-  );
-  const stripActions = editFile ? (
-    <div className="sh-row">
-      <span className="sh-count oc-num">{count(clips.length, "clip")} · {clock(total)}</span>
-      <span className="tl-locked"><Icon name="lock" size={12} />The timeline is locked while you edit “{labelOf(editFile)}”</span>
-      <span style={{ flex: 1 }} />
-      <Button size="sm" variant="primary" icon="check" onClick={() => setEditing(null)}>Done</Button>
-    </div>
-  ) : (
-    <div className="sh-row">
-      {transport}
-      <span className="sh-count oc-num">{count(clips.length, "clip")}</span>
-      <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "timeline", "undo")} disabled={readonly || !history.current.past.length} onClick={() => jump("past")} />
-      <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "timeline", "redo")} disabled={readonly || !history.current.future.length} onClick={() => jump("future")} />
-      <Button size="sm" variant="quiet" icon="hourglass" disabled={readonly} title={tip("Add a placeholder", "timeline", "placeholder")} onClick={placeholder}>Placeholder</Button>
-      <Button size="sm" variant="quiet" icon="bookmark" disabled={readonly || !one} selected={!!one?.clip.chapter} title={tip("Start a chapter at the selected clip", "timeline", "chapter")} onClick={chapter}>Chapter</Button>
-      <span style={{ flex: 1 }} />
-      <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="clock" iconAfter="chevron-down" title="How long a clip holds when a file is added">New clips {clock(hold)}</Button>}>
-        <div className="sh-pop">
-          <Checkbox checked={body.holdMs != null} disabled={readonly} onChange={(c) => change((b) => ({ ...b, holdMs: c ? prefs.clipHoldMs : null }))}>This timeline has its own value</Checkbox>
-          {body.holdMs != null
-            ? <span className="sh-bar">In this timeline <NumberInput size="sm" value={body.holdMs / 1000} unit="s" min={0.1} max={3600} step={0.5} style={{ width: 96 }} onChange={(v) => change((b) => ({ ...b, holdMs: clampHold(v * 1000) }))} /></span>
-            : <span className="sh-bar">For your account <NumberInput size="sm" commitOnBlur value={prefs.clipHoldMs / 1000} unit="s" min={0.1} max={3600} step={0.5} style={{ width: 96 }} onChange={(v) => setPrefs({ clipHoldMs: clampHold(v * 1000) })} /></span>}
-        </div>
-      </Popover>
-      <Segmented label="Shots with a progression" value={spread} onChange={setSpread} options={[{ value: "spread", label: "Spread", title: "One cell per picture of a progression" }, { value: "collapsed", label: "Collapsed", title: "A progression as one clip showing its first picture" }]} />
-      <Button size="sm" variant="quiet" icon="expand" title="Fit the whole timeline into the width of the strip" onClick={fit}>Fit</Button>
-      <span className="sh-bar" style={{ width: 150 }} title={tip("Zoom the strip", "timeline", "zoom")}><Icon name="zoom-out" size={12} /><Slider min={2} max={240} step={2} value={Math.min(240, Math.max(2, Math.round(scale)))} onChange={setScale} /><Icon name="zoom-in" size={12} /></span>
-    </div>
-  );
 
   // ---------- The side panels ----------
-  const filesTargets: FilesTarget[] = [{ id: "timeline", where: "the timeline", takes: CLIP_TAKES, again: true, used: (fid) => clips.filter((c) => c.file === fid).length, add: (ids) => insert(ids) }];
-  const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
-  const placeholders = clips.filter((c) => !c.file);
-  /** A click on a file in use goes to its next clip after the chosen one. */
-  const nextUse = (pred: (c: Clip) => boolean) => { const list = blocks.filter((b) => pred(b.clip)); if (!list.length) return; const i = list.findIndex((b) => b.start > (one?.start ?? -1)); pick(list[i >= 0 ? i : 0]); };
+  /** With one placeholder selected, a file added goes into it. */
+  const hole = ed.one?.kind === "placeholder" ? ed.one.id : null;
+  const targets: FilesTarget[] = [{ id: "timeline", where: "the timeline", takes: ed.takes, again: true, used: (id) => clips.filter((c) => c.file === id).length, add: (ids) => (hole && ids.length === 1 ? ed.showIn(hole, ids[0]) : ed.insertFiles(ids)) }];
+  const used = [...new Set(clips.flatMap((c) => c.file ?? []))].map((id) => ({ id, x: map.get(id), n: clips.filter((c) => c.file === id).length })), holes = clips.filter((c) => c.kind === "placeholder");
+  /** To the next clip after the selected one. */
+  const nextUse = (is: (c: Clip) => boolean) => { const list = clips.filter(is).sort((a, b) => a.at - b.at), c = list.find((x) => x.at > (ed.one?.at ?? -1)) ?? list[0]; if (c) { ed.select([c.id]); ed.seek(c.at); } };
   const usedBody = (
     <ul className="tl-files">
-      {used.map(({ fid, x, count }) => (
-        <li key={fid} className={cx("tl-file", (!x || x.deleted_at) && "is-missing")} onClick={() => nextUse((c) => c.file === fid)} title="Go to its next clip">
+      {used.map(({ id, x, n }) => (
+        <li key={id} className={cx("tl-file", (!x || x.deleted_at) && "is-missing")} onClick={() => nextUse((c) => c.file === id)} title="Go to its next clip">
           {x && !x.deleted_at ? art.icon(x, 24) : <Icon name="warning" size={24} />}
           <span className="sh-pickrow__name">{x ? labelOf(x) : "Missing file"}<small>{x && <OwnName f={x} sep=" · " />}{x?.deleted_at ? "In the recycle bin" : x ? kindOf(x.type).label : ""}</small></span>
-          <Badge>{count}×</Badge>
+          <Badge>{n}×</Badge>
         </li>
       ))}
-      {placeholders.length > 0 && <li className="tl-file" onClick={() => nextUse((c) => !c.file)}><span className="tl-cell__none sh-pickrow__art"><Icon name="hourglass" /></span><span className="sh-pickrow__name">Placeholders<small>Nothing yet</small></span><Badge>{placeholders.length}×</Badge></li>}
-      {!used.length && !placeholders.length && <li className="sh-note">Nothing in this timeline yet.</li>}
+      {holes.length > 0 && <li className="tl-file" onClick={() => nextUse((c) => c.kind === "placeholder")}><Icon name="hourglass" size={24} /><span className="sh-pickrow__name">Placeholders</span><Badge>{holes.length}×</Badge></li>}
+      {!used.length && !holes.length && <li className="sh-note">Nothing in this timeline yet.</li>}
     </ul>
   );
-  const chaptersBody = !chapters.length ? <p className="sh-note">No chapters. Select a clip and press {tip("Chapter", "timeline", "chapter")}.</p> : (
-    <ul className="tl-files">{chapters.map((c) => <li key={c.clip} className={cx("tl-file", chapterAt?.clip === c.clip && "is-on")} onClick={() => pick(blocks.find((b) => b.clip.id === c.clip)!)}><i className="tl-dot" style={{ background: colorCss(c.color) }} /><span className="sh-pickrow__name">{c.title}<small className="oc-num">{clock(c.start)} · {clock(c.len)} long</small></span></li>)}</ul>
+  const props = (
+    <PropertyList>
+      {file?.deleted_at && <Banner tone="warning" action={<Button size="sm" variant="quiet" onClick={() => void store.restore({ project: projectId }, [file.id]).catch(toastError)}>Restore</Button>}>The file is in the recycle bin. The clip keeps its place.</Banner>}
+      <ClipPanel ed={ed} onFill={() => setPanels(dockShow(panels, "files"))}>
+        {live && <>
+          {live.type === "photo" && !readonly && <div className="dr-bar"><Button size="sm" icon="brush" title="The clip shows a new sketch on this photo" onClick={() => void drawOn(ed.one!, live)}>Draw on this photo</Button></div>}
+          {elsewhere.length > 0 && <PropertySection title={`Also used in · ${elsewhere.length}`} icon="link" defaultOpen={false}><div className="sh-chips">{elsewhere.map((u) => { const x = map.get(u.id); return x ? <button type="button" key={u.id + u.kind} className="st-tag" onClick={() => open(x)}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button> : null; })}</div></PropertySection>}
+          {live.type === "photo" && <PhotoFactsSections f={live} map={map} />}
+          <PropertySections projectId={projectId} targets={[live]} defs={readerOf(files).defs} files={files} />
+        </>}
+      </ClipPanel>
+    </PropertyList>
   );
-  const holdRow = (b: Block<FileRec>) => b.fixed ? <PropertyRow label="Plays" value={`its progression: ${b.segs.length} pictures, ${clock(b.len)}`} /> : (
-    <PropertyRow label="Holds">
-      <span className="sh-bar" ref={holdInput}>
-        <Button size="sm" variant="quiet" icon="minus" label={tip("0.5 s shorter", "timeline", "shorter")} disabled={readonly} onClick={() => nudge(-STEP_MS)} />
-        <NumberInput size="sm" value={b.clip.ms / 1000} unit="s" min={0.1} max={3600} step={0.5} disabled={readonly} style={{ width: 96 }} onChange={(v) => patch([b.clip.id], { ms: clampHold(v * 1000) })} />
-        <Button size="sm" variant="quiet" icon="plus" label={tip("0.5 s longer", "timeline", "longer")} disabled={readonly} onClick={() => nudge(STEP_MS)} />
-      </span>
-    </PropertyRow>
-  );
-  const file = one?.file;
-  const clipBody = !chosen.length ? <EmptyState icon="info" title="Nothing selected">Click a clip in the strip.</EmptyState>
-    : !one ? (
-      <PropertyList>
-        <PropertySection title={`${chosen.length} clips selected`} icon="timeline">
-          <PropertyRow label="Together" value={clock(chosen.reduce((a, b) => a + b.len, 0))} numeric />
-          <PropertyRow label="Each holds">
-            <span className="sh-bar">
-              <Button size="sm" variant="quiet" icon="minus" label={tip("0.5 s shorter", "timeline", "shorter")} disabled={readonly} onClick={() => nudge(-STEP_MS)} />
-              <NumberInput size="sm" value={null} placeholder="Mixed" unit="s" min={0.1} max={3600} step={0.5} disabled={readonly} style={{ width: 96 }} onChange={(v) => { if (v != null) patch(sel, { ms: clampHold(v * 1000) }); }} />
-              <Button size="sm" variant="quiet" icon="plus" label={tip("0.5 s longer", "timeline", "longer")} disabled={readonly} onClick={() => nudge(STEP_MS)} />
-            </span>
-          </PropertyRow>
-          <p className="sh-note">Shots with a progression keep the progression's length.</p>
-          <div className="sh-row" style={{ borderBottom: 0 }}><Button size="sm" variant="quiet" icon="trash" disabled={readonly} onClick={() => remove(sel)}>Remove {chosen.length} clips</Button></div>
-        </PropertySection>
-      </PropertyList>
-    ) : (
-      <div className="sh-side">
-        <header className="sh-head">
-          <span className="sh-head__art sh-box">{one.segs[0].kind !== "missing" && seenOf(one.segs[0]) ? <Pic seen={seenOf(one.segs[0])!} /> : <span className="tl-cell__none"><Icon name={one.clip.file ? "warning" : "hourglass"} size={20} /></span>}</span>
-          {one.clip.file ? <strong>{clipLabel(one)}</strong> : <TextInput size="sm" value={one.clip.title ?? ""} disabled={readonly} aria-label="Title of the placeholder" placeholder="What is missing here" onInput={(e) => patch([one.clip.id], { title: e.currentTarget.value.slice(0, 200) })} />}
-          {file && <span className="sh-head__type"><AppIcon {...fileSlate(file)} size={20} />{kindOf(file.type).label}</span>}
-        </header>
-        {one.segs[0].kind === "missing" && <Banner tone="warning" action={file && <Button size="sm" variant="quiet" onClick={() => void store.restore({ project: projectId }, [file.id]).catch(toastError)}>Restore</Button>}>The file is {file ? "in the recycle bin" : "gone"}. The clip keeps its place.</Banner>}
-        <PropertyList key={one.clip.id}>
-          <PropertySection title="Clip" icon="timeline">
-            {holdRow(one)}
-            <PropertyRow label="Starts at" value={clock(one.start)} numeric />
-            {one.fixed && <p className="sh-note">Its pictures and timing are changed in the shot.</p>}
-            <div className="sh-row" style={{ borderBottom: 0 }}>
-              {file && !file.deleted_at && (file.type === "sketch" || file.type === "shot") && <Button size="sm" icon="edit" title="Edit in this window (or double-click the clip)" onClick={() => editHere(one)}>Edit here</Button>}
-              {file && !file.deleted_at && <Button size="sm" variant="quiet" icon="external" title={`Open the ${kindOf(file.type).label} in a window of its own`} onClick={() => openFile(file, map)}>Open in {kindOf(file.type).label}</Button>}
-              {file?.type === "photo" && !file.deleted_at && <Button size="sm" variant="quiet" icon="brush" disabled={readonly} onClick={() => void makeSketch(one)}>Make a sketch from it</Button>}
-              {!one.clip.file && <Button size="sm" variant="quiet" icon="plus" disabled={readonly} onClick={() => { setPanels(dockShow(panels, "files")); toast("Drag a file from the Files panel onto the placeholder", { tone: "info" }); }}>Fill it</Button>}
-              <Button size="sm" variant="quiet" icon="trash" disabled={readonly} onClick={() => remove([one.clip.id])}>Remove</Button>
-            </div>
-          </PropertySection>
-          <PropertySection title="Chapter" icon="bookmark">
-            <div className="sh-row" style={{ borderBottom: 0 }}><Switch checked={!!one.clip.chapter} disabled={readonly} onChange={() => chapter()}>A chapter starts here</Switch></div>
-            {one.clip.chapter && (
-              <PropertyRow label="Title">
-                <span className="sh-bar" style={{ flex: 1 }}>
-                  <Popover trigger={<button type="button" className="tl-swatch" disabled={readonly} style={{ background: colorCss(one.clip.chapter.color) }} aria-label="Chapter colour" />}><ColorChooser value={one.clip.chapter.color} label="Chapter colour" onInput={chapterColour} onChange={chapterColour} /></Popover>
-                  <TextInput size="sm" value={one.clip.chapter.title} disabled={readonly} onInput={(e) => { const v = e.currentTarget.value.slice(0, 120); patch([one.clip.id], (x) => ({ ...x, chapter: { ...x.chapter!, title: v } })); }} />
-                </span>
-              </PropertyRow>
-            )}
-          </PropertySection>
-          {useFile && uses.filter((u) => u.id !== f.id).length > 0 && (
-            <PropertySection title={`The file is also used in · ${uses.filter((u) => u.id !== f.id).length}`} icon="link" defaultOpen={false}>
-              <div className="sh-chips">{uses.filter((u) => u.id !== f.id).map((u) => { const x = map.get(u.id); return x ? <button type="button" key={u.id + u.kind} className="st-tag" onClick={() => openFile(x, map)}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button> : null; })}</div>
-            </PropertySection>
-          )}
-          {useFile && <PropertySections projectId={projectId} targets={[useFile]} defs={defs} files={files} />}
-        </PropertyList>
-      </div>
-    );
-
   const dockPanels: DockPanel[] = [
-    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes="photos, sketches and shots only" disabled={readonly || !!editing} session={filesSession} /> },
+    { id: "tools", title: "Tools", icon: "brush", slim: true, body: edits ? null : <StageTools ed={ed} /> },
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={targets} takes="photos, sketches and shots only" disabled={readonly || edits} session={session} /> },
     { id: "used", title: "In use", icon: "files", body: usedBody },
-    { id: "chapters", title: "Chapters", icon: "bookmark", body: chaptersBody },
-    { id: "clip", title: chosen.length > 1 ? "Clips" : "Clip", icon: "info", body: <div className={cx((readonly || editing) && "tl-readonly-soft")} inert={!!editing}>{clipBody}</div> },
-    { id: "strip", title: "Timeline", icon: "film", actions: stripActions, body: strip },
+    { id: "chapters", title: "Chapters", icon: "bookmark", body: <ChapterList ed={ed} /> },
+    { id: "props", title: "Properties", icon: "info", body: <div inert={edits || undefined}>{props}</div> },
+    { id: "tracks", title: "Tracks", icon: "film", actions: <TracksBar ed={ed} at={scale} />, body: <TracksPanel ed={ed} at={scale} /> },
   ];
-  const master = project?.master ?? [];
+  const master = project?.master ?? [], chapters = chaptersOf(doc.body);
   return (
-    <div className="oc-app">
-      <Toolbar>
-        <AppIcon {...fileSlate(f)} size={24} />
-        {readonly ? <strong className="st-title" title="Press Edit to rename the timeline">{f.name}</strong>
-          : <TextInput size="sm" value={f.name} required aria-label="Name of the timeline" maxLength={MAX_FILE_NAME} style={{ width: 240 }} onCommit={(to) => store.rename(f, to, lock.holder).catch(toastError)} />}
-        <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>
-        <LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(flush)} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
-        <ToolbarSpacer />
-        <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Reset panels", icon: "refresh" }]} onSelect={() => resetPanels()} />
-      </Toolbar>
-      <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} oneSide zoneSizes={{ left: 540, right: 320, bottom: 300 }}>{stage}</Dock>
-      <StatusBar>{count(clips.length, "clip")} · {clock(total)} · {count(chapters.length, "chapter")}{placeholders.length > 0 && <> · {count(placeholders.length, "placeholder")}</>}{sel.length > 1 && <> · {sel.length} selected</>}{playing && <> · playing</>}{editFile && <> · editing <strong>{labelOf(editFile)}</strong></>} · {readonly ? (lock.live ? "Read-only, live" : "Read-only · updated every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
-      {drop?.line && createPortal(<i className="oc-drop-line" style={drop.line} />, drop.layer)}
-    </div>
+    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.holder).catch(toastError)}
+      lock={<LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await doc.flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
+      saved={readonly ? undefined : <SavedMark state={doc.saved} />}
+      tools={edits ? undefined : <StageBar ed={ed} />}
+      views={<Button size="sm" variant="quiet" icon="film" title="The order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>}
+      menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => void doc.flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then(close) }]}
+      dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zones: edits ? ["bottom"] : undefined, oneSide: true, zoneSizes: { left: 540, right: 340, bottom: 320 } }}
+      status={<>{count(clips.length, "clip")} · {count(doc.body.tracks.length, "track")} · {clock(lengthOf(doc.body))}{chapters.length > 0 && <> · {count(chapters.length, "chapter")}</>}{holes.length > 0 && <> · {count(holes.length, "placeholder")}</>}{ed.sel.length > 0 && <> · <strong>{ed.sel.length} selected</strong></>}{playing && <> · playing</>}{edits && <> · editing <strong>{labelOf(editFile!)}</strong></>}{readonly && <> · read-only{lock.live ? ", live" : ", read again every 5 s"}</>}</>}>
+      {edits ? (
+        <div className="sh-edit">
+          <div className="sh-host">
+            <Button size="sm" icon="arrow-left" onClick={() => setEditing(null)}>Back to {f.name}</Button>
+            <span className="sh-host__crumb"><AppIcon {...fileSlate(editFile!)} size={20} /><strong>{labelOf(editFile!)}</strong></span>
+            {elsewhere.length > 0 && <span className="sh-host__note"><Icon name="link" size={12} /> Changes show also in {elsewhere.map(nameIn).join(", ")}</span>}
+            <span style={{ flex: 1 }} />
+            {elsewhere.length > 0 && !readonly && <Button size="sm" variant="quiet" icon="copy" title="This timeline shows a copy, which is edited here; the sketch stays as it is" onClick={() => void editCopy(editFile!)}>Edit a copy instead</Button>}
+            <Button size="sm" variant="primary" icon="check" onClick={() => setEditing(null)}>Done</Button>
+          </div>
+          <Editing key={editFile!.id} file={editFile!} files={files} projectId={projectId} active={active} hosted live={project?.live} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
+        </div>
+      ) : <EditStage ed={ed} />}
+    </AppFrame>
   );
 }

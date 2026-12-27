@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Image } from "expo-image";
-import type { SketchBody } from "@openclapper/model";
+import { coverTime, hasClips, stageAt, tracksOf, type SketchBody } from "@openclapper/model";
 import { authHeaders, sketchImageUrl, getFile, type FileRec } from "../api";
 import { kindOf } from "../browse/kinds";
 import { imageSource } from "../media/cache";
 import { FIXED, Icon, useTheme } from "../ui";
 
-/** A picture of a shot, a set or a location on the phone (docs/features/shots.md): a photo or a sketch, always whole, as the Studio shows it. */
+/** A picture of a shot, a set or a location on the phone (docs/features/shots.md): a photo or a sketch, always whole, or a progression by the stage at its start, as the Studio shows them. */
 
 // Sketch bodies are not in the library (they can be large): one on paper is read once, for its aspect and its ground.
 const papers = new Map<string, { at: string; aspect: number; clear: boolean }>();
@@ -25,10 +25,16 @@ function usePapers() { const [, tick] = useState(0); useEffect(() => { const cb 
 const aspectOf = (p: FileRec | undefined) => (p?.photo && p.photo.height ? p.photo.width / p.photo.height : 4 / 3);
 
 /** What a file is seen as: its image, its aspect, and whether it is a sketch on transparent paper (`clear`); null when missing. */
-export function useSeen(id: string | null, files: ReadonlyMap<string, FileRec>) {
+export function useSeen(id: string | null, files: ReadonlyMap<string, FileRec>): { file: FileRec; src: { uri: string; headers?: Record<string, string> } | null; aspect: number; clear: boolean } | null {
   usePapers();
   const f = id ? files.get(id) : undefined;
   if (!f || f.deleted_at) return null;
+  if (f.type === "progression") {
+    const body = tracksOf(f.body), first = f.rendered || !hasClips(body) ? undefined : files.get(stageAt(body, coverTime(body)).find((s) => s.clip.file)?.clip.file ?? "");
+    // The Studio draws its picture a moment after a change; until then the first photo on its stage stands in.
+    if (first?.type === "photo") return { file: f, src: imageSource(first.id, "preview"), aspect: aspectOf(first), clear: false };
+    return { file: f, src: f.rendered && hasClips(body) ? { uri: sketchImageUrl(f, "render"), headers: authHeaders() } : null, aspect: body.stage.aspect, clear: false };
+  }
   if (f.type === "photo") return { file: f, src: imageSource(f.id, "preview"), aspect: aspectOf(f), clear: false };
   if (f.type !== "sketch") return { file: f, src: null, aspect: 4 / 3, clear: false };
   const on = f.refs?.find((r) => r.kind === "base")?.to;
@@ -39,8 +45,8 @@ export function useSeen(id: string | null, files: ReadonlyMap<string, FileRec>) 
   return { file: f, src, aspect: on ? aspectOf(files.get(on)) : paper?.aspect ?? 16 / 9, clear: !on && paper?.clear !== false };
 }
 
-/** The picture fitted into `width` × `height` (letterboxed), with an overlay stretched over it. */
-export function Picture({ seen, width, height, overlay }: { seen: ReturnType<typeof useSeen>; width: number; height: number; overlay?: { uri: string; headers: Record<string, string> } | null }) {
+/** The picture fitted into `width` × `height` (letterboxed). */
+export function Picture({ seen, width, height }: { seen: ReturnType<typeof useSeen>; width: number; height: number }) {
   const { c } = useTheme();
   /** The picture that could not be loaded (a sketch never rendered): its glyph instead of black. */
   const [failed, setFailed] = useState<string | null>(null);
@@ -53,7 +59,6 @@ export function Picture({ seen, width, height, overlay }: { seen: ReturnType<typ
       <View style={{ width: bw, height: bh, overflow: "hidden", backgroundColor: seen.clear ? c.surface : FIXED.photoBg }}>
         {/* The view has the picture's own aspect, so "cover" shows the same as "fill" but lets expo-image decode at the view's size: with "fill" it never downscales, and full 2048 px bitmaps made long lists stutter. */}
         <Image source={seen.src} contentFit="cover" onError={() => setFailed(uri)} style={{ width: bw, height: bh }} />
-        {overlay && <Image source={overlay} contentFit="fill" style={{ position: "absolute", left: 0, top: 0, width: bw, height: bh }} />}
       </View>
     </View>
   );

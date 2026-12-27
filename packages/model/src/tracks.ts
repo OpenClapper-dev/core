@@ -91,7 +91,8 @@ export const hasClips = (body: unknown): boolean => isObj(body) && Array.isArray
 /** A clip that shows a file, whole and in the middle. */
 export const fileClip = (id: string, file: string, at: number, ms: number): Clip => ({ id, kind: "file", file, at, ms, x: 0.5, y: 0.5, size: 1, rot: 0, opacity: 1 });
 export const placeholderClip = (id: string, name: string, at: number, ms: number): Clip => ({ id, kind: "placeholder", name, at, ms, x: 0.5, y: 0.5, size: 1, rot: 0, opacity: 1 });
-const drawnOf = (o: DrawObject): Drawn => Object.fromEntries(DRAWN_KEYS.flatMap((k) => (o[k] === undefined ? [] : [[k, o[k]]]))) as unknown as Drawn;
+/** What an object looks like, without where it is. */
+export const drawnOf = (o: DrawObject): Drawn => Object.fromEntries(DRAWN_KEYS.flatMap((k) => (o[k] === undefined ? [] : [[k, o[k]]]))) as unknown as Drawn;
 /** An object of the drawing module as a clip. */
 export const drawnClip = (o: DrawObject, at: number, ms: number): Clip => ({ id: o.id, kind: "drawn", ...(o.name ? { name: o.name } : {}), at, ms, x: o.x + o.w / 2, y: o.y + o.h / 2, size: 1, rot: o.rot ?? 0, opacity: o.opacity, drawn: drawnOf(o) });
 

@@ -79,8 +79,11 @@ function Words({ draw, o }: { draw: Draw; o: Obj }) {
   return <PropertyLine><TextArea rows={2} className="dr-grow" aria-label="Text" maxLength={5000} value={o.text} onInput={(e) => draw.patch([o.id], { text: e.currentTarget.value })} onBlur={() => draw.dropEmpty(o.id)} /></PropertyLine>;
 }
 
-/** What is selected, to change it: nothing when nothing is. `own`: lines for a kind only the surface has (a placed file, an area), which says itself what it is called. */
-export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => ComponentChildren }) {
+/**
+ * What is selected, to change it: nothing when nothing is. `own`: lines for a kind only the surface has (a placed file, an area), which says itself what it is called.
+ * `look`: only what the objects look like; their place, opacity and commands are the surface's (a clip has them over time).
+ */
+export function DrawInspector({ draw, own, look }: { draw: Draw; own?: (o: Obj) => ComponentChildren; look?: boolean }) {
   const { marks, one, ids, patch } = draw, first = marks[0];
   if (!first) return null;
   const lined = marks.some((m) => hasStroke(m.kind)), texts = marks.filter((m) => m.kind === "text"), filled = marks.find((m) => hasFill(m.kind));
@@ -88,7 +91,7 @@ export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => Com
     <PropertySection title={one ? labelOf(one) : `${marks.length} selected`} icon={one ? ICONS[one.kind] : "layers"}>
       {one && one.kind !== "text" && !isOwn(one.kind) && <PropertyLine><TextInput size="sm" className="dr-grow" aria-label="Name" value={one.name} maxLength={120} onInput={(e) => patch([one.id], { name: e.currentTarget.value })} /></PropertyLine>}
       {one?.kind === "text" && <Words key={one.id} draw={draw} o={one} />}
-      <PlaceAndSize draw={draw} />
+      {!look && <PlaceAndSize draw={draw} />}
       {texts.length > 0 && <PropertyLine label="Size"><NumberInput size="sm" className="dr-size" aria-label="Text size" commitOnBlur unit={draw.unit.name} value={draw.textSize(texts[0])} min={draw.unit.px > 1 ? 0.05 : 1} max={Math.round(draw.paper.w / draw.unit.px)} step={draw.unit.px > 1 ? 0.05 : 1} onChange={draw.setTextSize} /></PropertyLine>}
       {one?.kind === "stencil" && <PropertyLine label="Stencil"><ObjectIcon o={one} /><Button size="sm" selected={draw.picking === "change"} onClick={() => (draw.picking === "change" ? draw.closeStencils() : draw.openStencils("change"))}>Change</Button></PropertyLine>}
       {one && own?.(one)}
@@ -98,9 +101,9 @@ export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => Com
         {lined && <NumberSlider label="Stroke width" min={1} max={40} digits={1} value={first.width} onChange={(v) => patch(ids, { width: v })} />}
       </PropertyLine>}
       {filled && <PropertyLine label="Fill"><Checkbox checked={filled.fill != null} aria-label="Filled" onChange={draw.setFilled} />{filled.fill != null && <ColourButton value={filled.fill} label="Fill colour" draw={draw} onChange={(c) => patch(marks.filter((m) => hasFill(m.kind)).map((m) => m.id), { fill: c })} />}</PropertyLine>}
-      {marks.some((m) => m.kind !== "group") && <PropertyLine label="Opacity"><NumberSlider label="Opacity" min={0.1} max={1} step={0.01} factor={100} unit="%" value={first.opacity} onChange={(v) => patch(ids, { opacity: v })} /></PropertyLine>}
-      {one && one.kind !== "group" && one.kind !== "line" && one.kind !== "arrow" && <PropertyLine label="Rotation"><NumberInput size="sm" className="dr-px" aria-label="Rotation" value={Math.round(one.rot ?? 0)} unit="°" step={15} min={0} max={359} onChange={(v) => patch([one.id], { rot: norm(v) })} /></PropertyLine>}
-      <div className="dr-bar"><Button size="sm" variant="quiet" icon="copy" disabled={!draw.can("duplicate")} onClick={() => draw.duplicate()}>Duplicate</Button><Button size="sm" variant="quiet" icon="trash" disabled={!draw.can("remove")} onClick={() => draw.remove()}>Delete</Button></div>
+      {!look && marks.some((m) => m.kind !== "group") && <PropertyLine label="Opacity"><NumberSlider label="Opacity" min={0.1} max={1} step={0.01} factor={100} unit="%" value={first.opacity} onChange={(v) => patch(ids, { opacity: v })} /></PropertyLine>}
+      {!look && one && one.kind !== "group" && one.kind !== "line" && one.kind !== "arrow" && <PropertyLine label="Rotation"><NumberInput size="sm" className="dr-px" aria-label="Rotation" value={Math.round(one.rot ?? 0)} unit="°" step={15} min={0} max={359} onChange={(v) => patch([one.id], { rot: norm(v) })} /></PropertyLine>}
+      {!look && <div className="dr-bar"><Button size="sm" variant="quiet" icon="copy" disabled={!draw.can("duplicate")} onClick={() => draw.duplicate()}>Duplicate</Button><Button size="sm" variant="quiet" icon="trash" disabled={!draw.can("remove")} onClick={() => draw.remove()}>Delete</Button></div>}
     </PropertySection>
   );
 }

@@ -64,15 +64,15 @@ export async function wordsReady(page: Document, objs: readonly Pick<Obj, "text"
 /**
  * One object on a surface of `W` × `H` px, `unit` px to a thousandth of its width (what stroke widths are in). `own` draws
  * what only the surface knows (a placed file, an area) into its box, already turned and as see-through as the object is.
- * `clear`: the picture has no ground (`paint`).
+ * `clear`: the picture has no ground (`paint`); `dark`: it has a dark one, in both themes (a stage).
  */
-export async function drawObject(g: CanvasRenderingContext2D, page: Document, o: Obj, { W, H, unit, clear, own }: { W: number; H: number; unit: number; clear?: boolean; own?: (o: Obj) => Promise<void> }): Promise<void> {
+export async function drawObject(g: CanvasRenderingContext2D, page: Document, o: Obj, { W, H, unit, clear, dark, own }: { W: number; H: number; unit: number; clear?: boolean; dark?: boolean; own?: (o: Obj) => Promise<void> }): Promise<void> {
   g.save();
   const t = o.kind === "text" ? textDrawing(o, W, H, unit) : null;
   const cx = (o.x + o.w / 2) * W, cy = t ? t.y + t.h / 2 : (o.y + o.h / 2) * H;
   if (o.rot) { g.translate(cx, cy); g.rotate((o.rot * Math.PI) / 180); g.translate(-cx, -cy); }
   g.globalAlpha = o.opacity;
-  const colour = paint(page, o.stroke, clear);
+  const tint = (c: Colour) => (dark ? paintOnPhoto(page, c) : paint(page, c, clear)), colour = tint(o.stroke);
   if (o.kind === "pen" || o.kind === "line" || o.kind === "arrow") {
     const q = (o.pts ?? []).map((p): P => [(o.x + p[0] * o.w) * W, (o.y + p[1] * o.h) * H]);
     const pen = PENS[o.pen ?? "pen"];
@@ -90,10 +90,10 @@ export async function drawObject(g: CanvasRenderingContext2D, page: Document, o:
     g.beginPath();
     if (o.kind === "rect") g.rect(x + bw / 2, y + bw / 2, Math.max(0, w - bw), Math.max(0, h - bw));
     else g.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2 - bw / 2), Math.max(0, h / 2 - bw / 2), 0, 0, Math.PI * 2);
-    if (o.fill != null) { g.fillStyle = paint(page, o.fill, clear); g.fill(); }
+    if (o.fill != null) { g.fillStyle = tint(o.fill); g.fill(); }
     g.strokeStyle = colour; g.lineWidth = bw; g.stroke();
   } else if (t) {
-    if (o.fill != null) { g.fillStyle = paint(page, o.fill, clear); g.fillRect(t.x, t.y, t.w, t.h); }
+    if (o.fill != null) { g.fillStyle = tint(o.fill); g.fillRect(t.x, t.y, t.w, t.h); }
     g.font = textFont(page, t.size); g.textRendering = "geometricPrecision"; g.textBaseline = "alphabetic"; g.fillStyle = colour;
     for (const l of t.lines) g.fillText(l.text, l.x, l.y);
   } else if (isOwn(o.kind)) await own?.(o);
