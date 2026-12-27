@@ -109,7 +109,7 @@ Boards in Files and in a tab one adds, each with its picture, and the Studio's e
 | Uploads | The queue photo by photo with its state, Retry and Delete for a stuck one, Send now |
 | Camera | Lens names (the phone's or focal lengths); a collection's name (by the pattern, ask at start, ask at end) |
 | Appearance | Theme (like the device, Light, Dark); how a photo shows its collection (bar, bar left, dot, frame) |
-| Offline | Offline mode: no requests at all; keep the project on this device (its thumbnails and previews, for Media without a connection; originals stay on the server) |
+| Offline | Offline mode: no requests at all; keep the project on this device (the thumbnails and previews of its photos and the pictures of its sketches, progressions, timelines and boards, so they show and play without a connection; the photos' originals stay on the server) |
 | Debug log | Record, share as text, clear |
 | Restart | Loads the app again in place (`reloadAppAsync`, `src/shell/restart.ts`), so every screen reads its state again without closing the app. The queue, drafts and unsent edits are kept on the device and go on after. While a photo is being uploaded, a light is being paired or this device holds the hardware connections (they are let go), it asks first |
 

@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import { holdsText, localDate, matchesSearch, matchingValue, showDate } from "@openclapper/model";
-import { authHeaders, sketchImageUrl, type FileRec } from "../api";
-import { imageSource } from "../media/cache";
+import type { FileRec } from "../api";
+import { imageSource, renderSource, useSource } from "../media/cache";
 import { onLoading, useProjectFiles, loadLibrary } from "../media/library";
 import { queue, queuedUri } from "../media/queue";
 import { stateOf, type QueueState } from "../media/steps";
@@ -92,11 +92,12 @@ function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
 /** A file's picture filling a box: its own, a collection's first, a shot's cover; the type's glyph without one. */
 function Art({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: number }) {
   const { c } = useTheme();
-  const [none, setNone] = useState(false);
   const photo = f.type === "photo" ? f : f.type === "collection" ? shelf.photos(f.id)[0] : undefined;
-  if (photo) { const uri = shelf.uploads.get(photo.id)?.uri; return <Image source={uri ? { uri } : imageSource(photo.id, "thumbnail")} style={{ width: w, height: h }} contentFit="cover" recyclingKey={photo.id} cachePolicy="disk" />; }
+  const local = photo && shelf.uploads.get(photo.id)?.uri, drawn = f.type === "sketch" || (f.type === "board" && f.rendered);
+  const { source, away, onError } = useSource(photo ? (local ? { uri: local } : imageSource(photo.id, "thumbnail")) : drawn ? renderSource(f, "thumbnail") : null);
+  if (photo && !away) return <Image source={source} onError={onError} style={{ width: w, height: h }} contentFit="cover" recyclingKey={photo.id} cachePolicy="disk" />;
   // On transparent paper a drawing needs a ground to be seen on.
-  if ((f.type === "sketch" || (f.type === "board" && f.rendered)) && !none) return <Image source={{ uri: sketchImageUrl(f, "thumbnail"), headers: authHeaders() }} style={{ width: w, height: h, backgroundColor: c.surface }} contentFit="cover" recyclingKey={f.id} cachePolicy="disk" onError={() => setNone(true)} />;
+  if (drawn && !away) return <Image source={source} style={{ width: w, height: h, backgroundColor: c.surface }} contentFit="cover" recyclingKey={f.id} cachePolicy="disk" onError={onError} />;
   if (["shot", "set", "location"].includes(f.type)) return <PlaceArt f={f} shelf={shelf} w={w} h={h} />;
   return <Glyph f={f} w={w} h={h} />;
 }

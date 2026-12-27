@@ -5,7 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 import { Button, colorCss, cx, EmptyState, Icon } from "@openclapper/design";
 import { ObjectView, toEdit } from "@openclapper/draw";
-import { hasClips, lengthOf, pictureBox, pictureIn, shapeAt, stageAt, type Clip, type Colour, type TracksBody } from "@openclapper/model";
+import { hasClips, lengthOf, pictureBox, pictureIn, shapeAt, stageAt, stageTheme, type Clip, type TracksBody } from "@openclapper/model";
 import { load } from "../drawn";
 import { useClock, useNow, usePlaying, type Clock } from "./clock";
 import { imagesOf, playedAt, shownBy, type Shown, type World } from "./shown";
@@ -13,8 +13,6 @@ import { clock as time } from "./time";
 import "./tracks.css";
 
 const pct = (v: number) => `${v * 100}%`;
-/** The theme a stage has whatever the page's is: dark, unless its colour is a light one. */
-export const stageTheme = (c: Colour): "light" | "dark" => { if (typeof c !== "string") return "dark"; const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "light" : "dark"; };
 
 const NONE = { placeholder: ["hourglass", "Something is still missing here"], missing: ["warning", "The clip keeps its place"], empty: ["slate", "This shot has no picture yet"] } as const;
 /** What a clip shows, filling its box. `local`: how far into the clip it is. */

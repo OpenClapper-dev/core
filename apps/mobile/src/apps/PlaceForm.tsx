@@ -69,8 +69,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   const [chosen, setChosen] = useState<string | null>(null);
   const progFile = progs.find((p) => p.id === chosen) ?? progs.find((p) => p.id === cover?.to) ?? progs[0];
   const play = useProgression(progFile, files);
-  const { steps, total, setT, playing } = play;
-  const [pick, setPick] = useState<{ list: "prog" | "content"; i: number } | null>(null);
+  const [pick, setPick] = useState<{ list: "prog" } | { list: "content"; i: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -86,9 +85,9 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
     if (e instanceof ApiError && e.status === 423) { setProblem(`${what}: the ${k.label.toLowerCase()} is being edited in the Studio.`); void look(); } else setProblem(`${what}: ${(e as Error).message}`);
   };
 
-  const sel = playing !== null ? { list: "prog" as const, i: playing } : pick ?? (total ? { list: "prog" as const, i: 0 } : content.length ? { list: "content" as const, i: 0 } : null);
+  const sel = pick ?? (play.total ? { list: "prog" as const } : content.length ? { list: "content" as const, i: 0 } : null);
   /** The progression's stage is shown, or an item of the content. */
-  const onStage = sel?.list === "prog", shown = !sel ? null : onStage ? steps[sel.i]?.file ?? null : content[sel.i];
+  const onStage = sel?.list === "prog", shown = !sel ? null : sel.list === "prog" ? (play.step < 0 ? null : play.steps[play.step].file ?? "") : content[sel.i];
   const seen = useSeen(shown, files);
 
   /** Saves the content list (a shot keeps nothing else; its progressions are files of their own). */
@@ -127,12 +126,13 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   return (
     <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} onRefresh={loadLibrary}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
-        {onStage ? <ProgressionPicture p={play} pick={sel!.i} width={width - 16} height={stageH} /> : shown ? <Picture seen={seen} width={width - 16} height={stageH} />
+        {onStage ? <ProgressionPicture p={play} width={width - 16} height={stageH} /> : shown ? <Picture seen={seen} width={width - 16} height={stageH} />
           : <View style={[s.none, { width: width - 16, height: stageH / 2 }]}><Icon name={k.glyph} size={36} color={FIXED.white} /></View>}
-        {seen?.file && <Text style={s.caption} numberOfLines={1}>{names.label(seen.file)}</Text>}
+        {/* A step whose file is gone says so too: a line that goes and comes would move the controls. */}
+        {shown !== null && <Text style={s.caption} numberOfLines={1}>{seen ? names.label(seen.file) : "Missing file"}</Text>}
       </View>
       <ProgressionControls p={play} title={`${progFile?.name}${progFile && progFile.id === cover?.to ? " (thumbnail)" : ""}`} thumbW={thumbW}
-        on={sel?.list === "prog" ? sel.i : null} onPick={(i) => setPick({ list: "prog", i })} />
+        on={onStage} onShow={() => setPick({ list: "prog" })} />
       {locked && <Block style={{ paddingTop: 12 }}><Banner kind="info" icon="lock" title={`This ${k.label.toLowerCase()} is being edited`} meta={locked} /></Block>}
       {problem && <Block style={{ paddingTop: 12 }}><Banner kind="danger" title={problem} action={<Button kind="secondary" label="Close" onPress={() => setProblem(null)} />} /></Block>}
       <Block style={{ paddingTop: 12 }}>
@@ -142,7 +142,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
       {content.length ? (
         <ScrollView horizontal contentContainerStyle={{ gap: 4, paddingHorizontal: 8 }}>
-          {content.map((id, i) => { const x = files.get(id); return <PictureThumb key={id + i} id={id} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x ? names.label(x) : "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { setT(null); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog", i: 0 }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
+          {content.map((id, i) => { const x = files.get(id); return <PictureThumb key={id + i} id={id} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x ? names.label(x) : "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { play.clock.pause(); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog" }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
         </ScrollView>
       ) : <Block><Hint>Nothing yet. Add photos and sketches of the project; press and hold one for more.</Hint></Block>}
       <Block style={{ paddingTop: 8, flexDirection: "row", gap: 8 }}>

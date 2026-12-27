@@ -3,10 +3,10 @@
 import { useEffect } from "preact/hooks";
 import { Button, colorCss, cx, EmptyState, ToolRail, useDropTargets } from "@openclapper/design";
 import { DrawObjects, DrawOptions, DrawOverlay, StencilPicker, ZoomButtons } from "@openclapper/draw";
-import { hasClips } from "@openclapper/model";
+import { hasClips, stageTheme } from "@openclapper/model";
 import { keyFor, tip } from "../shortcuts";
 import { usePlaying } from "./clock";
-import { PlayedStage, stageTheme } from "./StageView";
+import { PlayedStage } from "./StageView";
 import type { Editor } from "./useEditor";
 
 export function EditStage({ ed }: { ed: Editor }) {

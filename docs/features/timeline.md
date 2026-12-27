@@ -2,7 +2,7 @@
 
 > **Rebuilt with [#611](https://github.com/OpenClapper-dev/core/issues/611)**, for a shot's **progression** and a project's **timeline** alike. Specification of the first ones: [06 timeline](../rewrite/06-timeline.md), [U4 timeline](../rewrite/ux-4-timeline.md). Gone: overlays, the timing modes, hold times, the timeline's one lane with a shot spread into cells, editing a shot inside a timeline. Migration 0005 deleted every progression and timeline from before.
 
-A **stage** with a shape, **tracks** over it, and on them **clips** with a start and a length. Still pictures only: no video, no audio, no export. Inside a shot it is a progression ([shots](shots.md)), in the project a timeline, where a clip can also be a whole shot. The phone plays progressions; both are edited in the Studio only. Flows keep a model and tracks of their own ([flows](flows.md)).
+A **stage** with a shape, **tracks** over it, and on them **clips** with a start and a length. Still pictures only: no video, no audio, no export. Inside a shot it is a progression ([shots](shots.md)), in the project a timeline, where a clip can also be a whole shot. The phone plays progressions and lists timelines by name; both are edited in the Studio only. Flows keep a model and tracks of their own ([flows](flows.md)).
 
 ## The file (`packages/model/src/tracks.ts`, file types `progression` and `timeline`)
 
@@ -25,7 +25,7 @@ A **stage** with a shape, **tracks** over it, and on them **clips** with a start
 - **Keyframes** (`keys`): per property (`place`, `size`, `rot`, `opacity`) a list of `{ at, v, hold? }`, `at` in ms from the clip's start. Up to the next one a value goes **smoothly** (one fixed curve, slow at both ends: 3k² − 2k³) or **holds** and jumps. Before the first and after the last it stays. A push-in is two keyframes on size, a fade two on opacity.
 - **References**: a `clip` for every file shown, each once, from the back track to the front; then a `target` for every progression a clip names (`tracksRefs`). The Worker refuses other types than photo and sketch (and shot, in a timeline) with `400`; a file that is gone for good leaves its clip with `file: null` (`forget`); a copy names the files copied along (`remap`).
 - **Limits**: 30 tracks, 500 clips, 0.1 s to an hour a clip, 200 keyframes a property. A `chapter` (`{ title, color }`) starts with its clip and runs to the next one.
-- **The rules are pure functions** with tests, for the Worker, the Studio and the phone: `stageAt` (what is on the stage at a time, and where), `lengthOf`, `coverTime`, `insertClips`, `moveClips`, `trimClip`, `splitClips`, `removeClips`, `restackClip`, `setKey`, `setValue`, `moveKey`, `holdKey`, `chaptersOf`, `tracksError`.
+- **The rules are pure functions** with tests, for the Worker, the Studio and the phone: `stageAt` (what is on the stage at a time, and where), `curveOf` (the same as lines over time, for the phone's animation), `edgeFrom`, `stageTheme`, `lengthOf`, `coverTime`, `insertClips`, `moveClips`, `trimClip`, `splitClips`, `removeClips`, `restackClip`, `setKey`, `setValue`, `moveKey`, `holdKey`, `chaptersOf`, `tracksError`.
 
 ## The editor (`apps/studio/src/tracks/`)
 

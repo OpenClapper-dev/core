@@ -8,7 +8,7 @@ import { see, small as thumb, type Seen } from "../shots/picture";
 import { playedBy } from "../shots/progression";
 
 /** What the clips are read from. */
-export interface World { files: ReadonlyMap<string, FileRec>; presets: ReadonlyMap<string, PresetBody> }
+export interface World { files: ReadonlyMap<string, FileRec>; presets: ReadonlyMap<string, PresetBody>; /** For a small stage: thumbnails, but for what is shown much larger than it is or by a part of it. */ small?: boolean }
 /** `map` holds the files in the recycle bin too, so a clip can say where its file went. */
 export const worldOf = (files: readonly FileRec[], map: ReadonlyMap<string, FileRec>): World => ({ files: map, presets: new Map(presetsIn(files).map((p) => [p.id, p.body])) });
 
@@ -29,12 +29,15 @@ export interface Shown {
   none?: "placeholder" | "missing" | "empty";
 }
 
-export function shownBy(c: Clip, { files, presets }: World, stage: number): Shown {
+/** A picture this many times larger than fits the stage is not sharp from its thumbnail even on a card. */
+const LARGE = 2;
+export function shownBy(c: Clip, { files, presets, small }: World, stage: number): Shown {
   if (c.kind === "placeholder") return { label: c.name || "Placeholder", aspect: stage, none: "placeholder" };
   if (c.kind === "drawn") return { label: c.name || "", aspect: 1 };
   const f = c.file ? files.get(c.file) : undefined;
   if (!f || f.deleted_at) return { label: f ? `${labelOf(f)} · in the recycle bin` : "Missing file", aspect: stage, none: "missing" };
-  const label = labelOf(f), pic = ({ src, aspect, clear }: Seen) => ({ src, aspect, clear });
+  const label = labelOf(f), near = !!c.frame || Math.max(c.size, ...(c.keys?.size ?? []).map((k) => k.v)) > LARGE;
+  const pic = (seen: Seen) => { const { src, aspect, clear } = small && !near ? thumb(seen) : seen; return { src, aspect, clear }; };
   if (f.type === "shot") {
     const cover = playedBy(c, f, files), of = cover && files.get(cover.to);
     if (!of) return { file: f, label, aspect: stage, none: "empty" };

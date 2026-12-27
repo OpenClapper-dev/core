@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { checkFile, fileType } from "./index.ts";
 import type { DrawObject } from "./objects.ts";
 import {
+  curveOf, edgeFrom, stageTheme,
   addOver, chaptersOf, clipOf, coverTime, drawnClip, emptyTracks, fileClip, forgetInTracks, hasClips, holdKey, insertClips, inSequence, keyTimes, lengthOf, masterError, moveClips, moveKey, pictureBox, placementAt, placeholderClip,
   remapTracks, removeClips, removeKey, restackClip, setKey, setValue, shapeAt, splitClips, stageAt, tracksRefs, trackOf, trimClip, valueAt, type Clip, type Track, type TracksBody,
 } from "./tracks.ts";
@@ -157,4 +158,37 @@ test("chapters run from their clip to the next; copies and files that are gone; 
   assert.equal(check("timeline", left).ok, true);
   assert.equal(masterError([A, B]), null);
   assert.ok(masterError([A, A]) && masterError(["x"]));
+});
+
+test("edges: the next start or end of any clip, both ways, and the start of it all", () => {
+  const b = body(track("t1", [clip("a", 500, 1500)]), track("t2", [clip("b", 1000, 3000)]));
+  assert.deepEqual([edgeFrom(b, 0, 1), edgeFrom(b, 500, 1), edgeFrom(b, 1500, 1), edgeFrom(b, 4000, 1)], [500, 1000, 2000, undefined]);
+  assert.deepEqual([edgeFrom(b, 4000, -1), edgeFrom(b, 600, -1), edgeFrom(b, 500, -1), edgeFrom(b, 0, -1)], [2000, 500, 0, undefined]);
+});
+
+test("a curve of straight pieces is what the keyframes say, at every moment", () => {
+  /** The line between the points around a time, as the phone's animation reads them (of two at one time, the later). */
+  const read = (list: { at: number; v: number }[], t: number) => {
+    const found = list.findIndex((p, k) => k > 0 && p.at >= t), i = found < 0 ? list.length - 1 : found, a = list[i - 1], b = list[i];
+    return a.at === b.at ? (t <= a.at ? a.v : b.v) : a.v + ((b.v - a.v) * (t - a.at)) / (b.at - a.at);
+  };
+  const keyed = (size: NonNullable<Clip["keys"]>["size"]) => clip("a", 0, 3000, { keys: { size } });
+  for (const [why, c] of Object.entries({
+    still: clip("a", 0, 3000, { size: 2 }),
+    push: keyed([{ at: 0, v: 1 }, { at: 3000, v: 1.5 }]),
+    "in the middle": keyed([{ at: 1000, v: 1 }, { at: 2000, v: 3 }]),
+    held: keyed([{ at: 500, v: 1, hold: true }, { at: 1500, v: 2, hold: true }, { at: 2500, v: 4 }]),
+    "held, then smooth": keyed([{ at: 0, v: 1, hold: true }, { at: 1000, v: 2 }, { at: 2000, v: 1 }]),
+    "keyframes outside a trimmed clip": keyed([{ at: -1000, v: 1 }, { at: 1000, v: 2 }, { at: 9000, v: 5 }]),
+    "held from before": keyed([{ at: -1000, v: 3, hold: true }, { at: 1000, v: 2 }]),
+  })) {
+    const list = curveOf(c, "size");
+    assert.ok(list.length >= 2 && list.every((p, i) => !i || p.at >= list[i - 1].at), `${why}: in order`);
+    for (let t = 0; t < 3000; t++) assert.ok(Math.abs(read(list, t) - placementAt(c, t).size) < 0.005, `${why} at ${t}: ${read(list, t)} for ${placementAt(c, t).size}`);
+  }
+  assert.deepEqual(curveOf(clip("a", 0, 1000, { x: 0.2 }), "place"), [{ at: 0, v: [0.2, 0.5] }, { at: 1000, v: [0.2, 0.5] }]);
+});
+
+test("a stage is dark unless its own colour is light", () => {
+  assert.deepEqual((["#000000", "#ffffff", "#808080", 3, 0] as const).map(stageTheme), ["dark", "light", "dark", "dark", "dark"]);
 });
