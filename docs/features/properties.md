@@ -129,7 +129,7 @@ A light property is an enum (its five values).
 
 - the shot, set or location that has it in its content;
 - the timeline one of whose clips shows it;
-- the shot whose progression shows it, as an item or as the overlay;
+- the shot whose progression shows it;
 - the file it lives in (an internal file);
 - a set or location that one of its reference properties names (a shot its set, a set its locations; only upward, so a shot that names another shot is not part of it);
 

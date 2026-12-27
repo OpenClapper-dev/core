@@ -22,7 +22,7 @@ A body `{ surface, objects, colours? }`:
 
 ## Placed files (`apps/studio/src/board/placed.tsx`)
 
-- **They read as files**: a frame in the type's colour, a bar with its icon and its label ([label](../design.md#a-files-label)), and the picture: a photo's own, a sketch's, the cover of a shot, a set or a location (a progression by its first picture, nothing plays). Without a picture: the type's icon. The same in both themes, and in the board's own picture.
+- **They read as files**: a frame in the type's colour, a bar with its icon and its label ([label](../design.md#a-files-label)), and the picture: a photo's own, a sketch's, the cover of a shot, a set or a location (a progression by the start of its stage, nothing plays). Without a picture: the type's icon. The same in both themes, and in the board's own picture.
 - **They follow their file**: picture and label are read when the board is drawn, never stored. A sketch saved in another window changes on the board at once. The shape may change with it (another cover, another paper, a frame): the width and the top left corner stay, the height follows (`fitFile`), and nothing is ever stretched. With Move and with Scale alike a placed file is sized in proportion.
 - **Size**: every file is placed with a longer side of 320 px, so rows line up and labels are as large, whatever the zoom.
 - **Double click** opens the file in its own window, also for who only watches the board (whose menu has Open, Show in Files and Go to the next place). The menu has Open, Replace with…, Show in Files and, for a photo with frames, Show the whole picture and Show through each of its first five frames.
