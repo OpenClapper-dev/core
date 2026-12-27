@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 const ROOT = join(import.meta.dirname, "..");
-const DIRS = ["packages/design/src", "apps/studio/src/wm"];
+const DIRS = ["packages/design/src", "packages/draw/src", "apps/studio/src/wm"];
 const allowed = JSON.parse(readFileSync(join(import.meta.dirname, "page-globals.json"), "utf8"));
 
 /** Bare `document.`, `window.` and `addEventListener(` in a source, comments left out; a property of that name (`x.document.`) is not one. */

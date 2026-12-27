@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { EFFECTS } from "@openclapper/ext-hardware";
 import { checkFile } from "@openclapper/model";
 import { emptyFlow, flowBodyOf, flowError, FLOW, removeTrack, START_KEYFRAME, type FlowBody, type FlowTrack, type Keyframe } from "./index.ts";
-import { BEAM_MAX, beamAngleOf, beamPath, ceilingShape, copyStage, EFFECT_FAMILY, effectOpacity, emptyStage, nextStageName, resizeStage, stageScale, stageSize, stagesError, poolRadius, setMount, DEVICE_GONE, STAGE_OBJECTS_MAX, STAGE_W, STAGES_MAX, stageOf, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState, type FlowStage } from "./stage.ts";
+import { BEAM_MAX, beamAngleOf, beamPath, ceilingShape, copyStage, drawnLayers, EFFECT_FAMILY, effectOpacity, emptyStage, nextStageName, resizeStage, stageScale, stageSize, stagesError, poolRadius, setMount, DEVICE_GONE, STAGE_OBJECTS_MAX, STAGE_W, STAGES_MAX, stageOf, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState, type FlowStage } from "./stage.ts";
 
 const kf = (at: number, x: Omit<Keyframe, "id" | "at">, id = `k${at}`): Keyframe => ({ id, at, ...x });
 const lamp: FlowTrack = { id: "t1", name: "Lamp 1", model: "aputure-mc", device: null, keyframes: [kf(0, { power: false, intensity: 0.8, kelvin: 3200, gm: 0 }, START_KEYFRAME), kf(3000, { power: true }), kf(6000, { hue: 0, sat: 1, intensity: 1 }), kf(8000, { effect: { id: "fire" } })] };
@@ -25,6 +25,23 @@ test("a stage is part of the flow's body, checked on every save", () => {
   assert.match(flowError(withStage({ ...ok, frames: [] }))!, /no "frames"/);
   assert.equal(flowError(withStage({ ...ok, underlay: { photo: "6f1c2c1e-1111-4111-8111-111111111111", opacity: 0.6 } })), null);
   assert.match(flowError(withStage({ ...ok, underlay: { photo: "x", opacity: 0.6 } }))!, /underlay/);
+});
+
+test("a stage's drawing has groups, kept colours and a grid that can be off (#558)", () => {
+  const o = line as FlowStage["objects"][number], g = { ...o, id: "g1", kind: "group" as const, name: "Group", x: 0, y: 0, w: 0, h: 0, pts: undefined };
+  const s: FlowStage = { ...emptyStage("s1", "Plan"), objects: [{ ...o, group: "g1" }, g], colours: ["#ff8800"], grid: false };
+  assert.equal(flowError(withStage(s)), null);
+  assert.match(flowError(withStage({ ...s, objects: [{ ...o, group: "gone" }] }))!, /group that is not there/);
+  assert.match(flowError(withStage({ ...s, colours: ["orange"] }))!, /colours/);
+  assert.match(flowError(withStage({ ...s, grid: true }))!, /grid/);
+  // A group has no box of its own to move.
+  assert.deepEqual(resizeStage(s, 50, 20, [0.5, 0.5]).objects[1], g);
+});
+
+test("the drawing in layers: the stack's order kept, stencils alone, hidden groups left out", () => {
+  const o = (id: string, more: Partial<FlowStage["objects"][number]> = {}) => ({ ...line, id, ...more }) as FlowStage["objects"][number];
+  const all = [o("a"), o("b", { group: "g" }), o("g", { kind: "group" }), o("s", { kind: "stencil" }), o("c"), o("d", { group: "h" }), o("h", { kind: "group", visible: false }), o("e", { visible: false })];
+  assert.deepEqual(drawnLayers(all).map((l) => ("stencil" in l ? l.stencil.id : l.shapes.map((x) => x.id))), [["a", "b"], "s", ["c"]]);
 });
 
 test("a flow has up to 12 stages, each with its own id and a name; a track once per stage, on several stages", () => {

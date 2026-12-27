@@ -20,7 +20,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const check = process.argv.includes("--check");
 const apps = [
-  { name: "studio", html: "apps/studio/index.html", dist: "apps/studio/dist", src: ["apps/studio/src", "packages/design/src"] },
+  { name: "studio", html: "apps/studio/index.html", dist: "apps/studio/dist", src: ["apps/studio/src", "packages/design/src", "packages/draw/src"] },
   { name: "admin", html: "apps/admin/ui/index.html", dist: "apps/admin/dist", src: ["apps/admin/ui/src", "packages/design/src"] },
 ];
 

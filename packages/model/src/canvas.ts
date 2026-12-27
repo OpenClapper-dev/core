@@ -173,6 +173,10 @@ export function canvasObjectError(o: unknown, ids: Set<string>, groups: Set<stri
   return null;
 }
 
+/** Null when a drawing's kept colours are valid (a canvas's, a flow stage's). */
+export const keptColoursError = (v: unknown): string | null =>
+  Array.isArray(v) && v.length <= KEPT_COLOURS && v.every((c) => typeof c === "string" && HEX.test(c)) ? null : `a drawing keeps at most ${KEPT_COLOURS} colours, each #rrggbb`;
+
 function frameError(f: unknown, ids: Set<string>): string | null {
   if (!isObj(f)) return "a frame is an object";
   if (typeof f.id !== "string" || !LOCAL_ID.test(f.id) || ids.has(f.id)) return "each frame has its own id";
@@ -224,7 +228,7 @@ export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | n
   for (const f of b.frames) { const e = frameError(f, fids); if (e) return e; }
   if (!(b.picture === null || (typeof b.picture === "string" && fids.has(b.picture)))) return "the picture is one of the frames, or none";
   if (typeof b.linkCentres !== "boolean") return "linkCentres is yes or no";
-  if (b.colours !== undefined && !(Array.isArray(b.colours) && b.colours.length <= KEPT_COLOURS && b.colours.every((c) => typeof c === "string" && HEX.test(c)))) return `a canvas keeps at most ${KEPT_COLOURS} colours, each #rrggbb`;
+  if (b.colours !== undefined) { const e = keptColoursError(b.colours); if (e) return e; }
   if (!Array.isArray(b.comments) || b.comments.length > MAX_COMMENTS) return `at most ${MAX_COMMENTS} comments`;
   for (const c of b.comments) {
     if (!isObj(c) || typeof c.id !== "string" || !LOCAL_ID.test(c.id) || !Number.isInteger(c.n) || !num(c.x, -1, 2) || !num(c.y, -1, 2)) return "a comment has an id, a number and a place";

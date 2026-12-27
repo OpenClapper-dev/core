@@ -1,0 +1,119 @@
+/* The drawing module (docs/design.md, "Drawing surfaces"): what every surface that draws shares. The surface's own
+   look (its paper, its place, what else lies on it) is the app's. */
+
+/* The surface: objects are placed and sized in shares of it. */
+.dr-surface { container-type: size; touch-action: none; user-select: none; }
+.dr-surface.is-drawing { cursor: crosshair; }
+.dr-surface.is-erasing { cursor: none; }
+.dr-surface.is-drawing :is(.dr-obj, .dr-vec__hit) { pointer-events: none; }
+/* The box around the surface (useDrawView): a finger beside the paper pans and zooms too, so the browser leaves it alone. */
+.dr-view { touch-action: none; }
+/* Space held: the view is dragged, whatever is under the pointer. */
+.is-hand, .is-hand * { cursor: grab !important; }
+
+/* Objects */
+.dr-obj { position: absolute; box-sizing: border-box; cursor: move; }
+.dr-obj--ellipse { border-radius: 50%; }
+.dr-obj--text { display: flex; align-items: center; white-space: pre; font: 700 calc(var(--fs) * 1cqh)/1 var(--font-sans); text-shadow: 0 0 2px rgba(0, 0, 0, .55); }
+.dr-obj--text.is-editing { cursor: text; outline: 1.5px solid var(--accent); outline-offset: 3px; background: rgba(0, 0, 0, .25); user-select: text; white-space: pre; }
+.dr-obj--stencil { display: grid; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .6)); }
+.dr-obj--stencil > svg { width: 100%; height: 100%; }
+.dr-obj--picture { overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
+.dr-obj--picture > img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.dr-vec { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.dr-vec__hit { pointer-events: stroke; cursor: move; }
+.dr-region { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+
+/* Over everything on the surface: it takes no pointer, its handles do. */
+.dr-over { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.dr-sel { position: absolute; pointer-events: none; }
+/* A shadow, not a border: a border thinner than 1 px is drawn as one and grows with the zoom. */
+.dr-sel::before { content: ""; position: absolute; inset: calc(-3px * var(--inv, 1)); box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent); }
+/* A corner is a point that undoes the view's zoom (--inv), so its handle and the turning zone beside it keep their size
+   on screen and their distance from the object (#613: the zone alone kept its size and ran away from the corner). */
+.dr-corner { position: absolute; width: 0; height: 0; scale: var(--inv, 1); }
+.dr-corner--0, .dr-corner--2 { left: 0; } .dr-corner--1, .dr-corner--3 { right: 0; }
+.dr-corner--0, .dr-corner--1 { top: 0; } .dr-corner--2, .dr-corner--3 { bottom: 0; }
+.dr-handle { position: absolute; width: 9px; height: 9px; border: 1.5px solid var(--accent); background: #fff; pointer-events: auto; }
+.dr-handle--0 { left: -8px; top: -8px; cursor: nwse-resize; } .dr-handle--1 { right: -8px; top: -8px; cursor: nesw-resize; }
+.dr-handle--2 { left: -8px; bottom: -8px; cursor: nesw-resize; } .dr-handle--3 { right: -8px; bottom: -8px; cursor: nwse-resize; }
+/* The turning zone: the square outside the corner, up to it, under the handle. */
+.dr-rot { position: absolute; width: 24px; height: 24px; pointer-events: auto; }
+.dr-rot--0, .dr-rot--2 { right: 0; } .dr-rot--1, .dr-rot--3 { left: 0; } .dr-rot--0, .dr-rot--1 { bottom: 0; } .dr-rot--2, .dr-rot--3 { top: 0; }
+/* The end of a line or an arrow. */
+.dr-node { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: #fff; cursor: move; pointer-events: auto; scale: var(--inv, 1); }
+/* A finger: the same handles with more room around them, outwards, so a small object can still be moved. */
+@media (pointer: coarse) {
+  .dr-rot { width: 44px; height: 44px; }
+  .dr-handle::after, .dr-node::after { content: ""; position: absolute; }
+  .dr-node::after { inset: -12px; }
+  .dr-handle--0::after { inset: -12px -3px -3px -12px; } .dr-handle--1::after { inset: -12px -12px -3px -3px; }
+  .dr-handle--2::after { inset: -3px -3px -12px -12px; } .dr-handle--3::after { inset: -3px -12px -12px -3px; }
+}
+/* Guides: where a moved thing is held by something else. */
+.dr-guide { position: absolute; background: #ff3ea5; }
+.dr-guide--v { top: -200%; bottom: -200%; width: 2px; margin-left: -1px; scale: var(--inv, 1) 1; }
+.dr-guide--h { left: -200%; right: -200%; height: 2px; margin-top: -1px; scale: 1 var(--inv, 1); }
+/* The box drawn from empty paper with Move, selecting what it touches. */
+.dr-band { position: absolute; border: calc(1px * var(--inv, 1)) dashed var(--accent); background: var(--marquee); }
+.dr-eraser { position: absolute; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .4); }
+
+/* The bar */
+.dr-toolopts { display: inline-flex; align-items: center; gap: var(--space-5); margin-left: var(--space-5); padding-left: var(--space-5); border-left: var(--border-w) solid var(--border-divider); }
+.dr-toolnum { display: inline-flex; width: 200px; }
+.dr-range { display: flex; align-items: center; gap: var(--space-4); width: 150px; }
+.dr-range > :first-child { flex: 1; min-width: 0; }
+.dr-range b { flex: none; min-width: 48px; text-align: right; font-weight: 500; }
+.dr-zoomer { display: inline-flex; align-items: center; }
+.dr-zoomer__now { min-width: 52px; height: var(--control-h-sm, 24px); padding: 0 4px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font: var(--font-size-2xs)/1 var(--font-mono); cursor: pointer; }
+.dr-zoomer__now:hover { background: var(--wash-strong-hover); }
+.dr-zoomer__now:active { background: var(--wash-strong-pressed); }
+.dr-swatch { display: grid; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 1px var(--border-control); cursor: pointer; }
+.dr-swatch > i { border-radius: 50%; }
+.dr-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+.dr-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
+.dr-stencils { display: grid; grid-template-columns: repeat(6, 32px); gap: 2px; }
+.dr-stencils button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
+.dr-stencils button:hover { background: var(--wash-hover); }
+.dr-stencils button:active { background: var(--wash-pressed); }
+.dr-stencils button.is-on { background: var(--selection); box-shadow: inset 0 0 0 1px var(--selection-border); }
+.dr-stencils button.is-on:hover { background: var(--selection-hover); }
+.dr-stencils button.is-on:focus-visible { box-shadow: none; }
+
+/* The panels: compact numbers, a line of buttons, a note, the rows of a list (the layers, a surface's own list too). */
+.dr-grow { flex: 1; min-width: 0; }
+.dr-px { width: 96px; flex: none; }
+.dr-note { margin: 0; padding: var(--space-3) var(--space-5); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.dr-bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
+.dr-stack { list-style: none; margin: 0; padding: 0 var(--space-4); display: grid; gap: 1px; }
+/* An entry of the stack (a row, or a group with its rows) is dragged to another place (useSort). */
+.dr-block { display: grid; gap: 1px; touch-action: none; }
+.dr-ghost { border-radius: var(--radius-control); background: var(--surface-raised); outline: var(--border-w) solid var(--selection-border); }
+.dr-row { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 2px 0 6px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); cursor: default; }
+.dr-row:hover { background: var(--wash-hover); }
+.dr-row:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--wash-pressed); }
+.dr-row.is-current { border-color: var(--selection-border); background: var(--selection); }
+.dr-row.is-current:hover { background: var(--selection-hover); }
+.dr-row.is-current:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
+.dr-row.is-hidden .dr-row__name { color: var(--text-disabled); }
+.dr-row > .oc-icon { color: var(--text-secondary); }
+.dr-row__twist { flex: none; display: grid; place-items: center; width: 14px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); }
+button.dr-row__twist { cursor: pointer; }
+button.dr-row__twist:hover { background: var(--wash-strong-hover); color: var(--text); }
+button.dr-row__twist:active { background: var(--wash-strong-pressed); }
+.dr-row__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr-row__name small { color: var(--text-secondary); }
+/* The surface itself, under its objects. */
+.dr-row--root { margin-top: var(--space-3); border-top: var(--border-w) solid var(--border-divider); border-radius: 0 0 var(--radius-control) var(--radius-control); padding-right: 8px; }
+/* Panels that change a drawing someone else edits: muted the way the design system shows a disabled control. */
+.dr-readonly, .dr-readonly * { color: var(--text-disabled) !important; }
+.dr-readonly :is(.oc-btn, .oc-input, button, input, select, textarea) { border-style: dashed; border-color: var(--border-control); background: transparent; box-shadow: none; }
+.dr-readonly :is(img, canvas, [class*="swatch"]) { opacity: .4; }
+.dr-readonly .oc-switch__track { border-style: dashed !important; border-color: var(--border-control) !important; background: transparent !important; }
+.dr-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--space-3); max-height: 340px; overflow: auto; width: 400px; max-width: 100%; }
+.dr-photos button { display: grid; gap: 2px; padding: 3px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); font: var(--font-size-2xs)/1.2 var(--font-sans); text-align: left; cursor: pointer; }
+.dr-photos button:hover { background: var(--wash-hover); }
+.dr-photos button:active { background: var(--wash-pressed); }
+.dr-photos button.is-on { border-color: var(--accent); color: var(--text); }
+.dr-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 2px; }
+.dr-photos span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

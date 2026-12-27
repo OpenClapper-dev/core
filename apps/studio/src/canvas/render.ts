@@ -2,8 +2,9 @@
 // every visible object), drawn on a 2D canvas with the editor's geometry and uploaded with each save, with
 // a thumbnail. Comments and frames are never part of it; viewers apply a frame themselves.
 import { GLYPHS } from "@openclapper/design/glyphs";
-import { arrowHead, type CanvasBody, type Colour } from "@openclapper/model";
-import { lookFilter, PENS, smooth, taper, toEdit, type BasePhoto, type Obj, type P } from "./geometry";
+import { arrowHead, PENS, smooth, taper, type CanvasBody, type Colour } from "@openclapper/model";
+import { lookFilter, toEdit, type Obj, type P } from "@openclapper/draw";
+import type { BasePhoto } from "./geometry";
 
 /** A colour as the 2D canvas takes it: the design system's categorical colours are read from the page's tokens. */
 function paint(c: Colour | null | undefined): string {

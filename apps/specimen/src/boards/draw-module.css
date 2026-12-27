@@ -1,0 +1,120 @@
+/* The draw-module board (#558): a small editor per frame. What is drawn on the paper is in px of the paper and the
+   paper is scaled to fit, so handles, guides and labels are scaled back with --inv to keep their size on screen. */
+.dm { position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--text); font: var(--font-size-sm)/1.4 var(--font-sans);
+  /* The canvas's guide colour (canvas.css, .cv-guide), and the ink of what the board itself puts on the paper. */
+  --dm-guide: #ff3ea5; --dm-ink: #1c1c1c; }
+.dm .oc-toolbar .oc-switch { margin-left: var(--space-5); }
+.dm-stage { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; }
+.dm-stage.is-text { cursor: text; }
+.dm-stage.is-placing { cursor: crosshair; }
+.dm-paper { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: var(--over-paper); box-shadow: 0 0 0 calc(1px * var(--inv)) var(--border-control); }
+.dm-grid { position: absolute; inset: 0; pointer-events: none; --line: color-mix(in srgb, var(--over-ink) 16%, transparent);
+  background-image: linear-gradient(var(--line) calc(1px * var(--inv)), transparent calc(1px * var(--inv))), linear-gradient(90deg, var(--line) calc(1px * var(--inv)), transparent calc(1px * var(--inv)));
+  background-size: var(--g) var(--g); }
+
+/* Objects: plain, no shadow on text or stencils (#591). */
+.dm-obj { position: absolute; box-sizing: border-box; cursor: move; }
+.dm-obj--ellipse { border-radius: 50%; }
+.dm-obj--text { font-family: var(--font-sans); font-weight: 700; line-height: 1.25; white-space: pre; }
+.dm-obj--text.is-editing { cursor: text; outline: calc(1.5px * var(--inv)) solid var(--accent); user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dm-obj--text.is-editing.is-auto { white-space: pre; width: max-content; }
+.dm-obj--stencil { display: grid; }
+.dm-obj--stencil > svg, .dm-ghost > svg, .dm-row__art > svg { width: 100%; height: 100%; }
+.dm-obj--picture { overflow: hidden; }
+.dm-obj--picture > img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.dm-vec { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.dm-vec__hit { pointer-events: stroke; cursor: move; }
+
+/* What the editor draws over the objects. Only handles, nodes and the lock badge take the pointer. */
+.dm-ui { position: absolute; inset: 0; pointer-events: none; }
+.dm-mark { position: absolute; box-sizing: border-box; outline: calc(1px * var(--inv)) solid var(--accent); opacity: .7; }
+.dm-mark--locked { outline-style: dashed; opacity: 1; }
+.dm-sel { position: absolute; box-sizing: border-box; outline: calc(1.5px * var(--inv)) solid var(--accent); box-shadow: 0 0 0 calc(2.5px * var(--inv)) color-mix(in srgb, var(--over-paper) 70%, transparent); }
+/* Handles: a white fill inside an accent outline inside a thin white edge, so one of them stands out on any object, dark or light. */
+.dm-handle { position: absolute; width: 9px; height: 9px; margin: -6.5px; border: 2px solid var(--accent); background: var(--over-paper); box-shadow: 0 0 0 1px var(--over-paper); pointer-events: auto; scale: var(--inv); }
+.dm-handle--nw { left: 0; top: 0; } .dm-handle--ne { left: 100%; top: 0; } .dm-handle--se { left: 100%; top: 100%; } .dm-handle--sw { left: 0; top: 100%; }
+/* An edge is grabbed along its whole length; the pill in its middle shows that it can be. */
+.dm-edge { position: absolute; pointer-events: auto; }
+.dm-edge--e, .dm-edge--w { top: 0; height: 100%; width: calc(10px * var(--inv)); margin-left: calc(-5px * var(--inv)); }
+.dm-edge--n, .dm-edge--s { left: 0; width: 100%; height: calc(10px * var(--inv)); margin-top: calc(-5px * var(--inv)); }
+.dm-edge--e { left: 100%; } .dm-edge--w { left: 0; } .dm-edge--n { top: 0; } .dm-edge--s { top: 100%; }
+.dm-edge::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 16px; translate: -50% -50%; scale: var(--inv); border: 2px solid var(--accent); border-radius: 5px; background: var(--over-paper); box-shadow: 0 0 0 1px var(--over-paper); }
+.dm-edge--n::after, .dm-edge--s::after { width: 16px; height: 6px; }
+/* The scale tool is on: the handles are round, the box's line is dashed. */
+.dm-sel.is-scaling { outline-style: dashed; }
+.dm-sel.is-scaling .dm-handle { border-radius: 50%; }
+.dm-sel.is-scaling .dm-edge::after { width: 9px; height: 9px; border-radius: 50%; }
+.dm-rot { position: absolute; width: calc(22px * var(--inv)); height: calc(22px * var(--inv)); margin: calc(7px * var(--inv)); pointer-events: auto; }
+.dm-node { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--over-paper); box-shadow: 0 0 0 1px var(--over-paper); cursor: move; pointer-events: auto; scale: var(--inv); }
+.dm-guide { position: absolute; background: var(--dm-guide); }
+.dm-guide--v { top: -100%; height: 300%; width: calc(1.5px * var(--inv)); margin-left: calc(-.75px * var(--inv)); }
+.dm-guide--h { left: -100%; width: 300%; height: calc(1.5px * var(--inv)); margin-top: calc(-.75px * var(--inv)); }
+/* "Same width as": a bracket along the side that agrees, on both objects. */
+.dm-dim { position: absolute; box-sizing: border-box; border: calc(1.5px * var(--inv)) solid var(--dm-guide); }
+.dm-dim--w { height: calc(7px * var(--inv)); border-bottom: 0; translate: 0 calc(-14px * var(--inv)); }
+.dm-dim--h { width: calc(7px * var(--inv)); border-right: 0; translate: calc(-14px * var(--inv)) 0; }
+.dm-note { position: absolute; margin-top: calc(14px * var(--inv)); translate: -50% 0; scale: var(--inv); transform-origin: 50% 0; padding: 3px 7px; border-radius: var(--radius-sm); background: var(--accent); color: var(--text-on-accent, #fff); font: var(--weight-medium) var(--font-size-2xs)/1.2 var(--font-mono); white-space: nowrap; }
+.dm-band { position: absolute; border: calc(1px * var(--inv)) dashed var(--accent); background: var(--marquee); }
+.dm-ghost { position: absolute; display: grid; color: var(--dm-ink); opacity: .45; }
+
+/* The lock badge of a locked object under the pointer (#585): pressed and held, its ring fills and it unlocks. */
+.dm-lock { position: absolute; translate: calc(-100% - 6px) 6px; scale: var(--inv); transform-origin: 100% 0; pointer-events: auto; }
+.dm-lock__btn { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: var(--border-w) solid var(--border-control); border-radius: 50%; background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-menu); cursor: pointer; }
+.dm-lock__btn:hover { background: var(--surface-hover); border-color: var(--text); }
+.dm-lock__btn:active { background: var(--surface-pressed); }
+.dm-lock__ring { position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px); rotate: -90deg; fill: none; stroke: var(--accent); stroke-width: 3; pointer-events: none; }
+.dm-lock__ring circle { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.dm-lock__btn.is-holding .dm-lock__ring circle { stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold) linear; }
+
+/* The side: Properties over Layers. */
+.dm-side { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: auto; background: var(--surface); }
+.dm-props { flex: none; }
+.dm-empty { margin: 0; padding: var(--space-5); color: var(--text-secondary); }
+.dm-xywh { display: grid; grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: var(--space-3) var(--space-2); align-items: center; padding: var(--space-2) var(--space-5) var(--space-3) var(--space-7); }
+.dm-field { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.dm-field > span:first-child { flex: none; width: 12px; color: var(--text-secondary); font: var(--font-size-2xs)/1 var(--font-mono); }
+.dm-num { flex: 1; min-width: 0; width: 100%; }
+/* Four numbers side by side in a narrow panel: no steppers, less padding. */
+.dm-xywh .oc-input { padding: 0 6px; }
+.dm-xywh .oc-input__steps { display: none; }
+.dm-props .oc-textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.dm-swatch { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; box-shadow: 0 0 0 1px var(--border-control); cursor: pointer; }
+.dm-swatch:hover { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+.dm-swatch:active { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
+.dm-layers { flex: 1; border-top: var(--border-w) solid var(--border-divider); }
+.dm-layers__title { padding: var(--space-4) var(--space-5) var(--space-3); font-weight: var(--weight-bold, 700); }
+.dm-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; padding: 0 var(--space-4) var(--space-4); }
+.dm-row { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 2px 0 6px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); cursor: default; }
+.dm-row:hover { background: var(--wash-hover); }
+.dm-row:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--wash-pressed); }
+.dm-row.is-current { border-color: var(--selection-border); background: var(--selection); }
+.dm-row.is-current:hover { background: var(--selection-hover); }
+.dm-row.is-current:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
+.dm-row.is-hidden .dm-row__name { color: var(--text-disabled); }
+.dm-row > .oc-icon, .dm-row__art { flex: none; color: var(--text-secondary); }
+.dm-row__art { display: grid; width: 16px; height: 16px; }
+.dm-row__twist { flex: none; display: grid; place-items: center; width: 14px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); cursor: pointer; }
+button.dm-row__twist:hover { background: var(--wash-strong-hover); color: var(--text); }
+button.dm-row__twist:active { background: var(--wash-strong-pressed); }
+.dm-row__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-row__name small, .dm-row__name.is-blank { color: var(--text-secondary); }
+.dm-menu { position: absolute; inset: 0; pointer-events: none; }
+.dm-menu > * { pointer-events: auto; }
+
+/* The stencil picker (#553), over the left of the stage while the Stencil tool chooses. */
+.dm-picker { position: absolute; left: var(--space-4); top: var(--space-4); bottom: var(--space-4); z-index: 5; width: 364px; display: flex; flex-direction: column; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); cursor: default; }
+.dm-picker__head { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
+.dm-picker__head > .oc-input { flex: 1; min-width: 0; }
+.dm-picker__body { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--space-4) var(--space-4); }
+.dm-picker__title { padding: var(--space-5) var(--space-2) var(--space-3); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono); }
+.dm-picker__meter { flex: none; padding: var(--space-3) var(--space-5); border-top: var(--border-w) solid var(--border-divider); color: var(--text-secondary); font: var(--font-size-2xs)/1.3 var(--font-mono); }
+.dm-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: start; }
+.dm-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; min-width: 0; padding: 4px 2px; overflow: hidden; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
+.dm-cell:hover { background: var(--wash-hover); }
+.dm-cell:active { background: var(--wash-pressed); }
+.dm-cell > svg { flex: none; width: 24px; height: 24px; }
+.dm-cell__name, .dm-cell__tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font: var(--font-size-2xs)/1.15 var(--font-sans); }
+.dm-cell__tag { font-size: 10px; }
+
+/* The board's notes. */
+.dm-open { margin: var(--space-3) 0 0; padding-left: var(--space-5); border-left: 3px solid var(--accent); }

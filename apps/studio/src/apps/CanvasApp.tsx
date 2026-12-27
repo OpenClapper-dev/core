@@ -8,7 +8,8 @@ import { EmptyState, Spinner } from "@openclapper/design";
 import { canvasRefs, focalsOf, type CanvasBody, type PresetBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
-import { CanvasEditor, type Draft, type PlaceablePhoto } from "../canvas/CanvasEditor";
+import { History, type Draft, type Steps } from "@openclapper/draw";
+import { CanvasEditor, type PlaceablePhoto } from "../canvas/CanvasEditor";
 import { pictureOf, rectOf, type BasePhoto } from "../canvas/geometry";
 import { renderCanvas } from "../canvas/render";
 import { loadFiles, saveFile, useRoot } from "../files";
@@ -27,7 +28,6 @@ const SAVE_AFTER_MS = 700;
 const RENEW_MS = 20_000;
 /** How long a lock holds without a renewal (the Worker's LOCK_MS). */
 const LOCK_MS = 60_000;
-const HISTORY = 100;
 /** How often a viewer reads the canvas again (the project's "Every 5 seconds" live updates, or while the live socket is down). */
 const POLL_MS = 5_000;
 /** At most this often the editor sends the canvas, or the stroke being drawn, to the live room. */
@@ -65,7 +65,6 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   if (holderRef) holderRef.current = holder;
   const [doc, setDoc] = useState<CanvasBody>(() => file.body as unknown as CanvasBody);
   const [baseId, setBaseId] = useState<string | null>(() => file.refs?.find((r) => r.kind === "base")?.to ?? null);
-  const [rev, setRev] = useState(0);
   // Whether this window edits; when it does not, who does (null: nobody).
   const [editing, setEditing] = useState(false);
   const [lockedBy, setLockedBy] = useState<string | null>(null);
@@ -73,7 +72,8 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   const [lockUntil, setLockUntil] = useState<string | null>(null);
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
   const [flow, setFlow] = useState<{ start?: Partial<ReturnType<typeof draftOf>>; done: (id: string, body: PresetBody) => void } | null>(null);
-  const history = useRef<{ past: CanvasBody[]; future: CanvasBody[]; at: number }>({ past: [], future: [], at: 0 });
+  const hist = useRef<History<CanvasBody> | null>(null);
+  const history = (hist.current ??= new History<CanvasBody>());
   const [, tick] = useState(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ doc, baseId });
@@ -96,7 +96,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
     if ((always || f.updated_at !== seen.current) && f.body) {
       seen.current = f.updated_at;
       const b = f.body as unknown as CanvasBody, bid = f.refs?.find((r) => r.kind === "base")?.to ?? null;
-      setDoc(b); setBaseId(bid); latest.current = { doc: b, baseId: bid }; setRev((r) => r + 1);
+      setDoc(b); setBaseId(bid); latest.current = { doc: b, baseId: bid };
     }
   };
   // The lock: taken when the window opens and on Edit, renewed while the window edits, let go on Stop editing and when it closes.
@@ -111,7 +111,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
       setLockedBy(r.ok ? null : nameOf(r.lock.by));
       setLockUntil(r.ok ? null : r.lock.until);
       // Starting to edit: from what the canvas is now, not from what a viewer last saw.
-      if (r.ok && !was) { history.current = { past: [], future: [], at: 0 }; await reread(true); }
+      if (r.ok && !was) { history.clear(); await reread(true); }
     } catch (e) { toastError(e); }
   };
   const stop = async () => {
@@ -121,7 +121,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
     await api.releaseLock(file.id, holder);
     setEditing(false); setLockedBy(null);
   };
-  const apply = (b: CanvasBody, bid: string | null) => { setDoc(b); setBaseId(bid); latest.current = { doc: b, baseId: bid }; setRev((r) => r + 1); };
+  const apply = (b: CanvasBody, bid: string | null) => { setDoc(b); setBaseId(bid); latest.current = { doc: b, baseId: bid }; };
 
   // The live socket: the editor when this window holds the lock, else a viewer; opened again on Edit and Stop editing, and
   // after a drop. In every project, so who edits is never stale (#426); strokes and the canvas stream only in a realtime one.
@@ -223,43 +223,28 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   }
   const schedule = () => { setStatus("waiting"); if (pending.current) clearTimeout(pending.current); pending.current = setTimeout(() => void save(), SAVE_AFTER_MS); };
 
+  const show = (b: CanvasBody) => { setDoc(b); latest.current = { ...latest.current, doc: b }; tick((n) => n + 1); schedule(); send({ doc: true }); };
   const change = (b: CanvasBody) => {
     if (!held.current) return;
-    // Changes close together (a drag) are one step of the history.
-    const h = history.current, now = Date.now();
-    if (now - h.at > 600) { h.past = [...h.past, latest.current.doc].slice(-HISTORY); h.future = []; }
-    h.at = now;
-    setDoc(b); latest.current = { ...latest.current, doc: b };
-    tick((n) => n + 1);
-    schedule();
-    send({ doc: true });
+    history.record(latest.current.doc);
+    show(b);
   };
-  const jump = (from: "past" | "future") => {
-    const h = history.current, list = h[from];
-    if (!list.length) return;
-    const to = list[list.length - 1];
-    h[from] = list.slice(0, -1);
-    h[from === "past" ? "future" : "past"] = [...h[from === "past" ? "future" : "past"], latest.current.doc];
-    h.at = 0;
-    setDoc(to); latest.current = { ...latest.current, doc: to };
-    setRev((r) => r + 1);
-    schedule();
-    send({ doc: true });
-  };
+  const jump = (to: CanvasBody | undefined) => { if (to && held.current) show(to); };
+  const steps: Steps = { begin: () => history.begin(), end: () => history.end(), cancel: () => jump(history.cancel()) };
   const setBase = (pid: string | null) => {
     setBaseId(pid); latest.current = { ...latest.current, baseId: pid };
-    if (pid && latest.current.doc.surface.kind !== "photo") { const b: CanvasBody = { ...latest.current.doc, surface: { kind: "photo" } }; setDoc(b); latest.current = { ...latest.current, doc: b }; setRev((r) => r + 1); }
+    if (pid && latest.current.doc.surface.kind !== "photo") { const b: CanvasBody = { ...latest.current.doc, surface: { kind: "photo" } }; setDoc(b); latest.current = { ...latest.current, doc: b }; }
     schedule();
     send({ doc: true });
   };
 
   return (
     <>
-      <CanvasEditor body={doc} rev={rev} base={base} presets={presets} photos={photos} photoSrc={(pid) => imageUrl(pid, "preview")}
+      <CanvasEditor body={doc} steps={steps} base={base} presets={presets} photos={photos} photoSrc={(pid) => imageUrl(pid, "preview")}
         onChange={change} onBase={setBase} active={active} hosted={hosted} title={file.name} me={me} nameOf={nameOf} backdrop={backdrop}
         access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}
-        undo={{ can: history.current.past.length > 0, run: () => jump("past") }} redo={{ can: history.current.future.length > 0, run: () => jump("future") }}
+        undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current.doc)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current.doc)) }}
         onNewPreset={(start, then) => setFlow({ start: start ? { format: start.format, formatName: null, multiplier: start.multiplier, squeeze: start.squeeze, delivery: start.delivery, lenses: "primes", primes: [start.focal] } : undefined, done: (pid, body) => then(pid, start && focalsOf(body.lenses).includes(start.focal) ? start.focal : focalsOf(body.lenses)[0]) })}
         status={status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : !editing ? (connected ? "Read-only, live" : "Read-only · updated every 5 s") : connected ? "Saved · live" : "Saved"} />
       {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} onCreated={(pid, body) => flow.done(pid, body)} onClose={() => setFlow(null)} />}

@@ -10,6 +10,8 @@ export interface DragSession {
   move: (e: PointerEvent) => void;
   /** Released where it is. Not called when the drag was cancelled. */
   drop?: (e: PointerEvent) => void;
+  /** Released before it was a drag: a click where it was pressed. */
+  tap?: (e: PointerEvent) => void;
   /** Esc, or the pointer was lost: put back what `move` changed. */
   cancel?: () => void;
   /** After `drop` or `cancel`: clear what the drag showed. */
@@ -73,7 +75,7 @@ export function startDrag(e: PointerEvent, s: DragSession): () => void {
     }
     if (over) return;
     finish();
-    if (on) { s.drop?.(u); s.end?.(); }
+    if (on) { s.drop?.(u); s.end?.(); } else s.tap?.(u);
   };
   const lost = (u: PointerEvent) => { if (u.pointerId === pointerId) { release(); cancel(); finish(); } };
   const release = () => {

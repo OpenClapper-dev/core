@@ -3,7 +3,7 @@
 // perspectives on the same tracks (a floor plan, a photo of the set, one light from another side). Part of the
 // flow's body, not files of their own. Everything both editors draw comes from here, so the Studio and the phone show the same: what a widget shows
 // (sampled exactly as the player samples), its shape per fixture model, its beam, and the motion of an effect.
-import { canvasObjectError, type CanvasObject, type ObjKind } from "@openclapper/model";
+import { canvasObjectError, keptColoursError, type CanvasObject, type ObjKind } from "@openclapper/model";
 import { effectLight, effectName, modelOf, type EffectId } from "@openclapper/ext-hardware";
 import { playedKeyframes, runLevelAt, sampleTrack, type FlowTrack } from "./flow.ts";
 import { lightColour } from "./look.ts";
@@ -52,6 +52,10 @@ export interface FlowStage {
    * and stroke widths have a fixed size in squares, so a larger paper is more room around the same drawing.
    */
   cols?: number;
+  /** The paper's squares are not shown, and nothing snaps to them (#558); absent: they are. */
+  grid?: false;
+  /** Colours of one's own used in this drawing, newest first, as a canvas keeps them (#551, #558); absent: none yet. */
+  colours?: string[];
 }
 
 /** The squares across a paper that names none; widgets and strokes are drawn at the size they have on such a paper. */
@@ -72,15 +76,15 @@ export function resizeStage(s: FlowStage, cols: number, rows: number, anchor: [n
   const [oc, or] = stageSize(s), dx = (cols - oc) * anchor[0], dy = (rows - or) * anchor[1];
   const fx = (x: number) => (x * oc + dx) / cols, fy = (y: number) => (y * or + dy) / rows;
   const r4 = (v: number) => Number(v.toFixed(4)), c01 = (v: number) => Math.min(1, Math.max(0, v));
-  const objects = s.objects.map((o) => ({ ...o, x: fx(o.x), y: fy(o.y), w: (o.w * oc) / cols, h: (o.h * or) / rows }));
+  const objects = s.objects.map((o) => (o.kind === "group" ? o : { ...o, x: fx(o.x), y: fy(o.y), w: (o.w * oc) / cols, h: (o.h * or) / rows }));
   const lights = s.lights.map((l) => ({ ...l, x: r4(c01(fx(l.x))), y: r4(c01(fy(l.y))) }));
   const n: FlowStage = { ...s, objects, lights, aspect: cols / rows };
   if (cols === STAGE_COLS) delete n.cols; else n.cols = cols;
   return n;
 }
 
-/** What the stage draws: the canvas's shapes, text and stencils; no placed photos or groups (the phone draws it read-only). */
-export const STAGE_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil"];
+/** What the stage draws: the canvas's shapes, text and stencils, also in groups (#558); no placed photos. */
+export const STAGE_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "group"];
 export const STAGE_OBJECTS_MAX = 500;
 export const STAGE_POINTS_MAX = 40_000;
 export const STAGE_ASPECT = 16 / 9;
@@ -99,12 +103,14 @@ const isLightTrack = (t: Pick<FlowTrack, "model">) => modelOf(t.model)?.type ===
 /** Null when a stage is valid for these tracks: its drawing within limits, each widget on a light track of the flow, once. */
 export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "model">[]): string | null {
   if (!isObj(v)) return "stage is an object";
-  for (const k of Object.keys(v)) if (!["id", "name", "aspect", "objects", "lights", "underlay", "turn", "cols"].includes(k)) return `a stage has no "${k}"`;
+  for (const k of Object.keys(v)) if (!["id", "name", "aspect", "objects", "lights", "underlay", "turn", "cols", "grid", "colours"].includes(k)) return `a stage has no "${k}"`;
   if (typeof v.id !== "string" || !STAGE_ID.test(v.id)) return "stage.id is 1 to 40 letters, digits, - or _";
   if (typeof v.name !== "string" || !v.name.trim() || v.name.length > STAGE_NAME_MAX) return `stage.name is 1 to ${STAGE_NAME_MAX} characters`;
   if (!num(v.aspect, 0.25, 4)) return "stage.aspect is between 0.25 and 4";
   if (v.cols !== undefined && !(num(v.cols, STAGE_SIDE_MIN, STAGE_SIDE_MAX) && Number.isInteger(v.cols))) return `stage.cols is whole squares, ${STAGE_SIDE_MIN} to ${STAGE_SIDE_MAX}`;
   if (v.turn !== undefined && !(num(v.turn, 0, 359) && Number.isInteger(v.turn))) return "stage.turn is whole degrees, 0 to 359";
+  if (v.grid !== undefined && v.grid !== false) return "stage.grid is false or left out";
+  if (v.colours !== undefined) { const e = keptColoursError(v.colours); if (e) return `stage.colours: ${e}`; }
   if (!Array.isArray(v.objects) || v.objects.length > STAGE_OBJECTS_MAX) return `a stage has at most ${STAGE_OBJECTS_MAX} drawn objects`;
   const ids = new Set<string>(), groups = new Set<string>();
   let points = 0;
@@ -113,9 +119,9 @@ export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "
     if (e) return `stage.objects[${i}]: ${e}`;
     const c = o as CanvasObject;
     if (!STAGE_KINDS.includes(c.kind)) return `stage.objects[${i}]: a stage draws ${STAGE_KINDS.join(", ")}`;
-    if (c.group) return `stage.objects[${i}]: a stage has no groups`;
     points += (c.pts?.length ?? 0) / 2;
   }
+  for (const [i, o] of (v.objects as CanvasObject[]).entries()) if (o.group && !groups.has(o.group)) return `stage.objects[${i}] names a group that is not there`;
   if (points > STAGE_POINTS_MAX) return `a stage has at most ${STAGE_POINTS_MAX} points in all`;
   if (!Array.isArray(v.lights)) return "stage.lights must be an array";
   const placed = new Set<string>();
@@ -148,6 +154,24 @@ export function stagesError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | 
     ids.add(id);
   }
   return null;
+}
+
+/**
+ * The drawing as a client without the Studio's module draws it (the phone): what is shown, from the bottom to the top,
+ * a hidden group's members left out. Stencils stand alone, since they are not drawn as the rest is; everything between
+ * two of them comes together.
+ */
+export function drawnLayers(objects: readonly CanvasObject[]): ({ stencil: CanvasObject } | { shapes: CanvasObject[] })[] {
+  const hidden = new Set(objects.filter((o) => o.kind === "group" && !o.visible).map((o) => o.id));
+  const out: ({ stencil: CanvasObject } | { shapes: CanvasObject[] })[] = [];
+  for (const o of objects) {
+    if (o.kind === "group" || !o.visible || (o.group && hidden.has(o.group))) continue;
+    const last = out.at(-1);
+    if (o.kind === "stencil") out.push({ stencil: o });
+    else if (last && "shapes" in last) last.shapes.push(o);
+    else out.push({ shapes: [o] });
+  }
+  return out;
 }
 
 /** The stage a client shows: the one it kept, else the first; null while the flow has none. */
@@ -359,5 +383,5 @@ export function tagAt(l: StageLight, aspect: number, w: number, scale = 1, h = 4
 export const STAGE_TRACK_COLOURS = ["#F08A5D", "#E0B050", "#9CCB5A", "#4FC9BB", "#5BB8F0", "#9A9BFF", "#E580EE", "#FF7F9E"] as const;
 /** The paper, its grid, a widget's housing and an unlit face: content colours, fixed in both themes. */
 export const STAGE_INK = { paper: "#15171b", grid: "rgba(255,255,255,0.05)", body: "#2b2d31", rim: "#a7a9ae", unlit: "#3a3c40", tag: "rgba(8,9,11,0.86)", name: "#f4f4f2", line: "#c5c5c1", device: "#a3a4a0", select: "#82A4FF" } as const;
-/** The colours the stage's tools offer: they read on the dark paper. */
-export const STAGE_DRAW_COLOURS = ["#ECECEA", "#8C8C8E", "#FF5A4F", "#4FD1E0", "#F2B33D", "#9CCB5A"] as const;
+/** What a drawing on a stage starts with: it reads on the dark paper. */
+export const STAGE_DRAW_COLOUR = "#ececea";

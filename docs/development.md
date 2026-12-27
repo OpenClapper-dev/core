@@ -64,7 +64,7 @@ pnpm dev:studio
 `dev:init` never overwrites existing files. It creates:
 - an empty `apps/studio/dist`: `wrangler dev` refuses to start without it
 
-The Vite dev servers watch their shared packages' folders as a whole (the Studio `packages/design/src` and `packages/model/src`, the admin board `packages/ui/src`): files outside an app's root are otherwise watched one by one, and a git branch switch replaces them, so later edits to a shared package went unseen until a restart.
+The Vite dev servers watch their shared packages' folders as a whole (the Studio every `packages/*/src` there is when it starts: a new package counts after a restart, the admin board `packages/ui/src`): files outside an app's root are otherwise watched one by one, and a git branch switch replaces them, so later edits to a shared package went unseen until a restart.
 
 `preact/compat` is in the Studio's bundle (portals: `Floating`, `Dock`, `useSort`), and once loaded it turns `onChange` on text inputs into `onInput` for the whole app. So `onChange` on a text field runs with every key, not when it is left: a field that saves uses `onCommit` ([design](design.md#fields-that-save)).
 
@@ -125,7 +125,7 @@ export default defineBoard({
 - **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
 - **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
 
-No board at the moment. To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
+One board at the moment: `draw-module` (<http://localhost:5175/#/board/draw-module>, #558), the shared drawing module to decide before it is built into the editors: handles (Move stretches, Scale scales), snapping while resizing, groups, the text box, locked objects, the right-click menu and the stencil picker, each a small live editor. Its parts are in `src/boards/draw-module/` (a subfolder is not a board): `geom.ts`, `snap.ts`, `text.ts` and `stack.ts` are pure and written to be lifted into `packages/draw`; `tabler-outline.json` is Tabler's outline set without its brand logos for the picker, written by `tabler-build.mjs`. To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
 
 ### Links
 

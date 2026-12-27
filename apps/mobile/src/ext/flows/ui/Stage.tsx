@@ -5,7 +5,7 @@ import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Re
 import { modelOf } from "@openclapper/ext-hardware";
 import { arrowHead, PENS, smooth, STROKE_UNIT, taper, TEXT_SIZE, type CanvasObject, type DrawPoint } from "@openclapper/model";
 import {
-  beamOpacity, beamPath, ceilingShape, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
+  beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
   type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart,
 } from "@openclapper/ext-flows";
 import { imageSource } from "../../../media/cache";
@@ -52,8 +52,11 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
         <Pressable onPress={tap} style={{ width: bw, height: bh }} accessibilityLabel="The flow's stage">
         <View pointerEvents="none" style={[s.paper, { position: "absolute", left: (bw - w) / 2, top: (bh - h) / 2, width: w, height: h, backgroundColor: STAGE_INK.paper }, turn ? { transform: [{ rotate: `${turn}deg` }] } : null]}>
           {stage.underlay && <Image source={imageSource(stage.underlay.photo, "preview")} style={[s.fill, { opacity: stage.underlay.opacity }]} contentFit="contain" />}
+          {/* The drawing in the stack's order, under the lights as in the Studio. Stencils are the design system's glyphs in their boxes. */}
+          {drawnLayers(stage.objects).map((l) => ("shapes" in l
+            ? <Svg key={l.shapes[0].id} width={w} height={h} viewBox={`0 0 ${W} ${H}`} style={s.fill}>{l.shapes.map((o) => <Drawn key={o.id} o={o} W={W} vh={H} />)}</Svg>
+            : <Stencil key={l.stencil.id} o={l.stencil} w={w} h={h} />))}
           <Svg width={w} height={h} viewBox={`0 0 ${W} ${H}`} style={s.fill}>
-            {stage.objects.filter((o) => o.visible && o.kind !== "stencil").map((o) => <Drawn key={o.id} o={o} W={W} vh={H} />)}
             {placed.map(({ l, tr }, i) => {
               const st = states[i], c = st.colour ?? "#ffffff", id = `w${i}`;
               if (!st.on) return null;
@@ -97,12 +100,6 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
             })}
             {pick && <Circle cx={pick.l.x * W} cy={pick.l.y * H} r={42} fill="none" stroke={STAGE_INK.select} strokeWidth={2} strokeDasharray="5 4" />}
           </Svg>
-          {/* Stencils: the design system's glyphs, as the Studio draws them, in their boxes. */}
-          {stage.objects.filter((o) => o.visible && o.kind === "stencil").map((o) => (
-            <View key={o.id} pointerEvents="none" style={{ position: "absolute", left: o.x * w, top: o.y * h, width: o.w * w, height: o.h * h, opacity: o.opacity, alignItems: "center", justifyContent: "center", transform: o.rot ? [{ rotate: `${o.rot}deg` }] : undefined }}>
-              <Icon name={(o.icon ?? "camera") as IconName} size={Math.min(o.w * w, o.h * h)} color={ink(o.stroke)} />
-            </View>
-          ))}
           {!placed.length && !stage.objects.length && <Text style={s.empty}>Nothing on the stage yet: it is drawn and lights are placed in the Studio.</Text>}
         </View>
         </Pressable>
@@ -112,8 +109,20 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
   );
 }
 
+/** The drawing's letters, as the Studio's (a family per weight). */
+const DRAWN_FONT = type("body", "bold").fontFamily;
+
 /** A colour of the drawing: its own, or a categorical one (1–8) as the dark paper shows it. */
 const ink = (c: CanvasObject["stroke"] | null | undefined) => (typeof c === "string" ? c : c ? STAGE_TRACK_COLOURS[c - 1] ?? STAGE_INK.rim : STAGE_INK.rim);
+
+/** A stencil in its box, on a paper of `w` × `h` dp. */
+function Stencil({ o, w, h }: { o: CanvasObject; w: number; h: number }) {
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", left: o.x * w, top: o.y * h, width: o.w * w, height: o.h * h, opacity: o.opacity, alignItems: "center", justifyContent: "center", transform: o.rot ? [{ rotate: `${o.rot}deg` }] : undefined }}>
+      <Icon name={(o.icon ?? "camera") as IconName} size={Math.min(o.w * w, o.h * h)} color={ink(o.stroke)} />
+    </View>
+  );
+}
 
 /** One drawn object, in the paper's units (W wide: 1000 on a paper of STAGE_COLS squares), as the Studio's canvas draws it. */
 function Drawn({ o, W, vh }: { o: CanvasObject; W: number; vh: number }) {
@@ -141,7 +150,7 @@ function Drawn({ o, W, vh }: { o: CanvasObject; W: number; vh: number }) {
   }
   if (o.kind === "text") {
     const size = o.h * TEXT_SIZE * vh, lines = (o.text ?? "").split("\n");
-    return <G transform={turn} opacity={o.opacity}>{lines.map((line, i) => <SvgText key={i} x={o.x * W} y={cy + (i - (lines.length - 1) / 2) * size * 1.05} fontSize={size} fontWeight="700" fill={c} alignmentBaseline="middle">{line}</SvgText>)}</G>;
+    return <G transform={turn} opacity={o.opacity}>{lines.map((line, i) => <SvgText key={i} x={o.x * W} y={cy + (i - (lines.length - 1) / 2) * size * 1.05} fontSize={size} fontFamily={DRAWN_FONT} fill={c} alignmentBaseline="middle">{line}</SvgText>)}</G>;
   }
   return null;
 }

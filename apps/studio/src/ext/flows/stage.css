@@ -2,30 +2,25 @@
    The paper and what is on it are content (like a photo): their colours come from ext-flows (STAGE_INK), set inline. */
 .fl-st { flex: none; display: flex; flex-direction: column; min-height: 140px; background: var(--surface); }
 .fl-st__bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-height: 36px; padding: var(--space-1) var(--space-3); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }
+/* What the tool in hand, or the selection, is drawn with. */
+.fl-st__opts { flex: none; display: flex; align-items: center; height: 36px; padding: 0 var(--space-3); overflow: auto hidden; border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }
+.fl-st__opts > .dr-toolopts { flex: none; gap: var(--space-4); margin: 0; padding: 0; border: 0; }
 .fl-st__pick { display: inline-flex; align-items: center; gap: var(--space-2); padding-left: var(--space-2); }
 .fl-st__pick .oc-selectbox { max-width: 200px; }
 .fl-st__title { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 var(--space-1); font: var(--weight-bold) var(--font-size-sm)/1.2 var(--font-sans); }
 .fl-st__sep { flex: none; width: var(--border-w); height: 18px; margin: 0 var(--space-2); background: var(--border-divider); }
 .fl-st__spacer { flex: 1; }
 .fl-st__count { color: var(--text-secondary); font-size: var(--font-size-2xs); }
-.fl-st__swatches { display: inline-flex; gap: var(--space-2); }
-.fl-st__swatch { width: 18px; height: 18px; padding: 0; border: var(--border-w) solid var(--border-control); border-radius: 50%; cursor: pointer; }
-.fl-st__swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
-.fl-st__swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
-.fl-st__swatch.is-on { outline: var(--border-w-strong) solid var(--text); outline-offset: 2px; }
-.fl-st__swatch:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
-.fl-st__swatch:disabled { cursor: default; opacity: .5; }
 .fl-st__under { display: grid; gap: var(--space-4); padding: var(--space-3); width: min(400px, 90vw); }
 .fl-st__fit { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; padding: var(--space-3); container-type: size; overflow: hidden; background: var(--surface-sunken); }
 /* The paper keeps its aspect inside the room it has; its inside is the container the drawn objects are sized by. */
 /* Sized so the paper, turned by the stage's turn (--c, --s: |cos|, |sin|), still fits; zoom and pan on top (#426). */
-.fl-paper { position: relative; width: min(100cqw / (var(--c, 1) + var(--s, 0) / var(--aspect)), 100cqh / (var(--s, 0) + var(--c, 1) / var(--aspect))); transform-origin: center; aspect-ratio: var(--aspect); overflow: hidden; touch-action: none; user-select: none; border-radius: var(--radius-xs); background: var(--photo-bg); }
-.fl-paper__in { position: absolute; inset: 0; container-type: size; background-image: linear-gradient(var(--fl-grid) 1px, transparent 1px), linear-gradient(90deg, var(--fl-grid) 1px, transparent 1px); background-size: calc(100% / var(--cols, 25)) calc(100% * var(--aspect) / var(--cols, 25)); }
+.fl-paper { position: relative; width: min(100cqw / (var(--c, 1) + var(--s, 0) / var(--aspect)), 100cqh / (var(--s, 0) + var(--c, 1) / var(--aspect))); transform-origin: center; aspect-ratio: var(--aspect); border-radius: var(--radius-xs); background: var(--photo-bg); }
+/* What is on the paper ends at its edges; the handles over it do not. */
+.fl-paper__in { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background-image: linear-gradient(var(--fl-grid) 1px, transparent 1px), linear-gradient(90deg, var(--fl-grid) 1px, transparent 1px); background-size: calc(100% / var(--cols, 25)) calc(100% * var(--aspect) / var(--cols, 25)); }
+.fl-paper.is-plain > .fl-paper__in { background-image: none; }
 .fl-paper__under { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .fl-paper__hint { position: absolute; left: var(--space-4); bottom: var(--space-3); padding: 2px var(--space-3); border-radius: var(--radius-xs); background: var(--scrim); color: var(--grey-200); font-size: var(--font-size-2xs); pointer-events: none; }
-.fl-paper:not(.is-select):not(.is-view) { cursor: crosshair; }
-.fl-paper.is-text { cursor: text; }
-.fl-paper.is-eraser { cursor: cell; }
 .fl-widgets { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .fl-widgets .fl-w, .fl-widgets .fl-w__turn { pointer-events: auto; cursor: pointer; }
 .fl-widgets .fl-w.is-movable { cursor: grab; }
@@ -65,17 +60,12 @@
 .fl-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 /* A track whose widget is chosen on the stage. */
 .fl-label.is-marked { background: var(--selection); }
-/* The chosen drawn object's handles (#426): as on the canvas, they take the pointer. */
-.fl-paper .cv-handle, .fl-paper .cv-node { pointer-events: auto; z-index: 3; }
 /* The view's controls (#426): turn and zoom, over the paper's corner. */
 .fl-st__view { position: absolute; right: var(--space-3); bottom: var(--space-3); z-index: 4; display: flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border: var(--border-w) solid var(--border-window); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-toast); }
 .fl-st__now { min-width: 44px; height: var(--control-h-sm); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text); font: var(--weight-medium) var(--font-size-sm)/1 var(--font-mono); font-variant-numeric: tabular-nums; cursor: pointer; }
 .fl-st__now:hover:not(:disabled) { background: var(--wash-strong-hover); }
 .fl-st__now:active:not(:disabled) { background: var(--wash-strong-pressed); }
 .fl-st__now:disabled { cursor: default; color: var(--text-secondary); }
-.fl-paper .cv-rot { pointer-events: auto; z-index: 3; }
-/* A box drawn from empty paper to choose several drawn objects (#426). */
-.fl-st__box { position: absolute; z-index: 3; border: var(--border-w) dashed var(--accent); background: var(--marquee); pointer-events: none; }
 /* The paper size dialog (#426): two sides and where the drawing sits. */
 .fl-paperdlg { display: grid; gap: var(--space-4); min-width: 300px; }
 .fl-paperdlg__sides { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
