@@ -40,7 +40,8 @@ body.wm-gesture { user-select: none; }
 .st-launcher[data-align="center"][data-edge="left"] > .oc-launcher, .st-launcher[data-align="center"][data-edge="right"] > .oc-launcher { top: 50%; translate: 0 -50%; }
 
 /* Menus at the pointer and toasts sit above everything, in viewport coordinates. */
-.st-menuhost { position: fixed; inset: 0; z-index: var(--z-menu); pointer-events: none; }
+/* A menu somebody has just opened lies over a notice that happens to be there. */
+.st-menuhost { position: fixed; inset: 0; z-index: calc(var(--z-toast) + 1); pointer-events: none; }
 .st-menuhost > .oc-menu { pointer-events: auto; }
 .st-toasts { position: fixed; right: var(--space-6); bottom: calc(var(--taskbar-h) + var(--space-5)); }
 /* A page in the phone app has no taskbar. With the panels as sheets a toast stands clear of the tools and the panels' buttons. */
