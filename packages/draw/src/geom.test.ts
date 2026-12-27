@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorOf, angleTo, boundsOf, boxAt, clampFactors, cornersOf, inBox, inSteps, isEdge, keepsRatio, norm, pointOf, resizeFactors, scalePart, turnPart, withHeight, withWidth, type Box, type Handle, type P } from "./geom.ts";
+import { anchorOf, angleTo, boundsOf, boxAt, clampFactors, cornersOf, inBox, inSteps, isEdge, norm, pointOf, resizeFactors, scalePart, turnPart, withHeight, withWidth, type Box, type Handle, type P } from "./geom.ts";
 
 const near = (a: readonly number[], b: readonly number[], what?: string) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6, `${what ?? ""} ${a} is not ${b}`));
 const box: Box = { x: 10, y: 20, w: 100, h: 50 };
@@ -52,11 +52,6 @@ test("factors stay above the least side, both alike in proportion", () => {
   assert.deepEqual(clampFactors({ ...box, h: 5 }, [1, 0], 10, false), [1, 1]);
 });
 
-test("what keeps the ratio: the scale tool, a chain, a stencil", () => {
-  assert.equal(keepsRatio({ lock: false }), false);
-  assert.ok(keepsRatio({ lock: true }) && keepsRatio({ lock: false, fixed: true }) && keepsRatio({ lock: false, scaling: true }));
-});
-
 test("a text's box changes its height from the top, its width from the left, also turned", () => {
   const b = { ...box, rot: 40 };
   near(pointOf(withHeight(b, 90), [0, -1]), pointOf(b, [0, -1]));
@@ -69,9 +64,9 @@ test("one of a selection scales around its anchor; content only with the scale t
   near([s.x, s.y, s.w, s.h, s.width, s.size!], [20, 40, 200, 100, 8, 40]);
   const m = scalePart(o, [0, 0], [2, 1], false);
   near([m.x, m.w, m.h, m.width, m.size!], [20, 200, 50, 4, 20]);
-  // A stencil keeps its ratio when the selection is stretched.
-  const f = scalePart({ ...o, fixed: true }, [0, 0], [3, 1], false);
-  near([f.w, f.h], [100, 50]);
+  // Turned by 90°, what stretches the selection's width stretches its height.
+  const t = scalePart({ ...o, rot: 90 }, [0, 0], [3, 1], false);
+  near([t.w, t.h], [100, 150]);
 });
 
 test("one of a selection turned around the middle turns with it", () => {

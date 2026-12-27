@@ -30,6 +30,8 @@ test("objects are checked: ids, kinds, groups, pens, looks", () => {
   assert.equal(b([obj({ id: "g1", kind: "group" }), obj({ id: "o2", group: "g1" })]), null);
   assert.match(b([obj({ kind: "pen", pts: [0, 0, 1] })])!, /pairs/);
   assert.match(b([obj({ look: { exposure: 0, contrast: 0, saturation: 0 } })])!, /only a placed picture/);
+  assert.equal(b([obj({ keepRatio: true }), obj({ id: "g1", kind: "group", keepRatio: false })]), null);
+  assert.match(b([obj({ keepRatio: 1 })])!, /keepRatio/);
 });
 
 test("a copy's placed pictures follow the copied photos", () => {
