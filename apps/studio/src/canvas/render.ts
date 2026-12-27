@@ -1,15 +1,16 @@
 // The render of a canvas (docs/features/canvas.md): the whole surface flattened (base photo with its look,
 // every visible object), drawn on a 2D canvas with the editor's geometry and uploaded with each save, with
 // a thumbnail. Comments and frames are never part of it; viewers apply a frame themselves.
+import { viewOf } from "@openclapper/design";
 import { GLYPHS } from "@openclapper/design/glyphs";
 import { arrowHead, PENS, smooth, taper, textDrawing, type CanvasBody, type Colour } from "@openclapper/model";
 import { lookFilter, textFont, textFontReady, toEdit, type Obj, type P } from "@openclapper/draw";
 import type { BasePhoto } from "./geometry";
 
 /** A colour as the 2D canvas takes it: the design system's categorical colours are read from the page's tokens. */
-function paint(c: Colour | null | undefined): string {
+function paint(page: Document, c: Colour | null | undefined): string {
   if (typeof c === "string") return c;
-  const v = getComputedStyle(document.documentElement).getPropertyValue(c ? `--cat-${c}` : "--text-secondary").trim();
+  const v = viewOf(page.documentElement).getComputedStyle(page.documentElement).getPropertyValue(c ? `--cat-${c}` : "--text-secondary").trim();
   return v || "#ffffff";
 }
 
@@ -27,7 +28,8 @@ const glyph = (name: string, colour: string) => {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="240" height="240" fill="none" stroke="${colour}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${g[1]}</svg>`)}`;
 };
 
-export interface RenderInput { body: CanvasBody; base: BasePhoto | null; photoSrc: (id: string) => string }
+/** `page`: the document the canvas is edited in; its theme and fonts are what the render is drawn with. */
+export interface RenderInput { page: Document; body: CanvasBody; base: BasePhoto | null; photoSrc: (id: string) => string }
 /** A part of the surface, in fractions of it: what a thumbnail of a canvas with a picture shows (Crop). */
 export interface Crop { x: number; y: number; w: number; h: number }
 
@@ -36,16 +38,16 @@ export interface Crop { x: number; y: number; w: number; h: number }
  * `crop`, only that part of the surface, at `longEdge` on its long side.
  */
 export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Crop): Promise<Blob> {
-  const { body, base } = inp;
+  const { body, base, page } = inp;
   const aspect = body.surface.kind === "photo" ? base?.aspect ?? 4 / 3 : body.surface.aspect;
   const want = longEdge;
   if (crop) longEdge = Math.min(4096, Math.round(longEdge / Math.max(crop.w, crop.h)));
   const W = Math.round(aspect >= 1 ? longEdge : longEdge * aspect), H = Math.round(aspect >= 1 ? longEdge / aspect : longEdge);
-  const cv = document.createElement("canvas");
+  const cv = page.createElement("canvas");
   cv.width = W; cv.height = H;
   const g = cv.getContext("2d")!;
   // The surface.
-  if (body.surface.kind === "blank") { if (body.surface.color !== null) { g.fillStyle = paint(body.surface.color); g.fillRect(0, 0, W, H); } }
+  if (body.surface.kind === "blank") { if (body.surface.color !== null) { g.fillStyle = paint(page, body.surface.color); g.fillRect(0, 0, W, H); } }
   else {
     g.fillStyle = "#000"; g.fillRect(0, 0, W, H);
     const img = base ? await load(base.src) : null;
@@ -53,7 +55,7 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
   }
   // The letters of the font a drawing uses may not have been needed on the page yet.
   const words = body.objects.map((o) => o.text ?? "").join("");
-  if (words) await textFontReady(words);
+  if (words) await textFontReady(page, words);
   const objs = body.objects.map(toEdit);
   const byId = new Map(objs.map((o) => [o.id, o]));
   const shown = (o: Obj) => o.visible && (!o.group || byId.get(o.group)?.visible !== false);
@@ -65,7 +67,7 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
     const cx = (o.x + o.w / 2) * W, cy = t ? t.y + t.h / 2 : (o.y + o.h / 2) * H;
     if (o.rot) { g.translate(cx, cy); g.rotate((o.rot * Math.PI) / 180); g.translate(-cx, -cy); }
     g.globalAlpha = o.opacity;
-    const colour = paint(o.stroke);
+    const colour = paint(page, o.stroke);
     if (o.kind === "pen" || o.kind === "line" || o.kind === "arrow") {
       const q = (o.pts ?? []).map((p): P => [(o.x + p[0] * o.w) * W, (o.y + p[1] * o.h) * H]);
       const pen = PENS[o.pen ?? "pen"];
@@ -83,11 +85,11 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
       g.beginPath();
       if (o.kind === "rect") g.rect(x + bw / 2, y + bw / 2, Math.max(0, w - bw), Math.max(0, h - bw));
       else g.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2 - bw / 2), Math.max(0, h / 2 - bw / 2), 0, 0, Math.PI * 2);
-      if (o.fill != null) { g.fillStyle = paint(o.fill); g.fill(); }
+      if (o.fill != null) { g.fillStyle = paint(page, o.fill); g.fill(); }
       g.strokeStyle = colour; g.lineWidth = bw; g.stroke();
     } else if (t) {
-      if (o.fill != null) { g.fillStyle = paint(o.fill); g.fillRect(t.x, t.y, t.w, t.h); }
-      g.font = textFont(t.size); g.textRendering = "geometricPrecision"; g.textBaseline = "alphabetic"; g.fillStyle = colour;
+      if (o.fill != null) { g.fillStyle = paint(page, o.fill); g.fillRect(t.x, t.y, t.w, t.h); }
+      g.font = textFont(page, t.size); g.textRendering = "geometricPrecision"; g.textBaseline = "alphabetic"; g.fillStyle = colour;
       for (const l of t.lines) g.fillText(l.text, l.x, l.y);
     } else if (o.kind === "stencil") {
       const img = await load(glyph(o.icon ?? "camera", colour));
@@ -109,7 +111,7 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
   let out = cv;
   if (crop) {
     const sw = crop.w * W, sh = crop.h * H;
-    out = document.createElement("canvas");
+    out = page.createElement("canvas");
     const k = want / Math.max(sw, sh);
     out.width = Math.max(1, Math.round(sw * k)); out.height = Math.max(1, Math.round(sh * k));
     out.getContext("2d")!.drawImage(cv, crop.x * W, crop.y * H, sw, sh, 0, 0, out.width, out.height);

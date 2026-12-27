@@ -279,7 +279,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **The browser's drag and drop** (`draggable`, `dataTransfer`) is only for files coming in from the computer (Files' `fromComputer`): its ghost cannot be styled and nothing can move aside.
 
-**Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
+**Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src`, `packages/draw/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
 
 **Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage, the Timeline's files and clip lengths, the progression's clips.
 

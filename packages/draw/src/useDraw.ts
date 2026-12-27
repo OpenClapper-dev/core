@@ -9,7 +9,7 @@ import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
 import { DRAWN, emptyGroup, hasFill, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
-import { measure, rgbOf, textFontReady } from "./measure.ts";
+import { measureIn, rgbOf, textFontReady } from "./measure.ts";
 import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
@@ -108,11 +108,17 @@ const ARROWS: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], Arro
 
 export function useDraw(s: DrawSurface) {
   const { paper, scale = 1, turned = 0, unit = PX, readonly } = s;
+  const el = useRef<HTMLDivElement>(null);
+  /** The document the surface is drawn in, also after it was taken away (Compare); none before the first draw. */
+  const page = useRef<Document | null>(null);
+  const pageNow = () => el.current?.ownerDocument ?? page.current;
+  /** A text's box as its letters need it; before there is a page to measure on only as high as its lines. */
+  const fit = (o: Obj) => { const doc = pageNow(); return doc ? fitText(o, measureIn(doc), paper, scale) : heightOf(o, paper, scale); };
   // The stored objects in the module's shape; an unchanged one stays the same object.
   const seen = useRef(new WeakMap<CanvasObject, Obj>());
   const edit = (o: CanvasObject) => {
     let e = seen.current.get(o);
-    if (!e) { e = toEdit(o); if (e.kind === "text") e = e.size == null ? fitText(e, measure, paper, scale) : heightOf(e, paper, scale); seen.current.set(o, e); }
+    if (!e) { e = toEdit(o); if (e.kind === "text") e = e.size == null ? fit(e) : heightOf(e, paper, scale); seen.current.set(o, e); }
     return e;
   };
   // A surface of another shape: a text's box is measured in it.
@@ -129,7 +135,7 @@ export function useDraw(s: DrawSurface) {
     const next = fn(live.current);
     if (next === live.current || now.current.readonly) return;
     const was = new Map(live.current.map((o) => [o.id, o]));
-    const to = next.map((o) => toStore(o.kind === "text" && o !== was.get(o.id) && needsFit(o, was.get(o.id)) ? fitText(o, measure, paper, scale) : o));
+    const to = next.map((o) => toStore(o.kind === "text" && o !== was.get(o.id) && needsFit(o, was.get(o.id)) ? fit(o) : o));
     live.current = to.map(edit);
     now.current.onObjects(to);
   };
@@ -159,7 +165,6 @@ export function useDraw(s: DrawSurface) {
   const [note, setNote] = useState<string | null>(null);
   /** Several objects have no object to keep their chain on: the ones it was switched on for. */
   const [loose, setLoose] = useState("");
-  const el = useRef<HTMLDivElement>(null);
   const running = useRef<(() => void) | null>(null), dragging = useRef(false);
 
   // ---------- What is there, what is selected ----------
@@ -420,13 +425,16 @@ export function useDraw(s: DrawSurface) {
     keepSize(size);
   };
   /** The fill of what has one switched on (a text's behind its letters, readable; a shape's in its line's colour) or off. */
-  const setFilled = (on: boolean) => command((os) => os.map((o) => (!ids.includes(o.id) || !hasFill(o.kind) ? o : { ...o, fill: !on ? null : o.kind === "text" ? fillBehind(rgbOf(o.stroke, el.current)) : o.stroke })));
+  const setFilled = (on: boolean) => command((os) => os.map((o) => (!ids.includes(o.id) || !hasFill(o.kind) ? o : { ...o, fill: !on ? null : o.kind === "text" ? fillBehind(rgbOf(o.stroke, el.current ?? pageNow()!.documentElement)) : o.stroke })));
   // A text is typed beside the drawing and put into it when typing ends, as one step: nobody saves a half or an empty one.
-  const type = (o: Obj, fresh: boolean) => { const t = { o: fitText(o, measure, paper, scale), fresh, left: false }; atWork.current = t; setTyping(t); };
-  const typeOn = (text: string) => { const t = atWork.current; if (!t) return; const lay = () => { t.o = fitText({ ...t.o, text }, measure, paper, scale); if (atWork.current === t) setTyping({ ...t }); };
+  const type = (o: Obj, fresh: boolean) => { const t = { o: fit(o), fresh, left: false }; atWork.current = t; setTyping(t); };
+  const typeOn = (text: string) => {
+    const t = atWork.current, doc = pageNow();
+    if (!t || !doc) return;
+    const lay = () => { t.o = fit({ ...t.o, text }); if (atWork.current === t) setTyping({ ...t }); };
     lay();
     // The first letter from another part of the font (an Ł) fetches it.
-    void textFontReady(text).then((came) => { if (came && t.o.text === text) lay(); });
+    void textFontReady(doc, text).then((came) => { if (came && t.o.text === text) lay(); });
   };
   /** Typing is over; `keep` false: the text as it was before. One left empty is no object. */
   const endTyping = (keep: boolean) => {
@@ -480,8 +488,15 @@ export function useDraw(s: DrawSurface) {
 
   // Becoming a viewer drops what was in hand: the tool, the selection, a text being typed, a stroke.
   useEffect(() => { if (readonly) { abort(); setTool("select"); atWork.current = null; setTyping(null); if (ids.length) select([]); } }, [readonly]);
-  // The font arrives after the first draw: a text that has no box of its own yet is measured again.
-  useEffect(() => { let gone = false; void textFontReady().then((came) => { if (came && !gone) { seen.current = new WeakMap(); drawn((n) => n + 1); } }); return () => { gone = true; }; }, []);
+  // The surface is there, or stands in another document now: a text that has no box of its own yet is measured there, and again when the font arrives.
+  useEffect(() => {
+    const doc = el.current?.ownerDocument;
+    if (!doc || doc === page.current) return;
+    page.current = doc;
+    const again = () => { if (page.current === doc) { seen.current = new WeakMap(); drawn((n) => n + 1); } };
+    again();
+    void textFontReady(doc).then((came) => { if (came) again(); });
+  });
 
   return {
     objs, byId, paper, scale, readonly, theme: s.theme, photoSrc: s.photoSrc, hint: s.hint,

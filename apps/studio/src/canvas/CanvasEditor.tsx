@@ -64,6 +64,8 @@ export interface CanvasEditorProps {
   backdrop?: ComponentChildren;
   /** Mounted in another app (the tablet's web view): its own key for the panel layout. */
   hosted?: boolean;
+  /** Told the document the editor stands in: what is drawn from the canvas elsewhere (its render) takes theme and fonts from it. */
+  page?: { current: Document | null };
   /** Whether its window has the focus: keys act only then. */
   active?: boolean;
 }
@@ -96,6 +98,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [panels, setPanels] = usePanels("canvas", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
   const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (props.page && root.current) props.page.current = root.current.ownerDocument; });
   const [redraw, setRedraw] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const [sideA, setSideA] = useState<string | null>(null);
