@@ -5,7 +5,7 @@
  */
 import { filesNamed, type Named } from "./properties.ts";
 
-/** The types a file can belong to: those of the story from the nearest up, a timeline, which holds what its clips show, and a board, which holds what is placed on it. */
+/** The types a file can belong to: those of the story from the nearest up, a timeline, which holds what its clips show, and a board, which holds what is placed on it or has an area there. */
 export const OWNER_TYPES = ["shot", "set", "location", "timeline", "board"] as const;
 export type OwnerType = (typeof OWNER_TYPES)[number];
 
@@ -17,7 +17,7 @@ export interface RelatedFile {
 }
 
 /** The kinds of reference that make what they point at part of the file that keeps them. */
-const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["item", "overlay"], timeline: ["clip"], board: ["placed"] };
+const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["item", "overlay"], timeline: ["clip"], board: ["placed", "target"] };
 /** How far up the story a type stands. A timeline and a board are no part of it: a property that names one makes nothing belong to it. */
 const rank = (type: string) => ["shot", "set", "location"].indexOf(type);
 const owns = (type: string) => OWNER_TYPES.includes(type as OwnerType);

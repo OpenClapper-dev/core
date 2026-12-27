@@ -375,10 +375,10 @@ export const SKETCH: FileType = {
 
 /**
  * A board (docs/features/board.md): an endless surface that organises files, each placed by its picture ("placed"
- * references), with everything one can draw. A board is not placed on a board, so none can end up showing itself.
+ * references), with everything one can draw, and areas that stand for a file ("target" references, #590). A board is not placed on a board, so none can end up showing itself.
  */
 export const BOARD: FileType = {
-  type: "board", label: "Board", plural: "Boards", roots: ["project"], refs: ["placed"], version: 1, lockable: true, rendered: true,
+  type: "board", label: "Board", plural: "Boards", roots: ["project"], refs: ["placed", "target"], version: 1, lockable: true, rendered: true,
   refTargets: { placed: PLACEABLE },
   empty: () => emptyBoard() as unknown as Body,
   check: (body, refs) => boardError(body, refs),

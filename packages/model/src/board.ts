@@ -26,7 +26,7 @@ export const PLACEABLE: readonly string[] = ["photo", "sketch", "shot", "set", "
 export interface BoardBody {
   /** The colour behind everything (null: none, the board's picture is transparent there) and the grid, which is never in the picture. */
   surface: { color: Colour | null; grid?: number; gridColor?: Colour };
-  /** One stack, last on top: drawn objects, and placed files (kind "file"). */
+  /** One stack, last on top: drawn objects, placed files (kind "file") and areas (kind "area", areas.ts). */
   objects: DrawObject[];
   /** Colours of one's own used on this board, newest first. */
   colours?: string[];
@@ -56,19 +56,31 @@ export function boardError(b: Record<string, unknown>, refs: readonly Ref[]): st
   if (b.colours !== undefined) { const e = keptColoursError(b.colours); if (e) return e; }
   const want = boardRefs(b as unknown as BoardBody);
   if (want.length > MAX_REFS) return `at most ${MAX_REFS} different files on a board`;
-  if (refs.length !== want.length || refs.some((r, i) => r.kind !== want[i].kind || r.to !== want[i].to || r.data != null)) return "the references are the board's files, each once, in the order of the objects";
+  if (refs.length !== want.length || refs.some((r, i) => r.kind !== want[i].kind || r.to !== want[i].to || r.data != null)) return "the references are the board's files, each once: the placed ones in the order of the objects, then those its areas stand for";
   return null;
 }
 
 /** The files placed on a board, each once, from the bottom of the stack to the top. */
 export const placedFiles = (objects: readonly Pick<DrawObject, "kind" | "file">[]): string[] => [...new Set(objects.flatMap((o) => (o.kind === "file" && o.file ? [o.file.toLowerCase()] : [])))];
-/** The references a board's body implies: one "placed" reference per file, however often it is placed. */
-export const boardRefs = (b: Pick<BoardBody, "objects">): Ref[] => placedFiles(b.objects).map((to) => ({ kind: "placed", to }));
+/** The file an area stands for, if it stands for one. */
+export const areaFile = (o: Pick<DrawObject, "link">): string | null => (o.link && "file" in o.link ? o.link.file?.toLowerCase() ?? null : null);
+/** The references a board's body implies: one "placed" reference per file, however often it is placed, and a "target" for each file only an area stands for. */
+export function boardRefs(b: Pick<BoardBody, "objects">): Ref[] {
+  const placed = placedFiles(b.objects), there = new Set(placed);
+  const areas = [...new Set(b.objects.flatMap((o) => areaFile(o) ?? []))].filter((f) => !there.has(f));
+  return [...placed.map((to): Ref => ({ kind: "placed", to })), ...areas.map((to): Ref => ({ kind: "target", to }))];
+}
 
 const eachFile = (b: Record<string, unknown>, to: (file: string) => string | null): Record<string, unknown> => ({
-  ...b, objects: (b.objects as DrawObject[] | undefined ?? []).map((o) => { if (o.kind !== "file" || !o.file) return o; const n = to(o.file.toLowerCase()); return n === o.file ? o : { ...o, file: n }; }),
+  ...b, objects: (b.objects as DrawObject[] | undefined ?? []).map((o) => {
+    const has = o.kind === "file" ? o.file : o.link && "file" in o.link ? o.link.file : null;
+    if (!has) return o;
+    const n = to(has.toLowerCase());
+    if (n === has) return o;
+    return o.kind === "file" ? { ...o, file: n } : { ...o, link: { ...o.link, file: n } as DrawObject["link"] };
+  }),
 });
-/** A copy's body: placed files that were copied along are the copies. */
+/** A copy's body: files that were copied along are the copies. */
 export const remapBoard = (b: Record<string, unknown>, ids: ReadonlyMap<string, string>) => eachFile(b, (f) => ids.get(f) ?? f);
 /** The body with these files gone: what stood for one stays in its place and says so. */
 export const forgetFiles = (b: Record<string, unknown>, gone: ReadonlySet<string>) => eachFile(b, (f) => (gone.has(f) ? null : f));
