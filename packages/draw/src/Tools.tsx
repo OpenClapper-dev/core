@@ -56,8 +56,9 @@ export function SnapButton({ draw }: { draw: Draw }) {
   return <Button size="sm" variant="quiet" icon="crosshair" disabled={draw.readonly} selected={draw.snap} title={draw.snap ? `Snapping is on (${draw.hint("noSnap")} held: off)` : "Snapping is off"} onClick={() => draw.setSnap(!draw.snap)}>Snap</Button>;
 }
 
-/** Zoom out, the zoom (pressed: fitted), zoom in. The labels carry the app's keys. */
-export function ZoomButtons({ view, labels }: { view: DrawView; labels: { out: string; fit: string; in: string } }) {
+/** Zoom out, the zoom (pressed: fitted), zoom in. The labels carry the app's keys. `fingers`: two fingers zoom there, so only the way back to all of it is a button. */
+export function ZoomButtons({ view, labels, fingers }: { view: DrawView; labels: { out: string; fit: string; in: string }; fingers?: boolean }) {
+  if (fingers) return <Button size="sm" variant="quiet" icon="zoom-out" aria-label={labels.fit} title={labels.fit} onClick={view.reset}><span className="oc-num">{Math.round(view.view.z * 100)} %</span></Button>;
   return <span className="dr-zoomer"><Button size="sm" variant="quiet" icon="minus" label={labels.out} onClick={view.zoomOut} /><button type="button" className="dr-zoomer__now" title={labels.fit} onClick={view.reset}>{Math.round(view.view.z * 100)} %</button><Button size="sm" variant="quiet" icon="plus" label={labels.in} onClick={view.zoomIn} /></span>;
 }
 

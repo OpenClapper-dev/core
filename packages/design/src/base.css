@@ -23,3 +23,5 @@ a{color:var(--accent)}a:hover{color:var(--accent-hover)}a:active{color:var(--acc
 ::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:var(--radius-pill);background:var(--border-control) padding-box}
 ::-webkit-scrollbar-thumb:hover{background-color:var(--text-secondary)}
 ::-webkit-scrollbar-thumb:active{background-color:var(--accent)}
+/* Used by finger: a page in the phone app's web view sets it on <html> (docs/design.md, "On a small screen"). What is pressed is larger, everywhere on the page. */
+html[data-touch]{--control-h-sm:36px;--control-h:40px;--control-h-lg:44px;--row-h:40px;--row-h-lg:44px;--toolbar-h:48px;--toolrail-w:48px}

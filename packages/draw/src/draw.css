@@ -89,6 +89,9 @@
   .dr-handle--sw::after { inset: -3px -3px -12px -12px; } .dr-handle--se::after { inset: -3px -12px -12px -3px; }
   .dr-edge { --reach: calc(22px * var(--inv, 1)); }
   .dr-lock__btn::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
+  /* The rows fill the list: a finger on them scrolls it, and the arrows above it change the order. */
+  .dr-row { min-height: 44px; }
+  .dr-stack > .dr-block { touch-action: pan-y; }
 }
 /* Guides: where a moved thing is held by something else. */
 .dr-guide { position: absolute; background: #ff3ea5; }

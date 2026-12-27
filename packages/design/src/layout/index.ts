@@ -3,6 +3,7 @@ export * from "./Dock";
 export * from "./FormField";
 export * from "./PropertyList";
 export * from "./ResizablePanel";
+export { sheetsFor, type DockSheets } from "./sheets";
 export * from "./SplitView";
 export * from "./StatusBar";
 export * from "./ToolRail";
