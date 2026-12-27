@@ -169,6 +169,8 @@ button.dr-row__twist:active { background: var(--wash-strong-pressed); }
 .dr-readonly :is(.oc-btn, .oc-input, button, input, select, textarea) { border-style: dashed; border-color: var(--border-control); background: transparent; box-shadow: none; }
 .dr-readonly :is(img, canvas, [class*="swatch"]) { opacity: .4; }
 .dr-readonly .oc-switch__track { border-style: dashed !important; border-color: var(--border-control) !important; background: transparent !important; }
+/* A switch that is off keeps its tick hidden. */
+.dr-readonly .oc-switch input:not(:checked) + .oc-switch__track .oc-icon { visibility: hidden; }
 .dr-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--space-3); max-height: 340px; overflow: auto; width: 400px; max-width: 100%; }
 .dr-photos button { display: grid; gap: 2px; padding: 3px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); font: var(--font-size-2xs)/1.2 var(--font-sans); text-align: left; cursor: pointer; }
 .dr-photos button:hover { background: var(--wash-hover); }
