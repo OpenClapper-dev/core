@@ -279,8 +279,8 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     selection: stageSel?.kind === "obj" ? stageSel.ids : [], onSelect: (ids) => pickOnStage(ids.length ? { kind: "obj", ids } : null),
     grid: stage.grid === false ? null : STAGE_CELL, lines: () => ({ xs: stage.lights.map((l) => l.x), ys: stage.lights.map((l) => l.y) }),
     colours: stage.colours, onColours: (colours) => changeStage(({ colours: _was, ...s }) => (colours?.length ? { ...s, colours } : s)),
-    theme: "dark", menu: contextMenu, hint: (h) => keyFor("flows", STAGE_HINTS[h]), start: { stroke: STAGE_DRAW_COLOUR, stencil: "user" },
-    textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }),
+    theme: "dark", menu: contextMenu, hint: (h) => keyFor("flows", STAGE_HINTS[h]), start: { stroke: STAGE_DRAW_COLOUR },
+    textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }), stencils: usePrefs().stencils, onStencils: (stencils) => setPrefs({ stencils }),
   });
   const stageView = useDrawView({ abort: () => draw.abort() });
   const pointAt = (track: string) => { setFlash(track); setTimeout(() => setFlash((x) => (x === track ? null : x)), 2300); };

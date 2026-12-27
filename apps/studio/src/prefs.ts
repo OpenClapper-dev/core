@@ -43,6 +43,8 @@ export interface Prefs {
   canvasTakesFrame: boolean;
   /** The size of the text used last in a drawing (#571), as a text keeps it: the next new one starts with it. */
   textSize: number;
+  /** The stencils used last in a drawing (#553), by name, the latest first. */
+  stencils: string[];
   /** The file browser's table per kind of list (folders, Photos, Shots, …): which columns show, in which order and how wide (#426). */
   columns: Record<string, ColumnSetup>;
   /** Where the panels of an app's windows sit, by the app's id (panels.ts); an app without an entry has its own arrangement. */
@@ -55,7 +57,7 @@ export interface Prefs {
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, canvasTakesFrame: true, textSize: TEXT_SIZE };
+export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, canvasTakesFrame: true, textSize: TEXT_SIZE, stencils: [] };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };

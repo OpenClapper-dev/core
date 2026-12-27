@@ -8,6 +8,8 @@ import type { P } from "./geom.ts";
 export interface View { z: number; x: number; y: number }
 const FITTED: View = { z: 1, x: 0, y: 0 };
 export const ZOOM = { min: 0.25, max: 8 } as const;
+/** Something of the module's own that lies over the surface: it scrolls and takes its presses itself. */
+const isOver = (e: Event) => !!(e.target as Element).closest?.(".dr-picker");
 const within = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 
 export interface DrawViewOptions {
@@ -36,6 +38,7 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
     const el = fit.current;
     if (!el) return;
     const wheel = (e: WheelEvent) => {
+      if (isOver(e)) return;
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) zoomBy(Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY);
       else setView((v) => ({ ...v, x: v.x - (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : e.deltaY) }));
@@ -49,7 +52,7 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
     const win = viewOf(el);
     const hold = (on: boolean) => { hand.current = on; fit.current?.classList.toggle("is-hand", on); };
     const down = (e: KeyboardEvent) => {
-      if (e.key !== " " || e.defaultPrevented || (e.target as Element).closest?.("input, textarea, [contenteditable], [role=combobox], .oc-popover")) return;
+      if (e.key !== " " || e.defaultPrevented || isOver(e) || (e.target as Element).closest?.("input, textarea, [contenteditable], [role=combobox], .oc-popover")) return;
       e.preventDefault(); hold(true);
     };
     const up = (e: KeyboardEvent) => { if (e.key === " ") hold(false); };
@@ -77,6 +80,7 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
     /** For the box around the surface; it sees a press before the surface does. */
     props: {
       onPointerDownCapture: (e: PointerEvent) => {
+        if (isOver(e)) return;
         if (e.pointerType === "pen") penSeen.current = true;
         if (e.pointerType === "touch") {
           touches.current.set(e.pointerId, [e.clientX, e.clientY]);

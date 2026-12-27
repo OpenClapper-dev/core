@@ -29,7 +29,7 @@ The owner talks to you in English.
 | `packages/fov-math` | Camera/lens/FOV/overlay/reframe math |
 | `packages/ui` | The first app's web design system (`@openclapper/ui`); nothing uses it any more, deleted at the cutover |
 | `packages/design` + `apps/specimen` | The design system (`@openclapper/design`, `docs/rewrite/`) of the rebuilt clients and its specimen app (`make specimen`: `src/cards/` the overview of the UI library, `src/boards/` one file per prototype board, `src/board/` the board itself; `docs/development.md`, "The specimen app"); never on the same page as `@openclapper/ui`. Fixes to how something looks or behaves go here, not into an app |
-| `packages/draw` | The one drawing module (`@openclapper/draw`) of the canvas and the Flows stage: `useDraw.ts` (tools, selection, pointer, commands), `useDrawView.ts` (zoom, pan), `Surface.tsx`, `Panels.tsx`, `Tools.tsx`, and the pure rules (`geom`, `snap`, `stack`, `text`, `units`, `history`, `erase`, `make`); store-free (`docs/design.md`, "Drawing surfaces") |
+| `packages/draw` | The one drawing module (`@openclapper/draw`) of the canvas and the Flows stage: `useDraw.ts` (tools, selection, pointer, commands), `useDrawView.ts` (zoom, pan), `Surface.tsx`, `Panels.tsx`, `Tools.tsx`, `StencilPicker.tsx`, and the pure rules (`geom`, `snap`, `stack`, `text`, `units`, `history`, `erase`, `make`, `stencils`); `stencil-set.json` is written by `scripts/stencil-set.mjs`; store-free (`docs/design.md`, "Drawing surfaces") |
 | `packages/service-kit` | What both Workers share: `http.ts` router + `assert*` helpers, Access verification, password hashing |
 
 ## Core model in one paragraph

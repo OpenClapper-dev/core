@@ -125,7 +125,7 @@ export default defineBoard({
 - **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
 - **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
 
-One board at the moment: `draw-module` (<http://localhost:5175/#/board/draw-module>, #558), the shared drawing module to decide before it is built into the editors: handles (Move stretches, Scale scales), snapping while resizing, groups, the text box, locked objects, the right-click menu and the stencil picker, each a small live editor. Its parts are in `src/boards/draw-module/` (a subfolder is not a board): `geom.ts`, `snap.ts`, `text.ts` and `stack.ts` are pure and written to be lifted into `packages/draw`; `tabler-outline.json` is Tabler's outline set without its brand logos for the picker, written by `tabler-build.mjs`. To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
+No board at the moment. To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
 
 ### Links
 
@@ -139,6 +139,17 @@ Every page has its own link, so a page, a board, a frame or a state inside one c
 | `#/frame/<board>/<frame>` | one frame alone, what the board embeds ("open alone" in its title bar) |
 
 A query after any of them keeps state: `?theme=dark`, and whatever the board's frames keep with `useParam(name)` (`?variant=b`); a board passes its query to every frame, and a value set inside a frame goes up to the board's link. A link that matches nothing says so, with a way back.
+
+## The stencils
+
+The stencil picker's set (#553, [canvas](features/canvas.md), "Stencils") is a committed data file, `packages/draw/src/stencil-set.json`: Tabler's outline icons without its brand logos (4,855) and eight film glyphs drawn in-house, each with its name, tags and drawing as path data. Nothing imports its content: `stencilSet.ts` has only its address (`?url`), so a build writes it as a file of its own and the picker fetches it. It is not a dependency; it is written again when `TABLER_VERSION` in `packages/design/src/core/glyphs.ts` changes (a test fails until then):
+
+```sh
+curl -sSfLO https://registry.npmjs.org/@tabler/icons/-/icons-3.51.0.tgz && tar xzf icons-3.51.0.tgz   # in an empty folder outside the checkout
+node packages/draw/scripts/stencil-set.mjs <that folder>/package
+```
+
+Placed stencils carry their own drawing, so a new set never changes them. Tabler Icons are MIT; the licence is in `packages/design/assets/icons/LICENSE-tabler.txt`, as for the UI glyphs.
 
 ## Ports
 

@@ -88,6 +88,15 @@ test("a paper resized keeps its top-left corner and its objects' size and place 
   assert.match(canvasError(asBody({ ...b, surface: { kind: "blank", aspect: 1, color: null, width: 5 } }), [])!, /pixels wide/);
 });
 
+test("a stencil keeps its drawing as path data, and nothing else does (#553)", () => {
+  const err = (o: Record<string, unknown>) => canvasObjectError(obj(o), new Set(), new Set());
+  assert.equal(err({ kind: "stencil", icon: "car", path: "M5 17a2 2 0 1 0 4 0m-.5 1.5e", solid: undefined })?.includes("path data"), true);
+  assert.equal(err({ kind: "stencil", icon: "car", path: "M5 17a2 2 0 1 0 4 0m-.5 1.5z", solid: "M1,2h+3" }), null);
+  assert.equal(err({ kind: "stencil", icon: "car" }), null);
+  for (const path of ["", "5 17", 'M0 0"/><script>', "M0 0" + "h1".repeat(3000), 5]) assert.match(err({ kind: "stencil", path })!, /path data/);
+  assert.match(err({ kind: "rect", path: "M0 0h1" })!, /only a stencil/);
+});
+
 test("a text has a size, and lines that are its text wrapped (#571)", () => {
   const err = (o: Record<string, unknown>) => canvasObjectError(obj(o), new Set(), new Set());
   assert.equal(err({ kind: "text", text: "one two", size: 25 }), null);

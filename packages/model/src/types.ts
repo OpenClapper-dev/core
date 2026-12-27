@@ -70,6 +70,9 @@ const dockNode = (n: unknown, depth = 0): boolean => {
     && (n.sizes === undefined || (Array.isArray(n.sizes) && n.sizes.length <= 20 && n.sizes.every((s) => Number.isFinite(s))));
 };
 
+/** How many of the stencils used last an account keeps (#553). */
+export const STENCILS_KEPT = 10;
+
 /** What a person's preferences may hold; every key is optional, a missing one means the default. */
 const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   theme: (v) => oneOf(v, ["auto", "light", "dark"]),
@@ -96,6 +99,8 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   canvasTakesFrame: (v) => typeof v === "boolean",
   // The size of a drawing's text used last (#571), as a text keeps it: the next new one starts with it.
   textSize: (v) => typeof v === "number" && v >= 0.01 && v <= TEXT_SIZE_MAX,
+  // The stencils used last in a drawing (#553), by name, the latest first.
+  stencils: (v) => Array.isArray(v) && v.length <= STENCILS_KEPT && new Set(v).size === v.length && v.every((x) => typeof x === "string" && x.length > 0 && x.length <= 40),
   // A light's parameters hidden per catalogue model (#426): in flows and on device cards; nothing hidden by default.
   lightParamsHidden: (v) => isRecord(v) && Object.keys(v).length <= 50 && Object.entries(v).every(([model, list]) => /^[a-z0-9-]{1,40}$/.test(model) && idList(list, LIGHT_PARAM_IDS)),
   // What a flow keyframe's panel leaves out (#426), in the Studio and on the device: its time, margins, parameters.

@@ -8,8 +8,9 @@ import { hasFill, hasStroke } from "./make.ts";
 import { orderLabel } from "./menu.ts";
 import { isLine } from "./size.ts";
 import { kidsOf, topsOf } from "./stack.ts";
-import { ColourButton, StencilPick } from "./Tools";
-import { iconOf, labelOf, nameOf } from "./tools.ts";
+import { ObjectIcon } from "./ObjectView";
+import { ColourButton } from "./Tools";
+import { ICONS, labelOf, nameOf } from "./tools.ts";
 import type { Obj } from "./units.ts";
 import type { Draw } from "./useDraw";
 
@@ -23,7 +24,7 @@ export function DrawLayers({ draw, foot }: { draw: Draw; foot?: ComponentChildre
       onClick={(e) => draw.select(e.shiftKey || e.metaKey || e.ctrlKey ? (ids.includes(o.id) ? ids.filter((x) => x !== o.id) : [...ids, o.id]) : [o.id], "layers")}
       onContextMenu={(e) => draw.menuOn(e, o)}>
       {o.kind === "group" ? <button type="button" data-nodrag className="dr-row__twist" aria-label={open.includes(o.id) ? "Collapse" : "Expand"} onClick={(e) => { e.stopPropagation(); draw.setOpen(open.includes(o.id) ? open.filter((x) => x !== o.id) : [...open, o.id]); }}><Icon name={open.includes(o.id) ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="dr-row__twist" />}
-      <Icon name={iconOf(o)} />
+      <ObjectIcon o={o} />
       <span className="dr-row__name">{nameOf(o)}{o.kind === "group" && <small> · {kidsOf(objs, o.id).length}</small>}</span>
       <Button data-nodrag size="sm" variant="quiet" icon={o.locked ? "lock" : "unlock"} selected={o.locked} label={o.locked ? "Unlock" : "Lock"} onClick={(e) => { e.stopPropagation(); draw.patch([o.id], { locked: !o.locked }); }} />
       <Button data-nodrag size="sm" variant="quiet" icon={o.visible ? "eye" : "eye-off"} label={o.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); draw.patch([o.id], { visible: !o.visible }); }} />
@@ -84,12 +85,12 @@ export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => Com
   if (!first) return null;
   const lined = marks.some((m) => hasStroke(m.kind)), texts = marks.filter((m) => m.kind === "text"), filled = marks.find((m) => hasFill(m.kind));
   return (
-    <PropertySection title={one ? labelOf(one) : `${marks.length} selected`} icon={one ? iconOf(one) : "layers"}>
+    <PropertySection title={one ? labelOf(one) : `${marks.length} selected`} icon={one ? ICONS[one.kind] : "layers"}>
       {one && one.kind !== "text" && <PropertyLine><TextInput size="sm" className="dr-grow" aria-label="Name" value={one.name} maxLength={120} onInput={(e) => patch([one.id], { name: e.currentTarget.value })} /></PropertyLine>}
       {one?.kind === "text" && <Words key={one.id} draw={draw} o={one} />}
       <PlaceAndSize draw={draw} />
       {texts.length > 0 && <PropertyLine label="Size"><NumberInput size="sm" className="dr-size" aria-label="Text size" commitOnBlur unit={draw.unit.name} value={draw.textSize(texts[0])} min={draw.unit.px > 1 ? 0.05 : 1} max={Math.round(draw.paper.w / draw.unit.px)} step={draw.unit.px > 1 ? 0.05 : 1} onChange={draw.setTextSize} /></PropertyLine>}
-      {one?.kind === "stencil" && <PropertyLine label="Stencil"><StencilPick value={one.icon ?? "camera"} onChange={(s) => patch([one.id], { icon: s, name: `Stencil: ${s}` })}>Change</StencilPick></PropertyLine>}
+      {one?.kind === "stencil" && <PropertyLine label="Stencil"><ObjectIcon o={one} /><Button size="sm" selected={draw.picking === "change"} onClick={() => (draw.picking === "change" ? draw.closeStencils() : draw.openStencils("change"))}>Change</Button></PropertyLine>}
       {one && own?.(one)}
       {one?.kind === "pen" && <PropertyLine label="Pen"><Select size="sm" value={one.pen ?? "pen"} onChange={(v) => patch([one.id], { pen: v as PenType })} options={Object.entries(PENS).map(([k, v]) => ({ value: k, label: v.label }))} /></PropertyLine>}
       {marks.some((m) => m.kind !== "group" && m.kind !== "picture") && <PropertyLine label={lined ? "Stroke" : "Colour"}>

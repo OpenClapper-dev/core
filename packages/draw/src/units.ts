@@ -1,6 +1,7 @@
 // The border between what is stored and what the module calculates with (#558). A drawing is stored in fractions of its
 // surface (packages/model, `CanvasObject`); box maths, snapping and turning run in px of the paper, where both
 // directions have the same unit. Everything that crosses goes through here. Pure.
+import { GLYPHS, glyphPaths, type IconName } from "@openclapper/design/glyphs";
 import { TEXT_SIZE_MAX, type CanvasObject } from "@openclapper/model";
 import { boundsOf, turn, type Box, type P } from "./geom.ts";
 
@@ -11,6 +12,8 @@ export interface Paper { w: number; h: number }
 
 export const toEdit = (o: CanvasObject): Obj => {
   const { pts, ...rest } = o;
+  // A stencil from before #553 has only a glyph's name: it gets that glyph's drawing, and keeps it with the next change.
+  if (o.kind === "stencil" && !o.path && !o.solid) Object.assign(rest, glyphPaths((GLYPHS[o.icon as IconName] ?? GLYPHS.stencil)[1]));
   return pts ? { ...rest, pts: Array.from({ length: pts.length / 2 }, (_, i): P => [pts[2 * i], pts[2 * i + 1]]) } : rest;
 };
 const round = (v: number, digits: number) => Math.round(v * 10 ** digits) / 10 ** digits;

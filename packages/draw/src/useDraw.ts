@@ -3,7 +3,7 @@
 // document: it hands in the stored objects and takes the changed ones; what else is on it (frames, comments, lights)
 // is its own and only meets the module where a press, a snapping line or the selection is shared.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { startDrag, viewOf, type DragCursor, type IconName } from "@openclapper/design";
+import { startDrag, viewOf, type DragCursor } from "@openclapper/design";
 import { keepColour, TEXT_SIZE, type CanvasObject, type Colour, type PenType } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
@@ -16,6 +16,7 @@ import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
 import { fillBehind, fitText, heightOf, LEAST_WIDTH, needsFit, textPx, toTextSize, wrapping } from "./text.ts";
+import { swapped, usedLast, type Stencil } from "./stencils.ts";
 import { nameOf, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
 import { useLocks } from "./useLocks.ts";
 import { around, boxed, boxOf, inBoxOf, pointAt, sizeOnScreen, toEdit, toFraction, toPx, toStore, type Obj, type Paper } from "./units.ts";
@@ -71,6 +72,9 @@ export interface DrawSurface {
   /** The size a new text starts with, as it is stored, and where the one used last is kept (the account's preferences). Without them the module keeps it itself. */
   textSize?: number;
   onTextSize?: (size: number) => void;
+  /** The stencils used last, by name, and where they are kept (the account's preferences); without them the module keeps them itself (#553). */
+  stencils?: readonly string[];
+  onStencils?: (names: string[]) => void;
   /** The theme the surface has in both themes (a dark stage), so a colour looks in the panels as it does on it. */
   theme?: "light" | "dark";
   /** The address of a placed photo's picture. */
@@ -80,7 +84,7 @@ export interface DrawSurface {
   /** What a key is called in a hint or the menu. */
   hint: (h: DrawHint) => string;
   /** What the tools start with. */
-  start?: { stroke?: Colour; stencil?: IconName };
+  start?: { stroke?: Colour };
 }
 
 /** The keys held during a drag, as they are now: also when one is pressed while the pointer rests. */
@@ -102,7 +106,7 @@ export interface SurfaceDrag {
 const modsOf = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): Mods => ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
 
 /** Keys pressed in a field, a list or a popover (a colour chooser) are its own. */
-const OWN_KEYS = "input, textarea, [contenteditable], [role=combobox], .oc-popover";
+const OWN_KEYS = "input, textarea, [contenteditable], [role=combobox], .oc-popover, .dr-picker";
 /** The cursor for as long as an edge is dragged, on a box that is turned by `deg` on screen; between the directions there is none. */
 const edgeCursor = (h: Handle, deg: number): DragCursor => {
   const quarter = norm(deg) / 90;
@@ -148,11 +152,18 @@ export function useDraw(s: DrawSurface) {
   /** A change that is a step of its own in the history. */
   const command = (fn: (os: Obj[]) => readonly Obj[]) => { s.steps.begin(); change(fn); s.steps.end(); };
 
-  const [tool, setTool] = useState("select");
+  const [tool, take] = useState("select");
   const [stroke, setStroke] = useState<Colour>(s.start?.stroke ?? "#ff2d2d");
   const [width, setWidth] = useState(3);
   const [pen, setPen] = useState<PenType>("pen");
-  const [stencil, setStencil] = useState<IconName>(s.start?.stencil ?? "camera");
+  /** The stencil that is placed with the next click (#553), and where it would go. */
+  const [hand, setHand] = useState<Stencil | null>(null);
+  const [ghostAt, setGhostAt] = useState<P | null>(null);
+  /** The stencil picker is open: for the tool, or for another drawing of a placed stencil. */
+  const [picker, setPicker] = useState<{ of: string | null } | null>(null);
+  const [ownStencils, setOwnStencils] = useState<readonly string[]>([]);
+  /** A tool in hand; the Stencil tool begins with the picker. */
+  const setTool = (id: string) => { take(id); setHand(null); setGhostAt(null); setPicker(id === "stencil" && !s.readonly ? { of: null } : null); };
   const [eraser, setEraser] = useState<{ mode: EraseMode; size: number }>({ mode: "partial", size: 24 });
   const [snap, setSnap] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -415,7 +426,10 @@ export function useDraw(s: DrawSurface) {
       type(newText(p, paper, { id: newId(), stroke, size: s.onTextSize ? s.textSize ?? TEXT_SIZE : ownSize, scale }), true);
     } else if (tool === "stencil") {
       e.preventDefault();
-      add(placedStencil(stencil, p, paper, { id: newId(), stroke, width, scale }));
+      // Nothing chosen yet: the picker is open and waits.
+      if (!hand) return;
+      keepStencil(hand.name);
+      add(placedStencil(hand, p, paper, { id: newId(), stroke, width, scale }));
     } else if ((DRAWN as readonly string[]).includes(tool)) drawFrom(e, tool, (pts) => {
       const size = onScreen(), o = objectFromDraft(tool as DrawnKind, pts, { id: newId(), pen, stroke, width, minStep: 2.5 / Math.max(size.w, size.h), scale });
       if (o) { command((os) => [...os, o]); select([o.id]); }
@@ -439,6 +453,21 @@ export function useDraw(s: DrawSurface) {
   };
   /** The fill of what has one switched on (a text's behind its letters, readable; a shape's in its line's colour) or off. */
   const setFilled = (on: boolean) => command((os) => os.map((o) => (!ids.includes(o.id) || !hasFill(o.kind) ? o : { ...o, fill: !on ? null : o.kind === "text" ? fillBehind(rgbOf(o.stroke, el.current ?? pageNow()!.documentElement)) : o.stroke })));
+  // ---------- Stencils (#553) ----------
+  const usedStencils = s.onStencils ? s.stencils ?? [] : ownStencils;
+  const keepStencil = (name: string) => (s.onStencils ?? setOwnStencils)(usedLast(usedStencils, name));
+  /** Whether the picker shows: for a placed stencil only as long as that one is selected. */
+  const picking = !picker || readonly ? null : picker.of === null ? (tool === "stencil" ? "place" : null) : one?.id === picker.of ? "change" : null;
+  /** To place one, or to give the selected one another drawing (with Move in hand). */
+  const openStencils = (what: "place" | "change") => { setTool(what === "place" ? "stencil" : "select"); if (what === "change" && one) setPicker({ of: one.id }); };
+  /** Closed without a choice: with nothing to place, Move is back. */
+  const closeStencils = () => { if (tool === "stencil" && !hand) setTool("select"); else setPicker(null); };
+  const pickStencil = (x: Stencil) => {
+    const of = picker?.of;
+    if (of) { command((os) => os.map((o) => (o.id === of ? swapped(o, x) : o))); keepStencil(x.name); }
+    else setHand(x);
+    setPicker(null);
+  };
   // A text is typed beside the drawing and put into it when typing ends, as one step: nobody saves a half or an empty one.
   const type = (o: Obj, fresh: boolean) => { const t = { o: fit(o), fresh, left: false }; atWork.current = t; setTyping(t); };
   const typeOn = (text: string) => {
@@ -535,7 +564,7 @@ export function useDraw(s: DrawSurface) {
     front: () => (ids.length ? order("front") : false), forward: () => (ids.length ? order("forward") : false), backward: () => (ids.length ? order("backward") : false), back: () => (ids.length ? order("back") : false),
     group: () => groupThem(),
     ungroup: () => ungroupIt(),
-    clear: () => { if (tool === "select" && !s.selection.length) return false; setTool("select"); select([]); },
+    clear: () => { if (picking) { closeStencils(); return; } if (tool === "select" && !s.selection.length) return false; setTool("select"); select([]); },
     type: () => (single?.kind === "text" && pointing ? type(single, false) : false),
     nudge,
   };
@@ -557,7 +586,9 @@ export function useDraw(s: DrawSurface) {
     objs, byId, paper, scale, readonly, theme: s.theme, photoSrc: s.photoSrc, hint: s.hint,
     tools: [...TOOLS, ...(s.tools ?? [])] as readonly ToolDef[],
     /** The tool and what it draws with. */
-    tool, setTool, /** Move or Scale is in hand: a press selects and drags. */ pointing, scaling, stroke, setStroke, width, setWidth, pen, setPen, stencil, setStencil, eraser, setEraser, snap, setSnap,
+    tool, setTool, /** Move or Scale is in hand: a press selects and drags. */ pointing, scaling, stroke, setStroke, width, setWidth, pen, setPen, eraser, setEraser, snap, setSnap,
+    /** The stencil that is placed next, how it shows under the pointer, the picker, and the ones used last. */
+    hand, ghost: hand && ghostAt ? { ...placedStencil(hand, ghostAt, paper, { id: "ghost", stroke, width, scale }), opacity: 0.45 } : null, picking, openStencils, closeStencils, pickStencil, usedStencils,
     // The selection.
     ids, marks, one, single, select, shown, frozen, boundsOf: (o: Obj) => boundsIn(objs, o), open, setOpen,
     // The pointer: for the module's own parts, and for what a surface drags itself.
@@ -567,8 +598,8 @@ export function useDraw(s: DrawSurface) {
     /** For the surface's element: the one the objects are drawn in. */
     surface: {
       onPointerDownCapture: locks.surface.down, onPointerDown: press, onPointerUp: (e: PointerEvent) => locks.surface.up(e, isOwn(e.target as Element)), onContextMenu: menuAt,
-      onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); locks.surface.move(e, isOwn(e.target as Element)); },
-      onPointerLeave: (e: PointerEvent) => { setEraserAt(null); locks.surface.leave(e); },
+      onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); if (hand) setGhostAt(at(e)); locks.surface.move(e, isOwn(e.target as Element)); },
+      onPointerLeave: (e: PointerEvent) => { setEraserAt(null); setGhostAt(null); locks.surface.leave(e); },
     },
     /** For what is drawn over the surface, and for a row of the layer list. */
     menuAt, menuOn, /** The lock badge that shows, and how it is used. */ locks,
