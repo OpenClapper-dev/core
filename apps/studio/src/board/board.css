@@ -23,14 +23,16 @@
 .bd-of { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .bd-of > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }
 
-/* An area: a ground and a frame in the colour of what it stands for, and a bar with its title. Under its files. */
-.bd-area { position: absolute; inset: 0; box-sizing: border-box; overflow: hidden; border: var(--edge) solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); user-select: none; }
-.bd-area__bar { box-sizing: border-box; display: flex; align-items: center; gap: calc(var(--letters) * .5); height: calc(var(--bar) - var(--edge)); padding: 0 calc(var(--letters) * .5); overflow: hidden; background: var(--app-body); color: var(--app-glyph); font: 500 var(--letters)/1.3 var(--font-sans); white-space: nowrap; }
-.bd-area__bar > .oc-icon { flex: none; color: var(--c); }
+/* An area: a ground and a frame in the colour of what it stands for, and a bar with its title. Under its files.
+   Zoomed out the title keeps 11 px on the screen (`barOf` in area.tsx: --grown), growing down into the area. */
+.bd-area { font-size: calc(var(--letters) * var(--grown)); position: absolute; inset: 0; box-sizing: border-box; overflow: hidden; border: var(--edge) solid var(--c); background: color-mix(in srgb, var(--c) 10%, transparent); user-select: none; }
+.bd-area__bar { box-sizing: border-box; display: flex; align-items: center; gap: .5em; height: min(calc(var(--bar) * var(--grown) - var(--edge)), 50%); padding: 0 .5em; overflow: hidden; background: var(--app-body); color: var(--app-glyph); font: 500 1em/1.3 var(--font-sans); white-space: nowrap; }
+.bd-area__bar > .oc-icon { flex: none; width: 1.2em; height: 1.2em; color: var(--c); }
 .bd-area__bar > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .bd-area__bar > small { flex: none; font-size: .75em; opacity: .75; }
 .bd-area__wrong { min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; font-size: .75em; color: var(--amber-400); }
-.bd-area__more { flex: none; margin: 0 0 0 auto; padding: 2px 8px; border: 1px solid transparent; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .72em; }
+.bd-area__wrong > .oc-icon { flex: none; width: 1.3em; height: 1.3em; }
+.bd-area__more { flex: none; margin: 0 0 0 auto; padding: .1em .6em; border: max(1px, .08em) solid transparent; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .72em; }
 button.bd-area__more { border-color: currentColor; cursor: pointer; }
 button.bd-area__more:hover { background: color-mix(in srgb, var(--app-glyph) 18%, transparent); }
 button.bd-area__more:active { background: color-mix(in srgb, var(--app-glyph) 30%, transparent); }

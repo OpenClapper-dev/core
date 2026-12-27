@@ -31,6 +31,22 @@ export const uploadsPending = () => jobs.length;
 /** Called on every change of the queue; returns the unsubscribe. */
 export function onUploads(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
 
+/**
+ * Waits until these photos have a preview on the server (or their original too, `all`), one that is stuck or `within` ms
+ * aside; answers which ones have.
+ */
+export function uploaded(ids: readonly string[], within: number, all = false): Promise<string[]> {
+  const there = (id: string) => { const j = jobs.find((x) => x.id === id); return !j || (!all && j.step >= 3); };
+  const settled = () => ids.every((id) => there(id) || jobs.find((x) => x.id === id)!.state === "stuck");
+  return new Promise((resolve) => {
+    const end = () => { clearTimeout(timer); off(); resolve(ids.filter(there)); };
+    const off = onUploads(() => { if (settled()) end(); }), timer = setTimeout(end, within);
+    if (settled()) end();
+  });
+}
+/** Every photo under way is stored, as far as that takes no longer than `within` ms. */
+export const allUploaded = (within: number): Promise<unknown> => uploaded(jobs.map((j) => j.id), within, true);
+
 // ---------- Batches (#521): the photos of one import, as its dialog and its progress toast follow them ----------
 
 /** Where one photo of a batch stands: not started, being sent, stored, or stuck with the reason. */

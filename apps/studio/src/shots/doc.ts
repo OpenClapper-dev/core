@@ -46,10 +46,10 @@ function useSaved<D>(f: FileRec | undefined, read: (f: FileRec) => D, write: (d:
   const save = async () => {
     pending.current = null;
     const d = latest.current, l = lock?.current, at = target.current;
-    if (!d || !at || (l && !l.held())) return;
+    if (!d || !at || (l && !l.held())) return false;
     saving.current++;
-    try { await saveFile(at.id, write(d), l?.holder); }
-    catch (e) { if (l && e instanceof api.ApiError && e.status === 423) l.lost(); else toastError(e); }
+    try { await saveFile(at.id, write(d), l?.holder); return true; }
+    catch (e) { if (l && e instanceof api.ApiError && e.status === 423) l.lost(); else toastError(e); return false; }
     // A save changes the file, and the file it is internal to (its parent's "changed").
     finally { await loadFiles({ project: at.project_id! }, [at.id, ...(at.internal_of ? [at.internal_of] : [])]); saving.current--; }
   };
@@ -66,8 +66,8 @@ function useSaved<D>(f: FileRec | undefined, read: (f: FileRec) => D, write: (d:
   };
   /** What the server or the live room says the file is now (while watching, or on starting to edit). */
   const reset = (x: Pick<FileRec, "body" | "refs">) => { if (pending.current || !file.current) return; const d = read({ ...file.current, ...x }); latest.current = d; setDoc(d); };
-  /** Saves now what is pending (before something that reads the server, such as binning). */
-  const flush = async () => { if (pending.current) { clearTimeout(pending.current); await save(); } };
+  /** Saves now what is pending (before something that reads the server, such as binning); false when that failed. */
+  const flush = async () => { if (!pending.current) return true; clearTimeout(pending.current); return await save(); };
   return { doc, change, flush, reset };
 }
 

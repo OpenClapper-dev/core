@@ -7,7 +7,7 @@ let project: string;
 beforeAll(async () => { u = await newUser(); });
 
 async function newProject() { const id = uuid(); await ok(api(u.token, "PUT", `/api/projects/${id}`, { name: `P ${id}` }), 201); return (project = id); }
-interface F { id: string; body: { objects: { id: string; file?: string | null }[] }; refs: { kind: string; to: string; missing: boolean }[]; rendered?: boolean }
+interface F { id: string; body: { objects: { id: string; file?: string | null }[] }; refs: { kind: string; to: string; missing: boolean }[]; rendered?: boolean; rendered_at?: string }
 const put = (id: string, body: unknown, status: number | number[] = [200, 201], headers: Record<string, string> = {}) => ok<{ file: F; error: string }>(api(u.token, "PUT", `/api/files/${id}`, body, headers), status);
 const get = async (id: string) => (await ok<{ file: F }>(api(u.token, "GET", `/api/files/${id}`))).file;
 const placed = (id: string, file: string | null) => ({ id, kind: "file", name: "", file, x: 0, y: 0, w: 0.32, h: 0.27, stroke: 0, width: 0, opacity: 1, visible: true, locked: false });
@@ -94,11 +94,13 @@ test("one editor at a time, and a picture of its own that is copied with it", as
   await put(b, { type: "board", project_id: project }, 201);
   await put(folder, { type: "folder", project_id: project }, 201);
   expect((await get(b)).rendered).toBe(false);
+  expect((await get(b)).rendered_at).toBeUndefined();
   await ok(api(u.token, "POST", `/api/files/${b}/lock`, { holder: "window-aaaa" }));
   await put(b, { name: "Mine" }, 423, { "x-lock-holder": "window-bbbb" });
   expect((await putRender(u.token, b, "thumbnail", png(), { "x-lock-holder": "window-bbbb" })).status).toBe(423);
   await ok(putRender(u.token, b, "thumbnail", png(), { "x-lock-holder": "window-aaaa" }));
   expect((await get(b)).rendered).toBe(true);
+  expect(Date.parse((await get(b)).rendered_at!)).toBeGreaterThan(0);
   await ok(api(u.token, "POST", `/api/files/${b}/duplicate`, { id: copy }), 201);
   expect((await api(u.token, "GET", `/api/files/${copy}/render?size=thumbnail`)).status).toBe(200);
   expect((await putRender(u.token, folder, "thumbnail", png())).status).toBe(400);

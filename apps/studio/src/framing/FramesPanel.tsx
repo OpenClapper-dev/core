@@ -30,20 +30,26 @@ export function addMenu(photo: Photo, presets: readonly Preset[]): MenuItemData[
   ];
 }
 
+/** The menu of a frame, in the list and on the photo alike; it selects the frame. */
+export function frameMenu(e: MouseEvent, f: PhotoFrame, acts: FrameActs) {
+  const taken = f.id === TAKEN;
+  acts.pick(f.id);
+  contextMenu(e, [
+    !taken && { id: "rename", label: "Rename", icon: "pencil", kbd: keyFor("framing", "rename"), run: () => acts.rename(f.id) },
+    { id: "duplicate", label: "Duplicate", icon: "copy", kbd: keyFor("framing", "duplicate"), run: () => acts.duplicate(f.id) },
+    { id: "show", label: f.visible ? "Hide" : "Show", icon: f.visible ? "eye-off" : "eye", run: () => acts.patch(f.id, { visible: !f.visible }) },
+    !taken && { id: "delete", label: "Delete", icon: "trash", kbd: keyFor("framing", "remove"), danger: true, run: () => acts.remove(f.id) },
+  ]);
+}
+
 export function FramesPanel({ photo, draft, frames, presets, sel, naming, acts, linked, onLinked }: { photo: Photo; draft: FramesDraft; frames: readonly PhotoFrame[]; presets: readonly Preset[]; sel: string | null; naming: string | null; acts: FrameActs; linked: boolean; onLinked: (on: boolean) => void }) {
   const own = draft.doc.frames, map = new Map(presets.map((p) => [p.id, p.body])), nameOf = (id: string) => presets.find((p) => p.id === id)?.name;
   const sort = useSort("y", (from, to) => draft.change((d) => ({ ...d, frames: moved(d.frames, from, to) })));
   const click = useNameClick((id) => { if (id !== TAKEN) acts.rename(id); });
   const row = (f: PhotoFrame) => {
     const t = throughFrame(photo, f, map), taken = f.id === TAKEN, what = taken ? "When taken" : f.kind === "preset" && f.preset ? nameOf(f.preset) ?? "A preset that is gone" : f.kind === "free" ? `Free-form · ${f.format?.[0]} × ${f.format?.[1]} mm` : f.kind === "rect" ? describePhotoFrame(f, photo) : "Aspect ratio";
-    const menu = (e: MouseEvent) => { acts.pick(f.id); contextMenu(e, [
-      !taken && { id: "rename", label: "Rename", icon: "pencil", kbd: keyFor("framing", "rename"), run: () => acts.rename(f.id) },
-      { id: "duplicate", label: "Duplicate", icon: "copy", kbd: keyFor("framing", "duplicate"), run: () => acts.duplicate(f.id) },
-      { id: "show", label: f.visible ? "Hide" : "Show", icon: f.visible ? "eye-off" : "eye", run: () => acts.patch(f.id, { visible: !f.visible }) },
-      !taken && { id: "delete", label: "Delete", icon: "trash", kbd: keyFor("framing", "remove"), danger: true, run: () => acts.remove(f.id) },
-    ]); };
     return (
-      <div className={cx("dr-row fr-row", sel === f.id && "is-current", (!f.visible || !t) && "is-hidden")} onClick={(e) => { click(e, f.id, sel === f.id); acts.pick(f.id); }} onContextMenu={menu}>
+      <div className={cx("dr-row fr-row", sel === f.id && "is-current", (!f.visible || !t) && "is-hidden")} onClick={(e) => { click(e, f.id, sel === f.id); acts.pick(f.id); }} onContextMenu={(e) => frameMenu(e, f, acts)}>
         {taken ? <Icon name="camera" /> : <i className="fr-dot" style={{ background: colorCss(f.color) }} />}
         {naming === f.id ? <NameEdit name={f.name} aria-label="Name of the frame" check={nameError} onSave={(name) => acts.patch(f.id, { name })} onDone={() => acts.rename(null)} />
           : <span className="dr-row__name"><span data-filename onDblClick={() => { if (!taken) acts.rename(f.id); }}>{f.name}</span><small>{what}{!t && " · cannot be drawn"}</small></span>}
@@ -76,7 +82,7 @@ export function FrameProperties({ photo, f, presets, acts, draft }: { photo: Pho
   const preset = f.kind === "preset" ? presets.find((p) => p.id === f.preset) : undefined;
   const sees = t?.view && <PropertyRow label="Sees" value={`${t.view.horizontal.toFixed(0)}° × ${t.view.vertical.toFixed(0)}° · like ${t.view.fullFrame.toFixed(0)} mm on full frame`} />;
   const foot = (
-    <div className="dr-bar">
+    <div className="dr-bar dr-bar--wraps">
       <Button size="sm" variant="quiet" icon="copy" title={tip("Duplicate", "framing", "duplicate")} onClick={() => acts.duplicate(f.id)}>Duplicate</Button>
       {f.kind === "free" && f.id !== TAKEN && <Button size="sm" variant="quiet" icon="plus" onClick={() => acts.presetFrom(f)}>New preset from it</Button>}
       {f.id !== TAKEN && <Button size="sm" variant="quiet" icon="trash" title={tip("Delete", "framing", "remove")} onClick={() => acts.remove(f.id)}>Delete</Button>}

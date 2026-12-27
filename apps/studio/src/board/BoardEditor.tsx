@@ -28,10 +28,10 @@ import { PropertySections } from "../propertyEditors";
 import { labelOf, labelTip, readerOf } from "../props";
 import { keyFor, tip } from "../shortcuts";
 import { count } from "../count";
-import { areaLook, AreaView, linkText } from "./area";
+import { areaLook, AreaView, barOf, linkText } from "./area";
 import { busyKey, type Links } from "./links";
 import { usePasted, type PlacedImage } from "./pasted";
-import { FileView, placedOf, type Placed, type Placing } from "./placed";
+import { FileView, placedObject, placedOf, type Placed, type Placing } from "./placed";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT };
 const ZOOM = { min: 0.02, max: 4 } as const;
@@ -67,12 +67,14 @@ export interface BoardEditorProps {
   status: ComponentChildren;
   /** Told the document the board stands in: its picture takes theme and fonts from it. */
   page: { current: Document | null };
+  /** Told how to get at the images that are still uploading when the window closes. */
+  rest: { current: (() => Promise<PlacedImage[]> | null) | null };
   active: boolean;
   /** Alone in the phone app's web view, which names the board and has no other window; and how its panels show on a small screen. */
   hosted?: boolean; sheets?: DockSheets;
 }
 
-export function BoardEditor({ f, files, projectId, body, onChange, steps: history, links, placing, access, undo, redo, onRename, menu, saved, onDraft, remoteDraft, status, page, active, hosted, sheets }: BoardEditorProps) {
+export function BoardEditor({ f, files, projectId, body, onChange, steps: history, links, placing, access, undo, redo, onRename, menu, saved, onDraft, remoteDraft, status, page, rest: pictures, active, hosted, sheets }: BoardEditorProps) {
   const locked = !access.editing, { map } = placing, { surface } = body;
   const now = useRef(body);
   now.current = body;
@@ -161,8 +163,8 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       ...(x && !opensHere(x.type) ? [] : [{ id: "open", label: "Open", icon: "external", disabled: !x, run: () => open(o) } as const]),
       ...(held ? [] : [{ id: "replace", label: "Replace with…", icon: "refresh", run: () => replace(o.id) } as const]),
       ...(getOutside() ? [] : [{ id: "files", label: "Show in Files", icon: "folder-open", disabled: !x, run: () => { if (x) showInFiles(x, map); } } as const]),
-      ...(o.file && timesOf(o.file) > 1 ? [{ id: "next", label: "Go to the next place", icon: "arrow-right", kbd: keyFor("board", "nextPlace"), run: () => nextPlace(o) } as const] : []),
-      ...(free.length ? [{ id: "unlink", label: "Remove the link", icon: "close", run: () => relink(free.map((l) => ({ link: l, file: o.file!, on: false }))) } as const] : []),
+      ...(o.file && timesOf(o.file) > 1 ? [{ id: "next", label: "Go to the next place", icon: "arrow-right", kbd: locked ? undefined : keyFor("board", "nextPlace"), run: () => nextPlace(o) } as const] : []),
+      ...(free.length && !locked ? [{ id: "unlink", label: "Remove the link", icon: "close", run: () => relink(free.map((l) => ({ link: l, file: o.file!, on: false }))) } as const] : []),
       ...(x?.internal_of === f.id && !locked ? [{ id: "release", label: "Make it a project file…", icon: "external", run: () => void releaseFile(x) } as const] : []),
       ...(held || !frames.length ? [] : [{ separator: true } as const, show("whole", "Show the whole picture", undefined),
         // Many frames are chosen in the properties.
@@ -189,7 +191,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   };
   const viewOwn = (o: Obj) => {
     const lost = says(missingOf(o), false);
-    if (o.kind === "area") return <AreaView look={areaLook(o, placing)} state={states.areas.get(o.id)} unlinked={lost} onPlace={locked ? undefined : listMissing(o)} />;
+    if (o.kind === "area") return <AreaView look={areaLook(o, placing)} state={states.areas.get(o.id)} bar={barOf(o.w * BOARD_UNIT, z)} unlinked={lost} onPlace={locked ? undefined : listMissing(o)} />;
     return <FileView o={o} p={placed(o)} scale={z * (page.current ? viewOf(page.current.documentElement).devicePixelRatio : 1)} unlinked={lost} outside={says(outsideOf(o), true)} />;
   };
   const draw = useDraw({
@@ -230,8 +232,8 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     const area = now.current.objects.find((o) => o.id === id), { lies } = placesIn(objects);
     if (locked || !area) return;
     const lying = objects.filter((o) => o.kind !== "group" && o.kind !== "area" && lies(o, area)), room = roomIn(area, lying, files.map((file) => placedSize(placed({ file }).aspect ?? 4 / 3))), before = objects;
-    const os = files.map((file, i): DrawObject => ({ id: newId("f"), kind: "file", name: "", file, ...room.places[i], stroke: 0, width: 0, opacity: 1, visible: true, locked: false }));
-    steps.begin(); change({ objects: [...now.current.objects.map((o) => (o.id === id ? { ...o, h: Math.min(room.h, 2 * BOARD_REACH) } : o)), ...os.map((o) => toStore(toEdit(o), BOARD_REACH))] }); steps.end();
+    const os = files.map((file, i) => placedObject({ file, ...room.places[i] }));
+    steps.begin(); change({ objects: [...now.current.objects.map((o) => (o.id === id ? { ...o, h: Math.min(room.h, 2 * BOARD_REACH) } : o)), ...os] }); steps.end();
     setSel(os.map((o) => o.id));
     landed(before, os.map((o) => o.id), []);
   };
@@ -281,6 +283,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const ontoBoard = drops.target("board", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => { setAsking(null); place(dropped(d), draw.at(e)); } });
 
   const pasted = usePasted({ f, files, projectId, off: locked, active, host: view.fit, at: (e) => draw.at(e), middle, onReady: putFiles });
+  pictures.current = pasted.rest;
 
   // ---------- What is selected ----------
   const chosen = draw.marks.filter((o) => o.kind === "file"), inGroups = draw.following.filter((o) => o.kind === "file");
@@ -291,7 +294,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const goTo = (os: readonly DrawObject[]) => { if (os.some((o) => o.kind !== "group")) view.setView(fittedOn(os)); };
   const toSelection = () => { const ids = new Set([...draw.ids, ...draw.following.map((o) => o.id)]); if (!ids.size) return false; goTo(objects.filter((o) => ids.has(o.id))); };
   /** To the next place the same file has. */
-  const nextPlace = (o: Obj) => { const all = objects.filter((x) => x.kind === "file" && x.file === o.file), n = all[(all.findIndex((x) => x.id === o.id) + 1) % all.length]; setSel([n.id]); view.setView({ z, x: -(n.x + n.w / 2) * BOARD_UNIT * z, y: -(n.y + n.h / 2) * BOARD_UNIT * z }); };
+  const nextPlace = (o: Obj) => { const all = objects.filter((x) => x.kind === "file" && x.file === o.file), n = all[(all.findIndex((x) => x.id === o.id) + 1) % all.length]; if (!locked) setSel([n.id]); view.setView({ z, x: -(n.x + n.w / 2) * BOARD_UNIT * z, y: -(n.y + n.h / 2) * BOARD_UNIT * z }); };
 
   // ---------- Keys ----------
   useKeys(bind("board", {
@@ -365,7 +368,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
         {(frames.length > 0 || gone) && x?.photo && (
           <>
             <PropertyLine label="Show"><Select size="sm" value={t ? t.frame : ""} onChange={(v) => setThrough(o.id, v ? { frame: v, as: t?.as ?? "crop" } : undefined)}
-              options={[{ value: "", label: "Whole picture" }, ...(t && !frames.some((fr) => fr.id === t.frame) ? [{ value: t.frame, label: "A frame that is gone" }] : []), ...frames.map((fr) => { const d = describePhotoFrame(fr, x.photo!, (id) => map.get(id)?.name); return { value: fr.id, label: d === fr.name ? fr.name : `${fr.name} · ${d}` }; })]} /></PropertyLine>
+              options={[{ value: "", label: "Whole picture" }, ...(t && !frames.some((fr) => fr.id === t.frame) ? [{ value: t.frame, label: "A frame that is gone" }] : []), ...frames.map((fr) => { const d = describePhotoFrame(fr, x.photo!, (id) => map.get(id)?.name); return { value: fr.id, label: fr.name.includes(d) ? fr.name : `${fr.name} · ${d}` }; })]} /></PropertyLine>
             {t && <PropertyLine label="As"><Segmented label="How the frame is shown" value={t.as} onChange={(as) => setThrough(o.id, { frame: t.frame, as: as as Through["as"] })} options={[{ value: "crop", label: "Cut to it" }, { value: "outline", label: "Outline" }]} /></PropertyLine>}
             {gone && <p className="dr-note">This frame cannot be shown on the photo any more, so the whole picture is.</p>}
           </>

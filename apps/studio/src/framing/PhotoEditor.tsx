@@ -2,7 +2,7 @@
 // lenses and aspect ratios are tried on it as frames that stay on the photo. The app gives it the photo and the way
 // to the next one; the phone's web view mounts it alone (embed.tsx).
 import { useEffect, useRef, useState } from "preact/hooks";
-import { AppFrame, Button, colorCss, cx, DropdownMenu, dockShow, EmptyState, PropertyList, SavedMark, Segmented, ToolbarSpacer, type FrameMenuItem } from "@openclapper/design";
+import { AppFrame, Button, colorCss, cx, DropdownMenu, dockShow, EmptyState, PropertyList, SavedMark, Segmented, ToolbarSpacer, type DockSheets, type FrameMenuItem } from "@openclapper/design";
 import { newId } from "@openclapper/draw";
 import { focalsOf, framesOf, keepOnPhoto, photoAspect, TAKEN, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -14,21 +14,19 @@ import { toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { imageUrl } from "../media";
 import { presetsIn } from "../optics";
-import { usePanels } from "../panels";
+import { useEditorPanels, usePanels } from "../panels";
 import { PhotoFactsSections } from "../photoParts";
 import { PresetFlow, type draftOf } from "../PresetFlow";
 import { tip } from "../shortcuts";
 import { centreAll, changed, copyOf, newFrame, type Photo } from "./edit";
 import { usePhotoFrames } from "./frames";
-import { addMenu, FrameProperties, FramesPanel, type FrameActs } from "./FramesPanel";
+import { addMenu, FrameProperties, frameMenu, FramesPanel, type FrameActs } from "./FramesPanel";
 import { CropView, Stage, stageOf, type ViewMode } from "./Stage";
 import { usePhotoView } from "./usePhotoView";
 
 const PLAIN = { right: { tabs: ["facts"] } };
 const FRAMING = { right: { dir: "col" as const, kids: [{ tabs: ["frames"] }, { tabs: ["facts"] }], sizes: [1, 1] } };
 const MODES: { value: ViewMode; label: string }[] = [{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }];
-/** On a phone held upright there is no room beside the photo: the panels are below it. */
-const BELOW = { bottom: { tabs: ["frames", "facts"] } };
 /** Room around the photo for the frames' names while framing. */
 const PAD = 28;
 
@@ -42,15 +40,16 @@ export interface PhotoEditorProps {
   list?: { at: number; count: number; step: (d: number) => void };
   /** What the status bar says first. */
   where?: string;
-  /** Alone in the phone's web view, which has a header of its own: only framing. */
-  hosted?: boolean;
+  /** Alone in the phone's web view, which has a header of its own: only framing. And how its panels show on a small screen. */
+  hosted?: boolean; sheets?: DockSheets;
 }
 
-export function PhotoEditor({ f, files, map, projectId, active, framing, onFraming, list, where, hosted }: PhotoEditorProps) {
+export function PhotoEditor({ f, files, map, projectId, active, framing, onFraming, list, where, hosted, sheets }: PhotoEditorProps) {
   const p = f.photo!;
-  const [narrow] = useState(() => !!hosted && window.innerWidth < 700);
-  const plain = usePanels("photo", PLAIN), split = usePanels("photo", narrow ? BELOW : FRAMING, narrow ? "narrow" : hosted ? "hosted" : "framing");
-  const [panels, setPanels, resetPanels] = framing ? split : plain;
+  const plain = usePanels("photo", PLAIN), split = usePanels("photo", FRAMING, "framing");
+  // Alone on an upright screen it starts with the list of the frames, which is what one comes for.
+  const alone = useEditorPanels("photo", FRAMING, { hosted, sheets, list: ["frames", "facts"], open: sheets === "below" ? "frames" : undefined, bare: true });
+  const [panels, setPanels, resetPanels] = hosted ? alone : framing ? split : plain;
 
   // The preview shows at once; the original replaces it as soon as it has loaded (#426).
   const [loaded, setLoaded] = useState<string | null>(null);
@@ -145,13 +144,14 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
   const covers = cur && look.all.find((t) => t.frame.id === cur.id);
   return (
     <>
-      <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={hosted ? undefined : (to) => store.rename(f, to).catch(toastError)}
+      <AppFrame hosted={hosted} slate={fileSlate(f)} name={f.name} file={f.id} onRename={hosted ? undefined : (to) => store.rename(f, to).catch(toastError)}
         saved={framing || draft.state !== "saved" ? <SavedMark state={draft.state} /> : undefined}
         tools={(
           <>
             {list && <><Button size="sm" variant="quiet" icon="chevron-left" label={tip("Previous photo", "photo", "prev")} disabled={list.at <= 0} onClick={() => list.step(-1)} />
               <Button size="sm" variant="quiet" icon="chevron-right" label={tip("Next photo", "photo", "next")} disabled={list.at < 0 || list.at >= list.count - 1} onClick={() => list.step(1)} /></>}
-            {src && !comparing && <span className="dr-zoomer">
+            {src && !comparing && hosted && <Button size="sm" variant="quiet" icon="zoom-out" aria-label="Fit the photo" title="Fit the photo" onClick={view.reset}><span className="oc-num">{Math.round(view.scale * 100)} %</span></Button>}
+            {src && !comparing && !hosted && <span className="dr-zoomer">
               <Button size="sm" variant="quiet" icon="minus" label={tip("Zoom out", "photo", "zoomOut")} onClick={view.zoomOut} />
               <button type="button" className="dr-zoomer__now" title={tip("Fit the photo", "photo", "fit")} onClick={view.reset}>{Math.round(view.scale * 100)} %</button>
               <Button size="sm" variant="quiet" icon="plus" label={tip("Zoom in", "photo", "zoomIn")} onClick={view.zoomIn} />
@@ -173,7 +173,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
             {!comparing && <Segmented label="View mode" value={mode} onChange={(v) => { setMode(v as ViewMode); setDrawing(false); }} options={MODES} />}
           </>
         ) : undefined}
-        dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { right: framing ? 340 : 300, bottom: 300 }, panels: [
+        dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, sheets, zoneSizes: { right: framing ? 340 : 300, bottom: 300 }, panels: [
           ...(framing ? [{ id: "frames", title: "Frames", icon: "frame" as const, body: <PropertyList><FramesPanel photo={photo} draft={draft} frames={frames} presets={presets} sel={sel} naming={naming} acts={acts} linked={linked} onLinked={link} /></PropertyList> }] : []),
           { id: "facts", title: "Properties", icon: "info", body: facts },
         ] }}
@@ -190,7 +190,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
             </div> : <EmptyState icon="columns" title="Nothing to compare">Show at least one frame.</EmptyState>
           ) : (
             <Stage src={src} name={f.name} view={view} running={running} framing={framing ? {
-              photo, draft, presets: bodies, look, mode, sel, pick, drawing, linked, rename,
+              photo, draft, presets: bodies, look, mode, sel, pick, drawing, linked, rename, menu: (e, x) => frameMenu(e, x, acts),
               drawn: (r) => add(newFrame(newId("f"), doc.frames.length, { kind: "rect", w: Math.max(0.01, r.w), h: Math.max(0.01, r.h), cx: r.x + r.w / 2, cy: r.y + r.h / 2 })),
             } : null} />
           )}

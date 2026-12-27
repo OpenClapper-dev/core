@@ -1,6 +1,7 @@
 /* The Timeline window (docs/features/timeline.md): stage with its transport, the strip, the side panels. Builds on shots.css. */
 .tl-stage { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.tl-stage > .sh-stage.is-empty { background: var(--photo-bg); }
+/* Dark where a card stands for a picture; an empty timeline is read on the ground of the theme. */
+.tl-stage > .sh-stage.is-empty:has(> .tl-card) { background: var(--photo-bg); }
 /* The transport, at the start of the Cut's row: it moves the playhead. */
 .tl-transport { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); padding-right: var(--space-4); margin-right: var(--space-2); border-right: var(--border-w) solid var(--border-divider); }
 .tl-time { margin-left: var(--space-3); color: var(--text-secondary); white-space: nowrap; }
