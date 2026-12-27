@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boxAround, chainOf, grow, keepsRatio, typed, withChain } from "./size.ts";
+import { boxAround, chainOf, grow, holdsPress, keepsRatio, typed, withChain } from "./size.ts";
 import { boxOf, toStore, type Obj } from "./units.ts";
 
 const paper = { w: 1000, h: 500 };
@@ -34,6 +34,17 @@ test("one of a selection: lines and letters only grow with the scale tool", () =
   // A text's letters are as high as its box: stretched it only gets wider, around where its middle went.
   near(box(grow(o("t", "text"), [0, 0], [2, 2], false, paper)), [200, 250, 400, 100]);
   near(box(grow(o("t", "text"), [0, 0], [2, 2], true, paper)), [200, 200, 400, 200]);
+});
+
+test("a press in a gap of the selection's box is on the selection; a line shows a box only with the scale tool", () => {
+  const two = boxAround([o("r", "rect"), o("q", "rect", { x: 0.5 })], paper);
+  assert.ok(holdsPress(two, null, false, [400, 150]));
+  assert.ok(!holdsPress(two, null, false, [400, 201]));
+  const line = o("l", "arrow"), b = boxOf(line, paper);
+  assert.ok(!holdsPress(b, line, false, [150, 150]) && holdsPress(b, line, true, [150, 150]));
+  // A turned box as it is shown.
+  const pen = { ...boxOf(o("p", "pen"), paper), rot: 90 };
+  assert.ok(holdsPress(pen, o("p", "pen"), false, [200, 230]) && !holdsPress(pen, o("p", "pen"), false, [110, 150]));
 });
 
 test("typed: a side alone, or both with the chain; a place moves everything", () => {

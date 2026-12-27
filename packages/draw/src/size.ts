@@ -1,6 +1,6 @@
 // The size of what is selected (#575, #589): whether it keeps its aspect ratio, how each object follows when the box around
 // a selection grows, and a place or a size typed in. Pure; boxes are in px of the paper (units.ts).
-import { boundsOf, scalePart, type Box, type P } from "./geom.ts";
+import { boundsOf, inBox, scalePart, type Box, type P } from "./geom.ts";
 import { boxOf, inBoxOf, type Obj, type Paper } from "./units.ts";
 
 /** Whether an object's own chain is on: a stencil's always is, a placed picture's until it is switched off. */
@@ -25,6 +25,12 @@ export function chainOf(marks: readonly Obj[], parts: readonly Obj[], loose: boo
   const fixed = parts.some(keepsRatio) || (!one && marks.some((m) => m.kind === "group" && !!m.keepRatio));
   return { on: fixed || (one ? !!one.keepRatio : loose), fixed };
 }
+
+/**
+ * Whether a press beside every object is on the selection: inside the box that is shown around it, so the gaps of a group
+ * and of several objects belong to them. A line by itself shows no box with Move, only its ends (`single`: the one object).
+ */
+export const holdsPress = (box: Box, single: Pick<Obj, "kind"> | null, scaling: boolean, p: P) => (scaling || !single || !isLine(single)) && inBox(box, p);
 
 /** The upright box around objects, in px of the paper. */
 export const boxAround = (objs: readonly Obj[], paper: Paper): Box => boundsOf(objs.map((o) => boxOf(o, paper)));

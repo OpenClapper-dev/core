@@ -9,7 +9,7 @@ import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
 import { DRAWN, emptyGroup, newId, objectFromDraft, placed, type Draft, type DrawnKind } from "./make.ts";
-import { boxAround, chainOf, grow, isPoints, typed, withChain } from "./size.ts";
+import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
 import { labelOf, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
@@ -233,20 +233,24 @@ export function useDraw(s: DrawSurface) {
     const id = o.group ?? o.id, toggled = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
     const next = e.shiftKey ? toggled : ids.includes(id) ? ids : [id], ctrl = !e.shiftKey && (e.ctrlKey || e.metaKey);
     if (!ctrl) select(next);
+    carry(e, next, { ctrl, tap: () => { if (ctrl) select(toggled); } });
+  };
+  /** A drag from this press moves these objects (Alt: a copy of them); `tap`: released before it was one. */
+  const carry = (e: PointerEvent, which: readonly string[], { ctrl, tap }: { ctrl?: boolean; tap: () => void }) => {
     const p0 = at(e);
     let orig: Obj[] = [], box: Box = { x: 0, y: 0, w: 0, h: 0 }, to: Targets = { xs: [], ys: [], sizes: [] };
     drag(e, {
       cursor: "grabbing",
       begin: (m) => {
-        let moving = next;
-        if (m.alt && next.length) { const c = copy(next, () => ({})); moving = c.map((x) => x.id); }
+        let moving = which;
+        if (m.alt && which.length) { const c = copy(which, () => ({})); moving = c.map((x) => x.id); }
         orig = parts(live.current, moving);
-        if (ctrl || m.alt) select(moving);
+        if (ctrl || m.alt) select([...moving]);
         if (!orig.length) return false;
         box = around(orig, paper); to = targets(new Set(orig.map((x) => x.id)));
       },
       apply: (p, m) => { const d = snapped(box, [p[0] - p0[0], p[1] - p0[1]], to, m); put(orig.map((x) => ({ ...x, x: x.x + d[0], y: x.y + d[1] }))); },
-      tap: () => { if (ctrl) select(toggled); },
+      tap,
     });
   };
   /** A px of the paper in the surface's unit: pixels to a tenth, a larger unit to a hundredth. */
@@ -362,7 +366,9 @@ export function useDraw(s: DrawSurface) {
     if (readonly) { select([]); return; }
     const p = at(e);
     if (s.onPress?.(e, p, tool)) return;
-    if (pointing) marquee(e);
+    // Inside the selection's box, where none of its objects is: a drag moves the selection, a click lets go of it as anywhere on the paper.
+    if (pointing && frame && !e.shiftKey && holdsPress(frame, single, scaling, toPx(p, paper))) carry(e, ids, { tap: () => select([]) });
+    else if (pointing) marquee(e);
     else if (tool === "eraser") erase(e);
     else if (tool === "text" || tool === "stencil") {
       // No focus change from this press, or it would take the focus from the text about to be typed in place.
