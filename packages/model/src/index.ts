@@ -29,3 +29,8 @@ export * from "./pattern.ts";
 export * from "./values.ts";
 export * from "./relations.ts";
 export * from "./browse.ts";
+export * from "./breakdown.ts";
+export * from "./heading.ts";
+export * from "./script.ts";
+export * from "./scriptEdit.ts";
+export * from "./fountain.ts";

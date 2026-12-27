@@ -84,6 +84,10 @@ Values of a project's properties on its files ([properties](features/properties.
 | PUT | `/api/files/:id/properties` | `{ values: { <property id>: value \| null } }` → `{ values }` |
 | POST | `/api/properties/set` | Bulk edit: `{ ids, values }` (files of one project, at most 500) → `{ values: { <file id>: values } }`. All or none |
 
+### The app's own properties
+
+A definition with `system` (a key of `SYSTEM_PROPERTIES`, [properties](features/properties.md#the-apps-own-properties)) is made by the server with a project's first script, scene or other file of a breakdown. `PUT /api/files/:id` refuses (`400`) to make one, to take `system` off, and to change what the app relies on in it; binning and copying one are refused too.
+
 ### A changed definition
 
 `PUT /api/files/:id` of a `property` that exists, with a `body`, changes the definition and its values in one write (#598; what converts: [properties](features/properties.md#changing-a-definition)). A value that converts without a loss is converted. Any other is a conflict, and the save needs `values` for it:
@@ -116,6 +120,18 @@ A new project (`PUT /api/projects/:id`) starts without property definitions (#42
 | GET | `/api/files/:id/render?size=render\|thumbnail` | Default `render`. An ETag; with `?v=` (the file's `updated_at`) cached for good, else revalidated. `404` until made |
 
 While a lockable file is held by someone else, `PUT /api/files/:id` and a render upload answer `423`; send the holder as `x-lock-holder`. Saving a photo's frames keeps them in `frames`. Saving an optics preset follows the additive rule (`400` with the lenses in use); binning one that frames use is `409` (archive it). Copies take a photo's frames and the renders of sketches and boards along; purging removes the renders.
+
+## Checkpoints (`checkpoints.ts`)
+
+Copies of a file's body to go back to ([script](features/script.md#checkpoints)); another type than a script answers `400`. A checkpoint is `{ id, name, auto, created_at, created_by }`; an empty `name` is shown by its time, `auto` is one the app set before a roll back.
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/files/:id/checkpoints` | `{ checkpoints }`, the newest first, without bodies |
+| GET | `/api/files/:id/checkpoints/:checkpoint` | One with `body` and `body_version` |
+| PUT | `/api/files/:id/checkpoints/:checkpoint` | `{ name? }`. A new id sets a checkpoint of the file **as it is stored** (save first; `201`), under the edit lock when someone holds it (`423`); at most 100 a person set. One that exists is renamed (`200`), without the lock; naming one the app set makes it the writer's own |
+| DELETE | `/api/files/:id/checkpoints/:checkpoint` | Deletes it for good |
+| POST | `/api/files/:id/checkpoints/:checkpoint/restore` | `{ id }`. Rolls the file back, under the edit lock. In the same batch the state it had becomes the checkpoint `id` (`auto`), unless one with the same body is there; of those the newest 20 stay. Answers `{ file, kept }`, `kept` null when nothing had to be kept |
 
 ## Photos (`photos.ts`)
 

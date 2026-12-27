@@ -12,6 +12,8 @@ import { filterError } from "./filters.ts";
 import { emptyShot, placeError } from "./shot.ts";
 import { emptyTracks, forgetInTracks, remapTracks, tracksError } from "./tracks.ts";
 import { BUILTIN_LAYOUTS, copyLayout, layoutError } from "./layout.ts";
+import { BREAKDOWN_LABELS, BREAKDOWN_TYPES, ELEMENT_TYPES } from "./breakdown.ts";
+import { emptyScript, forgetInScript, remapScript, scriptError, scriptRefs, type ScriptBody } from "./script.ts";
 import { defaultPattern, definitionError, MAX_DIGITS } from "./properties.ts";
 import { deviceKind } from "./extensions.ts";
 import { emptyShotList, shotListError } from "./shotlist.ts";
@@ -415,6 +417,29 @@ registerFileType(SKETCH);
 registerFileType(BOARD);
 registerFileType(TIMELINE);
 registerFileType(PRESET);
+
+/**
+ * A script (docs/features/script.md, #619): a screenplay as a list of elements. Edited by one person at a time; saved as it
+ * is written, with checkpoints to go back to. Its "target" references are the files its tags are linked to.
+ */
+export const SCRIPT: FileType = {
+  type: "script", label: "Script", plural: "Scripts", roots: ["project"], refs: ["target"], version: 1, lockable: true,
+  refTargets: { target: ELEMENT_TYPES },
+  checkpoints: { refs: (body) => scriptRefs(body as unknown as ScriptBody) },
+  empty: () => emptyScript() as unknown as Body,
+  check: (body, refs) => scriptError(body, refs),
+  remap: (body, ids) => remapScript(body, ids),
+  forget: (body, gone) => forgetInScript(body, gone),
+};
+registerFileType(SCRIPT);
+
+/** What a script's breakdown makes (breakdown.ts): a scene, a character, a prop and so on, for now with properties only. */
+export const BREAKDOWN_FILE_TYPES: readonly FileType[] = BREAKDOWN_TYPES.map((type) => ({
+  type, label: BREAKDOWN_LABELS[type][0], plural: BREAKDOWN_LABELS[type][1], roots: ["project"], version: 1,
+  empty: () => ({}),
+  check: (body) => noKeys(body, BREAKDOWN_LABELS[type][0].toLowerCase()),
+}));
+BREAKDOWN_FILE_TYPES.forEach(registerFileType);
 
 /**
  * INTERIM (#617): a shot list, one shooting day (shotlist.ts): its date and note in the body, its shots in shooting
