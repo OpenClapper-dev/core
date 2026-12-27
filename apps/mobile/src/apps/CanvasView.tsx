@@ -78,11 +78,12 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
 /** The longest wait for the editor's last save as it closes. */
 const CLOSE_MS = 5000;
 /**
- * The Studio's canvas editor in a web view (05-composition.md: the embedded way first). The web view
- * opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
+ * An editor of the Studio in a web view (05-composition.md: the embedded way first): a canvas, or a photo's framing
+ * mode. The web view opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
  * sends it on to the editor page. Back closes it; the editor saves on its own and lets the lock go.
  */
-export function CanvasWeb({ id, name, onClose, active }: { id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
+export const CanvasWeb = (p: { id: string; name: string; onClose: () => void; active: boolean }) => <EditorWeb type="canvas" {...p} />;
+export function EditorWeb({ type: kind, id, name, onClose, active }: { type: "canvas" | "photo"; id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
   const { name: theme } = useTheme();
   const s = useStyles();
   const [error, setError] = useState<string | null>(null);
@@ -100,9 +101,9 @@ export function CanvasWeb({ id, name, onClose, active }: { id: string; name: str
   useBack(close, active);
   return (
     <View style={s.page}>
-      <Header title={name} sub={closing ? "Saving…" : "Canvas · saves on its own"} onBack={close} />
+      <Header title={name} sub={closing ? "Saving…" : `${kind === "photo" ? "Framing" : "Canvas"} · saves on its own`} onBack={close} />
       {error ? <Block><Text style={s.err}>{error}</Text><Hint>The editor needs a connection to the server.</Hint></Block> : (
-        <WebView ref={web} onLoadEnd={() => { loaded.current = true; }} onMessage={(e) => { if (e.nativeEvent.data === "closed") gone(); }} source={{ uri: webUrl(`/#/embed/canvas/${id}?theme=${theme}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
+        <WebView ref={web} onLoadEnd={() => { loaded.current = true; }} onMessage={(e) => { if (e.nativeEvent.data === "closed") gone(); }} source={{ uri: webUrl(`/#/embed/${kind}/${id}?theme=${theme}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
           setSupportMultipleWindows={false} startInLoadingState renderLoading={() => <ActivityIndicator style={{ marginTop: 32 }} />}
           onError={(e) => setError(e.nativeEvent.description || "The editor could not be opened")} onHttpError={(e) => setError(`The server answered ${e.nativeEvent.statusCode}`)} />
       )}

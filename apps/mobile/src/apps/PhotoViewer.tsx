@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Modal, PanResponder, StatusBar, Text, View, type GestureResponderEvent, type ImageSourcePropType, type StyleProp, type ViewStyle } from "react-native";
 import { Image } from "expo-image";
 import { FIXED, num, type } from "../ui";
@@ -14,9 +14,10 @@ const ORIGINAL_AT = 1.2;
 /**
  * A photo that swipes to its neighbours (#557) and, with `zoom`, is pinched or double-tapped larger; a single tap is
  * `onTap`. Plain responder events (no gesture library): the app has none, and these few gestures do not need one.
- * Zoomed past ORIGINAL_AT, `original` is loaded over the preview.
+ * Zoomed past ORIGINAL_AT, `original` is loaded over the preview. `children` are shown in the picture's place (the photo
+ * through a frame) and follow the same gestures.
  */
-export function SwipePhoto({ preview, original, zoom, onPrev, onNext, onTap, style }: { preview: Source; original?: Source | null; zoom?: boolean; onPrev?: () => void; onNext?: () => void; onTap?: () => void; style?: StyleProp<ViewStyle> }) {
+export function SwipePhoto({ preview, original, zoom, onPrev, onNext, onTap, style, children }: { preview: Source; original?: Source | null; zoom?: boolean; onPrev?: () => void; onNext?: () => void; onTap?: () => void; style?: StyleProp<ViewStyle>; children?: ReactNode }) {
   const [view, setView] = useState({ s: 1, x: 0, y: 0 });
   const [full, setFull] = useState(false);
   const cur = useRef(view);
@@ -77,10 +78,11 @@ export function SwipePhoto({ preview, original, zoom, onPrev, onNext, onTap, sty
   }, []);
 
   const src = full && original ? original : preview;
+  const place = { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: view.x }, { translateY: view.y }, { scale: view.s }] } as const;
   return (
     <View style={[{ overflow: "hidden" }, style]} {...responder.panHandlers}>
-      <Image source={src as ImageSourcePropType} placeholder={src === preview ? undefined : (preview as ImageSourcePropType)} placeholderContentFit="contain" contentFit="contain" cachePolicy="disk"
-        style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: view.x }, { translateY: view.y }, { scale: view.s }] }} />
+      {children ? <View pointerEvents="none" style={place}>{children}</View> : <Image source={src as ImageSourcePropType} placeholder={src === preview ? undefined : (preview as ImageSourcePropType)} placeholderContentFit="contain" contentFit="contain" cachePolicy="disk"
+        style={place} />}
     </View>
   );
 }

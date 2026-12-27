@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { TextInput, useWindowDimensions, View } from "react-native";
-import { showMoment } from "@openclapper/model";
+import { photoAspect, showMoment } from "@openclapper/model";
 import { authHeaders, imageUrl } from "../api";
 import { UPLOAD_STATE } from "../browse/uploads";
 import { device } from "../device";
@@ -9,6 +9,7 @@ import { binPhoto, photoFile, placePhotos, renamePhoto, type Holder, type MediaP
 import { discard, queue, queuedUri, retry } from "../media/queue";
 import { useNames } from "../media/values";
 import { Banner, Block, Button, catColor, confirm, FieldRow, FIXED, Header, Hint, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Sheet, toast, type, useTheme } from "../ui";
+import { FramedPicture, PhotoFrames, usePhotoThrough } from "./PhotoFrames";
 import { PhotoProperties } from "./PhotoProperties";
 import { FullPhoto, SwipePhoto } from "./PhotoViewer";
 
@@ -16,7 +17,7 @@ const aovText = (a: { horizontal: number; vertical: number } | null | undefined)
 const when = (iso: string | null) => (iso ? showMoment(iso) : null);
 
 /** A photo's page: the picture to step through the list it was opened from (`list`), its name, facts, place and properties. */
-export function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaPhoto; holders: Holder[]; back: () => void; list: string[]; go: (id: string) => void }) {
+export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { photo: MediaPhoto; holders: Holder[]; back: () => void; list: string[]; go: (id: string) => void; /** Opens the framing mode for this photo. */ onFrames: () => void }) {
   const s = useStyles();
   const { width, height } = useWindowDimensions();
   const dev = device.use(), names = useNames();
@@ -25,6 +26,7 @@ export function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaP
   const [readout, setReadout] = useState<Record<string, string> | null>(q ? (q.meta.readout ?? null) : null);
   const [sheet, setSheet] = useState(false);
   const [full, setFull] = useState(false);
+  const look = usePhotoThrough(p.photo);
   useEffect(() => setName(p.name), [p.name]);
   // Previous and next in the list it was opened from (#557); the ends stop.
   const at = list.indexOf(p.id);
@@ -50,7 +52,9 @@ export function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaP
   return (
     <Screen header={<Header title={names.label(p)} sub={[place_, names.own(p), p.queued ? UPLOAD_STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the recycle bin", onPress: () => void bin() }]} />}
       footer={<Button style={{ flex: 1 }} kind="secondary" icon="layers" label={coll ? `Collection: ${names.label(coll)}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
-      <SwipePhoto key={p.id} preview={preview} onPrev={prev} onNext={next} onTap={() => setFull(true)} style={[s.pic, { height: Math.min(height * 0.5, width * 0.9) }]} />
+      <SwipePhoto key={p.id} preview={preview} onPrev={prev} onNext={next} onTap={() => setFull(true)} style={[s.pic, { height: Math.min(height * 0.5, width * 0.9) }]}>
+        {look.through && look.mode !== "full" && p.photo ? <FramedPicture src={preview} aspect={photoAspect(p.photo)} through={look.through} mode={look.mode} /> : null}
+      </SwipePhoto>
       <FullPhoto visible={full} preview={preview} original={original} label={place_ ?? undefined} onClose={() => setFull(false)} onPrev={prev} onNext={next} />
       {p.queued?.state === "stuck" && <Block><Banner kind="danger" title="The server refused this photo" meta={`${p.queued.error ?? ""} It stays on this device until it is sent or deleted.`}
         action={<View style={{ flexDirection: "row", gap: 8 }}><Button kind="secondary" label="Retry" onPress={() => retry(p.id)} /><Button kind="danger" label="Delete" onPress={() => void confirm({ title: "Delete this photo?", body: "It is deleted from this device for good.", confirmLabel: "Delete", danger: true, icon: "trash" }).then((ok) => { if (ok === true) { discard(p.id); back(); } })} /></View>} /></Block>}
@@ -58,6 +62,7 @@ export function PhotoPage({ photo: p, holders, back, list, go }: { photo: MediaP
         <SectionLabel>Name</SectionLabel>
         <TextInput value={name} onChangeText={setName} onEndEditing={() => { if (name.trim() && name !== p.name) void renamePhoto(p.id, name).catch((e) => toast(`Not renamed: ${(e as Error).message}`, "danger")); }} style={s.input} returnKeyType="done" />
       </Block>
+      {p.photo && <PhotoFrames photo={p.photo} look={look} onEdit={p.queued ? undefined : onFrames} />}
       <Block><SectionLabel>Photo facts</SectionLabel></Block>
       <FieldRow label="Taken" value={when(p.taken)} placeholder="Not known" />
       <FieldRow label="Size" value={p.width && p.height ? `${p.width} × ${p.height}` : null} />
