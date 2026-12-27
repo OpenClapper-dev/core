@@ -35,6 +35,7 @@ import type { BrowserSession } from "../browser";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { picksIn, PICTURES } from "../picking";
 import { progChange, useDoc, useProgDoc, type Item, type ProgDoc } from "../shots/doc";
+import { editsContent, type ContentEditor } from "../shots/open";
 import { coverOf, itemsOf, progressionBody, progressionsOf, timesOf } from "../shots/progression";
 import { Pic } from "../shots/Pic";
 import { see } from "../shots/picture";
@@ -95,6 +96,10 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot({ project: projectId }); }, () => flush(), { off: !shot, realtime: project?.live === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
   lockRef.current = lock;
   const readonly = shot && !lock.editing;
+  // While this window edits, a change of the content made elsewhere on the page goes through it (a drop on a board).
+  const fromOutside = useRef<ContentEditor>(async () => false);
+  fromOutside.current = async (fn) => { if (!lock.held()) return false; change((x) => ({ content: fn(x.content) })); return flushDoc(); };
+  useEffect(() => (lock.editing ? editsContent(f.id, (fn) => fromOutside.current(fn)) : undefined), [f.id, lock.editing]);
   const ro = readonly ? { inert: true, className: "sh-readonly" } : {};
 
   const [tab, setTab] = useState("file");

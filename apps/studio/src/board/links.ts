@@ -11,6 +11,7 @@ import { releaseFile } from "../fileOps";
 import * as store from "../files";
 import { toast, toastError } from "../hosts";
 import { labelOf, readerOf, setValues } from "../props";
+import { contentEditor } from "../shots/open";
 
 /** The project's files as they are now. */
 const filesOf = (projectId: string) => store.getRoot({ project: projectId }).files ?? [];
@@ -64,8 +65,18 @@ function misfitText({ link, file, why }: { link: DropPlan["misfits"][number]["li
 /** Someone else edits the file whose content was to change. */
 class Held extends Error { by: string | null; constructor(by: string | null) { super("held"); this.by = by; } }
 
-/** Changes a file's content list as the server has it now; a type that is edited under a lock is locked for as long. The answer brings the list back. */
-async function saveContent(projectId: string, id: string, edit: ContentEdit): Promise<ContentEdit> {
+/**
+ * Changes a file's content list as the server has it now; a type that is edited under a lock is locked for as long. A
+ * window of this page that edits the file makes the change itself. The answer brings the list back; null: not saved, and
+ * said already.
+ */
+async function saveContent(projectId: string, id: string, edit: ContentEdit): Promise<ContentEdit | null> {
+  const window = contentEditor(id);
+  if (window) {
+    let back: ContentEdit = { add: [], remove: [] };
+    const saved = await window((had) => { const r = editContent(had, edit); back = r.back; return r.list; });
+    return saved ? back : null;
+  }
   const type = filesOf(projectId).find((f) => f.id === id)?.type, holder = fileType(type)?.lockable ? `b${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}` : null;
   if (holder) {
     await api.locksLeft.free(id);
@@ -116,6 +127,7 @@ export function useLinks({ projectId, nameOf, last, undoBoard }: { projectId: st
     for (const x of c.content) {
       try {
         const b = await saveContent(projectId, x.owner, edits.get(x.owner)!);
+        if (!b) continue;
         back.set(x.owner, b);
         // What was so already, on the server, did not change.
         const add = x.add.filter((id) => b.remove.includes(id)), remove = x.remove.filter((id) => b.add.some((a) => a.id === id));
