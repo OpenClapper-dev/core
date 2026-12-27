@@ -48,11 +48,11 @@ type CoreKind = "sketch" | "board" | "photo";
 export const isCoreEmbed = (kind: string): kind is CoreKind => kind === "sketch" || kind === "board" || kind === "photo";
 
 /** How the panels show on this screen, as it is turned; and what is pressed made large enough for a finger (`data-touch`). */
-function useSmallScreen(on: boolean): DockSheets | undefined {
-  const now = () => (on ? sheetsFor(window.innerWidth, window.screen) : undefined);
+function useSmallScreen(): DockSheets | undefined {
+  const now = () => sheetsFor(window.innerWidth, window.screen);
   const [sheets, setSheets] = useState(now);
   useEffect(() => { const read = () => setSheets(now()); window.addEventListener("resize", read); return () => window.removeEventListener("resize", read); }, []);
-  useEffect(() => { if (on) document.documentElement.dataset.touch = sheets ?? ""; }, [sheets]);
+  useEffect(() => { document.documentElement.dataset.touch = sheets ?? ""; }, [sheets]);
   return sheets;
 }
 
@@ -62,7 +62,7 @@ export function EmbedEditor({ kind, id, theme, opens }: { kind: CoreKind; id: st
   const who = user.status === "signed-in" ? user.me.user.id : null;
   useEffect(() => { if (who) void loadPrefs(who, true); }, [who]);
   const [file, setFile] = useState<api.FileRec | null | "gone">(null);
-  const sheets = useSmallScreen(kind !== "photo");
+  const sheets = useSmallScreen();
   useEffect(() => { if (theme === "light" || theme === "dark") setTheme(theme); setOutside({ types: opens, open: (to) => window.ReactNativeWebView?.postMessage(openMessage(to)) }); void boot(); }, []);
   useEffect(() => {
     if (user.status !== "signed-in") return;
@@ -74,7 +74,7 @@ export function EmbedEditor({ kind, id, theme, opens }: { kind: CoreKind; id: st
   if (user.status === "checking" || (user.status === "signed-in" && file === null)) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open the {kind} from the app again.</EmptyState>;
   if (file === "gone" || !file || file.type !== kind || !projectId) return <EmptyState icon={kind === "photo" ? "image" : kind === "board" ? "board" : "brush"} title={`This ${kind} is gone`}>It was deleted, or it is not yours to open.</EmptyState>;
-  if (file.type === "photo") return <EmbeddedPhoto file={file} projectId={projectId} />;
+  if (file.type === "photo") return <EmbeddedPhoto file={file} projectId={projectId} sheets={sheets} />;
   if (file.type === "board") return <EmbeddedBoard file={file} projectId={projectId} sheets={sheets} />;
   return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.live} me={user.me.user} sheets={sheets} />;
 }
@@ -92,11 +92,11 @@ function useClosing(last: () => Promise<unknown>): boolean {
   return closing;
 }
 
-function EmbeddedPhoto({ file, projectId }: { file: api.FileRec; projectId: string }) {
+function EmbeddedPhoto({ file, projectId, sheets }: { file: api.FileRec; projectId: string; sheets: DockSheets | undefined }) {
   const { files } = useRoot({ project: projectId });
   const f = files?.find((x) => x.id === file.id), closing = useClosing(() => saveFrames(file.id));
   if (!files || !f?.photo || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
-  return <div className="fr-standalone"><PhotoEditor hosted f={f} files={files} map={byId(files)} projectId={projectId} active framing onFraming={() => {}} /><Hosts /></div>;
+  return <div className="fr-standalone"><PhotoEditor hosted sheets={sheets} f={f} files={files} map={byId(files)} projectId={projectId} active framing onFraming={() => {}} /><Hosts /></div>;
 }
 
 function EmbeddedBoard({ file, projectId, sheets }: { file: api.FileRec; projectId: string; sheets: DockSheets | undefined }) {

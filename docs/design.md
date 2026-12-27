@@ -98,11 +98,11 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 
 ### On a small screen
 
-An editor that also stands alone in the phone app's web view (`apps/studio/src/embed.tsx`: the sketch, the board) keeps its parts and changes their shape:
+An editor that also stands alone in the phone app's web view (`apps/studio/src/embed.tsx`: the sketch, the board, a photo's framing) keeps its parts and changes their shape:
 
 - **Panels are sheets** (`dock.sheets`, for `AppFrame` and `EditorLayout`) on a page narrower than 900 px (`sheetsFor`): the middle has the whole width, the slim panel (the tools) is a strip with every tool in sight, the others are buttons that open **one panel at a time**. On an upright screen the sheet opens below the middle and is pulled by its head (a list, `tall`, opens taller; pulled down it closes); on one held sideways it opens beside it and the second bar goes into the first. The middle gives way, so what was in the centre of the view stays there. It goes by the screen's shape, not the page's, so the keyboard moves nothing.
 - **What brings up a panel** is still `dockShow`. Selecting something does not: with one panel at a time it is the person who changes it. A file that was asked for ("Choose the file in the Files panel") opens Files, and the choice goes back to where it was asked.
-- **The arrangement** comes from `useEditorPanels` (`panels.ts`): in the phone app one of its own, as sheets always closed at first and never kept.
+- **The arrangement** comes from `useEditorPanels` (`panels.ts`): in the phone app one of its own, as sheets always the same at first (closed; the framing on an upright screen with its list of frames) and never kept.
 - **Sizes for a finger**: `data-touch` on `<html>` raises the heights of controls, rows and bars (`base.css`). Nothing sets a size of its own for the phone. Keys are not shown in menus there.
 - **`hosted`** leaves out the file's icon and name, which the app's header has. A page there has no other window: `openFile` asks the app (`elsewhere.ts`), and what it has no page for is not offered (`opensHere`).
 - **A list of draggable rows** scrolls under a finger (`touch-action: pan-y` on the Layers rows); its order is changed with the arrows.

@@ -251,7 +251,7 @@ export function SketchEditor(props: SketchEditorProps) {
                   <ColourButton value={surface.gridColor ?? 0} label="Grid colour" draw={draw} onChange={(c) => setSurface({ ...surface, gridColor: c })} />
                 </>}
               </PropertyLine>
-              <p className="dr-note">The grid shows only here, not in the sketch's picture.</p>
+              {surface.grid != null && <p className="dr-note">The grid shows only here, not in the sketch's picture.</p>}
             </>
           )}
         </PropertySection>

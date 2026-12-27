@@ -34,11 +34,12 @@ export function usePanels(app: string, initial: DockLayout, variant?: string): [
 
 /**
  * The panels of an editor that also stands alone in the phone app (`hosted`): there it has an arrangement of its own, and
- * on a small screen (`sheets`) its panels are sheets. All of those start closed each time, and nothing of it is kept.
+ * on a small screen (`sheets`) its panels are sheets. They start the same each time, closed or with `open`, and nothing of
+ * it is kept. `bare`: an editor without a panel of tools.
  */
-export function useEditorPanels(app: string, initial: DockLayout, { hosted, sheets, list }: { hosted?: boolean; sheets?: DockSheets; /** The panels that open as sheets. */ list: string[] }): ReturnType<typeof usePanels> {
+export function useEditorPanels(app: string, initial: DockLayout, { hosted, sheets, list, open, bare }: { hosted?: boolean; sheets?: DockSheets; /** The panels that open as sheets. */ list: string[]; open?: string; bare?: boolean }): ReturnType<typeof usePanels> {
   const docked = usePanels(app, initial, hosted ? "hosted" : undefined);
-  const shut = (): DockLayout => ({ left: { tabs: ["tools"] }, bottom: { tabs: list, active: list[0], collapsed: true } });
+  const shut = (): DockLayout => ({ ...(bare ? {} : { left: { tabs: ["tools"] } }), bottom: { tabs: list, active: open ?? list[0], collapsed: !open } });
   const [layout, setLayout] = useState(shut);
   return sheets ? [layout, setLayout, () => setLayout(shut())] : docked;
 }
