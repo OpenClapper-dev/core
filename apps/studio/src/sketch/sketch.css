@@ -19,9 +19,6 @@
 .sk-thread { scale: var(--inv, 1); transform-origin: 0 0; }
 .sk-stage { position: relative; width: min(100cqw, 100cqh * var(--aspect, 4 / 3)); aspect-ratio: var(--aspect, 4 / 3); background: var(--photo-bg, #111); touch-action: none; user-select: none; }
 .sk-surface { position: absolute; inset: 0; }
-/* What is seen through transparent paper while drawing (a progression's picture behind its overlay); never part of the sketch. */
-.sk-backdrop { position: absolute; inset: 0; display: grid; pointer-events: none; }
-.sk-backdrop > * { width: 100%; height: 100%; }
 /* Transparent paper: a checkerboard shows there is nothing under the drawing. */
 .sk-surface.is-clear { background: repeating-conic-gradient(var(--surface-sunken) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px; }
 .dr-over > :is(.sk-pin, .sk-thread) { pointer-events: auto; }

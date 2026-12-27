@@ -17,7 +17,7 @@ export interface RelatedFile {
 }
 
 /** The kinds of reference that make what they point at part of the file that keeps them. */
-const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["item", "overlay"], timeline: ["clip"], board: ["placed", "target"] };
+const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["clip"], timeline: ["clip"], board: ["placed", "target"] };
 /** How far up the story a type stands. A timeline and a board are no part of it: a property that names one makes nothing belong to it. */
 const rank = (type: string) => ["shot", "set", "location"].indexOf(type);
 const owns = (type: string) => OWNER_TYPES.includes(type as OwnerType);

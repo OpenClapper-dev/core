@@ -7,7 +7,7 @@ import type { FileRec } from "../api";
 import { fileSlate } from "../fileKinds";
 import { imageUrl } from "../media";
 import { isClear } from "../sketch/base";
-import { see } from "../shots/picture";
+import { see, small as smaller } from "../shots/picture";
 import { coverOf } from "../shots/progression";
 import { labelOf, type Definition } from "../props";
 import { renderUrl } from "../api";
@@ -31,7 +31,7 @@ export interface Placed {
   outline?: { frame: PhotoFrame; rect: FrameRect };
 }
 
-/** The file whose picture stands for a file: itself, or the cover of a shot, a set or a location (a progression by its first picture). */
+/** The file whose picture stands for a file: itself, or the cover of a shot, a set or a location (a progression by its stage). */
 const pictureOf = (f: FileRec, map: ReadonlyMap<string, FileRec>): string | null => (f.type === "photo" || f.type === "sketch" ? f.id : coverOf(f, map)?.to ?? null);
 
 function through(f: FileRec, t: Through | undefined, presets: Placing["presets"]): Pick<Placed, "crop" | "outline"> & { aspect?: number } {
@@ -49,7 +49,7 @@ export function placedOf(o: Pick<Obj, "file" | "through">, { map, bin, presets }
   }
   const { glyph, color } = fileSlate(f), from = pictureOf(f, map), pic = from ? map.get(from) : undefined, seen = from ? see(from, map) : null;
   const has = pic?.photo?.stored;
-  const small = !seen?.src ? undefined : pic?.type === "photo" ? (has?.thumbnail ? imageUrl(pic.id, "thumbnail") : seen.src) : pic?.rendered ? renderUrl(pic, "thumbnail") : seen.src.replace("size=preview", "size=thumbnail");
+  const small = !seen?.src ? undefined : pic?.type === "photo" ? (has?.thumbnail ? imageUrl(pic.id, "thumbnail") : seen.src) : pic?.rendered ? renderUrl(pic, "thumbnail") : smaller(seen).src;
   const cut = f.type === "photo" ? through(f, o.through, presets) : {};
   return { file: f, label: labelOf(f), glyph, color, small, large: seen?.src, clear: !!pic && isClear(pic), ...cut, aspect: cut.aspect ?? seen?.aspect ?? 4 / 3 };
 }

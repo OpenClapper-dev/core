@@ -1,41 +1,21 @@
-// A shot's progressions as the Studio reads them (docs/features/shots.md, #426 feedback 4): each is a file made
-// inside the shot and listed in its content; its items are "item" references with their time. Pure: the shot
-// window, the cover, the timeline and the tests read them the same way.
-import { DEFAULT_ITEM_MS, itemTimes, newProgression, shotCover, type Cover, type ItemData, type Progression } from "@openclapper/model";
+// A shot's progressions and what stands for a shot, as the Studio reads them (docs/features/shots.md). Pure: the shot's
+// window, every card and row, the board and the timeline read them the same way.
+import { hasClips, shotCover, shotPlays, type Clip, type Cover, type Ref } from "@openclapper/model";
 import type { FileRec } from "../api";
 
-/** An item of a progression: the picture it shows and its data; `key` only tells items apart while editing. */
-export interface Item { key: string; to: string; data: ItemData }
-
-let keys = 0;
-export const itemKey = () => `i${++keys}`;
-
-/** What the readers need of a file (the Studio's records and the cut's both fit). */
-export interface ProgFile { id: string; type: string; deleted_at: string | null; body?: Record<string, unknown>; refs?: { kind: string; to: string; data: Record<string, unknown> | null }[] }
-type Files = ReadonlyMap<string, ProgFile>;
-
-/** A progression file's settings, whatever its stored body lacks. */
-export const progressionBody = (f: Pick<ProgFile, "body"> | undefined): Progression => ({ ...newProgression(), ...(f?.body as Partial<Progression> | undefined) });
-
-/** Its items, in order. */
-export const itemsOf = (f: Pick<ProgFile, "refs"> | undefined): Item[] =>
-  (f?.refs ?? []).filter((r) => r.kind === "item").map((r) => ({ key: itemKey(), to: r.to, data: (r.data ?? { ms: DEFAULT_ITEM_MS }) as unknown as ItemData }));
-
-/** Its overlay sketch, if any. */
-export const overlayOf = (f: Pick<ProgFile, "refs"> | undefined): string | null => f?.refs?.find((r) => r.kind === "overlay")?.to ?? null;
-
-/** How long each item holds, the timing applied. */
-export const timesOf = (p: Progression, items: readonly Pick<Item, "data">[]): number[] => itemTimes(p.timing, items.map((i) => i.data));
+type Files = ReadonlyMap<string, FileRec>;
+const live = (files: Files, id: string) => { const x = files.get(id); return x && !x.deleted_at ? x : undefined; };
+const typeIn = (files: Files) => (id: string) => live(files, id)?.type ?? null;
+const filledIn = (files: Files) => (id: string) => hasClips(live(files, id)?.body);
 
 /** The progressions of a shot: the live progression files its content lists, in that order. */
-export function progressionsOf(shot: Pick<FileRec, "refs">, files: ReadonlyMap<string, FileRec>): FileRec[] {
-  return (shot.refs ?? []).filter((r) => r.kind === "content").map((r) => files.get(r.to)).filter((x): x is FileRec => !!x && x.type === "progression" && !x.deleted_at);
+export function progressionsOf(shot: Pick<FileRec, "refs">, files: Files): FileRec[] {
+  return (shot.refs ?? []).filter((r) => r.kind === "content").map((r) => live(files, r.to)).filter((x): x is FileRec => x?.type === "progression");
 }
 
-/** What a shot, set or location is shown by: the first photo, sketch or progression of its content (a progression through its first item). Null when it has none. */
-export function coverOf(f: Pick<ProgFile, "type" | "refs">, files: Files): Cover | null {
-  if (f.type !== "shot" && f.type !== "set" && f.type !== "location") return null;
-  type Refs = Parameters<typeof shotCover>[0];
-  const live = (id: string) => { const x = files.get(id); return x && !x.deleted_at ? x : undefined; };
-  return shotCover((f.refs ?? []) as Refs, (id) => live(id)?.type ?? null, (id) => (live(id)?.refs ?? []) as Refs);
-}
+/** What a shot, a set or a location is shown by: its first progression with something on it (by its stage), else the first photo or sketch of its content. */
+export const coverOf = (f: Pick<FileRec, "type" | "refs">, files: Files): Cover | null =>
+  f.type === "shot" || f.type === "set" || f.type === "location" ? shotCover((f.refs ?? []) as Ref[], typeIn(files), filledIn(files)) : null;
+
+/** What a clip of this shot plays in a timeline. */
+export const playedBy = (clip: Pick<Clip, "progression">, shot: Pick<FileRec, "refs">, files: Files): Cover | null => shotPlays(clip.progression, (shot.refs ?? []) as Ref[], typeIn(files), filledIn(files));

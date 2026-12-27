@@ -18,7 +18,7 @@ export * from "./areas.ts";
 export * from "./framing.ts";
 export * from "./drawing.ts";
 export * from "./shot.ts";
-export * from "./timeline.ts";
+export * from "./tracks.ts";
 export * from "./layout.ts";
 export * from "./extensions.ts";
 export * from "./daylight.ts";

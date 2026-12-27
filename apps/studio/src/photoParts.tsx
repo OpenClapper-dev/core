@@ -5,6 +5,7 @@ import { renderUrl, type FileRec } from "./api";
 import { bodyOf, collectionOf, photosOf, setColor, setOrder, tintOf } from "./collections";
 import { imageUrl } from "./media";
 import { openFraming } from "./fileOps";
+import { see, small } from "./shots/picture";
 import { coverOf } from "./shots/progression";
 import { labelOf } from "./props";
 
@@ -96,6 +97,8 @@ export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<
   }
   // A board once it was saved; one with nothing on it has no picture.
   if (f.type === "board") return f.rendered && (f.body as { objects?: unknown[] } | undefined)?.objects?.length ? renderUrl(f, "thumbnail") : null;
+  // A progression or a timeline: the stage at its start, once it was drawn; until then the first picture on it.
+  if (f.type === "progression" || f.type === "timeline") return small(see(f.id, map)).src ?? null;
   // A shot, a set or a location: its cover's own thumbnail (cards draw it whole, CoverArt).
   const c = coverOf(f, map);
   const to = c ? map.get(c.to) : undefined;

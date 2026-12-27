@@ -94,7 +94,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
 | Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
-| Shot list, Sketch; Shot, Set, Location, Timeline, Master, Flows | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
+| Shot list, Sketch, Flows | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
 
 ### On a small screen
 
@@ -242,7 +242,7 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 
 **A tooltip** names its button, with its key in brackets, and may add the one consequence the label cannot carry. A button that already shows its name needs none.
 
-**Keys** are never typed into a text: `tip("Undo", "timeline", "undo")` gives "Undo (Ctrl + Z)", `keyFor(scope, action)` the key alone (`apps/studio/src/shortcuts.ts`; a key missing there is added there, with `info` when the element handles it itself). Always the Ctrl spelling, the parts joined with spaces: `Ctrl + Z`, `Ctrl + Shift + Z`, `Alt + ↑`. `Kbd` draws such a string as key caps. A design-system component cannot reach the table and writes its one key by hand in the same form (`PickerField`).
+**Keys** are never typed into a text: `tip("Undo", "tracks", "undo")` gives "Undo (Ctrl + Z)", `keyFor(scope, action)` the key alone (`apps/studio/src/shortcuts.ts`; a key missing there is added there, with `info` when the element handles it itself). Always the Ctrl spelling, the parts joined with spaces: `Ctrl + Z`, `Ctrl + Shift + Z`, `Alt + ↑`. `Kbd` draws such a string as key caps. A design-system component cannot reach the table and writes its one key by hand in the same form (`PickerField`).
 
 **Words:**
 
@@ -264,12 +264,18 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | card | A picture with its name in a grid | tile |
 | instance | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | installation |
 | timeline | The file, and what is in it | the cut |
+| progression | The same inside a shot | sequence |
+| stage | What the clips stand on, with a shape and a colour | canvas, frame, viewer |
+| track | One layer of clips, in front of the ones below it | lane, layer |
+| clip | What is on a track: a file, a drawn object, a shot, a placeholder; it starts and lasts | item, block, hold time |
+| playhead | The moment that is shown | cursor |
+| keyframe | A value of a clip at a time; up to the next one it goes smoothly or holds | point, key |
 | sketch | A drawing on a paper or on one photo, a shot's internal ones too; what is under it is its paper, or its photo | canvas, drawing |
 | board | An endless surface with files on it. The view of Files by a property is Lanes | canvas, mood board |
 | area | A region of a board that links what is dropped into it; it **stands for** a file or a value | section, frame, zone, linker, binding |
 | linked, not linked | Whether the files say what a file's area says | bound, connected |
 | placed file | A file on a board; it stands in several places, a copy of the place is no copy of the file | file object, reference |
-| item | A thing in a shot's content or a progression | entry |
+| item | A thing in a shot's content | entry |
 | refers to | What a reference property does | points at |
 | Settings | On the phone as in the Studio | Setup |
 
@@ -284,6 +290,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 | **Both**: a list's item that can also go onto a target | The lifted item; over a target the small card | `useSort` with `ontoTargets(…)` as its `out` |
 | **A border** | The border itself, live | `useGrip` (a panel, a split), `dragBorder` (anything else with a border) |
 | **A rectangle** | The rectangle; what it touches is selected live | `useMarquee` |
+| **Along time** on tracks: a clip, its edge, a keyframe | The thing itself; a line marks what holds it, the others make room live | `startDrag` with `autoScroll` (`tracks/TracksPanel.tsx`): every move works out the whole body from the one the drag began with |
 | **Moving freely** on a surface, **scrubbing** a value | The thing itself | On a drawing surface `draw.drag` of the drawing module ([below](#drawing-surfaces)); elsewhere each its own for now |
 
 **Always**, and given by `startDrag`, on which all of them run (a drag with rules of its own starts there too, with `useLift` for the lifted item):
@@ -299,13 +306,13 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src`, `packages/draw/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
 
-**Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage, the Timeline's files and clip lengths, the progression's clips.
+**Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage.
 
 **On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room, the scroll view is held (`Screen`'s `still`). Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
 
 ## Drawing surfaces
 
-Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/draw`, #558): the sketch, the board and a flow's stage, any later editor too. Tools, selection, handles, snapping, groups, copies, colours, the layer list, the inspector, undo and the keys are written there once and are the same everywhere; nobody writes a second editing layer. The card "Drawing" of the specimen app (`#/card/drawing`) shows it alone.
+Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/draw`, #558): the sketch, the board, the stage of a progression or a timeline and a flow's stage, any later editor too. Tools, selection, handles, snapping, groups, copies, colours, the layer list, the inspector, undo and the keys are written there once and are the same everywhere; nobody writes a second editing layer. The card "Drawing" of the specimen app (`#/card/drawing`) shows it alone.
 
 - **The surface keeps the document.** `useDraw` gets the stored objects (`DrawObject` in `packages/model`, in fractions of the surface) and hands the changed ones back (`onObjects`); it gets the selection too, since a light or a frame can be selected instead. It never reads a store: a photo's address, what a key is called and who may edit are passed in.
 - **What a surface adds is its own**: things under or over the objects (`DrawObjects`' children and `over`), a press it takes first (`onPress`: a frame's edge, a comment), tools (`tools`), snapping lines (`lines`), a grid (`grid`, a setting any surface may have; moved things snap to one that is shown), rows and inspector lines. Its own things are dragged with `draw.drag` and held with `draw.snapped`, so Esc, a second finger, Ctrl and the history work alike.
@@ -313,6 +320,7 @@ Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/
 - **Units**: stored in fractions, calculated in px of the paper, where both directions are alike. Only `units.ts` converts. Places and sizes are shown and typed in px of the paper, or in the surface's own `unit` (a stage's squares).
 - **A surface without edges** (`endless`, #610: the board): the part in view and how far objects may lie. To the module it is a paper of 1000 × 1000 px whose objects lie anywhere around it, so a stored 1 is 1000 px and nothing else converts; only what is in view snaps, what lies far outside it is not drawn, and no paper holds anything. `plane.ts` has the maths of its view (`viewOn`, `seenIn`), its grid and rows. The box around it is `overflow: clip`, or a focus far outside would scroll it.
 - **Objects of the surface's own** (`own`, the board only: placed files and areas): the module moves, sizes and stacks them, a file as a picture that is never stretched, an area as a box that is taken by its title (`dr-grab`) and pressed through elsewhere; what stands in them, their names and icons in Layers, the double click and the menu's first entries come from the surface.
+- **Clips as objects** (`tracks`, #611): on a progression's or a timeline's stage each object stands for a clip at the playhead (`apps/studio/src/tracks/onStage.ts` turns clips into objects and changes back into clips). There are no groups, a track is locked and hidden instead of an object, `without` leaves out tools, and `centred` names what is sized around its middle.
 - **What a move takes along and what a drop means** are the surface's: `carried` names the objects that go with the moved ones (and are copied with them), `onDropped` is told of every drag that is let go, inside its step, with the objects as they were before.
 - **Sizing** (#575, #589): one selection box with eight handles for one object, a group and several; Move stretches, Scale (K) and the chain keep the ratio, Alt holds the centre, Ctrl switches snapping off. Handles are white in the same blue in both themes, so they show on dark and on light objects.
 - **Text** (#571): laid out only in the module (`text.ts` with the browser's measure); whoever else draws a text takes its lines from the object through `textDrawing` (`packages/model`) and never wraps or measures. The size a new text starts with is passed in and handed back (`textSize`, `onTextSize`: the account's preferences).

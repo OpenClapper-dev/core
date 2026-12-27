@@ -9,8 +9,8 @@ import { emptySketch, sketchError } from "./sketch.ts";
 import { boardError, emptyBoard, forgetFiles, PLACEABLE, remapBoard } from "./board.ts";
 import { photoFramesError } from "./framing.ts";
 import { filterError } from "./filters.ts";
-import { emptyShot, newProgression, placeError, progressionError, shotError } from "./shot.ts";
-import { emptyTimeline, remapTimeline, timelineError } from "./timeline.ts";
+import { emptyShot, placeError } from "./shot.ts";
+import { emptyTracks, forgetInTracks, remapTracks, tracksError } from "./tracks.ts";
 import { BUILTIN_LAYOUTS, copyLayout, layoutError } from "./layout.ts";
 import { defaultPattern, definitionError, MAX_DIGITS } from "./properties.ts";
 import { deviceKind } from "./extensions.ts";
@@ -98,7 +98,6 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   lensNames: (v) => oneOf(v, ["phone", "focal"]),
   // Collection mode asks for a name when a collection starts, when it ends, or never.
   askCollectionName: (v) => oneOf(v, ["never", "start", "end"]),
-  // How long a clip added to a timeline holds, unless the timeline says otherwise (docs/features/timeline.md).
   // The size of a drawing's text used last (#571), as a text keeps it: the next new one starts with it.
   textSize: (v) => typeof v === "number" && v >= 0.01 && v <= TEXT_SIZE_MAX,
   // The stencils used last in a drawing (#553), by name, the latest first.
@@ -107,6 +106,7 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   lightParamsHidden: (v) => isRecord(v) && Object.keys(v).length <= 50 && Object.entries(v).every(([model, list]) => /^[a-z0-9-]{1,40}$/.test(model) && idList(list, LIGHT_PARAM_IDS)),
   // What a flow keyframe's panel leaves out (#426), in the Studio and on the device: its time, margins, parameters.
   keyframeFieldsHidden: (v) => idList(v, [...KEYFRAME_FIELD_IDS, ...LIGHT_PARAM_IDS]),
+  // How long a new clip of a progression or a timeline lasts (docs/features/timeline.md).
   clipHoldMs: (v) => typeof v === "number" && Number.isInteger(v) && v >= 100 && v <= 3_600_000,
   // The file browser's table per kind of list (#426): which columns show, in order, and their widths.
   columns: (v) => isRecord(v) && Object.keys(v).length <= 40 && Object.entries(v).every(([kind, c]) => /^[a-z-]{1,30}$/.test(kind) && isRecord(c)
@@ -324,21 +324,22 @@ export const FILTER: FileType = {
 export const SHOT: FileType = {
   type: "shot", label: "Shot", plural: "Shots", roots: ["project"], refs: ["content"], version: 3, lockable: true,
   empty: () => emptyShot() as unknown as Body,
-  check: (body, refs) => shotError(body, refs),
+  check: (body, refs) => placeError("shot", body, refs),
   upgrade: () => ({}),
 };
 
 /**
- * A progression (#426 feedback 4): pictures of one shot over time, an internal file of that shot listed in
- * its content. Its items ("item" references, with their time) show photos and sketches, its overlay
- * is a sketch (`refTargets`); its body keeps the timing and the overlay's switch.
- * It is edited under its shot's lock (the Worker checks the parent's lock for it).
+ * A progression (tracks.ts, #611): one shot over time, a stage with tracks of photos, sketches and drawn objects. An
+ * internal file of that shot, listed in its content and edited under its shot's lock (the Worker checks the parent's lock
+ * for it). Its "clip" references are the files it shows.
  */
 export const PROGRESSION: FileType = {
-  type: "progression", label: "Progression", plural: "Progressions", roots: ["project"], refs: ["item", "overlay"], version: 1, insideOf: ["shot"],
-  refTargets: { item: ["photo", "sketch"], overlay: ["sketch"] },
-  empty: () => newProgression() as unknown as Body,
-  check: (body, refs) => progressionError(body, refs),
+  type: "progression", label: "Progression", plural: "Progressions", roots: ["project"], refs: ["clip"], version: 1, insideOf: ["shot"], rendered: true,
+  refTargets: { clip: ["photo", "sketch"] },
+  empty: () => emptyTracks() as unknown as Body,
+  check: (body, refs) => tracksError("progression", body, refs),
+  remap: (body, ids) => remapTracks(body, ids),
+  forget: (body, gone) => forgetInTracks(body, gone),
 };
 
 /** A set (09a-places.md): the place in the story where a scene plays (Motiv). Properties and a content list. */
@@ -398,15 +399,16 @@ export const PRESET: FileType = {
 };
 
 /**
- * A timeline (06-timeline.md): a rough cut of clips in order, edited by one person at a time. The clips are in
- * the body; each clip with a file keeps a "clip" reference, which shows a photo, a sketch or a shot (`refTargets`).
+ * A timeline (tracks.ts, #611): the same stage and tracks for the project, where a clip can also be a whole shot, which
+ * plays one of its progressions (a "target" reference where the clip names one). Edited by one person at a time.
  */
 export const TIMELINE: FileType = {
-  type: "timeline", label: "Timeline", plural: "Timelines", roots: ["project"], refs: ["clip"], version: 1, lockable: true,
-  refTargets: { clip: ["photo", "sketch", "shot"] },
-  empty: () => emptyTimeline() as unknown as Body,
-  check: (body, refs) => timelineError(body, refs),
-  remap: (body, ids) => remapTimeline(body, ids),
+  type: "timeline", label: "Timeline", plural: "Timelines", roots: ["project"], refs: ["clip", "target"], version: 1, lockable: true, rendered: true,
+  refTargets: { clip: ["photo", "sketch", "shot"], target: ["progression"] },
+  empty: () => emptyTracks() as unknown as Body,
+  check: (body, refs) => tracksError("timeline", body, refs),
+  remap: (body, ids) => remapTracks(body, ids),
+  forget: (body, gone) => forgetInTracks(body, gone),
 };
 
 registerFileType(SKETCH);
