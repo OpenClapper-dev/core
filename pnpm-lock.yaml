@@ -169,6 +169,9 @@ importers:
       '@openclapper/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@openclapper/draw':
+        specifier: workspace:*
+        version: link:../../packages/draw
       '@openclapper/model':
         specifier: workspace:*
         version: link:../../packages/model
@@ -188,6 +191,9 @@ importers:
       '@openclapper/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@openclapper/draw':
+        specifier: workspace:*
+        version: link:../../packages/draw
       '@openclapper/ext-flows':
         specifier: workspace:*
         version: link:../../packages/ext-flows
@@ -247,6 +253,19 @@ importers:
 
   packages/design:
     dependencies:
+      '@openclapper/model':
+        specifier: workspace:*
+        version: link:../model
+    devDependencies:
+      preact:
+        specifier: ^10.27.0
+        version: 10.29.8
+
+  packages/draw:
+    dependencies:
+      '@openclapper/design':
+        specifier: workspace:*
+        version: link:../design
       '@openclapper/model':
         specifier: workspace:*
         version: link:../model

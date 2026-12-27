@@ -1,0 +1,22 @@
+{
+  "name": "@openclapper/draw",
+  "private": true,
+  "version": "0.0.0",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@openclapper/design": "workspace:*",
+    "@openclapper/model": "workspace:*"
+  },
+  "peerDependencies": {
+    "preact": "^10.27.0"
+  },
+  "devDependencies": {
+    "preact": "^10.27.0"
+  }
+}

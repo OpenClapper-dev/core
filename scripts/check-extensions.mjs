@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const ROOTS = ["apps/worker/src", "apps/studio/src", "apps/mobile/src", "apps/mobile/App.tsx", "apps/admin/src", "packages/model/src", "packages/design/src", "packages/fov-math/src", "packages/service-kit/src"];
+const ROOTS = ["apps/worker/src", "apps/studio/src", "apps/mobile/src", "apps/mobile/App.tsx", "apps/admin/src", "packages/model/src", "packages/design/src", "packages/draw/src", "packages/fov-math/src", "packages/service-kit/src"];
 const IMPORT = /(?:import|export)\s[^"'`;]*?from\s*["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)|^\s*import\s*["']([^"']+)["']/gm;
 const isExt = (spec, file) => spec.startsWith("@openclapper/ext-") || (spec.startsWith(".") && path.relative(process.cwd(), path.resolve(path.dirname(file), spec)).split(path.sep).includes("ext"));
 
