@@ -58,7 +58,7 @@
 
 /* The toolbar's own. */
 .sc-type { display: inline-flex; width: 148px; } .sc-type > * { width: 100%; }
-.sc-find { display: inline-flex; align-items: center; gap: var(--space-3); } .sc-find > .oc-input { width: 170px; }
+.sc-find { flex: 0 1 auto; min-width: 72px; display: inline-flex; align-items: center; gap: var(--space-3); } .sc-find > .oc-input { flex: 0 1 170px; min-width: 0; }
 .sc-find__n { font-size: var(--font-size-2xs); color: var(--text-secondary); white-space: nowrap; }
 
 /* The scenes and the checkpoints. */

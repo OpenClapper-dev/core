@@ -170,7 +170,7 @@ The checkpoint's scenes (by their heading's id) and names (by type and words) ag
 
 ### The review (`script/Review.tsx`, `reviewText.ts`)
 
-It takes the text's place in the script's window: the rows at the left, the checkpoint's text at the right. Rows are grouped by Scenes, Sets, Characters and each category; each says what will happen with what is chosen. A click shows the place in the text. Shown are Changes, Conflicts or Everything; a group folds and has Skip all; the line above says what Apply does. A change of the project meanwhile is compared at once, the choices stay.
+It takes the text's place in the script's window: the rows at the left, the checkpoint's text at the right. Rows are grouped by Scenes, Sets, Characters and each category; each says what will happen with what is chosen. A click shows the place in the text. Shown are Changes, Conflicts or Everything; a group folds and has Skip all; the line above says what Apply does. A change of the project meanwhile is compared at once, the choices stay. In a narrow window the text keeps 300 px and each row's choice stands below it.
 
 ### Applying (`apps/worker/src/breakdowns.ts`)
 
@@ -186,12 +186,12 @@ In the table `breakdowns` ([data model](../data-model.md)), beside the script an
 
 ### What the script is linked to
 
-- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), new (a star). Its menu shows the scene in Files and opens the set.
+- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), without a scene file (a star: new, or the file was deleted). Its menu shows the scene in Files and opens the set.
 - **On the page**, with the caret in a heading, the scene's file and its set stand above it. A tag's card names its file.
 
 ### Locking the scene numbers
 
-⋯, "Lock the scene numbers", also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. "Unlock the scene numbers" counts them again.
+⋯, "Lock the scene numbers", also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. "Unlock the scene numbers", offered while any is fixed, counts them again.
 
 ## Import
 
