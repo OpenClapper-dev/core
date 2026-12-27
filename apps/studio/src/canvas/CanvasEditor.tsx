@@ -271,8 +271,11 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const setSurfaceKind = (k: "photo" | "blank") => {
     if (k === surface.kind || k !== "blank") return;
     setSelF(null);
+    // The paper and its photo change together: one step.
+    props.steps.begin();
     change((b) => ({ ...b, frames: [], picture: null, surface: { kind: "blank", aspect: base?.aspect ?? 16 / 9, color: "#ffffff" } }));
     props.onBase(null);
+    props.steps.end();
   };
   const layersTab = <DrawLayers draw={draw} foot={
     <div className={cx("dr-row dr-row--root", rootSel && "is-current")} onClick={() => { setSel([]); setSelF(null); setRootSel(true); setTab("properties"); }}><span className="dr-row__twist" /><Icon name={photo ? "image" : "file"} /><span className="dr-row__name">{photo ? base?.name ?? "Photo" : "Paper"}<small> · the surface</small></span><Icon name="lock" size={12} /></div>
@@ -293,7 +296,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
             </>
           ) : surface.kind === "blank" && size && (
             <>
-              <PropertyLine label="Under">{photoPicker(null, (id) => { setSurface({ kind: "photo" }); props.onBase(id); }, "Put a photo underneath…")}</PropertyLine>
+              <PropertyLine label="Under">{photoPicker(null, (id) => { props.steps.begin(); setSurface({ kind: "photo" }); props.onBase(id); props.steps.end(); }, "Put a photo underneath…")}</PropertyLine>
               <PropertyLine label="Size">
                 <NumberInput size="sm" className="dr-px" aria-label="Width" value={Math.round(size[0])} unit="W" min={16} max={20000} step={10} commitOnBlur onChange={(w) => resize(w, size[1])} />
                 <NumberInput size="sm" className="dr-px" aria-label="Height" value={Math.round(size[1])} unit="H" min={16} max={20000} step={10} commitOnBlur onChange={(h) => resize(size[0], h)} />

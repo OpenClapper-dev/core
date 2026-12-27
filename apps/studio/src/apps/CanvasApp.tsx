@@ -24,6 +24,9 @@ import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
 import { labelOf } from "../props";
 
+/** What is edited: the body and the base photo under it. */
+interface Doc { doc: CanvasBody; baseId: string | null }
+
 const SAVE_AFTER_MS = 700;
 const RENEW_MS = 20_000;
 /** How long a lock holds without a renewal (the Worker's LOCK_MS). */
@@ -72,8 +75,9 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   const [lockUntil, setLockUntil] = useState<string | null>(null);
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
   const [flow, setFlow] = useState<{ start?: Partial<ReturnType<typeof draftOf>>; done: (id: string, body: PresetBody) => void } | null>(null);
-  const hist = useRef<History<CanvasBody> | null>(null);
-  const history = (hist.current ??= new History<CanvasBody>());
+  // A step of the history is the body with its base photo, which is a reference of the file: one without the other could not be saved.
+  const hist = useRef<History<Doc> | null>(null);
+  const history = (hist.current ??= new History<Doc>());
   const [, tick] = useState(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef({ doc, baseId });
@@ -244,20 +248,15 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   }
   const schedule = () => { setStatus("waiting"); if (pending.current) clearTimeout(pending.current); pending.current = setTimeout(() => void save(), SAVE_AFTER_MS); };
 
-  const show = (b: CanvasBody) => { setDoc(b); latest.current = { ...latest.current, doc: b }; tick((n) => n + 1); schedule(); send({ doc: true }); };
-  const change = (b: CanvasBody) => {
+  const show = (to: Doc) => { apply(to.doc, to.baseId); tick((n) => n + 1); schedule(); send({ doc: true }); };
+  const change = (b: CanvasBody, baseId = latest.current.baseId) => {
     if (!held.current) return;
-    history.record(latest.current.doc);
-    show(b);
+    history.record(latest.current);
+    show({ doc: b, baseId });
   };
-  const jump = (to: CanvasBody | undefined) => { if (to && held.current) show(to); };
+  const jump = (to: Doc | undefined) => { if (to && held.current) show(to); };
   const steps: Steps = { begin: () => history.begin(), end: () => history.end(), cancel: () => jump(history.cancel()) };
-  const setBase = (pid: string | null) => {
-    setBaseId(pid); latest.current = { ...latest.current, baseId: pid };
-    if (pid && latest.current.doc.surface.kind !== "photo") { const b: CanvasBody = { ...latest.current.doc, surface: { kind: "photo" } }; setDoc(b); latest.current = { ...latest.current, doc: b }; }
-    schedule();
-    send({ doc: true });
-  };
+  const setBase = (pid: string | null) => { const { doc: b } = latest.current; change(pid && b.surface.kind !== "photo" ? { ...b, surface: { kind: "photo" } } : b, pid); };
 
   return (
     <>
@@ -265,7 +264,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
         onChange={change} onBase={setBase} active={active} hosted={hosted} title={file.name} me={me} nameOf={nameOf} backdrop={backdrop}
         access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}
-        undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current.doc)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current.doc)) }}
+        undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current)) }}
         onNewPreset={(start, then) => setFlow({ start: start ? { format: start.format, formatName: null, multiplier: start.multiplier, squeeze: start.squeeze, delivery: start.delivery, lenses: "primes", primes: [start.focal] } : undefined, done: (pid, body) => then(pid, start && focalsOf(body.lenses).includes(start.focal) ? start.focal : focalsOf(body.lenses)[0]) })}
         status={status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : !editing ? (connected ? "Read-only, live" : "Read-only · updated every 5 s") : connected ? "Saved · live" : "Saved"} />
       {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} onCreated={(pid, body) => flow.done(pid, body)} onClose={() => setFlow(null)} />}
