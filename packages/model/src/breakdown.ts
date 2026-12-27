@@ -44,6 +44,8 @@ export const SYSTEM_PROPERTIES: readonly SystemProperty[] = [
   { key: "scene.set", name: "Plays in", def: onScene({ field: "reference", targets: ["set"], many: false }) },
   { key: "scene.synopsis", name: "Synopsis", def: onScene({ field: "text" }) },
   { key: "scene.script", name: "Script", def: onScene({ field: "reference", targets: ["script"], many: false }) },
+  // Cut from the script and kept in the project: the word a breakdown has for it.
+  { key: "scene.omitted", name: "Omitted", def: onScene({ field: "yesno" }) },
   ...ELEMENT_TYPES.map((t): SystemProperty => ({ key: elementKey(t), name: BREAKDOWN_LABELS[t][1], def: onScene({ field: "reference", targets: [t], many: true }, "Breakdown") })),
   { key: "shot.scene", name: "Scene", def: { field: "reference", targets: ["scene"], many: false, section: "Script", attached: [{ type: "shot" }] } },
 ];

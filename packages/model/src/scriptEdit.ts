@@ -275,3 +275,10 @@ export function findText(els: Els, query: string): { i: number; from: number; to
   });
   return out;
 }
+
+// ---------- Scene numbers ----------
+
+/** Writes each scene's counted number into its heading, so it stays whatever comes between (a new scene is then 12A). */
+export function lockNumbers(els: Els): ScriptElement[] { const n = new Map(scenesOf(els).map((s) => [s.id, s.number])); return els.map((e) => (e.type === "scene" && !e.number ? { ...e, number: n.get(e.id)! } : e)); }
+/** Takes every fixed number away: they are counted again. */
+export const unlockNumbers = (els: Els): ScriptElement[] => els.map((e) => { if (!e.number) return e; const { number: _, ...rest } = e; return rest; });

@@ -11,9 +11,24 @@ import { tellRoom } from "./live.ts";
 import { assertNotLocked } from "./sketches.ts";
 import type { Role } from "./tenancy.ts";
 
-interface Row { id: string; file_id: string; name: string; auto: number; created_at: string; created_by: string | null; body?: string; body_version: number }
-const COLS = "id, file_id, name, auto, created_at, created_by, body_version";
-const toApi = (r: Row) => ({ id: r.id, name: r.name, auto: r.auto === 1, created_at: r.created_at, created_by: r.created_by });
+interface Row { id: string; file_id: string; name: string; auto: number; created_at: string; created_by: string | null; body?: string; body_version: number; broken_down?: string | null; last?: number }
+/** With when it was last broken down, and whether that is the breakdown the next one is compared with. */
+const COLS = `id, file_id, name, auto, created_at, created_by, body_version, (SELECT max(b.at) FROM breakdowns b WHERE b.checkpoint_id = checkpoints.id) AS broken_down,
+  id IS (SELECT b.checkpoint_id FROM breakdowns b WHERE b.file_id = checkpoints.file_id ORDER BY b.at DESC, b.rowid DESC LIMIT 1) AS last`;
+const toApi = (r: Row) => ({ id: r.id, name: r.name, auto: r.auto === 1, created_at: r.created_at, created_by: r.created_by, broken_down: r.broken_down ?? null, last: r.last === 1 });
+
+/** The script of a breakdown's route: the one type that is broken down. */
+export async function scriptOf(ctx: Ctx, id: string, min: Role) {
+  const { f } = await fileWith(ctx, id, min);
+  if (f.type !== "script" || !f.project_id) throw new HttpError(400, "only a script is broken down");
+  return f;
+}
+/** A checkpoint of this file, by its id. */
+export async function findCheckpoint(env: Env, fileId: string, id: string): Promise<string> {
+  const r = await env.DB.prepare("SELECT id FROM checkpoints WHERE id = ?1 AND file_id = ?2").bind(assertUuid(id, "checkpoint"), fileId).first<{ id: string }>();
+  if (!r) throw new HttpError(404, "checkpoint not found");
+  return r.id;
+}
 
 /** The file of a route, of a type that has checkpoints. */
 async function fileWith(ctx: Ctx, id: string, min: Role) {
@@ -77,9 +92,11 @@ export function registerCheckpointRoutes(r: Router<Ctx>) {
     return json({ checkpoint: toApi((await env.DB.prepare(`SELECT ${COLS} FROM checkpoints WHERE id = ?1`).bind(cid).first<Row>())!) }, had ? 200 : 201);
   });
 
-  /** Deletes one for good. One that is gone already is no error. */
+  /** Deletes one for good. One that is gone already is no error; the one the last breakdown was made from stays, the next is compared with it. */
   r.on("DELETE", "/api/files/:id/checkpoints/:checkpoint", async (ctx, { id, checkpoint }) => {
     const { f } = await fileWith(ctx, id, "editor"), cid = assertUuid(checkpoint, "checkpoint");
+    const had = await ctx.env.DB.prepare(`SELECT ${COLS} FROM checkpoints WHERE id = ?1 AND file_id = ?2`).bind(cid, f.id).first<Row>();
+    if (had?.last) throw new HttpError(409, "the script was last broken down from this checkpoint; the next breakdown is compared with it, so it stays");
     await ctx.env.DB.prepare("DELETE FROM checkpoints WHERE id = ?1 AND file_id = ?2").bind(cid, f.id).run();
     changedOnly(ctx, f.id);
     return json({ deleted: cid });
@@ -101,7 +118,7 @@ export function registerCheckpointRoutes(r: Router<Ctx>) {
     await env.DB.batch([
       ...(same ? [] : [
         KEEP(env, kept, f.id, "", 1, tenant.userId, at),
-        env.DB.prepare("DELETE FROM checkpoints WHERE file_id = ?1 AND auto = 1 AND id NOT IN (SELECT id FROM checkpoints WHERE file_id = ?1 AND auto = 1 AND id != ?3 ORDER BY created_at DESC, id LIMIT ?2) AND id NOT IN (?3, ?4)").bind(f.id, MAX_AUTO_CHECKPOINTS - 1, kept, row.id),
+        env.DB.prepare("DELETE FROM checkpoints WHERE file_id = ?1 AND auto = 1 AND id NOT IN (SELECT id FROM checkpoints WHERE file_id = ?1 AND auto = 1 AND id != ?3 ORDER BY created_at DESC, id LIMIT ?2) AND id NOT IN (?3, ?4) AND id NOT IN (SELECT checkpoint_id FROM breakdowns WHERE file_id = ?1 AND checkpoint_id IS NOT NULL)").bind(f.id, MAX_AUTO_CHECKPOINTS - 1, kept, row.id),
       ]),
       env.DB.prepare("UPDATE files SET body = ?2, body_version = ?3, updated_at = ?4 WHERE id = ?1").bind(f.id, JSON.stringify(save.body), save.version, at),
       ...writeRefs(env, f.id, save.refs),
