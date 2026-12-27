@@ -33,7 +33,8 @@ function keyName(e: KeyboardEvent): string {
   const digit = e.altKey && /^Digit[0-9]$/.test(e.code) ? e.code.slice(5) : null;
   if (digit) return `${e.metaKey || e.ctrlKey ? "Mod+" : ""}Alt+${e.shiftKey ? "Shift+" : ""}${digit}`;
   const letter = e.altKey && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : null;
-  const key = letter ? (e.shiftKey ? letter : letter.toLowerCase()) : e.key;
+  // Shift says which case a letter is, not Caps Lock: with that on (names in a script), Ctrl + Z is still undo.
+  const key = letter || /^[a-z]$/i.test(e.key) ? (e.shiftKey ? (letter ?? e.key).toUpperCase() : (letter ?? e.key).toLowerCase()) : e.key;
   return `${e.metaKey || e.ctrlKey ? "Mod+" : ""}${e.altKey ? "Alt+" : ""}${e.shiftKey && key.length > 1 ? "Shift+" : ""}${key}`;
 }
 
