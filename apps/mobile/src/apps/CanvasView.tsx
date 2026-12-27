@@ -87,7 +87,7 @@ export function CanvasWeb({ id, name, onClose, active }: { id: string; name: str
   const close = () => { void loadLibrary(); onClose(); };
   useBack(close, active);
   return (
-    <View style={{ flex: 1 }}>
+    <View style={s.page}>
       <Header title={name} sub="Canvas · saves on its own" onBack={close} />
       {error ? <Block><Text style={s.err}>{error}</Text><Hint>The editor needs a connection to the server.</Hint></Block> : (
         <WebView source={{ uri: webUrl(`/#/embed/canvas/${id}?theme=${theme}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
@@ -99,6 +99,8 @@ export function CanvasWeb({ id, name, onClose, active }: { id: string; name: str
 }
 
 const useStyles = makeStyles((c) => ({
+  // It lies over the list it was opened from.
+  page: { flex: 1, backgroundColor: c.bg },
   dim: { position: "absolute", backgroundColor: FIXED.mask },
   frame: { position: "absolute", borderWidth: 2, borderColor: FIXED.white },
   err: { ...type("body", "semibold"), color: c.danger },

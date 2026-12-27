@@ -8,6 +8,8 @@
 /* What a tool draws with, in a row of its own in a narrow window. */
 .cv-opts { background: var(--surface-sunken); }
 .cv-opts > .dr-toolopts { margin: 0; border: 0; padding-left: var(--space-3); }
+/* No wider than the panel, whatever the text size (the tablet's web view follows the system's). */
+.cv-inspector :is(.oc-menu-host, .oc-menu-host > span):has(> .cv-pickphoto, > span > .cv-pickphoto) { min-width: 0; max-width: 100%; }
 .cv-pickphoto { min-width: 0; max-width: 100%; }
 .cv-pickphoto > span { min-width: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
 
