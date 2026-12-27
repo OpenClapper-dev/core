@@ -102,9 +102,14 @@
 .dr-band { position: absolute; border: calc(1px * var(--inv, 1)) dashed var(--accent); background: var(--marquee); }
 .dr-eraser { position: absolute; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .4); }
 
-/* The bar */
-.dr-toolopts { display: inline-flex; align-items: center; gap: var(--space-5); margin-left: var(--space-5); padding-left: var(--space-5); border-left: var(--border-w) solid var(--border-divider); }
-.dr-toolnum { display: inline-flex; flex: 0 1 200px; min-width: 130px; }
+/* The bar. In a narrow window what the tool draws with scrolls sideways (it fades out where there is more). */
+.dr-toolopts { display: inline-flex; align-items: center; gap: var(--space-5); min-width: 0; margin-left: var(--space-5); padding: 4px 4px 4px var(--space-5); border-left: var(--border-w) solid var(--border-divider); overflow-x: auto; scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 var(--dr-more-l), #000 calc(100% - var(--dr-more-r)), transparent); animation: dr-more linear both; animation-timeline: scroll(self inline); }
+.dr-toolopts > * { flex: none; }
+@property --dr-more-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --dr-more-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes dr-more { from { --dr-more-l: 0px; --dr-more-r: 24px; } 10%, 90% { --dr-more-l: 24px; --dr-more-r: 24px; } to { --dr-more-l: 24px; --dr-more-r: 0px; } }
+.dr-toolnum { display: inline-flex; width: 200px; }
 .dr-range { display: flex; align-items: center; gap: var(--space-4); width: 150px; }
 .dr-range > :first-child { flex: 1; min-width: 0; }
 .dr-range b { flex: none; min-width: 48px; text-align: right; font-weight: 500; }

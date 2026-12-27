@@ -3,7 +3,13 @@
 .cv--hosted { position: relative; inset: auto; flex: 1; min-height: 0; min-width: 0; }
 .cv-work { position: relative; flex: 1; min-height: 0; display: flex; }
 .cv-editor { flex: 1; min-height: 0; min-width: 0; }
-.cv-title { padding: 0 var(--space-3); }
+.cv-title { flex: 0 1 auto; line-height: 1.4; min-width: 5em; padding: 0 var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv-editor > .oc-toolbar > :not(.cv-title, .dr-toolopts) { flex-shrink: 0; }
+/* What a tool draws with, in a row of its own in a narrow window. */
+.cv-opts { background: var(--surface-sunken); }
+.cv-opts > .dr-toolopts { margin: 0; border: 0; padding-left: var(--space-3); }
+.cv-pickphoto { min-width: 0; max-width: 100%; }
+.cv-pickphoto > span { min-width: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
 
 /* The stage. The world holds everything and is what Crop zooms; the surface is the photo or the paper. */
 .cv-fit { position: absolute; inset: 0; display: grid; place-items: center; padding: 28px; box-sizing: border-box; container-type: size; overflow: hidden; }

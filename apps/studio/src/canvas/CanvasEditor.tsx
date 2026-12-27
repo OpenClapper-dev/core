@@ -100,6 +100,16 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { if (props.page && root.current) props.page.current = root.current.ownerDocument; });
+  /** Too narrow for what a tool draws with beside the rest of the toolbar: it gets a row of its own, always there while editing, so the paper keeps its size (as on a flow's stage). */
+  const [width, setWidth] = useState(Infinity);
+  useEffect(() => {
+    const el = root.current, win = el?.ownerDocument.defaultView;
+    if (!el || !win) return;
+    const watch = new win.ResizeObserver(() => setWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const narrow = width < (props.body.surface.kind === "photo" ? 1300 : 1080);
   const [redraw, setRedraw] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const [sideA, setSideA] = useState<string | null>(null);
@@ -227,7 +237,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   // ---------- The paper ----------
   const look = (l: Look, set: (l: Look) => void) => ([["exposure", "Exposure", -2, 2], ["contrast", "Contrast", -0.6, 0.6], ["saturation", "Saturation", -1, 1]] as const).map(([k, label, min, max]) => <PropertyLine key={k} label={label}><NumberSlider label={label} min={min} max={max} step={0.02} digits={2} value={l[k]} onChange={(v) => set({ ...l, [k]: v })} /></PropertyLine>);
   const photoPicker = (value: string | null, onPick: (id: string) => void, label: string) => (
-    <Popover maxWidth={420} trigger={<Button size="sm" icon="image" iconAfter="chevron-down">{photos.find((p) => p.id === value)?.label ?? label}</Button>}>
+    <Popover maxWidth={420} trigger={<Button size="sm" className="cv-pickphoto" icon="image" iconAfter="chevron-down"><span>{photos.find((p) => p.id === value)?.label ?? label}</span></Button>}>
       <PhotoGrid photos={photos.map((p) => ({ ...p, title: p.label === p.name ? p.name : `${p.label} · ${p.name}` }))} value={value} onPick={onPick} />
     </Popover>
   );
@@ -432,6 +442,10 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [move, scaleTool, ...rest] = draw.tools.map((t) => ({ ...t, kbd: kbd(t) }));
   const photoImg = photo && base ? <img className="cv-photo" src={base.src} alt="" draggable={false} style={{ filter: lookFilter(surface.kind === "photo" ? surface.look : undefined) }} /> : null;
   const label = (f: Frame) => (f.kind === "preset" ? presets.find((q) => q.id === f.preset)?.name ?? "preset" : f.kind === "free" ? "free-form" : "aspect");
+  const drawOptions = <DrawOptions draw={draw} own={<>
+    {tool === "picture" && <>{photoPicker(placing, setPlacing, "Choose a photo")}<span className="oc-meta">click on the canvas to place it</span></>}
+    {tool === "comment" && <span className="oc-meta">{redraw ? "click a point or drag a region: the comment moves there" : "click a point, or drag a region to comment on"}</span>}
+  </>} />;
   const filled = { width: `${scale * 100}%`, height: `${scale * 100}%` };
   const inner = (f: Frame, fr: NonNullable<ReturnType<typeof rectOf>>) => fr.inner && <span className="cv-frame__inner" style={{ width: `${(fr.inner.w / fr.w) * 100}%`, height: `${(fr.inner.h / fr.h) * 100}%` }}><span>{DELIVERIES.find((d) => d.ratio === (f.delivery ?? presetMap.get(f.preset ?? "")?.delivery))?.label ?? "delivery"}</span></span>;
   return (
@@ -444,21 +458,18 @@ export function CanvasEditor(props: CanvasEditorProps) {
           { id: "frames", title: `Frames${photo ? ` · ${frames.length}` : ""}`, icon: "frame", body: <PropertyList {...ro} className={cx("cv-inspector", ro.className)}>{framesTab}</PropertyList> },
           { id: "comments", title: `Comments · ${comments.filter((c) => !c.resolved).length}`, icon: "comment", body: <PropertyList className="cv-inspector">{commentsTab}</PropertyList> },
         ] }}
-          toolbar={<Toolbar>
-            <strong className="cv-title">{props.title}</strong>
+          toolbar={<><Toolbar>
+            <strong className="cv-title" title={typeof props.title === "string" ? props.title : undefined}>{props.title}</strong>
             <LockControl what="canvas" {...access} />
             <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "canvas", "undo")} disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "canvas", "redo")} disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
-            <DrawOptions draw={draw} own={<>
-              {tool === "picture" && <>{photoPicker(placing, setPlacing, "Choose a photo")}<span className="oc-meta">click on the canvas to place it</span></>}
-              {tool === "comment" && <span className="oc-meta">{redraw ? "click a point or drag a region: the comment moves there" : "click a point, or drag a region to comment on"}</span>}
-            </>} />
+            {!narrow && drawOptions}
             <ToolbarSpacer />
             <ZoomButtons view={view} labels={{ out: tip("Zoom out", "canvas", "zoomOut"), fit: tip("Fit the canvas into the view", "canvas", "fit"), in: tip("Zoom in", "canvas", "zoomIn") }} />
             <SnapButton draw={draw} />
             {photo && shownFrames.length > 1 && <Button size="sm" variant="quiet" icon="columns" selected={compare} onClick={() => { setCompare(!compare); onSelect([], "surface"); setSelC(null); if (!compare && mode === "full") setMode("crop"); }}>Compare</Button>}
             <Button size="sm" variant="quiet" icon="comment" selected={showC} aria-label={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} title={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} onClick={() => setShowC(!showC)}>{comments.filter((c) => !c.resolved).length || ""}</Button>
             {photo && <span className={cx(compare && "cv-nofull")} title={compare ? "Full has no frame, so it is not offered while comparing" : undefined}><Segmented label="View mode" value={compare && mode === "full" ? "crop" : mode} onChange={setMode} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} /></span>}
-          </Toolbar>}
+          </Toolbar>{narrow && !locked && <Toolbar className="cv-opts" aria-label="Tool options">{drawOptions}</Toolbar>}</>}
           canvas={<>
             {compare && photo ? (
               <div className="cv-compare" style={{ "--aspect": aspect }}>
