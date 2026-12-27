@@ -1,4 +1,4 @@
-// The canvas's eraser (docs/features/canvas.md): along the path the eraser is dragged, either the parts of
+// The sketch's eraser (docs/features/sketch.md): along the path the eraser is dragged, either the parts of
 // pen strokes under it go (the stroke splits into pieces) and anything else it touches goes whole, or
 // every object it touches goes whole. The drawing stays vectors: nothing is masked. Pure, for tests.
 

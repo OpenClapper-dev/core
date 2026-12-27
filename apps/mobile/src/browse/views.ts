@@ -5,7 +5,7 @@ export type View = "list" | "grid";
 const isMap = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
 const kept = persisted<Record<string, View>>("listViews.v1", {}, isMap);
 /** Pictures are looked at, the rest is read: these start as a grid, every other app as a list. */
-const GRID_FIRST = ["media", "canvas"];
+const GRID_FIRST = ["media", "sketch"];
 
 export function useListView(app: string): [View, (v: View) => void] {
   const view = kept.use()[app] ?? (GRID_FIRST.includes(app) ? "grid" : "list");

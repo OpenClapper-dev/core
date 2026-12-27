@@ -12,7 +12,7 @@ const pic = (hue: number, label: string) => `data:image/svg+xml,${encodeURICompo
 
 const WHITE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="3"><rect width="4" height="3" fill="#fff"/></svg>')}`;
 /** A name, its type's glyph and colour, and whether it has a picture (-1: a white one, which shows only its stick on white). */
-const SLATES: [string, IconName, number, number | null][] = [["Shot", "slate", 1, 0], ["Photo", "image", 4, 0], ["Set", "home", 2, 0], ["A white canvas", "brush", 7, -1], ["Shot without a picture", "slate", 1, null]];
+const SLATES: [string, IconName, number, number | null][] = [["Shot", "slate", 1, 0], ["Photo", "image", 4, 0], ["Set", "home", 2, 0], ["A white sketch", "brush", 7, -1], ["Shot without a picture", "slate", 1, null]];
 
 /** Files with pictures: a collection as a stack that scrubs, its photos with its colour as a mark, the upload badge, and how a colour is chosen. */
 function Media() {
@@ -42,7 +42,7 @@ function Media() {
       </div>
       <L>colour chooser · eight colours and one of your own · <CollectionTag tint={tint}>Morning walk</CollectionTag></L>
       <div style={{ maxWidth: 260, marginBottom: 12 }}><ColorChooser value={color} onChange={setColor} label="Collection colour" /></div>
-      <L>with colours used before (a canvas keeps them) · right-click one to remove it</L>
+      <L>with colours used before (a sketch keeps them) · right-click one to remove it</L>
       <div style={{ maxWidth: 260, marginBottom: 12 }}><ColorChooser value={color} onChange={setColor} label="Stroke colour" kept={kept} onForget={(c) => setKept(kept.filter((x) => x !== c))} /></div>
     </>
   );

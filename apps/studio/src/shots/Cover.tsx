@@ -1,5 +1,5 @@
 // The picture that stands for a shot, a set or a location in lists (docs/features/shots.md, "The thumbnail"): the
-// first photo, canvas or progression of its content; a progression through its first item and its default frame.
+// first photo, sketch or progression of its content; a progression through its first item and its default frame.
 import { cx } from "@openclapper/design";
 import type { PresetBody } from "@openclapper/model";
 import { renderUrl, type FileRec } from "../api";
@@ -13,13 +13,13 @@ export function coverOf(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   return c && { to: c.ref.to, ref: c.ref, def: c.def, progression: c.progression };
 }
 
-/** The same picture from its thumbnail, for a list of many small ones; a canvas seen through another frame than its picture has none. */
+/** The same picture from its thumbnail, for a list of many small ones; a sketch seen through another frame than its picture has none. */
 function small(s: Seen): Seen {
   const f = s.file;
-  // A photo, or a canvas never saved, which shows its base photo; the thumbnail is the first image that arrives.
+  // A photo, or a sketch never saved, which shows its base photo; the thumbnail is the first image that arrives.
   if (s.src?.endsWith("size=preview")) return { ...s, src: s.src.replace("size=preview", "size=thumbnail") };
-  if (f?.type !== "canvas" || !f.rendered || s.source === "own" || s.source === "default") return s;
-  // A canvas's thumbnail is cut to its picture already.
+  if (f?.type !== "sketch" || !f.rendered || s.source === "own" || s.source === "default") return s;
+  // A sketch's thumbnail is cut to its picture already.
   return { ...s, src: renderUrl(f, "thumbnail"), aspect: s.rect ? (s.rect.w * s.aspect) / s.rect.h : s.aspect, rect: undefined, inner: null };
 }
 
@@ -32,7 +32,7 @@ export function CoverArt({ f, fill, ...ctx }: Drawn & { f: FileRec }) {
   return c && <Art seen={see(c.ref, ctx, c.def)} fill={fill} />;
 }
 
-/** One frame of a canvas. */
+/** One frame of a sketch. */
 export function FrameArt({ to, frame, fill, ...ctx }: Drawn & { to: string; frame: string }) {
   return <Art seen={see({ to, frame }, ctx)} fill={fill} />;
 }

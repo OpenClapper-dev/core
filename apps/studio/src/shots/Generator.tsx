@@ -1,13 +1,13 @@
 // The zoom generator (docs/features/shots.md, docs/rewrite/04-shots.md): from one photo and optics (a preset or
-// free-form values) it makes ONE internal canvas with frames and one zoom block that shows it (#426 feedback 4). In
+// free-form values) it makes ONE internal sketch with frames and one zoom block that shows it (#426 feedback 4). In
 // steps: a frame per focal length, each held for its part of the block. Smooth: a start and an end frame, moved
 // between over a time. Zooms only: a pan or a tilt cannot be derived from one photo. The photo is picked from cards,
 // the shot's own first; a photo without an angle of view is shown but cannot be picked. Opened on a zoom block, it
-// starts from that block's canvas and changes it.
+// starts from that block's sketch and changes it.
 import { useState } from "preact/hooks";
 import { Banner, Button, Checkbox, Dialog, FormField, NumberInput, Segmented, Select, Slider, TextInput, ThumbnailTile, cx } from "@openclapper/design";
 import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
-import type { CanvasBody, CanvasFrame, ItemData, PresetBody } from "@openclapper/model";
+import type { SketchBody, SketchFrame, ItemData, PresetBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { imageUrl } from "../media";
 import type { Preset } from "../optics";
@@ -16,8 +16,8 @@ import { seeBetween, seeFrame, type PicCtx } from "./picture";
 import { clock } from "./progressionParts";
 import { labelOf, labelTip } from "../props";
 
-/** What the generator hands back: the canvas's photo, name and frames, and the zoom block's data; `canvas` when it changes one. */
-export interface Made { photo: string; name: string; frames: CanvasFrame[]; item: ItemData; canvas?: string }
+/** What the generator hands back: the sketch's photo, name and frames, and the zoom block's data; `sketch` when it changes one. */
+export interface Made { photo: string; name: string; frames: SketchFrame[]; item: ItemData; sketch?: string }
 const MAX = 60;
 interface Free { format: [number, number]; multiplier: number; squeeze: number; delivery: number | null }
 
@@ -30,11 +30,11 @@ export function zoomBlocker(p: FileRec): string | null {
 
 export interface GeneratorProps {
   files: readonly FileRec[]; presets: readonly Preset[]; ctx: PicCtx;
-  /** The photos that belong to the shot (in its content, shown by its progressions, or the base of such a canvas). */
+  /** The photos that belong to the shot (in its content, shown by its progressions, or the base of such a sketch). */
   inShot: ReadonlySet<string>;
   start?: string;
-  /** A zoom block to change: its canvas and its data. */
-  editing?: { canvas: FileRec; data: ItemData };
+  /** A zoom block to change: its sketch and its data. */
+  editing?: { sketch: FileRec; data: ItemData };
   /** Where the result goes, said in the footer. */
   where: string;
   onMake: (m: Made) => void; onClose: () => void;
@@ -44,12 +44,12 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
   const photos = files.filter((f) => f.type === "photo" && !f.internal_of && !f.deleted_at);
   const usable = photos.filter((p) => !zoomBlocker(p));
   const live = presets.filter((p) => !p.body.archived);
-  // Opened on a zoom block: everything starts from its canvas.
-  const body = editing ? (editing.canvas.body as unknown as CanvasBody | undefined) : undefined;
+  // Opened on a zoom block: everything starts from its sketch.
+  const body = editing ? (editing.sketch.body as unknown as SketchBody | undefined) : undefined;
   const was = body?.frames ?? [];
   const wasFocals = was.map((f) => f.focal ?? 0).filter((x) => x > 0);
   const wasPreset = was[0]?.kind === "preset" ? presets.find((p) => p.id === was[0].preset) : undefined;
-  const wasPhoto = editing?.canvas.refs?.find((r) => r.kind === "base")?.to;
+  const wasPhoto = editing?.sketch.refs?.find((r) => r.kind === "base")?.to;
   const firstHere = usable.find((p) => inShot.has(p.id));
   const [photoId, setPhoto] = useState(wasPhoto ?? (usable.some((p) => p.id === start) ? start! : firstHere?.id ?? usable[0]?.id ?? ""));
   const [optics, setOptics] = useState(editing ? (wasPreset?.id ?? "free") : live[0]?.id ?? "free");
@@ -64,7 +64,7 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
   const [hold, setHold] = useState(editing ? Math.max(0.1, Math.round(editing.data.ms / n0 / 100) / 10) : 1);
   const [length, setLength] = useState(editing ? editing.data.ms / 1000 : 4);
   const [eased, setEased] = useState(editing?.data.zoom?.ease ?? true);
-  const [name, setName] = useState(editing?.canvas.name ?? "");
+  const [name, setName] = useState(editing?.sketch.name ?? "");
   const [at, setAt] = useState(0);
   const [u, setU] = useState(0);
   const title = editing ? "Edit the zoom" : "Generate a zoom";
@@ -80,7 +80,7 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
   const limits: [number, number] = lenses?.kind === "zoom" ? [lenses.from, lenses.to] : fixed ? [fixed[0], fixed[fixed.length - 1]] : [1, 2000];
   const [from, to] = span ?? (lenses?.kind === "zoom" ? [lenses.from, lenses.to] : fixed ? [fixed[0], fixed[fixed.length - 1]] : [18, 85]);
   const smooth = kind === "smooth" && !fixed;
-  const make = (mm: number, i: number): CanvasFrame => ({
+  const make = (mm: number, i: number): SketchFrame => ({
     id: `z${i}`, name: `${mm} mm`, color: (i % 8) + 1, portrait: false, cx: 0.5, cy: 0.5, visible: true, focal: mm,
     ...(preset ? { kind: "preset" as const, preset: preset.id } : { kind: "free" as const, format: free.format, multiplier: free.multiplier, squeeze: free.squeeze, delivery: free.delivery }),
   });
@@ -98,11 +98,11 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
   mms = mms.filter((v, i, a) => a.indexOf(v) === i);
   const many = mms.length > MAX;
   const frames = smooth ? [make(from, 0), make(to, 1)] : mms.slice(0, MAX).map(make);
-  // One zoom block over the canvas's frames: in steps each frame holds its part, smooth it moves from the first to the last.
+  // One zoom block over the sketch's frames: in steps each frame holds its part, smooth it moves from the first to the last.
   const item: ItemData = smooth ? { ms: Math.min(600_000, Math.max(100, Math.round(length * 10) * 100)), zoom: { mode: "smooth", ease: eased } } : { ms: Math.min(600_000, Math.max(100, Math.round(hold * 10) * 100) * Math.max(1, frames.length)), zoom: { mode: "steps", ease: false } };
   const total = item.ms;
   const pmap: ReadonlyMap<string, PresetBody> = ctx.presets;
-  const seen = (f: CanvasFrame) => seeFrame(photo, f, pmap);
+  const seen = (f: SketchFrame) => seeFrame(photo, f, pmap);
   const beyond = frames.filter((f) => { const r = seen(f).rect; return !!r && (r.w > 1 || r.h > 1); });
   const ok = smooth ? from !== to : frames.length >= 2;
   const cur = smooth ? seeBetween(photo, frames[0], frames[1], pmap, u, eased) : frames.length ? seeFrame(photo, frames[Math.min(at, frames.length - 1)], pmap, frames) : null;
@@ -125,7 +125,7 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
 
   return (
     <Dialog fixed className="sh-gen" title={title} onClose={onClose}
-      footer={<><span className="sh-hint">{smooth ? `One internal canvas on ${labelOf(photo)} with the start and end frame, and one smooth zoom (${clock(total)}), ${where}.` : `One internal canvas on ${labelOf(photo)} with ${frames.length} frames, and one zoom block of ${frames.length} pictures (${clock(total)}), ${where}.`}</span><span style={{ flex: 1 }} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => onMake({ photo: photo.id, name: name.trim() || fallback, frames, item, canvas: editing?.canvas.id })}>{editing ? "Apply" : "Generate"}</Button></>}>
+      footer={<><span className="sh-hint">{smooth ? `One internal sketch on ${labelOf(photo)} with the start and end frame, and one smooth zoom (${clock(total)}), ${where}.` : `One internal sketch on ${labelOf(photo)} with ${frames.length} frames, and one zoom block of ${frames.length} pictures (${clock(total)}), ${where}.`}</span><span style={{ flex: 1 }} /><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!ok} onClick={() => onMake({ photo: photo.id, name: name.trim() || fallback, frames, item, sketch: editing?.sketch.id })}>{editing ? "Apply" : "Generate"}</Button></>}>
       <div className="sh-gen__grid">
         <div className="sh-gen__form">
           <FormField label="Photo" hint="A zoom is cut from one photo. It needs the photo's angle of view.">
@@ -166,7 +166,7 @@ export function Generator({ files, presets, ctx, inShot, start, editing, where, 
               {stops === "every" && <FormField label="Step"><NumberInput value={every} unit="mm" min={1} max={100} step={1} onChange={(v) => setEvery(Math.max(1, Math.round(v)))} /></FormField>}
             </>
           )}
-          <div className="sh-pair">{!smooth && <FormField label="Each picture holds"><NumberInput value={hold} unit="s" min={0.1} max={600} step={0.1} onChange={setHold} /></FormField>}<FormField label="Name of the canvas"><TextInput value={name} placeholder={fallback} onInput={(e) => setName(e.currentTarget.value)} /></FormField></div>
+          <div className="sh-pair">{!smooth && <FormField label="Each picture holds"><NumberInput value={hold} unit="s" min={0.1} max={600} step={0.1} onChange={setHold} /></FormField>}<FormField label="Name of the sketch"><TextInput value={name} placeholder={fallback} onInput={(e) => setName(e.currentTarget.value)} /></FormField></div>
         </div>
         <div className="sh-gen__preview">
           <div className="sh-gen__stage sh-box">{cur && <Pic seen={cur} mode="outline" label />}</div>

@@ -32,7 +32,7 @@ test("a progression is made inside a shot only", () => {
   assert.equal(insideError(t, "shot"), null);
   assert.ok(insideError(t, null));
   assert.ok(insideError(t, "set"));
-  assert.equal(insideError(fileType("canvas")!, null), null);
+  assert.equal(insideError(fileType("sketch")!, null), null);
 });
 
 test("a shot saved at an older version reads as an empty body", () => {
@@ -63,8 +63,8 @@ test("what an item shows: a zoom in steps frame by frame, a smooth zoom from the
   assert.deepEqual(itemAt({ ms: 1000, frame: "f1" }, ids, 0.3), { frame: "f1", move: undefined, u: 0.3 });
 });
 
-test("the cover: the first photo, canvas or progression of the content; a progression shows its first item", () => {
-  const types: Record<string, string> = { [A]: "photo", [B]: "canvas", [P]: "progression" };
+test("the cover: the first photo, sketch or progression of the content; a progression shows its first item", () => {
+  const types: Record<string, string> = { [A]: "photo", [B]: "sketch", [P]: "progression" };
   const typeOf = (id: string) => types[id] ?? null;
   const items: Ref[] = [{ kind: "item", to: B, data: { ms: 1000, frame: "f1" } }];
   assert.deepEqual(shotCover([{ kind: "content", to: P }, { kind: "content", to: A }], typeOf, () => items), { to: B, data: { ms: 1000, frame: "f1" }, progression: P });

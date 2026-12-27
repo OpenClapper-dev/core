@@ -87,10 +87,10 @@ export function CollectionSections({ c, files }: { c: FileRec; files: readonly F
 export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<string, FileRec> = new Map(files.map((x) => [x.id, x]))): string | null {
   if (f.type === "photo") return f.photo?.stored.thumbnail ? imageUrl(f.id, "thumbnail") : null;
   if (f.type === "collection") { const first = photosOf(f, files).find((x) => x.photo?.stored.thumbnail); return first ? imageUrl(first.id, "thumbnail") : null; }
-  // A canvas shows its thumbnail once it was saved (the editor uploads it with every save).
-  if (f.type === "canvas") {
+  // A sketch shows its thumbnail once it was saved (the editor uploads it with every save).
+  if (f.type === "sketch") {
     if (f.rendered) return renderUrl(f, "thumbnail");
-    // Never saved in the editor (a generated canvas): its base photo stands in.
+    // Never saved in the editor (a generated sketch): its base photo stands in.
     const base = f.refs?.find((r) => r.kind === "base")?.to, photo = base ? map.get(base) : undefined;
     return photo ? thumbOf(photo, files, map) : null;
   }

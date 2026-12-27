@@ -3,12 +3,12 @@
  * A content list is the file's "content" references in order; nothing is stored per entry. A shot keeps
  * its content only (#426 feedback 4): a progression is a file of its own, made inside the shot (an
  * internal file) and listed in its content. A progression's pictures are its "item" references in
- * order (each with its time, and for a canvas the frame it shows, the two frames it moves between, or
+ * order (each with its time, and for a sketch the frame it shows, the two frames it moves between, or
  * a generated zoom over all its frames) plus at most one "overlay" reference; its body keeps what
  * belongs to it as a whole: its timing, its default frame, the overlay's switch.
  */
 import type { Ref } from "./files.ts";
-import { frameValuesError, type FrameValues } from "./canvas.ts";
+import { frameValuesError, type FrameValues } from "./sketch.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const LOCAL_ID = /^[a-z0-9_-]{1,40}$/i;
@@ -38,8 +38,8 @@ export interface Progression {
 export type ShotBody = Record<string, never>;
 
 /**
- * What an "item" reference carries: its own time; for a canvas the frame it shows, or a smooth move from
- * that frame to another, or a generated zoom over every frame of the canvas (`zoom`): in steps, one frame
+ * What an "item" reference carries: its own time; for a sketch the frame it shows, or a smooth move from
+ * that frame to another, or a generated zoom over every frame of the sketch (`zoom`): in steps, one frame
  * after the other, each holding an equal part of `ms`; or smooth, from the first frame to the last.
  */
 export interface ItemData { ms: number; frame?: string; move?: { to: string; ease: boolean }; zoom?: { mode: "steps" | "smooth"; ease: boolean } }
@@ -59,15 +59,15 @@ export function itemDataError(d: unknown): string | null {
   if (!isObj(d)) return "an item has its time";
   for (const k of Object.keys(d)) if (!["ms", "frame", "move", "zoom"].includes(k)) return `an item has no "${k}"`;
   if (!int(d.ms, ITEM_MS.min, ITEM_MS.max)) return `an item holds between ${ITEM_MS.min} ms and ${ITEM_MS.max / 60_000} minutes`;
-  if (d.frame !== undefined && !(typeof d.frame === "string" && LOCAL_ID.test(d.frame))) return "an item's frame is one of its canvas's frames";
+  if (d.frame !== undefined && !(typeof d.frame === "string" && LOCAL_ID.test(d.frame))) return "an item's frame is one of its sketch's frames";
   if (d.move !== undefined) {
     const m = d.move;
     if (d.frame === undefined) return "a smooth move starts at a frame";
-    if (!isObj(m) || typeof m.to !== "string" || !LOCAL_ID.test(m.to) || m.to === d.frame || typeof m.ease !== "boolean" || Object.keys(m).length !== 2) return "a smooth move goes to another frame of the canvas, eased or not";
+    if (!isObj(m) || typeof m.to !== "string" || !LOCAL_ID.test(m.to) || m.to === d.frame || typeof m.ease !== "boolean" || Object.keys(m).length !== 2) return "a smooth move goes to another frame of the sketch, eased or not";
   }
   if (d.zoom !== undefined) {
     const z = d.zoom;
-    if (d.frame !== undefined || d.move !== undefined) return "a zoom shows every frame of its canvas, not one";
+    if (d.frame !== undefined || d.move !== undefined) return "a zoom shows every frame of its sketch, not one";
     if (!isObj(z) || (z.mode !== "steps" && z.mode !== "smooth") || typeof z.ease !== "boolean" || Object.keys(z).length !== 2) return "a zoom goes in steps or smoothly, eased or not";
   }
   return null;
@@ -107,7 +107,7 @@ export function placeError(what: string, b: Record<string, unknown>, refs: reado
   return null;
 }
 
-/** How many pictures an item counts for when one length is split: a zoom in steps one per frame of its canvas. */
+/** How many pictures an item counts for when one length is split: a zoom in steps one per frame of its sketch. */
 export const itemUnits = (d: Pick<ItemData, "zoom">, frames: number): number => (d.zoom?.mode === "steps" ? Math.max(1, frames) : 1);
 
 /**
@@ -129,7 +129,7 @@ export function itemTimes(timing: Timing, items: readonly { ms: number; units?: 
 }
 
 /**
- * What an item shows at `u` (0 to 1 through it), given its canvas's frame ids in order: one frame, or a
+ * What an item shows at `u` (0 to 1 through it), given its sketch's frame ids in order: one frame, or a
  * move between two frames at `u`. A zoom in steps shows each frame for an equal part; a smooth zoom
  * moves from the first frame to the last.
  */
@@ -144,11 +144,11 @@ export function itemAt(d: ItemData, frameIds: readonly string[], u: number): { f
 /** What stands for a shot (`shotCover`): a file, and when it comes from a progression, the progression and its first item's data. */
 export interface Cover { to: string; data: ItemData | null; progression: string | null }
 
-const COVER_TYPES: readonly string[] = ["photo", "canvas", "progression"];
+const COVER_TYPES: readonly string[] = ["photo", "sketch", "progression"];
 
 /**
  * The picture a shot, set or location is shown by (#426 feedback 4, "Thumbnail"): the first entry of its
- * content that is a photo, a canvas or a progression; a progression shows its first item (none when it is
+ * content that is a photo, a sketch or a progression; a progression shows its first item (none when it is
  * empty). `typeOf` says what a referenced file is (null: missing); `itemsOf` gives a progression's references.
  */
 export function shotCover(refs: readonly Ref[], typeOf: (id: string) => string | null, itemsOf: (id: string) => readonly Ref[] = () => []): Cover | null {
@@ -160,4 +160,4 @@ export function shotCover(refs: readonly Ref[], typeOf: (id: string) => string |
 }
 
 /** The types a progression item may show and an overlay may be (pictures only, 04-shots.md); the Worker checks them. */
-export const PICTURE_TYPES = ["photo", "canvas"] as const;
+export const PICTURE_TYPES = ["photo", "sketch"] as const;

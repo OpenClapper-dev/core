@@ -12,9 +12,9 @@ test("a folder that holds only folders says what is in those too", () => {
 });
 
 test("one and several of a type, other types after the photos, nothing at all", () => {
-  const files = [f("x", "canvas", "top"), f("p", "photo", "top"), f("s", "folder", "top"), f("y", "canvas", "s"), f("empty", "folder")];
-  assert.equal(holdsText(files, "top"), "1 folder · 1 photo · 2 canvases");
-  assert.equal(holdsText(files, "s"), "1 canvas");
+  const files = [f("x", "sketch", "top"), f("p", "photo", "top"), f("s", "folder", "top"), f("y", "sketch", "s"), f("empty", "folder")];
+  assert.equal(holdsText(files, "top"), "1 folder · 1 photo · 2 sketches");
+  assert.equal(holdsText(files, "s"), "1 sketch");
   assert.equal(holdsText(files, "empty"), "Empty");
 });
 

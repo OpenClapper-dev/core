@@ -12,7 +12,7 @@ const files = new Map<string, CutFile>([
   ["g2", { id: "g2", type: "progression", name: "Not the thumbnail", deleted_at: null, internal_of: "s2", body: { timing: { mode: "each" }, frame: null, overlayShown: true }, refs: [{ kind: "item", to: "c1", data: { ms: 500 } }] }],
   ["s3", { id: "s3", type: "shot", name: "Steps", deleted_at: null, refs: [{ kind: "content", to: "g3", data: null }] }],
   ["g3", { id: "g3", type: "progression", name: "Zoom block", deleted_at: null, internal_of: "s3", body: { timing: { mode: "each" }, frame: null, overlayShown: false }, refs: [{ kind: "item", to: "c1", data: { ms: 3000, zoom: { mode: "steps", ease: false } } }] }],
-  ["c1", { id: "c1", type: "canvas", name: "Series", deleted_at: null, body: { frames: [{ id: "f1" }, { id: "f2" }, { id: "f3" }] } }],
+  ["c1", { id: "c1", type: "sketch", name: "Series", deleted_at: null, body: { frames: [{ id: "f1" }, { id: "f2" }, { id: "f3" }] } }],
   ["x", { id: "x", type: "photo", name: "Binned", deleted_at: "2026-11-24" }],
 ]);
 const clips: Clip[] = [

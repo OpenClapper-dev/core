@@ -49,7 +49,7 @@ describe("values", () => {
     await newProject();
     await newDef("Scene", {});
     await newDef("Shot size", choice("EWS", "WS", "MS"));
-    await newDef("Kind", { ...choice("Floor plan", "Storyboard"), attached: [{ type: "canvas" }] });
+    await newDef("Kind", { ...choice("Floor plan", "Storyboard"), attached: [{ type: "sketch" }] });
     const d = await defs();
     const s = await shot("Shot A");
     const size = d["Shot size"], kind = d.Kind;

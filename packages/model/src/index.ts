@@ -10,7 +10,7 @@ export * from "./dates.ts";
 export * from "./properties.ts";
 export * from "./propertyChange.ts";
 export * from "./filters.ts";
-export * from "./canvas.ts";
+export * from "./sketch.ts";
 export * from "./framing.ts";
 export * from "./drawing.ts";
 export * from "./shot.ts";

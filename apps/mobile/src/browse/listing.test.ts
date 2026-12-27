@@ -7,7 +7,7 @@ const FILES = browsable([
   f("Night", "folder"), f("Deep", "folder", "Night"), f("Notes", "folder"),
   f("Shot 10", "shot", "Deep"), f("Shot 2", "shot"), f("Set 1", "set", "Notes"),
   f("Coll", "collection", "Night"), f("p1", "photo", "Coll", "02"), f("p2", "photo", "Coll", "04"), f("p3", "photo", null, "03"),
-  f("inside", "canvas", null, undefined, "Shot 2"), f("Status", "property"),
+  f("inside", "sketch", null, undefined, "Shot 2"), f("Status", "property"),
 ]);
 const ids = (o: Parameters<typeof listed>[1]) => listed(FILES, o).map((x) => x.id);
 

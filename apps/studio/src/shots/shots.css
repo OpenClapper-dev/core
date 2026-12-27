@@ -83,13 +83,13 @@
 .sh-line__name { flex: 1; min-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sh-line__type { flex: none; display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-2xs); }
 
-/* Editing a canvas in place: the host's bar above the canvas tool. */
+/* Editing a sketch in place: the host's bar above the sketch tool. */
 .sh-edit { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
 .sh-host { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-5); background: var(--selection); border-bottom: var(--border-w) solid var(--selection-border, var(--accent)); flex: none; }
 .sh-host > * { flex: none; white-space: nowrap; }
 .sh-host__crumb { display: inline-flex; align-items: center; gap: var(--space-3); }
 .sh-host__note { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-2xs); flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
-.sh-edit > .cv, .sh-edit > .cv-standalone { flex: 1; min-height: 0; }
+.sh-edit > .sk, .sh-edit > .sk-standalone { flex: 1; min-height: 0; }
 
 /* Picking files. */
 .sh-pick { width: min(720px, calc(100vw - 48px)); }

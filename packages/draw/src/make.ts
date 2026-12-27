@@ -1,4 +1,4 @@
-// What a finished stroke, box or click becomes (docs/features/canvas.md). Pure.
+// What a finished stroke, box or click becomes (docs/features/sketch.md). Pure.
 import type { Colour, ObjKind, PenType } from "@openclapper/model";
 import type { P } from "./geom.ts";
 import { drawnAs, stencilName, type Stencil } from "./stencils.ts";

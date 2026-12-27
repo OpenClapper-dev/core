@@ -1,7 +1,7 @@
-// What a cut plays (docs/features/timeline.md): each clip as one or more segments on the clock. A photo, a canvas
+// What a cut plays (docs/features/timeline.md): each clip as one or more segments on the clock. A photo, a sketch
 // or a placeholder holds the clip's time; a shot plays what its thumbnail is (#426 feedback 4): its thumbnail
 // progression at that progression's own timing (one segment per picture, a zoom in steps one per step), or holds
-// its thumbnail photo or canvas for the clip's time. Pure, for tests.
+// its thumbnail photo or sketch for the clip's time. Pure, for tests.
 import type { Clip, FrameValues } from "@openclapper/model";
 import { coverOf, itemsOf, overlayOf, pictureOf, progressionBody, timesOf, frameIdsOf } from "../shots/progression.ts";
 
@@ -14,7 +14,7 @@ export interface Seg {
   kind: "pic" | "prog" | "placeholder" | "missing" | "empty";
   ref?: { to: string; frame?: string; move?: { to: string; ease: boolean } };
   def?: FrameValues | null;
-  /** The overlay canvas drawn over a progression's pictures. */
+  /** The overlay sketch drawn over a progression's pictures. */
   overlay?: string | null;
 }
 /** A clip on the clock: its segments, where it starts, how long it lasts, whether its length is the progression's. */

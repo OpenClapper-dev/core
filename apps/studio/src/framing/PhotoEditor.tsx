@@ -8,7 +8,7 @@ import { focalsOf, framesOf, keepOnPhoto, photoAspect, TAKEN, type PhotoFrame, t
 import type { FileRec } from "../api";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
-import { canvasFromPhoto } from "../fileOps";
+import { sketchFromPhoto } from "../fileOps";
 import * as store from "../files";
 import { toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
@@ -160,8 +160,8 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
           </>
         )}
         views={hosted ? undefined : <Segmented label="Mode" value={framing ? "framing" : "photo"} onChange={(v) => onFraming(v === "framing")} options={[{ value: "photo", label: "Photo", icon: "image" }, { value: "framing", label: "Framing", icon: "frame", title: tip("Framing", "photo", "framing") }]} />}
-        action={hosted || framing ? undefined : <Button size="sm" icon="brush" onClick={() => void canvasFromPhoto(f, map)}>Make a canvas</Button>}
-        menu={hosted ? [] : [...(framing ? [{ id: "canvas", label: "Make a canvas", icon: "brush", run: () => void canvasFromPhoto(f, map) } as FrameMenuItem] : []), { id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: download }]}
+        action={hosted || framing ? undefined : <Button size="sm" icon="brush" onClick={() => void sketchFromPhoto(f, map)}>Make a sketch</Button>}
+        menu={hosted ? [] : [...(framing ? [{ id: "sketch", label: "Make a sketch", icon: "brush", run: () => void sketchFromPhoto(f, map) } as FrameMenuItem] : []), { id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: download }]}
         second={framing ? (
           <>
             <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "framing", "undo")} disabled={!draft.canUndo} onClick={() => draft.undo()} />

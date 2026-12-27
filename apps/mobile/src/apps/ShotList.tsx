@@ -35,13 +35,13 @@ const countLabel = (d: ShotListDoc) => { const shots = shotRows(d.rows); return 
 
 // INTERIM (#617): the tab a file of a shot's content opens in (with the file open), and the glyph of each type.
 const OPENS: Record<string, { app: string; tab: string }> = {
-  flow: { app: "flows", tab: "Flows" }, canvas: { app: "canvas", tab: "Canvas" }, photo: { app: "media", tab: "Media" },
+  flow: { app: "flows", tab: "Flows" }, sketch: { app: "sketch", tab: "Sketch" }, photo: { app: "media", tab: "Media" },
   shot: { app: "shots", tab: "Shots" }, set: { app: "sets", tab: "Sets" }, location: { app: "locations", tab: "Locations" },
 };
-const GLYPHS: Record<string, IconName> = { photo: "image", canvas: "brush", progression: "slideshow", flow: "timeline", timeline: "film", shot: "slate", set: "home", location: "location", shotlist: "list" };
-const PICTURES = ["photo", "canvas", "progression"];
+const GLYPHS: Record<string, IconName> = { photo: "image", sketch: "brush", progression: "slideshow", flow: "timeline", timeline: "film", shot: "slate", set: "home", location: "location", shotlist: "list" };
+const PICTURES = ["photo", "sketch", "progression"];
 
-/** The picture a shot is shown by (as in Shots): the first photo, canvas or progression of its content. */
+/** The picture a shot is shown by (as in Shots): the first photo, sketch or progression of its content. */
 function coverRef(f: FileRec, files: ReadonlyMap<string, FileRec>, frameIds: (id: string) => string[]): { ref: PicRef; def: FrameValues | null } | null {
   const c = shotCover((f.refs ?? []) as Ref[], (id) => live(files, id)?.type ?? null, (id) => (live(files, id)?.refs ?? []) as Ref[]);
   if (!c) return null;
@@ -428,7 +428,7 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
   /** The shot before or after this one; blocks are passed over. */
   const step = (by: 1 | -1) => { for (let k = index + by; k >= 0 && k < doc.rows.length; k += by) if (doc.rows[k].kind === "shot") return k; return null; };
   const prev = step(-1), next = step(1), count = shotRows(doc.rows).length;
-  // INTERIM (#617): the shot's content in order; its photos, canvases and progressions are its pictures, the cover
+  // INTERIM (#617): the shot's content in order; its photos, sketches and progressions are its pictures, the cover
   // first (the first of them). A progression is shown by its first step and plays as the big picture.
   const content = shot ? (shot.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to) : [];
   const entryPic = (id: string) => (shot ? coverRef({ ...shot, refs: [{ kind: "content", to: id, data: null }] }, files, frameIds) : null);

@@ -19,7 +19,7 @@ const MARK = { s: 20, m: 28, l: 36 };
 export interface FileArt {
   /**
    * In a row, or as an icon: the file's slate, its picture on the board below the stick (a shortcut: what it opens).
-   * Without `size` it is the row's: 24 px, or 20 while pictures are off. `frame`: one frame of a canvas.
+   * Without `size` it is the row's: 24 px, or 20 while pictures are off. `frame`: one frame of a sketch.
    */
   icon: (f: FileRec, size?: number, frame?: string) => ComponentChildren;
   /** On a card, to spread on `FileCard`: the picture with the type's mark in the corner (a photo is its picture), or the type's icon. */

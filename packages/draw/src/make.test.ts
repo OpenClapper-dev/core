@@ -1,12 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canvasObjectError } from "@openclapper/model";
+import { drawObjectError } from "@openclapper/model";
 import { emptyGroup, newId, objectFromDraft, newText, placedStencil } from "./make.ts";
 import { toStore } from "./units.ts";
 import type { P } from "./geom.ts";
 
 const with_ = { id: "a", pen: "pen" as const, stroke: 1, width: 3, minStep: 0.01 };
-const valid = (o: Parameters<typeof toStore>[0]) => assert.equal(canvasObjectError(toStore(o), new Set(), new Set()), null);
+const valid = (o: Parameters<typeof toStore>[0]) => assert.equal(drawObjectError(toStore(o), new Set(), new Set()), null);
 
 test("a drag makes the shape it spans, whichever way it went", () => {
   const o = objectFromDraft("rect", [[0.5, 0.5], [0.2, 0.3]], with_)!;

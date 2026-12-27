@@ -113,7 +113,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     const open = () => {
       if (stop || flow.updatedAt === null || !canCall()) return;
       // React Native's WebSocket takes headers: the session goes as it does for every call (link.ts).
-      const s = new (WebSocket as unknown as new (url: string, protocols: string[] | null, opts: { headers: Record<string, string> }) => WebSocket)(`${API_URL.replace(/^http/, "ws")}/api/canvases/${flow.id}/live?holder=${holder}`, null, { headers: authHeaders() });
+      const s = new (WebSocket as unknown as new (url: string, protocols: string[] | null, opts: { headers: Record<string, string> }) => WebSocket)(`${API_URL.replace(/^http/, "ws")}/api/files/${flow.id}/live?holder=${holder}`, null, { headers: authHeaders() });
       ws = s;
       s.onmessage = (e) => {
         let m: { type?: string; by?: string | null };

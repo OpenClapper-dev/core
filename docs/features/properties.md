@@ -133,7 +133,7 @@ A light property is an enum (its five values).
 - the file it lives in (an internal file);
 - a set or location that one of its reference properties names (a shot its set, a set its locations; only upward, so a shot that names another shot is not part of it);
 
-and to everything those belong to. Never to itself. A photo placed on a canvas does not belong to the canvas's shot. A file in the recycle bin ends the chain.
+and to everything those belong to. Never to itself. A photo placed on a sketch does not belong to the sketch's shot. A file in the recycle bin ends the chain.
 
 Evaluated by the clients on what they loaded (`evaluate`), the same code everywhere. A rule on a deleted property matches as empty.
 

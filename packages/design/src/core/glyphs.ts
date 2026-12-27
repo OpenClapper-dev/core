@@ -4,7 +4,7 @@
 // dependency; the phone maps the same Tabler names through tabler() below.
 export const TABLER_VERSION = "3.51.0";
 export const GLYPHS = {
-  // Drawing tools of the canvas (rewrite UX workshop U2). The Tabler ones were written out from the published set
+  // Drawing tools of the drawing module (rewrite UX workshop U2). The Tabler ones were written out from the published set
   // and are to be checked against the package when icons are next synced; "cursor", "line-tool" and "group" are in-house.
   "cursor": ["custom", "<path d=\"M6 4l11 8.4l-5.1 1.1l3.2 5.6l-2 1.1l-3.2 -5.6l-3.9 3.5z\"/>"],
   "pencil": ["pencil", "<path d=\"M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4\"/> <path d=\"M13.5 6.5l4 4\"/>"],

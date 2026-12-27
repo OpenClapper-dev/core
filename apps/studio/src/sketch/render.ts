@@ -1,8 +1,8 @@
-// The render of a canvas (docs/features/canvas.md): the whole surface flattened (base photo with its look,
+// The render of a sketch (docs/features/sketch.md): the whole surface flattened (base photo with its look,
 // every visible object), drawn on a 2D canvas with the editor's geometry and uploaded with each save, with
 // a thumbnail. Comments and frames are never part of it; viewers apply a frame themselves.
 import { viewOf } from "@openclapper/design";
-import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, taper, textDrawing, type CanvasBody, type Colour } from "@openclapper/model";
+import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, taper, textDrawing, type SketchBody, type Colour } from "@openclapper/model";
 import { lookFilter, textFont, textFontReady, toEdit, type Obj, type P } from "@openclapper/draw";
 import type { BasePhoto } from "./geometry";
 
@@ -27,16 +27,16 @@ const stencilImage = (o: Obj, colour: string) => {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${STENCIL_GRID} ${STENCIL_GRID}" width="240" height="240" fill="none" stroke="${colour}" stroke-width="${STENCIL_STROKE}" stroke-linecap="round" stroke-linejoin="round">${o.solid ? `<path d="${o.solid}" fill="${colour}" stroke="none"/>` : ""}<path d="${o.path ?? ""}"/></svg>`)}`;
 };
 
-/** `page`: the document the canvas is edited in; its theme and fonts are what the render is drawn with. */
-export interface RenderInput { page: Document; body: CanvasBody; base: BasePhoto | null; photoSrc: (id: string) => string }
-/** A part of the surface, in fractions of it: what a thumbnail of a canvas with a picture shows (Crop). */
+/** `page`: the document the sketch is edited in; its theme and fonts are what the render is drawn with. */
+export interface RenderInput { page: Document; body: SketchBody; base: BasePhoto | null; photoSrc: (id: string) => string }
+/** A part of the surface, in fractions of it: what a thumbnail of a sketch with a picture shows (Crop). */
 export interface Crop { x: number; y: number; w: number; h: number }
 
 /**
- * Draws the canvas at `longEdge` pixels on its long side, as a JPEG (photo surface) or PNG (blank); with
+ * Draws the sketch at `longEdge` pixels on its long side, as a JPEG (photo surface) or PNG (blank); with
  * `crop`, only that part of the surface, at `longEdge` on its long side.
  */
-export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Crop): Promise<Blob> {
+export async function renderSketch(inp: RenderInput, longEdge: number, crop?: Crop): Promise<Blob> {
   const { body, base, page } = inp;
   const aspect = body.surface.kind === "photo" ? base?.aspect ?? 4 / 3 : body.surface.aspect;
   const want = longEdge;

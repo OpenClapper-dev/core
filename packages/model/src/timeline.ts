@@ -1,6 +1,6 @@
 /**
  * The timeline (docs/rewrite/06-timeline.md, ux-4-timeline.md): a rough cut, one track of clips in order,
- * for deciding. A clip is a reference (a photo, a canvas or one of its frames, a shot) and a hold time, or
+ * for deciding. A clip is a reference (a photo, a sketch or one of its frames, a shot) and a hold time, or
  * a placeholder with a title; a chapter marker sits at the start of a clip. The clips live in the body (a
  * placeholder points at nothing); each clip with a file also keeps a "clip" reference, so "where is this
  * used", missing files and copies work as for every reference.
@@ -21,14 +21,14 @@ export const HOLD_MS = { min: 100, max: 3_600_000 } as const;
 /** How long a new clip holds when neither the account nor the timeline says otherwise. */
 export const DEFAULT_HOLD_MS = 2000;
 /** The types a clip may show (pictures, and shots); the Worker checks them. */
-export const CLIP_TYPES = ["photo", "canvas", "shot"] as const;
+export const CLIP_TYPES = ["photo", "sketch", "shot"] as const;
 
 export interface Chapter { title: string; color: Colour }
 export interface Clip {
   id: string;
   /** The file it shows; null: a placeholder. */
   file: string | null;
-  /** One frame of a canvas. */
+  /** One frame of a sketch. */
   frame?: string;
   /** Its hold time; a shot with a progression plays the progression's length instead. */
   ms: number;
@@ -51,7 +51,7 @@ function clipError(c: unknown, ids: Set<string>): string | null {
   if (typeof c.id !== "string" || !LOCAL_ID.test(c.id) || ids.has(c.id)) return "each clip has its own id";
   ids.add(c.id);
   if (!(c.file === null || (typeof c.file === "string" && UUID.test(c.file)))) return "a clip shows a file, or none (a placeholder)";
-  if (c.frame !== undefined && (c.file === null || typeof c.frame !== "string" || !LOCAL_ID.test(c.frame))) return "a clip's frame is one of its canvas's frames";
+  if (c.frame !== undefined && (c.file === null || typeof c.frame !== "string" || !LOCAL_ID.test(c.frame))) return "a clip's frame is one of its sketch's frames";
   if (!int(c.ms, HOLD_MS.min, HOLD_MS.max)) return `a clip holds between ${HOLD_MS.min} ms and an hour`;
   if (c.title !== undefined && (typeof c.title !== "string" || c.title.length > 200)) return "a placeholder's title is at most 200 characters";
   if (c.chapter !== undefined) {

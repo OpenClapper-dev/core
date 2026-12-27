@@ -42,14 +42,14 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 - **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour.
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
-**A file with a picture keeps its type** (#578). It has a picture when it is a photo, a canvas, a shot, set or location with a cover, or a collection (its first photo); a folder never has one.
+**A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a shot, set or location with a cover, or a collection (its first photo); a folder never has one.
 
 | Where | With a picture | "Icon only" |
 | --- | --- | --- |
 | A row (Files, the docked Files panel, the recycle bin, the timeline's In use), the search, a desktop icon | The slate with the picture on the board below the plain stick (`AppIcon`'s `picture`), cut to fill it, with no border, rim or edge: a white picture on a white row shows only its stick. A table's row is 32 px high with a 24 px slate | The plain slate with its glyph, in a table at 20 px in a 28 px row |
 | A card (Files, start screens, the docked Files panel) | The picture with the type's slate as a mark in the corner, S 20, M 28 (the default) or L 36 px; a photo has no mark | The slate at 48 px |
 
-- `AppIcon` draws the glyph below 20 px, where a picture is noise, and while a picture cannot be loaded (a canvas not rendered yet).
+- `AppIcon` draws the glyph below 20 px, where a picture is noise, and while a picture cannot be loaded (a sketch not rendered yet).
 - The three choices (rows, cards, the mark's size) are the person's: Settings, Appearance, kept with the account (`rowArt`, `cardArt`, `cardMark`).
 - **One function decides**: `useFileArt(files, map)` (`apps/studio/src/fileArt.tsx`) hands out `icon(file)` for a row and `card(file)` to spread on `FileCard`. Whatever lists files uses it and never picks between a thumbnail and an icon itself.
 
@@ -94,7 +94,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
 | Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
-| Shot list, Canvas; Shot, Set, Location, Timeline, Master, Flows | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
+| Shot list, Sketch; Shot, Set, Location, Timeline, Master, Flows | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
 
 ### The file browser
 
@@ -152,7 +152,7 @@ A field whose value goes to the server never sends a request per key or per poin
   `TextInput` with `onCommit` (`required`: never blank; `check`: what can be saved), `TextArea` with `onCommit` (Enter is a new line), `NumberInput` with `commitOnBlur` (`onClear`: may be emptied; an arrow key held down is one change). A field drawn by hand takes the same from `useCommit`. Nobody writes a draft state of their own. Answer the save's promise from `onCommit`: the field then shows what was typed until the save has settled.
 - **What is dragged** is saved once, when it is let go. `ColorChooser` and `ColorPicker` tell every colour on the way through `onInput` (show it, never save it) and the chosen one through `onChange`. A `Slider` calls `onChange` with every move: fine for a view or for a document held in the window, not for a request.
 - **Saves of one thing go out one after the other**, the newest replacing the one that waits, and nothing read meanwhile replaces what is being edited. In the Studio (`apps/studio/src/saving.ts`, `files.ts`): every change of a file goes through `saveFile` (or `rename`, `saveBody`, `changeBody`), anything else through `saveInOrder`; `usePending` shows a change at once and holds it until its saves have settled.
-- **A document held in the window** (a canvas, a timeline, a flow, a layout, a remote) changes with every key and move and is saved a moment after the last one. Its fields need none of the above; its saves go through `saveFile` too.
+- **A document held in the window** (a sketch, a timeline, a flow, a layout, a remote) changes with every key and move and is saved a moment after the last one. Its fields need none of the above; its saves go through `saveFile` too.
 - **`onChange` is not "on commit".** `preact/compat` is in the bundle and turns `onChange` on text inputs into `onInput` for the whole app: it runs with every key.
 
 ## Naming
@@ -289,9 +289,9 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 ## Drawing surfaces
 
-Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/draw`, #558): the canvas and a flow's stage today, any later editor too. Tools, selection, handles, snapping, groups, copies, colours, the layer list, the inspector, undo and the keys are written there once and are the same everywhere; nobody writes a second editing layer. The card "Drawing" of the specimen app (`#/card/drawing`) shows it alone.
+Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/draw`, #558): the sketch and a flow's stage today, any later editor too. Tools, selection, handles, snapping, groups, copies, colours, the layer list, the inspector, undo and the keys are written there once and are the same everywhere; nobody writes a second editing layer. The card "Drawing" of the specimen app (`#/card/drawing`) shows it alone.
 
-- **The surface keeps the document.** `useDraw` gets the stored objects (`CanvasObject` in `packages/model`, in fractions of the surface) and hands the changed ones back (`onObjects`); it gets the selection too, since a light or a frame can be selected instead. It never reads a store: a photo's address, what a key is called and who may edit are passed in.
+- **The surface keeps the document.** `useDraw` gets the stored objects (`DrawObject` in `packages/model`, in fractions of the surface) and hands the changed ones back (`onObjects`); it gets the selection too, since a light or a frame can be selected instead. It never reads a store: a photo's address, what a key is called and who may edit are passed in.
 - **What a surface adds is its own**: things under or over the objects (`DrawObjects`' children and `over`), a press it takes first (`onPress`: a frame's edge, a comment), tools (`tools`), snapping lines (`lines`), a grid (`grid`, a setting any surface may have; moved things snap to one that is shown), rows and inspector lines. Its own things are dragged with `draw.drag` and held with `draw.snapped`, so Esc, a second finger, Ctrl and the history work alike.
 - **One step per drag or command** (`History`, `Steps`): the surface keeps one `History` of its whole document and records before every change.
 - **Units**: stored in fractions, calculated in px of the paper, where both directions are alike. Only `units.ts` converts. Places and sizes are shown and typed in px of the paper, or in the surface's own `unit` (a stage's squares).

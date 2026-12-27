@@ -4,7 +4,7 @@
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
 import { AppIcon, Badge, Button, Chip, cx, dragThing, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
-import { belongings, editTargets, type CanvasBody, type OwnerType, type PresetBody } from "@openclapper/model";
+import { belongings, editTargets, type SketchBody, type OwnerType, type PresetBody } from "@openclapper/model";
 import { renderUrl, type FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
@@ -35,7 +35,7 @@ export interface FilesTarget {
   used: (id: string) => number;
   /** It takes a file more than once, and says how often it has it; else a file that is in it cannot be added. */
   again?: boolean;
-  /** It takes one frame of a canvas too. */
+  /** It takes one frame of a sketch too. */
   frames?: boolean;
   add: (refs: PicRef[]) => void;
 }
@@ -50,7 +50,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   projectId: string;
   /** Where files go; the first is what a double click, Enter and the plus add to. */
   targets: readonly FilesTarget[];
-  /** What the window takes, in words: "photos and canvases only". */
+  /** What the window takes, in words: "photos and sketches only". */
   takes?: string;
   /** Nothing can be added now (somebody else edits). */
   disabled?: boolean;
@@ -149,7 +149,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
 /** A picture inside a file, to look at and, where it stands for something of its own, to add. */
 interface Member { key: string; label: string; seen: Seen | null; overlay?: string | null; ref: PicRef | null }
 
-/** The pictures a file holds, in order: a collection's photos, a canvas and its frames, a shot as a timeline plays it. */
+/** The pictures a file holds, in order: a collection's photos, a sketch and its frames, a shot as a timeline plays it. */
 function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, ctx: PicCtx, photosIn: (c: FileRec) => FileRec[]): Member[] {
   if (f.type === "collection") return photosIn(f).map((p) => ({ key: p.id, label: labelOf(p), seen: see({ to: p.id }, ctx), ref: { to: p.id } }));
   if (f.type === "shot") {
@@ -157,8 +157,8 @@ function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, ctx: PicCtx, p
     const segs = blocksOf([{ id: "preview", file: f.id, ms: 1 }], map)[0]?.segs ?? [];
     return segs.map((s, i) => ({ key: String(i), label: `Picture ${i + 1}`, seen: s.ref ? see(s.ref, ctx, s.def ?? null) : null, overlay: over(s.overlay), ref: null }));
   }
-  if (f.type !== "photo" && f.type !== "canvas") return [];
-  const frames = f.type === "canvas" ? (f.body as unknown as CanvasBody | undefined)?.frames ?? [] : [];
+  if (f.type !== "photo" && f.type !== "sketch") return [];
+  const frames = f.type === "sketch" ? (f.body as unknown as SketchBody | undefined)?.frames ?? [] : [];
   return [{ key: "", label: "As a whole", seen: see({ to: f.id }, ctx), ref: { to: f.id } }, ...frames.map((x) => ({ key: x.id, label: x.name, seen: see({ to: f.id, frame: x.id }, ctx), ref: { to: f.id, frame: x.id } }))];
 }
 
@@ -190,7 +190,7 @@ function Preview({ b, shown, wide, projectId, targets, disabled, fresh, used, ad
   ];
   const button = (t: FilesTarget, i: number) => {
     const n = fresh(t, acts).length;
-    // A frame of a canvas is something of its own only where frames are taken.
+    // A frame of a sketch is something of its own only where frames are taken.
     if (frame && t.frames) return <Button key={t.id} size="sm" variant={i ? "secondary" : "primary"} icon="plus" disabled={disabled} onClick={() => t.add([frame])}>Add the frame to {t.where}</Button>;
     return n > 0 && <Button key={t.id} size="sm" variant={i ? "secondary" : "primary"} icon="plus" disabled={disabled} onClick={() => add(t, acts)}>{look && look.type !== "collection" ? `Add to ${t.where}` : `Add ${count(n, coll ? "photo" : "file")} to ${t.where}`}</Button>;
   };

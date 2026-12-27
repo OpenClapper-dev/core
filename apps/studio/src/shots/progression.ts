@@ -1,7 +1,7 @@
 // A shot's progressions as the Studio reads them (docs/features/shots.md, #426 feedback 4): each is a file made
 // inside the shot and listed in its content; its items are "item" references with their time and frame. Pure: the
 // shot window, the cover, the timeline and the tests read them the same way.
-import { itemAt, itemTimes, itemUnits, newProgression, shotCover, type CanvasBody, type ItemData, type Progression } from "@openclapper/model";
+import { itemAt, itemTimes, itemUnits, newProgression, shotCover, type SketchBody, type ItemData, type Progression } from "@openclapper/model";
 import type { FileRec } from "../api";
 import type { PicRef } from "./picture";
 
@@ -22,13 +22,13 @@ export const progressionBody = (f: Pick<ProgFile, "body"> | undefined): Progress
 export const itemsOf = (f: Pick<ProgFile, "refs"> | undefined): Item[] =>
   (f?.refs ?? []).filter((r) => r.kind === "item").map((r) => ({ key: itemKey(), to: r.to, data: (r.data ?? { ms: 2000 }) as unknown as ItemData }));
 
-/** Its overlay canvas, if any. */
+/** Its overlay sketch, if any. */
 export const overlayOf = (f: Pick<ProgFile, "refs"> | undefined): string | null => f?.refs?.find((r) => r.kind === "overlay")?.to ?? null;
 
-/** A canvas's frame ids in their order (what a zoom block runs through). */
+/** A sketch's frame ids in their order (what a zoom block runs through). */
 export function frameIdsOf(files: Files, id: string): string[] {
   const f = files.get(id);
-  return f?.type === "canvas" ? ((f.body as unknown as CanvasBody | undefined)?.frames ?? []).map((x) => x.id) : [];
+  return f?.type === "sketch" ? ((f.body as unknown as SketchBody | undefined)?.frames ?? []).map((x) => x.id) : [];
 }
 
 /** How long each item holds, the timing applied (a zoom in steps counts once per frame when one length is split). */
@@ -48,7 +48,7 @@ export function progressionsOf(shot: Pick<FileRec, "refs">, files: ReadonlyMap<s
 }
 
 /**
- * The picture a shot, set or location is shown by: the first photo, canvas or progression of its content (a
+ * The picture a shot, set or location is shown by: the first photo, sketch or progression of its content (a
  * progression through its first item and its default frame). Null when it has none.
  */
 export function coverOf(f: Pick<ProgFile, "type" | "refs">, files: Files): { ref: PicRef; def: Progression["frame"]; progression: string | null } | null {

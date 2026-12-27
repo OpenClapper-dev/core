@@ -1,7 +1,7 @@
 import { photoAov } from "@openclapper/fov-math";
 import { MAX_FILE_NAME, captureFrameError, fileType, photoFramesError, placementError, type PhotoFrame } from "@openclapper/model";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
-import { frameStatements } from "./canvas.ts";
+import { frameStatements } from "./sketches.ts";
 import { accessFile, changedOnly, fileOut, pointedAt } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";

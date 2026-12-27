@@ -5,7 +5,7 @@ import type { ResourceRef, Size, Win } from "../wm/wm";
 import { BinApp } from "./BinApp";
 import { FilesApp, filesFromRoute } from "./FilesApp";
 import { PhotoApp } from "./PhotoApp";
-import { CanvasApp } from "./CanvasApp";
+import { SketchApp } from "./SketchApp";
 import { ShotApp } from "./ShotApp";
 import { TimelineApp, timelineFromRoute } from "./TimelineApp";
 import { LayoutsApp, layoutsFromRoute } from "./LayoutsApp";
@@ -74,10 +74,10 @@ const APPS: AppDef[] = [
   { id: "layouts", name: "Camera layouts", glyph: "camera-layout", color: 10, tier: "core", singleton: true, opens: ["layout"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 760, h: 520 }, component: LayoutsApp,
     fromRoute: layoutsFromRoute, about: "Which controls the phone's camera shows, and where" },
   { id: "devices", name: "Devices", glyph: "mobile", color: 9, tier: "core", singleton: true, opens: ["device"], defaultSize: { w: 1040, h: 720 }, minSize: { w: 600, h: 400 }, component: DevicesApp, about: "Your phones and tablets: their tabs and camera layout" },
-  { id: "canvas", name: "Canvas", glyph: "brush", color: 7, tier: "core", singleton: false, opens: ["canvas"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: CanvasApp,
-    fromRoute: (rest) => ({ resource: rest ? { type: "canvas", id: rest } : null }), about: "Draw, place photos and frame them" },
+  { id: "sketch", name: "Sketch", glyph: "brush", color: 7, tier: "core", singleton: false, opens: ["sketch"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: SketchApp,
+    fromRoute: (rest) => ({ resource: rest ? { type: "sketch", id: rest } : null }), about: "Draw, place photos and frame them" },
   { id: "presets", name: "Optics presets", glyph: "lens", color: 8, tier: "standard", singleton: true, opens: ["preset"], defaultSize: { w: 1000, h: 640 }, minSize: { w: 560, h: 380 }, component: PresetsApp,
-    fromRoute: (rest) => ({ resource: rest ? { type: "preset", id: rest } : null }), about: "Cameras with their lenses, for frames on photos and canvases" },
+    fromRoute: (rest) => ({ resource: rest ? { type: "preset", id: rest } : null }), about: "Cameras with their lenses, for frames on photos and sketches" },
   // INTERIM (#617): one window for all shot lists; redone with the file browsing (#597).
   { id: "shotlist", name: "Shot list", glyph: "list", color: 11, tier: "standard", singleton: true, opens: ["shotlist"], defaultSize: { w: 1240, h: 820 }, minSize: { w: 760, h: 480 }, component: ShotListApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "shotlist", id: rest } : null }), about: "Shooting days: their shots in order, the light and the forecast" },

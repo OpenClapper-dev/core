@@ -6,7 +6,7 @@ import { Floating } from "../overlays/Floating";
 import { cx } from "../util";
 import { readLine, useCommit } from "./useCommit";
 
-/** How a naming ended: Enter may mean more than the others (a new canvas opens). */
+/** How a naming ended: Enter may mean more than the others (a new sketch opens). */
 export type NamedBy = "enter" | "tab" | "escape" | "leave";
 
 /**

@@ -35,9 +35,9 @@ async function save(id: string, change: Change): Promise<Project> {
 /** Make or rename a project. A name taken in the workspace is the server's 409, passed on as it is. */
 export const saveProject = (id: string, name: string, workspaceId?: string): Promise<Project> => save(id, workspaceId ? { name, workspace_id: workspaceId } : { name });
 
-/** How watchers of the project's canvases see them change. */
-export async function setCanvasLive(p: Project, live: Project["canvas_live"]): Promise<void> {
-  await save(p.id, { canvas_live: live });
+/** How watchers of the project's sketches see them change. */
+export async function setLive(p: Project, live: Project["live"]): Promise<void> {
+  await save(p.id, { live });
 }
 
 /** The master timeline: the order of the project's timelines. Shown at once; the server's answer replaces it. */

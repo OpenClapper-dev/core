@@ -1,5 +1,5 @@
 /**
- * Opening the Studio in the phone's web view, signed in (docs/features/canvas.md, "The tablet"): the
+ * Opening the Studio in the phone's web view, signed in (docs/features/sketch.md, "The tablet"): the
  * phone asks for a page of the Studio with its bearer token in the header, and gets the same session
  * as a cookie and a redirect to that page. The token never travels in an address. Only a path of this
  * origin is a target.

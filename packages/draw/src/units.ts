@@ -1,16 +1,16 @@
 // The border between what is stored and what the module calculates with (#558). A drawing is stored in fractions of its
-// surface (packages/model, `CanvasObject`); box maths, snapping and turning run in px of the paper, where both
+// surface (packages/model, `DrawObject`); box maths, snapping and turning run in px of the paper, where both
 // directions have the same unit. Everything that crosses goes through here. Pure.
 import { GLYPHS, glyphPaths, type IconName } from "@openclapper/design/glyphs";
-import { TEXT_SIZE_MAX, type CanvasObject } from "@openclapper/model";
+import { TEXT_SIZE_MAX, type DrawObject } from "@openclapper/model";
 import { boundsOf, turn, type Box, type P } from "./geom.ts";
 
 /** An object as the module holds it: as it is stored, but its points as pairs instead of the flat list. */
-export type Obj = Omit<CanvasObject, "pts"> & { pts?: P[] };
+export type Obj = Omit<DrawObject, "pts"> & { pts?: P[] };
 /** The surface's size in px: what a fraction is a fraction of. Only a photo's or a paper's proportions matter to the maths. */
 export interface Paper { w: number; h: number }
 
-export const toEdit = (o: CanvasObject): Obj => {
+export const toEdit = (o: DrawObject): Obj => {
   const { pts, ...rest } = o;
   // A stencil from before #553 has only a glyph's name: it gets that glyph's drawing, and keeps it with the next change.
   if (o.kind === "stencil" && !o.path && !o.solid) Object.assign(rest, glyphPaths((GLYPHS[o.icon as IconName] ?? GLYPHS.stencil)[1]));
@@ -21,14 +21,14 @@ const within = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, 
 /**
  * Back to the stored shape: points flat and rounded to 4 decimals, so a drawing with many strokes stays small; a box to
  * 6, so a pixel typed or nudged on the largest paper is kept (#575). Kept within what a body may hold
- * (`canvasObjectError`), or a scale far beyond the paper could not be saved.
+ * (`drawObjectError`), or a scale far beyond the paper could not be saved.
  */
-export const toStore = (o: Obj): CanvasObject => {
+export const toStore = (o: Obj): DrawObject => {
   const { pts, ...rest } = o;
-  const out: CanvasObject = { ...rest, x: within(round(o.x, 6), -10, 10), y: within(round(o.y, 6), -10, 10), w: within(round(o.w, 6), 0, 20), h: within(round(o.h, 6), 0, 20), width: within(round(o.width, 3), 0, 200) };
+  const out: DrawObject = { ...rest, x: within(round(o.x, 6), -10, 10), y: within(round(o.y, 6), -10, 10), w: within(round(o.w, 6), 0, 20), h: within(round(o.h, 6), 0, 20), width: within(round(o.width, 3), 0, 200) };
   if (rest.size !== undefined) out.size = within(round(rest.size, 4), 0.01, TEXT_SIZE_MAX);
   if (pts) out.pts = pts.flatMap((q) => [round(q[0], 4), round(q[1], 4)]);
-  for (const k of Object.keys(out) as (keyof CanvasObject)[]) if (out[k] === undefined) delete out[k];
+  for (const k of Object.keys(out) as (keyof DrawObject)[]) if (out[k] === undefined) delete out[k];
   return out;
 };
 

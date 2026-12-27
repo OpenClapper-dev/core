@@ -127,7 +127,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Alt | Held while resizing: from the centre |
 | Ctrl | Held while moving or resizing: no snapping |
 
-## Canvas
+## Sketch
 
 | Keys | What |
 | --- | --- |
@@ -166,7 +166,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + wheel | Zoom at the pointer |
 | + | Zoom in |
 | - | Zoom out |
-| 0 | Fit the canvas into the view |
+| 0 | Fit the sketch into the view |
 
 ## Start screens (an app opened without a file)
 

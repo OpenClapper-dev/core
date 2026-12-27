@@ -21,7 +21,7 @@ export interface ColorChooserProps extends Omit<JSX.HTMLAttributes<HTMLDivElemen
   /** Every colour while the picker is dragged (and the value again when Esc takes it back), to show it live; never to save it. */
   onInput?: (c: ChosenColor) => void;
   label: string;
-  /** Colours of one's own used before (a canvas keeps them, #551): a second row after the eight, newest first. */
+  /** Colours of one's own used before (a sketch keeps them, #551): a second row after the eight, newest first. */
   kept?: readonly string[];
   /** Takes a kept colour out of the row (right-click, or a long press on a touch screen). */
   onForget?: (c: string) => void;

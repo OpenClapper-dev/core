@@ -1,4 +1,4 @@
-// The Optics presets app (docs/features/canvas.md, docs/rewrite/02-optics.md): the project's presets, a
+// The Optics presets app (docs/features/sketch.md, docs/rewrite/02-optics.md): the project's presets, a
 // new one with the create flow, and what may change on one: the name, more lenses, archiving. What
 // shapes the picture never changes; Duplicate opens the create flow with a preset's values.
 import { useEffect, useMemo, useState } from "preact/hooks";
@@ -54,7 +54,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
       status={<>{presets.length} preset{presets.length === 1 ? "" : "s"}{archived > 0 && ` · ${archived} archived`}{one && (usedHere?.size ? ` · frames use it at ${[...usedHere].sort((x, y) => x - y).join(", ")} mm` : " · no frame uses it")}</>}>
       <div className="st-scroll">
         {!presets.length && files ? (
-          <EmptyState icon="lens" title="No optics presets yet" action={<Button variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}>A camera with its lenses. Frames on a canvas use it.</EmptyState>
+          <EmptyState icon="lens" title="No optics presets yet" action={<Button variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}>A camera with its lenses. Frames on a sketch use it.</EmptyState>
         ) : one ? <PresetPage key={one.id} p={one} used={usedHere ?? new Set()} />
           : (
             <Table cursor={cur ?? undefined} onCursor={setCur} onOpen={setCur}

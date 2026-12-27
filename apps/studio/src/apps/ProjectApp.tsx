@@ -3,7 +3,7 @@ import { AppIcon, Badge, Button, EmptyState, FormField, PropertyList, PropertyRo
 import { ApiError, projectPictureUrl, type Project } from "../api";
 import { confirm, prompt, toast, toastError } from "../hosts";
 import { switchProject } from "../project";
-import { removeProject, saveProject, setCanvasLive, setDescription, setPicture, useProjects } from "../projects";
+import { removeProject, saveProject, setLive, setDescription, setPicture, useProjects } from "../projects";
 import { useUser } from "../user";
 import { useCatalogue } from "../props";
 import { NamingPage } from "./project/Naming";
@@ -76,10 +76,10 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
       {/* Customizations (#426): how this project behaves for everyone in it; user policies join here later. */}
       {tab === "customizations" && current && (
         <>
-          <SettingsGroup title="Canvases while someone edits them">
-            <Segmented label="Live updates" value={current.canvas_live ?? "realtime"} onChange={(v) => void setCanvasLive(current, v as "realtime" | "gradual").catch(toastError)}
+          <SettingsGroup title="Sketches while someone edits them">
+            <Segmented label="Live updates" value={current.live ?? "realtime"} onChange={(v) => void setLive(current, v as "realtime" | "gradual").catch(toastError)}
               options={[{ value: "realtime", label: "Realtime" }, { value: "gradual", label: "Every 5 seconds" }]} />
-            <p className="st-note">{(current.canvas_live ?? "realtime") === "realtime"
+            <p className="st-note">{(current.live ?? "realtime") === "realtime"
               ? "Watchers see every stroke as it is drawn. Uses more of the Cloudflare plan."
               : "Watchers see each save, not the strokes in between."}</p>
           </SettingsGroup>

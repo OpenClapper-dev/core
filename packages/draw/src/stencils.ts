@@ -1,5 +1,5 @@
 // The stencils (#553): what a drawing of the set is, the ones on top of the picker, and how a search finds and orders
-// them (docs/features/canvas.md, "Stencils"). The set itself is stencil-set.json, fetched by the picker (stencilSet.ts). Pure.
+// them (docs/features/sketch.md, "Stencils"). The set itself is stencil-set.json, fetched by the picker (stencilSet.ts). Pure.
 import { fold, matchesSearch, matchingValue, STENCILS_KEPT } from "@openclapper/model";
 import type { Obj } from "./units.ts";
 

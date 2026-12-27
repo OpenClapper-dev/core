@@ -6,7 +6,7 @@ import { progressionOf } from "./progression";
 export const live = (files: ReadonlyMap<string, FileRec>, id: string) => { const x = files.get(id); return x && !x.deleted_at ? x : undefined; };
 
 /**
- * The picture a shot, set or location is shown by (#426 feedback 4): the first photo, canvas or progression of its
+ * The picture a shot, set or location is shown by (#426 feedback 4): the first photo, sketch or progression of its
  * content; a progression through its first item and its default frame. `progression` is that progression's id.
  */
 export function coverRef(f: FileRec, files: ReadonlyMap<string, FileRec>, frameIds: (id: string) => string[]): { ref: PicRef; def: FrameValues | null; progression: string | null } | null {

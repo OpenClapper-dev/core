@@ -142,7 +142,7 @@ A query after any of them keeps state: `?theme=dark`, and whatever the board's f
 
 ## The stencils
 
-The stencil picker's set (#553, [canvas](features/canvas.md), "Stencils") is a committed data file, `packages/draw/src/stencil-set.json`: Tabler's outline icons without its brand logos (4,855) and eight film glyphs drawn in-house, each with its name, tags and drawing as path data. Nothing imports its content: `stencilSet.ts` has only its address (`?url`), so a build writes it as a file of its own and the picker fetches it. It is not a dependency; it is written again when `TABLER_VERSION` in `packages/design/src/core/glyphs.ts` changes (a test fails until then):
+The stencil picker's set (#553, [sketch](features/sketch.md), "Stencils") is a committed data file, `packages/draw/src/stencil-set.json`: Tabler's outline icons without its brand logos (4,855) and eight film glyphs drawn in-house, each with its name, tags and drawing as path data. Nothing imports its content: `stencilSet.ts` has only its address (`?url`), so a build writes it as a file of its own and the picker fetches it. It is not a dependency; it is written again when `TABLER_VERSION` in `packages/design/src/core/glyphs.ts` changes (a test fails until then):
 
 ```sh
 curl -sSfLO https://registry.npmjs.org/@tabler/icons/-/icons-3.51.0.tgz && tar xzf icons-3.51.0.tgz   # in an empty folder outside the checkout

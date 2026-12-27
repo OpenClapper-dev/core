@@ -69,7 +69,7 @@ One connection between a person's Studio tabs and their phones and tablets: `GET
 - **Readouts**: tags on the picture: the project, the lens in use (with its 35 mm equivalent), the preset and focal length (and upright), the angle of view, the collection with its count, the folder, warnings in colour.
 - **Collection mode**: on starts a new collection (needs a connection; named by the project's pattern, or asked for at the start, as the account's "ask for a collection's name" says) in the folder for new photos; what is shot goes into it and the button shows the count; off ends it (asked for a name at the end, when set so).
 - **A capture** keeps the frame on the screen as a fact of the photo (`frame`: frame values, for a preset its factors copied with its name and the preset's id), and goes into the collection or the folder for new photos. The server takes the fact leniently: one that does not fit is left out, the photo kept.
-- **In the Studio** the frame is the first of the photo's [frames](media.md#framing) ("When taken"); a canvas made from such a photo (Make a canvas, Draw or frame, Make a canvas from it) starts with that frame as its picture, from its preset while the preset is there, else from the copied factors. Settings, Canvas switches that off (`canvasTakesFrame`).
+- **In the Studio** the frame is the first of the photo's [frames](media.md#framing) ("When taken"); a sketch made from such a photo (Make a sketch, Draw or frame, Make a sketch from it) starts with that frame as its picture, from its preset while the preset is there, else from the copied factors. Settings, Sketch switches that off (`sketchTakesFrame`).
 
 ## Devices (`apps/studio/src/apps/DevicesApp.tsx`)
 

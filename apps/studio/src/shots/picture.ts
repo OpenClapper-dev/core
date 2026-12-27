@@ -1,15 +1,15 @@
-// What a picture of a shot, a set or a location shows (docs/features/shots.md): a photo or a canvas, seen
-// through a frame (its own, a progression's default, or the canvas's picture), as fractions of its surface.
+// What a picture of a shot, a set or a location shows (docs/features/shots.md): a photo or a sketch, seen
+// through a frame (its own, a progression's default, or the sketch's picture), as fractions of its surface.
 // Pure: the stage, the strips and every thumbnail use it, so a frame looks the same everywhere.
-import { frameValuesError, type CanvasBody, type CanvasFrame, type FrameValues, type PresetBody } from "@openclapper/model";
+import { frameValuesError, type SketchBody, type SketchFrame, type FrameValues, type PresetBody } from "@openclapper/model";
 import { renderUrl, type FileRec } from "../api";
-import { baseOf } from "../apps/CanvasApp";
-import { rectOf } from "../canvas/geometry";
+import { baseOf } from "../apps/SketchApp";
+import { rectOf } from "../sketch/geometry";
 import { imageUrl } from "../media";
 
 export type Mode = "outline" | "mask" | "crop" | "full";
 export interface Rect { x: number; y: number; w: number; h: number }
-/** Where the frame came from: the item's own, the progression's default, the canvas's picture, or none. */
+/** Where the frame came from: the item's own, the progression's default, the sketch's picture, or none. */
 export type Source = "own" | "default" | "picture" | "none";
 export interface Seen {
   file?: FileRec;
@@ -17,11 +17,11 @@ export interface Seen {
   /** The surface's image and its aspect (width over height). */
   src?: string; aspect: number;
   /** The frame on the surface (fractions), its delivery's inner box (fractions of the frame), its name and colour. */
-  rect?: Rect; inner?: { w: number; h: number } | null; name?: string; color?: CanvasFrame["color"];
-  /** Other frames of the canvas (the two ends of a move), for Outline. */
-  others?: { rect: Rect; color: CanvasFrame["color"]; name: string }[];
+  rect?: Rect; inner?: { w: number; h: number } | null; name?: string; color?: SketchFrame["color"];
+  /** Other frames of the sketch (the two ends of a move), for Outline. */
+  others?: { rect: Rect; color: SketchFrame["color"]; name: string }[];
   source: Source;
-  /** The surface has an angle of view (a photo, a canvas on a photo): a default frame can apply. */
+  /** The surface has an angle of view (a photo, a sketch on a photo): a default frame can apply. */
   optics: boolean;
 }
 /** A reference to a picture: a file, optionally one frame of it, or a move from that frame to another. */
@@ -34,13 +34,13 @@ const lerp = (a: number, b: number, u: number) => a + (b - a) * u;
 // Sizes change on a log scale, so a zoom looks even all the way.
 const glerp = (a: number, b: number, u: number) => (a > 0 && b > 0 ? Math.exp(lerp(Math.log(a), Math.log(b), u)) : lerp(a, b, u));
 
-function frameRect(f: CanvasFrame, base: ReturnType<typeof baseOf>, presets: ReadonlyMap<string, PresetBody>) {
+function frameRect(f: SketchFrame, base: ReturnType<typeof baseOf>, presets: ReadonlyMap<string, PresetBody>) {
   const r = rectOf(f, { base, presets });
   return r ? { rect: { x: f.cx - r.w / 2, y: f.cy - r.h / 2, w: r.w, h: r.h }, inner: r.inner ? { w: r.inner.w / r.w, h: r.inner.h / r.h } : null, focal: f.focal } : null;
 }
 
 /** A default frame as a frame on the photo, centred. */
-export const defaultAsFrame = (v: FrameValues): CanvasFrame => ({ ...v, id: "default", name: describeFrame(v), color: 0, cx: 0.5, cy: 0.5, visible: true });
+export const defaultAsFrame = (v: FrameValues): SketchFrame => ({ ...v, id: "default", name: describeFrame(v), color: 0, cx: 0.5, cy: 0.5, visible: true });
 
 /** A default frame in a few words: "35 mm", "2.39:1", "Super 35 · 50 mm". */
 export function describeFrame(v: FrameValues, presetName?: (id: string) => string | undefined): string {
@@ -63,8 +63,8 @@ export function see(ref: PicRef, ctx: PicCtx, def: FrameValues | null = null, u 
     }
     return out;
   }
-  if (file.type === "canvas") {
-    const body = file.body as unknown as CanvasBody | undefined;
+  if (file.type === "sketch") {
+    const body = file.body as unknown as SketchBody | undefined;
     const baseId = file.refs?.find((r) => r.kind === "base")?.to;
     const base = body?.surface.kind === "photo" ? baseOf(baseId ? ctx.files.get(baseId) : undefined) : null;
     const saved = file.rendered;
@@ -100,7 +100,7 @@ export function see(ref: PicRef, ctx: PicCtx, def: FrameValues | null = null, u 
 export const beyond = (s: Seen) => !!s.rect && (s.rect.x < -0.001 || s.rect.y < -0.001 || s.rect.x + s.rect.w > 1.001 || s.rect.y + s.rect.h > 1.001);
 
 /** A photo seen through a frame that is not stored yet (the generator's preview); `others` are drawn in Outline. */
-export function seeFrame(photo: FileRec, f: CanvasFrame, presets: ReadonlyMap<string, PresetBody>, others: readonly CanvasFrame[] = []): Seen {
+export function seeFrame(photo: FileRec, f: SketchFrame, presets: ReadonlyMap<string, PresetBody>, others: readonly SketchFrame[] = []): Seen {
   const base = baseOf(photo);
   const src = photo.photo?.stored.preview ? imageUrl(photo.id, "preview") : undefined;
   const r = frameRect(f, base, presets);
@@ -111,7 +111,7 @@ export function seeFrame(photo: FileRec, f: CanvasFrame, presets: ReadonlyMap<st
 }
 
 /** Between two frames of one photo: centre straight, size on a log scale; `u` from 0 to 1. */
-export function seeBetween(photo: FileRec, a: CanvasFrame, b: CanvasFrame, presets: ReadonlyMap<string, PresetBody>, u: number, eased: boolean): Seen {
+export function seeBetween(photo: FileRec, a: SketchFrame, b: SketchFrame, presets: ReadonlyMap<string, PresetBody>, u: number, eased: boolean): Seen {
   const sa = seeFrame(photo, a, presets), sb = seeFrame(photo, b, presets);
   if (!sa.rect || !sb.rect) return sa;
   const k = eased ? ease(u) : u, w = glerp(sa.rect.w, sb.rect.w, k), h = glerp(sa.rect.h, sb.rect.h, k);

@@ -18,7 +18,7 @@ A new numbered file for every change; an applied one is never edited.
 
 **Tenancy** (epic #107). `users(id, email UNIQUE NOCASE, name, password_hash, status active|blocked, failed_logins, locked_until, created_at, updated_at)` (`failed_logins` and `locked_until` are unused since the lockout was dropped, #224): `password_hash` is `pbkdf2-sha256$<iterations>$<salt>$<hash>`, or `!`, which never verifies (sign-in disabled). `sessions(id, user_id → users CASCADE, client dashboard|mobile, expires_at, last_used_at, created_at)`: the id is the SHA-256 (hex) of the opaque token; the token itself is never stored; `dashboard` is the Studio (the value predates the rename and is kept, not migrated). `workspaces(id, name, owner_user_id → users, kind personal|shared, created_at, updated_at)` and `workspace_members(workspace_id → CASCADE, user_id → CASCADE, role owner|admin|editor|viewer)`, primary key (workspace, user). Access is decided by `workspace_members` alone; `owner_user_id` is bookkeeping and nullable, so organisations can own workspaces later (an added `owner_org_id`). `kind`: each user's own workspace is `personal` (where their new projects go by default); the ones they create to share are `shared`.
 
-`projects(id, workspace_id → workspaces, name UNIQUE NOCASE per workspace, description, picture_type, picture_at, canvas_live realtime|gradual, master JSON, extensions JSON, created_at, updated_at)`: a project is a root of files and a hard scope. `canvas_live` is the project's choice of live updates for its canvases ([canvas](features/canvas.md)); `master` its master timeline, the order of its timelines ([timeline](features/timeline.md)); `extensions` the extensions it has on ([extensions](features/extensions.md)).
+`projects(id, workspace_id → workspaces, name UNIQUE NOCASE per workspace, description, picture_type, picture_at, live realtime|gradual, master JSON, extensions JSON, created_at, updated_at)`: a project is a root of files and a hard scope. `live` is the project's choice of live updates for its sketches ([sketch](features/sketch.md)); `master` its master timeline, the order of its timelines ([timeline](features/timeline.md)); `extensions` the extensions it has on ([extensions](features/extensions.md)).
 
 `files(id, project_id → projects CASCADE, home_of → users CASCADE, type, name, container → files SET NULL, internal_of → files CASCADE, fixed, created_at, updated_at, created_by → users SET NULL, deleted_at, deleted_with, lock_by → users SET NULL, lock_holder, lock_until, body JSON, body_version)`: everything a user makes ([organisation](rewrite/07-organisation.md)).
 
@@ -46,9 +46,9 @@ A new numbered file for every change; an applied one is never edited.
 
 `property_values(file_id → files CASCADE, definition_id → files CASCADE, value JSON)`, primary key (file, definition): a property's value on a file ([properties](features/properties.md)). The definition is a file of the type `property` in the project's Settings folder; the value's shape follows its field type (`packages/model/src/properties.ts`; a `light` stores one of `dawn`, `golden`, `day`, `dusk`, `night`; a `composed` one stores nothing: it is made from its definition's `pattern` when read; migration 0003 deleted the definitions of the interim type `id` that it replaces, #609). A reference value also keeps `refs` rows of kind `property` with `data: { property }`, rewritten whenever the file's values change and removed when the definition is purged.
 
-`frames(canvas_id → files CASCADE, frame_id, preset_id, focal, is_picture)`: the frames of a canvas or a photo (`canvas_id` is then the photo's id), rewritten from its body on every save, so whether a preset's lens is in use is one query ([canvas](features/canvas.md)). A progression's default frame from a preset is a row too (frame id `default`, keyed by the progression's id; [shots](features/shots.md)). Migration 0013 moved the rows shots had.
+`frames(sketch_id → files CASCADE, frame_id, preset_id, focal, is_picture)`: the frames of a sketch or a photo (`sketch_id` is then the photo's id), rewritten from its body on every save, so whether a preset's lens is in use is one query ([sketch](features/sketch.md)). A progression's default frame from a preset is a row too (frame id `default`, keyed by the progression's id; [shots](features/shots.md)). Migration 0013 moved the rows shots had.
 
-`renders(file_id → files CASCADE, part render|thumbnail, type, bytes, at)`: a canvas's flattened images in R2 under `canvases/<file id>/<part>`.
+`renders(file_id → files CASCADE, part render|thumbnail, type, bytes, at)`: a sketch's flattened images in R2 under `sketches/<file id>/<part>`.
 
 What the files of a type are shown as instead of their name (#609) is no column: it is `shownAs`, a definition's id, in the body of the type's `naming` file. Nothing cleans it up when the definition is purged; it then reads as the name.
 
@@ -56,9 +56,9 @@ What the files of a type are shown as instead of their name (#609) is no column:
 
 ## What is a table and what is a body
 
-Decided in [workshop 10](rewrite/10-conclusion.md#tables-and-json-bodies): what the server searches, joins or keeps consistent across rows is in tables (files, references, property values; photos, frames and devices from their steps on); what one editor loads and saves whole is the file's JSON body (a canvas's objects, a flow's tracks, a layout's bars).
+Decided in [workshop 10](rewrite/10-conclusion.md#tables-and-json-bodies): what the server searches, joins or keeps consistent across rows is in tables (files, references, property values; photos, frames and devices from their steps on); what one editor loads and saves whole is the file's JSON body (a sketch's objects, a flow's tracks, a layout's bars).
 
-D1 takes at most 2 000 000 bytes per string and per row. A body is therefore limited to 1 500 000 bytes of JSON (`MAX_BODY_BYTES`). A type that could outgrow that (a canvas with very many pen strokes, step B5) has to store its strokes compactly or move the large part out of the row.
+D1 takes at most 2 000 000 bytes per string and per row. A body is therefore limited to 1 500 000 bytes of JSON (`MAX_BODY_BYTES`). A type that could outgrow that (a sketch with very many pen strokes, step B5) has to store its strokes compactly or move the large part out of the row.
 
 ## Monitoring
 

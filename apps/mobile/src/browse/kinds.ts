@@ -3,7 +3,7 @@ import type { IconName } from "../ui";
 
 /** The glyph of each file type, as in the Studio (`fileKinds.ts` there); a type without one shows as a plain file. */
 const GLYPHS: Record<string, IconName> = {
-  folder: "folder", shortcut: "shortcut", photo: "image", collection: "layers", shot: "slate", set: "home", location: "location", canvas: "brush",
+  folder: "folder", shortcut: "shortcut", photo: "image", collection: "layers", shot: "slate", set: "home", location: "location", sketch: "brush",
   timeline: "film", flow: "timeline", filter: "filter", preset: "lens", shotlist: "list", progression: "slideshow",
 };
 

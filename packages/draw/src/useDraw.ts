@@ -4,7 +4,7 @@
 // is its own and only meets the module where a press, a snapping line or the selection is shared.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ownsKey, startDrag, viewOf, type DragCursor } from "@openclapper/design";
-import { keepColour, TEXT_SIZE, type CanvasObject, type Colour, type PenType } from "@openclapper/model";
+import { keepColour, TEXT_SIZE, type DrawObject, type Colour, type PenType } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
@@ -41,8 +41,8 @@ export type From = "surface" | "layers";
 /** What a surface passes in. Everything about places is in fractions of the surface. */
 export interface DrawSurface {
   /** The stored objects, and where the changed ones go. The answer must be in `objects` by the next draw. */
-  objects: readonly CanvasObject[];
-  onObjects: (objects: CanvasObject[]) => void;
+  objects: readonly DrawObject[];
+  onObjects: (objects: DrawObject[]) => void;
   /** The surface's history (history.ts): a drag and a command are one step each. */
   steps: Steps;
   /** The surface's size in px (a paper's own, or anything of its proportions). */
@@ -124,8 +124,8 @@ export function useDraw(s: DrawSurface) {
   /** A text's box as its letters need it; before there is a page to measure on only as high as its lines. */
   const fit = (o: Obj) => { const doc = pageNow(); return doc ? fitText(o, measureIn(doc), paper, scale) : heightOf(o, paper, scale); };
   // The stored objects in the module's shape; an unchanged one stays the same object.
-  const seen = useRef(new WeakMap<CanvasObject, Obj>());
-  const edit = (o: CanvasObject) => {
+  const seen = useRef(new WeakMap<DrawObject, Obj>());
+  const edit = (o: DrawObject) => {
     let e = seen.current.get(o);
     if (!e) { e = toEdit(o); if (e.kind === "text") e = e.size == null ? fit(e) : heightOf(e, paper, scale); seen.current.set(o, e); }
     return e;

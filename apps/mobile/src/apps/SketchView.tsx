@@ -2,15 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Text, useWindowDimensions, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { aspectFrame, opticsFrame } from "@openclapper/fov-math";
-import { frameOptics, type CanvasBody, type PresetBody } from "@openclapper/model";
-import { authHeaders, canvasImageUrl, getFile, webUrl, type FileRec } from "../api";
+import { frameOptics, type SketchBody, type PresetBody } from "@openclapper/model";
+import { authHeaders, sketchImageUrl, getFile, webUrl, type FileRec } from "../api";
 import { libraryFile, loadLibrary } from "../media/library";
 import { useNames } from "../media/values";
 import { useBack } from "../shell/back";
 import { Block, Button, FIXED, Header, Hint, makeStyles, Screen, Seg, type, useTheme } from "../ui";
 
 /**
- * A canvas on the phone (docs/features/canvas.md): its render, with the view modes of a canvas that has a
+ * A sketch on the phone (docs/features/sketch.md): its render, with the view modes of a sketch that has a
  * picture (Full, Crop, Mask, Outline; the screen's choice, never stored), and the editor itself, the
  * Studio's, in a web view (the tablet's way to draw).
  */
@@ -18,7 +18,7 @@ type Mode = "full" | "crop" | "mask" | "outline";
 interface Rect { x: number; y: number; w: number; h: number }
 
 /** Where the picture frame is on the surface, in fractions; null without a picture, or one that cannot be drawn or does not fit. */
-function pictureRect(body: CanvasBody, base: FileRec | null, presets: ReadonlyMap<string, PresetBody>): Rect | null {
+function pictureRect(body: SketchBody, base: FileRec | null, presets: ReadonlyMap<string, PresetBody>): Rect | null {
   const f = body.frames.find((x) => x.id === body.picture && x.visible);
   if (!f || body.surface.kind !== "photo" || !base?.photo) return null;
   const aspect = base.photo.width / base.photo.height;
@@ -34,15 +34,15 @@ function pictureRect(body: CanvasBody, base: FileRec | null, presets: ReadonlyMa
   return { x: f.cx - box.w / 2, y: f.cy - box.h / 2, w: box.w, h: box.h };
 }
 
-export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec; presets: ReadonlyMap<string, PresetBody>; back: () => void; onEdit: () => void }) {
+export function SketchPage({ sketch, presets, back, onEdit }: { sketch: FileRec; presets: ReadonlyMap<string, PresetBody>; back: () => void; onEdit: () => void }) {
   const s = useStyles();
   const { width, height } = useWindowDimensions();
-  const [body, setBody] = useState<CanvasBody | null>(null);
+  const [body, setBody] = useState<SketchBody | null>(null);
   const [baseId, setBaseId] = useState<string | null>(null);
   const [mode, setMode] = useState<Mode>("crop");
   const [failed, setFailed] = useState(false);
   const names = useNames();
-  useEffect(() => { getFile(canvas.id).then((f) => { setBody(f.body as unknown as CanvasBody); setBaseId(((f as FileRec & { refs?: { kind: string; to: string }[] }).refs ?? []).find((r) => r.kind === "base")?.to ?? null); }, () => setFailed(true)); }, [canvas.id, canvas.updated_at]);
+  useEffect(() => { getFile(sketch.id).then((f) => { setBody(f.body as unknown as SketchBody); setBaseId(((f as FileRec & { refs?: { kind: string; to: string }[] }).refs ?? []).find((r) => r.kind === "base")?.to ?? null); }, () => setFailed(true)); }, [sketch.id, sketch.updated_at]);
   const base = baseId ? libraryFile(baseId) : null;
   const aspect = body ? (body.surface.kind === "photo" ? (base?.photo ? base.photo.width / base.photo.height : 4 / 3) : body.surface.aspect) : 4 / 3;
   const pic = body ? pictureRect(body, base, presets) : null;
@@ -51,10 +51,10 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
   const maxW = width - 32, maxH = height * 0.6;
   const boxAspect = shown === "crop" && pic ? (pic.w * aspect) / pic.h : aspect;
   const bw = Math.min(maxW, maxH * boxAspect), bh = bw / boxAspect;
-  const img = { uri: canvasImageUrl(canvas, "render"), headers: authHeaders() };
+  const img = { uri: sketchImageUrl(sketch, "render"), headers: authHeaders() };
   const surfaceW = shown === "crop" && pic ? bw / pic.w : bw, surfaceH = surfaceW / aspect;
   return (
-    <Screen header={<Header title={names.label(canvas)} sub={names.line(canvas, "Canvas")} onBack={back} actions={[{ icon: "brush", label: "Edit the canvas", onPress: onEdit }]} />}>
+    <Screen header={<Header title={names.label(sketch)} sub={names.line(sketch, "Sketch")} onBack={back} actions={[{ icon: "brush", label: "Edit the sketch", onPress: onEdit }]} />}>
       <View style={{ alignItems: "center", paddingVertical: 16 }}>
         <View style={{ width: bw, height: bh, overflow: "hidden", backgroundColor: FIXED.photoBg }}>
           <Image source={img} onError={() => setFailed(true)} style={{ position: "absolute", width: surfaceW, height: surfaceH, left: shown === "crop" && pic ? -pic.x * surfaceW : 0, top: shown === "crop" && pic ? -pic.y * surfaceH : 0 }} />
@@ -69,8 +69,8 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
       </View>
       {pic && <Block><Seg block options={[{ id: "crop", label: "Crop" }, { id: "mask", label: "Mask" }, { id: "outline", label: "Outline" }, { id: "full", label: "Full" }]} value={mode} onChange={setMode} accessibilityLabel="View mode" /></Block>}
       {!body && !failed && <ActivityIndicator style={{ marginTop: 16 }} />}
-      {failed && <Block><Hint>The canvas cannot be shown: no connection, or it was never saved.</Hint></Block>}
-      <Block><Button kind="secondary" icon="brush" label="Edit the canvas" onPress={onEdit} /></Block>
+      {failed && <Block><Hint>The sketch cannot be shown: no connection, or it was never saved.</Hint></Block>}
+      <Block><Button kind="secondary" icon="brush" label="Edit the sketch" onPress={onEdit} /></Block>
     </Screen>
   );
 }
@@ -78,12 +78,12 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
 /** The longest wait for the editor's last save as it closes. */
 const CLOSE_MS = 5000;
 /**
- * An editor of the Studio in a web view (05-composition.md: the embedded way first): a canvas, or a photo's framing
+ * An editor of the Studio in a web view (05-composition.md: the embedded way first): a sketch, or a photo's framing
  * mode. The web view opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
  * sends it on to the editor page. Back closes it; the editor saves on its own and lets the lock go.
  */
-export const CanvasWeb = (p: { id: string; name: string; onClose: () => void; active: boolean }) => <EditorWeb type="canvas" {...p} />;
-export function EditorWeb({ type: kind, id, name, onClose, active }: { type: "canvas" | "photo"; id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
+export const SketchWeb = (p: { id: string; name: string; onClose: () => void; active: boolean }) => <EditorWeb type="sketch" {...p} />;
+export function EditorWeb({ type: kind, id, name, onClose, active }: { type: "sketch" | "photo"; id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
   const { name: theme } = useTheme();
   const s = useStyles();
   const [error, setError] = useState<string | null>(null);
@@ -101,7 +101,7 @@ export function EditorWeb({ type: kind, id, name, onClose, active }: { type: "ca
   useBack(close, active);
   return (
     <View style={s.page}>
-      <Header title={name} sub={closing ? "Saving…" : `${kind === "photo" ? "Framing" : "Canvas"} · saves on its own`} onBack={close} />
+      <Header title={name} sub={closing ? "Saving…" : `${kind === "photo" ? "Framing" : "Sketch"} · saves on its own`} onBack={close} />
       {error ? <Block><Text style={s.err}>{error}</Text><Hint>The editor needs a connection to the server.</Hint></Block> : (
         <WebView ref={web} onLoadEnd={() => { loaded.current = true; }} onMessage={(e) => { if (e.nativeEvent.data === "closed") gone(); }} source={{ uri: webUrl(`/#/embed/${kind}/${id}?theme=${theme}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
           setSupportMultipleWindows={false} startInLoadingState renderLoading={() => <ActivityIndicator style={{ marginTop: 32 }} />}

@@ -1,4 +1,4 @@
-// Letting a file's edit lock go when its window closes (docs/features/canvas.md, "The lock, editing and watching"),
+// Letting a file's edit lock go when its window closes (docs/features/sketch.md, "The lock, editing and watching"),
 // so the same person can open the file again at once. A lock can be on its way to a window that is already gone: asked
 // for as the window opened, answered after it closed. Nobody renews or lets go of such a lock, so the file reads
 // "Editing in another window of yours" for its 60 s. So every lock is let go after what was under way has ended, and

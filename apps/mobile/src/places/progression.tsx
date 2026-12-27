@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { itemAt, itemTimes, itemUnits, newProgression, type FrameValues, type ItemData, type Progression } from "@openclapper/model";
-import { authHeaders, canvasImageUrl, type FileRec } from "../api";
+import { authHeaders, sketchImageUrl, type FileRec } from "../api";
 import { usePresets } from "../media/library";
 import { IconButton, makeStyles, RADIUS, type } from "../ui";
 import { Picture, useSeen, type PicRef } from "./picture";
@@ -19,7 +19,7 @@ export function useProgression(file: FileRec | undefined, files: ReadonlyMap<str
   const items = file ? (file.refs ?? []).filter((r) => r.kind === "item").map((r) => ({ to: r.to, data: r.data as unknown as ItemData })) : [];
   const overlayId = file?.refs?.find((r) => r.kind === "overlay")?.to;
   const overlay = overlayId ? files.get(overlayId) : undefined;
-  const overlaySrc = prog?.overlayShown && overlay?.rendered ? { uri: canvasImageUrl(overlay, "render"), headers: authHeaders() } : null;
+  const overlaySrc = prog?.overlayShown && overlay?.rendered ? { uri: sketchImageUrl(overlay, "render"), headers: authHeaders() } : null;
   const times = prog ? itemTimes(prog.timing, items.map((i) => ({ ms: i.data.ms, units: itemUnits(i.data, frameIds(i.to).length) }))) : [];
   const total = times.reduce((a, b) => a + b, 0);
   const starts = times.map((_, i) => times.slice(0, i).reduce((a, b) => a + b, 0));
@@ -38,7 +38,7 @@ export function useProgression(file: FileRec | undefined, files: ReadonlyMap<str
   const playing = t !== null ? Math.max(0, starts.findIndex((st, i) => t < st + times[i])) : null;
   /** How far the playing item is (0 to 1). */
   const raw = playing !== null && t !== null ? Math.min(1, (t - starts[playing]) / times[playing]) : 0;
-  /** What an item shows at `u`: a zoom block runs through its canvas's frames. */
+  /** What an item shows at `u`: a zoom block runs through its sketch's frames. */
   const itemRef = (it: { to: string; data: ItemData }, u: number) => { const a = itemAt(it.data, frameIds(it.to), u); return { ref: { to: it.to, frame: a.frame, move: a.move } as PicRef, u: a.u }; };
   return { file, prog, items, overlaySrc, times, total, t, setT, playing, raw, itemRef };
 }

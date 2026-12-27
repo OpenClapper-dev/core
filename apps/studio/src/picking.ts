@@ -5,9 +5,9 @@ import { FILES } from "./fileOps";
 import type { PicRef } from "./shots/picture";
 
 /** What a progression shows and a shot gathers. */
-export const PICTURES = ["photo", "canvas"];
+export const PICTURES = ["photo", "sketch"];
 
-/** One picture of a file, dragged out of the Files panel's preview: a frame of a canvas. */
+/** One picture of a file, dragged out of the Files panel's preview: a frame of a sketch. */
 export const PICTURE = dragKind<PicRef>("picture");
 
 /** Files with each collection replaced by its photos, in its order; every file once. A collection is never added itself (docs/features/shots.md). */

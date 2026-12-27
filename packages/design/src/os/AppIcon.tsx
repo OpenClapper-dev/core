@@ -46,7 +46,7 @@ const STRIPES = "M7 0h4.5l-3 9H4zM14.5 0H19l-3 9h-4.5zM22 0h4.5l-3 9H19z";
 const STRIPES_SMALL = "M8 0h6.5l-3 9H5zM20.5 0H27l-3 9h-6.5z";
 
 export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, picture, off, label, className, style, ...rest }: AppIconProps) {
-  // A picture that cannot be loaded (a canvas not rendered yet) leaves the plain slate; it stays mounted, so one that loads later shows.
+  // A picture that cannot be loaded (a sketch not rendered yet) leaves the plain slate; it stays mounted, so one that loads later shows.
   const [failed, setFailed] = useState(false);
   const a11y = { role: label ? ("img" as const) : undefined, "aria-label": label };
   if (off) {

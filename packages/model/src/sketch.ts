@@ -1,6 +1,6 @@
 /**
- * The canvas and the optics preset (docs/rewrite/05-composition.md, 02-optics.md, ux-2-canvas.md): the
- * shape of their bodies and the rules both sides run. Everything on a canvas is in fractions of its
+ * The sketch and the optics preset (docs/rewrite/05-composition.md, 02-optics.md, ux-2-sketch.md): the
+ * shape of their bodies and the rules both sides run. Everything on a sketch is in fractions of its
  * surface; nothing here depends on a renderer, so the Studio, a tablet and the server share it.
  */
 import type { Ref } from "./files.ts";
@@ -70,7 +70,7 @@ export function presetChangeError(before: PresetBody, after: PresetBody, used: r
   return null;
 }
 
-// ---------- The canvas ----------
+// ---------- The sketch ----------
 
 export type PenType = "pen" | "marker" | "highlighter" | "brush" | "dashed";
 export const PEN_TYPES: readonly PenType[] = ["pen", "marker", "highlighter", "brush", "dashed"];
@@ -80,10 +80,10 @@ export const OBJ_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "e
 export interface Look { exposure: number; contrast: number; saturation: number }
 
 /**
- * Anything on the canvas. Its place in the list is its place in the stack (last = on top). x, y, w, h
+ * Anything on the sketch. Its place in the list is its place in the stack (last = on top). x, y, w, h
  * are fractions of the surface; a group has no shape of its own, its members name it in `group`.
  */
-export interface CanvasObject {
+export interface DrawObject {
   id: string; kind: ObjKind; name: string;
   x: number; y: number; w: number; h: number;
   /** Pen, line and arrow: points inside the box, 0..1, flat (x0, y0, x1, y1, …) to keep a body small. */
@@ -113,11 +113,11 @@ export interface CanvasObject {
 
 export type FrameKind = "preset" | "free" | "aspect";
 /**
- * A frame on a canvas with a base photo: from an optics preset (the preset and one of its focal
+ * A frame on a sketch with a base photo: from an optics preset (the preset and one of its focal
  * lengths), free-form (it owns its values), or an aspect ratio. Position is its centre in fractions of
  * the photo; an aspect frame also has a size (fraction of the photo's width).
  */
-export interface CanvasFrame {
+export interface SketchFrame {
   id: string; name: string; color: Colour; kind: FrameKind;
   preset?: string | null; focal?: number;
   format?: [number, number]; multiplier?: number; squeeze?: number; delivery?: number | null;
@@ -126,7 +126,7 @@ export interface CanvasFrame {
 }
 
 export interface CommentReply { author: string; at: string; text: string }
-export interface CanvasComment { id: string; n: number; x: number; y: number; w?: number; h?: number; author: string; at: string; text: string; replies: CommentReply[]; resolved: boolean }
+export interface SketchComment { id: string; n: number; x: number; y: number; w?: number; h?: number; author: string; at: string; text: string; replies: CommentReply[]; resolved: boolean }
 
 /**
  * A blank surface's colour null is transparent paper: a drawing laid over other pictures (a shot's overlay). `width`:
@@ -141,22 +141,22 @@ export const PAPER_PX = { min: 16, max: 20000 } as const;
 export const paperSize = (s: { aspect: number; width?: number }): [number, number] => { const w = s.width ?? Math.round(1080 * s.aspect); return [w, w / s.aspect]; };
 /** How large a grid's cells may be, in pixels of the paper. */
 export const GRID_PX = { min: 4, max: 2000 } as const;
-/** How many colours of one's own a canvas keeps for its colour choosers (#551). */
+/** How many colours of one's own a sketch keeps for its colour choosers (#551). */
 export const KEPT_COLOURS = 12;
-export interface CanvasBody {
+export interface SketchBody {
   surface: Surface;
-  objects: CanvasObject[];
-  frames: CanvasFrame[];
-  /** The frame the canvas stands for (thumbnail, shot, clip), or null: the whole surface. */
+  objects: DrawObject[];
+  frames: SketchFrame[];
+  /** The frame the sketch stands for (thumbnail, shot, clip), or null: the whole surface. */
   picture: string | null;
   /** Frames share one centre and move together. */
   linkCentres: boolean;
-  comments: CanvasComment[];
-  /** Colours of one's own used in this canvas, newest first, at most KEPT_COLOURS (#551); absent: none yet. */
+  comments: SketchComment[];
+  /** Colours of one's own used in this sketch, newest first, at most KEPT_COLOURS (#551); absent: none yet. */
   colours?: string[];
 }
 
-export const emptyCanvas = (aspect = 16 / 9): CanvasBody => ({ surface: { kind: "blank", aspect, color: "#ffffff" }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] });
+export const emptySketch = (aspect = 16 / 9): SketchBody => ({ surface: { kind: "blank", aspect, color: "#ffffff" }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] });
 
 /** A text's largest letters, in thousandths of the surface's width. */
 export const TEXT_SIZE_MAX = 5000;
@@ -172,7 +172,7 @@ function lookError(l: unknown): string | null {
 }
 
 /** Null when one object is valid; `ids` and `groups` collect what the objects before it took (a flow's stage checks its drawing with it). */
-export function canvasObjectError(o: unknown, ids: Set<string>, groups: Set<string>): string | null {
+export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string>): string | null {
   if (!isObj(o)) return "an object is an object";
   if (typeof o.id !== "string" || !LOCAL_ID.test(o.id) || ids.has(o.id)) return "each object has its own id";
   ids.add(o.id);
@@ -200,7 +200,7 @@ export function canvasObjectError(o: unknown, ids: Set<string>, groups: Set<stri
   return null;
 }
 
-/** Null when a drawing's kept colours are valid (a canvas's, a flow stage's). */
+/** Null when a drawing's kept colours are valid (a sketch's, a flow stage's). */
 export const keptColoursError = (v: unknown): string | null =>
   Array.isArray(v) && v.length <= KEPT_COLOURS && v.every((c) => typeof c === "string" && HEX.test(c)) ? null : `a drawing keeps at most ${KEPT_COLOURS} colours, each #rrggbb`;
 
@@ -221,18 +221,18 @@ function frameError(f: unknown, ids: Set<string>): string | null {
   return null;
 }
 
-/** The values of a frame without its place on a canvas (a shot's default frame, 04-shots.md): what it is, and its orientation. */
-export type FrameValues = Pick<CanvasFrame, "kind" | "preset" | "focal" | "format" | "multiplier" | "squeeze" | "delivery" | "aspect" | "size" | "portrait">;
-/** Null when frame values are valid: the same rules as a frame on a canvas. */
+/** The values of a frame without its place on a sketch (a shot's default frame, 04-shots.md): what it is, and its orientation. */
+export type FrameValues = Pick<SketchFrame, "kind" | "preset" | "focal" | "format" | "multiplier" | "squeeze" | "delivery" | "aspect" | "size" | "portrait">;
+/** Null when frame values are valid: the same rules as a frame on a sketch. */
 export function frameValuesError(v: unknown): string | null {
   if (!isObj(v)) return "a frame is an object";
   for (const k of Object.keys(v)) if (!["kind", "preset", "focal", "format", "multiplier", "squeeze", "delivery", "aspect", "size", "portrait"].includes(k)) return `a frame has no "${k}"`;
   return frameError({ ...v, id: "frame", name: "Frame", color: 0, cx: 0.5, cy: 0.5, visible: true }, new Set());
 }
 
-/** Null when a canvas body and its references are valid. A base photo is the one "base" reference; each placed picture one "placed" reference. */
-export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | null): string | null {
-  for (const k of Object.keys(b)) if (!["surface", "objects", "frames", "picture", "linkCentres", "comments", "colours"].includes(k)) return `a canvas has no "${k}"`;
+/** Null when a sketch body and its references are valid. A base photo is the one "base" reference; each placed picture one "placed" reference. */
+export function sketchError(b: Record<string, unknown>, refs: readonly Ref[] | null): string | null {
+  for (const k of Object.keys(b)) if (!["surface", "objects", "frames", "picture", "linkCentres", "comments", "colours"].includes(k)) return `a sketch has no "${k}"`;
   const s = b.surface;
   if (!isObj(s)) return "surface is blank or a photo";
   if (s.kind === "blank") {
@@ -246,11 +246,11 @@ export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | n
   if (!Array.isArray(b.objects) || b.objects.length > MAX_OBJECTS) return `at most ${MAX_OBJECTS} objects`;
   const ids = new Set<string>(), groups = new Set<string>();
   let points = 0;
-  for (const o of b.objects) { const e = canvasObjectError(o, ids, groups); if (e) return e; points += ((o as CanvasObject).pts?.length ?? 0) / 2; }
+  for (const o of b.objects) { const e = drawObjectError(o, ids, groups); if (e) return e; points += ((o as DrawObject).pts?.length ?? 0) / 2; }
   if (points > MAX_POINTS) return `at most ${MAX_POINTS} points in all`;
-  for (const o of b.objects as CanvasObject[]) if (o.group && !groups.has(o.group)) return "an object names a group that is not there";
+  for (const o of b.objects as DrawObject[]) if (o.group && !groups.has(o.group)) return "an object names a group that is not there";
   if (!Array.isArray(b.frames) || b.frames.length > MAX_FRAMES) return `at most ${MAX_FRAMES} frames`;
-  if (b.frames.length && s.kind !== "photo") return "only a canvas with a base photo has frames";
+  if (b.frames.length && s.kind !== "photo") return "only a sketch with a base photo has frames";
   const fids = new Set<string>();
   for (const f of b.frames) { const e = frameError(f, fids); if (e) return e; }
   if (!(b.picture === null || (typeof b.picture === "string" && fids.has(b.picture)))) return "the picture is one of the frames, or none";
@@ -265,31 +265,31 @@ export function canvasError(b: Record<string, unknown>, refs: readonly Ref[] | n
   }
   if (refs) {
     const base = refs.filter((r) => r.kind === "base");
-    if (s.kind === "photo" ? base.length !== 1 : base.length !== 0) return s.kind === "photo" ? "a canvas on a photo keeps one base reference" : "a blank canvas has no base photo";
+    if (s.kind === "photo" ? base.length !== 1 : base.length !== 0) return s.kind === "photo" ? "a sketch on a photo keeps one base reference" : "a blank sketch has no base photo";
     const placed = refs.filter((r) => r.kind === "placed").map((r) => r.to).sort();
-    const pictures = (b.objects as CanvasObject[]).filter((o) => o.kind === "picture").map((o) => o.photo!.toLowerCase()).sort();
+    const pictures = (b.objects as DrawObject[]).filter((o) => o.kind === "picture").map((o) => o.photo!.toLowerCase()).sort();
     if (placed.join() !== pictures.join()) return "each placed picture keeps one placed reference";
   }
   return null;
 }
 
-/** The references a canvas body implies: its base photo (given) and one per placed picture. */
-export const canvasRefs = (b: CanvasBody, base: string | null): Ref[] => [
+/** The references a sketch body implies: its base photo (given) and one per placed picture. */
+export const sketchRefs = (b: SketchBody, base: string | null): Ref[] => [
   ...(base ? [{ kind: "base" as const, to: base }] : []),
   ...b.objects.filter((o) => o.kind === "picture" && o.photo).map((o) => ({ kind: "placed" as const, to: o.photo!, data: { object: o.id } })),
 ];
 
 /** A copy's body: placed pictures that were copied along point at the copies. */
-export function remapCanvas(b: Record<string, unknown>, ids: ReadonlyMap<string, string>): Record<string, unknown> {
-  const objects = (b.objects as CanvasObject[] | undefined)?.map((o) => (o.photo && ids.has(o.photo) ? { ...o, photo: ids.get(o.photo)! } : o));
+export function remapSketch(b: Record<string, unknown>, ids: ReadonlyMap<string, string>): Record<string, unknown> {
+  const objects = (b.objects as DrawObject[] | undefined)?.map((o) => (o.photo && ids.has(o.photo) ? { ...o, photo: ids.get(o.photo)! } : o));
   return objects ? { ...b, objects } : b;
 }
 
-/** Which focal lengths of which presets a canvas's frames use (the server keeps them in `frames`). */
-export const framesUsing = (b: CanvasBody) => b.frames.filter((f) => f.kind === "preset" && f.preset && f.focal).map((f) => ({ frame: f.id, preset: f.preset!, focal: f.focal! }));
+/** Which focal lengths of which presets a sketch's frames use (the server keeps them in `frames`). */
+export const framesUsing = (b: SketchBody) => b.frames.filter((f) => f.kind === "preset" && f.preset && f.focal).map((f) => ({ frame: f.id, preset: f.preset!, focal: f.focal! }));
 
 /** The optics of a frame, as plain factors (fov-math's `Optics` shape): its preset's values with its focal length, or its own; null for an aspect frame or a preset that is gone. */
-export function frameOptics(f: CanvasFrame, presets: ReadonlyMap<string, PresetBody>): { format: [number, number]; multiplier: number; squeeze: number; focal: number; delivery: number | null; portrait: boolean } | null {
+export function frameOptics(f: SketchFrame, presets: ReadonlyMap<string, PresetBody>): { format: [number, number]; multiplier: number; squeeze: number; focal: number; delivery: number | null; portrait: boolean } | null {
   if (f.kind === "aspect") return null;
   if (f.kind === "preset") {
     const p = f.preset ? presets.get(f.preset) : undefined;
@@ -314,12 +314,12 @@ export function captureFrameError(v: unknown): string | null {
 }
 
 /**
- * A blank canvas's paper at another size in pixels (#551), as in a drawing program: its top-left corner stays, and
+ * A blank sketch's paper at another size in pixels (#551), as in a drawing program: its top-left corner stays, and
  * objects and comments keep their size and place on it, so growing the paper adds room at the right and bottom and
  * nothing stretches; what no longer fits sticks out. Stroke widths and text sizes are shares of the paper's width, so they are kept
  * the same in pixels too. Kept within what a body may hold.
  */
-export function resizePaper(b: CanvasBody, width: number, height: number): CanvasBody {
+export function resizePaper(b: SketchBody, width: number, height: number): SketchBody {
   if (b.surface.kind !== "blank") return b;
   const [w0, h0] = paperSize(b.surface);
   const w = Math.min(PAPER_PX.max, Math.max(PAPER_PX.min, width)), h = Math.min(PAPER_PX.max, Math.max(PAPER_PX.min, height));
@@ -334,6 +334,6 @@ export function resizePaper(b: CanvasBody, width: number, height: number): Canva
   };
 }
 
-/** A colour of one's own put first in a canvas's kept colours (the eight are not kept): newest first, at most KEPT_COLOURS. */
+/** A colour of one's own put first in a sketch's kept colours (the eight are not kept): newest first, at most KEPT_COLOURS. */
 export const keepColour = (kept: readonly string[] | undefined, c: Colour | null | undefined): string[] | undefined =>
   typeof c !== "string" || !HEX.test(c) ? (kept ? [...kept] : undefined) : [c.toLowerCase(), ...(kept ?? []).filter((k) => k.toLowerCase() !== c.toLowerCase())].slice(0, KEPT_COLOURS);

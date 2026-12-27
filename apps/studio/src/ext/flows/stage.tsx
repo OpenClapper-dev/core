@@ -1,6 +1,6 @@
 // A flow's stages in the Studio (docs/features/flows.md, "The stage"; #426 feedback round 8): above the lanes, the stage
 // shown (one of the flow's perspectives, picked in its bar), a drawing on dark paper made with the drawing module
-// (packages/draw, as the canvas), and a widget per placed light track showing what the track plays at the playhead.
+// (packages/draw, as the sketch), and a widget per placed light track showing what the track plays at the playhead.
 // Everything a widget shows and how it is shaped comes from @openclapper/ext-flows, so the phone's Stage view shows
 // the same.
 import { useEffect, useState } from "preact/hooks";

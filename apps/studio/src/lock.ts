@@ -1,8 +1,8 @@
-// The edit lock of a file as a window holds it (docs/features/canvas.md, "The lock, editing and watching"): one
+// The edit lock of a file as a window holds it (docs/features/sketch.md, "The lock, editing and watching"): one
 // lock per file, whichever window edits it. The window takes it when it opens and on Edit, renews it while it
 // edits, lets it go on Stop editing and when it closes. A window that does not hold it watches: it reads the file
 // again every few seconds and says who edits; in a project set to realtime it gets every change at once through
-// the file's live room instead (live.ts). Used by the timeline and the shot; the canvas keeps its own copy with
+// the file's live room instead (live.ts). Used by the timeline and the shot; the sketch keeps its own copy with
 // its renders and the stroke being drawn.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import * as api from "./api";
@@ -118,7 +118,7 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
     if (opts.off) return;
     let ws: WebSocket | null = null, done = false, retry: ReturnType<typeof setTimeout> | undefined;
     const open = () => {
-      const s = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/canvases/${file.id}/live?holder=${holder}`);
+      const s = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/files/${file.id}/live?holder=${holder}`);
       ws = s; sock.current = s;
       s.onopen = () => { setLive(true); if (!held.current) void reread(false).catch(() => {}); };
       s.onmessage = (e) => {

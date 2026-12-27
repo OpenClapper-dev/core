@@ -1,7 +1,7 @@
 // The progression editor (docs/features/shots.md, #426 feedback 4): one progression of a shot as a small timeline.
 // A ruler with the playhead and its knob, the clips (each as wide as it holds, with its pictures), choosing them
 // (click, Shift, Ctrl, a box), moving them by dragging, pulling the right edge to change the time, a context menu
-// (cut, copy, paste, duplicate, delete, edit), the keys of the "shot" scope, and drops of photos and canvases
+// (cut, copy, paste, duplicate, delete, edit), the keys of the "shot" scope, and drops of photos and sketches
 // from the content list, a Files window or the desktop. The shot window owns the playhead and the choice; this
 // draws the panel's head and body and edits the progression through `edit`.
 import type { JSX } from "preact";
@@ -26,7 +26,7 @@ import { labelOf, ownNameOf } from "../props";
 const PAD = 16;
 const SCALE = { min: 10, max: 400 };
 const TIMING = [{ value: "each", label: "Each picture its own time" }, { value: "even", label: "One length, split evenly" }, { value: "ends", label: "One length, first and last longer" }];
-const KIND: Record<string, string> = { photo: "Photo", canvas: "Canvas", frame: "One frame of a canvas", move: "Smooth move between two frames", zoom: "Generated zoom" };
+const KIND: Record<string, string> = { photo: "Photo", sketch: "Sketch", frame: "One frame of a sketch", move: "Smooth move between two frames", zoom: "Generated zoom" };
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** What sort of item it is, for its label and its menu. */
@@ -34,7 +34,7 @@ export function itemKind(it: Item, files: ReadonlyMap<string, FileRec>): keyof t
   if (it.data.zoom) return "zoom";
   if (it.data.move) return "move";
   if (it.data.frame) return "frame";
-  return files.get(it.to)?.type === "photo" ? "photo" : "canvas";
+  return files.get(it.to)?.type === "photo" ? "photo" : "sketch";
 }
 export const itemKindLabel = (k: string) => KIND[k] ?? k;
 
@@ -74,7 +74,7 @@ export interface EditorProps {
   split: (it: Item) => void;
   addPictures: (gap: number) => void;
   addOverlay: () => void; editOverlay: () => void;
-  editCanvas: (id: string) => void;
+  editSketch: (id: string) => void;
   /** Makes a file the shot's thumbnail (to the top of its content). */
   thumbFile: (id: string) => void;
   /** Items the window adds, made from files dropped or picked (`gap`: where they go). */
@@ -198,14 +198,14 @@ export function useProgressionEditor(p: EditorProps) {
   const onWheel = (e: WheelEvent) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setScale((s) => clamp(s * (e.deltaY < 0 ? 1.15 : 1 / 1.15), SCALE.min, SCALE.max)); };
   useEffect(() => { const s = scroll.current; if (!s) return; s.addEventListener("wheel", onWheel, { passive: false }); return () => s.removeEventListener("wheel", onWheel); });
 
-  // Files dragged from a Files window or the desktop, or a card of this shot's content: photos and canvases become items where they land.
+  // Files dragged from a Files window or the desktop, or a card of this shot's content: photos and sketches become items where they land.
   const drops = useDropTargets();
   const pictures = (d: Dragged) => { const own = CONTENT.in(d); return !own ? picksIn(d, files, PICTURES) : own.shot === p.shot && PICTURES.includes(files.get(own.id)?.type ?? "") ? [{ to: own.id }] : []; };
   const drop = drops.target("track", {
     accepts: (d) => !readonly && pictures(d).length > 0,
     onOver: (_, e) => setInsert(e && gapAt(e.clientX)),
     onDrop: (d, e) => {
-      if ((FILES.in(d) ?? []).some((id) => !["collection", ...PICTURES].includes(files.get(id)?.type ?? ""))) toast("A progression shows photos and canvases only; the rest was left out", { tone: "info" });
+      if ((FILES.in(d) ?? []).some((id) => !["collection", ...PICTURES].includes(files.get(id)?.type ?? ""))) toast("A progression shows photos and sketches only; the rest was left out", { tone: "info" });
       p.insertFiles(pictures(d), gapAt(e.clientX) ?? items.length);
     },
   });
@@ -216,7 +216,7 @@ export function useProgressionEditor(p: EditorProps) {
     const it = items[i];
     const sel = p.sel.includes(it.key) ? p.sel : [it.key];
     if (sel !== p.sel) choose(sel);
-    const one = sel.length === 1, k = itemKind(it, files), canvas = files.get(it.to)?.type === "canvas";
+    const one = sel.length === 1, k = itemKind(it, files), sketch = files.get(it.to)?.type === "sketch";
     contextMenu(e, [
       { id: "cut", label: "Cut", icon: "scissors", kbd: keyFor("shot", "cut"), disabled: readonly, run: () => copy(true) },
       { id: "copy", label: "Copy", icon: "copy", kbd: keyFor("shot", "copy"), run: () => copy(false) },
@@ -224,7 +224,7 @@ export function useProgressionEditor(p: EditorProps) {
       { id: "dup", label: "Duplicate", icon: "copy", kbd: keyFor("shot", "duplicate"), disabled: readonly, run: duplicate },
       { id: "del", label: sel.length > 1 ? `Delete ${sel.length} items` : "Delete", icon: "trash", kbd: keyFor("shot", "remove"), danger: true, disabled: readonly, run: () => removeChosen() },
       { separator: true },
-      k === "zoom" ? { id: "zoom", label: "Edit the zoom…", icon: "edit", disabled: !one || readonly, run: () => p.editZoom(it) } : canvas && { id: "edit", label: "Edit the canvas here", icon: "edit", disabled: !one, run: () => p.editCanvas(it.to) },
+      k === "zoom" ? { id: "zoom", label: "Edit the zoom…", icon: "edit", disabled: !one || readonly, run: () => p.editZoom(it) } : sketch && { id: "edit", label: "Edit the sketch here", icon: "edit", disabled: !one, run: () => p.editSketch(it.to) },
       k === "zoom" && it.data.zoom!.mode === "steps" && { id: "split", label: "Split into single frames", icon: "columns", disabled: !one || readonly, run: () => p.split(it) },
       { id: "thumb", label: "Use this file as the thumbnail", icon: "image", disabled: !one || readonly, run: () => p.thumbFile(it.to) },
     ]);
@@ -271,7 +271,7 @@ export function useProgressionEditor(p: EditorProps) {
       <div key={it.key} data-key={it.key} className={cx("pg-clip", p.sel.includes(it.key) && "is-sel", i === atIndex && "is-cur", missing && "is-missing")}
         style={{ left: PAD + px(p.starts[i] ?? 0), width: w }} title={`${name}${own ? ` · ${own}` : ""}${sub ? ` · ${sub}` : ""} · ${KIND[k]} · ${clock(d)}`}
         onPointerDown={startClip(i)} onContextMenu={clipMenu(i)}
-        onDblClick={() => { p.seek(p.starts[i]); if (k === "zoom") { if (!readonly) p.editZoom(it); } else if (f?.type === "canvas") p.editCanvas(it.to); }}>
+        onDblClick={() => { p.seek(p.starts[i]); if (k === "zoom") { if (!readonly) p.editZoom(it); } else if (f?.type === "sketch") p.editSketch(it.to); }}>
         <span className="pg-clip__cells">{us.map((u, j) => { const at = pictureOf(it, files, u); return <span key={j} className="pg-cell">{j > 0 && smooth && <i className="pg-cell__arrow"><Icon name="arrow-right" size={10} /></i>}<span className="sh-box"><Pic seen={see(at.ref, ctx, body.frame, at.u)} overlay={body.overlayShown ? p.overlaySrc : null} /></span></span>; })}</span>
         <span className="pg-clip__label">{k === "zoom" ? <Icon name="zoom-in" size={12} /> : k === "move" ? <Icon name="arrow-right" size={12} /> : f && <AppIcon {...fileSlate(f)} size={16} />}<b>{name}</b>{sub && <small>{sub}</small>}<i className="oc-num">{clock(d)}</i></span>
         {!readonly && <i className="pg-clip__trim" data-no-marquee title={each ? "Drag to change how long it holds" : "Drag to change how long it holds (the timing becomes each its own)"} onPointerDown={each ? startTrim(i) : (e) => { e.stopPropagation(); setTiming("each"); }} />}
@@ -316,7 +316,7 @@ export function useProgressionEditor(p: EditorProps) {
           : <Button size="sm" variant="quiet" icon="brush" title="One drawing shown over every picture of this progression" onClick={p.addOverlay}>Add an overlay</Button>}
         <span className="sh-sep" />
         <Button size="sm" icon="frame" onClick={() => p.generate(playheadGap())}>Generate a zoom…</Button>
-        <Button size="sm" variant="quiet" icon="plus" title="Photos, canvases or single frames of a canvas, inserted at the playhead" onClick={() => p.addPictures(playheadGap())}>Add pictures…</Button>
+        <Button size="sm" variant="quiet" icon="plus" title="Photos, sketches or single frames of a sketch, inserted at the playhead" onClick={() => p.addPictures(playheadGap())}>Add pictures…</Button>
       </span>
     </div>
   );
@@ -327,7 +327,7 @@ export function useProgressionEditor(p: EditorProps) {
         <TimeRuler scale={scale} seconds={(width - PAD) / scale} pad={PAD} scrub={scrub} />
         <div className="pg-lane">
           {items.map(clip)}
-          {!items.length && <p className="pg-empty">Drag photos or canvases here from the content, a Files window or the desktop, or generate a zoom.</p>}
+          {!items.length && <p className="pg-empty">Drag photos or sketches here from the content, a Files window or the desktop, or generate a zoom.</p>}
         </div>
         {insert != null && <i className="pg-insert" style={{ left: PAD + px(ends[insert] ?? p.total) }} />}
         <Playhead left={PAD + px(Math.min(p.t, p.total))} scrub={scrub} />

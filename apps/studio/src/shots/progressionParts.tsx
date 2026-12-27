@@ -63,7 +63,7 @@ export function DefaultFrame({ value, presets, onChange }: { value: FrameValues 
             <span className="sh-bar"><Slider min={10} max={100} step={1} value={Math.round((value.size ?? 0.8) * 100)} onChange={(v) => set({ size: v / 100 })} /><b className="oc-num">{Math.round((value.size ?? 0.8) * 100)} %</b></span>
           </>
         )}
-        <p className="sh-hint">Applied, centred, to pictures that have an angle of view and no frame of their own. A picture that is one frame of a canvas keeps that frame.</p>
+        <p className="sh-hint">Applied, centred, to pictures that have an angle of view and no frame of their own. A picture that is one frame of a sketch keeps that frame.</p>
       </div>
     </Popover>
   );

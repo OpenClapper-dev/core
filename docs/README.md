@@ -31,7 +31,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/extensions.md](features/extensions.md) | Extensions: the per-project switch, packaging, the build rule, the registration points (rebuild, B9) |
 | [features/camera-layouts.md](features/camera-layouts.md) | Camera layouts (bars, controls, readouts, look, options), the device's layout, the phone link with channels (rebuild, B8) |
 | [features/review-and-tagging.md](features/review-and-tagging.md) | Tags (light model, INT/EXT, weather, location, spot), the shot view, Metadata board, History on the phone, view modes (mask/frame/fit/raw) |
-| [features/canvas.md](features/canvas.md) | Optics (generic factors, formats), optics presets and their additive rule, the canvas file, frames, the edit lock, renders (rebuild, B5) |
+| [features/sketch.md](features/sketch.md) | Optics (generic factors, formats), optics presets and their additive rule, the sketch file, frames, the edit lock, renders (rebuild, B5) |
 | [features/shots.md](features/shots.md) | Shots (content, progression, default frame, overlay, cover), sets and locations, internal files (rebuild, B6) |
 | [features/properties.md](features/properties.md) | Properties (catalogue, values, dependent choices, references), naming patterns, search, filters (rebuild, B4) |
 | [features/extra-fields.md](features/extra-fields.md) | User-defined fields as JSON, AI import, per-project selection |
@@ -41,7 +41,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/compose.md](features/compose.md) | Shot descriptions, the drawing model, sketches (floor plans, diagrams); Studio editor, phone viewer, renders |
 | [features/schedule.md](features/schedule.md) | Shooting days, daylight phases, forecast, shootable windows |
 | [features/shot-list.md](features/shot-list.md) | Interim (#617): the shot list, one shooting day's shots in order with its light and forecast; the Studio app and the tablet tab, ticks offline |
-| [features/timeline.md](features/timeline.md) | Timelines: clips of photos, canvases, frames, shots and placeholders with hold times, chapters, the master timeline (rebuild, B7) |
+| [features/timeline.md](features/timeline.md) | Timelines: clips of photos, sketches, frames, shots and placeholders with hold times, chapters, the master timeline (rebuild, B7) |
 | [features/composition.md](features/composition.md) | A shot as a composition: steps, layers (drawing and adjustment, with order, range and space), bakes for the phone, the Compose stage, merge and extract, the migration from overlays |
 | [features/day-mode-offline.md](features/day-mode-offline.md) | Phone "Day" tab, offline days, offline project, offline mode, edits kept on the phone |
 | [features/phone-app.md](features/phone-app.md) | Phone shell: 5 tabs, gates, pushed screens, header and sync state, Settings hub, shared components |

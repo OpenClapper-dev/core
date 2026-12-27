@@ -1,6 +1,6 @@
-// The canvas tool (docs/features/canvas.md): the drawing module (packages/draw) on a surface that is a base photo or
-// paper, with what only a canvas has: frames on the photo drawn with the optics math, comments, placed photos, the
-// paper's size, view modes and Compare. It edits a canvas body; the Canvas app saves it, keeps its history and holds
+// The sketch tool (docs/features/sketch.md): the drawing module (packages/draw) on a surface that is a base photo or
+// paper, with what only a sketch has: frames on the photo drawn with the optics math, comments, placed photos, the
+// paper's size, view modes and Compare. It edits a sketch body; the Sketch app saves it, keeps its history and holds
 // the edit lock.
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -10,8 +10,8 @@ import {
 } from "@openclapper/design";
 import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, DrawPicture, lookFilter, newId, NO_LOOK, PhotoGrid, StencilPicker, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type Lines, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
 import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
-import { focalsOf, GRID_PX, paperSize, resizePaper, type CanvasBody, type CanvasComment as Comment, type CanvasFrame as Frame, type Look, type PresetBody } from "@openclapper/model";
-import "./canvas.css";
+import { focalsOf, GRID_PX, paperSize, resizePaper, type SketchBody, type SketchComment as Comment, type SketchFrame as Frame, type Look, type PresetBody } from "@openclapper/model";
+import "./sketch.css";
 import { contextMenu } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
@@ -20,9 +20,9 @@ import { clampCentre, rectOf as rectIn, type BasePhoto } from "./geometry";
 import { keyFor, tip } from "../shortcuts";
 import { count } from "../count";
 
-/** The canvas's own tools, after the module's. */
+/** The sketch's own tools, after the module's. */
 const OWN_TOOLS: readonly ToolDef[] = [{ id: "picture", icon: "image", label: "Place a photo" }, { id: "comment", icon: "comment", label: "Comment: click a point, or drag a region" }];
-type ToolKey = Parameters<typeof keyFor<"canvas">>[1];
+type ToolKey = Parameters<typeof keyFor<"sketch">>[1];
 const BLANK_ASPECTS: { label: string; ratio: number }[] = [{ label: "16:9", ratio: 16 / 9 }, { label: "4:3", ratio: 4 / 3 }, { label: "3:2", ratio: 1.5 }, { label: "1:1", ratio: 1 }, { label: "3:4", ratio: 3 / 4 }, { label: "9:16", ratio: 9 / 16 }, { label: "A4 landscape", ratio: 297 / 210 }, { label: "A4 portrait", ratio: 210 / 297 }];
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 
@@ -30,10 +30,10 @@ export interface Preset { id: string; name: string; body: PresetBody }
 /** `name` names the object placed, `label` the photo in the picker. */
 export interface PlaceablePhoto { id: string; name: string; label: string; thumb: string; src: string }
 
-export interface CanvasEditorProps {
-  body: CanvasBody;
+export interface SketchEditorProps {
+  body: SketchBody;
   /** Every change; the changed body comes back as `body`. */
-  onChange: (b: CanvasBody) => void;
+  onChange: (b: SketchBody) => void;
   /** The history of the body: a drag or a command is one step. */
   steps: Steps;
   base: BasePhoto | null;
@@ -41,14 +41,14 @@ export interface CanvasEditorProps {
   photos: readonly PlaceablePhoto[];
   /** The source of a placed photo's picture. */
   photoSrc: (id: string) => string;
-  /** Sets or clears the base photo; the app keeps it as the canvas's base reference. */
+  /** Sets or clears the base photo; the app keeps it as the sketch's base reference. */
   onBase: (photoId: string | null) => void;
   title: ComponentChildren;
   me: { id: string; name: string };
   nameOf: (userId: string) => string;
   /**
-   * Who edits. This window (onStop saves, lets the canvas go and turns the window into a viewer), or not:
-   * then the canvas is shown read-only as it changes; by is who edits it (null: nobody, onEdit takes it).
+   * Who edits. This window (onStop saves, lets the sketch go and turns the window into a viewer), or not:
+   * then the sketch is shown read-only as it changes; by is who edits it (null: nobody, onEdit takes it).
    */
   access: { editing: true; onStop: () => void } | { editing: false; by: string | null; onEdit: () => void; onTakeOver?: () => void };
   undo?: { can: boolean; run: () => void }; redo?: { can: boolean; run: () => void };
@@ -60,33 +60,33 @@ export interface CanvasEditorProps {
   status?: ComponentChildren;
   /**
    * Something to see through transparent paper while drawing (#426 feedback 4: the picture at a progression's
-   * playhead behind its overlay). Not part of the canvas: never saved, never rendered.
+   * playhead behind its overlay). Not part of the sketch: never saved, never rendered.
    */
   backdrop?: ComponentChildren;
   /** Mounted in another app (the tablet's web view): its own key for the panel layout. */
   hosted?: boolean;
-  /** Told the document the editor stands in: what is drawn from the canvas elsewhere (its render) takes theme and fonts from it. */
+  /** Told the document the editor stands in: what is drawn from the sketch elsewhere (its render) takes theme and fonts from it. */
   page?: { current: Document | null };
   /** Whether its window has the focus: keys act only then. */
   active?: boolean;
 }
 
-export function CanvasEditor(props: CanvasEditorProps) {
+export function SketchEditor(props: SketchEditorProps) {
   const { base, presets, photos, me, access } = props;
   const locked = !access.editing;
   // The body is the app's; a change starts from the newest one, also between two draws.
   const { surface, frames, picture: pic, linkCentres: linked, comments, colours } = props.body;
   const now = useRef(props.body);
   now.current = props.body;
-  const change = (fn: (b: CanvasBody) => CanvasBody) => {
+  const change = (fn: (b: SketchBody) => SketchBody) => {
     const b = fn(now.current);
     if (b === now.current || locked) return;
     const { colours: kept, ...rest } = b;
-    const next: CanvasBody = { ...rest, picture: b.frames.some((f) => f.id === b.picture) ? b.picture : null, ...(kept?.length ? { colours: kept } : {}) };
+    const next: SketchBody = { ...rest, picture: b.frames.some((f) => f.id === b.picture) ? b.picture : null, ...(kept?.length ? { colours: kept } : {}) };
     now.current = next;
     props.onChange(next);
   };
-  const part = <K extends keyof CanvasBody>(k: K) => (to: CanvasBody[K] | ((was: CanvasBody[K]) => CanvasBody[K])) => change((b) => ({ ...b, [k]: typeof to === "function" ? (to as (was: CanvasBody[K]) => CanvasBody[K])(b[k]) : to }));
+  const part = <K extends keyof SketchBody>(k: K) => (to: SketchBody[K] | ((was: SketchBody[K]) => SketchBody[K])) => change((b) => ({ ...b, [k]: typeof to === "function" ? (to as (was: SketchBody[K]) => SketchBody[K])(b[k]) : to }));
   const setFrames = part("frames"), setPic = part("picture"), setLinked = part("linkCentres"), setSurface = part("surface"), setComments = part("comments");
 
   const [sel, setSel] = useState<string[]>([]);
@@ -96,7 +96,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   // The free-form frame whose format is "Own width and height" by choice (#562), even while its numbers match one of the list.
   const [ownFormat, setOwnFormat] = useState<string | null>(null);
   const [mode, setMode] = useState("outline");
-  const [panels, setPanels] = usePanels("canvas", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
+  const [panels, setPanels] = usePanels("sketch", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { if (props.page && root.current) props.page.current = root.current.ownerDocument; });
@@ -134,7 +134,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   function onSelect(ids: string[], from: From): void { setRootSel(false); setSelF(null); setSel(ids); if (ids.length && from !== "layers") setTab("properties"); }
   /** The shown frames' edges and middles hold what is moved. */
   function lines(): Lines { const r = shownFrames.map((f) => ({ f, q: R(f) })); return { xs: r.flatMap(({ f, q }) => [f.cx - q.w / 2, f.cx, f.cx + q.w / 2]), ys: r.flatMap(({ f, q }) => [f.cy - q.h / 2, f.cy, f.cy + q.h / 2]) }; }
-  /** What the canvas takes for itself: a frame by its edge, and its own tools. */
+  /** What the sketch takes for itself: a frame by its edge, and its own tools. */
   function onPress(e: PointerEvent, p: P, tool: string): boolean {
     if (draw.pointing) {
       setSelC(null);
@@ -153,7 +153,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   }
   const draw = useDraw({
     objects: props.body.objects, onObjects: part("objects"), steps: props.steps, paper, readonly: locked, selection: sel, onSelect,
-    grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, menu: contextMenu, hint: (h) => keyFor("canvas", h),
+    grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, menu: contextMenu, hint: (h) => keyFor("sketch", h),
     textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }), stencils: usePrefs().stencils, onStencils: (stencils) => setPrefs({ stencils }),
   });
   const view = useDrawView({ abort: () => draw.abort(), space: true, active: props.active !== false && !locked });
@@ -164,7 +164,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
 
   // ---------- Comments ----------
   const post = () => { if (!compose || !words.trim()) return; const c: Comment = { id: newId("c"), n: Math.max(0, ...comments.map((x) => x.n)) + 1, ...compose, author: me.id, at: new Date().toISOString(), text: words.trim(), replies: [], resolved: false }; setComments([...comments, c]); setCompose(null); setWords(""); setSelC(c.id); setTool("select"); setTab("comments"); setShowC(true); };
-  useEffect(() => { if (compose) root.current?.querySelector<HTMLTextAreaElement>(".cv-thread textarea")?.focus(); }, [compose]);
+  useEffect(() => { if (compose) root.current?.querySelector<HTMLTextAreaElement>(".sk-thread textarea")?.focus(); }, [compose]);
   const openC = (id: string | null) => { setSelC(id); setReply(""); setCompose(null); if (id) { setSel([]); setSelF(null); setRootSel(false); setTab("comments"); } };
   /** The Comment tool's click or box: where a new comment goes, or the one that gets another place. */
   const commentAt = (pts: P[]) => {
@@ -224,7 +224,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
 
   // ---------- Keys ----------
   const stop = () => { if (locked) return false; setRootSel(false); setSelF(null); setRedraw(null); setSelC(null); setCompose(null); };
-  useKeys(bind("canvas", {
+  useKeys(bind("sketch", {
     undo: draw.key(() => props.undo?.run()), redo: draw.key(() => props.redo?.run()),
     select: draw.keys.select, scale: draw.keys.scale, nudge: draw.keys.nudge, nudgeMore: draw.keys.nudge, pen: draw.keys.pen, eraser: draw.keys.eraser, line: draw.keys.line, arrow: draw.keys.arrow, rect: draw.keys.rect, ellipse: draw.keys.ellipse, text: draw.keys.text, stencil: draw.keys.stencil,
     picture: draw.key(() => setTool("picture")), comment: draw.key(() => setTool("comment")),
@@ -237,7 +237,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   // ---------- The paper ----------
   const look = (l: Look, set: (l: Look) => void) => ([["exposure", "Exposure", -2, 2], ["contrast", "Contrast", -0.6, 0.6], ["saturation", "Saturation", -1, 1]] as const).map(([k, label, min, max]) => <PropertyLine key={k} label={label}><NumberSlider label={label} min={min} max={max} step={0.02} digits={2} value={l[k]} onChange={(v) => set({ ...l, [k]: v })} /></PropertyLine>);
   const photoPicker = (value: string | null, onPick: (id: string) => void, label: string) => (
-    <Popover maxWidth={420} trigger={<Button size="sm" className="cv-pickphoto" icon="image" iconAfter="chevron-down"><span>{photos.find((p) => p.id === value)?.label ?? label}</span></Button>}>
+    <Popover maxWidth={420} trigger={<Button size="sm" className="sk-pickphoto" icon="image" iconAfter="chevron-down"><span>{photos.find((p) => p.id === value)?.label ?? label}</span></Button>}>
       <PhotoGrid photos={photos.map((p) => ({ ...p, title: p.label === p.name ? p.name : `${p.label} · ${p.name}` }))} value={value} onPick={onPick} />
     </Popover>
   );
@@ -254,7 +254,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
    * the paper (resizePaper), and the view keeps its scale, so the paper grows or shrinks at the right and bottom
    * instead of being fitted into the window again. `from`: the body and view a drag started from.
    */
-  const resize = (w: number, h: number, from: { body: CanvasBody; view: View } = { body: props.body, view: view.view }) => {
+  const resize = (w: number, h: number, from: { body: SketchBody; view: View } = { body: props.body, view: view.view }) => {
     const { body: b0, view: v0 } = from;
     if (b0.surface.kind !== "blank") return;
     const [w0, h0] = paperSize(b0.surface);
@@ -320,7 +320,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
                   <ColourButton value={surface.gridColor ?? 0} label="Grid colour" draw={draw} onChange={(c) => setSurface({ ...surface, gridColor: c })} />
                 </>}
               </PropertyLine>
-              <p className="dr-note">The grid shows only here, not in the canvas's picture.</p>
+              <p className="dr-note">The grid shows only here, not in the sketch's picture.</p>
             </>
           )}
         </PropertySection>
@@ -358,11 +358,11 @@ export function CanvasEditor(props: CanvasEditorProps) {
         {!base?.view && <p className="dr-note">This photo has no angle of view (its EXIF does not say), so only aspect frames can be drawn on it.</p>}
         <ul className="dr-stack">
           {frames.map((f) => { const fr = rectOf(f); return (
-            <li key={f.id} className={cx("dr-row cv-row--frame", selF === f.id && "is-current", pic === f.id && "is-picture", (!f.visible || !fr) && "is-hidden")} onClick={() => pickF(f.id)}>
+            <li key={f.id} className={cx("dr-row sk-row--frame", selF === f.id && "is-current", pic === f.id && "is-picture", (!f.visible || !fr) && "is-hidden")} onClick={() => pickF(f.id)}>
               <i style={{ background: colorCss(f.color) }} />
               <span className="dr-row__name">{f.name}<small>{f.kind === "preset" ? presets.find((p) => p.id === f.preset)?.name ?? "A preset that is gone" : f.kind === "free" ? `Free-form · ${f.format?.[0]} × ${f.format?.[1]} mm` : "Aspect ratio"}</small></span>
               {fr && Math.max(fr.w, fr.h) > 1 && <span title="Sees more than the photo"><Icon name="expand" size={12} /></span>}
-              {pic === f.id ? <button type="button" className="cv-picture" title="The picture of this canvas; click to take it away" onClick={(e) => { e.stopPropagation(); setPic(null); }}><Icon name="crop" size={12} /> Picture</button> : <Button size="sm" variant="quiet" icon="crop" label="Make it the picture of this canvas" onClick={(e) => { e.stopPropagation(); setPic(f.id); }} />}
+              {pic === f.id ? <button type="button" className="sk-picture" title="The picture of this sketch; click to take it away" onClick={(e) => { e.stopPropagation(); setPic(null); }}><Icon name="crop" size={12} /> Picture</button> : <Button size="sm" variant="quiet" icon="crop" label="Make it the picture of this sketch" onClick={(e) => { e.stopPropagation(); setPic(f.id); }} />}
               <Button size="sm" variant="quiet" icon={f.visible ? "eye" : "eye-off"} label={f.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); patchF(f.id, { visible: !f.visible }); }} />
             </li>
           ); })}
@@ -372,7 +372,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
           <span style={{ flex: 1 }} />
           <Switch checked={linked} onChange={(c) => { setLinked(c); if (c) { const f = cur ?? picF ?? frames[0]; if (f) centreAll(f.cx, f.cy); } }}>Link centres</Switch>
         </div>
-        <p className="dr-note">{linked ? "Linked: the frames share one centre and move together." : "Each frame is moved on its own."} The frame marked <strong>Picture</strong> is what this canvas stands for: in Mask and Crop, in thumbnails, in a shot.</p>
+        <p className="dr-note">{linked ? "Linked: the frames share one centre and move together." : "Each frame is moved on its own."} The frame marked <strong>Picture</strong> is what this sketch stands for: in Mask and Crop, in thumbnails, in a shot.</p>
       </PropertySection>
       {cur && (
         <PropertySection title={`Frame: ${cur.name}`} icon="sliders">
@@ -382,8 +382,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
             <>
               <PropertyRow label="Preset"><Select size="sm" value={preset.id} onChange={(v) => { const p = presets.find((x) => x.id === v)!; const f = focalsOf(p.body.lenses); const focal = f.includes(cur.focal ?? 0) ? cur.focal! : f[0]; patchF(cur.id, { preset: p.id, focal, name: `${focal} mm` }); }} options={presets.filter((p) => !p.body.archived || p.id === preset.id).map((p) => ({ value: p.id, label: p.name }))} /></PropertyRow>
               <PropertyRow label="Focal length">
-                {preset.body.lenses.kind === "primes" ? <span className="cv-chips cv-chips--wrap">{focalsOf(preset.body.lenses).map((mm) => <button type="button" key={mm} className={cx(cur.focal === mm && "is-on")} onClick={() => patchF(cur.id, { focal: mm, name: `${mm} mm` })}>{mm}</button>)}</span>
-                  : <span className="cv-zoom"><Slider min={preset.body.lenses.from} max={preset.body.lenses.to} step={1} value={cur.focal ?? preset.body.lenses.from} onChange={(mm) => patchF(cur.id, { focal: mm, name: `${mm} mm` })} /><b className="oc-num">{cur.focal} mm</b></span>}
+                {preset.body.lenses.kind === "primes" ? <span className="sk-chips sk-chips--wrap">{focalsOf(preset.body.lenses).map((mm) => <button type="button" key={mm} className={cx(cur.focal === mm && "is-on")} onClick={() => patchF(cur.id, { focal: mm, name: `${mm} mm` })}>{mm}</button>)}</span>
+                  : <span className="sk-zoom"><Slider min={preset.body.lenses.from} max={preset.body.lenses.to} step={1} value={cur.focal ?? preset.body.lenses.from} onChange={(mm) => patchF(cur.id, { focal: mm, name: `${mm} mm` })} /><b className="oc-num">{cur.focal} mm</b></span>}
               </PropertyRow>
               <PropertyRow label="From the preset" value={`${preset.body.format[0]} × ${preset.body.format[1]} mm${preset.body.multiplier !== 1 ? ` · ×${preset.body.multiplier}` : ""}${preset.body.squeeze > 1 ? ` · ${preset.body.squeeze}× squeeze` : ""}${preset.body.delivery ? ` · ${preset.body.delivery}:1` : ""}`} />
             </>
@@ -393,7 +393,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
               <PropertyRow label="Format"><Select size="sm" value={ownFormat === cur.id || !FORMATS.some((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1]) ? "own" : FORMATS.find((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1])!.name} onChange={(v) => { const f = FORMATS.find((x) => x.name === v); setOwnFormat(f ? null : cur.id); if (f) patchF(cur.id, { format: [f.w, f.h] }); }} options={[...FORMATS.map((f) => ({ value: f.name, label: f.name })), { value: "own", label: "Own width and height…" }]} /></PropertyRow>
               {(ownFormat === cur.id || !FORMATS.some((f) => f.w === cur.format?.[0] && f.h === cur.format?.[1])) && <PropertyLine label="Size"><NumberInput size="sm" className="dr-px" aria-label="Format width" value={cur.format?.[0] ?? 36} unit="mm" min={0.5} max={200} step={0.01} commitOnBlur onChange={(w) => patchF(cur.id, { format: [w, cur.format?.[1] ?? 24] })} /><NumberInput size="sm" className="dr-px" aria-label="Format height" value={cur.format?.[1] ?? 24} unit="mm" min={0.5} max={200} step={0.01} commitOnBlur onChange={(h) => patchF(cur.id, { format: [cur.format?.[0] ?? 36, h] })} /></PropertyLine>}
               <PropertyRow label="Focal length"><NumberInput size="sm" value={cur.focal ?? 35} unit="mm" min={1} max={2000} step={1} onChange={(mm) => { const n = Math.round(mm); patchF(cur.id, { focal: n, name: cur.name === `${cur.focal} mm` ? `${n} mm` : cur.name }); }} /></PropertyRow>
-              <PropertyRow label="Stops"><span className="cv-chips cv-chips--wrap">{PRIMES.map((mm) => <button type="button" key={mm} className={cx(cur.focal === mm && "is-on")} onClick={() => patchF(cur.id, { focal: mm, name: cur.name === `${cur.focal} mm` ? `${mm} mm` : cur.name })}>{mm}</button>)}</span></PropertyRow>
+              <PropertyRow label="Stops"><span className="sk-chips sk-chips--wrap">{PRIMES.map((mm) => <button type="button" key={mm} className={cx(cur.focal === mm && "is-on")} onClick={() => patchF(cur.id, { focal: mm, name: cur.name === `${cur.focal} mm` ? `${mm} mm` : cur.name })}>{mm}</button>)}</span></PropertyRow>
               <PropertyRow label="Multiplier"><NumberInput size="sm" value={cur.multiplier ?? 1} step={0.01} min={0.2} max={5} onChange={(m) => patchF(cur.id, { multiplier: m })} /></PropertyRow>
               <PropertyRow label="Squeeze"><Select size="sm" value={String(cur.squeeze ?? 1)} onChange={(v) => patchF(cur.id, { squeeze: Number(v) })} options={SQUEEZES.map((s) => ({ value: String(s), label: s === 1 ? "Spherical" : `${s}×` }))} /></PropertyRow>
               <PropertyRow label="Delivery"><Select size="sm" value={cur.delivery ? String(cur.delivery) : ""} onChange={(v) => patchF(cur.id, { delivery: v ? Number(v) : null })} options={[{ value: "", label: "As the camera sees" }, ...DELIVERIES.map((a) => ({ value: String(a.ratio), label: a.label }))]} /></PropertyRow>
@@ -421,13 +421,13 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const listed = comments.filter((c) => !c.resolved || showDone);
   const commentsTab = (
     <PropertySection title={`Comments · ${comments.filter((c) => !c.resolved).length} open`} icon="comment">
-      <div className="dr-bar cv-bar--wrap"><Switch checked={showC} onChange={setShowC}>Show on the canvas</Switch><span style={{ flex: 1 }} /><Checkbox checked={showDone} onChange={setShowDone}>Resolved too</Checkbox></div>
-      {!listed.length ? <p className="dr-note">No comments. Take the {tip("Comment tool", "canvas", "comment")}, then click a point or drag a region.</p> : (
-        <ul className="cv-comments">
+      <div className="dr-bar sk-bar--wrap"><Switch checked={showC} onChange={setShowC}>Show on the sketch</Switch><span style={{ flex: 1 }} /><Checkbox checked={showDone} onChange={setShowDone}>Resolved too</Checkbox></div>
+      {!listed.length ? <p className="dr-note">No comments. Take the {tip("Comment tool", "sketch", "comment")}, then click a point or drag a region.</p> : (
+        <ul className="sk-comments">
           {listed.map((c) => (
             <li key={c.id} className={cx(selC === c.id && "is-current", c.resolved && "is-done")} onClick={() => openC(selC === c.id ? null : c.id)}>
-              <span className={cx("cv-pin cv-pin--list", c.resolved && "is-done")}>{c.resolved ? <Icon name="check" size={12} /> : c.n}</span>
-              <div><span className="cv-msg__who"><strong>{props.nameOf(c.author)}</strong><small>{when(c.at)}{c.w != null && " · a region"}</small></span><p>{c.text}</p>{c.replies.length > 0 && <small>{c.replies.length} {c.replies.length === 1 ? "reply" : "replies"}</small>}</div>
+              <span className={cx("sk-pin sk-pin--list", c.resolved && "is-done")}>{c.resolved ? <Icon name="check" size={12} /> : c.n}</span>
+              <div><span className="sk-msg__who"><strong>{props.nameOf(c.author)}</strong><small>{when(c.at)}{c.w != null && " · a region"}</small></span><p>{c.text}</p>{c.replies.length > 0 && <small>{c.replies.length} {c.replies.length === 1 ? "reply" : "replies"}</small>}</div>
             </li>
           ))}
         </ul>
@@ -436,88 +436,88 @@ export function CanvasEditor(props: CanvasEditorProps) {
     </PropertySection>
   );
 
-  // A viewer: what changes the canvas cannot be used and looks it (muted like a disabled control); comments stay readable.
+  // A viewer: what changes the sketch cannot be used and looks it (muted like a disabled control); comments stay readable.
   const ro = locked ? { inert: true, className: "dr-readonly" } : {};
-  const kbd = (t: { id: string }) => keyFor("canvas", t.id as ToolKey);
+  const kbd = (t: { id: string }) => keyFor("sketch", t.id as ToolKey);
   const [move, scaleTool, ...rest] = draw.tools.map((t) => ({ ...t, kbd: kbd(t) }));
-  const photoImg = photo && base ? <img className="cv-photo" src={base.src} alt="" draggable={false} style={{ filter: lookFilter(surface.kind === "photo" ? surface.look : undefined) }} /> : null;
+  const photoImg = photo && base ? <img className="sk-photo" src={base.src} alt="" draggable={false} style={{ filter: lookFilter(surface.kind === "photo" ? surface.look : undefined) }} /> : null;
   const label = (f: Frame) => (f.kind === "preset" ? presets.find((q) => q.id === f.preset)?.name ?? "preset" : f.kind === "free" ? "free-form" : "aspect");
   const drawOptions = <DrawOptions draw={draw} own={<>
-    {tool === "picture" && <>{photoPicker(placing, setPlacing, "Choose a photo")}<span className="oc-meta">click on the canvas to place it</span></>}
+    {tool === "picture" && <>{photoPicker(placing, setPlacing, "Choose a photo")}<span className="oc-meta">click on the sketch to place it</span></>}
     {tool === "comment" && <span className="oc-meta">{redraw ? "click a point or drag a region: the comment moves there" : "click a point, or drag a region to comment on"}</span>}
   </>} />;
   const filled = { width: `${scale * 100}%`, height: `${scale * 100}%` };
-  const inner = (f: Frame, fr: NonNullable<ReturnType<typeof rectOf>>) => fr.inner && <span className="cv-frame__inner" style={{ width: `${(fr.inner.w / fr.w) * 100}%`, height: `${(fr.inner.h / fr.h) * 100}%` }}><span>{DELIVERIES.find((d) => d.ratio === (f.delivery ?? presetMap.get(f.preset ?? "")?.delivery))?.label ?? "delivery"}</span></span>;
+  const inner = (f: Frame, fr: NonNullable<ReturnType<typeof rectOf>>) => fr.inner && <span className="sk-frame__inner" style={{ width: `${(fr.inner.w / fr.w) * 100}%`, height: `${(fr.inner.h / fr.h) * 100}%` }}><span>{DELIVERIES.find((d) => d.ratio === (f.delivery ?? presetMap.get(f.preset ?? "")?.delivery))?.label ?? "delivery"}</span></span>;
   return (
-    <div ref={root} className={cx("cv", props.hosted && "cv--hosted")}>
-      <div className="cv-work">
-        <EditorLayout className="cv-editor" dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 340, left: 320, bottom: 260 }, panels: [
+    <div ref={root} className={cx("sk", props.hosted && "sk--hosted")}>
+      <div className="sk-work">
+        <EditorLayout className="sk-editor" dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 340, left: 320, bottom: 260 }, panels: [
           { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={setTool} tools={[move, scaleTool, { separator: true }, ...rest.slice(0, 6), { separator: true }, ...rest.slice(6, 9), { separator: true }, ...rest.slice(9)]} /></div> },
-          { id: "properties", title: "Properties", icon: "sliders", body: <PropertyList {...ro} className={cx("cv-inspector", ro.className)}>{propsTab}</PropertyList> },
-          { id: "layers", title: "Layers", icon: "layers", body: <PropertyList {...ro} className={cx("cv-inspector", ro.className)}>{layersTab}</PropertyList> },
-          { id: "frames", title: `Frames${photo ? ` · ${frames.length}` : ""}`, icon: "frame", body: <PropertyList {...ro} className={cx("cv-inspector", ro.className)}>{framesTab}</PropertyList> },
-          { id: "comments", title: `Comments · ${comments.filter((c) => !c.resolved).length}`, icon: "comment", body: <PropertyList className="cv-inspector">{commentsTab}</PropertyList> },
+          { id: "properties", title: "Properties", icon: "sliders", body: <PropertyList {...ro} className={cx("sk-inspector", ro.className)}>{propsTab}</PropertyList> },
+          { id: "layers", title: "Layers", icon: "layers", body: <PropertyList {...ro} className={cx("sk-inspector", ro.className)}>{layersTab}</PropertyList> },
+          { id: "frames", title: `Frames${photo ? ` · ${frames.length}` : ""}`, icon: "frame", body: <PropertyList {...ro} className={cx("sk-inspector", ro.className)}>{framesTab}</PropertyList> },
+          { id: "comments", title: `Comments · ${comments.filter((c) => !c.resolved).length}`, icon: "comment", body: <PropertyList className="sk-inspector">{commentsTab}</PropertyList> },
         ] }}
           toolbar={<><Toolbar>
-            <strong className="cv-title" title={typeof props.title === "string" ? props.title : undefined}>{props.title}</strong>
-            <LockControl what="canvas" {...access} />
-            <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "canvas", "undo")} disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "canvas", "redo")} disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
+            <strong className="sk-title" title={typeof props.title === "string" ? props.title : undefined}>{props.title}</strong>
+            <LockControl what="sketch" {...access} />
+            <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "sketch", "undo")} disabled={locked || !props.undo?.can} onClick={() => props.undo?.run()} /><Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "sketch", "redo")} disabled={locked || !props.redo?.can} onClick={() => props.redo?.run()} />
             {!narrow && drawOptions}
             <ToolbarSpacer />
-            <ZoomButtons view={view} labels={{ out: tip("Zoom out", "canvas", "zoomOut"), fit: tip("Fit the canvas into the view", "canvas", "fit"), in: tip("Zoom in", "canvas", "zoomIn") }} />
+            <ZoomButtons view={view} labels={{ out: tip("Zoom out", "sketch", "zoomOut"), fit: tip("Fit the sketch into the view", "sketch", "fit"), in: tip("Zoom in", "sketch", "zoomIn") }} />
             <SnapButton draw={draw} />
             {photo && shownFrames.length > 1 && <Button size="sm" variant="quiet" icon="columns" selected={compare} onClick={() => { setCompare(!compare); onSelect([], "surface"); setSelC(null); if (!compare && mode === "full") setMode("crop"); }}>Compare</Button>}
-            <Button size="sm" variant="quiet" icon="comment" selected={showC} aria-label={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} title={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} onClick={() => setShowC(!showC)}>{comments.filter((c) => !c.resolved).length || ""}</Button>
-            {photo && <span className={cx(compare && "cv-nofull")} title={compare ? "Full has no frame, so it is not offered while comparing" : undefined}><Segmented label="View mode" value={compare && mode === "full" ? "crop" : mode} onChange={setMode} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} /></span>}
-          </Toolbar>{narrow && !locked && <Toolbar className="cv-opts" aria-label="Tool options">{drawOptions}</Toolbar>}</>}
+            <Button size="sm" variant="quiet" icon="comment" selected={showC} aria-label={showC ? "Hide comments on the sketch" : "Show comments on the sketch"} title={showC ? "Hide comments on the sketch" : "Show comments on the sketch"} onClick={() => setShowC(!showC)}>{comments.filter((c) => !c.resolved).length || ""}</Button>
+            {photo && <span className={cx(compare && "sk-nofull")} title={compare ? "Full has no frame, so it is not offered while comparing" : undefined}><Segmented label="View mode" value={compare && mode === "full" ? "crop" : mode} onChange={setMode} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} /></span>}
+          </Toolbar>{narrow && !locked && <Toolbar className="sk-opts" aria-label="Tool options">{drawOptions}</Toolbar>}</>}
           canvas={<>
             {compare && photo ? (
-              <div className="cv-compare" style={{ "--aspect": aspect }}>
+              <div className="sk-compare" style={{ "--aspect": aspect }}>
                 {([[sideA ?? pic ?? shownFrames[0]?.id, setSideA, "A"], [sideB ?? shownFrames.find((f) => f.id !== (sideA ?? pic ?? shownFrames[0]?.id))?.id, setSideB, "B"]] as const).map(([id, set, tag]) => { const f = shownFrames.find((x) => x.id === id); const fr = f ? rectOf(f) : null; return (
-                  <section key={tag} className="cv-pane">
+                  <section key={tag} className="sk-pane">
                     <header><b>{tag}</b><Select size="sm" value={id ?? ""} onChange={(v) => set(v)} options={shownFrames.map((x) => ({ value: x.id, label: `${x.name} · ${label(x)}` }))} />{fr?.hfov && <span className="oc-meta">{fr.hfov.toFixed(0)}° × {fr.vfov!.toFixed(0)}°</span>}</header>
-                    <div className="cv-fit"><div className={cx("cv-stage", `cv-stage--${mode === "full" ? "crop" : mode}`, scale < 1 && mode !== "crop" && mode !== "full" && "is-beyond")}><div className="cv-world" style={{ transform: f && (mode === "crop" || mode === "full") ? fitTo(f) : undefined, transformOrigin: "0 0" }}>
-                      <div className="cv-surface dr-surface" style={filled}>{photoImg}<DrawPicture draw={draw} id={tag} /></div>
-                      {f && mode !== "outline" && <span className={cx("cv-mask", (mode === "crop" || mode === "full") && "cv-mask--solid")} style={place(f, true)} />}
-                      {f && fr && (mode === "outline" || mode === "mask") && <div className={cx("cv-frame", "is-picture", Math.max(fr.w, fr.h) > 1 && "is-beyond")} style={{ ...place(f), "--c": colorCss(f.color) }}><span className="cv-frame__label">{f.name}</span>{inner(f, fr)}</div>}
+                    <div className="sk-fit"><div className={cx("sk-stage", `sk-stage--${mode === "full" ? "crop" : mode}`, scale < 1 && mode !== "crop" && mode !== "full" && "is-beyond")}><div className="sk-world" style={{ transform: f && (mode === "crop" || mode === "full") ? fitTo(f) : undefined, transformOrigin: "0 0" }}>
+                      <div className="sk-surface dr-surface" style={filled}>{photoImg}<DrawPicture draw={draw} id={tag} /></div>
+                      {f && mode !== "outline" && <span className={cx("sk-mask", (mode === "crop" || mode === "full") && "sk-mask--solid")} style={place(f, true)} />}
+                      {f && fr && (mode === "outline" || mode === "mask") && <div className={cx("sk-frame", "is-picture", Math.max(fr.w, fr.h) > 1 && "is-beyond")} style={{ ...place(f), "--c": colorCss(f.color) }}><span className="sk-frame__label">{f.name}</span>{inner(f, fr)}</div>}
                     </div></div></div>
                   </section>
                 ); })}
               </div>
             ) :
-            <div ref={view.fit} className="cv-fit dr-view" style={{ "--aspect": aspect }} {...view.props}>
-              <div className={cx("cv-stage", `cv-stage--${photo ? mode : "blank"}`, scale < 1 && "is-beyond")} style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / zoom }}>
-                <div className="cv-world" style={{ transform: crop, transformOrigin: "0 0" }}>
-                  <DrawObjects draw={draw} className={cx("cv-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ ...filled, background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}
+            <div ref={view.fit} className="sk-fit dr-view" style={{ "--aspect": aspect }} {...view.props}>
+              <div className={cx("sk-stage", `sk-stage--${photo ? mode : "blank"}`, scale < 1 && "is-beyond")} style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / zoom }}>
+                <div className="sk-world" style={{ transform: crop, transformOrigin: "0 0" }}>
+                  <DrawObjects draw={draw} className={cx("sk-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ ...filled, background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}
                     remote={locked && props.remoteDraft?.tool !== "comment" ? props.remoteDraft : null}>
-                    {props.backdrop && <div className="cv-backdrop" aria-hidden="true">{props.backdrop}</div>}
+                    {props.backdrop && <div className="sk-backdrop" aria-hidden="true">{props.backdrop}</div>}
                     {photoImg}
-                    {surface.kind === "blank" && surface.grid != null && <span className="cv-grid" style={{ "--gw": `${(surface.grid / paper.w) * 100}%`, "--gh": `${(surface.grid / paper.h) * 100}%`, ...(surface.gridColor != null ? { "--cv-grid-line": colorCss(surface.gridColor) } : {}) }} aria-hidden="true" />}
+                    {surface.kind === "blank" && surface.grid != null && <span className="sk-grid" style={{ "--gw": `${(surface.grid / paper.w) * 100}%`, "--gh": `${(surface.grid / paper.h) * 100}%`, ...(surface.gridColor != null ? { "--sk-grid-line": colorCss(surface.gridColor) } : {}) }} aria-hidden="true" />}
                   </DrawObjects>
-                  {photo && (mode === "mask" || mode === "crop") && picF && <span className={cx("cv-mask", mode === "crop" && "cv-mask--solid")} style={place(picF, true)} />}
+                  {photo && (mode === "mask" || mode === "crop") && picF && <span className={cx("sk-mask", mode === "crop" && "sk-mask--solid")} style={place(picF, true)} />}
                   {photo && mode !== "full" && mode !== "crop" && shownFrames.filter((f) => mode === "outline" || f.id === pic || f.id === selF).map((f) => { const fr = rectOf(f)!; return (
-                    <div key={f.id} className={cx("cv-frame", selF === f.id && "is-current", pic === f.id && "is-picture", Math.max(fr.w, fr.h) > 1 && "is-beyond", !pointing && "is-passive")} style={{ ...place(f), "--c": colorCss(f.color) }} onPointerDown={(e) => grabF(e, f)}>
-                      <span className="cv-frame__label">{f.name}{pic === f.id && <b><Icon name="crop" size={12} />Picture</b>}</span>
+                    <div key={f.id} className={cx("sk-frame", selF === f.id && "is-current", pic === f.id && "is-picture", Math.max(fr.w, fr.h) > 1 && "is-beyond", !pointing && "is-passive")} style={{ ...place(f), "--c": colorCss(f.color) }} onPointerDown={(e) => grabF(e, f)}>
+                      <span className="sk-frame__label">{f.name}{pic === f.id && <b><Icon name="crop" size={12} />Picture</b>}</span>
                       {inner(f, fr)}
                     </div>
                   ); })}
-                  <DrawOverlay draw={draw} zoom={zoom} className="cv-surface" style={filled}>
-                    {surface.kind === "blank" && !locked && pointing && ([[1, 0, "e"], [0, 1, "s"], [1, 1, "se"]] as const).map(([dx, dy, k]) => <i key={k} className={`cv-edge cv-edge--${k}`} title="Drag to resize the paper" onPointerDown={(e) => grabPaper(e, dx, dy)} />)}
+                  <DrawOverlay draw={draw} zoom={zoom} className="sk-surface" style={filled}>
+                    {surface.kind === "blank" && !locked && pointing && ([[1, 0, "e"], [0, 1, "s"], [1, 1, "se"]] as const).map(([dx, dy, k]) => <i key={k} className={`sk-edge sk-edge--${k}`} title="Drag to resize the paper" onPointerDown={(e) => grabPaper(e, dx, dy)} />)}
                     {showC && comments.filter((c) => !c.resolved || showDone || c.id === selC).map((c) => { const on = selC === c.id, px = c.x + (c.w ?? 0), flip = px > 0.62; return [
                       on && c.w != null && <span key={`${c.id}r`} className="dr-region" style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${(c.h ?? 0) * 100}%` }} />,
-                      <button type="button" key={c.id} className={cx("cv-pin", on && "is-current", c.resolved && "is-done")} style={{ left: `${px * 100}%`, top: `${c.y * 100}%` }} title={`${props.nameOf(c.author)}: ${c.text} (drag to move)`} onPointerDown={(e) => grabPin(e, c, on)}>{c.resolved ? <Icon name="check" size={12} /> : c.n}</button>,
+                      <button type="button" key={c.id} className={cx("sk-pin", on && "is-current", c.resolved && "is-done")} style={{ left: `${px * 100}%`, top: `${c.y * 100}%` }} title={`${props.nameOf(c.author)}: ${c.text} (drag to move)`} onPointerDown={(e) => grabPin(e, c, on)}>{c.resolved ? <Icon name="check" size={12} /> : c.n}</button>,
                       on && (
-                        <div key={`${c.id}t`} className={cx("cv-thread", flip && "is-left")} style={{ left: `${px * 100}%`, top: `${c.y * 100}%` }} onPointerDown={(e) => e.stopPropagation()}>
-                          {[c, ...c.replies].map((m, i) => <div key={i} className="cv-msg"><span className="cv-msg__who"><i>{props.nameOf(m.author)[0]}</i><strong>{props.nameOf(m.author)}</strong><small>{when(m.at)}</small></span><p>{m.text}</p></div>)}
+                        <div key={`${c.id}t`} className={cx("sk-thread", flip && "is-left")} style={{ left: `${px * 100}%`, top: `${c.y * 100}%` }} onPointerDown={(e) => e.stopPropagation()}>
+                          {[c, ...c.replies].map((m, i) => <div key={i} className="sk-msg"><span className="sk-msg__who"><i>{props.nameOf(m.author)[0]}</i><strong>{props.nameOf(m.author)}</strong><small>{when(m.at)}</small></span><p>{m.text}</p></div>)}
                           {!locked && <><TextArea rows={2} value={reply} placeholder="Reply…" onInput={(e) => setReply(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && reply.trim()) { e.preventDefault(); setComments(comments.map((x) => (x.id === c.id ? { ...x, replies: [...x.replies, { author: me.id, at: new Date().toISOString(), text: reply.trim() }] } : x))); setReply(""); } }} />
-                          <div className="dr-bar"><Button size="sm" variant="quiet" icon="crop" title="Give the comment a new point or region: click or drag on the canvas" onClick={() => { setRedraw(c.id); setSelC(null); setTool("comment"); }}>{c.w != null ? "Redraw region" : "Set a region"}</Button><Button size="sm" variant="quiet" icon="check" onClick={() => { setComments(comments.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved } : x))); if (!c.resolved) setSelC(null); }}>{c.resolved ? "Reopen" : "Resolve"}</Button><span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="trash" label="Delete the comment" onClick={() => { setComments(comments.filter((x) => x.id !== c.id)); setSelC(null); }} /></div></>}
+                          <div className="dr-bar"><Button size="sm" variant="quiet" icon="crop" title="Give the comment a new point or region: click or drag on the sketch" onClick={() => { setRedraw(c.id); setSelC(null); setTool("comment"); }}>{c.w != null ? "Redraw region" : "Set a region"}</Button><Button size="sm" variant="quiet" icon="check" onClick={() => { setComments(comments.map((x) => (x.id === c.id ? { ...x, resolved: !x.resolved } : x))); if (!c.resolved) setSelC(null); }}>{c.resolved ? "Reopen" : "Resolve"}</Button><span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="trash" label="Delete the comment" onClick={() => { setComments(comments.filter((x) => x.id !== c.id)); setSelC(null); }} /></div></>}
                         </div>
                       ),
                     ]; })}
                     {compose && [
                       compose.w != null && <span key="r" className="dr-region" style={{ left: `${compose.x * 100}%`, top: `${compose.y * 100}%`, width: `${compose.w * 100}%`, height: `${(compose.h ?? 0) * 100}%` }} />,
-                      <span key="p" className="cv-pin is-current" style={{ left: `${(compose.x + (compose.w ?? 0)) * 100}%`, top: `${compose.y * 100}%` }}><Icon name="plus" size={12} /></span>,
-                      <div key="c" className={cx("cv-thread", compose.x + (compose.w ?? 0) > 0.62 && "is-left")} style={{ left: `${(compose.x + (compose.w ?? 0)) * 100}%`, top: `${compose.y * 100}%` }} onPointerDown={(e) => e.stopPropagation()}>
+                      <span key="p" className="sk-pin is-current" style={{ left: `${(compose.x + (compose.w ?? 0)) * 100}%`, top: `${compose.y * 100}%` }}><Icon name="plus" size={12} /></span>,
+                      <div key="c" className={cx("sk-thread", compose.x + (compose.w ?? 0) > 0.62 && "is-left")} style={{ left: `${(compose.x + (compose.w ?? 0)) * 100}%`, top: `${compose.y * 100}%` }} onPointerDown={(e) => e.stopPropagation()}>
                         <TextArea rows={3} value={words} placeholder={compose.w != null ? "Comment on this region…" : "Comment on this point…"} onInput={(e) => setWords(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); post(); } else if (e.key === "Escape") setCompose(null); }} />
                         <div className="dr-bar"><Button size="sm" variant="quiet" onClick={() => setCompose(null)}>Cancel</Button><span style={{ flex: 1 }} /><Button size="sm" variant="primary" disabled={!words.trim()} onClick={post}>Comment</Button></div>
                       </div>,

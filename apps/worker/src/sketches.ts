@@ -1,11 +1,11 @@
 /**
- * Canvases and optics presets on the server (docs/rewrite/05-composition.md, 02-optics.md): the
- * frames table kept from a canvas's body, the edit lock (one editor at a time, for every lockable
- * type), a canvas's render and thumbnail, and the additive rule of presets.
+ * Sketches and optics presets on the server (docs/rewrite/05-composition.md, 02-optics.md): the
+ * frames table kept from a sketch's body, the edit lock (one editor at a time, for every lockable
+ * type), a sketch's render and thumbnail, and the additive rule of presets.
  */
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
-import { fileType, presetChangeError, type CanvasBody, type FrameValues, type PhotoFrame, type PresetBody } from "@openclapper/model";
+import { fileType, presetChangeError, type SketchBody, type FrameValues, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import { accessFile, changedOnly, fileOut } from "./files.ts";
 import { assertBodySize, preconditionFailed, sniffImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -15,27 +15,27 @@ export const LOCK_MS = 60_000;
 
 // ---------- Frames ----------
 
-/** The statements that rewrite the rows a canvas or a photo has in `frames` from the frames in its body. */
-export function frameStatements(env: Env, canvasId: string, body: Pick<CanvasBody, "picture"> & { frames: readonly Pick<PhotoFrame, "id" | "kind" | "preset" | "focal">[] }): D1PreparedStatement[] {
+/** The statements that rewrite the rows a sketch or a photo has in `frames` from the frames in its body. */
+export function frameStatements(env: Env, sketchId: string, body: Pick<SketchBody, "picture"> & { frames: readonly Pick<PhotoFrame, "id" | "kind" | "preset" | "focal">[] }): D1PreparedStatement[] {
   const rows = body.frames.map((f) => ({ frame: f.id, preset: f.kind === "preset" ? f.preset ?? null : null, focal: f.focal ?? null, picture: body.picture === f.id ? 1 : 0 }));
   return [
-    env.DB.prepare("DELETE FROM frames WHERE canvas_id = ?1").bind(canvasId),
+    env.DB.prepare("DELETE FROM frames WHERE sketch_id = ?1").bind(sketchId),
     ...(rows.length ? [env.DB.prepare(
-      `INSERT INTO frames (canvas_id, frame_id, preset_id, focal, is_picture)
+      `INSERT INTO frames (sketch_id, frame_id, preset_id, focal, is_picture)
        SELECT ?1, json_extract(value, '$.frame'), json_extract(value, '$.preset'), json_extract(value, '$.focal'), json_extract(value, '$.picture') FROM json_each(?2)`,
-    ).bind(canvasId, JSON.stringify(rows))] : []),
+    ).bind(sketchId, JSON.stringify(rows))] : []),
   ];
 }
 
 /** The row of a progression's default frame in `frames` (frame id "default"), so a lens it uses counts as in use. */
 export function defaultFrameStatements(env: Env, fileId: string, f: FrameValues | null): D1PreparedStatement[] {
   return [
-    env.DB.prepare("DELETE FROM frames WHERE canvas_id = ?1").bind(fileId),
-    ...(f?.kind === "preset" && f.preset && f.focal ? [env.DB.prepare("INSERT INTO frames (canvas_id, frame_id, preset_id, focal, is_picture) VALUES (?1, 'default', ?2, ?3, 0)").bind(fileId, f.preset, f.focal)] : []),
+    env.DB.prepare("DELETE FROM frames WHERE sketch_id = ?1").bind(fileId),
+    ...(f?.kind === "preset" && f.preset && f.focal ? [env.DB.prepare("INSERT INTO frames (sketch_id, frame_id, preset_id, focal, is_picture) VALUES (?1, 'default', ?2, ?3, 0)").bind(fileId, f.preset, f.focal)] : []),
   ];
 }
 
-/** The focal lengths frames use with a preset, on any photo or canvas of the project, binned ones too (a restore brings them back). */
+/** The focal lengths frames use with a preset, on any photo or sketch of the project, binned ones too (a restore brings them back). */
 export async function usedFocals(env: Env, presetId: string): Promise<number[]> {
   const { results } = await env.DB.prepare("SELECT DISTINCT focal FROM frames WHERE preset_id = ?1 AND focal IS NOT NULL").bind(presetId).all<{ focal: number }>();
   return results.map((r) => r.focal);
@@ -54,11 +54,11 @@ export async function assertPresetsFree(env: Env, files: readonly { id: string; 
   }
 }
 
-/** Frames copied with their photos and canvases (old id → copy). */
+/** Frames copied with their photos and sketches (old id → copy). */
 export function copyFrames(env: Env, map: string): D1PreparedStatement {
   return env.DB.prepare(
-    `INSERT INTO frames (canvas_id, frame_id, preset_id, focal, is_picture)
-     SELECT m.value, fr.frame_id, fr.preset_id, fr.focal, fr.is_picture FROM frames fr JOIN json_each(?1) m ON m.key = fr.canvas_id`,
+    `INSERT INTO frames (sketch_id, frame_id, preset_id, focal, is_picture)
+     SELECT m.value, fr.frame_id, fr.preset_id, fr.focal, fr.is_picture FROM frames fr JOIN json_each(?1) m ON m.key = fr.sketch_id`,
   ).bind(map);
 }
 
@@ -91,16 +91,16 @@ const readHolder = (v: unknown) => {
 
 type Part = "render" | "thumbnail";
 const LIMIT: Record<Part, number> = { render: 12 * 1024 * 1024, thumbnail: 600 * 1024 };
-const renderKey = (id: string, part: Part) => `canvases/${id}/${part}`;
+const renderKey = (id: string, part: Part) => `sketches/${id}/${part}`;
 
-/** The R2 objects of these canvases' renders, for purging and copying. */
+/** The R2 objects of these sketches' renders, for purging and copying. */
 export async function renderKeys(env: Env, ids: string): Promise<string[]> {
   const { results } = await env.DB.prepare("SELECT file_id, part FROM renders WHERE file_id IN (SELECT value FROM json_each(?1))").bind(ids).all<{ file_id: string; part: Part }>();
   return results.map((r) => renderKey(r.file_id, r.part));
 }
 export const removeRenders = (env: Env, keys: string[]) => (keys.length ? env.SHOTS_BUCKET.delete(keys) : Promise.resolve());
 
-/** Copies the renders of copied canvases (old id → new id) in R2 and in `renders`. */
+/** Copies the renders of copied sketches (old id → new id) in R2 and in `renders`. */
 export async function copyRenders(env: Env, ids: ReadonlyMap<string, string>): Promise<void> {
   const { results } = await env.DB.prepare("SELECT file_id, part, type, bytes, at FROM renders WHERE file_id IN (SELECT value FROM json_each(?1))")
     .bind(JSON.stringify([...ids.keys()])).all<{ file_id: string; part: Part; type: string; bytes: number; at: string }>();
@@ -113,7 +113,7 @@ export async function copyRenders(env: Env, ids: ReadonlyMap<string, string>): P
   }
 }
 
-export function registerCanvasRoutes(r: Router<Ctx>) {
+export function registerSketchRoutes(r: Router<Ctx>) {
   /**
    * Take or renew the edit lock: JSON { holder, take_over? } → { lock: { by, until } }. Taken when nobody holds
    * it, it ran out, or the same window holds it; else `423` with who has it. `take_over` also takes it from
@@ -148,12 +148,12 @@ export function registerCanvasRoutes(r: Router<Ctx>) {
     return new Response(null, { status: 204 });
   });
 
-  /** A canvas's render or thumbnail, the body is the image (PNG, JPEG or WebP). Replaces the one there; needs the lock when someone holds it. */
-  r.on("PUT", "/api/canvases/:id/:part", async (ctx, { id, part }) => {
+  /** A sketch's render or thumbnail, the body is the image (PNG, JPEG or WebP). Replaces the one there; needs the lock when someone holds it. */
+  r.on("PUT", "/api/sketches/:id/:part", async (ctx, { id, part }) => {
     const { env, request } = ctx;
     if (part !== "render" && part !== "thumbnail") throw new HttpError(404, "not found");
     const f = await accessFile(ctx, assertUuid(id, "id"), "editor");
-    if (f.type !== "canvas") throw new HttpError(404, "canvas not found");
+    if (f.type !== "sketch") throw new HttpError(404, "sketch not found");
     if (f.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     await assertNotLocked(ctx, f.id, f.type);
     assertBodySize(request, LIMIT[part]);
@@ -162,7 +162,7 @@ export function registerCanvasRoutes(r: Router<Ctx>) {
     if (bytes.byteLength > LIMIT[part]) throw new HttpError(413, `the ${part} is larger than ${Math.floor(LIMIT[part] / 1024)} KB`);
     const type = sniffImageType(bytes.subarray(0, 16));
     if (!type || type === "image/heic") throw new HttpError(415, `the ${part} must be a PNG, JPEG or WebP image`);
-    await env.SHOTS_BUCKET.put(renderKey(f.id, part), bytes, { httpMetadata: { contentType: type }, customMetadata: { canvas: f.id, workspace_id: f.ws ?? "" } });
+    await env.SHOTS_BUCKET.put(renderKey(f.id, part), bytes, { httpMetadata: { contentType: type }, customMetadata: { sketch: f.id, workspace_id: f.ws ?? "" } });
     const at = now();
     await env.DB.batch([
       env.DB.prepare("INSERT OR REPLACE INTO renders (file_id, part, type, bytes, at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(f.id, part, type, bytes.byteLength, at),
@@ -173,15 +173,15 @@ export function registerCanvasRoutes(r: Router<Ctx>) {
   });
 
   /**
-   * A canvas's render (`?size=render`, the default) or thumbnail. It changes with every save, so it is
+   * A sketch's render (`?size=render`, the default) or thumbnail. It changes with every save, so it is
    * revalidated (its ETag); clients add the file's `updated_at` to the address to skip the request.
    */
-  r.on("GET", "/api/canvases/:id/image", async (ctx, { id }) => {
+  r.on("GET", "/api/sketches/:id/image", async (ctx, { id }) => {
     const { env, request, url } = ctx;
     const part = (url.searchParams.get("size") ?? "render") as Part;
     if (part !== "render" && part !== "thumbnail") throw new HttpError(400, "size must be render or thumbnail");
     const f = await accessFile(ctx, assertUuid(id, "id"), "viewer");
-    if (f.type !== "canvas") throw new HttpError(404, "canvas not found");
+    if (f.type !== "sketch") throw new HttpError(404, "sketch not found");
     const obj = await env.SHOTS_BUCKET.get(renderKey(f.id, part), { onlyIf: request.headers });
     if (!obj) throw new HttpError(404, `the ${part} has not been made yet`);
     if (!("body" in obj) && preconditionFailed(request, obj)) throw new HttpError(412, "precondition failed");
