@@ -156,6 +156,8 @@ export function useLinks({ projectId, nameOf, last, undoBoard }: { projectId: st
     }
     /** What is so now of the changes, and how the content lists go back; nothing before the first save and after an undo. */
     let made: { done: LinkChanges; back: Map<string, ContentEdit> } | null = null;
+    /** The toast that offers Undo; undone by the key, it offers nothing any more. */
+    let offer = () => {};
     const forward = async () => {
       const keys = plan.edits.map(busyKey);
       setBusy((was) => new Set([...was, ...keys]));
@@ -163,6 +165,7 @@ export function useLinks({ projectId, nameOf, last, undoBoard }: { projectId: st
       finally { setBusy((was) => { const n = new Set(was); for (const k of keys) n.delete(k); return n; }); }
     };
     const undo = () => inTurn(async () => {
+      offer();
       if (!made) return;
       const { done, back } = made, now = worldOf(projectId).files;
       made = null;
@@ -177,7 +180,7 @@ export function useLinks({ projectId, nameOf, last, undoBoard }: { projectId: st
     inTurn(async () => {
       await forward();
       const lines = made ? said((made as { done: LinkChanges }).done, projectId) : [];
-      if (lines.length) toast([...lines, ...notes].join(" · "), { action: { label: "Undo", onClick: () => (steps.current.get(last()) === step ? undoBoard() : step.undo()) } });
+      if (lines.length) offer = toast([...lines, ...notes].join(" · "), { action: { label: "Undo", onClick: () => (steps.current.get(last()) === step ? undoBoard() : step.undo()) } });
       else if (notes.length) toast(notes.join(" · "));
     });
   };

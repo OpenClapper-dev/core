@@ -26,14 +26,15 @@ let seq = 0;
 const listeners = new Set<() => void>();
 const notify = () => { for (const cb of listeners) cb(); };
 
-/** A short notice in the corner; with an action (Undo) it stays twice as long. */
-export function toast(text: string, opts: { tone?: Tone; action?: { label: string; onClick: () => void } } = {}) {
+/** A short notice in the corner; with an action (Undo) it stays twice as long. The answer takes it away before its time. */
+export function toast(text: string, opts: { tone?: Tone; action?: { label: string; onClick: () => void } } = {}): () => void {
   const item: ToastItem = { id: ++seq, text, ...opts };
   // The same notice again (a save failing on every keystroke) replaces the one shown instead of stacking up.
   const tasks = toasts.filter((t) => t.progress);
   toasts = [...tasks, ...toasts.filter((t) => !t.progress && !(t.text === text && t.tone === opts.tone && !t.action && !opts.action)).slice(-3), item];
   notify();
   setTimeout(() => dismiss(item.id), opts.action ? 8000 : 4000);
+  return () => dismiss(item.id);
 }
 /** Toasts of long tasks the person dismissed: they stay away until the task ends. */
 const hiddenTasks = new Set<string>();

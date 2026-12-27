@@ -29,13 +29,13 @@ function Demo() {
             { id: "list", title: "Files", icon: "folder", body: <SidebarNav value="a" sections={[{ items: [{ id: "a", label: "Hall, night" }, { id: "b", label: "Yard" }] }]} /> },
             { id: "props", title: "Properties", icon: "info", body: <PropertyList><PropertySection title="Shot" icon="slate"><PropertyRow label="Takes" value="4" numeric /></PropertySection></PropertyList> },
           ] }}
-          status={<>12 entries · <strong>1 chosen</strong></>}>
+          status={<>12 files · <strong>1 selected</strong></>}>
           <div style={fill}>What the window is about</div>
         </AppFrame>
       </div>
       <L>no panels, a fixed name · ⋯ holds the window's own entries</L>
       <div style={{ ...box, height: 110 }}>
-        <AppFrame slate={{ kind: "app", glyph: "trash", color: 12 }} name="Recycle bin" action={<Button size="sm" icon="history" disabled>Restore</Button>} menu={[{ id: "empty", label: "Empty the bin…", icon: "trash", danger: true, run: () => {} }]} status="0 entries"><div style={fill}>The list</div></AppFrame>
+        <AppFrame slate={{ kind: "app", glyph: "trash", color: 12 }} name="Recycle bin" action={<Button size="sm" icon="history" disabled>Restore</Button>} menu={[{ id: "empty", label: "Empty the bin…", icon: "trash", danger: true, run: () => {} }]} status="0 files"><div style={fill}>The list</div></AppFrame>
       </div>
       <L>on a small screen, hosted in the phone app · tools as a strip, one panel at a time as a sheet that is pulled by its head</L>
       <div style={{ ...box, width: 390, height: 460 }}>
