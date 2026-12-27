@@ -220,5 +220,17 @@ export const GLYPHS = {
 /** Every glyph name a component may ask for. */
 export type IconName = keyof typeof GLYPHS;
 
+/** A glyph's drawing as path data on the 24 grid: what is stroked, and what is filled (left out when nothing is). */
+export function glyphPaths(markup: string): { path: string; solid?: string } {
+  let path = "", solid = "";
+  // Every path of the set starts with an absolute M, so one after the other they are one path.
+  for (const [, attrs] of markup.matchAll(/<path ([^>]*)\/>/g)) {
+    const d = /\bd="([^"]*)"/.exec(attrs)?.[1] ?? "";
+    if (!attrs.includes('stroke="none"')) path += d;
+    if (attrs.includes('fill="currentColor"')) solid += d;
+  }
+  return solid ? { path, solid } : { path };
+}
+
 /** The Tabler name behind an alias, for @tabler/icons-react-native on the phone; null for custom glyphs. */
 export const tabler = (name: IconName): string | null => (GLYPHS[name][0] === "custom" ? null : GLYPHS[name][0]);

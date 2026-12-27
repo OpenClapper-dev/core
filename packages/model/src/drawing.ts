@@ -19,6 +19,9 @@ export const PENS: Record<PenType, { label: string; scale: number; opacity: numb
 /** Stroke widths are thousandths of the surface's width, times this, so a drawing looks the same at any size. */
 export const STROKE_UNIT = 1.3;
 
+/** A stencil's drawing (#553) is path data on a square grid of this many units, stroked this wide in them, with round ends and joins; it is fitted into its box and centred there. */
+export const STENCIL_GRID = 24, STENCIL_STROKE = 1.6;
+
 /** The size a text has that names none, in thousandths of the surface's width (48 px on a paper of 1920). */
 export const TEXT_SIZE = 25;
 /** A text's line height and the room between its letters and its box, as shares of its size. */

@@ -89,7 +89,9 @@ export interface CanvasObject {
   /** Pen, line and arrow: points inside the box, 0..1, flat (x0, y0, x1, y1, …) to keep a body small. */
   pts?: number[];
   stroke: Colour; fill?: Colour | null; width: number; opacity: number;
-  text?: string; icon?: string;
+  text?: string;
+  /** A stencil (#553): what its drawing is called in the set it was picked from, and the drawing itself as path data (`STENCIL_GRID`), `path` stroked and `solid` filled, so nobody needs the set to draw it. */
+  icon?: string; path?: string; solid?: string;
   /** A text's letters (#571), in thousandths of the surface's width as line widths are, so they keep their proportion on any surface; absent: `TEXT_SIZE`. The editor shows and takes px of the paper. */
   size?: number;
   /**
@@ -158,6 +160,9 @@ export const emptyCanvas = (aspect = 16 / 9): CanvasBody => ({ surface: { kind: 
 
 /** A text's largest letters, in thousandths of the surface's width. */
 export const TEXT_SIZE_MAX = 5000;
+/** A stencil's path data, at most: the longest drawing of the set has about 1,150 characters. */
+export const STENCIL_PATH_MAX = 4000;
+const PATH = /^M[MLHVCSQTAZ\d\s.,+-]*$/i;
 const bare = (s: string) => s.replace(/\s+/g, "");
 const MAX_OBJECTS = 5000, MAX_POINTS = 200_000, MAX_FRAMES = 60, MAX_COMMENTS = 500;
 
@@ -182,7 +187,9 @@ export function canvasObjectError(o: unknown, ids: Set<string>, groups: Set<stri
   if ((o.size !== undefined || o.lines !== undefined) && o.kind !== "text") return "only a text has a size and lines";
   if (o.size !== undefined && !num(o.size, 0.01, TEXT_SIZE_MAX)) return `a text's size is 0.01 to ${TEXT_SIZE_MAX} thousandths of the surface's width`;
   if (o.lines !== undefined && !(Array.isArray(o.lines) && o.lines.length > 0 && o.lines.every((l) => typeof l === "string") && o.lines.join("").length <= 5000 && bare(o.lines.join("")) === bare((o.text as string | undefined) ?? ""))) return "a text's lines are its text, wrapped";
-  if (o.icon !== undefined && !text(o.icon, 40)) return "a stencil names a glyph";
+  if (o.icon !== undefined && !text(o.icon, 40)) return "a stencil's name has at most 40 characters";
+  if ((o.path !== undefined || o.solid !== undefined) && o.kind !== "stencil") return "only a stencil has a drawing";
+  if (![o.path, o.solid].every((d) => d === undefined || (text(d, STENCIL_PATH_MAX) && PATH.test(d as string)))) return `a stencil's drawing is path data of at most ${STENCIL_PATH_MAX} characters`;
   if (o.kind === "picture" ? !(typeof o.photo === "string" && UUID.test(o.photo)) : o.photo !== undefined) return "a placed picture names a photo";
   if (o.look !== undefined && (o.kind !== "picture" || lookError(o.look))) return "only a placed picture has a look";
   if (o.rot !== undefined && !num(o.rot, -3600, 3600)) return "rotation is degrees";
