@@ -30,7 +30,7 @@ function Demo() {
   const { tools } = draw;
   return (
     <div>
-      <L>{readonly ? "someone else edits: shown, not changed" : "every tool, the selection, the layers, the inspector · Alt + drag copies · Esc takes a drag back"}</L>
+      <L>{readonly ? "someone else edits: shown, not changed" : "every tool, the selection, the layers, the inspector · Scale: every handle in proportion, lines too · Alt + drag copies · Esc takes a drag back"}</L>
       <div className="sw-bar">
         <Button size="sm" variant="quiet" icon="undo" label="Undo" disabled={readonly || !history.canUndo} onClick={() => show(history.undo(now.current))} /><Button size="sm" variant="quiet" icon="redo" label="Redo" disabled={readonly || !history.canRedo} onClick={() => show(history.redo(now.current))} />
         <SnapButton draw={draw} /><ZoomButtons view={view} labels={{ out: "Zoom out", fit: "Fit", in: "Zoom in" }} />
@@ -43,7 +43,7 @@ function Demo() {
           {/* The paper is white in both themes: what is drawn on it takes Sun's colours. */}
           <div className="sw-paper" data-theme="light" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / view.view.z }}>
             <DrawObjects draw={draw} className="sw-surface" />
-            <DrawOverlay draw={draw} />
+            <DrawOverlay draw={draw} zoom={view.view.z} />
           </div>
         </div>
       </div>
