@@ -30,20 +30,22 @@ const ORDERS: readonly (readonly [Order, string])[] = [["front", "Bring to front
 /** The names of the order's four steps, for a button too. */
 export const orderLabel = (how: Order) => ORDERS.find(([o]) => o === how)![1];
 
-/** The entries for the selection: for locked objects only the way out. `keys`: what the key of a command is called. */
-export function menuFor(objs: readonly Obj[], ids: readonly string[], keys: (what: MenuKey) => string, run: (what: MenuAction) => void): DrawMenuEntry[] {
+/** The entries for the selection: for locked objects only the way out. `keys`: what the key of a command is called. `tracks`: each object is a clip on a track (`DrawSurface`): no groups, and locking and hiding are the track's. */
+export function menuFor(objs: readonly Obj[], ids: readonly string[], keys: (what: MenuKey) => string, run: (what: MenuAction) => void, tracks = false): DrawMenuEntry[] {
   const free = freeOf(objs, ids), held = objs.filter((o) => ids.includes(o.id) && lockOf(objs, o));
   const entry = (id: MenuAction, label: string, more: Partial<Extract<MenuItemData, { id: string }>> = {}): DrawMenuEntry => ({ id, label, ...more, run: () => run(id) });
-  if (!free.length) return held.length ? [entry("unlock", held.every((o) => lockOf(objs, o) !== o.id) ? "Unlock the group" : "Unlock", { icon: "unlock" })] : [];
+  if (!free.length) return held.length ? [entry("unlock", tracks ? "Unlock the track" : held.every((o) => lockOf(objs, o) !== o.id) ? "Unlock the group" : "Unlock", { icon: "unlock" })] : [];
   const command = (id: MenuKey, label: string, more: Partial<Extract<MenuItemData, { id: string }>> = {}) => entry(id, label, { kbd: keys(id), disabled: !can(objs, ids, id), ...more });
   const hidden = free.every((o) => !o.visible);
   return [
     ...ORDERS.map(([how, label]) => command(how, label)),
     { separator: true },
     command("duplicate", "Duplicate", { icon: "copy" }),
-    free.length === 1 && free[0].kind === "group" ? command("ungroup", "Ungroup", { icon: "group" }) : command("group", "Group", { icon: "group" }),
-    entry("lock", "Lock", { icon: "lock" }),
-    hidden ? entry("show", "Show", { icon: "eye" }) : entry("hide", "Hide", { icon: "eye-off" }),
+    ...(tracks ? [] : [
+      free.length === 1 && free[0].kind === "group" ? command("ungroup", "Ungroup", { icon: "group" }) : command("group", "Group", { icon: "group" }),
+      entry("lock", "Lock", { icon: "lock" }),
+      hidden ? entry("show", "Show", { icon: "eye" }) : entry("hide", "Hide", { icon: "eye-off" }),
+    ]),
     { separator: true },
     command("remove", "Delete", { icon: "trash", danger: true }),
   ];

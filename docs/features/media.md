@@ -47,7 +47,7 @@ One photo, large, with its facts in a panel. ← and → step through the list i
 
 ## Framing
 
-What would this place look like with that camera and lens (#612)? **Framing** is a mode of the Photo app (the switch in its toolbar, F, "Open in framing" elsewhere): frames are tried over one picture, compared, and **stay on the photo**. Nothing else has frames: sketches, progressions and timelines show their pictures whole.
+What would this place look like with that camera and lens (#612)? **Framing** is a mode of the Photo app (the switch in its toolbar, F, "Open in framing" elsewhere): frames are tried over one picture, compared, and **stay on the photo**. Nothing else has frames of its own: a board, a progression and a timeline show a photo whole or through one of these.
 
 - **A frame** (`packages/model/src/framing.ts`, `PhotoFrame`) comes from an [optics preset](optics.md#optics-presets-packagesmodelsrcopticsts-file-type-preset) with one of its focal lengths, from free-form optics (format, multiplier, squeeze, focal length, delivery), is an **aspect ratio**, or a free **rectangle**. It has a name, a colour, a centre, and is shown or hidden. At most 60 on a photo. The size of one with optics follows from them and the photo's angle of view, so it only moves; a photo without an angle of view takes ratios and rectangles only.
 - **The frame it was taken with** (the viewfinder's, [camera layouts](camera-layouts.md)) is a fact and the first of its frames, id `taken`. It can be hidden, never changed or deleted; Duplicate makes a frame of one's own from it. It is measured with the factors copied when the photo was taken, so it stays right after its preset changed or went.

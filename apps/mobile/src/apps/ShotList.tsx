@@ -409,26 +409,23 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
   // The sheet is drawn under the status and navigation bars (translucent): keep it clear of both.
   const ins = useSafeAreaInsets();
   const [pic, setPic] = useState(0);
-  // INTERIM (#617): the picture of a progression shown when it does not play (one of its steps).
-  const [stepAt, setStepAt] = useState(0);
   const body = useRef<ScrollView>(null);
   const e = doc.rows[index] as Extract<ShotListRow, { kind: "shot" }>, shot = live(files, e.shot), facts = shotFacts(shot, read);
   /** The shot before or after this one; blocks are passed over. */
   const step = (by: 1 | -1) => { for (let k = index + by; k >= 0 && k < doc.rows.length; k += by) if (doc.rows[k].kind === "shot") return k; return null; };
   const prev = step(-1), next = step(1), count = shotRows(doc.rows).length;
-  // INTERIM (#617): the shot's content in order; its photos, sketches and progressions are its pictures, the cover
-  // first (the first of them). A progression is shown by its first step and plays as the big picture.
+  // INTERIM (#617): the shot's content in order; its photos, sketches and progressions are its pictures. A progression is
+  // shown by its stage and plays as the big picture.
   const content = shot ? (shot.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to) : [];
   const entryPic = (id: string) => coverOf({ refs: [{ kind: "content", to: id, data: null }] }, files)?.to ?? null;
   const pics = content.flatMap((id) => { const x = live(files, id), c = x && PICTURES.includes(x.type) ? entryPic(id) : null; return c ? [{ id, pic: c, prog: x!.type === "progression" ? x : undefined }] : []; });
   const shown = pics[Math.min(pic, pics.length - 1)];
   const play = useProgression(shown?.prog, files);
-  const show = (k: number) => { setPic(k); setStepAt(0); };
-  const go = (i: number) => { show(0); onIndex(i); };
+  const go = (i: number) => { setPic(0); onIndex(i); };
   /** A content entry tapped: a progression plays here, another file opens in its own tab. */
   const openEntry = (x: FileRec) => {
     const k = pics.findIndex((q) => q.id === x.id);
-    if (x.type === "progression") { if (k >= 0) { show(k); body.current?.scrollTo({ y: 0, animated: true }); } return; }
+    if (x.type === "progression") { if (k >= 0) { setPic(k); body.current?.scrollTo({ y: 0, animated: true }); } return; }
     const o = OPENS[x.type];
     if (!o) return;
     if (openApp(o.app, x.id)) onClose(); else toast(`${o.tab} is not a tab on this device (Settings › Tabs)`, "danger");
@@ -453,13 +450,13 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
           </View>
           <ScrollView ref={body} contentContainerStyle={[s.panelBody, !portrait && { flexDirection: "row" }]}>
             <View style={{ width: bodyW, gap: 8 }}>
-              {shown?.prog ? <View style={[s.noPic, { width: bodyW, height: picH }]}><ProgressionPicture p={play} files={files} pick={stepAt} width={bodyW} height={picH} /></View>
+              {shown?.prog ? <View style={[s.noPic, { width: bodyW, height: picH }]}><ProgressionPicture p={play} width={bodyW} height={picH} /></View>
                 : shown ? <Thumb shot={shot} files={files} w={bodyW} h={picH} pic={shown.pic} /> : <Thumb shot={shot} files={files} w={bodyW} h={picH / 2} />}
-              {shown?.prog && <ProgressionControls p={play} title={shown.prog.name} files={files} on={stepAt} onPick={setStepAt} inset={0} />}
+              {shown?.prog && <ProgressionControls p={play} title={shown.prog.name} on inset={0} />}
               {pics.length > 1 && (
                 <ScrollView horizontal style={s.strip} contentContainerStyle={{ gap: 8 }}>
                   {pics.map((p, k) => (
-                    <Pressable key={p.id} onPress={() => show(k)} accessibilityLabel={`Picture ${k + 1}${p.prog ? `, progression ${p.prog.name}` : ""}`} style={[s.stripItem, k === pic && { borderColor: c.accent }]}>
+                    <Pressable key={p.id} onPress={() => setPic(k)} accessibilityLabel={`Picture ${k + 1}${p.prog ? `, progression ${p.prog.name}` : ""}`} style={[s.stripItem, k === pic && { borderColor: c.accent }]}>
                       <Thumb shot={shot} files={files} w={104} h={58} pic={p.pic} />
                       {p.prog && <View style={s.stripPlay}><Icon name="play" size={16} color={FIXED.white} /></View>}
                     </Pressable>

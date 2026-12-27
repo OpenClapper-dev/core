@@ -212,6 +212,47 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Double-click | Open the placed file, or the one an area stands for, in its own window |
 | Ctrl + V | Paste a copied image at the pointer |
 
+## Script
+
+| Keys | What |
+| --- | --- |
+| ↵ | The next element: action after a heading, dialogue after a character; twice after dialogue, action |
+| Shift + ↵ | Another paragraph of the same element |
+| Tab | On an empty line the next element type; after action a character, in dialogue a parenthetical |
+| Shift + Tab | The element type before |
+| ↓ / ↑ | Through the characters, places and times offered; Enter or Tab takes one, Esc closes them |
+| Ctrl + A | Select the whole script |
+| Alt + 1 | Make it a scene heading |
+| Alt + 2 | Make it action |
+| Alt + 3 | Make it a character |
+| Alt + 4 | Make it a parenthetical |
+| Alt + 5 | Make it dialogue |
+| Alt + 6 | Make it a transition |
+| Alt + 7 | Make it a shot |
+| Alt + 8 | Make it a section |
+| Alt + 9 | Make it a synopsis |
+| Alt + 0 | Make it a note |
+| Alt + Shift + 1 | Tag the selected words, or the word at the caret, as a character |
+| Alt + Shift + 2 | Tag the selected words, or the word at the caret, as an extra |
+| Alt + Shift + 3 | Tag the selected words, or the word at the caret, as a prop |
+| Alt + Shift + 4 | Tag the selected words, or the word at the caret, as a vehicle |
+| Alt + Shift + 5 | Tag the selected words, or the word at the caret, as a costume |
+| Alt + Shift + 6 | Tag the selected words, or the word at the caret, as make-up |
+| Alt + Shift + 7 | Tag the selected words, or the word at the caret, as an animal |
+| Alt + Shift + 8 | Tag the selected words, or the word at the caret, as a sound |
+| Alt + Shift + 9 | Tag the selected words, or the word at the caret, as a special effect |
+| Alt + Shift + 0 | Tag the selected words, or the word at the caret, as set dressing |
+| Alt + T | What the tag at the caret stands for; with words selected, to the buttons that tag them |
+| Alt + ↑ | To the scene before |
+| Alt + ↓ | To the next scene |
+| Ctrl + F | Find in the script |
+| F3 / Ctrl + G | Next match |
+| Shift + F3 | Previous match |
+| Ctrl + S | Save now (it saves by itself a moment after the last key) |
+| Ctrl + Shift + S | Set a checkpoint |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z | Redo |
+
 ## Start screens (an app opened without a file)
 
 | Keys | What |
@@ -226,52 +267,61 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Esc | Clear the selection |
 | Right-click | On a file: open, rename, duplicate, move, recycle bin |
 
-## Timeline (the zoom also in the Master timeline)
+## Timeline and progression (play and the zoom also in the Master timeline)
 
 | Keys | What |
 | --- | --- |
 | Space | Play or pause |
-| ← | Previous clip |
-| → | Next clip |
-| Home | First clip |
-| End | Last clip |
-| Alt + ← | Move the selected clips earlier |
-| Alt + → | Move the selected clips later |
-| - | Hold the selected clips 0.5 s shorter |
-| + | Hold the selected clips 0.5 s longer |
-| D | Type the selected clip's hold time |
-| P | A placeholder after the selected clip |
-| C | A chapter starts at the selected clip (or no more) |
-| Del | Remove the selected clips |
-| Ctrl + A | Select every clip |
-| Ctrl + Z | Undo |
-| Ctrl + Shift + Z | Redo |
-| Shift + click | Select several clips: Shift adds a range, Ctrl one more |
-| Ctrl + wheel | Zoom the strip |
-
-## Shot · progression
-
-| Keys | What |
-| --- | --- |
-| Space | Play or pause the progression |
+| ← → ↑ ↓ | After a press on the stage: move the selected clips by 1 px of it |
+| Shift + ← → ↑ ↓ | After a press on the stage: move the selected clips by 10 px |
 | ← | Playhead 0.1 s back |
 | → | Playhead 0.1 s on |
 | Shift + ← | Playhead 1 s back |
 | Shift + → | Playhead 1 s on |
+| ↑ | Playhead to the start or end of a clip before it |
+| ↓ | Playhead to the next start or end of a clip |
+| , | Playhead to the keyframe before it (of the selected clips) |
+| . | Playhead to the next keyframe (of the selected clips) |
 | Home | Playhead to the start |
 | End | Playhead to the end |
-| Del | Delete the selected items |
-| Ctrl + X | Cut the selected items |
-| Ctrl + C | Copy the selected items |
-| Ctrl + V | Paste after the selected items, or at the playhead |
-| Ctrl + D | Duplicate the selected items |
-| Ctrl + A | Select every item |
-| F2 | Rename the focused item of the content in place (a file made inside the shot, set or location; also in a timeline) |
+| B | Split the selected clips at the playhead, or every clip there |
+| Del | Delete the selected keyframes, else the selected clips |
+| Ctrl + X | Cut the selected clips |
+| Ctrl + C | Copy the selected clips |
+| Ctrl + V | Paste at the playhead |
+| Ctrl + D | Duplicate the selected clips: after them, or over them after a press on the stage |
+| Ctrl + A | Select every clip |
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z | Redo |
-| Esc | Clear the selection, or back to the playhead |
-| Shift + click / Drag | Shift adds a range, Ctrl one more; drag over the track for a box, drag items to move them |
-| Ctrl + wheel | Zoom the track |
+| H | Timeline: a placeholder after the selected clip |
+| C | Timeline: a chapter starts at the selected clip (or no more) |
+| V | Move |
+| K | Scale: every handle in proportion, line widths and text too |
+| P | Pen |
+| L | Line |
+| A | Arrow |
+| R | Rectangle |
+| O | Ellipse |
+| T | Text |
+| S | Stencil |
+| Ctrl + ↑ | Bring the selected clips forward, one step |
+| Ctrl + ↓ | Send the selected clips backward, one step |
+| Ctrl + Shift + ↑ | Bring the selected clips to the front |
+| Ctrl + Shift + ↓ | Send the selected clips to the back |
+| ↵ | Type in the selected text (or double-click it) |
+| Esc | Clear the selection, back to Move |
+| Shift + click | Select several clips: Shift adds a range on the track, Ctrl one more |
+| Alt + drag | Drag a copy |
+| Alt | Held while resizing on the stage: a picture from the opposite side, a drawn object from the centre |
+| Ctrl | Held while dragging: no snapping |
+| Shift | Held while rotating: steps of 15° |
+| Ctrl + wheel | Zoom the tracks, or the stage |
+
+## Shot, set and location
+
+| Keys | What |
+| --- | --- |
+| F2 | Rename the focused item of the content in place (a file made inside the shot, set or location) |
 
 ## Flows (extension)
 

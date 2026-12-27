@@ -1,7 +1,7 @@
 /**
  * Sketches and optics presets on the server (docs/features/sketch.md, docs/features/optics.md): the frames table
  * kept from the frames of photos, the edit lock (one editor at a time, for every lockable type), the render and
- * thumbnail of a sketch or a board, and the additive rule of presets.
+ * thumbnail of a sketch, a board, a progression or a timeline, and the additive rule of presets.
  */
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
@@ -59,6 +59,13 @@ export function copyFrames(env: Env, map: string): D1PreparedStatement {
 interface LockRow { lock_by: string | null; lock_holder: string | null; lock_until: string | null }
 const now = () => new Date().toISOString();
 const held = (r: LockRow) => r.lock_until !== null && r.lock_until > now();
+
+/** The same for a file without a lock of its own that lives in one with a lock (a shot's progression): its parent's counts. */
+export async function assertParentNotLocked(ctx: Ctx, f: { type: string; internal_of: string | null }): Promise<void> {
+  if (!f.internal_of || fileType(f.type)?.lockable) return;
+  const parent = await ctx.env.DB.prepare("SELECT id, type FROM files WHERE id = ?1").bind(f.internal_of).first<{ id: string; type: string }>();
+  if (parent) await assertNotLocked(ctx, parent.id, parent.type);
+}
 
 /**
  * Whether a save may go ahead: a lockable file someone else holds is read-only (`423`). The holder is
@@ -140,7 +147,7 @@ export function registerSketchRoutes(r: Router<Ctx>) {
     return new Response(null, { status: 204 });
   });
 
-  /** The render or thumbnail of a sketch or a board, the body is the image (PNG, JPEG or WebP). Replaces the one there; needs the lock when someone holds it. */
+  /** The render or thumbnail of a sketch, a board, a progression or a timeline (its stage at the start), the body is the image (PNG, JPEG or WebP). Replaces the one there; needs the lock when someone holds it. */
   r.on("PUT", "/api/files/:id/render/:part", async (ctx, { id, part }) => {
     const { env, request } = ctx;
     if (part !== "render" && part !== "thumbnail") throw new HttpError(404, "not found");
@@ -148,6 +155,7 @@ export function registerSketchRoutes(r: Router<Ctx>) {
     if (!fileType(f.type)?.rendered) throw new HttpError(400, `a ${fileType(f.type)?.label.toLowerCase() ?? "file"} has no render`);
     if (f.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     await assertNotLocked(ctx, f.id, f.type);
+    await assertParentNotLocked(ctx, f);
     assertBodySize(request, LIMIT[part]);
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (!bytes.byteLength) throw new HttpError(400, "the image is empty");
@@ -165,7 +173,7 @@ export function registerSketchRoutes(r: Router<Ctx>) {
   });
 
   /**
-   * The render of a sketch or a board (`?size=render`, the default) or thumbnail. It changes with every save, so it is
+   * The render of a sketch, a board, a progression or a timeline (`?size=render`, the default) or thumbnail. It changes with every save, so it is
    * revalidated (its ETag); clients add the file's `updated_at` to the address to skip the request.
    */
   r.on("GET", "/api/files/:id/render", async (ctx, { id }) => {

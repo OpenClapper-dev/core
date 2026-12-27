@@ -3,7 +3,7 @@
 // saved at once, a text once its field is left. A change that some files' values do not fit asks first what becomes of them (ChangeStep.tsx).
 import { useState } from "preact/hooks";
 import { AppIcon, Button, Checkbox, Combobox, colorCss, FormField, Icon, ResizablePanel, Select, TextInput, cx } from "@openclapper/design";
-import { FIELD_TYPES, fitValue, isChoice, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, MAX_SHORT, planChange, type FieldType, type PropertyDef, type PropertyValue } from "@openclapper/model";
+import { FIELD_TYPES, fitValue, isChoice, isSystemOption, LIGHT_LABELS, systemProperty, LIGHT_SPANS, LIGHTS, MAX_SHORT, planChange, type FieldType, type PropertyDef, type PropertyValue } from "@openclapper/model";
 import { ApiError, type FileRec } from "../../api";
 import { count } from "../../count";
 import { kindOf } from "../../fileKinds";
@@ -36,7 +36,7 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
   const [scope, setScope] = useState("all");
   const [ai, setAi] = useState(false);
   const def = defs.find((d) => d.id === open) ?? null;
-  const shown = defs.filter((d) => scope === "all" || d.def.attached.some((a) => a.type === scope));
+  const inScope = defs.filter((d) => scope === "all" || d.def.attached.some((a) => a.type === scope)), provided = inScope.filter((d) => d.def.system), shown = inScope.filter((d) => !d.def.system);
   const sections = [...new Set(shown.map((d) => d.def.section ?? ""))].sort((a, b) => (a === "" ? 1 : b === "" ? -1 : 0));
 
   const add = async () => {
@@ -45,6 +45,15 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
       setOpen(id);
     } catch (e) { toastError(e); }
   };
+
+  const row = (d: Definition) => (
+    <button type="button" key={d.id} className={cx("pc-row", open === d.id && "is-current")} onClick={() => setOpen(d.id)}>
+      <Icon name={FIELD_ICON[d.def.field]} />
+      <span className="pc-row__name">{d.name}</span>
+      <span className="pc-row__type">{fieldLabel(d.def.field)}{d.def.field === "reference" && d.def.targets?.length ? ` → ${d.def.targets.map((t) => kindOf(t).label).join(", ")}` : ""}{d.def.options ? ` · ${d.def.options.length}` : ""}{d.def.dependsOn ? " · depends" : ""}</span>
+      <OnIcons def={d.def} />
+    </button>
+  );
 
   return (
     <div className="pc-props">
@@ -63,25 +72,18 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
               {FACTS[scope] && <><h3><Icon name="lock" size={12} /> Facts of a {kindOf(scope).label.toLowerCase()} · read-only</h3><p className="pc-fixed">{FACTS[scope].map((n) => <span key={n}>{n}</span>)}</p></>}
             </section>
           )}
-          {!defs.length && (
+          {defs.every((d) => d.def.system) && (
             <section className="pc-group">
-              <p className="pc-empty">This project has no properties yet.</p>
+              <p className="pc-empty">This project has no properties of its own yet.</p>
             </section>
           )}
           {sections.map((s) => (
             <section key={s || "none"} className="pc-group">
               <h3>{s || "No section"}</h3>
-              {shown.filter((d) => (d.def.section ?? "") === s).map((d) => (
-                <button type="button" key={d.id} className={cx("pc-row", open === d.id && "is-current")} onClick={() => setOpen(d.id)}>
-                  <Icon name={FIELD_ICON[d.def.field]} />
-                  <span className="pc-row__name">{d.name}</span>
-                  <span className="pc-row__type">{fieldLabel(d.def.field)}{d.def.field === "reference" && d.def.targets?.length ? ` → ${d.def.targets.map((t) => kindOf(t).label).join(", ")}` : ""}{d.def.options ? ` · ${d.def.options.length}` : ""}{d.def.dependsOn ? " · depends" : ""}</span>
-                  <OnIcons def={d.def} />
-                </button>
-              ))}
+              {shown.filter((d) => (d.def.section ?? "") === s).map(row)}
             </section>
           ))}
-          <section className="pc-group"><h3><Icon name="extension" size={12} /> Provided by apps and extensions</h3><p className="pc-empty">None yet.</p></section>
+          <section className="pc-group"><h3><Icon name="extension" size={12} /> Provided by apps and extensions</h3>{provided.length ? provided.map(row) : <p className="pc-empty">{scope === "all" ? "Come with the first script or scene." : "None."}</p>}</section>
         </div>
         <ResizablePanel side="right" defaultSize={380} min={300} max={560} className="pc-editpanel" aria-label="Property">
           <div className="pc-edit">
@@ -136,6 +138,8 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
   };
   const setOption = (id: string, c: Partial<{ label: string; color: number | string; short: string | undefined }>) => save((x) => ({ ...x, options: x.options?.map((o) => (o.id === id ? { ...o, ...c } : o)) }));
   const used = usesOf(files, d.id);
+  /** A property the app brings: what the app relies on in it is shown and cannot be changed here. */
+  const own = systemProperty(d.def.system), home = new Set(own?.def.attached.map((a) => a.type));
 
   const setField = (f: FieldType) => {
     if (f === draft.field) return;
@@ -170,10 +174,10 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
   return (
     <>
       <FormField label="Name"><TextInput value={d.name} required maxLength={120} onCommit={(to) => saveDefinition(d, { name: to }).catch(toastError)} /></FormField>
-      <FormField label="Field type" hint={draft.field === "reference" ? "Refers to files; search, filters and groups work with it." : draft.field === "position" ? "A place as latitude and longitude."
+      <FormField label="Field type" hint={own ? "Fixed: this property comes with the app." : draft.field === "reference" ? "Refers to files; search, filters and groups work with it." : draft.field === "position" ? "A place as latitude and longitude."
         : draft.field === "light" ? "The light a file needs. Its values are fixed."
           : draft.field === "composed" ? "Made from other properties by a pattern, never typed." : undefined}>
-        <Select value={draft.field} onChange={(v) => setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
+        <Select value={draft.field} disabled={!!own} onChange={(v) => setField(v as FieldType)} options={FIELD_TYPES.map((f) => ({ value: f, label: fieldLabel(f) }))} />
       </FormField>
       {draft.field === "number" && (
         <FormField label="Unit" hint="Shown after the number, e.g. mm or m."><TextInput size="sm" value={draft.unit ?? ""} maxLength={12} style={{ width: 120 }} onCommit={(u) => save(({ unit: _u, ...rest }) => (u ? { ...rest, unit: u } : rest))} /></FormField>
@@ -181,8 +185,8 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
       {draft.field === "reference" && (
         <FormField label="Refers to" hint="Nothing selected: any file of the project.">
           <div className="pc-on">
-            {PROPERTY_TYPES.map((t) => { const k = kindOf(t); return <Checkbox key={t} checked={!!draft.targets?.includes(t)} onChange={(c) => save((now) => ({ ...now, targets: c ? [...(now.targets ?? []), t] : (now.targets ?? []).filter((x) => x !== t) }))}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>; })}
-            <Checkbox checked={!!draft.many} onChange={(c) => save((now) => ({ ...now, many: c }), { title: `Change “${d.name}” to one file?`, action: "Change" })}>Several files</Checkbox>
+            {PROPERTY_TYPES.map((t) => { const k = kindOf(t); return <Checkbox key={t} disabled={!!own} checked={!!draft.targets?.includes(t)} onChange={(c) => save((now) => ({ ...now, targets: c ? [...(now.targets ?? []), t] : (now.targets ?? []).filter((x) => x !== t) }))}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>; })}
+            <Checkbox disabled={!!own} checked={!!draft.many} onChange={(c) => save((now) => ({ ...now, many: c }), { title: `Change “${d.name}” to one file?`, action: "Change" })}>Several files</Checkbox>
           </div>
         </FormField>
       )}
@@ -203,7 +207,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
                 <span className="pc-option__acts">
                   <Button size="sm" variant="quiet" icon="arrow-up" label="Earlier" disabled={i === 0} onClick={() => moveOption(i, -1)} />
                   <Button size="sm" variant="quiet" icon="arrow-down" label="Later" disabled={i === draft.options!.length - 1} onClick={() => moveOption(i, 1)} />
-                  <Button size="sm" variant="quiet" icon="close" label={`Delete ${o.label}`} disabled={draft.options!.length <= 1} onClick={() => removeOption(o.id)} />
+                  <Button size="sm" variant="quiet" icon="close" label={`Delete ${o.label}`} disabled={draft.options!.length <= 1 || isSystemOption(draft, o.id)} onClick={() => removeOption(o.id)} />
                 </span>
               </div>
             ))}
@@ -211,7 +215,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
           </div>
         </FormField>
       )}
-      {draft.field === "choice" && (
+      {draft.field === "choice" && !own && (
         <FormField label="Depends on" hint="Its options then follow another choice: picking a line limits the stations.">
           <Select value={draft.dependsOn?.property ?? ""} onChange={(v) => save(({ dependsOn: _d, ...now }) => (v ? { ...now, dependsOn: { property: v, map: Object.fromEntries((defs.find((x) => x.id === v)?.def.options ?? []).map((po) => [po.id, (now.options ?? []).map((o) => o.id)])) } } : now))}
             options={[{ value: "", label: "Nothing" }, ...parents.map((x) => ({ value: x.id, label: x.name }))]} />
@@ -235,7 +239,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
         <div className="pc-on">
           {PROPERTY_TYPES.map((t) => { const a = draft.attached.find((x) => x.type === t), k = kindOf(t); return (
             <div key={t} className="pc-onrow">
-              <Checkbox checked={!!a} onChange={(c) => attach(t, c)}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>
+              <Checkbox checked={!!a} disabled={home.has(t)} onChange={(c) => attach(t, c)}><AppIcon kind="file" glyph={k.glyph} color={k.color} size={20} /> {k.plural}</Checkbox>
               {a && <Button size="sm" variant="quiet" icon={a.hidden ? "eye-off" : "eye"} selected={!!a.hidden} label={a.hidden ? "Hidden: show again" : "Hide here"} onClick={() => hide(t)} />}
             </div>
           ); })}
@@ -246,7 +250,7 @@ function Editor({ d, defs, files, onGone }: { d: Definition; defs: Definition[];
           onChange={(v) => save(({ section: _s, ...rest }) => (v ? { ...rest, section: v } : rest))} onCreate={(v) => save((now) => ({ ...now, section: v.slice(0, 60) }))} />
       </FormField>
       <p className="pc-empty">{draft.field === "composed" ? "Its values are calculated, not stored." : used ? `${used} file${used === 1 ? " has" : "s have"} a value.` : "No file has a value yet."}</p>
-      <div className="pc-foot"><Button variant="danger" icon="trash" onClick={() => void remove()}>Delete</Button></div>
+      {!own && <div className="pc-foot"><Button variant="danger" icon="trash" onClick={() => void remove()}>Delete</Button></div>}
       {step && <ChangeStep key={step.conflicts.map((c) => c.id).join()} d={d} change={step} dependents={dependents} files={files} onApply={(to, values) => apply(step, to, values)} onClose={() => setStep(null)} />}
     </>
   );

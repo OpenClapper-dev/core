@@ -2,7 +2,6 @@
 // (others watch the sketch read-only as it changes), saves every change on its own a moment after it was
 // made, uploads the render and thumbnail with each save, and keeps the history for undo and redo. Stop
 // editing lets the lock go and keeps the window open as a viewer; Edit takes it again when it is free.
-import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { EmptyState, Spinner, type DockSheets, type Dragged } from "@openclapper/design";
 import { sketchRefs, type SketchBody } from "@openclapper/model";
@@ -56,7 +55,7 @@ function SketchView({ win, projectId, setTitle, setRoute, focused }: AppProps) {
   return <Editing key={file.id} live={project?.live} active={focused} file={file} files={files} projectId={projectId} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={(u) => (u === me?.id ? "You" : people.get(u) ?? "Someone")} />;
 }
 
-export function Editing({ file, files, projectId, me, nameOf, active, hosted, alone, sheets, live, backdrop, holderRef }: { file: FileRec; files: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; /** Alone in the phone's web view; on a small screen with its panels as `sheets`. */ alone?: boolean; sheets?: DockSheets; live?: api.LiveUpdates; backdrop?: ComponentChildren; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
+export function Editing({ file, files, projectId, me, nameOf, active, hosted, alone, sheets, live, holderRef }: { file: FileRec; files: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; /** Alone in the phone's web view; on a small screen with its panels as `sheets`. */ alone?: boolean; sheets?: DockSheets; live?: api.LiveUpdates; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
   // The window's own token for the lock: a second window of the same person is someone else.
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
   if (holderRef) holderRef.current = holder;
@@ -252,7 +251,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
   return (
     <>
       <SketchEditor page={page} body={doc} steps={steps} base={base} photos={photos}
-        onChange={change} onBase={setBase} active={active} hosted={hosted} alone={alone} sheets={sheets} title={file.name} me={me} nameOf={nameOf} backdrop={backdrop}
+        onChange={change} onBase={setBase} active={active} hosted={hosted} alone={alone} sheets={sheets} title={file.name} me={me} nameOf={nameOf}
         access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}
         undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current)) }}

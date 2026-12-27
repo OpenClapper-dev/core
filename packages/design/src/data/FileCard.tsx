@@ -28,7 +28,9 @@ export function UploadBadge({ state, className, ...rest }: { state: UploadState 
  * card shows hover and selection as a lighter and a stronger background, nothing more.
  *
  * A collection is a **stack** (`stack`: its pictures' sources): moving the pointer across it shows
- * each in turn under a line, with "n / count" in the corner, as on clips in an editor. A photo of a
+ * each in turn under a line, with "n / count" in the corner, as on clips in an editor. What runs over
+ * time (a shot shown by its progression) is one card, not a stack: `scrub` gives what it shows where the
+ * pointer is, by time, and what stands in the corner meanwhile. A photo of a
  * collection, and the collection itself, carry the collection's colour (`tint`) as a `mark`.
  */
 export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "name" | "selected"> {
@@ -51,6 +53,8 @@ export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   onOpen?: () => void;
   /** A collection: the pictures to scrub through (image sources, in order) and how many it holds. */
   stack?: { srcs: string[]; count: number };
+  /** Something that runs over time: what it shows where the pointer is, from 0 at the left edge to 1 at the right, and what is said of it (the time). Called only while the pointer is on it, so what it needs can be loaded then. */
+  scrub?: { at: (k: number) => ComponentChildren; says?: (k: number) => string };
   /** The collection's colour (any CSS colour) and how it is drawn. */
   tint?: string;
   mark?: CollectionMark;
@@ -60,16 +64,16 @@ export interface FileCardProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   nameEdit?: ComponentChildren;
 }
 
-export function FileCard({ name, own: ownName, query = "", meta, art, picture, badge, selected, dropTarget, onOpen, stack, tint, mark = "bar", upload, nameEdit, className, style, ...rest }: FileCardProps) {
+export function FileCard({ name, own: ownName, query = "", meta, art, picture, badge, selected, dropTarget, onOpen, stack, scrub: over, tint, mark = "bar", upload, nameEdit, className, style, ...rest }: FileCardProps) {
   // While the name is edited in the label's place it is not said twice.
   const own = nameEdit ? null : ownName;
-  const [scrub, setScrub] = useState<{ i: number; x: number } | null>(null);
+  const [scrub, setScrub] = useState<{ i: number; x: number; k: number } | null>(null);
   const move = (e: JSX.TargetedMouseEvent<HTMLSpanElement>) => {
-    if (!stack || stack.srcs.length < 2) return;
+    if (!over && (!stack || stack.srcs.length < 2)) return;
     const r = e.currentTarget.getBoundingClientRect(), x = Math.min(Math.max(e.clientX - r.left, 0), r.width - 1);
-    setScrub({ i: Math.floor((x / r.width) * stack.srcs.length), x });
+    setScrub({ i: Math.floor((x / r.width) * (stack?.srcs.length ?? 0)), x, k: x / Math.max(1, r.width - 1) });
   };
-  const shown = scrub && stack ? <img src={stack.srcs[scrub.i]} alt="" draggable={false} /> : art;
+  const shown = scrub && over ? over.at(scrub.k) : scrub && stack ? <img src={stack.srcs[scrub.i]} alt="" draggable={false} /> : art;
   return (
     <div role="option" tabIndex={0} aria-selected={!!selected}
       className={cx("oc-filecard", selected && "is-selected", dropTarget && "is-drop", stack && "is-stack", tint && `oc-filecard--${mark}`, className)}
@@ -78,6 +82,7 @@ export function FileCard({ name, own: ownName, query = "", meta, art, picture, b
         {shown}
         {badge && !scrub && <span className="oc-filecard__badge">{badge}</span>}
         {stack && <span className="oc-filecard__count">{scrub ? `${scrub.i + 1} / ${stack.count}` : stack.count}</span>}
+        {!stack && scrub && over?.says && <span className="oc-filecard__count">{over.says(scrub.k)}</span>}
         {scrub && <span className="oc-filecard__scrub" style={{ left: scrub.x }} />}
         {upload && <UploadBadge state={upload} className="oc-filecard__upload" />}
       </span>

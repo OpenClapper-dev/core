@@ -17,7 +17,7 @@ test("a placed file changed or binned after the picture makes it stale", () => {
   assert.equal(isStale("2026-05", [placed("gone")], none, none), false);
 });
 test("so does what a shot takes its picture from, and what an area stands for", () => {
-  const shot = file("s", "shot", "2026-04", { refs: [{ kind: "content", to: "p" }] }), prog = file("p", "progression", "2026-04", { refs: [{ kind: "item", to: "k" }] });
+  const shot = file("s", "shot", "2026-04", { refs: [{ kind: "content", to: "p" }] }), prog = file("p", "progression", "2026-04", { refs: [{ kind: "clip", to: "k" }] });
   assert.equal(isStale("2026-05", [placed("s")], by(shot, prog, file("k", "sketch", "2026-06")), none), true);
   assert.equal(isStale("2026-05", [placed("s")], by(shot, prog, file("k", "sketch", "2026-04")), none), false);
   assert.equal(isStale("2026-05", [{ kind: "area", link: { kind: "content", file: "s" } }], by(file("s", "shot", "2026-06")), none), true);

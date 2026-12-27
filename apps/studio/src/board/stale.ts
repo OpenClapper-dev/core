@@ -6,7 +6,7 @@ interface Dated { id: string; type: string; updated_at: string | null; deleted_a
 
 /**
  * True when there is no picture (and something to draw), or a file it shows changed after it was made: one that is placed
- * or that an area stands for, or one that such a file takes its own picture from (a shot's content, a progression's items).
+ * or that an area stands for, or one that such a file takes its own picture from (a shot's content, a progression).
  * Rather once too often than not: drawing it again costs a moment.
  */
 export function isStale(at: string | undefined, objects: readonly Pick<DrawObject, "kind" | "file" | "link">[], files: ReadonlyMap<string, Dated>, bin: ReadonlyMap<string, Dated>): boolean {
@@ -18,7 +18,7 @@ export function isStale(at: string | undefined, objects: readonly Pick<DrawObjec
     const f = files.get(id) ?? bin.get(id);
     if (!f) return false;
     if ((f.updated_at ?? "") > at || (f.deleted_at ?? "") > at) return true;
-    return depth > 0 && f.type !== "photo" && f.type !== "sketch" && (f.refs ?? []).some((r) => (r.kind === "content" || r.kind === "item") && newer(r.to, depth - 1));
+    return depth > 0 && f.type !== "photo" && f.type !== "sketch" && (f.refs ?? []).some((r) => (r.kind === "content" || r.kind === "clip") && newer(r.to, depth - 1));
   };
   return objects.some((o) => newer(o.file, 2) || (!!o.link && "file" in o.link && newer(o.link.file, 0)));
 }

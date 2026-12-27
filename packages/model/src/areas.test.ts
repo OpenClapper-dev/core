@@ -21,7 +21,7 @@ const refs = (kind: string, ...to: string[]) => to.map((t) => ({ kind, to: t }))
 const world = (...files: LinkFile[]): LinkWorld => ({ defs: DEFS, files: new Map(files.map((f) => [f.id, f])) });
 const FILES = [
   file("p1", "photo"), file("p2", "photo"), file("p3", "photo"), file("p4", "photo"), file("p5", "photo"),
-  file("prog", "progression", { internal_of: "s1", refs: refs("item", "p2") }), file("draft", "sketch", { internal_of: "s1", refs: refs("base", "p3") }),
+  file("prog", "progression", { internal_of: "s1", refs: refs("clip", "p2") }), file("draft", "sketch", { internal_of: "s1", refs: refs("base", "p3") }),
   file("s1", "shot", { refs: refs("content", "p1", "p2", "p3", "p4", "prog", "draft"), values: { set: ["quay"] } }), file("s2", "shot"),
   file("quay", "set"), file("hall", "set"), file("harbour", "location"), file("pasted", "photo", { internal_of: "board" }),
 ];
@@ -153,8 +153,10 @@ test("one that does not fit changes nothing, and says why; what an area carries 
 
 test("what the shot still uses stays linked: a progression, the thumbnail, the photo under its sketch, what lives in it", () => {
   const objs = [area("a", content("s1"), 0, 0), ...["p1", "p2", "p3", "p4", "draft"].map((f, i) => put(`o${i}`, f, 0.1 * i, 0.4))];
-  const kept = (i: number) => { const p = drop(objs, `o${i}`, 5, 5); return p.edits.length ? "out" : p.kept[0].kept; };
-  assert.deepEqual([0, 1, 2, 3, 4].map(kept), [{ why: "thumbnail" }, { why: "progression", by: "prog" }, { why: "sketch", by: "draft" }, "out", { why: "internal" }]);
+  const kept = (i: number, w = W) => { const p = drop(objs, `o${i}`, 5, 5, w); return p.edits.length ? "out" : p.kept[0].kept; };
+  assert.deepEqual([0, 1, 2, 3, 4].map((i) => kept(i)), ["out", { why: "progression", by: "prog" }, { why: "sketch", by: "draft" }, "out", { why: "internal" }]);
+  const bare = world(...FILES.map((f) => (f.id === "prog" ? { ...f, refs: [] } : f)));
+  assert.deepEqual([0, 1].map((i) => kept(i, bare)), [{ why: "thumbnail" }, "out"], "an empty progression is not what the shot is shown by");
 });
 
 test("another place of the file in the area keeps the link; both dragged out let it go once", () => {

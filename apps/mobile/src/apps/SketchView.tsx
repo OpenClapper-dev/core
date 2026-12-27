@@ -1,36 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
 import { WebView } from "react-native-webview";
-import type { SketchBody } from "@openclapper/model";
-import { authHeaders, sketchImageUrl, getFile, webUrl, type FileRec } from "../api";
-import { libraryFile, loadLibrary } from "../media/library";
+import { authHeaders, webUrl, type FileRec } from "../api";
+import { loadLibrary, useLibraryMap } from "../media/library";
 import { useNames } from "../media/values";
+import { Picture, useSeen } from "../places/picture";
 import { useBack } from "../shell/back";
-import { Block, Button, FIXED, Header, Hint, makeStyles, Screen, type, useKeyboardOver, useTheme } from "../ui";
+import { Block, Button, Header, Hint, makeStyles, Screen, type, useKeyboardOver, useTheme } from "../ui";
 import { editorMessage } from "./editorMessage";
 
 /** A sketch on the phone (docs/features/sketch.md): its picture, and the editor, the Studio's in a web view (the tablet's way to draw). */
 export function SketchPage({ sketch, back, onEdit }: { sketch: FileRec; back: () => void; onEdit: () => void }) {
-  const { c } = useTheme();
   const { width, height } = useWindowDimensions();
-  const [surface, setSurface] = useState<SketchBody["surface"] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const names = useNames();
-  useEffect(() => { getFile(sketch.id).then((f) => setSurface((f.body as unknown as SketchBody).surface), () => setFailed(true)); }, [sketch.id, sketch.updated_at]);
-  const on = sketch.refs?.find((r) => r.kind === "base")?.to, base = on ? libraryFile(on)?.photo : null;
-  const aspect = surface?.kind === "blank" ? surface.aspect : base ? base.width / base.height : 4 / 3;
+  const names = useNames(), seen = useSeen(sketch.id, useLibraryMap());
   // As large as fits.
-  const w = Math.min(width - 32, height * 0.6 * aspect);
+  const w = Math.min(width - 32, height * 0.6 * (seen?.aspect ?? 4 / 3));
   return (
     <Screen header={<Header title={names.label(sketch)} sub={names.line(sketch, "Sketch")} onBack={back} actions={[{ icon: "brush", label: "Edit the sketch", onPress: onEdit }]} />}>
-      <View style={{ alignItems: "center", paddingVertical: 16 }}>
-        {/* A drawing on transparent paper needs a ground to be seen on. */}
-        <View style={{ width: w, height: w / aspect, overflow: "hidden", backgroundColor: surface?.kind === "blank" && surface.color === null ? c.surface : FIXED.photoBg }}>
-          <Image source={{ uri: sketchImageUrl(sketch, "render"), headers: authHeaders() }} onError={() => setFailed(true)} style={{ width: w, height: w / aspect }} />
-        </View>
-      </View>
-      {!surface && !failed && <ActivityIndicator style={{ marginTop: 16 }} />}
-      {failed && <Block><Hint>The sketch cannot be shown: no connection, or it was never saved.</Hint></Block>}
+      <View style={{ alignItems: "center", paddingVertical: 16 }}><Picture seen={seen} width={w} height={w / (seen?.aspect ?? 4 / 3)} /></View>
       <Block><Button kind="secondary" icon="brush" label="Edit the sketch" onPress={onEdit} /></Block>
     </Screen>
   );

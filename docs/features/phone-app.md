@@ -66,7 +66,7 @@ The project's folders with every type in them, as the Studio's [Files](files.md)
 - **What it lists** (`browse/listing.ts`, tested, on the shared rules in `packages/model/src/browse.ts`): folders and collections first, by name; photos by when they were taken, the newest first, in a collection and in Photos. Files inside another file and the project's settings are not listed. The Desktop folder is, since files lie in it.
 - **Narrowed to a type** by the chips at the top (the chosen one is scrolled into view): Photos (with their collections), Shots, Sets, Locations, Sketches, Boards. Then only the folders that hold something of the type at any depth are left. **All shots** (and so on) lists the type without folders; the last choice is remembered per type on this device.
 - **A search looks through everything below the open folder.**
-- **Opening:** a folder or a collection opens over the list; a photo, sketch, board, shot, set and location on its page (`FilePage.tsx`, the same as in their own apps), a shortcut what it points at, a shot list and a flow in their tab, if the device has it. Everything else (a timeline, a filter) says that it opens in the Studio.
+- **Opening:** a folder or a collection opens over the list; a photo, sketch, board, shot, set and location on its page, a scene, a character and what else a [breakdown](script.md#the-types-of-a-breakdown) makes on one with its name and properties (`PropertiesPage.tsx`), a script only in the Studio (`FilePage.tsx`, the same as in their own apps), a shortcut what it points at, a shot list and a flow in their tab, if the device has it. Everything else (a timeline, a filter) says that it opens in the Studio.
 - **Import** from the phone puts the pictures into the open folder or collection.
 - No lanes, and nothing is moved, renamed or deleted here.
 
@@ -109,7 +109,7 @@ Boards in Files and in a tab one adds, each with its picture, and the Studio's e
 | Uploads | The queue photo by photo with its state, Retry and Delete for a stuck one, Send now |
 | Camera | Lens names (the phone's or focal lengths); a collection's name (by the pattern, ask at start, ask at end) |
 | Appearance | Theme (like the device, Light, Dark); how a photo shows its collection (bar, bar left, dot, frame) |
-| Offline | Offline mode: no requests at all; keep the project on this device (its thumbnails and previews, for Media without a connection; originals stay on the server) |
+| Offline | Offline mode: no requests at all; keep the project on this device (the thumbnails and previews of its photos and the pictures of its sketches, progressions, timelines and boards, so they show and play without a connection; the photos' originals stay on the server) |
 | Debug log | Record, share as text, clear |
 | Restart | Loads the app again in place (`reloadAppAsync`, `src/shell/restart.ts`), so every screen reads its state again without closing the app. The queue, drafts and unsent edits are kept on the device and go on after. While a photo is being uploaded, a light is being paired or this device holds the hardware connections (they are let go), it asks first |
 

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { isBreakdownType } from "@openclapper/model";
 import { canCall, type FileRec } from "../api";
 import { photosIn } from "../browse/listing";
 import type { Shelf } from "../browse/parts";
@@ -8,6 +9,7 @@ import { toast } from "../ui";
 import { BoardPage, BoardWeb } from "./BoardView";
 import { SketchPage, SketchWeb, EditorWeb } from "./SketchView";
 import { PhotoPage } from "./PhotoPage";
+import { PropertiesPage } from "./PropertiesPage";
 import { PlaceForm } from "./PlaceForm";
 
 /**
@@ -23,6 +25,7 @@ export function FilePage({ f, shelf, active, back, list, go, open, editing = fal
   if (f.type === "sketch") return drawing ? <SketchWeb active={active} id={f.id} name={shelf.names.label(f)} onClose={() => setDrawing(false)} /> : <SketchPage sketch={f} back={back} onEdit={() => setDrawing(true)} />;
   if (f.type === "board") return drawing ? <BoardWeb board={f} shelf={shelf} active={active} onClose={() => setDrawing(false)} page={(p) => <FilePage {...p} shelf={shelf} />} />
     : <BoardPage board={f} shelf={shelf} back={back} onEdit={() => { if (canCall()) setDrawing(true); else toast("Editing a board needs a connection", "danger"); }} />;
+  if (isBreakdownType(f.type)) return <PropertiesPage f={f} shelf={shelf} active={active} back={back} />;
   if (f.type !== "photo") return <PlaceForm key={f.id} f={f} files={shelf.map} active={active} back={back} open={open} />;
   const photo = lib.photos.find((p) => p.id === f.id);
   if (!photo) return null;

@@ -1,0 +1,64 @@
+// What a clip shows (docs/features/timeline.md): the picture of its file as it is now, a photo cut to a frame, a shot as
+// the progression it plays. Pure: the stage, the player, the bars on the tracks and the picture (render.ts) read it alike.
+import { lengthOf, throughFrame, tracksOf, type Clip, type FrameRect, type PresetBody, type TracksBody } from "@openclapper/model";
+import type { FileRec } from "../api";
+import { presetsIn } from "../optics";
+import { labelOf } from "../props";
+import { see, small as thumb, type Seen } from "../shots/picture";
+import { playedBy } from "../shots/progression";
+
+/** What the clips are read from. */
+export interface World { files: ReadonlyMap<string, FileRec>; presets: ReadonlyMap<string, PresetBody>; /** For a small stage: thumbnails, but for what is shown much larger than it is or by a part of it. */ small?: boolean }
+/** `map` holds the files in the recycle bin too, so a clip can say where its file went. */
+export const worldOf = (files: readonly FileRec[], map: ReadonlyMap<string, FileRec>): World => ({ files: map, presets: new Map(presetsIn(files).map((p) => [p.id, p.body])) });
+
+export interface Shown {
+  /** The file while it is there. */
+  file?: FileRec;
+  label: string;
+  /** Its shape, width over height; a placeholder and a missing file take the stage's. */
+  aspect: number;
+  src?: string;
+  /** A drawing on nothing. */
+  clear?: boolean;
+  /** The part of a photo that is shown, where it is cut to a frame; `lost`: that frame cannot be shown. */
+  crop?: FrameRect; lost?: boolean;
+  /** A shot that plays a progression: what is on it, and how long it is. */
+  plays?: { file: FileRec; body: TracksBody; ms: number };
+  /** There is no picture to show, and why. */
+  none?: "placeholder" | "missing" | "empty";
+}
+
+/** A picture this many times larger than fits the stage is not sharp from its thumbnail even on a card. */
+const LARGE = 2;
+export function shownBy(c: Clip, { files, presets, small }: World, stage: number): Shown {
+  if (c.kind === "placeholder") return { label: c.name || "Placeholder", aspect: stage, none: "placeholder" };
+  if (c.kind === "drawn") return { label: c.name || "", aspect: 1 };
+  const f = c.file ? files.get(c.file) : undefined;
+  if (!f || f.deleted_at) return { label: f ? `${labelOf(f)} · in the recycle bin` : "Missing file", aspect: stage, none: "missing" };
+  const label = labelOf(f), near = !!c.frame || Math.max(c.size, ...(c.keys?.size ?? []).map((k) => k.v)) > LARGE;
+  const pic = (seen: Seen) => { const { src, aspect, clear } = small && !near ? thumb(seen) : seen; return { src, aspect, clear }; };
+  if (f.type === "shot") {
+    const cover = playedBy(c, f, files), of = cover && files.get(cover.to);
+    if (!of) return { file: f, label, aspect: stage, none: "empty" };
+    if (cover.type !== "progression") return { file: f, label, ...pic(see(of.id, files)) };
+    const body = tracksOf(of.body), ms = lengthOf(body);
+    return { file: f, label, aspect: body.stage.aspect, plays: { file: of, body, ms }, ...(ms ? {} : { none: "empty" as const }) };
+  }
+  const seen = see(f.id, files), cut = c.frame && f.photo ? throughFrame(f.photo, c.frame, presets) : null;
+  return { file: f, label, ...pic(seen), ...(cut ? { crop: cut.crop, aspect: cut.aspect } : {}), ...(c.frame && !cut ? { lost: true } : {}) };
+}
+/** How far into its progression a shot's clip is; past its end the last picture stays. */
+export const playedAt = (c: Clip, plays: NonNullable<Shown["plays"]>, local: number) => Math.min((c.from ?? 0) + local, Math.max(0, plays.ms - 1));
+
+/** The image a clip has on its bar, small. */
+export function barPicture(c: Clip, s: Shown, { files }: World): string | undefined {
+  if (s.plays) return thumb(see(s.plays.file.id, files)).src;
+  return c.kind === "file" && s.file ? thumb({ file: s.file.type === "shot" ? undefined : s.file, src: s.src, aspect: 1 }).src : undefined;
+}
+/** Every image that is needed to play it, so none is fetched on the way. */
+export function imagesOf(b: TracksBody, w: World): string[] {
+  return [...new Set(b.tracks.flatMap((t) => (t.hidden ? [] : t.clips.flatMap((c) => { const s = shownBy(c, w, 1); return s.plays ? imagesOf(s.plays.body, w) : s.src ? [s.src] : []; }))))];
+}
+/** What the files on it look like now: another text once one of them changed. */
+export const looksOf = (b: TracksBody, w: World): string => b.tracks.flatMap((t) => t.clips.map((c) => { if (c.kind !== "file") return ""; const s = shownBy(c, w, 1); return `${s.src ?? s.none ?? ""}${s.aspect}${JSON.stringify(s.crop ?? "")}${s.plays ? `${s.plays.file.id}${s.plays.file.updated_at}` : ""}`; })).join("|");

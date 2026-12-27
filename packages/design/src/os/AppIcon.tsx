@@ -61,7 +61,7 @@ export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, p
   const g = size <= 16 ? 10 : size <= 20 ? 12 : (() => { const e = 2 * Math.round((size * 0.53) / 2); return (size - e) % 2 === 0 ? e : e - 1; })();
   const bar = (size * 9) / 32;
   const top = Math.round(bar + (size - bar - g) / 2);
-  const c = color >= 0 && color <= 13 ? Math.round(color) : 0;
+  const c = color >= 0 && color <= 14 ? Math.round(color) : 0;
   const tint = { "--oc-stick": stick ?? `var(--app-${c})` };
   // The stick ends on a whole pixel, so no line of the ground shows between it and the picture.
   const cut = Math.round(bar);

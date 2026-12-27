@@ -1,19 +1,5 @@
-/* The Timeline window (docs/features/timeline.md): stage with its transport, the strip, the side panels. Builds on shots.css. */
-.tl-stage { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-/* Dark where a card stands for a picture; an empty timeline is read on the ground of the theme. */
-.tl-stage > .sh-stage.is-empty:has(> .tl-card) { background: var(--photo-bg); }
-/* The transport, at the start of the Cut's row: it moves the playhead. */
-.tl-transport { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); padding-right: var(--space-4); margin-right: var(--space-2); border-right: var(--border-w) solid var(--border-divider); }
-.tl-time { margin-left: var(--space-3); color: var(--text-secondary); white-space: nowrap; }
-.tl-time strong { color: var(--text); }
-.tl-card { display: grid; justify-items: center; gap: var(--space-3); max-width: 420px; padding: var(--space-8); border: 2px dashed color-mix(in srgb, var(--over-paper) 45%, transparent); border-radius: var(--radius-card, 8px); text-align: center; color: var(--over-paper); }
-.tl-card strong { font-size: var(--font-size-lg, 18px); }
-.tl-card span { opacity: .7; font-size: var(--font-size-2xs); }
-.tl-card.is-missing { border-color: var(--danger); }
-.tl-chap { margin-right: var(--space-3); padding: 0 6px; border-radius: 3px; color: var(--over-paper); font: 700 11px/18px var(--font-sans); }
-.tl-swatch { width: 22px; height: 22px; flex: none; border: var(--border-w) solid var(--border-control); border-radius: 50%; cursor: pointer; }
-.tl-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
-.tl-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
+/* The master timeline's strip, and the lists beside a timeline (docs/features/timeline.md). The editor is tracks/tracks.css. */
+.tl-chap { margin-right: var(--space-3); padding: 0 6px; border-radius: 3px; color: var(--text-on-accent); font: 700 11px/18px var(--font-sans); }
 
 /* The strip. */
 .tl-scroll { flex: 1; min-height: 0; overflow: auto; }
@@ -23,30 +9,20 @@
 .tl-chapters > button:hover { background: color-mix(in srgb, var(--c) 42%, var(--surface)); }
 .tl-chapters > button:active { background: color-mix(in srgb, var(--c) 52%, var(--surface)); }
 .tl-track { display: flex; height: 104px; }
-.tl-track--empty { align-items: center; justify-content: center; margin: var(--space-3) 16px; border: 2px dashed var(--border-control); border-radius: 4px; }
-.tl-track--empty.is-target { border-color: var(--accent); background: var(--selection); }
 .tl-clip { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; border-radius: 4px; overflow: hidden; background: var(--surface-sunken); outline: var(--border-w) solid var(--border-control); outline-offset: -1px; cursor: pointer; user-select: none; touch-action: none; }
 .tl-clip:hover { outline-color: var(--text); }
 .tl-clip.is-current { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 1; }
 .tl-clip.is-current:hover { outline-color: var(--accent-hover); }
 .tl-clip:active { outline-width: 2px; }
-.tl-clip.is-group { background: color-mix(in srgb, var(--cat-1) 14%, var(--surface-sunken)); }
-.tl-clip.is-placeholder { outline-style: dashed; background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 8px, var(--surface) 8px 16px); }
-.tl-clip.is-missing { outline-style: dashed; outline-color: var(--danger); }
 /* These have an outline at rest, so the shared ring takes its place, on the inside, with its halo outside. */
 .tl-clip:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: -2px; box-shadow: 0 0 0 3px var(--focus-ring); }
 .tl-clip.is-current:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
-.tl-clip.is-target { outline: 3px solid var(--accent); outline-offset: -3px; background: var(--selection); }
 .tl-clip__cells { flex: 1; min-height: 0; display: flex; gap: 1px; padding: 2px 2px 0; }
-.tl-cell { min-width: 0; display: flex; }
-.tl-cell > .sh-item__art { flex: 1; border-radius: 2px; }
-.tl-cell:hover > .sh-item__art { box-shadow: inset 0 0 0 1px var(--over-paper); }
-.tl-cell__none { flex: 1; display: grid; place-items: center; width: 100%; height: 100%; background: transparent; color: var(--text-secondary); }
+.tl-cell { flex: 1; min-width: 0; display: flex; }
+.tl-cell > .sh-box { flex: 1; border-radius: 2px; }
 .tl-clip__label { flex: none; display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 3px; font-size: var(--font-size-2xs); line-height: 20px; white-space: nowrap; overflow: hidden; }
 .tl-clip__label b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-medium, 500); }
-.tl-clip__label small { display: inline-flex; align-items: center; gap: 2px; color: var(--text-secondary); }
 .tl-clip__label i { font-style: normal; color: var(--text-secondary); }
-.tl-clip:hover .sh-item__grip::after { opacity: .9; }
 .tl-lanes > .oc-playhead { bottom: var(--space-4); }
 
 /* Lists in the side panels. */
@@ -62,7 +38,5 @@
 .tl-file > .oc-icon:first-child { flex: none; color: var(--text-disabled); }
 .tl-dot { flex: none; width: 10px; height: 10px; margin: 0 4px; border-radius: 50%; }
 
-/* Editing a file in place locks the cut until Done (the strip is inert meanwhile). */
-.tl-scroll.is-locked { opacity: .55; }
-.tl-locked { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+
 

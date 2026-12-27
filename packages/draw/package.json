@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "license": "Apache-2.0",
   "type": "module",
-  "exports": { ".": "./src/index.ts" },
+  "exports": { ".": "./src/index.ts", "./units": "./src/units.ts" },
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "node --test src/*.test.ts"

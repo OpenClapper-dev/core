@@ -3,12 +3,15 @@
 // a project "Stock demo", some of them in collections. The three images of each photo are the same
 // picture at 400, 2048 and 4000 px, as a client would make them; EXIF is stated as the camera would
 // write it, so each photo gets an angle of view. Then sketches (one on paper, one on a photo) and a shot with an
-// internal sketch and a progression, in a timeline, and a set, a location, a board with files placed on it, and a board with
-// areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them); a sketch and
+// internal sketch and a progression (two tracks: photos with a push-in and a fade, over them a sketch, a drawn dimmer and a
+// text), in a timeline of shots with chapters and a placeholder, and a set, a location, a board with files placed on it, and a board with
+// areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them), and two scripts (one
+// written and tagged, broken down once and then rewritten, with the review of a second breakdown waiting, one read from Fountain); a sketch and
 // a board get their picture when they are first saved in the editor. Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
 import { createHash } from "node:crypto";
+import { compare, readFountain, reviewOf } from "../packages/model/src/index.ts";
 
 const API = process.env.API_URL ?? "http://localhost:8787";
 // Production holds real data: this script only ever talks to a local worker.
@@ -85,9 +88,19 @@ if (COUNT > 1) {
   await file("shot:seed", "shot", "Opening, on the quay");
   const inside = { internal_of: uuid("shot:seed") };
   await file("sketch:inside", "sketch", "Blocking", { ...inside, body: { ...onPhoto, objects: [box("path", "arrow", "Path", 0.2, 0.6, 0.5, 0.1, { pts: [0, 0, 1, 1], stroke: 2 })] }, refs: [{ kind: "base", to: photo(1) }] });
-  await file("progression:seed", "progression", "Progression 1", { ...inside, refs: [photo(0), photo(1), uuid("sketch:inside")].map((to) => ({ kind: "item", to, data: { ms: 1500 } })) });
-  await file("shot:seed", "shot", "Opening, on the quay", { refs: [photo(0), uuid("progression:seed"), uuid("sketch:inside")].map((to) => ({ kind: "content", to })) });
-  await file("timeline:seed", "timeline", "First cut", { body: { clips: [{ id: "a", file: uuid("shot:seed"), ms: 2000 }, { id: "b", file: uuid("sketch:marks"), ms: 2000 }], holdMs: null }, refs: [{ kind: "clip", to: uuid("shot:seed"), data: { clip: "a" } }, { kind: "clip", to: uuid("sketch:marks"), data: { clip: "b" } }] });
+  // Progressions and timelines (packages/model, tracks.ts): a clip's x, y are its middle, size 1 fits the stage whole.
+  const clip = (id, at, ms, more = {}) => ({ id, kind: more.drawn ? "drawn" : "file", at, ms, x: 0.5, y: 0.5, size: 1, rot: 0, opacity: 1, ...more });
+  const tracks = (aspect, ...list) => { const all = list.flatMap((t) => t.clips), once = (k) => [...new Set(all.flatMap((c) => c[k] ?? []))]; return { body: { stage: { aspect, color: "#000000" }, tracks: list }, refs: [...once("file").map((to) => ({ kind: "clip", to })), ...once("progression").map((to) => ({ kind: "target", to }))] }; };
+  const push = { size: [{ at: 0, v: 1 }, { at: 3000, v: 1.5 }], place: [{ at: 0, v: [0.5, 0.5] }, { at: 3000, v: [0.6, 0.45] }] }, fade = { opacity: [{ at: 0, v: 1 }, { at: 1500, v: 1 }, { at: 2500, v: 0 }] };
+  await file("progression:seed", "progression", "Progression 1", { ...inside, ...tracks(4 / 3,
+    { id: "t1", name: "Pictures", clips: [clip("a", 0, 3000, { file: photo(0), keys: push }), clip("b", 3000, 2500, { file: photo(1), keys: fade })] },
+    { id: "t2", name: "Marks", clips: [clip("c", 1000, 1500, { drawn: { kind: "rect", w: 1.02, h: 0.24, stroke: "#000000", fill: "#000000", width: 0 }, name: "Dimmer", y: 0.9, opacity: 0.55 }), clip("d", 3000, 2000, { file: uuid("sketch:inside"), size: 0.4, x: 0.78, y: 0.24, rot: 6 })] },
+    { id: "t3", name: "Words", clips: [clip("e", 1000, 1500, { drawn: { kind: "text", w: 0.36, h: 0.0933, stroke: "#ffffff", width: 0, size: 40, text: "The quay, at dawn" }, x: 0.25, y: 0.9 })] }) });
+  await file("progression:second", "progression", "Progression 2", { ...inside, ...tracks(4 / 3, { id: "t1", name: "Track 1", clips: [clip("a", 0, 2000, { file: photo(1) }), clip("b", 2000, 2000, { file: photo(0) })] }) });
+  await file("shot:seed", "shot", "Opening, on the quay", { refs: [photo(0), uuid("progression:seed"), uuid("sketch:inside"), uuid("progression:second")].map((to) => ({ kind: "content", to })) });
+  await file("timeline:seed", "timeline", "First cut", tracks(4 / 3,
+    { id: "t1", name: "Track 1", clips: [clip("a", 0, 5500, { file: uuid("shot:seed"), chapter: { title: "Arrival", color: 6 } }), clip("b", 5500, 2000, { file: uuid("sketch:marks") }), { ...clip("c", 7500, 1500), kind: "placeholder", name: "Insert: the ticket", chapter: { title: "The ticket", color: 3 } }, clip("d", 9000, 2000, { file: uuid("shot:seed"), progression: uuid("progression:second"), from: 1000 })] },
+    { id: "t2", name: "Track 2", clips: [clip("e", 5800, 1200, { file: photo(0), size: 0.3, x: 0.82, y: 0.2 })] }));
 }
 if (COUNT > 5) {
   await file("location:seed", "location", "Old harbour", { refs: [photo(3), photo(4)].map((to) => ({ kind: "content", to })) });
@@ -126,4 +139,80 @@ if (COUNT > 5) {
   ];
   if (COUNT > 13) await file("board:areas", "board", "Shots by set", { body: { surface: { color: null }, objects: areas }, refs: [...placedRefs(areas), ...["set:seed", "shot:wide", "shot:close"].map((x) => ({ kind: "target", to: uuid(x) }))] });
 }
-console.log("Sketches, shots, a timeline and boards are in it.");
+
+// ---------- Scripts (#619) ----------
+/** Ids that are the same on every run, as everything here. */
+const numbered = (name, list) => list.map((e, i) => ({ ...e, id: uuid(`${name}:${i}`).replace(/-/g, "").slice(0, 12) }));
+/** An element with its tags: [the words, as what]. */
+const written = ([type, text, ...tags]) => ({ type, text, ...(tags.length ? { tags: tags.map(([w, as]) => ({ from: text.indexOf(w), to: text.indexOf(w) + w.length, as, file: null })).sort((a, b) => a.from - b.from) } : {}) });
+const quay = numbered("script:quay:2", [
+  ["scene", "EXT. QUAY - DAWN"], ["synopsis", "Anna waits for someone who does not come."], ["action", "Rain. ANNA (30) waits under a broken lamp, a rope over her shoulder. A gull screams.", ["lamp", "dressing"], ["rope", "prop"], ["Rain", "effect"], ["gull", "animal"]], ["character", "Anna"], ["dialogue", "It said six."],
+  ["scene", "INT. OLD BREWERY - HALL - DAY"], ["action", "Copper kettles, dust. BEN (50) in a torn coat counts coins on a crate. Workers pass.", ["kettles", "dressing"], ["torn coat", "costume"], ["coins", "prop"], ["Workers", "extra"]], ["character", "Ben"], ["parenthetical", "(not looking up)"], ["dialogue", "It always says six."], ["character", "Anna"], ["dialogue", "Then why do you never come?"], ["transition", "CUT TO:"],
+  ["scene", "EXT. HARBOUR ROAD - DAY"], ["action", "A van without plates. Its horn, twice.", ["van", "vehicle"], ["horn", "sound"]],
+  ["scene", "EXT. QUAY - NIGHT"], ["note", "Shoot this at high tide."], ["action", "The boat is there. Nobody is on it.", ["boat", "vehicle"]],
+  ["scene", "INT. OLD BREWERY - HALL - NIGHT"], ["action", "The crate is empty. The rope hangs from a beam.", ["rope", "prop"]], ["character", "Anna"], ["dialogue", "Ben?"],
+].map(written));
+const SCRIPT = uuid("script:quay"), script = (elements) => file("script:quay", "script", "The quay", { body: { title: { title: "The quay", credit: "Written by", author: "Dev" }, elements }, refs: [] }), point = (id, name) => api("PUT", `/api/files/${SCRIPT}/checkpoints/${uuid(id)}`, { name });
+const fetched = async (path) => (await fetch(API + path, { headers: auth })).json(), broken = async () => (await fetched(`/api/files/${SCRIPT}/breakdown`)).breakdown;
+const brokenBefore = await broken().catch(() => null);
+// Broken down once already (by an earlier run, or by hand): the script is left as it is.
+if (!brokenBefore) { await script(quay); await point("checkpoint:tagged", "First draft"); }
+const FOUNTAIN = `Title: Dachgeschoss
+Credit: Buch
+Author: A. Autorin
+Draft date: 1.12.2026
+
+# Erster Akt
+
+= Karl findet den Schlüssel.
+
+INNEN. TREPPENHAUS – TAG
+
+KARL (60) steigt die letzten *Stufen* hinauf. [[Knarren nicht vergessen.]]
+
+KARL
+(außer Atem)
+Fünf Stockwerke.
+
+LENA (O.S.) ^
+Sechs!
+
+INNEN/AUSSEN. DACH – ABENDDÄMMERUNG
+
+Die Stadt. Eine Taube auf der Antenne.
+
+> SCHNITT AUF:
+
+/* INNEN. KELLER – NACHT
+Gestrichen. */
+
+>ENDE<
+`;
+const read = readFountain(FOUNTAIN);
+await file("script:attic", "script", "Dachgeschoss", { body: { title: read.title, elements: numbered("script:attic", read.elements) }, refs: [] });
+// What was made by hand before the breakdown: two of its scenes, a character and a prop, and a shot in one of them.
+await file("scene:quay-dawn", "scene", "Quay, dawn");
+await file("scene:brewery", "scene", "Brewery");
+await file("character:anna", "character", "Anna");
+await file("prop:rope", "prop", "Rope");
+const own = new Map((await (await fetch(`${API}/api/files?project_id=${project}&type=property&body=1`, { headers: auth })).json()).files.map((f) => [f.body.system, f.id]));
+const values = (id, v) => api("PUT", `/api/files/${uuid(id)}/properties`, { values: Object.fromEntries(Object.entries(v).map(([k, x]) => [own.get(k), x])) });
+if (!brokenBefore) {
+const cast = { "scene.script": [uuid("script:quay")], "scene.character": [uuid("character:anna")] };
+await values("scene:quay-dawn", { ...cast, "scene.number": "1", "scene.side": "ext", "scene.time": "dawn", "scene.prop": [uuid("prop:rope")], ...(COUNT > 5 ? { "scene.set": [uuid("set:seed")] } : {}) });
+await values("scene:brewery", { ...cast, "scene.number": "2", "scene.side": "int", "scene.time": "day" });
+if (COUNT > 1) await values("shot:seed", { "shot.scene": [uuid("scene:quay-dawn")] });
+// The first breakdown, as the review does it: the scenes made by hand are linked, the quay is the set that is there.
+const keyOf = new Map([...own].map(([k, id]) => [id, k])), { files: all } = await fetched(`/api/files?project_id=${project}&values=1`);
+const cmp = compare({ script: { id: SCRIPT, name: "The quay" }, now: { elements: quay }, was: null, state: null, files: all.map((f) => ({ id: f.id, type: f.type, name: f.name, values: Object.fromEntries(Object.entries(f.values).flatMap(([k, v]) => (keyOf.get(k) ? [[keyOf.get(k), v]] : []))) })) });
+const heads = quay.filter((e) => e.type === "scene"), { plan } = reviewOf(cmp, { [`scene:${heads[0].id}`]: `file:${uuid("scene:quay-dawn")}`, [`scene:${heads[1].id}`]: `file:${uuid("scene:brewery")}`, "set:quay": `file:${uuid("set:seed")}` }, (k) => uuid(`breakdown:${k}`), { id: uuid("breakdown:first"), after: null });
+await api("POST", `/api/files/${SCRIPT}/checkpoints/${uuid("checkpoint:tagged")}/breakdown`, plan);
+// Then rewritten: Ben is Benno, the road is cut, a scene comes between, the brewery is retitled, a lantern is tagged; and
+// a person changed the time of day of a scene in the project. "Second draft" waits for its breakdown.
+const at = quay.findIndex((e) => e.id === heads[2].id), more = numbered("script:quay:3", [["scene", "INT. HARBOUR OFFICE - DAY"], ["action", "A clerk, a lantern on the desk.", ["clerk", "extra"], ["lantern", "prop"]], ["character", "Clerk"], ["dialogue", "The six o'clock does not exist."]].map(written));
+const rewritten = [...quay.slice(0, at), ...more, ...quay.slice(at + 2)].map((e) => (e.type === "character" && e.text === "Ben" ? { ...e, text: "Benno" } : e.type === "scene" ? { ...e, text: e.text.replace("OLD BREWERY - HALL", "BREWERY - HALL") } : e));
+await script(rewritten);
+await point("checkpoint:second", "Second draft");
+await values("scene:brewery", { "scene.time": "evening" });
+}
+console.log("Sketches, shots, a timeline, boards and scripts are in it.");

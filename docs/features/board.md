@@ -16,13 +16,13 @@ A body `{ surface, objects, colours? }`:
 
 - **Places and sizes**: a board has no width to take fractions of. 1 is 1000 px of the board (`BOARD_UNIT`), counted from its zero, which stands in the middle of the view at rest; an object lies at most a million px away. Line widths and text sizes are then px of the board.
 - **References**: one `placed` reference per file, however often it is placed, in the order of the stack, then one `target` reference per file that only an area stands for; the Worker checks that they fit the objects. So "Used in" names the board, "Belongs to board" finds what is on it, and a copy of a file made with its board shows the copy.
-- **What can be placed**: photos, sketches, shots, sets and locations (`PLACEABLE`). A collection is placed as its photos. Not a board, so none can show itself, and nothing without a picture (flows, timelines, shot lists, filters).
+- **What can be placed**: photos, sketches, shots, sets, locations and what a [script's breakdown](script.md#the-types-of-a-breakdown) makes, which has no picture and stands there by its icon (`PLACEABLE`). A collection is placed as its photos. Not a board, so none can show itself, and nothing without a picture (flows, timelines, shot lists, filters).
 - **A file that is gone**: in the recycle bin it keeps its place and says so; it is back when it is restored; so does one that went there with another file (a sketch inside a shot). One deleted for good, or of another project, is let go with the next save: the reference is dropped and `file` (or the area's `link.file`) becomes null, never a refusal.
 - At most 5,000 objects and 2,000 different files.
 
 ## Placed files (`apps/studio/src/board/placed.tsx`)
 
-- **They read as files**: a frame in the type's colour, a bar with its icon and its label ([label](../design.md#a-files-label)), and the picture: a photo's own, a sketch's, the cover of a shot, a set or a location (a progression by its first picture, nothing plays). Without a picture: the type's icon. The same in both themes, and in the board's own picture.
+- **They read as files**: a frame in the type's colour, a bar with its icon and its label ([label](../design.md#a-files-label)), and the picture: a photo's own, a sketch's, the cover of a shot, a set or a location (a progression by the start of its stage, nothing plays). Without a picture: the type's icon. The same in both themes, and in the board's own picture.
 - **They follow their file**: picture and label are read when the board is drawn, never stored. A sketch saved in another window changes on the board at once. The shape may change with it (another cover, another paper, a frame): the width and the top left corner stay, the height follows (`fitFile`), and nothing is ever stretched. With Move and with Scale alike a placed file is sized in proportion.
 - **Size**: every file is placed with a longer side of 320 px, so rows line up and labels are as large, whatever the zoom.
 - **Double click** opens the file in its own window, also for who only watches the board (whose menu has Open, Show in Files and Go to the next place). The menu has Open, Replace with…, Show in Files and, for a photo with frames, Show the whole picture and Show through each of its first five frames.
@@ -100,7 +100,7 @@ Only what lies in the view, and half a view around it, is drawn, and a picture i
 ## On the phone
 
 - **Board** is a tab one adds (Settings, Tabs on this device, or the Studio's Devices; off by default), on the shared [start screen](phone-app.md#start-screens-srcappsstartscreentsx-597): the boards changed last, New (needs a connection; it opens in the editor), search, Browse in Files. **Files** lists boards in their folders and with a chip of their own.
-- **A board's page** (`apps/mobile/src/apps/BoardView.tsx`) shows its picture as it was last saved, kept on the phone once seen, so it is there offline. **Edit the board** needs a connection.
+- **A board's page** (`apps/mobile/src/apps/BoardView.tsx`) shows its picture as it was last saved, kept on the phone once seen, or with the project (Settings › Offline), so it is there offline. **Edit the board** needs a connection.
 - **The editor** is the Studio's in a web view (`#/embed/board/<id>`), as for a [sketch](sketch.md#on-the-phone-and-the-tablet): signed in, under the edit lock, saving on its own. Back waits up to 10 s ("Saving…"; a second press does not) for the last save, the picture and the lock.
 - **Its panels are sheets** on a phone and an upright tablet ([on a small screen](../design.md#on-a-small-screen)); a tablet held sideways has them at the sides, Files folded at first.
 - **By finger**: one finger draws or moves, two pan and zoom, a long press opens the menu. An area is taken by 40 px of the screen around its bar at any zoom (files in it are pressed first). The magnifier with the percentage shows everything. Without a Shift key several objects are selected by a box from the empty board.

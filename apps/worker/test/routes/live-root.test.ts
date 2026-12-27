@@ -4,6 +4,7 @@
  * kind of named write is checked against the whole root, read before and after; the writes that reach further
  * must stay unnamed.
  */
+import { emptyTracks } from "@openclapper/model";
 import { beforeAll, describe, expect, test } from "vitest";
 import { api, jpeg, newUser, ok, png, putImage, putRender, uuid, type User } from "./helpers.ts";
 
@@ -74,10 +75,10 @@ describe("a root's live room names the files a write changed (#599)", () => {
     // A shot, and a progression inside it: saving the progression changes the shot's "changed" too.
     await named("a new shot", [shot], () => put(shot, { type: "shot", ...p }));
     await named("a new shot", [shot2], () => put(shot2, { type: "shot", ...p }));
-    const body = { timing: { mode: "each" }, overlayShown: true };
+    const body = emptyTracks() as unknown as Record<string, unknown>;
     await named("a progression made inside a shot", [prog, shot], () => put(prog, { type: "progression", ...p, name: "Progression 1", internal_of: shot, body }));
     await named("a shot's content", [shot], () => put(shot, { refs: [{ kind: "content", to: prog }] }));
-    expect(await named("a progression saved", [prog, shot], () => put(prog, { body: { ...body, overlayShown: false } }))).toContain(shot);
+    expect(await named("a progression saved", [prog, shot], () => put(prog, { body: { ...body, stage: { aspect: 1, color: "#000000" } } }))).toContain(shot);
 
     // Property values are the file's own; a changed definition refits the values of every file that has one.
     const choice = (...labels: string[]) => ({ field: "choice", attached: [{ type: "shot" }], order: 50, options: labels.map((label, i) => ({ id: label.toLowerCase(), label, color: i + 1 })) });

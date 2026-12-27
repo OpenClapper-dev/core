@@ -2,7 +2,7 @@
 // bodies and references as `@openclapper/model` defines them. Typed against both, so a change of the model or the
 // Studio's records breaks the typecheck here; `fixtureErrors` holds every body against the model's rules at run time.
 // No server: nothing here is saved.
-import { checkFile, fileType, newProgression, type Progression, type RefKind, type ShotBody } from "@openclapper/model";
+import { checkFile, emptyTracks, fileClip, fileType, insertClips, inSequence, tracksRefs, type RefKind, type ShotBody } from "@openclapper/model";
 import type { FileRec, FileRef, PhotoFacts, Project } from "@studio/api";
 
 const at = "2026-11-12T09:30:00.000Z";
@@ -33,7 +33,7 @@ const photo = (n: number, name: string, takenAt: string, container: string): Fil
 });
 
 const COLLECTION = file(10, "collection", "Pier at night", { color: 3, order: "time" });
-const progression: Progression = { ...newProgression(), timing: { mode: "even", total: 6000 } };
+const progression = insertClips(emptyTracks(4 / 3), 0, inSequence([fileClip("a", id(11), 0, 3000), fileClip("b", id(12), 0, 3000)]), 0);
 const shot: ShotBody = {};
 
 /** The project's files: a collection of three photos, a shot with its progression, a set and a location. */
@@ -43,7 +43,7 @@ export const FILES: FileRec[] = [
   photo(12, "Pier, lamp", "2026-11-10T21:06:00.000Z", COLLECTION.id),
   photo(13, "Ferry ramp", "2026-11-10T21:15:00.000Z", COLLECTION.id),
   file(20, "shot", "Shot 001 · arrival", shot, { refs: [ref("content", id(21))] }),
-  file(21, "progression", "Progression", progression as unknown as Record<string, unknown>, { internal_of: id(20), refs: [ref("item", id(11), { ms: 3000 }), ref("item", id(12), { ms: 3000 })] }),
+  file(21, "progression", "Progression", progression as unknown as Record<string, unknown>, { internal_of: id(20), refs: tracksRefs(progression).map((r) => ref(r.kind, r.to)) }),
   file(30, "set", "Night pier", {}, { refs: [ref("content", id(20))] }),
   file(40, "location", "Old harbour, pier 4", {}, { refs: [ref("content", id(30))] }),
 ];

@@ -44,9 +44,9 @@ export function binDaysLeft(deletedAt: string, now = Date.now()): number {
 
 /**
  * What a pointer from one file to another is for. Nothing is stored on a reference but its order
- * and, where the kind needs it, a small `data` (an item's time).
+ * and, where the kind needs it, a small `data` (whether a shot of a shot list is done).
  */
-export const REF_KINDS = ["content", "item", "clip", "overlay", "base", "placed", "property", "target"] as const;
+export const REF_KINDS = ["content", "item", "clip", "base", "placed", "property", "target"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 
 export interface Ref {
@@ -83,8 +83,10 @@ export interface FileType {
   insideOf?: readonly string[];
   /** Edited by one person at a time (05-composition.md): a save needs the edit lock, when someone holds it. */
   lockable?: boolean;
-  /** Whoever edits it uploads a picture of it with its saves (a sketch, a board): its render and its thumbnail. */
+  /** Whoever edits it uploads a picture of it with its saves (a sketch, a board, a progression, a timeline): its render and its thumbnail. */
   rendered?: boolean;
+  /** Its writer sets checkpoints of the body to go back to (docs/features/script.md); the server then has to know the references a body implies. */
+  checkpoints?: { refs(body: Body): Ref[] };
   /** The version of the body this code writes. Starts at 1; raised when the shape changes. */
   version: number;
   /** The body of a new file. */

@@ -1,5 +1,5 @@
 import type { IconName, Slate } from "@openclapper/design";
-import { fileType, placementError } from "@openclapper/model";
+import { fileType, isBreakdownType, placementError, BREAKDOWN_TYPES, type BreakdownType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { appDef, appSlate, extensionOn } from "./apps/registry";
 import { bodyOf } from "./collections";
@@ -31,6 +31,10 @@ const LOOK: Record<string, { glyph: IconName; color: number }> = {
   timeline: { glyph: "timeline", color: 6 },
   progression: { glyph: "slideshow", color: 10 },
 };
+/** The Script app's colour: what a script's breakdown makes has it too, told apart by the glyph. */
+const SCRIPT = 14;
+const BREAKDOWN_GLYPH: Record<BreakdownType, IconName> = { scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair" };
+Object.assign(LOOK, { script: { glyph: "script", color: SCRIPT } }, Object.fromEntries(Object.entries(BREAKDOWN_GLYPH).map(([t, glyph]) => [t, { glyph, color: SCRIPT }])));
 /** How an extension's file type looks (from its extensions.ts entry). */
 export function registerFileLook(type: string, look: { glyph: IconName; color: number }) { LOOK[type] = look; }
 /** Labels of types later steps register, so a property can be attached to them before they exist. */
@@ -51,7 +55,7 @@ export interface Makeable {
   /** Enter, once a new one is named, opens it: a sketch is made to be drawn on, a board to be filled. */
   opens?: true;
 }
-const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "board", opens: true }, { type: "timeline" }];
+const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "board", opens: true }, { type: "timeline" }, { type: "script", opens: true }, ...BREAKDOWN_TYPES.map((type) => ({ type }))];
 /** An extension's type offered under New (from its extensions.ts entry). */
 export function registerMakeable(m: Makeable) { MAKEABLE.push(m); }
 /** What can be made in a container (null: the top level): the one list behind every New button and menu (#586), by the server's own rules of place. */
@@ -59,6 +63,13 @@ export const makeableIn = (container: FileRec | null, home: boolean): Makeable[]
   const t = fileType(m.type);
   return !!t && extensionOn(m.extension) && !placementError(t, container && { type: container.type, fixed: container.fixed }, home ? "home" : "project");
 });
+/** A New menu's entries with what a script's breakdown makes under a heading of its own, so the long list reads in two parts. */
+export function inParts<M extends { type: string }, E>(list: readonly M[], entry: (m: M) => E): (E | { heading: string })[] {
+  const own = list.filter((m) => !isBreakdownType(m.type)), made = list.filter((m) => isBreakdownType(m.type));
+  return [...own.map(entry), ...(made.length && own.length ? [{ heading: "Breakdown" }] : []), ...made.map(entry)];
+}
+/** Whether a file has a window of its own; one that has none is looked at in Files, by its properties. */
+export const hasWindow = (type: string): boolean => !isBreakdownType(type);
 export const opensNamed = (type: string): boolean => !!MAKEABLE.find((m) => m.type === type)?.opens;
 
 /** What a shortcut opens: an app, a file of the same root, or nothing any more. */

@@ -19,7 +19,7 @@ export interface SketchComment { id: string; n: number; x: number; y: number; w?
 
 /**
  * The paper, or the photo that is drawn on (the "base" reference). A paper's colour null is transparent, as a new one
- * is: then the sketch can lie over other pictures (a progression's overlay). `width`: the paper's width in pixels (its
+ * is: then the sketch can lie over other pictures (on a track of a progression). `width`: the paper's width in pixels (its
  * height is width / aspect; absent: paperSize's default), what its size fields and edges change (#551). `grid` (#554):
  * square cells of this many pixels, in `gridColor` (absent: a neutral grey), shown in the editor (and snapped to) but
  * never in a render; absent: none.

@@ -48,6 +48,7 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "taken", label: "Taken (photos)", kind: "date" },
   { id: "aov", label: "Angle of view, horizontal (photos)", kind: "number" },
   { id: "belongs:shot", label: "Belongs to shot", kind: "belongs" },
+  { id: "belongs:scene", label: "Belongs to scene", kind: "belongs" },
   { id: "belongs:set", label: "Belongs to set", kind: "belongs" },
   { id: "belongs:location", label: "Belongs to location", kind: "belongs" },
   { id: "belongs:timeline", label: "Belongs to timeline", kind: "belongs" },
@@ -69,7 +70,7 @@ export interface Filterable {
   taken?: string | null; aov?: number | null;
   /** The value of a property by its definition's id, a composed one's too: through the client's `propertyReader`. */
   valueOf: (id: string) => unknown;
-  /** Every shot, set, location and timeline the file belongs to (`belongings`). */
+  /** Every shot, scene, set, location and timeline the file belongs to (`belongings`). */
   belongsTo: () => Iterable<string>;
 }
 
@@ -132,7 +133,7 @@ export function evaluate(g: FilterGroup, f: Filterable): boolean {
 }
 
 const OPS = new Set(Object.values(OPS_BY_KIND).flat());
-const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|set|location|timeline|board)|p:[0-9a-f-]{36})$/i;
+const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|scene|set|location|timeline|board)|p:[0-9a-f-]{36})$/i;
 const MAX_RULES = 100;
 
 /** Null when a filter's body is well formed, else what is wrong (it does not check that the properties it names exist: a deleted one just matches as empty). */

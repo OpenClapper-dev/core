@@ -4,8 +4,8 @@
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
 import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
-import { belongings, editTargets, type OwnerType } from "@openclapper/model";
-import { renderUrl, type FileRec } from "./api";
+import { belongings, editTargets, tracksOf, type OwnerType } from "@openclapper/model";
+import type { FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
 import { count } from "./count";
@@ -21,7 +21,9 @@ import { labelOf, ownNameOf, readerOf } from "./props";
 import { Pic } from "./shots/Pic";
 import { see, type Seen } from "./shots/picture";
 import { keyFor } from "./shortcuts";
-import { blocksOf } from "./timeline/cut";
+import { coverOf } from "./shots/progression";
+import { worldOf } from "./tracks/shown";
+import { Player } from "./tracks/StageView";
 
 /** One place files go to: a content list, a progression, a timeline. */
 export interface FilesTarget {
@@ -44,7 +46,7 @@ export interface FilesTarget {
 }
 
 const OWN_WINDOW: readonly OwnerType[] = ["shot", "set", "location"];
-const ICON = { shot: "slate", set: "home", location: "location", timeline: "timeline", board: "board" } as const;
+const ICON = { shot: "slate", scene: "scene", set: "home", location: "location", timeline: "timeline", board: "board" } as const;
 const isOwner = (type: string): type is OwnerType => type in ICON;
 const isIn = (t: FilesTarget) => t.at ?? `in ${t.where}`, isInUp = (t: FilesTarget) => { const s = isIn(t); return s[0].toUpperCase() + s.slice(1); };
 const addTo = (t: FilesTarget) => t.act ?? `Add to ${t.where}`;
@@ -155,18 +157,16 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
 }
 
 /** A picture inside a file, to look at. */
-interface Member { key: string; label: string; seen: Seen | null; overlay?: string | null }
+interface Member { key: string; label: string; seen: Seen | null }
 
-/** The pictures a file holds, in order: a collection's photos, a photo or a sketch itself, a shot as a timeline plays it. */
+/** The pictures a file holds, in order: a collection's photos, a photo or a sketch itself, a shot's picture. A shot shown by a progression is played instead (`playedIn`). */
 function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, photosIn: (c: FileRec) => FileRec[]): Member[] {
   if (f.type === "collection") return photosIn(f).map((p) => ({ key: p.id, label: labelOf(p), seen: see(p.id, map) }));
-  if (f.type === "shot") {
-    const over = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o?.rendered ? renderUrl(o, "render") : null; };
-    const segs = blocksOf([{ id: "preview", file: f.id, ms: 1 }], map)[0]?.segs ?? [];
-    return segs.map((s, i) => ({ key: String(i), label: `Picture ${i + 1}`, seen: s.ref ? see(s.ref, map) : null, overlay: over(s.overlay) }));
-  }
-  return f.type === "photo" || f.type === "sketch" ? [{ key: "", label: labelOf(f), seen: see(f.id, map) }] : [];
+  const of = f.type === "shot" ? coverOf(f, map)?.to : f.type === "photo" || f.type === "sketch" ? f.id : null;
+  return of ? [{ key: "", label: labelOf(f), seen: see(of, map) }] : [];
 }
+/** The progression a shot is shown by. */
+const playedIn = (f: FileRec | null, map: ReadonlyMap<string, FileRec>): FileRec | null => { const c = f?.type === "shot" ? coverOf(f, map) : null; return c?.type === "progression" ? map.get(c.to) ?? null : null; };
 
 /** What is selected, below the list: the picture, what it is called, a few facts, what one does with it, its properties. */
 function Preview({ b, shown, wide, projectId, targets, disabled, alone, fresh, used, add }: {
@@ -180,6 +180,7 @@ function Preview({ b, shown, wide, projectId, targets, disabled, alone, fresh, u
   const picked = members.find((m) => m.key === key) ?? null, large = picked ?? (coll ? null : members[0] ?? null);
   /** The file that is looked at: the photo picked out of a collection, else what is selected. */
   const look = coll && picked ? map.get(picked.key)! : one;
+  const plays = playedIn(one, map), world = useMemo(() => worldOf(all, map), [all, map]);
   const acts = look ? [look] : shown;
   const pile = large ? [] : withPhotos(shown, b.photosIn), into = editTargets(shown, b.photosIn);
   const drag = (e: PointerEvent) => dragFiles(e, map, () => acts);
@@ -197,7 +198,7 @@ function Preview({ b, shown, wide, projectId, targets, disabled, alone, fresh, u
     <section className={cx("st-pick", wide && "st-pick--wide")} aria-label="Selected">
       <div className="st-pick__look">
         <div className="st-pick__art" onPointerDown={disabled ? undefined : drag}>
-          {large ? (large.seen ? <span className="sh-box"><Pic seen={large.seen} overlay={large.overlay} /></span> : <EmptyState icon={kindOf(one!.type).glyph} title="No picture yet" />)
+          {plays ? <span data-nodrag className="st-pick__play"><Player key={plays.id} body={tracksOf(plays.body)} world={world} name={labelOf(plays)} /></span> : large ? (large.seen ? <span className="sh-box"><Pic seen={large.seen} /></span> : <EmptyState icon={kindOf(one!.type).glyph} title="No picture yet" />)
             : pile.length ? <span className="st-pick__pile" style={{ "--n": Math.min(pile.length, 4) }}>{pile.slice(0, 4).map((p) => <span key={p.id}>{b.art.card(p).art}</span>)}{pile.length > 4 && <b>+{pile.length - 4}</b>}</span>
             : one && b.art.icon(one, 64)}
         </div>
@@ -205,7 +206,7 @@ function Preview({ b, shown, wide, projectId, targets, disabled, alone, fresh, u
           <div className="st-pick__strip" role="listbox" aria-label={`Pictures of ${labelOf(one!)}`}>
             {members.map((m) => (
               <button type="button" key={m.key} role="option" aria-selected={m === large} title={m.label} className={cx(m === large && "is-on")} onClick={() => setKey(m === picked ? null : m.key)}>
-                <span className="sh-box">{m.seen && <Pic seen={m.seen} overlay={m.overlay} lazy />}</span>
+                <span className="sh-box">{m.seen && <Pic seen={m.seen} lazy />}</span>
               </button>
             ))}
           </div>

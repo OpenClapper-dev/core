@@ -107,6 +107,12 @@ export interface DrawSurface {
   menu?: (at: MouseEvent, entries: DrawMenuEntry[]) => void;
   /** What a key is called in a hint or the menu. */
   hint: (h: DrawHint) => string;
+  /** Tools of the module this surface does without. */
+  without?: readonly DrawTool[];
+  /** Each object is a clip on a track (a progression, a timeline): there are no groups, and a track is locked and hidden, not an object. */
+  tracks?: boolean;
+  /** These are sized around their middle, and Alt holds the opposite side instead: what has a size over time. */
+  centred?: (o: Obj) => boolean;
   /** What the tools start with. */
   start?: { stroke?: Colour };
 }
@@ -140,7 +146,7 @@ const edgeCursor = (h: Handle, deg: number): DragCursor => {
 const ARROWS: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function useDraw(s: DrawSurface) {
-  const { paper, scale = 1, turned = 0, unit = PX, readonly, endless, own } = s, reach = endless?.reach ?? REACH;
+  const { paper, scale = 1, turned = 0, unit = PX, readonly, endless, own, tracks = false } = s, reach = endless?.reach ?? REACH;
   const nameOf = (o: Obj) => (isOwn(o.kind) && own ? own.name(o) : ownName(o));
   const el = useRef<HTMLDivElement>(null);
   /** The document the surface is drawn in, also after it was taken away; none before the first draw. */
@@ -338,7 +344,7 @@ export function useDraw(s: DrawSurface) {
   const resize = (e: PointerEvent, h: Handle) => {
     if (e.button !== 0 || !frame) return;
     e.stopPropagation();
-    const b = frame, solo = single, orig = following, ratio = scaling || chain.on, content = scaling, still = flat, wrap = solo?.kind === "text" && !scaling;
+    const b = frame, solo = single, orig = following, ratio = scaling || chain.on, content = scaling, still = flat, wrap = solo?.kind === "text" && !scaling, middle = !wrap && orig.some((o) => s.centred?.(o));
     // A text is no narrower than a letter.
     const min = wrap ? Math.max(least, LEAST_WIDTH * textPx(solo!, paper, scale)) : least;
     const to = targets(new Set(orig.map((x) => x.id)));
@@ -347,17 +353,17 @@ export function useDraw(s: DrawSurface) {
     drag(e, {
       slop: 0, cursor: edgeCursor(h, (b.rot ?? 0) + turned),
       apply: (p, m) => {
-        const q = toPx(p, paper), mode = { ratio, centre: m.alt }, free = resizeFactors(b, h, [q[0] + off[0], q[1] + off[1]], mode);
+        const q = toPx(p, paper), centre = m.alt !== middle, mode = { ratio, centre }, free = resizeFactors(b, h, [q[0] + off[0], q[1] + off[1]], mode);
         let f = clampFactors(b, ratio ? free : [still[0] ? 1 : free[0], still[1] ? 1 : free[1]], min, ratio), hold: Guide[] = [];
         if (snap && !m.ctrl) {
           const r = snapResize(b, h, f, mode, to, tol()), g = clampFactors(b, r.f, min, ratio);
           // What holds it below the least size does not.
           if (g[0] === r.f[0] && g[1] === r.f[1]) { f = g; hold = r.guides; }
         }
-        if (solo) put([{ ...inBoxOf(wrap ? wrapping(solo) : solo, boxAt(b, h, f, m.alt), paper), ...(content ? { width: solo.width * f[0], ...(solo.size != null ? { size: solo.size * f[0] } : {}) } : {}) }]);
-        else { const anchor = anchorOf(b, h, m.alt); put(orig.map((x) => grow(x, anchor, f, content, paper))); }
+        if (solo) put([{ ...inBoxOf(wrap ? wrapping(solo) : solo, boxAt(b, h, f, centre), paper), ...(content ? { width: solo.width * f[0], ...(solo.size != null ? { size: solo.size * f[0] } : {}) } : {}) }]);
+        else { const anchor = anchorOf(b, h, centre); put(orig.map((x) => grow(x, anchor, f, content, paper))); }
         setHeld(hold);
-        const after = solo && !wrap ? boxAt(b, h, f, m.alt) : boxOver(parts(live.current, ids)) ?? b;
+        const after = solo && !wrap ? boxAt(b, h, f, centre) : boxOver(parts(live.current, ids)) ?? b;
         setNote([`${inUnit(after.w)} × ${inUnit(after.h)} ${unit.name}`, ...sameAs(hold)].join(" · "));
       },
       drop: () => { const t = content && solo?.kind === "text" ? live.current.find((x) => x.id === solo.id) : null; if (t?.size) keepSize(t.size); },
@@ -575,7 +581,7 @@ export function useDraw(s: DrawSurface) {
     // A long press opens it too: the finger that is still down drags nothing.
     abort(); locks.noTap();
     if (which.join() !== ids.join()) select([...which], from);
-    const its = menuFor(live.current, which, s.hint, (what) => act(what, which)), them = live.current.filter((o) => which.includes(o.id)), first = own?.menu?.(them, !freeOf(live.current, which).length) ?? [];
+    const its = menuFor(live.current, which, s.hint, (what) => act(what, which), tracks), them = live.current.filter((o) => which.includes(o.id)), first = own?.menu?.(them, !freeOf(live.current, which).length) ?? [];
     s.menu(e, first.length ? [...first, { separator: true }, ...its] : its);
   };
   /** Right click on the surface or on what the module draws over it. What is typed in keeps the browser's menu; a thing of the surface's own has none here. */
@@ -629,7 +635,7 @@ export function useDraw(s: DrawSurface) {
 
   return {
     objs, byId, paper, scale, readonly, theme: s.theme, hint: s.hint, endless, own, nameOf, /** How far from its zero an object may lie, in fractions. */ reach,
-    tools: [...TOOLS, ...(s.tools ?? [])] as readonly ToolDef[],
+    tools: [...TOOLS.filter((t) => !s.without?.includes(t.id)), ...(s.tools ?? [])] as readonly ToolDef[],
     /** The tool and what it draws with. */
     tool, setTool, /** Move or Scale is in hand: a press selects and drags. */ pointing, scaling, stroke, setStroke, width, setWidth, pen, setPen, eraser, setEraser, snap, setSnap,
     /** The stencil that is placed next, how it shows under the pointer, the picker, and the ones used last. */

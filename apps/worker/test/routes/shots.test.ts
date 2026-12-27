@@ -4,8 +4,8 @@
  * the migration from a shot's body, the places in the template.
  */
 import { beforeAll, describe, expect, test } from "vitest";
-import { STARTERS } from "@openclapper/model";
-import { addPhoto, api, newUser, ok, uuid, type User } from "./helpers.ts";
+import { drawnClip, emptyTracks, fileClip, placeholderClip, STARTERS, type Clip } from "@openclapper/model";
+import { addPhoto, api, newUser, ok, png, putRender, uuid, type User } from "./helpers.ts";
 
 let u: User;
 let project: string;
@@ -16,7 +16,10 @@ type F = { id: string; name: string; type: string; body: Record<string, unknown>
 const put = (id: string, body: unknown, status: number | number[] = [200, 201], headers: Record<string, string> = {}) => ok<{ file: F; error: string }>(api(u.token, "PUT", `/api/files/${id}`, body, headers), status);
 const get = async (id: string) => (await ok<{ file: F }>(api(u.token, "GET", `/api/files/${id}`))).file;
 const post = (path: string, body: unknown, status: number | number[] = [200, 201, 204]) => ok<Record<string, unknown>>(api(u.token, "POST", path, body), status);
-const prog = { timing: { mode: "each" }, overlayShown: true };
+const prog = emptyTracks() as unknown as Record<string, unknown>;
+/** A body with these clips on one track, and what it refers to. */
+const tracks = (...clips: Clip[]) => ({ body: { ...prog, tracks: [{ id: "t1", name: "Track 1", clips }] }, refs: [...new Set(clips.flatMap((c) => (c.file ? [c.file] : [])))].map((to) => ({ kind: "clip", to })) });
+const other = { ...prog, stage: { aspect: 1, color: "#000000" } };
 const sketch = (extra: Record<string, unknown> = {}) => ({ type: "sketch", project_id: project, body: { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], comments: [] }, ...extra });
 /** A shot with one progression inside it, listed in its content. */
 async function shotWithProgression(body: Record<string, unknown> = prog) {
@@ -53,17 +56,32 @@ describe("shots", () => {
     expect(listed.files).toHaveLength(0);
   });
 
-  test("a progression shows pictures only; the overlay is a sketch; an item is shown whole", async () => {
+  test("a progression shows photos, sketches and drawn objects; a file that is gone for good leaves its clip", async () => {
     await newProject();
-    const photo = await addPhoto(u.token, project), c = uuid(), folder = uuid();
+    const photo = await addPhoto(u.token, project), c = uuid(), folder = uuid(), gone = uuid();
     await put(c, sketch(), 201);
     await put(folder, { type: "folder", project_id: project, name: "F" }, 201);
-    const { p } = await shotWithProgression();
-    await put(p, { refs: [{ kind: "item", to: photo, data: { ms: 1500 } }, { kind: "item", to: c, data: { ms: 800 } }, { kind: "overlay", to: c }] });
-    expect((await put(p, { refs: [{ kind: "item", to: c, data: { ms: 800, frame: "f1" } }] }, 400)).error).toMatch(/no "frame"/);
-    expect((await put(p, { refs: [{ kind: "item", to: folder, data: { ms: 1000 } }] }, 400)).error).toMatch(/item of a progression is a photo or sketch, not a folder/);
-    expect((await put(p, { refs: [{ kind: "overlay", to: photo }] }, 400)).error).toMatch(/overlay of a progression is a sketch/);
-    expect((await put(p, { body: { ...prog, timing: { mode: "even" } } }, 400)).error).toMatch(/one length/);
+    const { s, p } = await shotWithProgression();
+    const text = drawnClip({ id: "text", kind: "text", name: "", x: 0, y: 0, w: 0.2, h: 0.1, stroke: 0, width: 0, text: "Dawn", opacity: 1, visible: true, locked: false }, 2300, 500);
+    await put(p, tracks(fileClip("a", photo, 0, 1500), fileClip("b", c, 1500, 800), text));
+    expect((await get(p)).refs.map((r) => r.to)).toEqual([photo, c]);
+    for (const type of [folder, s]) expect((await put(p, tracks(fileClip("a", type, 0, 1000)), 400)).error).toMatch(/clip of a progression is a photo or sketch, not a/);
+    expect((await put(p, tracks(placeholderClip("a", "Insert", 0, 1000)), 400)).error).toMatch(/a timeline's/);
+    expect((await put(p, tracks(fileClip("a", photo, 0, 1500), fileClip("b", c, 1000, 800)), 400)).error).toMatch(/do not overlap/);
+    expect((await put(p, { ...tracks(fileClip("a", photo, 0, 1500)), refs: [] }, 400)).error).toMatch(/references are the files/);
+    const kept = (await put(p, tracks(fileClip("a", gone, 0, 1500)))).file as unknown as { refs: unknown[]; body: { tracks: { clips: Clip[] }[] } };
+    expect([kept.refs, kept.body.tracks[0].clips[0].file]).toEqual([[], null]);
+  });
+
+  test("a progression's picture is stored under its shot's lock", async () => {
+    await newProject();
+    const { s, p } = await shotWithProgression();
+    await ok(api(u.token, "POST", `/api/files/${s}/lock`, { holder: "wholder00001" }));
+    await ok(putRender(u.token, p, "thumbnail", png()), 423);
+    await ok(putRender(u.token, p, "thumbnail", png(), { "x-lock-holder": "wholder00001" }));
+    const { files } = await ok<{ files: { id: string; rendered?: boolean }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&internal=1`));
+    expect(files.find((f) => f.id === p)?.rendered).toBe(true);
+    expect(files.find((f) => f.id === s)).not.toHaveProperty("rendered");
   });
 
   test("a progression is edited under its shot's lock, and a save marks the shot changed", async () => {
@@ -71,8 +89,8 @@ describe("shots", () => {
     const { s, p } = await shotWithProgression();
     const before = (await get(s)).updated_at;
     await ok(api(u.token, "POST", `/api/files/${s}/lock`, { holder: "wholder00001" }));
-    await put(p, { body: { ...prog, overlayShown: false } }, 423);
-    await put(p, { body: { ...prog, overlayShown: false } }, 200, { "x-lock-holder": "wholder00001" });
+    await put(p, { body: other }, 423);
+    await put(p, { body: other }, 200, { "x-lock-holder": "wholder00001" });
     expect((await get(s)).updated_at > before).toBe(true);
     // A new progression inside a shot someone else edits is refused too.
     await put(uuid(), { type: "progression", project_id: project, internal_of: s, body: prog }, 423);
@@ -103,7 +121,7 @@ describe("shots", () => {
     const c = uuid(), o = uuid();
     await put(c, sketch({ internal_of: p }), 201);
     await put(o, sketch({ internal_of: p }), 201);
-    await put(p, { refs: [{ kind: "item", to: c, data: { ms: 1000 } }, { kind: "overlay", to: o }] });
+    await put(p, { ...tracks(fileClip("a", c, 0, 1000), fileClip("b", o, 1000, 1000)) });
     const listed = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=sketch`));
     expect(listed.files.map((f) => f.id)).not.toContain(c);
     const all = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=sketch,progression&internal=1`));
@@ -117,7 +135,9 @@ describe("shots", () => {
     expect(cs.refs.map((r) => r.to)).toEqual([cp.id]);
     const inner = (await ok<{ files: F[] }>(api(u.token, "GET", `/api/files?project_id=${project}&internal_of=${cp.id}`))).files;
     expect(inner).toHaveLength(2);
-    expect((await get(cp.id)).refs.map((r) => r.to).sort()).toEqual(inner.map((f) => f.id).sort());
+    const copied = (await get(cp.id)) as unknown as { refs: { to: string }[]; body: { tracks: { clips: Clip[] }[] } };
+    expect(copied.refs.map((r) => r.to).sort()).toEqual(inner.map((f) => f.id).sort());
+    expect(copied.body.tracks[0].clips.map((x) => x.file)).toEqual(copied.refs.map((r) => r.to));
     // A copy of the progression alone stays inside the same shot.
     const dup = uuid();
     await post(`/api/files/${p}/duplicate`, { id: dup });
@@ -152,14 +172,13 @@ describe("sets and locations", () => {
 describe("timelines", () => {
   test("clips show photos, sketches and shots, or are placeholders; the project keeps the master order", async () => {
     await newProject();
-    const t = uuid(), photo = await addPhoto(u.token, project), shot = uuid(), folder = uuid();
-    await put(shot, { type: "shot", project_id: project }, 201);
+    const t = uuid(), photo = await addPhoto(u.token, project), folder = uuid(), { s: shot, p: played } = await shotWithProgression();
     await put(folder, { type: "folder", project_id: project, name: "F" }, 201);
-    const clips = [{ id: "c1", file: photo, ms: 2000, chapter: { title: "Arrival", color: 3 } }, { id: "c2", file: null, ms: 1500, title: "Insert" }, { id: "c3", file: shot, ms: 3000 }];
-    const refs = [{ kind: "clip", to: photo, data: { clip: "c1" } }, { kind: "clip", to: shot, data: { clip: "c3" } }];
-    const made = (await put(t, { type: "timeline", project_id: project, body: { clips, holdMs: null }, refs }, 201)).file;
-    expect(made.refs.map((r) => r.to)).toEqual([photo, shot]);
-    expect((await put(t, { body: { clips: [{ id: "c1", file: folder, ms: 1000 }], holdMs: null }, refs: [{ kind: "clip", to: folder, data: { clip: "c1" } }] }, 400)).error).toMatch(/clip of a timeline is a photo or sketch or shot/);
+    const cut = tracks({ ...fileClip("c1", photo, 0, 2000), chapter: { title: "Arrival", color: 3 } }, placeholderClip("c2", "Insert", 2000, 1500), { ...fileClip("c3", shot, 3500, 3000), progression: played, from: 200 });
+    const made = (await put(t, { type: "timeline", project_id: project, ...cut, refs: [...cut.refs, { kind: "target", to: played }] }, 201)).file;
+    expect(made.refs.map((r) => [r.kind, r.to])).toEqual([["clip", photo], ["clip", shot], ["target", played]]);
+    expect((await put(t, tracks(fileClip("c1", folder, 0, 1000)), 400)).error).toMatch(/clip of a timeline is a photo or sketch or shot/);
+    await ok(putRender(u.token, t, "render", png()));
     // The lock: a timeline is edited by one window at a time.
     await ok(api(u.token, "POST", `/api/files/${t}/lock`, { holder: "wholder00001" }));
     await put(t, { name: "Scene 12" }, 423);

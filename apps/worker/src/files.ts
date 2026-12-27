@@ -7,6 +7,7 @@ import type { Ctx, Env } from "./index.ts";
 import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
 import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
+import { systemStatements } from "./system.ts";
 import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
 
 /**
@@ -23,13 +24,13 @@ import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Ro
 interface FileRow {
   id: string; project_id: string | null; home_of: string | null; type: string; name: string; container: string | null; internal_of: string | null;
   fixed: string | null; created_at: string; updated_at: string | null; created_by: string | null; deleted_at: string | null; deleted_with: string | null;
-  lock_by: string | null; lock_until: string | null; body_version: number; body?: string; ws?: string | null; binned_with?: number; /** When its picture was stored, '' before; null for a type without one. */ rendered?: string | null;
+  lock_by: string | null; lock_until: string | null; body_version: number; body?: string; ws?: string | null; binned_with?: number; /** When its picture was stored, '' before; null for a type without one. */ rendered?: string | null; /** A script's last breakdown. */ breakdown?: string | null;
   // A photo's facts (LEFT JOIN photos); all null for any other file.
   ph_origin?: string | null; ph_media_type?: string | null; ph_taken_at?: string | null; ph_width?: number | null; ph_height?: number | null;
   ph_original?: number | null; ph_preview?: number | null; ph_thumbnail?: number | null; ph_aov_h?: number | null; ph_aov_v?: number | null; ph_aov_source?: string | null; ph_device?: string | null; ph_frame?: string | null; ph_frames?: string | null; ph_taken_hidden?: number | null;
 }
 /** Everything but the body: a list never carries bodies unless asked. */
-const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board') THEN coalesce((SELECT re.at FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail'), '') END AS rendered";
+const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board', 'progression', 'timeline') THEN coalesce((SELECT re.at FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail'), '') END AS rendered, CASE WHEN f.type = 'script' THEN (SELECT b.id FROM breakdowns b WHERE b.file_id = f.id ORDER BY b.at DESC, b.rowid DESC LIMIT 1) END AS breakdown";
 /** A photo's facts next to its file: joined into every list and single read, so Media needs one request. */
 const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden";
 const PHOTO_JOIN = "LEFT JOIN photos ph ON ph.file_id = f.id";
@@ -54,8 +55,10 @@ function toApi(f: FileRow, withBody: boolean) {
     lock: locked ? { by: f.lock_by, until: f.lock_until } : null,
     body_version: f.body_version,
     ...(withBody ? { body: parseBody(f) } : {}),
-    // A sketch or a board: whether it was ever saved in an editor, which stores its picture and thumbnail, and when they were made.
+    // A sketch, a board, a progression or a timeline: whether an editor stored its picture and thumbnail, and when they were made.
     ...(f.rendered != null ? { rendered: !!f.rendered } : {}), ...(f.rendered ? { rendered_at: f.rendered } : {}),
+    // A script: its last breakdown, so whoever shows it knows when there is another.
+    ...(f.type === "script" ? { breakdown: f.breakdown ?? null } : {}),
     ...(f.binned_with !== undefined ? { binned_with: f.binned_with } : {}),
     ...(f.ph_origin ? {
       photo: {
@@ -193,10 +196,10 @@ async function assertRefTargets(env: Env, root: { projectId: string | null; user
 }
 
 /**
- * Bodies that name files (a board's placed ones) let go of those that are gone for good, or were never of this root: the
+ * Bodies that name files (a board's placed ones, a timeline's clips) let go of those that are gone for good, or were never of this root: the
  * reference is dropped and the body says so, so a stale save goes through. One in the recycle bin stays: it may come back.
  */
-async function letGo(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, save: { body: Body; refs: Ref[] | null }): Promise<void> {
+export async function letGo(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, save: { body: Body; refs: Ref[] | null }): Promise<void> {
   if (!t.forget || !save.refs?.length) return;
   const { results } = await env.DB.prepare(`SELECT t.id FROM files t WHERE t.id IN (SELECT value FROM json_each(?1)) AND ${inRoot("t", 2)}`)
     .bind(JSON.stringify(save.refs.map((r) => r.to)), root.projectId, root.userId).all<{ id: string }>();
@@ -229,7 +232,7 @@ export const changedOnly = (ctx: Ctx, ...ids: string[]) => { for (const id of id
 export const pointedAt = async (env: Env, id: string) => !!(await env.DB.prepare("SELECT 1 FROM refs WHERE to_file = ?1 LIMIT 1").bind(id).first());
 
 /** The statements that replace a file's own references (everything but what property values keep). */
-function writeRefs(env: Env, id: string, refs: Ref[]): D1PreparedStatement[] {
+export function writeRefs(env: Env, id: string, refs: Ref[]): D1PreparedStatement[] {
   const stmts = [env.DB.prepare("DELETE FROM refs WHERE from_file = ?1 AND kind != 'property'").bind(id)];
   if (refs.length) {
     stmts.push(env.DB.prepare(
@@ -276,7 +279,26 @@ export async function ensureHome(env: Env, userId: string): Promise<void> {
 
 /** A fixed folder or a settings page: made by the server, never renamed, moved, copied or deleted. */
 const kept = (f: { fixed: string | null; type: string }) => !!f.fixed || f.type === "settings";
+/** The properties the app brings (system.ts) stay in Settings, once each. */
+async function assertNoSystem(env: Env, ids: readonly string[], what: string) {
+  const f = await env.DB.prepare("SELECT name FROM files WHERE type = 'property' AND json_extract(body, '$.system') IS NOT NULL AND id IN (SELECT value FROM json_each(?1)) LIMIT 1").bind(list(ids)).first<{ name: string }>();
+  if (f) throw new HttpError(400, `the property "${f.name}" belongs to the app and cannot be ${what}; it can be hidden on a file type`);
+}
 const keptName = (f: { fixed: string | null; name: string }) => (f.fixed ? `the ${f.name} folder` : `the ${f.name} settings page`);
+
+/**
+ * Many files of a breakdown to the recycle bin at once, or back out of it, in a statement or two however many (breakdowns.ts).
+ * They hold no files of their own but internal ones, which go along; one whose folder is gone comes back at the top level.
+ */
+export const inBin = (env: Env, ids: readonly string[], at: string): D1PreparedStatement => env.DB.prepare(
+  `WITH RECURSIVE down(root, id) AS (SELECT value, value FROM json_each(?1) UNION SELECT down.root, f.id FROM files f JOIN down ON f.internal_of = down.id WHERE f.deleted_at IS NULL)
+   UPDATE files SET deleted_at = ?2, deleted_with = nullif(d.root, d.id) FROM down d WHERE d.id = files.id AND files.deleted_at IS NULL`,
+).bind(list(ids), at);
+export const outOfBin = (env: Env, ids: readonly string[], at: string): D1PreparedStatement[] => [
+  env.DB.prepare("UPDATE files SET deleted_at = NULL, deleted_with = NULL WHERE deleted_with IN (SELECT value FROM json_each(?1))").bind(list(ids)),
+  env.DB.prepare(`UPDATE files SET deleted_at = NULL, deleted_with = NULL, updated_at = ?2, container = (SELECT c.id FROM files c WHERE c.id = files.container AND c.deleted_at IS NULL)
+    WHERE deleted_with IS NULL AND id IN (SELECT value FROM json_each(?1))`).bind(list(ids), at),
+];
 
 /** Live ids, the given ones first, with everything inside them and their internal files. */
 const DOWN = `WITH RECURSIVE down(id) AS (
@@ -472,6 +494,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (t.type === "preset" && stored && save && b.body !== undefined) await assertPresetChange(env, fid, parseBody(stored) as unknown as PresetBody, save.body as unknown as PresetBody);
 
     if (t.type === "property" && save && (!stored || b.body !== undefined) && root.projectId) await assertComposed(env, root.projectId, { id: fid, name }, save.body as unknown as PropertyDef, stored ? (parseBody(stored) as unknown as PropertyDef) : null);
+    if (t.type === "property" && save && (save.body.system ?? null) !== ((stored ? parseBody(stored).system : null) ?? null)) throw new HttpError(400, "a property the app brings is made by the server and stays one");
     if (t.type === "naming" && save && root.projectId) await assertShownAs(env, root.projectId, save.body, stored ? parseBody(stored) : null);
 
     // A changed definition takes the values it has along, in the same batch; one that would lose something stops the save.
@@ -484,7 +507,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
     }
 
     const at = now();
-    const stmts: D1PreparedStatement[] = [];
+    const system = stored ? [] : await systemStatements(env, root.projectId, t.type, tenant.userId, at);
+    const stmts: D1PreparedStatement[] = [...system];
     if (stored) {
       stmts.push(env.DB.prepare("UPDATE files SET name = ?2, container = ?3, updated_at = ?4, body = coalesce(?5, body), body_version = coalesce(?6, body_version) WHERE id = ?1")
         .bind(fid, name, container, at, save ? JSON.stringify(save.body) : null, save?.version ?? null));
@@ -502,7 +526,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (stored && t.lockable) await tellRoom(env, fid, { type: "saved" });
     if (underParent) await tellRoom(env, parent!.id, { type: "saved" });
     // The root's watchers read this file only, unless the write reached others: a definition's values, references to a new file.
-    if (!redefined && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
+    if (!redefined && !system.length && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
     return json({ file: await fileOut(env, fid) }, stored ? 200 : 201);
   });
 
@@ -533,6 +557,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const { rows } = await loadFiles(ctx, ids);
     const fixed = rows.find(kept);
     if (fixed) throw new HttpError(400, `${keptName(fixed)} cannot be deleted`);
+    await assertNoSystem(env, ids, "deleted");
     // An optics preset that frames use is archived instead, also when it would go with a folder.
     const inside = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type, f.name FROM files f WHERE f.type = 'preset' AND f.id IN (SELECT id FROM down)`).bind(list(ids)).all<{ id: string; type: string; name: string }>()).results;
     await assertPresetsFree(env, inside);
@@ -619,6 +644,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (await findFile(ctx, copyId, "editor")) return json({ file: await fileOut(env, copyId) });
     if (src.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     if (kept(src)) throw new HttpError(400, `${keptName(src)} cannot be copied`);
+    await assertNoSystem(env, [src.id], "copied");
     const wrongName = b.name === undefined ? null : nameError(b.name);
     if (wrongName) throw new HttpError(400, wrongName);
     const tail = " copy";

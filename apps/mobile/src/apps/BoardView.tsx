@@ -1,8 +1,9 @@
 import { Fragment, useState, type ReactElement } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
-import { authHeaders, sketchImageUrl, type FileRec } from "../api";
+import type { FileRec } from "../api";
 import type { Shelf } from "../browse/parts";
+import { renderSource, useSource } from "../media/cache";
 import { libraryFile, loadLibrary } from "../media/library";
 import { Block, Button, Header, Hint, Layers, Screen, toast, useTheme } from "../ui";
 import { EditorWeb } from "./SketchView";
@@ -15,15 +16,13 @@ import { hasPage, PAGES } from "./pages";
 export function BoardPage({ board, shelf, back, onEdit }: { board: FileRec; shelf: Shelf; back: () => void; onEdit: () => void }) {
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
-  // The picture that could not be loaded; a newer one is tried again.
-  const [failed, setFailed] = useState<string | null>(null);
-  const uri = board.rendered ? sketchImageUrl(board, "render") : null, w = width - 32, h = height * 0.62;
+  const { source, away, onError } = useSource(board.rendered ? renderSource(board, "render") : null), w = width - 32, h = height * 0.62;
   return (
     <Screen header={<Header title={shelf.names.label(board)} sub={shelf.names.line(board, "Board")} onBack={back} actions={[{ icon: "edit", label: "Edit the board", onPress: onEdit }]} />}>
-      {uri && failed !== uri
+      {board.rendered && !away
         // Without a colour of its own a board is transparent: it needs a ground to be seen on.
-        ? <View style={{ alignItems: "center", paddingVertical: 16 }}><Image source={{ uri, headers: authHeaders() }} contentFit="contain" cachePolicy="disk" onError={() => setFailed(uri)} accessibilityLabel={`The board “${shelf.names.label(board)}”`} style={{ width: w, height: h, backgroundColor: c.surface }} /></View>
-        : <Block><Hint>{uri ? "The board’s picture cannot be shown without a connection." : "Nothing is on this board yet."}</Hint></Block>}
+        ? <View style={{ alignItems: "center", paddingVertical: 16 }}><Image source={source} contentFit="contain" cachePolicy="disk" onError={onError} accessibilityLabel={`The board “${shelf.names.label(board)}”`} style={{ width: w, height: h, backgroundColor: c.surface }} /></View>
+        : <Block><Hint>{board.rendered ? "The board’s picture cannot be shown without a connection." : "Nothing is on this board yet."}</Hint></Block>}
       <Block><Button kind="secondary" icon="edit" label="Edit the board" onPress={onEdit} /></Block>
     </Screen>
   );
