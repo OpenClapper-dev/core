@@ -5,6 +5,8 @@ import type { IconName } from "../ui";
 const GLYPHS: Record<string, IconName> = {
   folder: "folder", shortcut: "shortcut", photo: "image", collection: "layers", shot: "slate", set: "home", location: "location", sketch: "brush", board: "board",
   timeline: "film", flow: "timeline", filter: "filter", preset: "lens", shotlist: "list", progression: "slideshow",
+  // A script and what its breakdown makes (#619).
+  script: "script", scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair",
 };
 
 export const kindOf = (type: string): { glyph: IconName; label: string; plural: string } => { const t = fileType(type); return { glyph: GLYPHS[type] ?? "file", label: t?.label ?? type, plural: t?.plural ?? type }; };

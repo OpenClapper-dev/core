@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BrowserLayout, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { BREAKDOWN_TYPES, isBreakdownType, type BreakdownType } from "@openclapper/model";
+import { BrowserLayout, dockShow, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { remember, remembered, useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
 import { addStarter, labelOf } from "../props";
 import type { FileRec, Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, ungroup } from "../collections";
-import { kindOf, makeableIn, targetOf } from "../fileKinds";
+import { hasWindow, inParts, kindOf, makeableIn, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
@@ -14,6 +15,7 @@ import { bind, useKeys } from "../keys";
 import { keyFor } from "../shortcuts";
 import { count } from "../count";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
+import { importScripts, isScriptFile, SCRIPT_FILES } from "../script/importScript";
 import { previewImport } from "../importDialog";
 import { usePanels } from "../panels";
 import { MapView, positionOf } from "../places/map";
@@ -26,9 +28,9 @@ import { BinView } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
-export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "boards" | "timelines";
+export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "boards" | "timelines" | "scripts" | `all-${BreakdownType}`;
 /** The entries set to one file type. */
-const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", boards: "board", timelines: "timeline" };
+const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", boards: "board", timelines: "timeline", scripts: "script", ...Object.fromEntries(BREAKDOWN_TYPES.map((t) => [`all-${t}`, t])) };
 /** What a type's entry lists: the folders that hold the type (the default), or everything without folders; Photos also its collections, or the photos in none. */
 type Mode = "folders" | "all" | "collections" | "loose";
 /** `folder`: a folder or a collection; `show`: a file to select in it. */
@@ -38,8 +40,10 @@ const PHOTOS = ["photo", "collection"];
 
 /** The quick-access entries of the side bar (#426): the one browser set to a type, like an OS's Pictures or Documents. */
 const QUICK: { id: Entry; label: string; icon: IconName }[] = [
-  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "boards", label: "Boards", icon: "board" }, { id: "timelines", label: "Timelines", icon: "timeline" },
+  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "boards", label: "Boards", icon: "board" }, { id: "timelines", label: "Timelines", icon: "timeline" }, { id: "scripts", label: "Scripts", icon: "script" },
 ];
+/** What a script's breakdown makes, under a heading of its own once the project has a script or one of them. */
+const breakdown = (): typeof QUICK => BREAKDOWN_TYPES.map((t) => ({ id: `all-${t}`, label: kindOf(t).plural, icon: kindOf(t).glyph }));
 
 /** The entry that is Files narrowed to a type; null where there is none. */
 export const entryOf = (type: string): Entry | null => (type === "photo" ? "media" : (Object.keys(TYPED) as Entry[]).find((e) => TYPED[e] === type) ?? null);
@@ -202,6 +206,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const open = (f: FileRec) => {
     if (kindOf(f.type).holds) { go({ folder: f.id }); return; }
     if (f.type === "filter") { showFilter(f.id); return; }
+    // Its properties are all there is to open: they are beside the list.
+    if (!hasWindow(f.type)) { b.selectOnly(f.id); setPanels(dockShow(panels, "info")); return; }
     if (f.type === "photo") { launch({ app: "photo", resource: { type: "photo", id: f.id }, title: f.name, state: { list: b.ids.filter((id) => map.get(id)?.type === "photo") } }); return; }
     ops.openFile(f, map);
   };
@@ -217,8 +223,11 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   /** What a container is called in the import dialog ("into …"). */
   const whereOf = (container: string | null) => { const c = container ? map.get(container) : undefined; return c ? `“${labelOf(c)}”` : `${rootLabel}, ${media ? "in no collection" : "at the top level"}`; };
   const importAll = (list: FileList | File[], container = here) => {
-    if (home) { toast("Open a project to import photos", { tone: "info" }); return; }
-    previewImport(root, list, container, whereOf(container));
+    if (home) { toast("Open a project to import files", { tone: "info" }); return; }
+    // Screenplays become scripts, everything else is taken as a photo; a script does not lie in a collection.
+    const all = [...list], scripts = media ? [] : all.filter(isScriptFile), into = container && map.get(container)?.type === "collection" ? null : container;
+    if (scripts.length) void importScripts(root, scripts, into, (f) => ops.openFile(f, store.byId([...map.values(), f])));
+    if (scripts.length < all.length) previewImport(root, all.filter((f) => !scripts.includes(f)), container, whereOf(container));
   };
   const fromComputer = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
 
@@ -263,8 +272,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const emptyMenu = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest("tr, .oc-filecard, .oc-browser__fold")) return;
     contextMenu(e, [
-      !home && { id: "import", label: "Import photos…", icon: "upload", run: () => picker.current?.click() },
-      ...makeable.map((m): MenuEntry => ({ id: `new-${m.type}`, label: `New ${m.label.toLowerCase()}`, icon: m.icon, kbd: m.kbd, run: () => void make(m.type) })),
+      !home && { id: "import", label: media ? "Import photos…" : "Import photos or a script…", icon: "upload", run: () => picker.current?.click() },
+      ...inParts(makeable, (m): MenuEntry => ({ id: `new-${m.type}`, label: `New ${m.label.toLowerCase()}`, icon: m.icon, kbd: m.kbd, run: () => void make(m.type) })),
       { separator: true },
       { id: "all", label: "Select everything listed", icon: "check", kbd: keyFor("files", "all"), disabled: !b.ids.length, run: () => b.setSel(b.ids) },
     ]);
@@ -314,7 +323,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const filterNav = b.filters.length ? [{ label: "Filters", items: b.filters.map((f) => ({ id: `filter:${f.id}`, label: labelOf(f), icon: "filter" as const })) }] : [];
   const filterAt = b.saved ? `filter:${b.saved.id}` : undefined;
   const pickFilter = (id: string) => { showFilter(id.slice(7)); setNav("all"); };
-  const quick = <SidebarNav value={typed ? entry : undefined} onChange={(id) => onEntry(id as Entry)} itemProps={(id) => sidePlace(() => onEntry(id as Entry), () => windowOf.entry(id))} sections={[{ label: "Quick access", items: [...(typed ? [{ id: "files", label: "Folders", icon: "folder" as const }] : []), ...QUICK] }]} />;
+  const broken = (only && isBreakdownType(only)) || (store.getRoot({ project: projectId }).files ?? []).some((f) => f.type === "script" || isBreakdownType(f.type));
+  const quick = <SidebarNav value={typed ? entry : undefined} onChange={(id) => onEntry(id as Entry)} itemProps={(id) => sidePlace(() => onEntry(id as Entry), () => windowOf.entry(id))} sections={[{ label: "Quick access", items: [...(typed ? [{ id: "files", label: "Folders", icon: "folder" as const }] : []), ...QUICK] }, ...(broken ? [{ label: "Breakdown", items: breakdown() }] : [])]} />;
   /** A folder tree with its root; one of them is this window's (`inHome` is where the window stands). */
   const tree = (top: string, label: string, icon: IconName, inHome: boolean) => {
     const mine = inHome === home, to = (id: string) => (id === top ? null : id);
@@ -381,10 +391,10 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
         kind: "window", slate: appSlate("files"), name: plural,
         action: (
           <>
-            {!home && !only && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" aria-label="Import photos" onClick={() => picker.current?.click()}><span className="st-wide">Import</span></Button>}
+            {!home && (!only || only === "script") && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" aria-label={media ? "Import photos" : only ? "Import a script" : "Import photos or a script"} onClick={() => picker.current?.click()}><span className="st-wide">Import</span></Button>}
             {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {m.label.toLowerCase()}</Button>)
-              : makeable.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={makeable.map((m) => ({ id: m.type, label: m.label, icon: m.icon, kbd: m.kbd }))} onSelect={(type) => void make(type)} />}
-            <input ref={picker} type="file" accept={IMAGE_TYPES} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
+              : makeable.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={inParts(makeable, (m) => ({ id: m.type, label: m.label, icon: m.icon, kbd: m.kbd }))} onSelect={(type) => void make(type)} />}
+            <input ref={picker} type="file" accept={media ? IMAGE_TYPES : only === "script" ? SCRIPT_FILES : `${IMAGE_TYPES},${SCRIPT_FILES}`} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
           </>
         ),
         dock: { layout: panels, onLayoutChange: setPanels, onReset: resetPanels }, panels: { places: placesPanel, inspector: { id: "info" } },

@@ -18,6 +18,7 @@ A definition is a file of the type `property` in the project's **Settings** fold
 | `section` | A heading that groups properties in lists; visual only |
 | `attached` | `[{ type, hidden? }]`: the file types that carry it; hidden keeps the values |
 | `order` | Its place in the catalogue |
+| `system` | The key of a property the app brings ([below](#the-apps-own-properties)) |
 
 **Light.** Its values are fixed, not options: `dawn`, `golden` (golden hour), `day`, `dusk`, `night` (`LIGHTS`); no value means any time. A fixed set so the shot list, and any other app that plans by the light, can rely on it: meant to stay. Not on any file type by itself: make such a property and attach it (the shot list reads the first one shown on shots, [shot list](shot-list.md)). In filters it is a choice.
 
@@ -35,7 +36,14 @@ Any part may have `short` (the type's short form), `digits` (a number padded to 
 
 Properties are stored by id, so a rename breaks nothing. A property that would be made from itself, on whatever way (a part, a fallback, a counter's group or order), is refused, and so is one that names a property the project does not have; one that is purged later reads as empty and does not stop other changes (`composedProblems`). `unique` marks the files whose value another file has too, among all files the property is on; nothing is refused.
 
-**Kinds**: system properties (name, type, created, updated, created by) are not definitions and only the name is editable; facts of a file type (a photo's size, time taken, angle of view, device) are read-only; definitions are the project's. The fourth kind, provided by an app or extension, is reserved.
+**Kinds**: system properties (name, type, created, updated, created by) are not definitions and only the name is editable; facts of a file type (a photo's size, time taken, angle of view, device) are read-only; definitions are the project's. The fourth kind, provided by an app or extension: next.
+
+<a id="the-apps-own-properties"></a>**The app's own properties** ([#619](https://github.com/OpenClapper-dev/core/issues/619), `packages/model/src/breakdown.ts`). What a script's breakdown fills: a scene's number, INT/EXT, time of day, set, synopsis, script and what it needs, and a shot's scene ([the list](script.md#the-types-of-a-breakdown)). They are definitions in the catalogue like any other, so columns, filters, lanes, areas and composed properties read them the same way; `system` says which one it is, and an app finds it by that, never by its name.
+
+- **Made by the server** with the project's first script or file of a breakdown, all at once and once only (`apps/worker/src/system.ts`). A project without a script has none.
+- **Fixed**: the field type, what a reference refers to, the app's own options, the file type it belongs on. It cannot be deleted, copied, or made by hand. The rule is `systemError`; the Worker checks it on every save.
+- **The project's**: its name, section, place, the labels, colours and abbreviations of options, more options, more file types, and hiding it on a type.
+- In Settings › Properties they stand under "Provided by apps and extensions"; "Edit with AI" leaves them out.
 
 **Deleting** a definition bins it with its values; restoring brings both back; purging removes them and the references they kept.
 
@@ -111,7 +119,7 @@ Over names and property values as text (choices by label, references by the labe
 
 ## Filters (`packages/model/src/filters.ts`)
 
-A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view), what a file belongs to (`belongs:shot`, `belongs:set`, `belongs:location`, `belongs:timeline`) and any property (`p:<id>`), with the operators of its kind:
+A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view), what a file belongs to (`belongs:shot`, `belongs:scene`, `belongs:set`, `belongs:location`, `belongs:timeline`) and any property (`p:<id>`), with the operators of its kind:
 
 | Kind | Fields | Operators |
 | --- | --- | --- |
@@ -120,7 +128,7 @@ A saved query, itself a file of the type `filter`: a group of rules joined by **
 | date | Created, changed, taken, date | is, before, after, between, is in the last (so many days, to the minute for created, changed and taken), is empty, is set |
 | enum | Type, single choice, yes / no | is, is not, is one of, is none of, is empty, is set |
 | set, ref | Multiple choice, reference, folder | is one of, is none of, is empty, is set |
-| belongs | Belongs to shot, set, location, timeline | is one of, is none of |
+| belongs | Belongs to shot, scene, set, location, timeline | is one of, is none of |
 | presence | Position | is empty, is set |
 
 A light property is an enum (its five values).
@@ -131,7 +139,8 @@ A light property is an enum (its five values).
 - the timeline one of whose clips shows it;
 - the shot whose progression shows it;
 - the file it lives in (an internal file);
-- a set or location that one of its reference properties names (a shot its set, a set its locations; only upward, so a shot that names another shot is not part of it);
+- a set or location that one of its reference properties names (a shot its scene, a scene its set, a set its locations; only upward, so a shot that names another shot is not part of it);
+- the scene that names it as something it needs (a character, a prop);
 
 and to everything those belong to. Never to itself. A photo a sketch is drawn on does not belong to the sketch's shot. What is placed on a board belongs to the board, and so does what that holds. A file in the recycle bin ends the chain.
 

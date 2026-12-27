@@ -11,6 +11,8 @@ D1 (SQLite) database `openclapper-db`, schema in `apps/worker/migrations/`. Stor
 | `0001_rewrite_baseline.sql` | The baseline of the rewrite: the whole schema as the build steps B0 to B10 left it (their thirteen migrations had only run on local databases and were folded into this file before the first deployment, #383). For databases created new: it carries nothing over, and it fails on purpose on a database of the first app |
 | `0002_drop_mesh_key_backup.sql` | Drops the sealed mesh key backup (#546) |
 | `0003_drop_id_properties.sql` | Deletes the property definitions of the interim type `id` (#609); they held no values |
+| `0004_sketches.sql`, `0005_tracks.sql` | Sketches instead of canvases (#610); progressions and timelines with tracks (#611). Both delete what they replace |
+| `0006_checkpoints.sql` | The table `checkpoints` (#619) |
 
 A new numbered file for every change; an applied one is never edited.
 
@@ -49,6 +51,10 @@ A new numbered file for every change; an applied one is never edited.
 `frames(photo_id → files CASCADE, frame_id, preset_id, focal)`: the frames of a photo, rewritten from its body on every save, so whether a preset's lens is in use is one query ([optics](features/optics.md)).
 
 `renders(file_id → files CASCADE, part render|thumbnail, type, bytes, at)`: the flattened images of a sketch, a [board](features/board.md), a progression or a timeline (its stage at the start) in R2 under `renders/<file id>/<part>` (under `sketches/` until #610's Board, on `main` for a day: a sketch saved then shows no picture until it is saved again). Migration 0004 (#610) deleted every canvas, as the sketch was called; their images under `canvases/` are orphaned. Migration 0005 (#611) deleted every progression and every timeline, in the recycle bin too, with what was made inside them (overlays), the shortcuts, pins and values that named one and the master timelines; the images of the overlays under `renders/` are orphaned.
+
+`checkpoints(id, file_id → files CASCADE, name, auto, created_at, created_by → users SET NULL, body JSON, body_version)`: copies of a file's body its writer can go back to ([script](features/script.md#checkpoints)), for types that say so in the model (`checkpoints`; so far a script). `auto` is 1 for one the app set before a roll back. In D1 and not in R2: a roll back writes the file and the checkpoint before it in one batch, and a checkpoint goes with its file. A script of 120 pages is about 0.4 MB, so 100 checkpoints of one are about 40 MB; lists never read the bodies.
+
+**Scripts and their breakdown (#619).** A file of the type `script` holds a screenplay ([script](features/script.md#the-file)): body `{ title?, elements: [{ id, type, text, number?, tags? }] }`, its tags' files as `target` references. Scenes, characters, extras, props, vehicles, costumes, make-up, animals, sounds, special effects and set dressing are types of their own with an empty body: what is known of them is property values. The app's own properties for them are definitions with `system`, the property's key; their ids follow from the project's id and the key (`apps/worker/src/system.ts`).
 
 What the files of a type are shown as instead of their name (#609) is no column: it is `shownAs`, a definition's id, in the body of the type's `naming` file. Nothing cleans it up when the definition is purged; it then reads as the name.
 

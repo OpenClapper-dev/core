@@ -46,7 +46,7 @@ export interface FilesTarget {
 }
 
 const OWN_WINDOW: readonly OwnerType[] = ["shot", "set", "location"];
-const ICON = { shot: "slate", set: "home", location: "location", timeline: "timeline", board: "board" } as const;
+const ICON = { shot: "slate", scene: "scene", set: "home", location: "location", timeline: "timeline", board: "board" } as const;
 const isOwner = (type: string): type is OwnerType => type in ICON;
 const isIn = (t: FilesTarget) => t.at ?? `in ${t.where}`, isInUp = (t: FilesTarget) => { const s = isIn(t); return s[0].toUpperCase() + s.slice(1); };
 const addTo = (t: FilesTarget) => t.act ?? `Add to ${t.where}`;

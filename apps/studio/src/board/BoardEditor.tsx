@@ -416,7 +416,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   );
   // Long lists, and nothing in them depends on the view: they are left alone while it moves.
   const quiet = [objects, files, sel, asking, panels, locked];
-  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={naming ? "the area stands for the next one" : replacing ? "the next one replaces the selected file" : "photos, sketches, shots, sets and locations only"} disabled={locked} alone={hosted} session={session} />, quiet);
+  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={naming ? "the area stands for the next one" : replacing ? "the next one replaces the selected file" : "photos, sketches, shots, places and breakdown only"} disabled={locked} alone={hosted} session={session} />, quiet);
   const layers = useMemo(() => <PropertyList {...ro}><DrawLayers draw={draw} /></PropertyList>, [...quiet, draw.open]);
 
   // By finger there is no pasting and no dragging in from outside: pictures of this device are chosen.

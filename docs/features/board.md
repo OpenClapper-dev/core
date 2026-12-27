@@ -16,7 +16,7 @@ A body `{ surface, objects, colours? }`:
 
 - **Places and sizes**: a board has no width to take fractions of. 1 is 1000 px of the board (`BOARD_UNIT`), counted from its zero, which stands in the middle of the view at rest; an object lies at most a million px away. Line widths and text sizes are then px of the board.
 - **References**: one `placed` reference per file, however often it is placed, in the order of the stack, then one `target` reference per file that only an area stands for; the Worker checks that they fit the objects. So "Used in" names the board, "Belongs to board" finds what is on it, and a copy of a file made with its board shows the copy.
-- **What can be placed**: photos, sketches, shots, sets and locations (`PLACEABLE`). A collection is placed as its photos. Not a board, so none can show itself, and nothing without a picture (flows, timelines, shot lists, filters).
+- **What can be placed**: photos, sketches, shots, sets, locations and what a [script's breakdown](script.md#the-types-of-a-breakdown) makes, which has no picture and stands there by its icon (`PLACEABLE`). A collection is placed as its photos. Not a board, so none can show itself, and nothing without a picture (flows, timelines, shot lists, filters).
 - **A file that is gone**: in the recycle bin it keeps its place and says so; it is back when it is restored; so does one that went there with another file (a sketch inside a shot). One deleted for good, or of another project, is let go with the next save: the reference is dropped and `file` (or the area's `link.file`) becomes null, never a refusal.
 - At most 5,000 objects and 2,000 different files.
 

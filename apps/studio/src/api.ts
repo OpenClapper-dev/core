@@ -142,6 +142,20 @@ export const deleteMember = (workspaceId: string, userId: string) => send<unknow
 /** 204 on success; a wrong current password is 403 (not 401, which would read as signed out). */
 export const changePassword = (current: string, password: string) => send<unknown>("POST", "/api/auth/password", { current, password });
 
+// ---------- Checkpoints (docs/features/script.md) ----------
+
+/** A copy of a file's body to go back to. `name` empty: shown by its time; `auto`: set by the app before a roll back. */
+export interface Checkpoint { id: string; name: string; auto: boolean; created_at: string; created_by: string | null }
+export const fetchCheckpoints = (id: string) => get<{ checkpoints: Checkpoint[] }>(`/api/files/${id}/checkpoints`).then((x) => x.checkpoints);
+export const fetchCheckpoint = (id: string, checkpoint: string) => get<{ checkpoint: Checkpoint & { body: Record<string, unknown> } }>(`/api/files/${id}/checkpoints/${checkpoint}`).then((x) => x.checkpoint);
+/** Sets one of the file as it is stored (`holder`: this window's lock), or names one that is there. */
+export const putCheckpoint = (id: string, checkpoint: string, name?: string, holder?: string) =>
+  request<{ checkpoint: Checkpoint }>(`/api/files/${id}/checkpoints/${checkpoint}`, { method: "PUT", headers: { "content-type": "application/json", ...(holder ? { "x-lock-holder": holder } : {}) }, body: JSON.stringify(name === undefined ? {} : { name }) }).then((x) => x.checkpoint);
+export const deleteCheckpoint = (id: string, checkpoint: string) => send<unknown>("DELETE", `/api/files/${id}/checkpoints/${checkpoint}`);
+/** Rolls the file back to one; `kept`: the checkpoint that holds what it was before, null when one did already. */
+export const restoreCheckpoint = (id: string, checkpoint: string, holder: string) =>
+  request<{ file: FileRec; kept: string | null }>(`/api/files/${id}/checkpoints/${checkpoint}/restore`, { method: "POST", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: JSON.stringify({ id: crypto.randomUUID() }) });
+
 // ---------- Sketches and the edit lock (docs/features/sketch.md) ----------
 
 export interface Lock { by: string; until: string }

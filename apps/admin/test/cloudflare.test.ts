@@ -99,7 +99,8 @@ describe("the overlay", () => {
 
 describe("the cron", () => {
   test("keeps yesterday's totals per metric; without a token it does nothing", async () => {
-    const t0 = Date.now() + 7_200_000;
+    // Now itself: a later time would count "yesterday" from another day in the last hours before midnight (UTC), and nothing has asked for two days yet, so the cache is not in the way.
+    const t0 = Date.now();
     expect(await snapshotCloudflare(on, t0)).toBeGreaterThan(0);
     const rows = (await env.DB.prepare("SELECT metric, value FROM cf_usage_daily WHERE day = ?1 ORDER BY metric").bind(yesterday).all<{ metric: string; value: number }>()).results;
     expect(Object.fromEntries(rows.map((r) => [r.metric, r.value]))).toMatchObject({ "r2.bytes.total": 7 * GB + 1536, "worker.requests": 400, "worker.errors": 2 });

@@ -71,15 +71,17 @@ function read(answer: string, mode: Mode, defs: Definition[], files: readonly Fi
   const items = list.map((e, i): Item => {
     if (typeof e !== "object" || e === null) return { key: `${i}`, kind: "new", name: "Unreadable", after: { field: "text", attached: [], order: 0 }, changes: [], problems: ["The entry is not an object."] };
     const before = e.id ? defs.find((d) => d.id === e.id) : undefined;
+    // The app's own properties are not in the prompt; an answer that names one all the same changes nothing.
+    const apps = before?.def.system ? ["It is a property of the app and is changed in its own editor."] : [];
     if (e.remove) {
       const n = before ? usesOf(files, before.id) : 0;
       return {
         key: `${i}`, kind: "removed", before, name: before?.name ?? String(e.id ?? "Unknown"), after: before?.def ?? { field: "text", attached: [], order: 0 },
         changes: [{ what: "Deleted", cost: n ? `${n} ${n === 1 ? "file has" : "files have"} a value. The property goes to the recycle bin with its values; restoring it brings both back.` : "No file has a value. The property goes to the recycle bin and can be restored." }],
-        problems: !before ? [`It asks to delete a property “${e.id ?? ""}” that does not exist.`] : mode === "add" ? ["It deletes a property, but only adding was asked for."] : [],
+        problems: apps.length ? apps : !before ? [`It asks to delete a property “${e.id ?? ""}” that does not exist.`] : mode === "add" ? ["It deletes a property, but only adding was asked for."] : [],
       };
     }
-    const problems: string[] = [];
+    const problems: string[] = [...apps];
     const name = typeof e.name === "string" ? e.name.trim().slice(0, 120) : "";
     if (!name) problems.push("It has no name.");
     const field = (FIELD_TYPES as readonly string[]).includes(String(e.type)) ? (e.type as FieldType) : null;
@@ -148,7 +150,7 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const prompt = buildPrompt(mode, request, defs);
+  const prompt = buildPrompt(mode, request, defs.filter((d) => !d.def.system));
   const { items, error } = read(answer, mode, defs, files);
   const good = items.filter((i) => !i.problems.length), bad = items.filter((i) => i.problems.length);
   const take = good.filter((i) => !skip.includes(i.key));

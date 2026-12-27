@@ -212,6 +212,36 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Double-click | Open the placed file, or the one an area stands for, in its own window |
 | Ctrl + V | Paste a copied image at the pointer |
 
+## Script
+
+| Keys | What |
+| --- | --- |
+| ↵ | The next element: action after a heading, dialogue after a character; twice after dialogue, action |
+| Shift + ↵ | Another paragraph of the same element |
+| Tab | On an empty line the next element type; after action a character, in dialogue a parenthetical |
+| Shift + Tab | The element type before |
+| ↓ / ↑ | Through the characters, places and times offered; Enter or Tab takes one, Esc closes them |
+| Ctrl + A | Select the whole script |
+| Alt + 1 | Make it a scene heading |
+| Alt + 2 | Make it action |
+| Alt + 3 | Make it a character |
+| Alt + 4 | Make it a parenthetical |
+| Alt + 5 | Make it dialogue |
+| Alt + 6 | Make it a transition |
+| Alt + 7 | Make it a shot |
+| Alt + 8 | Make it a section |
+| Alt + 9 | Make it a synopsis |
+| Alt + 0 | Make it a note |
+| Alt + ↑ | To the scene before |
+| Alt + ↓ | To the next scene |
+| Ctrl + F | Find in the script |
+| F3 / Ctrl + G | Next match |
+| Shift + F3 | Previous match |
+| Ctrl + S | Save now (it saves by itself a moment after the last key) |
+| Ctrl + Shift + S | Set a checkpoint |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z | Redo |
+
 ## Start screens (an app opened without a file)
 
 | Keys | What |

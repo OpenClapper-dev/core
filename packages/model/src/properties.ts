@@ -9,6 +9,7 @@
 
 import { isDate } from "./dates.ts";
 import { patternError, type Pattern } from "./pattern.ts";
+import { systemError } from "./breakdown.ts";
 
 export const FIELD_TYPES = ["text", "long", "number", "yesno", "choice", "multi", "date", "reference", "position", "light", "composed"] as const;
 export type FieldType = (typeof FIELD_TYPES)[number];
@@ -61,6 +62,8 @@ export interface PropertyDef {
   unique?: boolean;
   /** Optional heading that groups properties in the list; visual only. */
   section?: string;
+  /** A property the app itself brings (breakdown.ts), by its key; what the app relies on in it is fixed, and it is not deleted. */
+  system?: string;
   attached: Attachment[];
   /** Place in the catalogue. */
   order: number;
@@ -85,7 +88,7 @@ export const isChoice = (f: FieldType) => f === "choice" || f === "multi";
 
 /** Null when the definition is valid, else what is wrong. */
 export function definitionError(body: Record<string, unknown>): string | null {
-  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "pattern", "unique", "section", "attached", "order"].includes(k)) return `a property has no "${k}"`;
+  for (const k of Object.keys(body)) if (!["field", "options", "dependsOn", "targets", "many", "unit", "pattern", "unique", "section", "system", "attached", "order"].includes(k)) return `a property has no "${k}"`;
   const f = body.field;
   if (!(FIELD_TYPES as readonly unknown[]).includes(f)) return `field must be one of: ${FIELD_TYPES.join(", ")}`;
   const field = f as FieldType;
@@ -121,6 +124,7 @@ export function definitionError(body: Record<string, unknown>): string | null {
     if (body.many !== undefined && typeof body.many !== "boolean") return "many is yes or no";
   } else if (body.targets !== undefined || body.many !== undefined) return "only a reference has targets";
   if (body.unit !== undefined && (field !== "number" || typeof body.unit !== "string" || body.unit.length > 12)) return "only a number has a unit, of at most 12 characters";
+  if (body.system !== undefined) { const e = systemError(body); if (e) return e; }
   if (field === "composed") return body.unique !== undefined && typeof body.unique !== "boolean" ? "unique is yes or no" : patternError(body.pattern);
   return body.pattern !== undefined || body.unique !== undefined ? "only a composed property has a pattern" : null;
 }

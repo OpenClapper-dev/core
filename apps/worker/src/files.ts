@@ -7,6 +7,7 @@ import type { Ctx, Env } from "./index.ts";
 import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
 import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
+import { systemStatements } from "./system.ts";
 import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
 
 /**
@@ -196,7 +197,7 @@ async function assertRefTargets(env: Env, root: { projectId: string | null; user
  * Bodies that name files (a board's placed ones, a timeline's clips) let go of those that are gone for good, or were never of this root: the
  * reference is dropped and the body says so, so a stale save goes through. One in the recycle bin stays: it may come back.
  */
-async function letGo(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, save: { body: Body; refs: Ref[] | null }): Promise<void> {
+export async function letGo(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, save: { body: Body; refs: Ref[] | null }): Promise<void> {
   if (!t.forget || !save.refs?.length) return;
   const { results } = await env.DB.prepare(`SELECT t.id FROM files t WHERE t.id IN (SELECT value FROM json_each(?1)) AND ${inRoot("t", 2)}`)
     .bind(JSON.stringify(save.refs.map((r) => r.to)), root.projectId, root.userId).all<{ id: string }>();
@@ -229,7 +230,7 @@ export const changedOnly = (ctx: Ctx, ...ids: string[]) => { for (const id of id
 export const pointedAt = async (env: Env, id: string) => !!(await env.DB.prepare("SELECT 1 FROM refs WHERE to_file = ?1 LIMIT 1").bind(id).first());
 
 /** The statements that replace a file's own references (everything but what property values keep). */
-function writeRefs(env: Env, id: string, refs: Ref[]): D1PreparedStatement[] {
+export function writeRefs(env: Env, id: string, refs: Ref[]): D1PreparedStatement[] {
   const stmts = [env.DB.prepare("DELETE FROM refs WHERE from_file = ?1 AND kind != 'property'").bind(id)];
   if (refs.length) {
     stmts.push(env.DB.prepare(
@@ -276,6 +277,11 @@ export async function ensureHome(env: Env, userId: string): Promise<void> {
 
 /** A fixed folder or a settings page: made by the server, never renamed, moved, copied or deleted. */
 const kept = (f: { fixed: string | null; type: string }) => !!f.fixed || f.type === "settings";
+/** The properties the app brings (system.ts) stay in Settings, once each. */
+async function assertNoSystem(env: Env, ids: readonly string[], what: string) {
+  const f = await env.DB.prepare("SELECT name FROM files WHERE type = 'property' AND json_extract(body, '$.system') IS NOT NULL AND id IN (SELECT value FROM json_each(?1)) LIMIT 1").bind(list(ids)).first<{ name: string }>();
+  if (f) throw new HttpError(400, `the property "${f.name}" belongs to the app and cannot be ${what}; it can be hidden on a file type`);
+}
 const keptName = (f: { fixed: string | null; name: string }) => (f.fixed ? `the ${f.name} folder` : `the ${f.name} settings page`);
 
 /** Live ids, the given ones first, with everything inside them and their internal files. */
@@ -472,6 +478,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (t.type === "preset" && stored && save && b.body !== undefined) await assertPresetChange(env, fid, parseBody(stored) as unknown as PresetBody, save.body as unknown as PresetBody);
 
     if (t.type === "property" && save && (!stored || b.body !== undefined) && root.projectId) await assertComposed(env, root.projectId, { id: fid, name }, save.body as unknown as PropertyDef, stored ? (parseBody(stored) as unknown as PropertyDef) : null);
+    if (t.type === "property" && save && (save.body.system ?? null) !== ((stored ? parseBody(stored).system : null) ?? null)) throw new HttpError(400, "a property the app brings is made by the server and stays one");
     if (t.type === "naming" && save && root.projectId) await assertShownAs(env, root.projectId, save.body, stored ? parseBody(stored) : null);
 
     // A changed definition takes the values it has along, in the same batch; one that would lose something stops the save.
@@ -484,7 +491,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
     }
 
     const at = now();
-    const stmts: D1PreparedStatement[] = [];
+    const system = stored ? [] : await systemStatements(env, root.projectId, t.type, tenant.userId, at);
+    const stmts: D1PreparedStatement[] = [...system];
     if (stored) {
       stmts.push(env.DB.prepare("UPDATE files SET name = ?2, container = ?3, updated_at = ?4, body = coalesce(?5, body), body_version = coalesce(?6, body_version) WHERE id = ?1")
         .bind(fid, name, container, at, save ? JSON.stringify(save.body) : null, save?.version ?? null));
@@ -502,7 +510,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (stored && t.lockable) await tellRoom(env, fid, { type: "saved" });
     if (underParent) await tellRoom(env, parent!.id, { type: "saved" });
     // The root's watchers read this file only, unless the write reached others: a definition's values, references to a new file.
-    if (!redefined && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
+    if (!redefined && !system.length && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
     return json({ file: await fileOut(env, fid) }, stored ? 200 : 201);
   });
 
@@ -533,6 +541,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const { rows } = await loadFiles(ctx, ids);
     const fixed = rows.find(kept);
     if (fixed) throw new HttpError(400, `${keptName(fixed)} cannot be deleted`);
+    await assertNoSystem(env, ids, "deleted");
     // An optics preset that frames use is archived instead, also when it would go with a folder.
     const inside = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type, f.name FROM files f WHERE f.type = 'preset' AND f.id IN (SELECT id FROM down)`).bind(list(ids)).all<{ id: string; type: string; name: string }>()).results;
     await assertPresetsFree(env, inside);
@@ -619,6 +628,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (await findFile(ctx, copyId, "editor")) return json({ file: await fileOut(env, copyId) });
     if (src.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     if (kept(src)) throw new HttpError(400, `${keptName(src)} cannot be copied`);
+    await assertNoSystem(env, [src.id], "copied");
     const wrongName = b.name === undefined ? null : nameError(b.name);
     if (wrongName) throw new HttpError(400, wrongName);
     const tail = " copy";

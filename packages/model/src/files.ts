@@ -85,6 +85,8 @@ export interface FileType {
   lockable?: boolean;
   /** Whoever edits it uploads a picture of it with its saves (a sketch, a board, a progression, a timeline): its render and its thumbnail. */
   rendered?: boolean;
+  /** Its writer sets checkpoints of the body to go back to (docs/features/script.md); the server then has to know the references a body implies. */
+  checkpoints?: { refs(body: Body): Ref[] };
   /** The version of the body this code writes. Starts at 1; raised when the shape changes. */
   version: number;
   /** The body of a new file. */

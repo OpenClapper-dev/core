@@ -9,7 +9,7 @@ import { day, type Browser } from "./browser";
 import { targetsLine } from "./bulk";
 import { addToCollection, groupInto } from "./collections";
 import { count } from "./count";
-import { fileSlate, kindOf } from "./fileKinds";
+import { fileSlate, hasWindow, kindOf } from "./fileKinds";
 import * as ops from "./fileOps";
 import * as store from "./files";
 import { toastError } from "./hosts";
@@ -69,10 +69,10 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
       <header className="st-info__head">
         {thumb ? <img className="st-info__pic" src={thumb} alt="" onDblClick={onOpen} /> : <span className="st-info__icon">{icon}</span>}
         <TextInput value={f.name} required disabled={!!f.fixed} aria-label="Name" maxLength={120} onCommit={(to) => store.rename(f, to).catch(toastError)} />
-        <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{k.label}{f.fixed && " · fixed folder"}<span style={{ flex: 1 }} /><Button size="sm" variant="quiet" onClick={onOpen}>Open</Button></span>
+        <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{k.label}{f.fixed && " · fixed folder"}<span style={{ flex: 1 }} />{hasWindow(f.type) && <Button size="sm" variant="quiet" onClick={onOpen}>Open</Button>}</span>
       </header>
       <PropertyList>
-        {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : (
+        {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : hasWindow(f.type) && (
           <PropertySection title={k.label} icon="info">
             <PropertyRow label={k.holds ? "Holds" : f.type === "shortcut" ? "Opens" : "Kind"} value={facts} />
           </PropertySection>
