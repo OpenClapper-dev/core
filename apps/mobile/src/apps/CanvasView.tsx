@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, Text, useWindowDimensions, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { aspectFrame, opticsFrame } from "@openclapper/fov-math";
@@ -75,6 +75,8 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
   );
 }
 
+/** The longest wait for the editor's last save as it closes. */
+const CLOSE_MS = 5000;
 /**
  * The Studio's canvas editor in a web view (05-composition.md: the embedded way first). The web view
  * opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
@@ -84,13 +86,23 @@ export function CanvasWeb({ id, name, onClose, active }: { id: string; name: str
   const { name: theme } = useTheme();
   const s = useStyles();
   const [error, setError] = useState<string | null>(null);
-  const close = () => { void loadLibrary(); onClose(); };
+  const web = useRef<WebView>(null), loaded = useRef(false), wait = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [closing, setClosing] = useState(false);
+  const gone = () => { if (wait.current) clearTimeout(wait.current); wait.current = null; void loadLibrary(); onClose(); };
+  /** The web view goes without a word to its page: the page saves the last change and lets the lock go first, and answers "closed". A second press does not wait. */
+  const close = () => {
+    if (closing || error || !loaded.current) { gone(); return; }
+    setClosing(true);
+    wait.current = setTimeout(gone, CLOSE_MS);
+    web.current?.injectJavaScript('if (window.openclapperClose) window.openclapperClose(); else window.ReactNativeWebView.postMessage("closed"); true;');
+  };
+  useEffect(() => () => { if (wait.current) clearTimeout(wait.current); }, []);
   useBack(close, active);
   return (
     <View style={s.page}>
-      <Header title={name} sub="Canvas · saves on its own" onBack={close} />
+      <Header title={name} sub={closing ? "Saving…" : "Canvas · saves on its own"} onBack={close} />
       {error ? <Block><Text style={s.err}>{error}</Text><Hint>The editor needs a connection to the server.</Hint></Block> : (
-        <WebView source={{ uri: webUrl(`/#/embed/canvas/${id}?theme=${theme}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
+        <WebView ref={web} onLoadEnd={() => { loaded.current = true; }} onMessage={(e) => { if (e.nativeEvent.data === "closed") gone(); }} source={{ uri: webUrl(`/#/embed/canvas/${id}?theme=${theme}`), headers: authHeaders() }} style={{ flex: 1 }} sharedCookiesEnabled thirdPartyCookiesEnabled={false}
           setSupportMultipleWindows={false} startInLoadingState renderLoading={() => <ActivityIndicator style={{ marginTop: 32 }} />}
           onError={(e) => setError(e.nativeEvent.description || "The editor could not be opened")} onHttpError={(e) => setError(`The server answered ${e.nativeEvent.statusCode}`)} />
       )}
