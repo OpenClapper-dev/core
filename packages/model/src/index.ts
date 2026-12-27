@@ -14,6 +14,7 @@ export * from "./optics.ts";
 export * from "./objects.ts";
 export * from "./sketch.ts";
 export * from "./board.ts";
+export * from "./areas.ts";
 export * from "./framing.ts";
 export * from "./drawing.ts";
 export * from "./shot.ts";

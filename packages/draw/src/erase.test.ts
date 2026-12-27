@@ -33,3 +33,8 @@ test("the eraser is round on a wide surface", () => {
   assert.equal(eraseAt([vertical], [0.53, 0.5], 0.05, 2, "whole", id).length, 1);
   assert.equal(eraseAt([vertical], [0.52, 0.5], 0.05, 2, "whole", id).length, 0);
 });
+
+test("areas are left alone, whichever way it erases", () => {
+  const all = [pen("a", [], { kind: "area" })];
+  for (const mode of ["partial", "whole"] as const) assert.equal(eraseAt(all, [0.5, 0.5], 0.1, 1, mode, id), all);
+});

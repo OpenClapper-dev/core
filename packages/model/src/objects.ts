@@ -15,13 +15,22 @@ const text = (v: unknown, max: number) => typeof v === "string" && v.length <= m
 
 export type PenType = "pen" | "marker" | "highlighter" | "brush" | "dashed";
 export const PEN_TYPES: readonly PenType[] = ["pen", "marker", "highlighter", "brush", "dashed"];
-export type ObjKind = "pen" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil" | "file" | "group";
-export const OBJ_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "file", "group"];
+export type ObjKind = "pen" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil" | "file" | "area" | "group";
+export const OBJ_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "file", "area", "group"];
 /** Exposure (stops), contrast and saturation (−1..1): a look belongs to the photo a sketch is drawn on. */
 export interface Look { exposure: number; contrast: number; saturation: number }
 
 /** A placed photo through one of its frames (framing.ts, `throughFrame`): cut to it, or whole with the frame's outline over it. */
 export interface Through { frame: string; as: "crop" | "outline" }
+
+/**
+ * What a file dropped into an area gets (#590, areas.ts): a place in the content of a file; that file as the value of a
+ * reference property; or a value of a choice or a yes/no property. `file` null: the file the area stood for is gone for good.
+ */
+export type AreaLink =
+  | { kind: "content"; file: string | null }
+  | { kind: "file"; property: string; file: string | null }
+  | { kind: "value"; property: string; value: string | boolean };
 
 /**
  * Anything in a drawing. Its place in the list is its place in the stack (last = on top). x, y, w, h
@@ -46,6 +55,8 @@ export interface DrawObject {
   /** A placed file (#576, on a board only): the file of the project it stands for. Null: that file is gone for good. */
   file?: string | null;
   through?: Through;
+  /** An area (#590, on a board only): what it does with a file dropped into it. Absent: nothing, it is a section with a title (`name`, in the colour `stroke`). */
+  link?: AreaLink;
   rot?: number; pen?: PenType;
   /**
    * The chain between width and height (#575): on, its handles scale it in proportion. Absent: off. A stencil and a placed
@@ -71,8 +82,19 @@ export function lookError(l: unknown): string | null {
 
 /** How far from the surface an object may lie, in fractions of it. */
 export const REACH = 10;
-/** What a surface allows its objects: how far they may lie (absent: `REACH`), and whether files are placed on it (a board). */
+/** What a surface allows its objects: how far they may lie (absent: `REACH`), and whether files and areas stand on it (a board). */
 export interface Plane { reach?: number; files?: boolean }
+
+const OPTION = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
+/** Null when what an area does is one of the three things it can do. Whether the file, the property and the value are there is not asked: they may go at any time. */
+export function areaLinkError(l: unknown): string | null {
+  const no = "an area adds to a file's content, or sets a property to a file or a value";
+  if (!isObj(l)) return no;
+  const keys = Object.keys(l).length, file = l.file === null || (typeof l.file === "string" && UUID.test(l.file)), property = typeof l.property === "string" && UUID.test(l.property);
+  if (l.kind === "content") return keys === 2 && file ? null : no;
+  if (l.kind === "file") return keys === 3 && file && property ? null : no;
+  return l.kind === "value" && keys === 3 && property && (typeof l.value === "boolean" || (typeof l.value === "string" && OPTION.test(l.value))) ? null : no;
+}
 
 /** Null when one object is valid; `ids` and `groups` collect what the objects before it took (a flow's stage checks its drawing with it). */
 export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string>, { reach = REACH, files = false }: Plane = {}): string | null {
@@ -93,7 +115,8 @@ export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string
   if (o.icon !== undefined && !text(o.icon, 40)) return "a stencil's name has at most 40 characters";
   if ((o.path !== undefined || o.solid !== undefined) && o.kind !== "stencil") return "only a stencil has a drawing";
   if (![o.path, o.solid].every((d) => d === undefined || (text(d, STENCIL_PATH_MAX) && PATH.test(d as string)))) return `a stencil's drawing is path data of at most ${STENCIL_PATH_MAX} characters`;
-  if (o.kind === "file" && !files) return "files are placed on a board only";
+  if ((o.kind === "file" || o.kind === "area") && !files) return "files and areas are placed on a board only";
+  if (o.link !== undefined) { const e = o.kind === "area" ? areaLinkError(o.link) : "only an area is linked"; if (e) return e; }
   if (o.kind === "file" ? !(o.file === null || (typeof o.file === "string" && UUID.test(o.file))) : o.file !== undefined) return "a placed file names a file, or none when it is gone";
   if (o.through !== undefined && !(o.kind === "file" && isObj(o.through) && Object.keys(o.through).length === 2 && typeof o.through.frame === "string" && LOCAL_ID.test(o.through.frame) && (o.through.as === "crop" || o.through.as === "outline"))) return "a placed photo is shown through a frame, cut to it or outlined";
   if (o.rot !== undefined && !num(o.rot, -3600, 3600)) return "rotation is degrees";

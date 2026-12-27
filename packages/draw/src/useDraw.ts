@@ -9,7 +9,7 @@ import { keepColour, REACH, TEXT_SIZE, type DrawObject, type Colour, type PenTyp
 import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
-import { DRAWN, emptyGroup, hasFill, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
+import { DRAWN, emptyGroup, hasFill, isOwn, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
 import { lockOf, underPoint } from "./locks.ts";
 import { can, freeOf, menuFor, type DrawMenuEntry, type MenuAction, type MenuKey } from "./menu.ts";
 import { measureIn, rgbOf, textFontReady, textZoom } from "./measure.ts";
@@ -40,8 +40,8 @@ const PX: Unit = { name: "px", px: 1 };
 /** Where a selection was made: a pick in the layer list leaves the list in view. */
 export type From = "surface" | "layers";
 
-/** What a surface that has files placed on it (kind "file") says about them; the module knows them by their objects only. */
-export interface PlacedFiles {
+/** What a surface says about the objects only it can show (`isOwn`: placed files, areas); the module knows them by their boxes. */
+export interface OwnObjects {
   /** What stands in the object's box. */
   view: (o: Obj) => ComponentChildren;
   /** What it is called, and its icon, in Layers. */
@@ -94,8 +94,15 @@ export interface DrawSurface {
   theme?: "light" | "dark";
   /** The surface has no edges (a board): `paper` is then only what its fractions are fractions of. */
   endless?: Endless;
-  /** Files are placed on it. */
-  files?: PlacedFiles;
+  /** Objects it shows itself. */
+  own?: OwnObjects;
+  /** What else moves, and is copied, when these objects do (what lies in an area), by id. */
+  carried?: (objects: readonly Obj[], ids: readonly string[]) => readonly string[];
+  /**
+   * Objects were dragged and let go: how everything was before, what was dragged (a group by its id, copies by theirs), what went
+   * along. Called inside the drag's step, with the objects where they are now already handed over.
+   */
+  onDropped?: (before: readonly Obj[], moved: readonly string[], carried: readonly string[]) => void;
   /** Shows a menu at the pointer: the surface's own menu host (#583). Without it a right click does nothing. */
   menu?: (at: MouseEvent, entries: DrawMenuEntry[]) => void;
   /** What a key is called in a hint or the menu. */
@@ -133,8 +140,8 @@ const edgeCursor = (h: Handle, deg: number): DragCursor => {
 const ARROWS: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function useDraw(s: DrawSurface) {
-  const { paper, scale = 1, turned = 0, unit = PX, readonly, endless, files } = s, reach = endless?.reach ?? REACH;
-  const nameOf = (o: Obj) => (o.kind === "file" && files ? files.name(o) : ownName(o));
+  const { paper, scale = 1, turned = 0, unit = PX, readonly, endless, own } = s, reach = endless?.reach ?? REACH;
+  const nameOf = (o: Obj) => (isOwn(o.kind) && own ? own.name(o) : ownName(o));
   const el = useRef<HTMLDivElement>(null);
   /** The document the surface is drawn in, also after it was taken away; none before the first draw. */
   const page = useRef<Document | null>(null);
@@ -211,6 +218,9 @@ export function useDraw(s: DrawSurface) {
   const boundsIn = (os: readonly Obj[], o: Obj): Box => around(o.kind === "group" ? kidsOf(os, o.id) : [o], paper);
   /** The objects a selection moves: itself or a group's members, not the locked ones. */
   const parts = (os: readonly Obj[], which: readonly string[]) => os.filter((o) => o.kind !== "group" && (which.includes(o.id) || (!!o.group && which.includes(o.group))) && !frozenIn(os, o));
+  /** What goes along when these are moved, by id, and as objects: also what is locked, or it would be left behind. */
+  const alongWith = (which: readonly string[]) => { const moved = parts(live.current, which); return moved.length ? now.current.carried?.(live.current, moved.map((o) => o.id)) ?? [] : []; };
+  const partsAlong = (os: readonly Obj[], along: readonly string[]) => os.filter((o) => o.kind !== "group" && (along.includes(o.id) || (!!o.group && along.includes(o.group))));
   const ids = typing?.fresh ? [typing.o.id] : s.selection.filter((id) => byId.has(id));
   const marks = ids.map((id) => byId.get(id)!);
   const one = marks.length === 1 ? marks[0] : null;
@@ -230,7 +240,7 @@ export function useDraw(s: DrawSurface) {
   // ---------- The pointer ----------
   const rect = () => el.current!.getBoundingClientRect();
   /** Whether an element is something the surface laid over the objects (a light). */
-  const isOwn = (on: Element) => on !== el.current && !on.closest("[data-obj]");
+  const isTheirs = (on: Element) => on !== el.current && !on.closest("[data-obj]");
   const at = (e: { clientX: number; clientY: number }): P => pointAt(rect(), paper, e.clientX, e.clientY, turned);
   const onScreen = () => sizeOnScreen(rect(), paper, turned);
   /**
@@ -302,18 +312,19 @@ export function useDraw(s: DrawSurface) {
   /** A drag from this press moves these objects (Alt: a copy of them); `tap`: released before it was one. */
   const carry = (e: PointerEvent, which: readonly string[], { ctrl, tap }: { ctrl?: boolean; tap: () => void }) => {
     const p0 = at(e);
-    let orig: Obj[] = [], box: Box = { x: 0, y: 0, w: 0, h: 0 }, to: Targets = { xs: [], ys: [], sizes: [] };
+    let orig: Obj[] = [], box: Box = { x: 0, y: 0, w: 0, h: 0 }, to: Targets = { xs: [], ys: [], sizes: [] }, before: readonly Obj[] = [], moving = which, along: readonly string[] = [];
     drag(e, {
       cursor: "grabbing",
       begin: (m) => {
-        let moving = which;
-        if (m.alt && which.length) { const c = copy(which, () => ({})); moving = c.map((x) => x.id); }
-        orig = parts(live.current, moving);
+        before = live.current; along = alongWith(which);
+        if (m.alt && which.length) { const c = copy(which, () => ({}), along); moving = c.made; along = c.along; }
+        const mine = parts(live.current, moving);
         if (ctrl || m.alt) select([...moving]);
-        if (!orig.length) return false;
-        box = around(orig, paper); to = targets(new Set(orig.map((x) => x.id)));
+        if (!mine.length) return false;
+        box = around(mine, paper); orig = [...mine, ...partsAlong(live.current, along)]; to = targets(new Set(orig.map((x) => x.id)));
       },
       apply: (p, m) => { const d = snapped(box, [p[0] - p0[0], p[1] - p0[1]], to, m); put(orig.map((x) => ({ ...x, x: x.x + d[0], y: x.y + d[1] }))); },
+      drop: () => now.current.onDropped?.(before, moving, along),
       tap,
     });
   };
@@ -413,7 +424,7 @@ export function useDraw(s: DrawSurface) {
       tap: () => { s.steps.begin(); rub([last]); s.steps.end(); },
     });
   };
-  /** From empty paper: a box that selects the objects it touches, those not in a group and groups as a whole (Shift: adds them). */
+  /** From empty paper: a box that selects the objects it touches (an area only when it is all in it), those not in a group and groups as a whole (Shift: adds them). */
   const marquee = (e: PointerEvent) => {
     const p0 = at(e), add = e.shiftKey ? ids : [];
     if (!add.length) select([]);
@@ -422,7 +433,7 @@ export function useDraw(s: DrawSurface) {
       drop: (p) => {
         const x0 = Math.min(p0[0], p[0]), x1 = Math.max(p0[0], p[0]), y0 = Math.min(p0[1], p[1]), y1 = Math.max(p0[1], p[1]), os = live.current;
         if (x1 - x0 < LEAST_BAND && y1 - y0 < LEAST_BAND) return;
-        const hit = topsOf(os).filter((o) => o.visible && !o.locked).filter((o) => { const b = boundsIn(os, o); return b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0; }).map((o) => o.id);
+        const hit = topsOf(os).filter((o) => o.visible && !o.locked).filter((o) => { const b = boundsIn(os, o); return o.kind === "area" ? b.x >= x0 && b.x + b.w <= x1 && b.y >= y0 && b.y + b.h <= y1 : b.x < x1 && b.x + b.w > x0 && b.y < y1 && b.y + b.h > y0; }).map((o) => o.id);
         select([...add, ...hit.filter((id) => !add.includes(id))]);
       },
     });
@@ -508,15 +519,18 @@ export function useDraw(s: DrawSurface) {
   };
   /** A text emptied in the inspector goes when its field is left. */
   const dropEmpty = (id: string) => { if (live.current.some((o) => o.id === id && o.kind === "text" && !o.text?.trim())) command((os) => os.filter((o) => o.id !== id)); };
-  /** Copies on top of the stack; the ones to select: a copied group stands for its members. */
-  const copy = (which: readonly string[], moved: (o: Obj) => Partial<Obj>): Obj[] => {
-    const d = duplicate(live.current, free(which), () => newId(), moved);
+  /** Copies on top of the stack, also of what goes along (`with_`): the ones to select (a copied group stands for its members), and the others. */
+  const copy = (which: readonly string[], moved: (o: Obj) => Partial<Obj>, with_: readonly string[]): { made: string[]; along: string[] } => {
+    const os = live.current, mine = free(which), out = new Set(os.filter((o) => mine.includes(o.id) && o.group).map((o) => o.group));
+    // A group that goes along is copied as one, but not the group an object is copied out of.
+    const more = os.filter((o) => with_.includes(o.id)).map((o) => (o.group && !out.has(o.group) ? o.group : o.id)), all = [...new Set([...mine, ...free(more)])];
+    const d = duplicate(os, all, () => newId(), moved), from = os.filter((o) => all.includes(o.id) && !(o.group && all.includes(o.group)));
     change(() => d.objs);
     const tops = d.copies.filter((c) => !c.group);
     setOpen((was) => [...was, ...tops.filter((c) => c.kind === "group").map((c) => c.id)]);
-    return tops;
+    return { made: tops.filter((_, i) => mine.includes(from[i].id)).map((c) => c.id), along: tops.filter((_, i) => !mine.includes(from[i].id)).map((c) => c.id) };
   };
-  const duplicateThem = (which: readonly string[] = ids) => { if (!can(live.current, which, "duplicate")) return; s.steps.begin(); const made = copy(which, (o) => (o.kind === "group" ? {} : { x: o.x + 0.02, y: o.y + 0.02 })); s.steps.end(); select(made.map((c) => c.id)); };
+  const duplicateThem = (which: readonly string[] = ids) => { if (!can(live.current, which, "duplicate")) return; s.steps.begin(); const { made } = copy(which, (o) => (o.kind === "group" ? {} : { x: o.x + 0.02, y: o.y + 0.02 }), alongWith(which)); s.steps.end(); select(made); };
   const groupThem = (which: readonly string[] = ids) => { const g = group(live.current, free(which), () => emptyGroup(newId("g"))); if (!g) return; command(() => g.objs); select([g.id]); setOpen([...open, g.id]); };
   const ungroupIt = (which: readonly string[] = ids) => { const id = freeOf(live.current, which).find((o) => o.kind === "group")?.id; if (!id) return; const kids = kidsOf(live.current, id).map((k) => k.id); command((os) => ungroup(os, id)); select(kids); };
   const order = (how: Order, which: readonly string[] = ids) => { if (!dragging.current && can(live.current, which, how)) command((os) => reorder(os, free(which), how)); };
@@ -524,12 +538,19 @@ export function useDraw(s: DrawSurface) {
   /** The chain switched: kept with the object or the group, for several objects as long as they are selected. */
   const setChain = (on: boolean) => { if (one) command((os) => os.map((o) => (o.id === one.id ? withChain(o, on) : o))); else setLoose(on ? ids.join() : ""); };
   /** A place or a size typed in, in the surface's unit. */
-  const setBox = (which: "x" | "y" | "w" | "h", v: number) => { if (frame) command((os) => { const m = new Map(typed(parts(os, ids), !!single, { [which]: v * unit.px }, chain.on, paper).map((o) => [o.id, o])); return os.map((o) => m.get(o.id) ?? o); }); };
+  const setBox = (which: "x" | "y" | "w" | "h", v: number) => {
+    if (!frame) return;
+    const dx = which === "x" ? (v * unit.px - frame.x) / paper.w : 0, dy = which === "y" ? (v * unit.px - frame.y) / paper.h : 0, along = dx || dy ? alongWith(ids) : [];
+    command((os) => {
+      const m = new Map([...typed(parts(os, ids), !!single, { [which]: v * unit.px }, chain.on, paper), ...partsAlong(os, along).map((o) => ({ ...o, x: o.x + dx, y: o.y + dy }))].map((o) => [o.id, o]));
+      return os.map((o) => m.get(o.id) ?? o);
+    });
+  };
   /** An arrow key moves what is selected by 1 px of the paper, with Shift by 10. Presses that follow each other quickly are one step (`History`, `merge`). */
   const nudge = (e: KeyboardEvent) => {
     const d = ARROWS[e.key], step = e.shiftKey ? 10 : 1;
     if (!d || !following.length || dragging.current) return false;
-    put(parts(live.current, ids).map((o) => ({ ...o, x: o.x + (d[0] * step) / paper.w, y: o.y + (d[1] * step) / paper.h })));
+    put([...parts(live.current, ids), ...partsAlong(live.current, alongWith(ids))].map((o) => ({ ...o, x: o.x + (d[0] * step) / paper.w, y: o.y + (d[1] * step) / paper.h })));
   };
 
   // ---------- The right-click menu (#583) ----------
@@ -552,8 +573,8 @@ export function useDraw(s: DrawSurface) {
     // A long press opens it too: the finger that is still down drags nothing.
     abort(); locks.noTap();
     if (which.join() !== ids.join()) select([...which], from);
-    const its = menuFor(live.current, which, s.hint, (what) => act(what, which)), them = live.current.filter((o) => which.includes(o.id)), own = files?.menu?.(them, !freeOf(live.current, which).length) ?? [];
-    s.menu(e, own.length ? [...own, { separator: true }, ...its] : its);
+    const its = menuFor(live.current, which, s.hint, (what) => act(what, which)), them = live.current.filter((o) => which.includes(o.id)), first = own?.menu?.(them, !freeOf(live.current, which).length) ?? [];
+    s.menu(e, first.length ? [...first, { separator: true }, ...its] : its);
   };
   /** Right click on the surface or on what the module draws over it. What is typed in keeps the browser's menu; a thing of the surface's own has none here. */
   const menuAt = (e: MouseEvent) => {
@@ -562,7 +583,7 @@ export function useDraw(s: DrawSurface) {
     if (on.closest(".dr-lock")) { openMenu(e, locks.id && !locks.holding ? [locks.id] : [], "surface"); return; }
     if (!pointing) { e.preventDefault(); return; }
     if (on.closest(".dr-sel, .dr-node")) { openMenu(e, ids, "surface"); return; }
-    if (isOwn(on)) { e.preventDefault(); return; }
+    if (isTheirs(on)) { e.preventDefault(); return; }
     const p = toPx(at(e), paper), under = underPoint(live.current, p, paper, scale);
     if (under && !under.lock) {
       const o = byId.get(under.id)!, id = o.group && !ids.includes(o.id) ? o.group : o.id;
@@ -603,7 +624,7 @@ export function useDraw(s: DrawSurface) {
   });
 
   return {
-    objs, byId, paper, scale, readonly, theme: s.theme, hint: s.hint, endless, files, nameOf, /** How far from its zero an object may lie, in fractions. */ reach,
+    objs, byId, paper, scale, readonly, theme: s.theme, hint: s.hint, endless, own, nameOf, /** How far from its zero an object may lie, in fractions. */ reach,
     tools: [...TOOLS, ...(s.tools ?? [])] as readonly ToolDef[],
     /** The tool and what it draws with. */
     tool, setTool, /** Move or Scale is in hand: a press selects and drags. */ pointing, scaling, stroke, setStroke, width, setWidth, pen, setPen, eraser, setEraser, snap, setSnap,
@@ -617,8 +638,8 @@ export function useDraw(s: DrawSurface) {
     frame, box: turning ?? frame, turning: !!turning, following, flat, chain, setChain, setBox, unit, inUnit, note, turned,
     /** For the surface's element: the one the objects are drawn in. */
     surface: {
-      onPointerDownCapture: locks.surface.down, onPointerDown: press, onPointerUp: (e: PointerEvent) => locks.surface.up(e, isOwn(e.target as Element)), onContextMenu: menuAt,
-      onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); if (hand) setGhostAt(at(e)); locks.surface.move(e, isOwn(e.target as Element)); },
+      onPointerDownCapture: locks.surface.down, onPointerDown: press, onPointerUp: (e: PointerEvent) => locks.surface.up(e, isTheirs(e.target as Element)), onContextMenu: menuAt,
+      onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); if (hand) setGhostAt(at(e)); locks.surface.move(e, isTheirs(e.target as Element)); },
       onPointerLeave: (e: PointerEvent) => { setEraserAt(null); setGhostAt(null); locks.surface.leave(e); },
     },
     /** For the element over the surface. */

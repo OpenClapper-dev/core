@@ -2,7 +2,7 @@
 // sketch (sketch/render.ts) and of a board (board/render.ts) have in common.
 import { viewOf } from "@openclapper/design";
 import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, taper, textDrawing, type Colour } from "@openclapper/model";
-import { textFont, textFontReady, type Obj, type P } from "@openclapper/draw";
+import { isOwn, textFont, textFontReady, type Obj, type P } from "@openclapper/draw";
 
 /** A colour as the 2D canvas takes it: the design system's categorical colours are read from the page's tokens. */
 export function paint(page: Document, c: Colour | null | undefined): string {
@@ -38,10 +38,10 @@ export async function wordsReady(page: Document, objs: readonly Pick<Obj, "text"
 }
 
 /**
- * One object on a surface of `W` × `H` px, `unit` px to a thousandth of its width (what stroke widths are in). `file` draws
- * a placed file into its box, already turned and as see-through as the object is.
+ * One object on a surface of `W` × `H` px, `unit` px to a thousandth of its width (what stroke widths are in). `own` draws
+ * what only the surface knows (a placed file, an area) into its box, already turned and as see-through as the object is.
  */
-export async function drawObject(g: CanvasRenderingContext2D, page: Document, o: Obj, { W, H, unit, file }: { W: number; H: number; unit: number; file?: (o: Obj) => Promise<void> }): Promise<void> {
+export async function drawObject(g: CanvasRenderingContext2D, page: Document, o: Obj, { W, H, unit, own }: { W: number; H: number; unit: number; own?: (o: Obj) => Promise<void> }): Promise<void> {
   g.save();
   const t = o.kind === "text" ? textDrawing(o, W, H, unit) : null;
   const cx = (o.x + o.w / 2) * W, cy = t ? t.y + t.h / 2 : (o.y + o.h / 2) * H;
@@ -71,7 +71,7 @@ export async function drawObject(g: CanvasRenderingContext2D, page: Document, o:
     if (o.fill != null) { g.fillStyle = paint(page, o.fill); g.fillRect(t.x, t.y, t.w, t.h); }
     g.font = textFont(page, t.size); g.textRendering = "geometricPrecision"; g.textBaseline = "alphabetic"; g.fillStyle = colour;
     for (const l of t.lines) g.fillText(l.text, l.x, l.y);
-  } else if (o.kind === "file") await file?.(o);
+  } else if (isOwn(o.kind)) await own?.(o);
   else if (o.kind === "stencil") {
     // Fitted into its box and centred, never stretched.
     const img = await load(lineImage(o, colour)), side = Math.min(o.w * W, o.h * H);

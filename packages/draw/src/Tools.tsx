@@ -4,7 +4,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { Button, ColorChooser, colorCss, cx, NumberSlider, Popover, Segmented, Slider } from "@openclapper/design";
 import { PENS, type Colour, type PenType } from "@openclapper/model";
 import type { EraseMode } from "./erase.ts";
-import { hasStroke } from "./make.ts";
+import { hasStroke, isOwn } from "./make.ts";
 import type { Draw } from "./useDraw";
 import type { DrawView } from "./useDrawView";
 
@@ -31,7 +31,7 @@ export function DrawOptions({ draw, own }: { draw: Draw; own?: ComponentChildren
   const { tool, marks } = draw, first = marks[0];
   if (draw.readonly) return null;
   const wide = (label: string, value: number, set: (v: number) => void) => <span className="dr-toolnum"><NumberSlider label={label} min={1} max={40} digits={1} value={value} onChange={set} /></span>;
-  if (draw.pointing) return marks.some((m) => m.kind !== "group" && m.kind !== "file") ? (
+  if (draw.pointing) return marks.some((m) => m.kind !== "group" && !isOwn(m.kind)) ? (
     <span className="dr-toolopts"><span className="oc-meta">Selection</span>
       <ColourButton value={first.stroke} label="Colour of the selection" draw={draw} onChange={(c) => { draw.patch(draw.ids, { stroke: c }); draw.setStroke(c); }} />
       {marks.some((m) => hasStroke(m.kind)) && wide("Stroke width", first.width, (v) => { draw.patch(draw.ids, { width: v }); draw.setWidth(v); })}

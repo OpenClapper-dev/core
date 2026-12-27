@@ -195,6 +195,7 @@ export const SHORTCUTS = [
   { scope: "board", action: "ellipse", keys: ["o"], label: "Ellipse" },
   { scope: "board", action: "text", keys: ["t"], label: "Text" },
   { scope: "board", action: "stencil", keys: ["s"], label: "Stencil" },
+  { scope: "board", action: "area", keys: ["f"], label: "Area" },
   { scope: "board", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected objects" },
   { scope: "board", action: "nudge", keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], display: "← → ↑ ↓", pass: true, label: "Move the selected objects by 1 px" },
   { scope: "board", action: "nudgeMore", keys: ["Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown"], display: "Shift+← → ↑ ↓", pass: true, label: "Move the selected objects by 10 px" },
@@ -219,7 +220,9 @@ export const SHORTCUTS = [
   { scope: "board", action: "fit", keys: ["0"], label: "Show everything on the board" },
   { scope: "board", action: "full", keys: ["1"], label: "Zoom to 100 %" },
   { scope: "board", action: "toSelection", keys: ["z"], pass: true, label: "Show the selected objects" },
-  { scope: "board", action: "open", keys: ["Double-click"], info: true, label: "Open the placed file in its own window" },
+  { scope: "board", action: "nextPlace", keys: ["n"], pass: true, label: "Go to the next place of the selected file" },
+  { scope: "board", action: "open", keys: ["Double-click"], info: true, label: "Open the placed file, or the one an area stands for, in its own window" },
+  { scope: "board", action: "paste", keys: ["Mod+v"], info: true, label: "Paste a copied image at the pointer" },
 
   // ---- Start screens (docs/features/desktop.md)
   { scope: "start", action: "search", keys: ["/"], label: "Focus the search" },

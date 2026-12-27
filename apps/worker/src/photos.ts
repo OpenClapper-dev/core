@@ -1,5 +1,5 @@
 import { photoAov } from "@openclapper/fov-math";
-import { MAX_FILE_NAME, captureFrameError, fileType, photoFramesError, placementError, type PhotoFrame } from "@openclapper/model";
+import { MAX_FILE_NAME, captureFrameError, containerTypes, fileType, photoFramesError, placementError, type PhotoFrame } from "@openclapper/model";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import { frameStatements } from "./sketches.ts";
 import { accessFile, changedOnly, fileOut, pointedAt } from "./files.ts";
@@ -90,7 +90,8 @@ export async function removeOrphans(env: Env, gone: PhotoRow[]): Promise<void> {
 export function registerPhotoRoutes(r: Router<Ctx>) {
   /**
    * Add a photo, or say again that it exists: JSON { project_id, origin, media_type, taken_at, width,
-   * height, name?, container?, exif?, readout?, device_id?, frame? }. `frame`: the frame it was taken with
+   * height, name?, container?, internal_of?, exif?, readout?, device_id?, frame? }. `internal_of`: the file it is made
+   * inside (an image pasted on a board, #590); it then sits in no container. `frame`: the frame it was taken with
    * (frame values, a preset's factors copied with its name); one that does not fit is left out, never refused. Sent again for a photo that exists it
    * changes nothing and answers with the photo as it is. The angle of view is computed here from the
    * EXIF tags, one rule for every client (packages/fov-math).
@@ -121,8 +122,13 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const name = typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, MAX_FILE_NAME)
       : await nextName(env, projectId, "photo", { device: readout.model ?? null, focal: typeof exif.FocalLengthIn35mmFilm === "number" ? exif.FocalLengthIn35mmFilm : null });
     // The folder or collection it was taken into may be gone meanwhile: then it comes in at the top level.
-    let container: string | null = null;
-    if (typeof b.container === "string" && /^[0-9a-f-]{36}$/i.test(b.container)) {
+    let container: string | null = null, internalOf: string | null = null;
+    // So may the file it is made inside: then it is a photo of the project.
+    if (typeof b.internal_of === "string" && /^[0-9a-f-]{36}$/i.test(b.internal_of)) {
+      internalOf = (await env.DB.prepare("SELECT id FROM files WHERE id = ?1 AND project_id = ?2 AND deleted_at IS NULL AND internal_of IS NULL AND type NOT IN (SELECT value FROM json_each(?3))")
+        .bind(b.internal_of.toLowerCase(), projectId, JSON.stringify(containerTypes())).first<{ id: string }>())?.id ?? null;
+    }
+    if (!internalOf && typeof b.container === "string" && /^[0-9a-f-]{36}$/i.test(b.container)) {
       const c = await env.DB.prepare("SELECT type, fixed FROM files WHERE id = ?1 AND project_id = ?2 AND deleted_at IS NULL AND internal_of IS NULL").bind(b.container.toLowerCase(), projectId).first<{ type: string; fixed: string | null }>();
       if (c && !placementError(fileType("photo")!, c, "project")) container = b.container.toLowerCase();
     }
@@ -130,8 +136,8 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const frame = b.frame !== undefined && b.frame !== null && !captureFrameError(b.frame) ? JSON.stringify(b.frame) : null;
     const now = new Date().toISOString();
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO files (id, project_id, type, name, container, created_by, created_at, body, body_version) VALUES (?1, ?2, 'photo', ?3, ?4, ?5, ?6, ?7, 1)")
-        .bind(pid, projectId, name, container, tenant.userId, now, JSON.stringify({ exif, readout })),
+      env.DB.prepare("INSERT INTO files (id, project_id, type, name, container, created_by, created_at, body, body_version, internal_of) VALUES (?1, ?2, 'photo', ?3, ?4, ?5, ?6, ?7, 1, ?8)")
+        .bind(pid, projectId, name, container, tenant.userId, now, JSON.stringify({ exif, readout }), internalOf),
       env.DB.prepare("INSERT INTO photos (file_id, object_id, origin, media_type, taken_at, width, height, aov_horizontal, aov_vertical, aov_source, device_id, frame) VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)")
         .bind(pid, b.origin, mediaType, taken, width, height, aov?.horizontal ?? null, aov?.vertical ?? null, aov?.source ?? null, deviceId, frame),
     ]);

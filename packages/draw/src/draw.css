@@ -21,6 +21,9 @@
 .dr-obj--text.is-wrapped { white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; }
 .dr-obj--stencil { display: grid; }
 .dr-obj--stencil > svg { width: 100%; height: 100%; }
+/* An area lets presses through to what lies in it; its title takes them. */
+.dr-obj--area.is-free .dr-grab { pointer-events: auto; cursor: move; }
+.dr-surface.is-drawing .dr-obj--area .dr-grab { pointer-events: none; }
 /* A surface without edges is pressed anywhere, also far outside its own box. */
 .dr-surface.is-endless::before { content: ""; position: absolute; inset: -1000000px; }
 .dr-vec { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }

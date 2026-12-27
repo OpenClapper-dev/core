@@ -404,7 +404,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
       status={<>
         {count(b.items.length, "file")}{b.scope}{b.sel.length > 0 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}
         {waiting.length > 0 && <> · {count(waiting.length - stuck.length, "upload")} running</>}
-        {stuck.length > 0 && <> · <strong>{stuck.length} stuck</strong> ({stuck[0].error}) <Chip icon="refresh" onToggle={retryUploads}>Try again</Chip> <Chip icon="close" onToggle={dropStuck}>Remove</Chip></>}
+        {stuck.length > 0 && <> · <strong>{stuck.length} stuck</strong> ({stuck[0].error}) <Chip icon="refresh" onToggle={retryUploads}>Try again</Chip> <Chip icon="close" onToggle={() => dropStuck()}>Remove</Chip></>}
         {handOrder && <> · drag photos to set their order</>}
       </>} />
   );

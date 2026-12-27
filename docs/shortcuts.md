@@ -183,6 +183,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | O | Ellipse |
 | T | Text |
 | S | Stencil |
+| F | Area |
 | Del | Delete the selected objects |
 | ← → ↑ ↓ | Move the selected objects by 1 px |
 | Shift + ← → ↑ ↓ | Move the selected objects by 10 px |
@@ -207,7 +208,9 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | 0 | Show everything on the board |
 | 1 | Zoom to 100 % |
 | Z | Show the selected objects |
-| Double-click | Open the placed file in its own window |
+| N | Go to the next place of the selected file |
+| Double-click | Open the placed file, or the one an area stands for, in its own window |
+| Ctrl + V | Paste a copied image at the pointer |
 
 ## Start screens (an app opened without a file)
 

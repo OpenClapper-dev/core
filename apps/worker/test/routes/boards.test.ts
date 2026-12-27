@@ -53,6 +53,41 @@ test("a binned file stays on the board as missing; one gone for good, or of anot
   expect(f.refs.map((r) => r.to)).toEqual([stays]);
 });
 
+test("an area refers to the file it stands for; it is let go like a placed one", async () => {
+  await newProject();
+  const b = uuid(), shot = uuid(), photo = await addPhoto(u.token, project);
+  await put(shot, { type: "shot", project_id: project, refs: [{ kind: "content", to: photo }] }, 201);
+  const area = { ...placed("a", null), kind: "area", name: "Area", file: undefined, link: { kind: "content", file: shot } };
+  const body = { surface: { color: null }, objects: [area, placed("p", photo)] }, refs = [{ kind: "placed", to: photo }, { kind: "target", to: shot }];
+  await put(b, { type: "board", project_id: project, body, refs }, 201);
+  expect((await ok<{ uses: { id: string; kind: string }[] }>(api(u.token, "GET", `/api/files/${shot}/uses`))).uses).toEqual([expect.objectContaining({ id: b, kind: "target" })]);
+  expect((await put(b, { body: { ...body, objects: [{ ...area, link: { kind: "content" } }] }, refs: [] }, 400)).error).toMatch(/an area adds/);
+  await ok(api(u.token, "POST", "/api/files/bin", { ids: [shot] }));
+  expect((await put(b, { body, refs })).file.refs[1].missing).toBe(true);
+  await ok(api(u.token, "POST", "/api/files/purge", { ids: [shot] }));
+  const f = (await put(b, { body, refs })).file as F & { body: { objects: { link?: unknown }[] } };
+  expect(f.body.objects[0].link).toEqual({ kind: "content", file: null });
+  expect(f.refs.map((r) => r.to)).toEqual([photo]);
+});
+
+test("an image pasted on a board is a photo made inside it: in no list, copied and binned with it, released on its own", async () => {
+  await newProject();
+  const b = uuid(), photo = uuid(), copy = uuid();
+  await put(b, { type: "board", project_id: project }, 201);
+  const add = (id: string, internal_of: string) => ok<{ file: { internal_of: string | null; container: string | null } }>(api(u.token, "PUT", `/api/photos/${id}`, { project_id: project, origin: "import", media_type: "image/png", width: 40, height: 30, name: "Pasted image 1", internal_of }), 201);
+  expect((await add(photo, b)).file.internal_of).toBe(b);
+  const listed = async () => (await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=photo`))).files.map((f) => f.id);
+  expect(await listed()).toEqual([]);
+  await put(b, saved(photo));
+  await ok(api(u.token, "POST", `/api/files/${b}/duplicate`, { id: copy }), 201);
+  expect((await get(copy)).refs[0].to).not.toBe(photo);
+  await ok(api(u.token, "POST", `/api/files/${photo}/release`, { container: null }));
+  expect(await listed()).toEqual([photo]);
+  // The board is gone: the photo is kept, as one of the project.
+  await ok(api(u.token, "POST", "/api/files/bin", { ids: [b] }));
+  expect((await add(uuid(), b)).file.internal_of).toBe(null);
+});
+
 test("one editor at a time, and a picture of its own that is copied with it", async () => {
   await newProject();
   const b = uuid(), copy = uuid(), folder = uuid();

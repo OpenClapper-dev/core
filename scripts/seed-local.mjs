@@ -3,7 +3,8 @@
 // a project "Stock demo", some of them in collections. The three images of each photo are the same
 // picture at 400, 2048 and 4000 px, as a client would make them; EXIF is stated as the camera would
 // write it, so each photo gets an angle of view. Then sketches (one on paper, one on a photo) and a shot with an
-// internal sketch and a progression, in a timeline, and a set, a location and a board with files placed on it; a sketch and
+// internal sketch and a progression, in a timeline, and a set, a location, a board with files placed on it, and a board with
+// areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them); a sketch and
 // a board get their picture when they are first saved in the editor. Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
@@ -100,6 +101,29 @@ if (COUNT > 5) {
     placed("marks", uuid("sketch:marks"), 0.6, -0.1, 0.32),
     box("arrow", "arrow", "Arrow", 0.44, -0.33, 0.14, 0.001, { pts: [0, 0, 1, 0], stroke: 2 }),
   ];
-  await file("board:seed", "board", "Quay board", { body: { surface: { color: null, grid: 50 }, objects }, refs: [...new Set(objects.flatMap((o) => (o.file ? [o.file] : [])))].map((to) => ({ kind: "placed", to })) });
+  const placedRefs = (list) => [...new Set(list.flatMap((o) => (o.file ? [o.file] : [])))].map((to) => ({ kind: "placed", to }));
+  await file("board:seed", "board", "Quay board", { body: { surface: { color: null, grid: 50 }, objects }, refs: placedRefs(objects) });
+
+  // Areas: the set's holds the areas of two shots, and those hold photos of their content. One photo of the first shot is
+  // not placed, one in the second is not linked, one is linked but lies outside.
+  const { files: settings } = await (await fetch(`${API}/api/files?project_id=${project}&type=folder`, { headers: auth })).json(), into = settings.find((f) => f.fixed === "settings").id;
+  const property = (id, name, order, body) => file(id, "property", name, { container: into, body: { ...body, order } });
+  await property("property:set", "Set", 0, { field: "reference", targets: ["set"], many: false, section: "Script", attached: [{ type: "shot" }] });
+  await property("property:status", "Status", 1, { field: "choice", options: [{ id: "approved", label: "Approved", color: 3 }, { id: "archived", label: "Archived", color: 1 }], attached: [{ type: "photo" }, { type: "shot" }] });
+  const content = (...ns) => ns.map((n) => ({ kind: "content", to: photo(n) })), value = (id, name, v) => api("PUT", `/api/files/${uuid(id)}/properties`, { values: { [uuid(name)]: v } });
+  await file("shot:wide", "shot", "Wide, from the pier", { refs: content(6, 7, 8, 9) });
+  await file("shot:close", "shot", "Close, the rope", { refs: content(10, 11) });
+  for (const s of ["shot:wide", "shot:close"]) await value(s, "property:set", [uuid("set:seed")]);
+  await value("photo:12", "property:status", "approved");
+  const area = (id, x, y, w, h, link, more = {}) => box(id, "area", "", x, y, w, h, { stroke: 0, width: 0, link, ...more });
+  const areas = [
+    area("quay", -0.9, -0.6, 1.72, 0.86, { kind: "file", property: uuid("property:set"), file: uuid("set:seed") }),
+    area("wide", -0.86, -0.52, 0.8, 0.74, { kind: "content", file: uuid("shot:wide") }), area("close", -0.02, -0.52, 0.8, 0.74, { kind: "content", file: uuid("shot:close") }),
+    placed("w1", photo(6), -0.83, -0.45, 0.32), placed("w2", photo(7), -0.47, -0.45, 0.24), placed("w3", photo(8), -0.83, -0.12, 0.32),
+    placed("c1", photo(10), 0.01, -0.45, 0.32), placed("c2", photo(13), 0.37, -0.45, 0.32), placed("out", photo(11), 0.95, 0.1, 0.32),
+    area("ok", 0.95, -0.6, 0.7, 0.5, { kind: "value", property: uuid("property:status"), value: "approved" }), placed("a1", photo(12), 0.99, -0.5, 0.24),
+    area("notes", -0.9, 0.36, 0.8, 0.3, undefined, { name: "To be sorted", stroke: 8 }),
+  ];
+  if (COUNT > 13) await file("board:areas", "board", "Shots by set", { body: { surface: { color: null }, objects: areas }, refs: [...placedRefs(areas), ...["set:seed", "shot:wide", "shot:close"].map((x) => ({ kind: "target", to: uuid(x) }))] });
 }
-console.log("Sketches, a shot, a timeline and a board are in it.");
+console.log("Sketches, shots, a timeline and boards are in it.");
