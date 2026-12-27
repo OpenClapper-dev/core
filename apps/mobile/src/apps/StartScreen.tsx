@@ -1,0 +1,62 @@
+import { useEffect, useState } from "react";
+import { randomUUID } from "expo-crypto";
+import { changedLast, START_FILES } from "@openclapper/model";
+import { canCall, putFile } from "../api";
+import { kindOf } from "../browse/kinds";
+import { BrowseRow, Listing, useLibraryRefresh, useSearch, useShelf, viewAction } from "../browse/parts";
+import { useListView } from "../browse/views";
+import { loadLibrary, takeFile } from "../media/library";
+import { useProject } from "../projects";
+import { useBack } from "../shell/back";
+import { onOpen, openApp } from "../shell/nav";
+import { Empty, Header, Layers, Screen, toast } from "../ui";
+import { CanvasWeb } from "./CanvasView";
+import { FilePage } from "./FilePage";
+import { FilesScreen } from "./Files";
+import { appOf } from "./registry";
+
+/** The app each type opens in. */
+const APP: Record<string, string> = { shot: "shots", set: "sets", location: "locations", canvas: "canvas" };
+
+/**
+ * What an app of one type opens on, as the Studio's start screens (#573, #597): its files changed last, a search
+ * through all of them, New, and the way to all of them in Files. New and what follows from it need a connection.
+ */
+export function StartScreen({ type, body, active }: { type: string; /** What a new file starts with. */ body?: () => Record<string, unknown>; active: boolean }) {
+  const app = APP[type], kind = kindOf(type), one = kind.label.toLowerCase(), plural = kind.plural.toLowerCase();
+  const project = useProject();
+  const shelf = useShelf();
+  const [view, setView] = useListView(app);
+  const [open, setOpen] = useState<string | null>(null);
+  const [browsing, setBrowsing] = useState(false);
+  const refresh = useLibraryRefresh();
+  const search = useSearch(plural);
+  const page = open ? shelf.files.find((f) => f.id === open && f.type === type) : undefined;
+  const over = !!page || browsing;
+  useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
+  useEffect(() => { setOpen(null); setBrowsing(false); }, [project?.id]);
+  useEffect(() => onOpen(app, (id) => { setBrowsing(false); setOpen(id); }), []);
+  useBack(search.open ? search.close : null, active && !over);
+  const make = async () => {
+    if (!project || !canCall()) { toast(`A new ${one} needs a connection`, "danger"); return; }
+    try { const id = randomUUID(); takeFile(await putFile(id, { type, project_id: project.id, ...(body ? { body: body() } : {}) })); setOpen(id); }
+    catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
+  };
+  const all = shelf.files.filter((f) => f.type === type);
+  const items = search.q ? changedLast(all.filter(shelf.matches(search.q))) : changedLast(all).slice(0, START_FILES);
+  const close = () => setOpen(null);
+  return (
+    <Layers>
+      <Screen scroll={false} header={<Header title={appOf(app)!.label} sub={project?.name} actions={[search.action, viewAction(view, setView), { icon: "plus", label: `New ${one}`, onPress: () => void make() }]} />}>
+        {search.field}
+        <Listing items={items} shelf={shelf} view={view} query={search.q} refresh={refresh} onPress={(f) => setOpen(f.id)}
+          foot={!search.q && <BrowseRow n={all.length} type={type} onPress={() => { if (!openApp("files", type)) setBrowsing(true); }} />}
+          empty={search.q ? <Empty icon="search" title="Nothing matches" /> : <Empty icon={kind.glyph} title={`No ${plural} yet`} body="Make one with the plus." />} />
+      </Screen>
+      {browsing && <FilesScreen active={active} type={type} onClose={() => setBrowsing(false)} />}
+      {/* A canvas is opened to draw on it. */}
+      {page && (type === "canvas" ? <CanvasWeb active={active} id={page.id} name={shelf.names.label(page)} onClose={close} />
+        : <FilePage key={page.id} f={page} shelf={shelf} active={active} back={close} go={setOpen} open={(f) => openApp(APP[f.type], f.id)} />)}
+    </Layers>
+  );
+}

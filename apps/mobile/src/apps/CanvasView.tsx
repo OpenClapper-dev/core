@@ -80,12 +80,12 @@ export function CanvasPage({ canvas, presets, back, onEdit }: { canvas: FileRec;
  * opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
  * sends it on to the editor page. Back closes it; the editor saves on its own and lets the lock go.
  */
-export function CanvasWeb({ id, name, onClose }: { id: string; name: string; onClose: () => void }) {
+export function CanvasWeb({ id, name, onClose, active }: { id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
   const { name: theme } = useTheme();
   const s = useStyles();
   const [error, setError] = useState<string | null>(null);
   const close = () => { void loadLibrary(); onClose(); };
-  useBack(close);
+  useBack(close, active);
   return (
     <View style={{ flex: 1 }}>
       <Header title={name} sub="Canvas · saves on its own" onBack={close} />

@@ -36,6 +36,14 @@ export function sortFiles<F extends { id: string; name: string; created_at: stri
   return [...files].sort((a, b) => bySortKey(keys.get(a.id)!, keys.get(b.id)!, dir) || bySortKey(a.name, b.name) || bySortKey(a.created_at, b.created_at) || (a.id < b.id ? -1 : 1));
 }
 
+/** How many files an app's start screen lists; Files has them all. */
+export const START_FILES = 24;
+/** The files changed last first: what a start screen lists. */
+export const changedLast = <F extends { created_at: string; updated_at?: string | null }>(files: readonly F[]): F[] => {
+  const changed = (f: F) => f.updated_at ?? f.created_at;
+  return [...files].sort((a, b) => changed(b).localeCompare(changed(a)));
+};
+
 /** Whether a list can be grouped by this property: every file has at most one value of it, and files share values. */
 export const canGroup = (def: PropertyDef): boolean => def.field === "choice" || def.field === "yesno" || (def.field === "reference" && !def.many);
 

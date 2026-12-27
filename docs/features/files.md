@@ -20,6 +20,8 @@ Everything a user makes is a file ([07 · organisation](../rewrite/07-organisati
 
 ## Files app (`apps/FilesApp.tsx`, route `#/files[/<folderId>]`, `#/files/home[/<folderId>]`, `#/files/<type>[/<folderId>]`, `#/files/bin`)
 
+On the phone: [Files](phone-app.md#files-srcappsfilestsx-597), a tab one adds.
+
 The list is the one file browser (#574, [design](../design.md#the-file-browser)): `FileBrowser` of the design system draws it, `useBrowser` (`browser.tsx`) gives it the project's files, and this app adds what one does with them.
 
 - **Panels** (the design system's `Dock`: move, resize, collapse, stack as tabs; "Reset panels" in the ⋯ menu; kept with the account per place):

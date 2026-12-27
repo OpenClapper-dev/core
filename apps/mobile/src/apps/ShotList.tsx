@@ -16,23 +16,21 @@ import { loadLibrary, takeFile, useLibraryMap, usePresets } from "../media/libra
 import { useNames, usePropertyReader } from "../media/values";
 import { isOfflineMode, useOnline } from "../net";
 import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
+import { positionOf } from "../places/position";
 import { ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
-import { openApp } from "../shell/nav";
+import { onOpen, openApp } from "../shell/nav";
 import { Day, useNow } from "../shotlist/day";
 import { Budgets, CrewCall, DurSheet, IdPill, LightTag, Marks, PlanLine, PlanStrip, Stepper, Summary, When, type StripItem } from "../shotlist/timing";
 import { docOf, refreshForecast, saveList, shotListView, tick, useKeptForecasts, usePendingTicks } from "../shotlist/store";
-import { Block, Button, DateField, Empty, FIXED, Header, Highlight, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SheetSearch, toast, type, useTheme, type IconName } from "../ui";
+import { Block, Button, DateField, Empty, FIXED, Header, Highlight, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SearchStrip, toast, type, useTheme, type IconName } from "../ui";
 import { registerApp } from "./registry";
 
 type Defs = readonly Named[];
 /** `list` with the item at `from` moved to `to`. */
 const moved = <T,>(list: readonly T[], from: number, to: number): T[] => { const out = [...list], [x] = out.splice(from, 1); out.splice(to, 0, x); return out; };
 const live = (files: ReadonlyMap<string, FileRec>, id: string | null | undefined) => { const x = id ? files.get(id) : undefined; return x && !x.deleted_at ? x : undefined; };
-const isPos = (v: unknown): v is { lat: number; lng: number } => !!v && typeof v === "object" && typeof (v as { lat: unknown }).lat === "number" && typeof (v as { lng: unknown }).lng === "number";
-/** A location's position: the value of its first position property that has one. */
-const positionOf = (f: FileRec, defs: Defs) => { for (const d of defs) if (d.def.field === "position" && isPos(f.values?.[d.id])) return f.values![d.id] as { lat: number; lng: number }; return null; };
 const countLabel = (d: ShotListDoc) => { const shots = shotRows(d.rows); return shots.length === 0 ? "No shots" : `${shots.filter((e) => e.done).length} of ${shots.length} done`; };
 
 // INTERIM (#617): the tab a file of a shot's content opens in (with the file open), and the glyph of each type.
@@ -118,6 +116,7 @@ function ShotListApp({ active }: { active: boolean }) {
   const [slim, setSlim] = useState(false);
   const dayH = useRef(0);
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
+  useEffect(() => onOpen("shotlist", (id) => { setSheet(null); setOpen(null); setChosen(id); }), []);
   useBack(open !== null ? () => setOpen(null) : null, active);
 
   const doc = cur?.doc ?? null;
@@ -392,7 +391,7 @@ function AddSheet({ doc, files, read, onAdd, onClose }: { doc: ShotListDoc; file
   const chipText = (c: ShotChip) => ("yes" in c ? `${c.yes ? "" : "no "}${c.name}` : `${c.name} ${c.value}`);
   return (
     <Sheet visible title="Add shots" sub={n ? `${n} selected` : "Pick several"} onClose={onClose} height={0.86} keep="shotlist.add" leadLabel="Cancel" doneLabel={n === 0 ? "Add" : `Add ${n}`} onDone={() => (n ? onAdd(picked) : onClose())}>
-      <SheetSearch value={q} onChangeText={setQ} placeholder="Search shots, sets and IDs" />
+      <SearchStrip value={q} onChangeText={setQ} placeholder="Search shots, sets and IDs" />
       <SheetList flushTop={false}>
         {!shots.length && <Block><Hint>{q ? "No shot matches." : "No shots in this project yet."}</Hint></Block>}
         {shots.map(({ f, facts, id }) => {

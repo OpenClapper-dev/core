@@ -107,8 +107,8 @@ export function SheetList({ flushTop = true, children }: { flushTop?: boolean; c
   return <View style={flushTop ? { marginHorizontal: -20, marginTop: -12 } : { marginHorizontal: -20 }}>{children}</View>;
 }
 
-/** The search field pinned above a sheet's list. */
-export function SheetSearch(props: TextInputProps) {
+/** The search field pinned above a list, in a sheet or on a screen. */
+export function SearchStrip(props: TextInputProps) {
   const s = useStyles();
   return <View style={s.sheetSearch}><Input {...props} /></View>;
 }

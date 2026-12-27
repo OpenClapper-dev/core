@@ -262,7 +262,7 @@ function Camera({ active }: { active: boolean }) {
       </View>
       {landscape ? at("right") : at("bottom")}
       {sheet === "frame" && project && <FrameSheet project={project.id} current={frame} presets={presets} onClose={() => setSheet(null)} />}
-      {sheet === "folder" && project && <FolderSheet project={project.id} current={folder} folders={lib.holders.filter((h) => h.type === "folder")} onClose={() => setSheet(null)} />}
+      {sheet === "folder" && project && <FolderSheet project={project.id} current={folder} folders={lib.holders.filter((h) => h.type === "folder" && !h.fixed)} onClose={() => setSheet(null)} />}
       {sheet === "layout" && <LayoutSheet current={layout.id} onClose={() => setSheet(null)} />}
       {extOpen && (() => { const V = cameraControlView(extOpen)?.Sheet; return V ? <V onClose={() => setExtOpen(null)} /> : null; })()}
       {(sheet === "name-start" || sheet === "name-end") && project && <NameSheet title={sheet === "name-start" ? "A name for the new collection" : `A name for “${mode?.name ?? "the collection"}”`} initial={sheet === "name-end" ? mode?.name ?? "" : ""}

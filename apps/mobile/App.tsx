@@ -185,7 +185,12 @@ function TabBar({ tabs, value, onChange, side, pad }: { tabs: PhoneApp[]; value:
       <ScrollView key={side ? "side" : "foot"} ref={scroller} horizontal={!side} accessibilityRole="tablist" contentContainerStyle={[s.tabs, { flexDirection: side ? "column" : "row" }]}
         showsHorizontalScrollIndicator={false} showsVerticalScrollIndicator={false} fadingEdgeLength={more.start || more.end ? { start: more.start ? EDGE : 0, end: more.end ? EDGE : 0 } : 0} scrollEventThrottle={1}
         onLayout={(e) => { look({ size: side ? e.nativeEvent.layout.height : e.nativeEvent.layout.width }); reveal(); }}
-        onContentSizeChange={(w, h) => look({ all: side ? h : w })}
+        onContentSizeChange={(w, h) => {
+          look({ all: side ? h : w });
+          // Tabs were taken away: Android leaves the bar scrolled past its new end.
+          const v = view.current, end = Math.max(0, v.all - v.size);
+          if (v.size && v.at > end) scroller.current?.scrollTo(side ? { y: end, animated: false } : { x: end, animated: false });
+        }}
         onScroll={(e) => look({ at: side ? e.nativeEvent.contentOffset.y : e.nativeEvent.contentOffset.x })}>
         {tabs.map((t) => {
           const on = t.id === value;

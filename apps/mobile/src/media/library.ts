@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { definitionsAmong, holdsText, type Named, type PresetBody } from "@openclapper/model";
+import { definitionsAmong, type Named, type PresetBody } from "@openclapper/model";
 import { binFiles, canCall, getFile, listFiles, moveFiles, putFile, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
 import { currentProject } from "../projects";
@@ -17,15 +17,6 @@ import { stateOf, type QueueState } from "./steps";
 export interface Library { projectId: string; files: FileRec[]; loaded: string }
 const store = persisted<Library | null>("library.v1", null);
 
-/** A canvas as Media shows it: a tile of its thumbnail. */
-export interface MediaCanvas { id: string; name: string; container: string | null; updated: string; file: FileRec }
-/** The project's canvases, newest change first. */
-export function useCanvases(): MediaCanvas[] {
-  const lib = store.use();
-  const project = currentProject();
-  if (!lib || lib.projectId !== project?.id) return [];
-  return lib.files.filter((f) => f.type === "canvas" && !f.internal_of).map((f) => ({ id: f.id, name: f.name, container: f.container, updated: f.updated_at ?? f.created_at, file: f })).sort((a, b) => b.updated.localeCompare(a.updated));
-}
 /** The project's optics presets, by id (a canvas's frames are measured with them). */
 export function usePresets(): Map<string, PresetBody> {
   const lib = store.use();
@@ -48,16 +39,9 @@ export function useProjectFiles(): readonly FileRec[] {
   return withQueued(files, queue.use().filter((x) => x.meta.project_id === id));
 }
 function withQueued(files: readonly FileRec[], queued: QueuedPhoto[]): readonly FileRec[] {
-  const key = queued.map((x) => `${x.id}${x.meta.name ?? ""}`).join();
+  const key = queued.map((x) => `${x.id}${x.meta.name ?? ""}${x.meta.container ?? ""}`).join();
   if (known?.files !== files || known.key !== key) { const have = new Set(files.map((f) => f.id)); known = { files, key, all: [...files, ...queued.filter((x) => !have.has(x.id)).map(asFile)] }; }
   return known.all;
-}
-/** The project's shots, sets or locations (docs/features/shots.md), by name. */
-export function usePlaces(type: "shot" | "set" | "location"): FileRec[] {
-  const lib = store.use();
-  const project = currentProject();
-  if (!lib || lib.projectId !== project?.id) return [];
-  return lib.files.filter((f) => f.type === type && !f.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 /** Every file of the loaded library, by id (a shot's pictures, a reference's name). */
 export function useLibraryMap(): Map<string, FileRec> {
@@ -82,7 +66,7 @@ export interface MediaPhoto {
   /** In the queue: where it stands, and its local thumbnail. */
   queued: { state: QueueState; error: string | null; uri: string | null } | null;
 }
-export interface Holder { id: string; type: "folder" | "collection"; name: string; container: string | null; color: number | string; created: string }
+export interface Holder { id: string; type: "folder" | "collection"; name: string; container: string | null; color: number | string; created: string; fixed: boolean }
 
 let loading: Promise<void> | null = null;
 const loadListeners = new Set<(busy: boolean) => void>();
@@ -101,15 +85,15 @@ export function loadLibrary(): Promise<void> {
       // Canvases without their bodies (those can be large): a canvas's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; canvases made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
-      // INTERIM (#617): flows and timelines by name only (no bodies), so a shot's content names them offline; filters and
-      // shortcuts so that a folder counts what the Studio counts (#596).
+      // Flows and timelines by name only (no bodies), so Files and a shot's content name them offline; a shortcut with what it opens.
+      // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,canvas", values: true, refs: true, internal: true }),
-        listFiles(root, { type: "folder,collection,property,naming,preset", body: true, values: true }),
+        listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
-        listFiles(root, { type: "flow,timeline,filter,shortcut", values: true }),
+        listFiles(root, { type: "flow,timeline", values: true }),
       ]);
-      store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed), ...photos, ...places, ...named], loaded: new Date().toISOString() });
+      store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named], loaded: new Date().toISOString() });
       if (settings.get().keepProject) void keepOnPhone();
     } catch (e) { log("warn", "media load failed", e); }
   })().finally(() => { loading = null; for (const cb of loadListeners) cb(false); });
@@ -145,16 +129,8 @@ export function useLibrary(): { photos: MediaPhoto[]; holders: Holder[]; loaded:
     ...files.filter((f) => f.type === "photo" && !qIds.has(f.id)).map((f): MediaPhoto => ({ id: f.id, name: f.name, container: f.container, taken: f.photo?.taken_at ?? f.created_at, width: f.photo?.width ?? 0, height: f.photo?.height ?? 0, photo: f.photo ?? null, queued: null })),
     ...queued.map(fromQueue),
   ].sort((a, b) => (a.taken ?? "").localeCompare(b.taken ?? ""));
-  const holders = files.filter((f) => f.type === "folder" || f.type === "collection").map((f): Holder => ({ id: f.id, type: f.type as Holder["type"], name: f.name, container: f.container, color: (f.body?.color as number | string | undefined) ?? 1, created: f.created_at }));
+  const holders = files.filter((f) => f.type === "folder" || f.type === "collection").map((f): Holder => ({ id: f.id, type: f.type as Holder["type"], name: f.name, container: f.container, color: (f.body?.color as number | string | undefined) ?? 1, created: f.created_at, fixed: !!f.fixed }));
   return { photos, holders, loaded: lib && lib.projectId === project?.id ? lib.loaded : null };
-}
-
-/** What a folder or collection holds at any depth, in the Studio's words (#596); photos still in the queue count too. */
-export function useHolds(): (id: string) => string {
-  const { photos } = useLibrary();
-  const lib = store.use();
-  const files = [...(lib?.files ?? []).filter((f) => f.type !== "photo"), ...photos.map((p) => ({ id: p.id, type: "photo", container: p.container }))];
-  return (id) => holdsText(files, id);
 }
 
 function fromQueue(x: QueuedPhoto): MediaPhoto {
