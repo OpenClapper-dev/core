@@ -1,5 +1,5 @@
 /* The master timeline's strip, and the lists beside a timeline (docs/features/timeline.md). The editor is tracks/tracks.css. */
-.tl-chap { margin-right: var(--space-3); padding: 0 6px; border-radius: 3px; color: var(--over-paper); font: 700 11px/18px var(--font-sans); }
+.tl-chap { margin-right: var(--space-3); padding: 0 6px; border-radius: 3px; color: var(--text-on-accent); font: 700 11px/18px var(--font-sans); }
 
 /* The strip. */
 .tl-scroll { flex: 1; min-height: 0; overflow: auto; }
