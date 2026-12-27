@@ -8,7 +8,7 @@ import {
   Button, Checkbox, colorCss, DropdownMenu, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, Segmented, Select, Slider, StatusBar, Switch, TextArea, TextInput, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow,
   type MenuItemData,
 } from "@openclapper/design";
-import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, DrawPicture, lookFilter, newId, NO_LOOK, PhotoGrid, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type Lines, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
+import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, DrawPicture, lookFilter, newId, NO_LOOK, PhotoGrid, StencilPicker, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type Lines, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
 import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
 import { focalsOf, GRID_PX, paperSize, resizePaper, type CanvasBody, type CanvasComment as Comment, type CanvasFrame as Frame, type Look, type PresetBody } from "@openclapper/model";
 import "./canvas.css";
@@ -144,7 +144,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const draw = useDraw({
     objects: props.body.objects, onObjects: part("objects"), steps: props.steps, paper, readonly: locked, selection: sel, onSelect,
     grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, menu: contextMenu, hint: (h) => keyFor("canvas", h),
-    textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }),
+    textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }), stencils: usePrefs().stencils, onStencils: (stencils) => setPrefs({ stencils }),
   });
   const view = useDrawView({ abort: () => draw.abort(), space: true, active: props.active !== false && !locked });
   const { tool, setTool, pointing, objs } = draw;
@@ -456,8 +456,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
             <Button size="sm" variant="quiet" icon="comment" selected={showC} aria-label={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} title={showC ? "Hide comments on the canvas" : "Show comments on the canvas"} onClick={() => setShowC(!showC)}>{comments.filter((c) => !c.resolved).length || ""}</Button>
             {photo && <span className={cx(compare && "cv-nofull")} title={compare ? "Full has no frame, so it is not offered while comparing" : undefined}><Segmented label="View mode" value={compare && mode === "full" ? "crop" : mode} onChange={setMode} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} /></span>}
           </Toolbar>}
-          canvas={
-            compare && photo ? (
+          canvas={<>
+            {compare && photo ? (
               <div className="cv-compare" style={{ "--aspect": aspect }}>
                 {([[sideA ?? pic ?? shownFrames[0]?.id, setSideA, "A"], [sideB ?? shownFrames.find((f) => f.id !== (sideA ?? pic ?? shownFrames[0]?.id))?.id, setSideB, "B"]] as const).map(([id, set, tag]) => { const f = shownFrames.find((x) => x.id === id); const fr = f ? rectOf(f) : null; return (
                   <section key={tag} className="cv-pane">
@@ -511,8 +511,9 @@ export function CanvasEditor(props: CanvasEditorProps) {
                   </DrawOverlay>
                 </div>
               </div>
-            </div>
-          }
+            </div>}
+            <StencilPicker draw={draw} />
+          </>}
           statusBar={<StatusBar>{count(objs.filter((o) => o.kind !== "group").length, "object")}{photo && <> · {count(frames.length, "frame")}{picF && <> · the picture is <strong>{picF.name}</strong></>}{scale < 1 && <> · a frame sees more than the photo: the hatched area is beyond it</>}</>}{compare && <> · Compare: view only</>}{mode === "crop" && picF && <> · Crop: fitted to the picture's frame</>}{cur && curR?.hfov && <> · <strong>{cur.name}</strong> covers {Math.min(100, curR.w * 100).toFixed(0)} % of the photo's width</>}{props.status && <> · {props.status}</>}</StatusBar>} />
       </div>
     </div>

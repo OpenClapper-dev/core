@@ -116,13 +116,19 @@
 .dr-swatch > i { border-radius: 50%; }
 .dr-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
 .dr-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
-.dr-stencils { display: grid; grid-template-columns: repeat(6, 32px); gap: 2px; }
-.dr-stencils button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
-.dr-stencils button:hover { background: var(--wash-hover); }
-.dr-stencils button:active { background: var(--wash-pressed); }
-.dr-stencils button.is-on { background: var(--selection); box-shadow: inset 0 0 0 1px var(--selection-border); }
-.dr-stencils button.is-on:hover { background: var(--selection-hover); }
-.dr-stencils button.is-on:focus-visible { box-shadow: none; }
+/* The stencil picker (#553): over the left of the surface, which the box around it (`dr-view`) places it in. */
+.dr-picker { position: absolute; inset: var(--space-4) auto var(--space-4) var(--space-4); place-self: stretch; z-index: 6; box-sizing: border-box; width: 364px; max-width: calc(100% - 2 * var(--space-4)); display: flex; flex-direction: column; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-menu); outline: none; cursor: default; }
+.dr-picker__head { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); border-bottom: var(--border-w) solid var(--border-divider); }
+.dr-picker__head > .oc-input { flex: 1; min-width: 0; }
+.dr-picker__body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-4) var(--space-4); }
+.dr-picker__title { padding: var(--space-5) var(--space-2) var(--space-3); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono); }
+.dr-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: start; box-sizing: border-box; }
+/* As high as CELL_H in StencilPicker.tsx. */
+.dr-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; min-width: 0; padding: 4px 2px; overflow: hidden; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
+.dr-cell:hover { background: var(--wash-hover); }
+.dr-cell:active { background: var(--wash-pressed); }
+.dr-cell > svg { flex: none; }
+.dr-cell__name, .dr-cell__tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font: var(--font-size-2xs)/1.15 var(--font-sans); }
 
 /* The panels: compact numbers, a line of buttons, a note, the rows of a list (the layers, a surface's own list too). */
 .dr-grow { flex: 1; min-width: 0; }

@@ -2,11 +2,12 @@
 // `container-type: size`: widths and text sizes are fractions of it, as in a canvas's render. Store-free: what an
 // object needs from outside (a photo's address) comes in as a prop.
 import type { JSX } from "preact";
-import { colorCss, cx, Icon, type IconName } from "@openclapper/design";
-import { PENS, smooth, STROKE_UNIT, taper, TEXT_LINE, TEXT_PAD, TEXT_SIZE, textLines } from "@openclapper/model";
+import { colorCss, cx, Icon } from "@openclapper/design";
+import { PENS, smooth, STENCIL_GRID, STENCIL_STROKE, STROKE_UNIT, taper, TEXT_LINE, TEXT_PAD, TEXT_SIZE, textLines } from "@openclapper/model";
 import type { P } from "./geom.ts";
 import { lookFilter } from "./look.ts";
 import type { Draft } from "./make.ts";
+import { ICONS } from "./tools.ts";
 import type { Obj } from "./units.ts";
 
 const abs = (o: Pick<Obj, "x" | "y" | "w" | "h">, q: P): P => [o.x + q[0] * o.w, o.y + q[1] * o.h];
@@ -58,9 +59,21 @@ export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onType, onDo
       }}
       onBlur={() => onDone?.(true)} />;
   }
-  if (o.kind === "stencil") return <div {...common} className="dr-obj dr-obj--stencil" style={st}><Icon name={(o.icon ?? "camera") as IconName} size={24} stroke={1.6} /></div>;
+  if (o.kind === "stencil") return <div {...common} className="dr-obj dr-obj--stencil" style={st}><StencilArt path={o.path} solid={o.solid} /></div>;
   return <div {...common} className="dr-obj dr-obj--picture" style={st}>{o.photo && photoSrc && <img src={photoSrc(o.photo)} alt="" draggable={false} style={{ filter: lookFilter(o.look) }} />}</div>;
 }
+
+/** A stencil's drawing (#553), in the text's colour, `size` px or as large as its box. The canvas's render and the phone's stage draw it alike. */
+export function StencilArt({ path, solid, size }: Pick<Obj, "path" | "solid"> & { size?: number }) {
+  return (
+    <svg className="oc-icon" width={size} height={size} viewBox={`0 0 ${STENCIL_GRID} ${STENCIL_GRID}`} fill="none" stroke="currentColor" stroke-width={STENCIL_STROKE} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      {solid && <path d={solid} fill="currentColor" stroke="none" />}
+      <path d={path} />
+    </svg>
+  );
+}
+/** An object's icon in a list: a stencil shows itself. */
+export const ObjectIcon = ({ o }: { o: Obj }) => (o.kind === "stencil" ? <StencilArt path={o.path} solid={o.solid} size={16} /> : <Icon name={ICONS[o.kind]} />);
 
 /** What stands in the field; the browser closes a text that ends in a line break with one more. */
 const typedIn = (el: HTMLElement) => el.innerText.replace(/\u00a0/g, " ").replace(/\r/g, "").replace(/\n$/, "").slice(0, 5000);

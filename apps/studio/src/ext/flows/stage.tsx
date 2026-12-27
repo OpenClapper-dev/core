@@ -5,7 +5,7 @@
 // the same.
 import { useEffect, useState } from "preact/hooks";
 import { Button, cx, Dialog, Icon, NumberInput, Popover, Segmented, Slider } from "@openclapper/design";
-import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, toPx, TOOLS, ZoomButtons, type Draw, type DrawHint, type DrawTool, type DrawView, type P, type Unit } from "@openclapper/draw";
+import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, StencilPicker, toPx, TOOLS, ZoomButtons, type Draw, type DrawHint, type DrawTool, type DrawView, type P, type Unit } from "@openclapper/draw";
 import type { ComponentChildren } from "preact";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
@@ -215,6 +215,7 @@ export function StagePane(p: StagePaneProps) {
           {!stage.lights.length && !stage.objects.length && <span className="fl-paper__hint">{p.editing ? "Draw a plan with the tools above; drag lights here from “Place a light”." : "Nothing on the stage yet."}</span>}
           <DrawOverlay draw={draw} zoom={view.view.z} />
         </div>
+        <StencilPicker draw={draw} />
         {/* The view (#426): turning the whole paper is the stage's own (saved, undoable); zoom is this window's. */}
         <div className="fl-st__view" onPointerDown={(e) => e.stopPropagation()}>
           <Button size="sm" variant="quiet" icon="rotate" label={`Turn the stage 15° left (${keyFor("flows", "turnQuarter")}: 90°)`} disabled={!p.editing} onClick={(e: MouseEvent) => setTurn(turn - (e.shiftKey ? 90 : 15))} />

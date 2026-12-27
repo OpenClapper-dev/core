@@ -1,6 +1,7 @@
 // What a finished stroke, box or click becomes (docs/features/canvas.md). Pure.
 import type { Colour, ObjKind, PenType } from "@openclapper/model";
 import type { P } from "./geom.ts";
+import { drawnAs, stencilName, type Stencil } from "./stencils.ts";
 import { textAt, textPx } from "./text.ts";
 import { boxed, type Obj, type Paper } from "./units.ts";
 
@@ -38,10 +39,10 @@ export function objectFromDraft(tool: DrawnKind, pts: readonly P[], with_: { id:
   return { id: with_.id, kind: tool, name: LABELS[tool], ...box, ...(tool === "pen" || flat ? { pts: inside } : {}), ...(tool === "pen" ? { pen: with_.pen } : {}), stroke: with_.stroke, width: with_.width, ...fresh };
 }
 
-/** A stencil placed by a click, around that point. */
-export function placedStencil(icon: string, at: P, paper: Paper, with_: { id: string; stroke: Colour; width: number; scale?: number }): Obj {
+/** A stencil placed by a click, around that point; it keeps its drawing (#553). */
+export function placedStencil(s: Stencil, at: P, paper: Paper, with_: { id: string; stroke: Colour; width: number; scale?: number }): Obj {
   const k = with_.scale ?? 1, w = 0.07 / k, h = (0.07 * paper.w) / paper.h / k;
-  return { id: with_.id, kind: "stencil", name: `Stencil: ${icon}`, x: at[0] - w / 2, y: at[1] - h / 2, w, h, stroke: with_.stroke, width: with_.width, ...fresh, icon };
+  return { id: with_.id, kind: "stencil", name: stencilName(s.name), x: at[0] - w / 2, y: at[1] - h / 2, w, h, stroke: with_.stroke, width: with_.width, ...fresh, ...drawnAs(s) };
 }
 /** An empty text at a click, about to be typed (`size` as it is stored). It has no name: Layers shows its first line (#588). */
 export function newText(at: P, paper: Paper, with_: { id: string; stroke: Colour; size: number; scale?: number }): Obj {

@@ -31,7 +31,7 @@ test("a stroke keeps its ends and a point every so far", () => {
 });
 
 test("a stencil is placed around the point, square on the paper; a text starts at it, without a name", () => {
-  const s = placedStencil("camera", [0.5, 0.5], { w: 1600, h: 800 }, { id: "s", stroke: 0, width: 3 });
+  const s = placedStencil({ name: "camera", tags: "", path: "M5 7h1" }, [0.5, 0.5], { w: 1600, h: 800 }, { id: "s", stroke: 0, width: 3 });
   assert.ok(Math.abs(s.w * 1600 - s.h * 800) < 1e-9 && Math.abs(s.x + s.w / 2 - 0.5) < 1e-9);
   valid(s);
   const t = newText([0.5, 0.5], { w: 1600, h: 800 }, { id: "t", stroke: "#ff0000", size: 25 });

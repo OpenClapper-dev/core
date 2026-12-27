@@ -2,8 +2,7 @@
 // every visible object), drawn on a 2D canvas with the editor's geometry and uploaded with each save, with
 // a thumbnail. Comments and frames are never part of it; viewers apply a frame themselves.
 import { viewOf } from "@openclapper/design";
-import { GLYPHS } from "@openclapper/design/glyphs";
-import { arrowHead, PENS, smooth, taper, textDrawing, type CanvasBody, type Colour } from "@openclapper/model";
+import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, taper, textDrawing, type CanvasBody, type Colour } from "@openclapper/model";
 import { lookFilter, textFont, textFontReady, toEdit, type Obj, type P } from "@openclapper/draw";
 import type { BasePhoto } from "./geometry";
 
@@ -23,9 +22,9 @@ function load(src: string): Promise<HTMLImageElement | null> {
   }
   return p;
 }
-const glyph = (name: string, colour: string) => {
-  const g = (GLYPHS as Record<string, readonly [string, string]>)[name] ?? GLYPHS.camera;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="240" height="240" fill="none" stroke="${colour}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${g[1]}</svg>`)}`;
+/** A stencil's drawing as an image (#553), as the editor shows it (`StencilArt`). */
+const stencilImage = (o: Obj, colour: string) => {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${STENCIL_GRID} ${STENCIL_GRID}" width="240" height="240" fill="none" stroke="${colour}" stroke-width="${STENCIL_STROKE}" stroke-linecap="round" stroke-linejoin="round">${o.solid ? `<path d="${o.solid}" fill="${colour}" stroke="none"/>` : ""}<path d="${o.path ?? ""}"/></svg>`)}`;
 };
 
 /** `page`: the document the canvas is edited in; its theme and fonts are what the render is drawn with. */
@@ -92,8 +91,9 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
       g.font = textFont(page, t.size); g.textRendering = "geometricPrecision"; g.textBaseline = "alphabetic"; g.fillStyle = colour;
       for (const l of t.lines) g.fillText(l.text, l.x, l.y);
     } else if (o.kind === "stencil") {
-      const img = await load(glyph(o.icon ?? "camera", colour));
-      if (img) g.drawImage(img, o.x * W, o.y * H, o.w * W, o.h * H);
+      // Fitted into its box and centred, never stretched.
+      const img = await load(stencilImage(o, colour)), side = Math.min(o.w * W, o.h * H);
+      if (img) g.drawImage(img, cx - side / 2, cy - side / 2, side, side);
     } else if (o.kind === "picture" && o.photo) {
       const img = await load(inp.photoSrc(o.photo));
       const x = o.x * W, y = o.y * H, w = o.w * W, h = o.h * H;

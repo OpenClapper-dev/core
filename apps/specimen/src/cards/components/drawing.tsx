@@ -1,7 +1,7 @@
 // The drawing module (docs/design.md, "Drawing surfaces"): a surface with nothing of its own, so this is what every one has.
 import { useRef, useState } from "preact/hooks";
-import { Button, ContextMenu, PropertyList, ToolRail } from "@openclapper/design";
-import { DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, emptyGroup, History, SnapButton, toStore, useDraw, useDrawView, ZoomButtons, type DrawHint, type DrawMenuEntry, type Obj } from "@openclapper/draw";
+import { Button, ContextMenu, GLYPHS, glyphPaths, PropertyList, ToolRail } from "@openclapper/design";
+import { DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, emptyGroup, History, SnapButton, StencilPicker, toStore, useDraw, useDrawView, ZoomButtons, type DrawHint, type DrawMenuEntry, type Obj } from "@openclapper/draw";
 import type { CanvasObject } from "@openclapper/model";
 import { L, Pair } from "../../kit";
 
@@ -12,7 +12,7 @@ const START: CanvasObject[] = [
   obj({ id: "table", kind: "rect", name: "Table", x: 0.4, y: 0.42, w: 0.2, h: 0.2, fill: "#f2dcb3", stroke: 2, group: "set" }),
   obj({ id: "seat", kind: "ellipse", name: "Seat", x: 0.46, y: 0.68, w: 0.08, h: 0.14, stroke: 2, group: "set" }),
   { ...toStore(emptyGroup("set")), name: "Set" },
-  obj({ id: "camera", kind: "stencil", name: "Stencil: video", icon: "video", x: 0.12, y: 0.5, w: 0.09, h: 0.16, rot: 20, stroke: 5 }),
+  obj({ id: "camera", kind: "stencil", name: "Stencil: video", icon: "video", ...glyphPaths(GLYPHS.video[1]), x: 0.12, y: 0.5, w: 0.09, h: 0.16, rot: 20, stroke: 5 }),
   obj({ id: "move", kind: "arrow", name: "Move", x: 0.22, y: 0.72, w: 0.16, h: 0.14, pts: [[0, 1], [1, 0]], stroke: 5 }),
   obj({ id: "text", kind: "text", name: "", text: "Window, blinds half down", x: 0.38, y: 0.02, w: 0.25, h: 0.12, size: 24, lines: ["Window, blinds half", "down"], fill: "#ffffff", stroke: 0, width: 0 }),
 ];
@@ -33,7 +33,7 @@ function Demo() {
   const { tools } = draw;
   return (
     <div>
-      <L>{readonly ? "someone else edits: shown, not changed" : "every tool, the selection, the layers, the inspector · Scale: every handle in proportion, lines too · Alt + drag copies · a right click opens the menu · Esc takes a drag back"}</L>
+      <L>{readonly ? "someone else edits: shown, not changed" : "every tool, the selection, the layers, the inspector · Stencil: the picker, then a click places it · Scale: every handle in proportion, lines too · Alt + drag copies · a right click opens the menu · Esc takes a drag back"}</L>
       <div className="sw-bar">
         <Button size="sm" variant="quiet" icon="undo" label="Undo" disabled={readonly || !history.canUndo} onClick={() => show(history.undo(now.current))} /><Button size="sm" variant="quiet" icon="redo" label="Redo" disabled={readonly || !history.canRedo} onClick={() => show(history.redo(now.current))} />
         <SnapButton draw={draw} /><ZoomButtons view={view} labels={{ out: "Zoom out", fit: "Fit", in: "Zoom in" }} />
@@ -48,6 +48,7 @@ function Demo() {
             <DrawObjects draw={draw} className="sw-surface" />
             <DrawOverlay draw={draw} zoom={view.view.z} />
           </div>
+          <StencilPicker draw={draw} />
         </div>
       </div>
       <PropertyList inert={readonly} className={readonly ? "dr-readonly" : undefined}><DrawInspector draw={draw} /><DrawLayers draw={draw} /></PropertyList>

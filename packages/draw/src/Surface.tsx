@@ -39,6 +39,7 @@ export function DrawObjects({ draw, className, style, children, over, remote }: 
         <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} photoSrc={draw.photoSrc} onGrab={draw.frozen(o) ? undefined : (e) => draw.grab(e, o)}
           editing={draw.typing === o.id} onType={draw.typeOn} onDone={draw.endTyping} onEdit={() => draw.startTyping(o)} />
       ))}
+      {draw.ghost && <ObjectView o={draw.ghost} vh={vh} scale={draw.scale} />}
       {draw.draft && <DraftView d={draw.draft} vh={vh} scale={draw.scale} />}
       {remote && remote.pts.length > 0 && <DraftView d={remote} vh={vh} scale={draw.scale} />}
       {over}

@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
+import { GLYPHS, glyphPaths } from "@openclapper/design/glyphs";
 import { modelOf } from "@openclapper/ext-hardware";
-import { arrowHead, PENS, smooth, STROKE_UNIT, taper, textDrawing, type CanvasObject, type DrawPoint } from "@openclapper/model";
+import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, STROKE_UNIT, taper, textDrawing, type CanvasObject, type DrawPoint } from "@openclapper/model";
 import {
   beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
   type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart,
 } from "@openclapper/ext-flows";
 import { imageSource } from "../../../media/cache";
-import { Button, catColor, Icon, IconButton, makeStyles, type, useTheme, type IconName } from "../../../ui";
+import { Button, catColor, IconButton, makeStyles, type, useTheme, type IconName } from "../../../ui";
 
 /** What a flow without stages shows: an empty paper. */
 const NONE = emptyStage("none", "Stage 1");
@@ -52,7 +53,7 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
         <Pressable onPress={tap} style={{ width: bw, height: bh }} accessibilityLabel="The flow's stage">
         <View pointerEvents="none" style={[s.paper, { position: "absolute", left: (bw - w) / 2, top: (bh - h) / 2, width: w, height: h, backgroundColor: STAGE_INK.paper }, turn ? { transform: [{ rotate: `${turn}deg` }] } : null]}>
           {stage.underlay && <Image source={imageSource(stage.underlay.photo, "preview")} style={[s.fill, { opacity: stage.underlay.opacity }]} contentFit="contain" />}
-          {/* The drawing in the stack's order, under the lights as in the Studio. Stencils are the design system's glyphs in their boxes. */}
+          {/* The drawing in the stack's order, under the lights as in the Studio. A stencil brings its drawing with it (#553). */}
           {drawnLayers(stage.objects).map((l) => ("shapes" in l
             ? <Svg key={l.shapes[0].id} width={w} height={h} viewBox={`0 0 ${W} ${H}`} style={s.fill}>{l.shapes.map((o) => <Drawn key={o.id} o={o} W={W} vh={H} />)}</Svg>
             : <Stencil key={l.stencil.id} o={l.stencil} w={w} h={h} />))}
@@ -117,9 +118,15 @@ const ink = (c: CanvasObject["stroke"] | null | undefined) => (typeof c === "str
 
 /** A stencil in its box, on a paper of `w` × `h` dp. */
 function Stencil({ o, w, h }: { o: CanvasObject; w: number; h: number }) {
+  const side = Math.min(o.w * w, o.h * h), c = ink(o.stroke);
+  // One from before #553 has only a glyph's name until its flow's stage is changed in the Studio.
+  const { path, solid } = o.path ? { path: o.path, solid: o.solid } : glyphPaths((GLYPHS[o.icon as IconName] ?? GLYPHS.stencil)[1]);
   return (
     <View pointerEvents="none" style={{ position: "absolute", left: o.x * w, top: o.y * h, width: o.w * w, height: o.h * h, opacity: o.opacity, alignItems: "center", justifyContent: "center", transform: o.rot ? [{ rotate: `${o.rot}deg` }] : undefined }}>
-      <Icon name={(o.icon ?? "camera") as IconName} size={Math.min(o.w * w, o.h * h)} color={ink(o.stroke)} />
+      <Svg width={side} height={side} viewBox={`0 0 ${STENCIL_GRID} ${STENCIL_GRID}`}>
+        {solid && <Path d={solid} fill={c} />}
+        <Path d={path} fill="none" stroke={c} strokeWidth={STENCIL_STROKE} strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
     </View>
   );
 }

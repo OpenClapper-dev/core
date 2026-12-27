@@ -1,11 +1,10 @@
 // The module's controls outside the surface: a colour's button, what the tool in hand draws with, the snap switch, zoom.
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { Button, ColorChooser, colorCss, cx, Icon, NumberSlider, Popover, Segmented, Slider, type IconName } from "@openclapper/design";
+import { Button, ColorChooser, colorCss, cx, NumberSlider, Popover, Segmented, Slider } from "@openclapper/design";
 import { PENS, type Colour, type PenType } from "@openclapper/model";
 import type { EraseMode } from "./erase.ts";
 import { hasStroke } from "./make.ts";
-import { STENCILS } from "./tools.ts";
 import type { Draw } from "./useDraw";
 import type { DrawView } from "./useDrawView";
 
@@ -20,15 +19,6 @@ export function ColourButton({ value, onChange, label, draw }: { value: Colour; 
     <Popover onOpenChange={opened} trigger={<button type="button" className="dr-swatch" aria-label={`${label}: choose a colour`}><i data-theme={draw?.theme} style={{ background: colorCss(value) }} /></button>}>
       {/* The drawing follows live: it is changed here and saved a moment later, not with every move. */}
       <ColorChooser value={value} onChange={onChange} onInput={onChange} label={label} kept={draw?.kept?.colours} onForget={draw?.kept?.forget} />
-    </Popover>
-  );
-}
-
-/** The stencils in a popover behind a button. */
-export function StencilPick({ value, onChange, children }: { value: string; onChange: (s: IconName) => void; children: ComponentChildren }) {
-  return (
-    <Popover trigger={<Button size="sm" icon={value as IconName} iconAfter="chevron-down">{children}</Button>}>
-      <div className="dr-stencils">{STENCILS.map((x) => <button type="button" key={x} title={x} className={cx(value === x && "is-on")} onClick={() => onChange(x)}><Icon name={x} size={20} /></button>)}</div>
     </Popover>
   );
 }
@@ -55,8 +45,8 @@ export function DrawOptions({ draw, own }: { draw: Draw; own?: ComponentChildren
       {tool === "pen" && <Segmented label="Pen" value={draw.pen} onChange={(v) => draw.setPen(v as PenType)} options={Object.entries(PENS).map(([k, v]) => ({ value: k, label: v.label }))} />}
       {(known || tool === "text" || tool === "stencil") && <ColourButton value={draw.stroke} label="Colour" draw={draw} onChange={draw.setStroke} />}
       {known && wide("Stroke width", draw.width, draw.setWidth)}
-      {tool === "stencil" && <StencilPick value={draw.stencil} onChange={draw.setStencil}>Stencil</StencilPick>}
-      {(tool === "text" || tool === "stencil") && <span className="oc-meta">click to place it</span>}
+      {tool === "stencil" && <Button size="sm" icon="stencil" selected={!!draw.picking} onClick={() => (draw.picking ? draw.closeStencils() : draw.openStencils("place"))}>{draw.hand?.name ?? "Stencils"}</Button>}
+      {(tool === "text" || draw.hand) && <span className="oc-meta">click to place it</span>}
       {own}
     </span>
   );
