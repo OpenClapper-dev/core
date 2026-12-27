@@ -67,7 +67,7 @@ export const GROUPS: Scene = {
     stencil("lamp", "light-fixture", 440, 140, 80, { stroke: INK, rot: 20, group: "set" }),
     arrow("move", "Move", [260, 330], [430, 230], { stroke: 1, width: 5, group: "set" }),
     text("label", "Kitchen\nday 2", 300, 130, { size: 28, group: "set" }),
-    { ...base, id: "set", kind: "group", name: "Set", x: 0, y: 0, w: 0, h: 0, width: 0, keepRatio: true },
+    { ...base, id: "set", kind: "group", name: "Set", x: 0, y: 0, w: 0, h: 0, width: 0 },
     photo("photo", "Photo", 720, 110, 360),
     rect("frame", "Rectangle", 760, 400, 240, 170, { stroke: 5, width: 8 }),
     text("free", "Second unit", 760, 600, { size: 36, stroke: 4 }),
@@ -104,7 +104,7 @@ export const MENU: Scene = {
     { ...base, id: "amber", kind: "ellipse", name: "Amber", x: 560, y: 150, w: 300, h: 300, stroke: 2, fill: "#f6dfa0" },
     rect("green", "Green", 760, 300, 300, 240, { stroke: 3, fill: "#b9e3c0", group: "pair" }),
     stencil("cam", "camera", 900, 250, 150, { stroke: INK, group: "pair" }),
-    { ...base, id: "pair", kind: "group", name: "Group", x: 0, y: 0, w: 0, h: 0, width: 0, keepRatio: true },
+    { ...base, id: "pair", kind: "group", name: "Group", x: 0, y: 0, w: 0, h: 0, width: 0 },
     text("t", "Order", 240, 520, { size: 44, stroke: INK }),
   ],
 };

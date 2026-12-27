@@ -16,7 +16,7 @@ import { StencilPicker, type Stencil } from "./stencils";
 import { LINE, PAD } from "./text";
 
 /** The keys of what is new here, written as the shortcut table writes them (docs/design.md, "Text"); the build adds them to `shortcuts.ts`. */
-const KEYS = { scale: "K", front: "Ctrl + Shift + ]", forward: "Ctrl + ]", backward: "Ctrl + [", back: "Ctrl + Shift + [" } as const;
+const KEYS = { scale: "K", front: "Ctrl + Shift + ↑", forward: "Ctrl + ↑", backward: "Ctrl + ↓", back: "Ctrl + Shift + ↓" } as const;
 const TOOLS: Record<ToolId, { icon: IconName; label: string; kbd: string }> = {
   select: { icon: "cursor", label: "Move", kbd: keyFor("canvas", "select") },
   scale: { icon: "expand", label: "Scale", kbd: KEYS.scale },
@@ -53,7 +53,7 @@ export function Editor({ scene, children }: { scene: Scene; children?: Component
   const [tool, setTool] = useState<ToolId>("select");
   const [snap, setSnap] = useState(true);
   const [gridOn, setGridOn] = useState(!!scene.gridOn);
-  const [multiLock, setMultiLock] = useState(true);
+  const [multiLock, setMultiLock] = useState(false);
   const [open, setOpen] = useState<string[]>(scene.open ?? []);
   const [editing, setEditing] = useState<string | null>(null);
   const [lastSize, setLastSize] = useState(32);
@@ -98,7 +98,7 @@ export function Editor({ scene, children }: { scene: Scene; children?: Component
   const parts = free(objs, ids);
   const box: Box | null = turning ?? (single ? (parts.length ? single : null) : parts.length ? boundsOf(parts) : null);
   const lockFixed = single?.kind === "stencil";
-  const lock = lockFixed || (single ? !!single.keepRatio : one ? one.keepRatio !== false : multiLock);
+  const lock = lockFixed || (single ? !!single.keepRatio : one ? !!one.keepRatio : multiLock);
   const scaling = tool === "scale", pointing = tool === "select" || tool === "scale";
   const pick = (to: string[]) => { setSel(to); setMenu(null); };
 
@@ -106,7 +106,7 @@ export function Editor({ scene, children }: { scene: Scene; children?: Component
   const at = (e: { clientX: number; clientY: number }): P => { const r = paperEl.current!.getBoundingClientRect(); return [(e.clientX - r.left) / z.current, (e.clientY - r.top) / z.current]; };
   const modsOf = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): Mods => ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
   /**
-   * One drag on the design system's `startDrag` (Esc puts everything back, the release is never a click). Shift, Alt
+   * One drag on the design system's `startDrag` (Esc puts everything back, the release is never a click). Alt, Shift (rotation only)
    * and Ctrl count from the moment they are pressed, also while the pointer rests. `undoable`: one step for Ctrl + Z.
    */
   const drag = (e: PointerEvent, s: { slop?: number; cursor?: DragCursor; undoable?: boolean; begin?: (p: P, m: Mods) => boolean | void; apply: (p: P, m: Mods) => void; done?: (p: P, m: Mods) => void }) => {
@@ -184,7 +184,7 @@ export function Editor({ scene, children }: { scene: Scene; children?: Component
     drag(e, {
       slop: 0, undoable: true, cursor: box0.rot ? "default" : h[1] === 0 ? "col" : h[0] === 0 ? "row" : "default",
       apply: (p, m) => {
-        const ratio = !wrap && keepsRatio(h, { lock: lock0, shift: m.shift, fixed: one0?.kind === "stencil", scaling }), mode = { ratio, centre: m.alt };
+        const ratio = !wrap && keepsRatio({ lock: lock0, fixed: one0?.kind === "stencil", scaling }), mode = { ratio, centre: m.alt };
         let f = clampFactors(box0, resizeFactors(box0, h, p, mode), MIN, ratio), held: Guide[] = [];
         if (snap && !m.ctrl) { const s = snapResize(box0, h, f, mode, targets, SNAP_PX / z.current); f = clampFactors(box0, s.f, MIN, ratio); held = s.guides; }
         const nb = boxAt(box0, h, f, m.alt);
@@ -317,7 +317,7 @@ export function Editor({ scene, children }: { scene: Scene; children?: Component
     change(d.objs); pick(d.copies.filter((c) => !c.group).map((c) => c.id));
   };
   const makeGroup = (which = ids) => {
-    const g = group<DObj>(live.current, which, () => ({ id: uid(), kind: "group", name: "Group", x: 0, y: 0, w: 0, h: 0, stroke: 0, width: 0, opacity: 1, visible: true, locked: false, keepRatio: true }));
+    const g = group<DObj>(live.current, which, () => ({ id: uid(), kind: "group", name: "Group", x: 0, y: 0, w: 0, h: 0, stroke: 0, width: 0, opacity: 1, visible: true, locked: false }));
     if (g) { change(g.objs); pick([g.id]); setOpen([...open, g.id]); }
   };
   const takeApart = (which = ids) => { const g = selected(live.current, which).find((o) => o.kind === "group"); if (!g) return; const kids = kidsOf(live.current, g.id).map((k) => k.id); change(ungroup(live.current, g.id)); pick(kids); };
@@ -348,9 +348,9 @@ export function Editor({ scene, children }: { scene: Scene; children?: Component
       const t = e.target as HTMLElement;
       if (t.closest("input:not([type=checkbox]), textarea, [contenteditable], [role=combobox], .oc-popover, .dm-picker")) return;
       const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
-      // The bracket keys by where they are on the keyboard, so a layout without them at hand has the same two keys.
-      const bracket = e.code === "BracketRight" || e.key === "]" || e.key === "}" ? 1 : e.code === "BracketLeft" || e.key === "[" || e.key === "{" ? -1 : 0;
-      if (mod && bracket) { e.preventDefault(); order(bracket > 0 ? (e.shiftKey ? "front" : "forward") : e.shiftKey ? "back" : "backward"); }
+      // The order in the stack: Ctrl with ↑ and ↓, on every keyboard layout; without Ctrl the arrows nudge.
+      const step = e.key === "ArrowUp" ? 1 : e.key === "ArrowDown" ? -1 : 0;
+      if (mod && step && !e.altKey) { e.preventDefault(); order(step > 0 ? (e.shiftKey ? "front" : "forward") : e.shiftKey ? "back" : "backward"); }
       else if (mod && k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
       else if (mod && k === "y") { e.preventDefault(); redo(); }
       else if (mod && k === "d") { e.preventDefault(); copy(); }
@@ -405,8 +405,8 @@ export function Editor({ scene, children }: { scene: Scene; children?: Component
   };
 
   // ---------- Drawing ----------
-  // A level line has no edge to pull, and a stencil's ratio is fixed (#575: edge handles are for objects without a fixed ratio): corners only.
-  const handles = !box || turning ? [] : single?.kind === "stencil" ? HANDLES.filter(([, h]) => !isEdge(h)) : single && isLine(single) ? (scaling ? HANDLES.filter(([, h]) => !isEdge(h)) : []) : single?.kind === "text" && !scaling ? HANDLES.filter(([n]) => n === "e" || n === "w") : HANDLES;
+  // A line has its end points with Move and corners with Scale (a level line has no edge to pull); a text has its two sides with Move.
+  const handles = !box || turning ? [] : single && isLine(single) ? (scaling ? HANDLES.filter(([, h]) => !isEdge(h)) : []) : single?.kind === "text" && !scaling ? HANDLES.filter(([n]) => n === "e" || n === "w") : HANDLES;
   const small = (side: number) => side * view.z < 28;
   const nodes = single && isLine(single) && !scaling && parts.length && single.pts ? [single.pts[0], single.pts[single.pts.length - 1]].map((q) => pointOf(single, [q[0] * 2 - 1, q[1] * 2 - 1])) : [];
   const under = box ? boundsOf([box]) : null;

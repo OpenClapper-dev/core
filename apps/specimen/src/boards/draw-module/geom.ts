@@ -41,14 +41,12 @@ export function inBox(b: Box, p: P, pad = 0): boolean {
 }
 
 /**
- * Whether this drag keeps the aspect ratio (#575, decided 2026-12-27). The scale tool and an object with a fixed ratio
- * (a stencil) always do. A corner follows the lock and Shift flips it for the drag. An edge changes one side only,
- * unless the lock is on or Shift is held: then it scales the whole box.
+ * Whether a resize keeps the aspect ratio (#575, as the owner settled it on the board): with Move every handle
+ * stretches freely, an edge one side and a corner both; with the scale tool every handle, the edges too, scales in
+ * proportion. The chain of an object makes its handles proportional with Move as well, and a stencil's ratio is
+ * fixed. No key changes this: Shift does nothing while resizing.
  */
-export function keepsRatio(h: Handle, with_: { lock: boolean; shift: boolean; fixed?: boolean; scaling?: boolean }): boolean {
-  if (with_.scaling || with_.fixed) return true;
-  return isEdge(h) ? with_.lock || with_.shift : with_.lock !== with_.shift;
-}
+export const keepsRatio = (with_: { lock: boolean; fixed?: boolean; scaling?: boolean }): boolean => !!(with_.scaling || with_.fixed || with_.lock);
 
 /** Where the box is held while a handle is dragged, in its own directions: the opposite corner or edge, or the centre. */
 const held = (h: Handle, centre: boolean): P => (centre ? [0, 0] : [-h[0], -h[1]]);

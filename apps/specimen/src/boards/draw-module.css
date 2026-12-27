@@ -29,20 +29,23 @@
 .dm-ui { position: absolute; inset: 0; pointer-events: none; }
 .dm-mark { position: absolute; box-sizing: border-box; outline: calc(1px * var(--inv)) solid var(--accent); opacity: .7; }
 .dm-mark--locked { outline-style: dashed; opacity: 1; }
-.dm-sel { position: absolute; box-sizing: border-box; outline: calc(1.5px * var(--inv)) solid var(--accent); }
-.dm-handle { position: absolute; width: 9px; height: 9px; margin: -6px; border: 1.5px solid var(--accent); background: var(--over-paper); pointer-events: auto; scale: var(--inv); }
+.dm-sel { position: absolute; box-sizing: border-box; outline: calc(1.5px * var(--inv)) solid var(--accent); box-shadow: 0 0 0 calc(2.5px * var(--inv)) color-mix(in srgb, var(--over-paper) 70%, transparent); }
+/* Handles: a white fill inside an accent outline inside a thin white edge, so one of them stands out on any object, dark or light. */
+.dm-handle { position: absolute; width: 9px; height: 9px; margin: -6.5px; border: 2px solid var(--accent); background: var(--over-paper); box-shadow: 0 0 0 1px var(--over-paper); pointer-events: auto; scale: var(--inv); }
 .dm-handle--nw { left: 0; top: 0; } .dm-handle--ne { left: 100%; top: 0; } .dm-handle--se { left: 100%; top: 100%; } .dm-handle--sw { left: 0; top: 100%; }
 /* An edge is grabbed along its whole length; the pill in its middle shows that it can be. */
 .dm-edge { position: absolute; pointer-events: auto; }
 .dm-edge--e, .dm-edge--w { top: 0; height: 100%; width: calc(10px * var(--inv)); margin-left: calc(-5px * var(--inv)); }
 .dm-edge--n, .dm-edge--s { left: 0; width: 100%; height: calc(10px * var(--inv)); margin-top: calc(-5px * var(--inv)); }
 .dm-edge--e { left: 100%; } .dm-edge--w { left: 0; } .dm-edge--n { top: 0; } .dm-edge--s { top: 100%; }
-.dm-edge::after { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 15px; translate: -50% -50%; scale: var(--inv); border: 1.5px solid var(--accent); border-radius: 4px; background: var(--over-paper); }
-.dm-edge--n::after, .dm-edge--s::after { width: 15px; height: 5px; }
-/* The scale tool is on: the handles are filled. */
-.dm-sel.is-scaling .dm-handle, .dm-sel.is-scaling .dm-edge::after { background: var(--accent); }
+.dm-edge::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 16px; translate: -50% -50%; scale: var(--inv); border: 2px solid var(--accent); border-radius: 5px; background: var(--over-paper); box-shadow: 0 0 0 1px var(--over-paper); }
+.dm-edge--n::after, .dm-edge--s::after { width: 16px; height: 6px; }
+/* The scale tool is on: the handles are round, the box's line is dashed. */
+.dm-sel.is-scaling { outline-style: dashed; }
+.dm-sel.is-scaling .dm-handle { border-radius: 50%; }
+.dm-sel.is-scaling .dm-edge::after { width: 9px; height: 9px; border-radius: 50%; }
 .dm-rot { position: absolute; width: calc(22px * var(--inv)); height: calc(22px * var(--inv)); margin: calc(7px * var(--inv)); pointer-events: auto; }
-.dm-node { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--over-paper); cursor: move; pointer-events: auto; scale: var(--inv); }
+.dm-node { position: absolute; width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--over-paper); box-shadow: 0 0 0 1px var(--over-paper); cursor: move; pointer-events: auto; scale: var(--inv); }
 .dm-guide { position: absolute; background: var(--dm-guide); }
 .dm-guide--v { top: -100%; height: 300%; width: calc(1.5px * var(--inv)); margin-left: calc(-.75px * var(--inv)); }
 .dm-guide--h { left: -100%; width: 300%; height: calc(1.5px * var(--inv)); margin-top: calc(-.75px * var(--inv)); }

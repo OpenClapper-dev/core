@@ -1,4 +1,4 @@
-// The stencil picker (#553): a search over Tabler's whole outline set, fetched only when the picker opens, with the
+// The stencil picker (#553): a search over Tabler's outline set (without its brand logos), fetched only when the picker opens, with the
 // ones used last and a row of common film and location stencils on top. The set is tabler-outline.json, a data file
 // of this board (tabler-build.mjs writes it); the design system's own film glyphs are put in front of it.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
