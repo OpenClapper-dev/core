@@ -8,6 +8,8 @@ import { boardRefs, emptyBoard, type BoardBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { BoardEditor } from "../board/BoardEditor";
+import { areaLook } from "../board/area";
+import { useLinks } from "../board/links";
 import { placedOf, type Placing } from "../board/placed";
 import { renderBoard } from "../board/render";
 import { binFiles, duplicateFile } from "../fileOps";
@@ -16,6 +18,7 @@ import { toastError } from "../hosts";
 import { useEditLock } from "../lock";
 import { presetsIn } from "../optics";
 import { usePeople } from "../people";
+import { readerOf, type Definition } from "../props";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
 import { StartScreen } from "./StartScreen";
@@ -49,7 +52,7 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
-  const placing = useMemo((): Placing => ({ map: store.byId(files), bin: store.byId(bin), presets: new Map(presetsIn(files).map((p) => [p.id, p.body])) }), [files, bin]);
+  const placing = useMemo((): Placing => ({ map: store.byId(files), bin: store.byId(bin), presets: new Map(presetsIn(files).map((p) => [p.id, p.body])), defs: readerOf(files).defs as Definition[] }), [files, bin]);
 
   // ---------- The document, its history, saving under the lock ----------
   const [body, setBody] = useState(() => bodyOf(f));
@@ -85,7 +88,7 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
     clearTimeout(waits.current.picture); waits.current.picture = undefined;
     return inTurn(async () => {
       if (!lock.held()) return;
-      const input = { page: page.current ?? document, body: latest.current, placed: (o: Parameters<typeof placedOf>[0]) => placedOf(o, held.current) };
+      const input = { page: page.current ?? document, body: latest.current, placed: (o: Parameters<typeof placedOf>[0]) => placedOf(o, held.current), area: (o: Parameters<typeof areaLook>[0]) => areaLook(o, held.current) };
       try {
         for (const part of ["render", "thumbnail"] as const) {
           let image = await renderBoard(input, LONG[part]);
@@ -110,15 +113,20 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
   const jump = (to: BoardBody | undefined) => { if (to && lock.held()) put(to); };
   const steps: Steps = { begin: () => history.begin(), end: () => history.end(), cancel: () => jump(history.cancel()) };
 
-  // A placed file changed elsewhere (its picture, its label): the board shows it at once, and its picture is drawn again.
-  const looks = useMemo(() => body.objects.map((o) => { if (o.kind !== "file") return ""; const p = placedOf(o, placing); return `${p.label}${p.small ?? ""}${p.aspect}`; }).join("|"), [body.objects, placing]);
+  // The links a drop made or removed belong to its step: they go back, and are made again, with it (board/links.ts).
+  const undo = () => { const step = links.at(latest.current), to = lock.held() ? history.undo(latest.current) : undefined; jump(to); if (to) step?.undo(); };
+  const redo = () => { const to = lock.held() ? history.redo(latest.current) : undefined; jump(to); if (to) links.at(to)?.redo(); };
+  const links = useLinks({ projectId, nameOf: (u) => (u === me?.id ? null : nameOf(u)), last: () => latest.current, undoBoard: undo });
+
+  // A placed file or an area's changed elsewhere (its picture, its label): the board shows it at once, and its picture is drawn again.
+  const looks = useMemo(() => body.objects.map((o) => { if (o.kind === "area") { const a = areaLook(o, placing); return `${a.label}${a.does ?? ""}${JSON.stringify(a.color)}`; } if (o.kind !== "file") return ""; const p = placedOf(o, placing); return `${p.label}${p.small ?? ""}${p.aspect}`; }).join("|"), [body.objects, placing]);
   const drawn = useRef<string | null>(null);
   useEffect(() => { const first = drawn.current === null; drawn.current = looks; if (!first && lock.held()) soon("picture", PICTURE_AFTER_MS, picture); }, [looks]);
 
   return (
     <BoardEditor f={f} files={files} projectId={projectId} body={body} onChange={change} steps={steps} placing={placing} active={active} page={page}
       access={lock.editing ? { editing: true, onStop: () => void lock.stop(async () => { await flush(); }) } : { editing: false, by: lock.by, onEdit: () => void lock.edit(), onTakeOver: () => void lock.takeOver() }}
-      undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current)) }}
+      undo={{ can: history.canUndo, run: undo }} redo={{ can: history.canRedo, run: redo }} links={links}
       onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
       menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void flush().then(() => binFiles({ project: projectId }, [f])).then(close) }]}
       saved={saved} onDraft={lock.sendDraft} remoteDraft={lock.editing ? null : remote}

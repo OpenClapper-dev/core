@@ -10,7 +10,7 @@ import * as store from "./files";
  * trying a refused step and says per photo where it stands.
  */
 export type UploadState = "waiting" | "preview" | "stuck";
-interface Job { id: string; root: Root; file: File; name: string; container: string | null; state: UploadState; error: string | null; step: number; tries: number; busy: boolean }
+interface Job { id: string; root: Root; file: File; name: string; container: string | null; /** The file it is made inside (a board it was pasted on). */ inside?: string; state: UploadState; error: string | null; step: number; tries: number; busy: boolean }
 
 const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
 const PREVIEW = 2048, THUMB = 400;
@@ -110,7 +110,7 @@ async function run(j: Job): Promise<void> {
       // The bitmap is already upright (createImageBitmap applies the EXIF orientation): its size is the photo's as shown.
       const width = bmp.width, height = bmp.height;
       await send("PUT", `/api/photos/${j.id}`, {
-        project_id: j.root === "home" ? null : j.root.project, origin: "import", media_type: j.file.type, width, height, name: j.name, container: j.container,
+        project_id: j.root === "home" ? null : j.root.project, origin: "import", media_type: j.file.type, width, height, name: j.name, container: j.container, internal_of: j.inside,
         taken_at: takenAt(exif) ?? (j.file.lastModified ? new Date(j.file.lastModified).toISOString() : undefined), exif, readout: readoutOf(exif),
       });
       j.step = 1;
@@ -150,20 +150,21 @@ function pump() {
 
 /** Try every stuck upload again now. */
 export function retryUploads() { for (const j of jobs) if (j.state === "stuck") { j.state = j.step >= 3 ? "preview" : "waiting"; j.error = null; } notify(); pump(); }
-/** Give up the stuck uploads: what was not stored yet is not stored. */
-export function dropStuck() { jobs = jobs.filter((j) => j.state !== "stuck"); notify(); }
+/** Give up the stuck uploads, or this one: what was not stored yet is not stored. */
+export function dropStuck(id?: string) { jobs = jobs.filter((j) => j.state !== "stuck" || (id !== undefined && j.id !== id)); notify(); }
 
 /**
  * Queue files for import into a container of a root. Returns what was taken and, per refused
- * file, why: only JPEG, PNG and WebP can be drawn by the browser (HEIC comes from the phone).
+ * file, why: only JPEG, PNG and WebP can be drawn by the browser (HEIC comes from the phone). `inside`: they become
+ * internal files of that file instead.
  */
-export function importFiles(root: Root, files: Iterable<File>, container: string | null): { queued: string[]; refused: { name: string; why: string }[] } {
+export function importFiles(root: Root, files: Iterable<File>, container: string | null, inside?: string): { queued: string[]; refused: { name: string; why: string }[] } {
   const queued: string[] = [], refused: { name: string; why: string }[] = [];
   for (const file of files) {
     const why = refusalOf(file);
     if (why) { refused.push({ name: file.name, why }); continue; }
     const id = crypto.randomUUID();
-    jobs.push({ id, root, file, name: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || "Photo", container, state: "waiting", error: null, step: 0, tries: 0, busy: false });
+    jobs.push({ id, root, file, name: file.name.replace(/\.[a-z0-9]+$/i, "").slice(0, 120) || "Photo", container, inside, state: "waiting", error: null, step: 0, tries: 0, busy: false });
     queued.push(id);
   }
   notify();

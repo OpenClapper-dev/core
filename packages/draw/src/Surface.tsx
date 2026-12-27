@@ -4,7 +4,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { cx, Icon, Tooltip } from "@openclapper/design";
 import { cornersOf, isEdge, turn, type Box, type Handle, type P } from "./geom.ts";
 import { badgeCorner, lockBox } from "./locks.ts";
-import type { Draft } from "./make.ts";
+import { isOwn, type Draft } from "./make.ts";
 import { DraftView, ObjectView } from "./ObjectView";
 import { isLine } from "./size.ts";
 import { touches } from "./plane.ts";
@@ -33,13 +33,13 @@ const spanned = ([a, b]: readonly [readonly number[], readonly number[]]) => pla
  * what lies far outside the view is not drawn.
  */
 export function DrawObjects({ draw, className, style, children, over, remote }: { draw: Draw; className?: string; style?: JSX.CSSProperties; children?: ComponentChildren; over?: ComponentChildren; remote?: Draft | null }) {
-  const vh = (1000 * draw.paper.h) / draw.paper.w, { pointing, endless, paper, files } = draw;
+  const vh = (1000 * draw.paper.h) / draw.paper.w, { pointing, endless, paper, own } = draw;
   const seen = (o: Obj) => !endless || draw.ids.includes(o.id) || (!!o.group && draw.ids.includes(o.group)) || o.id === draw.typing || touches(boxOf(around([o], paper), paper), endless.near, 0.5);
   return (
     <div ref={draw.el} className={cx("dr-surface", endless && "is-endless", !pointing && "is-drawing", draw.tool === "eraser" && "is-erasing", className)} style={style} {...draw.surface}>
       {children}
       {draw.objs.filter((o) => o.kind !== "group" && draw.shown(o) && seen(o)).map((o) => (
-        <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} file={o.kind === "file" ? files?.view(o) : undefined} onOpen={o.kind === "file" ? () => files?.open(o) : undefined} onGrab={draw.frozen(o) ? undefined : (e) => draw.grab(e, o)}
+        <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} own={isOwn(o.kind) ? own?.view(o) : undefined} onOpen={isOwn(o.kind) ? () => own?.open(o) : undefined} onGrab={draw.frozen(o) ? undefined : (e) => draw.grab(e, o)}
           editing={draw.typing === o.id} onType={draw.typeOn} onDone={draw.endTyping} onEdit={() => draw.startTyping(o)} />
       ))}
       {draw.ghost && <ObjectView o={draw.ghost} vh={vh} scale={draw.scale} />}

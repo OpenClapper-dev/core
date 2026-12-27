@@ -2,11 +2,12 @@ import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
 import { MAX_FILE_NAME, fileType, placementError } from "@openclapper/model";
+import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
-import { openDialog, prompt, toast, toastError } from "./hosts";
+import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
 import { labelOf } from "./props";
 
 /**
@@ -131,6 +132,12 @@ export async function moveFiles(root: Root, files: readonly FileRec[], list: Fil
     });
     return true;
   } catch (e) { toastError(e); return false; }
+}
+
+/** Makes an internal file a file of the project, after asking. Returns whether it is one now. */
+export async function releaseFile(f: FileRec): Promise<boolean> {
+  if (!(await confirm({ title: `Make “${labelOf(f)}” a project file?`, message: "It appears in Files and in search, and other files can use it. This cannot be undone.", confirmLabel: "Make it a project file" }))) return false;
+  try { await api.releaseFile(f.id); await store.loadRoot(store.rootOf(f)); toast(`“${labelOf(f)}” is now a file of the project`, { tone: "info" }); return true; } catch (e) { toastError(e); return false; }
 }
 
 export async function duplicateFile(f: FileRec): Promise<void> {

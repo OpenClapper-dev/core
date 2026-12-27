@@ -1,6 +1,6 @@
 # Board
 
-> Built in [#610](https://github.com/OpenClapper-dev/core/issues/610) (the app) and [#576](https://github.com/OpenClapper-dev/core/issues/576) (placed files). Areas that link what is dropped into them, and pasting pictures, are [#590](https://github.com/OpenClapper-dev/core/issues/590), not built yet.
+> Built in [#610](https://github.com/OpenClapper-dev/core/issues/610) (the app) and [#576](https://github.com/OpenClapper-dev/core/issues/576) (placed files) and [#590](https://github.com/OpenClapper-dev/core/issues/590) (areas, pasted images).
 
 A **board** is an endless surface that organises files: photos, sketches, shots, sets and locations, each placed by its picture, with everything one can draw between them. A [sketch](sketch.md) is the other thing: a drawing on one paper, without files. Neither becomes the other, and a shot holds no boards.
 
@@ -11,13 +11,13 @@ A body `{ surface, objects, colours? }`:
 | Part | What |
 | --- | --- |
 | `surface` | `{ color, grid?, gridColor? }`. `color`: behind everything, null (as a new board has it) is none. `grid`: square cells of 4 to 2000 px |
-| `objects` | One stack, last on top: the drawing module's objects ([sketch](sketch.md)) and placed files, `kind: "file"` with `file` (an id; null: that file is gone for good) and, for a photo, `through?: { frame, as: "crop" \| "outline" }` |
+| `objects` | One stack, last on top: the drawing module's objects ([sketch](sketch.md)), areas, `kind: "area"` with what they do in `link` ([below](#areas)), and placed files, `kind: "file"` with `file` (an id; null: that file is gone for good) and, for a photo, `through?: { frame, as: "crop" \| "outline" }` |
 | `colours` | Colours of one's own, as in a sketch |
 
 - **Places and sizes**: a board has no width to take fractions of. 1 is 1000 px of the board (`BOARD_UNIT`), counted from its zero, which stands in the middle of the view at rest; an object lies at most a million px away. Line widths and text sizes are then px of the board.
-- **References**: one `placed` reference per file, however often it is placed, in the order of the stack; the Worker checks that they fit the objects. So "Used in" names the board, "Belongs to board" finds what is on it, and a copy of a file made with its board shows the copy.
+- **References**: one `placed` reference per file, however often it is placed, in the order of the stack, then one `target` reference per file that only an area stands for; the Worker checks that they fit the objects. So "Used in" names the board, "Belongs to board" finds what is on it, and a copy of a file made with its board shows the copy.
 - **What can be placed**: photos, sketches, shots, sets and locations (`PLACEABLE`). A collection is placed as its photos. Not a board, so none can show itself, and nothing without a picture (flows, timelines, shot lists, filters).
-- **A file that is gone**: in the recycle bin it keeps its place and says so; it is back when it is restored. One deleted for good, or of another project, is let go with the next save: the reference is dropped and `file` becomes null, never a refusal.
+- **A file that is gone**: in the recycle bin it keeps its place and says so; it is back when it is restored. One deleted for good, or of another project, is let go with the next save: the reference is dropped and `file` (or the area's `link.file`) becomes null, never a refusal.
 - At most 5,000 objects and 2,000 different files.
 
 ## Placed files (`apps/studio/src/board/placed.tsx`)
@@ -27,10 +27,57 @@ A body `{ surface, objects, colours? }`:
 - **Size**: every file is placed with a longer side of 320 px, so rows line up and labels are as large, whatever the zoom.
 - **Double click** opens the file in its own window, also for who only watches the board. The menu has Open, Replace with…, Show in Files and, for a photo with frames, Show the whole picture and Show through each of its first five frames.
 - **Through a frame**: Show and As in the properties give one of the photo's [frames](media.md#framing), cut to it or as an outline over the whole picture. The frame is the photo's: changed there, it changes here. One that is gone shows the whole picture and says so.
-- **Several times**: a file may stand in several places. Duplicate and Alt-drag copy the place, not the file. Selecting one outlines the others; Next place goes from one to the next.
+- **Several times**: a file may stand in several places. Duplicate and Alt-drag copy the place, not the file. Selecting one outlines the others; Next place (N, also in the menu) goes from one to the next.
 - **Replace with…** brings up the Files panel; the next file chosen there takes the place, as large as the one before. Esc or another selection leaves it.
 - **The eraser** leaves placed files alone: it erases what is drawn over them.
 - **Properties**: below the object's own, the file's properties as in Files, for several files a bulk edit with the same rules. They are saved with the files at once, are no part of the board's undo, and a refusal is said in a toast.
+
+## Areas
+
+An **area** is a region with a title bar (tool F: drawn as a box, or a click for a usual size). What is dropped into it is linked, if the area stands for something. The rules are pure and shared (`packages/model/src/areas.ts`): what an area can do, what lies in it, what a drop changes, the states.
+
+**What it stands for** is chosen in its properties, at any time:
+
+| Stands for | `link` | What a file dropped in gets |
+| --- | --- | --- |
+| Nothing | absent | Nothing: a section with a title (`name`) and a colour (`stroke`) |
+| A file, its content | `{ kind: "content", file }` | A place at the end of that file's content: a shot takes photos and sketches; a set or a location any file |
+| A file, as a property | `{ kind: "file", property, file }` | That file as its value of a reference property (Set = The quay); one that holds several gets one more |
+| A value | `{ kind: "value", property, value }` | That option of a choice, or yes or no |
+
+- The file is chosen in the Files panel. A shot starts with its content, another file with the property made for its type (Set for a set), else its content; **On drop** offers everything it can do. A bound area has the title and the colour of what it stands for.
+- **An area is an ordinary object**: moved by its title bar, or from anywhere in it once selected; resized, locked, ordered, grouped, copied. Below the bar a press goes through to what lies in it. Moving or copying it takes along what lies in it (also what is locked, when it moves); resizing and rotating do not. A new one goes under what it is drawn around.
+- **In** is the middle of the object, a group as one. Anything but a file must be smaller than the area too, so a backdrop does not lie in it. A hidden area does nothing.
+
+**A drop** (a drag that is let go, a file placed, replaced or pasted) changes the files at once:
+
+- Every area the object lands in counts, and an area that stands for a file is that file: a shot's area dropped into a set's sets the shot's Set. Of two areas for one property with one value the inner one counts. Several files dropped together into an area are laid out in it, and it grows downwards for them.
+- A file the area does not take changes nothing and a toast says why (unless another area it landed in takes it): the content does not take the type, or the property is not on the type or hidden there.
+- **Dragged out**, the link is removed. It stays, and the toast says why, when the file is shown by a progression of the shot, is its thumbnail (**Remove it anyway** in the toast), lies under one of its internal sketches or was made inside it; or when the file stands in the area a second time.
+- A shot's content is changed under its [edit lock](sketch.md#in-the-studio-the-sketch-app-appsstudiosrcappssketchapptsx-sketch), held for the moment of the change (`board/links.ts`). Somebody else has it, or another window of one's own: nothing changes, the toast says who, and the object stays where it was dropped, marked.
+- Not a drop: arrow keys and typed places, resizing an area, drawing one around files, choosing what it stands for, deleting a placed file or an area. None of these changes a link; the marks below show what is different.
+
+**Undo.** A drop and its links are one step: Undo (the toolbar, the key) puts the object back and takes the links back, Redo does both again. **Undo in the toast** does the same while the drop is the last step; later it takes back the links only. What somebody changed since stays: a value that is another one by now, a file that is no longer in the content. Links made with Restore link or Link the … are no step of the board; only their toast takes them back.
+
+**The states** are read from the files, never stored:
+
+| State | How it shows |
+| --- | --- |
+| Linked | As ever |
+| Not linked: in an area, but the files say otherwise | Dashed and greyed; menu Restore link, Remove from the board; the area's properties link all of them |
+| Linked, outside its area: a file whose area is on the board, and that lies in none that does the same | A link sign in its bar; Remove the link in the menu, unless the shot still uses it |
+
+- **+3 not placed** in an area's bar: what is linked but nowhere on the board. A press lists it and places one or all of it in the area.
+- What an area stood for is in the recycle bin or gone, or its property or value is: the area keeps its place, is grey, says so in its bar, and does nothing.
+
+## Images from outside (`apps/studio/src/board/pasted.tsx`)
+
+- **Ctrl + V** with an image copied, or an image dropped from the computer or another browser window, places it at the pointer (else in the middle of the view) in its own proportions, as large as any placed file. PNG, JPEG and WebP are stored as they are; GIF (its first frame), AVIF and BMP become a PNG.
+- It is **a photo made inside the board** (`internal_of`), uploaded through the import's queue: not in Files, copied and deleted with the board. A pasted one is called "Pasted image 1, 2, …". While it uploads a placeholder stands there; the file is placed, in one step, when the server has it. A refused upload says why, with Try again and Remove.
+- **Make it a project file…** (menu, properties, and **Only on this board**, the list in the board's properties) makes it a photo of the project. Its last place deleted, it stays in that list as not used any more, to place again or delete.
+- **In an area**: a property is set on it like on any photo. A content list does not take it, since it would go with the board; the toast offers to make it a project file, which then adds it.
+- A copied link of an image is not fetched; a toast says so.
+- The board's own objects cannot be copied and pasted yet; Duplicate and Alt-drag copy on one board.
 
 ## The window (`apps/studio/src/apps/BoardApp.tsx`, `board/BoardEditor.tsx`)
 
@@ -44,7 +91,7 @@ A body `{ surface, objects, colours? }`:
 
 ## Its picture (`apps/studio/src/board/render.ts`)
 
-Everything on the board, fitted, with a little room around: a WebP of at most 4096 px on the long side and at most 2 px to one of the board, and a thumbnail of 400 px. It is drawn 3 s after the last change and when the window closes, also when only a placed file changed while the board was open for editing; a board nobody has open keeps the picture it has. Without a colour it is transparent and lies on the surface colour wherever it is shown. The grid is never in it. A board with nothing on it has no picture: it shows its icon.
+Everything on the board, fitted, with a little room around: a WebP of at most 4096 px on the long side and at most 2 px to one of the board, and a thumbnail of 400 px. It is drawn 3 s after the last change and when the window closes, also when only a placed file changed while the board was open for editing; a board nobody has open keeps the picture it has. Without a colour it is transparent and lies on the surface colour wherever it is shown. The grid is never in it, and neither are the marks of files that are not linked. A board with nothing on it has no picture: it shows its icon.
 
 ## Many files
 

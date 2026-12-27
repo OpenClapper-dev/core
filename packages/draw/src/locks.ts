@@ -1,6 +1,6 @@
 // Locked objects on a surface (#585): what lies under a point, whose lock holds an object, and which lock badge shows.
 // Pure. A locked object lets presses through, so the browser never says that the pointer is on it: it is worked out here.
-import { PENS, STROKE_UNIT } from "@openclapper/model";
+import { AREA, PENS, STROKE_UNIT } from "@openclapper/model";
 import { cornersOf, inBox, turn, type Box, type P } from "./geom.ts";
 import { segDist2 } from "./erase.ts";
 import { boxAround, isPoints } from "./size.ts";
@@ -17,7 +17,7 @@ const LINE_REACH = 9;
 /** How wide the outline of a shape without a fill counts as the shape itself, on each side, in the same unit. */
 const RIM = 5;
 
-/** Whether a point (px of the paper) is on an object: "through" inside a shape without a fill, where one sees what is behind. */
+/** Whether a point (px of the paper) is on an object: "through" inside a shape without a fill, or an area below its title, where one sees what is behind. */
 export function hitOf(o: Obj, p: P, paper: Paper, scale = 1): "on" | "through" | null {
   const b = boxOf(o, paper), unit = paper.w / (1000 * scale), c: P = [b.x + b.w / 2, b.y + b.h / 2];
   const l = turn([p[0] - c[0], p[1] - c[1]], -(b.rot ?? 0)), line = o.width * STROKE_UNIT * unit;
@@ -31,6 +31,7 @@ export function hitOf(o: Obj, p: P, paper: Paper, scale = 1): "on" | "through" |
     return o.kind === "ellipse" ? (l[0] / w) ** 2 + (l[1] / h) ** 2 <= 1 : Math.abs(l[0]) <= w && Math.abs(l[1]) <= h;
   };
   if (!inside(0)) return null;
+  if (o.kind === "area") return l[1] + b.h / 2 <= AREA.bar ? "on" : "through";
   return (o.kind === "rect" || o.kind === "ellipse") && o.fill == null && inside(line + RIM * unit) ? "through" : "on";
 }
 

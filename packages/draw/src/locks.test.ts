@@ -69,3 +69,12 @@ test("the badge's corner turns with the object and stays on the surface", () => 
   near(badgeCorner([], o("q", 400, 200, 100, 100, { rot: 90 }), paper), [0.5, 0.6]);
   near(badgeCorner([], o("big", -100, -100, 1200, 700), paper), [1, 0]);
 });
+
+test("an area is pressed through below its title, and there itself where nothing else lies", () => {
+  const area = o("area", 100, 100, 600, 300, { kind: "area", fill: null }), photo = o("photo", 200, 200, 100, 100, { kind: "file" });
+  assert.equal(hitOf(area, [300, 110], paper), "on");
+  assert.equal(hitOf(area, [300, 160], paper), "through");
+  assert.equal(underPoint([area, photo], [250, 250], paper)?.id, "photo");
+  assert.equal(underPoint([photo, { ...area, locked: true }], [250, 250], paper)?.id, "photo");
+  assert.deepEqual(underPoint([area, photo], [600, 300], paper), { id: "area", lock: false });
+});

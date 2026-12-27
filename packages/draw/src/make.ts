@@ -15,7 +15,10 @@ export const hasStroke = (kind: ObjKind) => (DRAWN as readonly ObjKind[]).includ
 /** Whether an object can have a fill: a shape, and a text behind its letters (#591). */
 export const hasFill = (kind: ObjKind) => kind === "rect" || kind === "ellipse" || kind === "text";
 
-export const LABELS: Record<ObjKind, string> = { pen: "Pen", line: "Line", arrow: "Arrow", rect: "Rectangle", ellipse: "Ellipse", text: "Text", stencil: "Stencil", file: "File", group: "Group" };
+/** What only its surface can show (a board): a placed file, and an area around some. */
+export const isOwn = (kind: ObjKind) => kind === "file" || kind === "area";
+
+export const LABELS: Record<ObjKind, string> = { pen: "Pen", line: "Line", arrow: "Arrow", rect: "Rectangle", ellipse: "Ellipse", text: "Text", stencil: "Stencil", file: "File", area: "Area", group: "Group" };
 
 /** What every new object has. */
 const fresh = { opacity: 1, visible: true, locked: false } as const;

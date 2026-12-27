@@ -4,8 +4,9 @@
 import { boundsOf, boxOf, toEdit, type Obj } from "@openclapper/draw";
 import { GLYPHS, glyphPaths } from "@openclapper/design/glyphs";
 import { viewOf } from "@openclapper/design";
-import { BOARD_UNIT, pictureIn, type BoardBody } from "@openclapper/model";
+import { AREA, BOARD_UNIT, pictureIn, type BoardBody } from "@openclapper/model";
 import { drawObject, lineImage, load, paint, shownOf, wordsReady } from "../drawn";
+import type { AreaLook } from "./area";
 import { layoutOf, needsLarge, type Placed } from "./placed";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT };
@@ -48,11 +49,32 @@ async function drawFile(g: CanvasRenderingContext2D, page: Document, o: Obj, p: 
   if (p.outline) { const r = p.outline.rect; g.strokeStyle = paint(page, p.outline.frame.color); g.lineWidth = e; g.strokeRect(pic.x + r.x * pic.w + e / 2, pic.y + r.y * pic.h + e / 2, r.w * pic.w - e, r.h * pic.h - e); }
 }
 
+/** An area, as `AreaView` draws it, without what is only for who works on the board (what is not placed, what is wrong). */
+async function drawArea(g: CanvasRenderingContext2D, page: Document, o: Obj, a: AreaLook) {
+  const b = boxOf(o, PLANE), e = AREA.edge, bar = Math.min(AREA.bar, b.h), colour = "app" in a.color ? token(page, `--app-${a.color.app}`) : paint(page, a.color.cat), size = AREA.letters * 1.2, mid = b.y + bar / 2;
+  const alpha = g.globalAlpha;
+  g.fillStyle = colour; g.globalAlpha = alpha * 0.1; g.fillRect(b.x, b.y, b.w, b.h); g.globalAlpha = alpha;
+  g.fillStyle = token(page, "--app-body"); g.fillRect(b.x, b.y, b.w, bar);
+  g.strokeStyle = colour; g.lineWidth = e; g.strokeRect(b.x + e / 2, b.y + e / 2, b.w - e, b.h - e);
+  const icon = await load(lineImage(glyphPaths(GLYPHS[a.glyph][1]), colour)), pad = AREA.letters * 0.6, end = b.x + b.w - pad;
+  let x = b.x + pad;
+  if (icon) g.drawImage(icon, x, mid - size / 2, size, size);
+  x += size + AREA.letters * 0.5;
+  const sans = token(page, "--font-sans") || "sans-serif";
+  g.textBaseline = "middle"; g.fillStyle = token(page, "--app-glyph");
+  g.font = `600 ${AREA.letters}px ${sans}`;
+  const label = cut(g, a.label, end - x);
+  g.fillText(label, x, mid);
+  x += g.measureText(label).width + AREA.letters * 0.5;
+  g.font = `500 ${AREA.letters * 0.75}px ${sans}`;
+  if (a.does && x < end) { g.globalAlpha = alpha * 0.75; g.fillText(cut(g, a.does, end - x), x, mid); }
+}
+
 /** `page`: the document the board is edited in; its theme and fonts are what the picture is drawn with. */
-export interface BoardInput { page: Document; body: BoardBody; placed: (o: Obj) => Placed }
+export interface BoardInput { page: Document; body: BoardBody; placed: (o: Obj) => Placed; area: (o: Obj) => AreaLook }
 
 /** Draws the board at `longEdge` pixels on its long side at most, as a WebP; null when there is nothing on it. */
-export async function renderBoard({ page, body, placed }: BoardInput, longEdge: number): Promise<Blob | null> {
+export async function renderBoard({ page, body, placed, area }: BoardInput, longEdge: number): Promise<Blob | null> {
   const objs = shownOf(body.objects.map(toEdit));
   if (!objs.length) return null;
   const all = boundsOf(objs.map((o) => boxOf(o, PLANE))), pad = Math.max(LEAST_MARGIN, MARGIN * Math.max(all.w, all.h)), w = all.w + 2 * pad, h = all.h + 2 * pad;
@@ -68,7 +90,7 @@ export async function renderBoard({ page, body, placed }: BoardInput, longEdge: 
   g.setTransform(scale, 0, 0, scale, (pad - all.x) * scale, (pad - all.y) * scale);
   let since = performance.now();
   for (const o of objs) {
-    await drawObject(g, page, o, { W: PLANE.w, H: PLANE.h, unit: 1, file: (x) => drawFile(g, page, x, placed(x), scale) });
+    await drawObject(g, page, o, { W: PLANE.w, H: PLANE.h, unit: 1, own: (x) => (x.kind === "area" ? drawArea(g, page, x, area(x)) : drawFile(g, page, x, placed(x), scale)) });
     // Hundreds of files are drawn while the board is being worked on: the page gets its turn in between.
     if (performance.now() - since > 8) { await new Promise((go) => setTimeout(go)); since = performance.now(); }
   }

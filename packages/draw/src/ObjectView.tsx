@@ -15,8 +15,8 @@ export interface ObjectViewProps {
   o: Obj;
   /** The surface's height in the units where its width is 1000 (1000 / aspect). */
   vh: number;
-  /** What a placed file shows (kind "file"), and a double click on it. */
-  file?: ComponentChildren; onOpen?: () => void;
+  /** What the surface shows in an object of its own (`isOwn`), and a double click on it. */
+  own?: ComponentChildren; onOpen?: () => void;
   /** Pressed on the object (absent: it takes no pointer, as a ghost). */
   onGrab?: (e: PointerEvent) => void;
   /** A text being typed in place: `onType` with every change, `onDone` when typing ends (Enter, leaving it; Escape: `keep` false). */
@@ -28,7 +28,7 @@ export interface ObjectViewProps {
 }
 
 /** One object: lines in a layer the size of the surface (so arrowheads and strokes keep their shape), the rest in its box. */
-export function ObjectView({ o, vh: vh1, file, onOpen, onGrab, editing, onType, onDone, onEdit, scale = 1 }: ObjectViewProps) {
+export function ObjectView({ o, vh: vh1, own, onOpen, onGrab, editing, onType, onDone, onEdit, scale = 1 }: ObjectViewProps) {
   const c = colorCss(o.stroke), common = { "data-obj": o.id, onPointerDown: onGrab }, W = 1000 * scale, vh = vh1 * scale;
   if (o.kind === "pen" || o.kind === "line" || o.kind === "arrow") {
     const q = (o.pts ?? []).map((x): P => { const a = abs(o, x); return [Number((a[0] * W).toFixed(1)), Number((a[1] * vh).toFixed(1))]; });
@@ -62,7 +62,9 @@ export function ObjectView({ o, vh: vh1, file, onOpen, onGrab, editing, onType, 
       onBlur={() => onDone?.(true)} />;
   }
   if (o.kind === "stencil") return <div {...common} className="dr-obj dr-obj--stencil" style={st}><StencilArt path={o.path} solid={o.solid} /></div>;
-  return <div {...common} className="dr-obj dr-obj--file" style={st} onDblClick={onOpen}>{file}</div>;
+  // An area is taken by its title only (`dr-grab`, the surface marks it): what is pressed in it is what lies there, or the surface.
+  if (o.kind === "area") return <div {...common} className={cx("dr-obj dr-obj--area", onGrab && "is-free")} style={{ ...st, pointerEvents: "none" }} onDblClick={onOpen}>{own}</div>;
+  return <div {...common} className="dr-obj dr-obj--file" style={st} onDblClick={onOpen}>{own}</div>;
 }
 
 /** A stencil's drawing (#553), in the text's colour, `size` px or as large as its box. The sketch's render and the phone's stage draw it alike. */

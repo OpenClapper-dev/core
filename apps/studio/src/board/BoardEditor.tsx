@@ -4,25 +4,32 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Button, Checkbox, colorCss, cx, dockShow, EmptyState, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type Dragged, type FrameMenuItem, type SavedState,
+  AppFrame, AppIcon, Button, Checkbox, colorCss, cx, dockShow, DropdownMenu, EmptyState, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type Dragged, type FrameMenuItem, type SavedState,
 } from "@openclapper/design";
-import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
-import { BOARD_GRID, BOARD_REACH, BOARD_UNIT, describePhotoFrame, fitFile, framesOf, placedSize, PLACEABLE, throughFrame, type BoardBody, type DrawObject, type Through } from "@openclapper/model";
+import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
+import {
+  AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, framesOf, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
+  type AreaLink, type AreaObject, type BoardBody, type DrawObject, type LinkEdit, type Through,
+} from "@openclapper/model";
 import "./board.css";
 import type { FileRec } from "../api";
 import type { BrowserSession } from "../browser";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { fileSlate } from "../fileKinds";
-import { openFile, showInFiles } from "../fileOps";
-import { contextMenu } from "../hosts";
+import { openFile, releaseFile, showInFiles } from "../fileOps";
+import * as store from "../files";
+import { contextMenu, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
 import { picksIn } from "../picking";
 import { setPrefs, usePrefs } from "../prefs";
 import { PropertySections } from "../propertyEditors";
-import { labelTip, readerOf } from "../props";
+import { labelOf, labelTip, readerOf } from "../props";
 import { keyFor, tip } from "../shortcuts";
 import { count } from "../count";
+import { areaLook, AreaView, linkText } from "./area";
+import { busyKey, type Links } from "./links";
+import { usePasted, type PlacedImage } from "./pasted";
 import { FileView, placedOf, type Placed, type Placing } from "./placed";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT };
@@ -31,6 +38,11 @@ const ZOOM = { min: 0.02, max: 4 } as const;
 const GAP = 24;
 /** Before the view is measured: nothing is left out. */
 const EVERYWHERE = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
+/** An area made by a click, in units: room for a few files. */
+const NEW_AREA = { w: 0.8, h: 0.5 };
+/** A list in a menu is no longer than this. */
+const LISTED = 12;
+const AREA_TOOL = [{ id: "area", icon: "window", label: "Area" }] as const;
 type ToolKey = Parameters<typeof keyFor<"board">>[1];
 
 export interface BoardEditorProps {
@@ -40,6 +52,8 @@ export interface BoardEditorProps {
   onChange: (b: BoardBody) => void;
   /** The history of the body: a drag or a command is one step. */
   steps: Steps;
+  /** Carries out what a drop changes in the files (links.ts). */
+  links: Links;
   placing: Placing;
   /** Who edits, as the sketch says it. */
   access: { editing: true; onStop: () => void } | { editing: false; by: string | null; onEdit: () => void; onTakeOver?: () => void };
@@ -55,7 +69,7 @@ export interface BoardEditorProps {
   active: boolean;
 }
 
-export function BoardEditor({ f, files, projectId, body, onChange, steps, placing, access, undo, redo, onRename, menu, saved, onDraft, remoteDraft, status, page, active }: BoardEditorProps) {
+export function BoardEditor({ f, files, projectId, body, onChange, steps: history, links, placing, access, undo, redo, onRename, menu, saved, onDraft, remoteDraft, status, page, active }: BoardEditorProps) {
   const locked = !access.editing, { map } = placing, { surface } = body;
   const now = useRef(body);
   now.current = body;
@@ -72,12 +86,35 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
     const known = new WeakMap<object, Placed>();
     return (o: Pick<Obj, "file" | "through">) => { let p = known.get(o); if (!p) known.set(o, p = placedOf(o, placing)); return p; };
   }, [placing]);
-  /** The stored objects, each placed file as high as its picture is now. */
-  const objects = useMemo(() => body.objects.map((o) => { if (o.kind !== "file") return o; const a = placed(o).aspect; return a === null ? o : fitFile(o, a); }), [body.objects, placed]);
+  /** Stored objects, each placed file as high as its picture is now. */
+  const fitted = (os: readonly DrawObject[]) => os.map((o) => { if (o.kind !== "file") return o; const a = placed(o).aspect; return a === null ? o : fitFile(o, a); });
+  const objects = useMemo(() => fitted(body.objects), [body.objects, placed]);
+
+  // ---------- The areas, and how the files stand to them ----------
+  const world = useMemo(() => ({ files: map, defs: placing.defs }), [placing]);
+  // A drop decides, not the way there: while something is dragged everything keeps the state it had.
+  const dragging = useRef(false), [settled, settle] = useState(0);
+  const over = (fn: () => void) => () => { fn(); dragging.current = false; settle((n) => n + 1); };
+  const steps: Steps = { begin: () => { dragging.current = true; history.begin(); }, end: over(history.end), cancel: over(history.cancel) };
+  const kept = useRef<ReturnType<typeof boardLinks> | null>(null);
+  const states = useMemo(() => (kept.current = dragging.current && kept.current ? kept.current : boardLinks(objects, world)), [objects, world, settled]);
+  /** The links a file lacks, without those that are being made. */
+  const missingOf = (o: AreaObject): AreaLink[] => { const file = fileBehind(o); return (states.objects.get(o.id)?.missing ?? []).filter((link) => !links.busy.has(busyKey({ link, file: file! }))); };
+  const outsideOf = (o: AreaObject): AreaLink[] => states.objects.get(o.id)?.outside ?? [];
+  const says = (ls: readonly AreaLink[], is: boolean) => (ls.length ? ls.map((l) => linkText(l, placing, is)).join(" · ") + (is ? ls.length > 1 ? ", outside their areas" : ", outside its area" : "") : undefined);
+  /** Objects were dropped, or are new: what that changes in the files, said and undone with this step of the board. */
+  const landed = (before: readonly AreaObject[], moved: readonly string[], along: readonly string[]) => {
+    const plan = planDrop(before, fitted(now.current.objects), moved, along, world);
+    if (plan.edits.length || plan.kept.length || plan.misfits.length) links.run(plan, now.current);
+  };
+  /** Links made or taken away by a command, not by a drop. */
+  const relink = (edits: LinkEdit[]) => { if (!locked && edits.length) links.run({ edits, kept: [], misfits: [] }); };
+  const restore = (os: readonly AreaObject[]) => relink(os.flatMap((o) => missingOf(o).map((link) => ({ link, file: fileBehind(o)!, on: true }))));
 
   const [sel, setSel] = useState<string[]>([]);
-  /** The object that the next file chosen in the Files panel takes the place in. */
-  const [replacing, setReplacing] = useState<string | null>(null);
+  /** What the next file chosen in the Files panel is for: it takes the place of this placed file, or this area stands for it. */
+  const [asking, setAsking] = useState<{ id: string; as: "place" | "area" } | null>(null);
+  const replacing = asking?.as === "place" ? asking.id : null, naming = asking?.as === "area" ? asking.id : null;
   const [panels, setPanels, resetPanels] = usePanels("board", { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"] }], sizes: [1, 1] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers"] }], sizes: [3, 2] } });
   const session = useRef<BrowserSession | null>(null);
 
@@ -102,44 +139,111 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
   useEffect(() => { if (room && room.w > 0 && !opened.current) { opened.current = true; view.reset(); } }, [room]);
   const cell = surface.grid ? cellsAt(surface.grid, z) : null;
 
-  function onSelect(ids: string[], from: From): void { setSel(ids); if (replacing && ids.join() !== replacing) setReplacing(null); if (ids.length && from !== "layers") setPanels(dockShow(panels, "properties", false)); }
-  const open = (o: Pick<Obj, "file">) => { const x = o.file ? map.get(o.file) : undefined; if (x) openFile(x, map); };
+  function onSelect(ids: string[], from: From): void { setSel(ids); if (asking && ids.join() !== asking.id) setAsking(null); if (ids.length && from !== "layers") setPanels(dockShow(panels, "properties", false)); }
+  const open = (o: AreaObject) => { const x = map.get(fileBehind(o) ?? ""); if (x) openFile(x, map); };
+  const nameOf = (o: Obj) => (o.kind === "area" ? areaLook(o, placing).label : placed(o).label);
   const fileMenu = (os: readonly Obj[], held: boolean): DrawMenuEntry[] => {
-    const o = os.length === 1 && os[0].kind === "file" ? os[0] : null;
-    if (!o) return [];
+    const o = os.length === 1 ? os[0] : null, lost = held && locked ? [] : os.filter((x) => missingOf(x).length);
+    const link: DrawMenuEntry[] = lost.length ? [
+      { id: "relink", label: lost.length > 1 ? `Restore the links of ${lost.length} files` : "Restore link", icon: "link", run: () => restore(lost) },
+      ...(held || os.some((x) => x.kind !== "file") ? [] : [{ id: "off", label: "Remove from the board", icon: "close", run: () => draw.remove(os.map((x) => x.id)) } as const]),
+    ] : [];
+    if (o?.kind === "area") return areaMenu(o, link);
+    if (o?.kind !== "file") return link;
+    const free = outsideOf(o).filter((l) => { const k = l.kind === "content" ? usedInside(map.get(l.file!)!, o.file!, world) : null; return !k || k.why === "thumbnail"; });
     const p = placed(o), x = p.file, frames = x?.photo ? framesOf(x.photo).filter((t) => throughFrame(x.photo!, t, placing.presets)) : [];
     const show = (id: string, label: string, t: Through | undefined): DrawMenuEntry => ({ id, label, checked: o.through?.frame === t?.frame && o.through?.as === t?.as, run: () => setThrough(o.id, t) });
     return [
+      ...link, ...(link.length ? [{ separator: true } as const] : []),
       { id: "open", label: "Open", icon: "external", disabled: !x, run: () => open(o) },
       ...(held ? [] : [{ id: "replace", label: "Replace with…", icon: "refresh", run: () => replace(o.id) } as const]),
       { id: "files", label: "Show in Files", icon: "folder-open", disabled: !x, run: () => { if (x) showInFiles(x, map); } },
+      ...(o.file && timesOf(o.file) > 1 ? [{ id: "next", label: "Go to the next place", icon: "arrow-right", kbd: keyFor("board", "nextPlace"), run: () => nextPlace(o) } as const] : []),
+      ...(free.length ? [{ id: "unlink", label: "Remove the link", icon: "close", run: () => relink(free.map((l) => ({ link: l, file: o.file!, on: false }))) } as const] : []),
+      ...(x?.internal_of === f.id && !locked ? [{ id: "release", label: "Make it a project file…", icon: "external", run: () => void releaseFile(x) } as const] : []),
       ...(held || !frames.length ? [] : [{ separator: true } as const, show("whole", "Show the whole picture", undefined),
         // Many frames are chosen in the properties.
         ...frames.slice(0, 5).map((t) => show(`cut-${t.id}`, `Show through “${t.name}”`, { frame: t.id, as: "crop" }))]),
     ];
   };
+  const areaMenu = (o: Obj, link: DrawMenuEntry[]): DrawMenuEntry[] => {
+    const inIt = objects.filter((x) => states.areas.get(o.id)?.unlinked.includes(x.id)), more = states.areas.get(o.id)?.notPlaced ?? [], x = map.get(fileBehind(o) ?? "");
+    return [
+      ...link,
+      ...(x ? [{ id: "open", label: "Open", icon: "external", run: () => open(o) } as const] : []),
+      ...(!locked && inIt.length ? [{ id: "linkall", label: `Link the ${count(inIt.length, "file")} in it`, icon: "link", run: () => restore(inIt) } as const] : []),
+      ...(!locked && more.length ? [{ id: "placeall", label: `Place ${count(more.length, "more file")}`, icon: "plus", run: () => placeIn(o.id, more) } as const] : []),
+    ];
+  };
+  /** The links of an area that stand nowhere on the board, to place one or all. */
+  const listMissing = (o: Obj) => (e: MouseEvent) => {
+    const more = states.areas.get(o.id)?.notPlaced ?? [];
+    contextMenu(e, [
+      ...(more.length > 1 ? [{ id: "all", label: `Place all ${more.length}`, icon: "plus" as const, run: () => placeIn(o.id, more) }, { separator: true as const }] : []),
+      ...more.slice(0, LISTED).map((id) => { const x = map.get(id)!; return { id, label: labelOf(x), icon: fileSlate(x).glyph, run: () => placeIn(o.id, [id]) }; }),
+      ...(more.length > LISTED ? [{ id: "rest", label: `and ${more.length - LISTED} more`, disabled: true, run: () => {} }] : []),
+    ]);
+  };
+  const viewOwn = (o: Obj) => {
+    const lost = says(missingOf(o), false);
+    if (o.kind === "area") return <AreaView look={areaLook(o, placing)} state={states.areas.get(o.id)} unlinked={lost} onPlace={locked ? undefined : listMissing(o)} />;
+    return <FileView o={o} p={placed(o)} scale={z * (page.current ? viewOf(page.current.documentElement).devicePixelRatio : 1)} unlinked={lost} outside={says(outsideOf(o), true)} />;
+  };
   const draw = useDraw({
+    tools: AREA_TOOL, onPress: (e, _at, tool) => { if (tool !== "area") return false; draw.drawFrom(e, "area", makeArea); return true; },
+    carried: carriedBy, onDropped: landed,
     objects, onObjects: (os) => change({ objects: os }), steps, paper: PLANE, endless: { near: room ? seenIn(view.view, room) : EVERYWHERE, reach: BOARD_REACH }, readonly: locked, selection: sel, onSelect,
     grid: cell && cell === surface.grid ? cell : null, colours: body.colours, onColours: (colours) => change({ colours }), menu: contextMenu, hint: (h) => keyFor("board", h),
     textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }), stencils: usePrefs().stencils, onStencils: (stencils) => setPrefs({ stencils }),
-    files: { view: (o) => <FileView o={o} p={placed(o)} scale={z * (page.current ? viewOf(page.current.documentElement).devicePixelRatio : 1)} />, name: (o) => placed(o).label, icon: (o) => { const x = placed(o).file; return x ? <AppIcon {...fileSlate(x)} size={16} /> : null; }, open, menu: fileMenu },
+    own: { view: viewOwn, name: nameOf, icon: (o) => { const x = o.kind === "file" ? placed(o).file : undefined; return x ? <AppIcon {...fileSlate(x)} size={16} /> : null; }, open, menu: fileMenu },
   });
   const { tool, setTool, pointing, objs } = draw;
   useEffect(() => { if (!locked) onDraft(draw.draft); }, [draw.draft]);
-  useEffect(() => { if (locked) setReplacing(null); }, [locked]);
+  useEffect(() => { if (locked) setAsking(null); }, [locked]);
 
   // ---------- Placing files ----------
   /** The files put on top of everything around a point (in units), in rows when there are several; selected. */
   const place = (ids: readonly string[], at: P) => {
     if (locked || !ids.length) return;
+    // Several put into an area all belong in it, so they are laid out in it.
+    const area = ids.length > 1 && placesIn(objects).areasOf({ id: "", kind: "file", x: at[0], y: at[1], w: 0, h: 0, visible: true })[0];
+    if (area) { placeIn(area.id, ids); return; }
     const sizes = ids.map((file) => placedSize(placed({ file }).aspect ?? 4 / 3)), gap = GAP / BOARD_UNIT;
     let spots = inRows(sizes, at, gap);
     // In the very middle of another object it would hide that one: a step down and to the right.
-    const mid = (x: number, y: number, s: { w: number; h: number }): P => [x + s.w / 2, y + s.h / 2], others = now.current.objects.filter((o) => o.kind !== "group").map((o) => mid(o.x, o.y, o));
+    const mid = (x: number, y: number, s: { w: number; h: number }): P => [x + s.w / 2, y + s.h / 2], others = now.current.objects.filter((o) => o.kind !== "group" && o.kind !== "area").map((o) => mid(o.x, o.y, o));
     const taken = ([x, y]: P) => { const m = mid(x, y, sizes[0]); return others.some((o) => Math.abs(o[0] - m[0]) < gap / 2 && Math.abs(o[1] - m[1]) < gap / 2); };
     while (taken(spots[0])) spots = spots.map(([x, y]) => [x + gap, y + gap]);
-    draw.add(...ids.map((file, i): Obj => ({ id: newId("f"), kind: "file", name: "", file, x: spots[i][0], y: spots[i][1], ...sizes[i], stroke: 0, width: 0, opacity: 1, visible: true, locked: false })));
+    putFiles(ids.map((file, i) => ({ file, x: spots[i][0], y: spots[i][1], ...sizes[i] })));
   };
+  /** Files placed in boxes, on top; the areas they are in take them. */
+  const putFiles = (at: readonly PlacedImage[]) => {
+    const before = objects, os = at.map((p): Obj => ({ id: newId("f"), kind: "file", name: "", ...p, stroke: 0, width: 0, opacity: 1, visible: true, locked: false }));
+    draw.add(...os);
+    landed(before, os.map((o) => o.id), []);
+  };
+  /** Files placed in an area, under what lies in it; it grows for them. */
+  const placeIn = (id: string, files: readonly string[]) => {
+    const area = now.current.objects.find((o) => o.id === id), { lies } = placesIn(objects);
+    if (locked || !area) return;
+    const lying = objects.filter((o) => o.kind !== "group" && o.kind !== "area" && lies(o, area)), room = roomIn(area, lying, files.map((file) => placedSize(placed({ file }).aspect ?? 4 / 3))), before = objects;
+    const os = files.map((file, i): DrawObject => ({ id: newId("f"), kind: "file", name: "", file, ...room.places[i], stroke: 0, width: 0, opacity: 1, visible: true, locked: false }));
+    steps.begin(); change({ objects: [...now.current.objects.map((o) => (o.id === id ? { ...o, h: Math.min(room.h, 2 * BOARD_REACH) } : o)), ...os.map((o) => toStore(toEdit(o), BOARD_REACH))] }); steps.end();
+    setSel(os.map((o) => o.id));
+    landed(before, os.map((o) => o.id), []);
+  };
+  /** An area over the box that was drawn, under what is in it; a click makes one of a usual size. */
+  const makeArea = (pts: P[]) => {
+    const [a, b] = [pts[0], pts[pts.length - 1]], least = AREA_LEAST / BOARD_UNIT, w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]), tiny = w < 0.02 && h < 0.02;
+    const names = now.current.objects.filter((o) => o.kind === "area").map((o) => o.name);
+    const o = toStore({ id: newId("a"), kind: "area", name: names.includes("Area") ? nextName("Area", names) : "Area", x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), ...(tiny ? NEW_AREA : { w: Math.max(w, least), h: Math.max(h, least) }), stroke: 0, width: 0, opacity: 1, visible: true, locked: false }, BOARD_REACH);
+    const os = [...now.current.objects];
+    os.splice(areaPlace(os, o), 0, o);
+    change({ objects: os });
+    draw.setTool("select"); onSelect([o.id], "surface");
+  };
+  /** What an area stands for, and does. */
+  const bindTo = (id: string, link: AreaLink | null) => { alter(id, ({ link: _was, ...o }) => ({ ...o, ...(link ? { link } : {}) })); setAsking(null); };
   /** The middle of what is seen, in units; asked when a file is added, since the panel is not drawn again while the view moves. */
   const seenNow = useRef(view.view);
   seenNow.current = view.view;
@@ -150,19 +254,28 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
   const setThrough = (id: string, through: Through | undefined) => alter(id, (o) => { const n = { ...o, through }, a = placedOf(n, placing).aspect; return a === null ? n : fitFile(n, a); });
   /** Another file in the same place: as wide, or as high where its picture is upright and the other was not. */
   const swap = (id: string, file: string) => {
+    const before = objects.filter((o) => o.id !== id);
     alter(id, ({ through: _was, ...o }) => {
       const s = placedSize(placed({ file }).aspect ?? 4 / 3), k = Math.max(o.w, o.h) / Math.max(s.w, s.h), w = s.w * k, h = s.h * k;
       return { ...o, file, x: o.x + (o.w - w) / 2, y: o.y + (o.h - h) / 2, w, h };
     });
-    setReplacing(null);
+    setAsking(null);
+    landed(before, [id], []);
   };
-  const replace = (id: string) => { setSel([id]); setReplacing(id); setPanels(dockShow(panels, "files")); };
+  const ask = (id: string, as: "place" | "area") => { setSel([id]); setAsking({ id, as }); setPanels(dockShow(panels, "files")); };
+  const replace = (id: string) => ask(id, "place");
+  /** The types an area can stand for: with content, or named by a property. */
+  const boundable = useMemo(() => fileTypes().filter((t) => t.roots.includes("project") && linksFor({ id: "", type: t.type }, placing.defs).length > 0).map((t) => t.type), [placing]);
   const timesOf = (id: string) => objs.filter((o) => o.kind === "file" && o.file === id).length;
-  const target: FilesTarget = replacing
+  const target: FilesTarget = naming
+    ? { id: "area", where: "the area", at: "on the board", act: "Let the area stand for this", one: true, takes: boundable, again: true, used: timesOf, add: ([id]) => bindTo(naming, firstLink(map.get(id)!, placing.defs)) }
+    : replacing
     ? { id: "replace", where: "the board", at: "on the board", act: "Replace with this", one: true, takes: PLACEABLE, again: true, used: timesOf, add: ([id]) => swap(replacing, id) }
     : { id: "board", where: "the board", at: "on the board", takes: PLACEABLE, again: true, used: timesOf, add: (ids) => place(ids, middle()) };
   const drops = useDropTargets(), dropped = (d: Dragged) => (locked ? [] : picksIn(d, map, PLACEABLE));
-  const ontoBoard = drops.target("board", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => { setReplacing(null); place(dropped(d), draw.at(e)); } });
+  const ontoBoard = drops.target("board", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => { setAsking(null); place(dropped(d), draw.at(e)); } });
+
+  const pasted = usePasted({ f, files, projectId, off: locked, active, host: view.fit, at: (e) => draw.at(e), middle, onReady: putFiles });
 
   // ---------- What is selected ----------
   const chosen = draw.marks.filter((o) => o.kind === "file"), inGroups = draw.following.filter((o) => o.kind === "file");
@@ -181,13 +294,55 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
     select: draw.keys.select, scale: draw.keys.scale, nudge: draw.keys.nudge, nudgeMore: draw.keys.nudge, pen: draw.keys.pen, eraser: draw.keys.eraser, line: draw.keys.line, arrow: draw.keys.arrow, rect: draw.keys.rect, ellipse: draw.keys.ellipse, text: draw.keys.text, stencil: draw.keys.stencil,
     remove: draw.keys.remove, duplicate: draw.keys.duplicate, group: draw.keys.group, ungroup: draw.keys.ungroup, type: draw.keys.type,
     front: draw.keys.front, forward: draw.keys.forward, backward: draw.keys.backward, back: draw.keys.back,
-    clear: (e) => { if (replacing) { setReplacing(null); return; } return draw.keys.clear(e); },
+    area: draw.key(() => setTool("area")),
+    nextPlace: draw.key(() => { const o = draw.one; if (o?.kind !== "file" || !o.file || timesOf(o.file) < 2) return false; nextPlace(o); }),
+    clear: (e) => { if (asking) { setAsking(null); return; } return draw.keys.clear(e); },
     zoomIn: view.zoomIn, zoomOut: view.zoomOut, fit: view.reset, full: () => view.zoomTo(1), toSelection,
   }), active);
 
   // ---------- The panels ----------
-  const ofFile = (o: Obj) => {
+  const ofArea = (o: Obj) => {
+    const l = o.link, look = areaLook(o, placing), state = states.areas.get(o.id), props = areaProperties(placing.defs), stands = naming === o.id ? "file" : !l ? "none" : l.kind === "value" ? "value" : "file";
+    const options = l && look.file && "file" in l ? linksFor(look.file, placing.defs) : [], prop = l?.kind === "value" ? props.find((d) => d.id === l.property) : undefined;
+    const values = (d: (typeof props)[number]) => (d.def.field === "yesno" ? [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }] : (d.def.options ?? []).map((x) => ({ value: x.id, label: x.label })));
+    const toValue = (d: (typeof props)[number], v: string) => bindTo(o.id, { kind: "value", property: d.id, value: d.def.field === "yesno" ? v === "yes" : v });
+    const lost = missingOf(o), inIt = objects.filter((x) => state?.unlinked.includes(x.id)), more = state?.notPlaced ?? [];
+    return (
+      <>
+        <PropertyLine label="Stands for"><Segmented label="What the area stands for" value={stands} options={[{ value: "none", label: "Nothing" }, { value: "file", label: "A file" }, ...(props.length || stands === "value" ? [{ value: "value", label: "A value" }] : [])]}
+          onChange={(to) => { if (to === "none") bindTo(o.id, null); else if (to === "file") ask(o.id, "area"); else if (l?.kind !== "value") toValue(props[0], values(props[0])[0].value); }} /></PropertyLine>
+        {stands === "none" && <>
+          <PropertyLine label="Title"><TextInput size="sm" className="dr-grow" aria-label="Title" value={o.name} maxLength={120} onInput={(e) => draw.patch([o.id], { name: e.currentTarget.value })} /></PropertyLine>
+          <PropertyLine label="Colour"><ColourButton value={o.stroke} label="Colour of the area" draw={draw} onChange={(stroke) => draw.patch([o.id], { stroke })} /></PropertyLine>
+        </>}
+        {naming === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
+        {stands === "file" && look.file && naming !== o.id && <>
+          <PropertyLine><span className="bd-of" title={labelTip(look.file)}><AppIcon {...fileSlate(look.file)} size={20} /><strong>{look.label}</strong></span></PropertyLine>
+          <div className="dr-bar"><Button size="sm" icon="external" onClick={() => open(o)}>Open</Button><Button size="sm" onClick={() => ask(o.id, "area")}>Choose another…</Button></div>
+          <PropertyLine label="On drop"><Select size="sm" aria-label="What a file dropped in gets" value={linkKey(l!)} onChange={(k) => bindTo(o.id, options.find((x) => linkKey(x) === k)!)}
+            options={options.map((x) => ({ value: linkKey(x), label: x.kind === "file" ? `Gets it as ${placing.defs.find((d) => d.id === x.property)!.name}` : "Goes into its content" }))} /></PropertyLine>
+        </>}
+        {l?.kind === "value" && stands === "value" && <>
+          <PropertyLine label="Property"><Select size="sm" aria-label="Property" value={l.property} onChange={(id) => { const d = props.find((x) => x.id === id)!; toValue(d, values(d)[0].value); }} options={props.map((d) => ({ value: d.id, label: d.name }))} /></PropertyLine>
+          {prop && <PropertyLine label="Value"><Select size="sm" aria-label="Value" value={typeof l.value === "boolean" ? (l.value ? "yes" : "no") : l.value} onChange={(v) => toValue(prop, v)} options={values(prop)} /></PropertyLine>}
+        </>}
+        {look.problem && naming !== o.id && <>
+          <p className="dr-note">{look.problem}, so nothing dropped in is linked.</p>
+          {stands === "file" && <div className="dr-bar"><Button size="sm" onClick={() => ask(o.id, "area")}>Choose another…</Button></div>}
+        </>}
+        {l && !look.problem && state && <PropertyLine label="Files">{[`${state.linked} linked`, ...(inIt.length ? [`${inIt.length} not linked`] : []), ...(more.length ? [`${more.length} not placed`] : [])].join(" · ")}</PropertyLine>}
+        {l && (inIt.length > 0 || more.length > 0) && <div className="dr-bar">
+          {inIt.length > 0 && <Button size="sm" icon="link" onClick={() => restore(inIt)}>Link {inIt.length === 1 ? "it" : `the ${inIt.length}`}</Button>}
+          {more.length > 0 && <Button size="sm" icon="plus" onClick={() => placeIn(o.id, more)}>Place {more.length === 1 ? "it" : `the ${more.length}`}</Button>}
+        </div>}
+        {lost.length > 0 && <div className="dr-bar"><span className="dr-grow">{says(lost, false)}</span><Button size="sm" icon="link" onClick={() => restore([o])}>Restore link</Button></div>}
+      </>
+    );
+  };
+  const ofOwn = (o: Obj) => {
+    if (o.kind === "area") return ofArea(o);
     if (o.kind !== "file") return null;
+    const lost = missingOf(o), outside = says(outsideOf(o), true);
     const p = placed(o), x = p.file, frames = x?.photo ? framesOf(x.photo) : [], t = o.through, times = o.file ? timesOf(o.file) : 0;
     const gone = !!t && !p.crop && !p.outline;
     return (
@@ -195,10 +350,13 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
         <PropertyLine><span className="bd-of" title={x && labelTip(x)}>{x && <AppIcon {...fileSlate(x)} size={20} />}<strong>{p.label}</strong></span></PropertyLine>
         <div className="dr-bar">
           <Button size="sm" icon="external" disabled={!x} onClick={() => open(o)}>Open</Button>
-          <Button size="sm" selected={replacing === o.id} aria-pressed={replacing === o.id} onClick={() => (replacing === o.id ? setReplacing(null) : replace(o.id))}>Replace with…</Button>
+          <Button size="sm" selected={replacing === o.id} aria-pressed={replacing === o.id} onClick={() => (replacing === o.id ? setAsking(null) : replace(o.id))}>Replace with…</Button>
         </div>
         {replacing === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
-        {times > 1 && <PropertyLine label="Placed"><span>{times} times</span><Button size="sm" variant="quiet" icon="arrow-right" onClick={() => nextPlace(o)}>Next place</Button></PropertyLine>}
+        {lost.length > 0 && <div className="dr-bar"><span className="dr-grow">{says(lost, false)}</span><Button size="sm" icon="link" onClick={() => restore([o])}>Restore link</Button></div>}
+        {outside && <p className="dr-note">{outside}</p>}
+        {x?.internal_of === f.id && <div className="dr-bar"><span className="dr-grow">Only on this board</span><Button size="sm" onClick={() => void releaseFile(x)}>Make it a project file…</Button></div>}
+        {times > 1 && <PropertyLine label="Placed"><span>{times} times</span><Button size="sm" variant="quiet" icon="arrow-right" title={tip("Next place", "board", "nextPlace")} onClick={() => nextPlace(o)}>Next place</Button></PropertyLine>}
         {(frames.length > 0 || gone) && x?.photo && (
           <>
             <PropertyLine label="Show"><Select size="sm" value={t ? t.frame : ""} onChange={(v) => setThrough(o.id, v ? { frame: v, as: t?.as ?? "crop" } : undefined)}
@@ -224,12 +382,23 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
       </PropertyLine>
     </PropertySection>
   );
+  /** Images made on this board: those that stand nowhere on it any more are placed again, or go. */
+  const own = files.filter((x) => x.internal_of === f.id), ownSection = own.length > 0 && (
+    <PropertySection title={`Only on this board · ${own.length}`} icon="lock">
+      {own.map((x) => { const n = timesOf(x.id); return (
+        <div key={x.id} className="dr-bar"><span className="bd-of dr-grow" title={labelTip(x)}><AppIcon {...fileSlate(x)} size={20} /><span className="bd-own">{labelOf(x)}{!n && <small>Not used any more</small>}</span></span>
+          <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[...(n ? [] : [{ id: "place", label: "Place it", icon: "plus" as const }]), { id: "release", label: "Make it a project file…", icon: "external" as const }, { id: "delete", label: "Delete", icon: "trash" as const, danger: true, disabled: n > 0 }]}
+            onSelect={(a) => (a === "place" ? place([x.id], middle()) : a === "release" ? void releaseFile(x) : void store.bin({ project: projectId }, [x.id]).catch(toastError))} /></div>
+      ); })}
+    </PropertySection>
+  );
   const ro = locked ? { inert: true, className: "dr-readonly" } : {};
   const [move, scaleTool, ...rest] = draw.tools.map((t) => ({ ...t, kbd: keyFor("board", t.id as ToolKey) }));
   const properties = (
     <PropertyList {...ro}>
       {!draw.marks.length && surfaceSection}
-      <DrawInspector draw={draw} own={ofFile} />
+      {!draw.marks.length && ownSection}
+      <DrawInspector draw={draw} own={ofOwn} />
       {/* The files' own properties: saved with the files at once, no part of the board or its undo. */}
       {theirs.length > 0 && <>
         {theirs.length > 1 && <PropertySection title={count(theirs.length, "file")} icon="files"><p className="dr-note">Changes go to the files, wherever they are used.</p></PropertySection>}
@@ -238,11 +407,11 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
     </PropertyList>
   );
   // Long lists, and nothing in them depends on the view: they are left alone while it moves.
-  const quiet = [objects, files, sel, replacing, panels, locked];
-  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={replacing ? "the next one replaces the selected file" : "photos, sketches, shots, sets and locations only"} disabled={locked} session={session} />, quiet);
+  const quiet = [objects, files, sel, asking, panels, locked];
+  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={naming ? "the area stands for the next one" : replacing ? "the next one replaces the selected file" : "photos, sketches, shots, sets and locations only"} disabled={locked} session={session} />, quiet);
   const layers = useMemo(() => <PropertyList {...ro}><DrawLayers draw={draw} /></PropertyList>, [...quiet, draw.open]);
 
-  const n = objs.filter((o) => o.kind === "file").length, drawn = objs.filter((o) => o.kind !== "group").length - n;
+  const n = objs.filter((o) => o.kind === "file").length, areas = objs.filter((o) => o.kind === "area").length, drawn = objs.filter((o) => o.kind !== "group").length - n - areas;
   return (
     <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={onRename} menu={menu}
       lock={<LockControl what="board" {...access} />} saved={<SavedMark state={saved} />}
@@ -258,16 +427,17 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps, placin
         { id: "properties", title: "Properties", icon: "info", body: properties },
         { id: "layers", title: "Layers", icon: "layers", body: layers },
       ] }}
-      status={<>{count(n, "file")} · {count(drawn, "drawn object")}{draw.ids.length > 0 && <> · <strong>{draw.ids.length} selected</strong></>}{also.length > 0 && <> · {also.length} more {also.length === 1 ? "place" : "places"} on the board</>}{status}</>}>
-      <div ref={view.fit} className={cx("bd-view dr-view", drops.over === "board" && "is-drop")} style={{ background: surface.color !== null ? colorCss(surface.color) : undefined }} {...view.props} {...ontoBoard}>
+      status={<>{count(n, "file")}{areas > 0 && <> · {count(areas, "area")}</>} · {count(drawn, "drawn object")}{draw.ids.length > 0 && <> · <strong>{draw.ids.length} selected</strong></>}{also.length > 0 && <> · {also.length} more {also.length === 1 ? "place" : "places"} on the board</>}{status}</>}>
+      <div ref={view.fit} className={cx("bd-view dr-view", (drops.over === "board" || pasted.over) && "is-drop")} style={{ background: surface.color !== null ? colorCss(surface.color) : undefined }} {...view.props} {...pasted.props} {...ontoBoard}>
         {cell && room && <span className="bd-grid" aria-hidden="true" style={{ backgroundSize: `${cell * z}px ${cell * z}px`, backgroundPosition: `${room.w / 2 + view.view.x}px ${room.h / 2 + view.view.y}px`, ...(surface.gridColor != null ? { "--bd-line": colorCss(surface.gridColor) } : {}) }} />}
         <div className="bd-zero" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${z})`, "--inv": 1 / z }}>
           <DrawObjects draw={draw} remote={locked ? remoteDraft : null} />
           <DrawOverlay draw={draw} zoom={z}>
             {also.map((o) => <span key={o.id} className="bd-also" style={{ left: `${o.x * 100}%`, top: `${o.y * 100}%`, width: `${o.w * 100}%`, height: `${o.h * 100}%`, transform: o.rot ? `rotate(${o.rot}deg)` : undefined }} />)}
+            {pasted.view}
           </DrawOverlay>
         </div>
-        {!objs.length && !draw.draft && <div className="bd-empty"><EmptyState icon="board" title="An empty board">{locked ? "" : "Drag files here from the Files panel, or draw."}</EmptyState></div>}
+        {!objs.length && !draw.draft && <div className="bd-empty"><EmptyState icon="board" title="An empty board">{locked ? "" : "Drag files here from the Files panel, paste an image, or draw."}</EmptyState></div>}
         <StencilPicker draw={draw} />
       </div>
     </AppFrame>

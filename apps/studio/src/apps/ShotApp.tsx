@@ -13,11 +13,11 @@ import {
   AppIcon, Badge, Banner, Button, Checkbox, Dock, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, PropertyList, PropertyRow, PropertySection, Segmented, Spinner, StatusBar, TextInput, Toolbar, ToolbarSpacer,
   cx, dockCollapse, dockShow, insertAt, layerOf, moved, ontoTargets, useDropTargets, useSort, type DockLayout, type DockPanel, type Dragged,
 } from "@openclapper/design";
-import { ITEM_MS, emptySketch, fileTypes, newProgression, type ItemData, type Progression } from "@openclapper/model";
+import { ITEM_MS, contentTakes, emptySketch, newProgression, type ItemData, type Progression } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { fileSlate, kindOf } from "../fileKinds";
-import { duplicateFile, openFile } from "../fileOps";
+import { duplicateFile, openFile, releaseFile as release } from "../fileOps";
 import * as store from "../files";
 import { confirm, contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
@@ -54,8 +54,6 @@ const PLACE_PANELS: DockLayout = { left: FILES_FOLDED, right: { tabs: ["props"] 
 const HOSTED_PANELS: DockLayout = { left: FILES_FOLDED, right: { tabs: ["props"] }, bottom: { tabs: ["prog", "content"] } };
 const isPicture = (f: FileRec | undefined) => !!f && (f.type === "photo" || f.type === "sketch");
 
-/** What the content of a set or a location takes: any file a person makes or imports, but not what only sorts, points or sets up. A shot takes pictures. */
-const PLACE_TAKES = () => fileTypes().filter((t) => t.roots.includes("project") && !t.holds && !t.onlyIn && !t.insideOf && !["shortcut", "filter", "preset"].includes(t.type)).map((t) => t.type);
 const COVER_TYPES = new Set(["photo", "sketch", "progression"]);
 const EMPTY: ProgDoc = { body: newProgression(), items: [], overlay: null };
 
@@ -296,10 +294,6 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
       toast(`“${p.name} (copy)” added`, { tone: "info" });
     } catch (e) { toastError(e); }
   };
-  const release = async (x: FileRec) => {
-    if (!(await confirm({ title: `Make “${labelOf(x)}” a project file?`, message: `It appears in Files and in search, and other files can use it. This cannot be undone.`, confirmLabel: "Make it a project file" }))) return;
-    try { await api.releaseFile(x.id); await store.loadRoot({ project: projectId }); toast(`“${labelOf(x)}” is now a file of the project`, { tone: "info" }); } catch (e) { toastError(e); }
-  };
   const binIt = async () => {
     if (!(await confirm({ danger: true, title: `Move “${f.name}” to the recycle bin?`, confirmLabel: "Move to the recycle bin", message: internal.length ? `Its ${count(internal.length, "internal file")} (${internal.map(labelOf).join(", ")}) ${internal.length === 1 ? "goes" : "go"} with it. The files in its content stay where they are.` : "The files in its content stay where they are." }))) return;
     await flush();
@@ -330,8 +324,8 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const picturesIn = (d: Dragged) => { const c = CONTENT.in(d); return c ? (c.shot === f.id ? [c.id] : []) : picksIn(d, map, PICTURES); };
   const startProg = drops.target("start", { accepts: (d) => shot && !readonly && picturesIn(d).length > 0, onDrop: (d) => insertFiles(picturesIn(d), 0) });
   // Files from the Files panel, a Files window or the desktop: into the content where they are dropped, at its end on the stage.
-  const contentTakes = useMemo(() => (shot ? PICTURES : PLACE_TAKES()), [shot]);
-  const newIn = (d: Dragged) => (readonly ? [] : picksIn(d, map, contentTakes).filter((id) => id !== f.id && !doc.content.includes(id)));
+  const takes = useMemo(() => contentTakes(f.type), [f.type]);
+  const newIn = (d: Dragged) => (readonly ? [] : picksIn(d, map, takes).filter((id) => id !== f.id && !doc.content.includes(id)));
   const [gapLine, setGapLine] = useState<{ at: JSX.CSSProperties; layer: Element } | null>(null);
   const gapAt = (el: HTMLElement, e: PointerEvent) => insertAt(el, [...el.querySelectorAll("[data-sort]")], e, lines === "list" ? "y" : "grid");
   const intoContent = drops.target("content", {
@@ -588,7 +582,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   );
 
   const filesTargets: FilesTarget[] = [
-    { id: "content", where: "the content", takes: contentTakes, used: (id) => (doc.content.includes(id) ? 1 : 0), add: (ids) => addContent(ids) },
+    { id: "content", where: "the content", takes, used: (id) => (doc.content.includes(id) ? 1 : 0), add: (ids) => addContent(ids) },
     ...(pdoc ? [{ id: "prog", where: progFile!.name, takes: PICTURES, again: true, used: (id: string) => items.filter((i) => i.to === id).length, add: (ids: string[]) => insertFiles(ids, editor.playheadGap()) }] : []),
   ];
   const dockPanels: DockPanel[] = [

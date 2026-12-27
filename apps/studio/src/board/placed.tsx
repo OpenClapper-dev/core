@@ -1,6 +1,6 @@
 // A file placed on a board (#576, docs/features/board.md): what stands for it, and how it looks. It is read from the
 // project's files every time it is drawn, so it follows its file. The board's picture (render.ts) draws the same thing.
-import { colorCss, Icon, type IconName } from "@openclapper/design";
+import { colorCss, cx, Icon, type IconName } from "@openclapper/design";
 import { BOARD_UNIT, fileLayout, pictureIn, throughFrame, type FileLayout, type FrameRect, type PhotoFrame, type PresetBody, type Through } from "@openclapper/model";
 import type { Obj } from "@openclapper/draw";
 import type { FileRec } from "../api";
@@ -9,11 +9,11 @@ import { imageUrl } from "../media";
 import { isClear } from "../sketch/base";
 import { see } from "../shots/picture";
 import { coverOf } from "../shots/progression";
-import { labelOf } from "../props";
+import { labelOf, type Definition } from "../props";
 import { renderUrl } from "../api";
 
 /** What the placed files are read from. */
-export interface Placing { map: ReadonlyMap<string, FileRec>; bin: ReadonlyMap<string, FileRec>; presets: ReadonlyMap<string, PresetBody> }
+export interface Placing { map: ReadonlyMap<string, FileRec>; bin: ReadonlyMap<string, FileRec>; presets: ReadonlyMap<string, PresetBody>; /** The project's properties, for its areas. */ defs: readonly Definition[] }
 
 export interface Placed {
   /** The file while it is there. */
@@ -66,13 +66,14 @@ export const needsLarge = (l: FileLayout, p: Placed, scale: number) => (l.pictur
 const pct = (v: number) => `${v * 100}%`;
 export const boxIn = (r: FrameRect) => ({ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) });
 
-/** A placed file in its box: a frame in its type's colour, a bar with its icon and label, its picture. Sizes are px of the board, so it zooms with it. */
-export function FileView({ o, p, scale }: { o: Obj; p: Placed; scale: number }) {
+/** A placed file in its box: a frame in its type's colour, a bar with its icon and label, its picture. Sizes are px of the board, so it zooms with it.
+ * `unlinked`: it lies in an area it is not linked to; `outside`: it is linked to one it lies outside of; both in words. */
+export function FileView({ o, p, scale, unlinked, outside }: { o: Obj; p: Placed; scale: number; unlinked?: string; outside?: string }) {
   const l = layoutOf(o, p), at = p.crop ? pictureIn(p.crop) : { x: 0, y: 0, w: 1, h: 1 }, large = p.large && p.large !== p.small && needsLarge(l, p, scale);
   return (
-    <span className="bd-file" style={{ "--c": `var(--app-${p.color})`, padding: `${l.edge}px` }}>
+    <span className={cx("bd-file", unlinked && "is-unlinked")} title={unlinked ?? outside} style={{ "--c": `var(--app-${p.color})`, padding: `${l.edge}px` }}>
       <span className="bd-file__bar" style={{ height: `${l.bar - l.edge}px`, fontSize: `${l.letters}px`, padding: `0 ${l.letters * 0.5}px`, gap: `${l.letters * 0.45}px` }}>
-        <Icon name={p.glyph} size={l.letters * 1.25} /><span>{p.label}</span>
+        <Icon name={p.glyph} size={l.letters * 1.25} /><span>{p.label}</span>{!unlinked && outside && <Icon name="link" size={l.letters * 1.15} />}
       </span>
       <span className={p.clear ? "bd-file__pic is-clear" : "bd-file__pic"}>
         {p.small ? <img src={p.small} alt="" draggable={false} decoding="async" style={boxIn(at)} /> : <Icon name={p.file ? p.glyph : "file"} size={Math.min(l.picture.w, l.picture.h) * 0.3} />}
