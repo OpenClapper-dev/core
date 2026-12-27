@@ -5,7 +5,7 @@ import { imageUrl } from "./media";
 import { labelOf } from "./props";
 
 /**
- * Optics presets and their use in the Studio (docs/features/media.md): the presets of a project, which
+ * Optics presets and their use in the Studio (docs/features/optics.md): the presets of a project, which
  * of their focal lengths frames use, and the pictures a preset is previewed on.
  */
 export interface Preset { id: string; name: string; body: PresetBody; file: FileRec }

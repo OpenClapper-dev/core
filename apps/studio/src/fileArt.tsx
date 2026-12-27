@@ -10,6 +10,7 @@ import { lookOf, targetOf } from "./fileKinds";
 import { imageUrl } from "./media";
 import { thumbOf } from "./photoParts";
 import { usePrefs } from "./prefs";
+import { isClear } from "./sketch/base";
 import { CoverArt } from "./shots/Cover";
 import { coverOf } from "./shots/progression";
 
@@ -35,7 +36,7 @@ export function useFileArt(files: readonly FileRec[] | null, map: ReadonlyMap<st
     const pictureOf = (f: FileRec, small: boolean) => {
       const thumb = thumbOf(f, all, map);
       if (!thumb) return null;
-      return coverOf(f, map) ? <CoverArt f={f} files={map} fill={small} /> : <img src={thumb} alt="" draggable={false} loading="lazy" />;
+      return coverOf(f, map) ? <CoverArt f={f} files={map} fill={small} /> : <img src={thumb} alt="" draggable={false} loading="lazy" style={isClear(f) ? { background: "var(--surface)" } : undefined} />;
     };
     return {
       icon(f, size = rowArt === "picture" ? 24 : 20) {

@@ -1,5 +1,5 @@
 // Snapping in the drawing module (#575), in px of the paper: a moved box is held by the lines of the surface (other
-// objects' edges and middles, the paper, the grid, what a surface adds: its frames, its lights), a resized one also by
+// objects' edges and middles, the paper, the grid, what a surface adds: its lights), a resized one also by
 // the sizes of other objects ("same width as …"). Pure. A turned box is not held while it is resized.
 import { boxAt, type Box, type Handle, type P, type ResizeMode } from "./geom.ts";
 

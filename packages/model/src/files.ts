@@ -44,7 +44,7 @@ export function binDaysLeft(deletedAt: string, now = Date.now()): number {
 
 /**
  * What a pointer from one file to another is for. Nothing is stored on a reference but its order
- * and, where the kind needs it, a small `data` (an item's time, the frame it shows).
+ * and, where the kind needs it, a small `data` (an item's time).
  */
 export const REF_KINDS = ["content", "item", "clip", "overlay", "base", "property", "target"] as const;
 export type RefKind = (typeof REF_KINDS)[number];

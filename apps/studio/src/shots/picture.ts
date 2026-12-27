@@ -3,7 +3,7 @@
 import type { SketchBody } from "@openclapper/model";
 import { renderUrl, type FileRec } from "../api";
 import { imageUrl } from "../media";
-import { baseOf } from "../sketch/base";
+import { baseOf, isClear } from "../sketch/base";
 
 export interface Seen {
   file?: FileRec;
@@ -27,5 +27,5 @@ export function see(id: string, files: ReadonlyMap<string, FileRec>): Seen {
   const base = body?.surface.kind === "photo" ? baseOf(files.get(file.refs?.find((r) => r.kind === "base")?.to ?? "")) : null;
   // Never saved in an editor, it has no picture yet: the photo it is drawn on stands in.
   const paper = body?.surface.kind === "blank" ? body.surface : null;
-  return { file, src: file.rendered ? renderUrl(file, "render") : base?.src, aspect: paper?.aspect ?? base?.aspect ?? 4 / 3, clear: paper?.color === null };
+  return { file, src: file.rendered ? renderUrl(file, "render") : base?.src, aspect: paper?.aspect ?? base?.aspect ?? 4 / 3, clear: isClear(file) };
 }

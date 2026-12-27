@@ -253,6 +253,7 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | card | A picture with its name in a grid | tile |
 | instance | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | installation |
 | timeline | The file, and what is in it | the cut |
+| sketch | A drawing on a paper or on one photo, a shot's internal ones too; what is under it is its paper, or its photo | canvas, drawing |
 | item | A thing in a shot's content or a progression | entry |
 | refers to | What a reference property does | points at |
 | Settings | On the phone as in the Studio | Setup |

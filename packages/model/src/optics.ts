@@ -1,5 +1,5 @@
 /**
- * Optics (docs/rewrite/02-optics.md, docs/features/media.md "Optics presets"): a preset is a named camera with its
+ * Optics (docs/rewrite/02-optics.md, docs/features/optics.md): a preset is a named camera with its
  * lenses, and a frame's values say what a camera or an aspect ratio cuts out of a picture. Pure: the Studio, the phone
  * and the server share it.
  */

@@ -1,5 +1,5 @@
 /**
- * Sketches and optics presets on the server (docs/features/sketch.md, docs/features/media.md): the frames table
+ * Sketches and optics presets on the server (docs/features/sketch.md, docs/features/optics.md): the frames table
  * kept from the frames of photos, the edit lock (one editor at a time, for every lockable type), a sketch's render
  * and thumbnail, and the additive rule of presets.
  */

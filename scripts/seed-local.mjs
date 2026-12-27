@@ -2,7 +2,8 @@
 // Fills the LOCAL worker with demo photos: stock pictures from picsum.photos (Unsplash, free to use),
 // a project "Stock demo", some of them in collections. The three images of each photo are the same
 // picture at 400, 2048 and 4000 px, as a client would make them; EXIF is stated as the camera would
-// write it, so each photo gets an angle of view. Ids come from the seed names, so a re-run adds
+// write it, so each photo gets an angle of view. Then sketches (one on paper, one on a photo) and a shot with an
+// internal sketch and a progression, in a timeline; a sketch gets its picture when it is first saved in the editor. Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
 import { createHash } from "node:crypto";
@@ -72,3 +73,18 @@ for (let n = 0; n < COUNT; n++) {
   process.stdout.write(".");
 }
 console.log(`\n${made} new photo(s) in "Stock demo" (the others were there already).`);
+
+const box = (id, kind, name, x, y, w, h, more = {}) => ({ id, kind, name, x, y, w, h, stroke: 1, width: 4, opacity: 1, visible: true, locked: false, ...more });
+const paper = { surface: { kind: "blank", aspect: 16 / 9, color: null }, comments: [] }, onPhoto = { surface: { kind: "photo" }, comments: [] };
+const photo = (n) => uuid(`photo:${n}`), file = (id, type, name, more = {}) => api("PUT", `/api/files/${uuid(id)}`, { type, project_id: project, name, ...more });
+await file("sketch:plan", "sketch", "Floor plan", { body: { ...paper, objects: [box("room", "rect", "Room", 0.2, 0.2, 0.6, 0.6), box("table", "ellipse", "Table", 0.42, 0.42, 0.16, 0.18, { stroke: 3 }), box("cam", "text", "Camera", 0.25, 0.7, 0.1, 0.06, { text: "Camera", width: 1 })] } });
+if (COUNT > 1) {
+  await file("sketch:marks", "sketch", "Marks on the quay", { body: { ...onPhoto, objects: [box("mark", "ellipse", "Mark", 0.4, 0.5, 0.2, 0.2, { stroke: 1 })] }, refs: [{ kind: "base", to: photo(0) }] });
+  await file("shot:seed", "shot", "Opening, on the quay");
+  const inside = { internal_of: uuid("shot:seed") };
+  await file("sketch:inside", "sketch", "Blocking", { ...inside, body: { ...onPhoto, objects: [box("path", "arrow", "Path", 0.2, 0.6, 0.5, 0.1, { pts: [0, 0, 1, 1], stroke: 2 })] }, refs: [{ kind: "base", to: photo(1) }] });
+  await file("progression:seed", "progression", "Progression 1", { ...inside, refs: [photo(0), photo(1), uuid("sketch:inside")].map((to) => ({ kind: "item", to, data: { ms: 1500 } })) });
+  await file("shot:seed", "shot", "Opening, on the quay", { refs: [photo(0), uuid("progression:seed"), uuid("sketch:inside")].map((to) => ({ kind: "content", to })) });
+  await file("timeline:seed", "timeline", "First cut", { body: { clips: [{ id: "a", file: uuid("shot:seed"), ms: 2000 }, { id: "b", file: uuid("sketch:marks"), ms: 2000 }], holdMs: null }, refs: [{ kind: "clip", to: uuid("shot:seed"), data: { clip: "a" } }, { kind: "clip", to: uuid("sketch:marks"), data: { clip: "b" } }] });
+}
+console.log("Sketches, a shot and a timeline are in it.");

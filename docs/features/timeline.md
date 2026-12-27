@@ -6,18 +6,17 @@ A **timeline** is a rough cut, for deciding: one track of clips in order, each h
 
 ## The file (`packages/model/src/timeline.ts`, file type `timeline`)
 
-`{ clips: [{ id, file, frame?, ms, title?, chapter? }], holdMs }`, edited by one person at a time (the edit lock, as a sketch).
+`{ clips: [{ id, file, ms, title?, chapter? }], holdMs }`, edited by one person at a time (the edit lock, as a sketch).
 
 | A clip | What plays | Length |
 | --- | --- | --- |
 | A photo | The photo | Its `ms` (100 ms to 1 h) |
-| A sketch | Its picture (the frame marked as the picture, else the whole surface) | Its `ms` |
-| One frame of a sketch (`frame`) | The sketch through that frame | Its `ms` |
+| A sketch | Its picture | Its `ms` |
 | A shot whose thumbnail is a photo or sketch | The shot's thumbnail | Its `ms` |
-| A shot whose thumbnail is a progression (#426 feedback 4) | That progression, at its own timing (a zoom block in steps one segment per step) | The progression's length |
+| A shot whose thumbnail is a progression (#426 feedback 4) | That progression, at its own timing | The progression's length |
 | `file: null` | A **placeholder** with a `title` | Its `ms` |
 
-- A clip carries nothing else: no frame, layers, view mode or notes of its own; what it shows is changed in the file (everywhere it is used).
+- A clip carries nothing else: no frame, layers or notes of its own; what it shows is changed in the file (everywhere it is used).
 - Each clip with a file keeps a `clip` reference (`{ clip: id }`), in order (`timelineRefs`), so "Used in", missing files and copies work as for every reference; the Worker refuses a clip of another type than photo, sketch or shot (`400`). A removed file leaves its clip, shown as missing. At most 500 clips.
 - A **chapter** (`{ title, color }`) starts at its clip and runs to the next; it does not change playback.
 - `holdMs`: how long a new clip holds in this timeline; null takes the account's setting (2 s to start with).
@@ -31,7 +30,7 @@ Every project has one: an ordered list of the project's timelines (`PUT /api/pro
 
 One window per timeline (Files: New, Timeline; a double-click on one). The U4 layout: the **stage**; the **Timeline** panel below (the strip, with the transport at the start of its row); at the left **Files**, **In use** and **Chapters**; at the right the selected **Clip**. Panels move, size, collapse and stack as everywhere (`Dock`).
 
-- **The stage** plays what is under the playhead: a picture through its frame in Outline, Mask, Crop or Full (the window's choice, in its toolbar); a progression's pictures at its timing with its default frame and overlay, a smooth zoom moving; a placeholder or a missing file as a card. The caption names the chapter and the clip (and the picture of a progression).
+- **The stage** plays what is under the playhead: a picture, always whole; a progression's pictures at its timing with its overlay; a placeholder or a missing file as a card. The caption names the chapter and the clip (and the picture of a progression).
 - **The transport** opens the Timeline panel's row, since it moves the playhead: to the start, previous and next clip, play and pause (on the clock; at the end it stops and goes back to the start), the time. It goes where the Timeline panel goes; the keys work either way.
 - **The strip**: a ruler (click or drag to move the playhead; the knob scrubs), a lane of chapters (each from its marker to the next), the clips, each as wide as it lasts. Zoom with the slider or Ctrl + wheel; **Fit** shows the whole timeline. A shot with a progression is **Spread** (a cell per picture; a click on a cell goes to that picture) or **Collapsed** (its first picture); its length is the progression's in both, and it has no edge to pull. Others: pull the right edge to change the time, drag to reorder.
 - **Selecting**: a click selects a clip and puts the playhead at its start; Shift adds a range, Ctrl one more. With several selected, the Clip panel sets one hold time for all, ± 0.5 s, moves them together (Alt + arrows) or removes them.

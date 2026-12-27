@@ -6,6 +6,8 @@ Planning for the composition-first rewrite (epic [#326](https://github.com/OpenC
 
 The app grew out of a viewfinder helper. A photo cannot exist without a rig and a shot, frame logic reaches into layers, bakes, timeline clips and thumbnails, and expert features (lights, flows, camera control) sit in the core path. The rewrite turns this into isolated building blocks that the user links, with expert features packaged as extensions, on a new design system built for the desktop-style Studio.
 
+> **Canvas is called Sketch since [#610](https://github.com/OpenClapper-dev/core/issues/610)** and is a drawing only. These pages keep the word and the decisions as they were made: a canvas's frames and placed pictures, and the zooms and frames of progressions and timelines ([02](02-optics.md), [04](04-shots.md), [05](05-composition.md), [06](06-timeline.md)), no longer exist ([sketch](../features/sketch.md), [framing](../features/media.md#framing)).
+
 ## Rules of this phase
 
 - **Planning only.** No product code until workshop 10 is approved. The exceptions are the design system (`packages/design`) and its specimen app (`apps/specimen`), where the design track's step D3 was built and where the UX workshops build their prototypes; the current Studio is not touched because both systems share token names.
