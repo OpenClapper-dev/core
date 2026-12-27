@@ -238,6 +238,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
       !many && { id: "open", label: "Open", icon: "external", kbd: keyFor("files", "open"), run: () => open(f) },
       !many && kindOf(f.type).holds && { id: "window", label: "Open in a new window", icon: "window", kbd: keyFor("files", "newWindow"), run: () => windowOf.place(f.id, f.home) },
       !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it opens", icon: "folder-open", run: () => { go({ folder: t.file.container }); b.selectOnly(t.file.id); } },
+      !many && f.type === "photo" && !home && { id: "framing", label: "Open in framing", icon: "frame", run: () => ops.openFraming(f) },
       !many && f.type === "photo" && !home && { id: "canvas", label: "Make a canvas", icon: "brush", run: () => void ops.canvasFromPhoto(f, map) },
       !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); } },
       !many && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("files", "rename"), disabled: !!f.fixed, run: () => b.naming.rename(f) },

@@ -100,6 +100,32 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | --- | --- |
 | ← | Previous photo |
 | → | Next photo |
+| F | Framing: try cameras, lenses and aspect ratios on the photo (again: back to the photo) |
+| + | Zoom in |
+| - | Zoom out |
+| 0 | Fit the photo into the view |
+| 1 | 100 %: one pixel of the photo on one of the screen |
+| Wheel | Zoom at the pointer |
+| Drag | Move the zoomed photo |
+| Space | Held: drag the view, over a frame too |
+| Double-click | Fit the photo; when it is fitted, 100 % at the pointer |
+
+## Photo · framing
+
+| Keys | What |
+| --- | --- |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z | Redo |
+| R | Draw a rectangle as a frame |
+| C | Compare the shown frames side by side |
+| F2 | Rename the selected frame in place (or click its name, after a pause) |
+| Ctrl + D | Duplicate the selected frame |
+| Del | Delete the selected frame |
+| ← → ↑ ↓ | Move the selected frame by 1 px of the photo (none selected: the previous or next photo) |
+| Shift + ← → ↑ ↓ | Move the selected frame by 10 px |
+| Esc | Stop drawing, then clear the selection |
+| Alt | Held while resizing: from the centre |
+| Ctrl | Held while moving or resizing: no snapping |
 
 ## Canvas
 

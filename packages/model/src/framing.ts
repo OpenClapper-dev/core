@@ -81,7 +81,7 @@ export function takenFrameOf(photo: FramedPhoto): PhotoFrame | null {
   const { presetName, ...values } = f;
   // The factors of its preset were copied with it: it reads the same after the preset changed or went.
   const kind = f.kind === "preset" && f.format ? "free" : f.kind;
-  return { ...values, kind, id: TAKEN, name: describePhotoFrame({ ...f, presetName }, photo), color: 1, portrait: !!f.portrait, cx: 0.5, cy: 0.5, visible: !photo.taken_hidden };
+  return { ...values, kind, id: TAKEN, name: describePhotoFrame({ ...f, presetName }, photo), color: 0, portrait: !!f.portrait, cx: 0.5, cy: 0.5, visible: !photo.taken_hidden };
 }
 
 /** Every frame of a photo: the one it was taken with first, then its own in their order. Hidden ones too. */

@@ -44,6 +44,9 @@ await api("PUT", `/api/projects/${project}`, { name: "Stock demo" });
 const collections = ["Harbour at dawn", "Old brewery", "Rooftops"].map((name, i) => ({ id: uuid(`collection:${name}`), name, color: i * 3 + 1 }));
 for (const c of collections) await api("PUT", `/api/files/${c.id}`, { type: "collection", project_id: project, name: c.name, body: { color: c.color, order: "time" } });
 
+const preset = uuid("preset:s35");
+await api("PUT", `/api/files/${preset}`, { type: "preset", project_id: project, name: "Super 35 primes", body: { format: [24.89, 18.66], formatName: "Super 35, 4-perf", multiplier: 1, squeeze: 1, delivery: 2.39, lenses: { kind: "primes", primes: [18, 25, 35, 50, 85] }, archived: false } });
+
 const CAMERAS = [{ make: "FUJIFILM", model: "X-T5", f: [23, 33, 56] , crop: 1.5 }, { make: "Google", model: "Pixel 9", f: [6.9], crop: 3.5 }, { make: "Canon", model: "EOS R5", f: [24, 35, 50, 85], crop: 1 }];
 console.log(`Seeding ${COUNT} photos into ${API}`);
 let made = 0;
@@ -57,6 +60,7 @@ for (let n = 0; n < COUNT; n++) {
   const res = await fetch(`${API}/api/photos/${id}`, { method: "PUT", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({
     project_id: project, origin: n % 3 ? "import" : "capture", media_type: "image/jpeg", width: w, height: h, name: `IMG_${String(1000 + n)}`, container,
     taken_at: when.toISOString(), exif: { Make: cam.make, Model: cam.model, FocalLength: focal, FocalLengthIn35mmFilm: Math.round(focal * cam.crop) }, readout: { make: cam.make, model: cam.model },
+    ...(n % 3 ? {} : { frame: { kind: "preset", preset, presetName: "Super 35 primes", focal: 50, portrait: upright, format: [24.89, 18.66], multiplier: 1, squeeze: 1, delivery: 2.39 } }),
   }) });
   if (!res.ok) throw new Error(`photo ${n}: ${res.status} ${await res.text()}`);
   if (res.status === 201) made++;

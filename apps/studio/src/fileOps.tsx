@@ -58,6 +58,9 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   else toast(`No app opens a ${kindOf(f.type).label.toLowerCase()} yet`, { tone: "info" });
 }
 
+/** A photo in the Photo app's framing mode (docs/features/media.md, "Framing"). */
+export const openFraming = (f: FileRec) => { launch({ app: "photo", resource: { type: "photo", id: f.id }, title: f.name, state: { framing: true } }); };
+
 /** A new empty file, named by the server from its type's pattern. The view it was asked in then opens its name (`useNaming`). */
 export async function newFile(root: Root, type: string, container: string | null): Promise<FileRec | null> {
   try { return await store.create(root, type, { container }); } catch (e) { toastError(e); return null; }
