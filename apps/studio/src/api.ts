@@ -1,5 +1,5 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
-import type { FrameValues } from "@openclapper/model";
+import type { FrameValues, PhotoFrame } from "@openclapper/model";
 import { LocksLeft, pageShown } from "./lockLeft.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
@@ -92,6 +92,8 @@ export interface PhotoFacts {
   origin: "capture" | "import"; media_type: string; taken_at: string; width: number; height: number;
   /** The frame it was taken with (the camera's, a fact): frame values, a preset's factors copied with its name. */
   frame?: (FrameValues & { presetName?: string }) | null;
+  /** The frames people put on it (docs/features/media.md, "Framing"); `taken_hidden`: the one above is not drawn among them. */
+  frames: PhotoFrame[]; taken_hidden: boolean;
   /** Bytes of each stored image; null until it arrived. */
   stored: { thumbnail: number | null; preview: number | null; original: number | null };
   angle_of_view: { horizontal: number; vertical: number; source: "exif-35mm" | "exif-sensor" } | null;
@@ -112,6 +114,8 @@ export const putValues = (id: string, values: Record<string, unknown>) => send<{
 /** The same values on many files (bulk edit). */
 export const setValuesOn = (ids: string[], values: Record<string, unknown>) => send<unknown>("POST", "/api/properties/set", { ids, values });
 /** One file as the root's list gives it: with its body, references and values. */
+/** Every frame of a photo at once; whether the one it was taken with is hidden goes with them. */
+export const putPhotoFrames = (id: string, b: { frames: readonly PhotoFrame[]; taken_hidden: boolean }) => send<{ file: FileRec }>("PUT", `/api/photos/${id}/frames`, b).then((x) => x.file);
 export const fetchFile = (id: string) => get<{ file: FileRec }>(`/api/files/${id}`).then((x) => x.file);
 export const fetchBin = (r: Root) => get<{ files: FileRec[] }>(`/api/files?${rootQuery(r)}&bin=1`).then((x) => x.files);
 /** Make an internal file a file of its root (one-way): at the top level, or in a container. */

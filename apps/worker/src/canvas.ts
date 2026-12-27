@@ -5,7 +5,7 @@
  */
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
-import { fileType, presetChangeError, type CanvasBody, type FrameValues, type PresetBody } from "@openclapper/model";
+import { fileType, presetChangeError, type CanvasBody, type FrameValues, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import { accessFile, changedOnly, fileOut } from "./files.ts";
 import { assertBodySize, preconditionFailed, sniffImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -15,8 +15,8 @@ export const LOCK_MS = 60_000;
 
 // ---------- Frames ----------
 
-/** The statements that rewrite a canvas's rows in `frames` from its body. */
-export function frameStatements(env: Env, canvasId: string, body: CanvasBody): D1PreparedStatement[] {
+/** The statements that rewrite the rows a canvas or a photo has in `frames` from the frames in its body. */
+export function frameStatements(env: Env, canvasId: string, body: Pick<CanvasBody, "picture"> & { frames: readonly Pick<PhotoFrame, "id" | "kind" | "preset" | "focal">[] }): D1PreparedStatement[] {
   const rows = body.frames.map((f) => ({ frame: f.id, preset: f.kind === "preset" ? f.preset ?? null : null, focal: f.focal ?? null, picture: body.picture === f.id ? 1 : 0 }));
   return [
     env.DB.prepare("DELETE FROM frames WHERE canvas_id = ?1").bind(canvasId),
@@ -35,7 +35,7 @@ export function defaultFrameStatements(env: Env, fileId: string, f: FrameValues 
   ];
 }
 
-/** The focal lengths frames use with a preset, in any canvas of the project, binned ones too (a restore brings them back). */
+/** The focal lengths frames use with a preset, on any photo or canvas of the project, binned ones too (a restore brings them back). */
 export async function usedFocals(env: Env, presetId: string): Promise<number[]> {
   const { results } = await env.DB.prepare("SELECT DISTINCT focal FROM frames WHERE preset_id = ?1 AND focal IS NOT NULL").bind(presetId).all<{ focal: number }>();
   return results.map((r) => r.focal);
@@ -54,7 +54,7 @@ export async function assertPresetsFree(env: Env, files: readonly { id: string; 
   }
 }
 
-/** Frames copied with their canvases (old canvas id → copy). */
+/** Frames copied with their photos and canvases (old id → copy). */
 export function copyFrames(env: Env, map: string): D1PreparedStatement {
   return env.DB.prepare(
     `INSERT INTO frames (canvas_id, frame_id, preset_id, focal, is_picture)

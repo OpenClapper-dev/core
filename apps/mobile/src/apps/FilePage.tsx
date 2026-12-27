@@ -4,7 +4,7 @@ import { photosIn } from "../browse/listing";
 import type { Shelf } from "../browse/parts";
 import { useLibrary, usePresets } from "../media/library";
 import { useBack } from "../shell/back";
-import { CanvasPage, CanvasWeb } from "./CanvasView";
+import { CanvasPage, CanvasWeb, EditorWeb } from "./CanvasView";
 import { PhotoPage } from "./PhotoPage";
 import { PlaceForm } from "./PlaceForm";
 
@@ -18,13 +18,14 @@ export const hasPage = (type: string) => ["photo", "canvas", "shot", "set", "loc
 export function FilePage({ f, shelf, active, back, list, go, open }: { f: FileRec; shelf: Shelf; active: boolean; back: () => void; list?: string[]; go: (id: string) => void; open: (f: FileRec) => void }) {
   const lib = useLibrary(), presets = usePresets();
   const [drawing, setDrawing] = useState(false);
-  // The canvas editor and the form of a shot take Android's back themselves.
-  useBack(f.type === "photo" || (f.type === "canvas" && !drawing) ? back : null, active);
+  // The editors in a web view and the form of a shot take Android's back themselves.
+  useBack((f.type === "photo" || f.type === "canvas") && !drawing ? back : null, active);
   if (f.type === "canvas") return drawing ? <CanvasWeb active={active} id={f.id} name={shelf.names.label(f)} onClose={() => setDrawing(false)} /> : <CanvasPage canvas={f} presets={presets} back={back} onEdit={() => setDrawing(true)} />;
   if (f.type !== "photo") return <PlaceForm key={f.id} f={f} files={shelf.map} active={active} back={back} open={open} />;
   const photo = lib.photos.find((p) => p.id === f.id);
   if (!photo) return null;
+  if (drawing) return <EditorWeb type="photo" active={active} id={f.id} name={shelf.names.label(f)} onClose={() => setDrawing(false)} />;
   // Opened without a list (a link from elsewhere): what lies beside it, the newest first.
   const beside = list ?? (f.container ? photosIn(shelf.files, f.container) : shelf.files.filter((x) => x.type === "photo" && !x.container)).map((x) => x.id).reverse();
-  return <PhotoPage photo={photo} holders={lib.holders} back={back} list={beside.filter((id) => shelf.map.has(id))} go={go} />;
+  return <PhotoPage photo={photo} holders={lib.holders} back={back} list={beside.filter((id) => shelf.map.has(id))} go={go} onFrames={() => setDrawing(true)} />;
 }

@@ -1,6 +1,7 @@
 // How a surface is seen: zoom and pan, the same on every one (#558). The wheel pans (Shift: sideways) and zooms with
 // Ctrl, the middle button and a held Space pan, two fingers do both; once a stylus was used, a finger only pans, so
-// the hand resting on the screen never draws. The surface puts `props`, `fit` and the class `dr-view` on the box around it.
+// the hand resting on the screen never draws. A picture that is looked at rather than drawn on zooms with the wheel alone
+// (`wheelZooms`) and pans with a plain drag (`pan`). The surface puts `props`, `fit` and the class `dr-view` on the box around it.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { startDrag, viewOf } from "@openclapper/design";
 import type { P } from "./geom.ts";
@@ -10,7 +11,6 @@ const FITTED: View = { z: 1, x: 0, y: 0 };
 export const ZOOM = { min: 0.25, max: 8 } as const;
 /** Something of the module's own that lies over the surface: it scrolls and takes its presses itself. */
 const isOver = (e: Event) => !!(e.target as Element).closest?.(".dr-picker");
-const within = (z: number) => Math.min(ZOOM.max, Math.max(ZOOM.min, z));
 
 export interface DrawViewOptions {
   /** Takes back the drag under way: a second finger zooms instead. */
@@ -19,10 +19,18 @@ export interface DrawViewOptions {
   space?: boolean;
   /** Whether the window has the focus: Space counts only then. */
   active?: boolean;
+  /** The wheel zooms without a key held: for a picture, where a drag pans. */
+  wheelZooms?: boolean;
+  /** How far one may zoom, against the fitted size; else `ZOOM`. */
+  min?: number; max?: number;
+  /** Keeps a view where it may be: the picture is not dragged out of sight. */
+  bound?: (v: View) => View;
 }
 
-export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
-  const [view, setView] = useState<View>(FITTED);
+export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOOM.min, max = ZOOM.max, bound = (v) => v }: DrawViewOptions) {
+  const [view, putView] = useState<View>(FITTED);
+  const setView = (to: View | ((v: View) => View)) => putView((v) => bound(typeof to === "function" ? to(v) : to));
+  const within = (z: number) => Math.min(max, Math.max(min, z));
   const fit = useRef<HTMLDivElement>(null);
   const hand = useRef(false), penSeen = useRef(false);
   const touches = useRef(new Map<number, P>());
@@ -32,6 +40,8 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
   /** `from` zoomed to `to` with the point `p` (from the middle) kept in place. */
   const zoomed = (from: View, to: number, p: P): View => { const z = within(to), k = z / from.z; return { z, x: p[0] - (p[0] - from.x) * k, y: p[1] - (p[1] - from.y) * k }; };
   const zoomBy = (k: number, x?: number, y?: number) => setView((v) => zoomed(v, v.z * k, x === undefined || !fit.current ? [0, 0] : fromMiddle(x, y!)));
+  /** To a zoom, around a point of the screen or the middle. */
+  const zoomTo = (z: number, x?: number, y?: number) => setView((v) => zoomed(v, z, x === undefined || !fit.current ? [0, 0] : fromMiddle(x, y!)));
 
   // No dependencies: the box comes and goes (a canvas's Compare shows another).
   useEffect(() => {
@@ -40,7 +50,7 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
     const wheel = (e: WheelEvent) => {
       if (isOver(e)) return;
       e.preventDefault();
-      if (e.ctrlKey || e.metaKey) zoomBy(Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY);
+      if (wheelZooms || e.ctrlKey || e.metaKey) zoomBy(Math.exp(-e.deltaY * 0.0022), e.clientX, e.clientY);
       else setView((v) => ({ ...v, x: v.x - (e.shiftKey ? e.deltaY : e.deltaX), y: v.y - (e.shiftKey ? 0 : e.deltaY) }));
     };
     el.addEventListener("wheel", wheel, { passive: false });
@@ -60,9 +70,10 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
     return () => { win.removeEventListener("keydown", down); win.removeEventListener("keyup", up); hold(false); };
   }, [space, active]);
 
-  const pan = (e: PointerEvent) => {
+  /** Drags the view from a press; `tap`: it was let go where it was pressed. */
+  const pan = (e: PointerEvent, tap?: () => void) => {
     const { clientX, clientY } = e, from = view;
-    startDrag(e, { slop: 0, cursor: "grabbing", move: (m) => setView({ ...from, x: from.x + m.clientX - clientX, y: from.y + m.clientY - clientY }) });
+    startDrag(e, { slop: tap ? undefined : 0, tap, cursor: "grabbing", move: (m) => setView({ ...from, x: from.x + m.clientX - clientX, y: from.y + m.clientY - clientY }) });
   };
   /** The middle button is not `startDrag`'s (that one follows the main button): it pans for as long as it is held. */
   const middle = (e: PointerEvent) => {
@@ -75,7 +86,7 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
   const mine = (e: Event) => { e.stopPropagation(); e.preventDefault(); };
   const lift = (e: PointerEvent) => { touches.current.delete(e.pointerId); if (touches.current.size < 2) pinch.current = null; };
   return {
-    view, setView, fit,
+    view, setView, fit, pan, zoomTo,
     zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(1 / 1.25), reset: () => setView(FITTED),
     /** For the box around the surface; it sees a press before the surface does. */
     props: {

@@ -113,10 +113,9 @@ body.wm-gesture { user-select: none; }
 .st-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; }
 .st-scroll.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--marquee); }
 .st-center { display: grid; place-items: center; }
-/* One track of exactly the stage's size: in an auto-sized one the picture's height set the row, and 100% of it was no limit (#614). */
-.st-stage { position: absolute; inset: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; overflow: hidden; background: var(--photo-bg); color: var(--over-paper); }
-/* The whole picture in its aspect ratio, as large as fits: the original takes the preview's place without a jump. */
-.st-stage > img { width: 100%; height: 100%; object-fit: contain; }
+/* A photo's frame in its properties: its colour before its name. */
+.st-framename { display: inline-flex; align-items: center; gap: 6px; }
+.st-framename > i { flex: none; width: 10px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border-control); }
 
 /* Property values in lists and the properties panel (B4, propertyEditors.tsx). */
 .st-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }

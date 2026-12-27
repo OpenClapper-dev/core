@@ -1,8 +1,10 @@
-import { ColorChooser, CollectionTag, PropertyRow, PropertySection, Segmented } from "@openclapper/design";
+import { Button, ColorChooser, CollectionTag, colorCss, PropertyRow, PropertySection, Segmented } from "@openclapper/design";
+import { describePhotoFrame, framesOf, TAKEN, type PhotoFrame } from "@openclapper/model";
 import { usePending } from "./saving";
 import { renderUrl, type FileRec } from "./api";
 import { bodyOf, collectionOf, photosOf, setColor, setOrder, tintOf } from "./collections";
 import { imageUrl } from "./media";
+import { openFraming } from "./fileOps";
 import { coverOf } from "./shots/Cover";
 import { labelOf } from "./props";
 
@@ -11,8 +13,12 @@ const when = (iso: string) => new Date(iso).toLocaleString(undefined, { year: "n
 const deg = (n: number) => `${n.toFixed(1)}°`;
 const kindName: Record<string, string> = { "image/jpeg": "JPEG", "image/png": "PNG", "image/webp": "WebP", "image/heic": "HEIC" };
 
-/** A photo's facts (docs/rewrite/01-media.md): read-only properties, with the raw EXIF folded away. */
-export function PhotoFactsSections({ f, map }: { f: FileRec; map: ReadonlyMap<string, FileRec> }) {
+/**
+ * A photo's facts (docs/rewrite/01-media.md): read-only properties, with its frames and the raw EXIF folded away.
+ * `frames`: how they are listed, else as they are stored with a button to the framing mode; null leaves them out,
+ * where the window lists them itself.
+ */
+export function PhotoFactsSections({ f, map, frames }: { f: FileRec; map: ReadonlyMap<string, FileRec>; frames?: { list: readonly PhotoFrame[]; open: () => void } | null }) {
   const p = f.photo;
   if (!p) return null;
   const readout = (f.body?.readout ?? {}) as { make?: string; model?: string; lens?: string };
@@ -25,9 +31,9 @@ export function PhotoFactsSections({ f, map }: { f: FileRec; map: ReadonlyMap<st
         <PropertyRow label="Size" value={`${p.width} × ${p.height}`} unit="px" numeric />
         <PropertyRow label="Angle of view" value={p.angle_of_view ? `${deg(p.angle_of_view.horizontal)} × ${deg(p.angle_of_view.vertical)}` : "unknown"} numeric={!!p.angle_of_view} />
         {p.angle_of_view && <PropertyRow label="From" value={p.angle_of_view.source === "exif-35mm" ? "EXIF, 35 mm equivalent" : "EXIF, focal length and sensor"} />}
-        {p.frame && <PropertyRow label="Frame when taken" value={p.frame.kind === "aspect" ? `${Number((p.frame.aspect ?? 1).toFixed(2))}:1` : `${p.frame.presetName ? `${p.frame.presetName} · ` : ""}${p.frame.focal} mm${p.frame.portrait ? ", upright" : ""}`} />}
         {coll && <PropertyRow label="Collection"><CollectionTag tint={tintOf(coll)!}>{labelOf(coll)}</CollectionTag></PropertyRow>}
       </PropertySection>
+      {frames !== null && <FramesSection f={f} map={map} list={frames?.list ?? framesOf(p)} open={frames?.open ?? (() => openFraming(f))} />}
       <PropertySection title="Device" icon="camera">
         <PropertyRow label="Camera" value={[readout.make, readout.model].filter(Boolean).join(" ") || "unknown"} />
         {readout.lens && <PropertyRow label="Lens" value={readout.lens} />}
@@ -44,6 +50,19 @@ export function PhotoFactsSections({ f, map }: { f: FileRec; map: ReadonlyMap<st
         </PropertySection>
       )}
     </>
+  );
+}
+
+const FRAME_KINDS: Record<PhotoFrame["kind"], string> = { preset: "Optics preset", free: "Free-form optics", aspect: "Aspect ratio", rect: "Rectangle" };
+/** A photo's frames to read (docs/features/media.md, "Framing"): what each stands for; they are changed in the Photo app. */
+function FramesSection({ f, map, list, open }: { f: FileRec; map: ReadonlyMap<string, FileRec>; list: readonly PhotoFrame[]; open: () => void }) {
+  return (
+    <PropertySection title={`Frames · ${list.length}`} icon="frame">
+      {list.map((x) => { const what = describePhotoFrame(x, f.photo!, (id) => map.get(id)?.name); return (
+        <PropertyRow key={x.id} label={x.id === TAKEN ? "When taken" : <span className="st-framename"><i style={{ background: colorCss(x.color) }} />{x.name}</span>} value={`${x.id === TAKEN ? x.name : what === x.name ? FRAME_KINDS[x.kind] : what}${x.visible ? "" : " · hidden"}`} />
+      ); })}
+      <div className="st-pad"><Button size="sm" variant="quiet" icon="frame" onClick={open}>Open in framing</Button></div>
+    </PropertySection>
   );
 }
 

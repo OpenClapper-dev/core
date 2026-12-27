@@ -1,11 +1,13 @@
-// The canvas editor alone, for the phone and tablet app's web view (docs/features/canvas.md, "The tablet"):
-// `#/embed/canvas/<id>?theme=light|dark`. No desktop, no taskbar: the app around it has its own header.
+// An editor alone, for the phone and tablet app's web view (docs/features/canvas.md, "The tablet"): a canvas, or a
+// photo's framing mode (docs/features/media.md): `#/embed/canvas|photo/<id>?theme=light|dark`. No desktop, no taskbar: the app around it has its own header.
 // The session arrives as the cookie the web route set (GET /api/web).
 import { useEffect, useState } from "preact/hooks";
 import { EmptyState, Spinner } from "@openclapper/design";
 import * as api from "./api";
 import { Editing } from "./apps/CanvasApp";
-import { useRoot } from "./files";
+import { byId, useRoot } from "./files";
+import { saveFrames } from "./framing/frames";
+import { PhotoEditor } from "./framing/PhotoEditor";
 import { Hosts } from "./hosts";
 import { usePeople } from "./people";
 import { loadPrefs } from "./prefs";
@@ -34,7 +36,9 @@ export function EmbedFile({ kind, id, theme }: { kind: string; id: string; theme
   return embeds.get(kind)!({ file, projectId: file.project_id });
 }
 
-export function EmbedCanvas({ id, theme }: { id: string; theme: string | null }) {
+/** The core's own editors: a canvas, a photo's framing mode. */
+export const isCoreEmbed = (kind: string): kind is "canvas" | "photo" => kind === "canvas" || kind === "photo";
+export function EmbedEditor({ kind, id, theme }: { kind: "canvas" | "photo"; id: string; theme: string | null }) {
   const user = useUser();
   // The account's preferences, as on the desktop: the text size used last (#571), where the panels sit.
   const who = user.status === "signed-in" ? user.me.user.id : null;
@@ -49,22 +53,38 @@ export function EmbedCanvas({ id, theme }: { id: string; theme: string | null })
   const projectId = file && file !== "gone" ? file.project_id : null;
   useEffect(() => { if (projectId) void api.fetchProjects().then((ps) => setProject(ps.find((p) => p.id === projectId)), () => {}); }, [projectId]);
   if (user.status === "checking" || (user.status === "signed-in" && file === null)) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
-  if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open the canvas from the app again.</EmptyState>;
-  if (file === "gone" || !file || file.type !== "canvas" || !projectId) return <EmptyState icon="brush" title="This canvas is gone">It was deleted, or it is not yours to open.</EmptyState>;
+  if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open the {kind} from the app again.</EmptyState>;
+  if (file === "gone" || !file || file.type !== kind || !projectId) return <EmptyState icon={kind === "photo" ? "image" : "brush"} title={`This ${kind} is gone`}>It was deleted, or it is not yours to open.</EmptyState>;
+  if (file.type === "photo") return <EmbeddedPhoto file={file} projectId={projectId} />;
   return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.canvas_live} me={user.me.user} />;
 }
 
 declare global { interface Window { /** For the app around the page: closes the editor, then posts "closed". */ openclapperClose?: () => void; ReactNativeWebView?: { postMessage: (data: string) => void } } }
 
+/**
+ * The app closes its web view without a word to the page (no `pagehide`): it asks first, the editor goes as a window
+ * does, and the app is told once `last` has saved what is left.
+ */
+function useClosing(last: () => Promise<unknown>): boolean {
+  const [closing, setClosing] = useState(false);
+  useEffect(() => { window.openclapperClose = () => setClosing(true); return () => { delete window.openclapperClose; }; }, []);
+  useEffect(() => { if (closing) void last().then(() => window.ReactNativeWebView?.postMessage("closed")); }, [closing]);
+  return closing;
+}
+
+function EmbeddedPhoto({ file, projectId }: { file: api.FileRec; projectId: string }) {
+  const { files } = useRoot({ project: projectId });
+  const f = files?.find((x) => x.id === file.id), closing = useClosing(() => saveFrames(file.id));
+  if (!files || !f?.photo || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
+  return <div className="fr-standalone"><PhotoEditor hosted f={f} files={files} map={byId(files)} projectId={projectId} active framing onFraming={() => {}} /><Hosts /></div>;
+}
+
 function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.CanvasLive | undefined; me: api.Me["user"] }) {
   const { files } = useRoot({ project: projectId });
   const people = usePeople(workspaceId);
   const current = files?.find((f) => f.id === file.id) ?? null;
-  // The app closes its web view without a word to the page (no `pagehide`): it asks first, the editor goes as a window
-  // does, and the app is told once the last change is saved and the lock let go (lockLeft.ts).
-  const [closing, setClosing] = useState(false);
-  useEffect(() => { window.openclapperClose = () => setClosing(true); return () => { delete window.openclapperClose; }; }, []);
-  useEffect(() => { if (closing) void api.locksLeft.free(file.id).then(() => window.ReactNativeWebView?.postMessage("closed")); }, [closing]);
+  // The last change is saved and the lock let go (lockLeft.ts) before the app hears that it is closed.
+  const closing = useClosing(() => api.locksLeft.free(file.id));
   if (!files || !current || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   return (
     <div className="cv-standalone">

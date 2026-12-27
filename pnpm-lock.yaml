@@ -291,7 +291,11 @@ importers:
 
   packages/fov-math: {}
 
-  packages/model: {}
+  packages/model:
+    dependencies:
+      '@openclapper/fov-math':
+        specifier: workspace:*
+        version: link:../fov-math
 
   packages/service-kit: {}
 

@@ -3,6 +3,7 @@ import { getSession, getToken, setSession } from "./auth";
 import { API_URL, isConfigured } from "./config";
 import { log } from "./log";
 import { isOfflineMode, markOnline } from "./net";
+import type { CaptureFrame, PhotoFrame } from "@openclapper/model";
 
 /**
  * The phone's client of the Worker (docs/api.md): sign-in, projects, files, photos, devices. Every
@@ -103,6 +104,8 @@ export interface PhotoFacts {
   origin: "capture" | "import"; media_type: string | null; taken_at: string | null; width: number; height: number;
   stored: { thumbnail: number | null; preview: number | null; original: number | null };
   angle_of_view: { horizontal: number; vertical: number; source: string } | null; device_id: string | null;
+  /** The frame it was taken with (a fact), and the frames people put on it (docs/features/media.md, "Framing"); absent in a copy from before. */
+  frame?: CaptureFrame | null; frames?: PhotoFrame[]; taken_hidden?: boolean;
 }
 export interface FileRec {
   id: string; project_id: string | null; type: string; name: string; container: string | null; internal_of: string | null; fixed: string | null;

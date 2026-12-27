@@ -27,7 +27,7 @@ function file(n: number, type: string, name: string, body: Record<string, unknow
 const photo = (n: number, name: string, takenAt: string, container: string): FileRec => file(n, "photo", name, { exif: {}, readout: { make: "Google", model: "Pixel 8", lens: "1×" } }, {
   container,
   photo: {
-    origin: "capture", media_type: "image/jpeg", taken_at: takenAt, width: 4080, height: 3072, frame: null,
+    origin: "capture", media_type: "image/jpeg", taken_at: takenAt, width: 4080, height: 3072, frame: null, frames: [], taken_hidden: false,
     stored: { thumbnail: null, preview: null, original: null }, angle_of_view: { horizontal: 73.7, vertical: 58.7, source: "exif-35mm" }, device_id: null,
   } satisfies PhotoFacts,
 });

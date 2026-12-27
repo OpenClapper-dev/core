@@ -8,5 +8,8 @@
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "node --test src/*.test.ts"
+  },
+  "dependencies": {
+    "@openclapper/fov-math": "workspace:*"
   }
 }

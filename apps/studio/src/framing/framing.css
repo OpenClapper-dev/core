@@ -1,0 +1,62 @@
+/* The Photo app's picture and its framing mode (docs/features/media.md). What a frame's box, handles and lists look like is the drawing module's (packages/draw, draw.css). */
+.fr-fit { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; background: var(--photo-bg); color: var(--over-paper); cursor: default; }
+.fr-fit.is-zoomed { cursor: grab; }
+.fr-fit.is-drawing, .fr-fit.is-drawing * { cursor: crosshair; }
+.fr-stage { position: relative; flex: none; user-select: none; }
+/* A frame sees more than the photo: what lies beyond the picture is hatched. */
+.fr-stage.is-beyond, .fr-crop.is-beyond { background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #1b1b1b 6px 12px); }
+.fr-stage.is-crop { overflow: hidden; }
+.fr-photo { position: absolute; }
+.fr-photo > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+
+/* A frame: an outline in its colour between dark edges, so it reads on any picture; widths stay the same on screen at every zoom. */
+.fr-frame { position: absolute; pointer-events: none; }
+.fr-frame::before { content: ""; position: absolute; inset: 0; box-shadow: 0 0 0 calc(1px * var(--inv, 1)) rgba(0, 0, 0, .7), inset 0 0 0 calc(2px * var(--inv, 1)) var(--c), inset 0 0 0 calc(3px * var(--inv, 1)) rgba(0, 0, 0, .7); }
+.fr-frame.is-current::before { box-shadow: 0 0 0 calc(1px * var(--inv, 1)) rgba(0, 0, 0, .7), inset 0 0 0 calc(3px * var(--inv, 1)) var(--c), inset 0 0 0 calc(4px * var(--inv, 1)) rgba(0, 0, 0, .7); }
+.fr-frame.is-current { z-index: 2; }
+.fr-frame__label { position: absolute; left: 0; bottom: 100%; scale: var(--inv, 1); transform-origin: 0 100%; display: inline-flex; align-items: center; gap: 4px; max-width: 240px; padding: 1px 6px; overflow: hidden; background: #000; border-left: 8px solid var(--c); color: #fff; font: var(--weight-bold, 700) var(--font-size-2xs)/1.5 var(--font-mono); white-space: nowrap; pointer-events: auto; cursor: grab; }
+.fr-frame__label:hover { text-decoration: underline; }
+.fr-frame.is-fixed > .fr-frame__label { cursor: pointer; }
+/* What the delivery aspect leaves of it. */
+.fr-frame__crop { position: absolute; box-shadow: 0 0 0 calc(1px * var(--inv, 1)) rgba(0, 0, 0, .7); outline: calc(1.5px * var(--inv, 1)) dashed var(--c); }
+/* Mask: outside the frame the picture is dimmed. */
+.fr-mask { position: absolute; box-shadow: 0 0 0 9999px var(--over-mask); pointer-events: none; }
+.fr-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+
+/* A photo through a frame, as large as its box allows. */
+.fr-crop { position: relative; overflow: hidden; width: min(100cqw, 100cqh * var(--aspect)); aspect-ratio: var(--aspect); background: var(--photo-bg); }
+.fr-crop > img { position: absolute; display: block; max-width: none; pointer-events: none; }
+
+/* Compare: the shown frames side by side. */
+.fr-compare { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(150px, 1fr); gap: 1px; overflow: auto; background: var(--border-divider); }
+.fr-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; border: 0; background: var(--surface-sunken); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.fr-pane > header { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); background: var(--surface); border-bottom: var(--border-w) solid var(--border-divider); }
+.fr-pane:hover > header { background: var(--surface-hover); }
+.fr-pane:active > header { background: var(--surface-pressed); }
+.fr-pane.is-current > header { background: var(--selection); }
+.fr-pane.is-current:hover > header { background: var(--selection-hover); }
+.fr-pane.is-current:active > header { background: var(--selection-pressed); }
+.fr-pane:focus-visible { outline: none; box-shadow: var(--ring-inset); z-index: 1; }
+.fr-pane > header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr-pane > header small { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.fr-pane__fit { flex: 1; min-height: 0; margin: var(--space-5); display: grid; place-items: center; container-type: size; overflow: hidden; }
+
+/* The list. */
+.fr-dot { flex: none; width: 10px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border-control); }
+.dr-row.fr-row { min-height: 40px; cursor: pointer; }
+.fr-row > .oc-nameedit { flex: 1; min-width: 0; }
+.fr-row .dr-row__name { display: grid; }
+.fr-row .dr-row__name > * { overflow: hidden; text-overflow: ellipsis; justify-self: start; max-width: 100%; }
+.fr-row small { font-weight: 400; }
+.fr-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.fr-chips button { min-width: 34px; height: 24px; padding: 0 6px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: var(--font-size-2xs)/1 var(--font-mono); cursor: pointer; }
+.fr-chips button:hover { border-color: var(--text); background: var(--surface-hover); }
+.fr-chips button:active { background: var(--surface-pressed); }
+.fr-chips button.is-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); font-weight: 700; }
+.fr-chips button.is-on:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+.fr-chips button.is-on:active { border-color: var(--accent-pressed); background: var(--accent-pressed); }
+/* The editor alone in the phone's web view (embed.tsx). */
+.fr-standalone { position: fixed; inset: 0; display: flex; background: var(--surface); }
+.fr-standalone > .oc-app { flex: 1; min-width: 0; }
+/* On a phone held upright the bars take a second line rather than cut the view modes off. */
+@media (max-width: 700px) { .fr-standalone .oc-toolbar { flex-wrap: wrap; height: auto; padding-block: var(--space-2); } }

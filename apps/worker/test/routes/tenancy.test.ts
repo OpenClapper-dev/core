@@ -62,6 +62,7 @@ const ROUTES: Record<string, Case> = {
 
   // B names B's own project for A's photo id: refused on the photo, never a takeover.
   "PUT /api/photos/:id": { kind: "id", path: (a) => `/api/photos/${a.photo}`, body: (_a, actor) => ({ project_id: actor.project, origin: "import", width: 10, height: 10 }) },
+  "PUT /api/photos/:id/frames": { kind: "id", path: (a) => `/api/photos/${a.photo}/frames`, body: () => ({ frames: [] }) },
   "PUT /api/photos/:id/:part": { kind: "exempt", why: "the body is raw bytes, which the generic case cannot send; the photo tests check another workspace's upload is refused" },
   "GET /api/photos/:id/image": { kind: "id", path: (a) => `/api/photos/${a.photo}/image` },
   "POST /api/files/:id/lock": { kind: "id", path: (a) => `/api/files/${a.canvas}/lock`, body: () => ({ holder: "holder-0001" }) },

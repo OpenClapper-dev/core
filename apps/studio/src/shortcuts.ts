@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "canvas" | "start" | "timeline" | "shot" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "canvas" | "start" | "timeline" | "shot" | "flows";
 
 export interface Scope {
   label: string;
@@ -28,7 +28,8 @@ export const SCOPES: Record<ScopeId, Scope> = {
   panel: { label: "Files panel in a shot, set, location or timeline (after a click in it)", with: [] },
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
-  photo: { label: "Photo", with: [] },
+  photo: { label: "Photo", with: ["framing"] },
+  framing: { label: "Photo · framing", with: ["photo"] },
   canvas: { label: "Canvas", with: [] },
   start: { label: "Start screens (an app opened without a file)", with: [] },
   timeline: { label: "Timeline (the zoom also in the Master timeline)", with: [] },
@@ -120,6 +121,29 @@ export const SHORTCUTS = [
   // ---- Photo
   { scope: "photo", action: "prev", keys: ["ArrowLeft"], label: "Previous photo" },
   { scope: "photo", action: "next", keys: ["ArrowRight"], label: "Next photo" },
+  { scope: "photo", action: "framing", keys: ["f"], label: "Framing: try cameras, lenses and aspect ratios on the photo (again: back to the photo)" },
+  { scope: "photo", action: "zoomIn", keys: ["+", "="], display: "+", label: "Zoom in" },
+  { scope: "photo", action: "zoomOut", keys: ["-"], label: "Zoom out" },
+  { scope: "photo", action: "fit", keys: ["0"], label: "Fit the photo into the view" },
+  { scope: "photo", action: "full", keys: ["1"], label: "100 %: one pixel of the photo on one of the screen" },
+  { scope: "photo", action: "zoomWheel", keys: ["Wheel"], info: true, label: "Zoom at the pointer" },
+  { scope: "photo", action: "pan", keys: ["Drag"], info: true, label: "Move the zoomed photo" },
+  { scope: "photo", action: "hand", keys: [" "], info: true, label: "Held: drag the view, over a frame too" },
+  { scope: "photo", action: "toggleZoom", keys: ["Double-click"], info: true, label: "Fit the photo; when it is fitted, 100 % at the pointer" },
+
+  // ---- The Photo app's framing mode (docs/features/media.md, "Framing"); the photo's own keys stay live
+  { scope: "framing", action: "undo", keys: ["Mod+z"], label: "Undo" },
+  { scope: "framing", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
+  { scope: "framing", action: "rect", keys: ["r"], label: "Draw a rectangle as a frame" },
+  { scope: "framing", action: "compare", keys: ["c"], label: "Compare the shown frames side by side" },
+  { scope: "framing", action: "rename", keys: ["F2"], label: "Rename the selected frame in place (or click its name, after a pause)" },
+  { scope: "framing", action: "duplicate", keys: ["Mod+d"], label: "Duplicate the selected frame" },
+  { scope: "framing", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected frame" },
+  { scope: "framing", action: "nudge", keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], display: "← → ↑ ↓", pass: true, label: "Move the selected frame by 1 px of the photo (none selected: the previous or next photo)" },
+  { scope: "framing", action: "nudgeMore", keys: ["Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown"], display: "Shift+← → ↑ ↓", pass: true, label: "Move the selected frame by 10 px" },
+  { scope: "framing", action: "clear", keys: ["Escape"], pass: true, label: "Stop drawing, then clear the selection" },
+  { scope: "framing", action: "fromCentre", keys: ["Alt"], info: true, label: "Held while resizing: from the centre" },
+  { scope: "framing", action: "noSnap", keys: ["Mod"], info: true, label: "Held while moving or resizing: no snapping" },
 
   // ---- Canvas (docs/features/canvas.md); what is drawn with is the drawing module's (packages/draw), the same on a flow's stage
   { scope: "canvas", action: "undo", keys: ["Mod+z"], label: "Undo" },
