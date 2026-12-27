@@ -2,6 +2,7 @@
 // objects' edges and middles, the paper, the grid, what a surface adds: its lights), a resized one also by
 // the sizes of other objects ("same width as …"). Pure. A turned box is not held while it is resized.
 import { boxAt, type Box, type Handle, type P, type ResizeMode } from "./geom.ts";
+import { linesIn, touches } from "./plane.ts";
 
 /** What a box can be held by. */
 export interface Targets {
@@ -17,13 +18,16 @@ export type Guide = { line: "v" | "h"; at: number } | { same: "w" | "h"; id: str
 const EPS = 1e-6;
 const keyOf = (g: Guide) => ("line" in g ? `${g.line}${g.at.toFixed(2)}` : `${g.same}${g.size.toFixed(2)}`);
 
-/** The lines and sizes of everything that stands still: the other objects, the paper's edges and middle, the grid. */
-export function targetsOf(others: readonly { id: string; name: string; box: Box; bounds: Box }[], paper: { w: number; h: number }, grid?: number | null): Targets {
-  const xs = [0, paper.w / 2, paper.w], ys = [0, paper.h / 2, paper.h];
+/**
+ * The lines and sizes of everything that stands still: the other objects, the paper's edges and middle, the grid. On a
+ * surface without edges (`near`: the part that is seen) there is no paper, and only what is seen counts.
+ */
+export function targetsOf(all: readonly { id: string; name: string; box: Box; bounds: Box }[], paper: { w: number; h: number }, grid?: number | null, near?: Box): Targets {
+  const xs = near ? [] : [0, paper.w / 2, paper.w], ys = near ? [] : [0, paper.h / 2, paper.h], others = near ? all.filter((o) => touches(o.bounds, near)) : all;
   for (const o of others) { const b = o.bounds; xs.push(b.x, b.x + b.w / 2, b.x + b.w); ys.push(b.y, b.y + b.h / 2, b.y + b.h); }
   if (grid && grid > 0) {
-    for (let x = grid; x < paper.w && xs.length < 1200; x += grid) xs.push(x);
-    for (let y = grid; y < paper.h && ys.length < 1200; y += grid) ys.push(y);
+    const on = near ?? { x: 0, y: 0, ...paper }, inside = (size: number) => (at: number) => !!near || (at > 0 && at < size);
+    xs.push(...linesIn(grid, on.x, on.w).filter(inside(paper.w))); ys.push(...linesIn(grid, on.y, on.h).filter(inside(paper.h)));
   }
   return { xs, ys, sizes: others.map((o) => ({ id: o.id, name: o.name, w: o.box.w, h: o.box.h })) };
 }

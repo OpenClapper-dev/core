@@ -1,7 +1,7 @@
 // Locked objects on a surface (#585): what lies under a point, whose lock holds an object, and which lock badge shows.
 // Pure. A locked object lets presses through, so the browser never says that the pointer is on it: it is worked out here.
 import { PENS, STROKE_UNIT } from "@openclapper/model";
-import { cornersOf, inBox, turn, type P } from "./geom.ts";
+import { cornersOf, inBox, turn, type Box, type P } from "./geom.ts";
 import { segDist2 } from "./erase.ts";
 import { boxAround, isPoints } from "./size.ts";
 import { kidsOf } from "./stack.ts";
@@ -67,8 +67,8 @@ export function badgeAt(objs: readonly Obj[], p: P, paper: Paper, scale: number,
 
 /** The box a locked object or group has its badge at, in px of the paper. */
 export const lockBox = (objs: readonly Obj[], o: Obj, paper: Paper) => (o.kind === "group" ? boxAround(kidsOf(objs, o.id).filter((k) => shown(objs, k)), paper) : boxOf(o, paper));
-/** The corner the badge stands at (top right, turned with the object), in shares of the surface and never off it. */
-export function badgeCorner(objs: readonly Obj[], o: Obj, paper: Paper): P {
-  const q = cornersOf(lockBox(objs, o, paper))[1], within = (v: number) => Math.min(1, Math.max(0, v));
-  return [within(q[0] / paper.w), within(q[1] / paper.h)];
+/** The corner the badge stands at (top right, turned with the object), in shares of the surface and never off it, or off what is seen of one without edges (`near`). */
+export function badgeCorner(objs: readonly Obj[], o: Obj, paper: Paper, near: Box = { x: 0, y: 0, ...paper }): P {
+  const q = cornersOf(lockBox(objs, o, paper))[1], within = (v: number, from: number, size: number) => Math.min(from + size, Math.max(from, v));
+  return [within(q[0], near.x, near.w) / paper.w, within(q[1], near.y, near.h) / paper.h];
 }

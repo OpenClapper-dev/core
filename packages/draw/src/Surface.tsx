@@ -7,7 +7,8 @@ import { badgeCorner, lockBox } from "./locks.ts";
 import type { Draft } from "./make.ts";
 import { DraftView, ObjectView } from "./ObjectView";
 import { isLine } from "./size.ts";
-import type { Paper } from "./units.ts";
+import { touches } from "./plane.ts";
+import { around, boxOf, type Obj, type Paper } from "./units.ts";
 import type { Draw } from "./useDraw";
 import { HOLD_MS } from "./useLocks.ts";
 
@@ -28,15 +29,17 @@ const spanned = ([a, b]: readonly [readonly number[], readonly number[]]) => pla
 
 /**
  * The surface's element with the objects in it: it takes the presses. `children` lie under the objects (a photo, a
- * grid), `over` above them (lights). `remote`: a viewer sees the editor's stroke as it grows.
+ * grid), `over` above them (lights). `remote`: a viewer sees the editor's stroke as it grows. On a surface without edges
+ * what lies far outside the view is not drawn.
  */
 export function DrawObjects({ draw, className, style, children, over, remote }: { draw: Draw; className?: string; style?: JSX.CSSProperties; children?: ComponentChildren; over?: ComponentChildren; remote?: Draft | null }) {
-  const vh = (1000 * draw.paper.h) / draw.paper.w, { pointing } = draw;
+  const vh = (1000 * draw.paper.h) / draw.paper.w, { pointing, endless, paper, files } = draw;
+  const seen = (o: Obj) => !endless || draw.ids.includes(o.id) || (!!o.group && draw.ids.includes(o.group)) || o.id === draw.typing || touches(boxOf(around([o], paper), paper), endless.near, 0.5);
   return (
-    <div ref={draw.el} className={cx("dr-surface", !pointing && "is-drawing", draw.tool === "eraser" && "is-erasing", className)} style={style} {...draw.surface}>
+    <div ref={draw.el} className={cx("dr-surface", endless && "is-endless", !pointing && "is-drawing", draw.tool === "eraser" && "is-erasing", className)} style={style} {...draw.surface}>
       {children}
-      {draw.objs.filter((o) => o.kind !== "group" && draw.shown(o)).map((o) => (
-        <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} photoSrc={draw.photoSrc} onGrab={draw.frozen(o) ? undefined : (e) => draw.grab(e, o)}
+      {draw.objs.filter((o) => o.kind !== "group" && draw.shown(o) && seen(o)).map((o) => (
+        <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} file={o.kind === "file" ? files?.view(o) : undefined} onOpen={o.kind === "file" ? () => files?.open(o) : undefined} onGrab={draw.frozen(o) ? undefined : (e) => draw.grab(e, o)}
           editing={draw.typing === o.id} onType={draw.typeOn} onDone={draw.endTyping} onEdit={() => draw.startTyping(o)} />
       ))}
       {draw.ghost && <ObjectView o={draw.ghost} vh={vh} scale={draw.scale} />}
@@ -53,7 +56,7 @@ export function DrawObjects({ draw, className, style, children, over, remote }: 
  * handles there is no room for.
  */
 export function DrawOverlay({ draw, zoom = 1, className, style, children }: { draw: Draw; zoom?: number; className?: string; style?: JSX.CSSProperties; children?: ComponentChildren }) {
-  const { single, held, band, eraserAt, eraser, box, paper, note } = draw, pointing = draw.pointing && !draw.readonly;
+  const { single, held, band, eraserAt, eraser, box, paper, note, endless } = draw, pointing = draw.pointing && !draw.readonly;
   // A line has its two ends with Move, a box with Scale.
   const ends = single && isLine(single) && !draw.scaling ? draw.endsOf(single) : null;
   const working = pointing && !draw.typing;
@@ -69,7 +72,7 @@ export function DrawOverlay({ draw, zoom = 1, className, style, children }: { dr
       {working && ends && ends.map((q, k) => <i key={k} className="dr-node" style={{ left: pct(q[0]), top: pct(q[1]) }} onPointerDown={(e) => draw.moveEnd(e, k as 0 | 1)} />)}
       {working && box && !ends && <Handles draw={draw} box={box} zoom={zoom} />}
       {held.map((g, i) => {
-        if ("line" in g) return <span key={i} className={`dr-guide dr-guide--${g.line}`} style={g.line === "v" ? { left: pct(g.at / paper.w) } : { top: pct(g.at / paper.h) }} />;
+        if ("line" in g) return <span key={i} className={`dr-guide dr-guide--${g.line}`} style={g.line === "v" ? { left: pct(g.at / paper.w), ...(endless ? { top: pct(endless.near.y / paper.h), bottom: "auto", height: pct(endless.near.h / paper.h) } : {}) } : { top: pct(g.at / paper.h), ...(endless ? { left: pct(endless.near.x / paper.w), right: "auto", width: pct(endless.near.w / paper.w) } : {}) }} />;
         // "Same width as": a bracket along the side that agrees, on both.
         const other = draw.byId.get(g.id);
         return [other && <span key={`${i}o`} className={`dr-dim dr-dim--${g.same}`} style={place(other)} />, box && <span key={`${i}b`} className={`dr-dim dr-dim--${g.same}`} style={place(inShares(box, paper))} />];
@@ -84,7 +87,7 @@ export function DrawOverlay({ draw, zoom = 1, className, style, children }: { dr
 const ROOM = { w: 64, h: 48 };
 /** The badge of the locked object under the pointer (#585): held, its ring fills and the object is unlocked. */
 function LockBadge({ draw, id, zoom }: { draw: Draw; id: string; zoom: number }) {
-  const { locks, paper } = draw, o = draw.byId.get(id)!, b = lockBox(draw.objs, o, paper), q = badgeCorner(draw.objs, o, paper);
+  const { locks, paper } = draw, o = draw.byId.get(id)!, b = lockBox(draw.objs, o, paper), q = badgeCorner(draw.objs, o, paper, draw.endless?.near);
   const k = ((draw.el.current?.offsetWidth ?? paper.w) * zoom) / paper.w;
   return (
     <span className={cx("dr-lock", (b.w * k < ROOM.w || b.h * k < ROOM.h) && "is-outside")} style={{ left: pct(q[0]), top: pct(q[1]), "--rot": `${b.rot ?? 0}deg`, "--turned": `${draw.turned}deg` }}>

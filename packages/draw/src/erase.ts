@@ -18,7 +18,8 @@ export function segDist2(p: P, a: P, b: P): number {
 /**
  * Erases at one point of the eraser's path. `aspect` is the surface's width over its height (so the
  * eraser is round on screen); `r` its radius as a fraction of the surface's height. Returns the new list,
- * or the same one when nothing was touched. Locked, hidden and grouped objects are left alone.
+ * or the same one when nothing was touched. Locked, hidden and grouped objects
+ * are left alone, and so are placed files: what is drawn over one is erased, not the file under it.
  */
 export function eraseAt<T extends Erasable>(objs: readonly T[], at: P, r: number, aspect: number, mode: EraseMode, newId: () => string): readonly T[] {
   const sp = (q: P): P => [q[0] * aspect, q[1]];
@@ -27,7 +28,7 @@ export function eraseAt<T extends Erasable>(objs: readonly T[], at: P, r: number
   let changed = false;
   const out: T[] = [];
   for (const o of objs) {
-    if (o.kind === "group" || !o.visible || o.locked || o.group) { out.push(o); continue; }
+    if (o.kind === "group" || o.kind === "file" || !o.visible || o.locked || o.group) { out.push(o); continue; }
     if ((o.kind === "pen" || o.kind === "line" || o.kind === "arrow") && o.pts && o.pts.length) {
       const pts = o.pts.map((q) => abs(o, q));
       const hit = pts.length === 1 ? segDist2(c, pts[0], pts[0]) <= r2 : pts.some((q, i) => i > 0 && segDist2(c, pts[i - 1], q) <= r2);
@@ -49,7 +50,7 @@ export function eraseAt<T extends Erasable>(objs: readonly T[], at: P, r: number
       });
       continue;
     }
-    // Shapes, text, stencils, pictures: touched where the eraser reaches their box.
+    // Shapes, text, stencils: touched where the eraser reaches their box.
     const [l, t] = sp([o.x, o.y]), [rgt, b] = sp([o.x + o.w, o.y + o.h]);
     const nx = Math.max(l, Math.min(c[0], rgt)), ny = Math.max(t, Math.min(c[1], b));
     if ((nx - c[0]) ** 2 + (ny - c[1]) ** 2 <= r2) { changed = true; continue; }

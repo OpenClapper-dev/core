@@ -5,10 +5,12 @@ import { TEXT_SIZE } from "@openclapper/model";
 import { wrapping } from "./text.ts";
 import { boxOf, inBoxOf, type Obj, type Paper } from "./units.ts";
 
-/** Whether an object's own chain is on: a stencil's always is, a placed picture's until it is switched off. */
-export const keepsRatio = (o: Pick<Obj, "kind" | "keepRatio">) => o.kind === "stencil" || (o.keepRatio ?? o.kind === "picture");
-/** The chain switched: what is the default for its kind is not stored. */
-export const withChain = (o: Obj, on: boolean): Obj => ({ ...o, keepRatio: on === (o.kind === "picture") ? undefined : on });
+/** What is never stretched: a stencil, and a placed file, which is a picture. */
+export const neverStretched = (o: Pick<Obj, "kind">) => o.kind === "stencil" || o.kind === "file";
+/** Whether an object's own chain is on. */
+export const keepsRatio = (o: Pick<Obj, "kind" | "keepRatio">) => neverStretched(o) || !!o.keepRatio;
+/** The chain switched: off, the default, is not stored. */
+export const withChain = (o: Obj, on: boolean): Obj => ({ ...o, keepRatio: on || undefined });
 
 /** Whether an object is only points in a box (a stroke, a line): its sides can be as good as nothing. */
 export const isPoints = (o: Pick<Obj, "kind">) => o.kind === "pen" || o.kind === "line" || o.kind === "arrow";
@@ -23,7 +25,7 @@ export interface Chain { on: boolean; fixed: boolean }
  */
 export function chainOf(marks: readonly Obj[], parts: readonly Obj[], loose: boolean): Chain {
   const one = marks.length === 1 ? marks[0] : null;
-  if (one && one.kind !== "group") return { on: keepsRatio(one), fixed: one.kind === "stencil" };
+  if (one && one.kind !== "group") return { on: keepsRatio(one), fixed: neverStretched(one) };
   const fixed = parts.some(keepsRatio) || (!one && marks.some((m) => m.kind === "group" && !!m.keepRatio));
   return { on: fixed || (one ? !!one.keepRatio : loose), fixed };
 }

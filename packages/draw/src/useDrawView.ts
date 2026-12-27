@@ -23,11 +23,13 @@ export interface DrawViewOptions {
   wheelZooms?: boolean;
   /** How far one may zoom, against the fitted size; else `ZOOM`. */
   min?: number; max?: number;
+  /** The view the surface starts with and goes back to (`reset`): where everything on a board is seen. Absent: the fitted one. */
+  home?: () => View;
   /** Keeps a view where it may be: the picture is not dragged out of sight. */
   bound?: (v: View) => View;
 }
 
-export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOOM.min, max = ZOOM.max, bound = (v) => v }: DrawViewOptions) {
+export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOOM.min, max = ZOOM.max, bound = (v) => v, home = () => FITTED }: DrawViewOptions) {
   const [view, putView] = useState<View>(FITTED);
   const setView = (to: View | ((v: View) => View)) => putView((v) => bound(typeof to === "function" ? to(v) : to));
   const within = (z: number) => Math.min(max, Math.max(min, z));
@@ -87,7 +89,7 @@ export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOO
   const lift = (e: PointerEvent) => { touches.current.delete(e.pointerId); if (touches.current.size < 2) pinch.current = null; };
   return {
     view, setView, fit, pan, zoomTo,
-    zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(1 / 1.25), reset: () => setView(FITTED),
+    zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(1 / 1.25), reset: () => setView(home()),
     /** For the box around the surface; it sees a press before the surface does. */
     props: {
       onPointerDownCapture: (e: PointerEvent) => {

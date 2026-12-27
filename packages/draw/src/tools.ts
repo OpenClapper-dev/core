@@ -12,7 +12,7 @@ export const TOOLS: readonly (ToolDef & { id: DrawTool })[] = [
   { id: "select", icon: "cursor", label: "Move" }, { id: "scale", icon: "expand", label: "Scale" }, { id: "pen", icon: "pencil", label: "Pen" }, { id: "eraser", icon: "eraser", label: "Eraser" }, { id: "line", icon: "line-tool", label: "Line" }, { id: "arrow", icon: "arrow-up-right", label: "Arrow" },
   { id: "rect", icon: "square", label: "Rectangle" }, { id: "ellipse", icon: "circle", label: "Ellipse" }, { id: "text", icon: "text", label: "Text" }, { id: "stencil", icon: "stencil", label: "Stencil" },
 ];
-export const ICONS: Record<ObjKind, IconName> = { pen: "pencil", line: "line-tool", arrow: "arrow-up-right", rect: "square", ellipse: "circle", text: "text", stencil: "stencil", picture: "image", group: "group" };
+export const ICONS: Record<ObjKind, IconName> = { pen: "pencil", line: "line-tool", arrow: "arrow-up-right", rect: "square", ellipse: "circle", text: "text", stencil: "stencil", file: "file", group: "group" };
 export const labelOf = (o: { kind: ObjKind }) => LABELS[o.kind];
 /** What an object is called in Layers and in a hint: a text by its first line (#588), anything else by its name. */
 export const nameOf = (o: { kind: ObjKind; name: string; text?: string }) => (o.kind === "text" ? firstLine(o.text ?? "") : o.name) || labelOf(o);

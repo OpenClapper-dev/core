@@ -8,7 +8,7 @@ const o = (id: string, x: number, y: number, w: number, h: number, more: Partial
 const back = o("back", 100, 100, 600, 300, { locked: true });
 
 test("a locked object is under the pointer where nothing lies on it", () => {
-  const objs = [back, o("photo", 200, 150, 100, 100, { kind: "picture" })];
+  const objs = [back, o("photo", 200, 150, 100, 100, { kind: "file" })];
   assert.deepEqual(underPoint(objs, [150, 120], paper), { id: "back", lock: true });
   assert.deepEqual(underPoint(objs, [250, 200], paper), { id: "photo", lock: false });
   assert.equal(underPoint(objs, [50, 50], paper), null);
