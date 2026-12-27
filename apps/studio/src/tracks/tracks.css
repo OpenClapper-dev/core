@@ -32,7 +32,7 @@
 .tk-fit { --tk-ground: var(--surface-sunken); }
 .tk-paper.is-playing > :not(.tk-running) { visibility: hidden; }
 .tk-running { position: absolute; inset: 0; z-index: 6; cursor: pointer; }
-.tk-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: #fff; }
+.tk-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; color: var(--text); background: none; }
 .tk-empty .oc-empty { pointer-events: none; }
 
 /* The tracks. */
@@ -108,11 +108,15 @@
 .tk-inner > .oc-playhead > b { display: none; }
 .tk-times { position: relative; }
 
+.tk-barbox { flex: 1 1 100%; min-width: 0; container: tracks-bar / inline-size; }
 .tk-bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); flex-wrap: wrap; }
 .tk-bar__sep { width: 1px; height: 18px; margin: 0 var(--space-2); background: var(--border-divider); }
 .tk-bar__grow { flex: 1; }
 .tk-bar__zoom { display: inline-flex; align-items: center; gap: var(--space-2); width: 110px; }
 .tk-bar > .tk-time { margin: 0 var(--space-3); }
+@container tracks-bar (max-width: 740px) { .tk-word--less, .tk-bar__sep { display: none; } .tk-bar__zoom { width: 84px; } }
+@container tracks-bar (max-width: 600px) { .tk-word { display: none; } .tk-bar { row-gap: 0; } }
+@container tracks-bar (max-width: 420px) { .tk-bar__zoom { display: none; } }
 
 /* The properties of a clip. */
 .tk-props.is-playing { opacity: .6; }

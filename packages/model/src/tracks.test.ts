@@ -4,7 +4,7 @@ import { checkFile, fileType } from "./index.ts";
 import type { DrawObject } from "./objects.ts";
 import {
   curveOf, edgeFrom, stageTheme,
-  addOver, chaptersOf, clipOf, coverTime, drawnClip, emptyTracks, fileClip, forgetInTracks, hasClips, holdKey, insertClips, inSequence, keyTimes, lengthOf, masterError, moveClips, moveKey, pictureBox, placementAt, placeholderClip,
+  addOver, chaptersOf, clipOf, coverTime, drawnClip, emptyTracks, fileClip, forgetInTracks, freeFor, hasClips, holdKey, insertClips, inSequence, keyTimes, lengthOf, masterError, moveClips, moveKey, pictureBox, placementAt, placeholderClip,
   remapTracks, removeClips, removeKey, restackClip, setKey, setValue, shapeAt, splitClips, stageAt, tracksRefs, trackOf, trimClip, valueAt, type Clip, type Track, type TracksBody,
 } from "./tracks.ts";
 
@@ -115,6 +115,28 @@ test("pulling an edge: what follows comes along; a border between two moves", ()
   assert.equal(clipOf(trimClip(keyed, "a", "start", 1200), "a")!.keys!.size![0].at, 300, "a keyframe stays where it was in time");
   const shot = clipOf(trimClip(keyed, "a", "start", 0, true, true), "a")!;
   assert.deepEqual([shot.at, shot.from], [700, 0], "a shot has nothing before its beginning");
+});
+
+test("what lies over a clip goes with it, on the tracks in front of the changed one", () => {
+  // A text over the second photo, one over the third, a dimmer from the first one on, and a photo behind them all.
+  const b = body(track("bg", [clip("z", 0, 9000)]), track("t1", [clip("a", 0), clip("b", 2000), clip("c", 4000)]), track("t2", [clip("x", 2500, 1000), clip("y", 4000, 1000)]), track("t3", [clip("dim", 1000, 4000)]));
+  const over = (x: TracksBody) => [1, 2, 3].map((i) => times(x, i)).join(" | ");
+  assert.equal(over(trimClip(b, "a", "end", 3000)), "a0+3000 b3000+2000 c5000+2000 | x3500+1000 y5000+1000 | dim1000+4000");
+  assert.equal(over(trimClip(b, "b", "start", 1500)), "a0+1500 b1500+2500 c4000+2000 | x2500+1000 y4000+1000 | dim1000+4000", "a start pulled moves nothing");
+  assert.equal(over(insertClips(b, 1, [clip("n", 0, 500)], 2000)), "a0+2000 n2000+500 b2500+2000 c4500+2000 | x3000+1000 y4500+1000 | dim1000+4000");
+  assert.equal(over(moveClips(b, ["c"], -4000)), "c0+2000 a2000+2000 b4000+2000 | y0+1000 x4500+1000 | dim3000+4000", "each with its own");
+  assert.equal(over(removeClips(b, ["b"])), "a0+2000 c2000+2000 | y2000+1000 x3000+1000 | dim1000+4000", "where two would overlap the later one waits");
+  assert.equal(over(moveClips(b, ["x"], -1000)), "a0+2000 b2000+2000 c4000+2000 | x1500+1000 y4000+1000 | dim1000+4000", "nothing behind it moves");
+  assert.equal(times(trimClip(b, "a", "end", 3000), 0), "z0+9000");
+  assert.equal(over(trimClip({ ...b, tracks: b.tracks.map((t) => (t.id === "t2" ? { ...t, locked: true as const } : t)) }, "a", "end", 3000)), "a0+3000 b3000+2000 c5000+2000 | x2500+1000 y4000+1000 | dim1000+4000", "a locked track stays");
+  assert.equal(over(moveClips(b, ["c"], 1000, 0, false)), "a0+2000 b2000+2000 c5000+2000 | x2500+1000 y4000+1000 | dim1000+4000", "apart, nothing does");
+});
+
+test("clips pasted over others: the first track with room for all of them, else in front", () => {
+  const b = body(track("t1", [clip("a", 0), clip("b", 2000)]), track("t2", [clip("x", 0, 1000)])), two = [{ track: 0, clip: clip("p", 5000, 1000) }, { track: 1, clip: clip("q", 5500, 1000) }];
+  assert.equal(freeFor(b, 0, two, 1000), 1);
+  assert.equal(freeFor(b, 0, two, 500), 2, "a new one");
+  assert.equal(freeFor(b, 0, two, 4000), 0);
 });
 
 test("splitting changes nothing to look at", () => {

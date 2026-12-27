@@ -302,7 +302,8 @@ export function chaptersOf(b: Pick<TracksBody, "tracks">): (Chapter & { clip: st
 
 // ---------- Clips in time ----------
 // `together`: clips that touch are a sequence. What leaves it closes the gap, what is put into it makes room, and a clip
-// that gets longer or shorter takes along what follows it. Without it nothing moves but the clip itself.
+// that gets longer or shorter takes along what follows it. What lies over a clip goes where that one goes (`carried`).
+// Without it nothing moves but the clip itself.
 
 /** The clips after one that ended at `was` and ends at `now`: those that touched it stay with it, the others only make room. */
 function follow(list: readonly Clip[], was: number, now: number): Clip[] {
@@ -334,18 +335,34 @@ function withTracks<B extends TracksBody>(b: B, fn: (t: Track, i: number) => Cli
   const tracks = b.tracks.map((t, i) => { const clips = fn(t, i); return clips === t.clips ? t : { ...t, clips }; });
   return tracks.every((t, i) => t === b.tracks[i]) ? b : { ...b, tracks };
 }
+/**
+ * With `together`, after a change of some tracks: the clips on the other tracks in front of them stay over what they lay
+ * over, so a text is still on its photo when one before it got longer, left or came in. A clip lies over the one that is under
+ * its start, on the nearest changed track behind. Where two would overlap then, the later one waits for the earlier.
+ */
+function carried<B extends TracksBody>(was: B, now: B): B {
+  if (now === was) return was;
+  const changed = was.tracks.flatMap((t, i) => (now.tracks[i].clips === t.clips ? [] : [i])), at = new Map(allClips(now).map((c) => [c.id, c.at]));
+  return withTracks(now, (t, j) => {
+    if (t.locked || changed.includes(j)) return t.clips;
+    const by = (c: Clip) => { for (const i of changed.filter((k) => k < j).reverse()) { const under = was.tracks[i].clips.find((x) => x.at <= c.at && c.at < endOf(x)); if (under) return (at.get(under.id) ?? under.at) - under.at; } return 0; };
+    const moved = t.clips.map((c) => { const d = by(c); return d ? { ...c, at: Math.max(0, c.at + d) } : c; });
+    return moved.every((c, i) => c === t.clips[i]) ? t.clips : follow(moved.sort((a, b) => a.at - b.at), -1, 0);
+  });
+}
 /** The track a clip is on, by its place from the back; -1: none. */
 export const trackOf = (b: Pick<TracksBody, "tracks">, clip: string) => b.tracks.findIndex((t) => t.clips.some((c) => c.id === clip));
 export const clipOf = (b: Pick<TracksBody, "tracks">, clip: string) => allClips(b).find((c) => c.id === clip);
 export const patchClip = <B extends TracksBody>(b: B, id: string, fn: (c: Clip) => Clip): B => withTracks(b, (t) => (t.clips.some((c) => c.id === id) ? t.clips.map((c) => (c.id === id ? fn(c) : c)) : t.clips));
 
 /** New clips on one track, in their order and with the gaps they have, from `at` on. */
-export const insertClips = <B extends TracksBody>(b: B, track: number, clips: readonly Clip[], at: number, together = true): B => withTracks(b, (t, i) => (i === track ? put(t.clips, clips, at, together) : t.clips));
+export const insertClips = <B extends TracksBody>(b: B, track: number, clips: readonly Clip[], at: number, together = true): B => { const out = withTracks(b, (t, i) => (i === track ? put(t.clips, clips, at, together) : t.clips)); return together ? carried(b, out) : out; };
 /** Clips of these lengths one after the other, for `insertClips`. */
 export function inSequence(clips: readonly Clip[]): Clip[] { let at = 0; return clips.map((c) => { const n = { ...c, at }; at += c.ms; return n; }); }
 export function removeClips<B extends TracksBody>(b: B, ids: readonly string[], together = true): B {
   const gone = new Set(ids);
-  return withTracks(b, (t) => (t.clips.some((c) => gone.has(c.id)) ? without(t.clips, gone, together) : t.clips));
+  const out = withTracks(b, (t) => (t.clips.some((c) => gone.has(c.id)) ? without(t.clips, gone, together) : t.clips));
+  return together ? carried(b, out) : out;
 }
 /** Clips moved in time and by whole tracks, with their distances kept; never before the start, nor onto a locked track. */
 export function moveClips<B extends TracksBody>(b: B, ids: readonly string[], by: number, tracks = 0, together = true): B {
@@ -358,7 +375,8 @@ export function moveClips<B extends TracksBody>(b: B, ids: readonly string[], by
   // What was apart only because of a clip that stays behind comes together.
   const blocks = b.tracks.map((t) => without(t.clips, new Set(t.clips.filter((c) => !on.has(c.id)).map((c) => c.id)), together));
   const rest = b.tracks.map((t, i) => (moving[i].length ? without(t.clips, on, together) : t.clips));
-  return withTracks(b, (_t, i) => { const from = i - up; return moving[from]?.length ? put(rest[i], blocks[from], moving[from][0].at + dt, together) : rest[i]; });
+  const out = withTracks(b, (_t, i) => { const from = i - up; return moving[from]?.length ? put(rest[i], blocks[from], moving[from][0].at + dt, together) : rest[i]; });
+  return together ? carried(b, out) : out;
 }
 /**
  * A clip's edge dragged or typed to `to`. Its end takes along what follows (`together`), or stops at the next clip. Its
@@ -366,7 +384,7 @@ export function moveClips<B extends TracksBody>(b: B, ids: readonly string[], by
  * plays something of its own (a shot), so its start moves into that and not before its beginning.
  */
 export function trimClip<B extends TracksBody>(b: B, id: string, edge: "start" | "end", to: number, together = true, plays = false): B {
-  return withTracks(b, (t) => {
+  const out = withTracks(b, (t) => {
     const i = t.clips.findIndex((c) => c.id === id);
     if (i < 0) return t.clips;
     const c = t.clips[i], before = t.clips[i - 1], after = t.clips.slice(i + 1);
@@ -381,6 +399,8 @@ export function trimClip<B extends TracksBody>(b: B, id: string, edge: "start" |
     const mine = { ...from(c, at - c.at, plays), at, ms: endOf(c) - at };
     return [...t.clips.slice(0, Math.max(0, i - 1)), ...(before ? [roll ? { ...before, ms: at - before.at } : before] : []), mine, ...after];
   });
+  // A start that is pulled uncovers or hides the clip's own beginning: nothing went anywhere.
+  return together && edge === "end" ? carried(b, out) : out;
 }
 /** A clip that starts `by` ms later into itself: its keyframes stay where they were in time. */
 function from(c: Clip, by: number, plays: boolean): Clip {
@@ -408,6 +428,13 @@ export function addOver<B extends TracksBody>(b: B, track: number, clip: Clip, n
   if (i >= 0) return insertClips(b, i, [clip], clip.at, false);
   const more = addTrack(b, b.tracks.length, newId());
   return more === b ? b : insertClips(more, more.tracks.length - 1, [clip], clip.at, false);
+}
+/** Where clips copied together (each with its track, counted from the lowest) lie over what is there without moving it: the first track from `from` towards the front at which there is room for all of them; past the front one, tracks are new. */
+export function freeFor(b: Pick<TracksBody, "tracks">, from: number, list: readonly { track: number; clip: Clip }[], at: number): number {
+  const first = Math.min(...list.map((x) => x.clip.at)), fits = (n: number) => list.every((x) => { const t = b.tracks[n + x.track]; return !t || (!t.locked && !t.hidden && isFree(t, at + x.clip.at - first, x.clip.ms)); });
+  let n = from;
+  while (n < b.tracks.length && !fits(n)) n++;
+  return n;
 }
 /** A clip to another depth at the same time: between two others (null: nothing on that side), on a track that is free there or a new one. A track it leaves empty goes. */
 export function restackClip<B extends TracksBody>(b: B, id: string, behind: string | null, front: string | null, newId: () => string): B {

@@ -471,7 +471,8 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const intoContentTarget: FilesTarget = { id: "content", where: "the content", takes, used: (id) => (doc.content.includes(id) ? 1 : 0), add: (ids) => addContent(ids) };
   const filesTargets: FilesTarget[] = [intoContentTarget, ...(shot ? [{ id: "prog", where: progFile ? progFile.name : "a new progression", takes: PICTURES, again: true, used: (id: string) => clips.filter((c) => c.file === id).length, add: intoProgression }] : [])];
   const dockPanels: DockPanel[] = [
-    ...(shot ? [{ id: "tools", title: "Tools", icon: "brush" as const, slim: true, body: onStage ? <StageTools ed={ed} /> : null }] : []),
+    // Without a progression there is nothing to draw on.
+    ...(shot && progFile ? [{ id: "tools", title: "Tools", icon: "brush" as const, slim: true, body: onStage ? <StageTools ed={ed} /> : null }] : []),
     { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes={shot ? "photos and sketches only" : undefined} disabled={readonly} session={filesSession} /> },
     { id: "props", title: "Properties", icon: "info", body: <div className="sh-side"><div className="sh-tabs"><Segmented label="Side panel" value={entryLabel ? tab : "file"} onChange={setTab} options={[{ value: "file", label: kind.label, icon: kind.glyph }, ...(entryLabel ? [{ value: "entry", label: entryLabel, icon: onStage ? (ed.chosen.length ? "film" as const : "aspect" as const) : kindOf(tabFile!.type).glyph }] : [])]} /></div>{tab === "entry" && entryLabel ? entryTab : fileTab}</div> },
     ...(shot ? [{ id: "prog", title: "Progression", icon: "slideshow" as const, actions: progHead || undefined, body: progBody }] : []),
