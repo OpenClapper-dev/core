@@ -49,7 +49,7 @@ export function useTracksDoc(f: FileRec | undefined, projectId: string, world: W
   const put = (id: string | undefined, b: TracksBody) => { latest.current = { id, body: b }; set(latest.current); };
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.current?.lost(); else toastError(e); };
   /** One save or picture after the other, of the file as it is when its turn was asked for. */
-  const inTurn = (fn: () => Promise<void>) => { busy.current++; return (under.current = under.current.then(fn).finally(() => { busy.current--; })); };
+  const inTurn = (fn: () => Promise<void>) => { busy.current++; return (under.current = (api.goingAway() ? Promise.resolve() : under.current).then(fn).finally(() => { busy.current--; })); };
   const save = () => {
     clearTimeout(waits.current.save); waits.current.save = undefined;
     const { id, body: b } = latest.current, l = lock.current;

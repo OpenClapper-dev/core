@@ -29,7 +29,7 @@ async function review(cp: string, choices: Choices = {}): Promise<Review> {
   return reviewOf(compare({ script: { id: script, name: "S" }, now: await bodyOf(cp), was: b?.checkpoint ? await bodyOf(b.checkpoint) : null, state: b?.state ?? null, files: [...all.map(asFile(false)), ...bin.map(asFile(true))] }), choices, (k) => { let id = ids.get(k); if (!id) ids.set(k, id = uuid()); return id; }, { id: uuid(), after: b?.id ?? null });
 }
 const apply = (cp: string, plan: BreakdownPlan, status: number | number[] = 201) => ok<{ breakdown: Break; error: string; problems: { file: string; name: string; reason: string }[] }>(api(u.token, "POST", `/api/files/${script}/checkpoints/${cp}/breakdown`, plan), status);
-const undo = (id: string, status = 200) => ok<{ binned: number; restored: number; changed: number; left: number; breakdown: Break | null; error: string }>(api(u.token, "DELETE", `/api/files/${script}/breakdown/${id}`), status);
+const undo = (id: string, status = 200) => ok<{ binned: number; restored: number; changed: number; left: number; kept: number; breakdown: Break | null; error: string }>(api(u.token, "DELETE", `/api/files/${script}/breakdown/${id}`), status);
 const def = async (key: string) => (await files("&type=property")).find((f) => f.body.system === key)!.id;
 const byName = async (name: string) => (await files()).find((f) => f.name === name)!;
 const values = (id: string, v: Record<string, unknown>) => ok(api(u.token, "PUT", `/api/files/${id}/properties`, { values: v }));
@@ -105,6 +105,23 @@ test("undo: what was made is in the bin, the rest as before, and what a person c
   // The first one too: nothing is left of it, the folder neither.
   expect(await undo(one.id)).toMatchObject({ binned: 7, breakdown: null });
   expect((await files()).filter((f) => f.type !== "property" && f.type !== "settings").map((f) => f.name).sort()).toEqual(["Desktop", "S", "Settings"]);
+});
+
+test("undo keeps what something else uses by now, with what that names, and the next breakdown finds it again", async () => {
+  const cp = await write(FIRST), one = (await review(cp)).plan;
+  await apply(cp, one);
+  const scene = await byName("EXT. QUAY - DAWN"), shot = uuid();
+  await put(shot, { type: "shot", project_id: project, name: "Rope, close" }, 201);
+  await values(shot, { [await def("shot.scene")]: [scene.id] });
+  expect(await undo(one.id)).toMatchObject({ binned: 3, kept: 4, breakdown: null });
+  const all = (await files()).map((f) => f.name);
+  expect(["EXT. QUAY - DAWN", "QUAY", "ANNA", "Rope", "S – breakdown"].every((n) => all.includes(n))).toBe(true);
+  expect(["INT. HALL - DAY", "HALL", "BEN"].some((n) => all.includes(n))).toBe(false);
+  const again = await review(cp);
+  expect(again.counts).toMatchObject({ made: 3, conflicts: 0 });
+  expect(again.rows.find((r) => r.title === "EXT. QUAY - DAWN")).toMatchObject({ kind: "link", file: scene.id });
+  await apply(cp, again.plan);
+  expect((await files("&type=folder")).filter((f) => f.name === "S – breakdown").length).toBe(1);
 });
 
 test("the checkpoint broken down last stays; others go, and a roll back leaves what was settled", async () => {

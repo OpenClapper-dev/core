@@ -124,7 +124,8 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
 
   /**
    * Undoes the last breakdown: what it made goes to the recycle bin, what it binned comes back, names and values are as
-   * before where they are still what it wrote; what was changed since stays (`left`). What it settled is forgotten, so the one before
+   * before where they are still what it wrote; what was changed since stays (`left`), and so does what it made that is in use by
+   * now (`kept`): a scene a shot names, with what that scene names. What it settled is forgotten, so the one before
    * it is the last again.
    */
   r.on("DELETE", "/api/files/:id/breakdown/:breakdown", async (ctx, { id, breakdown }) => {
@@ -143,7 +144,8 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
       if (!v) write.set(def, v = new Map());
       v.set(file, before);
     }
-    const toBin = [...u.made, ...u.restored].filter(live), stmts: D1PreparedStatement[] = [];
+    const made = [...u.made, ...u.restored].filter(live), kept = await inUse(env, made, (from, def) => !!def && !!write.get(def)?.has(from));
+    const toBin = made.filter((x) => !kept.has(x)), stmts: D1PreparedStatement[] = [];
     if (again.length) stmts.push(...outOfBin(env, again, at));
     stmts.push(...names(env, renamed.map((x) => [x.id, x.from]), at));
     for (const [def, of] of write) stmts.push(...writeValues(env, def, of));
@@ -154,8 +156,26 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
     stmts.push(env.DB.prepare("DELETE FROM breakdowns WHERE id = ?1").bind(row.id));
     await env.DB.batch(stmts);
     const last = await lastOf(env, f.id);
-    return json({ breakdown: last && toApi(last), binned: toBin.length, restored: again.length, changed: back.size, left: left.size });
+    return json({ breakdown: last && toApi(last), binned: toBin.length, restored: again.length, changed: back.size, left: left.size, kept: kept.size });
   });
+}
+
+/**
+ * Which of a breakdown's files stay when it is undone: those a file it did not make points at by now (a shot's Scene, a
+ * board they lie on), and what these name in turn. `going`: a property's value that the undo itself takes back.
+ */
+async function inUse(env: Env, ids: readonly string[], going: (from: string, definition: string | null) => boolean): Promise<Set<string>> {
+  const own = new Set(ids), named = new Map<string, string[]>(), kept = new Set<string>();
+  for (let i = 0; i < ids.length; i += 2000) {
+    const { results } = await env.DB.prepare(
+      `SELECT r.from_file, r.to_file, json_extract(r.data, '$.property') AS definition FROM refs r JOIN files f ON f.id = r.from_file
+       WHERE f.deleted_at IS NULL AND r.to_file IN (SELECT value FROM json_each(?1))`,
+    ).bind(list(ids.slice(i, i + 2000))).all<{ from_file: string; to_file: string; definition: string | null }>();
+    for (const r of results) { if (own.has(r.from_file)) named.set(r.from_file, [...(named.get(r.from_file) ?? []), r.to_file]); else if (!going(r.from_file, r.definition)) kept.add(r.to_file); }
+  }
+  // A set grows while it is walked: what a kept one names is looked at too.
+  for (const x of kept) for (const to of named.get(x) ?? []) kept.add(to);
+  return kept;
 }
 
 /** Names many files at once. */

@@ -524,7 +524,11 @@ export function reviewOf(cmp: Comparison, choices: Choices, newId: (key: string)
   let folder: BreakdownPlan["folder"] = null;
   if (make.length) {
     if (next.folder) folder = { id: next.folder };
-    else { const tail = " – breakdown"; next.folder = newId("folder"); folder = { id: next.folder, name: `${input.script.name.slice(0, MAX_FILE_NAME - tail.length)}${tail}` }; }
+    else {
+      // One of that name is there already where an undone breakdown left files behind.
+      const tail = " – breakdown", name = `${input.script.name.slice(0, MAX_FILE_NAME - tail.length)}${tail}`, there = input.files.find((f) => f.type === "folder" && !f.binned && f.name === name);
+      next.folder = there?.id ?? newId("folder"); folder = there ? { id: there.id } : { id: next.folder, name };
+    }
   }
   // A file that goes to the bin needs no other change.
   for (const id of bin) { delete values[id]; delete saw[id]; }

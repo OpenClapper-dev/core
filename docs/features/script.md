@@ -83,6 +83,10 @@ One flowing page in the usual layout, 60 characters of action to a line, in the 
 
 As a [board](board.md): one window edits at a time and holds the lock, the others watch, at once in a project set to realtime (a long script once a second). It saves by itself 1.2 s after the last key, and at least every 8 s while one goes on typing. Ctrl + S saves at once. None of that makes a version.
 
+A browser tab closed right after a key sends the last words on its way out. A request that outlives its page carries at most 64 KiB (about 15 pages); a longer script's text stays in this browser and is saved when the script is opened here again, unless it was changed since, which a toast says (`script/rescue.ts`).
+
+The text is read with the script alone: a project's list of files leaves it out.
+
 ### How the editor is built
 
 **One `contenteditable` region for the whole script, driven by our own model** (`script/surface.ts`), one `<p>` per element. An editable block per element was the alternative; in it a selection cannot reach over two blocks, so selecting, copying and deleting across paragraphs would have to be drawn and handled by hand.
@@ -174,7 +178,7 @@ One request with the reviewed plan, done in one D1 batch: **all of it or nothing
 
 New files go into the folder "‹script› – breakdown", made with the first breakdown; they can be moved anywhere, and later ones are still made there.
 
-**Undo**, in the line after applying and in the checkpoint's menu while it is the last one broken down: what was made goes to the recycle bin (the folder too, if nothing else is in it), what was binned comes back, names and values are as before. What a person changed since stays. A link another file has to one that was made (a shot's Scene) then points at a missing file until it is restored. The breakdown before it is the last again.
+**Undo**, in the line after applying and in the checkpoint's menu while it is the last one broken down: what was made goes to the recycle bin (the folder too, if nothing else is in it), what was binned comes back, names and values are as before. What a person changed since stays, and so does **what is in use by now**: a file it made that another one points at (a scene a shot names, a prop on a board), with what that one names in turn (its set, its characters). The next breakdown finds those by their names, in the folder they lie in. The breakdown before it is the last again.
 
 ### What is remembered, and where
 
