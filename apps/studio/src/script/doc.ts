@@ -97,6 +97,8 @@ export function useScriptDoc(f: FileRec, projectId: string, lockRef: { current: 
   return {
     /** The body as the parts around the text show it; `now` has it to the last key. */
     body, now, surface, saved, apply, change, show, fresh, flush, save,
+    /** What stands around the text follows at once: for a change nobody typed (a tag). */
+    settle: () => around(true),
     undo: { can: history.canUndo, run: () => jump("undo") }, redo: { can: history.canRedo, run: () => jump("redo") },
   };
 }

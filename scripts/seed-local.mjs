@@ -6,12 +6,12 @@
 // internal sketch and a progression (two tracks: photos with a push-in and a fade, over them a sketch, a drawn dimmer and a
 // text), in a timeline of shots with chapters and a placeholder, and a set, a location, a board with files placed on it, and a board with
 // areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them), and two scripts (one
-// written, with a checkpoint, one read from Fountain) with scenes, a character and a prop of a breakdown; a sketch and
+// written and tagged, broken down once and then rewritten, with the review of a second breakdown waiting, one read from Fountain); a sketch and
 // a board get their picture when they are first saved in the editor. Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
 import { createHash } from "node:crypto";
-import { readFountain } from "../packages/model/src/fountain.ts";
+import { compare, readFountain, reviewOf } from "../packages/model/src/index.ts";
 
 const API = process.env.API_URL ?? "http://localhost:8787";
 // Production holds real data: this script only ever talks to a local worker.
@@ -143,13 +143,20 @@ if (COUNT > 5) {
 // ---------- Scripts (#619) ----------
 /** Ids that are the same on every run, as everything here. */
 const numbered = (name, list) => list.map((e, i) => ({ ...e, id: uuid(`${name}:${i}`).replace(/-/g, "").slice(0, 12) }));
-const quay = numbered("script:quay", [
-  ["scene", "EXT. QUAY - DAWN"], ["action", "Rain. ANNA (30) waits under a broken lamp, a rope over her shoulder."], ["character", "Anna"], ["dialogue", "It said six."],
-  ["scene", "INT. OLD BREWERY - HALL - DAY"], ["action", "Copper kettles, dust. BEN (50) counts coins on a crate."], ["character", "Ben"], ["parenthetical", "(not looking up)"], ["dialogue", "It always says six."], ["character", "Anna"], ["dialogue", "Then why do you never come?"], ["transition", "CUT TO:"],
-  ["scene", "EXT. QUAY - NIGHT"], ["note", "Shoot this at high tide."], ["action", "The boat is there. Nobody is on it."],
-].map(([type, text]) => ({ type, text })));
-await file("script:quay", "script", "The quay", { body: { title: { title: "The quay", credit: "Written by", author: "Dev" }, elements: quay }, refs: [] });
-await api("PUT", `/api/files/${uuid("script:quay")}/checkpoints/${uuid("checkpoint:first")}`, { name: "First draft" });
+/** An element with its tags: [the words, as what]. */
+const written = ([type, text, ...tags]) => ({ type, text, ...(tags.length ? { tags: tags.map(([w, as]) => ({ from: text.indexOf(w), to: text.indexOf(w) + w.length, as, file: null })).sort((a, b) => a.from - b.from) } : {}) });
+const quay = numbered("script:quay:2", [
+  ["scene", "EXT. QUAY - DAWN"], ["synopsis", "Anna waits for someone who does not come."], ["action", "Rain. ANNA (30) waits under a broken lamp, a rope over her shoulder. A gull screams.", ["lamp", "dressing"], ["rope", "prop"], ["Rain", "effect"], ["gull", "animal"]], ["character", "Anna"], ["dialogue", "It said six."],
+  ["scene", "INT. OLD BREWERY - HALL - DAY"], ["action", "Copper kettles, dust. BEN (50) in a torn coat counts coins on a crate. Workers pass.", ["kettles", "dressing"], ["torn coat", "costume"], ["coins", "prop"], ["Workers", "extra"]], ["character", "Ben"], ["parenthetical", "(not looking up)"], ["dialogue", "It always says six."], ["character", "Anna"], ["dialogue", "Then why do you never come?"], ["transition", "CUT TO:"],
+  ["scene", "EXT. HARBOUR ROAD - DAY"], ["action", "A van without plates. Its horn, twice.", ["van", "vehicle"], ["horn", "sound"]],
+  ["scene", "EXT. QUAY - NIGHT"], ["note", "Shoot this at high tide."], ["action", "The boat is there. Nobody is on it.", ["boat", "vehicle"]],
+  ["scene", "INT. OLD BREWERY - HALL - NIGHT"], ["action", "The crate is empty. The rope hangs from a beam.", ["rope", "prop"]], ["character", "Anna"], ["dialogue", "Ben?"],
+].map(written));
+const SCRIPT = uuid("script:quay"), script = (elements) => file("script:quay", "script", "The quay", { body: { title: { title: "The quay", credit: "Written by", author: "Dev" }, elements }, refs: [] }), point = (id, name) => api("PUT", `/api/files/${SCRIPT}/checkpoints/${uuid(id)}`, { name });
+const fetched = async (path) => (await fetch(API + path, { headers: auth })).json(), broken = async () => (await fetched(`/api/files/${SCRIPT}/breakdown`)).breakdown;
+const brokenBefore = await broken().catch(() => null);
+// Broken down once already (by an earlier run, or by hand): the script is left as it is.
+if (!brokenBefore) { await script(quay); await point("checkpoint:tagged", "First draft"); }
 const FOUNTAIN = `Title: Dachgeschoss
 Credit: Buch
 Author: A. Autorin
@@ -183,15 +190,29 @@ Gestrichen. */
 `;
 const read = readFountain(FOUNTAIN);
 await file("script:attic", "script", "Dachgeschoss", { body: { title: read.title, elements: numbered("script:attic", read.elements) }, refs: [] });
-// What a breakdown of the first would make: two of its scenes, a character and a prop, and a shot in one of them.
+// What was made by hand before the breakdown: two of its scenes, a character and a prop, and a shot in one of them.
 await file("scene:quay-dawn", "scene", "Quay, dawn");
 await file("scene:brewery", "scene", "Brewery");
 await file("character:anna", "character", "Anna");
 await file("prop:rope", "prop", "Rope");
 const own = new Map((await (await fetch(`${API}/api/files?project_id=${project}&type=property&body=1`, { headers: auth })).json()).files.map((f) => [f.body.system, f.id]));
 const values = (id, v) => api("PUT", `/api/files/${uuid(id)}/properties`, { values: Object.fromEntries(Object.entries(v).map(([k, x]) => [own.get(k), x])) });
+if (!brokenBefore) {
 const cast = { "scene.script": [uuid("script:quay")], "scene.character": [uuid("character:anna")] };
 await values("scene:quay-dawn", { ...cast, "scene.number": "1", "scene.side": "ext", "scene.time": "dawn", "scene.prop": [uuid("prop:rope")], ...(COUNT > 5 ? { "scene.set": [uuid("set:seed")] } : {}) });
 await values("scene:brewery", { ...cast, "scene.number": "2", "scene.side": "int", "scene.time": "day" });
 if (COUNT > 1) await values("shot:seed", { "shot.scene": [uuid("scene:quay-dawn")] });
+// The first breakdown, as the review does it: the scenes made by hand are linked, the quay is the set that is there.
+const keyOf = new Map([...own].map(([k, id]) => [id, k])), { files: all } = await fetched(`/api/files?project_id=${project}&values=1`);
+const cmp = compare({ script: { id: SCRIPT, name: "The quay" }, now: { elements: quay }, was: null, state: null, files: all.map((f) => ({ id: f.id, type: f.type, name: f.name, values: Object.fromEntries(Object.entries(f.values).flatMap(([k, v]) => (keyOf.get(k) ? [[keyOf.get(k), v]] : []))) })) });
+const heads = quay.filter((e) => e.type === "scene"), { plan } = reviewOf(cmp, { [`scene:${heads[0].id}`]: `file:${uuid("scene:quay-dawn")}`, [`scene:${heads[1].id}`]: `file:${uuid("scene:brewery")}`, "set:quay": `file:${uuid("set:seed")}` }, (k) => uuid(`breakdown:${k}`), { id: uuid("breakdown:first"), after: null });
+await api("POST", `/api/files/${SCRIPT}/checkpoints/${uuid("checkpoint:tagged")}/breakdown`, plan);
+// Then rewritten: Ben is Benno, the road is cut, a scene comes between, the brewery is retitled, a lantern is tagged; and
+// a person changed the time of day of a scene in the project. "Second draft" waits for its breakdown.
+const at = quay.findIndex((e) => e.id === heads[2].id), more = numbered("script:quay:3", [["scene", "INT. HARBOUR OFFICE - DAY"], ["action", "A clerk, a lantern on the desk.", ["clerk", "extra"], ["lantern", "prop"]], ["character", "Clerk"], ["dialogue", "The six o'clock does not exist."]].map(written));
+const rewritten = [...quay.slice(0, at), ...more, ...quay.slice(at + 2)].map((e) => (e.type === "character" && e.text === "Ben" ? { ...e, text: "Benno" } : e.type === "scene" ? { ...e, text: e.text.replace("OLD BREWERY - HALL", "BREWERY - HALL") } : e));
+await script(rewritten);
+await point("checkpoint:second", "Second draft");
+await values("scene:brewery", { "scene.time": "evening" });
+}
 console.log("Sketches, shots, a timeline, boards and scripts are in it.");

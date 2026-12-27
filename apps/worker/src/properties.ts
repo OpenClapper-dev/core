@@ -43,7 +43,7 @@ export async function valuesOf(env: Env, ids: readonly string[]): Promise<Map<st
 }
 
 /** Rewrites the "property" references of files from their reference values. */
-const propertyRefs = (env: Env, fileIds: readonly string[]): D1PreparedStatement[] => [
+export const propertyRefs = (env: Env, fileIds: readonly string[]): D1PreparedStatement[] => [
   env.DB.prepare("DELETE FROM refs WHERE from_file IN (SELECT value FROM json_each(?1)) AND kind = 'property'").bind(JSON.stringify(fileIds)),
   env.DB.prepare(
     `INSERT INTO refs (from_file, kind, position, to_file, data)
@@ -148,7 +148,7 @@ function parts<T>(all: readonly T[]): string[] {
 }
 
 /** Writes a definition's changed values; null removes one. A few statements whatever the count, so they fit one batch. */
-function writeValues(env: Env, defId: string, changed: ReadonlyMap<string, unknown>): D1PreparedStatement[] {
+export function writeValues(env: Env, defId: string, changed: ReadonlyMap<string, unknown>): D1PreparedStatement[] {
   const gone = [...changed].filter(([, v]) => v === null).map(([id]) => id), set = [...changed].filter(([, v]) => v !== null).map(([id, v]) => [id, JSON.stringify(v)]);
   return [
     ...parts(gone).map((p) => env.DB.prepare("DELETE FROM property_values WHERE definition_id = ?1 AND file_id IN (SELECT value FROM json_each(?2))").bind(defId, p)),

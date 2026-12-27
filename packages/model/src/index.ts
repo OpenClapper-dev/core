@@ -34,3 +34,5 @@ export * from "./heading.ts";
 export * from "./script.ts";
 export * from "./scriptEdit.ts";
 export * from "./fountain.ts";
+export * from "./scriptTags.ts";
+export * from "./breakdownReview.ts";
