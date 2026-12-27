@@ -1,26 +1,32 @@
 import { useState } from "react";
-import type { FileRec } from "../api";
+import { canCall, type FileRec } from "../api";
 import { photosIn } from "../browse/listing";
 import type { Shelf } from "../browse/parts";
 import { useLibrary } from "../media/library";
 import { useBack } from "../shell/back";
+import { toast } from "../ui";
+import { BoardPage, BoardWeb } from "./BoardView";
 import { SketchPage, SketchWeb, EditorWeb } from "./SketchView";
 import { PhotoPage } from "./PhotoPage";
 import { PlaceForm } from "./PlaceForm";
 
 /** The types with a page on the phone. */
-export const hasPage = (type: string) => ["photo", "sketch", "shot", "set", "location"].includes(type);
+export const PAGES: readonly string[] = ["photo", "sketch", "board", "shot", "set", "location"];
+export const hasPage = (type: string) => PAGES.includes(type);
 
 /**
  * One file opened over a list, in its type's own page (#597): the same from Files and from the app of the type.
- * `list` and `go`: the photos to step through (#557), and going to one of them; `open`: another file the page names.
+ * `list` and `go`: the photos to step through (#557), and going to one of them; `open`: another file the page names;
+ * `editing`: it starts in its editor (a new board).
  */
-export function FilePage({ f, shelf, active, back, list, go, open }: { f: FileRec; shelf: Shelf; active: boolean; back: () => void; list?: string[]; go: (id: string) => void; open: (f: FileRec) => void }) {
+export function FilePage({ f, shelf, active, back, list, go, open, editing = false }: { f: FileRec; shelf: Shelf; active: boolean; back: () => void; list?: string[]; go: (id: string) => void; open: (f: FileRec) => void; editing?: boolean }) {
   const lib = useLibrary();
-  const [drawing, setDrawing] = useState(false);
+  const [drawing, setDrawing] = useState(editing);
   // The editors in a web view and the form of a shot take Android's back themselves.
-  useBack((f.type === "photo" || f.type === "sketch") && !drawing ? back : null, active);
+  useBack(["photo", "sketch", "board"].includes(f.type) && !drawing ? back : null, active);
   if (f.type === "sketch") return drawing ? <SketchWeb active={active} id={f.id} name={shelf.names.label(f)} onClose={() => setDrawing(false)} /> : <SketchPage sketch={f} back={back} onEdit={() => setDrawing(true)} />;
+  if (f.type === "board") return drawing ? <BoardWeb board={f} shelf={shelf} active={active} onClose={() => setDrawing(false)} />
+    : <BoardPage board={f} shelf={shelf} back={back} onEdit={() => { if (canCall()) setDrawing(true); else toast("Editing a board needs a connection", "danger"); }} />;
   if (f.type !== "photo") return <PlaceForm key={f.id} f={f} files={shelf.map} active={active} back={back} open={open} />;
   const photo = lib.photos.find((p) => p.id === f.id);
   if (!photo) return null;

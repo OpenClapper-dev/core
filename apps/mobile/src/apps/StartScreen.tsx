@@ -16,7 +16,7 @@ import { FilesScreen } from "./Files";
 import { appOf } from "./registry";
 
 /** The app each type opens in. */
-const APP: Record<string, string> = { shot: "shots", set: "sets", location: "locations", sketch: "sketch" };
+const APP: Record<string, string> = { shot: "shots", set: "sets", location: "locations", sketch: "sketch", board: "board" };
 
 /**
  * What an app of one type opens on, as the Studio's start screens (#573, #597): its files changed last, a search
@@ -28,6 +28,8 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   const shelf = useShelf();
   const [view, setView] = useListView(app);
   const [open, setOpen] = useState<string | null>(null);
+  /** The file just made here: a new board opens in its editor. */
+  const [made, setMade] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
   const refresh = useLibraryRefresh();
   const search = useSearch(plural);
@@ -39,12 +41,12 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   useBack(search.open ? search.close : null, active && !over);
   const make = async () => {
     if (!project || !canCall()) { toast(`A new ${one} needs a connection`, "danger"); return; }
-    try { const id = randomUUID(); takeFile(await putFile(id, { type, project_id: project.id, ...(body ? { body: body() } : {}) })); setOpen(id); }
+    try { const id = randomUUID(); takeFile(await putFile(id, { type, project_id: project.id, ...(body ? { body: body() } : {}) })); setMade(id); setOpen(id); }
     catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
   };
   const all = shelf.files.filter((f) => f.type === type);
   const items = search.q ? changedLast(all.filter(shelf.matches(search.q))) : changedLast(all).slice(0, START_FILES);
-  const close = () => setOpen(null);
+  const close = () => { setOpen(null); setMade(null); };
   return (
     <Layers>
       <Screen scroll={false} header={<Header title={appOf(app)!.label} sub={project?.name} actions={[search.action, viewAction(view, setView), { icon: "plus", label: `New ${one}`, onPress: () => void make() }]} />}>
@@ -56,7 +58,7 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
       {browsing && <FilesScreen active={active} type={type} onClose={() => setBrowsing(false)} />}
       {/* A sketch is opened to draw on it. */}
       {page && (type === "sketch" ? <SketchWeb active={active} id={page.id} name={shelf.names.label(page)} onClose={close} />
-        : <FilePage key={page.id} f={page} shelf={shelf} active={active} back={close} go={setOpen} open={(f) => openApp(APP[f.type], f.id)} />)}
+        : <FilePage key={page.id} editing={type === "board" && made === page.id} f={page} shelf={shelf} active={active} back={close} go={setOpen} open={(f) => openApp(APP[f.type], f.id)} />)}
     </Layers>
   );
 }
