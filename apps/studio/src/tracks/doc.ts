@@ -11,7 +11,7 @@ import * as store from "../files";
 import { toastError } from "../hosts";
 import type { EditLock } from "../lock";
 import { renderTracks } from "./render";
-import { looksOf, type World } from "./shown";
+import { looksOf, seenOn, type World } from "./shown";
 
 const SAVE_AFTER_MS = 600, PICTURE_AFTER_MS = 2000;
 /** The longer side of the picture and of its thumbnail, in px. */
@@ -101,7 +101,7 @@ export function useTracksDoc(f: FileRec | undefined, projectId: string, world: W
     drawn.current = { id: f?.id, looks };
     if (!editing || !f || !hasClips(latest.current.body)) return;
     const newer = (at: string | null | undefined) => !!at && !!f.rendered_at && at > f.rendered_at;
-    if (!f.rendered_at || other || newer(f.updated_at) || tracksRefs(latest.current.body).some((r) => newer(world.files.get(r.to)?.updated_at))) soon("picture", PICTURE_AFTER_MS, picture);
+    if (!f.rendered_at || other || newer(f.updated_at) || seenOn(latest.current.body, world).some((x) => newer(x.updated_at))) soon("picture", PICTURE_AFTER_MS, picture);
   }, [editing, looks, f?.id]);
 
   return {
