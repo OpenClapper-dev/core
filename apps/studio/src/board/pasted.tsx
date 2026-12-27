@@ -8,11 +8,13 @@ import { BOARD_UNIT, placedSize } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { toast } from "../hosts";
 import { overlayOpen } from "../keys";
-import { dropStuck, importFiles, refusalOf, retryUploads, useUploads } from "../media";
+import { dropStuck, importFiles, refusalOf, retryUploads, uploaded, useUploads } from "../media";
 import { isRedrawn, onlyImageLink, pastedNames, type Incoming } from "./paste";
 
 /** Between images that come together, in px of the board. */
 const GAP = 24;
+/** The board's lock holds a minute after its window has closed (nobody renews it any more): the pictures under way have to be there, and saved, before. */
+const AFTER_CLOSING_MS = 40_000;
 export interface PlacedImage { file: string; x: number; y: number; w: number; h: number }
 interface Waiting extends PlacedImage { url: string; name: string; batch: number }
 
@@ -102,6 +104,11 @@ export function usePasted({ f, files, projectId, off, active, host, at, middle, 
 
   return {
     over,
+    /** For a window that has closed: the images that were still under way, once they are there; null when there were none. */
+    rest: (): Promise<PlacedImage[]> | null => {
+      const left = kept.current;
+      return left.length ? uploaded(left.map((w) => w.file), AFTER_CLOSING_MS).then((ids) => left.filter((w) => ids.includes(w.file)).map(({ file, x, y, w, h }) => ({ file, x, y, w, h }))) : null;
+    },
     /** Pictures chosen on this device: they go to the middle of the view, as a dropped file does. */
     add: (list: File[]) => { if (!off) void take(list, middle(), false); },
     /** For the element the board is seen in. */

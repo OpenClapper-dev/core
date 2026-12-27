@@ -28,15 +28,25 @@ export function areaLook(o: Pick<Obj, "name" | "stroke" | "link">, { map, bin, d
   if (wrong) return { ...own, label: was ? labelOf(was) : d?.name ?? own.label, problem: wrong === "value" ? "Its value is gone" : d ? `“${d.name}” cannot be set here any more` : "Its property is gone" };
   if (l.kind === "value") {
     const option = d!.def.options?.find((x) => x.id === l.value);
-    return { label: option?.label ?? (l.value ? "Yes" : "No"), glyph: "tag", does: d!.name, color: { cat: option?.color ?? 0 } };
+    // Yes and no say nothing without what they answer; the answer first, where there is no room for both.
+    if (!option) return { label: `${l.value ? "Yes" : "No"} · ${d!.name}`, glyph: "tag", color: { cat: 0 } };
+    return { label: option.label, glyph: "tag", does: d!.name, color: { cat: option.color ?? 0 } };
   }
   const { glyph, color } = fileSlate(was!);
   return { file: was, label: labelOf(was!), glyph, does: l.kind === "content" ? "Content" : d!.name, color: { app: color } };
 }
 
+/** The letters of a title are no smaller than this on the screen, until they are three times as large on the board as they are at rest. */
+const LEAST_LETTERS = 11, MOST_GROWN = 3;
+/** How an area's bar is drawn at a zoom, and what fits into it beside the title, which goes first. `w`: the area's width in px of the board. */
+export function barOf(w: number, zoom: number): { grown: number; does: boolean; words: boolean } {
+  const grown = Math.min(MOST_GROWN, Math.max(1, LEAST_LETTERS / (AREA.letters * zoom))), letters = w / (AREA.letters * grown);
+  return { grown, does: letters >= 20, words: letters >= 26 };
+}
+
 /** An area in its box: a bar with its title, a frame and a ground in its colour. The bar is what it is taken by (`dr-grab`). */
-export function AreaView({ look, state, unlinked, onPlace }: {
-  look: AreaLook; state?: AreaState;
+export function AreaView({ look, state, bar, unlinked, onPlace }: {
+  look: AreaLook; state?: AreaState; bar: ReturnType<typeof barOf>;
   /** It stands for a file, lies in an area itself, and the file is not linked to that one. */
   unlinked?: string;
   /** Lists the files that are linked but not on the board; absent: they are only counted. */
@@ -45,11 +55,11 @@ export function AreaView({ look, state, unlinked, onPlace }: {
   const more = state?.notPlaced.length ?? 0;
   return (<>
     <span className="bd-area__hold dr-grab" style={{ "--bar": `${AREA.bar}px` }} />
-    <span className={cx("bd-area", unlinked && "is-unlinked")} style={{ "--c": "app" in look.color ? `var(--app-${look.color.app})` : colorCss(look.color.cat), "--bar": `${AREA.bar}px`, "--letters": `${AREA.letters}px`, "--edge": `${AREA.edge}px` }}>
+    <span className={cx("bd-area", unlinked && "is-unlinked")} style={{ "--c": "app" in look.color ? `var(--app-${look.color.app})` : colorCss(look.color.cat), "--bar": `${AREA.bar}px`, "--letters": `${AREA.letters}px`, "--edge": `${AREA.edge}px`, "--grown": bar.grown }}>
       <span className="bd-area__bar dr-grab" title={unlinked}>
-        <Icon name={look.glyph} size={AREA.letters * 1.2} /><strong>{look.label}</strong>{look.does && <small>{look.does}</small>}
+        <Icon name={look.glyph} size={AREA.letters * 1.2} /><strong>{look.label}</strong>{look.does && bar.does && <small>{look.does}</small>}
         {look.problem && <span className="bd-area__wrong"><Icon name="warning" size={AREA.letters} />{look.problem}</span>}
-        {more > 0 && (onPlace ? <button type="button" className="bd-area__more" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()} onClick={onPlace}>+{more} not placed</button> : <span className="bd-area__more">+{more} not placed</span>)}
+        {more > 0 && (onPlace ? <button type="button" className="bd-area__more" onPointerDown={(e) => e.stopPropagation()} onDblClick={(e) => e.stopPropagation()} onClick={onPlace} aria-label={`+${more} not placed`}>+{more}{bar.words && " not placed"}</button> : <span className="bd-area__more">+{more}{bar.words && " not placed"}</span>)}
       </span>
     </span>
   </>);

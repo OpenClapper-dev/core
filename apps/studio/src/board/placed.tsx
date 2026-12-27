@@ -1,8 +1,8 @@
 // A file placed on a board (#576, docs/features/board.md): what stands for it, and how it looks. It is read from the
 // project's files every time it is drawn, so it follows its file. The board's picture (render.ts) draws the same thing.
 import { colorCss, cx, Icon, type IconName } from "@openclapper/design";
-import { BOARD_UNIT, fileLayout, pictureIn, throughFrame, type FileLayout, type FrameRect, type PhotoFrame, type PresetBody, type Through } from "@openclapper/model";
-import type { Obj } from "@openclapper/draw";
+import { BOARD_REACH, BOARD_UNIT, fileLayout, pictureIn, throughFrame, type FileLayout, type FrameRect, type PhotoFrame, type PresetBody, type DrawObject, type Through } from "@openclapper/model";
+import { newId, toEdit, toStore, type Obj } from "@openclapper/draw";
 import type { FileRec } from "../api";
 import { fileSlate } from "../fileKinds";
 import { imageUrl } from "../media";
@@ -54,6 +54,10 @@ export function placedOf(o: Pick<Obj, "file" | "through">, { map, bin, presets }
   return { file: f, label: labelOf(f), glyph, color, small, large: seen?.src, clear: !!pic && isClear(pic), ...cut, aspect: cut.aspect ?? seen?.aspect ?? 4 / 3 };
 }
 
+/** A new object for a file, in its place. */
+export const placedObject = (at: { file: string; x: number; y: number; w: number; h: number }): DrawObject =>
+  toStore(toEdit({ id: newId("f"), kind: "file", name: "", ...at, stroke: 0, width: 0, opacity: 1, visible: true, locked: false }), BOARD_REACH);
+
 /** The box a missing file keeps: its picture's shape as it was, worked out from the box. */
 const shapeOf = (o: Pick<Obj, "w" | "h">): FileLayout => { const l = fileLayout(o.w * BOARD_UNIT, o.w / o.h), h = o.h * BOARD_UNIT; return { ...l, h, picture: { ...l.picture, h: h - l.bar - l.edge } }; };
 export const layoutOf = (o: Pick<Obj, "w" | "h">, p: Placed): FileLayout => (p.aspect === null ? shapeOf(o) : fileLayout(o.w * BOARD_UNIT, p.aspect));
@@ -79,7 +83,8 @@ export function FileView({ o, p, scale, unlinked, outside }: { o: Obj; p: Placed
         {p.small ? <img src={p.small} alt="" draggable={false} decoding="async" style={boxIn(at)} /> : <Icon name={p.file ? p.glyph : "file"} size={Math.min(l.picture.w, l.picture.h) * 0.3} />}
         {/* Over the small one, which stays until it is there. */}
         {large && <img key={p.large} src={p.large} alt="" draggable={false} decoding="async" style={boxIn(at)} />}
-        {p.outline && <i style={{ ...boxIn(p.outline.rect), borderColor: colorCss(p.outline.frame.color), borderWidth: `${l.edge}px` }} />}
+        {/* Over a photo the frames have the colours of a dark ground, as in the framing. */}
+        {p.outline && <i data-theme="dark" style={{ ...boxIn(p.outline.rect), borderColor: colorCss(p.outline.frame.color), borderWidth: `${l.edge}px` }} />}
       </span>
     </span>
   );

@@ -12,6 +12,7 @@ import { byId, useRoot } from "./files";
 import { saveFrames } from "./framing/frames";
 import { PhotoEditor } from "./framing/PhotoEditor";
 import { Hosts } from "./hosts";
+import { allUploaded } from "./media";
 import { usePeople } from "./people";
 import { loadPrefs } from "./prefs";
 import { loadProjects, useProjects } from "./projects";
@@ -40,6 +41,8 @@ export function EmbedFile({ kind, id, theme }: { kind: string; id: string; theme
   return embeds.get(kind)!({ file, projectId: file.project_id });
 }
 
+/** The app takes the page away 10 s after it asked it to close (SketchView.tsx): what still uploads has as long. */
+const UPLOADS_MS = 10_000;
 /** The core's own editors: a sketch, a board, a photo's framing mode. */
 type CoreKind = "sketch" | "board" | "photo";
 export const isCoreEmbed = (kind: string): kind is CoreKind => kind === "sketch" || kind === "board" || kind === "photo";
@@ -98,7 +101,7 @@ function EmbeddedPhoto({ file, projectId }: { file: api.FileRec; projectId: stri
 
 function EmbeddedBoard({ file, projectId, sheets }: { file: api.FileRec; projectId: string; sheets: DockSheets | undefined }) {
   const { files, bin } = useRoot({ project: projectId });
-  const f = files?.find((x) => x.id === file.id), closing = useClosing(() => api.locksLeft.gone(file.id));
+  const f = files?.find((x) => x.id === file.id), closing = useClosing(() => Promise.all([api.locksLeft.gone(file.id), allUploaded(UPLOADS_MS)]));
   if (closing || !files) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   // Moved to the recycle bin meanwhile, here or elsewhere.
   if (!f) return <EmptyState icon="board" title="This board is gone">It was deleted or moved to the recycle bin.</EmptyState>;

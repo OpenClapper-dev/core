@@ -57,6 +57,7 @@ A file as the API gives it:
 | `body_version`, `body` | The type's own document and the version of its shape. `body` is in single-file answers, and in lists only with `body=1` |
 | `photo` | A photo's facts, on every answer about a photo: `origin`, `media_type`, `taken_at`, `width`, `height` (upright), `stored` (bytes of `thumbnail`, `preview`, `original`; null until it arrived), `angle_of_view` (`{ horizontal, vertical, source }` or null), `device_id` |
 | `rendered` | A sketch or a board: whether its picture and thumbnail are stored, that is, whether it was ever saved in an editor (a new one that was only named was not) |
+| `rendered_at` | When that picture was made; absent before the first. A board shows other files, so its picture is out of date once one of them changed later |
 | `refs` | Single-file answers, and lists with `refs=1`: the file's references in order, `[{ kind, to, data, missing }]`. `missing` is true when the file pointed at is gone, binned or not of this root |
 
 | Method | Path | Notes |

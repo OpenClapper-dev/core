@@ -569,7 +569,9 @@ export function useDraw(s: DrawSurface) {
   /** The menu for these objects; ones that are not the selection are selected first (as in Files). */
   const openMenu = (e: MouseEvent, which: readonly string[], from: From) => {
     e.preventDefault(); e.stopPropagation();
-    if (readonly || !s.menu || !which.length) return;
+    if (!s.menu || !which.length) return;
+    // Who only watches selects and changes nothing: what is left is what the surface offers for looking (opening a placed file).
+    if (readonly) { const looks = own?.menu?.(live.current.filter((o) => which.includes(o.id)), true) ?? []; if (looks.length) s.menu(e, [...looks]); return; }
     // A long press opens it too: the finger that is still down drags nothing.
     abort(); locks.noTap();
     if (which.join() !== ids.join()) select([...which], from);
@@ -588,7 +590,7 @@ export function useDraw(s: DrawSurface) {
     const title = on.closest(".dr-grab")?.closest<HTMLElement>("[data-obj]")?.dataset.obj;
     const p = toPx(at(e), paper), under: Under = title && byId.has(title) ? { id: title, lock: false } : underPoint(live.current, p, paper, scale);
     if (under && !under.lock) {
-      const o = byId.get(under.id)!, id = o.group && !ids.includes(o.id) ? o.group : o.id;
+      const o = byId.get(under.id)!, id = o.group && !readonly && !ids.includes(o.id) ? o.group : o.id;
       openMenu(e, ids.includes(id) ? ids : [id], "surface");
     }
     // The gap in the box of several belongs to them, also over a locked object behind them (as for a press).

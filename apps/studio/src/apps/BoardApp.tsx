@@ -10,8 +10,10 @@ import type { FileRec } from "../api";
 import { BoardEditor } from "../board/BoardEditor";
 import { areaLook } from "../board/area";
 import { useLinks } from "../board/links";
-import { placedOf, type Placing } from "../board/placed";
+import type { PlacedImage } from "../board/pasted";
+import { placedObject, placedOf, type Placing } from "../board/placed";
 import { renderBoard } from "../board/render";
+import { isStale } from "../board/stale";
 import { binFiles, duplicateFile } from "../fileOps";
 import * as store from "../files";
 import { toastError } from "../hosts";
@@ -48,15 +50,33 @@ function BoardView({ win, projectId, setTitle, setRoute, focused, close }: AppPr
 
 const bodyOf = (f: { body?: Record<string, unknown> }): BoardBody => ({ ...emptyBoard(), ...(f.body as Partial<BoardBody> | undefined) });
 
+/**
+ * The files a board names that went to the recycle bin with another one (a sketch inside a shot): the bin lists only
+ * the other one, so they are asked for one by one, and read "in the recycle bin" instead of "Missing file".
+ */
+function useBinnedAlong(body: BoardBody, files: FileRec[], bin: FileRec[]): ReadonlyMap<string, FileRec> {
+  const [found, setFound] = useState<ReadonlyMap<string, FileRec>>(new Map());
+  const lost = useMemo(() => { const there = new Set([...files, ...bin].map((f) => f.id)); return boardRefs(body).map((r) => r.to).filter((id) => !there.has(id)).join(); }, [body, files, bin]);
+  useEffect(() => {
+    let on = true;
+    if (!lost) { if (found.size) setFound(new Map()); return; }
+    // One that is gone for good is not found: it stays missing.
+    void Promise.all(lost.split(",").map((id) => api.fetchFile(id).catch(() => null))).then((fs) => { if (on) setFound(new Map(fs.flatMap((f) => (f?.deleted_at ? [[f.id, f]] : [])))); });
+    return () => { on = false; };
+  }, [lost]);
+  return found;
+}
+
 /** A board being edited or watched. `hosted`: alone in the phone app's web view (embed.tsx), on a small screen with its panels as `sheets`. */
 export function Editing({ f, files, bin, projectId, active, close, hosted, sheets }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; close?: () => void; hosted?: boolean; sheets?: DockSheets }) {
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
-  const placing = useMemo((): Placing => ({ map: store.byId(files), bin: store.byId(bin), presets: new Map(presetsIn(files).map((p) => [p.id, p.body])), defs: readerOf(files).defs as Definition[] }), [files, bin]);
+  const [body, setBody] = useState(() => bodyOf(f));
+  const along = useBinnedAlong(body, files, bin);
+  const placing = useMemo((): Placing => ({ map: store.byId(files), bin: new Map([...along, ...store.byId(bin)]), presets: new Map(presetsIn(files).map((p) => [p.id, p.body])), defs: readerOf(files).defs as Definition[] }), [files, bin, along]);
 
   // ---------- The document, its history, saving under the lock ----------
-  const [body, setBody] = useState(() => bodyOf(f));
   const latest = useRef(body), held = useRef(placing);
   held.current = placing;
   const show = (b: BoardBody) => { latest.current = b; setBody(b); };
@@ -67,7 +87,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
   const waits = useRef<{ save?: ReturnType<typeof setTimeout>; picture?: ReturnType<typeof setTimeout> }>({});
   /** What is on its way to the server: one save or picture after the other. */
   const under = useRef<Promise<unknown>>(Promise.resolve());
-  const lock = useEditLock(f, nameOf, (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => flush(),
+  const lock = useEditLock(f, nameOf, (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => leave(),
     { realtime: project?.live === "realtime", onRemote: (d) => show(bodyOf(d)), onDraft: setRemote });
 
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); };
@@ -105,6 +125,19 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
   /** What waits is saved now; settles once everything has. */
   function flush(): Promise<unknown> { if (waits.current.save) void save(); if (waits.current.picture) void picture(); return under.current; }
 
+  /** The window closes: images still on their way to the server are placed once they are there, before the lock is let go. */
+  const rest = useRef<(() => Promise<PlacedImage[]> | null) | null>(null);
+  function leave(): Promise<unknown> {
+    const saved = flush(), left = lock.held() ? rest.current?.() : null;
+    if (!left) return saved;
+    return left.then((images) => {
+      if (!images.length) return under.current;
+      latest.current = { ...latest.current, objects: [...latest.current.objects, ...images.map(placedObject)] };
+      void save();
+      return picture();
+    });
+  }
+
   const put = (b: BoardBody) => {
     show(b); setSaved("changed");
     soon("save", SAVE_AFTER_MS, save); soon("picture", PICTURE_AFTER_MS, picture);
@@ -122,10 +155,12 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
   // A placed file or an area's changed elsewhere (its picture, its label): the board shows it at once, and its picture is drawn again.
   const looks = useMemo(() => body.objects.map((o) => { if (o.kind === "area") { const a = areaLook(o, placing); return `${a.label}${a.does ?? ""}${JSON.stringify(a.color)}`; } if (o.kind !== "file") return ""; const p = placedOf(o, placing); return `${p.label}${p.small ?? ""}${p.aspect}`; }).join("|"), [body.objects, placing]);
   const drawn = useRef<string | null>(null);
+  // One that was left behind while nobody edited is drawn again as soon as somebody does.
+  useEffect(() => { if (lock.editing && isStale(f.rendered_at, latest.current.objects, placing.map, placing.bin)) soon("picture", PICTURE_AFTER_MS, picture); }, [lock.editing]);
   useEffect(() => { const first = drawn.current === null; drawn.current = looks; if (!first && lock.held()) soon("picture", PICTURE_AFTER_MS, picture); }, [looks]);
 
   return (
-    <BoardEditor f={f} files={files} projectId={projectId} body={body} onChange={change} steps={steps} placing={placing} active={active} page={page} hosted={hosted} sheets={sheets}
+    <BoardEditor f={f} files={files} projectId={projectId} body={body} onChange={change} steps={steps} placing={placing} active={active} page={page} rest={rest} hosted={hosted} sheets={sheets}
       access={lock.editing ? { editing: true, onStop: () => void lock.stop(async () => { await flush(); }) } : { editing: false, by: lock.by, onEdit: () => void lock.edit(), onTakeOver: () => void lock.takeOver() }}
       undo={{ can: history.canUndo, run: undo }} redo={{ can: history.canRedo, run: redo }} links={links}
       onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}

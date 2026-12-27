@@ -83,6 +83,8 @@ export interface FileRec {
   body_version: number; body?: Record<string, unknown>; refs?: FileRef[]; binned_with?: number;
   /** A sketch or a board: whether its picture and thumbnail are stored (it was saved in an editor; naming it is not that). */
   rendered?: boolean;
+  /** When they were made. */
+  rendered_at?: string;
   /** A photo's facts; absent on any other file. */
   photo?: PhotoFacts;
   /** Property values by definition id (lists read with values=1, single files always). */
