@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollView } from "react-native";
+import { ScrollView, View } from "react-native";
 import type { FileRec } from "../api";
 import { countOf, kindOf } from "../browse/kinds";
 import { listed } from "../browse/listing";
@@ -59,6 +59,22 @@ export function FilesScreen({ active, type: first = null, onClose }: { active: b
   );
 }
 
+/** The choice of a type. The chips are wider than a phone: the one chosen, also from an app's Browse in Files, is brought into view. */
+function TypeChips({ type, onType }: { type: string | null; onType: (t: string | null) => void }) {
+  const row = useRef<ScrollView>(null), places = useRef(new Map<string | null, number>());
+  const reveal = () => { const x = places.current.get(type); if (x !== undefined) row.current?.scrollTo({ x: Math.max(0, x - 56), animated: false }); };
+  useEffect(reveal, [type]);
+  return (
+    <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" onContentSizeChange={reveal} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
+      {[null, ...TYPES].map((t) => (
+        <View key={t ?? "all"} onLayout={(e) => { places.current.set(t, e.nativeEvent.layout.x); if (t === type) reveal(); }}>
+          <Chip label={t ? kindOf(t).plural : "All files"} icon={t ? kindOf(t).glyph : "folder"} check={false} selected={type === t} onPress={() => onType(t)} />
+        </View>
+      ))}
+    </ScrollView>
+  );
+}
+
 /** One place: the top level (with the choice of a type), a folder or a collection. */
 function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf; active: boolean; type: string | null; onType?: (t: string | null) => void; here: FileRec | null; back?: () => void; open: (f: FileRec, list?: string[]) => void }) {
   const project = useProject();
@@ -76,11 +92,9 @@ function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf
     <Screen scroll={false} header={<Header title={here ? shelf.names.label(here) : "Files"} sub={sub} onBack={back}
       actions={[(!type || type === "photo") && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id ?? null); } }, search.action, viewAction(view, setView)]} />}>
       {search.field}
-      <Listing items={items} shelf={shelf} view={view} query={search.q} typed={!type || type === "photo"} where={flat || !!search.q} refresh={refresh}
+      <Listing items={items} shelf={shelf} view={view} query={search.q} typed={!type || type === "photo"} where={flat || !!search.q} here={here?.id} refresh={refresh}
         head={onType && <>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
-            {[null, ...TYPES].map((t) => <Chip key={t ?? "all"} label={t ? kindOf(t).plural : "All files"} icon={t ? kindOf(t).glyph : "folder"} check={false} selected={type === t} onPress={() => onType(t)} />)}
-          </ScrollView>
+          <TypeChips type={type} onType={onType} />
           {kind && !search.q && <Block style={{ paddingTop: 0 }}><Seg<Mode> block options={[{ id: "folders", label: "Folders" }, { id: "all", label: `All ${plural}` }]} value={mode} onChange={setMode} accessibilityLabel={`${kind.plural} by folder or all`} /></Block>}
         </>}
         onPress={(f) => open(f, f.type === "photo" ? photos : undefined)}

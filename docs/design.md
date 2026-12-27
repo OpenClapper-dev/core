@@ -114,7 +114,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 
 **On the phone** every list of files is `Listing` with `useShelf` (`apps/mobile/src/browse/parts.tsx`), as rows or as cards: Files, Media and the start screens ([phone app](features/phone-app.md#lists-of-files-srcbrowse-597)). A page of one file is `FilePage`, wherever it is opened from.
 
-**On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body.
+**On the phone** every screen is `Screen` with `Header` (`apps/mobile/src/ui/chrome.tsx`). The line under the title (`sub`) names where you are: the project on a tab's first screen, the file's type one step in. It is never a hint: that is a `Hint` in the screen's body. A long title takes two lines, and the header grows with it.
 
 ## States
 

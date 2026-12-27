@@ -55,7 +55,7 @@ The base camera: [capture](capture.md).
 Files and every app's start screen list files with the same parts (`parts.tsx`): what a file looks like, what it says of itself and how it is found do not depend on the app.
 
 - **List or grid**, by the button in the header, remembered per app on this device (`views.ts`). A list first in Files, Shots, Sets and Locations, a grid first in Media and Canvas.
-- **A row**: the picture (its own, a collection's first photo, a shot's cover), what the file is called, its name where that is something else, then the facts: the set of a shot, the location of a set, when it was changed or taken, whether it still waits to be uploaded; a folder what it holds at any depth (`holdsText`, the Studio's words, #596). Where a list goes beyond one folder, also the folder or collection it is in.
+- **A row**: the picture (its own, a collection's first photo, a shot's cover), what the file is called, its name where that is something else, then the facts: the set of a shot, the location of a set, when it was changed or taken, whether it still waits to be uploaded; a folder what it holds at any depth (`holdsText`, the Studio's words, #596). Where a list goes beyond one folder, also the folder or collection it is in, unless that is the open one.
 - **A card**: the picture with the name on it. A photo's card has no name, unless it was searched for.
 - **Search** (the magnifier in the header) finds by name, by any property value and by the name of a photo's collection, as in the Studio, and marks what matched; a value the row does not show is named ("Set: Kitchen"). Android's back closes the search first.
 
@@ -64,7 +64,7 @@ Files and every app's start screen list files with the same parts (`parts.tsx`):
 The project's folders with every type in them, as the Studio's [Files](files.md). A tab one adds (Settings, Tabs on this device); off by default.
 
 - **What it lists** (`browse/listing.ts`, tested, on the shared rules in `packages/model/src/browse.ts`): folders and collections first, by name; photos by when they were taken, the newest first, in a collection and in Photos. Files inside another file and the project's settings are not listed. The Desktop folder is, since files lie in it.
-- **Narrowed to a type** by the chips at the top: Photos (with their collections), Shots, Sets, Locations, Canvases. Then only the folders that hold something of the type at any depth are left. **All shots** (and so on) lists the type without folders; the last choice is remembered per type on this device.
+- **Narrowed to a type** by the chips at the top (the chosen one is scrolled into view): Photos (with their collections), Shots, Sets, Locations, Canvases. Then only the folders that hold something of the type at any depth are left. **All shots** (and so on) lists the type without folders; the last choice is remembered per type on this device.
 - **A search looks through everything below the open folder.**
 - **Opening:** a folder or a collection opens over the list; a photo, canvas, shot, set and location on its page (`FilePage.tsx`, the same as in their own apps), a shortcut what it points at, a shot list and a flow in their tab, if the device has it. Everything else (a timeline, a filter) says that it opens in the Studio.
 - **Import** from the phone puts the pictures into the open folder or collection.

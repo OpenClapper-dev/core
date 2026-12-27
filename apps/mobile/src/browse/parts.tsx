@@ -22,6 +22,10 @@ import type { View as ListView } from "./views";
  * is the caller's; here is what a file looks like and says of itself.
  */
 
+/** Between two facts; it stays with the one before it, so no line starts with the dot. */
+const DOT = "\u00a0· ";
+const joined = (parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(DOT);
+
 /** What every row and card of a list reads of the project; asked for once per list. */
 export function useShelf() {
   const all = useProjectFiles(), read = usePropertyReader(), names = useNames();
@@ -38,14 +42,14 @@ export function useShelf() {
   const matches = (q: string) => (f: FileRec) => matchesSearch(q, [f.name, ...values(f).map((v) => v.text)]);
   /** The line of facts. `typed`: say what kind of file it is, where a list has several. */
   const facts = (f: FileRec, typed = false): string => {
-    if (f.type === "folder") return holds(f.id);
+    if (f.type === "folder") return joined(holds(f.id).replace(/(\d) /g, "$1\u00a0").split(" · "));
     if (f.type === "collection") return countOf(photos(f.id).length, "photo");
     const day = (iso: string) => showDate(localDate(new Date(iso)));
     const up = uploads.get(f.id);
     // What it belongs to next: a shot its set, a set its locations.
     const above = f.type === "shot" ? "set" : f.type === "set" ? "location" : null;
     const owner = above && read.defs.filter((d) => d.def.field === "reference" && d.def.targets?.includes(above)).map((d) => read.text(f, d)).find(Boolean);
-    return [typed && kindOf(f.type).label, owner, up && UPLOAD_STATE[up.state], f.type === "photo" ? day(takenOf(f)) : `Changed ${day(f.updated_at ?? f.created_at)}`].filter(Boolean).join(" · ");
+    return joined([typed && kindOf(f.type).label, owner, up && UPLOAD_STATE[up.state], f.type === "photo" ? day(takenOf(f)) : `Changed ${day(f.updated_at ?? f.created_at)}`]);
   };
   /** The value a search found where the row shows none of it. */
   const found = (f: FileRec, q: string) => (q ? matchingValue(q, `${f.name}\n${names.label(f)}`, values(f)) : null);
@@ -110,28 +114,28 @@ interface ItemProps {
   f: FileRec; shelf: Shelf; query: string;
   /** Several types in one list: each says which it is. */
   typed: boolean;
-  /** Files of several places in one list: each says where it is. */
-  where: boolean;
+  /** Files of several places in one list: each says where it is, but not of the place one is in (`here`). */
+  where: boolean; here?: string;
   /** Selected or not, while files are being selected. */
   picked: boolean | null;
   onPress: () => void; onLongPress?: () => void;
 }
 
-function Row({ f, shelf, query, typed, where, picked, onPress, onLongPress }: ItemProps) {
+function Row({ f, shelf, query, typed, where, here, picked, onPress, onLongPress }: ItemProps) {
   const s = useStyles();
   const { c } = useTheme();
-  const own = shelf.names.own(f), found = shelf.found(f, query), at = where ? shelf.holder(f) : undefined, up = shelf.uploads.get(f.id);
+  const own = shelf.names.own(f), found = shelf.found(f, query), at = where && f.container !== here ? shelf.holder(f) : undefined, up = shelf.uploads.get(f.id);
   const color = f.type === "collection" ? catColor(c, colorOf(f)) : null;
   return (
     <ListRow title={shelf.names.label(f)} query={query} onPress={onPress} onLongPress={onLongPress} selected={picked ?? undefined}
-      art={f.type === "folder" ? <View style={s.folder}><Icon name={glyphOf(f)} size={28} /></View> : <View style={[s.thumb, color ? { borderWidth: BORDER.control, borderColor: color } : null]}><Art key={f.updated_at} f={f} shelf={shelf} w={THUMB.w} h={THUMB.h} />{up && <Upload state={up.state} />}</View>}
-      meta={<>{own && <><Highlight text={own} query={query} /> · </>}{found && <>{found.label}: <Highlight text={found.text} query={query} /> · </>}{shelf.facts(f, typed)}{at && ` · in “${shelf.names.label(at)}”`}</>}
+      art={f.type === "folder" ? <View style={s.folder}><Icon name={glyphOf(f)} size={28} /></View> : <View style={s.thumb}><Art key={f.updated_at} f={f} shelf={shelf} w={THUMB.w} h={THUMB.h} /><View style={[s.frame, s.edge, color ? { borderWidth: BORDER.control, borderColor: color } : null]} />{up && <Upload state={up.state} />}</View>}
+      meta={<>{own && <><Highlight text={own} query={query} />{DOT}</>}{found && <>{found.label}: <Highlight text={found.text} query={query} />{DOT}</>}{shelf.facts(f, typed)}{at && `${DOT}in “${shelf.names.label(at)}”`}</>}
       trailing={picked === null ? undefined : null} />
   );
 }
 const THUMB = { w: 72, h: 54 };
 
-function Card({ f, shelf, query, typed, picked, onPress, onLongPress, w, h }: Omit<ItemProps, "where"> & { w: number; h: number }) {
+function Card({ f, shelf, query, typed, picked, onPress, onLongPress, w, h }: Omit<ItemProps, "where" | "here"> & { w: number; h: number }) {
   const s = useStyles();
   const { c } = useTheme();
   const mark = usePrefs().collectionMark;
@@ -171,8 +175,8 @@ export const PHOTO_CARDS: CardSize = { min: 132, cols: 3, ratio: 1 };
 const GAP = 2;
 
 /** Files as rows or as a grid of cards, measured by the room it has, so it is right beside the tab bar too. */
-export function Listing({ items, shelf, view, cards = CARDS, query = "", typed = false, where = false, picked = null, onPress, onLongPress, head, foot, empty, refresh }: {
-  items: FileRec[]; shelf: Shelf; view: ListView; cards?: CardSize; query?: string; typed?: boolean; where?: boolean;
+export function Listing({ items, shelf, view, cards = CARDS, query = "", typed = false, where = false, here, picked = null, onPress, onLongPress, head, foot, empty, refresh }: {
+  items: FileRec[]; shelf: Shelf; view: ListView; cards?: CardSize; query?: string; typed?: boolean; where?: boolean; here?: string;
   /** The files selected, while files are being selected. */
   picked?: string[] | null;
   onPress: (f: FileRec) => void; onLongPress?: (f: FileRec) => void;
@@ -183,7 +187,7 @@ export function Listing({ items, shelf, view, cards = CARDS, query = "", typed =
   const room = box.width || width;
   const cols = view === "list" ? 1 : Math.max(cards.cols, Math.floor(room / cards.min));
   const w = Math.floor((room - GAP * (cols + 1)) / cols), h = Math.round(w / cards.ratio);
-  const item = (f: FileRec): ItemProps => ({ f, shelf, query, typed, where, picked: picked ? picked.includes(f.id) : null, onPress: () => onPress(f), onLongPress: onLongPress && (() => onLongPress(f)) });
+  const item = (f: FileRec): ItemProps => ({ f, shelf, query, typed, where, here, picked: picked ? picked.includes(f.id) : null, onPress: () => onPress(f), onLongPress: onLongPress && (() => onLongPress(f)) });
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
       <FlatList key={cols} data={items} numColumns={cols} keyExtractor={(f) => f.id} refreshControl={refresh} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}
@@ -195,7 +199,7 @@ export function Listing({ items, shelf, view, cards = CARDS, query = "", typed =
 }
 
 /** The last row of a start screen (#597): the way to all files of the type, in their folders. */
-export const BrowseRow = ({ n, type: t, onPress }: { n: number; type: string; onPress: () => void }) => (n ? <ListRow icon="folder-open" title="Browse in Files" meta={n === 1 ? countOf(1, t) : `All ${countOf(n, t)}`} onPress={onPress} /> : null);
+export const BrowseRow = ({ n, type: t, onPress }: { n: number; type: string; onPress: () => void }) => (n ? <ListRow icon="folder-open" title="Browse in Files" meta={`${n > 2 ? "All " : ""}${countOf(n, t)}`} onPress={onPress} /> : null);
 
 const useStyles = makeStyles((c) => ({
   none: { alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg },
@@ -203,6 +207,8 @@ const useStyles = makeStyles((c) => ({
   folder: { width: THUMB.w, height: THUMB.h, alignItems: "center", justifyContent: "center" },
   card: { overflow: "hidden", backgroundColor: c.surfaceSunken },
   frame: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: BORDER.selected },
+  /** A white picture on a white row still has an edge. */
+  edge: { borderWidth: 1, borderColor: c.borderSubtle, borderRadius: RADIUS.xs },
   badge: { position: "absolute", top: 4, right: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: FIXED.glass, alignItems: "center", justifyContent: "center" },
   tick: { position: "absolute", top: 6, left: 6, width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: FIXED.white, backgroundColor: FIXED.glass, alignItems: "center", justifyContent: "center" },
   count: { position: "absolute", top: 6, right: 6, minWidth: 24, minHeight: 24, paddingHorizontal: 6, borderRadius: 12, alignItems: "center", justifyContent: "center" },

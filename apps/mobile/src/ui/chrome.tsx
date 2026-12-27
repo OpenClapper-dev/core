@@ -10,7 +10,7 @@ import { Icon, useKeyboardOver, type IconName } from "./core";
 export interface HeadAction { icon: IconName; label: string; onPress: () => void }
 
 /**
- * The 64 dp header of a screen: back when there is somewhere to go back to, title and subtitle,
+ * The header of a screen, 64 dp, taller for a title of two lines: back when there is somewhere to go back to, title and subtitle,
  * actions at the right. The offline banner pins under it whenever the server cannot be reached.
  */
 export function Header({ title, sub, onBack, actions = [], offline = true }: { title: string; sub?: string; onBack?: () => void; actions?: (HeadAction | null | false)[]; offline?: boolean }) {
@@ -21,7 +21,7 @@ export function Header({ title, sub, onBack, actions = [], offline = true }: { t
       <View style={s.header}>
         {onBack && <IconButton plain icon="arrow-left" label="Back" onPress={onBack} />}
         <View style={{ flex: 1, minWidth: 0, paddingLeft: onBack ? 0 : 4 }}>
-          <Text style={s.title} numberOfLines={1}>{title}</Text>
+          <Text style={s.title} numberOfLines={2}>{title}</Text>
           {!!sub && <Text style={s.sub} numberOfLines={1}>{sub}</Text>}
         </View>
         {actions.filter((a): a is HeadAction => !!a).map((a) => <IconButton key={a.label} plain icon={a.icon} label={a.label} onPress={a.onPress} />)}
@@ -129,7 +129,7 @@ export function ActionBar({ children, style }: { children: ReactNode; style?: St
 
 const useStyles = makeStyles((c) => ({
   screen: { flex: 1, backgroundColor: c.bg },
-  header: { height: SIZE.header, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
+  header: { minHeight: SIZE.header, paddingVertical: 4, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   title: { ...type("title", "bold"), color: c.text },
   sub: { ...type("small"), color: c.textDim, ...num },
   badge: { position: "absolute", top: -6, right: -6, minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, overflow: "hidden", backgroundColor: c.warn, color: c.onWarn, textAlign: "center", ...type("caption", "heavy"), fontSize: 12, lineHeight: 22 },
