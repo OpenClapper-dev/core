@@ -62,7 +62,7 @@ pnpm dev:studio
 ```
 
 `dev:init` never overwrites existing files. It creates:
-- an empty `apps/studio/dist`: `wrangler dev` refuses to start without it (and after `pnpm build` replaced the folder it can answer `/` with 401 until it reloads: `touch apps/worker/src/index.ts`)
+- an empty `apps/studio/dist`: `wrangler dev` refuses to start without it (and after `pnpm build` replaced the folder it can answer `/` with 401 until it notices: `touch apps/studio/dist/index.html`)
 
 The Vite dev servers watch their shared packages' folders as a whole (the Studio every `packages/*/src` there is when it starts: a new package counts after a restart, the admin board `packages/ui/src`): files outside an app's root are otherwise watched one by one, and a git branch switch replaces them, so later edits to a shared package went unseen until a restart.
 
