@@ -11,7 +11,8 @@ import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
 import { Block, Chip, Empty, Header, Layers, Screen, Seg, toast } from "../ui";
-import { FilePage, hasPage } from "./FilePage";
+import { FilePage } from "./FilePage";
+import { hasPage } from "./pages";
 import { appOf, registerApp } from "./registry";
 
 /** What Files can be narrowed to, as the Studio's Quick access: the types that open on the phone. */

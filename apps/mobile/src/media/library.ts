@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { definitionsAmong, type Named, type PresetBody } from "@openclapper/model";
+import { BREAKDOWN_TYPES, definitionsAmong, type Named, type PresetBody } from "@openclapper/model";
 import { binFiles, canCall, getFile, listFiles, moveFiles, putFile, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
 import { currentProject } from "../projects";
@@ -87,12 +87,13 @@ export function loadLibrary(): Promise<void> {
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; sketches made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
       // Boards by name too: their page shows their picture. Flows and timelines by name only (no bodies), so Files and a shot's content name them offline; a shortcut with what it opens.
+      // So are scripts, and what their breakdown makes: that is a name and values and nothing else (#619).
       // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,sketch", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
-        listFiles(root, { type: "flow,timeline,board", values: true }),
+        listFiles(root, { type: `flow,timeline,board,script,${BREAKDOWN_TYPES.join()}`, values: true }),
       ]);
       store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named], loaded: new Date().toISOString() });
       if (settings.get().keepProject) void keepOnPhone();
