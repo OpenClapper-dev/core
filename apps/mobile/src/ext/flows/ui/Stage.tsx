@@ -109,6 +109,9 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
   );
 }
 
+/** The drawing's letters, as the Studio's (a family per weight). */
+const DRAWN_FONT = type("body", "bold").fontFamily;
+
 /** A colour of the drawing: its own, or a categorical one (1–8) as the dark paper shows it. */
 const ink = (c: CanvasObject["stroke"] | null | undefined) => (typeof c === "string" ? c : c ? STAGE_TRACK_COLOURS[c - 1] ?? STAGE_INK.rim : STAGE_INK.rim);
 
@@ -147,7 +150,7 @@ function Drawn({ o, W, vh }: { o: CanvasObject; W: number; vh: number }) {
   }
   if (o.kind === "text") {
     const size = o.h * TEXT_SIZE * vh, lines = (o.text ?? "").split("\n");
-    return <G transform={turn} opacity={o.opacity}>{lines.map((line, i) => <SvgText key={i} x={o.x * W} y={cy + (i - (lines.length - 1) / 2) * size * 1.05} fontSize={size} fontWeight="700" fill={c} alignmentBaseline="middle">{line}</SvgText>)}</G>;
+    return <G transform={turn} opacity={o.opacity}>{lines.map((line, i) => <SvgText key={i} x={o.x * W} y={cy + (i - (lines.length - 1) / 2) * size * 1.05} fontSize={size} fontFamily={DRAWN_FONT} fill={c} alignmentBaseline="middle">{line}</SvgText>)}</G>;
   }
   return null;
 }

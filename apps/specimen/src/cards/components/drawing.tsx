@@ -39,7 +39,7 @@ function Demo() {
       <div className="sw-bar"><DrawOptions draw={draw} /></div>
       <div className="sw-edit">
         <ToolRail tools={[...tools]} value={draw.tool} onChange={draw.setTool} inert={readonly} className={readonly ? "dr-readonly" : undefined} />
-        <div className="sw-fit" ref={view.fit} {...view.props}>
+        <div className="sw-fit dr-view" ref={view.fit} {...view.props}>
           {/* The paper is white in both themes: what is drawn on it takes Sun's colours. */}
           <div className="sw-paper" data-theme="light" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / view.view.z }}>
             <DrawObjects draw={draw} className="sw-surface" />

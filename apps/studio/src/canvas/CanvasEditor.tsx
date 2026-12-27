@@ -462,7 +462,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
                 ); })}
               </div>
             ) :
-            <div ref={view.fit} className="cv-fit" style={{ "--aspect": aspect }} {...view.props}>
+            <div ref={view.fit} className="cv-fit dr-view" style={{ "--aspect": aspect }} {...view.props}>
               <div className={cx("cv-stage", `cv-stage--${photo ? mode : "blank"}`, scale < 1 && "is-beyond")} style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / view.view.z }}>
                 <div className="cv-world" style={{ transform: crop, transformOrigin: "0 0" }}>
                   <DrawObjects draw={draw} className={cx("cv-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ ...filled, background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}

@@ -1,6 +1,6 @@
 // How a surface is seen: zoom and pan, the same on every one (#558). The wheel pans (Shift: sideways) and zooms with
 // Ctrl, the middle button and a held Space pan, two fingers do both; once a stylus was used, a finger only pans, so
-// the hand resting on the screen never draws. The surface puts `props` and `fit` on the box around it.
+// the hand resting on the screen never draws. The surface puts `props`, `fit` and the class `dr-view` on the box around it.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { startDrag, viewOf } from "@openclapper/design";
 import type { P } from "./geom.ts";

@@ -201,7 +201,7 @@ export function StagePane(p: StagePaneProps) {
       </div>
       {/* A row of its own that is always there while editing: the paper must not change its size when a tool is taken or something is selected. */}
       {p.editing && <div className="fl-st__opts"><DrawOptions draw={draw} /></div>}
-      <div className="fl-st__fit" ref={view.fit} {...view.props}>
+      <div className="fl-st__fit dr-view" ref={view.fit} {...view.props}>
         {/* The paper is dark in both themes, so the drawing's eight colours and the handles take Set's. */}
         <div className={cx("fl-paper", stage.grid === false && "is-plain")} data-theme="dark"
           style={{ "--aspect": stage.aspect, "--cols": stage.cols ?? STAGE_COLS, "--fl-grid": STAGE_INK.grid, "--c": Math.abs(Math.cos((turn * Math.PI) / 180)), "--s": Math.abs(Math.sin((turn * Math.PI) / 180)), "--inv": 1 / view.view.z, background: STAGE_INK.paper, transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z}) rotate(${turn}deg)` }}>
