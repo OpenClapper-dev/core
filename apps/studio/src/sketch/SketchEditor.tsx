@@ -220,7 +220,7 @@ export function SketchEditor(props: SketchEditorProps) {
     props.steps.end();
   };
   const layersTab = <DrawLayers draw={draw} foot={
-    <div className={cx("dr-row dr-row--root", rootSel && "is-current")} onClick={() => { setSel([]); setRootSel(true); setTab("properties"); }}><span className="dr-row__twist" /><Icon name={photo ? "image" : "file"} /><span className="dr-row__name">{photo ? base?.name ?? "Photo" : "Paper"}<small> · the surface</small></span><Icon name="lock" size={12} /></div>
+    <div className={cx("dr-row dr-row--root", rootSel && "is-current")} onClick={() => { setSel([]); setRootSel(true); setTab("properties"); }}><span className="dr-row__twist" /><Icon name={photo ? "image" : "file"} /><span className="dr-row__name">{photo ? base?.name ?? "Missing file" : "Paper"}{photo && <small> · photo underneath</small>}</span><Icon name="lock" size={12} /></div>
   } />;
 
   // Inspector: properties (#552): the selection, or with nothing selected the surface.
@@ -228,8 +228,8 @@ export function SketchEditor(props: SketchEditorProps) {
   const ratioNow = BLANK_ASPECTS.find((a) => surface.kind === "blank" && Math.abs(a.ratio - surface.aspect) < 0.001);
   const propsTab = <>
       {!draw.marks.length && (
-        <PropertySection title={photo ? "Surface" : "Paper"} icon={photo ? "image" : "file"}>
-          <PropertyLine><Segmented label="Surface" value={surface.kind} onChange={(v) => setSurfaceKind(v as "photo" | "blank")} options={[{ value: "photo", label: "Base photo" }, { value: "blank", label: "Blank" }]} /></PropertyLine>
+        <PropertySection title={photo ? "Photo underneath" : "Paper"} icon={photo ? "image" : "file"}>
+          <PropertyLine><Segmented label="What the sketch is drawn on" value={surface.kind} onChange={(v) => setSurfaceKind(v as "photo" | "blank")} options={[{ value: "photo", label: "A photo" }, { value: "blank", label: "Paper" }]} /></PropertyLine>
           {photo ? (
             <>
               <PropertyLine label="Photo"><span className="sk-photoname" title={base?.name}>{base?.name ?? "Missing file"}</span>{pickPhoto("Change…")}</PropertyLine>
