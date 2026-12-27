@@ -129,7 +129,7 @@
 .dr-picker__title { padding: var(--space-5) var(--space-2) var(--space-3); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono); }
 .dr-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: start; box-sizing: border-box; }
 /* As high as CELL_H in StencilPicker.tsx. */
-.dr-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; min-width: 0; padding: 4px 2px; overflow: hidden; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
+.dr-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: var(--cell-h, 64px); min-width: 0; padding: 4px 2px; overflow: hidden; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
 .dr-cell:hover { background: var(--wash-hover); }
 .dr-cell:active { background: var(--wash-pressed); }
 .dr-cell > svg { flex: none; }

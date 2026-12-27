@@ -3,13 +3,14 @@
 // another drawing; a choice closes it. The surface puts it into the box around it (`dr-view`).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Button, Highlight, SearchInput, Spinner, viewOf } from "@openclapper/design";
+import { textZoom } from "./measure.ts";
 import { StencilArt } from "./ObjectView";
 import { COMMON_STENCILS, matchedTag, searchStencils, type Stencil } from "./stencils.ts";
 import { loadStencils } from "./stencilSet.ts";
 import type { Draw } from "./useDraw";
 
-/** The list's cells: how many in a row, and how high one is (draw.css, `.dr-cell`). */
-const COLS = 5, CELL_H = 62;
+/** The list's cells: how many in a row, and how high one is (`--cell-h`): the drawing with a name and a tag under it, whose two lines follow a phone's text size. */
+const COLS = 5, cellHeight = (doc: Document) => Math.ceil(64 + 26 * (textZoom(doc) - 1));
 /** Rows drawn above and below what is in sight. */
 const SPARE = 3;
 
@@ -33,9 +34,11 @@ function Picker({ draw }: { draw: Draw }) {
   const [failed, setFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [top, setTop] = useState(0);
+  const [cellH, setCellH] = useState(64);
   const el = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), all = useRef<HTMLDivElement>(null);
   const load = () => { setFailed(false); loadStencils().then(setSet, () => setFailed(true)); };
   useEffect(load, []);
+  useEffect(() => setCellH(cellHeight(el.current!.ownerDocument)), []);
   // Ready to be typed in; not by finger, where the keyboard on the screen would cover what can be tapped.
   useEffect(() => { const it = el.current!; (viewOf(it).matchMedia("(pointer: coarse)").matches ? it : it.querySelector("input"))?.focus(); }, []);
   const words = query.trim();
@@ -47,10 +50,10 @@ function Picker({ draw }: { draw: Draw }) {
   const last = named(draw.usedStencils);
   // Only the rows in sight are drawn: the set has thousands.
   const lines = Math.ceil(found.length / COLS), from = top - (all.current?.offsetTop ?? 0), height = body.current?.clientHeight ?? 600;
-  const first = Math.max(0, Math.floor(from / CELL_H) - SPARE), end = Math.min(lines, Math.ceil((from + height) / CELL_H) + SPARE);
+  const first = Math.max(0, Math.floor(from / cellH) - SPARE), end = Math.min(lines, Math.ceil((from + height) / cellH) + SPARE);
   const cells = (list: readonly Stencil[], part: string) => <div className="dr-cells" data-part={part}>{list.map((s) => <Cell key={s.name} s={s} onPick={draw.pickStencil} />)}</div>;
   return (
-    <div ref={el} className="dr-picker" role="dialog" aria-label="Stencils" tabIndex={-1} onPointerDown={(e) => e.stopPropagation()}
+    <div ref={el} className="dr-picker" role="dialog" aria-label="Stencils" tabIndex={-1} style={{ "--cell-h": `${cellH}px` }} onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); draw.closeStencils(); } }}>
       <div className="dr-picker__head">
         <SearchInput size="sm" value={query} onChange={setQuery} placeholder="Search stencils" aria-label="Search stencils" />
@@ -66,7 +69,7 @@ function Picker({ draw }: { draw: Draw }) {
         {set && <>
           {found.length > 0 && <div className="dr-picker__title">{words ? `${found.length.toLocaleString("en")} found` : "All stencils"}</div>}
           {!found.length && <p className="dr-note">No stencil matches. Try another English word.</p>}
-          <div ref={all} className="dr-cells" data-part="all" style={{ height: `${lines * CELL_H}px`, paddingTop: `${first * CELL_H}px` }}>
+          <div ref={all} className="dr-cells" data-part="all" style={{ height: `${lines * cellH}px`, paddingTop: `${first * cellH}px` }}>
             {found.slice(first * COLS, end * COLS).map((s) => <Cell key={s.name} s={s} query={words} onPick={draw.pickStencil} />)}
           </div>
         </>}
