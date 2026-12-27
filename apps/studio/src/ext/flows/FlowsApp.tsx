@@ -23,6 +23,7 @@ import { count } from "../../count";
 import { useEditLock } from "../../lock";
 import { usePanels } from "../../panels";
 import { usePeople } from "../../people";
+import { setPrefs, usePrefs } from "../../prefs";
 import { useProjects } from "../../projects";
 import { useUser } from "../../user";
 import { claim as claimDevices, command as sendCommand, request as askProxy, setBusyDevices, useHardware } from "../hardware/link";
@@ -279,6 +280,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     grid: stage.grid === false ? null : STAGE_CELL, lines: () => ({ xs: stage.lights.map((l) => l.x), ys: stage.lights.map((l) => l.y) }),
     colours: stage.colours, onColours: (colours) => changeStage(({ colours: _was, ...s }) => (colours?.length ? { ...s, colours } : s)),
     theme: "dark", hint: (h) => keyFor("flows", h), start: { stroke: STAGE_DRAW_COLOUR, stencil: "user" },
+    textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }),
   });
   const stageView = useDrawView({ abort: () => draw.abort() });
   const pointAt = (track: string) => { setFlash(track); setTimeout(() => setFlash((x) => (x === track ? null : x)), 2300); };

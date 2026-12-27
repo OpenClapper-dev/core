@@ -3,7 +3,7 @@
 // object needs from outside (a photo's address) comes in as a prop.
 import type { JSX } from "preact";
 import { colorCss, cx, Icon, type IconName } from "@openclapper/design";
-import { PENS, smooth, STROKE_UNIT, taper } from "@openclapper/model";
+import { PENS, smooth, STROKE_UNIT, taper, TEXT_LINE, TEXT_PAD, TEXT_SIZE, textLines } from "@openclapper/model";
 import type { P } from "./geom.ts";
 import { lookFilter } from "./look.ts";
 import type { Draft } from "./make.ts";
@@ -18,8 +18,8 @@ export interface ObjectViewProps {
   photoSrc?: (id: string) => string;
   /** Pressed on the object (absent: it takes no pointer, as a ghost). */
   onGrab?: (e: PointerEvent) => void;
-  /** A text being typed in place: its new text when typing ends (Enter, leaving it; Escape keeps the old). */
-  editing?: boolean; onText?: (text: string) => void;
+  /** A text being typed in place: `onType` with every change, `onDone` when typing ends (Enter, leaving it; Escape: `keep` false). */
+  editing?: boolean; onType?: (text: string) => void; onDone?: (keep: boolean) => void;
   /** A double click on a text: start typing. */
   onEdit?: () => void;
   /** The surface is this many times as large as the one widths are measured on (a flow stage's larger paper): strokes are drawn that much thinner. */
@@ -27,7 +27,7 @@ export interface ObjectViewProps {
 }
 
 /** One object: lines in a layer the size of the surface (so arrowheads and strokes keep their shape), the rest in its box. */
-export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onText, onEdit, scale = 1 }: ObjectViewProps) {
+export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onType, onDone, onEdit, scale = 1 }: ObjectViewProps) {
   const c = colorCss(o.stroke), common = { "data-obj": o.id, onPointerDown: onGrab }, W = 1000 * scale, vh = vh1 * scale;
   if (o.kind === "pen" || o.kind === "line" || o.kind === "arrow") {
     const q = (o.pts ?? []).map((x): P => { const a = abs(o, x); return [Number((a[0] * W).toFixed(1)), Number((a[1] * vh).toFixed(1))]; });
@@ -45,19 +45,25 @@ export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onText, onEd
   const st: JSX.CSSProperties = { left: `${o.x * 100}%`, top: `${o.y * 100}%`, width: `${o.w * 100}%`, height: `${o.h * 100}%`, opacity: o.opacity, color: c, transform: o.rot ? `rotate(${o.rot}deg)` : undefined, pointerEvents: onGrab ? undefined : "none" };
   // Widths are thousandths of the surface's width, as in the render.
   if (o.kind === "rect" || o.kind === "ellipse") return <div {...common} className={cx("dr-obj", `dr-obj--${o.kind}`)} style={{ ...st, border: `calc(${(o.width * STROKE_UNIT * 0.1) / scale}cqw) solid ${c}`, background: o.fill != null ? colorCss(o.fill) : undefined }} />;
-  if (o.kind === "text") return editing
-    ? <div key="edit" data-obj={o.id} className="dr-obj dr-obj--text is-editing" style={{ ...st, "--fs": o.h * 78 }} contentEditable spellcheck={false} ref={(el) => { if (el) startTyping(el, o.text ?? ""); }}
-        onPointerDown={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          e.stopPropagation();
-          if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
-          else if (e.key === "Escape") { e.currentTarget.textContent = o.text ?? ""; e.currentTarget.blur(); }
-        }}
-        onBlur={(e) => onText?.(e.currentTarget.innerText.replace(/\n+$/, "") || "Text")} />
-    : <div key="view" {...common} className="dr-obj dr-obj--text" style={{ ...st, "--fs": o.h * 78 }} onDblClick={onEdit}>{o.text}</div>;
+  if (o.kind === "text") {
+    const box: JSX.CSSProperties = { ...st, fontSize: `calc(${((o.size ?? TEXT_SIZE) * 0.1) / scale} * 1cqw)`, lineHeight: TEXT_LINE, padding: `${TEXT_PAD}em`, background: o.fill != null ? colorCss(o.fill) : undefined };
+    if (!editing) return <div key="view" {...common} className="dr-obj dr-obj--text" style={box} onDblClick={onEdit}>{textLines(o).map((l, i) => <div key={i}>{l || "\u200b"}</div>)}</div>;
+    return <div key="edit" data-obj={o.id} className={cx("dr-obj dr-obj--text is-editing", o.lines && "is-wrapped")} style={{ ...box, height: undefined, minHeight: box.height }} contentEditable="plaintext-only" spellcheck={false} ref={(el) => { if (el) startTyping(el, o.text ?? ""); }}
+      onPointerDown={(e) => e.stopPropagation()} onInput={(e) => onType?.(typedIn(e.currentTarget))}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.isComposing) return;
+        if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); onDone?.(true); }
+        else if (e.key === "Escape") { e.preventDefault(); onDone?.(false); }
+      }}
+      onBlur={() => onDone?.(true)} />;
+  }
   if (o.kind === "stencil") return <div {...common} className="dr-obj dr-obj--stencil" style={st}><Icon name={(o.icon ?? "camera") as IconName} size={24} stroke={1.6} /></div>;
   return <div {...common} className="dr-obj dr-obj--picture" style={st}>{o.photo && photoSrc && <img src={photoSrc(o.photo)} alt="" draggable={false} style={{ filter: lookFilter(o.look) }} />}</div>;
 }
+
+/** What stands in the field; the browser closes a text that ends in a line break with one more. */
+const typedIn = (el: HTMLElement) => el.innerText.replace(/\u00a0/g, " ").replace(/\r/g, "").replace(/\n$/, "").slice(0, 5000);
 
 /** The text put into the field with all of it marked, once: later draws leave what is typed alone. */
 function startTyping(el: HTMLElement, text: string) {

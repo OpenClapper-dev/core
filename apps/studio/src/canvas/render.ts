@@ -2,8 +2,8 @@
 // every visible object), drawn on a 2D canvas with the editor's geometry and uploaded with each save, with
 // a thumbnail. Comments and frames are never part of it; viewers apply a frame themselves.
 import { GLYPHS } from "@openclapper/design/glyphs";
-import { arrowHead, PENS, smooth, taper, type CanvasBody, type Colour } from "@openclapper/model";
-import { lookFilter, toEdit, type Obj, type P } from "@openclapper/draw";
+import { arrowHead, PENS, smooth, taper, textDrawing, type CanvasBody, type Colour } from "@openclapper/model";
+import { lookFilter, textFont, textFontReady, toEdit, type Obj, type P } from "@openclapper/draw";
 import type { BasePhoto } from "./geometry";
 
 /** A colour as the 2D canvas takes it: the design system's categorical colours are read from the page's tokens. */
@@ -51,6 +51,9 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
     const img = base ? await load(base.src) : null;
     if (img) { g.filter = lookFilter(body.surface.look) ?? "none"; g.drawImage(img, 0, 0, W, H); g.filter = "none"; }
   }
+  // The letters of the font a drawing uses may not have been needed on the page yet.
+  const words = body.objects.map((o) => o.text ?? "").join("");
+  if (words) await textFontReady(words);
   const objs = body.objects.map(toEdit);
   const byId = new Map(objs.map((o) => [o.id, o]));
   const shown = (o: Obj) => o.visible && (!o.group || byId.get(o.group)?.visible !== false);
@@ -58,7 +61,8 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
   for (const o of objs) {
     if (o.kind === "group" || !shown(o)) continue;
     g.save();
-    const cx = (o.x + o.w / 2) * W, cy = (o.y + o.h / 2) * H;
+    const t = o.kind === "text" ? textDrawing(o, W, H, unit) : null;
+    const cx = (o.x + o.w / 2) * W, cy = t ? t.y + t.h / 2 : (o.y + o.h / 2) * H;
     if (o.rot) { g.translate(cx, cy); g.rotate((o.rot * Math.PI) / 180); g.translate(-cx, -cy); }
     g.globalAlpha = o.opacity;
     const colour = paint(o.stroke);
@@ -81,14 +85,13 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
       else g.ellipse(x + w / 2, y + h / 2, Math.max(0, w / 2 - bw / 2), Math.max(0, h / 2 - bw / 2), 0, 0, Math.PI * 2);
       if (o.fill != null) { g.fillStyle = paint(o.fill); g.fill(); }
       g.strokeStyle = colour; g.lineWidth = bw; g.stroke();
-    } else if (o.kind === "text") {
-      const size = o.h * 0.78 * H;
-      g.font = `700 ${size}px ${getComputedStyle(document.documentElement).getPropertyValue("--font-sans").trim() || "sans-serif"}`;
-      g.textBaseline = "middle"; g.fillStyle = colour; g.shadowColor = "rgba(0,0,0,.55)"; g.shadowBlur = 2 * unit;
-      (o.text ?? "").split("\n").forEach((line, i, all) => g.fillText(line, o.x * W, (o.y + o.h / 2) * H + (i - (all.length - 1) / 2) * size * 1.05));
+    } else if (t) {
+      if (o.fill != null) { g.fillStyle = paint(o.fill); g.fillRect(t.x, t.y, t.w, t.h); }
+      g.font = textFont(t.size); g.textRendering = "geometricPrecision"; g.textBaseline = "alphabetic"; g.fillStyle = colour;
+      for (const l of t.lines) g.fillText(l.text, l.x, l.y);
     } else if (o.kind === "stencil") {
       const img = await load(glyph(o.icon ?? "camera", colour));
-      if (img) { g.shadowColor = "rgba(0,0,0,.6)"; g.shadowBlur = unit; g.drawImage(img, o.x * W, o.y * H, o.w * W, o.h * H); }
+      if (img) g.drawImage(img, o.x * W, o.y * H, o.w * W, o.h * H);
     } else if (o.kind === "picture" && o.photo) {
       const img = await load(inp.photoSrc(o.photo));
       const x = o.x * W, y = o.y * H, w = o.w * W, h = o.h * H;

@@ -6,6 +6,7 @@ export * from "./snap.ts";
 export * from "./size.ts";
 export * from "./stack.ts";
 export * from "./text.ts";
+export * from "./measure.ts";
 export * from "./erase.ts";
 export * from "./history.ts";
 export * from "./look.ts";

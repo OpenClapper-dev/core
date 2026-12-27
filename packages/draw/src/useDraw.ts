@@ -4,15 +4,17 @@
 // is its own and only meets the module where a press, a snapping line or the selection is shared.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { startDrag, viewOf, type DragCursor, type IconName } from "@openclapper/design";
-import { keepColour, type CanvasObject, type Colour, type PenType } from "@openclapper/model";
+import { keepColour, TEXT_SIZE, type CanvasObject, type Colour, type PenType } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
-import { DRAWN, emptyGroup, newId, objectFromDraft, placed, type Draft, type DrawnKind } from "./make.ts";
+import { DRAWN, emptyGroup, hasFill, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
+import { measure, rgbOf, textFontReady } from "./measure.ts";
 import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
-import { labelOf, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
+import { fillBehind, fitText, heightOf, LEAST_WIDTH, needsFit, textPx, toTextSize, wrapping } from "./text.ts";
+import { nameOf, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
 import { around, boxed, boxOf, inBoxOf, pointAt, sizeOnScreen, toEdit, toFraction, toPx, toStore, type Obj, type Paper } from "./units.ts";
 
 /** How near, in px of the screen, something holds a thing that is moved. */
@@ -63,6 +65,9 @@ export interface DrawSurface {
   /** What the drawing keeps of its own colours, offered in every chooser. */
   colours?: readonly string[];
   onColours?: (colours: string[] | undefined) => void;
+  /** The size a new text starts with, as it is stored, and where the one used last is kept (the account's preferences). Without them the module keeps it itself. */
+  textSize?: number;
+  onTextSize?: (size: number) => void;
   /** The theme the surface has in both themes (a dark stage), so a colour looks in the panels as it does on it. */
   theme?: "light" | "dark";
   /** The address of a placed photo's picture. */
@@ -105,17 +110,28 @@ export function useDraw(s: DrawSurface) {
   const { paper, scale = 1, turned = 0, unit = PX, readonly } = s;
   // The stored objects in the module's shape; an unchanged one stays the same object.
   const seen = useRef(new WeakMap<CanvasObject, Obj>());
-  const edit = (o: CanvasObject) => { let e = seen.current.get(o); if (!e) { e = toEdit(o); seen.current.set(o, e); } return e; };
-  const objs = s.objects.map(edit);
+  const edit = (o: CanvasObject) => {
+    let e = seen.current.get(o);
+    if (!e) { e = toEdit(o); if (e.kind === "text") e = e.size == null ? fitText(e, measure, paper, scale) : heightOf(e, paper, scale); seen.current.set(o, e); }
+    return e;
+  };
+  // A surface of another shape: a text's box is measured in it.
+  const shape = `${paper.w / paper.h} ${scale}`, shaped = useRef(shape);
+  if (shaped.current !== shape) { shaped.current = shape; seen.current = new WeakMap(); }
+  const stored = s.objects.map(edit);
+  /** The text being typed, as it is so far; `fresh`: a new one, not in the drawing until it ends. */
+  const [typing, setTyping] = useState<{ o: Obj; fresh: boolean } | null>(null);
+  const objs = !typing ? stored : typing.fresh ? [...stored, typing.o] : stored.map((o) => (o.id === typing.o.id ? typing.o : o));
   // What a drag's callbacks work on: the newest, also between two draws.
-  const live = useRef(objs), now = useRef(s);
-  live.current = objs; now.current = s;
+  const live = useRef(stored), now = useRef(s);
+  live.current = stored; now.current = s;
   const change = (fn: (os: Obj[]) => readonly Obj[]) => {
     const next = fn(live.current);
     if (next === live.current || now.current.readonly) return;
-    const stored = next.map(toStore);
-    live.current = stored.map(edit);
-    now.current.onObjects(stored);
+    const was = new Map(live.current.map((o) => [o.id, o]));
+    const to = next.map((o) => toStore(o.kind === "text" && o !== was.get(o.id) && needsFit(o, was.get(o.id)) ? fitText(o, measure, paper, scale) : o));
+    live.current = to.map(edit);
+    now.current.onObjects(to);
   };
   const put = (changed: readonly Obj[]) => { const m = new Map(changed.map((o) => [o.id, o])); change((os) => os.map((o) => m.get(o.id) ?? o)); };
   /** A change that is a step of its own in the history. */
@@ -129,7 +145,10 @@ export function useDraw(s: DrawSurface) {
   const [eraser, setEraser] = useState<{ mode: EraseMode; size: number }>({ mode: "partial", size: 24 });
   const [snap, setSnap] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [typing, setTyping] = useState<string | null>(null);
+  const [ownSize, setOwnSize] = useState(TEXT_SIZE);
+  /** The text being typed, for its field's events (it can end twice: Enter, then the field goes); `left`: something else was selected meanwhile. */
+  const atWork = useRef<{ o: Obj; fresh: boolean; left: boolean } | null>(null);
+  const [, drawn] = useState(0);
   const [held, setHeld] = useState<Guide[]>([]);
   const [band, setBand] = useState<[P, P] | null>(null);
   const [eraserAt, setEraserAt] = useState<P | null>(null);
@@ -153,7 +172,7 @@ export function useDraw(s: DrawSurface) {
   const boundsIn = (os: readonly Obj[], o: Obj): Box => around(o.kind === "group" ? kidsOf(os, o.id) : [o], paper);
   /** The objects a selection moves: itself or a group's members, not the locked ones. */
   const parts = (os: readonly Obj[], which: readonly string[]) => os.filter((o) => o.kind !== "group" && (which.includes(o.id) || (!!o.group && which.includes(o.group))) && !frozenIn(os, o));
-  const ids = s.selection.filter((id) => byId.has(id));
+  const ids = typing?.fresh ? [typing.o.id] : s.selection.filter((id) => byId.has(id));
   const marks = ids.map((id) => byId.get(id)!);
   const one = marks.length === 1 ? marks[0] : null;
   /** The one object that is selected by itself and can be changed. */
@@ -167,7 +186,7 @@ export function useDraw(s: DrawSurface) {
   const pointing = tool === "select" || tool === "scale", scaling = tool === "scale";
   /** The directions in which there is nothing to stretch: a level line has no height. */
   const flat: [boolean, boolean] = following.length && following.every(isPoints) && frame ? [frame.w <= NO_SIDE * paper.w, frame.h <= NO_SIDE * paper.h] : [false, false];
-  const select = (to: string[], from: From = "surface") => s.onSelect(to, from);
+  const select = (to: string[], from: From = "surface") => { if (atWork.current) atWork.current.left = true; s.onSelect(to, from); };
 
   // ---------- The pointer ----------
   const rect = () => el.current!.getBoundingClientRect();
@@ -209,7 +228,7 @@ export function useDraw(s: DrawSurface) {
   /** What holds a moved thing: the shown objects but the moving ones, the paper, its grid, the surface's own lines (`own`: others, when one of the surface's things moves). */
   const targets = (moving: ReadonlySet<string> = new Set(), own: Lines | undefined = s.lines?.()): Targets => {
     const os = live.current;
-    const t = targetsOf(os.filter((o) => o.kind !== "group" && !moving.has(o.id) && shownIn(os, o)).map((o) => { const b = boxOf(o, paper); return { id: o.id, name: o.name || labelOf(o), box: b, bounds: boundsOf([b]) }; }), paper, s.grid);
+    const t = targetsOf(os.filter((o) => o.kind !== "group" && !moving.has(o.id) && shownIn(os, o)).map((o) => { const b = boxOf(o, paper); return { id: o.id, name: nameOf(o), box: b, bounds: boundsOf([b]) }; }), paper, s.grid);
     // Nothing is made as thin as a line is.
     t.sizes = t.sizes.map((x) => ({ ...x, w: x.w < least ? 0 : x.w, h: x.h < least ? 0 : x.h }));
     if (own) { t.xs.push(...own.xs.map((x) => x * paper.w)); t.ys.push(...own.ys.map((y) => y * paper.h)); }
@@ -258,12 +277,14 @@ export function useDraw(s: DrawSurface) {
   /**
    * A handle of the box, a corner or an edge (#575), of one object or of several (#589). With Move an edge stretches one
    * side and a corner both; with the scale tool, or the chain on, every handle scales in proportion. Alt holds the
-   * centre instead of the opposite side; Shift does nothing.
+   * centre instead of the opposite side; Shift does nothing. A text's sides are where it wraps (#571).
    */
   const resize = (e: PointerEvent, h: Handle) => {
     if (e.button !== 0 || !frame) return;
     e.stopPropagation();
-    const b = frame, solo = single, orig = following, ratio = scaling || chain.on, content = scaling, still = flat;
+    const b = frame, solo = single, orig = following, ratio = scaling || chain.on, content = scaling, still = flat, wrap = solo?.kind === "text" && !scaling;
+    // A text is no narrower than a letter.
+    const min = wrap ? Math.max(least, LEAST_WIDTH * textPx(solo!, paper, scale)) : least;
     const to = targets(new Set(orig.map((x) => x.id)));
     // From where the handle is, not where it was pressed: it lies beside the object, and an edge is taken anywhere along it.
     const at0 = toPx(at(e), paper), on = pointOf(b, h), off: P = [on[0] - at0[0], on[1] - at0[1]];
@@ -271,18 +292,19 @@ export function useDraw(s: DrawSurface) {
       slop: 0, cursor: edgeCursor(h, (b.rot ?? 0) + turned),
       apply: (p, m) => {
         const q = toPx(p, paper), mode = { ratio, centre: m.alt }, free = resizeFactors(b, h, [q[0] + off[0], q[1] + off[1]], mode);
-        let f = clampFactors(b, ratio ? free : [still[0] ? 1 : free[0], still[1] ? 1 : free[1]], least, ratio), hold: Guide[] = [];
+        let f = clampFactors(b, ratio ? free : [still[0] ? 1 : free[0], still[1] ? 1 : free[1]], min, ratio), hold: Guide[] = [];
         if (snap && !m.ctrl) {
-          const r = snapResize(b, h, f, mode, to, reach()), g = clampFactors(b, r.f, least, ratio);
+          const r = snapResize(b, h, f, mode, to, reach()), g = clampFactors(b, r.f, min, ratio);
           // What holds it below the least size does not.
           if (g[0] === r.f[0] && g[1] === r.f[1]) { f = g; hold = r.guides; }
         }
-        if (solo) put([{ ...inBoxOf(solo, boxAt(b, h, f, m.alt), paper), ...(content ? { width: solo.width * f[0] } : {}) }]);
+        if (solo) put([{ ...inBoxOf(wrap ? wrapping(solo) : solo, boxAt(b, h, f, m.alt), paper), ...(content ? { width: solo.width * f[0], ...(solo.size != null ? { size: solo.size * f[0] } : {}) } : {}) }]);
         else { const anchor = anchorOf(b, h, m.alt); put(orig.map((x) => grow(x, anchor, f, content, paper))); }
         setHeld(hold);
-        const after = solo ? boxAt(b, h, f, m.alt) : boxOver(parts(live.current, ids)) ?? b;
+        const after = solo && !wrap ? boxAt(b, h, f, m.alt) : boxOver(parts(live.current, ids)) ?? b;
         setNote([`${inUnit(after.w)} × ${inUnit(after.h)} ${unit.name}`, ...sameAs(hold)].join(" · "));
       },
+      drop: () => { const t = content && solo?.kind === "text" ? live.current.find((x) => x.id === solo.id) : null; if (t?.size) keepSize(t.size); },
     });
   };
   /** Just outside a corner: turns one object around its centre, several around the middle of their box (Shift: in steps). */
@@ -370,12 +392,14 @@ export function useDraw(s: DrawSurface) {
     if (pointing && frame && !e.shiftKey && holdsPress(frame, single, scaling, toPx(p, paper))) carry(e, ids, { tap: () => select([]) });
     else if (pointing) marquee(e);
     else if (tool === "eraser") erase(e);
-    else if (tool === "text" || tool === "stencil") {
+    else if (tool === "text") {
       // No focus change from this press, or it would take the focus from the text about to be typed in place.
       e.preventDefault();
-      const o = placed(tool === "text" ? { text: "Text" } : { icon: stencil }, p, paper, { id: newId(), stroke, width, scale });
-      add(o);
-      if (tool === "text") setTyping(o.id);
+      setTool("select"); s.onSelect([], "surface");
+      type(newText(p, paper, { id: newId(), stroke, size: s.onTextSize ? s.textSize ?? TEXT_SIZE : ownSize, scale }), true);
+    } else if (tool === "stencil") {
+      e.preventDefault();
+      add(placedStencil(stencil, p, paper, { id: newId(), stroke, width, scale }));
     } else if ((DRAWN as readonly string[]).includes(tool)) drawFrom(e, tool, (pts) => {
       const size = onScreen(), o = objectFromDraft(tool as DrawnKind, pts, { id: newId(), pen, stroke, width, minStep: 2.5 / Math.max(size.w, size.h), scale });
       if (o) { command((os) => [...os, o]); select([o.id]); }
@@ -387,6 +411,35 @@ export function useDraw(s: DrawSurface) {
   const add = (o: Obj) => { command((os) => [...os, o]); setTool("select"); select([o.id]); };
   const patch = (which: readonly string[], c: Partial<Obj>) => change((os) => os.map((o) => (which.includes(o.id) ? { ...o, ...c } : o)));
   const remove = (which: readonly string[] = ids) => { command((os) => os.filter((o) => !which.includes(o.id) && !(o.group && which.includes(o.group)))); select([]); };
+  /** The size a new text starts with from now on. */
+  const keepSize = (size: number) => (s.onTextSize ? s.onTextSize(size) : setOwnSize(size));
+  /** A text's size typed in, in the surface's unit. */
+  const setTextSize = (v: number) => {
+    const size = toStore({ ...objs[0], size: toTextSize(v * unit.px, paper, scale) }).size!;
+    command((os) => os.map((o) => (o.kind === "text" && ids.includes(o.id) ? { ...o, size } : o)));
+    keepSize(size);
+  };
+  /** The fill of what has one switched on (a text's behind its letters, readable; a shape's in its line's colour) or off. */
+  const setFilled = (on: boolean) => command((os) => os.map((o) => (!ids.includes(o.id) || !hasFill(o.kind) ? o : { ...o, fill: !on ? null : o.kind === "text" ? fillBehind(rgbOf(o.stroke, el.current)) : o.stroke })));
+  // A text is typed beside the drawing and put into it when typing ends, as one step: nobody saves a half or an empty one.
+  const type = (o: Obj, fresh: boolean) => { const t = { o: fitText(o, measure, paper, scale), fresh, left: false }; atWork.current = t; setTyping(t); };
+  const typeOn = (text: string) => { const t = atWork.current; if (!t) return; const lay = () => { t.o = fitText({ ...t.o, text }, measure, paper, scale); if (atWork.current === t) setTyping({ ...t }); };
+    lay();
+    // The first letter from another part of the font (an Ł) fetches it.
+    void textFontReady(text).then((came) => { if (came && t.o.text === text) lay(); });
+  };
+  /** Typing is over; `keep` false: the text as it was before. One left empty is no object. */
+  const endTyping = (keep: boolean) => {
+    const t = atWork.current;
+    if (!t) return;
+    atWork.current = null; setTyping(null);
+    const text = keep ? (t.o.text ?? "").replace(/\s+$/, "") : null;
+    if (t.fresh) { if (text) { command((os) => [...os, { ...t.o, text }]); if (!t.left) s.onSelect([t.o.id], "surface"); } }
+    else if (text === "") { command((os) => os.filter((o) => o.id !== t.o.id)); if (!t.left) s.onSelect([], "surface"); }
+    else if (text !== null && text !== live.current.find((o) => o.id === t.o.id)?.text) command((os) => os.map((o) => (o.id === t.o.id ? { ...o, text } : o)));
+  };
+  /** A text emptied in the inspector goes when its field is left. */
+  const dropEmpty = (id: string) => { if (live.current.some((o) => o.id === id && o.kind === "text" && !o.text?.trim())) command((os) => os.filter((o) => o.id !== id)); };
   /** Copies on top of the stack; the ones to select: a copied group stands for its members. */
   const copy = (which: readonly string[], moved: (o: Obj) => Partial<Obj>): Obj[] => {
     const d = duplicate(live.current, which, () => newId(), moved);
@@ -420,13 +473,15 @@ export function useDraw(s: DrawSurface) {
     group: () => groupThem(),
     ungroup: () => ungroupIt(),
     clear: () => { if (tool === "select" && !s.selection.length) return false; setTool("select"); select([]); },
-    type: () => (single?.kind === "text" && pointing ? setTyping(single.id) : false),
+    type: () => (single?.kind === "text" && pointing ? type(single, false) : false),
     nudge,
   };
   const keys = Object.fromEntries([...Object.entries(commands).map(([k, fn]) => [k, key(fn)]), ...TOOLS.map((t) => [t.id, key(() => setTool(t.id))])]) as Record<DrawCommand | DrawTool, (e: KeyboardEvent) => void | boolean>;
 
   // Becoming a viewer drops what was in hand: the tool, the selection, a text being typed, a stroke.
-  useEffect(() => { if (readonly) { abort(); setTool("select"); setTyping(null); if (ids.length) select([]); } }, [readonly]);
+  useEffect(() => { if (readonly) { abort(); setTool("select"); atWork.current = null; setTyping(null); if (ids.length) select([]); } }, [readonly]);
+  // The font arrives after the first draw: a text that has no box of its own yet is measured again.
+  useEffect(() => { let gone = false; void textFontReady().then((came) => { if (came && !gone) { seen.current = new WeakMap(); drawn((n) => n + 1); } }); return () => { gone = true; }; }, []);
 
   return {
     objs, byId, paper, scale, readonly, theme: s.theme, photoSrc: s.photoSrc, hint: s.hint,
@@ -441,9 +496,10 @@ export function useDraw(s: DrawSurface) {
     frame, box: turning ?? frame, turning: !!turning, following, flat, chain, setChain, setBox, unit, inUnit, note, turned,
     /** For the surface's element: the one the objects are drawn in. */
     surface: { onPointerDown: press, onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); }, onPointerLeave: () => setEraserAt(null) },
-    draft, held, band, eraserAt: tool === "eraser" ? eraserAt : null, typing,
-    startTyping: (o: Obj) => { if (!readonly && pointing && !frozen(o)) setTyping(o.id); },
-    endTyping: (o: Obj, text: string) => { if (text !== o.text) command((os) => os.map((x) => (x.id === o.id ? { ...x, text } : x))); setTyping(null); },
+    draft, held, band, eraserAt: tool === "eraser" ? eraserAt : null, typing: typing?.o.id ?? null,
+    startTyping: (o: Obj) => { if (!readonly && pointing && !frozen(o)) type(o, false); }, typeOn, endTyping, dropEmpty,
+    /** A text's size in the surface's unit, and set for the selected texts. */
+    textSize: (o: Obj) => inUnit(textPx(o, paper, scale)), setTextSize, setFilled,
     // Commands.
     add, patch, remove, duplicate: duplicateThem, group: groupThem, ungroup: ungroupIt, order, place, keys, key,
     /** Colours of one's own the drawing keeps (#551): the one used is kept when its chooser closes. */

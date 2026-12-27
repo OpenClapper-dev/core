@@ -31,9 +31,13 @@ test("one of a selection: lines and letters only grow with the scale tool", () =
   near(box(grow(o("r", "rect"), [0, 0], [2, 1.5], false, paper)), [200, 150, 400, 150]);
   assert.equal(grow(o("r", "rect"), [0, 0], [2, 2], false, paper).width, 4);
   assert.equal(grow(o("r", "rect"), [0, 0], [2, 2], true, paper).width, 8);
-  // A text's letters are as high as its box: stretched it only gets wider, around where its middle went.
-  near(box(grow(o("t", "text"), [0, 0], [2, 2], false, paper)), [200, 250, 400, 100]);
-  near(box(grow(o("t", "text"), [0, 0], [2, 2], true, paper)), [200, 200, 400, 200]);
+  // Stretched, a text with a wrap width gets wider around where its middle went, one without only moves; scaled, the letters grow.
+  const t = o("t", "text", { size: 20 }), wraps = { ...t, lines: ["a"] };
+  near(box(grow(wraps, [0, 0], [2, 2], false, paper)), [200, 250, 400, 100]);
+  near(box(grow(t, [0, 0], [2, 2], false, paper)), [300, 250, 200, 100]);
+  assert.equal(grow(t, [0, 0], [2, 2], false, paper).size, 20);
+  near(box(grow(t, [0, 0], [2, 2], true, paper)), [200, 200, 400, 200]);
+  assert.equal(grow(t, [0, 0], [2, 2], true, paper).size, 40);
 });
 
 test("a press in a gap of the selection's box is on the selection; a line shows a box only with the scale tool", () => {
@@ -53,6 +57,9 @@ test("typed: a side alone, or both with the chain; a place moves everything", ()
   near(box(typed([r], true, { w: 300 }, true, paper)[0]), [100, 100, 300, 150]);
   near(box(typed([r], true, { h: 50 }, true, paper)[0]), [100, 100, 100, 50]);
   near(box(typed([r], true, { x: 7 }, true, paper)[0]), [7, 100, 200, 100]);
+  // A text's typed width is where it wraps from then on.
+  assert.deepEqual(typed([o("t", "text")], true, { w: 300 }, false, paper)[0].lines, []);
+  assert.equal(typed([o("t", "text")], true, { x: 3 }, false, paper)[0].lines, undefined);
   const two = [r, o("q", "rect", { x: 0.5 })], b = boxAround(two, paper);
   near([b.x, b.y, b.w, b.h], [100, 100, 600, 100]);
   const wide = typed(two, false, { w: 1200 }, false, paper);

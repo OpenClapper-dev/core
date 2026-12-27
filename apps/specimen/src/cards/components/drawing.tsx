@@ -14,7 +14,7 @@ const START: CanvasObject[] = [
   { ...toStore(emptyGroup("set")), name: "Set" },
   obj({ id: "camera", kind: "stencil", name: "Stencil: video", icon: "video", x: 0.12, y: 0.5, w: 0.09, h: 0.16, rot: 20, stroke: 5 }),
   obj({ id: "move", kind: "arrow", name: "Move", x: 0.22, y: 0.72, w: 0.16, h: 0.14, pts: [[0, 1], [1, 0]], stroke: 5 }),
-  obj({ id: "text", kind: "text", name: "Text", text: "Window", x: 0.42, y: 0.03, w: 0.2, h: 0.08, stroke: 0, width: 0 }),
+  obj({ id: "text", kind: "text", name: "", text: "Window, blinds half down", x: 0.38, y: 0.02, w: 0.25, h: 0.12, size: 24, lines: ["Window, blinds half", "down"], fill: "#ffffff", stroke: 0, width: 0 }),
 ];
 
 function Demo() {

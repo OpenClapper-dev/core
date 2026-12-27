@@ -2,7 +2,7 @@
  * How a canvas object is drawn (docs/features/canvas.md), for every renderer: the Studio's editor and render, and
  * a flow's stage on the phone (react-native-svg; docs/features/flows.md, "The stage"). Pure: points in, path data out.
  */
-import type { PenType } from "./canvas.ts";
+import type { CanvasObject, PenType } from "./canvas.ts";
 
 export type DrawPoint = [number, number];
 
@@ -18,8 +18,29 @@ export const PENS: Record<PenType, { label: string; scale: number; opacity: numb
 
 /** Stroke widths are thousandths of the surface's width, times this, so a drawing looks the same at any size. */
 export const STROKE_UNIT = 1.3;
-/** A text's letters are this share of its box's height. */
-export const TEXT_SIZE = 0.78;
+
+/** The size a text has that names none, in thousandths of the surface's width (48 px on a paper of 1920). */
+export const TEXT_SIZE = 25;
+/** A text's line height and the room between its letters and its box, as shares of its size. */
+export const TEXT_LINE = 1.25, TEXT_PAD = 0.25;
+/** From the top of a line down to where its letters stand, as a share of the size: what a browser makes of the font (Atkinson Hyperlegible Next: 0.984 above, 0.316 below) in a line this high. */
+const TEXT_BASE = (TEXT_LINE + 0.984 - 0.316) / 2;
+
+/** The lines a text is drawn in: those it was wrapped into, else as it was typed. */
+export const textLines = (o: Pick<CanvasObject, "text" | "lines">): string[] => o.lines ?? (o.text ?? "").split("\n");
+/** How high a text's box is: always what its lines need. */
+export const textHeight = (lines: number, size: number) => (lines * TEXT_LINE + 2 * TEXT_PAD) * size;
+
+/**
+ * A text (#571) as every renderer draws it, on a surface of `w` × `h` of its units, one of which is `unit` thousandths of the width widths
+ * are measured on: its box (the fill's), its letters' size, and each line with the point its letters start at (on
+ * their baseline). It turns around the box's middle. The lines come with the object, so nobody but the editor
+ * measures letters and they break at the same places everywhere.
+ */
+export function textDrawing(o: Pick<CanvasObject, "x" | "y" | "w" | "text" | "lines" | "size">, w: number, h: number, unit = 1): { x: number; y: number; w: number; h: number; size: number; lines: { text: string; x: number; y: number }[] } {
+  const size = (o.size ?? TEXT_SIZE) * unit, x = o.x * w, y = o.y * h, lines = textLines(o);
+  return { x, y, w: o.w * w, h: textHeight(lines.length, size), size, lines: lines.map((text, i) => ({ text, x: x + TEXT_PAD * size, y: y + (TEXT_PAD + i * TEXT_LINE + TEXT_BASE) * size })) };
+}
 
 /** A stroke through its points with rounded corners: straight to the middle of each segment, curved around each point. */
 export const smooth = (q: DrawPoint[]) => (q.length < 3 ? `M${q.map((x) => x.join(" ")).join(" L")}` : `M${q[0].join(" ")}` + q.slice(1, -1).map((x, i) => ` Q${x.join(" ")} ${((x[0] + q[i + 2][0]) / 2).toFixed(1)} ${((x[1] + q[i + 2][1]) / 2).toFixed(1)}`).join("") + ` L${q[q.length - 1].join(" ")}`);

@@ -14,6 +14,7 @@ import { focalsOf, GRID_PX, paperSize, resizePaper, type CanvasBody, type Canvas
 import "./canvas.css";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
+import { setPrefs, usePrefs } from "../prefs";
 import { clampCentre, rectOf as rectIn, type BasePhoto } from "./geometry";
 import { keyFor, tip } from "../shortcuts";
 import { count } from "../count";
@@ -139,6 +140,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const draw = useDraw({
     objects: props.body.objects, onObjects: part("objects"), steps: props.steps, paper, readonly: locked, selection: sel, onSelect,
     grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, hint: (h) => keyFor("canvas", h),
+    textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }),
   });
   const view = useDrawView({ abort: () => draw.abort(), space: true, active: props.active !== false && !locked });
   const { tool, setTool, pointing, objs } = draw;

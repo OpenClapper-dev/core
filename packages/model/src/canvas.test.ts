@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canvasError, canvasRefs, emptyCanvas, focalsOf, keepColour, KEPT_COLOURS, paperSize, resizePaper, presetChangeError, presetError, remapCanvas, type CanvasBody, type PresetBody } from "./canvas.ts";
+import { textDrawing } from "./drawing.ts";
+import { canvasError, canvasObjectError, canvasRefs, emptyCanvas, focalsOf, keepColour, KEPT_COLOURS, paperSize, resizePaper, presetChangeError, presetError, remapCanvas, type CanvasBody, type PresetBody } from "./canvas.ts";
 
 const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b", Q = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6c";
 const obj = (more: Record<string, unknown> = {}) => ({ id: "o1", kind: "rect", name: "Box", x: 0.1, y: 0.1, w: 0.2, h: 0.2, stroke: 1, width: 2, opacity: 1, visible: true, locked: false, ...more });
@@ -85,4 +86,20 @@ test("a paper resized keeps its top-left corner and its objects' size and place 
   assert.equal(o.width, 2); // a stroke is a share of the paper's width, which doubled
   assert.equal(canvasError(asBody(out), []), null);
   assert.match(canvasError(asBody({ ...b, surface: { kind: "blank", aspect: 1, color: null, width: 5 } }), [])!, /pixels wide/);
+});
+
+test("a text has a size, and lines that are its text wrapped (#571)", () => {
+  const err = (o: Record<string, unknown>) => canvasObjectError(obj(o), new Set(), new Set());
+  assert.equal(err({ kind: "text", text: "one two", size: 25 }), null);
+  assert.equal(err({ kind: "text", text: "one two", size: 25, lines: ["one", "two"], fill: "#000000" }), null);
+  assert.match(err({ kind: "text", text: "one two", lines: ["one"] })!, /lines are its text/);
+  assert.match(err({ kind: "text", text: "a", size: 0 })!, /size/);
+  assert.match(err({ kind: "rect", size: 25 })!, /only a text/);
+  // Its lines from the top, each on its baseline; its box as high as they need, whatever is stored.
+  const d = textDrawing({ x: 0.1, y: 0.1, w: 0.2, text: "a\nb", size: 10 }, 1000, 500);
+  assert.deepEqual([d.x, d.y, d.w, d.h, d.size, d.lines.map((l) => l.text)], [100, 50, 200, 30, 10, ["a", "b"]]);
+  assert.ok(d.lines[0].x === 102.5 && Math.abs(d.lines[1].y - d.lines[0].y - 12.5) < 1e-9);
+  // On a paper twice as wide its letters keep their size in pixels.
+  const b = { ...emptyCanvas(16 / 9), objects: [obj({ kind: "text", text: "a", size: 20 })] } as unknown as CanvasBody;
+  assert.equal(resizePaper(b, 3840, 1080).objects[0].size, 10);
 });

@@ -3,7 +3,7 @@
  * a type that is not registered here yet cannot be saved.
  */
 import { registerFileType, type Body, type FileType, type Ref } from "./files.ts";
-import { canvasError, emptyCanvas, presetError, remapCanvas } from "./canvas.ts";
+import { canvasError, emptyCanvas, presetError, remapCanvas, TEXT_SIZE_MAX } from "./canvas.ts";
 import { filterError } from "./filters.ts";
 import { emptyShot, newProgression, placeError, progressionError, shotError } from "./shot.ts";
 import { emptyTimeline, remapTimeline, timelineError } from "./timeline.ts";
@@ -94,6 +94,8 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   // How long a clip added to a timeline holds, unless the timeline says otherwise (docs/features/timeline.md).
   // A canvas made from a photo starts with the frame the photo was taken with (docs/features/camera-layouts.md).
   canvasTakesFrame: (v) => typeof v === "boolean",
+  // The size of a drawing's text used last (#571), as a text keeps it: the next new one starts with it.
+  textSize: (v) => typeof v === "number" && v >= 0.01 && v <= TEXT_SIZE_MAX,
   // A light's parameters hidden per catalogue model (#426): in flows and on device cards; nothing hidden by default.
   lightParamsHidden: (v) => isRecord(v) && Object.keys(v).length <= 50 && Object.entries(v).every(([model, list]) => /^[a-z0-9-]{1,40}$/.test(model) && idList(list, LIGHT_PARAM_IDS)),
   // What a flow keyframe's panel leaves out (#426), in the Studio and on the device: its time, margins, parameters.
