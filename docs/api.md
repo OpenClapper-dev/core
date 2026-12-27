@@ -123,15 +123,25 @@ While a lockable file is held by someone else, `PUT /api/files/:id` and a render
 
 ## Checkpoints (`checkpoints.ts`)
 
-Copies of a file's body to go back to ([script](features/script.md#checkpoints)); another type than a script answers `400`. A checkpoint is `{ id, name, auto, created_at, created_by }`; an empty `name` is shown by its time, `auto` is one the app set before a roll back.
+Copies of a file's body to go back to ([script](features/script.md#checkpoints)); another type than a script answers `400`. A checkpoint is `{ id, name, auto, created_at, created_by, broken_down, last }` (when it was last [broken down](features/script.md#the-breakdown), and whether that is the script's last breakdown); an empty `name` is shown by its time, `auto` is one the app set before a roll back.
 
 | Method | Path | What |
 | --- | --- | --- |
 | GET | `/api/files/:id/checkpoints` | `{ checkpoints }`, the newest first, without bodies |
 | GET | `/api/files/:id/checkpoints/:checkpoint` | One with `body` and `body_version` |
 | PUT | `/api/files/:id/checkpoints/:checkpoint` | `{ name? }`. A new id sets a checkpoint of the file **as it is stored** (save first; `201`), under the edit lock when someone holds it (`423`); at most 100 a person set. One that exists is renamed (`200`), without the lock; naming one the app set makes it the writer's own |
-| DELETE | `/api/files/:id/checkpoints/:checkpoint` | Deletes it for good |
+| DELETE | `/api/files/:id/checkpoints/:checkpoint` | Deletes it for good; the one the last breakdown was made from answers `409` |
 | POST | `/api/files/:id/checkpoints/:checkpoint/restore` | `{ id }`. Rolls the file back, under the edit lock. In the same batch the state it had becomes the checkpoint `id` (`auto`), unless one with the same body is there; of those the newest 20 stay. Answers `{ file, kept }`, `kept` null when nothing had to be kept |
+
+## Breakdowns (`breakdowns.ts`)
+
+A checkpoint of a script broken down ([script](features/script.md#the-breakdown)). What it changes is worked out and reviewed in the client (`compare`, `reviewOf` in `packages/model`); the server checks the plan and applies it. A script's file record has `breakdown`, the id of its last one or null.
+
+| Method | Path | What |
+| --- | --- | --- |
+| GET | `/api/files/:id/breakdown` | `{ breakdown }`: the last one, `{ id, checkpoint, at, by, state }`, null before the first. `checkpoint` is null when it was deleted since |
+| POST | `/api/files/:id/checkpoints/:checkpoint/breakdown` | A `BreakdownPlan`: `{ id, after, folder, make, rename, bin, restore, values, saw, state }`. Applied in one batch, all or nothing (`201`); the same `id` again answers as before (`200`). `after` is the breakdown it was compared with, `saw` the values the review saw, `rename` has the old name: where the project is not like that any more, `409` with `problems: [{ file, name, reason }]` and nothing changed. `values` takes the app's own properties of scenes only, by their key |
+| DELETE | `/api/files/:id/breakdown/:breakdown` | Undoes the last one: `{ breakdown, binned, restored, changed, left }`, the one that is last now and how many files were moved to the recycle bin, restored, put back as before, or left because they were changed since. Another than the last: `409` |
 
 ## Photos (`photos.ts`)
 

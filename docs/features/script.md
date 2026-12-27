@@ -1,8 +1,6 @@
 # Script
 
-> Built in [#619](https://github.com/OpenClapper-dev/core/issues/619): part A, writing, and the file types of the breakdown. The breakdown itself (tagging in the text, "Break down" on a checkpoint, its review) is part B and not there yet.
-
-A **script** is a screenplay written in the Studio: its own app and file type. Writing never changes the project. What a script's breakdown makes (scenes, characters, props and so on) are files of their own, [below](#the-types-of-a-breakdown).
+A **script** is a screenplay written in the Studio ([#619](https://github.com/OpenClapper-dev/core/issues/619)): its own app and file type. Writing never changes the project. A [breakdown](#the-breakdown) of a checkpoint does, after a review; what it makes (scenes, characters, props and so on) are files of their own, [below](#the-types-of-a-breakdown).
 
 There is no export, and nothing on the phone but the list and the properties of a breakdown's files.
 
@@ -23,8 +21,8 @@ A body `{ title?, elements }`:
 | `section`, `synopsis`, `note` | The writer's own: an act or a sequence, one line on what a scene is about, a remark. On no page, not counted |
 
 - **Capitals are how it is shown**, not what is stored: a cue typed `anna` reads ANNA, and is `anna` again as action. Copied as plain text it is in capitals.
-- **`number`** is a scene's fixed number. While no scene has one they are counted 1, 2, 3 by their order. Once some have (an import brought them; later, numbers are locked) those stay: a scene between 12 and 13 is 12A, one before the first A1, after the last the count goes on (`sceneNumbers`).
-- **`tags`** are pieces of the text that stand for something of the breakdown: `{ from, to, as, file }` (`as`: the file type, `file`: the file it is linked to, or null), in order, never over one another. Nothing makes them yet; every edit keeps them on their words.
+- **`number`** is a scene's fixed number. While no scene has one they are counted 1, 2, 3 by their order. Once some have (an import brought them, or they were [locked](#locking-the-scene-numbers)) those stay: a scene between 12 and 13 is 12A, one before the first A1, after the last the count goes on (`sceneNumbers`).
+- **`tags`** are pieces of the text that stand for something of the breakdown: `{ from, to, as, file }` (`as`: the file type, `file`: the file it is linked to, or null), in order, never over one another ([tagging](#tagging-packagesmodelsrcscripttagsts-scripttagstsx)); every edit keeps them on their words. A breakdown writes nothing into them: `file` is a link made by hand.
 - **References**: one `target` reference per file the tags are linked to, in the order of the text; the Worker checks that they fit and what they point at. A file gone for good leaves its tags linked to nothing.
 - A script of 120 pages is about 0.3 to 0.4 MB, far from the limit of a body.
 
@@ -105,7 +103,91 @@ A **checkpoint** is the script as it was at a moment, set by its writer: "Set a 
 - At most 100 that a person set; of the app's own the newest 20 stay, and naming one makes it the writer's. They go with the file; a copy of a script starts without any.
 - Setting one and rolling back need the edit lock; naming and deleting do not.
 
-Kept in the table `checkpoints` ([data model](../data-model.md), [API](../api.md#checkpoints-checkpointsts)). Only a checkpoint will be broken down.
+Kept in the table `checkpoints` ([data model](../data-model.md), [API](../api.md#checkpoints-checkpointsts)). Only a checkpoint can be [broken down](#the-breakdown).
+
+## Tagging (`packages/model/src/scriptTags.ts`, `script/Tags.tsx`)
+
+A **tag** says that words of the text are a prop, a vehicle, an extra. A place in a heading is a set and a cue a character by itself; everything else is tagged, a character that is only mentioned too.
+
+- **Select words**: ten buttons stand over them, one per category; or Alt + Shift + 1 to 0, which also tags the word at the caret ([shortcuts](../shortcuts.md)). Spaces, marks and a possessive s at the edges are left out. Action, dialogue, parentheticals and shots can be tagged, within one paragraph.
+- **On the page** a tag has its category's ground and underline (dotted where two share a colour). It is drawn over the text and is no part of it (`markTags`, the CSS highlight API).
+- **A click on a tag**, or Alt + T with the caret in it, opens its card: what it stands for, another category, a file to link it to by hand (then the words do not matter), "Tag 4 more places" for the same words elsewhere, and Remove the tag. A change goes to every tag on the same words unless the tick is taken away.
+- **One over another** is not possible: a new tag takes the place of those it touches. Two side by side stay two.
+- Tagging is a step of the undo history and part of a checkpoint. New text is never tagged by itself; the card offers the places that came.
+
+**Elements**, a panel at the left, lists what the script names by category, with how often: a click goes from place to place, a dashed icon means there is no file yet, a folder shows the file.
+
+## The breakdown
+
+Writing never changes the project, and a breakdown never changes the text. The loop:
+
+1. **Write**, tag, and **set a checkpoint**.
+2. **Break down** a checkpoint: the button beside the newest, in the menu of any, or while looking at one.
+3. **Review** what it would change. Nothing has happened yet.
+4. **Apply.** All of it is done, or nothing.
+5. Go on writing. The next breakdown shows only what changed since.
+
+### What is compared (`packages/model/src/breakdownReview.ts`, pure, with tests)
+
+The checkpoint's scenes (by their heading's id) and names (by type and words) against **what the last breakdown settled**, the text it was made from, and the project as it is now. For each property the script owns on a scene, the script's value and the file's are remembered as they were when last settled, so three sides can be told apart:
+
+| The script | The file | Is |
+| --- | --- | --- |
+| Changed | As it was | A change |
+| As it was | Changed by hand | A conflict, "changed in the project only" |
+| Changed | Changed by hand | A conflict, "both changed" |
+| Says what the file has | | Nothing |
+| Never said anything | Filled in by hand | Nothing |
+
+**The script owns** Scene number, INT/EXT, Time of day, Plays in, Synopsis, Script and what it put into a scene's lists (characters, props …). In the lists only its own entries come and go: what a person added stays, what a person took out is not put back. **It does not own** other properties, and the name of a file once a person gave it another. A conflict that was settled is not asked again until one side changes again.
+
+### The proposals
+
+| Case | Default | Instead |
+| --- | --- | --- |
+| A new scene | A new file, named as its heading, with everything the script says | Link to a scene file, not now |
+| A scene file of the same name, of no other script | Linked; what differs on it is a conflict | New file, another file, not now |
+| A scene changed (heading, synopsis, who and what is in it) | Changed, and renamed while it has the name of its old heading | Not now |
+| Scenes that count differently | All renumbered, in one row | Not now. With [locked numbers](#locking-the-scene-numbers) there is nothing to do |
+| A conflict | Keep the project's | Take the script's, not now |
+| A scene cut from the script | Its file to the recycle bin; **if shots name it**, kept and marked **Omitted** | The other one, not now |
+| A cut scene that is back (a roll back) | Restored, or no longer omitted | New file, not now |
+| A place, character or tag with a file of that name | Linked | New file, another file, the same as another name, not now |
+| One without | A new file | Link to a file, the same as another name, not now |
+| One nearly like a file or a name before it ("HALL", "MAIN HALL") | A new file, with a button "The same as “MAIN HALL”?" | As above |
+| A new name where another one stood that the script has no more | A character, or a similar name: the file is renamed; if a person renamed it, linked and left so. Else a new file | Rename, new file, link, not now |
+| A character or a tag the script names no more | Its file stays, and leaves the scenes' lists | To the recycle bin, not now |
+| A set no heading names any more | Nothing, no row | |
+| A file a person deleted | Not made again | Restore, new file, link |
+
+- What is **merged** ("the same as") or linked is remembered by its words, for later breakdowns too. A known name can be given another file under Everything.
+- **Not now** is asked again next time, and is skipped by default then.
+- A scene that was split, or whose text is in another one now, says so.
+
+### The review (`script/Review.tsx`, `reviewText.ts`)
+
+It takes the text's place in the script's window: the rows at the left, the checkpoint's text at the right. Rows are grouped by Scenes, Sets, Characters and each category; each says what will happen with what is chosen. A click shows the place in the text. Shown are Changes, Conflicts or Everything; a group folds and has Skip all; the line above says what Apply does. A change of the project meanwhile is compared at once, the choices stay.
+
+### Applying (`apps/worker/src/breakdowns.ts`)
+
+One request with the reviewed plan, done in one D1 batch: **all of it or nothing**. The server checks the plan against the project as it is now; what changed since the review is named ("“BEN” was renamed meanwhile"), nothing is applied, and the review compares again. So no half-done state exists that would need a repair. Sent twice (its answer was lost) it is done once. It needs no edit lock, since the text is not touched.
+
+New files go into the folder "‹script› – breakdown", made with the first breakdown; they can be moved anywhere, and later ones are still made there.
+
+**Undo**, in the line after applying and in the checkpoint's menu while it is the last one broken down: what was made goes to the recycle bin (the folder too, if nothing else is in it), what was binned comes back, names and values are as before. What a person changed since stays. A link another file has to one that was made (a shot's Scene) then points at a missing file until it is restored. The breakdown before it is the last again.
+
+### What is remembered, and where
+
+In the table `breakdowns` ([data model](../data-model.md)), beside the script and not in its text: the file of each scene and name, what was settled, the folder, what was skipped. So editing, undo and a **roll back** leave it alone: after rolling back to an older checkpoint, breaking that one down shows the way back from the last breakdown. A copy of a script starts without any. The checkpoint broken down last cannot be deleted, since the next is compared with it.
+
+### What the script is linked to
+
+- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), new (a star). Its menu shows the scene in Files and opens the set.
+- **On the page**, with the caret in a heading, the scene's file and its set stand above it. A tag's card names its file.
+
+### Locking the scene numbers
+
+⋯, "Lock the scene numbers", also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. "Unlock the scene numbers" counts them again.
 
 ## Import
 
@@ -129,7 +211,7 @@ Lines of a paragraph are paragraphs of their own, as Fountain has it; in a text 
 
 ## The types of a breakdown
 
-Scene, Character, Extra, Prop, Vehicle, Costume, Make-up, Animal, Sound, Special effect, Set dressing (`packages/model/src/breakdown.ts`). For now each is a file with [properties](properties.md) only: no window of its own; opening one shows it in Files with its properties, on the phone on a page with its name and properties. They are made with New, named by patterns, listed (Files, Breakdown), searched, filtered, put in lanes, and placed on boards, where they stand by their icon. Sets are not among them: a set exists already and will come from the headings' places.
+Scene, Character, Extra, Prop, Vehicle, Costume, Make-up, Animal, Sound, Special effect, Set dressing (`packages/model/src/breakdown.ts`). For now each is a file with [properties](properties.md) only: no window of its own; opening one shows it in Files with its properties, on the phone on a page with its name and properties. They are made with New, named by patterns, listed (Files, Breakdown), searched, filtered, put in lanes, and placed on boards, where they stand by their icon. Sets are not among them: a set exists already and comes from the headings' places.
 
 The app brings the properties a breakdown fills, as [properties of its own](properties.md#the-apps-own-properties):
 
@@ -141,6 +223,7 @@ The app brings the properties a breakdown fills, as [properties of its own](prop
 | | Plays in | A set |
 | | Synopsis | Text |
 | | Script | The script it comes from |
+| | Omitted | Yes: cut from the script and kept |
 | | Characters, Extras, Props, Vehicles, Costumes, Make-up, Animals, Sounds, Special effects, Set dressing | Files of that type, several |
 | Shot | Scene | A scene, set by hand |
 

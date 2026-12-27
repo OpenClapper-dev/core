@@ -268,7 +268,11 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | element | A paragraph of a script by its type: scene heading, action, character, dialogue, parenthetical, transition, shot, section, synopsis, note | block, line |
 | scene, scenes | A part of a script from its heading to the next; the file a breakdown makes of it | take, sequence |
 | checkpoint | A state of a script its writer set to go back to; one **rolls back** to it | version, snapshot, commit |
-| breakdown | Taking a script apart into files; what comes of it | analysis, tagging |
+| breakdown, break down | Taking a checkpoint apart into files; what comes of it | analysis, extraction, sync |
+| tag | Words of a script marked as a prop, a vehicle and so on; to do that | highlight, annotation, mark |
+| review | The list of what a breakdown would change, before it is applied | diff, preview |
+| conflict | Something the script owns on a scene that was changed by hand in the project | mismatch, override |
+| omitted | A scene cut from the script whose file is kept | removed, archived |
 | character(s), extra(s), prop(s), vehicle(s), costume(s), make-up, animal(s), sound(s), special effect(s), set dressing | What a scene needs, each a file type. Make-up and set dressing have no plural | element (that is a paragraph), asset |
 | plays in | A scene's set | location |
 | timeline | The file, and what is in it | the cut |
