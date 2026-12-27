@@ -17,7 +17,8 @@ export function ContextMenu({ items = [], x = 0, y = 0, onSelect, onClose, keybo
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!onClose) return undefined;
-    const close = (e: Event) => { if (e.type !== "keydown" || (e as KeyboardEvent).key === "Escape") onClose(); };
+    // Esc closes the menu and does nothing else: the app's own Esc would clear what the menu was opened for.
+    const close = (e: Event) => { if (e.type === "keydown") { if ((e as KeyboardEvent).key !== "Escape") return; e.preventDefault(); } onClose(); };
     const doc = box.current!.ownerDocument;
     doc.addEventListener("pointerdown", close); doc.addEventListener("keydown", close);
     return () => { doc.removeEventListener("pointerdown", close); doc.removeEventListener("keydown", close); };

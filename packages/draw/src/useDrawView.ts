@@ -94,6 +94,8 @@ export function useDrawView({ abort, space, active = true }: DrawViewOptions) {
         setView({ ...v, x: v.x + now.mid[0] - from.mid[0], y: v.y + now.mid[1] - from.mid[1] });
       },
       onPointerUp: lift, onPointerCancel: lift,
+      // The browser's menu never opens over a drawing; it stays where something is typed.
+      onContextMenu: (e: MouseEvent) => { if (!(e.target as Element).closest("input, textarea, [contenteditable]")) e.preventDefault(); },
     },
   };
 }

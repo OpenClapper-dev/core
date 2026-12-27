@@ -1,13 +1,15 @@
 // What the module draws on a surface: the objects with the stroke under way, and over everything else on it the
 // selection with its handles, the snapping lines, the selection box and the eraser.
 import type { ComponentChildren, JSX } from "preact";
-import { cx } from "@openclapper/design";
+import { cx, Icon, Tooltip } from "@openclapper/design";
 import { cornersOf, isEdge, turn, type Box, type Handle, type P } from "./geom.ts";
+import { badgeCorner, lockBox } from "./locks.ts";
 import type { Draft } from "./make.ts";
 import { DraftView, ObjectView } from "./ObjectView";
 import { isLine } from "./size.ts";
 import type { Paper } from "./units.ts";
 import type { Draw } from "./useDraw";
+import { HOLD_MS } from "./useLocks.ts";
 
 /** The rotate cursor: an arrow around, black with a white edge, so it reads on any picture. */
 const ROTATE = `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 1 3 5.7" stroke="white" stroke-width="5"/><path d="M5 12a7 7 0 1 1 3 5.7"/><path d="M4 16l4 2l1 -4.5" stroke="white" stroke-width="5"/><path d="M4 16l4 2l1 -4.5"/></svg>')}") 12 12, crosshair`;
@@ -34,7 +36,7 @@ export function DrawObjects({ draw, className, style, children, over, remote }: 
     <div ref={draw.el} className={cx("dr-surface", !pointing && "is-drawing", draw.tool === "eraser" && "is-erasing", className)} style={style} {...draw.surface}>
       {children}
       {draw.objs.filter((o) => o.kind !== "group" && draw.shown(o)).map((o) => (
-        <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} photoSrc={draw.photoSrc} onGrab={(e) => draw.grab(e, o)}
+        <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} photoSrc={draw.photoSrc} onGrab={draw.frozen(o) ? undefined : (e) => draw.grab(e, o)}
           editing={draw.typing === o.id} onType={draw.typeOn} onDone={draw.endTyping} onEdit={() => draw.startTyping(o)} />
       ))}
       {draw.draft && <DraftView d={draw.draft} vh={vh} scale={draw.scale} />}
@@ -60,11 +62,12 @@ export function DrawOverlay({ draw, zoom = 1, className, style, children }: { dr
   const ends = single && isLine(single) && !draw.scaling ? draw.endsOf(single) : null;
   const working = pointing && !draw.typing;
   return (
-    <div className={cx("dr-over", className)} style={style}>
+    <div className={cx("dr-over", className)} style={style} onContextMenu={draw.menuAt}>
       {eraserAt && <span className="dr-eraser" style={{ left: pct(eraserAt[0]), top: pct(eraserAt[1]), width: `calc(${eraser.size}px * var(--inv, 1))`, height: `calc(${eraser.size}px * var(--inv, 1))` }} />}
       {children}
       {band && <span className="dr-band" style={spanned(band)} />}
-      {pointing && draw.marks.filter((m) => !box || draw.frozen(m)).map((m) => <span key={m.id} className="dr-sel" style={place(m.kind === "group" ? draw.boundsOf(m) : m)} />)}
+      {/* A locked object is selected in Layers only: an outline to find it by, nothing to drag (#585). */}
+      {pointing && draw.marks.filter((m) => !box || draw.frozen(m)).map((m) => <span key={m.id} className="dr-sel is-locked" style={place(m.kind === "group" ? draw.boundsOf(m) : m)} />)}
       {/* What is in the box of several, each by a thin line. */}
       {pointing && !single && !draw.turning && draw.following.filter(draw.shown).map((o) => <span key={o.id} className="dr-mark" style={place(o)} />)}
       {working && ends && ends.map((q, k) => <i key={k} className="dr-node" style={{ left: pct(q[0]), top: pct(q[1]) }} onPointerDown={(e) => draw.moveEnd(e, k as 0 | 1)} />)}
@@ -75,8 +78,27 @@ export function DrawOverlay({ draw, zoom = 1, className, style, children }: { dr
         const other = draw.byId.get(g.id);
         return [other && <span key={`${i}o`} className={`dr-dim dr-dim--${g.same}`} style={place(other)} />, box && <span key={`${i}b`} className={`dr-dim dr-dim--${g.same}`} style={place(inShares(box, paper))} />];
       })}
+      {draw.locks.id && <LockBadge draw={draw} id={draw.locks.id} zoom={zoom} />}
       {note && box && <Note text={note} box={box} paper={paper} turned={draw.turned} />}
     </div>
+  );
+}
+
+/** Below this on screen an object's badge stands outside its corner, so it can still be pressed through. */
+const ROOM = { w: 64, h: 48 };
+/** The badge of the locked object under the pointer (#585): held, its ring fills and the object is unlocked. */
+function LockBadge({ draw, id, zoom }: { draw: Draw; id: string; zoom: number }) {
+  const { locks, paper } = draw, o = draw.byId.get(id)!, b = lockBox(draw.objs, o, paper), q = badgeCorner(draw.objs, o, paper);
+  const k = ((draw.el.current?.offsetWidth ?? paper.w) * zoom) / paper.w;
+  return (
+    <span className={cx("dr-lock", (b.w * k < ROOM.w || b.h * k < ROOM.h) && "is-outside")} style={{ left: pct(q[0]), top: pct(q[1]), "--rot": `${b.rot ?? 0}deg`, "--turned": `${draw.turned}deg` }}>
+      <Tooltip label={locks.hint ? "Press and hold to unlock" : "Unlock"} open={locks.hint || undefined} side="bottom">
+        <button type="button" tabIndex={-1} aria-label="Unlock" className={cx("dr-lock__btn", locks.holding && "is-holding")} style={{ "--hold": `${HOLD_MS}ms` }} {...locks.badge}>
+          <svg className="dr-lock__ring" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" pathLength={100} /></svg>
+          <Icon name="lock" size={16} />
+        </button>
+      </Tooltip>
+    </span>
   );
 }
 

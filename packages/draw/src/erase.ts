@@ -8,7 +8,7 @@ export interface Erasable { id: string; kind: string; x: number; y: number; w: n
 export type EraseMode = "partial" | "whole";
 
 /** Squared distance from p to the segment a–b, in a space where both axes have the same unit. */
-function segDist2(p: P, a: P, b: P): number {
+export function segDist2(p: P, a: P, b: P): number {
   const dx = b[0] - a[0], dy = b[1] - a[1], len = dx * dx + dy * dy;
   const t = len ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len)) : 0;
   const x = a[0] + t * dx - p[0], y = a[1] + t * dy - p[1];
