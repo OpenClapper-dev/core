@@ -36,6 +36,8 @@ export interface Framing {
   drawing: boolean; drawn: (r: FrameRect) => void;
   linked: boolean;
   rename: (id: string) => void;
+  /** The frame's menu, as in the list. */
+  menu: (e: MouseEvent, f: PhotoFrame) => void;
 }
 
 export function Stage({ src, name, view, framing, running }: { src: string; name: string; view: PhotoViewState; framing: Framing | null; /** Takes back the drag under way: a second finger zooms instead. */ running: { current: (() => void) | null } }) {
@@ -117,7 +119,7 @@ export function Stage({ src, name, view, framing, running }: { src: string; name
   };
 
   /** The frame under a point: by its edge, or anywhere inside when it is the selected one. */
-  const under = (f: Framing, e: PointerEvent): PhotoThrough | null => {
+  const under = (f: Framing, e: MouseEvent): PhotoThrough | null => {
     const p = where(e, f.photo), edge = frameAt(f.photo, f.look.drawn.map((t) => t.frame), p, reach(f.photo), f.presets);
     if (edge) return f.look.drawn.find((t) => t.frame.id === edge.id)!;
     const cur = f.look.drawn.find((t) => t.frame.id === f.sel);
@@ -135,12 +137,17 @@ export function Stage({ src, name, view, framing, running }: { src: string; name
     const hit = under(framing, e);
     (e.currentTarget as HTMLElement).style.cursor = hit ? (moves(hit) ? "move" : "pointer") : "";
   };
+  const menu = (e: MouseEvent) => {
+    e.preventDefault();
+    const hit = framing && !framing.drawing && !own(e) ? under(framing, e) : null;
+    if (hit) framing!.menu(e, hit.frame);
+  };
   const own = (e: Event) => !!(e.target as Element).closest(".fr-frame__label, .dr-handle, .dr-edge");
 
   const cur = framing && look!.drawn.find((t) => t.frame.id === framing.sel), wide = view.w * v.z * place.w, high = view.h * v.z * place.h;
   return (
     // The ground is dark in both themes, so the frames' colours are those for dark.
-    <div ref={view.fit} data-theme="dark" className={cx("fr-fit dr-view", !view.fitted && "is-zoomed", framing?.drawing && "is-drawing")} {...view.props} onPointerDown={press} onPointerMove={hover}
+    <div ref={view.fit} data-theme="dark" className={cx("fr-fit dr-view", !view.fitted && "is-zoomed", framing?.drawing && "is-drawing")} {...view.props} onPointerDown={press} onPointerMove={hover} onContextMenu={menu}
       onDblClick={(e) => { if (!own(e) && !framing?.drawing) view.toggle(e.clientX, e.clientY); }}>
       <div className={cx("fr-stage", look?.beyond && "is-beyond", look?.crop && "is-crop")} style={{ width: view.w, height: view.h, visibility: view.w > 1 ? undefined : "hidden", transform: `translate(${v.x}px, ${v.y}px) scale(${v.z})`, "--inv": inv }}>
         <div ref={pic} className="fr-photo" style={at(place)}>
@@ -149,7 +156,7 @@ export function Stage({ src, name, view, framing, running }: { src: string; name
           {framing && look!.drawn.map((t) => (
             <div key={t.frame.id} className={cx("fr-frame", framing.sel === t.frame.id && "is-current", !moves(t) && "is-fixed")} style={{ ...at(t.outer), "--c": colorCss(t.frame.color) }}>
               {t.crop.w !== t.outer.w || t.crop.h !== t.outer.h ? <span className="fr-frame__crop" style={at({ x: (t.crop.x - t.outer.x) / t.outer.w, y: (t.crop.y - t.outer.y) / t.outer.h, w: t.crop.w / t.outer.w, h: t.crop.h / t.outer.h })} /> : null}
-              <span className="fr-frame__label" onPointerDown={(e) => { if (e.button !== 0 || framing.drawing) return; e.stopPropagation(); grab(e, framing, t); }} onDblClick={() => framing.rename(t.frame.id)}>{t.frame.name}</span>
+              <span className="fr-frame__label" onPointerDown={(e) => { if (e.button !== 0 || framing.drawing) return; e.stopPropagation(); grab(e, framing, t); }} onDblClick={() => framing.rename(t.frame.id)} onContextMenu={(e) => { if (!framing.drawing) framing.menu(e, t.frame); }}>{t.frame.name}</span>
             </div>
           ))}
           {framing && (

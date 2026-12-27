@@ -156,6 +156,7 @@
 .dr-field .oc-input__steps { display: none; }
 .dr-note { margin: 0; padding: var(--space-3) var(--space-5); color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .dr-bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
+.dr-bar--wraps { flex-wrap: wrap; }
 .dr-stack { list-style: none; margin: 0; padding: 0 var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 /* An entry of the stack (a row, or a group with its rows) is dragged to another place (useSort). */
 .dr-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; touch-action: none; }

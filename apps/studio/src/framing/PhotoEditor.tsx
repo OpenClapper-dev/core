@@ -20,7 +20,7 @@ import { PresetFlow, type draftOf } from "../PresetFlow";
 import { tip } from "../shortcuts";
 import { centreAll, changed, copyOf, newFrame, type Photo } from "./edit";
 import { usePhotoFrames } from "./frames";
-import { addMenu, FrameProperties, FramesPanel, type FrameActs } from "./FramesPanel";
+import { addMenu, FrameProperties, frameMenu, FramesPanel, type FrameActs } from "./FramesPanel";
 import { CropView, Stage, stageOf, type ViewMode } from "./Stage";
 import { usePhotoView } from "./usePhotoView";
 
@@ -190,7 +190,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
             </div> : <EmptyState icon="columns" title="Nothing to compare">Show at least one frame.</EmptyState>
           ) : (
             <Stage src={src} name={f.name} view={view} running={running} framing={framing ? {
-              photo, draft, presets: bodies, look, mode, sel, pick, drawing, linked, rename,
+              photo, draft, presets: bodies, look, mode, sel, pick, drawing, linked, rename, menu: (e, x) => frameMenu(e, x, acts),
               drawn: (r) => add(newFrame(newId("f"), doc.frames.length, { kind: "rect", w: Math.max(0.01, r.w), h: Math.max(0.01, r.h), cx: r.x + r.w / 2, cy: r.y + r.h / 2 })),
             } : null} />
           )}
