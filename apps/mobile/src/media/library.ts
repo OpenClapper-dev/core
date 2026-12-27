@@ -6,7 +6,8 @@ import { currentProject } from "../projects";
 import { settings } from "../settings";
 import { persisted } from "../store";
 import { onSync } from "../sync";
-import { fetchImage, isCached } from "./cache";
+import { fetchImage, fetchRenders, isCached } from "./cache";
+import { learnPaper } from "./papers";
 import { editQueued, onUploaded, queue, queuedName, queuedUri, type QueuedPhoto } from "./queue";
 import { stateOf, type QueueState } from "./steps";
 
@@ -183,7 +184,7 @@ export async function binPhoto(id: string) {
 export const photoFile = (id: string) => getFile(id);
 
 let keeping: Promise<void> | null = null;
-/** Downloads the thumbnails and previews of the project's photos not on the phone yet (Settings › Offline). */
+/** Downloads the thumbnails and previews of the project's photos not on the phone yet, then the pictures of its sketches, progressions, timelines and boards as they are now (Settings › Offline). */
 export function keepOnPhone(): Promise<void> {
   if (keeping) return keeping;
   keeping = (async () => {
@@ -196,6 +197,8 @@ export function keepOnPhone(): Promise<void> {
         if (!isCached(f.id, "preview")) await fetchImage(f.id, "preview");
       } catch (e) { log("warn", "keep on phone stopped", e); return; }
     }
+    for (const f of lib.files) if (f.type === "sketch" && settings.get().keepProject) await learnPaper(f);
+    try { await fetchRenders(lib.files.filter((x) => x.rendered && !x.deleted_at), () => settings.get().keepProject); } catch (e) { log("warn", "keep on phone stopped", e); }
   })().finally(() => { keeping = null; });
   return keeping;
 }

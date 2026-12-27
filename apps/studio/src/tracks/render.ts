@@ -2,9 +2,8 @@
 // first moment that shows something, drawn as the player shows it. Uploaded after a save, with a thumbnail, so a card, a
 // row, a board and the phone have it without building a stage.
 import { toEdit } from "@openclapper/draw";
-import { coverTime, pictureBox, pictureIn, shapeAt, stageAt, type TracksBody } from "@openclapper/model";
+import { coverTime, pictureBox, pictureIn, shapeAt, stageAt, stageTheme, type TracksBody } from "@openclapper/model";
 import { drawObject, load, paint, paintOnPhoto, wordsReady } from "../drawn";
-import { stageTheme } from "./StageView";
 import { playedAt, shownBy, type World } from "./shown";
 
 async function drawStage(page: Document, body: TracksBody, t: number, world: World, w: number, h: number): Promise<HTMLCanvasElement> {

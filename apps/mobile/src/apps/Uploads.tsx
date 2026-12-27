@@ -51,7 +51,7 @@ function KeepProject() {
   const [bytes, setBytes] = useState(() => cacheBytes());
   return (
     <>
-      <Toggle icon="download" label="Keep the project on this device" meta={local.keepProject ? `Thumbnails and previews are kept here (${Math.round(bytes / 1e6)} MB); originals stay on the server.` : "Its thumbnails and previews are stored here, so Media works without a connection."}
+      <Toggle icon="download" label="Keep the project on this device" meta={local.keepProject ? `Its pictures are kept here (${Math.round(bytes / 1e6)} MB); the photos’ originals stay on the server.` : "The pictures of its photos, sketches, progressions and boards are stored here, so they show and play without a connection."}
         value={local.keepProject} onChange={(v) => { setSettings({ keepProject: v }); if (v) void keepOnPhone().then(() => setBytes(cacheBytes())); }} />
     </>
   );

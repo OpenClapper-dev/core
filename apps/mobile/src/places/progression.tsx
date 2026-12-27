@@ -1,85 +1,140 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { Animated, PixelRatio, Pressable, ScrollView, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { allClips, emptyTracks, lengthOf, pictureBox, pictureIn, stageAt, throughFrame, tracksOf, type OnStage } from "@openclapper/model";
+import { allClips, coverTime, edgeFrom, emptyTracks, hasClips, lengthOf, pictureBox, pictureIn, shapeAt, stageTheme, throughFrame, tracksOf, type Clip } from "@openclapper/model";
 import type { FileRec } from "../api";
+import { kindOf } from "../browse/kinds";
+import { roomOf } from "../drawing/box";
+import { inkOn, Shapes, Stencil, type Ink } from "../drawing/Drawing";
+import { fetchAhead, useSource } from "../media/cache";
 import { usePresets } from "../media/library";
-import { FIXED, IconButton, makeStyles, RADIUS, type } from "../ui";
-import { Picture, useSeen } from "./picture";
+import { FIXED, IconButton, makeStyles, num, RADIUS, type } from "../ui";
+import { StageClock, useHeard } from "./clock";
+import { clipsNear, motionOf, stepsOf, type Line } from "./motion";
+import { AWAY, NoPicture, Picture, seenOf, useSeen } from "./picture";
 
 /**
- * A shot's progression played back on the phone (docs/features/shots.md, "On the phone"): its stage on the clock, each photo
- * and sketch where its keyframes have it (packages/model, tracks.ts). What is drawn on the tracks themselves (a text, a
- * rectangle) is not shown yet; the controls say so. Used by the shot's form in Shots and by the shot sheet of the Shot
- * list; each keeps what is shown when nothing plays.
+ * A shot's progression played back on the phone (docs/features/shots.md, "On the phone"): its stage with every photo,
+ * sketch and drawn object where its keyframes have it (packages/model, tracks.ts), as the Studio's player shows it. Used
+ * by the shot's form in Shots and by the shot sheet of the Shot list; each keeps what is shown when no progression is.
  */
 
-/** The playback of one progression file (none: nothing to play); stops when another file is given. */
+/** A stage is this many units wide for what is drawn on it, as in the Studio. */
+const UNITS = 1000;
+/** The longest side a clip is laid out in, in device pixels: a preview has no more, and a view's bitmap has limits. */
+const MOST_PX = 2048;
+/** Play waits this long for pictures; then it runs with those that are there. */
+const WAIT_MS = 5000;
+
+/** The playback of one progression file (none: nothing to play); it starts anew when another file is given. */
 export function useProgression(file: FileRec | undefined, files: ReadonlyMap<string, FileRec>) {
-  const body = useMemo(() => (file ? tracksOf(file.body) : emptyTracks()), [file?.id, file?.body]);
-  const total = lengthOf(body);
-  // To step through it: the clips of the track at the back that shows files.
-  const steps = (body.tracks.find((t) => !t.hidden && t.clips.some((c) => c.kind === "file"))?.clips ?? []).filter((c) => c.kind === "file");
-  const drawn = allClips(body).filter((c) => c.kind === "drawn").length;
-  const [t, setT] = useState<number | null>(null);
-  useEffect(() => setT(null), [file?.id]);
-  // Playback on the clock.
-  const raf = useRef(0);
-  useEffect(() => {
-    if (t === null) return;
-    const t0 = Date.now() - t;
-    const tick = () => { const now = Date.now() - t0; if (now >= total) setT(null); else { setT(now); raf.current = requestAnimationFrame(tick); } };
-    raf.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf.current);
-  }, [t === null, total]);
-  /** The step playing now, or null. */
-  const playing = t !== null ? Math.max(0, steps.findLastIndex((c) => c.at <= t)) : null;
-  return { file, files, body, steps, drawn, total, t, setT, playing };
+  const version = file ? `${file.id}${file.updated_at}` : "";
+  // By version: the library reads the same body again and again, and a stage that runs is not built anew for it.
+  const body = useMemo(() => (file ? tracksOf(file.body) : emptyTracks()), [version]);
+  const total = lengthOf(body), steps = useMemo(() => stepsOf(body), [body]);
+  const [clock] = useState(() => new StageClock());
+  // As its picture shows it until it is played or stepped through.
+  useEffect(() => clock.set(total, coverTime(body)), [body]);
+  useEffect(() => () => clock.stop(), []);
+  const ready = async () => {
+    const pictures = allClips({ tracks: body.tracks.filter((t) => !t.hidden) }).flatMap((c) => seenOf(c.file ?? null, files)?.src ?? []);
+    await Promise.race([fetchAhead(pictures), new Promise((r) => setTimeout(r, WAIT_MS))]);
+  };
+  /** The step the playhead is in; -1 without any. */
+  const step = useHeard(clock, () => Math.max(steps.length ? 0 : -1, steps.findLastIndex((c) => c.at <= clock.now)));
+  return {
+    file, files, body, steps, total, clock, step,
+    toggle: () => { if (clock.playing || clock.waiting) clock.pause(); else void clock.play(ready); },
+    toEdge: (way: 1 | -1) => { const to = edgeFrom(body, clock.now, way); if (to !== undefined) clock.seek(to); },
+  };
 }
 export type Playback = ReturnType<typeof useProgression>;
 
-/** One photo or sketch on the stage, `w` × `h` large. */
-function ClipPicture({ s, files, w, h, stage }: { s: OnStage; files: ReadonlyMap<string, FileRec>; w: number; h: number; stage: number }) {
-  const { clip: c, at } = s, seen = useSeen(c.file ?? null, files), presets = usePresets();
+/** A line of a motion as the driver reads it; one that never changes is a plain value. */
+const run = (value: Animated.Value, l: Line) => (l.v.every((v) => v === l.v[0]) ? l.v[0] : value.interpolate({ inputRange: l.at, outputRange: l.v, extrapolate: "clamp" }));
+const turn = (value: Animated.Value, l: Line) => (l.v.every((v) => v === l.v[0]) ? `${l.v[0]}deg` : value.interpolate({ inputRange: l.at, outputRange: l.v.map((v) => `${v.toFixed(3)}deg`), extrapolate: "clamp" }));
+
+/** A clip on a stage of `w` × `h` dp, unseen while it is not its time; `bw` × `bh`: how large it is at size 1. `draw` fills a view as many times as large as it says. */
+function Moving({ c, value, w, h, bw, bh, off = 0, draw }: { c: Clip; value: Animated.Value; w: number; h: number; bw: number; bh: number; /** How far below the clip's middle what it shows has its own, at size 1. */ off?: number; draw: (laid: number, w: number, h: number) => React.ReactNode }) {
+  const most = MOST_PX / PixelRatio.get() / Math.max(bw, bh, 1);
+  const { m, style } = useMemo(() => {
+    const m = motionOf(c, w, h, most), y = off * m.laid;
+    return { m, style: { opacity: run(value, m.opacity), transform: [{ translateX: run(value, m.x) }, { translateY: run(value, m.y) }, { scale: run(value, m.scale) }, ...(y ? [{ translateY: y }] : []), { rotate: turn(value, m.rot) }] } };
+  }, [c, value, w, h, most, off]);
+  const vw = bw * m.laid, vh = bh * m.laid;
+  return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -vw / 2, top: -vh / 2, width: vw, height: vh, overflow: "hidden" }, style]}>{draw(m.laid, vw, vh)}</Animated.View>;
+}
+
+interface ClipProps { c: Clip; value: Animated.Value; w: number; h: number }
+/** A photo or a sketch, whole or cut to a frame; what cannot be shown says why in its place. */
+function FileClip({ c, value, w, h, files }: ClipProps & { files: ReadonlyMap<string, FileRec> }) {
+  const seen = useSeen(c.file ?? null, files), presets = usePresets(), { source, away, onError } = useSource(seen?.src ?? null);
   const photo = seen?.file.photo, cut = c.frame && photo ? throughFrame(photo, c.frame, presets) : null;
-  // A file that is gone, or has no picture yet: its place stays empty.
-  if (!seen?.src) return null;
-  const box = pictureBox(at, cut?.aspect ?? seen.aspect, stage), bw = box.w * w, bh = box.h * h, p = cut ? pictureIn(cut.crop) : { x: 0, y: 0, w: 1, h: 1 };
+  const box = pictureBox({ x: 0, y: 0, size: 1 }, cut?.aspect ?? seen?.aspect ?? w / h, w / h), p = cut ? pictureIn(cut.crop) : { x: 0, y: 0, w: 1, h: 1 };
+  const none = !seen ? { icon: "alert", says: "Missing file" } as const : away ? AWAY : !seen.src ? { icon: kindOf(seen.file.type).glyph, says: "No picture yet" } : null;
   return (
-    <View style={{ position: "absolute", left: box.x * w, top: box.y * h, width: bw, height: bh, overflow: "hidden", opacity: at.opacity, transform: [{ rotate: `${at.rot}deg` }] }}>
-      <Image source={seen.src} contentFit="fill" transition={0} style={{ position: "absolute", left: p.x * bw, top: p.y * bh, width: p.w * bw, height: p.h * bh }} />
-    </View>
+    <Moving c={c} value={value} w={w} h={h} bw={box.w * w} bh={box.h * h} draw={(_laid, vw, vh) => (none ? <NoPicture {...none} width={vw} height={vh} />
+      : source && <Image source={source} contentFit="cover" cachePolicy="disk" transition={0} onError={onError} style={{ position: "absolute", left: p.x * vw, top: p.y * vh, width: p.w * vw, height: p.h * vh }} />)} />
+  );
+}
+/** An object drawn on a track: its text, shape, stroke or stencil. */
+function DrawnClip({ c, value, w, h, ink }: ClipProps & { ink: Ink }) {
+  const H = (UNITS * h) / w, unit = w / UNITS, at = (size: number) => shapeAt(c, { x: 0.5, y: 0.5, size, rot: 0, opacity: 1 }), room = roomOf(at(1), UNITS, H);
+  return (
+    <Moving c={c} value={value} w={w} h={h} bw={room.w * unit} bh={room.h * unit} off={(room.y + room.h / 2 - H / 2) * unit} draw={(laid, vw, vh) => {
+      const o = at(laid);
+      if (o.kind === "stencil") { const fw = (o.w * w) / vw, fh = (o.h * h) / vh; return <Stencil o={{ ...o, x: (1 - fw) / 2, y: (1 - fh) / 2, w: fw, h: fh }} w={vw} h={vh} ink={ink} />; }
+      const mid = { x: room.x + room.w / 2, y: H / 2 + (room.y + room.h / 2 - H / 2) * laid };
+      return <Shapes shapes={[o]} w={vw} h={vh} W={UNITS} H={H} ink={ink} part={{ x: mid.x - (room.w * laid) / 2, y: mid.y - (room.h * laid) / 2, w: room.w * laid, h: room.h * laid }} />;
+    }} />
   );
 }
 
-/** The progression's stage at step `pick` (or where it plays), fitted into `width` × `height`. */
-export function ProgressionPicture({ p, pick, width, height }: { p: Playback; pick: number; width: number; height: number }) {
-  const { aspect, color } = p.body.stage, t = p.t ?? p.steps[Math.min(pick, p.steps.length - 1)]?.at ?? 0;
-  const w = Math.min(width, height * aspect), h = w / aspect;
+/** The progression's stage at its playhead, fitted into `width` × `height`. */
+export function ProgressionPicture({ p, width, height }: { p: Playback; width: number; height: number }) {
+  const { aspect, color } = p.body.stage, w = Math.min(width, height * aspect), h = w / aspect, ink = inkOn(stageTheme(color));
+  // Only the clips around the playhead are there; which they are changes seldom.
+  const near = useHeard(p.clock, () => clipsNear(p.body, p.clock.now).map((c) => c.id).join()), on = new Set(near.split(","));
+  if (!hasClips(p.body)) return <NoPicture icon="slideshow" says="Nothing on it yet" width={width} height={height} />;
   return (
     <View style={{ width, height, alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg }}>
-      <View style={{ width: w, height: h, overflow: "hidden", backgroundColor: typeof color === "string" ? color : FIXED.photoBg }}>
-        {stageAt(p.body, t).filter((s) => s.clip.kind === "file").map((s) => <ClipPicture key={s.clip.id} s={s} files={p.files} w={w} h={h} stage={aspect} />)}
+      <View style={{ width: w, height: h, overflow: "hidden", backgroundColor: ink(color) }}>
+        {p.body.tracks.flatMap((t) => (t.hidden ? [] : t.clips.filter((c) => on.has(c.id)))).map((c) => (c.kind === "drawn" ? <DrawnClip key={c.id} c={c} value={p.clock.value} w={w} h={h} ink={ink} /> : <FileClip key={c.id} c={c} value={p.clock.value} w={w} h={h} files={p.files} />))}
       </View>
     </View>
   );
 }
 
-/** Play or pause, what plays and its length, and its pictures as steps to pick (`on`: the one shown). */
-export function ProgressionControls({ p, title, on, onPick, thumbW = 96, inset = 16 }: { p: Playback; title: string; on: number | null; onPick: (i: number) => void; thumbW?: number; inset?: number }) {
+const seconds = (ms: number) => (ms / 1000).toFixed(1);
+/** The time as it runs. */
+function Time({ p }: { p: Playback }) {
+  const s = useStyles(), { clock } = p, now = useHeard(clock, () => seconds(clock.now)), waiting = useHeard(clock, () => clock.waiting);
+  return <Text style={s.meta}>{!p.total ? "Empty" : waiting ? "Fetching the pictures…" : `${now} / ${seconds(p.total)} s`}</Text>;
+}
+
+/** Play or pause, to the previous and the next edge of a clip, what plays and where it is, and its pictures as steps to pick. `on`: the stage is what is shown; `onShow`: it is asked for. */
+export function ProgressionControls({ p, title, on, onShow, thumbW = 96, inset = 16 }: { p: Playback; title: string; on: boolean; onShow?: () => void; thumbW?: number; inset?: number }) {
   const s = useStyles();
-  const { file, steps, drawn, total, t, setT } = p;
+  const { file, steps, total, clock } = p, busy = useHeard(clock, () => clock.playing || clock.waiting);
   if (!file) return null;
+  const edge = (way: 1 | -1) => { onShow?.(); p.toEdge(way); };
   return (
     <>
       <View style={[s.row, { paddingHorizontal: inset, paddingTop: 8, paddingBottom: 12 }]}>
-        <IconButton icon={t !== null ? "pause" : "play"} label={t !== null ? "Pause" : "Play the progression"} disabled={!total} onPress={() => setT(t !== null ? null : 0)} />
-        <Text style={s.meta}>{title} · {total ? `${(total / 1000).toFixed(1)} s` : "empty"}{t !== null ? ` · ${(t / 1000).toFixed(1)} s` : ""}{drawn ? ` · without what is drawn on it (${drawn}), see the Studio` : ""}</Text>
+        <IconButton icon={busy ? "pause" : "play"} label={busy ? "Pause" : "Play the progression"} disabled={!total} onPress={() => { onShow?.(); p.toggle(); }} />
+        <IconButton icon="skip-back" label="To the previous start or end of a clip" disabled={!total} onPress={() => edge(-1)} />
+        <IconButton icon="skip-forward" label="To the next start or end of a clip" disabled={!total} onPress={() => edge(1)} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={s.title} numberOfLines={1}>{title}</Text>
+          <Time p={p} />
+        </View>
       </View>
       {/* Not grown (a scroll view grows by default): in a taller column its steps would stretch. */}
-      <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 4, paddingHorizontal: Math.max(0, inset - 8) }}>
-        {steps.map((c, i) => <PictureThumb key={c.id} id={c.file!} files={p.files} w={thumbW} on={(p.playing ?? on) === i} label={`${(c.ms / 1000).toFixed(1)} s`} onPress={() => { setT(null); onPick(i); }} />)}
-      </ScrollView>
+      {steps.length > 0 && (
+        <ScrollView horizontal style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 4, paddingHorizontal: Math.max(0, inset - 8) }}>
+          {steps.map((c, i) => <PictureThumb key={c.id} id={c.file ?? ""} files={p.files} w={thumbW} on={on && p.step === i} label={`${seconds(c.ms)} s`} onPress={() => { onShow?.(); clock.seek(c.at); }} />)}
+        </ScrollView>
+      )}
     </>
   );
 }
@@ -98,7 +153,8 @@ export function PictureThumb({ id, files, w, on, label, onPress, onLongPress }: 
 
 const useStyles = makeStyles((c) => ({
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
-  meta: { ...type("small"), color: c.textDim, flexShrink: 1 },
+  title: { ...type("small", "semibold"), color: c.text },
+  meta: { ...type("small"), ...num, color: c.textDim },
   thumb: { padding: 2, borderRadius: RADIUS.sm, borderWidth: 2, borderColor: "transparent" },
   thumbOn: { borderColor: c.accent },
   thumbText: { ...type("small"), fontSize: 12, color: c.text, marginTop: 2 },

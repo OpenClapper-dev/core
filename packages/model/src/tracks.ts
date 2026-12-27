@@ -249,6 +249,38 @@ export function coverTime(b: Pick<TracksBody, "tracks">): number {
   return [...new Set(times)].sort((x, y) => x - y).find(seen) ?? 0;
 }
 
+/** The next start or end of a clip after `t`, or the one before it; undefined: there is none. */
+export function edgeFrom(b: Pick<TracksBody, "tracks">, t: number, way: 1 | -1): number | undefined {
+  const all = [0, ...allClips(b).flatMap((c) => [c.at, endOf(c)])].sort((x, y) => x - y);
+  return way > 0 ? all.find((x) => x > t + 1) : all.filter((x) => x < t - 1).at(-1);
+}
+
+/** Between two keyframes that go smoothly: this many straight pieces, too short to be told from the curve. */
+const PIECES = 24;
+/**
+ * How a property goes while its clip lasts, as points in time with straight lines between them: for an animation that
+ * runs without asking `placementAt` for every picture (the phone's). A jump is two points at one time, half a millisecond
+ * early: times are whole, and at that time the new value holds already.
+ */
+export function curveOf<P extends KeyProp>(c: Clip, prop: P): { at: number; v: KeyValue<P> }[] {
+  const list = keysOf(c, prop), out: { at: number; v: KeyValue<P> }[] = [];
+  const cuts = [...new Set([0, ...list.map((k) => k.at).filter((at) => at > 0 && at < c.ms), c.ms])];
+  for (let i = 0; i + 1 < cuts.length; i++) {
+    const a = cuts[i], b = cuts[i + 1], from = list.filter((k) => k.at <= a).at(-1), moves = !!from && !from.hold && list.some((k) => k.at > a);
+    const start = i && list.filter((k) => k.at < a).at(-1)?.hold ? a - 0.5 : a, n = moves ? PIECES : 1;
+    for (let k = 0; k < n; k++) out.push({ at: k ? a + ((b - a) * k) / n : start, v: valueAt(c, prop, a + ((b - a) * k) / n) });
+    out.push({ at: !moves && from?.hold && b < c.ms ? b - 0.5 : b, v: moves ? valueAt(c, prop, b) : valueAt(c, prop, a) });
+  }
+  return out;
+}
+
+/** The theme a stage has whatever the page's is: dark, unless its colour is a light one of one's own. */
+export function stageTheme(c: Colour): "light" | "dark" {
+  if (typeof c !== "string") return "dark";
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 150 ? "light" : "dark";
+}
+
 /** The box of a picture on a stage, in fractions of it: at size 1 as large as fits whole, whatever its shape. */
 export function pictureBox(p: Pick<Placement, "x" | "y" | "size">, picture: number, stage: number): { x: number; y: number; w: number; h: number } {
   const w = Math.min(1, picture / stage) * p.size, h = Math.min(1, stage / picture) * p.size;

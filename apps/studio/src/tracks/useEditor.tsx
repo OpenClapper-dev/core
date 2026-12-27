@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Dragged } from "@openclapper/design";
 import { useDraw, useDrawView, type DrawMenuEntry, type Obj } from "@openclapper/draw";
 import {
-  addOver, addTrack, allClips, clipOf, coverSize, emptyTracks, endOf, fileClip, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
+  addOver, addTrack, allClips, clipOf, coverSize, edgeFrom, emptyTracks, endOf, fileClip, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
   type Clip, type KeyProp, type TracksBody, type TracksKind,
 } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -207,7 +207,7 @@ export function useTracksEditor(o: EditorInput) {
     if (to !== undefined) { clock.pause(); clock.seek(to); }
   };
   /** To the next start or end of a clip. */
-  const toEdge = (way: 1 | -1) => { const at = clock.now, all = [0, ...allClips(body).flatMap((c) => [c.at, endOf(c)])].sort((a, b) => a - b), to = way > 0 ? all.find((x) => x > at + 1) : all.filter((x) => x < at - 1).at(-1); if (to !== undefined) { clock.pause(); clock.seek(to); } };
+  const toEdge = (way: 1 | -1) => { const to = edgeFrom(body, clock.now, way); if (to !== undefined) { clock.pause(); clock.seek(to); } };
   const seek = (at: number) => { clock.pause(); clock.seek(at); };
 
   // ---------- Keys ----------
