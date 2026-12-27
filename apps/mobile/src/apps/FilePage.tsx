@@ -10,10 +10,6 @@ import { SketchPage, SketchWeb, EditorWeb } from "./SketchView";
 import { PhotoPage } from "./PhotoPage";
 import { PlaceForm } from "./PlaceForm";
 
-/** The types with a page on the phone. */
-export const PAGES: readonly string[] = ["photo", "sketch", "board", "shot", "set", "location"];
-export const hasPage = (type: string) => PAGES.includes(type);
-
 /**
  * One file opened over a list, in its type's own page (#597): the same from Files and from the app of the type.
  * `list` and `go`: the photos to step through (#557), and going to one of them; `open`: another file the page names;
@@ -25,7 +21,7 @@ export function FilePage({ f, shelf, active, back, list, go, open, editing = fal
   // The editors in a web view and the form of a shot take Android's back themselves.
   useBack(["photo", "sketch", "board"].includes(f.type) && !drawing ? back : null, active);
   if (f.type === "sketch") return drawing ? <SketchWeb active={active} id={f.id} name={shelf.names.label(f)} onClose={() => setDrawing(false)} /> : <SketchPage sketch={f} back={back} onEdit={() => setDrawing(true)} />;
-  if (f.type === "board") return drawing ? <BoardWeb board={f} shelf={shelf} active={active} onClose={() => setDrawing(false)} />
+  if (f.type === "board") return drawing ? <BoardWeb board={f} shelf={shelf} active={active} onClose={() => setDrawing(false)} page={(p) => <FilePage {...p} shelf={shelf} />} />
     : <BoardPage board={f} shelf={shelf} back={back} onEdit={() => { if (canCall()) setDrawing(true); else toast("Editing a board needs a connection", "danger"); }} />;
   if (f.type !== "photo") return <PlaceForm key={f.id} f={f} files={shelf.map} active={active} back={back} open={open} />;
   const photo = lib.photos.find((p) => p.id === f.id);
