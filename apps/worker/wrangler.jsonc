@@ -25,11 +25,13 @@
   ],
   // Live layout preview (issue #50): one room per user relays the edited layout to the phone.
   "durable_objects": {
-    "bindings": [{ "name": "PREVIEW", "class_name": "PreviewRoom" }, { "name": "CANVAS_LIVE", "class_name": "CanvasRoom" }]
+    "bindings": [{ "name": "PREVIEW", "class_name": "PreviewRoom" }, { "name": "LIVE", "class_name": "LiveRoom" }]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["PreviewRoom"] },
-    { "tag": "v2", "new_sqlite_classes": ["CanvasRoom"] }
+    { "tag": "v2", "new_sqlite_classes": ["CanvasRoom"] },
+    // It serves every file with a lock, not one app's (#610).
+    { "tag": "v3", "renamed_classes": [{ "from": "CanvasRoom", "to": "LiveRoom" }] }
   ],
   "d1_databases": [
     {

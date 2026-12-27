@@ -6,16 +6,16 @@ import { assertAccess } from "./tenancy.ts";
 import type { Ctx, Env } from "./index.ts";
 
 /**
- * A file watched live (docs/features/canvas.md, "Live updates"): one Durable Object per lockable file (a canvas,
- * a shot, a timeline; the class keeps its first name, CanvasRoom) that is
+ * A file watched live (docs/features/sketch.md, "Live updates"): one Durable Object per lockable file (a sketch,
+ * a shot, a timeline) that is
  * open in a project set to realtime. The window that holds the edit lock connects as the editor and sends
  * what it changes; every other window connects as a viewer and gets it. Nothing is stored here: saves
- * still go to D1 through the lock, a viewer that connects reads the canvas from the API, and the room
+ * still go to D1 through the lock, a viewer that connects reads the sketch from the API, and the room
  * sleeps (hibernation) between messages.
  *
  * Editor → room: `{ type: "doc", body, base?, refs? }` (the file after a change, throttled by the editor),
  * `{ type: "draft", draft }` (a stroke being drawn; null when it ends), `{ type: "held" }` (after each renewal),
- * `{ type: "saved" }` (after a save, when the canvas was too large to send).
+ * `{ type: "saved" }` (after a save, when the sketch was too large to send).
  * Room → viewers: the same `doc`, `draft` and `saved`, and `{ type: "editor", by, until?, holder? }` when an editor
  * connects, renews or leaves (by: a user id, or null; until: the lock's end when known; holder: the window's token, so
  * a window whose lock another window of the same person took over learns it at once, #556).
@@ -25,7 +25,7 @@ import type { Ctx, Env } from "./index.ts";
  * any client, the device's Flows editor included. Only the content (`doc`, `draft`) waits for a realtime project.
  */
 
-/** Larger messages are dropped: the editor then sends none and viewers read the canvas from the API after each save. */
+/** Larger messages are dropped: the editor then sends none and viewers read the sketch from the API after each save. */
 export const MAX_LIVE_BYTES = 1024 * 1024;
 
 const readHolder = (v: string | null) => {
@@ -49,11 +49,11 @@ export function registerLiveRoutes(r: Router<Ctx>) {
     else throw new HttpError(400, "name a root: project_id, or home");
     const to = new URL(request.url);
     to.search = new URLSearchParams({ role: "viewer", user: tenant.userId, holder: "root-watcher" }).toString();
-    return env.CANVAS_LIVE.get(env.CANVAS_LIVE.idFromName(`root:${key}`)).fetch(new Request(to, request));
+    return env.LIVE.get(env.LIVE.idFromName(`root:${key}`)).fetch(new Request(to, request));
   });
 
   /** The live socket of a lockable file (`?holder=`): the editor when this window holds the lock, else a viewer. */
-  r.on("GET", "/api/canvases/:id/live", async (ctx, { id }) => {
+  r.on("GET", "/api/files/:id/live", async (ctx, { id }) => {
     const { env, request, url, tenant } = ctx;
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") throw new HttpError(426, "websocket upgrade expected");
     const f = await accessFile(ctx, assertUuid(id, "id"), "viewer");
@@ -65,7 +65,7 @@ export function registerLiveRoutes(r: Router<Ctx>) {
     const editor = row.lock_by === tenant.userId && row.lock_holder === holder && !!row.lock_until && row.lock_until > new Date().toISOString();
     const to = new URL(request.url);
     to.search = new URLSearchParams({ role: editor ? "editor" : "viewer", user: tenant.userId, holder }).toString();
-    return env.CANVAS_LIVE.get(env.CANVAS_LIVE.idFromName(f.id)).fetch(new Request(to, request));
+    return env.LIVE.get(env.LIVE.idFromName(f.id)).fetch(new Request(to, request));
   });
 }
 
@@ -75,7 +75,7 @@ export function registerLiveRoutes(r: Router<Ctx>) {
  */
 export async function tellRoom(env: Env, fileId: string, msg: { type: "lock"; by: string | null; until: string | null; holder?: string } | { type: "saved" }) {
   try {
-    await env.CANVAS_LIVE.get(env.CANVAS_LIVE.idFromName(fileId)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ file: fileId, ...msg }) }));
+    await env.LIVE.get(env.LIVE.idFromName(fileId)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ file: fileId, ...msg }) }));
   } catch (e) { console.warn("live: room not told", fileId, e); }
 }
 
@@ -88,14 +88,14 @@ export const MAX_NAMED = 16;
  */
 export async function rootChanged(env: Env, root: string, files: string[] | null = null) {
   try {
-    await env.CANVAS_LIVE.get(env.CANVAS_LIVE.idFromName(`root:${root}`)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "changed", ...(files ? { files } : {}) }) }));
+    await env.LIVE.get(env.LIVE.idFromName(`root:${root}`)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "changed", ...(files ? { files } : {}) }) }));
   } catch (e) { console.warn("live: root not told", root, e); }
 }
 
 type Role = "editor" | "viewer";
 interface Who { user: string; holder: string }
 
-export class CanvasRoom extends DurableObject<Env> {
+export class LiveRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/notify") return this.notify(await request.json());

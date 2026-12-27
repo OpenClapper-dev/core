@@ -3,24 +3,23 @@
 // takes; a click selects a file and shows it large below, a double click, Enter, the plus or a drag adds it.
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
-import { AppIcon, Badge, Button, Chip, cx, dragThing, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
-import { belongings, editTargets, type CanvasBody, type OwnerType, type PresetBody } from "@openclapper/model";
+import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
+import { belongings, editTargets, type OwnerType } from "@openclapper/model";
 import { renderUrl, type FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
 import { count } from "./count";
-import { fileSlate, kindOf } from "./fileKinds";
+import { kindOf } from "./fileKinds";
 import { dragFiles, openFile } from "./fileOps";
 import * as store from "./files";
 import { contextMenu, toast } from "./hosts";
 import { bind, keysIn } from "./keys";
-import { presetsIn } from "./optics";
-import { PICTURE, withPhotos } from "./picking";
+import { withPhotos } from "./picking";
 import { useProjects } from "./projects";
 import { PropertySections } from "./propertyEditors";
 import { labelOf, ownNameOf, readerOf } from "./props";
 import { Pic } from "./shots/Pic";
-import { see, type PicCtx, type PicRef, type Seen } from "./shots/picture";
+import { see, type Seen } from "./shots/picture";
 import { keyFor } from "./shortcuts";
 import { blocksOf } from "./timeline/cut";
 
@@ -35,9 +34,7 @@ export interface FilesTarget {
   used: (id: string) => number;
   /** It takes a file more than once, and says how often it has it; else a file that is in it cannot be added. */
   again?: boolean;
-  /** It takes one frame of a canvas too. */
-  frames?: boolean;
-  add: (refs: PicRef[]) => void;
+  add: (ids: string[]) => void;
 }
 
 const OWN_WINDOW: readonly OwnerType[] = ["set", "location"];
@@ -50,7 +47,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   projectId: string;
   /** Where files go; the first is what a double click, Enter and the plus add to. */
   targets: readonly FilesTarget[];
-  /** What the window takes, in words: "photos and canvases only". */
+  /** What the window takes, in words: "photos and sketches only". */
   takes?: string;
   /** Nothing can be added now (somebody else edits). */
   disabled?: boolean;
@@ -84,7 +81,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   const add = (t: FilesTarget, list: readonly FileRec[]) => {
     if (disabled) return;
     const into = fresh(t, list);
-    if (into.length) t.add(into.map((f) => ({ to: f.id })));
+    if (into.length) t.add(into.map((f) => f.id));
     else if (withPhotos(list, b.photosIn).some((f) => t.used(f.id))) toast(`Already in ${t.where}`, { tone: "info" });
   };
   /** A double click or Enter: into a folder or a collection, anything else is added. */
@@ -146,20 +143,18 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   );
 }
 
-/** A picture inside a file, to look at and, where it stands for something of its own, to add. */
-interface Member { key: string; label: string; seen: Seen | null; overlay?: string | null; ref: PicRef | null }
+/** A picture inside a file, to look at. */
+interface Member { key: string; label: string; seen: Seen | null; overlay?: string | null }
 
-/** The pictures a file holds, in order: a collection's photos, a canvas and its frames, a shot as a timeline plays it. */
-function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, ctx: PicCtx, photosIn: (c: FileRec) => FileRec[]): Member[] {
-  if (f.type === "collection") return photosIn(f).map((p) => ({ key: p.id, label: labelOf(p), seen: see({ to: p.id }, ctx), ref: { to: p.id } }));
+/** The pictures a file holds, in order: a collection's photos, a photo or a sketch itself, a shot as a timeline plays it. */
+function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, photosIn: (c: FileRec) => FileRec[]): Member[] {
+  if (f.type === "collection") return photosIn(f).map((p) => ({ key: p.id, label: labelOf(p), seen: see(p.id, map) }));
   if (f.type === "shot") {
     const over = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o?.rendered ? renderUrl(o, "render") : null; };
     const segs = blocksOf([{ id: "preview", file: f.id, ms: 1 }], map)[0]?.segs ?? [];
-    return segs.map((s, i) => ({ key: String(i), label: `Picture ${i + 1}`, seen: s.ref ? see(s.ref, ctx, s.def ?? null) : null, overlay: over(s.overlay), ref: null }));
+    return segs.map((s, i) => ({ key: String(i), label: `Picture ${i + 1}`, seen: s.ref ? see(s.ref, map) : null, overlay: over(s.overlay) }));
   }
-  if (f.type !== "photo" && f.type !== "canvas") return [];
-  const frames = f.type === "canvas" ? (f.body as unknown as CanvasBody | undefined)?.frames ?? [] : [];
-  return [{ key: "", label: "As a whole", seen: see({ to: f.id }, ctx), ref: { to: f.id } }, ...frames.map((x) => ({ key: x.id, label: x.name, seen: see({ to: f.id, frame: x.id }, ctx), ref: { to: f.id, frame: x.id } }))];
+  return f.type === "photo" || f.type === "sketch" ? [{ key: "", label: labelOf(f), seen: see(f.id, map) }] : [];
 }
 
 /** What is selected, below the list: the picture, what it is called, a few facts, what one does with it, its properties. */
@@ -168,20 +163,15 @@ function Preview({ b, shown, wide, projectId, targets, disabled, fresh, used, ad
   fresh: (t: FilesTarget, list: readonly FileRec[]) => FileRec[]; used: (t: FilesTarget, f: FileRec) => number; add: (t: FilesTarget, list: readonly FileRec[]) => void;
 }) {
   const { map, all } = b, one = shown.length === 1 ? shown[0] : null, coll = one?.type === "collection" ? one : null;
-  const ctx = useMemo((): PicCtx => ({ files: map, presets: new Map(presetsIn(all).map((p) => [p.id, p.body as PresetBody])) }), [map]);
-  const members = useMemo(() => (one ? membersOf(one, map, ctx, b.photosIn) : []), [one, ctx]);
+  const members = useMemo(() => (one ? membersOf(one, map, b.photosIn) : []), [one, map]);
   // One picture of several, picked in the strip. A collection starts as itself, any other file with its first picture.
   const [key, setKey] = useState<string | null>(null);
   const picked = members.find((m) => m.key === key) ?? null, large = picked ?? (coll ? null : members[0] ?? null);
   /** The file that is looked at: the photo picked out of a collection, else what is selected. */
   const look = coll && picked ? map.get(picked.key)! : one;
   const acts = look ? [look] : shown;
-  const frame = !coll && picked?.ref?.frame ? picked.ref : null;
   const pile = large ? [] : withPhotos(shown, b.photosIn), into = editTargets(shown, b.photosIn);
-  const drag = (e: PointerEvent) => {
-    if (frame && look) dragThing(e, () => PICTURE.of(frame, { icon: <AppIcon {...fileSlate(look)} size={20} />, name: `${labelOf(look)} · ${picked!.label}` }));
-    else dragFiles(e, map, () => acts);
-  };
+  const drag = (e: PointerEvent) => dragFiles(e, map, () => acts);
   const facts: [string, string][] = !look ? [] : [
     ["Type", kindOf(look.type).label],
     ...(look.type === "collection" ? [["Holds", b.facts(look)] as [string, string]] : []),
@@ -190,15 +180,13 @@ function Preview({ b, shown, wide, projectId, targets, disabled, fresh, used, ad
   ];
   const button = (t: FilesTarget, i: number) => {
     const n = fresh(t, acts).length;
-    // A frame of a canvas is something of its own only where frames are taken.
-    if (frame && t.frames) return <Button key={t.id} size="sm" variant={i ? "secondary" : "primary"} icon="plus" disabled={disabled} onClick={() => t.add([frame])}>Add the frame to {t.where}</Button>;
     return n > 0 && <Button key={t.id} size="sm" variant={i ? "secondary" : "primary"} icon="plus" disabled={disabled} onClick={() => add(t, acts)}>{look && look.type !== "collection" ? `Add to ${t.where}` : `Add ${count(n, coll ? "photo" : "file")} to ${t.where}`}</Button>;
   };
   return (
     <section className={cx("st-pick", wide && "st-pick--wide")} aria-label="Selected">
       <div className="st-pick__look">
         <div className="st-pick__art" onPointerDown={disabled ? undefined : drag}>
-          {large ? (large.seen ? <span className="sh-box"><Pic seen={large.seen} mode={frame ? "mask" : "crop"} overlay={large.overlay} /></span> : <EmptyState icon={kindOf(one!.type).glyph} title="No picture yet" />)
+          {large ? (large.seen ? <span className="sh-box"><Pic seen={large.seen} overlay={large.overlay} /></span> : <EmptyState icon={kindOf(one!.type).glyph} title="No picture yet" />)
             : pile.length ? <span className="st-pick__pile" style={{ "--n": Math.min(pile.length, 4) }}>{pile.slice(0, 4).map((p) => <span key={p.id}>{b.art.card(p).art}</span>)}{pile.length > 4 && <b>+{pile.length - 4}</b>}</span>
             : one && b.art.icon(one, 64)}
         </div>

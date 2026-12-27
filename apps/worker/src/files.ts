@@ -1,10 +1,10 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, MAX_BULK, MAX_CONTAINER_DEPTH, MAX_FILE_NAME,
-  insideError, nameError, placementError, type Body, type CanvasBody, type FileType, type PresetBody, type Progression, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
+  insideError, nameError, placementError, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
-import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, defaultFrameStatements, frameStatements, removeRenders, renderKeys } from "./canvas.ts";
+import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
 import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
 import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
@@ -29,7 +29,7 @@ interface FileRow {
   ph_original?: number | null; ph_preview?: number | null; ph_thumbnail?: number | null; ph_aov_h?: number | null; ph_aov_v?: number | null; ph_aov_source?: string | null; ph_device?: string | null; ph_frame?: string | null; ph_frames?: string | null; ph_taken_hidden?: number | null;
 }
 /** Everything but the body: a list never carries bodies unless asked. */
-const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type = 'canvas' THEN EXISTS (SELECT 1 FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail') END AS rendered";
+const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type = 'sketch' THEN EXISTS (SELECT 1 FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail') END AS rendered";
 /** A photo's facts next to its file: joined into every list and single read, so Media needs one request. */
 const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden";
 const PHOTO_JOIN = "LEFT JOIN photos ph ON ph.file_id = f.id";
@@ -54,7 +54,7 @@ function toApi(f: FileRow, withBody: boolean) {
     lock: locked ? { by: f.lock_by, until: f.lock_until } : null,
     body_version: f.body_version,
     ...(withBody ? { body: parseBody(f) } : {}),
-    // A canvas: whether it was ever saved in an editor, which stores its picture and thumbnail.
+    // A sketch: whether it was ever saved in an editor, which stores its picture and thumbnail.
     ...(f.rendered != null ? { rendered: !!f.rendered } : {}),
     ...(f.binned_with !== undefined ? { binned_with: f.binned_with } : {}),
     ...(f.ph_origin ? {
@@ -423,7 +423,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const container = b.container === undefined ? stored?.container ?? null : b.container === null ? null : assertUuid(b.container, "container");
     if (internalOf && container) throw new HttpError(400, "an internal file sits in no container");
     if (stored?.fixed && (name !== stored.name || container !== stored.container)) throw new HttpError(400, `the ${stored.name} folder cannot be renamed or moved`);
-    // One editor at a time: a file someone else holds is read-only (canvas.ts). A file without a lock of its
+    // One editor at a time: a file someone else holds is read-only (sketches.ts). A file without a lock of its
     // own made inside one with a lock (a shot's progression) is edited under its parent's lock.
     if (stored) await assertNotLocked(ctx, fid, t.type);
     const parent = internalOf ? await env.DB.prepare("SELECT f.id, f.type, f.project_id, f.home_of, f.deleted_at FROM files f WHERE f.id = ?1").bind(internalOf).first<FileRow>() : null;
@@ -481,10 +481,6 @@ export function registerFileRoutes(r: Router<Ctx>) {
       ).bind(fid, root.projectId, root.userId, t.type, name, container, internalOf, tenant.userId, at, JSON.stringify(save!.body), save!.version));
     }
     if (save?.refs) stmts.push(...writeRefs(env, fid, save.refs));
-    // A canvas's frames are kept where the server can find them (is a preset's lens in use).
-    if (t.type === "canvas" && save) stmts.push(...frameStatements(env, fid, save.body as unknown as CanvasBody));
-    // A progression's default frame from a preset uses that lens as much as a frame on a canvas does.
-    if (t.type === "progression" && save) stmts.push(...defaultFrameStatements(env, fid, (save.body as unknown as Progression).frame));
     // What changes inside a file under its parent's lock changes the parent: its watchers read it again.
     if (underParent) stmts.push(env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(parent!.id, at));
     if (fitted) stmts.push(...fitted.stmts);
@@ -649,15 +645,15 @@ export function registerFileRoutes(r: Router<Ctx>) {
       const next = (JSON.parse(v.value) as string[]).map((x) => ids.get(x) ?? x);
       if (JSON.stringify(next) !== v.value) stmts.push(env.DB.prepare("UPDATE property_values SET value = ?3 WHERE file_id = ?1 AND definition_id = ?2").bind(ids.get(v.file_id), v.definition_id, JSON.stringify(next)));
     }
-    // Bodies that name files by id (a canvas's placed pictures) follow the copies.
+    // Bodies that name files by id (a timeline's clips) follow the copies.
     const remapping = tree.filter((f) => fileType(f.type)?.remap);
     if (remapping.length) {
       const { results } = await env.DB.prepare("SELECT id, type, body FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(list(remapping.map((f) => f.id))).all<FileRow>();
       for (const f of results) stmts.push(env.DB.prepare("UPDATE files SET body = ?2 WHERE id = ?1").bind(ids.get(f.id), JSON.stringify(fileType(f.type)!.remap!(parseBody(f), ids))));
     }
     await env.DB.batch(stmts);
-    const canvases = tree.filter((f) => f.type === "canvas");
-    if (canvases.length) await copyRenders(env, new Map(canvases.map((f) => [f.id, ids.get(f.id)!])));
+    const sketches = tree.filter((f) => f.type === "sketch");
+    if (sketches.length) await copyRenders(env, new Map(sketches.map((f) => [f.id, ids.get(f.id)!])));
     return json({ file: await fileOut(env, copyId) }, 201);
   });
 

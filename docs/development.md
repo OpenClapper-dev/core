@@ -70,7 +70,7 @@ The Vite dev servers watch their shared packages' folders as a whole (the Studio
 
 Local D1 and R2 state lives in `apps/worker/.wrangler/state` (delete it to start fresh, then `make init`). Local data is separate from production: say which one you mean. A checkout from before the rewrite's schema baseline (step B0, #372) holds the first app's database, on which the new baseline fails: delete that folder once and run `make init`.
 
-Demo data: `pnpm dev:seed [count]` (Worker running) adds 30 photos by default to a project "Stock demo", with stock pictures from picsum.photos in three sizes, stated EXIF (so each has an angle of view), three collections, an optics preset, and on the photos "taken" with the camera the frame it was taken with. Ids come from the seed, so a re-run adds nothing twice. It signs in as `dev@localhost` (or `SEED_EMAIL` / `SEED_PASSWORD`) and refuses any API other than localhost.
+Demo data: `pnpm dev:seed [count]` (Worker running) adds 30 photos by default to a project "Stock demo", with stock pictures from picsum.photos in three sizes, stated EXIF (so each has an angle of view), three collections, an optics preset, and on the photos "taken" with the camera the frame it was taken with. Ids come from the seed, so a re-run adds nothing twice. It signs in as `dev@localhost` (or `SEED_EMAIL` / `SEED_PASSWORD`) and refuses any API other than localhost. Then two sketches (one on paper, one on a photo), a shot with an internal sketch and a progression, and a timeline; a sketch gets its picture when it is first saved in the editor.
 
 API smoke tests with `curl` against `localhost:8787` sign in first, as everywhere (`dev@localhost` / `openclapper-local-dev`, from `make init`):
 
@@ -142,7 +142,7 @@ A query after any of them keeps state: `?theme=dark`, and whatever the board's f
 
 ## The stencils
 
-The stencil picker's set (#553, [canvas](features/canvas.md), "Stencils") is a committed data file, `packages/draw/src/stencil-set.json`: Tabler's outline icons without its brand logos (4,855) and eight film glyphs drawn in-house, each with its name, tags and drawing as path data. Nothing imports its content: `stencilSet.ts` has only its address (`?url`), so a build writes it as a file of its own and the picker fetches it. It is not a dependency; it is written again when `TABLER_VERSION` in `packages/design/src/core/glyphs.ts` changes (a test fails until then):
+The stencil picker's set (#553, [sketch](features/sketch.md), "Stencils") is a committed data file, `packages/draw/src/stencil-set.json`: Tabler's outline icons without its brand logos (4,855) and eight film glyphs drawn in-house, each with its name, tags and drawing as path data. Nothing imports its content: `stencilSet.ts` has only its address (`?url`), so a build writes it as a file of its own and the picker fetches it. It is not a dependency; it is written again when `TABLER_VERSION` in `packages/design/src/core/glyphs.ts` changes (a test fails until then):
 
 ```sh
 curl -sSfLO https://registry.npmjs.org/@tabler/icons/-/icons-3.51.0.tgz && tar xzf icons-3.51.0.tgz   # in an empty folder outside the checkout

@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { GLYPHS, glyphPaths } from "@openclapper/design/glyphs";
 import { modelOf } from "@openclapper/ext-hardware";
-import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, STROKE_UNIT, taper, textDrawing, type CanvasObject, type DrawPoint } from "@openclapper/model";
+import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, STROKE_UNIT, taper, textDrawing, type DrawObject, type DrawPoint } from "@openclapper/model";
 import {
   beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
   type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart,
@@ -114,10 +114,10 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
 const DRAWN_FONT = type("body", "bold").fontFamily;
 
 /** A colour of the drawing: its own, or a categorical one (1–8) as the dark paper shows it. */
-const ink = (c: CanvasObject["stroke"] | null | undefined) => (typeof c === "string" ? c : c ? STAGE_TRACK_COLOURS[c - 1] ?? STAGE_INK.rim : STAGE_INK.rim);
+const ink = (c: DrawObject["stroke"] | null | undefined) => (typeof c === "string" ? c : c ? STAGE_TRACK_COLOURS[c - 1] ?? STAGE_INK.rim : STAGE_INK.rim);
 
 /** A stencil in its box, on a paper of `w` × `h` dp. */
-function Stencil({ o, w, h }: { o: CanvasObject; w: number; h: number }) {
+function Stencil({ o, w, h }: { o: DrawObject; w: number; h: number }) {
   const side = Math.min(o.w * w, o.h * h), c = ink(o.stroke);
   // One from before #553 has only a glyph's name until its flow's stage is changed in the Studio.
   const { path, solid } = o.path ? { path: o.path, solid: o.solid } : glyphPaths((GLYPHS[o.icon as IconName] ?? GLYPHS.stencil)[1]);
@@ -131,8 +131,8 @@ function Stencil({ o, w, h }: { o: CanvasObject; w: number; h: number }) {
   );
 }
 
-/** One drawn object, in the paper's units (W wide: 1000 on a paper of STAGE_COLS squares), as the Studio's canvas draws it. */
-function Drawn({ o, W, vh }: { o: CanvasObject; W: number; vh: number }) {
+/** One drawn object, in the paper's units (W wide: 1000 on a paper of STAGE_COLS squares), as the Studio's sketch draws it. */
+function Drawn({ o, W, vh }: { o: DrawObject; W: number; vh: number }) {
   const c = ink(o.stroke), cx = (o.x + o.w / 2) * W, cy = (o.y + o.h / 2) * vh;
   const turn = o.rot ? `rotate(${o.rot} ${cx} ${cy})` : undefined;
   if (o.kind === "pen" || o.kind === "line" || o.kind === "arrow") {

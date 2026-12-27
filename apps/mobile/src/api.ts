@@ -111,13 +111,13 @@ export interface FileRec {
   id: string; project_id: string | null; type: string; name: string; container: string | null; internal_of: string | null; fixed: string | null;
   created_at: string; updated_at: string; created_by: string | null; deleted_at: string | null;
   body_version: number; body?: Record<string, unknown>; photo?: PhotoFacts;
-  /** A canvas: whether its picture is stored (it was saved in an editor; naming it is not that). */
+  /** A sketch: whether its picture is stored (it was saved in an editor; naming it is not that). */
   rendered?: boolean;
   /** Property values by definition id (lists read with values=1, single files always). */
   values?: Record<string, unknown>;
   /** The file's references (single files always). */
   refs?: { kind: string; to: string; data: Record<string, unknown> | null; missing?: boolean }[];
-  /** Who edits it now (a shot, a canvas), and until when that holds without a renewal. */
+  /** Who edits it now (a shot, a sketch), and until when that holds without a renewal. */
   lock?: { by: string | null; until: string } | null;
 }
 export type Root = { project_id: string } | { home: true };
@@ -188,8 +188,8 @@ export async function putPhotoPart(id: string, part: ImageSize, file: File, type
     throw new ApiError(res.status, msg);
   }
 }
-/** A canvas's render or thumbnail, versioned by the file's last change; load it with `authHeaders()`. */
-export const canvasImageUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "thumbnail") => `${API_URL}/api/canvases/${f.id}/image?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;
+/** A sketch's render or thumbnail, versioned by the file's last change; load it with `authHeaders()`. */
+export const sketchImageUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "thumbnail") => `${API_URL}/api/sketches/${f.id}/image?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;
 /** The address that opens a page of the Studio in a web view, signed in with this session (GET /api/web). */
 export const webUrl = (path: string) => `${API_URL}/api/web?to=${encodeURIComponent(path)}`;
 /** Where an image of a photo is; load it with `authHeaders()`. */

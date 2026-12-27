@@ -1,10 +1,10 @@
-// An editor alone, for the phone and tablet app's web view (docs/features/canvas.md, "The tablet"): a canvas, or a
-// photo's framing mode (docs/features/media.md): `#/embed/canvas|photo/<id>?theme=light|dark`. No desktop, no taskbar: the app around it has its own header.
+// An editor alone, for the phone and tablet app's web view (docs/features/sketch.md, "The tablet"): a sketch, or a
+// photo's framing mode (docs/features/media.md): `#/embed/sketch|photo/<id>?theme=light|dark`. No desktop, no taskbar: the app around it has its own header.
 // The session arrives as the cookie the web route set (GET /api/web).
 import { useEffect, useState } from "preact/hooks";
 import { EmptyState, Spinner } from "@openclapper/design";
 import * as api from "./api";
-import { Editing } from "./apps/CanvasApp";
+import { Editing } from "./apps/SketchApp";
 import { byId, useRoot } from "./files";
 import { saveFrames } from "./framing/frames";
 import { PhotoEditor } from "./framing/PhotoEditor";
@@ -24,7 +24,7 @@ export type EmbedView = (p: { file: api.FileRec; projectId: string }) => preact.
 const embeds = new Map<string, EmbedView>();
 export function registerEmbed(type: string, view: EmbedView) { embeds.set(type, view); }
 
-/** A file of a registered type, alone in the page; the session as for the canvas. */
+/** A file of a registered type, alone in the page; the session as for the sketch. */
 export function EmbedFile({ kind, id, theme }: { kind: string; id: string; theme: string | null }) {
   const user = useUser();
   const [file, setFile] = useState<api.FileRec | null | "gone">(null);
@@ -36,9 +36,9 @@ export function EmbedFile({ kind, id, theme }: { kind: string; id: string; theme
   return embeds.get(kind)!({ file, projectId: file.project_id });
 }
 
-/** The core's own editors: a canvas, a photo's framing mode. */
-export const isCoreEmbed = (kind: string): kind is "canvas" | "photo" => kind === "canvas" || kind === "photo";
-export function EmbedEditor({ kind, id, theme }: { kind: "canvas" | "photo"; id: string; theme: string | null }) {
+/** The core's own editors: a sketch, a photo's framing mode. */
+export const isCoreEmbed = (kind: string): kind is "sketch" | "photo" => kind === "sketch" || kind === "photo";
+export function EmbedEditor({ kind, id, theme }: { kind: "sketch" | "photo"; id: string; theme: string | null }) {
   const user = useUser();
   // The account's preferences, as on the desktop: the text size used last (#571), where the panels sit.
   const who = user.status === "signed-in" ? user.me.user.id : null;
@@ -56,7 +56,7 @@ export function EmbedEditor({ kind, id, theme }: { kind: "canvas" | "photo"; id:
   if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open the {kind} from the app again.</EmptyState>;
   if (file === "gone" || !file || file.type !== kind || !projectId) return <EmptyState icon={kind === "photo" ? "image" : "brush"} title={`This ${kind} is gone`}>It was deleted, or it is not yours to open.</EmptyState>;
   if (file.type === "photo") return <EmbeddedPhoto file={file} projectId={projectId} />;
-  return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.canvas_live} me={user.me.user} />;
+  return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.live} me={user.me.user} />;
 }
 
 declare global { interface Window { /** For the app around the page: closes the editor, then posts "closed". */ openclapperClose?: () => void; ReactNativeWebView?: { postMessage: (data: string) => void } } }
@@ -79,7 +79,7 @@ function EmbeddedPhoto({ file, projectId }: { file: api.FileRec; projectId: stri
   return <div className="fr-standalone"><PhotoEditor hosted f={f} files={files} map={byId(files)} projectId={projectId} active framing onFraming={() => {}} /><Hosts /></div>;
 }
 
-function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.CanvasLive | undefined; me: api.Me["user"] }) {
+function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.LiveUpdates | undefined; me: api.Me["user"] }) {
   const { files } = useRoot({ project: projectId });
   const people = usePeople(workspaceId);
   const current = files?.find((f) => f.id === file.id) ?? null;
@@ -87,7 +87,7 @@ function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRe
   const closing = useClosing(() => api.locksLeft.free(file.id));
   if (!files || !current || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   return (
-    <div className="cv-standalone">
+    <div className="sk-standalone">
       <Editing live={live} file={current} files={files} projectId={projectId} active hosted me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
       <Hosts />
     </div>

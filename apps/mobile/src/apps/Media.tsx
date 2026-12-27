@@ -17,7 +17,7 @@ import { FilesScreen } from "./Files";
 import { registerApp } from "./registry";
 
 /**
- * Media on the phone (docs/rewrite/ux-5-phone.md): every photo of the project, and its canvases. Collections as stacks
+ * Media on the phone (docs/rewrite/ux-5-phone.md): every photo of the project, and its sketches. Collections as stacks
  * in their colour, or spread out with each photo carrying its collection's mark (the account's preference, as in the
  * Studio). A badge on what is still uploading or stuck. Import from the phone runs through the camera's pipeline; the
  * long-press on a photo starts selecting photos to make a collection. Folders are browsed in Files (#597).
@@ -66,8 +66,8 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
   useBack(picked ? () => setPicked(null) : search.open ? search.close : back, active);
   const collections = here ? [] : shelf.files.filter((f) => f.type === "collection" && shelf.photos(f.id).length > 0);
   const photos = here ? photosIn(shelf.files, here.id) : shelf.files.filter((f) => f.type === "photo").sort((a, b) => takenOf(a).localeCompare(takenOf(b)));
-  const canvases = here || picked ? [] : shelf.files.filter((f) => f.type === "canvas").sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
-  const items = stackCollections([...collections, ...canvases, ...photos.reverse()], { photosOf: (c) => shelf.photos(c.id), matches: shelf.matches(search.q), spread: spread || !!picked });
+  const sketches = here || picked ? [] : shelf.files.filter((f) => f.type === "sketch").sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
+  const items = stackCollections([...collections, ...sketches, ...photos.reverse()], { photosOf: (c) => shelf.photos(c.id), matches: shelf.matches(search.q), spread: spread || !!picked });
   const list = items.filter((f) => f.type === "photo").map((f) => f.id);
   // The server names it from the project's pattern (#548): unique, whatever was renamed or deleted.
   const make = async () => {

@@ -1,8 +1,8 @@
 /**
- * How a canvas object is drawn (docs/features/canvas.md), for every renderer: the Studio's editor and render, and
+ * How an object of a drawing is drawn (docs/features/sketch.md), for every renderer: the Studio's editor and render, and
  * a flow's stage on the phone (react-native-svg; docs/features/flows.md, "The stage"). Pure: points in, path data out.
  */
-import type { CanvasObject, PenType } from "./canvas.ts";
+import type { DrawObject, PenType } from "./objects.ts";
 
 export type DrawPoint = [number, number];
 
@@ -30,7 +30,7 @@ export const TEXT_LINE = 1.25, TEXT_PAD = 0.25;
 const TEXT_BASE = (TEXT_LINE + 0.984 - 0.316) / 2;
 
 /** The lines a text is drawn in: those it was wrapped into, else as it was typed. */
-export const textLines = (o: Pick<CanvasObject, "text" | "lines">): string[] => o.lines ?? (o.text ?? "").split("\n");
+export const textLines = (o: Pick<DrawObject, "text" | "lines">): string[] => o.lines ?? (o.text ?? "").split("\n");
 /** How high a text's box is: always what its lines need. */
 export const textHeight = (lines: number, size: number) => (lines * TEXT_LINE + 2 * TEXT_PAD) * size;
 
@@ -40,7 +40,7 @@ export const textHeight = (lines: number, size: number) => (lines * TEXT_LINE + 
  * their baseline). It turns around the box's middle. The lines come with the object, so nobody but the editor
  * measures letters and they break at the same places everywhere.
  */
-export function textDrawing(o: Pick<CanvasObject, "x" | "y" | "w" | "text" | "lines" | "size">, w: number, h: number, unit = 1): { x: number; y: number; w: number; h: number; size: number; lines: { text: string; x: number; y: number }[] } {
+export function textDrawing(o: Pick<DrawObject, "x" | "y" | "w" | "text" | "lines" | "size">, w: number, h: number, unit = 1): { x: number; y: number; w: number; h: number; size: number; lines: { text: string; x: number; y: number }[] } {
   const size = (o.size ?? TEXT_SIZE) * unit, x = o.x * w, y = o.y * h, lines = textLines(o);
   return { x, y, w: o.w * w, h: textHeight(lines.length, size), size, lines: lines.map((text, i) => ({ text, x: x + TEXT_PAD * size, y: y + (TEXT_PAD + i * TEXT_LINE + TEXT_BASE) * size })) };
 }

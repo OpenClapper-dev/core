@@ -10,13 +10,13 @@ import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
 import { Empty, Header, Layers, Screen, toast } from "../ui";
-import { CanvasWeb } from "./CanvasView";
+import { SketchWeb } from "./SketchView";
 import { FilePage } from "./FilePage";
 import { FilesScreen } from "./Files";
 import { appOf } from "./registry";
 
 /** The app each type opens in. */
-const APP: Record<string, string> = { shot: "shots", set: "sets", location: "locations", canvas: "canvas" };
+const APP: Record<string, string> = { shot: "shots", set: "sets", location: "locations", sketch: "sketch" };
 
 /**
  * What an app of one type opens on, as the Studio's start screens (#573, #597): its files changed last, a search
@@ -54,8 +54,8 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
           empty={search.q ? <Empty icon="search" title="Nothing matches" /> : <Empty icon={kind.glyph} title={`No ${plural} yet`} body="Make one with the plus." />} />
       </Screen>
       {browsing && <FilesScreen active={active} type={type} onClose={() => setBrowsing(false)} />}
-      {/* A canvas is opened to draw on it. */}
-      {page && (type === "canvas" ? <CanvasWeb active={active} id={page.id} name={shelf.names.label(page)} onClose={close} />
+      {/* A sketch is opened to draw on it. */}
+      {page && (type === "sketch" ? <SketchWeb active={active} id={page.id} name={shelf.names.label(page)} onClose={close} />
         : <FilePage key={page.id} f={page} shelf={shelf} active={active} back={close} go={setOpen} open={(f) => openApp(APP[f.type], f.id)} />)}
     </Layers>
   );

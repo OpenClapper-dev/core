@@ -20,7 +20,7 @@ interface Entry { remove?: boolean; id?: string; name?: string; type?: string; o
 interface Change { what: string; from?: string; to?: string; added?: string[]; removed?: string[]; cost?: string }
 interface Item { key: string; kind: "new" | "changed" | "removed"; before?: Definition; name: string; after: PropertyDef; changes: Change[]; problems: string[]; /** What is left of the values that do not fit a change: null clears one. */ values?: Record<string, PropertyValue | null> }
 
-const REF_TARGETS = ["set", "location", "shot", "photo", "canvas", "collection", "timeline"];
+const REF_TARGETS = ["set", "location", "shot", "photo", "sketch", "collection", "timeline"];
 const slim = (d: Definition) => ({
   id: d.id, name: d.name, type: d.def.field,
   ...(d.def.options ? { options: d.def.options.map((o) => o.label) } : {}),
@@ -32,7 +32,7 @@ const slim = (d: Definition) => ({
 export function buildPrompt(mode: Mode, request: string, defs: Definition[]): string {
   const sections = [...new Set(defs.map((d) => d.def.section).filter(Boolean))];
   return `You are helping to set up the properties of a film project in OpenClapper.
-Properties are the metadata fields on the project's files: shots, photos, canvases, sets, locations and others.
+Properties are the metadata fields on the project's files: shots, photos, sketches, sets, locations and others.
 
 TASK
 ${mode === "add"

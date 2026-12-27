@@ -1,5 +1,5 @@
 // How wide letters are, by the browser's own measure, in the one font texts are drawn in (#571). Everything that draws
-// text on a surface takes its font from here: the editor's boxes, its lines, a canvas's render. Always for the document
+// text on a surface takes its font from here: the editor's boxes, its lines, a sketch's render. Always for the document
 // the text is drawn in (docs/design.md, "Several OS windows"): each has fonts and a measure of its own.
 import { viewOf } from "@openclapper/design";
 import type { Colour } from "@openclapper/model";

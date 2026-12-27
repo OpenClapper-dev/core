@@ -96,7 +96,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const history = (hist.current ??= new History<FlowBody>());
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
   const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
-    { realtime: project?.canvas_live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setBody(b); } });
+    { realtime: project?.live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setBody(b); } });
   async function save(): Promise<string | null> {
     pending.current = null;
     if (!lock.held()) return null;
@@ -273,7 +273,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     }
   }, [stage, stageSel]);
   const pickOnStage = (s: StageSel) => { if (s) { setSel(new Set()); setTile(null); setTrackPick(null); } setStageSel(s); };
-  // The drawing on the stage shown (packages/draw, as the canvas): the objects are the stage's, the history the flow's.
+  // The drawing on the stage shown (packages/draw, as the sketch): the objects are the stage's, the history the flow's.
   const draw = useDraw({
     objects: stage.objects, onObjects: (objects) => changeStage((s) => ({ ...s, objects })), steps, paper: stagePaper(stage), scale: stageScale(stage), turned: stage.turn, unit: STAGE_UNIT, readonly,
     selection: stageSel?.kind === "obj" ? stageSel.ids : [], onSelect: (ids) => pickOnStage(ids.length ? { kind: "obj", ids } : null),

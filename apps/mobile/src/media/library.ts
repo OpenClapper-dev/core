@@ -17,7 +17,7 @@ import { stateOf, type QueueState } from "./steps";
 export interface Library { projectId: string; files: FileRec[]; loaded: string }
 const store = persisted<Library | null>("library.v1", null);
 
-/** The project's optics presets, by id (a canvas's frames are measured with them). */
+/** The project's optics presets, by id (a photo's frames are measured with them). */
 export function usePresets(): Map<string, PresetBody> {
   const lib = store.use();
   return new Map((lib?.files ?? []).filter((f) => f.type === "preset" && f.body).map((f) => [f.id, f.body as unknown as PresetBody]));
@@ -82,13 +82,13 @@ export function loadLibrary(): Promise<void> {
     try {
       const root = { project_id: project.id };
       // Everything with its property values: a composed one can read any file (#609). Folders, collections, the property definitions and what each type is shown as (naming) with their bodies.
-      // Canvases without their bodies (those can be large): a canvas's page loads its own.
-      // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; canvases made inside a shot or a progression too (internal).
+      // Sketches without their bodies (those can be large): a sketch's page loads its own.
+      // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; sketches made inside a shot or a progression too (internal).
       // INTERIM (#617): shot lists the same way, so a list reads offline.
       // Flows and timelines by name only (no bodies), so Files and a shot's content name them offline; a shortcut with what it opens.
       // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
-        listFiles(root, { type: "photo,canvas", values: true, refs: true, internal: true }),
+        listFiles(root, { type: "photo,sketch", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
         listFiles(root, { type: "flow,timeline", values: true }),

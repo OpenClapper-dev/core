@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { beyondPhoto, describePhotoFrame, framesOf, keepOnPhoto, photoFramesError, pictureIn, takenFrameOf, throughFrame, TAKEN, type FramedPhoto, type PhotoFrame } from "./framing.ts";
-import type { PresetBody } from "./canvas.ts";
+import type { PresetBody } from "./optics.ts";
 import { fileType } from "./files.ts";
 import "./types.ts";
 

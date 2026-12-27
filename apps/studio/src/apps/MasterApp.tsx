@@ -6,10 +6,10 @@ import "../shots/shots.css";
 import "../timeline/timeline.css";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  AppIcon, Button, Dock, DropdownMenu, EmptyState, Icon, PropertyList, PropertyRow, PropertySection, Segmented, Slider, Spinner, StatusBar, Toolbar, ToolbarSpacer, cx, moved, useSort, type DockPanel,
+  AppIcon, Button, Dock, DropdownMenu, EmptyState, Icon, PropertyList, PropertyRow, PropertySection, Slider, Spinner, StatusBar, Toolbar, ToolbarSpacer, cx, moved, useSort, type DockPanel,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
-import type { PresetBody, TimelineBody } from "@openclapper/model";
+import type { TimelineBody } from "@openclapper/model";
 import { appSlate } from "./registry";
 import { fileSlate } from "../fileKinds";
 import * as api from "../api";
@@ -17,12 +17,11 @@ import type { FileRec } from "../api";
 import { openFile } from "../fileOps";
 import * as store from "../files";
 import { toastError } from "../hosts";
-import { presetsIn } from "../optics";
 import { usePanels } from "../panels";
 import { setMaster, useProjects } from "../projects";
 import { Pic } from "../shots/Pic";
-import { see, type Mode, type PicCtx } from "../shots/picture";
-import { clock } from "../shots/progressionParts";
+import { see } from "../shots/picture";
+import { clock } from "../shots/clock";
 import { at as atTime, blocksOf, filmOf, type Seg } from "../timeline/cut";
 import { tip } from "../shortcuts";
 import { count } from "../count";
@@ -44,7 +43,6 @@ export function MasterApp({ projectId, setTitle, setRoute, focused }: AppProps) 
 
 function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRec[]; project: api.Project; active: boolean }) {
   const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
-  const ctx: PicCtx = { files: map, presets: new Map(presetsIn(files).map((p) => [p.id, p.body as PresetBody])) };
   const timelines = files.filter((x) => x.type === "timeline" && !x.internal_of);
   // Timelines that are gone are skipped; the order is the project's.
   const order = project.master.filter((id) => timelines.some((x) => x.id === id));
@@ -62,7 +60,6 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   const [playing, setPlaying] = useState(false);
   const [sel, setSel] = useState<string | null>(order[0] ?? null);
   const [scale, setScale] = useState(24);
-  const [mode, setMode] = useState<Mode>("crop");
   const [panels, setPanels, resetPanels] = usePanels("timeline", { left: { tabs: ["timelines"] }, right: { tabs: ["info"] }, bottom: { tabs: ["strip"] } }, "master");
   useEffect(() => {
     if (!playing) return;
@@ -82,12 +79,12 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   const sort = useSort("x", (a, b) => save(moved(order, a, b)));
   const sortL = useSort("y", (a, b) => save(moved(order, a, b)));
   const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.rendered ? api.renderUrl(o, "render") : null; };
-  const seenOf = (s: Seg, u = 0) => (s.ref && s.kind !== "missing" ? see(s.ref, ctx, s.def ?? null, u) : null);
+  const seenOf = (s: Seg) => (s.ref && s.kind !== "missing" ? see(s.ref, map) : null);
   const px = (ms: number) => (ms / 1000) * scale;
   const chosen = reels.find((r) => r.file.id === sel) ?? null;
 
   const seg = inside?.seg;
-  const stageSeen = seg ? seenOf(seg, inside!.u) : null;
+  const stageSeen = seg ? seenOf(seg) : null;
   const ci = here ? reels.indexOf(here) : -1;
   const stage = (
     <div className="tl-stage">
@@ -96,7 +93,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
           : !seg ? <div className="tl-card"><Icon name="timeline" size={20} /><strong>{here && labelOf(here.file)}</strong><span>An empty timeline.</span></div>
             : seg.kind === "placeholder" ? <div className="tl-card"><Icon name="hourglass" size={20} /><strong>{inside!.block.clip.title || "Placeholder"}</strong><span>A placeholder in “{labelOf(here!.file)}”.</span></div>
               : !stageSeen ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>Missing</strong><span>A file of “{labelOf(here!.file)}” is gone or has no picture.</span></div>
-                : <div className="sh-box"><Pic seen={stageSeen} mode={mode} overlay={overlaySrc(seg.overlay)} /></div>}
+                : <div className="sh-box"><Pic seen={stageSeen} overlay={overlaySrc(seg.overlay)} /></div>}
         {here && <span className="sh-caption"><b className="tl-chap" style={{ background: `var(--cat-${CHAPTER_COLOURS[ci % 8]})` }}>{labelOf(here.file)}</b>{(inside?.block.file && labelOf(inside.block.file)) ?? inside?.block.clip.title ?? ""}</span>}
       </div>
       <div className="tl-transport">
@@ -106,7 +103,6 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
         <Button size="sm" variant="quiet" icon="chevron-right" label="Next timeline" disabled={ci < 0 || ci >= reels.length - 1} onClick={() => reels[ci + 1] && pick(reels[ci + 1])} />
         <span className="tl-time oc-num"><strong>{clock(Math.min(t, total))}</strong> / {clock(total)}</span>
         <span style={{ flex: 1 }} />
-        <Segmented label="View mode" value={mode} disabled={!stageSeen?.rect} onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />
       </div>
     </div>
   );

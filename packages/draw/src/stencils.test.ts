@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { GLYPHS, glyphPaths, TABLER_VERSION } from "@openclapper/design/glyphs";
-import { canvasObjectError, STENCILS_KEPT } from "@openclapper/model";
+import { drawObjectError, STENCILS_KEPT } from "@openclapper/model";
 import { placedStencil } from "./make.ts";
 import { COMMON_STENCILS, matchedTag, searchStencils, stencilOf, swapped, usedLast, type Stencil, type StencilRow } from "./stencils.ts";
 import { toEdit, toStore } from "./units.ts";
@@ -15,7 +15,7 @@ const s = (name: string, tags = ""): Stencil => ({ name, tags, path: "M0 0h1" })
 test("the set is the one the design system's glyphs come from; every drawing may be stored", () => {
   assert.equal(file.tabler, TABLER_VERSION);
   assert.equal(byName.size, file.stencils.length);
-  for (const x of set) assert.equal(canvasObjectError(toStore(put(x)), new Set(), new Set()), null, x.name);
+  for (const x of set) assert.equal(drawObjectError(toStore(put(x)), new Set(), new Set()), null, x.name);
 });
 
 test("the common row is in the set, and so is everything that could be placed before it", () => {

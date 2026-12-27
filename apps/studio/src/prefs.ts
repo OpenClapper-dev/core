@@ -39,8 +39,6 @@ export interface Prefs {
   searchMark: "accent" | "amber";
   /** How long a clip added to a timeline holds, unless the timeline has a value of its own. */
   clipHoldMs: number;
-  /** A canvas made from a photo starts with the frame the photo was taken with. */
-  canvasTakesFrame: boolean;
   /** The size of the text used last in a drawing (#571), as a text keeps it: the next new one starts with it. */
   textSize: number;
   /** The stencils used last in a drawing (#553), by name, the latest first. */
@@ -57,7 +55,7 @@ export interface Prefs {
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, canvasTakesFrame: true, textSize: TEXT_SIZE, stencils: [] };
+export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };

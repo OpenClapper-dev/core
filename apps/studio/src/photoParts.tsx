@@ -5,7 +5,7 @@ import { renderUrl, type FileRec } from "./api";
 import { bodyOf, collectionOf, photosOf, setColor, setOrder, tintOf } from "./collections";
 import { imageUrl } from "./media";
 import { openFraming } from "./fileOps";
-import { coverOf } from "./shots/Cover";
+import { coverOf } from "./shots/progression";
 import { labelOf } from "./props";
 
 const bytes = (n: number | null) => (n == null ? "not yet" : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
@@ -87,14 +87,14 @@ export function CollectionSections({ c, files }: { c: FileRec; files: readonly F
 export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<string, FileRec> = new Map(files.map((x) => [x.id, x]))): string | null {
   if (f.type === "photo") return f.photo?.stored.thumbnail ? imageUrl(f.id, "thumbnail") : null;
   if (f.type === "collection") { const first = photosOf(f, files).find((x) => x.photo?.stored.thumbnail); return first ? imageUrl(first.id, "thumbnail") : null; }
-  // A canvas shows its thumbnail once it was saved (the editor uploads it with every save).
-  if (f.type === "canvas") {
+  // A sketch shows its thumbnail once it was saved (the editor uploads it with every save).
+  if (f.type === "sketch") {
     if (f.rendered) return renderUrl(f, "thumbnail");
-    // Never saved in the editor (a generated canvas): its base photo stands in.
+    // Never saved in the editor (made from a photo, not opened yet): its base photo stands in.
     const base = f.refs?.find((r) => r.kind === "base")?.to, photo = base ? map.get(base) : undefined;
     return photo ? thumbOf(photo, files, map) : null;
   }
-  // A shot, a set or a location: its cover's own thumbnail (cards draw it through its frame, CoverArt).
+  // A shot, a set or a location: its cover's own thumbnail (cards draw it whole, CoverArt).
   const c = coverOf(f, map);
   const to = c ? map.get(c.to) : undefined;
   return to && to.type !== f.type ? thumbOf(to, files, map) : null;

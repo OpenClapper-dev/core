@@ -1,5 +1,5 @@
 // One object as every surface shows it, and a stroke or box being drawn. The surface around them is an element with
-// `container-type: size`: widths and text sizes are fractions of it, as in a canvas's render. Store-free: what an
+// `container-type: size`: widths and text sizes are fractions of it, as in a sketch's render. Store-free: what an
 // object needs from outside (a photo's address) comes in as a prop.
 import type { JSX } from "preact";
 import { colorCss, cx, Icon } from "@openclapper/design";
@@ -65,7 +65,7 @@ export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onType, onDo
   return <div {...common} className="dr-obj dr-obj--picture" style={st}>{o.photo && photoSrc && <img src={photoSrc(o.photo)} alt="" draggable={false} style={{ filter: lookFilter(o.look) }} />}</div>;
 }
 
-/** A stencil's drawing (#553), in the text's colour, `size` px or as large as its box. The canvas's render and the phone's stage draw it alike. */
+/** A stencil's drawing (#553), in the text's colour, `size` px or as large as its box. The sketch's render and the phone's stage draw it alike. */
 export function StencilArt({ path, solid, size }: Pick<Obj, "path" | "solid"> & { size?: number }) {
   return (
     <svg className="oc-icon" width={size} height={size} viewBox={`0 0 ${STENCIL_GRID} ${STENCIL_GRID}`} fill="none" stroke="currentColor" stroke-width={STENCIL_STROKE} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

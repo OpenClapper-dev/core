@@ -1,7 +1,7 @@
 import { photoAov } from "@openclapper/fov-math";
 import { MAX_FILE_NAME, captureFrameError, fileType, photoFramesError, placementError, type PhotoFrame } from "@openclapper/model";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
-import { frameStatements } from "./canvas.ts";
+import { frameStatements } from "./sketches.ts";
 import { accessFile, changedOnly, fileOut, pointedAt } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -158,7 +158,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     await env.DB.batch([
       env.DB.prepare(`UPDATE files SET body = json_set(body, '$.frames', json(?2)${b.taken_hidden === undefined ? "" : `, '$.takenHidden', json('${b.taken_hidden}')`}), updated_at = ?3 WHERE id = ?1`)
         .bind(pid, JSON.stringify(b.frames), new Date().toISOString()),
-      ...frameStatements(env, pid, { frames: b.frames as PhotoFrame[], picture: null }),
+      ...frameStatements(env, pid, b.frames as PhotoFrame[]),
     ]);
     changedOnly(ctx, pid);
     return json({ file: await fileOut(env, pid) });

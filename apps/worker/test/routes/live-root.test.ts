@@ -61,7 +61,7 @@ describe("a root's live room names the files a write changed (#599)", () => {
     };
 
     const settings = (await ok<{ files: { id: string; name: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=folder`))).files.find((f) => f.name === "Settings")!.id;
-    const a = uuid(), link = uuid(), target = uuid(), shot = uuid(), shot2 = uuid(), prog = uuid(), def = uuid(), photo = uuid(), canvas = uuid();
+    const a = uuid(), link = uuid(), target = uuid(), shot = uuid(), shot2 = uuid(), prog = uuid(), def = uuid(), photo = uuid(), sketch = uuid();
 
     // A file's own record: made, renamed, put elsewhere.
     expect(await named("a new folder", [a], () => put(a, { type: "folder", ...p, name: "A" }))).toEqual([a]);
@@ -74,7 +74,7 @@ describe("a root's live room names the files a write changed (#599)", () => {
     // A shot, and a progression inside it: saving the progression changes the shot's "changed" too.
     await named("a new shot", [shot], () => put(shot, { type: "shot", ...p }));
     await named("a new shot", [shot2], () => put(shot2, { type: "shot", ...p }));
-    const body = { timing: { mode: "each" }, frame: null, overlayShown: true };
+    const body = { timing: { mode: "each" }, overlayShown: true };
     await named("a progression made inside a shot", [prog, shot], () => put(prog, { type: "progression", ...p, name: "Progression 1", internal_of: shot, body }));
     await named("a shot's content", [shot], () => put(shot, { refs: [{ kind: "content", to: prog }] }));
     expect(await named("a progression saved", [prog, shot], () => put(prog, { body: { ...body, overlayShown: false } }))).toContain(shot);
@@ -87,15 +87,15 @@ describe("a root's live room names the files a write changed (#599)", () => {
     await named("a property renamed", [def], () => put(def, { name: "Mood of the scene" }));
     await wide("a changed definition", () => put(def, { body: choice("Tense"), values: { [shot]: null, [shot2]: "tense" } }), shot);
 
-    // A photo and its images, a canvas and its render.
+    // A photo and its images, a sketch and its render.
     await named("a photo", [photo], () => ok(api(u.token, "PUT", `/api/photos/${photo}`, { ...p, origin: "import", media_type: "image/jpeg", taken_at: "2026-11-01T10:00:00Z", width: 4000, height: 3000, exif: {}, readout: {} })));
     for (const part of ["thumbnail", "preview", "original"] as const) await named(`a photo's ${part}`, [photo], () => ok(putImage(u.token, photo, part, jpeg(`${photo}-${part}`))));
-    await named("a canvas", [canvas], () => put(canvas, { type: "canvas", ...p, name: "Canvas" }));
-    await named("a canvas's render", [canvas], () => ok(putRender(u.token, canvas, "render", png("render"))));
+    await named("a sketch", [sketch], () => put(sketch, { type: "sketch", ...p, name: "Sketch" }));
+    await named("a sketch's render", [sketch], () => ok(putRender(u.token, sketch, "render", png("render"))));
 
     // What moves, bins or copies files reaches further than one record.
     await wide("a move", () => post("/api/files/move", { ids: [a], container: null }));
-    await wide("a copy", () => post(`/api/files/${canvas}/duplicate`, { id: uuid() }));
+    await wide("a copy", () => post(`/api/files/${sketch}/duplicate`, { id: uuid() }));
     await wide("the recycle bin", () => post("/api/files/bin", { ids: [target] }), link);
     await wide("a restore", () => post("/api/files/restore", { ids: [target] }), link);
     ws.close(1000);

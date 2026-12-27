@@ -12,17 +12,17 @@ import {
 import {
   addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, matchesSearch, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
   parseClock, planDay, planEntries, readShotList, rowKey, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem,
-  type DayMinutes, type Light, type Plan, type PresetBody, type PropertyReader, type ShotChip, type ShotListDoc, type ShotListRow,
+  type DayMinutes, type Light, type Plan, type PropertyReader, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { bin, byId, create, loadFiles, rename, saveFile, useRoot } from "../files";
 import { usePending } from "../saving";
 import { confirm, toast, toastError } from "../hosts";
-import { presetsIn } from "../optics";
 import { positionOf } from "../places/map";
 import { labelOf, ownNameOf, readerOf, setValues, type Definition } from "../props";
-import { CoverArt, coverOf } from "../shots/Cover";
+import { CoverArt } from "../shots/Cover";
+import { coverOf } from "../shots/progression";
 import { registerFileLook } from "../fileKinds";
 import { Day, useNow } from "../shotlist/day";
 import { BLOCK_NAMES, Budgets, IdPill, LIGHT_ICON, LightTag, lightLabel, PlanStrip, span, Summary, type StripItem } from "../shotlist/plan";
@@ -30,7 +30,7 @@ import type { AppProps } from "./registry";
 
 registerFileLook("shotlist", { glyph: "list", color: 11 });
 
-interface Ctx { files: Map<string, FileRec>; presets: Map<string, PresetBody>; defs: readonly Definition[]; read: PropertyReader<Definition> }
+interface Ctx { files: Map<string, FileRec>; defs: readonly Definition[]; read: PropertyReader<Definition> }
 const live = (ctx: Ctx, id: string | null) => { const f = id ? ctx.files.get(id) : undefined; return f && !f.deleted_at ? f : undefined; };
 
 export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppProps) {
@@ -38,7 +38,7 @@ export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppPro
   const { files } = useRoot(root);
   const now = useNow();
   const today = localDate(now);
-  const ctx = useMemo<Ctx>(() => ({ files: byId(files ?? []), presets: new Map(presetsIn(files).map((p) => [p.id, p.body])), defs: readerOf(files).defs, read: readerOf(files) }), [files]);
+  const ctx = useMemo<Ctx>(() => ({ files: byId(files ?? []), defs: readerOf(files).defs, read: readerOf(files) }), [files]);
   const lists = (files ?? []).filter((f) => f.type === "shotlist" && !f.deleted_at).map((f) => ({ f, date: readShotList(f.body, f.refs).date })).sort((a, b) => a.date.localeCompare(b.date) || a.f.name.localeCompare(b.f.name));
   const asked = win.resource?.type === "shotlist" ? win.resource.id : null;
   const [cur, setCur] = useState<string | null>(asked);
@@ -171,9 +171,9 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
   );
 }
 
-/** The shot's picture: its cover through its frame, or the shot's glyph. */
+/** The shot's picture: its cover, or the shot's glyph. */
 const Thumb = ({ f, ctx }: { f: FileRec | undefined; ctx: Ctx }) => (
-  <span className="sl-thumb">{f && coverOf(f, ctx.files) ? <CoverArt f={f} files={ctx.files} presets={ctx.presets} /> : <Icon name={f ? "film" : "warning"} size={14} />}</span>
+  <span className="sl-thumb">{f && coverOf(f, ctx.files) ? <CoverArt f={f} files={ctx.files} /> : <Icon name={f ? "film" : "warning"} size={14} />}</span>
 );
 /** The shot's filled short properties: a choice or a number with its name, a yes/no as a tick or a cross. */
 const Chips = ({ chips }: { chips: ShotChip[] }) => (

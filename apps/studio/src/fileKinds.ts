@@ -23,7 +23,7 @@ const LOOK: Record<string, { glyph: IconName; color: number }> = {
   property: { glyph: "tag", color: 0 },
   naming: { glyph: "edit", color: 0 },
   // Types of later steps, named already by properties and naming patterns.
-  canvas: { glyph: "brush", color: 7 },
+  sketch: { glyph: "brush", color: 7 },
   preset: { glyph: "lens", color: 8 },
   set: { glyph: "home", color: 2 },
   location: { glyph: "location", color: 3 },
@@ -47,10 +47,10 @@ export interface Makeable {
   type: string;
   /** Offered only while the project has this extension on. */
   extension?: string;
-  /** Enter, once a new one is named, opens it: a canvas is made to be drawn on. */
+  /** Enter, once a new one is named, opens it: a sketch is made to be drawn on. */
   opens?: true;
 }
-const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "canvas", opens: true }, { type: "timeline" }];
+const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "timeline" }];
 /** An extension's type offered under New (from its extensions.ts entry). */
 export function registerMakeable(m: Makeable) { MAKEABLE.push(m); }
 /** What can be made in a container (null: the top level): the one list behind every New button and menu (#586), by the server's own rules of place. */

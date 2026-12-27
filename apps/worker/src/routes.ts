@@ -6,7 +6,7 @@ import { provider } from "@openclapper/auth-provider";
 import { BUILD, json, Router } from "@openclapper/service-kit";
 import type { PublicCtx } from "./authn/provider.ts";
 import { registerWebRoutes } from "./web.ts";
-import { registerCanvasRoutes } from "./canvas.ts";
+import { registerSketchRoutes } from "./sketches.ts";
 import { registerDeviceRoutes } from "./devices.ts";
 import { registerExtensionRoutes } from "./extensions.ts";
 import { registerFileRoutes } from "./files.ts";
@@ -55,7 +55,7 @@ router.on("GET", "/api/me", async ({ env, identity }) => {
 registerProjectRoutes(router);
 registerFileRoutes(router);
 registerPropertyRoutes(router);
-registerCanvasRoutes(router);
+registerSketchRoutes(router);
 registerWebRoutes(router);
 registerPhotoRoutes(router);
 registerDeviceRoutes(router);

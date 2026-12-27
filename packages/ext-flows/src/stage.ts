@@ -3,7 +3,7 @@
 // perspectives on the same tracks (a floor plan, a photo of the set, one light from another side). Part of the
 // flow's body, not files of their own. Everything both editors draw comes from here, so the Studio and the phone show the same: what a widget shows
 // (sampled exactly as the player samples), its shape per fixture model, its beam, and the motion of an effect.
-import { canvasObjectError, keptColoursError, type CanvasObject, type ObjKind } from "@openclapper/model";
+import { drawObjectError, keptColoursError, type DrawObject, type ObjKind } from "@openclapper/model";
 import { effectLight, effectName, modelOf, type EffectId } from "@openclapper/ext-hardware";
 import { playedKeyframes, runLevelAt, sampleTrack, type FlowTrack } from "./flow.ts";
 import { lightColour } from "./look.ts";
@@ -29,7 +29,7 @@ export function setMount(l: StageLight, mount: StageMount): StageLight {
   const { mount: _was, ...rest } = l;
   return mount === "aimed" ? rest : { ...rest, mount };
 }
-/** A photo of the project under the drawing, fitted inside the paper, as the canvas's base photo lies under its drawing. */
+/** A photo of the project under the drawing, fitted inside the paper, as the sketch's base photo lies under its drawing. */
 export interface StageUnderlay { photo: string; opacity: number }
 export interface FlowStage {
   /** The stage's own id in the flow (what a client keeps as the stage it shows). */
@@ -37,8 +37,8 @@ export interface FlowStage {
   name: string;
   /** The paper's width over its height. */
   aspect: number;
-  /** The drawing: canvas objects (fractions of the paper), of the kinds a stage has. */
-  objects: CanvasObject[];
+  /** The drawing: sketch objects (fractions of the paper), of the kinds a stage has. */
+  objects: DrawObject[];
   /** One widget per placed light track, at most one per track on this stage (a track may stand on several stages). */
   lights: StageLight[];
   underlay?: StageUnderlay | null;
@@ -54,7 +54,7 @@ export interface FlowStage {
   cols?: number;
   /** The paper's squares are not shown, and nothing snaps to them (#558); absent: they are. */
   grid?: false;
-  /** Colours of one's own used in this drawing, newest first, as a canvas keeps them (#551, #558); absent: none yet. */
+  /** Colours of one's own used in this drawing, newest first, as a sketch keeps them (#551, #558); absent: none yet. */
   colours?: string[];
 }
 
@@ -83,7 +83,7 @@ export function resizeStage(s: FlowStage, cols: number, rows: number, anchor: [n
   return n;
 }
 
-/** What the stage draws: the canvas's shapes, text and stencils, also in groups (#558); no placed photos. */
+/** What the stage draws: a sketch's shapes, text and stencils, also in groups (#558); no placed photos. */
 export const STAGE_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "group"];
 export const STAGE_OBJECTS_MAX = 500;
 export const STAGE_POINTS_MAX = 40_000;
@@ -115,13 +115,13 @@ export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "
   const ids = new Set<string>(), groups = new Set<string>();
   let points = 0;
   for (const [i, o] of v.objects.entries()) {
-    const e = canvasObjectError(o, ids, groups);
+    const e = drawObjectError(o, ids, groups);
     if (e) return `stage.objects[${i}]: ${e}`;
-    const c = o as CanvasObject;
+    const c = o as DrawObject;
     if (!STAGE_KINDS.includes(c.kind)) return `stage.objects[${i}]: a stage draws ${STAGE_KINDS.join(", ")}`;
     points += (c.pts?.length ?? 0) / 2;
   }
-  for (const [i, o] of (v.objects as CanvasObject[]).entries()) if (o.group && !groups.has(o.group)) return `stage.objects[${i}] names a group that is not there`;
+  for (const [i, o] of (v.objects as DrawObject[]).entries()) if (o.group && !groups.has(o.group)) return `stage.objects[${i}] names a group that is not there`;
   if (points > STAGE_POINTS_MAX) return `a stage has at most ${STAGE_POINTS_MAX} points in all`;
   if (!Array.isArray(v.lights)) return "stage.lights must be an array";
   const placed = new Set<string>();
@@ -161,9 +161,9 @@ export function stagesError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | 
  * a hidden group's members left out. Stencils stand alone, since they are not drawn as the rest is; everything between
  * two of them comes together.
  */
-export function drawnLayers(objects: readonly CanvasObject[]): ({ stencil: CanvasObject } | { shapes: CanvasObject[] })[] {
+export function drawnLayers(objects: readonly DrawObject[]): ({ stencil: DrawObject } | { shapes: DrawObject[] })[] {
   const hidden = new Set(objects.filter((o) => o.kind === "group" && !o.visible).map((o) => o.id));
-  const out: ({ stencil: CanvasObject } | { shapes: CanvasObject[] })[] = [];
+  const out: ({ stencil: DrawObject } | { shapes: DrawObject[] })[] = [];
   for (const o of objects) {
     if (o.kind === "group" || !o.visible || (o.group && hidden.has(o.group))) continue;
     const last = out.at(-1);

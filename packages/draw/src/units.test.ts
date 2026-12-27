@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { CanvasObject } from "@openclapper/model";
+import type { DrawObject } from "@openclapper/model";
 import { around, boxed, boxOf, inBoxOf, pointAt, sizeOnScreen, toEdit, toStore } from "./units.ts";
 import { turn, type P } from "./geom.ts";
 
 const paper = { w: 1600, h: 800 };
-const stored: CanvasObject = { id: "a", kind: "line", name: "Line", x: 0.25, y: 0.5, w: 0.1, h: 0.2, pts: [0, 0, 1, 1], stroke: 1, width: 3, opacity: 1, visible: true, locked: false };
+const stored: DrawObject = { id: "a", kind: "line", name: "Line", x: 0.25, y: 0.5, w: 0.1, h: 0.2, pts: [0, 0, 1, 1], stroke: 1, width: 3, opacity: 1, visible: true, locked: false };
 const near = (a: readonly number[], b: readonly number[]) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} is not ${b}`));
 
 test("stored and back is the same; rounded, within what a body holds, nothing undefined", () => {

@@ -2,7 +2,7 @@
 // plays the cut under the playhead; below it the strip (a ruler, the chapters, the clips, each as wide as it lasts);
 // around it the Files panel, the files in use, the chapters and the chosen clips. One person edits a timeline
 // at a time (the edit lock); others watch it read-only. Edits save on their own and can be undone.
-import { takenFrame } from "../canvas/geometry";
+import { sketchOn } from "../sketch/base";
 import "../shots/shots.css";
 import "../timeline/timeline.css";
 import { createPortal } from "preact/compat";
@@ -12,7 +12,7 @@ import {
   cx, dockCollapse, dockShow, layerOf, useDropTargets, useSort, type DockPanel, type Dragged,
   Playhead, TimeRuler, useTimeScrub,
 } from "@openclapper/design";
-import { emptyCanvas, HOLD_MS, MAX_FILE_NAME, timelineRefs, type CanvasBody, type Clip, type PresetBody, type TimelineBody } from "@openclapper/model";
+import { HOLD_MS, MAX_FILE_NAME, timelineRefs, type Clip, type TimelineBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { useFileArt } from "../fileArt";
@@ -24,22 +24,21 @@ import { bind, useKeys } from "../keys";
 import { tip } from "../shortcuts";
 import { count } from "../count";
 import { useEditLock } from "../lock";
-import { presetsIn } from "../optics";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
-import { getPrefs, setPrefs, usePrefs } from "../prefs";
+import { setPrefs, usePrefs } from "../prefs";
 import { labelOf, ownNameOf, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
 import { Pic } from "../shots/Pic";
-import { see, type Mode, type PicCtx, type PicRef } from "../shots/picture";
-import { clock } from "../shots/progressionParts";
+import { see } from "../shots/picture";
+import { clock } from "../shots/clock";
 import { at as atTime, blocksOf, chaptersOf, moveClips, type Block, type Seg } from "../timeline/cut";
 import type { BrowserSession } from "../browser";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { picksIn } from "../picking";
-import { Editing } from "./CanvasApp";
+import { Editing } from "./SketchApp";
 import { type AppProps, launch } from "./registry";
 import { StartScreen } from "./StartScreen";
 import * as wm from "../wm/wm";
@@ -54,7 +53,7 @@ let n = 0;
 const uid = () => `c${Date.now().toString(36)}${(++n).toString(36)}`;
 const clampHold = (ms: number) => Math.min(HOLD_MS.max, Math.max(HOLD_MS.min, Math.round(ms / 100) * 100));
 /** What a clip shows. */
-const CLIP_TAKES = ["photo", "canvas", "shot"];
+const CLIP_TAKES = ["photo", "sketch", "shot"];
 const bodyOf = (f: FileRec): TimelineBody => ({ clips: [], holdMs: null, ...(f.body as Partial<TimelineBody> | undefined) });
 
 /** `#/timeline/<id>?t=12.5`: the timeline and where the playhead was. */
@@ -96,10 +95,8 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const prefs = usePrefs();
-  const map =useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
-  const presetList = presetsIn(files);
+  const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
   const art = useFileArt(files, map);
-  const ctx: PicCtx = { files: map, presets: new Map(presetList.map((p) => [p.id, p.body as PresetBody])) };
 
   // ---------- The document, its history, saving under the lock ----------
   const [body, setBody] = useState<TimelineBody>(() => bodyOf(f));
@@ -110,7 +107,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
   const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
-    { realtime: project?.canvas_live === "realtime", onRemote: (d) => { const b = { clips: [], holdMs: null, ...d.body } as TimelineBody; latest.current = b; setBody(b); } });
+    { realtime: project?.live === "realtime", onRemote: (d) => { const b = { clips: [], holdMs: null, ...d.body } as TimelineBody; latest.current = b; setBody(b); } });
   const readonly = !lock.editing;
   async function save() {
     pending.current = null;
@@ -164,7 +161,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const total = blocks.length ? blocks[blocks.length - 1].start + blocks[blocks.length - 1].len : 0;
   const [t, setT] = useState(startAt);
   const [playing, setPlaying] = useState(false);
-  // A canvas or a shot mounted on the stage (editing in place): the clip it belongs to.
+  // A sketch or a shot mounted on the stage (editing in place): the clip it belongs to.
   const [editing, setEditingState] = useState<string | null>(null);
   const [sel, setSel] = useState<string[]>(() => (clips[0] ? [clips[0].id] : []));
   const here = atTime(blocks, t);
@@ -198,14 +195,14 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
 
   // ---------- Changing the cut ----------
   const insertAt = () => { const last = clips.map((c) => c.id).filter((x) => sel.includes(x)).pop(); return last ? clips.findIndex((c) => c.id === last) + 1 : clips.length; };
-  const insert = (refs: { file: string; frame?: string }[], index = insertAt()) => {
-    if (readonly || editing || !refs.length) return;
-    const made: Clip[] = refs.map((r) => ({ id: uid(), file: r.file, ...(r.frame ? { frame: r.frame } : {}), ms: hold }));
+  const insert = (ids: string[], index = insertAt()) => {
+    if (readonly || editing || !ids.length) return;
+    const made: Clip[] = ids.map((file) => ({ id: uid(), file, ms: hold }));
     setClips([...clips.slice(0, index), ...made, ...clips.slice(index)]);
     setSel(made.map((c) => c.id));
   };
   /** A placeholder gets the file and keeps its time and chapter. */
-  const fill = (clipId: string, r: { file: string; frame?: string }) => { if (editing) return; patch([clipId], (c) => { const { title: _t, ...rest } = c; void _t; return { ...rest, file: r.file, ...(r.frame ? { frame: r.frame } : {}) }; }); setSel([clipId]); };
+  const fill = (clipId: string, file: string) => { if (editing) return; patch([clipId], (c) => { const { title: _t, ...rest } = c; void _t; return { ...rest, file }; }); setSel([clipId]); };
   const placeholder = () => { if (readonly) return; const c: Clip = { id: uid(), file: null, ms: hold, title: "Placeholder" }, i = insertAt(); setClips([...clips.slice(0, i), c, ...clips.slice(i)]); setSel([c.id]); setPanels(dockShow(panels, "clip")); };
   const remove = (ids: readonly string[]) => { if (readonly || !ids.length) return; setClips(clips.filter((c) => !ids.includes(c.id))); setSel([]); };
   const nudge = (d: number) => patch(sel, (c) => ({ ...c, ms: clampHold(c.ms + d) }));
@@ -218,15 +215,15 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   /** Shown live while the picker is dragged: the cut is changed here and saved a moment later. */
   const chapterColour = (color: ChosenColor) => { if (one) patch([one.clip.id], (x) => ({ ...x, chapter: { ...x.chapter!, color } })); };
   const chapter = () => { if (!one) return; patch([one.clip.id], (c) => (c.chapter ? (({ chapter: _c, ...rest }) => (void _c, rest))(c) : { ...c, chapter: { title: "New chapter", color: 3 } })); };
-  const makeCanvas = async (b: Block<FileRec>) => {
+  const makeSketch = async (b: Block<FileRec>) => {
     const photo = b.file;
     if (!photo || readonly) return;
     try {
       const id = crypto.randomUUID();
-      await api.createFile({ project: projectId }, id, { type: "canvas", container: photo.container && map.get(photo.container)?.type === "collection" ? map.get(photo.container)!.container : photo.container, body: { ...emptyCanvas(), surface: { kind: "photo" }, ...takenFrame(photo, new Set([...files].filter((x) => x.type === "preset" && !x.deleted_at).map((x) => x.id)), getPrefs().canvasTakesFrame) }, refs: [{ kind: "base", to: photo.id }] });
+      await api.createFile({ project: projectId }, id, { type: "sketch", container: photo.container && map.get(photo.container)?.type === "collection" ? map.get(photo.container)!.container : photo.container, ...sketchOn(photo) });
       await store.loadRoot({ project: projectId });
-      patch([b.clip.id], { file: id, frame: undefined });
-      toast(`“${labelOf(photo)}” is now a canvas in this clip`, { tone: "info" });
+      patch([b.clip.id], { file: id });
+      toast(`“${labelOf(photo)}” is now a sketch in this clip`, { tone: "info" });
     } catch (e) { toastError(e); }
   };
 
@@ -247,8 +244,8 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     all: () => setSel(clips.map((c) => c.id)),
     undo: () => jump("past"), redo: () => jump("future"),
   }), active && !editing);
-  /** Mounts the clip's canvas or shot on the stage; playback stops and the playhead stays on the clip. */
-  const editHere = (b: Block<FileRec>) => { if (!b.file || b.file.deleted_at || (b.file.type !== "canvas" && b.file.type !== "shot")) return; setPlaying(false); setT(b.start); setSel([b.clip.id]); setEditing(b.clip.id); };
+  /** Mounts the clip's sketch or shot on the stage; playback stops and the playhead stays on the clip. */
+  const editHere = (b: Block<FileRec>) => { if (!b.file || b.file.deleted_at || (b.file.type !== "sketch" && b.file.type !== "shot")) return; setPlaying(false); setT(b.start); setSel([b.clip.id]); setEditing(b.clip.id); };
   /** Edit a copy: the clip points at a copy of the file, which is edited here; the original stays as it is. */
   const editCopy = async (b: Block<FileRec>) => {
     if (!b.file || readonly) return;
@@ -265,7 +262,6 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const setEditing = (id: string | null) => { if (!!id !== !!editing) setPanels(dockCollapse(panels, "files", !!id)); setEditingState(id); };
   const [spread, setSpread] = useState("spread");
   const [scale, setScale] = useState(56);
-  const [mode, setMode] = useState<Mode>("crop");
   const filesSession = useRef<BrowserSession | null>(null);
   const [uses, setUses] = useState<FileUse[]>([]);
   const useFile = one?.file && !one.file.deleted_at ? one.file : null;
@@ -273,15 +269,14 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const track = useRef<HTMLDivElement>(null), view = useRef<HTMLDivElement>(null);
   const defs = readerOf(files).defs;
   const overlaySrc = (id: string | null | undefined) => { const o = id ? map.get(id) : undefined; return o && !o.deleted_at && o.rendered ? api.renderUrl(o, "render") : null; };
-  const clipLabel = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : b.clip.frame ? `${labelOf(b.file)} · ${((b.file.body as unknown as CanvasBody | undefined)?.frames ?? []).find((x) => x.id === b.clip.frame)?.name ?? "frame"}` : labelOf(b.file));
-  const seenOf = (s: Seg, u = 0) => (s.ref ? see(s.ref, ctx, s.def ?? null, u) : null);
+  const clipLabel = (b: Block<FileRec>) => (!b.clip.file ? b.clip.title || "Placeholder" : !b.file ? "Missing file" : labelOf(b.file));
+  const seenOf = (s: Seg) => (s.ref ? see(s.ref, map) : null);
 
   // Files dragged from the Files panel, a Files window or the desktop: a line where they would land, or a placeholder lit
   // up. A collection brings its photos, in its order, as clips side by side (several never fill a placeholder).
-  const asClip = (r: PicRef) => ({ file: r.to, ...(r.frame ? { frame: r.frame } : {}) });
   const drops = useDropTargets();
   const [drop, setDrop] = useState<{ line: { left: number; top: number; width: number; height: number } | null; into: string | null; layer: Element } | null>(null);
-  const clipsIn = (d: Dragged) => (readonly || editing ? [] : picksIn(d, map, CLIP_TAKES).map(asClip));
+  const clipsIn = (d: Dragged) => (readonly || editing ? [] : picksIn(d, map, CLIP_TAKES));
   /** Where a drag would put clips: over the middle of a placeholder into it, elsewhere between two clips. */
   const placeAt = (n: number, x: number): { index: number; into: string | null; line: { left: number; top: number; width: number; height: number } | null } => {
     const box = track.current!.getBoundingClientRect(), els = [...track.current!.querySelectorAll<HTMLElement>(":scope > [data-sort]")], rs = els.map((c) => c.getBoundingClientRect());
@@ -293,7 +288,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const ontoTrack = drops.target("track", {
     accepts: (d) => clipsIn(d).length > 0,
     onOver: (d, e, el) => { if (!e) { setDrop(null); return; } const { line, into } = placeAt(clipsIn(d).length, e.clientX); setDrop({ line, into, layer: layerOf(el) }); },
-    onDrop: (d, e) => { const refs = clipsIn(d), at = placeAt(refs.length, e.clientX); setDrop(null); if (at.into) fill(at.into, refs[0]); else insert(refs, at.index); },
+    onDrop: (d, e) => { const ids = clipsIn(d), at = placeAt(ids.length, e.clientX); setDrop(null); if (at.into) fill(at.into, ids[0]); else insert(ids, at.index); },
   });
   const ontoStage = drops.target("stage", { accepts: (d) => clipsIn(d).length > 0, onDrop: (d) => insert(clipsIn(d)) });
   const stretch = (b: Block<FileRec>) => (e: PointerEvent) => {
@@ -308,7 +303,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
 
   // ---------- The stage ----------
   const seg = here?.seg;
-  const stageSeen = seg ? seenOf(seg, here!.u) : null;
+  const stageSeen = seg ? seenOf(seg) : null;
   const editBlock = editing ? blocks.find((b) => b.clip.id === editing) : undefined;
   const editFile = editBlock?.file && !editBlock.file.deleted_at ? editBlock.file : undefined;
   const elsewhere = editFile ? uses.filter((u) => u.id !== f.id) : [];
@@ -324,8 +319,8 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
         <Button size="sm" variant="quiet" icon="external" onClick={() => openFile(editFile, map)}>Open in {kindOf(editFile.type).label}</Button>
         <Button size="sm" variant="primary" icon="check" onClick={() => setEditing(null)}>Done</Button>
       </div>
-      {editFile.type === "canvas"
-        ? <Editing key={editFile.id} file={editFile} files={files} projectId={projectId} active={active} hosted live={project?.canvas_live} me={meEditor} nameOf={nameOf} />
+      {editFile.type === "sketch"
+        ? <Editing key={editFile.id} file={editFile} files={files} projectId={projectId} active={active} hosted live={project?.live} me={meEditor} nameOf={nameOf} />
         : <ShotWindow key={editFile.id} f={editFile} files={files} bin={bin} projectId={projectId} active={active} hosted />}
     </div>
   ) : (
@@ -335,7 +330,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
           : seg.kind === "placeholder" ? <div className="tl-card"><Icon name="hourglass" size={20} /><strong>{here!.block.clip.title || "Placeholder"}</strong><span>A placeholder: something is still missing here.</span></div>
             : seg.kind === "missing" ? <div className="tl-card is-missing"><Icon name="warning" size={20} /><strong>{clipLabel(here!.block)}</strong></div>
               : seg.kind === "empty" || !stageSeen ? <div className="tl-card"><Icon name="slate" size={20} /><strong>{clipLabel(here!.block)}</strong><span>This shot has no picture yet.</span></div>
-                : <div className="sh-box"><Pic seen={stageSeen} mode={mode} overlay={overlaySrc(seg.overlay)} label /></div>}
+                : <div className="sh-box"><Pic seen={stageSeen} overlay={overlaySrc(seg.overlay)} /></div>}
         {seg && here && <span className="sh-caption">{chapterAt && <b className="tl-chap" style={{ background: colorCss(chapterAt.color) }}>{chapterAt.title}</b>}{clipLabel(here.block)}{here.block.segs.length > 1 && <small> · picture {here.block.segs.indexOf(seg) + 1} of {here.block.segs.length}</small>}</span>}
       </div>
     </div>
@@ -366,7 +361,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
               <div key={b.clip.id} data-sort data-clip={b.clip.id} data-placeholder={kindOfSeg === "placeholder" ? "1" : undefined} role="button" tabIndex={0}
                 className={cx("tl-clip", sel.includes(b.clip.id) && "is-current", many && "is-group", kindOfSeg === "placeholder" && "is-placeholder", kindOfSeg === "missing" && "is-missing", drop?.into === b.clip.id && "is-target")}
                 style={{ width: px(b.len), ...sort.style(i) }} title={b.file && ownNameOf(b.file) ? `${clipLabel(b)} · ${b.file.name}` : clipLabel(b)} onPointerDown={readonly ? undefined : sort.start(i)} onClick={(e) => pick(b, e)}
-                onDblClick={() => { if (!b.file || b.file.deleted_at) return; if (b.file.type === "canvas" || b.file.type === "shot") editHere(b); else openFile(b.file, map); }}>
+                onDblClick={() => { if (!b.file || b.file.deleted_at) return; if (b.file.type === "sketch" || b.file.type === "shot") editHere(b); else openFile(b.file, map); }}>
                 <span className="tl-clip__cells">
                   {cells.map((s, k) => { const from = s0; s0 += s.ms; const sn = s.kind === "missing" ? null : seenOf(s); return (
                     <span key={k} className="tl-cell" style={{ flex: cells.length > 1 ? `${s.ms} 1 0px` : 1 }} onClick={(e) => { if (cells.length > 1) { e.stopPropagation(); pick(b, e, from); } }}>
@@ -426,7 +421,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   );
 
   // ---------- The side panels ----------
-  const filesTargets: FilesTarget[] = [{ id: "timeline", where: "the timeline", takes: CLIP_TAKES, again: true, frames: true, used: (fid) => clips.filter((c) => c.file === fid).length, add: (refs) => insert(refs.map(asClip)) }];
+  const filesTargets: FilesTarget[] = [{ id: "timeline", where: "the timeline", takes: CLIP_TAKES, again: true, used: (fid) => clips.filter((c) => c.file === fid).length, add: (ids) => insert(ids) }];
   const used = [...new Set(clips.filter((c) => c.file).map((c) => c.file!))].map((fid) => ({ fid, x: map.get(fid), count: clips.filter((c) => c.file === fid).length }));
   const placeholders = clips.filter((c) => !c.file);
   /** A click on a file in use goes to its next clip after the chosen one. */
@@ -487,9 +482,9 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
             <PropertyRow label="Starts at" value={clock(one.start)} numeric />
             {one.fixed && <p className="sh-note">Its pictures and timing are changed in the shot.</p>}
             <div className="sh-row" style={{ borderBottom: 0 }}>
-              {file && !file.deleted_at && (file.type === "canvas" || file.type === "shot") && <Button size="sm" icon="edit" title="Edit in this window (or double-click the clip)" onClick={() => editHere(one)}>Edit here</Button>}
+              {file && !file.deleted_at && (file.type === "sketch" || file.type === "shot") && <Button size="sm" icon="edit" title="Edit in this window (or double-click the clip)" onClick={() => editHere(one)}>Edit here</Button>}
               {file && !file.deleted_at && <Button size="sm" variant="quiet" icon="external" title={`Open the ${kindOf(file.type).label} in a window of its own`} onClick={() => openFile(file, map)}>Open in {kindOf(file.type).label}</Button>}
-              {file?.type === "photo" && !file.deleted_at && <Button size="sm" variant="quiet" icon="brush" disabled={readonly} onClick={() => void makeCanvas(one)}>Make a canvas from it</Button>}
+              {file?.type === "photo" && !file.deleted_at && <Button size="sm" variant="quiet" icon="brush" disabled={readonly} onClick={() => void makeSketch(one)}>Make a sketch from it</Button>}
               {!one.clip.file && <Button size="sm" variant="quiet" icon="plus" disabled={readonly} onClick={() => { setPanels(dockShow(panels, "files")); toast("Drag a file from the Files panel onto the placeholder", { tone: "info" }); }}>Fill it</Button>}
               <Button size="sm" variant="quiet" icon="trash" disabled={readonly} onClick={() => remove([one.clip.id])}>Remove</Button>
             </div>
@@ -516,7 +511,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
     );
 
   const dockPanels: DockPanel[] = [
-    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes="photos, canvases and shots only" disabled={readonly || !!editing} session={filesSession} /> },
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes="photos, sketches and shots only" disabled={readonly || !!editing} session={filesSession} /> },
     { id: "used", title: "In use", icon: "files", body: usedBody },
     { id: "chapters", title: "Chapters", icon: "bookmark", body: chaptersBody },
     { id: "clip", title: chosen.length > 1 ? "Clips" : "Clip", icon: "info", body: <div className={cx((readonly || editing) && "tl-readonly-soft")} inert={!!editing}>{clipBody}</div> },
@@ -532,8 +527,6 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
         <Button size="sm" variant="quiet" icon="film" title="Open the master timeline: the order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>
         <LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(flush)} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
         <ToolbarSpacer />
-        <Segmented label="View mode" value={mode} disabled={!!editFile} onChange={(v) => setMode(v as Mode)} options={[{ value: "outline", label: "Outline" }, { value: "mask", label: "Mask" }, { value: "crop", label: "Crop" }, { value: "full", label: "Full" }]} />
-
         <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "panels", label: "Reset panels", icon: "refresh" }]} onSelect={() => resetPanels()} />
       </Toolbar>
       <Dock panels={dockPanels} layout={panels} onLayoutChange={setPanels} oneSide zoneSizes={{ left: 540, right: 320, bottom: 300 }}>{stage}</Dock>

@@ -9,7 +9,7 @@ const f = (id: string, name: string, type: string, glyph: IconName, color: numbe
 const FILES: F[] = [
   f("scout", "Scouting", "Folder", "folder", 5), f("old", "Older", "Folder", "folder", 5, "scout"),
   f("s1", "Harbour, wide", "Shot", "slate", 1, null, "day"), f("s2", "Harbour, close", "Shot", "slate", 1, null, "night"), f("s3", "Pier", "Shot", "slate", 1, null, "day"), f("s4", "Quay", "Shot", "slate", 1),
-  f("c1", "Floor plan", "Canvas", "brush", 7, "scout"), f("c2", "Lighting", "Canvas", "brush", 7, "scout"), f("c3", "First idea", "Canvas", "brush", 7, "old"),
+  f("c1", "Floor plan", "Sketch", "brush", 7, "scout"), f("c2", "Lighting", "Sketch", "brush", 7, "scout"), f("c3", "First idea", "Sketch", "brush", 7, "old"),
 ];
 const LIGHT = [{ id: "day", label: "Day", color: "var(--cat-2)" }, { id: "night", label: "Night", color: "var(--cat-1)" }];
 const PANELS: DockLayout = { left: { tabs: ["places"] }, right: { tabs: ["info"] } };

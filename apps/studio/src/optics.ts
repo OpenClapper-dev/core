@@ -1,12 +1,12 @@
 import { opticsFrame, type PhotoView } from "@openclapper/fov-math";
-import type { CanvasBody, PresetBody } from "@openclapper/model";
+import type { PresetBody } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { imageUrl } from "./media";
 import { labelOf } from "./props";
 
 /**
- * Optics presets and frames in the Studio (docs/features/canvas.md): the presets of a project, which
- * of their focal lengths frames use, the optics of a frame, and the pictures a preset is previewed on.
+ * Optics presets and their use in the Studio (docs/features/optics.md): the presets of a project, which
+ * of their focal lengths frames use, and the pictures a preset is previewed on.
  */
 export interface Preset { id: string; name: string; body: PresetBody; file: FileRec }
 
@@ -14,21 +14,17 @@ export const presetsIn = (files: readonly FileRec[] | null): Preset[] =>
   (files ?? []).filter((f) => f.type === "preset" && f.body).map((f) => ({ id: f.id, name: f.name, body: f.body as unknown as PresetBody, file: f }))
     .sort((a, b) => Number(a.body.archived) - Number(b.body.archived) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 
-/** Which focal lengths of each preset the frames on the project's photos and canvases use (the server checks the same with its frames table). */
+/** Which focal lengths of each preset the frames on the project's photos use (the server checks the same with its frames table). */
 export function usedFocals(files: readonly FileRec[] | null): Map<string, Set<number>> {
   const out = new Map<string, Set<number>>();
   for (const f of files ?? []) {
-    const frames = f.type === "photo" ? f.photo?.frames : f.type === "canvas" && f.body ? (f.body as unknown as CanvasBody).frames : null;
-    for (const fr of frames ?? []) {
+    for (const fr of f.photo?.frames ?? []) {
       if (fr.kind !== "preset" || !fr.preset || !fr.focal) continue;
       out.set(fr.preset, (out.get(fr.preset) ?? new Set()).add(fr.focal));
     }
   }
   return out;
 }
-
-/** The optics a frame sees (shared with the phone). */
-export { frameOptics } from "@openclapper/model";
 
 /** A picture to preview a preset on: an image, its angle of view and its aspect (width / height). */
 export interface Example { id: string; label: string; src: string; view: PhotoView; aspect: number }

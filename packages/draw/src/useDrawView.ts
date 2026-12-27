@@ -43,7 +43,7 @@ export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOO
   /** To a zoom, around a point of the screen or the middle. */
   const zoomTo = (z: number, x?: number, y?: number) => setView((v) => zoomed(v, z, x === undefined || !fit.current ? [0, 0] : fromMiddle(x, y!)));
 
-  // No dependencies: the box comes and goes (a canvas's Compare shows another).
+  // No dependencies: the box may come and go.
   useEffect(() => {
     const el = fit.current;
     if (!el) return;

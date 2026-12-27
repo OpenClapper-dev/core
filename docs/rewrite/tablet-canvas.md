@@ -12,7 +12,7 @@ From their public engineering writing; the details were not verified here.
 | Miro, tldraw, Excalidraw | The board is a web application. tldraw and Excalidraw run on tablets in the browser, with pointer events for mouse, touch and pen |
 | Note and drawing apps for stylus (GoodNotes, Procreate and the like) | Native renderers tuned for latency: they draw the stroke ahead of the screen's refresh and predict the next points |
 
-The common thread for a tool that must be the same everywhere: **one document model and one renderer**, shipped to each shell. OpenClapper has both already: the canvas body is shared code ([canvas](../features/canvas.md)) and the editor is one component; the question was whether a web view is good enough for the shell on a tablet.
+The common thread for a tool that must be the same everywhere: **one document model and one renderer**, shipped to each shell. OpenClapper has both already: the canvas body is shared code ([canvas](../features/sketch.md)) and the editor is one component; the question was whether a web view is good enough for the shell on a tablet.
 
 ## What the web gives a stylus
 

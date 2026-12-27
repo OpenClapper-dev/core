@@ -4,9 +4,9 @@ import { LocksLeft, pageShown } from "./lockLeft.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
-export interface Project { id: string; name: string; workspace_id: string; created_at: string; updated_at: string | null; file_count: number; canvas_live: CanvasLive; /** The master timeline: the order of the project's timelines. */ master: string[]; /** The extensions switched on (docs/rewrite/08-extensions.md). */ extensions: string[]; /** What it is about (#426). */ description: string; /** When its picture was set; null: none. */ picture_at: string | null }
-/** How watchers of a canvas see it change while someone edits it: at once, or every few seconds. */
-export type CanvasLive = "realtime" | "gradual";
+export interface Project { id: string; name: string; workspace_id: string; created_at: string; updated_at: string | null; file_count: number; live: LiveUpdates; /** The master timeline: the order of the project's timelines. */ master: string[]; /** The extensions switched on (docs/rewrite/08-extensions.md). */ extensions: string[]; /** What it is about (#426). */ description: string; /** When its picture was set; null: none. */ picture_at: string | null }
+/** How watchers of a sketch see it change while someone edits it: at once, or every few seconds. */
+export type LiveUpdates = "realtime" | "gradual";
 export interface ServerBuild { version: string; commit: string; instance: string }
 
 /** An API answer that is not 2xx: the server's message and status, plus what else its body carried. */
@@ -73,7 +73,7 @@ export async function putProjectPicture(id: string, body: Blob): Promise<Project
   return b.project;
 }
 export const deleteProjectPicture = (id: string) => send<{ project: Project }>("DELETE", `/api/projects/${id}/picture`).then((r) => r.project);
-export const putProject = (id: string, body: { name: string; workspace_id?: string; canvas_live?: CanvasLive; master?: string[]; extensions?: string[]; description?: string }) => send<{ project: Project }>("PUT", `/api/projects/${id}`, body).then((r) => r.project);
+export const putProject = (id: string, body: { name: string; workspace_id?: string; live?: LiveUpdates; master?: string[]; extensions?: string[]; description?: string }) => send<{ project: Project }>("PUT", `/api/projects/${id}`, body).then((r) => r.project);
 export const deleteProject = (id: string) => send<{ deleted: string }>("DELETE", `/api/projects/${id}`);
 
 /** A file as the API gives it (docs/api.md). `body` and `refs` come with single-file answers and with lists that ask for them. */
@@ -81,7 +81,7 @@ export interface FileRec {
   id: string; project_id: string | null; home: boolean; type: string; name: string; container: string | null; internal_of: string | null; fixed: string | null;
   created_at: string; updated_at: string | null; created_by: string | null; deleted_at: string | null; lock: { by: string | null; until: string } | null;
   body_version: number; body?: Record<string, unknown>; refs?: FileRef[]; binned_with?: number;
-  /** A canvas: whether its picture and thumbnail are stored (it was saved in an editor; naming it is not that). */
+  /** A sketch: whether its picture and thumbnail are stored (it was saved in an editor; naming it is not that). */
   rendered?: boolean;
   /** A photo's facts; absent on any other file. */
   photo?: PhotoFacts;
@@ -140,7 +140,7 @@ export const deleteMember = (workspaceId: string, userId: string) => send<unknow
 /** 204 on success; a wrong current password is 403 (not 401, which would read as signed out). */
 export const changePassword = (current: string, password: string) => send<unknown>("POST", "/api/auth/password", { current, password });
 
-// ---------- Canvases and the edit lock (docs/features/canvas.md) ----------
+// ---------- Sketches and the edit lock (docs/features/sketch.md) ----------
 
 export interface Lock { by: string; until: string }
 /** Takes or renews the edit lock for an editing window; null when someone else holds it (with who). */
@@ -157,8 +157,8 @@ if (typeof window !== "undefined") window.addEventListener("pageshow", (e) => { 
 /** A save that holds the lock: the window's token goes along. */
 export const putFileLocked = (id: string, body: Record<string, unknown>, holder: string) =>
   request<{ file: FileRec }>(`/api/files/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: JSON.stringify(body) }).then((x) => x.file);
-/** A canvas's render or thumbnail. */
+/** A sketch's render or thumbnail. */
 export const putRender = (id: string, part: "render" | "thumbnail", image: Blob, holder: string) =>
-  request<{ file: FileRec }>(`/api/canvases/${id}/${part}`, { method: "PUT", headers: { "content-type": image.type || "application/octet-stream", "x-lock-holder": holder }, body: image }).then((x) => x.file);
-/** Where a canvas's render or thumbnail is, versioned by the file's last change so a new one is fetched. */
-export const renderUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "render") => `/api/canvases/${f.id}/image?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;
+  request<{ file: FileRec }>(`/api/sketches/${id}/${part}`, { method: "PUT", headers: { "content-type": image.type || "application/octet-stream", "x-lock-holder": holder }, body: image }).then((x) => x.file);
+/** Where a sketch's render or thumbnail is, versioned by the file's last change so a new one is fetched. */
+export const renderUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "render") => `/api/sketches/${f.id}/image?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;

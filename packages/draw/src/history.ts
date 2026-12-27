@@ -1,4 +1,4 @@
-// Undo and redo of a document held in a window (#558): the one history of the canvas and of a flow. It keeps whole
+// Undo and redo of a document held in a window (#558): the one history of the sketch and of a flow. It keeps whole
 // documents, as they were before a step. Pure, for tests: the clock can be given.
 
 /** What the module tells its surface about a step: everything changed between `begin` and `end` is one, `cancel` takes it back. */

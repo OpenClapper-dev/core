@@ -7,15 +7,16 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "r
 import { randomUUID } from "expo-crypto";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  addDays, dayMinutes, fileType, fmtAhead, fmtDate, itemAt, lightProperty, localDate, matchesSearch, minutesNow, newBlockId, newProgression, nextListDate, parseClock, planDay, planEntries,
-  rowKey, shotCover, shotFacts, shotId, shotLight, shotRows, slotProblem,
-  type FrameValues, type Named, type Progression, type PropertyReader, type Ref, type ShotChip, type ShotListDoc, type ShotListRow,
+  addDays, dayMinutes, fileType, fmtAhead, fmtDate, lightProperty, localDate, matchesSearch, minutesNow, newBlockId, nextListDate, parseClock, planDay, planEntries,
+  rowKey, shotFacts, shotId, shotLight, shotRows, slotProblem,
+  type Named, type PropertyReader, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
 import { canCall, putFile, type FileRec } from "../api";
-import { loadLibrary, takeFile, useLibraryMap, usePresets } from "../media/library";
+import { loadLibrary, takeFile, useLibraryMap } from "../media/library";
 import { useNames, usePropertyReader } from "../media/values";
 import { isOfflineMode, useOnline } from "../net";
-import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
+import { coverOf } from "../places/cover";
+import { Picture, useSeen } from "../places/picture";
 import { positionOf } from "../places/position";
 import { ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
 import { useProject } from "../projects";
@@ -35,30 +36,18 @@ const countLabel = (d: ShotListDoc) => { const shots = shotRows(d.rows); return 
 
 // INTERIM (#617): the tab a file of a shot's content opens in (with the file open), and the glyph of each type.
 const OPENS: Record<string, { app: string; tab: string }> = {
-  flow: { app: "flows", tab: "Flows" }, canvas: { app: "canvas", tab: "Canvas" }, photo: { app: "media", tab: "Media" },
+  flow: { app: "flows", tab: "Flows" }, sketch: { app: "sketch", tab: "Sketch" }, photo: { app: "media", tab: "Media" },
   shot: { app: "shots", tab: "Shots" }, set: { app: "sets", tab: "Sets" }, location: { app: "locations", tab: "Locations" },
 };
-const GLYPHS: Record<string, IconName> = { photo: "image", canvas: "brush", progression: "slideshow", flow: "timeline", timeline: "film", shot: "slate", set: "home", location: "location", shotlist: "list" };
-const PICTURES = ["photo", "canvas", "progression"];
+const GLYPHS: Record<string, IconName> = { photo: "image", sketch: "brush", progression: "slideshow", flow: "timeline", timeline: "film", shot: "slate", set: "home", location: "location", shotlist: "list" };
+const PICTURES = ["photo", "sketch", "progression"];
 
-/** The picture a shot is shown by (as in Shots): the first photo, canvas or progression of its content. */
-function coverRef(f: FileRec, files: ReadonlyMap<string, FileRec>, frameIds: (id: string) => string[]): { ref: PicRef; def: FrameValues | null } | null {
-  const c = shotCover((f.refs ?? []) as Ref[], (id) => live(files, id)?.type ?? null, (id) => (live(files, id)?.refs ?? []) as Ref[]);
-  if (!c) return null;
-  if (!c.progression) return { ref: { to: c.to }, def: null };
-  const a = itemAt(c.data ?? { ms: 1000 }, frameIds(c.to), 0);
-  return { ref: { to: c.to, frame: a.frame, move: a.move }, def: ({ ...newProgression(), ...(live(files, c.progression)?.body as Partial<Progression> | undefined) }).frame };
-}
-
-/** A shot's picture fitted into a box, or its glyph. */
-function Thumb({ shot, files, w, h, r = { to: "" }, def }: { shot: FileRec | undefined; files: ReadonlyMap<string, FileRec>; w: number; h: number; r?: PicRef; def?: FrameValues | null }) {
+/** A shot's picture (or the one of its pictures given: `pic`) fitted into a box, or its glyph. */
+function Thumb({ shot, files, w, h, pic }: { shot: FileRec | undefined; files: ReadonlyMap<string, FileRec>; w: number; h: number; pic?: string }) {
   const s = useStyles();
-  const presets = usePresets();
-  const frameIds = useFrameIds(files);
-  const cover = shot ? coverRef(shot, files, frameIds) : null;
-  const ref = r.to ? r : cover?.ref ?? null;
-  const seen = useSeen(ref, files, presets, r.to ? def ?? null : cover?.def ?? null);
-  if (!ref) return <View style={[s.noPic, { width: w, height: h }]}><Icon name={shot ? "slate" : "alert"} size={Math.min(32, h / 2)} color={FIXED.white} /></View>;
+  const id = pic ?? (shot ? coverOf(shot, files)?.to : null) ?? null;
+  const seen = useSeen(id, files);
+  if (!id) return <View style={[s.noPic, { width: w, height: h }]}><Icon name={shot ? "slate" : "alert"} size={Math.min(32, h / 2)} color={FIXED.white} /></View>;
   return <View style={[s.noPic, { width: w, height: h }]}><Picture seen={seen} width={w} height={h} /></View>;
 }
 
@@ -419,7 +408,6 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
   const { width, height } = useWindowDimensions();
   // The sheet is drawn under the status and navigation bars (translucent): keep it clear of both.
   const ins = useSafeAreaInsets();
-  const frameIds = useFrameIds(files);
   const [pic, setPic] = useState(0);
   // INTERIM (#617): the picture of a progression shown when it does not play (one of its steps).
   const [stepAt, setStepAt] = useState(0);
@@ -428,13 +416,13 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
   /** The shot before or after this one; blocks are passed over. */
   const step = (by: 1 | -1) => { for (let k = index + by; k >= 0 && k < doc.rows.length; k += by) if (doc.rows[k].kind === "shot") return k; return null; };
   const prev = step(-1), next = step(1), count = shotRows(doc.rows).length;
-  // INTERIM (#617): the shot's content in order; its photos, canvases and progressions are its pictures, the cover
+  // INTERIM (#617): the shot's content in order; its photos, sketches and progressions are its pictures, the cover
   // first (the first of them). A progression is shown by its first step and plays as the big picture.
   const content = shot ? (shot.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to) : [];
-  const entryPic = (id: string) => (shot ? coverRef({ ...shot, refs: [{ kind: "content", to: id, data: null }] }, files, frameIds) : null);
-  const pics = content.flatMap((id) => { const x = live(files, id), c = x && PICTURES.includes(x.type) ? entryPic(id) : null; return c ? [{ id, r: c.ref, def: c.def, prog: x!.type === "progression" ? x : undefined }] : []; });
+  const entryPic = (id: string) => coverOf({ refs: [{ kind: "content", to: id, data: null }] }, files)?.to ?? null;
+  const pics = content.flatMap((id) => { const x = live(files, id), c = x && PICTURES.includes(x.type) ? entryPic(id) : null; return c ? [{ id, pic: c, prog: x!.type === "progression" ? x : undefined }] : []; });
   const shown = pics[Math.min(pic, pics.length - 1)];
-  const play = useProgression(shown?.prog, files, frameIds);
+  const play = useProgression(shown?.prog, files);
   const show = (k: number) => { setPic(k); setStepAt(0); };
   const go = (i: number) => { show(0); onIndex(i); };
   /** A content entry tapped: a progression plays here, another file opens in its own tab. */
@@ -466,13 +454,13 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
           <ScrollView ref={body} contentContainerStyle={[s.panelBody, !portrait && { flexDirection: "row" }]}>
             <View style={{ width: bodyW, gap: 8 }}>
               {shown?.prog ? <View style={[s.noPic, { width: bodyW, height: picH }]}><ProgressionPicture p={play} files={files} pick={stepAt} width={bodyW} height={picH} /></View>
-                : shown ? <Thumb shot={shot} files={files} w={bodyW} h={picH} r={shown.r} def={shown.def} /> : <Thumb shot={shot} files={files} w={bodyW} h={picH / 2} />}
+                : shown ? <Thumb shot={shot} files={files} w={bodyW} h={picH} pic={shown.pic} /> : <Thumb shot={shot} files={files} w={bodyW} h={picH / 2} />}
               {shown?.prog && <ProgressionControls p={play} title={shown.prog.name} files={files} on={stepAt} onPick={setStepAt} inset={0} />}
               {pics.length > 1 && (
                 <ScrollView horizontal style={s.strip} contentContainerStyle={{ gap: 8 }}>
                   {pics.map((p, k) => (
                     <Pressable key={p.id} onPress={() => show(k)} accessibilityLabel={`Picture ${k + 1}${p.prog ? `, progression ${p.prog.name}` : ""}`} style={[s.stripItem, k === pic && { borderColor: c.accent }]}>
-                      <Thumb shot={shot} files={files} w={104} h={58} r={p.r} def={p.def} />
+                      <Thumb shot={shot} files={files} w={104} h={58} pic={p.pic} />
                       {p.prog && <View style={s.stripPlay}><Icon name="play" size={16} color={FIXED.white} /></View>}
                     </Pressable>
                   ))}
@@ -510,7 +498,7 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
  * INTERIM (#617): one entry of the shot's content in its sheet: its picture or glyph, name and type. A tap opens it in
  * its own tab (a progression plays in the sheet); a type no tab here opens, or a file that is gone, is only listed.
  */
-function ContentRow({ id, files, shot, entryPic, on, onPress }: { id: string; files: ReadonlyMap<string, FileRec>; shot: FileRec | undefined; entryPic: (id: string) => { ref: PicRef; def: FrameValues | null } | null; on: boolean; onPress: (x: FileRec) => void }) {
+function ContentRow({ id, files, shot, entryPic, on, onPress }: { id: string; files: ReadonlyMap<string, FileRec>; shot: FileRec | undefined; entryPic: (id: string) => string | null; on: boolean; onPress: (x: FileRec) => void }) {
   const s = useStyles();
   const { c } = useTheme();
   const x = live(files, id), names = useNames(), name = x ? names.label(x) : "A file that is gone";
@@ -521,7 +509,7 @@ function ContentRow({ id, files, shot, entryPic, on, onPress }: { id: string; fi
   return (
     <Pressable onPress={() => x && onPress(x)} disabled={!opens} accessibilityRole="button" accessibilityLabel={`${name}, ${meta}`}
       style={({ pressed }) => [s.entry, on && s.entryOn, pressed && { backgroundColor: c.surfaceSunken }]}>
-      {pic ? <Thumb shot={shot} files={files} w={64} h={48} r={pic.ref} def={pic.def} />
+      {pic ? <Thumb shot={shot} files={files} w={64} h={48} pic={pic} />
         : <View style={s.entryGlyph}><Icon name={x ? GLYPHS[x.type] ?? "file" : "alert"} color={x ? c.text : c.textDim} /></View>}
       <View style={s.main}>
         <Text style={[s.entryName, !x && { color: c.textDim }]} numberOfLines={1}>{name}</Text>

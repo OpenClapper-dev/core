@@ -1,5 +1,5 @@
 // The window templates beside the frame every window moves onto (window-frame.tsx): settings stay a form, browser and
-// editor go once the windows that use them (Files, Shot list, Canvas) are rebuilt.
+// editor go once the windows that use them (Files, Shot list, Sketch) are rebuilt.
 import type { ComponentChildren } from "preact";
 import { AppIcon, AppWindow, BrowserLayout, Button, EditorLayout, FormField, SettingsGroup, SettingsLayout, SidebarNav, Switch, TextInput, ThumbnailTile, ToolRail, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
 

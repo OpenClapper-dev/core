@@ -1,9 +1,8 @@
 /**
  * Shots, sets and locations (step B6, #378; progressions as files, #426 feedback 4): content lists,
- * progressions inside a shot and what they may show, internal files, the default frame's lens in use,
+ * progressions inside a shot and what they may show, internal files,
  * the migration from a shot's body, the places in the template.
  */
-import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
 import { STARTERS } from "@openclapper/model";
 import { addPhoto, api, newUser, ok, uuid, type User } from "./helpers.ts";
@@ -17,8 +16,8 @@ type F = { id: string; name: string; type: string; body: Record<string, unknown>
 const put = (id: string, body: unknown, status: number | number[] = [200, 201], headers: Record<string, string> = {}) => ok<{ file: F; error: string }>(api(u.token, "PUT", `/api/files/${id}`, body, headers), status);
 const get = async (id: string) => (await ok<{ file: F }>(api(u.token, "GET", `/api/files/${id}`))).file;
 const post = (path: string, body: unknown, status: number | number[] = [200, 201, 204]) => ok<Record<string, unknown>>(api(u.token, "POST", path, body), status);
-const prog = { timing: { mode: "each" }, frame: null, overlayShown: true };
-const canvas = (extra: Record<string, unknown> = {}) => ({ type: "canvas", project_id: project, body: { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] }, ...extra });
+const prog = { timing: { mode: "each" }, overlayShown: true };
+const sketch = (extra: Record<string, unknown> = {}) => ({ type: "sketch", project_id: project, body: { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], comments: [] }, ...extra });
 /** A shot with one progression inside it, listed in its content. */
 async function shotWithProgression(body: Record<string, unknown> = prog) {
   const s = uuid(), p = uuid();
@@ -54,15 +53,16 @@ describe("shots", () => {
     expect(listed.files).toHaveLength(0);
   });
 
-  test("a progression shows pictures only; the overlay is a canvas; a zoom block covers a canvas's frames", async () => {
+  test("a progression shows pictures only; the overlay is a sketch; an item is shown whole", async () => {
     await newProject();
     const photo = await addPhoto(u.token, project), c = uuid(), folder = uuid();
-    await put(c, canvas(), 201);
+    await put(c, sketch(), 201);
     await put(folder, { type: "folder", project_id: project, name: "F" }, 201);
     const { p } = await shotWithProgression();
-    await put(p, { refs: [{ kind: "item", to: photo, data: { ms: 1500 } }, { kind: "item", to: c, data: { ms: 800, zoom: { mode: "steps", ease: false } } }, { kind: "overlay", to: c }] });
-    expect((await put(p, { refs: [{ kind: "item", to: folder, data: { ms: 1000 } }] }, 400)).error).toMatch(/item of a progression is a photo or canvas, not a folder/);
-    expect((await put(p, { refs: [{ kind: "overlay", to: photo }] }, 400)).error).toMatch(/overlay of a progression is a canvas/);
+    await put(p, { refs: [{ kind: "item", to: photo, data: { ms: 1500 } }, { kind: "item", to: c, data: { ms: 800 } }, { kind: "overlay", to: c }] });
+    expect((await put(p, { refs: [{ kind: "item", to: c, data: { ms: 800, frame: "f1" } }] }, 400)).error).toMatch(/no "frame"/);
+    expect((await put(p, { refs: [{ kind: "item", to: folder, data: { ms: 1000 } }] }, 400)).error).toMatch(/item of a progression is a photo or sketch, not a folder/);
+    expect((await put(p, { refs: [{ kind: "overlay", to: photo }] }, 400)).error).toMatch(/overlay of a progression is a sketch/);
     expect((await put(p, { body: { ...prog, timing: { mode: "even" } } }, 400)).error).toMatch(/one length/);
   });
 
@@ -78,22 +78,22 @@ describe("shots", () => {
     await put(uuid(), { type: "progression", project_id: project, internal_of: s, body: prog }, 423);
   });
 
-  test("under someone else's lock a canvas can still be made inside a shot, but neither listed nor a progression made (#595)", async () => {
+  test("under someone else's lock a sketch can still be made inside a shot, but neither listed nor a progression made (#595)", async () => {
     const { s, p } = await shotWithProgression();
     await ok(api(u.token, "POST", `/api/files/${s}/lock`, { holder: "wholder00001" }));
     const c = uuid(), refs = [{ kind: "content", to: p }, { kind: "content", to: c }];
-    // A canvas has a lock of its own, so making one does not ask for the shot's; listing it changes the shot.
-    await put(c, canvas({ internal_of: s }), 201);
+    // A sketch has a lock of its own, so making one does not ask for the shot's; listing it changes the shot.
+    await put(c, sketch({ internal_of: s }), 201);
     expect((await put(s, { refs }, 423)).error).toMatch(/someone else is editing/);
     expect((await get(s)).refs.map((r) => r.to)).toEqual([p]);
     await put(uuid(), { type: "progression", project_id: project, internal_of: s, body: prog }, 423);
-    // The client that was refused can take its canvas away again: the shot's lock does not hold it.
+    // The client that was refused can take its sketch away again: the shot's lock does not hold it.
     await post("/api/files/bin", { ids: [c] });
     await post("/api/files/purge", { ids: [c] });
     await ok(api(u.token, "GET", `/api/files/${c}`), 404);
     // The window that edits lists one.
     const own = uuid();
-    await put(own, canvas({ internal_of: s }), 201);
+    await put(own, sketch({ internal_of: s }), 201);
     await put(s, { refs: [{ kind: "content", to: p }, { kind: "content", to: own }] }, 200, { "x-lock-holder": "wholder00001" });
   });
 
@@ -101,14 +101,14 @@ describe("shots", () => {
     await newProject();
     const { s, p } = await shotWithProgression();
     const c = uuid(), o = uuid();
-    await put(c, canvas({ internal_of: p }), 201);
-    await put(o, canvas({ internal_of: p }), 201);
-    await put(p, { refs: [{ kind: "item", to: c, data: { ms: 1000, zoom: { mode: "smooth", ease: true } } }, { kind: "overlay", to: o }] });
-    const listed = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=canvas`));
+    await put(c, sketch({ internal_of: p }), 201);
+    await put(o, sketch({ internal_of: p }), 201);
+    await put(p, { refs: [{ kind: "item", to: c, data: { ms: 1000 } }, { kind: "overlay", to: o }] });
+    const listed = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=sketch`));
     expect(listed.files.map((f) => f.id)).not.toContain(c);
-    const all = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=canvas,progression&internal=1`));
+    const all = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=sketch,progression&internal=1`));
     expect(all.files.map((f) => f.id).sort()).toEqual([c, o, p].sort());
-    // A copy of the shot takes a copy of its progression and of the progression's canvases, each pointing at the copies.
+    // A copy of the shot takes a copy of its progression and of the progression's sketches, each pointing at the copies.
     const copy = uuid();
     await post(`/api/files/${s}/duplicate`, { id: copy });
     const cs = await get(copy);
@@ -122,22 +122,11 @@ describe("shots", () => {
     const dup = uuid();
     await post(`/api/files/${p}/duplicate`, { id: dup });
     expect((await get(dup)).internal_of).toBe(s);
-    // Binning the shot takes its progression and its canvases along.
+    // Binning the shot takes its progression and its sketches along.
     await post("/api/files/bin", { ids: [s] });
     for (const id of [p, c, o, dup]) expect((await get(id) as unknown as { deleted_at: string | null }).deleted_at).toBeTruthy();
   });
 
-  test("a progression's default frame from a preset keeps that lens in use", async () => {
-    await newProject();
-    const preset = uuid();
-    const presetBody = { format: [36, 24], formatName: null, multiplier: 1, squeeze: 1, delivery: null, lenses: { kind: "primes", primes: [24, 35] }, archived: false };
-    await put(preset, { type: "preset", project_id: project, body: presetBody }, 201);
-    const { p } = await shotWithProgression({ ...prog, frame: { kind: "preset", preset, focal: 35, portrait: false } });
-    expect((await env.DB.prepare("SELECT frame_id, focal FROM frames WHERE canvas_id = ?1").bind(p).all()).results).toEqual([{ frame_id: "default", focal: 35 }]);
-    expect((await put(preset, { body: { ...presetBody, lenses: { kind: "primes", primes: [24] } } }, 400)).error).toMatch(/35 mm is used/);
-    await put(p, { body: prog });
-    await put(preset, { body: { ...presetBody, lenses: { kind: "primes", primes: [24] } } });
-  });
 });
 
 describe("sets and locations", () => {
@@ -161,7 +150,7 @@ describe("sets and locations", () => {
 });
 
 describe("timelines", () => {
-  test("clips show photos, canvases and shots, or are placeholders; the project keeps the master order", async () => {
+  test("clips show photos, sketches and shots, or are placeholders; the project keeps the master order", async () => {
     await newProject();
     const t = uuid(), photo = await addPhoto(u.token, project), shot = uuid(), folder = uuid();
     await put(shot, { type: "shot", project_id: project }, 201);
@@ -170,7 +159,7 @@ describe("timelines", () => {
     const refs = [{ kind: "clip", to: photo, data: { clip: "c1" } }, { kind: "clip", to: shot, data: { clip: "c3" } }];
     const made = (await put(t, { type: "timeline", project_id: project, body: { clips, holdMs: null }, refs }, 201)).file;
     expect(made.refs.map((r) => r.to)).toEqual([photo, shot]);
-    expect((await put(t, { body: { clips: [{ id: "c1", file: folder, ms: 1000 }], holdMs: null }, refs: [{ kind: "clip", to: folder, data: { clip: "c1" } }] }, 400)).error).toMatch(/clip of a timeline is a photo or canvas or shot/);
+    expect((await put(t, { body: { clips: [{ id: "c1", file: folder, ms: 1000 }], holdMs: null }, refs: [{ kind: "clip", to: folder, data: { clip: "c1" } }] }, 400)).error).toMatch(/clip of a timeline is a photo or sketch or shot/);
     // The lock: a timeline is edited by one window at a time.
     await ok(api(u.token, "POST", `/api/files/${t}/lock`, { holder: "wholder00001" }));
     await put(t, { name: "Scene 12" }, 423);

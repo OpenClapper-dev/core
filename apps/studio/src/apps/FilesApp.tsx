@@ -26,9 +26,9 @@ import { BinView } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
-export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "canvases" | "timelines";
+export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "timelines";
 /** The entries set to one file type. */
-const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", canvases: "canvas", timelines: "timeline" };
+const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", timelines: "timeline" };
 /** What a type's entry lists: the folders that hold the type (the default), or everything without folders; Photos also its collections, or the photos in none. */
 type Mode = "folders" | "all" | "collections" | "loose";
 /** `folder`: a folder or a collection. */
@@ -38,7 +38,7 @@ const PHOTOS = ["photo", "collection"];
 
 /** The quick-access entries of the side bar (#426): the one browser set to a type, like an OS's Pictures or Documents. */
 const QUICK: { id: Entry; label: string; icon: IconName }[] = [
-  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "canvases", label: "Canvases", icon: "brush" }, { id: "timelines", label: "Timelines", icon: "timeline" },
+  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "timelines", label: "Timelines", icon: "timeline" },
 ];
 
 /** The entry that is Files narrowed to a type; null where there is none. */
@@ -239,7 +239,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
       !many && kindOf(f.type).holds && { id: "window", label: "Open in a new window", icon: "window", kbd: keyFor("files", "newWindow"), run: () => windowOf.place(f.id, f.home) },
       !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it opens", icon: "folder-open", run: () => { go({ folder: t.file.container }); b.selectOnly(t.file.id); } },
       !many && f.type === "photo" && !home && { id: "framing", label: "Open in framing", icon: "frame", run: () => ops.openFraming(f) },
-      !many && f.type === "photo" && !home && { id: "canvas", label: "Make a canvas", icon: "brush", run: () => void ops.canvasFromPhoto(f, map) },
+      !many && f.type === "photo" && !home && { id: "sketch", label: "Make a sketch", icon: "brush", run: () => void ops.sketchFromPhoto(f, map) },
       !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); } },
       !many && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("files", "rename"), disabled: !!f.fixed, run: () => b.naming.rename(f) },
       !many && { id: "copy", label: "Duplicate", icon: "copy", disabled: !!f.fixed, run: () => void ops.duplicateFile(f) },

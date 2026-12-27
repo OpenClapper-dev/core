@@ -7,6 +7,6 @@ import "./extensions";
 import { EmbedEditor, EmbedFile, embedOf, isCoreEmbed } from "./embed";
 import { Shell } from "./wm/Shell";
 
-// The canvas editor alone, for the phone and tablet app's web view; else the desktop.
+// The sketch editor alone, for the phone and tablet app's web view; else the desktop.
 const embed = embedOf(location.hash);
 render(embed ? (isCoreEmbed(embed.kind) ? <EmbedEditor kind={embed.kind} id={embed.id} theme={embed.theme} /> : <EmbedFile kind={embed.kind} id={embed.id} theme={embed.theme} />) : <Shell />, document.getElementById("app")!);

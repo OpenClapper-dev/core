@@ -1,4 +1,4 @@
-// Creating an optics preset (docs/features/canvas.md, UX workshop U2 round 8): the form on the left, a
+// Creating an optics preset (docs/features/optics.md, UX workshop U2 round 8): the form on the left, a
 // preview on the right of what the preset sees on example pictures, drawn with the optics math. Also the
 // way to a changed preset: Duplicate opens it filled in with another preset's values.
 import { useState } from "preact/hooks";

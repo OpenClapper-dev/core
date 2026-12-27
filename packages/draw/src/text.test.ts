@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canvasObjectError, TEXT_LINE as LINE, TEXT_PAD as PAD } from "@openclapper/model";
+import { drawObjectError, TEXT_LINE as LINE, TEXT_PAD as PAD } from "@openclapper/model";
 import { fillBehind, firstLine, fitText, heightOf, layoutText, needsFit, textPx, toTextSize, wrapLines, wrapping } from "./text.ts";
 import { boxOf, toStore, type Obj } from "./units.ts";
 
@@ -49,7 +49,7 @@ test("a text's box is what it needs: its left side and top stay, its lines come 
   const wraps = fitText(wrapping(t({ w: 26 / 2000 })), measure, paper);
   assert.deepEqual(wraps.lines, ["abcd", "ab"]);
   near([boxOf(wraps, paper).h], [30]);
-  for (const o of [grows, wraps]) assert.equal(canvasObjectError(toStore(o), new Set(), new Set()), null);
+  for (const o of [grows, wraps]) assert.equal(drawObjectError(toStore(o), new Set(), new Set()), null);
   // A turned one keeps its top where it is on the surface, not its number.
   assert.ok(Math.abs(fitText(t({ rot: 90 }), measure, paper).x - 0.1) > 1e-3);
 });

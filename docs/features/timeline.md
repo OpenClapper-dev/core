@@ -6,19 +6,18 @@ A **timeline** is a rough cut, for deciding: one track of clips in order, each h
 
 ## The file (`packages/model/src/timeline.ts`, file type `timeline`)
 
-`{ clips: [{ id, file, frame?, ms, title?, chapter? }], holdMs }`, edited by one person at a time (the edit lock, as a canvas).
+`{ clips: [{ id, file, ms, title?, chapter? }], holdMs }`, edited by one person at a time (the edit lock, as a sketch).
 
 | A clip | What plays | Length |
 | --- | --- | --- |
 | A photo | The photo | Its `ms` (100 ms to 1 h) |
-| A canvas | Its picture (the frame marked as the picture, else the whole surface) | Its `ms` |
-| One frame of a canvas (`frame`) | The canvas through that frame | Its `ms` |
-| A shot whose thumbnail is a photo or canvas | The shot's thumbnail | Its `ms` |
-| A shot whose thumbnail is a progression (#426 feedback 4) | That progression, at its own timing (a zoom block in steps one segment per step) | The progression's length |
+| A sketch | Its picture | Its `ms` |
+| A shot whose thumbnail is a photo or sketch | The shot's thumbnail | Its `ms` |
+| A shot whose thumbnail is a progression (#426 feedback 4) | That progression, at its own timing | The progression's length |
 | `file: null` | A **placeholder** with a `title` | Its `ms` |
 
-- A clip carries nothing else: no frame, layers, view mode or notes of its own; what it shows is changed in the file (everywhere it is used).
-- Each clip with a file keeps a `clip` reference (`{ clip: id }`), in order (`timelineRefs`), so "Used in", missing files and copies work as for every reference; the Worker refuses a clip of another type than photo, canvas or shot (`400`). A removed file leaves its clip, shown as missing. At most 500 clips.
+- A clip carries nothing else: no frame, layers or notes of its own; what it shows is changed in the file (everywhere it is used).
+- Each clip with a file keeps a `clip` reference (`{ clip: id }`), in order (`timelineRefs`), so "Used in", missing files and copies work as for every reference; the Worker refuses a clip of another type than photo, sketch or shot (`400`). A removed file leaves its clip, shown as missing. At most 500 clips.
 - A **chapter** (`{ title, color }`) starts at its clip and runs to the next; it does not change playback.
 - `holdMs`: how long a new clip holds in this timeline; null takes the account's setting (2 s to start with).
 - The same file can be in a timeline any number of times; a timeline is never a clip; a collection is never a clip (its photos are added one by one).
@@ -31,14 +30,14 @@ Every project has one: an ordered list of the project's timelines (`PUT /api/pro
 
 One window per timeline (Files: New, Timeline; a double-click on one). The U4 layout: the **stage**; the **Timeline** panel below (the strip, with the transport at the start of its row); at the left **Files**, **In use** and **Chapters**; at the right the selected **Clip**. Panels move, size, collapse and stack as everywhere (`Dock`).
 
-- **The stage** plays what is under the playhead: a picture through its frame in Outline, Mask, Crop or Full (the window's choice, in its toolbar); a progression's pictures at its timing with its default frame and overlay, a smooth zoom moving; a placeholder or a missing file as a card. The caption names the chapter and the clip (and the picture of a progression).
+- **The stage** plays what is under the playhead: a picture, always whole; a progression's pictures at its timing with its overlay; a placeholder or a missing file as a card. The caption names the chapter and the clip (and the picture of a progression).
 - **The transport** opens the Timeline panel's row, since it moves the playhead: to the start, previous and next clip, play and pause (on the clock; at the end it stops and goes back to the start), the time. It goes where the Timeline panel goes; the keys work either way.
 - **The strip**: a ruler (click or drag to move the playhead; the knob scrubs), a lane of chapters (each from its marker to the next), the clips, each as wide as it lasts. Zoom with the slider or Ctrl + wheel; **Fit** shows the whole timeline. A shot with a progression is **Spread** (a cell per picture; a click on a cell goes to that picture) or **Collapsed** (its first picture); its length is the progression's in both, and it has no edge to pull. Others: pull the right edge to change the time, drag to reorder.
 - **Selecting**: a click selects a clip and puts the playhead at its start; Shift adds a range, Ctrl one more. With several selected, the Clip panel sets one hold time for all, ± 0.5 s, moves them together (Alt + arrows) or removes them.
-- **Files** is the [docked Files panel](files.md#the-docked-files-panel-appsstudiosrcfilespaneltsx-568) (#568) with the project's photos, canvases, shots and their collections; a file selected is seen large at its bottom. A double click or the plus adds a file after the selected clips, a drag puts it between two (a line shows where; an empty strip takes it too) or over a **placeholder**, which it fills, keeping its time and chapter. **A collection is never a clip itself: it puts its photos in, one clip each, in its order**, and does not fill a placeholder. A new clip holds the timeline's value, else the account's ("New clips … s": "This timeline has its own value"; the account's value is the `clipHoldMs` preference, 2 s to start with).
+- **Files** is the [docked Files panel](files.md#the-docked-files-panel-appsstudiosrcfilespaneltsx-568) (#568) with the project's photos, sketches, shots and their collections; a file selected is seen large at its bottom. A double click or the plus adds a file after the selected clips, a drag puts it between two (a line shows where; an empty strip takes it too) or over a **placeholder**, which it fills, keeping its time and chapter. **A collection is never a clip itself: it puts its photos in, one clip each, in its order**, and does not fill a placeholder. A new clip holds the timeline's value, else the account's ("New clips … s": "This timeline has its own value"; the account's value is the `clipHoldMs` preference, 2 s to start with).
 - **In use**: the files this timeline uses, with how often, and the placeholders; a click goes to the next clip that uses it.
 - **Chapters**: each with its start and length; a click goes there. "Chapter" (C) starts one at the selected clip, or ends it; its title and colour are set in the Clip panel.
-- **The Clip panel**: the picture, the file's name (a placeholder's title is typed here), the hold time with ± 0.5 s (D focuses it), where it starts; a shot whose thumbnail is a progression says it plays it. **Open in …** (or a double-click on the clip) opens the file's app in a window of its own; **Make a canvas from it** (a photo) makes a canvas on the photo next to it and points the clip at it; **Fill it** (a placeholder); **Remove**. Then where else the file is used, and its properties.
+- **The Clip panel**: the picture, the file's name (a placeholder's title is typed here), the hold time with ± 0.5 s (D focuses it), where it starts; a shot whose thumbnail is a progression says it plays it. **Open in …** (or a double-click on the clip) opens the file's app in a window of its own; **Make a sketch from it** (a photo) makes a sketch on the photo next to it and points the clip at it; **Fill it** (a placeholder); **Remove**. Then where else the file is used, and its properties.
 - **Missing files**: the clip keeps its place, shown dashed; the Clip panel offers to restore the file.
 - **Undo and redo** (Ctrl + Z, Ctrl + Shift + Z or Ctrl + Y; the buttons in the Timeline panel's row): up to 100 steps, changes close together are one.
 - **Keys**: Space, ← →, Home, End, Alt + ← →, - and +, D, P (a placeholder after the selected clip), C, Delete, Ctrl + A ([shortcuts](../shortcuts.md)).
@@ -46,9 +45,9 @@ One window per timeline (Files: New, Timeline; a double-click on one). The U4 la
 - **The name** sits in the toolbar and is typed in place while you hold the lock (Enter or leaving the field saves, Escape undoes); watching, it is plain text. The start screen renames too (F2).
 - **The address** keeps the playhead: `#/timeline/<id>?t=12.5`.
 
-## Editing a canvas or a shot from the timeline
+## Editing a sketch or a shot from the timeline
 
-A double-click on a canvas or shot clip, or **Edit here** in the Clip panel, mounts the file's own window in place of the stage: the canvas editor, or the Shot window (progression and content as tabs below, its own arrangement). A bar names the file, says where else it is used, offers **Edit a copy instead** when it is used elsewhere (the clip then points at a copy, which is edited here; the original stays), **Open in …** (its app in a window of its own) and **Done**. Playback stops, the playhead stays on the clip and **the timeline is locked** until Done (or Back to the timeline): the strip and the Clip panel take no clicks, scrubbing, selecting another clip and playing do nothing, and the strip says so with its own Done. The file panels fold away meanwhile and come back after. The mounted editor owns the keys. **The lock is the file's**: editing in place takes the same lock as its own window, so a file someone edits elsewhere is read-only here too (with who has it), and the other way round. A photo clip is not edited: Make a canvas from it.
+A double-click on a sketch or shot clip, or **Edit here** in the Clip panel, mounts the file's own window in place of the stage: the sketch editor, or the Shot window (progression and content as tabs below, its own arrangement). A bar names the file, says where else it is used, offers **Edit a copy instead** when it is used elsewhere (the clip then points at a copy, which is edited here; the original stays), **Open in …** (its app in a window of its own) and **Done**. Playback stops, the playhead stays on the clip and **the timeline is locked** until Done (or Back to the timeline): the strip and the Clip panel take no clicks, scrubbing, selecting another clip and playing do nothing, and the strip says so with its own Done. The file panels fold away meanwhile and come back after. The mounted editor owns the keys. **The lock is the file's**: editing in place takes the same lock as its own window, so a file someone edits elsewhere is read-only here too (with who has it), and the other way round. A photo clip is not edited: Make a sketch from it.
 
 ## The master timeline (`apps/studio/src/apps/MasterApp.tsx`, in the Timeline app, route `#/timeline/master`)
 

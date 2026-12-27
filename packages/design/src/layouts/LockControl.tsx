@@ -3,7 +3,7 @@ import { Icon } from "../core/Icon";
 
 /** Who edits the file, and the button to start or stop: one window edits a file at a time, the others watch. */
 export interface LockControlProps {
-  /** What the file is, for the tooltips: "shot", "canvas". */
+  /** What the file is, for the tooltips: "shot", "sketch". */
   what: string;
   /** This window edits. */
   editing: boolean;

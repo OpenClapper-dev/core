@@ -1,10 +1,10 @@
 // The drawing module's editor (#558): what is selected, the tool in hand, the pointer's work on the surface and the
 // commands on objects, for any surface that draws (docs/design.md, "Drawing surfaces"). The surface keeps the
-// document: it hands in the stored objects and takes the changed ones; what else is on it (frames, comments, lights)
+// document: it hands in the stored objects and takes the changed ones; what else is on it (comments, lights)
 // is its own and only meets the module where a press, a snapping line or the selection is shared.
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ownsKey, startDrag, viewOf, type DragCursor } from "@openclapper/design";
-import { keepColour, TEXT_SIZE, type CanvasObject, type Colour, type PenType } from "@openclapper/model";
+import { keepColour, TEXT_SIZE, type DrawObject, type Colour, type PenType } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
@@ -30,7 +30,7 @@ const NO_SIDE = 0.0011;
 /** A box drawn from empty paper smaller than this (a share of the surface) selects nothing. */
 const LEAST_BAND = 0.003;
 
-/** Lines a surface adds for snapping, in fractions: its frames' edges, its lights' places. */
+/** Lines a surface adds for snapping, in fractions: its lights' places. */
 export interface Lines { xs: number[]; ys: number[] }
 /** What places and sizes are shown and typed in: its name and how many px of the paper one is. */
 export interface Unit { name: string; px: number }
@@ -41,8 +41,8 @@ export type From = "surface" | "layers";
 /** What a surface passes in. Everything about places is in fractions of the surface. */
 export interface DrawSurface {
   /** The stored objects, and where the changed ones go. The answer must be in `objects` by the next draw. */
-  objects: readonly CanvasObject[];
-  onObjects: (objects: CanvasObject[]) => void;
+  objects: readonly DrawObject[];
+  onObjects: (objects: DrawObject[]) => void;
   /** The surface's history (history.ts): a drag and a command are one step each. */
   steps: Steps;
   /** The surface's size in px (a paper's own, or anything of its proportions). */
@@ -118,14 +118,14 @@ const ARROWS: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], Arro
 export function useDraw(s: DrawSurface) {
   const { paper, scale = 1, turned = 0, unit = PX, readonly } = s;
   const el = useRef<HTMLDivElement>(null);
-  /** The document the surface is drawn in, also after it was taken away (Compare); none before the first draw. */
+  /** The document the surface is drawn in, also after it was taken away; none before the first draw. */
   const page = useRef<Document | null>(null);
   const pageNow = () => el.current?.ownerDocument ?? page.current;
   /** A text's box as its letters need it; before there is a page to measure on only as high as its lines. */
   const fit = (o: Obj) => { const doc = pageNow(); return doc ? fitText(o, measureIn(doc), paper, scale) : heightOf(o, paper, scale); };
   // The stored objects in the module's shape; an unchanged one stays the same object.
-  const seen = useRef(new WeakMap<CanvasObject, Obj>());
-  const edit = (o: CanvasObject) => {
+  const seen = useRef(new WeakMap<DrawObject, Obj>());
+  const edit = (o: DrawObject) => {
     let e = seen.current.get(o);
     if (!e) { e = toEdit(o); if (e.kind === "text") e = e.size == null ? fit(e) : heightOf(e, paper, scale); seen.current.set(o, e); }
     return e;
@@ -216,7 +216,7 @@ export function useDraw(s: DrawSurface) {
   const at = (e: { clientX: number; clientY: number }): P => pointAt(rect(), paper, e.clientX, e.clientY, turned);
   const onScreen = () => sizeOnScreen(rect(), paper, turned);
   /**
-   * A drag on the surface, the module's or the surface's own (a light, a frame, a comment's pin), on the design system's
+   * A drag on the surface, the module's or the surface's own (a light, a comment's pin), on the design system's
    * `startDrag`: Esc and a second finger take it back, and everything it changes is one step of the history.
    */
   const drag = (e: PointerEvent, d: SurfaceDrag) => {

@@ -6,12 +6,12 @@ import type { Ctx } from "./index.ts";
 import { assertBodySize, imageSize, sniffImageType } from "./images.ts";
 import { accessIfExists, assertAccess, assertRank, defaultWorkspace, inWorkspaces } from "./tenancy.ts";
 
-interface ProjectRow { id: string; name: string; workspace_id: string; created_at: string; updated_at: string | null; file_count: number; canvas_live: string; master: string; extensions: string; description: string; picture_at: string | null }
+interface ProjectRow { id: string; name: string; workspace_id: string; created_at: string; updated_at: string | null; file_count: number; live: string; master: string; extensions: string; description: string; picture_at: string | null }
 /** A project as the API gives it: the master timeline as a list. */
 const out = (p: ProjectRow) => ({ ...p, master: JSON.parse(p.master || "[]") as string[], extensions: JSON.parse(p.extensions || "[]") as string[] });
 
 /** A project with how many live files it holds; its two fixed folders, what is in Settings and internal files are not counted. */
-const LIST_SQL = `SELECT pr.id, pr.name, pr.workspace_id, pr.created_at, pr.updated_at, pr.canvas_live, pr.master, pr.extensions, pr.description, CASE WHEN pr.picture_type IS NULL THEN NULL ELSE pr.picture_at END AS picture_at,
+const LIST_SQL = `SELECT pr.id, pr.name, pr.workspace_id, pr.created_at, pr.updated_at, pr.live, pr.master, pr.extensions, pr.description, CASE WHEN pr.picture_type IS NULL THEN NULL ELSE pr.picture_at END AS picture_at,
   (SELECT count(*) FROM files f WHERE f.project_id = pr.id AND f.deleted_at IS NULL AND f.fixed IS NULL AND f.internal_of IS NULL AND ${NOT_SETTINGS("f")}) AS file_count
   FROM projects pr`;
 
@@ -34,8 +34,8 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     const pid = assertUuid(id, "id");
     const b = await readJson<Record<string, unknown>>(request);
     const name = assertString(b.name, "name", 80);
-    // How watchers of a canvas see it change: realtime (a Durable Object) or gradual (reading D1). Absent: kept.
-    const live = b.canvas_live === undefined ? null : b.canvas_live === "realtime" || b.canvas_live === "gradual" ? b.canvas_live : (() => { throw new HttpError(400, "canvas_live must be realtime or gradual"); })();
+    // How watchers of a sketch see it change: realtime (a Durable Object) or gradual (reading D1). Absent: kept.
+    const live = b.live === undefined ? null : b.live === "realtime" || b.live === "gradual" ? b.live : (() => { throw new HttpError(400, "live must be realtime or gradual"); })();
     const stored = await accessIfExists(ctx, "project", pid, "editor");
     const ws = stored ?? (b.workspace_id == null ? await defaultWorkspace(ctx) : assertRank(ctx, assertUuid(b.workspace_id, "workspace_id"), "editor", "workspace not found"));
     const clash = await env.DB.prepare("SELECT id FROM projects WHERE workspace_id = ?3 AND name = ?1 COLLATE NOCASE AND id != ?2")
@@ -52,10 +52,10 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     const ext = b.extensions === undefined ? null : JSON.stringify(b.extensions);
     // What the project is about (#426): plain text, shown on its card and in General. Absent: kept.
     const description = b.description === undefined ? null : typeof b.description === "string" && b.description.length <= DESCRIPTION_MAX ? b.description.trim() : (() => { throw new HttpError(400, `description is text of at most ${DESCRIPTION_MAX} characters`); })();
-    if (stored) await env.DB.prepare("UPDATE projects SET name = ?2, updated_at = ?3, canvas_live = coalesce(?4, canvas_live), master = coalesce(?5, master), extensions = coalesce(?6, extensions), description = coalesce(?7, description) WHERE id = ?1").bind(pid, name, now, live, master, ext, description).run();
+    if (stored) await env.DB.prepare("UPDATE projects SET name = ?2, updated_at = ?3, live = coalesce(?4, live), master = coalesce(?5, master), extensions = coalesce(?6, extensions), description = coalesce(?7, description) WHERE id = ?1").bind(pid, name, now, live, master, ext, description).run();
     else {
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO projects (id, name, workspace_id, created_at, canvas_live, master, extensions, description) VALUES (?1, ?2, ?3, ?4, coalesce(?5, 'realtime'), coalesce(?6, '[]'), coalesce(?7, '[]'), coalesce(?8, ''))").bind(pid, name, ws, now, live, master, ext, description),
+        env.DB.prepare("INSERT INTO projects (id, name, workspace_id, created_at, live, master, extensions, description) VALUES (?1, ?2, ?3, ?4, coalesce(?5, 'realtime'), coalesce(?6, '[]'), coalesce(?7, '[]'), coalesce(?8, ''))").bind(pid, name, ws, now, live, master, ext, description),
         ...fixedFolders(env, pid, tenant.userId),
       ]);
     }

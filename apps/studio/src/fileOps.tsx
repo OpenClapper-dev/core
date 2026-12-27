@@ -1,8 +1,7 @@
 import { useState } from "preact/hooks";
-import { takenFrame } from "./canvas/geometry";
-import { getPrefs } from "./prefs";
+import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
-import { MAX_FILE_NAME, emptyCanvas, fileType, placementError } from "@openclapper/model";
+import { MAX_FILE_NAME, fileType, placementError } from "@openclapper/model";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
@@ -67,16 +66,15 @@ export async function newFile(root: Root, type: string, container: string | null
 }
 
 /**
- * A canvas with a photo as its base, opened at once (docs/rewrite/05-composition.md): where the photo
+ * A sketch with a photo as its base, opened at once (docs/rewrite/05-composition.md): where the photo
  * is, or next to its collection (a collection holds photos only).
  */
-export async function canvasFromPhoto(photo: FileRec, files: ReadonlyMap<string, FileRec>): Promise<void> {
+export async function sketchFromPhoto(photo: FileRec, files: ReadonlyMap<string, FileRec>): Promise<void> {
   try {
     const id = crypto.randomUUID(), at = photo.container ? files.get(photo.container) : undefined;
     const container = at?.type === "collection" ? at.container : photo.container;
-    const body = { ...emptyCanvas(), surface: { kind: "photo" }, ...takenFrame(photo, new Set([...files.values()].filter((x) => x.type === "preset" && !x.deleted_at).map((x) => x.id)), getPrefs().canvasTakesFrame) };
-    const f = await store.create(store.rootOf(photo), "canvas", { id, container, body: body as unknown as Record<string, unknown>, refs: [{ kind: "base", to: photo.id }] });
-    launch({ app: "canvas", resource: { type: "canvas", id }, title: f.name });
+    const f = await store.create(store.rootOf(photo), "sketch", { id, container, ...sketchOn(photo) });
+    launch({ app: "sketch", resource: { type: "sketch", id }, title: f.name });
   } catch (e) { toastError(e); }
 }
 

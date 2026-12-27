@@ -1,10 +1,10 @@
-// The render of a canvas (docs/features/canvas.md): the whole surface flattened (base photo with its look,
+// The render of a sketch (docs/features/sketch.md): the whole surface flattened (the base photo with its look,
 // every visible object), drawn on a 2D canvas with the editor's geometry and uploaded with each save, with
-// a thumbnail. Comments and frames are never part of it; viewers apply a frame themselves.
+// a thumbnail. Comments are never part of it, nor is a transparent paper: its PNG keeps its alpha.
 import { viewOf } from "@openclapper/design";
-import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, taper, textDrawing, type CanvasBody, type Colour } from "@openclapper/model";
+import { arrowHead, PENS, smooth, STENCIL_GRID, STENCIL_STROKE, taper, textDrawing, type SketchBody, type Colour } from "@openclapper/model";
 import { lookFilter, textFont, textFontReady, toEdit, type Obj, type P } from "@openclapper/draw";
-import type { BasePhoto } from "./geometry";
+import type { BasePhoto } from "./base";
 
 /** A colour as the 2D canvas takes it: the design system's categorical colours are read from the page's tokens. */
 function paint(page: Document, c: Colour | null | undefined): string {
@@ -27,20 +27,13 @@ const stencilImage = (o: Obj, colour: string) => {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${STENCIL_GRID} ${STENCIL_GRID}" width="240" height="240" fill="none" stroke="${colour}" stroke-width="${STENCIL_STROKE}" stroke-linecap="round" stroke-linejoin="round">${o.solid ? `<path d="${o.solid}" fill="${colour}" stroke="none"/>` : ""}<path d="${o.path ?? ""}"/></svg>`)}`;
 };
 
-/** `page`: the document the canvas is edited in; its theme and fonts are what the render is drawn with. */
-export interface RenderInput { page: Document; body: CanvasBody; base: BasePhoto | null; photoSrc: (id: string) => string }
-/** A part of the surface, in fractions of it: what a thumbnail of a canvas with a picture shows (Crop). */
-export interface Crop { x: number; y: number; w: number; h: number }
+/** `page`: the document the sketch is edited in; its theme and fonts are what the render is drawn with. */
+export interface RenderInput { page: Document; body: SketchBody; base: BasePhoto | null }
 
-/**
- * Draws the canvas at `longEdge` pixels on its long side, as a JPEG (photo surface) or PNG (blank); with
- * `crop`, only that part of the surface, at `longEdge` on its long side.
- */
-export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Crop): Promise<Blob> {
+/** Draws the sketch at `longEdge` pixels on its long side, as a JPEG (on a photo) or PNG (on paper). */
+export async function renderSketch(inp: RenderInput, longEdge: number): Promise<Blob> {
   const { body, base, page } = inp;
   const aspect = body.surface.kind === "photo" ? base?.aspect ?? 4 / 3 : body.surface.aspect;
-  const want = longEdge;
-  if (crop) longEdge = Math.min(4096, Math.round(longEdge / Math.max(crop.w, crop.h)));
   const W = Math.round(aspect >= 1 ? longEdge : longEdge * aspect), H = Math.round(aspect >= 1 ? longEdge / aspect : longEdge);
   const cv = page.createElement("canvas");
   cv.width = W; cv.height = H;
@@ -94,27 +87,8 @@ export async function renderCanvas(inp: RenderInput, longEdge: number, crop?: Cr
       // Fitted into its box and centred, never stretched.
       const img = await load(stencilImage(o, colour)), side = Math.min(o.w * W, o.h * H);
       if (img) g.drawImage(img, cx - side / 2, cy - side / 2, side, side);
-    } else if (o.kind === "picture" && o.photo) {
-      const img = await load(inp.photoSrc(o.photo));
-      const x = o.x * W, y = o.y * H, w = o.w * W, h = o.h * H;
-      if (img) {
-        // Cover the box, as the editor shows it.
-        const k = Math.max(w / img.naturalWidth, h / img.naturalHeight), sw = w / k, sh = h / k;
-        g.filter = lookFilter(o.look) ?? "none";
-        g.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
-        g.filter = "none";
-      }
-      g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = Math.max(1, unit); g.strokeRect(x, y, w, h);
     }
     g.restore();
   }
-  let out = cv;
-  if (crop) {
-    const sw = crop.w * W, sh = crop.h * H;
-    out = page.createElement("canvas");
-    const k = want / Math.max(sw, sh);
-    out.width = Math.max(1, Math.round(sw * k)); out.height = Math.max(1, Math.round(sh * k));
-    out.getContext("2d")!.drawImage(cv, crop.x * W, crop.y * H, sw, sh, 0, 0, out.width, out.height);
-  }
-  return new Promise((resolve, reject) => out.toBlob((b) => (b ? resolve(b) : reject(new Error("the render could not be made"))), body.surface.kind === "photo" ? "image/jpeg" : "image/png", 0.9));
+  return new Promise((resolve, reject) => cv.toBlob((b) => (b ? resolve(b) : reject(new Error("the render could not be made"))), body.surface.kind === "photo" ? "image/jpeg" : "image/png", 0.9));
 }
