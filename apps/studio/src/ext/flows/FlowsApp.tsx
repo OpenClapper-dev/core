@@ -16,7 +16,7 @@ import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
 import * as store from "../../files";
-import { confirm, openDialog, prompt, toast, toastError } from "../../hosts";
+import { confirm, contextMenu, openDialog, prompt, toast, toastError } from "../../hosts";
 import { bind, useKeys } from "../../keys";
 import { keyFor, tip } from "../../shortcuts";
 import { count } from "../../count";
@@ -32,7 +32,7 @@ import { keyOf, Lanes, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
 import { keepShown, useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
-import { LightInspect, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
+import { LightInspect, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_HINTS, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
 import { imageUrl } from "../../media";
 import { labelOf } from "../../props";
 
@@ -279,7 +279,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     selection: stageSel?.kind === "obj" ? stageSel.ids : [], onSelect: (ids) => pickOnStage(ids.length ? { kind: "obj", ids } : null),
     grid: stage.grid === false ? null : STAGE_CELL, lines: () => ({ xs: stage.lights.map((l) => l.x), ys: stage.lights.map((l) => l.y) }),
     colours: stage.colours, onColours: (colours) => changeStage(({ colours: _was, ...s }) => (colours?.length ? { ...s, colours } : s)),
-    theme: "dark", hint: (h) => keyFor("flows", h), start: { stroke: STAGE_DRAW_COLOUR, stencil: "user" },
+    theme: "dark", menu: contextMenu, hint: (h) => keyFor("flows", STAGE_HINTS[h]), start: { stroke: STAGE_DRAW_COLOUR, stencil: "user" },
     textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }),
   });
   const stageView = useDrawView({ abort: () => draw.abort() });
@@ -300,7 +300,8 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const removeStageSel = () => {
     if (readonly || !stageSel) return false;
     if (stageSel.kind === "light") changeStage((s) => withoutLight(s, stageSel.track));
-    else draw.remove();
+    // What is locked stays, and stays selected.
+    else { draw.remove(); return; }
     setStageSel(null);
   };
   /** A key of the stage's drawing: only while the stage is shown. */
@@ -428,6 +429,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     stageScale: onStage(draw.keys.scale), stageNudge: onStage(draw.keys.nudge), stageNudgeMore: onStage(draw.keys.nudge),
     stagePen: onStage(draw.keys.pen), stageLine: onStage(draw.keys.line), stageArrow: onStage(draw.keys.arrow), stageRect: onStage(draw.keys.rect), stageEllipse: onStage(draw.keys.ellipse), stageText: onStage(draw.keys.text), stageStencil: onStage(draw.keys.stencil), stageEraser: onStage(draw.keys.eraser),
     stageDuplicate: onStage(draw.keys.duplicate), stageGroup: onStage(draw.keys.group), stageUngroup: onStage(draw.keys.ungroup), stageType: onStage(draw.keys.type),
+    stageFront: onStage(draw.keys.front), stageForward: onStage(draw.keys.forward), stageBackward: onStage(draw.keys.backward), stageBack: onStage(draw.keys.back),
     stageZoomIn: onStage(stageView.zoomIn), stageZoomOut: onStage(stageView.zoomOut), stageFit: onStage(stageView.reset),
     all: () => select([...body.tracks.flatMap((t) => t.keyframes.map((k) => keyOf(t.id, k.id))), ...(body.markers ?? []).map((m) => markKey(m.id))]),
     clear: () => { if (!sel.size && !tile && !trackPick && !stageSel && draw.tool === "select") return false; draw.setTool("select"); setSel(new Set()); setTile(null); setTrackPick(null); setStageSel(null); },

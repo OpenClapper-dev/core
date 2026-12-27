@@ -9,12 +9,15 @@ import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
 import { DRAWN, emptyGroup, hasFill, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
+import { lockOf, underPoint } from "./locks.ts";
+import { can, freeOf, menuFor, type DrawMenuEntry, type MenuAction, type MenuKey } from "./menu.ts";
 import { measureIn, rgbOf, textFontReady } from "./measure.ts";
 import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
 import { fillBehind, fitText, heightOf, LEAST_WIDTH, needsFit, textPx, toTextSize, wrapping } from "./text.ts";
 import { nameOf, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
+import { useLocks } from "./useLocks.ts";
 import { around, boxed, boxOf, inBoxOf, pointAt, sizeOnScreen, toEdit, toFraction, toPx, toStore, type Obj, type Paper } from "./units.ts";
 
 /** How near, in px of the screen, something holds a thing that is moved. */
@@ -72,7 +75,9 @@ export interface DrawSurface {
   theme?: "light" | "dark";
   /** The address of a placed photo's picture. */
   photoSrc?: (id: string) => string;
-  /** What a key is called in a hint. */
+  /** Shows a menu at the pointer: the surface's own menu host (#583). Without it a right click does nothing. */
+  menu?: (at: MouseEvent, entries: DrawMenuEntry[]) => void;
+  /** What a key is called in a hint or the menu. */
   hint: (h: DrawHint) => string;
   /** What the tools start with. */
   start?: { stroke?: Colour; stencil?: IconName };
@@ -171,7 +176,7 @@ export function useDraw(s: DrawSurface) {
   const byId = new Map(objs.map((o) => [o.id, o]));
   const parent = (os: readonly Obj[], o: Obj) => (o.group ? os.find((g) => g.id === o.group) : undefined);
   const shownIn = (os: readonly Obj[], o: Obj) => o.visible && parent(os, o)?.visible !== false;
-  const frozenIn = (os: readonly Obj[], o: Obj) => o.locked || !!parent(os, o)?.locked;
+  const frozenIn = (os: readonly Obj[], o: Obj) => lockOf(os, o) !== null;
   const shown = (o: Obj) => o.visible && (!o.group || byId.get(o.group)?.visible !== false);
   const frozen = (o: Obj) => o.locked || (!!o.group && !!byId.get(o.group)?.locked);
   const boundsIn = (os: readonly Obj[], o: Obj): Box => around(o.kind === "group" ? kidsOf(os, o.id) : [o], paper);
@@ -195,6 +200,8 @@ export function useDraw(s: DrawSurface) {
 
   // ---------- The pointer ----------
   const rect = () => el.current!.getBoundingClientRect();
+  /** Whether an element is something the surface laid over the objects (a light). */
+  const isOwn = (on: Element) => on !== el.current && !on.closest("[data-obj]");
   const at = (e: { clientX: number; clientY: number }): P => pointAt(rect(), paper, e.clientX, e.clientY, turned);
   const onScreen = () => sizeOnScreen(rect(), paper, turned);
   /**
@@ -215,7 +222,7 @@ export function useDraw(s: DrawSurface) {
         m = modsOf(ev);
         s.steps.begin();
         if (d.begin?.(m) === false) { s.steps.end(); return false; }
-        on = true; dragging.current = true;
+        on = true; dragging.current = true; locks.hide();
         win.addEventListener("keydown", keys); win.addEventListener("keyup", keys);
         return true;
       },
@@ -227,8 +234,12 @@ export function useDraw(s: DrawSurface) {
     });
     running.current = () => { if (on) { s.steps.cancel(); d.cancel?.(); } stop(); running.current = null; };
   };
-  /** Takes back the drag under way (a second finger began to zoom). */
-  const abort = () => running.current?.();
+  const locks = useLocks({
+    objs, paper, scale, on: pointing && !readonly, at: (e) => toPx(at(e), paper), perPx: () => paper.w / onScreen().w, busy: () => dragging.current,
+    unlock: (id) => command((os) => os.map((o) => (o.id === id ? { ...o, locked: false } : o))),
+  });
+  /** Takes back the drag under way (a second finger began to zoom), and lets go of a lock badge that is held. */
+  const abort = () => { running.current?.(); locks.stop(); };
 
   /** What holds a moved thing: the shown objects but the moving ones, the paper, its grid, the surface's own lines (`own`: others, when one of the surface's things moves). */
   const targets = (moving: ReadonlySet<string> = new Set(), own: Lines | undefined = s.lines?.()): Targets => {
@@ -415,7 +426,9 @@ export function useDraw(s: DrawSurface) {
   /** A new object on top, selected, with Move in hand. */
   const add = (o: Obj) => { command((os) => [...os, o]); setTool("select"); select([o.id]); };
   const patch = (which: readonly string[], c: Partial<Obj>) => change((os) => os.map((o) => (which.includes(o.id) ? { ...o, ...c } : o)));
-  const remove = (which: readonly string[] = ids) => { command((os) => os.filter((o) => !which.includes(o.id) && !(o.group && which.includes(o.group)))); select([]); };
+  // A locked object is left alone by every command but Unlock, as it is by the pointer (#585).
+  const free = (which: readonly string[]) => freeOf(live.current, which).map((o) => o.id);
+  const remove = (of: readonly string[] = ids) => { const which = free(of); if (!which.length) return; command((os) => os.filter((o) => !which.includes(o.id) && !(o.group && which.includes(o.group)))); select([]); };
   /** The size a new text starts with from now on. */
   const keepSize = (size: number) => (s.onTextSize ? s.onTextSize(size) : setOwnSize(size));
   /** A text's size typed in, in the surface's unit. */
@@ -450,16 +463,16 @@ export function useDraw(s: DrawSurface) {
   const dropEmpty = (id: string) => { if (live.current.some((o) => o.id === id && o.kind === "text" && !o.text?.trim())) command((os) => os.filter((o) => o.id !== id)); };
   /** Copies on top of the stack; the ones to select: a copied group stands for its members. */
   const copy = (which: readonly string[], moved: (o: Obj) => Partial<Obj>): Obj[] => {
-    const d = duplicate(live.current, which, () => newId(), moved);
+    const d = duplicate(live.current, free(which), () => newId(), moved);
     change(() => d.objs);
     const tops = d.copies.filter((c) => !c.group);
     setOpen((was) => [...was, ...tops.filter((c) => c.kind === "group").map((c) => c.id)]);
     return tops;
   };
-  const duplicateThem = (which: readonly string[] = ids) => { s.steps.begin(); const made = copy(which, (o) => (o.kind === "group" ? {} : { x: o.x + 0.02, y: o.y + 0.02 })); s.steps.end(); select(made.map((c) => c.id)); };
-  const groupThem = () => { const g = group(live.current, ids, () => emptyGroup(newId("g"))); if (!g) return; command(() => g.objs); select([g.id]); setOpen([...open, g.id]); };
-  const ungroupIt = (id = marks.find((m) => m.kind === "group")?.id) => { if (!id) return; const kids = kidsOf(live.current, id).map((k) => k.id); command((os) => ungroup(os, id)); select(kids); };
-  const order = (how: Order) => command((os) => reorder(os, ids, how));
+  const duplicateThem = (which: readonly string[] = ids) => { if (!can(live.current, which, "duplicate")) return; s.steps.begin(); const made = copy(which, (o) => (o.kind === "group" ? {} : { x: o.x + 0.02, y: o.y + 0.02 })); s.steps.end(); select(made.map((c) => c.id)); };
+  const groupThem = (which: readonly string[] = ids) => { const g = group(live.current, free(which), () => emptyGroup(newId("g"))); if (!g) return; command(() => g.objs); select([g.id]); setOpen([...open, g.id]); };
+  const ungroupIt = (which: readonly string[] = ids) => { const id = freeOf(live.current, which).find((o) => o.kind === "group")?.id; if (!id) return; const kids = kidsOf(live.current, id).map((k) => k.id); command((os) => ungroup(os, id)); select(kids); };
+  const order = (how: Order, which: readonly string[] = ids) => { if (!dragging.current && can(live.current, which, how)) command((os) => reorder(os, free(which), how)); };
   const place = (id: string, to: number) => command((os) => placeAt(os, id, to));
   /** The chain switched: kept with the object or the group, for several objects as long as they are selected. */
   const setChain = (on: boolean) => { if (one) command((os) => os.map((o) => (o.id === one.id ? withChain(o, on) : o))); else setLoose(on ? ids.join() : ""); };
@@ -472,12 +485,54 @@ export function useDraw(s: DrawSurface) {
     put(parts(live.current, ids).map((o) => ({ ...o, x: o.x + (d[0] * step) / paper.w, y: o.y + (d[1] * step) / paper.h })));
   };
 
+  // ---------- The right-click menu (#583) ----------
+  const act = (what: MenuAction, which: readonly string[]) => {
+    const set = (to: readonly string[], c: Partial<Obj>) => command((os) => os.map((o) => (to.includes(o.id) ? { ...o, ...c } : o)));
+    if (what === "duplicate") duplicateThem(which);
+    else if (what === "group") groupThem(which);
+    else if (what === "ungroup") ungroupIt(which);
+    else if (what === "remove") remove(which);
+    else if (what === "lock") set(free(which), { locked: true });
+    else if (what === "unlock") set(live.current.filter((o) => which.includes(o.id)).map((o) => lockOf(live.current, o) ?? ""), { locked: false });
+    else if (what === "show") set(free(which), { visible: true });
+    else if (what === "hide") { set(free(which), { visible: false }); select([]); }
+    else order(what, which);
+  };
+  /** The menu for these objects; ones that are not the selection are selected first (as in Files). */
+  const openMenu = (e: MouseEvent, which: readonly string[], from: From) => {
+    e.preventDefault(); e.stopPropagation();
+    if (readonly || !s.menu || !which.length) return;
+    // A long press opens it too: the finger that is still down drags nothing.
+    abort(); locks.noTap();
+    if (which.join() !== ids.join()) select([...which], from);
+    s.menu(e, menuFor(live.current, which, s.hint, (what) => act(what, which)));
+  };
+  /** Right click on the surface or on what the module draws over it. What is typed in keeps the browser's menu; a thing of the surface's own has none here. */
+  const menuAt = (e: MouseEvent) => {
+    const on = e.target as Element;
+    if (on.closest(OWN_KEYS)) return;
+    if (on.closest(".dr-lock")) { openMenu(e, locks.id && !locks.holding ? [locks.id] : [], "surface"); return; }
+    if (!pointing) { e.preventDefault(); return; }
+    if (on.closest(".dr-sel, .dr-node")) { openMenu(e, ids, "surface"); return; }
+    if (isOwn(on)) { e.preventDefault(); return; }
+    const p = toPx(at(e), paper), under = underPoint(live.current, p, paper, scale);
+    if (under && !under.lock) {
+      const o = byId.get(under.id)!, id = o.group && !ids.includes(o.id) ? o.group : o.id;
+      openMenu(e, ids.includes(id) ? ids : [id], "surface");
+    }
+    // The gap in the box of several belongs to them, also over a locked object behind them (as for a press).
+    else openMenu(e, frame && !single && holdsPress(frame, single, scaling, p) ? ids : under ? [under.id] : [], "surface");
+  };
+  /** Right click on a row of the layer list. */
+  const menuOn = (e: MouseEvent, o: Obj) => openMenu(e, ids.includes(o.id) && !frozen(o) ? ids : [o.id], "layers");
+
   // ---------- Keys ----------
   /** A handler of a key: not while its press belongs to a field, a list or a popover, or someone else edits. */
   const key = (fn: (e: KeyboardEvent) => void | boolean) => (e: KeyboardEvent) => ((e.target as Element | null)?.closest?.(OWN_KEYS) || readonly ? false : fn(e));
   const commands: Record<DrawCommand, (e: KeyboardEvent) => void | boolean> = {
     remove: () => (ids.length ? remove() : false),
     duplicate: () => (ids.length ? duplicateThem() : false),
+    front: () => (ids.length ? order("front") : false), forward: () => (ids.length ? order("forward") : false), backward: () => (ids.length ? order("backward") : false), back: () => (ids.length ? order("back") : false),
     group: () => groupThem(),
     ungroup: () => ungroupIt(),
     clear: () => { if (tool === "select" && !s.selection.length) return false; setTool("select"); select([]); },
@@ -510,7 +565,15 @@ export function useDraw(s: DrawSurface) {
     /** The selection's box (px of the paper), how it is while it is turned, what follows it, its chain, and its place and size in the surface's unit. */
     frame, box: turning ?? frame, turning: !!turning, following, flat, chain, setChain, setBox, unit, inUnit, note, turned,
     /** For the surface's element: the one the objects are drawn in. */
-    surface: { onPointerDown: press, onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); }, onPointerLeave: () => setEraserAt(null) },
+    surface: {
+      onPointerDownCapture: locks.surface.down, onPointerDown: press, onPointerUp: (e: PointerEvent) => locks.surface.up(e, isOwn(e.target as Element)), onContextMenu: menuAt,
+      onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); locks.surface.move(e, isOwn(e.target as Element)); },
+      onPointerLeave: (e: PointerEvent) => { setEraserAt(null); locks.surface.leave(e); },
+    },
+    /** For what is drawn over the surface, and for a row of the layer list. */
+    menuAt, menuOn, /** The lock badge that shows, and how it is used. */ locks,
+    /** Whether a command would change something of what is selected. */
+    can: (what: MenuKey) => can(objs, ids, what),
     draft, held, band, eraserAt: tool === "eraser" ? eraserAt : null, typing: typing?.o.id ?? null,
     startTyping: (o: Obj) => { if (!readonly && pointing && !frozen(o)) type(o, false); }, typeOn, endTyping, dropEmpty,
     /** A text's size in the surface's unit, and set for the selected texts. */

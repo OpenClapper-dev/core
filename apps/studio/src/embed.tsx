@@ -6,6 +6,7 @@ import { EmptyState, Spinner } from "@openclapper/design";
 import * as api from "./api";
 import { Editing } from "./apps/CanvasApp";
 import { useRoot } from "./files";
+import { Hosts } from "./hosts";
 import { usePeople } from "./people";
 import { loadPrefs } from "./prefs";
 import { setTheme } from "./theme";
@@ -61,6 +62,7 @@ function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRe
   return (
     <div className="cv-standalone">
       <Editing live={live} file={current} files={files} projectId={projectId} active hosted me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
+      <Hosts />
     </div>
   );
 }

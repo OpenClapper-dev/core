@@ -122,6 +122,10 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Del | Delete the selected objects |
 | ← → ↑ ↓ | Move the selected objects by 1 px |
 | Shift + ← → ↑ ↓ | Move the selected objects by 10 px |
+| Ctrl + ↑ | Bring the selected objects forward, one step |
+| Ctrl + ↓ | Send the selected objects backward, one step |
+| Ctrl + Shift + ↑ | Bring the selected objects to the front |
+| Ctrl + Shift + ↓ | Send the selected objects to the back |
 | Ctrl + D | Duplicate the selected objects |
 | Ctrl + G | Group the selected objects |
 | Ctrl + Shift + G | Ungroup |
@@ -223,6 +227,10 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | E | Stage: eraser |
 | ← → ↑ ↓ | Stage: move the selected objects by a fortieth of a square |
 | Shift + ← → ↑ ↓ | Stage: move the selected objects by a quarter of a square |
+| Ctrl + ↑ | Stage: bring the selected objects forward, one step |
+| Ctrl + ↓ | Stage: send the selected objects backward, one step |
+| Ctrl + Shift + ↑ | Stage: bring the selected objects to the front |
+| Ctrl + Shift + ↓ | Stage: send the selected objects to the back |
 | Ctrl + D | Stage: duplicate the selected objects |
 | Ctrl + G | Stage: group the selected objects |
 | Ctrl + Shift + G | Stage: ungroup |

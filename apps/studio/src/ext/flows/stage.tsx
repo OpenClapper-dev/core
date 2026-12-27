@@ -5,7 +5,7 @@
 // the same.
 import { useEffect, useState } from "preact/hooks";
 import { Button, cx, Dialog, Icon, NumberInput, Popover, Segmented, Slider } from "@openclapper/design";
-import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, toPx, TOOLS, ZoomButtons, type Draw, type DrawTool, type DrawView, type P, type Unit } from "@openclapper/draw";
+import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, toPx, TOOLS, ZoomButtons, type Draw, type DrawHint, type DrawTool, type DrawView, type P, type Unit } from "@openclapper/draw";
 import type { ComponentChildren } from "preact";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
@@ -17,6 +17,8 @@ import { keyFor, tip, type ListedOf } from "../../shortcuts";
 
 /** The key of each tool in this app. */
 const TOOL_KEYS: Record<DrawTool, ListedOf<"flows">> = { select: "selectMode", scale: "stageScale", pen: "stagePen", line: "stageLine", arrow: "stageArrow", rect: "stageRect", ellipse: "stageEllipse", text: "stageText", stencil: "stageStencil", eraser: "stageEraser" };
+/** What this app calls the keys the drawing names in its menu and hints. */
+export const STAGE_HINTS: Record<DrawHint, ListedOf<"flows">> = { noSnap: "noSnap", turnSteps: "turnSteps", front: "stageFront", forward: "stageForward", backward: "stageBackward", back: "stageBack", duplicate: "stageDuplicate", group: "stageGroup", ungroup: "stageUngroup", remove: "remove" };
 /** What is selected on the stage: a light, or drawn objects. */
 export type StageSel = { kind: "light"; track: string } | { kind: "obj"; ids: string[] } | null;
 export interface StagePhoto { id: string; name: string; thumb: string; src: string }

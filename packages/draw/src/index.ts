@@ -5,6 +5,8 @@ export * from "./units.ts";
 export * from "./snap.ts";
 export * from "./size.ts";
 export * from "./stack.ts";
+export * from "./locks.ts";
+export * from "./menu.ts";
 export * from "./text.ts";
 export * from "./measure.ts";
 export * from "./erase.ts";

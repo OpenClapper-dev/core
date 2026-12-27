@@ -12,6 +12,7 @@ import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, Draw
 import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
 import { focalsOf, GRID_PX, paperSize, resizePaper, type CanvasBody, type CanvasComment as Comment, type CanvasFrame as Frame, type Look, type PresetBody } from "@openclapper/model";
 import "./canvas.css";
+import { contextMenu } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
 import { setPrefs, usePrefs } from "../prefs";
@@ -142,7 +143,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   }
   const draw = useDraw({
     objects: props.body.objects, onObjects: part("objects"), steps: props.steps, paper, readonly: locked, selection: sel, onSelect,
-    grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, hint: (h) => keyFor("canvas", h),
+    grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, menu: contextMenu, hint: (h) => keyFor("canvas", h),
     textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }),
   });
   const view = useDrawView({ abort: () => draw.abort(), space: true, active: props.active !== false && !locked });
@@ -218,6 +219,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
     select: draw.keys.select, scale: draw.keys.scale, nudge: draw.keys.nudge, nudgeMore: draw.keys.nudge, pen: draw.keys.pen, eraser: draw.keys.eraser, line: draw.keys.line, arrow: draw.keys.arrow, rect: draw.keys.rect, ellipse: draw.keys.ellipse, text: draw.keys.text, stencil: draw.keys.stencil,
     picture: draw.key(() => setTool("picture")), comment: draw.key(() => setTool("comment")),
     remove: draw.keys.remove, duplicate: draw.keys.duplicate, group: draw.keys.group, ungroup: draw.keys.ungroup, type: draw.keys.type,
+    front: draw.keys.front, forward: draw.keys.forward, backward: draw.keys.backward, back: draw.keys.back,
     clear: (e) => { const own = draw.key(stop)(e), its = draw.keys.clear(e); return own === false && its === false ? false : undefined; },
     zoomIn: view.zoomIn, zoomOut: view.zoomOut, fit: view.reset,
   }), props.active !== false);

@@ -40,6 +40,9 @@
 .dr-sel.is-scaling::before { --l: calc(1.5px * var(--inv, 1)); --d: calc(5px * var(--inv, 1)); --g: calc(9px * var(--inv, 1)); inset: calc(-4.5px * var(--inv, 1));
   box-shadow: 0 0 0 calc(1px * var(--inv, 1)) rgba(255, 255, 255, .7);
   background: repeating-linear-gradient(90deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) top / 100% var(--l), repeating-linear-gradient(90deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) bottom / 100% var(--l), repeating-linear-gradient(0deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) left / var(--l) 100%, repeating-linear-gradient(0deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) right / var(--l) 100%; background-repeat: no-repeat; }
+/* Selected in Layers, but locked: a dashed line and no handles. */
+.dr-sel.is-locked::before { box-shadow: none; outline: calc(1.5px * var(--inv, 1)) dashed var(--line); }
+.dr-sel.is-locked::after { content: ""; position: absolute; inset: calc(-4.5px * var(--inv, 1)); outline: calc(1px * var(--inv, 1)) solid rgba(255, 255, 255, .7); }
 /* A corner is a point that undoes the view's zoom (--inv), so its handle and the turning zone beside it keep their size
    on screen and their distance from the object (#613: the zone alone kept its size and ran away from the corner). */
 .dr-corner { position: absolute; width: 0; height: 0; scale: var(--inv, 1); }
@@ -64,6 +67,16 @@
 .dr-rot--nw, .dr-rot--sw { right: 0; } .dr-rot--ne, .dr-rot--se { left: 0; } .dr-rot--nw, .dr-rot--ne { bottom: 0; } .dr-rot--sw, .dr-rot--se { top: 0; }
 /* The end of a line or an arrow. */
 .dr-node { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2px solid var(--line); border-radius: 50%; background: var(--line-fill); box-shadow: 0 0 0 1px var(--line-fill); cursor: move; pointer-events: auto; scale: var(--inv, 1); }
+/* The lock badge: a point at the object's corner that turns with it and undoes the zoom; the button is upright on screen. */
+.dr-lock { position: absolute; width: 0; height: 0; scale: var(--inv, 1); rotate: var(--rot, 0deg); }
+.dr-lock > .oc-tip-host { position: absolute; right: 6px; top: 6px; rotate: calc(-1 * var(--rot, 0deg) - var(--turned, 0deg)); pointer-events: auto; }
+.dr-lock.is-outside > .oc-tip-host { right: auto; left: 4px; top: -36px; }
+.dr-lock__btn { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: var(--border-w) solid var(--border-control); border-radius: 50%; background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-menu); cursor: pointer; touch-action: none; }
+.dr-lock__btn:hover { background: var(--surface-hover); border-color: var(--text); }
+.dr-lock__btn:active { background: var(--surface-pressed); }
+.dr-lock__ring { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); rotate: -90deg; fill: none; stroke: var(--accent); stroke-width: 3; pointer-events: none; }
+.dr-lock__ring circle { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.dr-lock__btn.is-holding .dr-lock__ring circle { stroke-dashoffset: 0; transition: stroke-dashoffset var(--hold) linear; }
 /* A finger: the same handles with more room around them, outwards, so a small object can still be moved. */
 @media (pointer: coarse) {
   .dr-rot { width: 44px; height: 44px; }
@@ -72,6 +85,7 @@
   .dr-handle--nw::after { inset: -12px -3px -3px -12px; } .dr-handle--ne::after { inset: -12px -12px -3px -3px; }
   .dr-handle--sw::after { inset: -3px -3px -12px -12px; } .dr-handle--se::after { inset: -3px -12px -12px -3px; }
   .dr-edge { --reach: calc(22px * var(--inv, 1)); }
+  .dr-lock__btn::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; }
 }
 /* Guides: where a moved thing is held by something else. */
 .dr-guide { position: absolute; background: #ff3ea5; }

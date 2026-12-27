@@ -3,6 +3,7 @@
 import type { IconName } from "@openclapper/design";
 import type { ObjKind } from "@openclapper/model";
 import { LABELS } from "./make.ts";
+import type { MenuKey } from "./menu.ts";
 import { firstLine } from "./text.ts";
 
 export type DrawTool = "select" | "scale" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil";
@@ -20,6 +21,6 @@ export const nameOf = (o: { kind: ObjKind; name: string; text?: string }) => (o.
 export const STENCILS: readonly IconName[] = ["camera", "video", "light-fixture", "bulb", "sun", "moon", "user", "users", "flag", "microphone", "drone", "slate", "practical", "battery", "plug", "antenna", "pin", "building", "trees", "mountain", "wind", "cloud", "umbrella", "star", "lock", "eye"];
 
 /** What the module does on a key. */
-export type DrawCommand = "remove" | "duplicate" | "group" | "ungroup" | "clear" | "type" | "nudge";
+export type DrawCommand = MenuKey | "clear" | "type" | "nudge";
 /** What a hint names the key of: a command, or something held during a drag. */
-export type DrawHint = "noSnap" | "turnSteps";
+export type DrawHint = MenuKey | "noSnap" | "turnSteps";
