@@ -243,6 +243,13 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     // What is out of sight is not selected: an action would reach files nobody sees.
     if (folding) { const gone = sections.find((s) => s.id === id)?.ids ?? []; setSel(sel.filter((x) => !gone.includes(x))); if (cur && gone.includes(cur)) setCur(null); }
   };
+  // What a search, a filter or another view takes away is not selected either: Delete and the inspector act on what one sees.
+  // (A file the store does not have yet, just made, stays.)
+  useEffect(() => {
+    const there = new Set(items.map((f) => f.id)), gone = (id: string) => map.has(id) && !there.has(id);
+    if (sel.some(gone)) setSel(sel.filter((id) => !gone(id)));
+    if (cur && gone(cur)) setCur(null);
+  }, [items]);
   const ids = shownIds(sections);
   const chosen = sel.map((id) => map.get(id)).filter((f): f is FileRec => !!f);
 

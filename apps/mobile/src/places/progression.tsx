@@ -19,7 +19,7 @@ export function useProgression(file: FileRec | undefined, files: ReadonlyMap<str
   const items = file ? (file.refs ?? []).filter((r) => r.kind === "item").map((r) => ({ to: r.to, data: r.data as unknown as ItemData })) : [];
   const overlayId = file?.refs?.find((r) => r.kind === "overlay")?.to;
   const overlay = overlayId ? files.get(overlayId) : undefined;
-  const overlaySrc = prog?.overlayShown && overlay && overlay.updated_at && overlay.updated_at !== overlay.created_at ? { uri: canvasImageUrl(overlay, "render"), headers: authHeaders() } : null;
+  const overlaySrc = prog?.overlayShown && overlay?.rendered ? { uri: canvasImageUrl(overlay, "render"), headers: authHeaders() } : null;
   const times = prog ? itemTimes(prog.timing, items.map((i) => ({ ms: i.data.ms, units: itemUnits(i.data, frameIds(i.to).length) }))) : [];
   const total = times.reduce((a, b) => a + b, 0);
   const starts = times.map((_, i) => times.slice(0, i).reduce((a, b) => a + b, 0));

@@ -67,7 +67,7 @@ export function see(ref: PicRef, ctx: PicCtx, def: FrameValues | null = null, u 
     const body = file.body as unknown as CanvasBody | undefined;
     const baseId = file.refs?.find((r) => r.kind === "base")?.to;
     const base = body?.surface.kind === "photo" ? baseOf(baseId ? ctx.files.get(baseId) : undefined) : null;
-    const saved = file.updated_at && file.updated_at !== file.created_at;
+    const saved = file.rendered;
     const aspect = body?.surface.kind === "blank" ? body.surface.aspect : base?.aspect ?? 4 / 3;
     const out: Seen = { file, src: saved ? renderUrl(file, "render") : base?.src, aspect, source: "none", optics: !!base?.view };
     const frames = body?.frames ?? [];

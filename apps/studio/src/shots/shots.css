@@ -28,10 +28,10 @@
 /* The side panel. */
 .sh-tabs { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface); border-bottom: var(--border-w) solid var(--border-divider); overflow: hidden; }
 .sh-tabs .oc-seg__opt { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sh-head { display: grid; gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
+.sh-head { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); padding: var(--space-4) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
 .sh-head__art { height: 132px; border-radius: 3px; }
 .sh-head__type { display: flex; align-items: center; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-2xs); }
-.sh-head__type small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-head__type small { line-height: 1.4; }
 .sh-side .oc-banner { margin: var(--space-3) var(--space-4); }
 .sh-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: var(--space-3) var(--space-5); }
 .sh-internal { list-style: none; margin: 0; padding: var(--space-2) var(--space-4); display: grid; gap: 2px; }

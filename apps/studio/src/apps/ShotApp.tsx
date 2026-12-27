@@ -100,7 +100,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   // A shot is edited by one window at a time (one lock per file, whichever window edits it); others watch.
-  const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot({ project: projectId }); }, () => void flush(), { off: !shot, realtime: project?.canvas_live === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
+  const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot({ project: projectId }); }, () => flush(), { off: !shot, realtime: project?.canvas_live === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
   lockRef.current = lock;
   const readonly = shot && !lock.editing;
   const ro = readonly ? { inert: true, className: "sh-readonly" } : {};
@@ -198,7 +198,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const seen = shown ? see(shown.ref, ctx, shown.def, pic?.u ?? 0) : null;
   const entry = seen?.file && !seen.missing ? seen.file : null;
   const overlayFile = prog && pdoc?.overlay ? map.get(pdoc.overlay) : undefined;
-  const overlaySrc = overlayFile && !overlayFile.deleted_at && overlayFile.updated_at !== overlayFile.created_at ? api.renderUrl(overlayFile, "render") : null;
+  const overlaySrc = overlayFile && !overlayFile.deleted_at && overlayFile.rendered ? api.renderUrl(overlayFile, "render") : null;
   const over = item && prog?.overlayShown ? overlaySrc : null;
   const internal = files.filter((x) => x.internal_of === f.id);
   const cover = coverOf({ type: f.type, refs: contentRefs }, map);

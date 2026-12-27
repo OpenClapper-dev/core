@@ -95,7 +95,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const hist = useRef<History<FlowBody> | null>(null);
   const history = (hist.current ??= new History<FlowBody>());
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
-  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); void save(); } },
+  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
     { realtime: project?.canvas_live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setBody(b); } });
   async function save(): Promise<string | null> {
     pending.current = null;
@@ -309,7 +309,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   /** The divider under the stage: dragged, the stage takes more or less of the room; the lanes keep at least some. */
   const splitDrag = (e: PointerEvent) => {
     if (e.button !== 0) return;
-    const el = e.currentTarget as HTMLElement, y0 = e.clientY, h0 = stageLayout.h, max = Math.max(160, (stageRef.current?.clientHeight ?? 800) - 180);
+    const el = e.currentTarget as HTMLElement, y0 = e.clientY, h0 = (el.previousElementSibling as HTMLElement).offsetHeight, max = Math.max(160, (stageRef.current?.clientHeight ?? 800) - 180);
     el.setPointerCapture(e.pointerId); el.classList.add("is-drag");
     el.onpointermove = (ev) => setStageLayout({ ...stageLayout, on: true, h: Math.round(Math.min(max, Math.max(140, h0 + ev.clientY - y0))) });
     el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; el.onpointerup = null; el.onpointercancel = null; el.classList.remove("is-drag"); };

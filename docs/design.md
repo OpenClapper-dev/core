@@ -111,6 +111,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 - **A window that gathers files docks `FilesPanel`** and says what it takes; it never opens a dialog or lists files itself ([files](features/files.md#the-docked-files-panel-appsstudiosrcfilespaneltsx-568)). `FileInspector` is the Properties panel of Files and the start screens.
 - **A collection listed as one card stands for all its photos** (`stackCollections`), and a change of properties goes to them (`editTargets`, #580). `PropertySections` does that by itself: hand it the selection, collections included.
 - **The keys run over `shownIds(sections)`**: what is in a folded group is out of sight and never selected by them.
+- **What is not listed is not selected**: folding a group, a search, a filter or another view takes what it hides out of the selection (`useBrowser`), so no command reaches a file nobody sees.
 
 **On the phone** every list of files is `Listing` with `useShelf` (`apps/mobile/src/browse/parts.tsx`), as rows or as cards: Files, Media and the start screens ([phone app](features/phone-app.md#lists-of-files-srcbrowse-597)). A page of one file is `FilePage`, wherever it is opened from.
 
@@ -273,6 +274,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 - It starts after 5 px, so a click stays a click; a border at once.
 - Esc cancels and puts everything back.
 - Its release is never a click, also not after Esc.
+- A long press that opened a menu is over: the finger that is still down neither drags nor clicks what lies under the menu.
 - No text is selected meanwhile, and the browser's own drag never starts.
 - The cursor is the grabbing hand, and not-allowed where nothing takes the drop.
 - Controls inside something draggable keep their press: fields and menus by themselves, anything else with `data-nodrag`.

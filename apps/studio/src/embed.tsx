@@ -54,11 +54,18 @@ export function EmbedCanvas({ id, theme }: { id: string; theme: string | null })
   return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.canvas_live} me={user.me.user} />;
 }
 
+declare global { interface Window { /** For the app around the page: closes the editor, then posts "closed". */ openclapperClose?: () => void; ReactNativeWebView?: { postMessage: (data: string) => void } } }
+
 function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.CanvasLive | undefined; me: api.Me["user"] }) {
   const { files } = useRoot({ project: projectId });
   const people = usePeople(workspaceId);
   const current = files?.find((f) => f.id === file.id) ?? null;
-  if (!files || !current) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
+  // The app closes its web view without a word to the page (no `pagehide`): it asks first, the editor goes as a window
+  // does, and the app is told once the last change is saved and the lock let go (lockLeft.ts).
+  const [closing, setClosing] = useState(false);
+  useEffect(() => { window.openclapperClose = () => setClosing(true); return () => { delete window.openclapperClose; }; }, []);
+  useEffect(() => { if (closing) void api.locksLeft.free(file.id).then(() => window.ReactNativeWebView?.postMessage("closed")); }, [closing]);
+  if (!files || !current || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   return (
     <div className="cv-standalone">
       <Editing live={live} file={current} files={files} projectId={projectId} active hosted me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />

@@ -108,6 +108,8 @@ export interface FileRec {
   id: string; project_id: string | null; type: string; name: string; container: string | null; internal_of: string | null; fixed: string | null;
   created_at: string; updated_at: string; created_by: string | null; deleted_at: string | null;
   body_version: number; body?: Record<string, unknown>; photo?: PhotoFacts;
+  /** A canvas: whether its picture is stored (it was saved in an editor; naming it is not that). */
+  rendered?: boolean;
   /** Property values by definition id (lists read with values=1, single files always). */
   values?: Record<string, unknown>;
   /** The file's references (single files always). */

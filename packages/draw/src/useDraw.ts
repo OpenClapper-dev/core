@@ -3,7 +3,7 @@
 // document: it hands in the stored objects and takes the changed ones; what else is on it (frames, comments, lights)
 // is its own and only meets the module where a press, a snapping line or the selection is shared.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { startDrag, viewOf, type DragCursor } from "@openclapper/design";
+import { ownsKey, startDrag, viewOf, type DragCursor } from "@openclapper/design";
 import { keepColour, TEXT_SIZE, type CanvasObject, type Colour, type PenType } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
@@ -11,7 +11,7 @@ import type { Steps } from "./history.ts";
 import { DRAWN, emptyGroup, hasFill, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
 import { lockOf, underPoint } from "./locks.ts";
 import { can, freeOf, menuFor, type DrawMenuEntry, type MenuAction, type MenuKey } from "./menu.ts";
-import { measureIn, rgbOf, textFontReady } from "./measure.ts";
+import { measureIn, rgbOf, textFontReady, textZoom } from "./measure.ts";
 import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
@@ -105,8 +105,8 @@ export interface SurfaceDrag {
 }
 const modsOf = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): Mods => ({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
 
-/** Keys pressed in a field, a list or a popover (a colour chooser) are its own. */
-const OWN_KEYS = "input, textarea, [contenteditable], [role=combobox], .oc-popover, .dr-picker";
+/** Keys pressed in a list or a popover (a colour chooser) are its own, and so is a right click there or in a field. */
+const OWN_KEYS = "[role=combobox], .oc-popover, .dr-picker", OWN_MENU = `input, textarea, [contenteditable], ${OWN_KEYS}`;
 /** The cursor for as long as an edge is dragged, on a box that is turned by `deg` on screen; between the directions there is none. */
 const edgeCursor = (h: Handle, deg: number): DragCursor => {
   const quarter = norm(deg) / 90;
@@ -539,7 +539,7 @@ export function useDraw(s: DrawSurface) {
   /** Right click on the surface or on what the module draws over it. What is typed in keeps the browser's menu; a thing of the surface's own has none here. */
   const menuAt = (e: MouseEvent) => {
     const on = e.target as Element;
-    if (on.closest(OWN_KEYS)) return;
+    if (on.closest(OWN_MENU)) return;
     if (on.closest(".dr-lock")) { openMenu(e, locks.id && !locks.holding ? [locks.id] : [], "surface"); return; }
     if (!pointing) { e.preventDefault(); return; }
     if (on.closest(".dr-sel, .dr-node")) { openMenu(e, ids, "surface"); return; }
@@ -557,7 +557,7 @@ export function useDraw(s: DrawSurface) {
 
   // ---------- Keys ----------
   /** A handler of a key: not while its press belongs to a field, a list or a popover, or someone else edits. */
-  const key = (fn: (e: KeyboardEvent) => void | boolean) => (e: KeyboardEvent) => ((e.target as Element | null)?.closest?.(OWN_KEYS) || readonly ? false : fn(e));
+  const key = (fn: (e: KeyboardEvent) => void | boolean) => (e: KeyboardEvent) => (readonly || ownsKey(e.target, e.key) || (e.target as Element | null)?.closest?.(OWN_KEYS) ? false : fn(e));
   const commands: Record<DrawCommand, (e: KeyboardEvent) => void | boolean> = {
     remove: () => (ids.length ? remove() : false),
     duplicate: () => (ids.length ? duplicateThem() : false),
@@ -577,6 +577,7 @@ export function useDraw(s: DrawSurface) {
     const doc = el.current?.ownerDocument;
     if (!doc || doc === page.current) return;
     page.current = doc;
+    doc.documentElement.style.setProperty("--dr-text-zoom", String(textZoom(doc)));
     const again = () => { if (page.current === doc) { seen.current = new WeakMap(); drawn((n) => n + 1); } };
     again();
     void textFontReady(doc).then((came) => { if (came) again(); });
@@ -601,8 +602,9 @@ export function useDraw(s: DrawSurface) {
       onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); if (hand) setGhostAt(at(e)); locks.surface.move(e, isOwn(e.target as Element)); },
       onPointerLeave: (e: PointerEvent) => { setEraserAt(null); setGhostAt(null); locks.surface.leave(e); },
     },
-    /** For what is drawn over the surface, and for a row of the layer list. */
-    menuAt, menuOn, /** The lock badge that shows, and how it is used. */ locks,
+    /** For the element over the surface. */
+    overlay: { onContextMenu: menuAt, onPointerMove: locks.over.move, onPointerLeave: locks.over.leave },
+    /** For a row of the layer list. */ menuOn, /** The lock badge that shows, and how it is used. */ locks,
     /** Whether a command would change something of what is selected. */
     can: (what: MenuKey) => can(objs, ids, what),
     draft, held, band, eraserAt: tool === "eraser" ? eraserAt : null, typing: typing?.o.id ?? null,

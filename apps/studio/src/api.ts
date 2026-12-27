@@ -1,5 +1,6 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
 import type { FrameValues } from "@openclapper/model";
+import { LocksLeft, pageShown } from "./lockLeft.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
@@ -80,6 +81,8 @@ export interface FileRec {
   id: string; project_id: string | null; home: boolean; type: string; name: string; container: string | null; internal_of: string | null; fixed: string | null;
   created_at: string; updated_at: string | null; created_by: string | null; deleted_at: string | null; lock: { by: string | null; until: string } | null;
   body_version: number; body?: Record<string, unknown>; refs?: FileRef[]; binned_with?: number;
+  /** A canvas: whether its picture and thumbnail are stored (it was saved in an editor; naming it is not that). */
+  rendered?: boolean;
   /** A photo's facts; absent on any other file. */
   photo?: PhotoFacts;
   /** Property values by definition id (lists read with values=1, single files always). */
@@ -144,6 +147,9 @@ export async function takeLock(id: string, holder: string, takeOver = false): Pr
 /** Lets go of the lock; sent with keepalive so it also goes out while the page closes. */
 export const releaseLock = (id: string, holder: string) =>
   fetch(`/api/files/${id}/lock?holder=${encodeURIComponent(holder)}`, { method: "DELETE", credentials: "same-origin", keepalive: true }).then(() => undefined, () => undefined);
+/** The locks this tab lets go of. */
+export const locksLeft = new LocksLeft(releaseLock, { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) }, { shown: () => pageShown(window) });
+if (typeof window !== "undefined") window.addEventListener("pageshow", (e) => { if (e.persisted) locksLeft.back(); });
 /** A save that holds the lock: the window's token goes along. */
 export const putFileLocked = (id: string, body: Record<string, unknown>, holder: string) =>
   request<{ file: FileRec }>(`/api/files/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: JSON.stringify(body) }).then((x) => x.file);

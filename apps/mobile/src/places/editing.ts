@@ -4,6 +4,9 @@
  */
 export interface Lock { by: string | null; until: string }
 
+/** Who edits, to go before "editing it": the lock names a person by an id, which nobody reads. */
+export const editorOf = (by: string | null | undefined, me: string | null): string => (by && by === me ? "You are" : "Someone is");
+
 /** Why the name and the content of a file cannot be changed now, or null. A lock that ran out holds nobody off. */
 export function lockedWhy(lock: Lock | null | undefined, me: string | null, now = Date.now()): string | null {
   if (!lock || Date.parse(lock.until) <= now) return null;

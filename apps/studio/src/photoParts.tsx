@@ -70,7 +70,7 @@ export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<
   if (f.type === "collection") { const first = photosOf(f, files).find((x) => x.photo?.stored.thumbnail); return first ? imageUrl(first.id, "thumbnail") : null; }
   // A canvas shows its thumbnail once it was saved (the editor uploads it with every save).
   if (f.type === "canvas") {
-    if (f.updated_at && f.updated_at !== f.created_at) return renderUrl(f, "thumbnail");
+    if (f.rendered) return renderUrl(f, "thumbnail");
     // Never saved in the editor (a generated canvas): its base photo stands in.
     const base = f.refs?.find((r) => r.kind === "base")?.to, photo = base ? map.get(base) : undefined;
     return photo ? thumbOf(photo, files, map) : null;

@@ -102,9 +102,15 @@
 .dr-band { position: absolute; border: calc(1px * var(--inv, 1)) dashed var(--accent); background: var(--marquee); }
 .dr-eraser { position: absolute; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .4); }
 
-/* The bar */
+/* The bar. In a narrow window what the tool draws with scrolls sideways (it fades out where there is more). */
 .dr-toolopts { display: inline-flex; align-items: center; gap: var(--space-5); margin-left: var(--space-5); padding-left: var(--space-5); border-left: var(--border-w) solid var(--border-divider); }
-.dr-toolnum { display: inline-flex; flex: 0 1 200px; min-width: 130px; }
+.oc-toolbar > .dr-toolopts { min-width: 0; padding-block: 4px; padding-right: 4px; overflow-x: auto; scrollbar-width: none;
+  mask-image: linear-gradient(90deg, transparent, #000 var(--dr-more-l), #000 calc(100% - var(--dr-more-r)), transparent); animation: dr-more linear both; animation-timeline: scroll(self inline); }
+.dr-toolopts > * { flex: none; }
+@property --dr-more-l { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --dr-more-r { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes dr-more { from { --dr-more-l: 0px; --dr-more-r: 24px; } 10%, 90% { --dr-more-l: 24px; --dr-more-r: 24px; } to { --dr-more-l: 24px; --dr-more-r: 0px; } }
+.dr-toolnum { display: inline-flex; width: 200px; }
 .dr-range { display: flex; align-items: center; gap: var(--space-4); width: 150px; }
 .dr-range > :first-child { flex: 1; min-width: 0; }
 .dr-range b { flex: none; min-width: 48px; text-align: right; font-weight: 500; }
@@ -124,7 +130,7 @@
 .dr-picker__title { padding: var(--space-5) var(--space-2) var(--space-3); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono); }
 .dr-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: start; box-sizing: border-box; }
 /* As high as CELL_H in StencilPicker.tsx. */
-.dr-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; min-width: 0; padding: 4px 2px; overflow: hidden; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
+.dr-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: var(--cell-h, 64px); min-width: 0; padding: 4px 2px; overflow: hidden; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
 .dr-cell:hover { background: var(--wash-hover); }
 .dr-cell:active { background: var(--wash-pressed); }
 .dr-cell > svg { flex: none; }
@@ -169,6 +175,8 @@ button.dr-row__twist:active { background: var(--wash-strong-pressed); }
 .dr-readonly :is(.oc-btn, .oc-input, button, input, select, textarea) { border-style: dashed; border-color: var(--border-control); background: transparent; box-shadow: none; }
 .dr-readonly :is(img, canvas, [class*="swatch"]) { opacity: .4; }
 .dr-readonly .oc-switch__track { border-style: dashed !important; border-color: var(--border-control) !important; background: transparent !important; }
+/* A switch that is off keeps its tick hidden. */
+.dr-readonly .oc-switch input:not(:checked) + .oc-switch__track .oc-icon { visibility: hidden; }
 .dr-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--space-3); max-height: 340px; overflow: auto; width: 400px; max-width: 100%; }
 .dr-photos button { display: grid; gap: 2px; padding: 3px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); font: var(--font-size-2xs)/1.2 var(--font-sans); text-align: left; cursor: pointer; }
 .dr-photos button:hover { background: var(--wash-hover); }

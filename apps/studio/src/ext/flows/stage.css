@@ -1,6 +1,7 @@
 /* A flow's stage (docs/features/flows.md, "The stage"): its bar, the paper, the widgets, the splitter, the palette.
    The paper and what is on it are content (like a photo): their colours come from ext-flows (STAGE_INK), set inline. */
-.fl-st { flex: none; display: flex; flex-direction: column; min-height: 140px; background: var(--surface); }
+/* Its height is kept from a larger window too: the splitter and some of the lanes stay in sight. */
+.fl-st { flex: none; display: flex; flex-direction: column; min-height: 140px; max-height: calc(100% - 200px); background: var(--surface); }
 .fl-st__bar { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-height: 36px; padding: var(--space-1) var(--space-3); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }
 /* What the tool in hand, or the selection, is drawn with. */
 .fl-st__opts { flex: none; display: flex; align-items: center; height: 36px; padding: 0 var(--space-3); overflow: auto hidden; border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }

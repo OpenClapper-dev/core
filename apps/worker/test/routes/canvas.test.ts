@@ -44,6 +44,20 @@ describe("frames and presets", () => {
   });
 });
 
+test("a canvas says whether its picture is stored: naming it is not saving it", async () => {
+  await newProject();
+  const c = uuid(), folder = uuid(), read = async () => (await ok<{ file: { rendered?: boolean } }>(api(u.token, "GET", `/api/files/${c}`))).file.rendered;
+  await put(c, { type: "canvas", project_id: project }, 201);
+  await put(folder, { type: "folder", project_id: project }, 201);
+  await put(c, { name: "Named" }, 200);
+  expect(await read()).toBe(false);
+  await ok(putRender(u.token, c, "thumbnail", png()));
+  expect(await read()).toBe(true);
+  const { files } = await ok<{ files: { id: string; rendered?: boolean }[] }>(api(u.token, "GET", `/api/files?project_id=${project}`));
+  expect(files.find((f) => f.id === c)?.rendered).toBe(true);
+  expect(files.find((f) => f.id === folder)).not.toHaveProperty("rendered");
+});
+
 describe("the edit lock", () => {
   test("one window at a time: others cannot save while it holds the lock; it can be renewed and let go", async () => {
     await newProject();

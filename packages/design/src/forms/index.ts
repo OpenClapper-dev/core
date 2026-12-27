@@ -14,6 +14,7 @@ export * from "./TextArea";
 export * from "./TextInput";
 export { DateInput, type DateInputProps } from "./DateInput";
 export { TimeInput, type TimeInputProps } from "./TimeInput";
+export { ownsKey } from "./ownKeys";
 export { useCommit } from "./useCommit";
 export * from "./NameEdit";
 export * from "./useNameClick";

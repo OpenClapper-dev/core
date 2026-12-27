@@ -1,12 +1,10 @@
 import { useContext, useEffect, useRef } from "preact/hooks";
+import { ownsKey } from "@openclapper/design";
 import { GLOBAL, liveMaps, register, WindowIdContext } from "./wm/keyboard";
 import { shortcut, type ActionOf, type ScopeId } from "./shortcuts";
 
-/** True while focus is in a text field: single-key shortcuts must not fire then. */
-export function isTyping(e: KeyboardEvent): boolean {
-  const t = e.target as HTMLElement | null;
-  return !!t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA" || t.isContentEditable);
-}
+/** True while the key belongs to the field with the focus: single-key shortcuts must not fire then. */
+export const isTyping = (e: KeyboardEvent): boolean => ownsKey(e.target, e.key);
 
 /** Focus is in a field that edits text (not a checkbox, slider or list): it owns the text-editing keys. */
 function inText(e: KeyboardEvent): boolean {
