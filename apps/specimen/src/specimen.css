@@ -45,3 +45,11 @@ html, body, #root { height: 100%; margin: 0; }
 .sd-lane { align-items: center; padding: 8px; border: 1px solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-sunken); overflow: auto; }
 .sd-lane.is-drop { border-color: var(--accent); background: var(--marquee); }
 .sd-lane > .sd-item { flex: none; cursor: default; }
+
+/* The card "Drawing": the room around the surface is a surface's own business. */
+.sw-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-height: 36px; }
+.sw-bar > .dr-toolopts { flex-wrap: wrap; margin: 0; padding: 0; border: 0; }
+.sw-edit { display: flex; gap: 8px; height: 330px; }
+.sw-fit { position: relative; flex: 1; min-width: 0; display: grid; place-items: center; padding: 16px; container-type: size; overflow: hidden; background: var(--surface-sunken); }
+.sw-paper { position: relative; width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; background: #fff; }
+.sw-surface { position: absolute; inset: 0; background: repeating-linear-gradient(var(--border-divider) 0 1px, transparent 1px calc(100% / 9)), repeating-linear-gradient(90deg, var(--border-divider) 0 1px, transparent 1px calc(100% / 16)); }

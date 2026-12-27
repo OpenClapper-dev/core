@@ -64,7 +64,7 @@ pnpm dev:studio
 `dev:init` never overwrites existing files. It creates:
 - an empty `apps/studio/dist`: `wrangler dev` refuses to start without it
 
-The Vite dev servers watch their shared packages' folders as a whole (the Studio `packages/design/src` and `packages/model/src`, the admin board `packages/ui/src`): files outside an app's root are otherwise watched one by one, and a git branch switch replaces them, so later edits to a shared package went unseen until a restart.
+The Vite dev servers watch their shared packages' folders as a whole (the Studio every `packages/*/src` there is when it starts: a new package counts after a restart, the admin board `packages/ui/src`): files outside an app's root are otherwise watched one by one, and a git branch switch replaces them, so later edits to a shared package went unseen until a restart.
 
 `preact/compat` is in the Studio's bundle (portals: `Floating`, `Dock`, `useSort`), and once loaded it turns `onChange` on text inputs into `onInput` for the whole app. So `onChange` on a text field runs with every key, not when it is left: a field that saves uses `onCommit` ([design](design.md#fields-that-save)).
 

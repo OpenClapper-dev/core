@@ -267,7 +267,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 | **Both**: a list's item that can also go onto a target | The lifted item; over a target the small card | `useSort` with `ontoTargets(…)` as its `out` |
 | **A border** | The border itself, live | `useGrip` (a panel, a split), `dragBorder` (anything else with a border) |
 | **A rectangle** | The rectangle; what it touches is selected live | `useMarquee` |
-| **Moving freely** on a surface, **scrubbing** a value | The thing itself | Each its own for now; the canvas and the stage converge in #558 |
+| **Moving freely** on a surface, **scrubbing** a value | The thing itself | On a drawing surface `draw.drag` of the drawing module ([below](#drawing-surfaces)); elsewhere each its own for now |
 
 **Always**, and given by `startDrag`, on which all of them run (a drag with rules of its own starts there too, with `useLift` for the lifted item):
 - It starts after 5 px, so a click stays a click; a border at once.
@@ -281,9 +281,21 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
 
-**Not on these yet**, until they are rebuilt: drags inside the canvas and the Flows stage, the Flows lanes, the Timeline's files and clip lengths, the progression's clips.
+**Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage, the Timeline's files and clip lengths, the progression's clips.
 
 **On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room, the scroll view is held (`Screen`'s `still`). Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
+
+## Drawing surfaces
+
+Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/draw`, #558): the canvas and a flow's stage today, any later editor too. Tools, selection, handles, snapping, groups, copies, colours, the layer list, the inspector, undo and the keys are written there once and are the same everywhere; nobody writes a second editing layer. The card "Drawing" of the specimen app (`#/card/drawing`) shows it alone.
+
+- **The surface keeps the document.** `useDraw` gets the stored objects (`CanvasObject` in `packages/model`, in fractions of the surface) and hands the changed ones back (`onObjects`); it gets the selection too, since a light or a frame can be selected instead. It never reads a store: a photo's address, what a key is called and who may edit are passed in.
+- **What a surface adds is its own**: things under or over the objects (`DrawObjects`' children and `over`), a press it takes first (`onPress`: a frame's edge, a comment), tools (`tools`), snapping lines (`lines`), a grid (`grid`, a setting any surface may have; moved things snap to one that is shown), rows and inspector lines. Its own things are dragged with `draw.drag` and held with `draw.snapped`, so Esc, a second finger, Ctrl and the history work alike.
+- **One step per drag or command** (`History`, `Steps`): the surface keeps one `History` of its whole document and records before every change.
+- **Units**: stored in fractions, calculated in px of the paper, where both directions are alike. Only `units.ts` converts.
+- **Zoom and pan** are `useDrawView`. The element that is zoomed sets `--inv` (1 / zoom); the module's handles use it to keep their size on screen. `DrawOverlay` goes over everything on the surface, outside what cuts the drawing off at its edges.
+- **A surface of a fixed colour** (the white paper, the dark stage) sets `data-theme` on itself, so the eight colours and the handles read on it in both themes.
+- **Keys**: `draw.keys` are the handlers; the app binds them to its scope of the shortcut table.
 
 ## Motion
 
