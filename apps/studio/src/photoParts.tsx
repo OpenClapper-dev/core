@@ -5,7 +5,7 @@ import { renderUrl, type FileRec } from "./api";
 import { bodyOf, collectionOf, photosOf, setColor, setOrder, tintOf } from "./collections";
 import { imageUrl } from "./media";
 import { openFraming } from "./fileOps";
-import { coverOf } from "./shots/Cover";
+import { coverOf } from "./shots/progression";
 import { labelOf } from "./props";
 
 const bytes = (n: number | null) => (n == null ? "not yet" : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
@@ -90,11 +90,11 @@ export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<
   // A sketch shows its thumbnail once it was saved (the editor uploads it with every save).
   if (f.type === "sketch") {
     if (f.rendered) return renderUrl(f, "thumbnail");
-    // Never saved in the editor (a generated sketch): its base photo stands in.
+    // Never saved in the editor (made from a photo, not opened yet): its base photo stands in.
     const base = f.refs?.find((r) => r.kind === "base")?.to, photo = base ? map.get(base) : undefined;
     return photo ? thumbOf(photo, files, map) : null;
   }
-  // A shot, a set or a location: its cover's own thumbnail (cards draw it through its frame, CoverArt).
+  // A shot, a set or a location: its cover's own thumbnail (cards draw it whole, CoverArt).
   const c = coverOf(f, map);
   const to = c ? map.get(c.to) : undefined;
   return to && to.type !== f.type ? thumbOf(to, files, map) : null;

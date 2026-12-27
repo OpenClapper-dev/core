@@ -1,9 +1,8 @@
 /**
  * Shots, sets and locations (step B6, #378; progressions as files, #426 feedback 4): content lists,
- * progressions inside a shot and what they may show, internal files, the default frame's lens in use,
+ * progressions inside a shot and what they may show, internal files,
  * the migration from a shot's body, the places in the template.
  */
-import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
 import { STARTERS } from "@openclapper/model";
 import { addPhoto, api, newUser, ok, uuid, type User } from "./helpers.ts";
@@ -17,8 +16,8 @@ type F = { id: string; name: string; type: string; body: Record<string, unknown>
 const put = (id: string, body: unknown, status: number | number[] = [200, 201], headers: Record<string, string> = {}) => ok<{ file: F; error: string }>(api(u.token, "PUT", `/api/files/${id}`, body, headers), status);
 const get = async (id: string) => (await ok<{ file: F }>(api(u.token, "GET", `/api/files/${id}`))).file;
 const post = (path: string, body: unknown, status: number | number[] = [200, 201, 204]) => ok<Record<string, unknown>>(api(u.token, "POST", path, body), status);
-const prog = { timing: { mode: "each" }, frame: null, overlayShown: true };
-const sketch = (extra: Record<string, unknown> = {}) => ({ type: "sketch", project_id: project, body: { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] }, ...extra });
+const prog = { timing: { mode: "each" }, overlayShown: true };
+const sketch = (extra: Record<string, unknown> = {}) => ({ type: "sketch", project_id: project, body: { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], comments: [] }, ...extra });
 /** A shot with one progression inside it, listed in its content. */
 async function shotWithProgression(body: Record<string, unknown> = prog) {
   const s = uuid(), p = uuid();
@@ -54,13 +53,14 @@ describe("shots", () => {
     expect(listed.files).toHaveLength(0);
   });
 
-  test("a progression shows pictures only; the overlay is a sketch; a zoom block covers a sketch's frames", async () => {
+  test("a progression shows pictures only; the overlay is a sketch; an item is shown whole", async () => {
     await newProject();
     const photo = await addPhoto(u.token, project), c = uuid(), folder = uuid();
     await put(c, sketch(), 201);
     await put(folder, { type: "folder", project_id: project, name: "F" }, 201);
     const { p } = await shotWithProgression();
-    await put(p, { refs: [{ kind: "item", to: photo, data: { ms: 1500 } }, { kind: "item", to: c, data: { ms: 800, zoom: { mode: "steps", ease: false } } }, { kind: "overlay", to: c }] });
+    await put(p, { refs: [{ kind: "item", to: photo, data: { ms: 1500 } }, { kind: "item", to: c, data: { ms: 800 } }, { kind: "overlay", to: c }] });
+    expect((await put(p, { refs: [{ kind: "item", to: c, data: { ms: 800, frame: "f1" } }] }, 400)).error).toMatch(/no "frame"/);
     expect((await put(p, { refs: [{ kind: "item", to: folder, data: { ms: 1000 } }] }, 400)).error).toMatch(/item of a progression is a photo or sketch, not a folder/);
     expect((await put(p, { refs: [{ kind: "overlay", to: photo }] }, 400)).error).toMatch(/overlay of a progression is a sketch/);
     expect((await put(p, { body: { ...prog, timing: { mode: "even" } } }, 400)).error).toMatch(/one length/);
@@ -103,7 +103,7 @@ describe("shots", () => {
     const c = uuid(), o = uuid();
     await put(c, sketch({ internal_of: p }), 201);
     await put(o, sketch({ internal_of: p }), 201);
-    await put(p, { refs: [{ kind: "item", to: c, data: { ms: 1000, zoom: { mode: "smooth", ease: true } } }, { kind: "overlay", to: o }] });
+    await put(p, { refs: [{ kind: "item", to: c, data: { ms: 1000 } }, { kind: "overlay", to: o }] });
     const listed = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=sketch`));
     expect(listed.files.map((f) => f.id)).not.toContain(c);
     const all = await ok<{ files: { id: string }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=sketch,progression&internal=1`));
@@ -127,17 +127,6 @@ describe("shots", () => {
     for (const id of [p, c, o, dup]) expect((await get(id) as unknown as { deleted_at: string | null }).deleted_at).toBeTruthy();
   });
 
-  test("a progression's default frame from a preset keeps that lens in use", async () => {
-    await newProject();
-    const preset = uuid();
-    const presetBody = { format: [36, 24], formatName: null, multiplier: 1, squeeze: 1, delivery: null, lenses: { kind: "primes", primes: [24, 35] }, archived: false };
-    await put(preset, { type: "preset", project_id: project, body: presetBody }, 201);
-    const { p } = await shotWithProgression({ ...prog, frame: { kind: "preset", preset, focal: 35, portrait: false } });
-    expect((await env.DB.prepare("SELECT frame_id, focal FROM frames WHERE sketch_id = ?1").bind(p).all()).results).toEqual([{ frame_id: "default", focal: 35 }]);
-    expect((await put(preset, { body: { ...presetBody, lenses: { kind: "primes", primes: [24] } } }, 400)).error).toMatch(/35 mm is used/);
-    await put(p, { body: prog });
-    await put(preset, { body: { ...presetBody, lenses: { kind: "primes", primes: [24] } } });
-  });
 });
 
 describe("sets and locations", () => {

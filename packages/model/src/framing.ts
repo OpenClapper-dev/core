@@ -4,7 +4,7 @@
  * of it, or a rectangle drawn on it. Pure: the Studio, the phone and the server share it.
  */
 import { aspectFrame, opticsFrame, opticsView, type PhotoView } from "@openclapper/fov-math";
-import { frameOptics, frameValuesError, type SketchFrame, type CaptureFrame, type FrameValues, type PresetBody } from "./sketch.ts";
+import { frameOptics, frameValuesError, type CaptureFrame, type FrameValues, type PresetBody } from "./optics.ts";
 import type { Colour } from "./properties.ts";
 
 /** From an optics preset, from optics of its own, an aspect ratio, or a free rectangle. */
@@ -120,7 +120,7 @@ export function throughFrame(photo: FramedPhoto, which: string | PhotoFrame, pre
   if (frame.kind === "rect") size = { w: frame.w ?? 1, h: frame.h ?? 1, inner: null };
   else if (frame.kind === "aspect") size = aspectFrame(frame.aspect ?? 1, frame.size ?? 1, aspect);
   else {
-    const optics = frameOptics(frame as SketchFrame, presets);
+    const optics = frameOptics(frame as FrameValues, presets);
     if (!optics || !photo.angle_of_view) return null;
     size = opticsFrame(optics, photo.angle_of_view);
     const v = opticsView(optics);

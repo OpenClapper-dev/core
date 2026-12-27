@@ -4,12 +4,12 @@ import { Image } from "expo-image";
 import { holdsText, localDate, matchesSearch, matchingValue, showDate } from "@openclapper/model";
 import { authHeaders, sketchImageUrl, type FileRec } from "../api";
 import { imageSource } from "../media/cache";
-import { onLoading, usePresets, useProjectFiles, loadLibrary } from "../media/library";
+import { onLoading, useProjectFiles, loadLibrary } from "../media/library";
 import { queue, queuedUri } from "../media/queue";
 import { stateOf, type QueueState } from "../media/steps";
 import { useNames, usePropertyReader } from "../media/values";
-import { coverRef } from "../places/cover";
-import { Picture, useFrameIds, useSeen } from "../places/picture";
+import { coverOf } from "../places/cover";
+import { Picture, useSeen } from "../places/picture";
 import { usePrefs, type Prefs } from "../prefs";
 import { BORDER, catColor, FIXED, Highlight, Icon, ListRow, makeStyles, num, RADIUS, SearchStrip, type, useLayoutSize, useRefreshControl, useTheme, type HeadAction } from "../ui";
 import { countOf, kindOf } from "./kinds";
@@ -77,9 +77,8 @@ export function useSearch(what: string) {
 export const viewAction = (view: ListView, set: (v: ListView) => void): HeadAction => (view === "list" ? { icon: "grid", label: "Grid", onPress: () => set("grid") } : { icon: "list", label: "List", onPress: () => set("list") });
 
 function PlaceArt({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: number }) {
-  const presets = usePresets();
-  const cover = coverRef(f, shelf.map, useFrameIds(shelf.map));
-  const seen = useSeen(cover?.ref ?? null, shelf.map, presets, cover?.def ?? null);
+  const cover = coverOf(f, shelf.map);
+  const seen = useSeen(cover?.to ?? null, shelf.map);
   return cover ? <Picture seen={seen} width={w} height={h} /> : <Glyph f={f} w={w} h={h} />;
 }
 /** The Desktop is no folder of one's own: it has its glyph, as in the Studio. */
@@ -92,10 +91,12 @@ function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
 
 /** A file's picture filling a box: its own, a collection's first, a shot's cover; the type's glyph without one. */
 function Art({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: number }) {
+  const { c } = useTheme();
   const [none, setNone] = useState(false);
   const photo = f.type === "photo" ? f : f.type === "collection" ? shelf.photos(f.id)[0] : undefined;
   if (photo) { const uri = shelf.uploads.get(photo.id)?.uri; return <Image source={uri ? { uri } : imageSource(photo.id, "thumbnail")} style={{ width: w, height: h }} contentFit="cover" recyclingKey={photo.id} cachePolicy="disk" />; }
-  if (f.type === "sketch" && !none) return <Image source={{ uri: sketchImageUrl(f, "thumbnail"), headers: authHeaders() }} style={{ width: w, height: h }} contentFit="cover" recyclingKey={f.id} cachePolicy="disk" onError={() => setNone(true)} />;
+  // On transparent paper a drawing needs a ground to be seen on.
+  if (f.type === "sketch" && !none) return <Image source={{ uri: sketchImageUrl(f, "thumbnail"), headers: authHeaders() }} style={{ width: w, height: h, backgroundColor: c.surface }} contentFit="cover" recyclingKey={f.id} cachePolicy="disk" onError={() => setNone(true)} />;
   if (["shot", "set", "location"].includes(f.type)) return <PlaceArt f={f} shelf={shelf} w={w} h={h} />;
   return <Glyph f={f} w={w} h={h} />;
 }

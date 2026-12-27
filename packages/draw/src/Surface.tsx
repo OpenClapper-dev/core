@@ -47,11 +47,6 @@ export function DrawObjects({ draw, className, style, children, over, remote }: 
   );
 }
 
-/** The objects alone, as a picture of the drawing: they take no pointer. */
-export function DrawPicture({ draw, id }: { draw: Draw; id: string }) {
-  return <>{draw.objs.filter((o) => o.kind !== "group" && draw.shown(o)).map((o) => <ObjectView key={o.id} o={{ ...o, id: `${id}${o.id}` }} vh={(1000 * draw.paper.h) / draw.paper.w} scale={draw.scale} photoSrc={draw.photoSrc} />)}</>;
-}
-
 /**
  * Over everything on the surface: an element of its size that takes no pointer itself, not cut off at its edges.
  * `--inv` (1 / the view's zoom) around it keeps handles at their size on screen; `zoom` is that zoom, to leave out the

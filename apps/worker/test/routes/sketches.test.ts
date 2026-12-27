@@ -1,6 +1,6 @@
 /**
- * Sketches and optics presets (step B5, #377): a sketch on a photo with frames, the frames table and
- * the additive rule of presets, the edit lock, renders, copies and purges.
+ * Sketches and optics presets: a sketch on paper and on a photo, the additive rule of presets with the frames of
+ * photos, the edit lock, renders, copies and purges.
  */
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
@@ -14,34 +14,36 @@ async function newProject() { const id = uuid(); await ok(api(u.token, "PUT", `/
 const put = (id: string, body: unknown, status: number | number[] = [200, 201], headers: Record<string, string> = {}) => ok<{ file: { body: Record<string, unknown>; lock: unknown; updated_at: string }; error: string }>(api(u.token, "PUT", `/api/files/${id}`, body, headers), status);
 const preset = { format: [36, 24], formatName: "Full frame (135)", multiplier: 1, squeeze: 1, delivery: null, lenses: { kind: "primes", primes: [24, 35, 50] }, archived: false };
 const frame = (p: string, focal: number, id = `f${focal}`) => ({ id, name: `${focal} mm`, color: 1, kind: "preset", preset: p, focal, portrait: false, cx: 0.5, cy: 0.5, visible: true });
-const sketchOn = (photo: string, frames: unknown[], picture: string | null = null) => ({
-  type: "sketch", project_id: project, body: { surface: { kind: "photo" }, objects: [], frames, picture, linkCentres: true, comments: [] }, refs: [{ kind: "base", to: photo }],
+const paper = { surface: { kind: "blank", aspect: 1.5, color: null }, objects: [], comments: [] };
+
+test("a preset's lens a photo's frame uses cannot go, the preset cannot be binned, only archived", async () => {
+  await newProject();
+  const p = uuid(), photo = await addPhoto(u.token, project);
+  const frames = (list: unknown[]) => ok(api(u.token, "PUT", `/api/photos/${photo}/frames`, { frames: list }));
+  await put(p, { type: "preset", project_id: project, name: "FF primes", body: preset }, 201);
+  await frames([frame(p, 35), frame(p, 24)]);
+  const rows = (await env.DB.prepare("SELECT frame_id, preset_id, focal FROM frames WHERE photo_id = ?1 ORDER BY focal").bind(photo).all()).results;
+  expect(rows).toEqual([{ frame_id: "f24", preset_id: p, focal: 24 }, { frame_id: "f35", preset_id: p, focal: 35 }]);
+  expect((await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24, 50] } } }, 400)).error).toMatch(/35 mm is used/);
+  await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24, 35, 85] } } }, 200);
+  expect((await put(p, { body: { ...preset, squeeze: 2 } }, 400)).error).toMatch(/cannot change/);
+  expect((await ok<{ error: string }>(api(u.token, "POST", "/api/files/bin", { ids: [p] }), 409)).error).toMatch(/archive it instead/);
+  await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24, 35, 85] }, archived: true } }, 200);
+  // Without the frame the lens is free again.
+  await frames([frame(p, 24)]);
+  await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24] }, archived: true } }, 200);
 });
 
-describe("frames and presets", () => {
-  test("a sketch on a photo keeps its frames; a preset's lens in use cannot go, the preset cannot be binned, only archived", async () => {
-    await newProject();
-    const p = uuid(), photo = await addPhoto(u.token, project), c = uuid();
-    await put(p, { type: "preset", project_id: project, name: "FF primes", body: preset }, 201);
-    await put(c, sketchOn(photo, [frame(p, 35), frame(p, 24)], "f35"), 201);
-    const rows = (await env.DB.prepare("SELECT frame_id, preset_id, focal, is_picture FROM frames WHERE sketch_id = ?1 ORDER BY focal").bind(c).all()).results;
-    expect(rows).toEqual([{ frame_id: "f24", preset_id: p, focal: 24, is_picture: 0 }, { frame_id: "f35", preset_id: p, focal: 35, is_picture: 1 }]);
-    expect((await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24, 50] } } }, 400)).error).toMatch(/35 mm is used/);
-    await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24, 35, 85] } } }, 200);
-    expect((await put(p, { body: { ...preset, squeeze: 2 } }, 400)).error).toMatch(/cannot change/);
-    expect((await ok<{ error: string }>(api(u.token, "POST", "/api/files/bin", { ids: [p] }), 409)).error).toMatch(/archive it instead/);
-    await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24, 35, 85] }, archived: true } }, 200);
-    // The frames go with their sketch's body: then the lens is free again.
-    await put(c, sketchOn(photo, [frame(p, 24)], null), 200);
-    await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24] }, archived: true } }, 200);
-  });
-
-  test("a frame from a preset needs a photo; the sketch checks its references", async () => {
-    await newProject();
-    const photo = await addPhoto(u.token, project);
-    expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...sketchOn(photo, []).body } }, 400)).error).toMatch(/base reference/);
-    expect((await put(uuid(), { type: "sketch", project_id: project, body: { surface: { kind: "blank", aspect: 1.5, color: "#ffffff" }, objects: [], frames: [frame(uuid(), 35)], picture: null, linkCentres: true, comments: [] } }, 400)).error).toMatch(/base photo/);
-  });
+test("a new sketch is a transparent paper; one on a photo keeps it as its reference; frames and placed photos are refused", async () => {
+  await newProject();
+  const photo = await addPhoto(u.token, project), body = { ...paper, surface: { kind: "photo" } }, refs = [{ kind: "base", to: photo }];
+  expect((await put(uuid(), { type: "sketch", project_id: project }, 201)).file.body).toMatchObject({ surface: { kind: "blank", color: null }, objects: [] });
+  await put(uuid(), { type: "sketch", project_id: project, body, refs }, 201);
+  expect((await put(uuid(), { type: "sketch", project_id: project, body }, 400)).error).toMatch(/base reference/);
+  expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...body, frames: [] }, refs }, 400)).error).toMatch(/no "frames"/);
+  const placed = { id: "o1", kind: "picture", name: "P", photo, x: 0, y: 0, w: 1, h: 1, stroke: 0, width: 1, opacity: 1, visible: true, locked: false };
+  expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...paper, objects: [placed] } }, 400)).error).toMatch(/no placed photos/);
+  expect((await put(uuid(), { type: "canvas", project_id: project }, 400)).error).toBeTruthy();
 });
 
 test("a sketch says whether its picture is stored: naming it is not saving it", async () => {
@@ -123,7 +125,7 @@ describe("live updates", () => {
   test("the live socket: the lock's window is the editor, others watch; what the editor sends reaches them", async () => {
     await newProject();
     const c = uuid();
-    await put(c, { type: "sketch", project_id: project, body: { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] } }, 201);
+    await put(c, { type: "sketch", project_id: project, body: paper }, 201);
     const live = (holder: string) => api(u.token, "GET", `/api/files/${c}/live?holder=${holder}`, undefined, { Upgrade: "websocket" });
     expect((await api(u.token, "GET", `/api/files/${c}/live?holder=wviewer000001`)).status).toBe(426);
     expect((await api(other.token, "GET", `/api/files/${c}/live?holder=wviewer000001`, undefined, { Upgrade: "websocket" })).status).toBe(404);
@@ -134,7 +136,7 @@ describe("live updates", () => {
     viewer.addEventListener("message", (e) => { inbox.push(JSON.parse(String(e.data))); });
     const editor = (await live("weditor000001")).webSocket!;
     editor.accept();
-    const body = { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] };
+    const body = paper;
     editor.send(JSON.stringify({ type: "doc", body, base: null }));
     viewer.send(JSON.stringify({ type: "doc", body: { forged: true }, base: null }));
     editor.send(JSON.stringify({ type: "draft", draft: null }));
@@ -150,7 +152,7 @@ describe("live updates", () => {
   test("the lock is live without an editor's socket: taken, saved and let go reach every watcher (#426)", async () => {
     await newProject();
     const c = uuid();
-    const body = { surface: { kind: "blank", aspect: 1.5, color: 0 }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] };
+    const body = paper;
     await put(c, { type: "sketch", project_id: project, body }, 201);
     const inbox: unknown[] = [];
     const viewer = (await api(u.token, "GET", `/api/files/${c}/live?holder=wviewer000003`, undefined, { Upgrade: "websocket" })).webSocket!;

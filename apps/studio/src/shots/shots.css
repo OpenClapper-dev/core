@@ -5,17 +5,9 @@
 .sh-pic { position: relative; display: block; overflow: hidden; width: min(100cqw, 100cqh * var(--a, 1.333)); height: min(100cqh, 100cqw / var(--a, 1.333)); }
 .sh-pic > img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; max-width: none; user-select: none; }
 .sh-pic--none { display: grid; place-items: center; width: 100cqw; height: 100cqh; background: var(--surface-sunken); color: var(--text-secondary); }
-/* Beyond the photo: the area a frame sees that the photo does not show. */
-.sh-pic.is-beyond { background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #1b1b1b 6px 12px); }
-.sh-pic__bars, .sh-pic__mask { position: absolute; pointer-events: none; }
-.sh-pic__mask { box-shadow: 0 0 0 100cqmax var(--over-mask); }
-.sh-pic__bars { inset: 0; margin: auto; box-shadow: 0 0 0 100cqmax #000; }
-.sh-pic__frame { position: absolute; box-sizing: border-box; border: 2px solid var(--c); outline: 1px solid var(--over-frame-outline, rgba(0, 0, 0, .7)); display: grid; place-items: center; pointer-events: none; }
-.sh-pic__frame.is-other { border-width: 1px; opacity: .75; }
-.sh-pic__frame > b { position: absolute; left: -2px; top: -2px; translate: 0 -100%; padding: 1px 6px; background: var(--c); color: var(--over-paper); font: 700 11px/1.5 var(--font-mono); white-space: nowrap; }
-.sh-pic__frame > i { box-sizing: border-box; border: 1px dashed var(--c); }
-.sh-pic__overbox { position: absolute; pointer-events: none; }
-.sh-pic__over { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sh-pic__over { pointer-events: none; }
+/* A sketch on transparent paper: its drawing needs a ground to be seen on. */
+.sh-pic.is-clear { background: var(--surface); }
 
 /* The stage. */
 .sh-stage { position: relative; flex: 1; min-height: 0; min-width: 0; }
@@ -122,34 +114,7 @@
 /* Choosers in popovers and forms. */
 .sh-pop { display: grid; gap: var(--space-4); width: 260px; }
 .sh-pop .oc-seg { justify-self: start; }
-.sh-pair { display: flex; gap: var(--space-3); }
-.sh-pair > * { flex: 1; min-width: 0; }
-.sh-chipset { display: inline-flex; flex-wrap: wrap; gap: 3px; }
-.sh-chipset button { min-width: 30px; height: 22px; padding: 0 6px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: var(--font-size-2xs)/1 var(--font-mono); cursor: pointer; }
-.sh-chipset button:hover { border-color: var(--text); background: var(--surface-hover); }
-.sh-chipset button:active { background: var(--surface-pressed); }
-.sh-chipset button.is-on { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
-.sh-chipset button.is-on:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
-.sh-chipset button.is-on:active { border-color: var(--accent-pressed); background: var(--accent-pressed); }
 
-/* The generator. */
-.sh-gen { width: min(1040px, calc(100vw - 48px)); }
-.sh-gen__grid { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: var(--space-7); }
-.sh-gen__form { display: grid; gap: var(--space-5); align-content: start; }
-.sh-gen__preview { display: grid; gap: var(--space-4); align-content: start; min-width: 0; }
-.sh-gen__stage { height: min(46vh, 400px); border-radius: 4px; }
-.sh-gen__stage .sh-pic { width: min(92cqw, 88cqh * var(--a)); height: min(88cqh, 92cqw / var(--a)); overflow: visible; }
-.sh-gen__strip { display: flex; gap: 4px; overflow-x: auto; padding-bottom: 2px; }
-.sh-gen__strip button { flex: none; display: grid; gap: 2px; width: 96px; padding: 3px; border: var(--border-w) solid var(--border-divider); border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
-.sh-gen__strip button:hover { border-color: var(--text); }
-.sh-gen__strip button:active { background: var(--surface-pressed); }
-.sh-gen__strip button.is-on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-.sh-gen__strip button > span { height: 54px; border-radius: 2px; }
-.sh-gen__strip small { font: var(--font-size-2xs)/1.4 var(--font-mono); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sh-gen__smooth { display: flex; gap: var(--space-5); align-items: center; }
-.sh-gen__smooth > span { flex: none; width: 200px; height: 96px; border-radius: 3px; }
-.sh-gen__smooth > div { flex: 1; display: grid; gap: var(--space-2); }
-.sh-gen__smooth small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .sh-cover { width: 100%; height: 100%; }
 /* In a row's slate the picture fills the board, whatever its shape, with no ground of its own (it would show at the corners). */
 .sh-cover--fill { background: none; }
@@ -179,7 +144,6 @@
 .pg-clip__cells { flex: 1; min-height: 0; display: flex; gap: 1px; padding: 2px 2px 0; }
 .pg-cell { position: relative; flex: 1; min-width: 0; display: flex; }
 .pg-cell > .sh-box { flex: 1; border-radius: 2px; }
-.pg-cell__arrow { position: absolute; left: -7px; top: 50%; z-index: 1; translate: 0 -50%; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--surface); color: var(--text); }
 .pg-clip__label { flex: none; display: flex; align-items: center; gap: 4px; padding: 2px 10px 2px 4px; font-size: var(--font-size-2xs); line-height: 18px; white-space: nowrap; overflow: hidden; }
 .pg-clip__label b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-medium, 500); }
 .pg-clip__label small, .pg-clip__label i { flex: none; color: var(--text-secondary); font-style: normal; }
@@ -203,13 +167,6 @@
 .sh-stage.is-empty .sh-bar { flex-wrap: wrap; justify-content: center; }
 .sh-stage.is-drop::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }
 .sh-noprog.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--marquee); }
-/* The generator's photo cards: the shot's own first, the rest of the project below; one without an angle of view is shown but cannot be picked. */
-.sh-srcs { display: grid; gap: var(--space-3); max-height: min(34vh, 300px); overflow: auto; padding-right: 2px; }
-.sh-srcs h4 { margin: 0; color: var(--text-secondary); font: var(--weight-bold) var(--font-size-2xs)/1.4 var(--font-sans); }
-.sh-srcs__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: var(--space-3); }
-.sh-src { cursor: pointer; }
-.sh-src.is-off { cursor: not-allowed; opacity: .55; }
-.sh-src .oc-thumb__meta, .sh-src small { font-size: 11px; }
 /* Drawing a progression's overlay: the picture at the playhead behind the transparent paper. */
 .sh-backdrop { background: transparent; }
 .sh-backdrop.is-dim { opacity: .55; }

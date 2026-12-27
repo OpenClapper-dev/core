@@ -3,7 +3,9 @@
  * a type that is not registered here yet cannot be saved.
  */
 import { registerFileType, type Body, type FileType, type Ref } from "./files.ts";
-import { sketchError, emptySketch, presetError, remapSketch, TEXT_SIZE_MAX } from "./sketch.ts";
+import { TEXT_SIZE_MAX } from "./objects.ts";
+import { presetError } from "./optics.ts";
+import { emptySketch, sketchError } from "./sketch.ts";
 import { photoFramesError } from "./framing.ts";
 import { filterError } from "./filters.ts";
 import { emptyShot, newProgression, placeError, progressionError, shotError } from "./shot.ts";
@@ -96,8 +98,6 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   // Collection mode asks for a name when a collection starts, when it ends, or never.
   askCollectionName: (v) => oneOf(v, ["never", "start", "end"]),
   // How long a clip added to a timeline holds, unless the timeline says otherwise (docs/features/timeline.md).
-  // A sketch made from a photo starts with the frame the photo was taken with (docs/features/camera-layouts.md).
-  sketchTakesFrame: (v) => typeof v === "boolean",
   // The size of a drawing's text used last (#571), as a text keeps it: the next new one starts with it.
   textSize: (v) => typeof v === "number" && v >= 0.01 && v <= TEXT_SIZE_MAX,
   // The stencils used last in a drawing (#553), by name, the latest first.
@@ -329,8 +329,8 @@ export const SHOT: FileType = {
 
 /**
  * A progression (#426 feedback 4): pictures of one shot over time, an internal file of that shot listed in
- * its content. Its items ("item" references, with their time and frame) show photos and sketches, its
- * overlay is a sketch (`refTargets`); its body keeps the timing, the default frame and the overlay's switch.
+ * its content. Its items ("item" references, with their time) show photos and sketches, its overlay
+ * is a sketch (`refTargets`); its body keeps the timing and the overlay's switch.
  * It is edited under its shot's lock (the Worker checks the parent's lock for it).
  */
 export const PROGRESSION: FileType = {
@@ -363,15 +363,13 @@ registerFileType(SET);
 registerFileType(LOCATION);
 
 /**
- * A sketch (docs/rewrite/05-composition.md): one tool for drawing, placing pictures and framing. Its
- * surface is blank or a base photo (the "base" reference); placed pictures keep "placed" references.
- * One editor at a time.
+ * A sketch (docs/features/sketch.md): a drawing on a fixed paper, or on one photo (the "base" reference). It holds no
+ * other files. One editor at a time.
  */
 export const SKETCH: FileType = {
-  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project"], refs: ["base", "placed"], version: 1, lockable: true,
+  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project"], refs: ["base"], version: 1, lockable: true,
   empty: () => emptySketch() as unknown as Body,
   check: (body, refs) => sketchError(body, refs),
-  remap: (body, ids) => remapSketch(body, ids),
 };
 
 /**

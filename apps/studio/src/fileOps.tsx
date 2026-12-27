@@ -1,8 +1,7 @@
 import { useState } from "preact/hooks";
-import { takenFrame } from "./sketch/geometry";
-import { getPrefs } from "./prefs";
+import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
-import { MAX_FILE_NAME, emptySketch, fileType, placementError } from "@openclapper/model";
+import { MAX_FILE_NAME, fileType, placementError } from "@openclapper/model";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { fixedGlyph, kindOf, lookOf, targetOf } from "./fileKinds";
@@ -74,8 +73,7 @@ export async function sketchFromPhoto(photo: FileRec, files: ReadonlyMap<string,
   try {
     const id = crypto.randomUUID(), at = photo.container ? files.get(photo.container) : undefined;
     const container = at?.type === "collection" ? at.container : photo.container;
-    const body = { ...emptySketch(), surface: { kind: "photo" }, ...takenFrame(photo, new Set([...files.values()].filter((x) => x.type === "preset" && !x.deleted_at).map((x) => x.id)), getPrefs().sketchTakesFrame) };
-    const f = await store.create(store.rootOf(photo), "sketch", { id, container, body: body as unknown as Record<string, unknown>, refs: [{ kind: "base", to: photo.id }] });
+    const f = await store.create(store.rootOf(photo), "sketch", { id, container, ...sketchOn(photo) });
     launch({ app: "sketch", resource: { type: "sketch", id }, title: f.name });
   } catch (e) { toastError(e); }
 }

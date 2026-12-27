@@ -6,13 +6,13 @@ import { ApiError, binFiles, canCall, getFile, purgeFiles, putFile, type FileRec
 import { signedInUserId } from "../auth";
 import { kindOf } from "../browse/kinds";
 import { log } from "../log";
-import { loadLibrary, takeFile, useDefinitions, usePresets } from "../media/library";
+import { loadLibrary, takeFile, useDefinitions } from "../media/library";
 import { useNames } from "../media/values";
-import { coverRef, live } from "../places/cover";
+import { coverOf, live } from "../places/cover";
 import { lockedWhy, makeListed } from "../places/editing";
-import { Picture, useFrameIds, useSeen, type PicRef } from "../places/picture";
+import { Picture, useSeen } from "../places/picture";
 import { PlaceMap } from "../places/PlaceMap";
-import { FrameThumb, ProgressionControls, progressionOf, useProgression } from "../places/progression";
+import { PictureThumb, ProgressionControls, useProgression } from "../places/progression";
 import { useBack } from "../shell/back";
 import { Banner, Block, Button, FIXED, Header, Hint, Icon, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Sheet, SheetList, toast, type, useTheme } from "../ui";
 import { SketchWeb } from "./SketchView";
@@ -57,22 +57,20 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   const s = useStyles();
   const { c } = useTheme();
   const { width, height } = useWindowDimensions();
-  const presets = usePresets();
   const defs = useDefinitions(), names = useNames();
   const kind = f.type, k = kindOf(kind);
-  const frameIds = useFrameIds(files);
   const content = contentOf(f);
   // A shot's progressions (files inside it, in its content); the one played is the thumbnail's, unless another is chosen.
   const progs = kind === "shot" ? content.map((id) => live(files, id)).filter((x): x is FileRec => x?.type === "progression") : [];
-  const cover = coverRef(f, files, frameIds);
+  const cover = coverOf(f, files);
   // The entry the thumbnail comes from: the first photo, sketch or progression of the content.
   const thumbAt = content.findIndex((id) => ["photo", "sketch", "progression"].includes(live(files, id)?.type ?? ""));
   const [chosen, setChosen] = useState<string | null>(null);
   const progFile = progs.find((p) => p.id === chosen) ?? progs.find((p) => p.id === cover?.progression) ?? progs[0];
-  const play = useProgression(progFile, files, frameIds);
-  const { prog, items, itemRef, setT, playing, raw } = play;
+  const play = useProgression(progFile, files);
+  const { items, setT, playing } = play;
   /** What a content entry shows: a progression its first picture. */
-  const entryRef = (id: string): PicRef => { const x = live(files, id); if (x?.type !== "progression") return { to: id }; const c = coverRef({ ...f, refs: [{ kind: "content", to: id, data: null }] }, files, frameIds); return c?.ref ?? { to: id }; };
+  const entryPic = (id: string) => (live(files, id)?.type === "progression" ? coverOf({ refs: [{ kind: "content", to: id, data: null }] }, files)?.to ?? id : id);
   const [pick, setPick] = useState<{ list: "prog" | "content"; i: number } | null>(null);
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
@@ -91,9 +89,8 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
 
   const sel = playing !== null ? { list: "prog" as const, i: playing } : pick ?? (items.length ? { list: "prog" as const, i: 0 } : content.length ? { list: "content" as const, i: 0 } : null);
   const item = sel?.list === "prog" ? items[sel.i] : null;
-  const at = item ? itemRef(item, raw) : null;
-  const ref: PicRef | null = !sel ? null : at ? at.ref : entryRef(content[sel.i]);
-  const seen = useSeen(ref, files, presets, item ? prog!.frame : null, at?.u ?? 0);
+  const shown = !sel ? null : item ? item.to : entryPic(content[sel.i]);
+  const seen = useSeen(shown, files);
 
   /** Saves the content list (a shot keeps nothing else; its progressions are files of their own). */
   const putContent = async (next: string[]) => takeFile(await putFile(f.id, { type: f.type, project_id: f.project_id!, refs: next.map((to) => ({ kind: "content", to })) }));
@@ -131,7 +128,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   return (
     <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} onRefresh={loadLibrary}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
-        {ref ? <Picture seen={seen} width={width - 16} height={stageH} overlay={item ? play.overlaySrc : null} />
+        {shown ? <Picture seen={seen} width={width - 16} height={stageH} overlay={item ? play.overlaySrc : null} />
           : <View style={[s.none, { width: width - 16, height: stageH / 2 }]}><Icon name={k.glyph} size={36} color={FIXED.white} /></View>}
         {seen?.file && <Text style={s.caption} numberOfLines={1}>{names.label(seen.file)}</Text>}
       </View>
@@ -146,7 +143,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
       {content.length ? (
         <ScrollView horizontal contentContainerStyle={{ gap: 4, paddingHorizontal: 8 }}>
-          {content.map((id, i) => { const x = files.get(id); return <FrameThumb key={id + i} r={entryRef(id)} def={x?.type === "progression" ? progressionOf(x).frame : null} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x ? names.label(x) : "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { setT(null); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog", i: 0 }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
+          {content.map((id, i) => { const x = files.get(id); return <PictureThumb key={id + i} id={entryPic(id)} files={files} w={thumbW} on={sel?.list === "content" && sel.i === i} label={`${x ? names.label(x) : "Missing file"}${i === thumbAt ? " · thumbnail" : ""}`} onPress={() => { setT(null); if (x?.type === "progression") { setChosen(id); setPick({ list: "prog", i: 0 }); } else setPick({ list: "content", i }); }} onLongPress={() => setMenu(i)} />; })}
         </ScrollView>
       ) : <Block><Hint>Nothing yet. Add photos and sketches of the project; press and hold one for more.</Hint></Block>}
       <Block style={{ paddingTop: 8, flexDirection: "row", gap: 8 }}>

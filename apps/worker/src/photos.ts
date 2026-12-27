@@ -158,7 +158,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     await env.DB.batch([
       env.DB.prepare(`UPDATE files SET body = json_set(body, '$.frames', json(?2)${b.taken_hidden === undefined ? "" : `, '$.takenHidden', json('${b.taken_hidden}')`}), updated_at = ?3 WHERE id = ?1`)
         .bind(pid, JSON.stringify(b.frames), new Date().toISOString()),
-      ...frameStatements(env, pid, { frames: b.frames as PhotoFrame[], picture: null }),
+      ...frameStatements(env, pid, b.frames as PhotoFrame[]),
     ]);
     changedOnly(ctx, pid);
     return json({ file: await fileOut(env, pid) });

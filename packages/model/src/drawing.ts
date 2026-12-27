@@ -1,8 +1,8 @@
 /**
- * How a sketch object is drawn (docs/features/sketch.md), for every renderer: the Studio's editor and render, and
+ * How an object of a drawing is drawn (docs/features/sketch.md), for every renderer: the Studio's editor and render, and
  * a flow's stage on the phone (react-native-svg; docs/features/flows.md, "The stage"). Pure: points in, path data out.
  */
-import type { DrawObject, PenType } from "./sketch.ts";
+import type { DrawObject, PenType } from "./objects.ts";
 
 export type DrawPoint = [number, number];
 

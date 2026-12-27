@@ -1,26 +1,25 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { textDrawing } from "./drawing.ts";
-import { sketchError, drawObjectError, sketchRefs, emptySketch, focalsOf, keepColour, KEPT_COLOURS, paperSize, resizePaper, presetChangeError, presetError, remapSketch, type SketchBody, type PresetBody } from "./sketch.ts";
+import { drawObjectError, KEPT_COLOURS, keepColour } from "./objects.ts";
+import { emptySketch, paperSize, resizePaper, sketchError, sketchRefs, type SketchBody } from "./sketch.ts";
 
 const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b", Q = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6c";
 const obj = (more: Record<string, unknown> = {}) => ({ id: "o1", kind: "rect", name: "Box", x: 0.1, y: 0.1, w: 0.2, h: 0.2, stroke: 1, width: 2, opacity: 1, visible: true, locked: false, ...more });
 const asBody = (b: SketchBody) => b as unknown as Record<string, unknown>;
 
-test("an empty sketch is valid", () => {
+test("an empty sketch is valid: a transparent paper", () => {
   assert.equal(sketchError(asBody(emptySketch()), []), null);
+  assert.ok(emptySketch().surface.kind === "blank" && (emptySketch().surface as { color: unknown }).color === null);
 });
 
-test("frames only on a photo; the picture is one of them; references match the surface and the placed pictures", () => {
-  const blank = { ...emptySketch(), frames: [{ id: "f1", name: "24", color: 1, kind: "aspect", aspect: 2.39, size: 0.8, portrait: false, cx: 0.5, cy: 0.5, visible: true }] };
-  assert.match(sketchError(asBody(blank as SketchBody), [])!, /only a sketch with a base photo/);
-  const photo = { ...blank, surface: { kind: "photo" } as const, picture: "f1" } as SketchBody;
-  assert.equal(sketchError(asBody(photo), [{ kind: "base", to: P }]), null);
-  assert.match(sketchError(asBody(photo), [])!, /one base reference/);
-  assert.match(sketchError(asBody({ ...photo, picture: "nope" }), [{ kind: "base", to: P }])!, /picture/);
-  const withPic = { ...emptySketch(), objects: [obj({ kind: "picture", photo: Q })] } as unknown as SketchBody;
-  assert.match(sketchError(asBody(withPic), [])!, /placed reference/);
-  assert.equal(sketchError(asBody(withPic), sketchRefs(withPic, null)), null);
+test("a sketch is drawn on a paper or on one photo, its base reference; it has no frames and holds no placed photos", () => {
+  const photo = { ...emptySketch(), surface: { kind: "photo" } } as SketchBody;
+  assert.equal(sketchError(asBody(photo), sketchRefs(P)), null);
+  assert.match(sketchError(asBody(photo), sketchRefs(null))!, /one base reference/);
+  assert.match(sketchError(asBody(emptySketch()), sketchRefs(P))!, /no base photo/);
+  assert.match(sketchError({ ...asBody(photo), frames: [] }, sketchRefs(P))!, /no "frames"/);
+  assert.match(sketchError({ ...asBody(emptySketch()), objects: [obj({ kind: "picture", photo: Q })] }, [])!, /no placed photos/);
 });
 
 test("objects are checked: ids, kinds, groups, pens, looks", () => {
@@ -33,33 +32,6 @@ test("objects are checked: ids, kinds, groups, pens, looks", () => {
   assert.match(b([obj({ look: { exposure: 0, contrast: 0, saturation: 0 } })])!, /only a placed picture/);
   assert.equal(b([obj({ keepRatio: true }), obj({ id: "g1", kind: "group", keepRatio: false })]), null);
   assert.match(b([obj({ keepRatio: 1 })])!, /keepRatio/);
-});
-
-test("a copy's placed pictures follow the copied photos", () => {
-  const b = { ...emptySketch(), objects: [obj({ kind: "picture", photo: P })] };
-  const out = remapSketch(asBody(b as unknown as SketchBody), new Map([[P, Q]])) as unknown as SketchBody;
-  assert.equal(out.objects[0].photo, Q);
-});
-
-const preset: PresetBody = { format: [36, 24], formatName: "Full frame (135)", multiplier: 1, squeeze: 1, delivery: null, lenses: { kind: "primes", primes: [24, 35, 50] }, archived: false };
-
-test("presets: valid shapes, focal lengths", () => {
-  assert.equal(presetError(preset as unknown as Record<string, unknown>), null);
-  assert.match(presetError({ ...preset, lenses: { kind: "zoom", from: 35, to: 18 } } as unknown as Record<string, unknown>)!, /shorter to a longer/);
-  assert.match(presetError({ ...preset, lenses: { kind: "primes", primes: [24, 24] } } as unknown as Record<string, unknown>)!, /twice/);
-  assert.deepEqual(focalsOf({ kind: "zoom", from: 18, to: 21 }), [18, 19, 20, 21]);
-});
-
-test("presets change additively only", () => {
-  assert.equal(presetChangeError(preset, { ...preset, lenses: { kind: "primes", primes: [24, 35, 50, 85] } }, [35]), null);
-  assert.equal(presetChangeError(preset, { ...preset, archived: true }, [35]), null);
-  assert.match(presetChangeError(preset, { ...preset, lenses: { kind: "primes", primes: [24, 50] } }, [35])!, /35 mm is used/);
-  assert.equal(presetChangeError(preset, { ...preset, lenses: { kind: "primes", primes: [24, 35] } }, [35]), null);
-  assert.match(presetChangeError(preset, { ...preset, squeeze: 2 }, [])!, /cannot change/);
-  assert.match(presetChangeError(preset, { ...preset, format: [24.89, 18.66], formatName: null }, [])!, /format/);
-  const zoom: PresetBody = { ...preset, lenses: { kind: "zoom", from: 18, to: 35 } };
-  assert.equal(presetChangeError(zoom, { ...zoom, lenses: { kind: "zoom", from: 16, to: 50 } }, [18, 35]), null);
-  assert.match(presetChangeError(zoom, { ...zoom, lenses: { kind: "zoom", from: 20, to: 35 } }, [18])!, /18 mm/);
 });
 
 test("a paper's grid and kept colours are checked (#554, #551)", () => {

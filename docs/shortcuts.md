@@ -143,7 +143,6 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | O | Ellipse |
 | T | Text |
 | S | Stencil |
-| I | Place a photo |
 | C | Comment |
 | Del | Delete the selected objects |
 | ← → ↑ ↓ | Move the selected objects by 1 px |

@@ -17,7 +17,7 @@ import { stateOf, type QueueState } from "./steps";
 export interface Library { projectId: string; files: FileRec[]; loaded: string }
 const store = persisted<Library | null>("library.v1", null);
 
-/** The project's optics presets, by id (a sketch's frames are measured with them). */
+/** The project's optics presets, by id (a photo's frames are measured with them). */
 export function usePresets(): Map<string, PresetBody> {
   const lib = store.use();
   return new Map((lib?.files ?? []).filter((f) => f.type === "preset" && f.body).map((f) => [f.id, f.body as unknown as PresetBody]));

@@ -1,10 +1,10 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, MAX_BULK, MAX_CONTAINER_DEPTH, MAX_FILE_NAME,
-  insideError, nameError, placementError, type Body, type SketchBody, type FileType, type PresetBody, type Progression, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
+  insideError, nameError, placementError, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
-import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, defaultFrameStatements, frameStatements, removeRenders, renderKeys } from "./sketches.ts";
+import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
 import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
 import { assertAccess, assertProjectRef, assertRank, touch, type Access, type Role } from "./tenancy.ts";
@@ -423,7 +423,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const container = b.container === undefined ? stored?.container ?? null : b.container === null ? null : assertUuid(b.container, "container");
     if (internalOf && container) throw new HttpError(400, "an internal file sits in no container");
     if (stored?.fixed && (name !== stored.name || container !== stored.container)) throw new HttpError(400, `the ${stored.name} folder cannot be renamed or moved`);
-    // One editor at a time: a file someone else holds is read-only (sketch.ts). A file without a lock of its
+    // One editor at a time: a file someone else holds is read-only (sketches.ts). A file without a lock of its
     // own made inside one with a lock (a shot's progression) is edited under its parent's lock.
     if (stored) await assertNotLocked(ctx, fid, t.type);
     const parent = internalOf ? await env.DB.prepare("SELECT f.id, f.type, f.project_id, f.home_of, f.deleted_at FROM files f WHERE f.id = ?1").bind(internalOf).first<FileRow>() : null;
@@ -481,10 +481,6 @@ export function registerFileRoutes(r: Router<Ctx>) {
       ).bind(fid, root.projectId, root.userId, t.type, name, container, internalOf, tenant.userId, at, JSON.stringify(save!.body), save!.version));
     }
     if (save?.refs) stmts.push(...writeRefs(env, fid, save.refs));
-    // A sketch's frames are kept where the server can find them (is a preset's lens in use).
-    if (t.type === "sketch" && save) stmts.push(...frameStatements(env, fid, save.body as unknown as SketchBody));
-    // A progression's default frame from a preset uses that lens as much as a frame on a sketch does.
-    if (t.type === "progression" && save) stmts.push(...defaultFrameStatements(env, fid, (save.body as unknown as Progression).frame));
     // What changes inside a file under its parent's lock changes the parent: its watchers read it again.
     if (underParent) stmts.push(env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(parent!.id, at));
     if (fitted) stmts.push(...fitted.stmts);
@@ -649,7 +645,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
       const next = (JSON.parse(v.value) as string[]).map((x) => ids.get(x) ?? x);
       if (JSON.stringify(next) !== v.value) stmts.push(env.DB.prepare("UPDATE property_values SET value = ?3 WHERE file_id = ?1 AND definition_id = ?2").bind(ids.get(v.file_id), v.definition_id, JSON.stringify(next)));
     }
-    // Bodies that name files by id (a sketch's placed pictures) follow the copies.
+    // Bodies that name files by id (a timeline's clips) follow the copies.
     const remapping = tree.filter((f) => fileType(f.type)?.remap);
     if (remapping.length) {
       const { results } = await env.DB.prepare("SELECT id, type, body FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(list(remapping.map((f) => f.id))).all<FileRow>();

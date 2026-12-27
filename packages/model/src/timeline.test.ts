@@ -7,7 +7,7 @@ const A = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b", B = "0b8e5e3e-6f3a-4c1e-9a2b-1
 const body: TimelineBody = { holdMs: null, clips: [
   { id: "c1", file: A, ms: 2000, chapter: { title: "Arrival", color: 6 } },
   { id: "c2", file: null, ms: 1500, title: "Insert: the ticket" },
-  { id: "c3", file: B, frame: "f35", ms: 2500 },
+  { id: "c3", file: B, ms: 2500 },
 ] };
 
 test("a timeline: clips with files keep their references in order; a placeholder keeps none", () => {
@@ -16,7 +16,7 @@ test("a timeline: clips with files keep their references in order; a placeholder
   assert.equal(checkFile(t, body, 1, timelineRefs(body)).ok, true);
   assert.equal(checkFile(t, body, 1, []).ok, false, "references must match");
   assert.equal(checkFile(t, { ...body, clips: [{ id: "x", file: null, ms: 50 }] }, 1, []).ok, false, "too short");
-  assert.equal(checkFile(t, { ...body, clips: [{ id: "x", file: null, ms: 1000, frame: "f" }] }, 1, []).ok, false, "a frame needs a file");
+  assert.equal(checkFile(t, { ...body, clips: [{ id: "x", file: null, ms: 1000, frame: "f" }] }, 1, []).ok, false, "a clip shows its whole picture");
   assert.equal(checkFile(t, { ...body, clips: [body.clips[0], body.clips[0]] }, 1, []).ok, false, "ids are unique");
 });
 

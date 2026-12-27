@@ -83,7 +83,7 @@ export function resizeStage(s: FlowStage, cols: number, rows: number, anchor: [n
   return n;
 }
 
-/** What the stage draws: the sketch's shapes, text and stencils, also in groups (#558); no placed photos. */
+/** What the stage draws: a sketch's shapes, text and stencils, also in groups (#558); no placed photos. */
 export const STAGE_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "group"];
 export const STAGE_OBJECTS_MAX = 500;
 export const STAGE_POINTS_MAX = 40_000;

@@ -5,19 +5,17 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { EmptyState, Spinner } from "@openclapper/design";
-import { sketchRefs, focalsOf, type SketchBody, type PresetBody } from "@openclapper/model";
+import { sketchRefs, type SketchBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { History, type Draft, type Steps } from "@openclapper/draw";
-import { SketchEditor, type PlaceablePhoto } from "../sketch/SketchEditor";
-import { pictureOf, rectOf, type BasePhoto } from "../sketch/geometry";
+import { SketchEditor, type OfferedPhoto } from "../sketch/SketchEditor";
+import { baseOf } from "../sketch/base";
 import { renderSketch } from "../sketch/render";
 import { loadFiles, saveFile, useRoot } from "../files";
 import { toastError } from "../hosts";
 import { imageUrl } from "../media";
-import { presetsIn } from "../optics";
 import { usePeople } from "../people";
-import { PresetFlow, type draftOf } from "../PresetFlow";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
 import { StartScreen } from "./StartScreen";
@@ -37,11 +35,6 @@ const POLL_MS = 5_000;
 const SEND_MS = 120;
 /** Larger sketches are not sent whole: viewers read them again after each save. */
 const MAX_SEND = 1_000_000;
-
-export const baseOf = (f: FileRec | undefined): BasePhoto | null => (f && f.type === "photo" ? {
-  id: f.id, name: labelOf(f), src: imageUrl(f.id, "preview"), width: f.photo?.width || 1000, aspect: f.photo && f.photo.height ? f.photo.width / f.photo.height : 4 / 3,
-  view: f.photo?.angle_of_view ? { horizontal: f.photo.angle_of_view.horizontal, vertical: f.photo.angle_of_view.vertical } : null,
-} : null);
 
 /** A sketch; opened without one, the start screen of the project's sketches (#426). */
 export function SketchApp(p: AppProps) {
@@ -74,7 +67,6 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   // When the shown lock ends (null: not known): a viewer reads it again then, so a missed message cannot keep it stale (#556).
   const [lockUntil, setLockUntil] = useState<string | null>(null);
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
-  const [flow, setFlow] = useState<{ start?: Partial<ReturnType<typeof draftOf>>; done: (id: string, body: PresetBody) => void } | null>(null);
   // A step of the history is the body with its base photo, which is a reference of the file: one without the other could not be saved.
   const hist = useRef<History<Doc> | null>(null);
   const history = (hist.current ??= new History<Doc>());
@@ -216,9 +208,8 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
 
   const byId = useMemo(() => new Map(files.map((f) => [f.id, f])), [files]);
   const base = baseOf(baseId ? byId.get(baseId) : undefined);
-  const presets = presetsIn(files).map((p) => ({ id: p.id, name: p.name, body: p.body }));
-  const photos: PlaceablePhoto[] = files.filter((f) => f.type === "photo" && f.photo?.stored.preview).sort((a, b) => (b.photo!.taken_at ?? "").localeCompare(a.photo!.taken_at ?? ""))
-    .map((f) => ({ id: f.id, name: f.name, label: labelOf(f), thumb: imageUrl(f.id, "thumbnail"), src: imageUrl(f.id, "preview") }));
+  const photos: OfferedPhoto[] = files.filter((f) => f.type === "photo" && f.photo?.stored.preview).sort((a, b) => (b.photo!.taken_at ?? "").localeCompare(a.photo!.taken_at ?? ""))
+    .map((f) => ({ id: f.id, name: f.name, label: labelOf(f), thumb: imageUrl(f.id, "thumbnail") }));
 
   function save(): Promise<void> { const p = store(); saving.current = p; return p; }
   async function store() {
@@ -227,14 +218,9 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
     const { doc: b, baseId: bid } = latest.current;
     setStatus("saving");
     try {
-      seen.current = (await saveFile(file.id, { body: b, refs: sketchRefs(b, bid) }, holder)).updated_at;
-      const input = { page: page.current ?? document, body: b, base: baseOf(bid ? byId.get(bid) : undefined), photoSrc: (pid: string) => imageUrl(pid, "preview") };
-      // A sketch with a picture is shown cropped to it in a thumbnail (05-composition.md).
-      const ctxF = { base: input.base, presets: new Map(presetsIn(files).map((p) => [p.id, p.body])) };
-      const pf = pictureOf(b, ctxF), pr = pf ? rectOf(pf, ctxF) : null;
-      const box = pr ? (pr.inner ?? pr) : null;
-      const crop = pf && box && box.w <= 1 && box.h <= 1 ? { x: pf.cx - box.w / 2, y: pf.cy - box.h / 2, w: box.w, h: box.h } : undefined;
-      const [render, thumb] = [await renderSketch(input, 2048), await renderSketch(input, 400, crop)];
+      seen.current = (await saveFile(file.id, { body: b, refs: sketchRefs(bid) }, holder)).updated_at;
+      const input = { page: page.current ?? document, body: b, base: baseOf(bid ? byId.get(bid) : undefined) };
+      const [render, thumb] = [await renderSketch(input, 2048), await renderSketch(input, 400)];
       await api.putRender(file.id, "render", render, holder);
       await api.putRender(file.id, "thumbnail", thumb, holder);
       setStatus(pending.current ? "waiting" : "saved");
@@ -260,14 +246,12 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
 
   return (
     <>
-      <SketchEditor page={page} body={doc} steps={steps} base={base} presets={presets} photos={photos} photoSrc={(pid) => imageUrl(pid, "preview")}
+      <SketchEditor page={page} body={doc} steps={steps} base={base} photos={photos}
         onChange={change} onBase={setBase} active={active} hosted={hosted} title={file.name} me={me} nameOf={nameOf} backdrop={backdrop}
         access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}
         undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current)) }}
-        onNewPreset={(start, then) => setFlow({ start: start ? { format: start.format, formatName: null, multiplier: start.multiplier, squeeze: start.squeeze, delivery: start.delivery, lenses: "primes", primes: [start.focal] } : undefined, done: (pid, body) => then(pid, start && focalsOf(body.lenses).includes(start.focal) ? start.focal : focalsOf(body.lenses)[0]) })}
         status={status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : !editing ? (connected ? "Read-only, live" : "Read-only · updated every 5 s") : connected ? "Saved · live" : "Saved"} />
-      {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} onCreated={(pid, body) => flow.done(pid, body)} onClose={() => setFlow(null)} />}
     </>
   );
 }

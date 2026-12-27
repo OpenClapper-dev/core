@@ -158,7 +158,6 @@ export const SHORTCUTS = [
   { scope: "sketch", action: "ellipse", keys: ["o"], label: "Ellipse" },
   { scope: "sketch", action: "text", keys: ["t"], label: "Text" },
   { scope: "sketch", action: "stencil", keys: ["s"], label: "Stencil" },
-  { scope: "sketch", action: "picture", keys: ["i"], label: "Place a photo" },
   { scope: "sketch", action: "comment", keys: ["c"], label: "Comment" },
   { scope: "sketch", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected objects" },
   { scope: "sketch", action: "nudge", keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], display: "← → ↑ ↓", pass: true, label: "Move the selected objects by 1 px" },
