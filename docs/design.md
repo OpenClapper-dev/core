@@ -42,7 +42,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 - **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour.
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
-**A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a shot, set or location with a cover, or a collection (its first photo); a folder never has one.
+**A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, or a collection (its first photo); a folder never has one.
 
 | Where | With a picture | "Icon only" |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | `frame` | For | Folders | What is selected |
 | --- | --- | --- | --- |
 | `window` | The Files app, the start screens (no folders, no path) | A panel the person arranges, on `AppFrame` | The Properties panel, always there |
-| `panel` | Docked in another window: `FilesPanel` in Shot, Set, Location and Timeline (#568) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
+| `panel` | Docked in another window: `FilesPanel` in Shot, Set, Location, Timeline, Board and Sketch (#568) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
 
 - **It draws and selects, nothing else.** Files are ids to it; the caller hands in the rows' cells, the cards and what each may do (`item`: dragging, a menu). Another view (lanes, a map) takes the place of the list through `other` and gets the same cards.
 - **In the Studio `useBrowser`** (`browser.tsx`) fills it: what lies in a folder or below it, narrowed to the types on offer (`offer`), search, the Filter menu, groups, columns, icons and labels, and the choices kept under `keep`. The rules behind it are pure and in `packages/model` (`browse.ts`, `relations.ts`, `filters.ts`).
@@ -254,6 +254,8 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | instance | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | installation |
 | timeline | The file, and what is in it | the cut |
 | sketch | A drawing on a paper or on one photo, a shot's internal ones too; what is under it is its paper, or its photo | canvas, drawing |
+| board | An endless surface with files on it. The view of Files by a property is Lanes | canvas, mood board |
+| placed file | A file on a board; it stands in several places, a copy of the place is no copy of the file | file object, reference |
 | item | A thing in a shot's content or a progression | entry |
 | refers to | What a reference property does | points at |
 | Settings | On the phone as in the Studio | Setup |
@@ -290,12 +292,14 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 ## Drawing surfaces
 
-Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/draw`, #558): the sketch and a flow's stage today, any later editor too. Tools, selection, handles, snapping, groups, copies, colours, the layer list, the inspector, undo and the keys are written there once and are the same everywhere; nobody writes a second editing layer. The card "Drawing" of the specimen app (`#/card/drawing`) shows it alone.
+Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/draw`, #558): the sketch, the board and a flow's stage, any later editor too. Tools, selection, handles, snapping, groups, copies, colours, the layer list, the inspector, undo and the keys are written there once and are the same everywhere; nobody writes a second editing layer. The card "Drawing" of the specimen app (`#/card/drawing`) shows it alone.
 
 - **The surface keeps the document.** `useDraw` gets the stored objects (`DrawObject` in `packages/model`, in fractions of the surface) and hands the changed ones back (`onObjects`); it gets the selection too, since a light or a frame can be selected instead. It never reads a store: a photo's address, what a key is called and who may edit are passed in.
 - **What a surface adds is its own**: things under or over the objects (`DrawObjects`' children and `over`), a press it takes first (`onPress`: a frame's edge, a comment), tools (`tools`), snapping lines (`lines`), a grid (`grid`, a setting any surface may have; moved things snap to one that is shown), rows and inspector lines. Its own things are dragged with `draw.drag` and held with `draw.snapped`, so Esc, a second finger, Ctrl and the history work alike.
 - **One step per drag or command** (`History`, `Steps`): the surface keeps one `History` of its whole document and records before every change.
 - **Units**: stored in fractions, calculated in px of the paper, where both directions are alike. Only `units.ts` converts. Places and sizes are shown and typed in px of the paper, or in the surface's own `unit` (a stage's squares).
+- **A surface without edges** (`endless`, #610: the board): the part in view and how far objects may lie. To the module it is a paper of 1000 × 1000 px whose objects lie anywhere around it, so a stored 1 is 1000 px and nothing else converts; only what is in view snaps, what lies far outside it is not drawn, and no paper holds anything. `plane.ts` has the maths of its view (`viewOn`, `seenIn`), its grid and rows. The box around it is `overflow: clip`, or a focus far outside would scroll it.
+- **Placed files** (`files`, the board only): the module moves, sizes and stacks an object of the kind `file` as a picture that is never stretched; what stands in it, its name and icon in Layers, the double click and the menu's first entries come from the surface.
 - **Sizing** (#575, #589): one selection box with eight handles for one object, a group and several; Move stretches, Scale (K) and the chain keep the ratio, Alt holds the centre, Ctrl switches snapping off. Handles are white in the same blue in both themes, so they show on dark and on light objects.
 - **Text** (#571): laid out only in the module (`text.ts` with the browser's measure); whoever else draws a text takes its lines from the object through `textDrawing` (`packages/model`) and never wraps or measures. The size a new text starts with is passed in and handed back (`textSize`, `onTextSize`: the account's preferences).
 - **Stencils** (#553): the surface puts `StencilPicker` into the box around it (`dr-view`); it shows itself when it is asked for. The set is fetched by the picker only (`stencilSet.ts`) and an object keeps its drawing, so no renderer needs the set; each strokes it with `STENCIL_STROKE` on `STENCIL_GRID` (`packages/model`). The ones used last are passed in and handed back (`stencils`, `onStencils`).
@@ -347,7 +351,7 @@ Epic [#156](https://github.com/OpenClapper-dev/core/issues/156). Web only (the p
 
 **Font and icons on the web** are bundled, not loaded from a CDN (#224): `@openclapper/ui` imports Atkinson Hyperlegible Next from `@fontsource/atkinson-hyperlegible-next` (weights 400 to 800, latin and latin-ext; SIL OFL 1.1, its licence ships in the package) and the icon font from `@mdi/font` (7.4.47, Apache 2.0), so Vite emits the font files with the build and the CSP needs `font-src 'self'` only.
 
-**App icons inside the product** (`AppIcon`, every app and file type of the Studio): the same family at small size, a **slate tile**. A dark board (`--app-body`) with the clapstick across its top in the app's colour and the glyph in white on the board; the stick is striped for an app and plain for a file ("Icons" above). It looks the same in both themes (fixed tokens), with a faint rim (`--app-rim`) on the Dark desktop only. Colours: `color` 0 light grey, 1 to 8 the categorical hues (their Dark values, bright enough on the board), 9 green, 10 cyan, 11 violet, 12 dark grey (`--app-0` to `--app-12`); every app has its own. An extension that is not on is the dashed outline with a grey glyph.
+**App icons inside the product** (`AppIcon`, every app and file type of the Studio): the same family at small size, a **slate tile**. A dark board (`--app-body`) with the clapstick across its top in the app's colour and the glyph in white on the board; the stick is striped for an app and plain for a file ("Icons" above). It looks the same in both themes (fixed tokens), with a faint rim (`--app-rim`) on the Dark desktop only. Colours: `color` 0 light grey, 1 to 8 the categorical hues (their Dark values, bright enough on the board), 9 green, 10 cyan, 11 violet, 12 dark grey, 13 yellow (`--app-0` to `--app-13`); every app has its own. An extension that is not on is the dashed outline with a grey glyph.
 
 **App icon and mark** (#249, replacing the striped family of #170; the generator, its geometry and the review pages are in the gitignored `references/logo-redesign/`: `build-icons.mjs` writes every file below, `icons.json` holds the exact paths). One family: the **slate corner**, a clapperboard cropped to its hinge corner (the striped stick rising off the top-left, the hinge, the board running off the tile to the bottom-right), with a glyph per surface cut out of the board face:
 - **Phone**: a portrait phone with a lens.

@@ -14,7 +14,7 @@ Single-user tool for film location scouting and shoot planning. A phone (Android
 | `apps/admin` | Cloudflare Worker + Preact page on the shared web design system (`@openclapper/ui`) | The admin plane: user management across the instance, on its own hostname behind its own Cloudflare Access app; same D1/R2, never migrates ([admin](features/admin.md)). |
 | `packages/service-kit` | Pure TS | What both Workers share: router and request checks, Access verification, password hashing. |
 | `packages/ui` | Preact components + CSS (`@openclapper/ui`) | The web design system: tokens, component classes, components and the theme switch, shared by the Studio and the admin board ([design](design.md#web-component-library)). |
-| `packages/draw` | Preact components + pure TS (`@openclapper/draw`), `node --test` | The drawing module of every surface that draws in the Studio: the sketch and a flow's stage ([design](design.md#drawing-surfaces)). |
+| `packages/draw` | Preact components + pure TS (`@openclapper/draw`), `node --test` | The drawing module of every surface that draws in the Studio: the sketch, the board and a flow's stage ([design](design.md#drawing-surfaces)). |
 | `packages/fov-math` | Pure TS, `node --test` | Camera bodies/formats, lenses, speedboosters, FOV and overlay math, re-framing. |
 | `packages/model` | Pure TS, `node --test` | The shared model of the rewrite: file types, the rules for their bodies and references, where a file may sit. Used by the Worker; the rebuilt clients follow. |
 | `packages/vocab` | Pure TS, `node --test` | Shared vocabularies (light, weather, INT/EXT, states), filter model, extra-field definitions, sun/daylight math. |
