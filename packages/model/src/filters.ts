@@ -51,6 +51,7 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "belongs:set", label: "Belongs to set", kind: "belongs" },
   { id: "belongs:location", label: "Belongs to location", kind: "belongs" },
   { id: "belongs:timeline", label: "Belongs to timeline", kind: "belongs" },
+  { id: "belongs:board", label: "Belongs to board", kind: "belongs" },
 ];
 /** The type whose files a "belongs to" field is asked about, else null. */
 export const ownerOf = (field: string): OwnerType | null => OWNER_TYPES.find((t) => field === `belongs:${t}`) ?? null;
@@ -131,7 +132,7 @@ export function evaluate(g: FilterGroup, f: Filterable): boolean {
 }
 
 const OPS = new Set(Object.values(OPS_BY_KIND).flat());
-const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|set|location|timeline)|p:[0-9a-f-]{36})$/i;
+const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|set|location|timeline|board)|p:[0-9a-f-]{36})$/i;
 const MAX_RULES = 100;
 
 /** Null when a filter's body is well formed, else what is wrong (it does not check that the properties it names exist: a deleted one just matches as empty). */

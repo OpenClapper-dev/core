@@ -34,15 +34,15 @@ test("a preset's lens a photo's frame uses cannot go, the preset cannot be binne
   await put(p, { body: { ...preset, lenses: { kind: "primes", primes: [24] }, archived: true } }, 200);
 });
 
-test("a new sketch is a transparent paper; one on a photo keeps it as its reference; frames and placed photos are refused", async () => {
+test("a new sketch is a transparent paper; one on a photo keeps it as its reference; frames and placed files are refused", async () => {
   await newProject();
   const photo = await addPhoto(u.token, project), body = { ...paper, surface: { kind: "photo" } }, refs = [{ kind: "base", to: photo }];
   expect((await put(uuid(), { type: "sketch", project_id: project }, 201)).file.body).toMatchObject({ surface: { kind: "blank", color: null }, objects: [] });
   await put(uuid(), { type: "sketch", project_id: project, body, refs }, 201);
   expect((await put(uuid(), { type: "sketch", project_id: project, body }, 400)).error).toMatch(/base reference/);
   expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...body, frames: [] }, refs }, 400)).error).toMatch(/no "frames"/);
-  const placed = { id: "o1", kind: "picture", name: "P", photo, x: 0, y: 0, w: 1, h: 1, stroke: 0, width: 1, opacity: 1, visible: true, locked: false };
-  expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...paper, objects: [placed] } }, 400)).error).toMatch(/no placed photos/);
+  const placed = { id: "o1", kind: "file", name: "", file: photo, x: 0, y: 0, w: 1, h: 1, stroke: 0, width: 1, opacity: 1, visible: true, locked: false };
+  expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...paper, objects: [placed] } }, 400)).error).toMatch(/on a board only/);
   expect((await put(uuid(), { type: "canvas", project_id: project }, 400)).error).toBeTruthy();
 });
 
@@ -172,21 +172,21 @@ describe("renders", () => {
     await newProject();
     const c = uuid();
     await put(c, { type: "sketch", project_id: project }, 201);
-    expect((await api(u.token, "GET", `/api/sketches/${c}/image`)).status).toBe(404);
+    expect((await api(u.token, "GET", `/api/files/${c}/render`)).status).toBe(404);
     expect((await putRender(u.token, c, "render", png("one"))).status).toBe(201);
     expect((await putRender(u.token, c, "thumbnail", png("thumb"))).status).toBe(201);
     expect((await putRender(other.token, c, "render", png("evil"))).status).toBe(404);
     expect((await putRender(u.token, c, "render", new TextEncoder().encode("not an image"))).status).toBe(415);
-    const got = await api(u.token, "GET", `/api/sketches/${c}/image`);
+    const got = await api(u.token, "GET", `/api/files/${c}/render`);
     expect(got.status).toBe(200);
     expect(new TextDecoder().decode(new Uint8Array(await got.arrayBuffer())).endsWith("one")).toBe(true);
     const copy = uuid();
     await ok(api(u.token, "POST", `/api/files/${c}/duplicate`, { id: copy }), 201);
-    expect((await api(u.token, "GET", `/api/sketches/${copy}/image?size=thumbnail`)).status).toBe(200);
+    expect((await api(u.token, "GET", `/api/files/${copy}/render?size=thumbnail`)).status).toBe(200);
     await ok(api(u.token, "POST", "/api/files/bin", { ids: [c] }));
     await ok(api(u.token, "POST", "/api/files/purge", { ids: [c] }));
-    expect(await env.SHOTS_BUCKET.get(`sketches/${c}/render`)).toBeNull();
-    expect(await env.SHOTS_BUCKET.get(`sketches/${copy}/render`)).not.toBeNull();
+    expect(await env.SHOTS_BUCKET.get(`renders/${c}/render`)).toBeNull();
+    expect(await env.SHOTS_BUCKET.get(`renders/${copy}/render`)).not.toBeNull();
   });
 });
 

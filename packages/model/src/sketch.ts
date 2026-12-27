@@ -44,7 +44,7 @@ export const emptySketch = (aspect = 16 / 9): SketchBody => ({ surface: { kind: 
 
 const MAX_OBJECTS = 5000, MAX_POINTS = 200_000, MAX_COMMENTS = 500;
 
-/** Null when a sketch's body and references are valid. A photo it is drawn on is its one "base" reference; it holds no other files, so no placed picture either. */
+/** Null when a sketch's body and references are valid. A photo it is drawn on is its one "base" reference; it holds no other files. */
 export function sketchError(b: Record<string, unknown>, refs: readonly Ref[] | null): string | null {
   for (const k of Object.keys(b)) if (!["surface", "objects", "comments", "colours"].includes(k)) return `a sketch has no "${k}"`;
   const s = b.surface;
@@ -60,7 +60,7 @@ export function sketchError(b: Record<string, unknown>, refs: readonly Ref[] | n
   if (!Array.isArray(b.objects) || b.objects.length > MAX_OBJECTS) return `at most ${MAX_OBJECTS} objects`;
   const ids = new Set<string>(), groups = new Set<string>();
   let points = 0;
-  for (const o of b.objects) { const e = drawObjectError(o, ids, groups); if (e) return e; if ((o as DrawObject).kind === "picture") return "a sketch holds no placed photos"; points += ((o as DrawObject).pts?.length ?? 0) / 2; }
+  for (const o of b.objects) { const e = drawObjectError(o, ids, groups); if (e) return e; points += ((o as DrawObject).pts?.length ?? 0) / 2; }
   if (points > MAX_POINTS) return `at most ${MAX_POINTS} points in all`;
   for (const o of b.objects as DrawObject[]) if (o.group && !groups.has(o.group)) return "an object names a group that is not there";
   if (b.colours !== undefined) { const e = keptColoursError(b.colours); if (e) return e; }

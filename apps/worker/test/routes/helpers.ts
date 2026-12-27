@@ -118,7 +118,7 @@ export async function buildWorld(user: User): Promise<World> {
 export const jpeg = (marker = "img") => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, ...new TextEncoder().encode(marker)]);
 /** A sketch render or thumbnail upload. */
 export function putRender(token: string, id: string, part: "render" | "thumbnail", bytes: Uint8Array, headers: Record<string, string> = {}): Promise<Response> {
-  return exports.default.fetch(new Request(`http://openclapper.test/api/sketches/${id}/${part}`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "content-type": "application/octet-stream", ...headers }, body: bytes }));
+  return exports.default.fetch(new Request(`http://openclapper.test/api/files/${id}/render/${part}`, { method: "PUT", headers: { Authorization: `Bearer ${token}`, "content-type": "application/octet-stream", ...headers }, body: bytes }));
 }
 /** The PNG signature and a marker. */
 export const png = (marker = "png") => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...new TextEncoder().encode(marker)]);

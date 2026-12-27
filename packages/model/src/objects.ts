@@ -1,7 +1,7 @@
 /**
  * The objects of a drawing (docs/features/sketch.md): what the drawing module (packages/draw) makes on any surface that
- * has it, a sketch and a flow's stage, and the rules they are checked by. Places are fractions of the surface; how an
- * object is drawn is drawing.ts.
+ * has it, a sketch, a board and a flow's stage, and the rules they are checked by. Places are fractions of the surface
+ * (a board has no edges: its places count from its zero, in `BOARD_UNIT`s); how an object is drawn is drawing.ts.
  */
 import type { Colour } from "./properties.ts";
 
@@ -15,10 +15,13 @@ const text = (v: unknown, max: number) => typeof v === "string" && v.length <= m
 
 export type PenType = "pen" | "marker" | "highlighter" | "brush" | "dashed";
 export const PEN_TYPES: readonly PenType[] = ["pen", "marker", "highlighter", "brush", "dashed"];
-export type ObjKind = "pen" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil" | "picture" | "group";
-export const OBJ_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "picture", "group"];
-/** Exposure (stops), contrast and saturation (−1..1): a look belongs to a photo, the base photo or a placed one. */
+export type ObjKind = "pen" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil" | "file" | "group";
+export const OBJ_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "file", "group"];
+/** Exposure (stops), contrast and saturation (−1..1): a look belongs to the photo a sketch is drawn on. */
 export interface Look { exposure: number; contrast: number; saturation: number }
+
+/** A placed photo through one of its frames (framing.ts, `throughFrame`): cut to it, or whole with the frame's outline over it. */
+export interface Through { frame: string; as: "crop" | "outline" }
 
 /**
  * Anything in a drawing. Its place in the list is its place in the stack (last = on top). x, y, w, h
@@ -40,13 +43,13 @@ export interface DrawObject {
    * Absent: it was never given a width; it is as wide as its longest line and breaks only where `text` does.
    */
   lines?: string[];
-  /** A placed picture: the photo of the project it shows. */
-  photo?: string;
-  look?: Look;
+  /** A placed file (#576, on a board only): the file of the project it stands for. Null: that file is gone for good. */
+  file?: string | null;
+  through?: Through;
   rot?: number; pen?: PenType;
   /**
-   * The chain between width and height (#575): on, its handles scale it in proportion. Absent: on for a placed picture, off
-   * for anything else, a group included. A stencil always keeps its ratio, whatever this says.
+   * The chain between width and height (#575): on, its handles scale it in proportion. Absent: off. A stencil and a placed
+   * file always keep their ratio, whatever this says.
    */
   keepRatio?: boolean;
   visible: boolean; locked: boolean; group?: string | null;
@@ -66,15 +69,20 @@ export function lookError(l: unknown): string | null {
   return Object.keys(l).length === 3 ? null : "a look is exposure, contrast and saturation";
 }
 
+/** How far from the surface an object may lie, in fractions of it. */
+export const REACH = 10;
+/** What a surface allows its objects: how far they may lie (absent: `REACH`), and whether files are placed on it (a board). */
+export interface Plane { reach?: number; files?: boolean }
+
 /** Null when one object is valid; `ids` and `groups` collect what the objects before it took (a flow's stage checks its drawing with it). */
-export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string>): string | null {
+export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string>, { reach = REACH, files = false }: Plane = {}): string | null {
   if (!isObj(o)) return "an object is an object";
   if (typeof o.id !== "string" || !LOCAL_ID.test(o.id) || ids.has(o.id)) return "each object has its own id";
   ids.add(o.id);
   if (!(OBJ_KINDS as readonly unknown[]).includes(o.kind)) return `an object's kind is one of: ${OBJ_KINDS.join(", ")}`;
   if (o.kind === "group") groups.add(o.id);
   if (!text(o.name, 120)) return "an object's name is a text";
-  if (![o.x, o.y].every((v) => num(v, -10, 10)) || ![o.w, o.h].every((v) => num(v, 0, 20))) return "an object's box is in fractions of the surface";
+  if (![o.x, o.y].every((v) => num(v, -reach, reach)) || ![o.w, o.h].every((v) => num(v, 0, 2 * reach))) return "an object's box is in fractions of the surface";
   if (o.pts !== undefined && !(Array.isArray(o.pts) && o.pts.length % 2 === 0 && o.pts.every((v) => num(v, -2, 3)))) return "points are pairs of fractions";
   if (!colourOk(o.stroke) || !(o.fill === undefined || o.fill === null || colourOk(o.fill))) return "a colour is 0 to 8 or #rrggbb";
   if (!num(o.width, 0, 200) || !num(o.opacity, 0, 1)) return "width and opacity are numbers";
@@ -85,8 +93,9 @@ export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string
   if (o.icon !== undefined && !text(o.icon, 40)) return "a stencil's name has at most 40 characters";
   if ((o.path !== undefined || o.solid !== undefined) && o.kind !== "stencil") return "only a stencil has a drawing";
   if (![o.path, o.solid].every((d) => d === undefined || (text(d, STENCIL_PATH_MAX) && PATH.test(d as string)))) return `a stencil's drawing is path data of at most ${STENCIL_PATH_MAX} characters`;
-  if (o.kind === "picture" ? !(typeof o.photo === "string" && UUID.test(o.photo)) : o.photo !== undefined) return "a placed picture names a photo";
-  if (o.look !== undefined && (o.kind !== "picture" || lookError(o.look))) return "only a placed picture has a look";
+  if (o.kind === "file" && !files) return "files are placed on a board only";
+  if (o.kind === "file" ? !(o.file === null || (typeof o.file === "string" && UUID.test(o.file))) : o.file !== undefined) return "a placed file names a file, or none when it is gone";
+  if (o.through !== undefined && !(o.kind === "file" && isObj(o.through) && Object.keys(o.through).length === 2 && typeof o.through.frame === "string" && LOCAL_ID.test(o.through.frame) && (o.through.as === "crop" || o.through.as === "outline"))) return "a placed photo is shown through a frame, cut to it or outlined";
   if (o.rot !== undefined && !num(o.rot, -3600, 3600)) return "rotation is degrees";
   if (o.pen !== undefined && !(PEN_TYPES as readonly unknown[]).includes(o.pen)) return "a pen is one of the kinds of pen";
   if (o.keepRatio !== undefined && typeof o.keepRatio !== "boolean") return "keepRatio is yes or no";

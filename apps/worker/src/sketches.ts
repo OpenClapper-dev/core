@@ -1,7 +1,7 @@
 /**
  * Sketches and optics presets on the server (docs/features/sketch.md, docs/features/optics.md): the frames table
- * kept from the frames of photos, the edit lock (one editor at a time, for every lockable type), a sketch's render
- * and thumbnail, and the additive rule of presets.
+ * kept from the frames of photos, the edit lock (one editor at a time, for every lockable type), the render and
+ * thumbnail of a sketch or a board, and the additive rule of presets.
  */
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
@@ -83,16 +83,16 @@ const readHolder = (v: unknown) => {
 
 type Part = "render" | "thumbnail";
 const LIMIT: Record<Part, number> = { render: 12 * 1024 * 1024, thumbnail: 600 * 1024 };
-const renderKey = (id: string, part: Part) => `sketches/${id}/${part}`;
+const renderKey = (id: string, part: Part) => `renders/${id}/${part}`;
 
-/** The R2 objects of these sketches' renders, for purging and copying. */
+/** The R2 objects of these files' renders, for purging and copying. */
 export async function renderKeys(env: Env, ids: string): Promise<string[]> {
   const { results } = await env.DB.prepare("SELECT file_id, part FROM renders WHERE file_id IN (SELECT value FROM json_each(?1))").bind(ids).all<{ file_id: string; part: Part }>();
   return results.map((r) => renderKey(r.file_id, r.part));
 }
 export const removeRenders = (env: Env, keys: string[]) => (keys.length ? env.SHOTS_BUCKET.delete(keys) : Promise.resolve());
 
-/** Copies the renders of copied sketches (old id → new id) in R2 and in `renders`. */
+/** Copies the renders of copied files (old id → new id) in R2 and in `renders`. */
 export async function copyRenders(env: Env, ids: ReadonlyMap<string, string>): Promise<void> {
   const { results } = await env.DB.prepare("SELECT file_id, part, type, bytes, at FROM renders WHERE file_id IN (SELECT value FROM json_each(?1))")
     .bind(JSON.stringify([...ids.keys()])).all<{ file_id: string; part: Part; type: string; bytes: number; at: string }>();
@@ -140,12 +140,12 @@ export function registerSketchRoutes(r: Router<Ctx>) {
     return new Response(null, { status: 204 });
   });
 
-  /** A sketch's render or thumbnail, the body is the image (PNG, JPEG or WebP). Replaces the one there; needs the lock when someone holds it. */
-  r.on("PUT", "/api/sketches/:id/:part", async (ctx, { id, part }) => {
+  /** The render or thumbnail of a sketch or a board, the body is the image (PNG, JPEG or WebP). Replaces the one there; needs the lock when someone holds it. */
+  r.on("PUT", "/api/files/:id/render/:part", async (ctx, { id, part }) => {
     const { env, request } = ctx;
     if (part !== "render" && part !== "thumbnail") throw new HttpError(404, "not found");
     const f = await accessFile(ctx, assertUuid(id, "id"), "editor");
-    if (f.type !== "sketch") throw new HttpError(404, "sketch not found");
+    if (!fileType(f.type)?.rendered) throw new HttpError(400, `a ${fileType(f.type)?.label.toLowerCase() ?? "file"} has no render`);
     if (f.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     await assertNotLocked(ctx, f.id, f.type);
     assertBodySize(request, LIMIT[part]);
@@ -154,7 +154,7 @@ export function registerSketchRoutes(r: Router<Ctx>) {
     if (bytes.byteLength > LIMIT[part]) throw new HttpError(413, `the ${part} is larger than ${Math.floor(LIMIT[part] / 1024)} KB`);
     const type = sniffImageType(bytes.subarray(0, 16));
     if (!type || type === "image/heic") throw new HttpError(415, `the ${part} must be a PNG, JPEG or WebP image`);
-    await env.SHOTS_BUCKET.put(renderKey(f.id, part), bytes, { httpMetadata: { contentType: type }, customMetadata: { sketch: f.id, workspace_id: f.ws ?? "" } });
+    await env.SHOTS_BUCKET.put(renderKey(f.id, part), bytes, { httpMetadata: { contentType: type }, customMetadata: { file: f.id, workspace_id: f.ws ?? "" } });
     const at = now();
     await env.DB.batch([
       env.DB.prepare("INSERT OR REPLACE INTO renders (file_id, part, type, bytes, at) VALUES (?1, ?2, ?3, ?4, ?5)").bind(f.id, part, type, bytes.byteLength, at),
@@ -165,15 +165,14 @@ export function registerSketchRoutes(r: Router<Ctx>) {
   });
 
   /**
-   * A sketch's render (`?size=render`, the default) or thumbnail. It changes with every save, so it is
+   * The render of a sketch or a board (`?size=render`, the default) or thumbnail. It changes with every save, so it is
    * revalidated (its ETag); clients add the file's `updated_at` to the address to skip the request.
    */
-  r.on("GET", "/api/sketches/:id/image", async (ctx, { id }) => {
+  r.on("GET", "/api/files/:id/render", async (ctx, { id }) => {
     const { env, request, url } = ctx;
     const part = (url.searchParams.get("size") ?? "render") as Part;
     if (part !== "render" && part !== "thumbnail") throw new HttpError(400, "size must be render or thumbnail");
     const f = await accessFile(ctx, assertUuid(id, "id"), "viewer");
-    if (f.type !== "sketch") throw new HttpError(404, "sketch not found");
     const obj = await env.SHOTS_BUCKET.get(renderKey(f.id, part), { onlyIf: request.headers });
     if (!obj) throw new HttpError(404, `the ${part} has not been made yet`);
     if (!("body" in obj) && preconditionFailed(request, obj)) throw new HttpError(412, "precondition failed");

@@ -1,12 +1,12 @@
 /**
- * What a file belongs to (#574): the shots, sets, locations and timelines found by following the project's references upward,
+ * What a file belongs to (#574): the shots, sets, locations, timelines and boards found by following the project's references upward,
  * however many steps it takes. One rule for the filters of every client, so "belongs to set X" finds the shots that
  * play there and everything those shots hold.
  */
 import { filesNamed, type Named } from "./properties.ts";
 
-/** The types a file can belong to: those of the story from the nearest up, and a timeline, which holds what its clips show. */
-export const OWNER_TYPES = ["shot", "set", "location", "timeline"] as const;
+/** The types a file can belong to: those of the story from the nearest up, a timeline, which holds what its clips show, and a board, which holds what is placed on it. */
+export const OWNER_TYPES = ["shot", "set", "location", "timeline", "board"] as const;
 export type OwnerType = (typeof OWNER_TYPES)[number];
 
 /** What the rule needs of a file; the records of both clients are ones, if they were read with references, values and internal files. */
@@ -17,13 +17,13 @@ export interface RelatedFile {
 }
 
 /** The kinds of reference that make what they point at part of the file that keeps them. */
-const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["item", "overlay"], timeline: ["clip"] };
-/** How far up the story a type stands. A timeline is no part of it: a property that names one makes nothing belong to it. */
+const HOLDS: Record<string, readonly string[]> = { shot: ["content"], set: ["content"], location: ["content"], progression: ["item", "overlay"], timeline: ["clip"], board: ["placed"] };
+/** How far up the story a type stands. A timeline and a board are no part of it: a property that names one makes nothing belong to it. */
 const rank = (type: string) => ["shot", "set", "location"].indexOf(type);
 const owns = (type: string) => OWNER_TYPES.includes(type as OwnerType);
 
 /**
- * Answers for a file every shot, set, location and timeline it belongs to: what holds it (a content list, a progression that shows
+ * Answers for a file every shot, set, location, timeline and board it belongs to: what holds it (a content list, a progression that shows
  * it, the file it lives in) and what a reference property of it names higher up (a shot its set, a set its locations),
  * and so on from there. Never the file itself. Made once per state of the files; each answer is worked out once.
  */
