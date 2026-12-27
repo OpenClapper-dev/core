@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { BREAKDOWN_TYPES, isBreakdownType, type BreakdownType } from "@openclapper/model";
+import { BREAKDOWN_TYPES, definitionsAmong, isBreakdownType, systemDef, type BreakdownType } from "@openclapper/model";
 import { BrowserLayout, dockShow, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { remember, remembered, useBrowser, useRemembered } from "../browser";
@@ -83,8 +83,8 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const [home, setHome] = useState(!typed && !!asked?.home);
   const [folder, setFolder] = useState<string | null>(asked?.folder ?? null);
   const [nav, setNav] = useState<"all" | "bin">(asked?.bin ? "bin" : "all");
-  // A folder asked for is shown among the folders, whatever was used last.
-  const [mode, setModeState] = useState<Mode>(() => (!typed || asked?.folder ? "folders" : remembered<Mode>(`${entry}.mode`, "folders")));
+  // A folder asked for is shown among the folders, whatever was used last. What a breakdown makes lies in one folder: it is listed at once.
+  const [mode, setModeState] = useState<Mode>(() => (!typed || asked?.folder ? "folders" : remembered<Mode>(`${entry}.mode`, only && isBreakdownType(only) ? "all" : "folders")));
   const setMode = (m: Mode) => { setModeState(m); if (m === "folders" || m === "all") remember(`${entry}.mode`, m); };
 
   const root: Root = home ? "home" : { project: projectId };
@@ -117,9 +117,11 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     const photos = all.filter((f) => f.type === "photo" && !f.internal_of);
     return mode === "collections" ? collections : mode === "loose" ? photos.filter((f) => !collectionOf(f, map)) : [...collections, ...photos];
   };
+  /** Scenes stand in the script's order until another is chosen. */
+  const byNumber = only === "scene" ? systemDef(definitionsAmong(all), "scene.number")?.id : undefined;
   const b = useBrowser({
     root, keep: entry, columns: home ? "home" : entry, offer: media ? PHOTOS : only ? [only] : null, folder: here, flat: mode !== "folders", ordered: !!openColl, filter: asked?.filter,
-    own: media && (openColl || mode !== "folders") ? photoList : undefined, whole: media && mode === "collections", laneBy: lanes.by, first: media ? { view: "cards", sort: { key: "taken", dir: "desc" } } : undefined, onOpen: (f) => open(f),
+    own: media && (openColl || mode !== "folders") ? photoList : undefined, whole: media && mode === "collections", laneBy: lanes.by, first: media ? { view: "cards", sort: { key: "taken", dir: "desc" } } : byNumber ? { sort: { key: `p:${byNumber}`, dir: "asc" } } : undefined, onOpen: (f) => open(f),
   });
   const { chosen } = b;
   useEffect(() => {
