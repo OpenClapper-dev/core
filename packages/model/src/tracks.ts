@@ -377,15 +377,16 @@ export function addOver<B extends TracksBody>(b: B, track: number, clip: Clip, n
   const more = addTrack(b, b.tracks.length, newId());
   return more === b ? b : insertClips(more, more.tracks.length - 1, [clip], clip.at, false);
 }
-/** A clip to another depth at the same time: between two others (null: nothing on that side), on a track that is free there or a new one. */
+/** A clip to another depth at the same time: between two others (null: nothing on that side), on a track that is free there or a new one. A track it leaves empty goes. */
 export function restackClip<B extends TracksBody>(b: B, id: string, behind: string | null, front: string | null, newId: () => string): B {
   const c = clipOf(b, id), now = trackOf(b, id), lo = behind ? trackOf(b, behind) : -1, hi = front ? trackOf(b, front) : b.tracks.length;
   if (!c || (now > lo && now < hi)) return b;
   const rest = withTracks(b, (t) => t.clips.filter((x) => x.id !== id)), between_ = rest.tracks.map((_t, i) => i).filter((i) => i > lo && i < hi && !rest.tracks[i].locked && !rest.tracks[i].hidden && isFree(rest.tracks[i], c.at, c.ms));
   const to = behind ? between_[0] : between_[between_.length - 1];
-  if (to !== undefined) return insertClips(rest, to, [c], c.at, false);
+  const left = b.tracks[now].id, tidy = (x: B): B => ({ ...x, tracks: x.tracks.filter((t) => t.id !== left || t.clips.length) });
+  if (to !== undefined) return tidy(insertClips(rest, to, [c], c.at, false));
   const at = behind ? lo + 1 : hi, more = addTrack(rest, at, newId());
-  return more === rest ? b : insertClips(more, at, [c], c.at, false);
+  return more === rest ? b : tidy(insertClips(more, at, [c], c.at, false));
 }
 
 // ---------- Keyframes ----------

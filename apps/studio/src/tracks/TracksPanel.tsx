@@ -231,7 +231,7 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
   const mark = (c: Clip, ms: number, prop?: KeyProp) => {
     const list = ed.keysAt(c, ms, prop), held_ = list.every((k) => (c.keys![k.prop] as { at: number; hold?: true }[]).find((x) => x.at === ms)?.hold);
     return <i key={`${c.id}${prop ?? ""}${ms}`} className={cx("tk-key", held_ && "is-hold", list.some((k) => picked.has(keyId(k))) && "is-current")} title={`${list.map((k) => PROP_NAMES[k.prop]).join(", ")} at ${time(c.at + ms)}`} data-no-marquee data-key={ms}
-      style={{ left: px(ms) }} onPointerDown={pressKeys(c, list)} onContextMenu={keyMenu(list)} />;
+      style={{ left: prop ? px(ms) : clamp(px(ms), Math.min(7, px(c.ms) / 2), Math.max(px(c.ms) - 7, px(c.ms) / 2)) }} onPointerDown={pressKeys(c, list)} onContextMenu={keyMenu(list)} />;
   };
   const bar = (c: Clip, i: number) => {
     const s = ed.shown(c), art = barPicture(c, s, world), w = Math.max(3, px(c.ms)), t = body.tracks[i], icon = c.kind === "drawn" ? ICONS[c.drawn!.kind as keyof typeof ICONS] : c.kind === "placeholder" ? "hourglass" : "warning";

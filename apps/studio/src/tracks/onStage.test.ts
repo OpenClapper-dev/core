@@ -57,7 +57,7 @@ test("new, copied, gone and brought forward", () => {
   assert.deepEqual([c.file, c.at, c.ms, Math.round(c.x * 100)], [A, 0, 2000, 60]);
   assert.equal(clipOf(applyStage(made, see(made, 600), see(made, 600).slice(1), at(600)), "a"), undefined);
   const objs = see(made, 600), front = applyStage(made, objs, [objs[1], objs[0]], at(600, { moving: ["a"] }));
-  assert.deepEqual([trackOf(front, "r"), trackOf(front, "a")], [1, 2]);
+  assert.deepEqual([trackOf(front, "r"), trackOf(front, "a")], [0, 1]);
 });
 
 test("what is under the playhead leaves out locked and hidden tracks, and edges", () => {

@@ -138,9 +138,10 @@ test("putting in: a sequence at a border; over what is there on a free track or 
 
 test("bringing forward goes to a track that is free, or to a new one", () => {
   const b = body(track("t1", [clip("a", 0)]), track("t2", [clip("b", 0)]), track("t3", [clip("c", 5000)]));
-  assert.equal(trackOf(restackClip(b, "a", "b", null, newId), "a"), 2);
+  const up = restackClip(b, "a", "b", null, newId);
+  assert.deepEqual([up.tracks.map((t) => t.id), trackOf(up, "a")], [["t2", "t3"], 1], "the track it left empty goes");
   const x = restackClip(body(...b.tracks.slice(0, 2)), "a", "b", null, newId);
-  assert.deepEqual([x.tracks.length, trackOf(x, "a"), trackOf(x, "b")], [3, 2, 1]);
+  assert.deepEqual([x.tracks.length, trackOf(x, "a"), trackOf(x, "b")], [2, 1, 0]);
   assert.equal(restackClip(b, "b", "a", null, newId), b);
   const back = restackClip(b, "b", null, "a", newId);
   assert.deepEqual([trackOf(back, "b"), trackOf(back, "a")], [0, 1]);

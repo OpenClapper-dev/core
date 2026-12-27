@@ -15,7 +15,7 @@
 .tk-none small { opacity: .75; font-size: .8em; }
 .tk-player { display: grid; grid-template-rows: minmax(0, 1fr) auto; width: 100%; height: 100%; }
 .tk-player > .sh-box { min-height: 0; cursor: pointer; }
-.tk-player__bar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+.tk-player__bar { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-3) var(--space-4); background: var(--surface); }
 .tk-time { color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
 .tk-time strong { color: var(--text); }
 
@@ -90,7 +90,7 @@
 .tk-edge:hover::after { opacity: 1; top: 12%; bottom: 12%; }
 
 /* Keyframes: a diamond goes on smoothly, a square holds. */
-.tk-clip__keys { position: absolute; left: 0; right: 0; bottom: 0; height: 14px; pointer-events: none; }
+.tk-clip__keys { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 14px; pointer-events: none; }
 .tk-keyspan { position: absolute; top: 3px; bottom: 3px; border-radius: 3px; background: var(--surface-sunken); }
 .tk-key { position: absolute; bottom: 3px; width: 9px; height: 9px; margin-left: -4.5px; box-sizing: border-box; rotate: 45deg; background: var(--surface-raised); border: 1.5px solid var(--text); cursor: ew-resize; pointer-events: auto; touch-action: none; }
 .tk-keyspan > .tk-key { bottom: 3.5px; }

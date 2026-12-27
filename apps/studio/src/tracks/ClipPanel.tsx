@@ -33,7 +33,7 @@ function KeyLine({ ed, c, prop, children }: { ed: Editor; c: Clip; prop: KeyProp
           {on && <Button size="sm" variant="quiet" icon="chevron-right" label="Next keyframe" disabled={!times.some((x) => x > at)} onClick={() => ed.toKey(1, prop)} />}
         </span>
       </PropertyLine>
-      {key && list[list.length - 1] !== key && <PropertyLine label="Until the next"><span inert={off || undefined}><Segmented label={`${PROP_NAMES[prop]} until the next keyframe`} value={key.hold ? "hold" : "smooth"} onChange={(v) => ed.setHold([{ clip: c.id, prop, at }], v === "hold")} options={[{ value: "smooth", label: "Smooth" }, { value: "hold", label: "Hold" }]} /></span></PropertyLine>}
+      {key && list[list.length - 1] !== key && <PropertyLine label="Then"><span inert={off || undefined}><Segmented label={`${PROP_NAMES[prop]} until the next keyframe`} value={key.hold ? "hold" : "smooth"} onChange={(v) => ed.setHold([{ clip: c.id, prop, at }], v === "hold")} options={[{ value: "smooth", label: "Smooth" }, { value: "hold", label: "Hold" }]} /></span></PropertyLine>}
     </div>
   );
 }
