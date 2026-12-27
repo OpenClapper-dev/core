@@ -25,35 +25,62 @@
 .dr-region { position: absolute; box-sizing: border-box; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
 
 /* Over everything on the surface: it takes no pointer, its handles do. */
-.dr-over { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
+.dr-over { position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  /* The blue of the box and its handles is the same in both themes: it lies between white and white, so it shows on a dark and on a light object. */
+  --line: var(--cobalt-600); --line-fill: #fff; }
 .dr-sel { position: absolute; pointer-events: none; }
 /* A shadow, not a border: a border thinner than 1 px is drawn as one and grows with the zoom. */
-.dr-sel::before { content: ""; position: absolute; inset: calc(-3px * var(--inv, 1)); box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--accent); }
+.dr-sel::before { content: ""; position: absolute; inset: calc(-3px * var(--inv, 1)); box-shadow: 0 0 0 calc(1.5px * var(--inv, 1)) var(--line), 0 0 0 calc(2.5px * var(--inv, 1)) rgba(255, 255, 255, .7); }
+/* One of several in the box. */
+.dr-mark { position: absolute; pointer-events: none; opacity: .7; box-shadow: 0 0 0 calc(1px * var(--inv, 1)) var(--accent); }
+/* The scale tool is in hand: the line is dashed, the handles are round. */
+.dr-sel.is-scaling::before { --l: calc(1.5px * var(--inv, 1)); --d: calc(5px * var(--inv, 1)); --g: calc(9px * var(--inv, 1)); inset: calc(-4.5px * var(--inv, 1));
+  box-shadow: 0 0 0 calc(1px * var(--inv, 1)) rgba(255, 255, 255, .7);
+  background: repeating-linear-gradient(90deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) top / 100% var(--l), repeating-linear-gradient(90deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) bottom / 100% var(--l), repeating-linear-gradient(0deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) left / var(--l) 100%, repeating-linear-gradient(0deg, var(--line) 0 var(--d), var(--line-fill) var(--d) var(--g)) right / var(--l) 100%; background-repeat: no-repeat; }
 /* A corner is a point that undoes the view's zoom (--inv), so its handle and the turning zone beside it keep their size
    on screen and their distance from the object (#613: the zone alone kept its size and ran away from the corner). */
 .dr-corner { position: absolute; width: 0; height: 0; scale: var(--inv, 1); }
-.dr-corner--0, .dr-corner--2 { left: 0; } .dr-corner--1, .dr-corner--3 { right: 0; }
-.dr-corner--0, .dr-corner--1 { top: 0; } .dr-corner--2, .dr-corner--3 { bottom: 0; }
-.dr-handle { position: absolute; width: 9px; height: 9px; border: 1.5px solid var(--accent); background: #fff; pointer-events: auto; }
-.dr-handle--0 { left: -8px; top: -8px; cursor: nwse-resize; } .dr-handle--1 { right: -8px; top: -8px; cursor: nesw-resize; }
-.dr-handle--2 { left: -8px; bottom: -8px; cursor: nesw-resize; } .dr-handle--3 { right: -8px; bottom: -8px; cursor: nwse-resize; }
+.dr-corner--nw, .dr-corner--sw { left: 0; } .dr-corner--ne, .dr-corner--se { right: 0; }
+.dr-corner--nw, .dr-corner--ne { top: 0; } .dr-corner--sw, .dr-corner--se { bottom: 0; }
+/* White in a blue outline in a thin white edge: one of them stands out on any object, dark or light. */
+.dr-handle { position: absolute; width: 8px; height: 8px; border: 2px solid var(--line); background: var(--line-fill); box-shadow: 0 0 0 1px var(--line-fill); pointer-events: auto; }
+.dr-handle--nw, .dr-handle--sw { left: -9px; } .dr-handle--ne, .dr-handle--se { right: -9px; }
+.dr-handle--nw, .dr-handle--ne { top: -9px; } .dr-handle--sw, .dr-handle--se { bottom: -9px; }
+/* An edge is taken along its whole length, just outside the object; the pill in its middle shows that it can be. */
+.dr-edge { --reach: calc(10px * var(--inv, 1)); --mid: calc(3.75px * var(--inv, 1)); position: absolute; pointer-events: auto; }
+.dr-edge--e, .dr-edge--w { top: 0; bottom: 0; width: var(--reach); } .dr-edge--n, .dr-edge--s { left: 0; right: 0; height: var(--reach); }
+.dr-edge--e { left: 100%; } .dr-edge--w { right: 100%; } .dr-edge--n { bottom: 100%; } .dr-edge--s { top: 100%; }
+.dr-edge::after { content: ""; position: absolute; box-sizing: border-box; width: 9px; height: 18px; margin: -9px -4.5px; border: 2px solid var(--line); border-radius: 5px; background: var(--line-fill); box-shadow: 0 0 0 1px var(--line-fill); scale: var(--inv, 1); }
+.dr-edge--n::after, .dr-edge--s::after { width: 18px; height: 9px; margin: -4.5px -9px; }
+.dr-edge--e::after { left: var(--mid); top: 50%; } .dr-edge--w::after { left: calc(100% - var(--mid)); top: 50%; }
+.dr-edge--s::after { top: var(--mid); left: 50%; } .dr-edge--n::after { top: calc(100% - var(--mid)); left: 50%; }
+.is-scaling .dr-handle { border-radius: 50%; }
+.is-scaling .dr-edge::after { width: 11px; height: 11px; margin: -5.5px; border-radius: 50%; }
 /* The turning zone: the square outside the corner, up to it, under the handle. */
 .dr-rot { position: absolute; width: 24px; height: 24px; pointer-events: auto; }
-.dr-rot--0, .dr-rot--2 { right: 0; } .dr-rot--1, .dr-rot--3 { left: 0; } .dr-rot--0, .dr-rot--1 { bottom: 0; } .dr-rot--2, .dr-rot--3 { top: 0; }
+.dr-rot--nw, .dr-rot--sw { right: 0; } .dr-rot--ne, .dr-rot--se { left: 0; } .dr-rot--nw, .dr-rot--ne { bottom: 0; } .dr-rot--sw, .dr-rot--se { top: 0; }
 /* The end of a line or an arrow. */
-.dr-node { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: #fff; cursor: move; pointer-events: auto; scale: var(--inv, 1); }
+.dr-node { position: absolute; width: 11px; height: 11px; margin: -6px 0 0 -6px; box-sizing: border-box; border: 2px solid var(--line); border-radius: 50%; background: var(--line-fill); box-shadow: 0 0 0 1px var(--line-fill); cursor: move; pointer-events: auto; scale: var(--inv, 1); }
 /* A finger: the same handles with more room around them, outwards, so a small object can still be moved. */
 @media (pointer: coarse) {
   .dr-rot { width: 44px; height: 44px; }
   .dr-handle::after, .dr-node::after { content: ""; position: absolute; }
   .dr-node::after { inset: -12px; }
-  .dr-handle--0::after { inset: -12px -3px -3px -12px; } .dr-handle--1::after { inset: -12px -12px -3px -3px; }
-  .dr-handle--2::after { inset: -3px -3px -12px -12px; } .dr-handle--3::after { inset: -3px -12px -12px -3px; }
+  .dr-handle--nw::after { inset: -12px -3px -3px -12px; } .dr-handle--ne::after { inset: -12px -12px -3px -3px; }
+  .dr-handle--sw::after { inset: -3px -3px -12px -12px; } .dr-handle--se::after { inset: -3px -12px -12px -3px; }
+  .dr-edge { --reach: calc(22px * var(--inv, 1)); }
 }
 /* Guides: where a moved thing is held by something else. */
 .dr-guide { position: absolute; background: #ff3ea5; }
 .dr-guide--v { top: -200%; bottom: -200%; width: 2px; margin-left: -1px; scale: var(--inv, 1) 1; }
 .dr-guide--h { left: -200%; right: -200%; height: 2px; margin-top: -1px; scale: 1 var(--inv, 1); }
+/* "Same width as": a bracket beside the side that agrees. */
+.dr-dim { position: absolute; }
+.dr-dim::before { content: ""; position: absolute; box-sizing: border-box; border: calc(1.5px * var(--inv, 1)) solid #ff3ea5; }
+.dr-dim--w::before { left: 0; right: 0; bottom: calc(100% + 14px * var(--inv, 1)); height: calc(7px * var(--inv, 1)); border-bottom: 0; }
+.dr-dim--h::before { top: 0; bottom: 0; right: calc(100% + 14px * var(--inv, 1)); width: calc(7px * var(--inv, 1)); border-right: 0; }
+/* The size or the angle while it changes. */
+.dr-tip { position: absolute; transform-origin: 0 0; transform: rotate(var(--turned, 0deg)) scale(var(--inv, 1)) translate(-50%, 16px); max-width: 420px; overflow: hidden; text-overflow: ellipsis; padding: 3px 7px; border-radius: var(--radius-sm); background: var(--accent); color: var(--text-on-accent, #fff); font: var(--weight-medium) var(--font-size-2xs)/1.2 var(--font-mono); white-space: nowrap; }
 /* The box drawn from empty paper with Move, selecting what it touches. */
 .dr-band { position: absolute; border: calc(1px * var(--inv, 1)) dashed var(--accent); background: var(--marquee); }
 .dr-eraser { position: absolute; translate: -50% -50%; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .7), inset 0 0 0 1px rgba(0, 0, 0, .4); }
@@ -83,6 +110,14 @@
 /* The panels: compact numbers, a line of buttons, a note, the rows of a list (the layers, a surface's own list too). */
 .dr-grow { flex: 1; min-width: 0; }
 .dr-px { width: 96px; flex: none; }
+/* X, Y, W, H and the chain between the two sides; the fields are narrow, so they have no steppers (↑ and ↓ do that). */
+.dr-place { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; padding: 2px var(--space-5) 2px var(--space-7); }
+.dr-place__unit { min-width: 28px; text-align: center; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.dr-place > .oc-btn, .dr-place > span { justify-self: center; }
+.dr-field { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.dr-field > span:first-child { flex: none; width: 12px; color: var(--text-secondary); font: var(--font-size-2xs)/1 var(--font-mono); }
+.dr-field > .oc-input { flex: 1; min-width: 0; }
+.dr-field .oc-input__steps { display: none; }
 .dr-note { margin: 0; padding: var(--space-3) var(--space-5); color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .dr-bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
 .dr-stack { list-style: none; margin: 0; padding: 0 var(--space-4); display: grid; gap: 1px; }

@@ -4,6 +4,7 @@ import { Button, Checkbox, cx, Icon, NumberInput, NumberSlider, PropertyLine, Pr
 import { PENS, type PenType } from "@openclapper/model";
 import { norm } from "./geom.ts";
 import { hasStroke } from "./make.ts";
+import { isLine } from "./size.ts";
 import { canReorder, kidsOf, topsOf } from "./stack.ts";
 import { ColourButton, StencilPick } from "./Tools";
 import { iconOf, labelOf } from "./tools.ts";
@@ -45,6 +46,28 @@ export function DrawLayers({ draw, foot }: { draw: Draw; foot?: ComponentChildre
   );
 }
 
+const SIDES = { x: "X", y: "Y", w: "Width", h: "Height" } as const;
+/** The place and the size of what is selected, typed (#575), with the chain between the two sides. */
+function PlaceAndSize({ draw }: { draw: Draw }) {
+  const { frame, single, chain, unit, paper } = draw;
+  if (!frame) return null;
+  const field = (k: keyof typeof SIDES, off = false) => {
+    const side = (k === "x" || k === "w" ? paper.w : paper.h) / unit.px, size = k === "w" || k === "h";
+    return <label className="dr-field"><span>{SIDES[k][0]}</span><NumberInput size="sm" aria-label={`${SIDES[k]} (${unit.name})`} commitOnBlur disabled={off} value={draw.inUnit(frame[k])} min={size ? 1 / unit.px : -10 * side} max={(size ? 20 : 10) * side} step={unit.px > 1 ? 0.5 : 1} onChange={(v) => draw.setBox(k, v)} /></label>;
+  };
+  // The letters of a text and the points of a line have no ratio to keep.
+  const chained = !single || !(isLine(single) || single.kind === "text");
+  const why = !chain.fixed ? "Keep the aspect ratio" : single ? "A stencil keeps its aspect ratio" : "Something in it keeps its aspect ratio, so all of it does";
+  return (
+    <div className="dr-place">
+      {field("x")}<span className="dr-place__unit">{unit.name}</span>{field("y")}
+      {field("w", draw.flat[0])}
+      {chained ? <Button size="sm" variant="quiet" icon="link" selected={chain.on} aria-pressed={chain.on} disabled={chain.fixed} label={why} onClick={() => draw.setChain(!chain.on)} /> : <span />}
+      {field("h", draw.flat[1])}
+    </div>
+  );
+}
+
 /** What is selected, to change it: nothing when nothing is. `own`: lines for a kind only the surface has (a placed photo). */
 export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => ComponentChildren }) {
   const { marks, one, ids, patch } = draw, first = marks[0];
@@ -53,13 +76,14 @@ export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => Com
   return (
     <PropertySection title={one ? labelOf(one) : `${marks.length} selected`} icon={one ? iconOf(one) : "layers"}>
       {one && <PropertyLine><TextInput size="sm" className="dr-grow" aria-label="Name" value={one.name} maxLength={120} onInput={(e) => patch([one.id], { name: e.currentTarget.value })} /></PropertyLine>}
+      <PlaceAndSize draw={draw} />
       {one?.kind === "text" && <PropertyLine><TextArea rows={2} className="dr-grow" aria-label="Text" maxLength={5000} value={one.text} onInput={(e) => patch([one.id], { text: e.currentTarget.value })} /></PropertyLine>}
       {one?.kind === "stencil" && <PropertyLine label="Stencil"><StencilPick value={one.icon ?? "camera"} onChange={(s) => patch([one.id], { icon: s, name: `Stencil: ${s}` })}>Change</StencilPick></PropertyLine>}
       {one && own?.(one)}
       {one?.kind === "pen" && <PropertyLine label="Pen"><Select size="sm" value={one.pen ?? "pen"} onChange={(v) => patch([one.id], { pen: v as PenType })} options={Object.entries(PENS).map(([k, v]) => ({ value: k, label: v.label }))} /></PropertyLine>}
       {marks.some((m) => m.kind !== "group" && m.kind !== "picture") && <PropertyLine label={lined ? "Stroke" : "Colour"}>
         <ColourButton value={first.stroke} label="Stroke colour" draw={draw} onChange={(c) => patch(ids, { stroke: c })} />
-        {lined && <NumberSlider label="Stroke width" min={1} max={40} value={first.width} onChange={(v) => patch(ids, { width: v })} />}
+        {lined && <NumberSlider label="Stroke width" min={1} max={40} digits={1} value={first.width} onChange={(v) => patch(ids, { width: v })} />}
       </PropertyLine>}
       {marks.some((m) => m.kind === "rect" || m.kind === "ellipse") && <PropertyLine label="Fill"><Checkbox checked={first.fill != null} aria-label="Filled" onChange={(c) => patch(ids, { fill: c ? first.stroke : null })} />{first.fill != null && <ColourButton value={first.fill} label="Fill colour" draw={draw} onChange={(c) => patch(ids, { fill: c })} />}</PropertyLine>}
       {marks.some((m) => m.kind !== "group") && <PropertyLine label="Opacity"><NumberSlider label="Opacity" min={0.1} max={1} step={0.01} factor={100} unit="%" value={first.opacity} onChange={(v) => patch(ids, { opacity: v })} /></PropertyLine>}

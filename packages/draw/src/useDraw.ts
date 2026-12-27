@@ -6,21 +6,29 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { startDrag, viewOf, type DragCursor, type IconName } from "@openclapper/design";
 import { keepColour, type CanvasObject, type Colour, type PenType } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase.ts";
-import { anchorOf, angleTo, boundsOf, centreOf, inSteps, norm, pointOf, turn, type Box, type Handle, type P } from "./geom.ts";
+import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
 import { DRAWN, emptyGroup, newId, objectFromDraft, placed, type Draft, type DrawnKind } from "./make.ts";
-import { snapMove, targetsOf, type Guide, type Targets } from "./snap.ts";
+import { boxAround, chainOf, grow, isPoints, typed, withChain } from "./size.ts";
+import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
-import { TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
+import { labelOf, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
 import { around, boxed, boxOf, inBoxOf, pointAt, sizeOnScreen, toEdit, toFraction, toPx, toStore, type Obj, type Paper } from "./units.ts";
 
 /** How near, in px of the screen, something holds a thing that is moved. */
 const SNAP_PX = 6;
+/** The least side of a resized object, as a share of the paper's shorter side (8 px of 1080). */
+const LEAST_SIDE = 0.0075;
+/** A side of a stroke or a line up to this share of the paper is none: the box only has it to be hit (make.ts), there is nothing to stretch. */
+const NO_SIDE = 0.0011;
 /** A box drawn from empty paper smaller than this (a share of the surface) selects nothing. */
 const LEAST_BAND = 0.003;
 
 /** Lines a surface adds for snapping, in fractions: its frames' edges, its lights' places. */
 export interface Lines { xs: number[]; ys: number[] }
+/** What places and sizes are shown and typed in: its name and how many px of the paper one is. */
+export interface Unit { name: string; px: number }
+const PX: Unit = { name: "px", px: 1 };
 /** Where a selection was made: a pick in the layer list leaves the list in view. */
 export type From = "surface" | "layers";
 
@@ -37,8 +45,8 @@ export interface DrawSurface {
   scale?: number;
   /** How far the surface is turned on screen, in degrees. */
   turned?: number;
-  /** The least side of a resized object, as a share of the surface's height. */
-  leastSide?: number;
+  /** The unit of places and sizes in the inspector and under a box that is resized (px of the paper). */
+  unit?: Unit;
   /** Someone else edits, or something runs: shown, not changed. */
   readonly: boolean;
   /** The selected objects. The surface keeps them, since what else it has can be selected instead. */
@@ -85,10 +93,16 @@ const modsOf = (e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaK
 
 /** Keys pressed in a field, a list or a popover (a colour chooser) are its own. */
 const OWN_KEYS = "input, textarea, [contenteditable], [role=combobox], .oc-popover";
-const guides = (gs: readonly Guide[]) => gs.flatMap((g) => ("line" in g ? [g] : []));
+/** The cursor for as long as an edge is dragged, on a box that is turned by `deg` on screen; between the directions there is none. */
+const edgeCursor = (h: Handle, deg: number): DragCursor => {
+  const quarter = norm(deg) / 90;
+  if ((h[0] && h[1]) || quarter % 1) return "default";
+  return (h[1] === 0) === (quarter % 2 === 0) ? "col" : "row";
+};
+const ARROWS: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function useDraw(s: DrawSurface) {
-  const { paper, scale = 1, turned = 0, readonly } = s;
+  const { paper, scale = 1, turned = 0, unit = PX, readonly } = s;
   // The stored objects in the module's shape; an unchanged one stays the same object.
   const seen = useRef(new WeakMap<CanvasObject, Obj>());
   const edit = (o: CanvasObject) => { let e = seen.current.get(o); if (!e) { e = toEdit(o); seen.current.set(o, e); } return e; };
@@ -120,8 +134,14 @@ export function useDraw(s: DrawSurface) {
   const [band, setBand] = useState<[P, P] | null>(null);
   const [eraserAt, setEraserAt] = useState<P | null>(null);
   const [open, setOpen] = useState<string[]>([]);
+  /** The box of a selection while it is turned: it turns with it, and stands upright again afterwards. */
+  const [turning, setTurning] = useState<Box | null>(null);
+  /** What a resize or a turn has come to, shown under the box. */
+  const [note, setNote] = useState<string | null>(null);
+  /** Several objects have no object to keep their chain on: the ones it was switched on for. */
+  const [loose, setLoose] = useState("");
   const el = useRef<HTMLDivElement>(null);
-  const running = useRef<(() => void) | null>(null);
+  const running = useRef<(() => void) | null>(null), dragging = useRef(false);
 
   // ---------- What is there, what is selected ----------
   const byId = new Map(objs.map((o) => [o.id, o]));
@@ -136,8 +156,17 @@ export function useDraw(s: DrawSurface) {
   const ids = s.selection.filter((id) => byId.has(id));
   const marks = ids.map((id) => byId.get(id)!);
   const one = marks.length === 1 ? marks[0] : null;
-  /** The one object with handles. */
+  /** The one object that is selected by itself and can be changed. */
   const single = one && one.kind !== "group" && !frozen(one) ? one : null;
+  /** What follows the handles: the selected objects and the members of selected groups, not the locked ones. */
+  const following = parts(objs, ids);
+  /** The box with the handles, in px of the paper: one object's own, the upright one around several (what is shown of them). */
+  const boxOver = (os: readonly Obj[]): Box | null => { const seen = os.filter(shown); return single ? boxOf(single, paper) : os.length ? boxAround(seen.length ? seen : os, paper) : null; };
+  const frame = boxOver(following);
+  const chain = chainOf(marks, following, loose === ids.join());
+  const pointing = tool === "select" || tool === "scale", scaling = tool === "scale";
+  /** The directions in which there is nothing to stretch: a level line has no height. */
+  const flat: [boolean, boolean] = following.length && following.every(isPoints) && frame ? [frame.w <= NO_SIDE * paper.w, frame.h <= NO_SIDE * paper.h] : [false, false];
   const select = (to: string[], from: From = "surface") => s.onSelect(to, from);
 
   // ---------- The pointer ----------
@@ -162,14 +191,14 @@ export function useDraw(s: DrawSurface) {
         m = modsOf(ev);
         s.steps.begin();
         if (d.begin?.(m) === false) { s.steps.end(); return false; }
-        on = true;
+        on = true; dragging.current = true;
         win.addEventListener("keydown", keys); win.addEventListener("keyup", keys);
         return true;
       },
       move: (ev) => { m = modsOf(ev); p = at(ev); d.apply(p, m, ev); },
       drop: (ev) => { d.drop?.(at(ev), modsOf(ev)); s.steps.end(); },
       cancel: () => { s.steps.cancel(); d.cancel?.(); },
-      end: () => { on = false; win.removeEventListener("keydown", keys); win.removeEventListener("keyup", keys); setHeld([]); setBand(null); setDraft(null); running.current = null; },
+      end: () => { on = false; dragging.current = false; win.removeEventListener("keydown", keys); win.removeEventListener("keyup", keys); setHeld([]); setBand(null); setDraft(null); setTurning(null); setNote(null); running.current = null; },
       tap: d.tap,
     });
     running.current = () => { if (on) { s.steps.cancel(); d.cancel?.(); } stop(); running.current = null; };
@@ -180,21 +209,26 @@ export function useDraw(s: DrawSurface) {
   /** What holds a moved thing: the shown objects but the moving ones, the paper, its grid, the surface's own lines (`own`: others, when one of the surface's things moves). */
   const targets = (moving: ReadonlySet<string> = new Set(), own: Lines | undefined = s.lines?.()): Targets => {
     const os = live.current;
-    const t = targetsOf(os.filter((o) => o.kind !== "group" && !moving.has(o.id) && shownIn(os, o)).map((o) => { const b = boxOf(o, paper); return { id: o.id, name: o.name, box: b, bounds: boundsOf([b]) }; }), paper, s.grid);
+    const t = targetsOf(os.filter((o) => o.kind !== "group" && !moving.has(o.id) && shownIn(os, o)).map((o) => { const b = boxOf(o, paper); return { id: o.id, name: o.name || labelOf(o), box: b, bounds: boundsOf([b]) }; }), paper, s.grid);
+    // Nothing is made as thin as a line is.
+    t.sizes = t.sizes.map((x) => ({ ...x, w: x.w < least ? 0 : x.w, h: x.h < least ? 0 : x.h }));
     if (own) { t.xs.push(...own.xs.map((x) => x * paper.w)); t.ys.push(...own.ys.map((y) => y * paper.h)); }
     return t;
   };
+  const least = (LEAST_SIDE * Math.min(paper.w, paper.h)) / scale;
+  /** How near something holds, in px of the paper. */
+  const reach = () => (SNAP_PX * paper.w) / onScreen().w;
   /** How far a box (in fractions) really goes when it is dragged by `d`: held by what is near, unless snapping is off or Ctrl is held. */
   const snapped = (b: Box, d: P, t: Targets, m: Mods): P => {
     if (!snap || m.ctrl) { setHeld([]); return d; }
-    const r = snapMove(boxOf(b, paper), toPx(d, paper), t, (SNAP_PX * paper.w) / onScreen().w);
-    setHeld(guides(r.guides));
+    const r = snapMove(boxOf(b, paper), toPx(d, paper), t, reach());
+    setHeld(r.guides);
     return toFraction(r.d, paper);
   };
 
   /** Pressed on an object: selects it (Shift adds or leaves out, so does Ctrl with a click), and a drag moves what is selected (Alt: a copy). */
   const grab = (e: PointerEvent, o: Obj) => {
-    if (e.button !== 0 || readonly || tool !== "select") return;
+    if (e.button !== 0 || readonly || !pointing) return;
     e.stopPropagation();
     const id = o.group ?? o.id, toggled = ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
     const next = e.shiftKey ? toggled : ids.includes(id) ? ids : [id], ctrl = !e.shiftKey && (e.ctrlKey || e.metaKey);
@@ -215,26 +249,52 @@ export function useDraw(s: DrawSurface) {
       tap: () => { if (ctrl) select(toggled); },
     });
   };
-  /** A corner of the one selected object: the opposite corner stays. */
+  /** A px of the paper in the surface's unit: pixels to a tenth, a larger unit to a hundredth. */
+  const inUnit = (v: number) => { const k = unit.px > 1 ? 100 : 10; return Math.round((v / unit.px) * k) / k; };
+  /**
+   * A handle of the box, a corner or an edge (#575), of one object or of several (#589). With Move an edge stretches one
+   * side and a corner both; with the scale tool, or the chain on, every handle scales in proportion. Alt holds the
+   * centre instead of the opposite side; Shift does nothing.
+   */
   const resize = (e: PointerEvent, h: Handle) => {
-    if (e.button !== 0 || !single) return;
+    if (e.button !== 0 || !frame) return;
     e.stopPropagation();
-    const o = single, b = boxOf(o, paper), rot = b.rot ?? 0, fixed = anchorOf(b, h, false), least = (s.leastSide ?? 0.03) * paper.h;
+    const b = frame, solo = single, orig = following, ratio = scaling || chain.on, content = scaling, still = flat;
+    const to = targets(new Set(orig.map((x) => x.id)));
+    // From where the handle is, not where it was pressed: it lies beside the object, and an edge is taken anywhere along it.
+    const at0 = toPx(at(e), paper), on = pointOf(b, h), off: P = [on[0] - at0[0], on[1] - at0[1]];
     drag(e, {
-      slop: 0,
-      apply: (p) => {
-        const q = toPx(p, paper), d = turn([q[0] - fixed[0], q[1] - fixed[1]], -rot), w = Math.max(least, Math.abs(d[0])), hh = Math.max(least, Math.abs(d[1]));
-        const half = turn([((Math.sign(d[0]) || 1) * w) / 2, ((Math.sign(d[1]) || 1) * hh) / 2], rot);
-        put([inBoxOf(o, { x: fixed[0] + half[0] - w / 2, y: fixed[1] + half[1] - hh / 2, w, h: hh }, paper)]);
+      slop: 0, cursor: edgeCursor(h, (b.rot ?? 0) + turned),
+      apply: (p, m) => {
+        const q = toPx(p, paper), mode = { ratio, centre: m.alt }, free = resizeFactors(b, h, [q[0] + off[0], q[1] + off[1]], mode);
+        let f = clampFactors(b, ratio ? free : [still[0] ? 1 : free[0], still[1] ? 1 : free[1]], least, ratio), hold: Guide[] = [];
+        if (snap && !m.ctrl) {
+          const r = snapResize(b, h, f, mode, to, reach()), g = clampFactors(b, r.f, least, ratio);
+          // What holds it below the least size does not.
+          if (g[0] === r.f[0] && g[1] === r.f[1]) { f = g; hold = r.guides; }
+        }
+        if (solo) put([{ ...inBoxOf(solo, boxAt(b, h, f, m.alt), paper), ...(content ? { width: solo.width * f[0] } : {}) }]);
+        else { const anchor = anchorOf(b, h, m.alt); put(orig.map((x) => grow(x, anchor, f, content, paper))); }
+        setHeld(hold);
+        const after = solo ? boxAt(b, h, f, m.alt) : boxOver(parts(live.current, ids)) ?? b;
+        setNote([`${inUnit(after.w)} × ${inUnit(after.h)} ${unit.name}`, ...sameAs(hold)].join(" · "));
       },
     });
   };
-  /** Just outside a corner: turns the one selected object around its centre (Shift: in steps). */
+  /** Just outside a corner: turns one object around its centre, several around the middle of their box (Shift: in steps). */
   const rotate = (e: PointerEvent) => {
-    if (e.button !== 0 || !single) return;
+    if (e.button !== 0 || !frame) return;
     e.stopPropagation();
-    const o = single, c = centreOf(boxOf(o, paper)), from = angleTo(c, toPx(at(e), paper));
-    drag(e, { slop: 0, apply: (p, m) => { const deg = (o.rot ?? 0) + angleTo(c, toPx(p, paper)) - from; put([{ ...o, rot: (m.shift ? norm(inSteps(deg)) : Math.round(norm(deg) * 10) / 10) % 360 }]); } });
+    const b = frame, solo = single, orig = following, was = solo?.rot ?? 0, c = centreOf(b), from = angleTo(c, toPx(at(e), paper));
+    drag(e, {
+      slop: 0,
+      apply: (p, m) => {
+        const to = was + angleTo(c, toPx(p, paper)) - from, deg = (m.shift ? norm(inSteps(to)) : Math.round(norm(to) * 10) / 10) % 360;
+        if (solo) put([{ ...solo, rot: deg }]);
+        else { put(orig.map((x) => { const n = turnPart(boxOf(x, paper), c, deg); return inBoxOf(x, { ...n, rot: Math.round(n.rot! * 10) / 10 }, paper); })); setTurning({ ...b, rot: deg }); }
+        setNote(`${deg}°`);
+      },
+    });
   };
   /** The ends of a line or an arrow, on the surface. */
   const endsOf = (o: Obj): [P, P] | null => (o.pts?.length ? ([o.pts[0], o.pts[o.pts.length - 1]].map((q) => toFraction(pointOf(boxOf(o, paper), [q[0] * 2 - 1, q[1] * 2 - 1]), paper)) as [P, P]) : null);
@@ -302,7 +362,7 @@ export function useDraw(s: DrawSurface) {
     if (readonly) { select([]); return; }
     const p = at(e);
     if (s.onPress?.(e, p, tool)) return;
-    if (tool === "select") marquee(e);
+    if (pointing) marquee(e);
     else if (tool === "eraser") erase(e);
     else if (tool === "text" || tool === "stencil") {
       // No focus change from this press, or it would take the focus from the text about to be typed in place.
@@ -334,17 +394,28 @@ export function useDraw(s: DrawSurface) {
   const ungroupIt = (id = marks.find((m) => m.kind === "group")?.id) => { if (!id) return; const kids = kidsOf(live.current, id).map((k) => k.id); command((os) => ungroup(os, id)); select(kids); };
   const order = (how: Order) => command((os) => reorder(os, ids, how));
   const place = (id: string, to: number) => command((os) => placeAt(os, id, to));
+  /** The chain switched: kept with the object or the group, for several objects as long as they are selected. */
+  const setChain = (on: boolean) => { if (one) command((os) => os.map((o) => (o.id === one.id ? withChain(o, on) : o))); else setLoose(on ? ids.join() : ""); };
+  /** A place or a size typed in, in the surface's unit. */
+  const setBox = (which: "x" | "y" | "w" | "h", v: number) => { if (frame) command((os) => { const m = new Map(typed(parts(os, ids), !!single, { [which]: v * unit.px }, chain.on, paper).map((o) => [o.id, o])); return os.map((o) => m.get(o.id) ?? o); }); };
+  /** An arrow key moves what is selected by 1 px of the paper, with Shift by 10. Presses that follow each other quickly are one step (`History`, `merge`). */
+  const nudge = (e: KeyboardEvent) => {
+    const d = ARROWS[e.key], step = e.shiftKey ? 10 : 1;
+    if (!d || !following.length || dragging.current) return false;
+    put(parts(live.current, ids).map((o) => ({ ...o, x: o.x + (d[0] * step) / paper.w, y: o.y + (d[1] * step) / paper.h })));
+  };
 
   // ---------- Keys ----------
   /** A handler of a key: not while its press belongs to a field, a list or a popover, or someone else edits. */
-  const key = (fn: () => void | boolean) => (e: KeyboardEvent) => ((e.target as Element | null)?.closest?.(OWN_KEYS) || readonly ? false : fn());
-  const commands: Record<DrawCommand, () => void | boolean> = {
+  const key = (fn: (e: KeyboardEvent) => void | boolean) => (e: KeyboardEvent) => ((e.target as Element | null)?.closest?.(OWN_KEYS) || readonly ? false : fn(e));
+  const commands: Record<DrawCommand, (e: KeyboardEvent) => void | boolean> = {
     remove: () => (ids.length ? remove() : false),
     duplicate: () => (ids.length ? duplicateThem() : false),
     group: () => groupThem(),
     ungroup: () => ungroupIt(),
     clear: () => { if (tool === "select" && !s.selection.length) return false; setTool("select"); select([]); },
-    type: () => (single?.kind === "text" && tool === "select" ? setTyping(single.id) : false),
+    type: () => (single?.kind === "text" && pointing ? setTyping(single.id) : false),
+    nudge,
   };
   const keys = Object.fromEntries([...Object.entries(commands).map(([k, fn]) => [k, key(fn)]), ...TOOLS.map((t) => [t.id, key(() => setTool(t.id))])]) as Record<DrawCommand | DrawTool, (e: KeyboardEvent) => void | boolean>;
 
@@ -355,15 +426,17 @@ export function useDraw(s: DrawSurface) {
     objs, byId, paper, scale, readonly, theme: s.theme, photoSrc: s.photoSrc, hint: s.hint,
     tools: [...TOOLS, ...(s.tools ?? [])] as readonly ToolDef[],
     /** The tool and what it draws with. */
-    tool, setTool, stroke, setStroke, width, setWidth, pen, setPen, stencil, setStencil, eraser, setEraser, snap, setSnap,
+    tool, setTool, /** Move or Scale is in hand: a press selects and drags. */ pointing, scaling, stroke, setStroke, width, setWidth, pen, setPen, stencil, setStencil, eraser, setEraser, snap, setSnap,
     // The selection.
     ids, marks, one, single, select, shown, frozen, boundsOf: (o: Obj) => boundsIn(objs, o), open, setOpen,
     // The pointer: for the module's own parts, and for what a surface drags itself.
     el, at, drag, abort, drawFrom, targets, snapped, grab, resize, rotate, moveEnd, endsOf,
+    /** The selection's box (px of the paper), how it is while it is turned, what follows it, its chain, and its place and size in the surface's unit. */
+    frame, box: turning ?? frame, turning: !!turning, following, flat, chain, setChain, setBox, unit, inUnit, note, turned,
     /** For the surface's element: the one the objects are drawn in. */
     surface: { onPointerDown: press, onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); }, onPointerLeave: () => setEraserAt(null) },
     draft, held, band, eraserAt: tool === "eraser" ? eraserAt : null, typing,
-    startTyping: (o: Obj) => { if (!readonly && tool === "select" && !frozen(o)) setTyping(o.id); },
+    startTyping: (o: Obj) => { if (!readonly && pointing && !frozen(o)) setTyping(o.id); },
     endTyping: (o: Obj, text: string) => { if (text !== o.text) command((os) => os.map((x) => (x.id === o.id ? { ...x, text } : x))); setTyping(null); },
     // Commands.
     add, patch, remove, duplicate: duplicateThem, group: groupThem, ungroup: ungroupIt, order, place, keys, key,

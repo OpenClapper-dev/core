@@ -31,7 +31,7 @@ import { keyOf, Lanes, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
 import { keepShown, useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
-import { LightInspect, PaperDialog, PlacePalette, placeLight, STAGE_CELL, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
+import { LightInspect, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
 import { imageUrl } from "../../media";
 import { labelOf } from "../../props";
 
@@ -274,7 +274,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const pickOnStage = (s: StageSel) => { if (s) { setSel(new Set()); setTile(null); setTrackPick(null); } setStageSel(s); };
   // The drawing on the stage shown (packages/draw, as the canvas): the objects are the stage's, the history the flow's.
   const draw = useDraw({
-    objects: stage.objects, onObjects: (objects) => changeStage((s) => ({ ...s, objects })), steps, paper: stagePaper(stage), scale: stageScale(stage), turned: stage.turn, leastSide: 0.01, readonly,
+    objects: stage.objects, onObjects: (objects) => changeStage((s) => ({ ...s, objects })), steps, paper: stagePaper(stage), scale: stageScale(stage), turned: stage.turn, unit: STAGE_UNIT, readonly,
     selection: stageSel?.kind === "obj" ? stageSel.ids : [], onSelect: (ids) => pickOnStage(ids.length ? { kind: "obj", ids } : null),
     grid: stage.grid === false ? null : STAGE_CELL, lines: () => ({ xs: stage.lights.map((l) => l.x), ys: stage.lights.map((l) => l.y) }),
     colours: stage.colours, onColours: (colours) => changeStage(({ colours: _was, ...s }) => (colours?.length ? { ...s, colours } : s)),
@@ -423,6 +423,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     markerRange: () => markRange(),
     remove: () => (stageSel ? removeStageSel() : deleteSelected()),
     undo: () => undo(), redo: () => redo(),
+    stageScale: onStage(draw.keys.scale), stageNudge: onStage(draw.keys.nudge), stageNudgeMore: onStage(draw.keys.nudge),
     stagePen: onStage(draw.keys.pen), stageLine: onStage(draw.keys.line), stageArrow: onStage(draw.keys.arrow), stageRect: onStage(draw.keys.rect), stageEllipse: onStage(draw.keys.ellipse), stageText: onStage(draw.keys.text), stageStencil: onStage(draw.keys.stencil), stageEraser: onStage(draw.keys.eraser),
     stageDuplicate: onStage(draw.keys.duplicate), stageGroup: onStage(draw.keys.group), stageUngroup: onStage(draw.keys.ungroup), stageType: onStage(draw.keys.type),
     stageZoomIn: onStage(stageView.zoomIn), stageZoomOut: onStage(stageView.zoomOut), stageFit: onStage(stageView.reset),

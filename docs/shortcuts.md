@@ -108,6 +108,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + Z | Undo |
 | Ctrl + Shift + Z | Redo |
 | V | Move |
+| K | Scale: every handle in proportion, line widths and text too |
 | P | Pen |
 | E | Eraser |
 | L | Line |
@@ -119,6 +120,8 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | I | Place a photo |
 | C | Comment |
 | Del | Delete the selected objects |
+| ← → ↑ ↓ | Move the selected objects by 1 px |
+| Shift + ← → ↑ ↓ | Move the selected objects by 10 px |
 | Ctrl + D | Duplicate the selected objects |
 | Ctrl + G | Group the selected objects |
 | Ctrl + Shift + G | Ungroup |
@@ -126,7 +129,8 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | ↵ | Type in the selected text (or double-click it) |
 | Shift + click | Add an object to the selection, or leave it out |
 | Alt + drag | Drag a copy |
-| Ctrl | Held while moving: no snapping |
+| Alt | Held while resizing: from the centre |
+| Ctrl | Held while moving or resizing: no snapping |
 | Shift | Held while rotating: steps of 15° |
 | Space | Held: drag the view |
 | Ctrl + wheel | Zoom at the pointer |
@@ -200,7 +204,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Keys | What |
 | --- | --- |
 | Space | Play from the playhead; again: stop and go back to where play started |
-| K | Stop where it is |
+| K | While it plays: stop where it is |
 | V | Select mode: clicks select, never add; on the stage, Move |
 | I | Insert mode: a click on a lane adds a keyframe |
 | M | A marker at the playhead |
@@ -208,6 +212,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Del | Delete the selected keyframes and markers, or what is selected on the stage |
 | Ctrl + Z | Undo (tracks and stage together) |
 | Ctrl + Shift + Z | Redo |
+| K | Stage: scale, every handle in proportion, line widths and text too |
 | P | Stage: pen |
 | L | Stage: line |
 | A | Stage: arrow |
@@ -216,6 +221,8 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | T | Stage: text |
 | S | Stage: stencil |
 | E | Stage: eraser |
+| ← → ↑ ↓ | Stage: move the selected objects by a fortieth of a square |
+| Shift + ← → ↑ ↓ | Stage: move the selected objects by a quarter of a square |
 | Ctrl + D | Stage: duplicate the selected objects |
 | Ctrl + G | Stage: group the selected objects |
 | Ctrl + Shift + G | Stage: ungroup |
@@ -227,7 +234,8 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Shift + S | Show or hide the stage |
 | Alt + wheel | Over the tracks: the timeline wider or narrower, at the pointer |
 | Ctrl + wheel | Over the stage: zoom |
-| Ctrl | Held while moving something on the stage: no snapping |
+| Alt | Held while resizing something on the stage: from the centre |
+| Ctrl | Held while moving or resizing something on the stage: no snapping |
 | Shift | Held while turning a light on the stage: no steps |
 | Shift | Held while turning something drawn on the stage: steps of 15° |
 | Shift + click | On the buttons that turn the stage: 90° instead of 15° |

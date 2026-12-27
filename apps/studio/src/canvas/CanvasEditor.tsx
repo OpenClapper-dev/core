@@ -108,7 +108,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
 
   const photo = surface.kind === "photo";
   const aspect = surface.kind === "photo" ? base?.aspect ?? 4 / 3 : surface.aspect;
-  const paper = surface.kind === "blank" ? { w: paperSize(surface)[0], h: paperSize(surface)[1] } : { w: 1000, h: 1000 / aspect };
+  const paper = surface.kind === "blank" ? { w: paperSize(surface)[0], h: paperSize(surface)[1] } : { w: base?.width ?? 1000, h: (base?.width ?? 1000) / aspect };
   const presetMap = useMemo(() => new Map(presets.map((p) => [p.id, p.body])), [presets]);
   const ctx = { base, presets: presetMap };
   const rectOf = (f: Frame) => rectIn(f, ctx);
@@ -121,7 +121,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   function lines(): Lines { const r = shownFrames.map((f) => ({ f, q: R(f) })); return { xs: r.flatMap(({ f, q }) => [f.cx - q.w / 2, f.cx, f.cx + q.w / 2]), ys: r.flatMap(({ f, q }) => [f.cy - q.h / 2, f.cy, f.cy + q.h / 2]) }; }
   /** What the canvas takes for itself: a frame by its edge, and its own tools. */
   function onPress(e: PointerEvent, p: P, tool: string): boolean {
-    if (tool === "select") {
+    if (draw.pointing) {
       setSelC(null);
       const f = frameAt(p);
       if (f) grabF(e, f);
@@ -141,7 +141,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
     grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, hint: (h) => keyFor("canvas", h),
   });
   const view = useDrawView({ abort: () => draw.abort(), space: true, active: props.active !== false && !locked });
-  const { tool, setTool, objs } = draw;
+  const { tool, setTool, pointing, objs } = draw;
   useEffect(() => { if (!locked) props.onDraft?.(draw.draft); }, [draw.draft]);
   // Becoming a viewer drops what was in hand (the module drops its own).
   useEffect(() => { if (locked) setCompose(null); }, [locked]);
@@ -179,8 +179,11 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const cur = frames.find((f) => f.id === selF) ?? null;
   const preset = cur?.kind === "preset" && cur.preset ? presets.find((p) => p.id === cur.preset) : undefined;
   const curR = cur ? rectOf(cur) : null;
-  const fitTo = (f: Frame) => { const r = R(f), k = Math.min(1 / (r.w * scale), 1 / (r.h * scale)), cx = 0.5 + (f.cx - 0.5) * scale, cy = 0.5 + (f.cy - 0.5) * scale; return `translate(${(0.5 - cx * k) * 100}%, ${(0.5 - cy * k) * 100}%) scale(${k})`; };
+  const fitBy = (f: Frame) => { const r = R(f); return Math.min(1 / (r.w * scale), 1 / (r.h * scale)); };
+  const fitTo = (f: Frame) => { const k = fitBy(f), cx = 0.5 + (f.cx - 0.5) * scale, cy = 0.5 + (f.cy - 0.5) * scale; return `translate(${(0.5 - cx * k) * 100}%, ${(0.5 - cy * k) * 100}%) scale(${k})`; };
   const crop = mode === "crop" && picF ? fitTo(picF) : undefined;
+  /** How much larger than fitted the surface is shown: the view's zoom, and Crop's. */
+  const zoom = view.view.z * (mode === "crop" && picF ? fitBy(picF) : 1);
   /** The frame whose edge is under a point where no object is: a frame is taken by its edge (or its label). */
   const frameAt = (p: P): Frame | undefined => {
     if (!photo || mode === "full" || mode === "crop") return undefined;
@@ -193,7 +196,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   };
   const pickF = (id: string) => { setSel([]); setRootSel(false); setSelF(id); };
   const grabF = (e: PointerEvent, f: Frame) => {
-    if (e.button !== 0 || locked || tool !== "select") return;
+    if (e.button !== 0 || locked || !pointing) return;
     e.stopPropagation();
     pickF(f.id); setTab("frames");
     const from = draw.at(e), middle = { xs: [paper.w / 2], ys: [paper.h / 2], sizes: [] };
@@ -207,7 +210,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const stop = () => { if (locked) return false; setRootSel(false); setSelF(null); setRedraw(null); setSelC(null); setCompose(null); };
   useKeys(bind("canvas", {
     undo: draw.key(() => props.undo?.run()), redo: draw.key(() => props.redo?.run()),
-    select: draw.keys.select, pen: draw.keys.pen, eraser: draw.keys.eraser, line: draw.keys.line, arrow: draw.keys.arrow, rect: draw.keys.rect, ellipse: draw.keys.ellipse, text: draw.keys.text, stencil: draw.keys.stencil,
+    select: draw.keys.select, scale: draw.keys.scale, nudge: draw.keys.nudge, nudgeMore: draw.keys.nudge, pen: draw.keys.pen, eraser: draw.keys.eraser, line: draw.keys.line, arrow: draw.keys.arrow, rect: draw.keys.rect, ellipse: draw.keys.ellipse, text: draw.keys.text, stencil: draw.keys.stencil,
     picture: draw.key(() => setTool("picture")), comment: draw.key(() => setTool("comment")),
     remove: draw.keys.remove, duplicate: draw.keys.duplicate, group: draw.keys.group, ungroup: draw.keys.ungroup, type: draw.keys.type,
     clear: (e) => { const own = draw.key(stop)(e), its = draw.keys.clear(e); return own === false && its === false ? false : undefined; },
@@ -415,9 +418,8 @@ export function CanvasEditor(props: CanvasEditorProps) {
 
   // A viewer: what changes the canvas cannot be used and looks it (muted like a disabled control); comments stay readable.
   const ro = locked ? { inert: true, className: "dr-readonly" } : {};
-  const drawing = tool !== "select";
   const kbd = (t: { id: string }) => keyFor("canvas", t.id as ToolKey);
-  const [move, ...rest] = draw.tools.map((t) => ({ ...t, kbd: kbd(t) }));
+  const [move, scaleTool, ...rest] = draw.tools.map((t) => ({ ...t, kbd: kbd(t) }));
   const photoImg = photo && base ? <img className="cv-photo" src={base.src} alt="" draggable={false} style={{ filter: lookFilter(surface.kind === "photo" ? surface.look : undefined) }} /> : null;
   const label = (f: Frame) => (f.kind === "preset" ? presets.find((q) => q.id === f.preset)?.name ?? "preset" : f.kind === "free" ? "free-form" : "aspect");
   const filled = { width: `${scale * 100}%`, height: `${scale * 100}%` };
@@ -426,7 +428,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
     <div ref={root} className={cx("cv", props.hosted && "cv--hosted")}>
       <div className="cv-work">
         <EditorLayout className="cv-editor" dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 340, left: 320, bottom: 260 }, panels: [
-          { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={setTool} tools={[move, { separator: true }, ...rest.slice(0, 6), { separator: true }, ...rest.slice(6, 9), { separator: true }, ...rest.slice(9)]} /></div> },
+          { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={setTool} tools={[move, scaleTool, { separator: true }, ...rest.slice(0, 6), { separator: true }, ...rest.slice(6, 9), { separator: true }, ...rest.slice(9)]} /></div> },
           { id: "properties", title: "Properties", icon: "sliders", body: <PropertyList {...ro} className={cx("cv-inspector", ro.className)}>{propsTab}</PropertyList> },
           { id: "layers", title: "Layers", icon: "layers", body: <PropertyList {...ro} className={cx("cv-inspector", ro.className)}>{layersTab}</PropertyList> },
           { id: "frames", title: `Frames${photo ? ` · ${frames.length}` : ""}`, icon: "frame", body: <PropertyList {...ro} className={cx("cv-inspector", ro.className)}>{framesTab}</PropertyList> },
@@ -463,7 +465,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
               </div>
             ) :
             <div ref={view.fit} className="cv-fit dr-view" style={{ "--aspect": aspect }} {...view.props}>
-              <div className={cx("cv-stage", `cv-stage--${photo ? mode : "blank"}`, scale < 1 && "is-beyond")} style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / view.view.z }}>
+              <div className={cx("cv-stage", `cv-stage--${photo ? mode : "blank"}`, scale < 1 && "is-beyond")} style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / zoom }}>
                 <div className="cv-world" style={{ transform: crop, transformOrigin: "0 0" }}>
                   <DrawObjects draw={draw} className={cx("cv-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ ...filled, background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}
                     remote={locked && props.remoteDraft?.tool !== "comment" ? props.remoteDraft : null}>
@@ -473,13 +475,13 @@ export function CanvasEditor(props: CanvasEditorProps) {
                   </DrawObjects>
                   {photo && (mode === "mask" || mode === "crop") && picF && <span className={cx("cv-mask", mode === "crop" && "cv-mask--solid")} style={place(picF, true)} />}
                   {photo && mode !== "full" && mode !== "crop" && shownFrames.filter((f) => mode === "outline" || f.id === pic || f.id === selF).map((f) => { const fr = rectOf(f)!; return (
-                    <div key={f.id} className={cx("cv-frame", selF === f.id && "is-current", pic === f.id && "is-picture", Math.max(fr.w, fr.h) > 1 && "is-beyond", drawing && "is-passive")} style={{ ...place(f), "--c": colorCss(f.color) }} onPointerDown={(e) => grabF(e, f)}>
+                    <div key={f.id} className={cx("cv-frame", selF === f.id && "is-current", pic === f.id && "is-picture", Math.max(fr.w, fr.h) > 1 && "is-beyond", !pointing && "is-passive")} style={{ ...place(f), "--c": colorCss(f.color) }} onPointerDown={(e) => grabF(e, f)}>
                       <span className="cv-frame__label">{f.name}{pic === f.id && <b><Icon name="crop" size={12} />Picture</b>}</span>
                       {inner(f, fr)}
                     </div>
                   ); })}
-                  <DrawOverlay draw={draw} className="cv-surface" style={filled}>
-                    {surface.kind === "blank" && !locked && tool === "select" && ([[1, 0, "e"], [0, 1, "s"], [1, 1, "se"]] as const).map(([dx, dy, k]) => <i key={k} className={`cv-edge cv-edge--${k}`} title="Drag to resize the paper" onPointerDown={(e) => grabPaper(e, dx, dy)} />)}
+                  <DrawOverlay draw={draw} zoom={zoom} className="cv-surface" style={filled}>
+                    {surface.kind === "blank" && !locked && pointing && ([[1, 0, "e"], [0, 1, "s"], [1, 1, "se"]] as const).map(([dx, dy, k]) => <i key={k} className={`cv-edge cv-edge--${k}`} title="Drag to resize the paper" onPointerDown={(e) => grabPaper(e, dx, dy)} />)}
                     {showC && comments.filter((c) => !c.resolved || showDone || c.id === selC).map((c) => { const on = selC === c.id, px = c.x + (c.w ?? 0), flip = px > 0.62; return [
                       on && c.w != null && <span key={`${c.id}r`} className="dr-region" style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${(c.h ?? 0) * 100}%` }} />,
                       <button type="button" key={c.id} className={cx("cv-pin", on && "is-current", c.resolved && "is-done")} style={{ left: `${px * 100}%`, top: `${c.y * 100}%` }} title={`${props.nameOf(c.author)}: ${c.text} (drag to move)`} onPointerDown={(e) => grabPin(e, c, on)}>{c.resolved ? <Icon name="check" size={12} /> : c.n}</button>,

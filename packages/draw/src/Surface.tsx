@@ -2,17 +2,26 @@
 // selection with its handles, the snapping lines, the selection box and the eraser.
 import type { ComponentChildren, JSX } from "preact";
 import { cx } from "@openclapper/design";
-import type { Handle } from "./geom.ts";
+import { cornersOf, isEdge, turn, type Box, type Handle, type P } from "./geom.ts";
 import type { Draft } from "./make.ts";
 import { DraftView, ObjectView } from "./ObjectView";
-import type { Obj } from "./units.ts";
+import { isLine } from "./size.ts";
+import type { Paper } from "./units.ts";
 import type { Draw } from "./useDraw";
 
 /** The rotate cursor: an arrow around, black with a white edge, so it reads on any picture. */
 const ROTATE = `url("data:image/svg+xml;utf8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12a7 7 0 1 1 3 5.7" stroke="white" stroke-width="5"/><path d="M5 12a7 7 0 1 1 3 5.7"/><path d="M4 16l4 2l1 -4.5" stroke="white" stroke-width="5"/><path d="M4 16l4 2l1 -4.5"/></svg>')}") 12 12, crosshair`;
-const CORNERS: readonly Handle[] = [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+/** The handles by where they are; the edges first, so a corner lies over them. */
+const EDGES: readonly (readonly [string, Handle])[] = [["n", [0, -1]], ["e", [1, 0]], ["s", [0, 1]], ["w", [-1, 0]]];
+const CORNERS: readonly (readonly [string, Handle])[] = [["nw", [-1, -1]], ["ne", [1, -1]], ["sw", [-1, 1]], ["se", [1, 1]]];
+const CURSORS = ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"];
+/** The cursor over a handle of a box that is turned by `deg` on screen. */
+const cursorOf = (h: Handle, deg: number) => CURSORS[((Math.round(((Math.atan2(h[1], h[0]) * 180) / Math.PI + deg) / 45) % 4) + 4) % 4];
+/** On screen: an edge shorter than this has no handle of its own (the corners are enough), and a box flatter than that is not pulled across. */
+const SHORT = 28, FLAT = 6;
 const pct = (v: number) => `${v * 100}%`;
 const place = (b: { x: number; y: number; w: number; h: number; rot?: number }) => ({ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h), transform: b.rot ? `rotate(${b.rot}deg)` : undefined });
+const inShares = (b: Box, paper: Paper): Box => ({ x: b.x / paper.w, y: b.y / paper.h, w: b.w / paper.w, h: b.h / paper.h, rot: b.rot });
 const spanned = ([a, b]: readonly [readonly number[], readonly number[]]) => place({ x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), w: Math.abs(b[0] - a[0]), h: Math.abs(b[1] - a[1]) });
 
 /**
@@ -20,7 +29,7 @@ const spanned = ([a, b]: readonly [readonly number[], readonly number[]]) => pla
  * grid), `over` above them (lights). `remote`: a viewer sees the editor's stroke as it grows.
  */
 export function DrawObjects({ draw, className, style, children, over, remote }: { draw: Draw; className?: string; style?: JSX.CSSProperties; children?: ComponentChildren; over?: ComponentChildren; remote?: Draft | null }) {
-  const vh = (1000 * draw.paper.h) / draw.paper.w, pointing = draw.tool === "select";
+  const vh = (1000 * draw.paper.h) / draw.paper.w, { pointing } = draw;
   return (
     <div ref={draw.el} className={cx("dr-surface", !pointing && "is-drawing", draw.tool === "eraser" && "is-erasing", className)} style={style} {...draw.surface}>
       {children}
@@ -42,32 +51,56 @@ export function DrawPicture({ draw, id }: { draw: Draw; id: string }) {
 
 /**
  * Over everything on the surface: an element of its size that takes no pointer itself, not cut off at its edges.
- * `--inv` (1 / the view's zoom) around it keeps handles at their size on screen.
+ * `--inv` (1 / the view's zoom) around it keeps handles at their size on screen; `zoom` is that zoom, to leave out the
+ * handles there is no room for.
  */
-export function DrawOverlay({ draw, className, style, children }: { draw: Draw; className?: string; style?: JSX.CSSProperties; children?: ComponentChildren }) {
-  const { single, held, band, eraserAt, eraser } = draw, pointing = draw.tool === "select" && !draw.readonly;
-  const ends = single && (single.kind === "line" || single.kind === "arrow") ? draw.endsOf(single) : null;
-  const working = single && !draw.typing;
+export function DrawOverlay({ draw, zoom = 1, className, style, children }: { draw: Draw; zoom?: number; className?: string; style?: JSX.CSSProperties; children?: ComponentChildren }) {
+  const { single, held, band, eraserAt, eraser, box, paper, note } = draw, pointing = draw.pointing && !draw.readonly;
+  // A line has its two ends with Move, a box with Scale.
+  const ends = single && isLine(single) && !draw.scaling ? draw.endsOf(single) : null;
+  const working = pointing && !draw.typing;
   return (
     <div className={cx("dr-over", className)} style={style}>
       {eraserAt && <span className="dr-eraser" style={{ left: pct(eraserAt[0]), top: pct(eraserAt[1]), width: `calc(${eraser.size}px * var(--inv, 1))`, height: `calc(${eraser.size}px * var(--inv, 1))` }} />}
       {children}
       {band && <span className="dr-band" style={spanned(band)} />}
-      {held.map((g, i) => ("line" in g ? <span key={i} className={`dr-guide dr-guide--${g.line}`} style={g.line === "v" ? { left: pct(g.at / draw.paper.w) } : { top: pct(g.at / draw.paper.h) }} /> : null))}
-      {pointing && draw.marks.filter((m) => m !== single).map((m) => <Outline key={m.id} o={m} draw={draw} />)}
-      {pointing && working && ends && ends.map((q, k) => <i key={k} className="dr-node" style={{ left: pct(q[0]), top: pct(q[1]) }} onPointerDown={(e) => draw.moveEnd(e, k as 0 | 1)} />)}
-      {pointing && working && !ends && (
-        <span className="dr-sel" style={place(single)}>
-          {CORNERS.map((h, k) => (
-            <span key={k} className={`dr-corner dr-corner--${k}`}>
-              <i className={`dr-rot dr-rot--${k}`} style={{ cursor: ROTATE }} title={`Rotate (${draw.hint("turnSteps")}: steps of 15°)`} onPointerDown={draw.rotate} />
-              <i className={`dr-handle dr-handle--${k}`} onPointerDown={(e) => draw.resize(e, h)} />
-            </span>
-          ))}
-        </span>
-      )}
+      {pointing && draw.marks.filter((m) => !box || draw.frozen(m)).map((m) => <span key={m.id} className="dr-sel" style={place(m.kind === "group" ? draw.boundsOf(m) : m)} />)}
+      {/* What is in the box of several, each by a thin line. */}
+      {pointing && !single && !draw.turning && draw.following.filter(draw.shown).map((o) => <span key={o.id} className="dr-mark" style={place(o)} />)}
+      {working && ends && ends.map((q, k) => <i key={k} className="dr-node" style={{ left: pct(q[0]), top: pct(q[1]) }} onPointerDown={(e) => draw.moveEnd(e, k as 0 | 1)} />)}
+      {working && box && !ends && <Handles draw={draw} box={box} zoom={zoom} />}
+      {held.map((g, i) => {
+        if ("line" in g) return <span key={i} className={`dr-guide dr-guide--${g.line}`} style={g.line === "v" ? { left: pct(g.at / paper.w) } : { top: pct(g.at / paper.h) }} />;
+        // "Same width as": a bracket along the side that agrees, on both.
+        const other = draw.byId.get(g.id);
+        return [other && <span key={`${i}o`} className={`dr-dim dr-dim--${g.same}`} style={place(other)} />, box && <span key={`${i}b`} className={`dr-dim dr-dim--${g.same}`} style={place(inShares(box, paper))} />];
+      })}
+      {note && box && <Note text={note} box={box} paper={paper} turned={draw.turned} />}
     </div>
   );
 }
-/** A selected object without handles: one of several, a group, a locked one. */
-const Outline = ({ o, draw }: { o: Obj; draw: Draw }) => <span className="dr-sel" style={place(o.kind === "group" ? draw.boundsOf(o) : o)} />;
+
+/** The selection's box: its handles, and the turning zones outside its corners. */
+function Handles({ draw, box, zoom }: { draw: Draw; box: Box; zoom: number }) {
+  const k = ((draw.el.current?.offsetWidth ?? draw.paper.w) * zoom) / draw.paper.w, w = box.w * k, h = box.h * k, deg = (box.rot ?? 0) + draw.turned;
+  const fits = ([x]: Handle) => (x ? h >= SHORT && w >= FLAT && !draw.flat[0] : w >= SHORT && h >= FLAT && !draw.flat[1]);
+  const handle = ([name, at]: readonly [string, Handle]) => <i key={name} className={isEdge(at) ? `dr-edge dr-edge--${name}` : `dr-handle dr-handle--${name}`} data-handle={name} style={{ cursor: cursorOf(at, deg) }} onPointerDown={(e) => draw.resize(e, at)} />;
+  return (
+    <span className={cx("dr-sel", draw.scaling && "is-scaling")} style={place(inShares(box, draw.paper))}>
+      {EDGES.filter(([, at]) => fits(at)).map(handle)}
+      {CORNERS.map((c) => (
+        <span key={c[0]} className={`dr-corner dr-corner--${c[0]}`}>
+          <i className={`dr-rot dr-rot--${c[0]}`} data-rot={c[0]} style={{ cursor: ROTATE }} title={`Rotate (${draw.hint("turnSteps")}: steps of 15°)`} onPointerDown={draw.rotate} />
+          {handle(c)}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/** The size or the angle while it changes, below the box and level on screen, however the box and the surface are turned. */
+function Note({ text, box, paper, turned }: { text: string; box: Box; paper: Paper; turned: number }) {
+  const down: P = turn([0, 1], -turned), c: P = [box.x + box.w / 2, box.y + box.h / 2];
+  const far = Math.max(...cornersOf(box).map((q) => (q[0] - c[0]) * down[0] + (q[1] - c[1]) * down[1]));
+  return <span className="dr-tip" style={{ left: pct((c[0] + down[0] * far) / paper.w), top: pct((c[1] + down[1] * far) / paper.h), "--turned": `${-turned}deg` }}>{text}</span>;
+}
