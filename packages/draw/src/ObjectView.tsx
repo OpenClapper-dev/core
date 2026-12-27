@@ -47,7 +47,9 @@ export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onType, onDo
   // Widths are thousandths of the surface's width, as in the render.
   if (o.kind === "rect" || o.kind === "ellipse") return <div {...common} className={cx("dr-obj", `dr-obj--${o.kind}`)} style={{ ...st, border: `calc(${(o.width * STROKE_UNIT * 0.1) / scale}cqw) solid ${c}`, background: o.fill != null ? colorCss(o.fill) : undefined }} />;
   if (o.kind === "text") {
-    const box: JSX.CSSProperties = { ...st, fontSize: `calc(${((o.size ?? TEXT_SIZE) * 0.1) / scale} * 1cqw)`, lineHeight: TEXT_LINE, padding: `${TEXT_PAD}em`, background: o.fill != null ? colorCss(o.fill) : undefined };
+    // The padding in the size itself, not in em: only the letters are drawn larger by a phone's text size (measure.ts, `textZoom`).
+    const size = ((o.size ?? TEXT_SIZE) * 0.1) / scale;
+    const box: JSX.CSSProperties = { ...st, fontSize: `calc(${size}cqw / var(--dr-text-zoom, 1))`, lineHeight: TEXT_LINE, padding: `${size * TEXT_PAD}cqw`, background: o.fill != null ? colorCss(o.fill) : undefined };
     if (!editing) return <div key="view" {...common} className="dr-obj dr-obj--text" style={box} onDblClick={onEdit}>{textLines(o).map((l, i) => <div key={i}>{l || "\u200b"}</div>)}</div>;
     return <div key="edit" data-obj={o.id} className={cx("dr-obj dr-obj--text is-editing", o.lines && "is-wrapped")} style={{ ...box, height: undefined, minHeight: box.height }} contentEditable="plaintext-only" spellcheck={false} ref={(el) => { if (el) startTyping(el, o.text ?? ""); }}
       onPointerDown={(e) => e.stopPropagation()} onInput={(e) => onType?.(typedIn(e.currentTarget))}

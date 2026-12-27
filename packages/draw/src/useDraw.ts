@@ -11,7 +11,7 @@ import type { Steps } from "./history.ts";
 import { DRAWN, emptyGroup, hasFill, newId, newText, objectFromDraft, placedStencil, type Draft, type DrawnKind } from "./make.ts";
 import { lockOf, underPoint } from "./locks.ts";
 import { can, freeOf, menuFor, type DrawMenuEntry, type MenuAction, type MenuKey } from "./menu.ts";
-import { measureIn, rgbOf, textFontReady } from "./measure.ts";
+import { measureIn, rgbOf, textFontReady, textZoom } from "./measure.ts";
 import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
@@ -577,6 +577,7 @@ export function useDraw(s: DrawSurface) {
     const doc = el.current?.ownerDocument;
     if (!doc || doc === page.current) return;
     page.current = doc;
+    doc.documentElement.style.setProperty("--dr-text-zoom", String(textZoom(doc)));
     const again = () => { if (page.current === doc) { seen.current = new WeakMap(); drawn((n) => n + 1); } };
     again();
     void textFontReady(doc).then((came) => { if (came) again(); });

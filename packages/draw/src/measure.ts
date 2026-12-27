@@ -30,6 +30,23 @@ export function measureIn(doc: Document): Measure {
   return m;
 }
 
+/**
+ * How much larger than asked for the page draws its letters: a phone's text size, which its web view puts on every
+ * font size but on no other length and not on a 2D canvas. The panels may follow it; a drawing's texts would grow out of
+ * their boxes, so they divide by it (`--dr-text-zoom`, ObjectView).
+ */
+export function textZoom(doc: Document): number {
+  const g = doc.createElement("canvas").getContext("2d"), el = doc.createElement("span"), word = "HHHHHHHHHH";
+  if (!g) return 1;
+  el.textContent = word;
+  el.style.cssText = "position:absolute;visibility:hidden;white-space:pre;letter-spacing:0;font:400 100px monospace";
+  doc.body.append(el);
+  g.font = "400 100px monospace";
+  const drawn = el.getBoundingClientRect().width, asked = g.measureText(word).width;
+  el.remove();
+  return drawn > 0 && asked > 0 ? Math.round((drawn / asked) * 100) / 100 : 1;
+}
+
 /** The font for these letters is there (true: it just arrived, so what was measured before is measured again). */
 export async function textFontReady(doc: Document, text = "a"): Promise<boolean> {
   const font = textFont(doc, REF);
