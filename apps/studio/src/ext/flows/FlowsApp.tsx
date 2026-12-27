@@ -95,7 +95,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const hist = useRef<History<FlowBody> | null>(null);
   const history = (hist.current ??= new History<FlowBody>());
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
-  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); void save(); } },
+  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
     { realtime: project?.canvas_live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setBody(b); } });
   async function save(): Promise<string | null> {
     pending.current = null;

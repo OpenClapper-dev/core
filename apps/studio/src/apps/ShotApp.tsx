@@ -100,7 +100,7 @@ export function ShotWindow({ f, files, bin, projectId, active, hosted }: { f: Fi
   const people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   // A shot is edited by one window at a time (one lock per file, whichever window edits it); others watch.
-  const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot({ project: projectId }); }, () => void flush(), { off: !shot, realtime: project?.canvas_live === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
+  const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot({ project: projectId }); }, () => flush(), { off: !shot, realtime: project?.canvas_live === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
   lockRef.current = lock;
   const readonly = shot && !lock.editing;
   const ro = readonly ? { inert: true, className: "sh-readonly" } : {};

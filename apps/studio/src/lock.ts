@@ -43,15 +43,18 @@ export interface EditLock {
 
 /**
  * Holds the lock of `file` for this window. `onFresh` gets the file as the server has it when this window starts
- * editing and, while it watches, whenever the file changed; `leave` saves what is pending as the window closes.
+ * editing and, while it watches, whenever the file changed; `leave` saves what is pending as the window closes, and
+ * the lock is let go when that has ended (lockLeft.ts).
  */
-export function useEditLock(file: FileRec, nameOf: (userId: string) => string, onFresh: (f: FileRec) => void, leave?: () => void, opts: { realtime?: boolean; onRemote?: (d: LiveDoc) => void; off?: boolean } = {}): EditLock {
+export function useEditLock(file: FileRec, nameOf: (userId: string) => string, onFresh: (f: FileRec) => void, leave?: () => unknown, opts: { realtime?: boolean; onRemote?: (d: LiveDoc) => void; off?: boolean } = {}): EditLock {
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
   const [editing, setEditing] = useState(false);
   const [by, setBy] = useState<string | null>(null);
   // When the shown lock ends (null: not known): a viewer reads it again then, so a missed message cannot keep it stale (#556).
   const [until, setUntil] = useState<string | null>(null);
   const held = useRef(false);
+  /** The lock being asked for, and whether the window is closed: then nothing takes it any more. */
+  const asking = useRef<Promise<unknown> | null>(null), closed = useRef(false);
   const seen = useRef(file.updated_at);
   const fresh = useRef(onFresh);
   fresh.current = onFresh;
@@ -71,8 +74,15 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
     if (always || f.updated_at !== seen.current) { seen.current = f.updated_at; fresh.current(f); }
   };
   const take = async (takeOver = false) => {
+    if (closed.current) return;
     try {
-      const r = await api.takeLock(file.id, holder, takeOver);
+      const ask = api.takeLock(file.id, holder, takeOver);
+      asking.current = ask;
+      // Without an answer (the page went away, the connection dropped) the server may have given it all the same.
+      const answered = () => { if (asking.current === ask) asking.current = null; };
+      const r = await ask.catch((e: unknown) => { if (e instanceof api.ApiError && e.status) answered(); throw e; });
+      answered();
+      if (closed.current) return;
       const was = held.current;
       held.current = r.ok;
       if (r.ok && was && sock.current?.readyState === WebSocket.OPEN) sock.current.send(JSON.stringify({ type: "held" }));
@@ -85,13 +95,19 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
   useEffect(() => {
     // A file that is not edited under a lock (a set, a location): this window simply edits.
     if (opts.off) { held.current = true; setEditing(true); return; }
-    void take();
+    closed.current = false;
+    void api.locksLeft.free(file.id).then(() => take());
     const renew = setInterval(() => { if (held.current) void take(); }, RENEW_MS);
     // (Editors renew; a window open somewhere keeps its lock as long as it is open: "Take over" ends that, #556.)
     const look = setInterval(() => { if (!held.current && !liveRef.current && !document.hidden) void reread(false).catch(() => {}); }, LOOK_MS);
-    const bye = () => { leaving.current?.(); if (held.current) void api.releaseLock(file.id, holder); };
-    window.addEventListener("pagehide", bye);
-    return () => { clearInterval(renew); clearInterval(look); window.removeEventListener("pagehide", bye); bye(); };
+    const gone = () => { leaving.current?.(); if (held.current || asking.current) api.locksLeft.leave(file.id, holder); };
+    window.addEventListener("pagehide", gone);
+    return () => {
+      clearInterval(renew); clearInterval(look); window.removeEventListener("pagehide", gone);
+      const last = leaving.current?.(), asked = asking.current;
+      closed.current = true;
+      if (held.current || asked) void api.locksLeft.close(file.id, holder, () => Promise.allSettled([last, asked]));
+    };
   }, [file.id]);
 
   // The live room: opened again when this window starts or stops editing (its role changes), and after a drop. In every

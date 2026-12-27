@@ -109,7 +109,7 @@ function Cut({ f, files, bin, projectId, active, startAt, setRoute }: { f: FileR
   const [, tick] = useState(0);
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
-  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); }, () => { if (pending.current) { clearTimeout(pending.current); void save(); } },
+  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
     { realtime: project?.canvas_live === "realtime", onRemote: (d) => { const b = { clips: [], holdMs: null, ...d.body } as TimelineBody; latest.current = b; setBody(b); } });
   const readonly = !lock.editing;
   async function save() {

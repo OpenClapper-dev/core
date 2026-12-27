@@ -1,5 +1,6 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
 import type { FrameValues } from "@openclapper/model";
+import { LocksLeft, pageShown } from "./lockLeft";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
@@ -144,6 +145,9 @@ export async function takeLock(id: string, holder: string, takeOver = false): Pr
 /** Lets go of the lock; sent with keepalive so it also goes out while the page closes. */
 export const releaseLock = (id: string, holder: string) =>
   fetch(`/api/files/${id}/lock?holder=${encodeURIComponent(holder)}`, { method: "DELETE", credentials: "same-origin", keepalive: true }).then(() => undefined, () => undefined);
+/** The locks this tab lets go of. */
+export const locksLeft = new LocksLeft(releaseLock, { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) }, { shown: () => pageShown(window) });
+if (typeof window !== "undefined") window.addEventListener("pageshow", (e) => { if (e.persisted) locksLeft.back(); });
 /** A save that holds the lock: the window's token goes along. */
 export const putFileLocked = (id: string, body: Record<string, unknown>, holder: string) =>
   request<{ file: FileRec }>(`/api/files/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: JSON.stringify(body) }).then((x) => x.file);

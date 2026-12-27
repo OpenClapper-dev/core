@@ -79,6 +79,8 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   const latest = useRef({ doc, baseId });
   latest.current = { doc, baseId };
   const held = useRef(false);
+  /** The lock being asked for, the save under way, and whether the window is closed: then nothing takes the lock any more (lockLeft.ts). */
+  const asking = useRef<Promise<unknown> | null>(null), saving = useRef<Promise<unknown> | null>(null), closed = useRef(false);
   /** The document the editor stands in: the render is drawn there. */
   const page = useRef<Document | null>(null);
 
@@ -104,8 +106,15 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   // The lock: taken when the window opens and on Edit, renewed while the window edits, let go on Stop editing and when it closes.
   /** `takeOver`: from another window of this person (#556); that window watches from then on. */
   const take = async (takeOver = false) => {
+    if (closed.current) return;
     try {
-      const r = await api.takeLock(file.id, holder, takeOver);
+      const ask = api.takeLock(file.id, holder, takeOver);
+      asking.current = ask;
+      // Without an answer (the page went away, the connection dropped) the server may have given it all the same.
+      const answered = () => { if (asking.current === ask) asking.current = null; };
+      const r = await ask.catch((e: unknown) => { if (e instanceof api.ApiError && e.status) answered(); throw e; });
+      answered();
+      if (closed.current) return;
       const was = held.current;
       held.current = r.ok;
       setEditing(r.ok);
@@ -182,14 +191,23 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   };
 
   useEffect(() => {
-    void take();
+    closed.current = false;
+    void api.locksLeft.free(file.id).then(() => take());
     // (A viewer with a live socket gets every change from it; the reading below is for "every 5 seconds" and for a dropped socket.)
     const renew = setInterval(() => { if (held.current) void take(); }, RENEW_MS);
     // A viewer reads the canvas again every few seconds, while its page is shown.
     const look = setInterval(() => { if (!held.current && !connectedRef.current && !document.hidden) void reread(false).catch(() => {}); }, POLL_MS);
-    const bye = () => { if (pending.current) { clearTimeout(pending.current); void save(); } if (held.current) void api.releaseLock(file.id, holder); };
-    window.addEventListener("pagehide", bye);
-    return () => { clearInterval(renew); clearInterval(look); window.removeEventListener("pagehide", bye); bye(); };
+    const last = () => { if (pending.current) { clearTimeout(pending.current); void save(); } };
+    const gone = () => { last(); if (held.current || asking.current) api.locksLeft.leave(file.id, holder); };
+    window.addEventListener("pagehide", gone);
+    return () => {
+      clearInterval(renew); clearInterval(look); window.removeEventListener("pagehide", gone);
+      last();
+      const asked = asking.current;
+      closed.current = true;
+      // The last save with its pictures ends first: they need the lock.
+      if (held.current || asked) void api.locksLeft.close(file.id, holder, () => Promise.allSettled([saving.current, asked]));
+    };
   }, []);
 
   const byId = useMemo(() => new Map(files.map((f) => [f.id, f])), [files]);
@@ -198,7 +216,8 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   const photos: PlaceablePhoto[] = files.filter((f) => f.type === "photo" && f.photo?.stored.preview).sort((a, b) => (b.photo!.taken_at ?? "").localeCompare(a.photo!.taken_at ?? ""))
     .map((f) => ({ id: f.id, name: f.name, label: labelOf(f), thumb: imageUrl(f.id, "thumbnail"), src: imageUrl(f.id, "preview") }));
 
-  async function save() {
+  function save(): Promise<void> { const p = store(); saving.current = p; return p; }
+  async function store() {
     pending.current = null;
     if (!held.current) return;
     const { doc: b, baseId: bid } = latest.current;
