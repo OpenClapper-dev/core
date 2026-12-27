@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "start" | "timeline" | "shot" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "board" | "start" | "timeline" | "shot" | "flows";
 
 export interface Scope {
   label: string;
@@ -25,12 +25,13 @@ export const SCOPES: Record<ScopeId, Scope> = {
   global: { label: "Everywhere", with: [] },
   wm: { label: "Windows (always live, like Everywhere)", with: [] },
   files: { label: "Files", with: [] },
-  panel: { label: "Files panel in a shot, set, location or timeline (after a click in it)", with: [] },
+  panel: { label: "Files panel in a shot, set, location, timeline, sketch or board (after a click in it)", with: [] },
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
   photo: { label: "Photo", with: ["framing"] },
   framing: { label: "Photo · framing", with: ["photo"] },
   sketch: { label: "Sketch", with: [] },
+  board: { label: "Board", with: [] },
   start: { label: "Start screens (an app opened without a file)", with: [] },
   timeline: { label: "Timeline (the zoom also in the Master timeline)", with: [] },
   shot: { label: "Shot · progression", with: [] },
@@ -181,6 +182,44 @@ export const SHORTCUTS = [
   { scope: "sketch", action: "zoomIn", keys: ["+", "="], display: "+", label: "Zoom in" },
   { scope: "sketch", action: "zoomOut", keys: ["-"], label: "Zoom out" },
   { scope: "sketch", action: "fit", keys: ["0"], label: "Fit the sketch into the view" },
+  // ---- Board (docs/features/board.md); the drawing module's keys as in a sketch
+  { scope: "board", action: "undo", keys: ["Mod+z"], label: "Undo" },
+  { scope: "board", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
+  { scope: "board", action: "select", keys: ["v"], label: "Move" },
+  { scope: "board", action: "scale", keys: ["k"], label: "Scale: every handle in proportion, line widths and text too" },
+  { scope: "board", action: "pen", keys: ["p"], label: "Pen" },
+  { scope: "board", action: "eraser", keys: ["e"], label: "Eraser" },
+  { scope: "board", action: "line", keys: ["l"], label: "Line" },
+  { scope: "board", action: "arrow", keys: ["a"], label: "Arrow" },
+  { scope: "board", action: "rect", keys: ["r"], label: "Rectangle" },
+  { scope: "board", action: "ellipse", keys: ["o"], label: "Ellipse" },
+  { scope: "board", action: "text", keys: ["t"], label: "Text" },
+  { scope: "board", action: "stencil", keys: ["s"], label: "Stencil" },
+  { scope: "board", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected objects" },
+  { scope: "board", action: "nudge", keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], display: "← → ↑ ↓", pass: true, label: "Move the selected objects by 1 px" },
+  { scope: "board", action: "nudgeMore", keys: ["Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown"], display: "Shift+← → ↑ ↓", pass: true, label: "Move the selected objects by 10 px" },
+  { scope: "board", action: "forward", keys: ["Mod+ArrowUp"], label: "Bring the selected objects forward, one step" },
+  { scope: "board", action: "backward", keys: ["Mod+ArrowDown"], label: "Send the selected objects backward, one step" },
+  { scope: "board", action: "front", keys: ["Mod+Shift+ArrowUp"], label: "Bring the selected objects to the front" },
+  { scope: "board", action: "back", keys: ["Mod+Shift+ArrowDown"], label: "Send the selected objects to the back" },
+  { scope: "board", action: "duplicate", keys: ["Mod+d"], label: "Duplicate the selected objects" },
+  { scope: "board", action: "group", keys: ["Mod+g"], label: "Group the selected objects" },
+  { scope: "board", action: "ungroup", keys: ["Mod+G"], label: "Ungroup" },
+  { scope: "board", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection, back to Move" },
+  { scope: "board", action: "type", keys: ["Enter"], pass: true, label: "Type in the selected text (or double-click it)" },
+  { scope: "board", action: "pick", keys: ["Shift+Click"], info: true, label: "Add an object to the selection, or leave it out" },
+  { scope: "board", action: "copyDrag", keys: ["Alt+Drag"], info: true, label: "Drag a copy" },
+  { scope: "board", action: "fromCentre", keys: ["Alt"], info: true, label: "Held while resizing: from the centre" },
+  { scope: "board", action: "noSnap", keys: ["Mod"], info: true, label: "Held while moving or resizing: no snapping" },
+  { scope: "board", action: "turnSteps", keys: ["Shift"], info: true, label: "Held while rotating: steps of 15°" },
+  { scope: "board", action: "hand", keys: [" "], info: true, label: "Held: drag the view" },
+  { scope: "board", action: "zoomWheel", keys: ["Mod+Wheel"], info: true, label: "Zoom at the pointer" },
+  { scope: "board", action: "zoomIn", keys: ["+", "="], display: "+", label: "Zoom in" },
+  { scope: "board", action: "zoomOut", keys: ["-"], label: "Zoom out" },
+  { scope: "board", action: "fit", keys: ["0"], label: "Show everything on the board" },
+  { scope: "board", action: "full", keys: ["1"], label: "Zoom to 100 %" },
+  { scope: "board", action: "toSelection", keys: ["z"], pass: true, label: "Show the selected objects" },
+  { scope: "board", action: "open", keys: ["Double-click"], info: true, label: "Open the placed file in its own window" },
 
   // ---- Start screens (docs/features/desktop.md)
   { scope: "start", action: "search", keys: ["/"], label: "Focus the search" },

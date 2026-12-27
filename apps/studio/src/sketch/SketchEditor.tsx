@@ -4,9 +4,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  Button, Checkbox, colorCss, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, Popover, PropertyLine, PropertyList, PropertySection, Segmented, Select, StatusBar, Switch, TextArea, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow,
+  Button, Checkbox, colorCss, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, PropertyLine, PropertyList, PropertySection, Segmented, Select, StatusBar, Switch, TextArea, Toolbar, ToolbarSpacer, ToolRail, cx, dockShow, useDropTargets, type Dragged,
 } from "@openclapper/design";
-import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, lookFilter, newId, NO_LOOK, PhotoGrid, StencilPicker, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
+import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, lookFilter, newId, NO_LOOK, StencilPicker, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
 import { GRID_PX, paperSize, resizePaper, type Look, type SketchBody, type SketchComment as Comment } from "@openclapper/model";
 import "./sketch.css";
 import { contextMenu } from "../hosts";
@@ -23,9 +23,6 @@ type ToolKey = Parameters<typeof keyFor<"sketch">>[1];
 const BLANK_ASPECTS: { label: string; ratio: number }[] = [{ label: "16:9", ratio: 16 / 9 }, { label: "4:3", ratio: 4 / 3 }, { label: "3:2", ratio: 1.5 }, { label: "1:1", ratio: 1 }, { label: "3:4", ratio: 3 / 4 }, { label: "9:16", ratio: 9 / 16 }, { label: "A4 landscape", ratio: 297 / 210 }, { label: "A4 portrait", ratio: 210 / 297 }];
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); };
 
-/** A photo of the project to put underneath; `label` is what it is called, `name` its file's. */
-export interface OfferedPhoto { id: string; name: string; label: string; thumb: string }
-
 export interface SketchEditorProps {
   body: SketchBody;
   /** Every change; the changed body comes back as `body`. */
@@ -33,8 +30,9 @@ export interface SketchEditorProps {
   /** The history of the body: a drag or a command is one step. */
   steps: Steps;
   base: BasePhoto | null;
-  photos: readonly OfferedPhoto[];
-  /** Sets or clears the base photo; the app keeps it as the sketch's base reference. */
+  /** The docked Files panel, where the photo underneath is chosen; and the photo a drag brings, if it brings one. */
+  photos: { panel: ComponentChildren; in: (d: Dragged) => string | null };
+  /** Puts a photo underneath, or takes it away; the app keeps it as the sketch's base reference. */
   onBase: (photoId: string | null) => void;
   title: ComponentChildren;
   me: { id: string; name: string };
@@ -83,7 +81,7 @@ export function SketchEditor(props: SketchEditorProps) {
 
   const [sel, setSel] = useState<string[]>([]);
   const [rootSel, setRootSel] = useState(false);
-  const [panels, setPanels] = usePanels("sketch", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
+  const [panels, setPanels] = usePanels("sketch", { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"], collapsed: true }], sizes: [1, 1] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { if (props.page && root.current) props.page.current = root.current.ownerDocument; });
@@ -165,11 +163,10 @@ export function SketchEditor(props: SketchEditorProps) {
 
   // ---------- The paper ----------
   const look = (l: Look, set: (l: Look) => void) => ([["exposure", "Exposure", -2, 2], ["contrast", "Contrast", -0.6, 0.6], ["saturation", "Saturation", -1, 1]] as const).map(([k, label, min, max]) => <PropertyLine key={k} label={label}><NumberSlider label={label} min={min} max={max} step={0.02} digits={2} value={l[k]} onChange={(v) => set({ ...l, [k]: v })} /></PropertyLine>);
-  const photoPicker = (value: string | null, onPick: (id: string) => void, label: string) => (
-    <Popover maxWidth={420} trigger={<Button size="sm" className="sk-pickphoto" icon="image" iconAfter="chevron-down"><span>{photos.find((p) => p.id === value)?.label ?? label}</span></Button>}>
-      <PhotoGrid photos={photos.map((p) => ({ ...p, title: p.label === p.name ? p.name : `${p.label} · ${p.name}` }))} value={value} onPick={onPick} />
-    </Popover>
-  );
+  /** The Files panel to choose the photo in. */
+  const pickPhoto = (label: string) => <Button size="sm" icon="image" onClick={() => setPanels(dockShow(panels, "files"))}>{label}</Button>;
+  const drops = useDropTargets(), photoIn = (d: Dragged) => (locked ? null : photos.in(d));
+  const under = drops.target("under", { accepts: (d) => !!photoIn(d), onDrop: (d) => props.onBase(photoIn(d)) });
   const [gridCell, setGridCell] = useState(surface.kind === "blank" && surface.grid ? surface.grid : 60);
   /** The view's zoom at which a paper of this size shows at `s` screen pixels per paper pixel (the stage is fitted to the view). */
   const zoomFor = (s: number, w: number, h: number) => {
@@ -208,7 +205,8 @@ export function SketchEditor(props: SketchEditorProps) {
     });
   };
   const setSurfaceKind = (k: "photo" | "blank") => {
-    if (k === surface.kind || k !== "blank") return;
+    if (k === surface.kind) return;
+    if (k === "photo") { setPanels(dockShow(panels, "files")); return; }
     // The paper and its photo change together: one step.
     props.steps.begin();
     change((b) => ({ ...b, surface: { kind: "blank", aspect: base?.aspect ?? 16 / 9, color: null } }));
@@ -228,12 +226,12 @@ export function SketchEditor(props: SketchEditorProps) {
           <PropertyLine><Segmented label="Surface" value={surface.kind} onChange={(v) => setSurfaceKind(v as "photo" | "blank")} options={[{ value: "photo", label: "Base photo" }, { value: "blank", label: "Blank" }]} /></PropertyLine>
           {photo ? (
             <>
-              <PropertyLine label="Photo">{photoPicker(base?.id ?? null, (id) => props.onBase(id), "Choose a photo")}</PropertyLine>
+              <PropertyLine label="Photo"><span className="sk-photoname" title={base?.name}>{base?.name ?? "Missing file"}</span>{pickPhoto("Change…")}</PropertyLine>
               {look(surface.look ?? NO_LOOK, (l) => setSurface({ kind: "photo", look: l }))}
             </>
           ) : surface.kind === "blank" && size && (
             <>
-              <PropertyLine label="Under">{photoPicker(null, (id) => { props.steps.begin(); setSurface({ kind: "photo" }); props.onBase(id); props.steps.end(); }, "Put a photo underneath…")}</PropertyLine>
+              <PropertyLine label="Under">{pickPhoto("Put a photo underneath…")}</PropertyLine>
               <PropertyLine label="Size">
                 <NumberInput size="sm" className="dr-px" aria-label="Width" value={Math.round(size[0])} unit="W" min={16} max={20000} step={10} commitOnBlur onChange={(w) => resize(w, size[1])} />
                 <NumberInput size="sm" className="dr-px" aria-label="Height" value={Math.round(size[1])} unit="H" min={16} max={20000} step={10} commitOnBlur onChange={(h) => resize(size[0], h)} />
@@ -283,8 +281,9 @@ export function SketchEditor(props: SketchEditorProps) {
   return (
     <div ref={root} className={cx("sk", props.hosted && "sk--hosted")}>
       <div className="sk-work">
-        <EditorLayout className="sk-editor" dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 340, left: 320, bottom: 260 }, panels: [
+        <EditorLayout className="sk-editor" dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { right: 340, left: 400, bottom: 260 }, panels: [
           { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={setTool} tools={[move, scaleTool, { separator: true }, ...rest.slice(0, 6), { separator: true }, ...rest.slice(6, 8), { separator: true }, ...rest.slice(8)]} /></div> },
+          { id: "files", title: "Files", icon: "folder", body: photos.panel },
           { id: "properties", title: "Properties", icon: "sliders", body: <PropertyList {...ro} className={cx("sk-inspector", ro.className)}>{propsTab}</PropertyList> },
           { id: "layers", title: "Layers", icon: "layers", body: <PropertyList {...ro} className={cx("sk-inspector", ro.className)}>{layersTab}</PropertyList> },
           { id: "comments", title: `Comments · ${comments.filter((c) => !c.resolved).length}`, icon: "comment", body: <PropertyList className="sk-inspector">{commentsTab}</PropertyList> },
@@ -300,7 +299,7 @@ export function SketchEditor(props: SketchEditorProps) {
             <Button size="sm" variant="quiet" icon="comment" selected={showC} aria-label={showC ? "Hide comments on the sketch" : "Show comments on the sketch"} title={showC ? "Hide comments on the sketch" : "Show comments on the sketch"} onClick={() => setShowC(!showC)}>{comments.filter((c) => !c.resolved).length || ""}</Button>
           </Toolbar>{narrow && !locked && <Toolbar className="sk-opts" aria-label="Tool options">{drawOptions}</Toolbar>}</>}
           canvas={<>
-            <div ref={view.fit} className="sk-fit dr-view" style={{ "--aspect": aspect }} {...view.props}>
+            <div ref={view.fit} className={cx("sk-fit dr-view", drops.over === "under" && "is-drop")} style={{ "--aspect": aspect }} {...view.props} {...under}>
               <div className="sk-stage" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z})`, "--inv": 1 / view.view.z }}>
                 <DrawObjects draw={draw} className={cx("sk-surface", surface.kind === "blank" && surface.color === null && !props.backdrop && "is-clear")} style={{ background: surface.kind === "blank" && surface.color !== null ? colorCss(surface.color) : undefined }}
                   remote={locked && props.remoteDraft?.tool !== "comment" ? props.remoteDraft : null}>

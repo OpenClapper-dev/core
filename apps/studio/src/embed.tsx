@@ -88,7 +88,7 @@ function Embedded({ file, projectId, workspaceId, live, me }: { file: api.FileRe
   if (!files || !current || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   return (
     <div className="sk-standalone">
-      <Editing live={live} file={current} files={files} projectId={projectId} active hosted me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
+      <Editing live={live} file={current} files={files} projectId={projectId} active hosted alone me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
       <Hosts />
     </div>
   );

@@ -81,7 +81,7 @@ export interface FileRec {
   id: string; project_id: string | null; home: boolean; type: string; name: string; container: string | null; internal_of: string | null; fixed: string | null;
   created_at: string; updated_at: string | null; created_by: string | null; deleted_at: string | null; lock: { by: string | null; until: string } | null;
   body_version: number; body?: Record<string, unknown>; refs?: FileRef[]; binned_with?: number;
-  /** A sketch: whether its picture and thumbnail are stored (it was saved in an editor; naming it is not that). */
+  /** A sketch or a board: whether its picture and thumbnail are stored (it was saved in an editor; naming it is not that). */
   rendered?: boolean;
   /** A photo's facts; absent on any other file. */
   photo?: PhotoFacts;
@@ -157,8 +157,8 @@ if (typeof window !== "undefined") window.addEventListener("pageshow", (e) => { 
 /** A save that holds the lock: the window's token goes along. */
 export const putFileLocked = (id: string, body: Record<string, unknown>, holder: string) =>
   request<{ file: FileRec }>(`/api/files/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: JSON.stringify(body) }).then((x) => x.file);
-/** A sketch's render or thumbnail. */
+/** The render or thumbnail of a sketch or a board. */
 export const putRender = (id: string, part: "render" | "thumbnail", image: Blob, holder: string) =>
-  request<{ file: FileRec }>(`/api/sketches/${id}/${part}`, { method: "PUT", headers: { "content-type": image.type || "application/octet-stream", "x-lock-holder": holder }, body: image }).then((x) => x.file);
-/** Where a sketch's render or thumbnail is, versioned by the file's last change so a new one is fetched. */
-export const renderUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "render") => `/api/sketches/${f.id}/image?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;
+  request<{ file: FileRec }>(`/api/files/${id}/render/${part}`, { method: "PUT", headers: { "content-type": image.type || "application/octet-stream", "x-lock-holder": holder }, body: image }).then((x) => x.file);
+/** Where the render or thumbnail of a sketch or a board is, versioned by the file's last change so a new one is fetched. */
+export const renderUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "render") => `/api/files/${f.id}/render?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;

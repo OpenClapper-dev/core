@@ -20,7 +20,7 @@ interface Entry { remove?: boolean; id?: string; name?: string; type?: string; o
 interface Change { what: string; from?: string; to?: string; added?: string[]; removed?: string[]; cost?: string }
 interface Item { key: string; kind: "new" | "changed" | "removed"; before?: Definition; name: string; after: PropertyDef; changes: Change[]; problems: string[]; /** What is left of the values that do not fit a change: null clears one. */ values?: Record<string, PropertyValue | null> }
 
-const REF_TARGETS = ["set", "location", "shot", "photo", "sketch", "collection", "timeline"];
+const REF_TARGETS = ["set", "location", "shot", "photo", "sketch", "board", "collection", "timeline"];
 const slim = (d: Definition) => ({
   id: d.id, name: d.name, type: d.def.field,
   ...(d.def.options ? { options: d.def.options.map((o) => o.label) } : {}),

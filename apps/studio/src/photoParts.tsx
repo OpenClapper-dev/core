@@ -94,6 +94,8 @@ export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<
     const base = f.refs?.find((r) => r.kind === "base")?.to, photo = base ? map.get(base) : undefined;
     return photo ? thumbOf(photo, files, map) : null;
   }
+  // A board once it was saved; one with nothing on it has no picture.
+  if (f.type === "board") return f.rendered && (f.body as { objects?: unknown[] } | undefined)?.objects?.length ? renderUrl(f, "thumbnail") : null;
   // A shot, a set or a location: its cover's own thumbnail (cards draw it whole, CoverArt).
   const c = coverOf(f, map);
   const to = c ? map.get(c.to) : undefined;

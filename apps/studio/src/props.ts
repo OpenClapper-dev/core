@@ -13,9 +13,9 @@ import { saveInOrder } from "./saving";
 export interface Definition { id: string; name: string; def: PropertyDef; file: FileRec }
 
 /** File types a property can be attached to, in the order the catalogue offers them. */
-export const PROPERTY_TYPES = ["shot", "photo", "collection", "sketch", "set", "location", "timeline", "folder"];
+export const PROPERTY_TYPES = ["shot", "photo", "collection", "sketch", "board", "set", "location", "timeline", "folder"];
 /** File types a naming pattern exists for. */
-export const NAMED_TYPES = ["shot", "photo", "collection", "folder", "sketch", "set", "location", "timeline", "filter"];
+export const NAMED_TYPES = ["shot", "photo", "collection", "folder", "sketch", "board", "set", "location", "timeline", "filter"];
 
 const definitionsIn = (files: readonly FileRec[] | null): Definition[] => definitionsAmong(files ?? []);
 

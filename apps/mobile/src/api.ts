@@ -189,7 +189,7 @@ export async function putPhotoPart(id: string, part: ImageSize, file: File, type
   }
 }
 /** A sketch's render or thumbnail, versioned by the file's last change; load it with `authHeaders()`. */
-export const sketchImageUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "thumbnail") => `${API_URL}/api/sketches/${f.id}/image?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;
+export const sketchImageUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "thumbnail") => `${API_URL}/api/files/${f.id}/render?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;
 /** The address that opens a page of the Studio in a web view, signed in with this session (GET /api/web). */
 export const webUrl = (path: string) => `${API_URL}/api/web?to=${encodeURIComponent(path)}`;
 /** Where an image of a photo is; load it with `authHeaders()`. */

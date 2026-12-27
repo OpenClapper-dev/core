@@ -3,7 +3,8 @@
 // a project "Stock demo", some of them in collections. The three images of each photo are the same
 // picture at 400, 2048 and 4000 px, as a client would make them; EXIF is stated as the camera would
 // write it, so each photo gets an angle of view. Then sketches (one on paper, one on a photo) and a shot with an
-// internal sketch and a progression, in a timeline; a sketch gets its picture when it is first saved in the editor. Ids come from the seed names, so a re-run adds
+// internal sketch and a progression, in a timeline, and a set, a location and a board with files placed on it; a sketch and
+// a board get their picture when they are first saved in the editor. Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
 import { createHash } from "node:crypto";
@@ -87,4 +88,18 @@ if (COUNT > 1) {
   await file("shot:seed", "shot", "Opening, on the quay", { refs: [photo(0), uuid("progression:seed"), uuid("sketch:inside")].map((to) => ({ kind: "content", to })) });
   await file("timeline:seed", "timeline", "First cut", { body: { clips: [{ id: "a", file: uuid("shot:seed"), ms: 2000 }, { id: "b", file: uuid("sketch:marks"), ms: 2000 }], holdMs: null }, refs: [{ kind: "clip", to: uuid("shot:seed"), data: { clip: "a" } }, { kind: "clip", to: uuid("sketch:marks"), data: { clip: "b" } }] });
 }
-console.log("Sketches, a shot and a timeline are in it.");
+if (COUNT > 5) {
+  await file("location:seed", "location", "Old harbour", { refs: [photo(3), photo(4)].map((to) => ({ kind: "content", to })) });
+  await file("set:seed", "set", "The quay", { refs: [{ kind: "content", to: photo(4) }] });
+  // On a board 1 is 1000 px. A placed file's height follows its picture when the board is opened.
+  const placed = (id, to, x, y, w, more = {}) => box(id, "file", "", x, y, w, 0.27, { file: to, stroke: 0, width: 0, ...more });
+  const objects = [
+    box("title", "text", "", -0.62, -0.62, 0.6, 0.08, { text: "The quay, first look", size: 56, width: 0, stroke: 0 }),
+    placed("set", uuid("set:seed"), -0.62, -0.46, 0.32), placed("place", uuid("location:seed"), -0.26, -0.46, 0.32), placed("shot", uuid("shot:seed"), 0.1, -0.46, 0.32),
+    placed("p0", photo(0), -0.62, -0.1, 0.32, { through: { frame: "taken", as: "outline" } }), placed("p3", photo(3), -0.26, -0.1, 0.32, { through: { frame: "taken", as: "crop" } }), placed("p1", photo(1), 0.1, -0.1, 0.32), placed("p0b", photo(0), 0.6, -0.46, 0.32),
+    placed("marks", uuid("sketch:marks"), 0.6, -0.1, 0.32),
+    box("arrow", "arrow", "Arrow", 0.44, -0.33, 0.14, 0.001, { pts: [0, 0, 1, 0], stroke: 2 }),
+  ];
+  await file("board:seed", "board", "Quay board", { body: { surface: { color: null, grid: 50 }, objects }, refs: [...new Set(objects.flatMap((o) => (o.file ? [o.file] : [])))].map((to) => ({ kind: "placed", to })) });
+}
+console.log("Sketches, a shot, a timeline and a board are in it.");
