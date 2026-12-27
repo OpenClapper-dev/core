@@ -52,6 +52,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 - `AppIcon` draws the glyph below 20 px, where a picture is noise, and while a picture cannot be loaded (a sketch not rendered yet).
 - The three choices (rows, cards, the mark's size) are the person's: Settings, Appearance, kept with the account (`rowArt`, `cardArt`, `cardMark`).
 - **One function decides**: `useFileArt(files, map)` (`apps/studio/src/fileArt.tsx`) hands out `icon(file)` for a row and `card(file)` to spread on `FileCard`. Whatever lists files uses it and never picks between a thumbnail and an icon itself.
+- **A card shows more under the pointer** (`FileCard`): a collection is a `stack` whose photos follow each other, with "n / count"; a shot shown by its progression has a `scrub`, its stage at the time the pointer stands for, with that time in the corner (#570). Both have the same line. What a `scrub` needs is loaded when the pointer comes, never for a grid beforehand.
 
 Special cases:
 
