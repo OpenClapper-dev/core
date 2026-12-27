@@ -4,7 +4,7 @@
 // elements (packages/model, scriptEdit.ts), and only the paragraphs that changed are written back. The one exception is
 // composition (dead keys, input methods), which a page cannot take over: there the browser writes, and what it wrote is read
 // when it is done. Reaches for no global document: a window may stand in an OS window of its own.
-import { before, caret, isAside, isCaret, isCaps, sceneNumbers, type Pos, type ScriptElement, type Span } from "@openclapper/model";
+import { before, caret, ELEMENT_TYPES, isAside, isCaret, isCaps, sceneNumbers, type ElementType, type Pos, type ScriptElement, type Span } from "@openclapper/model";
 
 export interface SurfaceEvents {
   /** An input over a selection. The answer (through `show`) is the caller's. */
@@ -132,6 +132,12 @@ export class ScriptSurface {
     r.setStart(t, from); r.setEnd(t, to);
     return r;
   }
+  /** The tag under a point of the screen: its element and its place among that one's tags. */
+  tagUnder(x: number, y: number, target: EventTarget | null): { i: number; n: number } | null {
+    const p = (target as Element | null)?.closest?.<HTMLParagraphElement>(".sc-p"), i = p ? this.nodes.indexOf(p) : -1;
+    const n = i < 0 ? -1 : (this.els[i].tags ?? []).findIndex((t) => [...(this.rangeOf(i, t.from, t.to)?.getClientRects() ?? [])].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom));
+    return n < 0 ? null : { i, n };
+  }
   /** Scrolls the place into sight, with some lines around it; `top`: to the upper part of the window. */
   reveal(pos: Pos, top = false) {
     const pane = this.box.closest<HTMLElement>(".sc-pane");
@@ -218,14 +224,27 @@ export class ScriptSurface {
 
 // ---------- Matches of a search, drawn without touching the text ----------
 
-const marked = new Map<object, { all: Range[]; at: Range | null }>();
-/** Marks ranges for one window (`owner`); the browser keeps one set per name for the page. */
-export function markRanges(view: Window & typeof globalThis, owner: object, all: Range[], at: Range | null) {
-  if (all.length || at) marked.set(owner, { all, at }); else marked.delete(owner);
+const marked = new Map<string, Map<object, Range[]>>();
+/** Tags lie under what a search found, and both under the place that is looked at. */
+const OVER: Record<string, number> = { "sc-match": 1, "sc-match-at": 2, "sc-place": 1 };
+/** Marks ranges under a name (`::highlight(name)`) for one window (`owner`); the browser keeps one set per name for the page. */
+export function mark(view: Window & typeof globalThis, owner: object, name: string, ranges: Range[]) {
+  let of = marked.get(name);
+  if (!ranges.length && !of?.has(owner)) return;
+  if (!of) marked.set(name, of = new Map());
+  if (ranges.length) of.set(owner, ranges); else of.delete(owner);
   const css = view.CSS as typeof CSS & { highlights?: Map<string, unknown> }, H = (view as unknown as { Highlight?: new (...r: Range[]) => { priority: number } }).Highlight;
   if (!css.highlights || !H) return;
-  const every = [...marked.values()], now = new H(...every.flatMap((m) => m.at ?? []));
-  now.priority = 1;
-  css.highlights.set("sc-match", new H(...every.flatMap((m) => m.all)));
-  css.highlights.set("sc-match-at", now);
+  // Added one by one: a spread over thousands of ranges is one call with thousands of arguments.
+  const h = new H() as { priority: number; add: (r: Range) => void };
+  h.priority = OVER[name] ?? 0;
+  for (const list of of.values()) for (const r of list) h.add(r);
+  css.highlights.set(name, h);
+}
+export function markRanges(view: Window & typeof globalThis, owner: object, all: Range[], at: Range | null) { mark(view, owner, "sc-match", all); mark(view, owner, "sc-match-at", at ? [at] : []); }
+/** Marks every tag of the elements a surface shows, by category; without elements it takes the window's marks away. */
+export function markTags(view: Window & typeof globalThis, owner: object, s: ScriptSurface | null, els: Els) {
+  const by = new Map<ElementType, Range[]>(ELEMENT_TYPES.map((t) => [t, []]));
+  if (s) els.forEach((e, i) => { for (const t of e.tags ?? []) { const r = s.rangeOf(i, t.from, t.to); if (r) by.get(t.as)!.push(r); } });
+  for (const [t, ranges] of by) mark(view, owner, `sc-tag-${t}`, ranges);
 }

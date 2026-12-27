@@ -22,7 +22,7 @@ import { tagText, wordKey } from "./scriptTags.ts";
 /** What a script names: its headings' places are sets, its cues characters, its tags the rest. */
 export const NAME_TYPES = ["set", ...ELEMENT_TYPES] as const;
 export type NameType = "set" | ElementType;
-export const NAME_LABELS: Record<NameType, [string, string]> = { set: ["Set", "Sets"], ...BREAKDOWN_LABELS };
+export const NAME_LABELS: Record<NameType, [string, string]> = { ...BREAKDOWN_LABELS, set: ["Set", "Sets"] };
 
 type Els = readonly ScriptElement[];
 export interface Place { i: number; from: number; to: number }
@@ -221,10 +221,15 @@ export function compare(input: CompareInput): Comparison {
   // A name that is new where another one stood, which the script has no more: that one was renamed, perhaps.
   const renamed = new Map<string, { key: string; name: string; file: string }>();
   if (was) {
-    const usedFiles = new Set(all.flatMap((n) => n.file ?? linked(n)?.file ?? []));
-    const lost = namesIn(was.elements, (id) => live.has(id)).flatMap((n) => { const l = keys.has(n.key) || n.file ? null : linked(n); return l && !usedFiles.has(l.file) ? [{ n, l, ids: new Set(n.at.map((p) => was.elements[p.i].id)) }] : []; });
-    const pairs = lost.length ? all.filter((n) => !n.file && !linked(n) && !byName.has(n.key)).flatMap((n) => lost.flatMap((x) => {
-      const hits = x.n.type === n.type ? n.at.filter((p) => x.ids.has(els[p.i].id)).length : 0;
+    const wasNames = namesIn(was.elements, (id) => live.has(id)), wasKeys = new Set(wasNames.map((n) => n.key));
+    // How many of the script's names each file stands for.
+    const used = new Map<string, number>();
+    for (const n of all) { const f = n.file ?? linked(n)?.file; if (f) used.set(f, (used.get(f) ?? 0) + 1); }
+    const lost = wasNames.flatMap((n) => { const l = keys.has(n.key) || n.file ? null : linked(n); return l ? [{ n, l, ids: new Set(n.at.map((p) => was.elements[p.i].id)) }] : []; });
+    const pairs = lost.length ? all.filter((n) => !n.file && !wasKeys.has(n.key) && (linked(n) || !byName.has(n.key))).flatMap((n) => lost.flatMap((x) => {
+      // One that was called so before (rolled back): the file has both names already, and goes back to this one.
+      const had = linked(n)?.file, fits = had ? had === x.l.file && used.get(had) === 1 && nameKey(n.type, live.get(had)!.name) === x.n.key : !used.has(x.l.file);
+      const hits = fits && x.n.type === n.type ? n.at.filter((p) => x.ids.has(els[p.i].id)).length : 0;
       return hits * 2 >= n.at.length && hits > 0 ? [{ n, x, hits }] : [];
     })).sort((a, b) => b.hits - a.hits) : [];
     const taken = new Set<string>();
@@ -234,7 +239,8 @@ export function compare(input: CompareInput): Comparison {
   const skipped = new Set(state.skipped), before = new Map<NameType, Name[]>();
   const names = all.map((n): NameCase => {
     if (n.file) return { n, kind: "tagged", standard: `file:${n.file}` };
-    const l = state.names[n.key];
+    const l = state.names[n.key], back = linked(n) && renamed.get(n.key);
+    if (back) return { n, kind: "rename", was: back, link: l, standard: skipped.has(n.key) ? "skip" : "rename" };
     if (linked(n)) return { n, kind: "known", link: l, standard: `file:${l.file}` };
     const std = (x: string) => (skipped.has(n.key) ? "skip" : x), exact = byName.get(n.key);
     if (exact) return { n, kind: "link", standard: std(`file:${exact.id}`) };
@@ -404,7 +410,7 @@ export function reviewOf(cmp: Comparison, choices: Choices, newId: (key: string)
     else if (c === "make") { const id = newId(x.n.key); make.push({ id, type: x.n.type, name: x.n.name }); r = { file: id, makes: true }; }
     else if (c === "restore") { restore.add(x.link!.file); r = { file: x.link!.file, makes: false }; }
     else if (c === "rename") { const f = live.get(x.was!.file)!; if (f.name !== x.n.name) rename.push({ id: f.id, from: f.name, to: x.n.name }); r = { file: f.id, makes: false }; }
-    else r = { file: null, makes: false };
+    else r = { file: x.link && live.has(x.link.file) ? x.link.file : null, makes: false };
     is.set(x.n.key, r);
     return r;
   };

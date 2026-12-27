@@ -53,7 +53,7 @@ export function Combobox({ options = [], value, onChange, onCreate, placeholder,
       <span className={cx("oc-input", size !== "md" && "oc-input--" + size, invalid && "is-invalid", disabled && "is-disabled", className)}>
         <input className="oc-input__el" role="combobox" aria-expanded={open} aria-invalid={invalid || undefined} disabled={disabled} placeholder={placeholder}
           value={open && query ? query : (!query ? (current ? current.label : value ?? "") : query)}
-          onFocus={() => setOpen(true)} onClick={() => setOpen(true)} onBlur={() => { setOpen(false); setQuery(""); }}
+          onFocus={e => { setOpen(true); e.currentTarget.select(); }} onClick={e => { setOpen(true); if (!query) e.currentTarget.select(); }} onBlur={() => { setOpen(false); setQuery(""); }}
           onInput={e => { setQuery(e.currentTarget.value); setCursor(0); setOpen(true); }} onKeyDown={onKey} />
         <Icon name="chevron-down" />
       </span>

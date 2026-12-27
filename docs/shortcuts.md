@@ -232,6 +232,17 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Alt + 8 | Make it a section |
 | Alt + 9 | Make it a synopsis |
 | Alt + 0 | Make it a note |
+| Alt + Shift + 1 | Tag the selected words, or the word at the caret, as a character |
+| Alt + Shift + 2 | Tag the selected words, or the word at the caret, as an extra |
+| Alt + Shift + 3 | Tag the selected words, or the word at the caret, as a prop |
+| Alt + Shift + 4 | Tag the selected words, or the word at the caret, as a vehicle |
+| Alt + Shift + 5 | Tag the selected words, or the word at the caret, as a costume |
+| Alt + Shift + 6 | Tag the selected words, or the word at the caret, as make-up |
+| Alt + Shift + 7 | Tag the selected words, or the word at the caret, as an animal |
+| Alt + Shift + 8 | Tag the selected words, or the word at the caret, as a sound |
+| Alt + Shift + 9 | Tag the selected words, or the word at the caret, as a special effect |
+| Alt + Shift + 0 | Tag the selected words, or the word at the caret, as set dressing |
+| Alt + T | What the tag at the caret stands for; with words selected, to the buttons that tag them |
 | Alt + ↑ | To the scene before |
 | Alt + ↓ | To the next scene |
 | Ctrl + F | Find in the script |

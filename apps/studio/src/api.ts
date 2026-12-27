@@ -1,5 +1,5 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
-import type { FrameValues, PhotoFrame } from "@openclapper/model";
+import type { BreakdownPlan, BreakdownState, FrameValues, PhotoFrame } from "@openclapper/model";
 import { LocksLeft, pageShown } from "./lockLeft.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
@@ -85,6 +85,8 @@ export interface FileRec {
   rendered?: boolean;
   /** When they were made. */
   rendered_at?: string;
+  /** A script's last breakdown, null before the first. */
+  breakdown?: string | null;
   /** A photo's facts; absent on any other file. */
   photo?: PhotoFacts;
   /** Property values by definition id (lists read with values=1, single files always). */
@@ -119,7 +121,7 @@ export const setValuesOn = (ids: string[], values: Record<string, unknown>) => s
 /** Every frame of a photo at once; whether the one it was taken with is hidden goes with them. */
 export const putPhotoFrames = (id: string, b: { frames: readonly PhotoFrame[]; taken_hidden: boolean }) => send<{ file: FileRec }>("PUT", `/api/photos/${id}/frames`, b).then((x) => x.file);
 export const fetchFile = (id: string) => get<{ file: FileRec }>(`/api/files/${id}`).then((x) => x.file);
-export const fetchBin = (r: Root) => get<{ files: FileRec[] }>(`/api/files?${rootQuery(r)}&bin=1`).then((x) => x.files);
+export const fetchBin = (r: Root) => get<{ files: FileRec[] }>(`/api/files?${rootQuery(r)}&bin=1&values=1`).then((x) => x.files);
 /** Make an internal file a file of its root (one-way): at the top level, or in a container. */
 export const releaseFile = (id: string, container: string | null = null) => send<{ file: FileRec }>("POST", `/api/files/${id}/release`, { container }).then((x) => x.file);
 export const fetchUses = (id: string) => get<{ uses: FileUse[] }>(`/api/files/${id}/uses`).then((x) => x.uses);
@@ -145,7 +147,7 @@ export const changePassword = (current: string, password: string) => send<unknow
 // ---------- Checkpoints (docs/features/script.md) ----------
 
 /** A copy of a file's body to go back to. `name` empty: shown by its time; `auto`: set by the app before a roll back. */
-export interface Checkpoint { id: string; name: string; auto: boolean; created_at: string; created_by: string | null }
+export interface Checkpoint { id: string; name: string; auto: boolean; created_at: string; created_by: string | null; /** When it was broken down. */ broken_down: string | null; /** The last breakdown was made from it: it stays, the next is compared with it. */ last: boolean }
 export const fetchCheckpoints = (id: string) => get<{ checkpoints: Checkpoint[] }>(`/api/files/${id}/checkpoints`).then((x) => x.checkpoints);
 export const fetchCheckpoint = (id: string, checkpoint: string) => get<{ checkpoint: Checkpoint & { body: Record<string, unknown> } }>(`/api/files/${id}/checkpoints/${checkpoint}`).then((x) => x.checkpoint);
 /** Sets one of the file as it is stored (`holder`: this window's lock), or names one that is there. */
@@ -155,6 +157,14 @@ export const deleteCheckpoint = (id: string, checkpoint: string) => send<unknown
 /** Rolls the file back to one; `kept`: the checkpoint that holds what it was before, null when one did already. */
 export const restoreCheckpoint = (id: string, checkpoint: string, holder: string) =>
   request<{ file: FileRec; kept: string | null }>(`/api/files/${id}/checkpoints/${checkpoint}/restore`, { method: "POST", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: JSON.stringify({ id: crypto.randomUUID() }) });
+
+/** A breakdown of a script (docs/features/script.md): the checkpoint it was made from (null: deleted since) and what it settled. */
+export interface Breakdown { id: string; checkpoint: string | null; at: string; by: string | null; state: BreakdownState }
+export const fetchBreakdown = (id: string) => get<{ breakdown: Breakdown | null }>(`/api/files/${id}/breakdown`).then((x) => x.breakdown);
+/** Applies a reviewed plan, whole or not at all; 409 with `problems` when the project changed since. Safe to send again: the plan's id is done once. */
+export const breakDown = (id: string, checkpoint: string, plan: BreakdownPlan) => send<{ breakdown: Breakdown }>("POST", `/api/files/${id}/checkpoints/${checkpoint}/breakdown`, plan).then((x) => x.breakdown);
+export interface Problem { file: string; name: string; reason: string }
+export const undoBreakdown = (id: string, breakdown: string) => send<{ breakdown: Breakdown | null; binned: number; restored: number; changed: number; left: number }>("DELETE", `/api/files/${id}/breakdown/${breakdown}`);
 
 // ---------- Sketches and the edit lock (docs/features/sketch.md) ----------
 

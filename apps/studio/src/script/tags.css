@@ -1,0 +1,58 @@
+/* Tags in the text, their buttons and card, the panel Elements and what a heading is linked to (docs/features/script.md, "Tagging").
+   The ground says the category, and the line too where two share a colour (dotted). The words keep the text’s colour. */
+.sc-cat--character { --tag: var(--cat-8); }
+::highlight(sc-tag-character) { background-color: color-mix(in srgb, var(--cat-8) 20%, transparent); text-decoration: underline 2px var(--cat-8); }
+.sc-cat--extra { --tag: var(--cat-3); }
+::highlight(sc-tag-extra) { background-color: color-mix(in srgb, var(--cat-3) 20%, transparent); text-decoration: underline 2px var(--cat-3); }
+.sc-cat--prop { --tag: var(--cat-6); }
+::highlight(sc-tag-prop) { background-color: color-mix(in srgb, var(--cat-6) 20%, transparent); text-decoration: underline 2px var(--cat-6); }
+.sc-cat--vehicle { --tag: var(--cat-7); }
+::highlight(sc-tag-vehicle) { background-color: color-mix(in srgb, var(--cat-7) 20%, transparent); text-decoration: underline 2px var(--cat-7); }
+.sc-cat--costume { --tag: var(--cat-4); }
+::highlight(sc-tag-costume) { background-color: color-mix(in srgb, var(--cat-4) 20%, transparent); text-decoration: underline 2px var(--cat-4); }
+.sc-cat--makeup { --tag: var(--cat-7); }
+::highlight(sc-tag-makeup) { background-color: color-mix(in srgb, var(--cat-7) 20%, transparent); text-decoration: underline 2px dotted var(--cat-7); }
+.sc-cat--animal { --tag: var(--cat-1); }
+::highlight(sc-tag-animal) { background-color: color-mix(in srgb, var(--cat-1) 20%, transparent); text-decoration: underline 2px var(--cat-1); }
+.sc-cat--sound { --tag: var(--cat-2); }
+::highlight(sc-tag-sound) { background-color: color-mix(in srgb, var(--cat-2) 20%, transparent); text-decoration: underline 2px var(--cat-2); }
+.sc-cat--effect { --tag: var(--cat-5); }
+::highlight(sc-tag-effect) { background-color: color-mix(in srgb, var(--cat-5) 20%, transparent); text-decoration: underline 2px var(--cat-5); }
+.sc-cat--dressing { --tag: var(--cat-3); }
+::highlight(sc-tag-dressing) { background-color: color-mix(in srgb, var(--cat-3) 20%, transparent); text-decoration: underline 2px dotted var(--cat-3); }
+/* The place a row of the review is about. */
+::highlight(sc-place) { background-color: var(--match); color: var(--match-text); }
+.sc-text.is-tag { cursor: pointer; }
+
+.sc-tagbar { position: absolute; z-index: 5; display: flex; gap: var(--space-1); padding: var(--space-1); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
+.sc-tagbar__b { display: grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; border: 0; border-bottom: 3px solid var(--tag); border-radius: var(--radius-sm); background: none; color: var(--text); cursor: pointer; }
+.sc-tagbar__b:is(.sc-cat--makeup, .sc-cat--dressing) { border-bottom-style: dotted; }
+.sc-tagbar__b:hover { background: var(--wash-strong-hover); } .sc-tagbar__b:active { background: var(--wash-strong-pressed); }
+.sc-tagbar__b:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+
+.sc-tagcard { position: absolute; z-index: 6; box-sizing: border-box; width: 310px; max-width: 100%; display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4); border: var(--border-w) solid var(--border-control); border-top: 3px solid var(--tag); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); font-family: var(--font-sans); font-size: var(--font-size-sm); line-height: var(--leading-ui); cursor: default; }
+.sc-tagcard > header { display: flex; align-items: center; gap: var(--space-3); width: 100%; } .sc-tagcard > header > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sc-tagcard > p { margin: 0; color: var(--text-secondary); }
+.sc-tagcard > footer { display: flex; flex-wrap: wrap; gap: var(--space-3); } .sc-tagcard > footer:empty { display: none; }
+.sc-tagcard__row { display: grid; grid-template-columns: 8ch minmax(0, 1fr); align-items: center; gap: var(--space-3); width: 100%; } .sc-tagcard__row > :last-child { width: 100%; }
+
+/* Above the heading with the caret. */
+.sc-chip { position: absolute; right: 0; z-index: 4; display: flex; align-items: center; gap: var(--space-2); max-width: 100%; border-radius: var(--radius-control); background: var(--surface); font-family: var(--font-sans); font-size: var(--font-size-2xs); }
+.sc-chip .oc-btn { max-width: 30ch; overflow: hidden; }
+.sc-chip__none { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); color: var(--text-secondary); }
+.sc-scene > .sc-scene__place, .sc-scene > .sc-scene__when { grid-column: 2; }
+.sc-scene__mark { grid-area: 1 / 3 / 3 / 4; align-self: center; color: var(--text-secondary); }
+
+.sc-elements { padding: var(--space-2); } .sc-elements > .oc-input { width: 100%; margin-bottom: var(--space-2); }
+.sc-elements__head { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--row-h); padding: 0 var(--space-3); border: 0; border-left: 3px solid var(--tag, var(--border-control)); background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.sc-elements__head > span { flex: 1; } .sc-elements__head > small { font-weight: 400; color: var(--text-secondary); }
+:is(.sc-cat--makeup, .sc-cat--dressing) > .sc-elements__head { border-left-style: dotted; }
+.sc-elements__head:hover { background: var(--wash-hover); } .sc-elements__head:active { background: var(--wash-pressed); }
+.sc-elements__head:focus-visible, .sc-element:focus-visible { outline: none; box-shadow: var(--ring-inset); }
+.sc-elements ul { margin: 0 0 var(--space-3); padding: 0; list-style: none; }
+.sc-element { display: flex; align-items: center; gap: var(--space-3); min-height: var(--row-h); padding: 0 var(--space-2) 0 var(--space-4); border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-sm); }
+.sc-element:hover { background: var(--wash-hover); } .sc-element:active:not(:has(button:active)) { background: var(--wash-pressed); }
+.sc-element.is-current { background: var(--selection); } .sc-element.is-current:hover { background: var(--selection-hover); } .sc-element.is-current:active:not(:has(button:active)) { background: var(--selection-pressed); }
+.sc-element small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.sc-element__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sc-element__name > small { margin-left: var(--space-3); }
+.sc-element__none { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-sm); color: var(--text-secondary); }

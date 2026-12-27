@@ -165,6 +165,21 @@ test("a cut scene goes to the bin, or is kept as omitted when shots name it; bac
   assert.deepEqual(said(p.review(body(...BASE))), []);
 });
 
+test("rolled back, a renamed character gets its old name back, asked once", () => {
+  const p = new Project(), anne = body(...BASE.map((x) => (x.type === "character" && /anna/i.test(x.text) ? { ...x, text: "ANNE" } : x)));
+  p.apply(body(...BASE));
+  const id = p.named("ANNA").id;
+  p.apply(anne);
+  const r = p.review(body(...BASE));
+  assert.deepEqual([said(r), row(r, "character:anna").choice, row(r, "character:anna").was], [["rename character ANNA"], "rename", "ANNE"]);
+  p.apply(body(...BASE), { "character:anna": `file:${id}` });
+  assert.deepEqual([p.files.get(id)!.name, said(p.review(body(...BASE)))], ["ANNE", []]);
+  // Two names of one file, merged once: one of them gone renames nothing.
+  const q = new Project(), hall = q.add("set", "HALL"), two = body(e("s1", "scene", "INT. HALL - DAY"), e("s2", "scene", "INT. MAIN HALL - DAY"));
+  q.apply(two, { "set:main hall": `file:${hall}` });
+  assert.deepEqual(said(q.review(body(two.elements[1]))).filter((x) => /set/.test(x)), []);
+});
+
 test("a file a person deleted is not made again unasked", () => {
   const p = new Project();
   p.apply(body(...BASE));
