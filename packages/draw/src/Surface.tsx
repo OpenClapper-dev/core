@@ -63,7 +63,7 @@ export function DrawOverlay({ draw, zoom = 1, className, style, children }: { dr
   const ends = single && isLine(single) && !draw.scaling ? draw.endsOf(single) : null;
   const working = pointing && !draw.typing;
   return (
-    <div className={cx("dr-over", className)} style={style} onContextMenu={draw.menuAt}>
+    <div className={cx("dr-over", className)} style={style} {...draw.overlay}>
       {eraserAt && <span className="dr-eraser" style={{ left: pct(eraserAt[0]), top: pct(eraserAt[1]), width: `calc(${eraser.size}px * var(--inv, 1))`, height: `calc(${eraser.size}px * var(--inv, 1))` }} />}
       {children}
       {band && <span className="dr-band" style={spanned(band)} />}

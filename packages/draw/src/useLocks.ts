@@ -13,6 +13,8 @@ const LINGER_MS = 3000;
 const STRAY = 24, TAP = 8;
 /** How far around the object's box the pointer may go without losing the badge, in px of the screen. */
 const PAD = 14;
+/** The selection's box with its handles, and the ends of a line (Surface). */
+const HANDLES = ".dr-sel, .dr-node";
 
 interface Locks {
   objs: readonly Obj[]; paper: Paper; scale: number;
@@ -43,14 +45,15 @@ export function useLocks(l: Locks) {
   };
   useEffect(() => () => { stop(); linger.current?.(); }, []);
   const find = (e: PointerEvent, was: string | null) => badgeAt(l.objs, l.at(e), l.paper, l.scale, was, PAD * l.perPx());
-  const on = (e: PointerEvent, to: EventTarget | null) => !!(to as Element | null)?.closest?.(".dr-lock") || (e.currentTarget as Element).contains(to as Node | null);
+  /** Where the pointer may go without losing the badge at once: the badge, and the surface with the selection's handles, which lie over objects and go on asking where it is. */
+  const on = (e: PointerEvent) => { const to = e.relatedTarget as Element | null; return !!to?.closest?.(`.dr-lock, .dr-surface, ${HANDLES}`) && to.closest(".dr-view") === (e.currentTarget as Element).closest(".dr-view"); };
 
   return {
     id: now, hint, holding, stop, hide,
     /** For the surface's element. Something of the surface's own under the pointer (a light) hides what is under it. */
     surface: {
       move: (e: PointerEvent, own: boolean) => { if (e.pointerType !== "touch" && !hold.current && !l.busy()) show(l.on && !own ? find(e, now) : null); },
-      leave: (e: PointerEvent) => { if (e.pointerType !== "touch" && !on(e, e.relatedTarget)) show(null); },
+      leave: (e: PointerEvent) => { if (e.pointerType !== "touch" && !on(e)) show(null); },
       down: (e: PointerEvent) => { tap.current = e.pointerType === "touch" && e.isPrimary ? [e.clientX, e.clientY] : null; },
       up: (e: PointerEvent, own: boolean) => {
         const from = tap.current;
@@ -61,10 +64,19 @@ export function useLocks(l: Locks) {
         if (to) forAWhile(viewOf(e.currentTarget as Element));
       },
     },
+    /** For what is drawn over the surface: over a handle the pointer is still on the object under it; the badge itself stays, anything else there hides it. */
+    over: {
+      move: (e: PointerEvent) => {
+        const at = e.target as Element;
+        if (e.pointerType === "touch" || hold.current || l.busy() || at.closest(".dr-lock")) return;
+        show(l.on && at.closest(HANDLES) ? find(e, now) : null);
+      },
+      leave: (e: PointerEvent) => { if (e.pointerType !== "touch" && !hold.current && !on(e)) show(null); },
+    },
     /** The press under way is no tap: it opened a menu. */
     noTap: () => { tap.current = null; },
     badge: {
-      onPointerLeave: (e: PointerEvent) => { if (e.pointerType !== "touch" && !hold.current && !(e.relatedTarget as Element | null)?.closest?.(".dr-surface")) show(null); },
+      onPointerLeave: (e: PointerEvent) => { if (e.pointerType !== "touch" && !hold.current && !on(e)) show(null); },
       // Pressing it takes the focus from nothing.
       onMouseDown: (e: MouseEvent) => e.preventDefault(),
       onPointerDown: (e: PointerEvent) => {

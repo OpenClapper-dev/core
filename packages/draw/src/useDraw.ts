@@ -601,8 +601,9 @@ export function useDraw(s: DrawSurface) {
       onPointerMove: (e: PointerEvent) => { if (tool === "eraser") setEraserAt(at(e)); if (hand) setGhostAt(at(e)); locks.surface.move(e, isOwn(e.target as Element)); },
       onPointerLeave: (e: PointerEvent) => { setEraserAt(null); setGhostAt(null); locks.surface.leave(e); },
     },
-    /** For what is drawn over the surface, and for a row of the layer list. */
-    menuAt, menuOn, /** The lock badge that shows, and how it is used. */ locks,
+    /** For the element over the surface. */
+    overlay: { onContextMenu: menuAt, onPointerMove: locks.over.move, onPointerLeave: locks.over.leave },
+    /** For a row of the layer list. */ menuOn, /** The lock badge that shows, and how it is used. */ locks,
     /** Whether a command would change something of what is selected. */
     can: (what: MenuKey) => can(objs, ids, what),
     draft, held, band, eraserAt: tool === "eraser" ? eraserAt : null, typing: typing?.o.id ?? null,
