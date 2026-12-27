@@ -125,6 +125,9 @@
 .dr-zoomer__now:hover { background: var(--wash-strong-hover); }
 .dr-zoomer__now:active { background: var(--wash-strong-pressed); }
 .dr-swatch { display: grid; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 1px var(--border-control); cursor: pointer; }
+[data-touch] .dr-swatch { width: 24px; height: 24px; }
+/* A finger has more to press than what is drawn. */
+[data-touch] .dr-swatch::after { content: ""; position: absolute; width: var(--control-h-sm); height: var(--control-h-sm); translate: -6px -6px; }
 .dr-swatch > i { border-radius: 50%; }
 .dr-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
 .dr-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
