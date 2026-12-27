@@ -14,12 +14,12 @@ export const presetsIn = (files: readonly FileRec[] | null): Preset[] =>
   (files ?? []).filter((f) => f.type === "preset" && f.body).map((f) => ({ id: f.id, name: f.name, body: f.body as unknown as PresetBody, file: f }))
     .sort((a, b) => Number(a.body.archived) - Number(b.body.archived) || a.name.localeCompare(b.name, undefined, { numeric: true }));
 
-/** Which focal lengths of each preset the canvases of the project use (the server checks the same with its frames table). */
+/** Which focal lengths of each preset the frames on the project's photos and canvases use (the server checks the same with its frames table). */
 export function usedFocals(files: readonly FileRec[] | null): Map<string, Set<number>> {
   const out = new Map<string, Set<number>>();
   for (const f of files ?? []) {
-    if (f.type !== "canvas" || !f.body) continue;
-    for (const fr of (f.body as unknown as CanvasBody).frames ?? []) {
+    const frames = f.type === "photo" ? f.photo?.frames : f.type === "canvas" && f.body ? (f.body as unknown as CanvasBody).frames : null;
+    for (const fr of frames ?? []) {
       if (fr.kind !== "preset" || !fr.preset || !fr.focal) continue;
       out.set(fr.preset, (out.get(fr.preset) ?? new Set()).add(fr.focal));
     }

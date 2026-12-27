@@ -1,6 +1,7 @@
 import { photoAov } from "@openclapper/fov-math";
-import { MAX_FILE_NAME, captureFrameError, fileType, placementError } from "@openclapper/model";
+import { MAX_FILE_NAME, captureFrameError, fileType, photoFramesError, placementError, type PhotoFrame } from "@openclapper/model";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { frameStatements } from "./canvas.ts";
 import { accessFile, changedOnly, fileOut, pointedAt } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -136,6 +137,31 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     ]);
     if (!(await pointedAt(env, pid))) changedOnly(ctx, pid);
     return json({ file: await fileOut(env, pid) }, 201);
+  });
+
+  /**
+   * The frames of a photo (packages/model, framing.ts), all of them: JSON { frames, taken_hidden? }. Its only stored
+   * content that is edited, so it is checked strictly; the frame it was taken with is a fact and only hidden or shown.
+   */
+  r.on("PUT", "/api/photos/:id/frames", async (ctx, { id }) => {
+    const { env, request } = ctx;
+    const pid = assertUuid(id, "id");
+    assertBodySize(request, MAX_META_BYTES);
+    const file = await accessFile(ctx, pid, "editor");
+    if (file.type !== "photo") throw new HttpError(404, "photo not found");
+    if (file.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
+    const b = await readJson<Record<string, unknown>>(request);
+    if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
+    const wrong = photoFramesError(b.frames);
+    if (wrong) throw new HttpError(400, wrong);
+    if (b.taken_hidden !== undefined && typeof b.taken_hidden !== "boolean") throw new HttpError(400, "taken_hidden is yes or no");
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE files SET body = json_set(body, '$.frames', json(?2)${b.taken_hidden === undefined ? "" : `, '$.takenHidden', json('${b.taken_hidden}')`}), updated_at = ?3 WHERE id = ?1`)
+        .bind(pid, JSON.stringify(b.frames), new Date().toISOString()),
+      ...frameStatements(env, pid, { frames: b.frames as PhotoFrame[], picture: null }),
+    ]);
+    changedOnly(ctx, pid);
+    return json({ file: await fileOut(env, pid) });
   });
 
   /**

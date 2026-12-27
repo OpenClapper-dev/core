@@ -72,6 +72,53 @@ describe("adding a photo", () => {
   });
 });
 
+describe("frames", () => {
+  type Framed = PhotoFile & { photo: { frame: unknown; frames: unknown[]; taken_hidden: boolean } };
+  const put = (id: string, body: unknown, status = 200) => ok<{ file: Framed }>(api(u.token, "PUT", `/api/photos/${id}/frames`, body), status);
+  const wide = { id: "f1", name: "Wide", color: 2, kind: "aspect", aspect: 2.39, size: 0.8, portrait: false, cx: 0.5, cy: 0.4, visible: true };
+  const taken = { kind: "aspect", aspect: 1.85, size: 1, portrait: false };
+
+  test("a photo keeps its frames beside its facts; sending the photo again leaves them alone", async () => {
+    const id = uuid(), sent = meta({ frame: taken, exif: { Make: "Google" }, readout: { make: "Google" } });
+    expect((await ok<{ file: Framed }>(api(u.token, "PUT", `/api/photos/${id}`, sent), 201)).file.photo).toMatchObject({ frame: taken, frames: [], taken_hidden: false });
+    expect((await put(id, { frames: [wide], taken_hidden: true })).file).toMatchObject({ body: { exif: { Make: "Google" }, readout: { make: "Google" }, frames: [wide] }, photo: { frame: taken, frames: [wide], taken_hidden: true } });
+    // Whether the frame it was taken with is hidden stays when it is not sent.
+    expect((await put(id, { frames: [] })).file.photo).toMatchObject({ frame: taken, frames: [], taken_hidden: true });
+    await put(id, { frames: [wide], taken_hidden: false });
+    expect((await ok<{ file: Framed }>(api(u.token, "PUT", `/api/photos/${id}`, sent), 200)).file.photo.frames).toEqual([wide]);
+    // A list without bodies has them too: a client need not read each photo.
+    const { files } = await ok<{ files: Framed[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=photo`));
+    const listed = files.find((f) => f.id === id)!;
+    expect(listed.body).toBeUndefined();
+    expect(listed.photo).toMatchObject({ frames: [wide], taken_hidden: false });
+  });
+
+  test("what is refused: frames that do not fit, a photo in the bin, a file that is no photo", async () => {
+    const id = await addPhoto(u.token, project);
+    for (const body of [{}, { frames: [{ ...wide, kind: "circle" }] }, { frames: [wide, wide] }, { frames: [{ ...wide, id: "taken" }] }, { frames: [wide], taken_hidden: "yes" }]) await put(id, body, 400);
+    await ok(api(u.token, "POST", "/api/files/bin", { ids: [id] }));
+    await put(id, { frames: [wide] }, 409);
+    const folder = uuid();
+    await ok(api(u.token, "PUT", `/api/files/${folder}`, folderBody({ project_id: project }, "F2")), 201);
+    await put(folder, { frames: [] }, 404);
+  });
+
+  test("a preset's lens a photo's frame uses stays, also through a copy; without the frame it is free", async () => {
+    const id = await addPhoto(u.token, project), p = uuid(), copy = uuid();
+    const preset = { format: [36, 24], formatName: null, multiplier: 1, squeeze: 1, delivery: null, lenses: { kind: "primes", primes: [24, 35] }, archived: false };
+    await ok(api(u.token, "PUT", `/api/files/${p}`, { type: "preset", project_id: project, name: "FF", body: preset }), 201);
+    const { aspect: _a, size: _s, ...rest } = wide, only24 = { body: { ...preset, lenses: { kind: "primes", primes: [24] } } };
+    await put(id, { frames: [{ ...rest, kind: "preset", preset: p, focal: 35 }] });
+    const dup = await ok<{ file: Framed }>(api(u.token, "POST", `/api/files/${id}/duplicate`, { id: copy }), 201);
+    expect(dup.file.photo.frames).toHaveLength(1);
+    await put(id, { frames: [] });
+    await ok(api(u.token, "PUT", `/api/files/${p}`, only24), 400);
+    await ok(api(u.token, "POST", "/api/files/bin", { ids: [p] }), 409);
+    await put(copy, { frames: [] });
+    await ok(api(u.token, "PUT", `/api/files/${p}`, only24), 200);
+  });
+});
+
 describe("images", () => {
   test("each image on its own, in any order; stored once; the type from the bytes", async () => {
     const id = uuid();

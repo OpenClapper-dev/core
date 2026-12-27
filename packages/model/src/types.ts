@@ -4,6 +4,7 @@
  */
 import { registerFileType, type Body, type FileType, type Ref } from "./files.ts";
 import { canvasError, emptyCanvas, presetError, remapCanvas, TEXT_SIZE_MAX } from "./canvas.ts";
+import { photoFramesError } from "./framing.ts";
 import { filterError } from "./filters.ts";
 import { emptyShot, newProgression, placeError, progressionError, shotError } from "./shot.ts";
 import { emptyTimeline, remapTimeline, timelineError } from "./timeline.ts";
@@ -175,18 +176,20 @@ const HEX = /^#[0-9a-f]{6}$/i;
  * A still image (docs/rewrite/01-media.md). It is made by uploading it (the photo routes), never
  * through the general file route, and what it stores about itself is read-only: the raw EXIF tags
  * of the original and a readout of the device and lens. Its other facts (sizes, time taken, angle
- * of view) are columns of the photos table.
+ * of view, the frame it was taken with) are columns of the photos table. What people add are its
+ * frames (framing.ts): `frames`, and `takenHidden` when the frame it was taken with is not drawn.
  */
 export const PHOTO: FileType = {
   type: "photo", label: "Photo", plural: "Photos", roots: ["project"], version: 1, made: "upload",
   empty: () => ({ exif: {}, readout: {} }),
   check(body) {
-    for (const k of Object.keys(body)) if (k !== "exif" && k !== "readout") return `a photo has no "${k}"`;
+    for (const k of Object.keys(body)) if (!["exif", "readout", "frames", "takenHidden"].includes(k)) return `a photo has no "${k}"`;
     if (!isRecord(body.exif)) return "exif must be an object";
     for (const v of Object.values(body.exif)) if (!(typeof v === "string" || typeof v === "number" || (Array.isArray(v) && v.every((x) => typeof x === "number")))) return "exif values are text, numbers or lists of numbers";
     if (!isRecord(body.readout)) return "readout must be an object";
     for (const [k, v] of Object.entries(body.readout)) if (!["make", "model", "lens"].includes(k) || typeof v !== "string" || v.length > 120) return "readout holds make, model and lens as text";
-    return null;
+    if (body.takenHidden !== undefined && typeof body.takenHidden !== "boolean") return "takenHidden is yes or no";
+    return body.frames === undefined ? null : photoFramesError(body.frames);
   },
 };
 
