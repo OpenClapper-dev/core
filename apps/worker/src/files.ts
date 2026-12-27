@@ -29,7 +29,7 @@ interface FileRow {
   ph_original?: number | null; ph_preview?: number | null; ph_thumbnail?: number | null; ph_aov_h?: number | null; ph_aov_v?: number | null; ph_aov_source?: string | null; ph_device?: string | null; ph_frame?: string | null; ph_frames?: string | null; ph_taken_hidden?: number | null;
 }
 /** Everything but the body: a list never carries bodies unless asked. */
-const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board') THEN coalesce((SELECT re.at FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail'), '') END AS rendered";
+const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board', 'progression', 'timeline') THEN coalesce((SELECT re.at FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail'), '') END AS rendered";
 /** A photo's facts next to its file: joined into every list and single read, so Media needs one request. */
 const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden";
 const PHOTO_JOIN = "LEFT JOIN photos ph ON ph.file_id = f.id";
@@ -54,7 +54,7 @@ function toApi(f: FileRow, withBody: boolean) {
     lock: locked ? { by: f.lock_by, until: f.lock_until } : null,
     body_version: f.body_version,
     ...(withBody ? { body: parseBody(f) } : {}),
-    // A sketch or a board: whether it was ever saved in an editor, which stores its picture and thumbnail, and when they were made.
+    // A sketch, a board, a progression or a timeline: whether an editor stored its picture and thumbnail, and when they were made.
     ...(f.rendered != null ? { rendered: !!f.rendered } : {}), ...(f.rendered ? { rendered_at: f.rendered } : {}),
     ...(f.binned_with !== undefined ? { binned_with: f.binned_with } : {}),
     ...(f.ph_origin ? {
@@ -193,7 +193,7 @@ async function assertRefTargets(env: Env, root: { projectId: string | null; user
 }
 
 /**
- * Bodies that name files (a board's placed ones) let go of those that are gone for good, or were never of this root: the
+ * Bodies that name files (a board's placed ones, a timeline's clips) let go of those that are gone for good, or were never of this root: the
  * reference is dropped and the body says so, so a stale save goes through. One in the recycle bin stays: it may come back.
  */
 async function letGo(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, save: { body: Body; refs: Ref[] | null }): Promise<void> {

@@ -175,8 +175,8 @@ export function usedInside(owner: LinkFile, id: string, { files }: LinkWorld): K
   if (files.get(id)?.internal_of === owner.id) return { why: "internal" };
   for (const p of contentOf(owner)) if (files.get(p)?.type === "progression" && files.get(p)!.refs?.some((r) => r.to === id)) return { why: "progression", by: p };
   for (const f of files.values()) if (f.internal_of === owner.id && f.type === "sketch" && f.refs?.some((r) => r.kind === "base" && r.to === id)) return { why: "sketch", by: f.id };
-  const refsOf = (x: LinkFile | undefined) => (x?.refs ?? []) as Parameters<typeof shotCover>[0], cover = shotCover(refsOf(owner), (x) => files.get(x)?.type ?? null, (x) => refsOf(files.get(x)));
-  return cover && !cover.progression && cover.to === id ? { why: "thumbnail" } : null;
+  const refsOf = (x: LinkFile | undefined) => (x?.refs ?? []) as Parameters<typeof shotCover>[0], cover = shotCover(refsOf(owner), (x) => files.get(x)?.type ?? null, (x) => refsOf(files.get(x)).length > 0);
+  return cover?.to === id ? { why: "thumbnail" } : null;
 }
 
 /** One link of one file, made or taken away. */

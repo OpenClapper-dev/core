@@ -13,7 +13,7 @@ const FILES = [
   f("pier", "set", { values: { Locations: ["harbour"] }, refs: content("moodboard") }),
   f("s1", "shot", { values: { Set: ["pier"], Follows: ["s2"] }, refs: content("p1", "prog") }),
   f("s2", "shot", { refs: content("p2") }),
-  f("prog", "progression", { internal_of: "s1", refs: [{ kind: "item", to: "p3" }, { kind: "item", to: "p2" }, { kind: "overlay", to: "marks" }] }),
+  f("prog", "progression", { internal_of: "s1", refs: [{ kind: "clip", to: "p3" }, { kind: "clip", to: "p2" }, { kind: "clip", to: "marks" }] }),
   f("marks", "sketch", { internal_of: "prog" }), f("sketch", "sketch", { internal_of: "s1" }),
   f("p1", "photo"), f("p2", "photo"), f("p3", "photo"), f("moodboard", "photo"), f("loose", "photo"),
   f("list", "shotlist", { refs: [{ kind: "item", to: "s2" }, { kind: "target", to: "harbour" }] }),
