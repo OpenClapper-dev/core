@@ -274,6 +274,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 - It starts after 5 px, so a click stays a click; a border at once.
 - Esc cancels and puts everything back.
 - Its release is never a click, also not after Esc.
+- A long press that opened a menu is over: the finger that is still down neither drags nor clicks what lies under the menu.
 - No text is selected meanwhile, and the browser's own drag never starts.
 - The cursor is the grabbing hand, and not-allowed where nothing takes the drop.
 - Controls inside something draggable keep their press: fields and menus by themselves, anything else with `data-nodrag`.

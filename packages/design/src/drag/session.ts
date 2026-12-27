@@ -43,12 +43,15 @@ export const setDragCursor = (el: Element, cursor: DragCursor) => { el.ownerDocu
 export function startDrag(e: PointerEvent, s: DragSession): () => void {
   const el = e.currentTarget as Element, win = viewOf(el), root = el.ownerDocument.documentElement;
   const { pointerId, clientX: sx, clientY: sy } = e;
-  let on = false, over = false;
+  let on = false, over = false, asked = false;
+  /** A long press opened a menu meanwhile: the finger that is still down neither drags nor clicks what is under it. */
+  const menu = () => asked && !!root.querySelector(".oc-menu");
+  const ask = () => { asked = true; };
   const stopEvent = (x: Event) => { x.preventDefault(); x.stopImmediatePropagation(); };
   const finish = () => {
     if (over) return;
     over = true;
-    win.removeEventListener("pointermove", move); win.removeEventListener("keydown", key, true);
+    win.removeEventListener("pointermove", move); win.removeEventListener("keydown", key, true); win.removeEventListener("contextmenu", ask, true);
     if (on) delete root.dataset.ocDrag;
   };
   const cancel = () => { if (over) return; finish(); if (on) { s.cancel?.(); s.end?.(); } };
@@ -58,7 +61,7 @@ export function startDrag(e: PointerEvent, s: DragSession): () => void {
     if (m.pointerType === "mouse" && !(m.buttons & 1)) { cancel(); release(); return; }
     if (!on) {
       if (Math.hypot(m.clientX - sx, m.clientY - sy) < (s.slop ?? DRAG_SLOP)) return;
-      if (s.start?.(m) === false) { finish(); release(); return; }
+      if (menu() || s.start?.(m) === false) { finish(); release(); return; }
       on = true;
       root.dataset.ocDrag = s.cursor ?? "grabbing";
     }
@@ -75,7 +78,7 @@ export function startDrag(e: PointerEvent, s: DragSession): () => void {
     }
     if (over) return;
     finish();
-    if (on) { s.drop?.(u); s.end?.(); } else s.tap?.(u);
+    if (on) { s.drop?.(u); s.end?.(); } else if (!menu()) s.tap?.(u);
   };
   const lost = (u: PointerEvent) => { if (u.pointerId === pointerId) { release(); cancel(); finish(); } };
   const release = () => {
@@ -83,7 +86,7 @@ export function startDrag(e: PointerEvent, s: DragSession): () => void {
     win.removeEventListener("selectstart", stopEvent, true); win.removeEventListener("dragstart", stopEvent, true);
   };
   win.addEventListener("pointermove", move); win.addEventListener("pointerup", up); win.addEventListener("pointercancel", lost);
-  win.addEventListener("keydown", key, true);
+  win.addEventListener("keydown", key, true); win.addEventListener("contextmenu", ask, true);
   win.addEventListener("selectstart", stopEvent, true); win.addEventListener("dragstart", stopEvent, true);
   return () => { if (over) return; finish(); if (on) s.end?.(); };
 }
