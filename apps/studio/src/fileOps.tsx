@@ -31,10 +31,15 @@ const count = (n: number, one = "file") => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /**
  * A folder (or collection) in a window of its own, as an OS file manager opens one: one window per folder
- * (#426), so an open one comes to the front. `null` is the root (the project's, or the home's).
+ * (#426), so an open one comes to the front. `null` is the root (the project's, or the home's). `show`: a file in it to select.
  */
-export function openFolder(id: string | null, home = false, type = "folder") {
-  launch({ app: "files", resource: id ? { type, id } : null, state: { folder: id, home } });
+export function openFolder(id: string | null, home = false, type = "folder", show?: string) {
+  launch({ app: "files", resource: id ? { type, id } : null, state: { folder: id, home, show } });
+}
+/** "Show in Files": the folder or collection a file lies in, with the file selected; one made inside another file is shown by that one. */
+export function showInFiles(f: FileRec, files: ReadonlyMap<string, FileRec>) {
+  const at = f.internal_of ? files.get(f.internal_of) ?? f : f;
+  openFolder(at.container, at.home, at.container ? files.get(at.container)?.type : undefined, at.id);
 }
 
 /** Open a file in the app registered for its type; a folder opens in Files, a shortcut opens what it points at. */

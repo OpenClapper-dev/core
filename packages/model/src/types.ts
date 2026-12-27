@@ -6,6 +6,7 @@ import { registerFileType, type Body, type FileType, type Ref } from "./files.ts
 import { TEXT_SIZE_MAX } from "./objects.ts";
 import { presetError } from "./optics.ts";
 import { emptySketch, sketchError } from "./sketch.ts";
+import { boardError, emptyBoard, forgetFiles, PLACEABLE, remapBoard } from "./board.ts";
 import { photoFramesError } from "./framing.ts";
 import { filterError } from "./filters.ts";
 import { emptyShot, newProgression, placeError, progressionError, shotError } from "./shot.ts";
@@ -367,9 +368,22 @@ registerFileType(LOCATION);
  * other files. One editor at a time.
  */
 export const SKETCH: FileType = {
-  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project"], refs: ["base"], version: 1, lockable: true,
+  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project"], refs: ["base"], version: 1, lockable: true, rendered: true,
   empty: () => emptySketch() as unknown as Body,
   check: (body, refs) => sketchError(body, refs),
+};
+
+/**
+ * A board (docs/features/board.md): an endless surface that organises files, each placed by its picture ("placed"
+ * references), with everything one can draw. A board is not placed on a board, so none can end up showing itself.
+ */
+export const BOARD: FileType = {
+  type: "board", label: "Board", plural: "Boards", roots: ["project"], refs: ["placed"], version: 1, lockable: true, rendered: true,
+  refTargets: { placed: PLACEABLE },
+  empty: () => emptyBoard() as unknown as Body,
+  check: (body, refs) => boardError(body, refs),
+  remap: (body, ids) => remapBoard(body, ids),
+  forget: (body, gone) => forgetFiles(body, gone),
 };
 
 /**
@@ -396,6 +410,7 @@ export const TIMELINE: FileType = {
 };
 
 registerFileType(SKETCH);
+registerFileType(BOARD);
 registerFileType(TIMELINE);
 registerFileType(PRESET);
 

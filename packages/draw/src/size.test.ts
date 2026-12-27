@@ -8,21 +8,21 @@ const o = (id: string, kind: Obj["kind"], more: Partial<Obj> = {}): Obj => ({ id
 const near = (a: readonly number[], b: readonly number[]) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-6, `${a} is not ${b}`));
 const box = (x: Obj) => { const b = boxOf(x, paper); return [b.x, b.y, b.w, b.h]; };
 
-test("the chain of one object: on for a picture, always for a stencil, off for the rest; only what differs is stored", () => {
-  assert.ok(keepsRatio(o("p", "picture")) && keepsRatio(o("s", "stencil", { keepRatio: false })) && !keepsRatio(o("r", "rect")));
-  assert.equal(toStore(withChain(o("p", "picture"), false)).keepRatio, false);
-  assert.ok(!("keepRatio" in toStore(withChain(o("p", "picture", { keepRatio: false }), true))));
+test("the chain of one object: always on for a stencil and a placed file, off for the rest; only what differs is stored", () => {
+  assert.ok(keepsRatio(o("p", "file")) && keepsRatio(o("s", "stencil", { keepRatio: false })) && !keepsRatio(o("r", "rect")));
+  assert.equal(toStore(withChain(o("r", "rect"), true)).keepRatio, true);
+  assert.ok(!("keepRatio" in toStore(withChain(o("r", "rect", { keepRatio: true }), false))));
   assert.equal(withChain(o("r", "rect"), true).keepRatio, true);
   assert.deepEqual(chainOf([o("s", "stencil")], [], false), { on: true, fixed: true });
-  assert.deepEqual(chainOf([o("p", "picture")], [], false), { on: true, fixed: false });
+  assert.deepEqual(chainOf([o("p", "file")], [], false), { on: true, fixed: true });
 });
 
 test("a group and several objects: off, but held by a member that keeps its ratio", () => {
-  const g = o("g", "group"), r = o("r", "rect"), p = o("p", "picture");
+  const g = o("g", "group"), r = o("r", "rect"), p = o("p", "file");
   assert.deepEqual(chainOf([g], [r], true), { on: false, fixed: false });
   assert.deepEqual(chainOf([{ ...g, keepRatio: true }], [r], false), { on: true, fixed: false });
   assert.deepEqual(chainOf([g], [r, p], false), { on: true, fixed: true });
-  assert.deepEqual(chainOf([g], [r, { ...p, keepRatio: false }], false), { on: false, fixed: false });
+  assert.deepEqual(chainOf([g], [r, r], false), { on: false, fixed: false });
   assert.deepEqual(chainOf([r, r], [r, r], true), { on: true, fixed: false });
   assert.deepEqual(chainOf([r, { ...g, keepRatio: true }], [r], false), { on: true, fixed: true });
 });

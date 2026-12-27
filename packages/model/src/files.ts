@@ -46,7 +46,7 @@ export function binDaysLeft(deletedAt: string, now = Date.now()): number {
  * What a pointer from one file to another is for. Nothing is stored on a reference but its order
  * and, where the kind needs it, a small `data` (an item's time).
  */
-export const REF_KINDS = ["content", "item", "clip", "overlay", "base", "property", "target"] as const;
+export const REF_KINDS = ["content", "item", "clip", "overlay", "base", "placed", "property", "target"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 
 export interface Ref {
@@ -83,6 +83,8 @@ export interface FileType {
   insideOf?: readonly string[];
   /** Edited by one person at a time (05-composition.md): a save needs the edit lock, when someone holds it. */
   lockable?: boolean;
+  /** Whoever edits it uploads a picture of it with its saves (a sketch, a board): its render and its thumbnail. */
+  rendered?: boolean;
   /** The version of the body this code writes. Starts at 1; raised when the shape changes. */
   version: number;
   /** The body of a new file. */
@@ -93,6 +95,11 @@ export interface FileType {
   upgrade?(body: Body, from: number): Body;
   /** A copy's body, where the body names files that were copied along (old id → new id). */
   remap?(body: Body, ids: ReadonlyMap<string, string>): Body;
+  /**
+   * The body without the files named here, which are gone for good. With it a save drops references to nothing and the
+   * body follows; without it such a reference stays and is answered as missing.
+   */
+  forget?(body: Body, gone: ReadonlySet<string>): Body;
 }
 
 const registry = new Map<string, FileType>();

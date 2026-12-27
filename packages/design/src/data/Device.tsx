@@ -24,7 +24,7 @@ export function BatteryBar({ charge, minutes, label = "Charge", className }: { c
 
 /**
  * A device type's icon (#536): its glyph in a round badge of the type's colour. Hardware is neither an app nor a
- * file, so it never gets a slate. Colours are the slates' (`--app-0` to `--app-12`), the same in both themes.
+ * file, so it never gets a slate. Colours are the slates' (`--app-0` to `--app-13`), the same in both themes.
  */
 export function DeviceBadge({ icon, color, size = 20, label, className }: { icon: IconName; color: number; size?: number; label?: string; className?: string }) {
   return (

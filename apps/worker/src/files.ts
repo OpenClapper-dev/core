@@ -29,7 +29,7 @@ interface FileRow {
   ph_original?: number | null; ph_preview?: number | null; ph_thumbnail?: number | null; ph_aov_h?: number | null; ph_aov_v?: number | null; ph_aov_source?: string | null; ph_device?: string | null; ph_frame?: string | null; ph_frames?: string | null; ph_taken_hidden?: number | null;
 }
 /** Everything but the body: a list never carries bodies unless asked. */
-const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type = 'sketch' THEN EXISTS (SELECT 1 FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail') END AS rendered";
+const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board') THEN EXISTS (SELECT 1 FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail') END AS rendered";
 /** A photo's facts next to its file: joined into every list and single read, so Media needs one request. */
 const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden";
 const PHOTO_JOIN = "LEFT JOIN photos ph ON ph.file_id = f.id";
@@ -54,7 +54,7 @@ function toApi(f: FileRow, withBody: boolean) {
     lock: locked ? { by: f.lock_by, until: f.lock_until } : null,
     body_version: f.body_version,
     ...(withBody ? { body: parseBody(f) } : {}),
-    // A sketch: whether it was ever saved in an editor, which stores its picture and thumbnail.
+    // A sketch or a board: whether it was ever saved in an editor, which stores its picture and thumbnail.
     ...(f.rendered != null ? { rendered: !!f.rendered } : {}),
     ...(f.binned_with !== undefined ? { binned_with: f.binned_with } : {}),
     ...(f.ph_origin ? {
@@ -190,6 +190,18 @@ async function assertRefTargets(env: Env, root: { projectId: string | null; user
     const ty = types.get(r.to), ok = t.refTargets![r.kind]!;
     if (ty && !ok.includes(ty)) throw new HttpError(400, `a ${r.kind} of a ${t.label.toLowerCase()} is a ${ok.map((x) => fileType(x)?.label.toLowerCase() ?? x).join(" or ")}, not a ${fileType(ty)?.label.toLowerCase() ?? ty}`);
   }
+}
+
+/**
+ * Bodies that name files (a board's placed ones) let go of those that are gone for good, or were never of this root: the
+ * reference is dropped and the body says so, so a stale save goes through. One in the recycle bin stays: it may come back.
+ */
+async function letGo(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, save: { body: Body; refs: Ref[] | null }): Promise<void> {
+  if (!t.forget || !save.refs?.length) return;
+  const { results } = await env.DB.prepare(`SELECT t.id FROM files t WHERE t.id IN (SELECT value FROM json_each(?1)) AND ${inRoot("t", 2)}`)
+    .bind(JSON.stringify(save.refs.map((r) => r.to)), root.projectId, root.userId).all<{ id: string }>();
+  const there = new Set(results.map((r) => r.id)), gone = new Set(save.refs.map((r) => r.to).filter((id) => !there.has(id)));
+  if (gone.size) { save.body = t.forget(save.body, gone); save.refs = save.refs.filter((r) => !gone.has(r.to)); }
 }
 
 /** A file's own references in their order; `missing` when what one points at is gone, binned or not of this root. */
@@ -453,6 +465,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
       if (!checked.ok) throw new HttpError(400, checked.error);
       save = { body: checked.body, version: checked.version, refs: b.refs !== undefined || !stored ? checked.refs : null };
     }
+    if (save) await letGo(env, root, t, save);
     // Some references point only at certain types (a progression shows pictures only); a missing target is accepted.
     if (save?.refs && t.refTargets) await assertRefTargets(env, root, t, save.refs);
     // An optics preset changes additively only: lenses frames use stay.
@@ -652,8 +665,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
       for (const f of results) stmts.push(env.DB.prepare("UPDATE files SET body = ?2 WHERE id = ?1").bind(ids.get(f.id), JSON.stringify(fileType(f.type)!.remap!(parseBody(f), ids))));
     }
     await env.DB.batch(stmts);
-    const sketches = tree.filter((f) => f.type === "sketch");
-    if (sketches.length) await copyRenders(env, new Map(sketches.map((f) => [f.id, ids.get(f.id)!])));
+    const rendered = tree.filter((f) => fileType(f.type)?.rendered);
+    if (rendered.length) await copyRenders(env, new Map(rendered.map((f) => [f.id, ids.get(f.id)!])));
     return json({ file: await fileOut(env, copyId) }, 201);
   });
 

@@ -55,7 +55,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Right-click | Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin |
 | Right-click / Shift + F10 | On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit |
 
-## Files panel in a shot, set, location or timeline (after a click in it)
+## Files panel in a shot, set, location, timeline, sketch or board (after a click in it)
 
 | Keys | What |
 | --- | --- |
@@ -166,6 +166,48 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | + | Zoom in |
 | - | Zoom out |
 | 0 | Fit the sketch into the view |
+
+## Board
+
+| Keys | What |
+| --- | --- |
+| Ctrl + Z | Undo |
+| Ctrl + Shift + Z | Redo |
+| V | Move |
+| K | Scale: every handle in proportion, line widths and text too |
+| P | Pen |
+| E | Eraser |
+| L | Line |
+| A | Arrow |
+| R | Rectangle |
+| O | Ellipse |
+| T | Text |
+| S | Stencil |
+| Del | Delete the selected objects |
+| ← → ↑ ↓ | Move the selected objects by 1 px |
+| Shift + ← → ↑ ↓ | Move the selected objects by 10 px |
+| Ctrl + ↑ | Bring the selected objects forward, one step |
+| Ctrl + ↓ | Send the selected objects backward, one step |
+| Ctrl + Shift + ↑ | Bring the selected objects to the front |
+| Ctrl + Shift + ↓ | Send the selected objects to the back |
+| Ctrl + D | Duplicate the selected objects |
+| Ctrl + G | Group the selected objects |
+| Ctrl + Shift + G | Ungroup |
+| Esc | Clear the selection, back to Move |
+| ↵ | Type in the selected text (or double-click it) |
+| Shift + click | Add an object to the selection, or leave it out |
+| Alt + drag | Drag a copy |
+| Alt | Held while resizing: from the centre |
+| Ctrl | Held while moving or resizing: no snapping |
+| Shift | Held while rotating: steps of 15° |
+| Space | Held: drag the view |
+| Ctrl + wheel | Zoom at the pointer |
+| + | Zoom in |
+| - | Zoom out |
+| 0 | Show everything on the board |
+| 1 | Zoom to 100 % |
+| Z | Show the selected objects |
+| Double-click | Open the placed file in its own window |
 
 ## Start screens (an app opened without a file)
 

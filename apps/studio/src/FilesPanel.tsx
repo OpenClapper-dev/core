@@ -1,5 +1,5 @@
 // The docked Files panel (#568, docs/design.md "The file browser"): Files itself, inside a window that gathers files (a
-// shot, a set, a location, a timeline). The only way to choose files there: never a dialog. It lists what the window
+// shot, a set, a location, a timeline, a board), or takes one (the photo a sketch is drawn on). The only way to choose files there: never a dialog. It lists what the window
 // takes; a click selects a file and shows it large below, a double click, Enter, the plus or a drag adds it.
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
@@ -28,19 +28,28 @@ export interface FilesTarget {
   id: string;
   /** As the buttons say it: "the content". */
   where: string;
+  /** Where a file is that it has, when that is not "in" it: "on the board". */
+  at?: string;
   /** The file types it takes; a collection goes in as its photos. */
   takes: readonly string[];
   /** How often a file is in it. */
   used: (id: string) => number;
   /** It takes a file more than once, and says how often it has it; else a file that is in it cannot be added. */
   again?: boolean;
+  /** What its button and menu say instead of "Add to …": "Put underneath". */
+  act?: string;
+  /** It takes one file: with several selected nothing can be added. */
+  one?: boolean;
   add: (ids: string[]) => void;
 }
 
-const OWN_WINDOW: readonly OwnerType[] = ["set", "location"];
-const ICON = { shot: "slate", set: "home", location: "location", timeline: "timeline" } as const;
+const OWN_WINDOW: readonly OwnerType[] = ["shot", "set", "location"];
+const ICON = { shot: "slate", set: "home", location: "location", timeline: "timeline", board: "board" } as const;
+const isOwner = (type: string): type is OwnerType => type in ICON;
+const isIn = (t: FilesTarget) => t.at ?? `in ${t.where}`, isInUp = (t: FilesTarget) => { const s = isIn(t); return s[0].toUpperCase() + s.slice(1); };
+const addTo = (t: FilesTarget) => t.act ?? `Add to ${t.where}`;
 
-export function FilesPanel({ about, files, projectId, targets, takes, disabled, session }: {
+export function FilesPanel({ about, files, projectId, targets, takes, disabled, alone, session }: {
   /** The file the window is about. */
   about: FileRec & { type: string };
   files: FileRec[];
@@ -51,6 +60,8 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   takes?: string;
   /** Nothing can be added now (somebody else edits). */
   disabled?: boolean;
+  /** The window is the whole page (the phone's web view): there is no other one to open a file in. */
+  alone?: boolean;
   /** The window keeps what is searched, filtered and selected while the panel is folded. */
   session: { current: BrowserSession | null };
 }) {
@@ -68,7 +79,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     const up = [...belongings(readerOf(files).defs, files)(about.id)].map((id) => map.get(id)!);
     const by = (type: string, ids: string[]) => ({ match: "all" as const, rules: [{ field: `belongs:${type}`, op: "in" as const, value: ids }] });
     return [
-      { id: "here", label: `In ${here1}`, icon: ICON[about.type as OwnerType], group: by(about.type, [about.id]) },
+      ...(isOwner(about.type) ? [{ id: "here", label: `In ${here1}`, icon: ICON[about.type], group: by(about.type, [about.id]) }] : []),
       // What the window's file belongs to; a timeline belongs to nothing.
       ...OWN_WINDOW.filter((t) => t !== about.type).flatMap((type) => { const own = up.filter((f) => f.type === type); return own.length ? [{ id: type, label: `In this ${type}`, sub: own.map(labelOf).join(", "), icon: ICON[type], group: by(type, own.map((f) => f.id)) }] : []; }),
       { id: "recent", label: "Recent", sub: "Changed in the last 24 hours", icon: "history", group: { match: "all", rules: [{ field: "updated", op: "within", value: 1 }] } },
@@ -77,12 +88,12 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
 
   const go = (id: string | null) => { setFolder(id); b.clear(); };
   /** What adding these files to a target would put in: collections as their photos, without what it cannot take again. */
-  const fresh = (t: FilesTarget, list: readonly FileRec[]) => withPhotos(list, b.photosIn).filter((f) => t.takes.includes(f.type) && (t.again || !t.used(f.id)));
+  const fresh = (t: FilesTarget, list: readonly FileRec[]) => { const into = withPhotos(list, b.photosIn).filter((f) => t.takes.includes(f.type) && (t.again || !t.used(f.id))); return t.one && into.length > 1 ? [] : into; };
   const add = (t: FilesTarget, list: readonly FileRec[]) => {
     if (disabled) return;
     const into = fresh(t, list);
     if (into.length) t.add(into.map((f) => f.id));
-    else if (withPhotos(list, b.photosIn).some((f) => t.used(f.id))) toast(`Already in ${t.where}`, { tone: "info" });
+    else if (withPhotos(list, b.photosIn).some((f) => t.used(f.id))) toast(`Already ${isIn(t)}`, { tone: "info" });
   };
   /** A double click or Enter: into a folder or a collection, anything else is added. */
   const enter = (f: FileRec) => { if (kindOf(f.type).holds) go(f.id); else add(main, [f]); };
@@ -90,13 +101,13 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   const usedOf = (t: FilesTarget, f: FileRec) => { if (f.type !== "collection") return t.used(f.id); const kids = b.photosIn(f); return !t.again && kids.length > 0 && kids.every((k) => t.used(k.id)) ? 1 : 0; };
   const usedMark = (t: FilesTarget, f: FileRec) => {
     const n = usedOf(t, f);
-    return !n ? null : t.again ? <Badge key={t.id} count title={`${n} × in ${t.where}`}>{n}×</Badge> : <span key={t.id} className="st-used" role="img" aria-label={`In ${t.where}`} title={`In ${t.where}`}><Icon name="check" size={12} /></span>;
+    return !n ? null : t.again ? <Badge key={t.id} count title={`${n} × ${isIn(t)}`}>{n}×</Badge> : <span key={t.id} className="st-used" role="img" aria-label={isInUp(t)} title={isInUp(t)}><Icon name="check" size={12} /></span>;
   };
   const b = useBrowser({
     root: { project: projectId }, keep, columns: keep, offer, folder: here, about: about.id, ready, visible: [], session, onOpen: enter,
     mark: (f) => (f.type === "folder" ? null : <>
       {targets.map((t) => usedMark(t, f))}
-      {fresh(main, [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={`Add ${labelOf(f)} to ${main.where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(main, [f]); }} />}
+      {fresh(main, [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={main.act ? `${main.act}: ${labelOf(f)}` : `Add ${labelOf(f)} to ${main.where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(main, [f]); }} />}
     </>),
   });
   const group = (f: FileRec) => (b.sel.includes(f.id) ? b.chosen : [f]).filter((x) => x.type !== "folder");
@@ -104,9 +115,9 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     if (!b.sel.includes(f.id)) b.selectOnly(f.id);
     const list = group(f), one = list.length === 1 || f.type === "folder";
     contextMenu(e, [
-      ...(list.length ? targets.map((t, i) => ({ id: `add-${t.id}`, label: `Add to ${t.where}`, icon: "plus" as const, kbd: i ? undefined : keyFor("panel", "add"), disabled: disabled || !fresh(t, list).length, run: () => add(t, list) })) : []),
+      ...(list.length ? targets.map((t, i) => ({ id: `add-${t.id}`, label: addTo(t), icon: "plus" as const, kbd: i ? undefined : keyFor("panel", "add"), disabled: disabled || !fresh(t, list).length, run: () => add(t, list) })) : []),
       one && kindOf(f.type).holds && { id: "into", label: f.type === "collection" ? "Show its photos" : "Open the folder", icon: "folder-open", run: () => go(f.id) },
-      one && { id: "open", label: f.type === "folder" ? "Open in Files" : "Open in a new window", icon: "external", run: () => openFile(f, map) },
+      one && !alone && { id: "open", label: f.type === "folder" ? "Open in Files" : "Open in a new window", icon: "external", run: () => openFile(f, map) },
     ]);
   };
   const item = (id: string) => {
@@ -137,7 +148,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
         frame={{ kind: "panel", places: tree, onPlaces: setTree, previewSize: size, onPreviewSize: setSize }}
         places={<Tree nodes={[{ id: "root", label: project, icon: "slate", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} />}
         path={{ items: [{ id: "root", label: project }, ...path.map((f) => ({ id: f.id, label: labelOf(f) }))], onNavigate: (id) => go(id === "root" ? null : id) }}
-        inspector={shown.length ? <Preview key={shown.map((f) => f.id).join()} b={b} shown={shown} wide={tree} projectId={projectId} targets={targets} disabled={disabled} fresh={fresh} used={usedOf} add={add} /> : null}
+        inspector={shown.length ? <Preview key={shown.map((f) => f.id).join()} b={b} shown={shown} wide={tree} projectId={projectId} targets={targets} disabled={disabled} alone={alone} fresh={fresh} used={usedOf} add={add} /> : null}
         status={<>{count(b.items.length, "file")}{b.scope}{takes && <> · {takes}</>}{b.sel.length > 1 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />
     </div>
   );
@@ -158,8 +169,8 @@ function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, photosIn: (c: 
 }
 
 /** What is selected, below the list: the picture, what it is called, a few facts, what one does with it, its properties. */
-function Preview({ b, shown, wide, projectId, targets, disabled, fresh, used, add }: {
-  b: Browser; shown: FileRec[]; wide: boolean; projectId: string; targets: readonly FilesTarget[]; disabled?: boolean;
+function Preview({ b, shown, wide, projectId, targets, disabled, alone, fresh, used, add }: {
+  b: Browser; shown: FileRec[]; wide: boolean; projectId: string; targets: readonly FilesTarget[]; disabled?: boolean; alone?: boolean;
   fresh: (t: FilesTarget, list: readonly FileRec[]) => FileRec[]; used: (t: FilesTarget, f: FileRec) => number; add: (t: FilesTarget, list: readonly FileRec[]) => void;
 }) {
   const { map, all } = b, one = shown.length === 1 ? shown[0] : null, coll = one?.type === "collection" ? one : null;
@@ -180,7 +191,7 @@ function Preview({ b, shown, wide, projectId, targets, disabled, fresh, used, ad
   ];
   const button = (t: FilesTarget, i: number) => {
     const n = fresh(t, acts).length;
-    return n > 0 && <Button key={t.id} size="sm" variant={i ? "secondary" : "primary"} icon="plus" disabled={disabled} onClick={() => add(t, acts)}>{look && look.type !== "collection" ? `Add to ${t.where}` : `Add ${count(n, coll ? "photo" : "file")} to ${t.where}`}</Button>;
+    return n > 0 && <Button key={t.id} size="sm" variant={i ? "secondary" : "primary"} icon="plus" disabled={disabled} onClick={() => add(t, acts)}>{t.act || (look && look.type !== "collection") ? addTo(t) : `Add ${count(n, coll ? "photo" : "file")} to ${t.where}`}</Button>;
   };
   return (
     <section className={cx("st-pick", wide && "st-pick--wide")} aria-label="Selected">
@@ -205,9 +216,9 @@ function Preview({ b, shown, wide, projectId, targets, disabled, fresh, used, ad
           <strong title={look ? labelOf(look) : undefined}>{look ? labelOf(look) : `${count(shown.length, "file")} selected`}</strong>
           {look && ownNameOf(look) && <span className="st-note">{ownNameOf(look)}</span>}
           {picked && !coll && <span className="st-note">{picked.label}</span>}
-          {look && targets.map((t) => { const n = used(t, look); return n > 0 && <Badge key={t.id} tone={t.again ? undefined : "success"} icon="check">{t.again ? `${n} × in ${t.where}` : `In ${t.where}`}</Badge>; })}
+          {look && targets.map((t) => { const n = used(t, look); return n > 0 && <Badge key={t.id} tone={t.again ? undefined : "success"} icon="check">{t.again ? `${n} × ${isIn(t)}` : isInUp(t)}</Badge>; })}
         </div>
-        <div className="st-pick__acts">{targets.map(button)}{look && <Button size="sm" variant="quiet" icon="external" title="Open in a new window" onClick={() => openFile(look, map)}>Open</Button>}</div>
+        <div className="st-pick__acts">{targets.map(button)}{look && !alone && <Button size="sm" variant="quiet" icon="external" title="Open in a new window" onClick={() => openFile(look, map)}>Open</Button>}</div>
         {facts.length > 0 && <dl className="st-pick__facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd title={v}>{v}</dd></div>)}</dl>}
         {into.collections.length > 0 && !picked && <p className="st-note">{targetsLine(into)}</p>}
         <PropertyList><PropertySections projectId={projectId} targets={coll && picked ? acts : shown} defs={b.defs} files={all} /></PropertyList>

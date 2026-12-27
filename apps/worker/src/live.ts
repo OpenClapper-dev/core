@@ -7,7 +7,7 @@ import type { Ctx, Env } from "./index.ts";
 
 /**
  * A file watched live (docs/features/sketch.md, "Live updates"): one Durable Object per lockable file (a sketch,
- * a shot, a timeline) that is
+ * a board, a shot, a timeline) that is
  * open in a project set to realtime. The window that holds the edit lock connects as the editor and sends
  * what it changes; every other window connects as a viewer and gets it. Nothing is stored here: saves
  * still go to D1 through the lock, a viewer that connects reads the sketch from the API, and the room

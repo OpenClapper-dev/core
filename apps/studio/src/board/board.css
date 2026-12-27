@@ -1,0 +1,24 @@
+/* The board (docs/features/board.md): an endless surface and the files placed on it. What it draws with is the drawing module's. */
+/* Clipped, not hidden: a hidden box is scrolled when something in it takes the focus, and the view would be off. */
+.bd-view { position: absolute; inset: 0; overflow: clip; background: var(--surface-sunken); }
+.bd-view.is-drop::after { content: ""; position: absolute; inset: 0; z-index: 6; box-shadow: inset 0 0 0 2px var(--accent); pointer-events: none; }
+/* The board's zero, in the middle of the view at rest: 1 px in here is 1 px of the board, the view moves and scales it. */
+.bd-zero { position: absolute; left: 50%; top: 50%; width: 1000px; height: 1000px; transform-origin: 0 0; user-select: none; }
+.bd-zero > * { position: absolute; inset: 0; }
+.bd-grid { position: absolute; inset: 0; pointer-events: none; --bd-line: color-mix(in srgb, var(--text-secondary) 28%, transparent);
+  background-image: linear-gradient(var(--bd-line) 1px, transparent 1px), linear-gradient(90deg, var(--bd-line) 1px, transparent 1px); }
+.bd-empty { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+
+/* A placed file reads as a file: a frame and a bar like its icon, the slate, in both themes. */
+.bd-file { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; background: var(--c); color: var(--app-glyph); user-select: none; }
+.bd-file__bar { flex: none; box-sizing: border-box; display: flex; align-items: center; background: var(--app-body); font-family: var(--font-sans); font-weight: 500; line-height: 1; }
+.bd-file__bar > .oc-icon { flex: none; color: var(--c); }
+.bd-file__bar > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
+.bd-file__pic { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; background: var(--photo-bg, #111); color: var(--text-secondary); }
+.bd-file__pic.is-clear { background: var(--surface); }
+.bd-file__pic > img { position: absolute; max-width: none; pointer-events: none; }
+.bd-file__pic > i { position: absolute; box-sizing: border-box; border-style: solid; pointer-events: none; }
+/* The other places of a selected file. */
+.bd-also { position: absolute; pointer-events: none; outline: calc(2px * var(--inv, 1)) dashed var(--accent); outline-offset: calc(3px * var(--inv, 1)); }
+.bd-of { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.bd-of > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-medium); }

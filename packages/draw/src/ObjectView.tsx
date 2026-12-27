@@ -1,11 +1,10 @@
 // One object as every surface shows it, and a stroke or box being drawn. The surface around them is an element with
 // `container-type: size`: widths and text sizes are fractions of it, as in a sketch's render. Store-free: what an
-// object needs from outside (a photo's address) comes in as a prop.
-import type { JSX } from "preact";
+// object needs from outside (a placed file's picture) comes in as a prop.
+import type { ComponentChildren, JSX } from "preact";
 import { colorCss, cx, Icon } from "@openclapper/design";
 import { PENS, smooth, STENCIL_GRID, STENCIL_STROKE, STROKE_UNIT, taper, TEXT_LINE, TEXT_PAD, TEXT_SIZE, textLines } from "@openclapper/model";
 import type { P } from "./geom.ts";
-import { lookFilter } from "./look.ts";
 import type { Draft } from "./make.ts";
 import { ICONS } from "./tools.ts";
 import type { Obj } from "./units.ts";
@@ -16,7 +15,8 @@ export interface ObjectViewProps {
   o: Obj;
   /** The surface's height in the units where its width is 1000 (1000 / aspect). */
   vh: number;
-  photoSrc?: (id: string) => string;
+  /** What a placed file shows (kind "file"), and a double click on it. */
+  file?: ComponentChildren; onOpen?: () => void;
   /** Pressed on the object (absent: it takes no pointer, as a ghost). */
   onGrab?: (e: PointerEvent) => void;
   /** A text being typed in place: `onType` with every change, `onDone` when typing ends (Enter, leaving it; Escape: `keep` false). */
@@ -28,7 +28,7 @@ export interface ObjectViewProps {
 }
 
 /** One object: lines in a layer the size of the surface (so arrowheads and strokes keep their shape), the rest in its box. */
-export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onType, onDone, onEdit, scale = 1 }: ObjectViewProps) {
+export function ObjectView({ o, vh: vh1, file, onOpen, onGrab, editing, onType, onDone, onEdit, scale = 1 }: ObjectViewProps) {
   const c = colorCss(o.stroke), common = { "data-obj": o.id, onPointerDown: onGrab }, W = 1000 * scale, vh = vh1 * scale;
   if (o.kind === "pen" || o.kind === "line" || o.kind === "arrow") {
     const q = (o.pts ?? []).map((x): P => { const a = abs(o, x); return [Number((a[0] * W).toFixed(1)), Number((a[1] * vh).toFixed(1))]; });
@@ -62,7 +62,7 @@ export function ObjectView({ o, vh: vh1, photoSrc, onGrab, editing, onType, onDo
       onBlur={() => onDone?.(true)} />;
   }
   if (o.kind === "stencil") return <div {...common} className="dr-obj dr-obj--stencil" style={st}><StencilArt path={o.path} solid={o.solid} /></div>;
-  return <div {...common} className="dr-obj dr-obj--picture" style={st}>{o.photo && photoSrc && <img src={photoSrc(o.photo)} alt="" draggable={false} style={{ filter: lookFilter(o.look) }} />}</div>;
+  return <div {...common} className="dr-obj dr-obj--file" style={st} onDblClick={onOpen}>{file}</div>;
 }
 
 /** A stencil's drawing (#553), in the text's colour, `size` px or as large as its box. The sketch's render and the phone's stage draw it alike. */

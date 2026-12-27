@@ -5,7 +5,7 @@ import { appDef, appSlate, extensionOn } from "./apps/registry";
 import { bodyOf } from "./collections";
 
 /**
- * How each file type looks in the Studio: its glyph and its colour (the app icon colours: 0 light grey, 1 to 8 categorical, 9 to 12 the extra ones).
+ * How each file type looks in the Studio: its glyph and its colour (the app icon colours: 0 light grey, 1 to 8 categorical, 9 to 13 the extra ones).
  * A type has the colour of the app that opens it (#536, docs/design.md "Icons"); one that no app of its own opens (a collection, a filter, a progression) has its own.
  * Names come from the shared model; a type without an entry here still shows, as a plain file.
  */
@@ -24,6 +24,7 @@ const LOOK: Record<string, { glyph: IconName; color: number }> = {
   naming: { glyph: "edit", color: 0 },
   // Types of later steps, named already by properties and naming patterns.
   sketch: { glyph: "brush", color: 7 },
+  board: { glyph: "board", color: 13 },
   preset: { glyph: "lens", color: 8 },
   set: { glyph: "home", color: 2 },
   location: { glyph: "location", color: 3 },
@@ -47,10 +48,10 @@ export interface Makeable {
   type: string;
   /** Offered only while the project has this extension on. */
   extension?: string;
-  /** Enter, once a new one is named, opens it: a sketch is made to be drawn on. */
+  /** Enter, once a new one is named, opens it: a sketch is made to be drawn on, a board to be filled. */
   opens?: true;
 }
-const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "timeline" }];
+const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "board", opens: true }, { type: "timeline" }];
 /** An extension's type offered under New (from its extensions.ts entry). */
 export function registerMakeable(m: Makeable) { MAKEABLE.push(m); }
 /** What can be made in a container (null: the top level): the one list behind every New button and menu (#586), by the server's own rules of place. */

@@ -2,6 +2,7 @@
 import "./draw.css";
 export * from "./geom.ts";
 export * from "./units.ts";
+export * from "./plane.ts";
 export * from "./snap.ts";
 export * from "./size.ts";
 export * from "./stack.ts";

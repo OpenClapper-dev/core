@@ -8,13 +8,11 @@
 /* What a tool draws with, in a row of its own in a narrow window. */
 .sk-opts { background: var(--surface-sunken); }
 .sk-opts > .dr-toolopts { margin: 0; border: 0; padding-left: var(--space-3); }
-/* No wider than the panel, whatever the text size (the tablet's web view follows the system's). */
-.sk-inspector :is(.oc-menu-host, .oc-menu-host > span):has(> .sk-pickphoto, > span > .sk-pickphoto) { min-width: 0; max-width: 100%; }
-.sk-pickphoto { min-width: 0; max-width: 100%; }
-.sk-pickphoto > span { min-width: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; }
+.sk-photoname { flex: 1; min-width: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The stage: the photo or the paper, fitted into the view. */
 .sk-fit { position: absolute; inset: 0; display: grid; place-items: center; padding: 28px; box-sizing: border-box; container-type: size; overflow: hidden; }
+.sk-fit.is-drop > .sk-stage { outline: calc(2px * var(--inv, 1)) solid var(--accent); }
 /* Pins, threads and labels keep their size on screen whatever the zoom. */
 .sk-pin { scale: var(--inv, 1); transform-origin: 0 100%; }
 .sk-pin:hover, .sk-pin.is-current { scale: calc(var(--inv, 1) * 1.15); }

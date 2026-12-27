@@ -34,7 +34,7 @@ A new numbered file for every change; an applied one is never edited.
 | `lock_by`, `lock_holder`, `lock_until` | One editor at a time: the user, the editing window's own token, and until when. Written from step B5 |
 | `body`, `body_version` | The type's own document, saved whole and checked by `packages/model` on every save, and the version of its shape. A change of shape raises the version and upgrades stored bodies when they are read; it needs no migration |
 
-`refs(from_file → files CASCADE, kind, position, to_file, data JSON | null)`, primary key (from_file, kind, position): one row per pointer from a file to a file. `kind` is what it is for (`content`, `item`, `clip`, `overlay`, `base`, `property`, `target`), `position` its place in the file's list, `data` what the kind needs besides (an item's time). `to_file` has no foreign key on purpose: a removed file leaves a missing reference, and a restore brings every use back. Indexed on `to_file` for "where is this used".
+`refs(from_file → files CASCADE, kind, position, to_file, data JSON | null)`, primary key (from_file, kind, position): one row per pointer from a file to a file. `kind` is what it is for (`content`, `item`, `clip`, `overlay`, `base`, `placed`, `property`, `target`), `position` its place in the file's list, `data` what the kind needs besides (an item's time). `to_file` has no foreign key on purpose: a removed file leaves a missing reference, and a restore brings every use back. A type whose body names its files (`forget`: a [board](features/board.md)) lets go of one that is gone for good with its next save. Indexed on `to_file` for "where is this used".
 
 **Shot lists (interim, [#617](https://github.com/OpenClapper-dev/core/issues/617)).** A file of the type `shotlist` in a project is one shooting day ([shot list](features/shot-list.md)): body `{ date: "YYYY-MM-DD", notes?, call?: "HH:MM", blocks?: [{ id, name, minutes, at, done? }] }` (the crew call; blocks between the shots, `at` the number of shots before each), its shots in shooting order as `item` references to shots with `data` `{ done?: true, minutes? }` or null, its location as one `target` reference to a location (the sun times and the forecast use that location's Position value). No table of its own and no migration. When the interim goes, the files stay as files of a type the app no longer knows: they are converted or deleted then, with the owner's yes.
 
@@ -48,7 +48,7 @@ A new numbered file for every change; an applied one is never edited.
 
 `frames(photo_id → files CASCADE, frame_id, preset_id, focal)`: the frames of a photo, rewritten from its body on every save, so whether a preset's lens is in use is one query ([optics](features/optics.md)).
 
-`renders(file_id → files CASCADE, part render|thumbnail, type, bytes, at)`: a sketch's flattened images in R2 under `sketches/<file id>/<part>`. Migration 0004 (#610) deleted every canvas, as the sketch was called; their images under `canvases/` are orphaned.
+`renders(file_id → files CASCADE, part render|thumbnail, type, bytes, at)`: the flattened images of a sketch or a [board](features/board.md) in R2 under `renders/<file id>/<part>` (under `sketches/` until #610's Board, on `main` for a day: a sketch saved then shows no picture until it is saved again). Migration 0004 (#610) deleted every canvas, as the sketch was called; their images under `canvases/` are orphaned.
 
 What the files of a type are shown as instead of their name (#609) is no column: it is `shownAs`, a definition's id, in the body of the type's `naming` file. Nothing cleans it up when the definition is purged; it then reads as the name.
 
@@ -56,7 +56,7 @@ What the files of a type are shown as instead of their name (#609) is no column:
 
 ## What is a table and what is a body
 
-Decided in [workshop 10](rewrite/10-conclusion.md#tables-and-json-bodies): what the server searches, joins or keeps consistent across rows is in tables (files, references, property values; photos, frames and devices from their steps on); what one editor loads and saves whole is the file's JSON body (a sketch's objects, a flow's tracks, a layout's bars).
+Decided in [workshop 10](rewrite/10-conclusion.md#tables-and-json-bodies): what the server searches, joins or keeps consistent across rows is in tables (files, references, property values; photos, frames and devices from their steps on); what one editor loads and saves whole is the file's JSON body (a sketch's objects, a board's, a flow's tracks, a layout's bars).
 
 D1 takes at most 2 000 000 bytes per string and per row. A body is therefore limited to 1 500 000 bytes of JSON (`MAX_BODY_BYTES`). A type that could outgrow that (a sketch with very many pen strokes, step B5) has to store its strokes compactly or move the large part out of the row.
 

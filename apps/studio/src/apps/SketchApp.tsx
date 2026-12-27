@@ -4,23 +4,24 @@
 // editing lets the lock go and keeps the window open as a viewer; Edit takes it again when it is free.
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { EmptyState, Spinner } from "@openclapper/design";
+import { EmptyState, Spinner, type Dragged } from "@openclapper/design";
 import { sketchRefs, type SketchBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { History, type Draft, type Steps } from "@openclapper/draw";
-import { SketchEditor, type OfferedPhoto } from "../sketch/SketchEditor";
+import type { BrowserSession } from "../browser";
+import { FilesPanel } from "../FilesPanel";
+import { picksIn } from "../picking";
+import { SketchEditor } from "../sketch/SketchEditor";
 import { baseOf } from "../sketch/base";
 import { renderSketch } from "../sketch/render";
 import { loadFiles, saveFile, useRoot } from "../files";
 import { toastError } from "../hosts";
-import { imageUrl } from "../media";
 import { usePeople } from "../people";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
-import { labelOf } from "../props";
 
 /** What is edited: the body and the base photo under it. */
 interface Doc { doc: SketchBody; baseId: string | null }
@@ -55,7 +56,7 @@ function SketchView({ win, projectId, setTitle, setRoute, focused }: AppProps) {
   return <Editing key={file.id} live={project?.live} active={focused} file={file} files={files} projectId={projectId} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={(u) => (u === me?.id ? "You" : people.get(u) ?? "Someone")} />;
 }
 
-export function Editing({ file, files, projectId, me, nameOf, active, hosted, live, backdrop, holderRef }: { file: FileRec; files: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; live?: api.LiveUpdates; backdrop?: ComponentChildren; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
+export function Editing({ file, files, projectId, me, nameOf, active, hosted, alone, live, backdrop, holderRef }: { file: FileRec; files: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; /** Alone in the phone's web view. */ alone?: boolean; live?: api.LiveUpdates; backdrop?: ComponentChildren; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
   // The window's own token for the lock: a second window of the same person is someone else.
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
   if (holderRef) holderRef.current = holder;
@@ -208,8 +209,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
 
   const byId = useMemo(() => new Map(files.map((f) => [f.id, f])), [files]);
   const base = baseOf(baseId ? byId.get(baseId) : undefined);
-  const photos: OfferedPhoto[] = files.filter((f) => f.type === "photo" && f.photo?.stored.preview).sort((a, b) => (b.photo!.taken_at ?? "").localeCompare(a.photo!.taken_at ?? ""))
-    .map((f) => ({ id: f.id, name: f.name, label: labelOf(f), thumb: imageUrl(f.id, "thumbnail") }));
+  const filesSession = useRef<BrowserSession | null>(null);
 
   function save(): Promise<void> { const p = store(); saving.current = p; return p; }
   async function store() {
@@ -244,6 +244,11 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   const steps: Steps = { begin: () => history.begin(), end: () => history.end(), cancel: () => jump(history.cancel()) };
   const setBase = (pid: string | null) => { const { doc: b } = latest.current; change(pid && b.surface.kind !== "photo" ? { ...b, surface: { kind: "photo" } } : b, pid); };
 
+  const photos = {
+    panel: <FilesPanel about={file} files={files} projectId={projectId} disabled={!editing} alone={alone} session={filesSession} takes="one photo only"
+      targets={[{ id: "under", where: "the sketch", act: "Put underneath", one: true, takes: ["photo"], used: (id) => (id === baseId ? 1 : 0), add: ([id]) => setBase(id) }]} />,
+    in: (d: Dragged) => { const ids = picksIn(d, byId, ["photo"]); return ids.length === 1 ? ids[0] : null; },
+  };
   return (
     <>
       <SketchEditor page={page} body={doc} steps={steps} base={base} photos={photos}

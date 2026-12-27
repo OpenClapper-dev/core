@@ -47,7 +47,7 @@ function Demo() {
           <L>a file with a colour of its own (a collection) · an extension that is off</L>
           <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="file" glyph="layers" stick="#ff7a00" size={s} />)}<AppIcon kind="app" glyph="sun" size={32} off /></div>
           <L>app icon colours 0 to 12</L>
-          <div className="r">{Array.from({ length: 13 }, (_, i) => <AppIcon key={i} kind="app" glyph="camera" color={i} size={32} label={`colour ${i}`} />)}</div>
+          <div className="r">{Array.from({ length: 14 }, (_, i) => <AppIcon key={i} kind="app" glyph="camera" color={i} size={32} label={`colour ${i}`} />)}</div>
         </div>
         <div style={{ position: "relative" }}>
           <Launcher style={{ position: "static", width: "100%" }} apps={[{ id: "f", label: "Files", glyph: "folder", color: 5 }, { id: "c", label: "Camera", glyph: "camera", color: 1 }, { id: "m", label: "Map", glyph: "map", color: 3 }, { id: "t", label: "Timeline", glyph: "film", color: 8 }, { id: "s", label: "Settings", glyph: "sliders" }]} extensions={[{ id: "l", label: "Lights", glyph: "sun", color: 2 }, { id: "x", label: "Flows", glyph: "layers", enabled: false }]} />

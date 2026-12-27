@@ -2,9 +2,10 @@
 // commands on objects, for any surface that draws (docs/design.md, "Drawing surfaces"). The surface keeps the
 // document: it hands in the stored objects and takes the changed ones; what else is on it (comments, lights)
 // is its own and only meets the module where a press, a snapping line or the selection is shared.
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { ownsKey, startDrag, viewOf, type DragCursor } from "@openclapper/design";
-import { keepColour, TEXT_SIZE, type DrawObject, type Colour, type PenType } from "@openclapper/model";
+import { keepColour, REACH, TEXT_SIZE, type DrawObject, type Colour, type PenType } from "@openclapper/model";
 import { eraseAt, type EraseMode } from "./erase.ts";
 import { anchorOf, angleTo, boundsOf, boxAt, centreOf, clampFactors, inSteps, norm, pointOf, resizeFactors, turnPart, type Box, type Handle, type P } from "./geom.ts";
 import type { Steps } from "./history.ts";
@@ -13,11 +14,12 @@ import { lockOf, underPoint } from "./locks.ts";
 import { can, freeOf, menuFor, type DrawMenuEntry, type MenuAction, type MenuKey } from "./menu.ts";
 import { measureIn, rgbOf, textFontReady, textZoom } from "./measure.ts";
 import { boxAround, chainOf, grow, holdsPress, isPoints, typed, withChain } from "./size.ts";
+import type { Endless } from "./plane.ts";
 import { sameAs, snapMove, snapResize, targetsOf, type Guide, type Targets } from "./snap.ts";
 import { duplicate, group, kidsOf, placeAt, reorder, topsOf, ungroup, type Order } from "./stack.ts";
 import { fillBehind, fitText, heightOf, LEAST_WIDTH, needsFit, textPx, toTextSize, wrapping } from "./text.ts";
 import { swapped, usedLast, type Stencil } from "./stencils.ts";
-import { nameOf, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
+import { nameOf as ownName, TOOLS, type DrawCommand, type DrawHint, type DrawTool, type ToolDef } from "./tools.ts";
 import { useLocks } from "./useLocks.ts";
 import { around, boxed, boxOf, inBoxOf, pointAt, sizeOnScreen, toEdit, toFraction, toPx, toStore, type Obj, type Paper } from "./units.ts";
 
@@ -37,6 +39,19 @@ export interface Unit { name: string; px: number }
 const PX: Unit = { name: "px", px: 1 };
 /** Where a selection was made: a pick in the layer list leaves the list in view. */
 export type From = "surface" | "layers";
+
+/** What a surface that has files placed on it (kind "file") says about them; the module knows them by their objects only. */
+export interface PlacedFiles {
+  /** What stands in the object's box. */
+  view: (o: Obj) => ComponentChildren;
+  /** What it is called, and its icon, in Layers. */
+  name: (o: Obj) => string;
+  icon: (o: Obj) => ComponentChildren;
+  /** A double click. */
+  open: (o: Obj) => void;
+  /** The menu's first entries for these objects; `locked`: they may not be changed. */
+  menu?: (objs: readonly Obj[], locked: boolean) => DrawMenuEntry[];
+}
 
 /** What a surface passes in. Everything about places is in fractions of the surface. */
 export interface DrawSurface {
@@ -77,8 +92,10 @@ export interface DrawSurface {
   onStencils?: (names: string[]) => void;
   /** The theme the surface has in both themes (a dark stage), so a colour looks in the panels as it does on it. */
   theme?: "light" | "dark";
-  /** The address of a placed photo's picture. */
-  photoSrc?: (id: string) => string;
+  /** The surface has no edges (a board): `paper` is then only what its fractions are fractions of. */
+  endless?: Endless;
+  /** Files are placed on it. */
+  files?: PlacedFiles;
   /** Shows a menu at the pointer: the surface's own menu host (#583). Without it a right click does nothing. */
   menu?: (at: MouseEvent, entries: DrawMenuEntry[]) => void;
   /** What a key is called in a hint or the menu. */
@@ -116,7 +133,8 @@ const edgeCursor = (h: Handle, deg: number): DragCursor => {
 const ARROWS: Record<string, P> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 export function useDraw(s: DrawSurface) {
-  const { paper, scale = 1, turned = 0, unit = PX, readonly } = s;
+  const { paper, scale = 1, turned = 0, unit = PX, readonly, endless, files } = s, reach = endless?.reach ?? REACH;
+  const nameOf = (o: Obj) => (o.kind === "file" && files ? files.name(o) : ownName(o));
   const el = useRef<HTMLDivElement>(null);
   /** The document the surface is drawn in, also after it was taken away; none before the first draw. */
   const page = useRef<Document | null>(null);
@@ -144,7 +162,7 @@ export function useDraw(s: DrawSurface) {
     const next = fn(live.current);
     if (next === live.current || now.current.readonly) return;
     const was = new Map(live.current.map((o) => [o.id, o]));
-    const to = next.map((o) => toStore(o.kind === "text" && o !== was.get(o.id) && needsFit(o, was.get(o.id)) ? fit(o) : o));
+    const to = next.map((o) => toStore(o.kind === "text" && o !== was.get(o.id) && needsFit(o, was.get(o.id)) ? fit(o) : o, reach));
     live.current = to.map(edit);
     now.current.onObjects(to);
   };
@@ -255,7 +273,7 @@ export function useDraw(s: DrawSurface) {
   /** What holds a moved thing: the shown objects but the moving ones, the paper, its grid, the surface's own lines (`own`: others, when one of the surface's things moves). */
   const targets = (moving: ReadonlySet<string> = new Set(), own: Lines | undefined = s.lines?.()): Targets => {
     const os = live.current;
-    const t = targetsOf(os.filter((o) => o.kind !== "group" && !moving.has(o.id) && shownIn(os, o)).map((o) => { const b = boxOf(o, paper); return { id: o.id, name: nameOf(o), box: b, bounds: boundsOf([b]) }; }), paper, s.grid);
+    const t = targetsOf(os.filter((o) => o.kind !== "group" && !moving.has(o.id) && shownIn(os, o)).map((o) => { const b = boxOf(o, paper); return { id: o.id, name: nameOf(o), box: b, bounds: boundsOf([b]) }; }), paper, s.grid, now.current.endless?.near);
     // Nothing is made as thin as a line is.
     t.sizes = t.sizes.map((x) => ({ ...x, w: x.w < least ? 0 : x.w, h: x.h < least ? 0 : x.h }));
     if (own) { t.xs.push(...own.xs.map((x) => x * paper.w)); t.ys.push(...own.ys.map((y) => y * paper.h)); }
@@ -263,11 +281,11 @@ export function useDraw(s: DrawSurface) {
   };
   const least = (LEAST_SIDE * Math.min(paper.w, paper.h)) / scale;
   /** How near something holds, in px of the paper. */
-  const reach = () => (SNAP_PX * paper.w) / onScreen().w;
+  const tol = () => (SNAP_PX * paper.w) / onScreen().w;
   /** How far a box (in fractions) really goes when it is dragged by `d`: held by what is near, unless snapping is off or Ctrl is held. */
   const snapped = (b: Box, d: P, t: Targets, m: Mods): P => {
     if (!snap || m.ctrl) { setHeld([]); return d; }
-    const r = snapMove(boxOf(b, paper), toPx(d, paper), t, reach());
+    const r = snapMove(boxOf(b, paper), toPx(d, paper), t, tol());
     setHeld(r.guides);
     return toFraction(r.d, paper);
   };
@@ -321,7 +339,7 @@ export function useDraw(s: DrawSurface) {
         const q = toPx(p, paper), mode = { ratio, centre: m.alt }, free = resizeFactors(b, h, [q[0] + off[0], q[1] + off[1]], mode);
         let f = clampFactors(b, ratio ? free : [still[0] ? 1 : free[0], still[1] ? 1 : free[1]], min, ratio), hold: Guide[] = [];
         if (snap && !m.ctrl) {
-          const r = snapResize(b, h, f, mode, to, reach()), g = clampFactors(b, r.f, min, ratio);
+          const r = snapResize(b, h, f, mode, to, tol()), g = clampFactors(b, r.f, min, ratio);
           // What holds it below the least size does not.
           if (g[0] === r.f[0] && g[1] === r.f[1]) { f = g; hold = r.guides; }
         }
@@ -437,8 +455,8 @@ export function useDraw(s: DrawSurface) {
   };
 
   // ---------- Commands ----------
-  /** A new object on top, selected, with Move in hand. */
-  const add = (o: Obj) => { command((os) => [...os, o]); setTool("select"); select([o.id]); };
+  /** New objects on top, selected, with Move in hand. */
+  const add = (...os: Obj[]) => { command((was) => [...was, ...os]); setTool("select"); select(os.map((o) => o.id)); };
   const patch = (which: readonly string[], c: Partial<Obj>) => change((os) => os.map((o) => (which.includes(o.id) ? { ...o, ...c } : o)));
   // A locked object is left alone by every command but Unlock, as it is by the pointer (#585).
   const free = (which: readonly string[]) => freeOf(live.current, which).map((o) => o.id);
@@ -447,7 +465,7 @@ export function useDraw(s: DrawSurface) {
   const keepSize = (size: number) => (s.onTextSize ? s.onTextSize(size) : setOwnSize(size));
   /** A text's size typed in, in the surface's unit. */
   const setTextSize = (v: number) => {
-    const size = toStore({ ...objs[0], size: toTextSize(v * unit.px, paper, scale) }).size!;
+    const size = toStore({ ...objs[0], size: toTextSize(v * unit.px, paper, scale) }, reach).size!;
     command((os) => os.map((o) => (o.kind === "text" && ids.includes(o.id) ? { ...o, size } : o)));
     keepSize(size);
   };
@@ -534,7 +552,8 @@ export function useDraw(s: DrawSurface) {
     // A long press opens it too: the finger that is still down drags nothing.
     abort(); locks.noTap();
     if (which.join() !== ids.join()) select([...which], from);
-    s.menu(e, menuFor(live.current, which, s.hint, (what) => act(what, which)));
+    const its = menuFor(live.current, which, s.hint, (what) => act(what, which)), them = live.current.filter((o) => which.includes(o.id)), own = files?.menu?.(them, !freeOf(live.current, which).length) ?? [];
+    s.menu(e, own.length ? [...own, { separator: true }, ...its] : its);
   };
   /** Right click on the surface or on what the module draws over it. What is typed in keeps the browser's menu; a thing of the surface's own has none here. */
   const menuAt = (e: MouseEvent) => {
@@ -584,7 +603,7 @@ export function useDraw(s: DrawSurface) {
   });
 
   return {
-    objs, byId, paper, scale, readonly, theme: s.theme, photoSrc: s.photoSrc, hint: s.hint,
+    objs, byId, paper, scale, readonly, theme: s.theme, hint: s.hint, endless, files, nameOf, /** How far from its zero an object may lie, in fractions. */ reach,
     tools: [...TOOLS, ...(s.tools ?? [])] as readonly ToolDef[],
     /** The tool and what it draws with. */
     tool, setTool, /** Move or Scale is in hand: a press selects and drags. */ pointing, scaling, stroke, setStroke, width, setWidth, pen, setPen, eraser, setEraser, snap, setSnap,

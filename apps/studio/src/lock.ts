@@ -2,11 +2,12 @@
 // lock per file, whichever window edits it. The window takes it when it opens and on Edit, renews it while it
 // edits, lets it go on Stop editing and when it closes. A window that does not hold it watches: it reads the file
 // again every few seconds and says who edits; in a project set to realtime it gets every change at once through
-// the file's live room instead (live.ts). Used by the timeline and the shot; the sketch keeps its own copy with
-// its renders and the stroke being drawn.
+// the file's live room instead (live.ts). Used by the timeline, the shot and the board; the sketch keeps its own
+// copy with its base photo and its renders.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import * as api from "./api";
 import type { FileRec } from "./api";
+import type { Draft } from "@openclapper/draw";
 import { toastError } from "./hosts";
 
 const RENEW_MS = 20_000;
@@ -37,6 +38,8 @@ export interface EditLock {
   lost: () => void;
   /** The editor hands its state to the watchers (realtime projects only; at most every 150 ms, the last one always). */
   send: (doc: () => LiveDoc) => void;
+  /** The stroke or box being drawn, as it grows (null when it ends), for the watchers of a drawing. */
+  sendDraft: (d: Draft | null) => void;
   /** Whether the live room is connected. */
   live: boolean;
 }
@@ -46,7 +49,7 @@ export interface EditLock {
  * editing and, while it watches, whenever the file changed; `leave` saves what is pending as the window closes, and
  * the lock is let go when that has ended (lockLeft.ts).
  */
-export function useEditLock(file: FileRec, nameOf: (userId: string) => string, onFresh: (f: FileRec) => void, leave?: () => unknown, opts: { realtime?: boolean; onRemote?: (d: LiveDoc) => void; off?: boolean } = {}): EditLock {
+export function useEditLock(file: FileRec, nameOf: (userId: string) => string, onFresh: (f: FileRec) => void, leave?: () => unknown, opts: { realtime?: boolean; onRemote?: (d: LiveDoc) => void; onDraft?: (d: Draft | null) => void; off?: boolean } = {}): EditLock {
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
   const [editing, setEditing] = useState(false);
   const [by, setBy] = useState<string | null>(null);
@@ -62,11 +65,13 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
   leaving.current = leave;
   const remote = useRef(opts.onRemote);
   remote.current = opts.onRemote;
+  const drawing = useRef(opts.onDraft);
+  drawing.current = opts.onDraft;
   const sock = useRef<WebSocket | null>(null);
   const [live, setLive] = useState(false);
   const liveRef = useRef(false);
   liveRef.current = live;
-  const sending = useRef<{ at: number; timer: ReturnType<typeof setTimeout> | null; doc: (() => LiveDoc) | null }>({ at: 0, timer: null, doc: null });
+  const sending = useRef<{ at: number; timer: ReturnType<typeof setTimeout> | null; doc: (() => LiveDoc) | null; draft?: Draft | null }>({ at: 0, timer: null, doc: null });
 
   const reread = async (always: boolean) => {
     const f = (await api.get<{ file: FileRec }>(`/api/files/${file.id}`)).file;
@@ -122,14 +127,15 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
       ws = s; sock.current = s;
       s.onopen = () => { setLive(true); if (!held.current) void reread(false).catch(() => {}); };
       s.onmessage = (e) => {
-        let m: { type?: string; body?: Record<string, unknown>; refs?: LiveDoc["refs"]; by?: string | null; until?: string; holder?: string };
+        let m: { type?: string; body?: Record<string, unknown>; refs?: LiveDoc["refs"]; by?: string | null; until?: string; holder?: string; draft?: Draft | null };
         try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; }
         // Another window of this person took the lock over: this one watches from now on.
         if (held.current) { if (m.type === "editor" && m.holder && m.holder !== holder) { held.current = false; setEditing(false); setBy(m.by ? nameOf(m.by) : null); setUntil(m.until ?? null); } return; }
-        if (m.type === "doc" && m.body) { if (realtime.current) remote.current?.({ body: m.body, refs: m.refs }); }
+        if (m.type === "doc" && m.body) { if (realtime.current) { remote.current?.({ body: m.body, refs: m.refs }); drawing.current?.(null); } }
+        else if (m.type === "draft") { if (realtime.current) drawing.current?.(m.draft ?? null); }
         else if (m.type === "saved") void reread(false).catch(() => {});
         // Let go or run out: free to edit now, and the last save is read.
-        else if (m.type === "editor") { setBy(m.by ? nameOf(m.by) : null); setUntil(m.until ?? null); if (!m.by) void reread(false).catch(() => {}); }
+        else if (m.type === "editor") { setBy(m.by ? nameOf(m.by) : null); setUntil(m.until ?? null); if (!m.by) { drawing.current?.(null); void reread(false).catch(() => {}); } }
       };
       s.onclose = () => { if (sock.current === s) { sock.current = null; setLive(false); } if (!done) retry = setTimeout(open, 3000); };
     };
@@ -143,24 +149,25 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
     const t = setTimeout(() => void reread(false).catch(() => {}), wait);
     return () => clearTimeout(t);
   }, [opts.off, editing, by, until]);
-  const send = (doc: () => LiveDoc) => {
-    if (!realtime.current) return;
+  const queue = () => {
     const st = sending.current;
-    st.doc = doc;
     if (st.timer) return;
     st.timer = setTimeout(() => {
       st.timer = null; st.at = Date.now();
-      const s = sock.current, d = st.doc;
-      st.doc = null;
-      if (!s || s.readyState !== WebSocket.OPEN || !held.current || !d) return;
+      const s = sock.current, { doc: d, draft } = st;
+      st.doc = null; st.draft = undefined;
+      if (!s || s.readyState !== WebSocket.OPEN || !held.current) return;
+      if (!d) { if (draft !== undefined) s.send(JSON.stringify({ type: "draft", draft })); return; }
       const data = JSON.stringify({ type: "doc", ...d() });
       // Too large to go whole: the watchers read it again after the save.
       s.send(data.length <= MAX_SEND ? data : JSON.stringify({ type: "saved" }));
     }, Math.max(0, SEND_MS - (Date.now() - st.at)));
   };
+  const send = (doc: () => LiveDoc) => { if (!realtime.current) return; sending.current.doc = doc; sending.current.draft = undefined; queue(); };
+  const sendDraft = (d: Draft | null) => { if (!realtime.current) return; sending.current.draft = d; queue(); };
 
   return {
-    holder, editing, by, send, live,
+    holder, editing, by, send, sendDraft, live,
     held: () => held.current,
     edit: () => take(),
     takeOver: () => take(true),

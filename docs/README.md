@@ -31,6 +31,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/extensions.md](features/extensions.md) | Extensions: the per-project switch, packaging, the build rule, the registration points (rebuild, B9) |
 | [features/camera-layouts.md](features/camera-layouts.md) | Camera layouts (bars, controls, readouts, look, options), the device's layout, the phone link with channels (rebuild, B8) |
 | [features/review-and-tagging.md](features/review-and-tagging.md) | Tags (light model, INT/EXT, weather, location, spot), the shot view, Metadata board, History on the phone, view modes (mask/frame/fit/raw) |
+| [features/board.md](features/board.md) | The board: an endless surface with files placed by their picture and drawings; its file, its window, its picture |
 | [features/sketch.md](features/sketch.md) | The sketch: its file, the drawing editor, comments, the edit lock, live updates, renders, the editor on the tablet |
 | [features/optics.md](features/optics.md) | Optics (generic factors, formats), optics presets and their additive rule, the Optics presets app |
 | [features/shots.md](features/shots.md) | Shots (content, progression, overlay, cover), sets and locations, internal files (rebuild, B6) |

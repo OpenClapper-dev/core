@@ -26,19 +26,19 @@ import { BinView } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
-export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "timelines";
+export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "boards" | "timelines";
 /** The entries set to one file type. */
-const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", timelines: "timeline" };
+const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", boards: "board", timelines: "timeline" };
 /** What a type's entry lists: the folders that hold the type (the default), or everything without folders; Photos also its collections, or the photos in none. */
 type Mode = "folders" | "all" | "collections" | "loose";
-/** `folder`: a folder or a collection. */
-interface Launch { entry?: Entry; folder?: string | null; home?: boolean; bin?: boolean; filter?: string }
+/** `folder`: a folder or a collection; `show`: a file to select in it. */
+interface Launch { entry?: Entry; folder?: string | null; show?: string; home?: boolean; bin?: boolean; filter?: string }
 const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
 const PHOTOS = ["photo", "collection"];
 
 /** The quick-access entries of the side bar (#426): the one browser set to a type, like an OS's Pictures or Documents. */
 const QUICK: { id: Entry; label: string; icon: IconName }[] = [
-  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "timelines", label: "Timelines", icon: "timeline" },
+  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "boards", label: "Boards", icon: "board" }, { id: "timelines", label: "Timelines", icon: "timeline" },
 ];
 
 /** The entry that is Files narrowed to a type; null where there is none. */
@@ -125,7 +125,11 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     if (typed && again.folder) setModeState("folders");
     b.openFilter(again.filter ?? null);
     b.clear();
+    if (again.show) b.selectOnly(again.show);
   }, [win.stateSeq]);
+  // A file asked for is selected once the files are there.
+  const toShow = useRef(asked?.show);
+  useEffect(() => { if (files && toShow.current) { b.selectOnly(toShow.current); toShow.current = undefined; } }, [files]);
   // The window names the folder or collection it shows, so opening that one elsewhere brings this window up (one window per folder).
   const shows = typed ? openColl : here ? map.get(here) : undefined;
   useEffect(() => { wm.setResource(win.id, shows ? { type: shows.type, id: shows.id } : null); }, [shows?.id]);
