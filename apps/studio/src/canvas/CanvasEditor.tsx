@@ -14,6 +14,7 @@ import { focalsOf, GRID_PX, paperSize, resizePaper, type CanvasBody, type Canvas
 import "./canvas.css";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
+import { setPrefs, usePrefs } from "../prefs";
 import { clampCentre, rectOf as rectIn, type BasePhoto } from "./geometry";
 import { keyFor, tip } from "../shortcuts";
 import { count } from "../count";
@@ -63,6 +64,8 @@ export interface CanvasEditorProps {
   backdrop?: ComponentChildren;
   /** Mounted in another app (the tablet's web view): its own key for the panel layout. */
   hosted?: boolean;
+  /** Told the document the editor stands in: what is drawn from the canvas elsewhere (its render) takes theme and fonts from it. */
+  page?: { current: Document | null };
   /** Whether its window has the focus: keys act only then. */
   active?: boolean;
 }
@@ -95,6 +98,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const [panels, setPanels] = usePanels("canvas", { left: { tabs: ["tools"] }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["layers", "frames", "comments"] }], sizes: [1, 1] } }, props.hosted ? "hosted" : undefined);
   const setTab = (id: string) => setPanels(dockShow(panels, id, false));
   const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (props.page && root.current) props.page.current = root.current.ownerDocument; });
   const [redraw, setRedraw] = useState<string | null>(null);
   const [compare, setCompare] = useState(false);
   const [sideA, setSideA] = useState<string | null>(null);
@@ -139,6 +143,7 @@ export function CanvasEditor(props: CanvasEditorProps) {
   const draw = useDraw({
     objects: props.body.objects, onObjects: part("objects"), steps: props.steps, paper, readonly: locked, selection: sel, onSelect,
     grid: surface.kind === "blank" ? surface.grid : null, lines, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), photoSrc: props.photoSrc, hint: (h) => keyFor("canvas", h),
+    textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }),
   });
   const view = useDrawView({ abort: () => draw.abort(), space: true, active: props.active !== false && !locked });
   const { tool, setTool, pointing, objs } = draw;

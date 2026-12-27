@@ -279,7 +279,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **The browser's drag and drop** (`draggable`, `dataTransfer`) is only for files coming in from the computer (Files' `fromComputer`): its ghost cannot be styled and nothing can move aside.
 
-**Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
+**Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src`, `packages/draw/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
 
 **Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage, the Timeline's files and clip lengths, the progression's clips.
 
@@ -294,6 +294,7 @@ Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/
 - **One step per drag or command** (`History`, `Steps`): the surface keeps one `History` of its whole document and records before every change.
 - **Units**: stored in fractions, calculated in px of the paper, where both directions are alike. Only `units.ts` converts. Places and sizes are shown and typed in px of the paper, or in the surface's own `unit` (a stage's squares).
 - **Sizing** (#575, #589): one selection box with eight handles for one object, a group and several; Move stretches, Scale (K) and the chain keep the ratio, Alt holds the centre, Ctrl switches snapping off. Handles are white in the same blue in both themes, so they show on dark and on light objects.
+- **Text** (#571): laid out only in the module (`text.ts` with the browser's measure); whoever else draws a text takes its lines from the object through `textDrawing` (`packages/model`) and never wraps or measures. The size a new text starts with is passed in and handed back (`textSize`, `onTextSize`: the account's preferences).
 - **Zoom and pan** are `useDrawView`. The element that is zoomed sets `--inv` (1 / zoom); the module's handles use it to keep their size on screen, and `DrawOverlay` gets the same `zoom` to leave out handles there is no room for. `DrawOverlay` goes over everything on the surface, outside what cuts the drawing off at its edges.
 - **A surface of a fixed colour** (the white paper, the dark stage) sets `data-theme` on itself, so the eight colours and the handles read on it in both themes.
 - **Keys**: `draw.keys` are the handlers; the app binds them to its scope of the shortcut table.

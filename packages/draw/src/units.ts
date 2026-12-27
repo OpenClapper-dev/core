@@ -1,7 +1,7 @@
 // The border between what is stored and what the module calculates with (#558). A drawing is stored in fractions of its
 // surface (packages/model, `CanvasObject`); box maths, snapping and turning run in px of the paper, where both
 // directions have the same unit. Everything that crosses goes through here. Pure.
-import type { CanvasObject } from "@openclapper/model";
+import { TEXT_SIZE_MAX, type CanvasObject } from "@openclapper/model";
 import { boundsOf, turn, type Box, type P } from "./geom.ts";
 
 /** An object as the module holds it: as it is stored, but its points as pairs instead of the flat list. */
@@ -23,6 +23,7 @@ const within = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, 
 export const toStore = (o: Obj): CanvasObject => {
   const { pts, ...rest } = o;
   const out: CanvasObject = { ...rest, x: within(round(o.x, 6), -10, 10), y: within(round(o.y, 6), -10, 10), w: within(round(o.w, 6), 0, 20), h: within(round(o.h, 6), 0, 20), width: within(round(o.width, 3), 0, 200) };
+  if (rest.size !== undefined) out.size = within(round(rest.size, 4), 0.01, TEXT_SIZE_MAX);
   if (pts) out.pts = pts.flatMap((q) => [round(q[0], 4), round(q[1], 4)]);
   for (const k of Object.keys(out) as (keyof CanvasObject)[]) if (out[k] === undefined) delete out[k];
   return out;

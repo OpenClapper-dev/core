@@ -3,6 +3,7 @@
 import type { IconName } from "@openclapper/design";
 import type { ObjKind } from "@openclapper/model";
 import { LABELS } from "./make.ts";
+import { firstLine } from "./text.ts";
 
 export type DrawTool = "select" | "scale" | "pen" | "eraser" | "line" | "arrow" | "rect" | "ellipse" | "text" | "stencil";
 export interface ToolDef { id: string; icon: IconName; label: string }
@@ -14,6 +15,8 @@ export const ICONS: Record<ObjKind, IconName> = { pen: "pencil", line: "line-too
 /** An object's icon: a stencil shows itself. */
 export const iconOf = (o: { kind: ObjKind; icon?: string }): IconName => (o.kind === "stencil" && o.icon ? (o.icon as IconName) : ICONS[o.kind]);
 export const labelOf = (o: { kind: ObjKind }) => LABELS[o.kind];
+/** What an object is called in Layers and in a hint: a text by its first line (#588), anything else by its name. */
+export const nameOf = (o: { kind: ObjKind; name: string; text?: string }) => (o.kind === "text" ? firstLine(o.text ?? "") : o.name) || labelOf(o);
 export const STENCILS: readonly IconName[] = ["camera", "video", "light-fixture", "bulb", "sun", "moon", "user", "users", "flag", "microphone", "drone", "slate", "practical", "battery", "plug", "antenna", "pin", "building", "trees", "mountain", "wind", "cloud", "umbrella", "star", "lock", "eye"];
 
 /** What the module does on a key. */

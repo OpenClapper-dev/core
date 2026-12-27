@@ -1,6 +1,7 @@
 // What a finished stroke, box or click becomes (docs/features/canvas.md). Pure.
 import type { Colour, ObjKind, PenType } from "@openclapper/model";
 import type { P } from "./geom.ts";
+import { textAt, textPx } from "./text.ts";
 import { boxed, type Obj, type Paper } from "./units.ts";
 
 /** A stroke or box being drawn, with what it is drawn with; `tool` may be a surface's own (a comment's region). */
@@ -9,6 +10,9 @@ export type DrawnKind = "pen" | "line" | "arrow" | "rect" | "ellipse";
 export const DRAWN: readonly DrawnKind[] = ["pen", "line", "arrow", "rect", "ellipse"];
 /** Whether an object has a line whose width can be set. */
 export const hasStroke = (kind: ObjKind) => (DRAWN as readonly ObjKind[]).includes(kind);
+
+/** Whether an object can have a fill: a shape, and a text behind its letters (#591). */
+export const hasFill = (kind: ObjKind) => kind === "rect" || kind === "ellipse" || kind === "text";
 
 export const LABELS: Record<ObjKind, string> = { pen: "Pen", line: "Line", arrow: "Arrow", rect: "Rectangle", ellipse: "Ellipse", text: "Text", stencil: "Stencil", picture: "Picture", group: "Group" };
 
@@ -34,10 +38,15 @@ export function objectFromDraft(tool: DrawnKind, pts: readonly P[], with_: { id:
   return { id: with_.id, kind: tool, name: LABELS[tool], ...box, ...(tool === "pen" || flat ? { pts: inside } : {}), ...(tool === "pen" ? { pen: with_.pen } : {}), stroke: with_.stroke, width: with_.width, ...fresh };
 }
 
-/** A text or a stencil placed by a click, around that point. */
-export function placed(what: { text: string } | { icon: string }, at: P, paper: Paper, with_: { id: string; stroke: Colour; width: number; scale?: number }): Obj {
-  const k = with_.scale ?? 1, [w, h] = "text" in what ? [0.26 / k, 0.06 / k] : [0.07 / k, (0.07 * paper.w) / paper.h / k];
-  return { id: with_.id, kind: "text" in what ? "text" : "stencil", name: "text" in what ? LABELS.text : `Stencil: ${what.icon}`, x: at[0] - w / 2, y: at[1] - h / 2, w, h, stroke: with_.stroke, width: with_.width, ...fresh, ...what };
+/** A stencil placed by a click, around that point. */
+export function placedStencil(icon: string, at: P, paper: Paper, with_: { id: string; stroke: Colour; width: number; scale?: number }): Obj {
+  const k = with_.scale ?? 1, w = 0.07 / k, h = (0.07 * paper.w) / paper.h / k;
+  return { id: with_.id, kind: "stencil", name: `Stencil: ${icon}`, x: at[0] - w / 2, y: at[1] - h / 2, w, h, stroke: with_.stroke, width: with_.width, ...fresh, icon };
+}
+/** An empty text at a click, about to be typed (`size` as it is stored). It has no name: Layers shows its first line (#588). */
+export function newText(at: P, paper: Paper, with_: { id: string; stroke: Colour; size: number; scale?: number }): Obj {
+  const [x, y] = textAt(at, textPx(with_, paper, with_.scale), paper);
+  return { id: with_.id, kind: "text", name: "", x, y, w: 0, h: 0, stroke: with_.stroke, width: 0, size: with_.size, text: "", ...fresh };
 }
 
 /** An empty group: it has no shape of its own, its members name it. */

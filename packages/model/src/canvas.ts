@@ -5,6 +5,7 @@
  */
 import type { Ref } from "./files.ts";
 import type { Colour } from "./properties.ts";
+import { TEXT_SIZE } from "./drawing.ts";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -89,6 +90,13 @@ export interface CanvasObject {
   pts?: number[];
   stroke: Colour; fill?: Colour | null; width: number; opacity: number;
   text?: string; icon?: string;
+  /** A text's letters (#571), in thousandths of the surface's width as line widths are, so they keep their proportion on any surface; absent: `TEXT_SIZE`. The editor shows and takes px of the paper. */
+  size?: number;
+  /**
+   * A text that wraps at its box's width: the lines it was laid out in, so whoever draws it need not measure letters.
+   * Absent: it was never given a width; it is as wide as its longest line and breaks only where `text` does.
+   */
+  lines?: string[];
   /** A placed picture: the photo of the project it shows. */
   photo?: string;
   look?: Look;
@@ -148,6 +156,9 @@ export interface CanvasBody {
 
 export const emptyCanvas = (aspect = 16 / 9): CanvasBody => ({ surface: { kind: "blank", aspect, color: "#ffffff" }, objects: [], frames: [], picture: null, linkCentres: true, comments: [] });
 
+/** A text's largest letters, in thousandths of the surface's width. */
+export const TEXT_SIZE_MAX = 5000;
+const bare = (s: string) => s.replace(/\s+/g, "");
 const MAX_OBJECTS = 5000, MAX_POINTS = 200_000, MAX_FRAMES = 60, MAX_COMMENTS = 500;
 
 function lookError(l: unknown): string | null {
@@ -168,6 +179,9 @@ export function canvasObjectError(o: unknown, ids: Set<string>, groups: Set<stri
   if (!colourOk(o.stroke) || !(o.fill === undefined || o.fill === null || colourOk(o.fill))) return "a colour is 0 to 8 or #rrggbb";
   if (!num(o.width, 0, 200) || !num(o.opacity, 0, 1)) return "width and opacity are numbers";
   if (o.text !== undefined && !text(o.text, 5000)) return "a text has at most 5000 characters";
+  if ((o.size !== undefined || o.lines !== undefined) && o.kind !== "text") return "only a text has a size and lines";
+  if (o.size !== undefined && !num(o.size, 0.01, TEXT_SIZE_MAX)) return `a text's size is 0.01 to ${TEXT_SIZE_MAX} thousandths of the surface's width`;
+  if (o.lines !== undefined && !(Array.isArray(o.lines) && o.lines.length > 0 && o.lines.every((l) => typeof l === "string") && o.lines.join("").length <= 5000 && bare(o.lines.join("")) === bare((o.text as string | undefined) ?? ""))) return "a text's lines are its text, wrapped";
   if (o.icon !== undefined && !text(o.icon, 40)) return "a stencil names a glyph";
   if (o.kind === "picture" ? !(typeof o.photo === "string" && UUID.test(o.photo)) : o.photo !== undefined) return "a placed picture names a photo";
   if (o.look !== undefined && (o.kind !== "picture" || lookError(o.look))) return "only a placed picture has a look";
@@ -295,7 +309,7 @@ export function captureFrameError(v: unknown): string | null {
 /**
  * A blank canvas's paper at another size in pixels (#551), as in a drawing program: its top-left corner stays, and
  * objects and comments keep their size and place on it, so growing the paper adds room at the right and bottom and
- * nothing stretches; what no longer fits sticks out. Stroke widths are shares of the paper's width, so they are kept
+ * nothing stretches; what no longer fits sticks out. Stroke widths and text sizes are shares of the paper's width, so they are kept
  * the same in pixels too. Kept within what a body may hold.
  */
 export function resizePaper(b: CanvasBody, width: number, height: number): CanvasBody {
@@ -308,7 +322,7 @@ export function resizePaper(b: CanvasBody, width: number, height: number): Canva
   return {
     ...b,
     surface: { ...b.surface, aspect: lim(w / h, 0.1, 10), width: w },
-    objects: b.objects.map((o) => (o.kind === "group" ? o : { ...o, x: lim(o.x * kx, -10, 10), y: lim(o.y * ky, -10, 10), w: lim(o.w * kx, 0, 20), h: lim(o.h * ky, 0, 20), width: lim(o.width * kx, 0, 200) })),
+    objects: b.objects.map((o) => (o.kind === "group" ? o : { ...o, x: lim(o.x * kx, -10, 10), y: lim(o.y * ky, -10, 10), w: lim(o.w * kx, 0, 20), h: lim(o.h * ky, 0, 20), width: lim(o.width * kx, 0, 200), ...(o.kind === "text" ? { size: lim((o.size ?? TEXT_SIZE) * kx, 0.01, TEXT_SIZE_MAX) } : {}) })),
     comments: b.comments.map((c) => ({ ...c, x: lim(c.x * kx, -1, 2), y: lim(c.y * ky, -1, 2), ...(c.w !== undefined ? { w: lim(c.w * kx, 0, 3) } : {}), ...(c.h !== undefined ? { h: lim(c.h * ky, 0, 3) } : {}) })),
   };
 }

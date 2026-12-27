@@ -14,9 +14,12 @@
 /* Objects */
 .dr-obj { position: absolute; box-sizing: border-box; cursor: move; }
 .dr-obj--ellipse { border-radius: 50%; }
-.dr-obj--text { display: flex; align-items: center; white-space: pre; font: 700 calc(var(--fs) * 1cqh)/1 var(--font-sans); text-shadow: 0 0 2px rgba(0, 0, 0, .55); }
-.dr-obj--text.is-editing { cursor: text; outline: 1.5px solid var(--accent); outline-offset: 3px; background: rgba(0, 0, 0, .25); user-select: text; white-space: pre; }
-.dr-obj--stencil { display: grid; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .6)); }
+/* A text: its lines are laid out by the module (text.ts); the letters are as wide as its measure says at every zoom. */
+.dr-obj--text { white-space: pre; font-family: var(--font-sans); font-weight: 700; text-rendering: geometricPrecision; }
+.dr-obj--text.is-editing { cursor: text; outline: calc(1.5px * var(--inv, 1)) solid var(--accent); outline-offset: calc(3px * var(--inv, 1)); user-select: text; }
+/* While it is typed the browser wraps it, at the same places as the module. */
+.dr-obj--text.is-wrapped { white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; }
+.dr-obj--stencil { display: grid; }
 .dr-obj--stencil > svg { width: 100%; height: 100%; }
 .dr-obj--picture { overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .7); }
 .dr-obj--picture > img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
@@ -110,6 +113,7 @@
 /* The panels: compact numbers, a line of buttons, a note, the rows of a list (the layers, a surface's own list too). */
 .dr-grow { flex: 1; min-width: 0; }
 .dr-px { width: 96px; flex: none; }
+.dr-size { width: 132px; flex: none; }
 /* X, Y, W, H and the chain between the two sides; the fields are narrow, so they have no steppers (↑ and ↓ do that). */
 .dr-place { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--space-2) var(--space-3); align-items: center; padding: 2px var(--space-5) 2px var(--space-7); }
 .dr-place__unit { min-width: 28px; text-align: center; color: var(--text-secondary); font-size: var(--font-size-2xs); }
@@ -120,9 +124,9 @@
 .dr-field .oc-input__steps { display: none; }
 .dr-note { margin: 0; padding: var(--space-3) var(--space-5); color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .dr-bar { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); }
-.dr-stack { list-style: none; margin: 0; padding: 0 var(--space-4); display: grid; gap: 1px; }
+.dr-stack { list-style: none; margin: 0; padding: 0 var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 /* An entry of the stack (a row, or a group with its rows) is dragged to another place (useSort). */
-.dr-block { display: grid; gap: 1px; touch-action: none; }
+.dr-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; touch-action: none; }
 .dr-ghost { border-radius: var(--radius-control); background: var(--surface-raised); outline: var(--border-w) solid var(--selection-border); }
 .dr-row { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 2px 0 6px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); cursor: default; }
 .dr-row:hover { background: var(--wash-hover); }

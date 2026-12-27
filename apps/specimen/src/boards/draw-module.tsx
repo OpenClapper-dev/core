@@ -50,7 +50,7 @@ export default defineBoard({
       heading: "4 · Text box",
       note: <>
         <p>Choose Text (<K k="T" />) and click the paper: type, <K k="Shift + Enter" /> for a new line, <K k="Enter" /> to finish; a double click edits a text. A new text grows with what is typed and wraps only once a side was dragged. Drag a side: the width is where it wraps, the letters keep their size, the height follows. Change “Size” (px), then make a new text: it starts with that size. “Fill” puts a colour behind the box. In Layers a text is its first line; it has no name. With Scale (<K k="K" />) a text has all eight handles, and each scales the letters.</p>
-        <Open>a text left empty is deleted. The size used last is kept with the account in the app; on this board for the frame only.</Open>
+        <p>Built: the canvas and the Flows stage have it. There the size used last is kept with the account; on this board for the frame only.</p>
       </>,
       frames: [{ id: "text", title: "Typing, wrapping, size, fill", size: SIZE, Component: frame(TEXT) }],
     },

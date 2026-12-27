@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { canvasObjectError } from "@openclapper/model";
-import { emptyGroup, newId, objectFromDraft, placed } from "./make.ts";
+import { emptyGroup, newId, objectFromDraft, newText, placedStencil } from "./make.ts";
 import { toStore } from "./units.ts";
 import type { P } from "./geom.ts";
 
@@ -30,11 +30,15 @@ test("a stroke keeps its ends and a point every so far", () => {
   assert.equal(objectFromDraft("pen", pts, { ...with_, minStep: 0.0005 })!.pts!.length, 101);
 });
 
-test("a text and a stencil are placed around the point, a stencil square on the paper", () => {
-  const s = placed({ icon: "camera" }, [0.5, 0.5], { w: 1600, h: 800 }, { id: "s", stroke: 0, width: 3 });
+test("a stencil is placed around the point, square on the paper; a text starts at it, without a name", () => {
+  const s = placedStencil("camera", [0.5, 0.5], { w: 1600, h: 800 }, { id: "s", stroke: 0, width: 3 });
   assert.ok(Math.abs(s.w * 1600 - s.h * 800) < 1e-9 && Math.abs(s.x + s.w / 2 - 0.5) < 1e-9);
   valid(s);
-  valid(placed({ text: "Text" }, [0.5, 0.5], { w: 1600, h: 800 }, { id: "t", stroke: "#ff0000", width: 3 }));
+  const t = newText([0.5, 0.5], { w: 1600, h: 800 }, { id: "t", stroke: "#ff0000", size: 25 });
+  assert.equal(t.name, "");
+  // 40 px letters: their box starts a quarter of that before the click.
+  assert.ok(Math.abs(t.x * 1600 - 790) < 1e-9 && Math.abs(t.y * 800 - 365) < 1e-9);
+  valid(t);
   valid(emptyGroup("g"));
 });
 

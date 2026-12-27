@@ -1,13 +1,14 @@
 // The module's two panels: the layer list and the inspector of what is selected.
 import type { ComponentChildren } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { Button, Checkbox, cx, Icon, NumberInput, NumberSlider, PropertyLine, PropertySection, Select, TextArea, TextInput, useSort } from "@openclapper/design";
 import { PENS, type PenType } from "@openclapper/model";
 import { norm } from "./geom.ts";
-import { hasStroke } from "./make.ts";
+import { hasFill, hasStroke } from "./make.ts";
 import { isLine } from "./size.ts";
 import { canReorder, kidsOf, topsOf } from "./stack.ts";
 import { ColourButton, StencilPick } from "./Tools";
-import { iconOf, labelOf } from "./tools.ts";
+import { iconOf, labelOf, nameOf } from "./tools.ts";
 import type { Obj } from "./units.ts";
 import type { Draw } from "./useDraw";
 
@@ -21,7 +22,7 @@ export function DrawLayers({ draw, foot }: { draw: Draw; foot?: ComponentChildre
       onClick={(e) => draw.select(e.shiftKey || e.metaKey || e.ctrlKey ? (ids.includes(o.id) ? ids.filter((x) => x !== o.id) : [...ids, o.id]) : [o.id], "layers")}>
       {o.kind === "group" ? <button type="button" data-nodrag className="dr-row__twist" aria-label={open.includes(o.id) ? "Collapse" : "Expand"} onClick={(e) => { e.stopPropagation(); draw.setOpen(open.includes(o.id) ? open.filter((x) => x !== o.id) : [...open, o.id]); }}><Icon name={open.includes(o.id) ? "chevron-down" : "chevron-right"} size={12} /></button> : <span className="dr-row__twist" />}
       <Icon name={iconOf(o)} />
-      <span className="dr-row__name">{o.name}{o.kind === "group" && <small> · {kidsOf(objs, o.id).length}</small>}</span>
+      <span className="dr-row__name">{nameOf(o)}{o.kind === "group" && <small> · {kidsOf(objs, o.id).length}</small>}</span>
       <Button data-nodrag size="sm" variant="quiet" icon={o.locked ? "lock" : "unlock"} selected={o.locked} label={o.locked ? "Unlock" : "Lock"} onClick={(e) => { e.stopPropagation(); draw.patch([o.id], { locked: !o.locked }); }} />
       <Button data-nodrag size="sm" variant="quiet" icon={o.visible ? "eye" : "eye-off"} label={o.visible ? "Hide" : "Show"} onClick={(e) => { e.stopPropagation(); draw.patch([o.id], { visible: !o.visible }); }} />
     </div>
@@ -63,21 +64,30 @@ function PlaceAndSize({ draw }: { draw: Draw }) {
       {field("x")}<span className="dr-place__unit">{unit.name}</span>{field("y")}
       {field("w", draw.flat[0])}
       {chained ? <Button size="sm" variant="quiet" icon="link" selected={chain.on} aria-pressed={chain.on} disabled={chain.fixed} label={why} onClick={() => draw.setChain(!chain.on)} /> : <span />}
-      {field("h", draw.flat[1])}
+      {field("h", draw.flat[1] || single?.kind === "text")}
     </div>
   );
+}
+
+/** A text's words. Emptied, the text goes when the field is left, also by selecting something else. */
+function Words({ draw, o }: { draw: Draw; o: Obj }) {
+  const now = useRef(draw);
+  now.current = draw;
+  useEffect(() => () => now.current.dropEmpty(o.id), []);
+  return <PropertyLine><TextArea rows={2} className="dr-grow" aria-label="Text" maxLength={5000} value={o.text} onInput={(e) => draw.patch([o.id], { text: e.currentTarget.value })} onBlur={() => draw.dropEmpty(o.id)} /></PropertyLine>;
 }
 
 /** What is selected, to change it: nothing when nothing is. `own`: lines for a kind only the surface has (a placed photo). */
 export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => ComponentChildren }) {
   const { marks, one, ids, patch } = draw, first = marks[0];
   if (!first) return null;
-  const lined = marks.some((m) => hasStroke(m.kind));
+  const lined = marks.some((m) => hasStroke(m.kind)), texts = marks.filter((m) => m.kind === "text"), filled = marks.find((m) => hasFill(m.kind));
   return (
     <PropertySection title={one ? labelOf(one) : `${marks.length} selected`} icon={one ? iconOf(one) : "layers"}>
-      {one && <PropertyLine><TextInput size="sm" className="dr-grow" aria-label="Name" value={one.name} maxLength={120} onInput={(e) => patch([one.id], { name: e.currentTarget.value })} /></PropertyLine>}
+      {one && one.kind !== "text" && <PropertyLine><TextInput size="sm" className="dr-grow" aria-label="Name" value={one.name} maxLength={120} onInput={(e) => patch([one.id], { name: e.currentTarget.value })} /></PropertyLine>}
+      {one?.kind === "text" && <Words key={one.id} draw={draw} o={one} />}
       <PlaceAndSize draw={draw} />
-      {one?.kind === "text" && <PropertyLine><TextArea rows={2} className="dr-grow" aria-label="Text" maxLength={5000} value={one.text} onInput={(e) => patch([one.id], { text: e.currentTarget.value })} /></PropertyLine>}
+      {texts.length > 0 && <PropertyLine label="Size"><NumberInput size="sm" className="dr-size" aria-label="Text size" commitOnBlur unit={draw.unit.name} value={draw.textSize(texts[0])} min={draw.unit.px > 1 ? 0.05 : 1} max={Math.round(draw.paper.w / draw.unit.px)} step={draw.unit.px > 1 ? 0.05 : 1} onChange={draw.setTextSize} /></PropertyLine>}
       {one?.kind === "stencil" && <PropertyLine label="Stencil"><StencilPick value={one.icon ?? "camera"} onChange={(s) => patch([one.id], { icon: s, name: `Stencil: ${s}` })}>Change</StencilPick></PropertyLine>}
       {one && own?.(one)}
       {one?.kind === "pen" && <PropertyLine label="Pen"><Select size="sm" value={one.pen ?? "pen"} onChange={(v) => patch([one.id], { pen: v as PenType })} options={Object.entries(PENS).map(([k, v]) => ({ value: k, label: v.label }))} /></PropertyLine>}
@@ -85,7 +95,7 @@ export function DrawInspector({ draw, own }: { draw: Draw; own?: (o: Obj) => Com
         <ColourButton value={first.stroke} label="Stroke colour" draw={draw} onChange={(c) => patch(ids, { stroke: c })} />
         {lined && <NumberSlider label="Stroke width" min={1} max={40} digits={1} value={first.width} onChange={(v) => patch(ids, { width: v })} />}
       </PropertyLine>}
-      {marks.some((m) => m.kind === "rect" || m.kind === "ellipse") && <PropertyLine label="Fill"><Checkbox checked={first.fill != null} aria-label="Filled" onChange={(c) => patch(ids, { fill: c ? first.stroke : null })} />{first.fill != null && <ColourButton value={first.fill} label="Fill colour" draw={draw} onChange={(c) => patch(ids, { fill: c })} />}</PropertyLine>}
+      {filled && <PropertyLine label="Fill"><Checkbox checked={filled.fill != null} aria-label="Filled" onChange={draw.setFilled} />{filled.fill != null && <ColourButton value={filled.fill} label="Fill colour" draw={draw} onChange={(c) => patch(marks.filter((m) => hasFill(m.kind)).map((m) => m.id), { fill: c })} />}</PropertyLine>}
       {marks.some((m) => m.kind !== "group") && <PropertyLine label="Opacity"><NumberSlider label="Opacity" min={0.1} max={1} step={0.01} factor={100} unit="%" value={first.opacity} onChange={(v) => patch(ids, { opacity: v })} /></PropertyLine>}
       {one && one.kind !== "group" && one.kind !== "line" && one.kind !== "arrow" && <PropertyLine label="Rotation"><NumberInput size="sm" className="dr-px" aria-label="Rotation" value={Math.round(one.rot ?? 0)} unit="°" step={15} min={0} max={359} onChange={(v) => patch([one.id], { rot: norm(v) })} /></PropertyLine>}
       <div className="dr-bar"><Button size="sm" variant="quiet" icon="copy" onClick={() => draw.duplicate()}>Duplicate</Button><Button size="sm" variant="quiet" icon="trash" onClick={() => draw.remove()}>Delete</Button></div>

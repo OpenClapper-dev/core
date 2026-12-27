@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { DockLayout } from "@openclapper/design";
-import { knownPreferences } from "@openclapper/model";
+import { knownPreferences, TEXT_SIZE } from "@openclapper/model";
 import { get, putFile, type FileRec } from "./api";
 import { saveInOrder } from "./saving";
 import { getTheme, onTheme, setTheme, type Theme } from "./theme";
@@ -41,6 +41,8 @@ export interface Prefs {
   clipHoldMs: number;
   /** A canvas made from a photo starts with the frame the photo was taken with. */
   canvasTakesFrame: boolean;
+  /** The size of the text used last in a drawing (#571), as a text keeps it: the next new one starts with it. */
+  textSize: number;
   /** The file browser's table per kind of list (folders, Photos, Shots, …): which columns show, in which order and how wide (#426). */
   columns: Record<string, ColumnSetup>;
   /** Where the panels of an app's windows sit, by the app's id (panels.ts); an app without an entry has its own arrangement. */
@@ -53,13 +55,15 @@ export interface Prefs {
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, canvasTakesFrame: true };
+export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, canvasTakesFrame: true, textSize: TEXT_SIZE };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };
 let userId: string | null = null;
 let fileId: string | null = null;
 let state: PrefsState = "local";
+/** A page inside the phone app (embed.tsx) shows that device's theme: the account's is neither shown nor changed there. */
+let hosted = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const loaded = new Set<() => void>();
@@ -74,7 +78,7 @@ function readCache(): { fileId: string | null; prefs: Partial<Prefs> } | null {
 }
 function take(next: Prefs) {
   prefs = next;
-  if (getTheme() !== prefs.theme) setTheme(prefs.theme);
+  if (!hosted && getTheme() !== prefs.theme) setTheme(prefs.theme);
   notify();
   for (const cb of loaded) cb();
 }
@@ -97,14 +101,15 @@ async function save() {
 
 /**
  * Called when someone is signed in: their preferences from this browser's copy at once, then from
- * their account. The account wins, except for what was changed here and could not be saved yet.
+ * their account. The account wins, except for what was changed here and could not be saved yet. `inApp`: for a page in
+ * the phone app, which keeps the theme it was opened with.
  */
-export async function loadPrefs(id: string): Promise<void> {
-  userId = id;
+export async function loadPrefs(id: string, inApp = false): Promise<void> {
+  userId = id; hosted = inApp;
   const cached = readCache();
   fileId = cached?.fileId ?? null;
   state = "loading";
-  take({ ...DEFAULT_PREFS, theme: getTheme(), ...cached?.prefs });
+  take({ ...DEFAULT_PREFS, theme: hosted ? DEFAULT_PREFS.theme : getTheme(), ...cached?.prefs });
   try {
     const { files } = await get<{ files: FileRec[] }>("/api/files?home=1&type=preferences&body=1");
     if (userId !== id) return;
@@ -132,7 +137,7 @@ export function setPrefs(change: Partial<Prefs>) {
   notify();
 }
 // The theme has switches of its own (the taskbar, the palette); whatever sets it, it is a preference.
-onTheme((t) => { if (prefs.theme !== t) setPrefs({ theme: t }); });
+onTheme((t) => { if (!hosted && prefs.theme !== t) setPrefs({ theme: t }); });
 // A change made just before the page closes is sent on its way.
 if (typeof window !== "undefined") window.addEventListener("pagehide", () => { if (state === "unsaved") { clearTimeout(timer); void save(); } });
 

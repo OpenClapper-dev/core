@@ -3,7 +3,7 @@ import { Pressable, Text, View, type GestureResponderEvent, type LayoutChangeEve
 import { Image } from "expo-image";
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { modelOf } from "@openclapper/ext-hardware";
-import { arrowHead, PENS, smooth, STROKE_UNIT, taper, TEXT_SIZE, type CanvasObject, type DrawPoint } from "@openclapper/model";
+import { arrowHead, PENS, smooth, STROKE_UNIT, taper, textDrawing, type CanvasObject, type DrawPoint } from "@openclapper/model";
 import {
   beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
   type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart,
@@ -149,8 +149,14 @@ function Drawn({ o, W, vh }: { o: CanvasObject; W: number; vh: number }) {
       : <Ellipse cx={cx} cy={cy} rx={Math.max(0, ww / 2 - bw / 2)} ry={Math.max(0, hh / 2 - bw / 2)} fill={fill} stroke={c} strokeWidth={bw} opacity={o.opacity} transform={turn} />;
   }
   if (o.kind === "text") {
-    const size = o.h * TEXT_SIZE * vh, lines = (o.text ?? "").split("\n");
-    return <G transform={turn} opacity={o.opacity}>{lines.map((line, i) => <SvgText key={i} x={o.x * W} y={cy + (i - (lines.length - 1) / 2) * size * 1.05} fontSize={size} fontFamily={DRAWN_FONT} fill={c} alignmentBaseline="middle">{line}</SvgText>)}</G>;
+    // The lines as the Studio wrapped them (#571): nothing is measured here. A size is in the paper's units, as a stroke's width is.
+    const t = textDrawing(o, W, vh);
+    return (
+      <G transform={o.rot ? `rotate(${o.rot} ${t.x + t.w / 2} ${t.y + t.h / 2})` : undefined} opacity={o.opacity}>
+        {o.fill != null && <Rect x={t.x} y={t.y} width={t.w} height={t.h} fill={ink(o.fill)} />}
+        {t.lines.map((l, i) => <SvgText key={i} x={l.x} y={l.y} fontSize={t.size} fontFamily={DRAWN_FONT} fill={c}>{l.text}</SvgText>)}
+      </G>
+    );
   }
   return null;
 }

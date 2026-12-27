@@ -79,6 +79,8 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
   const latest = useRef({ doc, baseId });
   latest.current = { doc, baseId };
   const held = useRef(false);
+  /** The document the editor stands in: the render is drawn there. */
+  const page = useRef<Document | null>(null);
 
   const seen = useRef(file.updated_at);
   // The live room (projects set to realtime): this window's socket, and what a viewer gets from it.
@@ -203,7 +205,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
     setStatus("saving");
     try {
       seen.current = (await saveFile(file.id, { body: b, refs: canvasRefs(b, bid) }, holder)).updated_at;
-      const input = { body: b, base: baseOf(bid ? byId.get(bid) : undefined), photoSrc: (pid: string) => imageUrl(pid, "preview") };
+      const input = { page: page.current ?? document, body: b, base: baseOf(bid ? byId.get(bid) : undefined), photoSrc: (pid: string) => imageUrl(pid, "preview") };
       // A canvas with a picture is shown cropped to it in a thumbnail (05-composition.md).
       const ctxF = { base: input.base, presets: new Map(presetsIn(files).map((p) => [p.id, p.body])) };
       const pf = pictureOf(b, ctxF), pr = pf ? rectOf(pf, ctxF) : null;
@@ -240,7 +242,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, li
 
   return (
     <>
-      <CanvasEditor body={doc} steps={steps} base={base} presets={presets} photos={photos} photoSrc={(pid) => imageUrl(pid, "preview")}
+      <CanvasEditor page={page} body={doc} steps={steps} base={base} presets={presets} photos={photos} photoSrc={(pid) => imageUrl(pid, "preview")}
         onChange={change} onBase={setBase} active={active} hosted={hosted} title={file.name} me={me} nameOf={nameOf} backdrop={backdrop}
         access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}

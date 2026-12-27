@@ -35,7 +35,7 @@ export function DrawObjects({ draw, className, style, children, over, remote }: 
       {children}
       {draw.objs.filter((o) => o.kind !== "group" && draw.shown(o)).map((o) => (
         <ObjectView key={o.id} o={o} vh={vh} scale={draw.scale} photoSrc={draw.photoSrc} onGrab={(e) => draw.grab(e, o)}
-          editing={draw.typing === o.id} onText={(t) => draw.endTyping(o, t)} onEdit={() => draw.startTyping(o)} />
+          editing={draw.typing === o.id} onType={draw.typeOn} onDone={draw.endTyping} onEdit={() => draw.startTyping(o)} />
       ))}
       {draw.draft && <DraftView d={draw.draft} vh={vh} scale={draw.scale} />}
       {remote && remote.pts.length > 0 && <DraftView d={remote} vh={vh} scale={draw.scale} />}
@@ -83,7 +83,9 @@ export function DrawOverlay({ draw, zoom = 1, className, style, children }: { dr
 /** The selection's box: its handles, and the turning zones outside its corners. */
 function Handles({ draw, box, zoom }: { draw: Draw; box: Box; zoom: number }) {
   const k = ((draw.el.current?.offsetWidth ?? draw.paper.w) * zoom) / draw.paper.w, w = box.w * k, h = box.h * k, deg = (box.rot ?? 0) + draw.turned;
-  const fits = ([x]: Handle) => (x ? h >= SHORT && w >= FLAT && !draw.flat[0] : w >= SHORT && h >= FLAT && !draw.flat[1]);
+  // A text's sides are where it wraps (#571); only the scale tool grows it from the corners, the top and the bottom.
+  const sides = draw.single?.kind === "text" && !draw.scaling;
+  const fits = ([x]: Handle) => sides ? x !== 0 : (x ? h >= SHORT && w >= FLAT && !draw.flat[0] : w >= SHORT && h >= FLAT && !draw.flat[1]);
   const handle = ([name, at]: readonly [string, Handle]) => <i key={name} className={isEdge(at) ? `dr-edge dr-edge--${name}` : `dr-handle dr-handle--${name}`} data-handle={name} style={{ cursor: cursorOf(at, deg) }} onPointerDown={(e) => draw.resize(e, at)} />;
   return (
     <span className={cx("dr-sel", draw.scaling && "is-scaling")} style={place(inShares(box, draw.paper))}>
@@ -91,7 +93,7 @@ function Handles({ draw, box, zoom }: { draw: Draw; box: Box; zoom: number }) {
       {CORNERS.map((c) => (
         <span key={c[0]} className={`dr-corner dr-corner--${c[0]}`}>
           <i className={`dr-rot dr-rot--${c[0]}`} data-rot={c[0]} style={{ cursor: ROTATE }} title={`Rotate (${draw.hint("turnSteps")}: steps of 15°)`} onPointerDown={draw.rotate} />
-          {handle(c)}
+          {!sides && handle(c)}
         </span>
       ))}
     </span>

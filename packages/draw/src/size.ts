@@ -1,6 +1,8 @@
 // The size of what is selected (#575, #589): whether it keeps its aspect ratio, how each object follows when the box around
 // a selection grows, and a place or a size typed in. Pure; boxes are in px of the paper (units.ts).
 import { boundsOf, inBox, scalePart, type Box, type P } from "./geom.ts";
+import { TEXT_SIZE } from "@openclapper/model";
+import { wrapping } from "./text.ts";
 import { boxOf, inBoxOf, type Obj, type Paper } from "./units.ts";
 
 /** Whether an object's own chain is on: a stencil's always is, a placed picture's until it is switched off. */
@@ -37,22 +39,23 @@ export const boxAround = (objs: readonly Obj[], paper: Paper): Box => boundsOf(o
 
 /**
  * One object of a selection whose box grew by `f` around `anchor`. `content`: with the scale tool, line widths and
- * letters grow too. Without it a text keeps its letters, which are as high as its box, so the box keeps its height.
+ * letters grow too. Without it a text keeps its letters: one with a wrap width gets a wider or narrower box (its height
+ * follows, `fitText`), one without only moves.
  */
 export function grow(o: Obj, anchor: P, f: P, content: boolean, paper: Paper): Obj {
-  const b = boxOf(o, paper), n = scalePart({ ...b, width: o.width }, anchor, f, content);
-  const to = o.kind === "text" && !content ? { ...n, y: n.y + (n.h - b.h) / 2, h: b.h } : n;
-  return { ...inBoxOf(o, to, paper), width: n.width };
+  const b = boxOf(o, paper), text = o.kind === "text", n = scalePart({ ...b, width: o.width, ...(text ? { size: o.size ?? TEXT_SIZE } : {}) }, anchor, f, content);
+  const w = o.lines ? n.w : b.w, to = text && !content ? { ...n, x: n.x + (n.w - w) / 2, y: n.y + (n.h - b.h) / 2, w, h: b.h } : n;
+  return { ...inBoxOf(o, to, paper), width: n.width, ...(n.size != null ? { size: n.size } : {}) };
 }
 
 /**
  * Objects with a place or a size typed in, in px: one of X, Y, W, H. One object by its own box, several by the box
- * around them, whose top left corner stays. With the chain on, a width changes the height with it and the other way round.
+ * around them, whose top left corner stays. A text's width is where it wraps. With the chain on, a width changes the height with it and the other way round.
  */
 export function typed(parts: readonly Obj[], alone: boolean, change: Partial<Record<"x" | "y" | "w" | "h", number>>, chain: boolean, paper: Paper): Obj[] {
   const b = alone ? boxOf(parts[0], paper) : boxAround(parts, paper);
   const fx = change.w != null && b.w > 0 ? change.w / b.w : 1, fy = change.h != null && b.h > 0 ? change.h / b.h : 1;
   const f: P = chain ? [fx * fy, fx * fy] : [fx, fy], dx = (change.x ?? b.x) - b.x, dy = (change.y ?? b.y) - b.y;
-  if (alone) return [inBoxOf(parts[0], { ...b, x: b.x + dx, y: b.y + dy, w: b.w * f[0], h: b.h * f[1] }, paper)];
+  if (alone) return [inBoxOf(parts[0].kind === "text" && change.w != null ? wrapping(parts[0]) : parts[0], { ...b, x: b.x + dx, y: b.y + dy, w: b.w * f[0], h: b.h * f[1] }, paper)];
   return parts.map((o) => { const n = f[0] === 1 && f[1] === 1 ? o : grow(o, [b.x, b.y], f, false, paper); return { ...n, x: n.x + dx / paper.w, y: n.y + dy / paper.h }; });
 }
