@@ -29,8 +29,8 @@ async function derivatives(id: string, original: File, guess: { width: number; h
   const upright = (preview.width >= preview.height) === (guess.width >= guess.height) ? guess : { width: guess.height, height: guess.width };
   const thumb = await derive(preview.uri, { width: preview.width, height: preview.height }, THUMB, 0.8);
   const p = queueFile(`${id}-preview.jpg`), t = queueFile(`${id}-thumbnail.jpg`);
-  new File(preview.uri).move(p);
-  new File(thumb.uri).move(t);
+  new File(preview.uri).moveSync(p);
+  new File(thumb.uri).moveSync(t);
   return { upright, preview: p.name, thumbnail: t.name };
 }
 
@@ -92,7 +92,7 @@ export async function addImports(projectId: string, picked: { uri: string; name:
       if (!type) { failed.push(a.name); continue; }
       const id = randomUUID();
       const original = queueFile(`${id}-original.${EXT[type]}`);
-      new File(a.uri).copy(original);
+      new File(a.uri).copySync(original);
       const exif = type === "image/jpeg" ? readExif(new Uint8Array(await original.arrayBuffer())) : {};
       const d = await derivatives(id, original, await sizeOf(original.uri, exif));
       enqueue({

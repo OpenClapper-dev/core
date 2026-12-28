@@ -4,6 +4,7 @@ import { getSession, getToken, onAuthChange, setSession } from "./auth";
 import { API_URL, isConfigured } from "./config";
 import { log } from "./log";
 import { checkServer, isOfflineMode, isOnline, markOnline, onOnlineChange } from "./net";
+import { pictureVersion, type Drawn } from "./media/renders";
 import { isWebPage as isPage } from "./reach";
 import type { CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
 
@@ -39,6 +40,11 @@ export const useCanCall = (): boolean => useSyncExternalStore(onReachChange, can
 
 /** How long a request may go unanswered before the server is asked whether it is there. */
 const WATCH_MS = 10_000;
+/** On a dead network a request can hang for minutes: one that takes long goes on only while the server answers a question beside it. */
+async function watched<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController(), watch = setInterval(() => void checkServer().then((there) => { if (!there) stop.abort(); }), WATCH_MS);
+  try { return await request(stop.signal); } finally { clearInterval(watch); }
+}
 
 /** One request; `body` is sent as JSON. */
 export async function call<T>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
@@ -49,16 +55,13 @@ export async function call<T>(path: string, init: { method?: string; body?: unkn
   const method = init.method ?? "GET";
   const headers = authHeaders({ ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers });
   let res: Response, text: string;
-  // On a dead network a request can hang for minutes: one that takes long goes on only while the server answers a question beside it.
-  const stop = new AbortController(), watch = setInterval(() => void checkServer().then((there) => { if (!there) stop.abort(); }), WATCH_MS);
   try {
-    res = await fetch(`${API_URL}${path}`, { method, headers, signal: stop.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
-    text = await res.text();
+    [res, text] = await watched(async (signal) => { const r = await fetch(`${API_URL}${path}`, { method, headers, signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) }); return [r, await r.text()] as const; });
   } catch (err) {
     log("warn", "api network error", { method, path, ms: Date.now() - started, error: err });
     markOnline(false);
     throw err;
-  } finally { clearInterval(watch); }
+  }
   markOnline(!isWebPage(res));
   log(res.ok ? "debug" : "warn", "api", { method, path, status: res.status, ms: Date.now() - started });
   if (res.status === 401 && !isWebPage(res)) {
@@ -127,6 +130,8 @@ export interface FileRec {
   body_version: number; body?: Record<string, unknown>; photo?: PhotoFacts;
   /** A sketch or a board: whether its picture is stored (it was saved in an editor; naming it is not that). */
   rendered?: boolean;
+  /** When that picture was made: its version. */
+  rendered_at?: string;
   /** Property values by definition id (lists read with values=1, single files always). */
   values?: Record<string, unknown>;
   /** The file's references (single files always). */
@@ -191,7 +196,7 @@ export async function putPhotoPart(id: string, part: ImageSize, file: File, type
   const started = Date.now();
   let res: { status: number; body: string };
   try {
-    res = await file.upload(`${API_URL}${path}`, { httpMethod: "PUT", uploadType: UploadType.BINARY_CONTENT, headers: authHeaders({ "content-type": type }) });
+    res = await watched((signal) => file.upload(`${API_URL}${path}`, { httpMethod: "PUT", uploadType: UploadType.BINARY_CONTENT, headers: authHeaders({ "content-type": type }), signal }));
   } catch (err) {
     log("warn", "upload network error", { path, ms: Date.now() - started, error: err });
     markOnline(false);
@@ -206,8 +211,8 @@ export async function putPhotoPart(id: string, part: ImageSize, file: File, type
     throw new ApiError(res.status, msg);
   }
 }
-/** A sketch's or a board's render or thumbnail, versioned by the file's last change; load it with `authHeaders()`. */
-export const sketchImageUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "thumbnail") => `${API_URL}/api/files/${f.id}/render?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;
+/** A sketch's or a board's render or thumbnail, versioned by when it was made; load it with `authHeaders()`. */
+export const sketchImageUrl = (f: Drawn, size: "render" | "thumbnail" = "thumbnail") => `${API_URL}/api/files/${f.id}/render?size=${size}&v=${encodeURIComponent(pictureVersion(f))}`;
 /** The address that opens a page of the Studio in a web view, signed in with this session (GET /api/web). */
 export const webUrl = (path: string) => `${API_URL}/api/web?to=${encodeURIComponent(path)}`;
 /** Where an image of a photo is; load it with `authHeaders()`. */

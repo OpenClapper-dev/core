@@ -14,7 +14,7 @@ What runs where, and how to add a test. All of it runs in `make check` (`pnpm te
 | `apps/worker` project `routes` (`test/routes/`) | Vitest + `@cloudflare/vitest-plugin` | workerd (Miniflare), local D1 + R2 | Requests through the Worker's own `fetch` and `scheduled`: tenancy on every route, the file routes (making, moving, the recycle bin, copies, internal files, roles), project names, sessions, response headers and the CSRF guard, the storage snapshot, the preview room, what a root's live room says a write changed (`live-root.test.ts`, #599: a write that names files changed nothing else in the root), the shot list's references and entry values (`shotlist.test.ts`, #617) |
 | `apps/admin` (`test/`) | Vitest + `@cloudflare/vitest-plugin` | workerd, the app's schema | The admin plane: the Access JWT check, the local bypass and its hostname guard, account actions, the audit trail |
 | `apps/studio` | `node --test` | Node | The shortcut registry; the window manager, the desktop grid and the keyboard maps; clips as objects on the stage (`tracks/onStage.test.ts`, #611); saves going out in order (`saving.test.ts`, #593); the file store's reads (`files.test.ts`, #599: what is read after a change heard or made, with `fetch`, `WebSocket` and the debounce timer stood in) |
-| `apps/mobile` | `node --test` | Node | The outbox (order, what waits for what, a change made while another is on its way, how changes lie over files, their words); whether an answer is the server's; calibration, EXIF, framing, lens, zoom, layouts; lights: the command queue, the connection manager (fake link and timers), scan suggestions, byte helpers, the NEEWER light and battery frames and drivers, the Bluetooth Mesh stack and provisioning against the Mesh Profile 1.0.1 §8 sample data, the proxy session, configuration and the Aputure driver against a simulated light (`mesh/fakeNode.testlib.ts`), the Aputure commands against the reference's vectors (`src/**/*.test.ts`) |
+| `apps/mobile` | `node --test` | Node | The outbox (order, what waits for what, a change made while another is on its way, how changes lie over files, their words); whether an answer is the server's; what a project needs offline and whether a picture is whole; calibration, EXIF, framing, lens, zoom, layouts; lights: the command queue, the connection manager (fake link and timers), scan suggestions, byte helpers, the NEEWER light and battery frames and drivers, the Bluetooth Mesh stack and provisioning against the Mesh Profile 1.0.1 §8 sample data, the proxy session, configuration and the Aputure driver against a simulated light (`mesh/fakeNode.testlib.ts`), the Aputure commands against the reference's vectors (`src/**/*.test.ts`) |
 | End-to-end | | | Not yet (#222) |
 
 `pnpm -C apps/worker test` runs both Worker projects; `npx vitest run --project routes` (in `apps/worker`) only the route tests, `npx vitest run test/routes/files.test.ts` one file, `npx vitest` watches.
@@ -55,3 +55,33 @@ New public routes (before sign-in) are listed in `PUBLIC`; the session tests cov
 ## Admin plane
 
 `apps/admin/test/admin.test.ts` calls the admin Worker's `fetch` directly with a modified env, so each test sets `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` and `ADMIN_DEV_BYPASS` itself. The Access JWKS endpoint is answered by a stubbed `fetch` with a key generated in the test, so valid and invalid JWTs (audience, issuer, expiry, signature, service token) are checked end to end.
+
+## Offline, before a shoot
+
+A checklist for the device that goes on set, tablet and phone each, the day before (#634). What each point relies on is in [offline](features/offline.md).
+
+**With a connection**
+
+1. The app is the version the server runs (Settings, the foot of the page).
+2. Settings › Offline: **Make available offline** on the project. Wait for "Available offline". If something is missing, open "What is missing" and fetch it again; note what stays.
+3. The shooting day's shot list has its location, and the location a position; the list shows a forecast.
+4. Hardware: every light, battery and camera is in the list, the lights are paired, a flow runs on them. Pairing cannot be done offline.
+5. Settings › Changes says "All sent", Settings › Uploads too.
+6. Restart the app (Settings › Restart).
+
+**Without one** (flight mode, then Bluetooth on again; not the app's offline mode, which tests less)
+
+7. The banner says "Offline" within half a minute.
+8. Shot list: opens on its day, with pictures, sun times and the forecast's age. Mark a shot done and one skipped, move one, set a duration, add a block. "Not sent yet" shows.
+9. A shot's sheet: the pictures, a progression plays through with every picture and composition.
+10. Shots, Sets, Locations: open three shots with a progression, a sketch and a photo. Rename one, add a photo to one. No tile says "Not kept on this device".
+11. Media: scroll through; open a photo full screen (zoomed in it stays at its preview).
+12. Camera: take two photos into a new folder. They wait under Uploads.
+13. Flows: open a flow, change it, Play with the lights; the stage shows its photo and compositions.
+14. Hardware: switch the proxy on, control each light; rename one, change what it runs on, Keep on.
+15. Close the app completely and open it again, still offline: everything from 8 to 14 is there.
+
+**Back with a connection**
+
+16. The banner goes within half a minute, Settings › Changes and Uploads empty themselves.
+17. The Studio shows every change; the photos lie in the new folder. If a sheet "Changed elsewhere too" comes up, it lists what was replaced.

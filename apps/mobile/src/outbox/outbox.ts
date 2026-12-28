@@ -74,7 +74,8 @@ export function recordOf(op: Make): FileRec {
 export const withWaiting = (files: readonly FileRec[], root: Root): readonly FileRec[] => overlaid(files, store.get(), root, signedInUserId(), recordOf);
 /** The fields of a file that are not on the server yet. */
 export const waiting = (id: string): Changes => waitingOf(mine(store.get()), id);
-export const isUnsent = (id: string) => isUnmade(store.get(), id);
+/** Whether a file made here with this account is still to be sent; another account's never is while this one is signed in, so nothing waits for it. */
+export const isUnsent = (id: string) => isUnmade(mine(store.get()), id);
 /** The operations of this account (and those made before anyone signed in), the oldest first. */
 export const mine = (ops: readonly Op[]) => ops.filter((o) => o.user === null || o.user === signedInUserId());
 
@@ -113,9 +114,9 @@ const settled = new Set<(op: Op, file: FileRec | null) => void>();
 export const onSettled = (cb: (op: Op, file: FileRec | null) => void) => { settled.add(cb); return () => { settled.delete(cb); }; };
 const take = (op: Op, file: FileRec | null) => { for (const cb of settled) cb(op, file); };
 
-const notYet: (() => Iterable<string>)[] = [];
-/** Files the server does not have although nothing here makes them (photos in their queue): their changes wait for them. */
-export const addNotYet = (ids: () => Iterable<string>) => { notYet.push(ids); };
+const notYet: (() => { id: string; parked: boolean }[])[] = [];
+/** Files the server does not have although nothing here makes them (photos in their queue): their changes wait for them, and so does what names them, unless they are `parked`. */
+export const addNotYet = (files: () => { id: string; parked: boolean }[]) => { notYet.push(files); };
 
 const find = async (id: string) => { try { return await getFile(id); } catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; } };
 const placeGone = (e: unknown) => e instanceof ApiError && e.status === 400 && e.message.startsWith("container");
@@ -257,7 +258,7 @@ function schedule(ms: number) { clearTimeout(soon); soon = setTimeout(() => void
 async function run() {
   const skip = new Set<number>();
   let later = false;
-  const gate = (): Gate => ({ user: signedInUserId(), skip, waiting: new Set(notYet.flatMap((ids) => [...ids()])), projects: new Set(projects.get().filter((p) => p.synced).map((p) => p.id)) });
+  const gate = (): Gate => { const away = notYet.flatMap((f) => f()), of = (parked: boolean) => new Set(away.filter((x) => x.parked === parked).map((x) => x.id)); return { user: signedInUserId(), skip, waiting: of(false), parked: of(true), projects: new Set(projects.get().filter((p) => p.synced).map((p) => p.id)) }; };
   for (let op: Op | null; canCall() && (op = nextOp(store.get(), gate())); ) {
     const cur = op, s = senders.find((x) => x.takes(cur));
     sending = cur.n;

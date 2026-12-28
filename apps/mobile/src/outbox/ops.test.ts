@@ -51,6 +51,9 @@ test("what cannot go holds back its own file and what names it, nothing else", (
   ops = addEdit(ops, edit("third", { name: { to: "y" } }), null);
   assert.deepEqual(order(ops, { waiting: new Set(["photo"]) }), ["make list", "edit list", "edit third"]);
   assert.deepEqual(order(ops, { skip: new Set([1]) }), ["edit other", "edit third"]);
+  // A photo the server refused: only its own changes wait.
+  assert.deepEqual(order(ops, { parked: new Set(["photo"]) }), ["make list", "edit list", "edit other", "edit third"]);
+  assert.deepEqual(order(ops, { parked: new Set(["third"]) }), ["make list", "edit list", "edit other"]);
   // A refused making is not waited for.
   const refused = addEdit(ops.map((o) => (o.kind === "make" ? { ...o, error: "no" } : o)), edit("fourth", { content: { to: ["list"] } }), null);
   assert.deepEqual(order(refused), ["edit other", "edit third", "edit fourth"]);

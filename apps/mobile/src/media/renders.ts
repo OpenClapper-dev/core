@@ -1,9 +1,11 @@
-/** Names of the stored pictures (renders) kept on the phone: by file and version, so a changed file is never shown by its old picture. */
-interface Drawn { id: string; updated_at: string | null; created_at: string }
+/** Names of the stored pictures (renders) kept on the phone: by file and version, so a changed picture is not taken for its old one. */
+export interface Drawn { id: string; updated_at: string | null; created_at: string; /** When its picture was made. */ rendered_at?: string }
 
-export const renderName = (f: Drawn, size: "render" | "thumbnail") => `${f.id}-${size === "render" ? "render" : "small"}-${(f.updated_at ?? f.created_at).replace(/\D/g, "")}.webp`;
-/** The kept pictures that are an earlier version of one of these files. */
-export function staleRenders(kept: readonly string[], files: readonly Drawn[]): string[] {
-  const now = new Set(files.flatMap((f) => [renderName(f, "render"), renderName(f, "thumbnail")])), ids = new Set(files.map((f) => f.id));
-  return kept.filter((name) => !now.has(name) && /-(render|small)-\d+\.webp$/.test(name) && ids.has(name.replace(/-(render|small)-\d+\.webp$/, "")));
-}
+/** The version of a picture: when it was made. A file that is only renamed or moved keeps its picture. */
+export const pictureVersion = (f: Drawn): string => f.rendered_at ?? f.updated_at ?? f.created_at;
+const part = (size: "render" | "thumbnail") => (size === "render" ? "render" : "small");
+export const renderName = (f: Drawn, size: "render" | "thumbnail") => `${f.id}-${part(size)}-${pictureVersion(f).replace(/\D/g, "")}.webp`;
+/** The kept pictures of a file in one size, whatever their version, the newest first. */
+export const earlierRenders = (kept: Iterable<string>, f: Pick<Drawn, "id">, size: "render" | "thumbnail"): string[] => [...kept].filter((n) => n.startsWith(`${f.id}-${part(size)}-`)).sort().reverse();
+/** The newest of them: better than none while the server cannot be asked. */
+export const earlierRender = (kept: Iterable<string>, f: Pick<Drawn, "id">, size: "render" | "thumbnail"): string | undefined => earlierRenders(kept, f, size)[0];

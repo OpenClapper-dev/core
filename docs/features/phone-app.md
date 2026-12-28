@@ -29,7 +29,7 @@ One app, five installs side by side, each with its own package id, storage and i
 | Projects, the active one | `projects.ts` | Made offline or without an account and created at the next sync |
 | Preferences | `prefs.ts` | The account's `preferences` file, shared with the Studio. The phone sets theme, collection mark, lens names, asking for a collection's name; it writes back only the keys it knows (`knownPreferences`); only what was changed here is sent, key by key ([outbox](offline.md#the-outbox-srcoutbox)), so the Studio's keys stay. A copy works offline |
 | This device | `device.ts` | The `device` file of the account (below) |
-| Offline mode, keeping the project, debug log | `settings.ts` | This phone only |
+| Offline mode, the camera's buttons, debug log | `settings.ts` | This phone only |
 | Upload queue, the projects' files, image cache | `media/` | [Capture](capture.md#upload-queue-srcmediaqueuets-rules-in-stepsts-tested); one copy of the files per project |
 | Changes not on the server yet | `outbox/` | [Offline](offline.md#the-outbox-srcoutbox) |
 
@@ -87,7 +87,7 @@ Shots, Sets, Locations, Sketch and Board open on the 24 files of their type chan
 - **Stepping and full screen** (#557, `apps/PhotoViewer.tsx`): on a photo, a swipe left or right goes to the next or previous one of the list it was opened from (its order; opened from a stack, the collection's photos; opened from elsewhere, its collection's or folder's), photos only; the header says where ("3 / 12"); the ends stop, no wrap. A tap on the picture shows it alone on black: swipe there too, pinch or double-tap to zoom (zoomed in, the original is loaded over the preview; a photo still in the queue stays at its preview), tap or back to leave. Plain touch handling, no gesture library.
 - **A photo**: its preview, name (rename), facts (taken, size, lens readout, angle of view, device), where it is (folder, collection), its project properties (`apps/PhotoProperties.tsx`, below), the collection (put in, take out), the recycle bin. A photo not yet announced to the server is deleted for good instead, after asking. A stuck one shows the server's error with Retry and Delete.
 - **A photo's frames** (#612, `apps/PhotoFrames.tsx`; [framing](media.md#framing)): the shown ones, the one it was taken with first; a tap shows the photo through it, as Crop, Mask, Outline or Full. **Edit the frames** opens the Studio's framing mode in a web view (`EditorWeb`, `#/embed/photo/<id>`), which saves by itself and before it closes; it needs a connection. A photo still in the queue shows no frames: the server works out its angle of view.
-- Images come from the phone when it has them (sent from here, or the project kept on the device), else from the server (`GET /api/photos/:id/image`, cached by `expo-image`).
+- Images come from the phone when it has them (sent from here, or the project made available offline), else from the server (`GET /api/photos/:id/image`, cached by `expo-image`).
 
 **Properties on a photo** (`apps/PhotoProperties.tsx`, `media/values.ts`): the project's properties shown on photos, in their sections, from the catalogue Media loads with the library. Text, numbers (with unit) and positions ("latitude, longitude") are typed and saved when the field is left; a date opens a sheet with a calendar, where it can be typed too ([dates and times](../design.md#dates-and-times)); yes / no is a switch of three; a choice, several choices or a reference opens a sheet (a dependent choice offers what its parent allows, references list the files they may point at). A value shows at once and waits on the phone until the server has it (offline, or for a photo still in the queue); one the server refuses stays under Settings › Changes with the reason.
 
@@ -113,7 +113,7 @@ Boards in Files and in a tab one adds, each with its picture, and the Studio's e
 | Changes | What is not on the server yet, what it refused, and what was changed elsewhere too ([offline](offline.md#the-outbox-srcoutbox)) |
 | Camera | Lens names (the phone's or focal lengths); a collection's name (by the pattern, ask at start, ask at end) |
 | Appearance | Theme (like the device, Light, Dark); how a photo shows its collection (bar, bar left, dot, frame) |
-| Offline | Offline mode: no requests at all; keep the project on this device (the thumbnails and previews of its photos and the pictures of its sketches, progressions, timelines and boards, so they show and play without a connection; the photos' originals stay on the server) |
+| Offline | Offline mode: no requests at all; a button per project that makes it available offline ([offline](offline.md)) |
 | Debug log | Record, share as text, clear |
 | Restart | Loads the app again in place (`reloadAppAsync`, `src/shell/restart.ts`), so every screen reads its state again without closing the app. The queue, drafts and unsent edits are kept on the device and go on after. While a photo is being uploaded, a light is being paired or this device holds the hardware connections (they are let go), it asks first |
 

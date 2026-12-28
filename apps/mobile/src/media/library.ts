@@ -8,9 +8,7 @@ import { signedInUserId } from "../auth";
 import { activeProject, currentProject, projects } from "../projects";
 import { persisted, type Persisted } from "../store";
 import { onSync } from "../sync";
-import { settings } from "../settings";
 import { removeKept } from "./cache";
-import { keepOnPhone } from "./keep";
 import { onUploaded, queue, queuedName, queuedUri, type QueuedPhoto } from "./queue";
 import { stateOf, type QueueState } from "./steps";
 
@@ -135,13 +133,14 @@ export function loadProject(id: string): Promise<boolean> {
       storeOf(id).set({ projectId: id, files, loaded: new Date().toISOString() });
       const there = new Set(files.map((f) => f.id));
       removeKept([...had.keys()].filter((x) => !there.has(x)));
-      if (settings.get().keepProject && id === activeProject.get()) void keepOnPhone();
       return true;
     } catch (e) { log("warn", "project files not loaded", { project: id, error: e }); return false; }
   })().finally(() => { loading.delete(id); if (!loading.size) for (const cb of loadListeners) cb(false); });
   loading.set(id, run);
   return run;
 }
+/** The phone lets go of a project's files; not of the active one's, which it would read again at once. */
+export const forgetProject = (id: string) => { if (id !== activeProject.get()) storeOf(id).set(null); };
 /** Loads the active project's files. */
 export async function loadLibrary(): Promise<void> { const p = currentProject(); if (p) await loadProject(p.id); }
 onSync(loadLibrary);

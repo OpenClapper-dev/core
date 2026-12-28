@@ -1,19 +1,15 @@
-import { useState } from "react";
 import { Image } from "react-native";
+import { reach } from "../api";
 import { isOfflineMode } from "../net";
 import { projects } from "../projects";
-import { settings, setSettings } from "../settings";
-import { cacheBytes } from "../media/cache";
-import { keepOnPhone } from "../media/keep";
 import { discard, flush, queue, queuedName, queuedUri, retry, useQueueCounts } from "../media/queue";
 import { stateOf } from "../media/steps";
-import { Block, Button, confirm, Header, Hint, Icon, ListRow, Screen, toast, Toggle, useTheme } from "../ui";
-import { addOfflineSection, addSetupPage, addSetupRow, openSetup } from "./Setup";
+import { Block, Button, confirm, Header, Hint, Icon, ListRow, Screen, toast, useTheme } from "../ui";
+import { addSetupPage, addSetupRow, openSetup } from "./Setup";
 
 /**
  * The Settings' Uploads page (docs/rewrite/03-capture.md, "Upload queue"): what is not on the server yet,
- * photo by photo, with Retry and Discard for a stuck one. And the Offline
- * page's second switch: keep the project's thumbnails and previews on the phone.
+ * photo by photo, with Retry and Delete for a stuck one.
  */
 const STATE = { waiting: "Waiting to upload", preview: "Preview sent, the original waits", stuck: "Stuck: the server refused it" } as const;
 
@@ -24,7 +20,7 @@ function UploadsPage({ back }: { back: () => void }) {
   const counts = useQueueCounts();
   return (
     <Screen header={<Header title="Uploads" sub={isOfflineMode() ? "Offline mode: nothing is sent" : counts.waiting ? `${counts.waiting} waiting` : "All sent"} onBack={back} />}
-      footer={counts.waiting > counts.stuck ? <Button style={{ flex: 1 }} icon="refresh" label="Send now" disabled={isOfflineMode()} onPress={() => void flush()} /> : undefined}>
+      footer={counts.waiting > counts.stuck ? <Button style={{ flex: 1 }} icon="refresh" label="Send now" disabled={isOfflineMode()} onPress={() => void reach().then(flush)} /> : undefined}>
       {q.map((x) => {
         const st = stateOf(x);
         const uri = queuedUri(x);
@@ -46,17 +42,5 @@ function UploadsPage({ back }: { back: () => void }) {
   );
 }
 
-function KeepProject() {
-  const local = settings.use();
-  const [bytes, setBytes] = useState(() => cacheBytes());
-  return (
-    <>
-      <Toggle icon="download" label="Keep the project on this device" meta={local.keepProject ? `Its pictures are kept here (${Math.round(bytes / 1e6)} MB); the photos’ originals stay on the server.` : "The pictures of its photos, sketches, progressions and boards are stored here, so they show and play without a connection."}
-        value={local.keepProject} onChange={(v) => { setSettings({ keepProject: v }); if (v) void keepOnPhone().then(() => setBytes(cacheBytes())); }} />
-    </>
-  );
-}
-
 addSetupRow({ id: "uploads", icon: "cloud-upload", label: "Uploads", useMeta: () => { const q = queue.use(); const stuck = q.filter((x) => x.stuck).length; return stuck ? `${stuck} stuck, ${q.length} waiting` : q.length ? `${q.length} waiting` : "All sent"; }, open: () => openSetup("uploads") });
 addSetupPage("uploads", (back) => <UploadsPage back={back} />);
-addOfflineSection(KeepProject);

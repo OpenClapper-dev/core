@@ -69,6 +69,8 @@ export interface Gate {
   skip?: ReadonlySet<number>;
   /** Files the server does not know yet although nothing here makes them (a photo before its first upload step). */
   waiting?: ReadonlySet<string>;
+  /** Files whose own changes wait although nothing else waits for them (a photo the server refused: it may never get there). */
+  parked?: ReadonlySet<string>;
   /** Projects the server knows; absent: all. */
   projects?: ReadonlySet<string>;
 }
@@ -77,7 +79,7 @@ export interface Gate {
  * names a file the server does not have yet; nothing else waits for it.
  */
 export function nextOp(ops: readonly Op[], g: Gate): Op | null {
-  const held = new Set<string>(), unsent = new Set(g.waiting ?? []);
+  const held = new Set<string>(g.parked ?? []), unsent = new Set(g.waiting ?? []);
   for (const o of ops) {
     if (o.user !== null && o.user !== g.user) continue;
     const mine = held.has(o.id) || unsent.has(o.id), payload = o.kind === "make" ? o.file : o.kind === "edit" ? o.fields : null;
@@ -99,7 +101,7 @@ export function movesFrom(ops: readonly Op[], first: Op, g: Gate): Edit[] {
   const out: Edit[] = [], ids = new Set<string>();
   for (let i = ops.indexOf(first); i < ops.length; i++) {
     const o = ops[i];
-    if (!move(o) || o.fields.container.to !== first.fields.container.to || JSON.stringify(o.root) !== JSON.stringify(first.root) || o.user !== first.user || ids.has(o.id) || g.skip?.has(o.n) || g.waiting?.has(o.id)) break;
+    if (!move(o) || o.fields.container.to !== first.fields.container.to || JSON.stringify(o.root) !== JSON.stringify(first.root) || o.user !== first.user || ids.has(o.id) || g.skip?.has(o.n) || g.waiting?.has(o.id) || g.parked?.has(o.id)) break;
     ids.add(o.id); out.push(o);
   }
   // One whose earlier change is held back waits with it.

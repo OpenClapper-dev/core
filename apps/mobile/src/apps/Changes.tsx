@@ -26,8 +26,12 @@ const asked = (o: Op): o is Remove => o.kind === "remove" && !!o.asks;
 
 /** A file deleted here that was changed elsewhere meanwhile: the person says which counts. */
 function Question({ o }: { o: Remove }) {
-  return <Banner kind="warn" icon="warning" title={`“${o.name}” was changed elsewhere after you deleted it here`} meta="Delete it anyway? It goes to the recycle bin."
-    action={<View style={{ flexDirection: "row", gap: 8 }}><Button kind="danger" label="Delete" onPress={() => answer(o.n, true)} /><Button kind="secondary" label="Keep it" onPress={() => answer(o.n, false)} /></View>} />;
+  return (
+    <View style={{ gap: 8 }}>
+      <Banner kind="warn" icon="warning" title={`“${o.name}” was changed elsewhere after you deleted it here`} meta="Delete it anyway? It goes to the recycle bin." />
+      <View style={{ flexDirection: "row", gap: 8 }}><Button style={{ flex: 1 }} kind="secondary" label="Keep it" onPress={() => answer(o.n, false)} /><Button style={{ flex: 1 }} kind="danger" icon="trash" label="Delete" onPress={() => answer(o.n, true)} /></View>
+    </View>
+  );
 }
 
 const SAYS: Record<Notice["kind"], (n: Notice) => string> = {

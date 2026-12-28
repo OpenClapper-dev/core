@@ -53,7 +53,7 @@ export function enqueue(p: QueuedPhoto) {
 
 onPhone.queued = (id, size) => { const q = queue.get().find((x) => x.id === id); return q ? queuedUri(q, size) : null; };
 // A photo the server has not heard of takes no changes there: they wait in the outbox until it is announced.
-addNotYet(() => queue.get().filter((x) => nextStep(x.step) === "meta").map((x) => x.id));
+addNotYet(() => queue.get().filter((x) => nextStep(x.step) === "meta").map((x) => ({ id: x.id, parked: x.stuck })));
 
 export function retry(id: string) {
   queue.set((q) => q.map((x) => (x.id === id ? { ...x, stuck: false, rejections: 0, error: null } : x)));
