@@ -180,6 +180,10 @@ test("the plan on the list's own day: only what is not ticked, from now", () => 
   assert.equal(p.from, 815);
   assert.equal(p.budgets[0].capacity, 965 - 815);
   assert.equal(p.total, 60);
+  // Without a crew call too: an evening shot first is waited for from now, a dawn shot first starts the day at dawn.
+  const dusk = planDay([{ light: "night", minutes: 10, state: "left" }], { ...SUN, dawn: null }, null, 815);
+  assert.deepEqual([dusk.from, dusk.slots[0]!.start, dusk.slots[0]!.wait], [815, 1005, 190]);
+  assert.equal(planDay([{ light: "dawn", minutes: 10, state: "left" }], SUN, null, 300).from, 475);
 });
 
 test("the plan leaves a skipped shot out on any day: its time is free", () => {

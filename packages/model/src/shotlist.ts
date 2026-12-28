@@ -371,7 +371,9 @@ export function planDay(entries: readonly PlanEntry[], sun: DayMinutes, call: nu
   // A block without a time is a heading: the day starts with what comes after it.
   const first = entries.find((e) => !gone(e) && !(e.block && e.minutes == null));
   const firstWin = first?.light && !first.block ? windowsOf(sun, first.light)[0] : undefined;
-  const from = Math.max(call ?? firstWin?.[0] ?? sun.sunrise ?? 480, now ?? -Infinity);
+  const light = firstWin?.[0] ?? sun.sunrise ?? 480;
+  // On the day itself it is under way by sunrise: a first shot in the evening's light is waited for, from now.
+  const from = Math.max(call ?? (now == null ? light : Math.min(light, sun.sunrise ?? light)), now ?? -Infinity);
   let t = from;
   const slots = entries.map((e): Slot | null => {
     if (gone(e)) return null;
