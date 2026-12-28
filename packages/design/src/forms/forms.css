@@ -20,6 +20,9 @@
 .oc-input__steps button{display:grid;place-items:center;width:16px;height:11px;padding:0;border:0;border-radius:2px;background:transparent;color:var(--text-secondary)}
 @media (hover:hover){.oc-input__steps button:hover{background:var(--wash-strong-hover);color:var(--text)}}
 .oc-input__steps button:active{background:var(--wash-strong-pressed)}
+.oc-input__steps button:disabled{color:var(--text-disabled);pointer-events:none}
+/* Several numbers that differ (NumberInput's `mixed`): a word in place of a number, not an empty field's dash. */
+.oc-input.is-mixed>.oc-input__el::placeholder{color:var(--text);font-family:var(--font-sans);font-style:italic}
 .oc-selectbox{position:relative;display:inline-flex;min-width:120px;vertical-align:middle}
 .oc-select{width:100%;color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans);text-align:left;cursor:default}
 .oc-select:active{background:var(--surface-pressed)}

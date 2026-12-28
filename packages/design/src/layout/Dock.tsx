@@ -11,20 +11,22 @@ import { useStepBack } from "../overlays/stepBack";
 import { SHUT, sheetShare, type DockSheets } from "./sheets.ts";
 import { dragBorder } from "./useGrip";
 
-export type DockZone = "left" | "right" | "bottom";
+export type DockZone = "left" | "right" | "top" | "bottom";
 /** One place for panels: a single panel, or several as tabs. Collapsed, only its head shows. */
 export interface DockGroup { tabs: string[]; active?: string; collapsed?: boolean; /** A fit place the user resized: its length along the split in px. Without it the place is as big as its content. */ px?: number }
 /** Places beside each other (row) or above each other (col), with their shares of the room. */
 export interface DockSplit { dir: "row" | "col"; kids: DockNode[]; sizes?: number[] }
 export type DockNode = DockGroup | DockSplit;
-/** Where every panel of a window sits: left and right of the middle, and below it. */
+/** Where every panel of a window sits: left and right of the middle, above and below it. */
 export type DockLayout = Partial<Record<DockZone, DockNode | null>> & { /** The side opened last: the one that stays open where there is room for one only (`oneSide`). */ front?: DockSide };
 export type DockSide = "left" | "right";
 export interface DockPanel { id: string; title: string; icon?: IconName; /** The panel's own controls: a row inside the panel, under the head. The head carries only the tabs and the collapse button. */ actions?: ComponentChildren; body: ComponentChildren; /** Needs little room (a strip of tools): its place is only as big as its content, a rail at a side or beside another panel, a bar above or below one. */ slim?: boolean; /** A few settings: as big as its content along its split until its border is dragged (a double-click on the border returns it to its content), but otherwise a whole panel (name, collapse); the others share the rest. */ fit?: boolean; /** A list to look through: as a sheet (`sheets`) it opens taller. */ tall?: boolean }
 type Side = "left" | "right" | "top" | "bottom" | "center";
 type Target = { zone: DockZone } | { panel: string; side: Side } | { tab: string; before: boolean };
 
-const ZONES: DockZone[] = ["left", "right", "bottom"];
+const ZONES: DockZone[] = ["left", "right", "top", "bottom"];
+/** The zones that lie along the middle: their panels stand side by side, and folded they are a bar. */
+const flat = (z: DockZone) => z === "top" || z === "bottom";
 const isGroup = (n: DockNode): n is DockGroup => "tabs" in n;
 const groupsOf = (n: DockNode | null | undefined): DockGroup[] => (!n ? [] : isGroup(n) ? [n] : n.kids.flatMap(groupsOf));
 const holds = (n: DockNode, id: string) => groupsOf(n).some((g) => g.tabs.includes(id));
@@ -46,7 +48,7 @@ const put = (n: DockNode, target: string, id: string, side: Side): DockNode => {
   return { ...n, kids: n.kids.map((k) => put(k, target, id, side)) };
 };
 const mapGroups = (n: DockNode | null | undefined, fn: (g: DockGroup) => DockGroup): DockNode | null => (!n ? null : isGroup(n) ? fn(n) : { ...n, kids: n.kids.map((k) => mapGroups(k, fn)!) });
-const each = (l: DockLayout, fn: (n: DockNode | null | undefined) => DockNode | null): DockLayout => ({ left: fn(l.left), right: fn(l.right), bottom: fn(l.bottom), ...(l.front ? { front: l.front } : {}) });
+const each = (l: DockLayout, fn: (n: DockNode | null | undefined) => DockNode | null): DockLayout => ({ left: fn(l.left), right: fn(l.right), top: fn(l.top), bottom: fn(l.bottom), ...(l.front ? { front: l.front } : {}) });
 /** The side a panel stands at, if it stands at one. */
 const sideOf = (l: DockLayout, id: string): DockSide | undefined => (["left", "right"] as const).find((z) => l[z] && holds(l[z], id));
 const fronted = (l: DockLayout, id: string): DockLayout => { const front = sideOf(l, id); return front ? { ...l, front } : l; };
@@ -54,7 +56,7 @@ const fronted = (l: DockLayout, id: string): DockLayout => { const front = sideO
 /** The layout with a panel taken from where it was and put into a zone, next to another panel, or into its tabs. */
 export function dockMove(l: DockLayout, id: string, to: Target): DockLayout {
   const out = each(l, (n) => keep(n, (x) => x !== id));
-  if ("zone" in to) { const z = out[to.zone]; out[to.zone] = z ? { dir: to.zone === "bottom" ? "row" : "col", kids: [z, { tabs: [id] }] } : { tabs: [id] }; return out; }
+  if ("zone" in to) { const z = out[to.zone]; out[to.zone] = z ? { dir: flat(to.zone) ? "row" : "col", kids: [z, { tabs: [id] }] } : { tabs: [id] }; return out; }
   // Next to a tab: into that row of tabs, before or after it. This also reorders the tabs of one place.
   if ("tab" in to) return to.tab === id ? l : each(out, (n) => mapGroups(n, (g) => { const i = g.tabs.indexOf(to.tab); if (i < 0) return g; const tabs = [...g.tabs]; tabs.splice(to.before ? i : i + 1, 0, id); return { ...g, tabs, active: id, collapsed: false }; }));
   if (to.panel === id) return l;
@@ -119,7 +121,7 @@ function DockTabs({ tabs, active, byId, slim, folded, rail, out, onOrder, onOpen
         // Two areas: the grip moves the panel, the name is only clicked. A slim panel shows the grip alone.
         return (
           <span key={t} data-sort data-dock-tab={t} className={cx("oc-dock__tabwrap", t === active && "is-active")} style={sort.style(i)}>
-            <i role="button" tabIndex={0} aria-label={`Move ${p.title}`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown Enter" className="oc-dock__grip" title="Drag to move the panel" onPointerDown={sort.start(i)} onKeyDown={(e) => { sort.keys(i)(e); if (!e.defaultPrevented) gripKey(t)(e); }}><Icon name="grip" size={12} /></i>
+            <i role="button" tabIndex={0} aria-label={`Move ${p.title}`} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown Enter" className="oc-dock__grip" title="Drag to move the panel" onPointerDown={sort.start(i)} onKeyDown={(e) => { sort.keys(i)(e); if (!e.defaultPrevented) gripKey(t)(e); }}><Icon name="grip" size={12} /></i>
             {!slim && <button type="button" role="tab" aria-selected={t === active} className="oc-dock__tab" title={folded ? `Open ${p.title}` : p.title} onClick={() => onOpen(t)}>{p.icon && <Icon name={p.icon} />}<span>{p.title}</span></button>}
           </span>
         );
@@ -208,9 +210,9 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     onLayoutChange(next);
   };
 
-  /** With a grip focused: ← → ↓ put the panel at that edge, Enter folds or opens its place (Alt with an arrow is the row's own, `useSort`). Focus follows the panel. */
+  /** With a grip focused: ← → ↑ ↓ put the panel at that edge, Enter folds or opens its place (Alt with an arrow is the row's own, `useSort`). Focus follows the panel. */
   const gripKey = (id: string) => (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
-    const zone: DockZone | null = e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : e.key === "ArrowDown" ? "bottom" : null;
+    const zone: DockZone | null = e.key === "ArrowLeft" ? "left" : e.key === "ArrowRight" ? "right" : e.key === "ArrowUp" ? "top" : e.key === "ArrowDown" ? "bottom" : null;
     const fold = e.key === "Enter" || e.key === " ";
     if (e.altKey || ((!zone || !zones.includes(zone)) && !fold)) return;
     e.preventDefault(); e.stopPropagation();
@@ -281,7 +283,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     }
     const active = n.active && n.tabs.includes(n.active) ? n.active : n.tabs[0], panel = byId.get(active)!;
     // A collapsed place and a slim one take the same shape: a rail where they stand beside something, a bar where they lie above or below.
-    const slim = slimOf(n), folded = !!n.collapsed && !slim, fit = !slim && fitOf(n), fixed = folded || slim || fit, rail = (folded || slim) && (all ? zone !== "bottom" : parent === "row");
+    const slim = slimOf(n), folded = !!n.collapsed && !slim, fit = !slim && fitOf(n), fixed = folded || slim || fit, rail = (folded || slim) && (all ? !flat(zone) : parent === "row");
     return (
       <section key={n.tabs[0]} data-dock-group={n.tabs.join(" ")} className={cx("oc-dock__group", folded && "is-collapsed", slim && "is-slim", rail && "is-rail", slim && !rail && "is-bar", fit && "is-fit")} style={{ flex: fit && n.px != null ? `0 1 ${n.px}px` : fixed ? "none" : `${size ?? 1} 1 0px` }}>
         <header className="oc-dock__head">
@@ -298,15 +300,15 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     const node = shown(z);
     if (!node) return null;
     const all = groupsOf(node).every((g) => g.collapsed || slimOf(g));
-    return <ResizablePanel key={z} side={z} defaultSize={zoneSizes?.[z] ?? (z === "bottom" ? 240 : z === "right" ? 320 : 260)} min={z === "bottom" ? 96 : 200} max={z === "bottom" ? 640 : 720} className={cx("oc-dock__zone", `oc-dock__zone--${z}`, all && "is-min")}>{draw(node, z, all)}</ResizablePanel>;
+    return <ResizablePanel key={z} side={z} defaultSize={zoneSizes?.[z] ?? (flat(z) ? zoneSizes?.bottom ?? 240 : z === "right" ? 320 : 260)} min={flat(z) ? 96 : 200} max={flat(z) ? 640 : 720} className={cx("oc-dock__zone", `oc-dock__zone--${z}`, all && "is-min")}>{draw(node, z, all)}</ResizablePanel>;
   };
   /** While a panel is dragged, an empty zone shows where it is. */
-  const edge = (z: DockZone) => zones.includes(z) && !shown(z) && <div key={z} data-dock-zone={z} className={cx("oc-dock__edge", `oc-dock__edge--${z}`)}><Icon name="plus" size={12} />{z === "bottom" ? "Below" : z === "left" ? "Left" : "Right"}</div>;
+  const edge = (z: DockZone) => zones.includes(z) && !shown(z) && <div key={z} data-dock-zone={z} className={cx("oc-dock__edge", `oc-dock__edge--${z}`)}><Icon name="plus" size={12} />{z === "bottom" ? "Below" : z === "top" ? "Above" : z === "left" ? "Left" : "Right"}</div>;
   return (
     <div ref={root} className={cx("oc-dock", oneSide && !sheets && "oc-dock--oneside", sheets && `oc-dock--sheets is-${sheets}`, className)} {...rest}>
       {!sheets && zoneEl("left")}
       {/* Keyed: the middle stays the same one when the screen is turned and the panels change their shape. */}
-      <div key="mid" className="oc-dock__mid"><div className="oc-dock__center">{children}</div>{!sheets && zoneEl("bottom")}{drag && edge("bottom")}</div>
+      <div key="mid" className="oc-dock__mid">{!sheets && zoneEl("top")}{drag && edge("top")}<div className="oc-dock__center">{children}</div>{!sheets && zoneEl("bottom")}{drag && edge("bottom")}</div>
       {sheets ? <Sheets key="sheets" panels={panels} layout={layout} onLayoutChange={onLayoutChange} sheets={sheets} root={root} /> : zoneEl("right")}
       {drag && (["left", "right"] as DockZone[]).map(edge)}
       {drag && createPortal(<>{drag.box && <div className="oc-dock__drop" style={{ left: drag.box[0], top: drag.box[1], width: drag.box[2], height: drag.box[3] }}>{drag.to && "side" in drag.to && drag.to.side === "center" && <span>As a tab</span>}</div>}</>, drag.layer)}

@@ -49,7 +49,7 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
     case "long": return <TextArea rows={3} value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} onCommit={(t) => onChange(t || null)} />;
     case "number": return (
       <span className="st-inline">
-        <NumberInput size="sm" commitOnBlur value={typeof v === "number" ? v : null} unit={def.unit} placeholder={hint ?? "–"} style={{ width: 130 }} onChange={onChange} onClear={() => onChange(null)} />
+        <NumberInput size="sm" commitOnBlur mixed={mixed} value={typeof v === "number" ? v : null} unit={def.unit} placeholder="–" style={{ width: 130 }} onChange={onChange} onClear={() => onChange(null)} />
         {typeof v === "number" && <Button size="sm" variant="quiet" icon="close" label="Clear" onClick={() => onChange(null)} />}
       </span>
     );

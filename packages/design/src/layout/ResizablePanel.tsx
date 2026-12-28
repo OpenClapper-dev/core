@@ -4,9 +4,9 @@ import { Icon } from "../core/Icon";
 import { cx } from "../util";
 import { useGrip } from "./useGrip";
 
-/** A panel with a grip on its inner edge, for inspectors and sidebars: at the left, at the right, or along the bottom. Double-click the grip to go back to the default size. */
+/** A panel with a grip on its inner edge, for inspectors and sidebars: at the left, at the right, along the top or along the bottom. Double-click the grip to go back to the default size. */
 export interface ResizablePanelProps extends JSX.HTMLAttributes<HTMLDivElement> {
-  side?: "left" | "right" | "bottom";
+  side?: "left" | "right" | "top" | "bottom";
   defaultSize?: number;
   min?: number;
   max?: number;
@@ -21,13 +21,13 @@ export interface ResizablePanelProps extends JSX.HTMLAttributes<HTMLDivElement> 
 export function ResizablePanel({ side = "left", defaultSize = 220, min = 120, max = 480, collapsible, collapsed, onCollapsedChange, children, className, ...rest }: ResizablePanelProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(defaultSize);
-  const vertical = side === "bottom";
+  const vertical = side === "bottom" || side === "top";
   const [inner, setInner] = useState(false);
   const closed = collapsible ? (collapsed ?? inner) : false;
   const setClosed = (c: boolean) => { if (c === closed) return; setInner(c); if (onCollapsedChange) onCollapsedChange(c); };
   // Closing takes a clear pull past the smallest size; opening again takes a pull to half of it.
-  const grip = useGrip(ref, size, setSize, { min, max, fromEnd: side !== "left", vertical, onRaw: collapsible ? (raw) => { if (!closed && raw < min - 56) { setClosed(true); return false; } if (closed && raw > min / 2) { setClosed(false); return false; } } : undefined });
-  const open = side === "left" ? "chevron-right" : side === "right" ? "chevron-left" : "chevron-up";
+  const grip = useGrip(ref, size, setSize, { min, max, fromEnd: side === "right" || side === "bottom", vertical, onRaw: collapsible ? (raw) => { if (!closed && raw < min - 56) { setClosed(true); return false; } if (closed && raw > min / 2) { setClosed(false); return false; } } : undefined });
+  const open = side === "left" ? "chevron-right" : side === "right" ? "chevron-left" : side === "top" ? "chevron-down" : "chevron-up";
   if (closed) return (
     <div ref={ref} className={cx("oc-panel", "oc-panel--closed", side !== "left" && `oc-panel--${side}`, className)} {...rest}>
       {/* Keyed apart from the grip: reused as the same element, the release that ends a closing pull would click the rail and reopen the panel. */}
