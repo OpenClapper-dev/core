@@ -115,6 +115,9 @@ button.oc-card:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-dock__actions{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-2) var(--space-3);min-width:0;padding:var(--space-3) var(--space-4);border-bottom:var(--border-w) solid var(--border-divider);background:var(--surface)}
 .oc-dock__fold{flex:none;display:grid;place-items:center;width:var(--control-h-sm);height:var(--control-h-sm);margin-left:auto;padding:0;border:0;border-radius:var(--radius-control);background:transparent;color:var(--text-secondary);cursor:pointer}
 @media (hover:hover){.oc-dock__fold:hover{background:var(--wash-strong-hover);color:var(--text)}}
+.oc-dock__fold+.oc-dock__fold{margin-left:0}
+/* A detached panel fills the window it stands in. */
+.oc-dock__out{flex:1;width:100%}
 .oc-dock__fold:active{background:var(--wash-strong-pressed)}
 .oc-dock__fold:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-dock__body{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto}

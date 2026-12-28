@@ -38,7 +38,7 @@ export function Search({ projectId, onClose }: { projectId: string; onClose: () 
   const items: PaletteItem[] = useMemo(() => {
     const listed = (list: FileRec[]) => list.filter((f) => !f.internal_of && !f.fixed && !["preferences", "property", "naming"].includes(f.type)).sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
     return [
-      ...windows.filter((w) => w.desk === desk).map((w): PaletteItem => { const d = appDef(w.app); return { id: `win-${w.id}`, group: "Open windows", label: w.title, meta: w.surface === wm.MAIN ? d?.name : `${d?.name} · ${wm.surfaceName(w.surface)}`, art: <AppIcon {...appSlate(w.app)} size={24} /> }; }),
+      ...windows.filter((w) => w.desk === desk && !w.off).map((w): PaletteItem => { const d = appDef(w.app); return { id: `win-${w.id}`, group: "Open windows", label: w.title, meta: w.surface === wm.MAIN ? d?.name : `${d?.name} · ${wm.surfaceName(w.surface)}`, art: <AppIcon {...appSlate(w.app)} size={24} /> }; }),
       ...apps().map((a): PaletteItem => ({ id: `app-${a.id}`, group: "Apps", label: a.name, meta: a.about, art: <AppIcon {...appSlate(a.id)} size={24} /> })),
       ...[...listed(files).map((f) => fileItem(f, false)), ...listed(homeFiles).map((f) => fileItem(f, true))],
     ];

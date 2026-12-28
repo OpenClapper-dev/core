@@ -1,7 +1,8 @@
 import type { RefObject } from "preact";
-import { across, viewOf } from "@openclapper/design";
+import { across, viewOf, type Over } from "@openclapper/design";
 import { allPages } from "../pages";
 import { endGesture, startGesture } from "./gesture";
+import { dockOf } from "./panelWindows";
 import { areaOf } from "./places";
 import * as wm from "./wm";
 import type { Rect, SnapZone, Win } from "./wm";
@@ -64,7 +65,16 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
     let zone: SnapZone | null = null;
     let last = { dx: 0, dy: 0 };
     let guest: Visit | null = null;
-    const area = areaBox(el);
+    const area = areaBox(el), dock = dockOf(win);
+    let landing: Over | null = null;
+    /** A detached panel over the dock it came from: that shows where it would go. */
+    const over = (ev: PointerEvent) => {
+      if (!dock) return;
+      const at = across(view, ev), would = dock.aim(win.panel!.id, at);
+      landing = would ? at : null;
+      el.classList.toggle("is-landing", would); guest?.box.classList.toggle("is-landing", would);
+      if (would) { zone = null; wm.setSnapPreview(null, win.surface); }
+    };
     const home = () => { if (!guest) return; wm.setSnapPreview(null, guest.surface); guest.box.remove(); guest = null; el.style.visibility = ""; };
     /** Over another OS window: drawn there, held where it was gripped. */
     const abroad = (ev: PointerEvent): boolean => {
@@ -89,7 +99,8 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
       if (!moved) {
         if (Math.abs(ev.clientX - start.x) < DRAG_START && Math.abs(ev.clientY - start.y) < DRAG_START) return;
         moved = true;
-        startGesture(el);
+        startGesture(el, !!dock);
+        el.classList.add("is-carried");
         if (!base) {
           // Restore under the cursor: normal width/height, the grab point kept proportional.
           const r = el.getBoundingClientRect();
@@ -104,10 +115,11 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
           base = wm.getAllWindows().find((x) => x.id === win.id)?.bounds ?? base;
         }
       }
-      if (abroad(ev)) return;
+      if (abroad(ev)) { over(ev); return; }
       last = { dx: ev.clientX - origin.x, dy: ev.clientY - origin.y };
       if (!raf) raf = view.requestAnimationFrame(paint);
-      const z = zoneAt(ev, area);
+      over(ev);
+      const z = landing ? null : zoneAt(ev, area);
       if (z !== zone) { zone = z; wm.setSnapPreview(z, win.surface); }
     };
     const done = (commit: boolean) => {
@@ -120,6 +132,9 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
       el.style.transform = "";
       const there = guest;
       home();
+      el.classList.remove("is-carried", "is-landing");
+      if (landing && commit && dock?.land(win.panel!.id, landing)) { wm.close(win.id); return; }
+      dock?.aim(win.panel!.id, null);
       if (!commit || !moved || !base) return;
       if (there) {
         const [x, y] = there.box.dataset.at!.split(",").map(Number);

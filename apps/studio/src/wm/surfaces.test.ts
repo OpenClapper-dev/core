@@ -127,3 +127,43 @@ test("OS windows are numbered from 2, the lowest free number first", () => {
   wm.removeSurface(a);
   assert.deepEqual([wm.surfaceName(b), wm.surfaceName(extra())], ["OS window 3", "OS window 2"]);
 });
+
+// ---------- Detached dock panels ----------
+
+test("a detached panel is a window of its window: on any surface, over it, closed with it", () => {
+  fresh();
+  const s = extra(), t = openApp("timeline", { resource: { type: "timeline", id: "1" }, title: "First cut" });
+  const p = wm.openPanel(t, { id: "files", title: "Files" }, { w: 300, h: 400 }, { surface: s, x: 20, y: 30 })!, q = wm.openPanel(t, { id: "props", title: "Properties" }, { w: 300, h: 400 })!;
+  assert.equal(get(p).title, "Files – First cut");
+  assert.deepEqual([get(p).surface, get(p).bounds.x, get(q).surface], [s, 20, wm.MAIN]);
+  assert.equal(wm.openPanel(t, { id: "files", title: "Files" }, { w: 1, h: 1 }), p, "one of each");
+  wm.focus(t);
+  assert.ok(get(q).z > get(t).z, "its window never covers it");
+  assert.equal(wm.ownerOf(p), t);
+  wm.close(t);
+  assert.equal(wm.getAllWindows().length, 0);
+});
+
+test("a panel is no window of its app: a start window opens beside it, and it goes to another desk only with its own", () => {
+  fresh();
+  const t = openApp("layouts", { singleton: true }), p = wm.openPanel(t, { id: "list", title: "Layouts" }, { w: 300, h: 400 })!, desk = wm.addDesk();
+  assert.equal(openApp("layouts", { singleton: true }), t);
+  wm.moveToDesk(p, desk);
+  assert.notEqual(get(p).desk, desk);
+  wm.moveToDesk(t, desk);
+  assert.deepEqual([get(t).desk, get(p).desk], [desk, desk]);
+});
+
+test("a panel nobody draws is not to be seen; restored, it waits for its window, and without that it is dropped", () => {
+  fresh();
+  const t = openApp("timeline"), p = wm.openPanel(t, { id: "files", title: "Files" }, { w: 300, h: 400 })!;
+  wm.setOff(p, true);
+  assert.deepEqual(wm.getWindows().map((w) => w.id), [t]);
+  assert.equal(wm.getFocusedId(), t);
+  wm.setOff(p, false);
+  const snap = structuredClone(wm.snapshot());
+  wm.hydrate(snap);
+  assert.equal(get(p).off, true);
+  wm.hydrate({ ...snap, windows: snap.windows.filter((w) => w.id !== t) });
+  assert.equal(wm.getAllWindows().length, 0);
+});

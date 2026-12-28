@@ -1,9 +1,10 @@
-import type { ComponentChildren, JSX, RefObject } from "preact";
+import { createContext, type ComponentChildren, type JSX, type RefObject } from "preact";
 import { createPortal } from "preact/compat";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
-import { useView } from "../core/view";
+import { useView, ViewContext } from "../core/view";
+import { across, type Over } from "../drag/across";
 import { layerOf, setDragCursor, viewOf } from "../drag/session";
 import { useSort, type SortOut } from "../drag/useSort";
 import { cx } from "../util";
@@ -63,10 +64,15 @@ export function dockMove(l: DockLayout, id: string, to: Target): DockLayout {
   if (to.panel === id) return l;
   return each(out, (n) => (n ? put(n, to.panel, id, to.side) : null));
 }
+/** Which panel a layout was made to show: one that is detached has no place in it, and its window comes to the front instead. */
+const asked = new WeakMap<DockLayout, string>();
 /** The layout with a panel brought to the front of its tabs, and its place opened unless `open` is false. */
 export const dockShow = (l: DockLayout, id: string, open = true): DockLayout => {
   const out = each(l, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, active: id, collapsed: open ? false : g.collapsed } : g)));
-  return open ? fronted(out, id) : out;
+  if (!open) return out;
+  const shown = fronted(out, id);
+  asked.set(shown, id);
+  return shown;
 };
 /** The layout with the place of a panel collapsed or opened. */
 export const dockCollapse = (l: DockLayout, id: string, collapsed: boolean): DockLayout => each(l, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, collapsed } : g)));
@@ -79,10 +85,44 @@ const dockOnly = (l: DockLayout, among: readonly DockPanel[], id: string | null)
 /** The ids of every panel a layout places, for whoever keeps one to see whether it still fits the app's panels. */
 export const dockPanels = (l: DockLayout): string[] => ZONES.flatMap((z) => groupsOf(l[z]).flatMap((g) => g.tabs));
 
+// ---------- Panels that stand elsewhere (#567) ----------
+
+/** Where a detached panel is drawn. */
+export interface PanelPlace { el: HTMLElement; view: Window & typeof globalThis }
+/** How a dock takes back a panel that is dragged over it from outside: `aim` shows where it would go and says whether it would, `null` when it left; `land` puts it there. */
+export interface DockTaker { aim: (id: string, over: Over | null) => boolean; land: (id: string, over: Over) => boolean }
+/**
+ * What a window manager offers the docks of a window: a panel may leave its dock and stand in a window of its own. The
+ * panel is still drawn by its dock, with all its app knows, only elsewhere; the layout keeps its place for when it is back.
+ */
+export interface PanelsOut {
+  /** The panels that are detached, by id, with where they are drawn (null: not there yet). */
+  out: ReadonlyMap<string, PanelPlace | null>;
+  /** `over`: where it was dropped, held by its title bar there; `at`: where its corner goes, in px of its page. */
+  detach: (p: { id: string; title: string }, size: { w: number; h: number }, to: { over: Over } | { at: { x: number; y: number } }) => void;
+  /** Back into the dock. */
+  dock: (id: string) => void;
+  /** It was asked for: its window comes to the front. */
+  show: (id: string) => void;
+  /** The panels a dock has now, with their titles, and how it takes one back; the answer ends it. */
+  draws: (panels: { id: string; title: string }[], taker: DockTaker) => () => void;
+}
+export const PanelsOutContext = createContext<PanelsOut | null>(null);
+/** A dock inside another one's middle has panels of its own, also where they are called the same. */
+const inner = (o: PanelsOut): PanelsOut => {
+  const p = "inner.", own = (id: string) => p + id;
+  return {
+    out: new Map([...o.out].filter(([id]) => id.startsWith(p)).map(([id, at]) => [id.slice(p.length), at])),
+    detach: (x, size, to) => o.detach({ ...x, id: own(x.id) }, size, to), dock: (id) => o.dock(own(id)), show: (id) => o.show(own(id)),
+    draws: (list, t) => o.draws(list.map((x) => ({ ...x, id: own(x.id) })), { aim: (id, over) => t.aim(id.slice(p.length), over), land: (id, over) => t.land(id.slice(p.length), over) }),
+  };
+};
+
 /**
  * Panels around the middle of a window that the user arranges: drag a panel's tab onto a half of another panel to sit
  * beside, above or below it, onto its middle to share it as tabs, or onto an empty edge of the window. Panels of one
- * place share it by dragging the border between them; a place collapses to its head.
+ * place share it by dragging the border between them; a place collapses to its head. Where a window manager offers it
+ * (`PanelsOutContext`), a panel dragged out of the window, or detached with the button in its head, stands in a window of its own.
  */
 export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "children"> {
   panels: DockPanel[];
@@ -110,7 +150,7 @@ export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "chi
 }
 
 /** Where a dragged panel would go outside its own row of tabs, and the box that shows it. */
-interface Drag { id: string; to: Target | null; box: [number, number, number, number] | null; layer: Element }
+interface Drag { id: string; to: Target | null; box: [number, number, number, number] | null; layer: Element; /** Outside its window: it becomes a window of its own. */ out?: boolean }
 
 /**
  * The tabs of one place. Within their row they are reordered like any list (`useSort`); a tab dragged out of the row is
@@ -192,9 +232,10 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
   /** How wide each side was when it was last open. */
   const wide = useRef({ left: zoneSizes?.left ?? 260, right: zoneSizes?.right ?? 320 });
   const [drag, setDrag] = useState<Drag | null>(null);
+  const outside = useContext(PanelsOutContext), isOut = (id: string) => !!outside?.out.has(id);
   const byId = new Map(panels.map((p) => [p.id, p]));
   const slimOf = (g: DockGroup) => g.tabs.every((t) => byId.get(t)?.slim);
-  const kept = (z: DockZone) => (zones.includes(z) ? keep(layout[z], (id) => byId.has(id)) : null);
+  const kept = (z: DockZone) => (zones.includes(z) ? keep(layout[z], (id) => byId.has(id) && !isOut(id)) : null);
   const isOpen = (z: DockZone) => groupsOf(kept(z)).some((g) => !g.collapsed && !slimOf(g));
   const folded = (n: DockNode | null | undefined) => mapGroups(n, (g) => (slimOf(g) ? g : { ...g, collapsed: true }));
   /** The side that is folded for want of room, though the layout has it open. */
@@ -228,8 +269,9 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
   };
 
   /** Where panel `id` would go for a pointer there; null in its own row of tabs, which is reordered like a list. */
-  const targetAt = (id: string, m: PointerEvent): Pick<Drag, "to" | "box"> | null => {
-    const dock = root.current!, el = dock.ownerDocument.elementFromPoint(m.clientX, m.clientY), mine = (x: HTMLElement | null | undefined) => (x?.closest(".oc-dock") === dock ? x : null);
+  const targetAt = (id: string, m: PointerEvent): Pick<Drag, "to" | "box" | "out"> | null => {
+    const dock = root.current!, home = viewOf(dock), frame = dock.closest(".oc-window"), el = dock.ownerDocument.elementFromPoint(m.clientX, m.clientY), mine = (x: HTMLElement | null | undefined) => (x?.closest(".oc-dock") === dock ? x : null);
+    if (outside && !isOut(id) && (across(home, m).view !== home || (el && frame && !frame.contains(el)))) return { to: null, box: null, out: true };
     const edge = mine(el?.closest<HTMLElement>("[data-dock-zone]")), group = mine(el?.closest<HTMLElement>("[data-dock-group]")), over = mine(el?.closest<HTMLElement>("[data-dock-tab]")), onHead = !!el?.closest(".oc-dock__head");
     if (edge) { const r = edge.getBoundingClientRect(); return { to: { zone: edge.dataset.dockZone as DockZone }, box: [r.left, r.top, r.width, r.height] }; }
     const tabs = group?.dataset.dockGroup!.split(" ");
@@ -247,12 +289,33 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     return { to: { panel: other, side }, box: side === "center" ? [r.left, r.top, r.width, r.height] : side === "left" ? [r.left, r.top, r.width / 2, r.height] : side === "right" ? [r.left + r.width / 2, r.top, r.width / 2, r.height] : side === "top" ? [r.left, r.top, r.width, r.height / 2] : [r.left, r.top + r.height / 2, r.width, r.height / 2] };
   };
   const leave = (id: string) => ({
-    over: (_: number, m: PointerEvent) => { const at = targetAt(id, m); setDragCursor(root.current!, at && !at.to ? "no" : "grabbing"); const box = at?.box ?? null;
+    over: (_: number, m: PointerEvent) => { const at = targetAt(id, m); setDragCursor(root.current!, at && !at.to && !at.out ? "no" : "grabbing"); const box = at?.box ?? null;
       // The panels are drawn again only when the place changes, not for every pixel.
-      setDrag((d) => (d?.id === id && String(d.box) === String(box) ? d : { id, to: at?.to ?? null, box, layer: layerOf(root.current!) })); return !!at; },
-    drop: (_: number, m: PointerEvent) => { const at = targetAt(id, m); if (at?.to) onLayoutChange(dockMove(layout, id, at.to)); return !!at; },
+      setDrag((d) => (d?.id === id && String(d.box) === String(box) && d.out === at?.out ? d : { id, to: at?.to ?? null, box, layer: layerOf(root.current!), out: at?.out })); return !!at; },
+    drop: (_: number, m: PointerEvent) => { const at = targetAt(id, m); if (at?.out) detach(id, across(viewOf(root.current!), m)); else if (at?.to) onLayoutChange(dockMove(layout, id, at.to)); return !!at; },
     end: () => setDrag(null),
   });
+  /** Takes a panel out into a window of its own, as large as it is here (a folded one: as it would open). */
+  const detach = (id: string, over?: Over) => {
+    const p = byId.get(id)!, group = root.current!.querySelector<HTMLElement>(`[data-dock-group~="${id}"]`), r = group?.getBoundingClientRect(), folded = !group || group.classList.contains("is-collapsed");
+    outside!.detach({ id, title: p.title }, p.slim ? { w: 320, h: 96 } : folded || !r ? { w: 360, h: 480 } : { w: Math.max(280, r.width), h: Math.max(200, r.height) }, over ? { over } : { at: { x: (r?.left ?? 0) + 16, y: (r?.top ?? 0) + 16 } });
+    // Open in its place for when it is back.
+    if (!dockShown(layout, id)) onLayoutChange(dockShow(layout, id));
+  };
+  const latest = useRef<DockTaker>(null!);
+  latest.current = {
+    aim: (id, over) => {
+      const here = over && over.view === viewOf(root.current!) ? targetAt(id, over.e) : null;
+      setDrag((d) => (!over || over.view !== viewOf(root.current!) ? null : d?.id === id && String(d.box) === String(here?.box ?? null) ? d : { id, to: here?.to ?? null, box: here?.box ?? null, layer: layerOf(root.current!) }));
+      return !!here?.to;
+    },
+    land: (id, over) => { const at = over.view === viewOf(root.current!) ? targetAt(id, over.e) : null; setDrag(null); if (at?.to) onLayoutChange(dockMove(layout, id, at.to)); return !!at?.to; },
+  };
+  const names = panels.map((p) => `${p.id}\n${p.title}`).join("\n");
+  useEffect(() => (sheets ? undefined : outside?.draws(panels.map(({ id, title }) => ({ id, title })), { aim: (id, over) => latest.current.aim(id, over), land: (id, over) => latest.current.land(id, over) })), [names, !!sheets, !!outside]);
+  useEffect(() => { const id = asked.get(layout); if (id && isOut(id)) outside!.show(id); }, [layout]);
+  const deeper = useMemo(() => outside && inner(outside), [outside]);
+
   /** Dragging the border between two places of a split moves room from one to the other. */
   const share = (a: DockNode, b: DockNode, dir: "row" | "col") => (e: JSX.TargetedPointerEvent<HTMLElement>) => {
     const bar = e.currentTarget, prev = bar.previousElementSibling!.getBoundingClientRect(), next = bar.nextElementSibling!.getBoundingClientRect();
@@ -295,6 +358,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
         <header className="oc-dock__head">
           <DockTabs tabs={n.tabs} active={active} byId={byId} slim={slim} folded={folded} rail={rail} out={leave} gripKey={gripKey} onOpen={(t) => patch(t, { active: t, collapsed: false })}
             onOrder={(from, to) => onLayoutChange(dockMove(layout, n.tabs[from], { tab: n.tabs[to], before: to < from }))} />
+          {outside && !folded && !slim && <button type="button" className="oc-dock__fold" aria-label={`Detach ${panel.title}`} title="Detach: a window of its own" onClick={() => detach(active)}><Icon name="external" size={12} /></button>}
           {!folded && !slim && <button type="button" className="oc-dock__fold" aria-label={`Collapse ${panel.title}`} title="Collapse" onClick={() => patch(active, { collapsed: true })}><Icon name="minus" size={12} /></button>}
         </header>
         {!folded && panel.actions != null && <div className="oc-dock__actions">{panel.actions}</div>}
@@ -314,9 +378,18 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     <div ref={root} className={cx("oc-dock", oneSide && !sheets && "oc-dock--oneside", sheets && `oc-dock--sheets is-${sheets}`, className)} {...rest}>
       {!sheets && zoneEl("left")}
       {/* Keyed: the middle stays the same one when the screen is turned and the panels change their shape. */}
-      <div key="mid" className="oc-dock__mid">{!sheets && zoneEl("top")}{drag && edge("top")}<div className="oc-dock__center">{children}</div>{!sheets && zoneEl("bottom")}{drag && edge("bottom")}</div>
+      <div key="mid" className="oc-dock__mid">{!sheets && zoneEl("top")}{drag && !drag.out && edge("top")}<div className="oc-dock__center"><PanelsOutContext.Provider value={deeper}>{children}</PanelsOutContext.Provider></div>{!sheets && zoneEl("bottom")}{drag && !drag.out && edge("bottom")}</div>
       {sheets ? <Sheets key="sheets" panels={panels} layout={layout} onLayoutChange={onLayoutChange} sheets={sheets} root={root} /> : zoneEl("right")}
-      {drag && (["left", "right"] as DockZone[]).map(edge)}
+      {!sheets && panels.map((p) => {
+        const at = outside?.out.get(p.id);
+        return at && createPortal(<ViewContext.Provider key={p.id} value={at.view}>
+          <section className={cx("oc-dock__group", "oc-dock__out", p.slim && "is-slim")} aria-label={p.title}>
+            {p.actions != null && <div className="oc-dock__actions">{p.actions}</div>}
+            <div className="oc-dock__body">{p.body}</div>
+          </section>
+        </ViewContext.Provider>, at.el);
+      })}
+      {drag && !drag.out && (["left", "right"] as DockZone[]).map(edge)}
       {drag && createPortal(<>{drag.box && <div className="oc-dock__drop" style={{ left: drag.box[0], top: drag.box[1], width: drag.box[2], height: drag.box[3] }}>{drag.to && "side" in drag.to && drag.to.side === "center" && <span>As a tab</span>}</div>}</>, drag.layer)}
     </div>
   );

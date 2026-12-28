@@ -42,7 +42,19 @@ A desktop can stand in more than one window of the computer: on a second monitor
 - Toasts, questions, dialogs, menus, Search, the task view and the shortcut sheet appear in the OS window they were asked for in. Keys go to the focused window of the OS window that has the focus.
 - Not offered in the phone app's web view (it has no desktop) and in browsers on phones and tablets, where a new window is a tab over the Studio (`canOpen`, by the user agent).
 
-**How it is built.** One app draws into all of them; nothing is synced.
+### Detached panels
+
+A panel of any app's window can stand in a window of its own, in the main window or an extra OS window: the button in its head detaches it beside its window, dragging it (by its grip) out of the window puts it where it is dropped. Its title is the panel's and its window's: "Files – First cut".
+
+- It still belongs to its window and shows what that one is about: files dragged from it go into the timeline, its window's keys work in it, and it is never covered by its window on the same surface.
+- **Dock again** (its menu), closing it, or dragging it by its title bar onto its dock puts it back; dropped on the dock it goes where it is dropped, else where it was. "Reset panels" docks them all.
+- It closes with its window and goes to another desktop with it. While its window shows something without that panel (a start screen, Photo without its framing) it is hidden, and comes back with it.
+- Which panels are detached, and where they stand, is part of the layout in this browser; where a panel sits in its dock stays with the account.
+- `wm/panelWindows.tsx` is what the window manager and the docks say to each other; `Win.panel` in the store names the window and the panel.
+
+### How it is built
+
+One app draws into all of them; nothing is synced.
 
 | File | What |
 | --- | --- |

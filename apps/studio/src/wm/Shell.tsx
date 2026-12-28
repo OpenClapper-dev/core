@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { createPortal } from "preact/compat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { BootClapper, Button, Desktop, Dialog, EmptyState, ProjectPicker, SignIn, Spinner, useView, ViewContext } from "@openclapper/design";
+import { BootClapper, Button, Desktop, Dialog, EmptyState, PanelsOutContext, ProjectPicker, SignIn, Spinner, useView, ViewContext } from "@openclapper/design";
 import { ApiError } from "../api";
 import { appDef, launch, extensionOn, setActiveExtensions } from "../apps/registry";
 import { NeedsExtension } from "./NeedsExtension";
@@ -23,6 +23,7 @@ import * as desktopState from "./desktopState";
 import { setFocusSource } from "./keyboard";
 import { closeOsWindows, onOsWindows, osPages, startOsWindows } from "./osWindows";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
+import { PanelWindow, useWindowPanels } from "./panelWindows";
 import { setArea } from "./places";
 import { openHash, startRouteBridge } from "./routeBridge";
 import { SplitGrip } from "./SplitGrip";
@@ -33,7 +34,8 @@ import { Window } from "./Window";
 import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
 
-setFocusSource(wm.getFocusedId);
+// The keys of a detached panel are its window's.
+setFocusSource(() => wm.ownerOf(wm.getFocusedId()));
 
 /** The project whose desktop the wm store holds right now; saves go there. */
 let desktopOf: string | null = null;
@@ -49,7 +51,7 @@ function showDesktop(projectId: string) {
   desktopOf = projectId;
   const stored = desktopState.load(projectId);
   // A restored window opens where it was: its route (a tab, a folder) is read back as its launch state.
-  if (stored) wm.hydrate({ ...stored, windows: stored.windows.filter((w) => appDef(w.app)).map((w) => { const def = appDef(w.app)!; return { ...w, min: def.minSize, state: w.route ? def.fromRoute?.(w.route).state : undefined }; }) });
+  if (stored) wm.hydrate({ ...stored, windows: stored.windows.filter((w) => appDef(w.app)).map((w) => { if (w.panel) return w; const def = appDef(w.app)!; return { ...w, min: def.minSize, state: w.route ? def.fromRoute?.(w.route).state : undefined }; }) });
   else wm.reset();
 }
 
@@ -213,6 +215,8 @@ function OsWindow({ page, projectId }: { page: Page; projectId: string }) {
   useEffect(() => { page.view.document.title = title; }, [title]);
   return createPortal(<ViewContext.Provider value={page.view}><SurfaceView surface={page.id} projectId={projectId} /></ViewContext.Provider>, box);
 }
+/** An app whose dock panels may be detached. */
+const WithPanels = ({ win, children }: { win: wm.Win; children: JSX.Element }) => <PanelsOutContext.Provider value={useWindowPanels(win)}>{children}</PanelsOutContext.Provider>;
 function useOsPages(): Page[] {
   const [list, set] = useState(osPages);
   useEffect(() => { set(osPages()); return onOsWindows(() => set(osPages())); }, []);
@@ -293,10 +297,10 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
         if (!def) return null;
         const App = def.component;
         return (
-          <Window key={w.id} win={w} focused={w.id === focusedId} away={w.desk !== activeDesk || (w.surface !== wm.MAIN && !shown.has(w.surface))} closing={closing.includes(w.id)}
+          <Window key={w.id} win={w} focused={w.id === focusedId} away={w.off || w.desk !== activeDesk || (w.surface !== wm.MAIN && !shown.has(w.surface))} closing={closing.includes(w.id)}
             onClosed={() => { setClosing((c) => c.filter((x) => x !== w.id)); wm.close(w.id); }}>
-            {!extensionOn(def.extension) ? <NeedsExtension id={def.extension!} /> : <App win={w} focused={w.id === focusedId} resource={w.resource} projectId={projectId} setTitle={(t) => wm.setTitle(w.id, t)} setRoute={(r) => wm.setRoute(w.id, r)}
-              open={(intent) => { launch(intent); }} close={() => void requestClose(w.id)} />}
+            {w.panel ? <PanelWindow win={w} /> : !extensionOn(def.extension) ? <NeedsExtension id={def.extension!} /> : <WithPanels win={w}><App win={w} focused={w.id === wm.ownerOf(focusedId)} resource={w.resource} projectId={projectId} setTitle={(t) => wm.setTitle(w.id, t)} setRoute={(r) => wm.setRoute(w.id, r)}
+              open={(intent) => { launch(intent); }} close={() => void requestClose(w.id)} /></WithPanels>}
           </Window>
         );
       })}

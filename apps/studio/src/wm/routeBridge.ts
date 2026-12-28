@@ -21,7 +21,7 @@ export function openHash(hash: string) {
   if (!def) return;
   wm.enterSurface(wm.MAIN);
   // A reload restores the window the address names: an app with several windows would open one more for it.
-  const route = rest.join("/"), there = def.multi && wm.getAllWindows().find((w) => w.app === def.id && (w.route ?? "") === route);
+  const route = rest.join("/"), there = def.multi && wm.getAllWindows().find((w) => !w.panel && w.app === def.id && (w.route ?? "") === route);
   if (there) { wm.focus(there.id); return; }
   launch({ app: def.id, ...def.fromRoute?.(route) });
 }
@@ -36,7 +36,7 @@ export const windowHash = (w: Win): string => `#/${w.app}${w.route ? `/${w.route
 export function startRouteBridge(): () => void {
   let last: string | null = null;
   const sync = () => {
-    const id = wm.getMainFocused(), f = id ? wm.getAllWindows().find((w) => w.id === id) : undefined;
+    const id = wm.ownerOf(wm.getMainFocused()), f = id ? wm.getAllWindows().find((w) => w.id === id) : undefined;
     const want = f ? windowHash(f) : DESKTOP_HASH;
     const key = `${f?.id ?? ""} ${want}`;
     if (key === last) return;

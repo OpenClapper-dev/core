@@ -86,8 +86,8 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   const pinned = (app: string) => pins.some((p) => "app" in p && p.app === app);
   // Only a single-window app's pin is also its window's button; per-file apps' windows stand on their own.
   const absorbs = (app: string) => pinned(app) && !!appDef(app)?.singleton;
-  const winsOf = (p: Pin) => ("app" in p && absorbs(p.app) ? windows.filter((w) => w.app === p.app) : []);
-  const running = windows.filter((w) => !absorbs(w.app)); // the windows' order: z churn must not shuffle the tasks
+  const winsOf = (p: Pin) => ("app" in p && absorbs(p.app) ? windows.filter((w) => w.app === p.app && !w.panel) : []);
+  const running = windows.filter((w) => w.panel || !absorbs(w.app)); // the windows' order: z churn must not shuffle the tasks
   const isActive = (w: Win) => w.id === focusedId && w.mode !== "min";
   const toggleWin = (w: Win) => (isActive(w) ? wm.minimize(w.id) : wm.focus(w.id));
   const winEntries = (wins: Win[]): MenuEntry[] => wins.map((w) => ({ id: w.id, label: w.title, checked: w.id === focusedId ? true : undefined, run: () => wm.focus(w.id) }));
@@ -114,7 +114,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
       return;
     }
     const w = windows.find((x) => x.id === id);
-    if (w) contextMenu(e, windowMenu(w, [{ id: "pin", label: "Pin app to taskbar", icon: "pin", run: () => togglePin(projectId, prefs.pins, { app: w.app }) }, { separator: true }]));
+    if (w) contextMenu(e, windowMenu(w, w.panel ? [] : [{ id: "pin", label: "Pin app to taskbar", icon: "pin", run: () => togglePin(projectId, prefs.pins, { app: w.app }) }, { separator: true }]));
   };
 
   // Files dragged here from Files or the desktop are pinned at that place.

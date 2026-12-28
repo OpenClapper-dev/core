@@ -89,6 +89,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 - **The status bar** (`status`) is in every window: a count, the selection, facts about what is open.
 - **Two wide sides** (`dock.oneSide`; a number is the width the middle needs): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some. `onSqueezed` tells which panels are folded that way.
 - **Where the panels sit** is kept with the account under the app's id: `usePanels(app, initial, variant?)` (`apps/studio/src/panels.ts`) hands `dock` its layout, setter and reset. `Dock` itself is controlled and keeps nothing.
+- **Detached panels** (#567): the button in a panel's head, or dragging it out of its window, gives it a window of its own ("Files – First cut"). An app does nothing for it: `Dock` still draws the panel, only elsewhere (`PanelsOutContext`, given by the Studio's window manager; without it, as in the phone app, nothing is detached). The layout keeps the panel's place. `dockShow(layout, id)` brings a detached panel's window to the front, so a button that opens a panel works in both cases. What a panel shows is made anew when it is detached or docked, so what must stay is kept outside it (the docked Files panel's `session`). A dock inside another one's middle (a sketch edited in a shot) has panels of its own.
 
 | Case | Use |
 | --- | --- |
@@ -277,7 +278,7 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | mute, solo | A track left out; the tracks that are driven alone | deactivate, disable; isolate |
 | intensity offset | What a track adds to the intensity of all its keyframes | trim, master |
 | dialog, slot, pane | Over the flow; the room beside it; one of the things that stand in it (on the device) | dock, split, float |
-| detach | A placed composition becomes plain drawings, an instance a drawing of its own; neither follows any more | unlink, ungroup, break apart |
+| detach | A placed composition becomes plain drawings, an instance a drawing of its own; neither follows any more. A panel gets a window of its own; **Dock again** puts it back | unlink, ungroup, break apart; undock, pop out, float |
 | script | The file, and the screenplay in it | screenplay (only where a script from outside is meant), book |
 | element | A paragraph of a script by its type: scene heading, action, character, dialogue, parenthetical, transition, shot, section, synopsis, note | block, line |
 | scene, scenes | A part of a script from its heading to the next; the file a breakdown makes of it | take, sequence |

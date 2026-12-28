@@ -53,7 +53,7 @@ export function TaskView({ onClose }: { onClose: () => void }) {
     <TaskViewPanel data-overlay current={active} aspect={view.h / Math.max(1, view.w)} onClose={onClose}
       desks={desks.map((d, i) => ({
         id: d.id, label: d.name, hint: i < 9 ? keyFor("wm", "deskGo", i) : undefined,
-        windows: all.filter((w) => w.desk === d.id).sort((a, b) => (d.id === active ? b.z - a.z : a.z - b.z)).map((w) => {
+        windows: all.filter((w) => w.desk === d.id && !w.off).sort((a, b) => (d.id === active ? b.z - a.z : a.z - b.z)).map((w) => {
           // A tile is the main window's picture; what stands in an extra OS window has only its card.
           const f = isMain(w) ? frame(w) : null;
           const def = appDef(w.app);

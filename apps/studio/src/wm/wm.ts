@@ -68,6 +68,10 @@ export interface Win {
   stateSeq?: number;
   /** The hash this window shows in the URL while focused (set by the app via replaceRoute). */
   route?: string;
+  /** A dock panel of another window, detached: that window's id and the panel's. It has no life of its own. */
+  panel?: { of: string; id: string };
+  /** A panel whose window does not draw it now (a start screen, another mode): not to be seen anywhere until it does. Not persisted. */
+  off?: boolean;
   /** What goes on in it that the title bar and the taskbar show as a dot on its icon, in words ("Drives the lights"). Not persisted. */
   mark?: string;
 }
@@ -111,7 +115,7 @@ let hereOf: { windows: Win[]; active: string } | null = null;
 const onHere = (surface = front): Win[] => {
   if (!hereOf || hereOf.windows !== windows || hereOf.active !== active) { here = new Map(); hereOf = { windows, active }; }
   let list = here.get(surface);
-  if (!list) here.set(surface, list = windows.filter((w) => w.desk === active && w.surface === surface));
+  if (!list) here.set(surface, list = windows.filter((w) => w.desk === active && w.surface === surface && !w.off));
   return list;
 };
 /** The main surface's area (without the taskbar); Shell keeps it current via a ResizeObserver. An extra one keeps its own. */
@@ -189,7 +193,7 @@ function place(size: Size, surface = front): Rect {
 export function open(intent: OpenIntent): string {
   const key = dedupeKey(intent.app, intent.resource, intent.singleton);
   // One window per resource across every desktop: a hit elsewhere switches there (focus does).
-  const existing = intent.multi && !intent.resource ? undefined : windows.find((w) => dedupeKey(w.app, w.resource, intent.singleton) === key);
+  const existing = intent.multi && !intent.resource ? undefined : windows.find((w) => !w.panel && dedupeKey(w.app, w.resource, intent.singleton) === key);
   if (existing) {
     if (intent.state !== undefined) patch(existing.id, { state: intent.state, stateSeq: (existing.stateSeq ?? 0) + 1 });
     focus(existing.id);
@@ -208,6 +212,13 @@ function patch(id: string, p: Partial<Win>) {
   windows = windows.map((w) => (w.id === id ? { ...w, ...p } : w));
 }
 
+/** A window over all others of its surface, and its detached panels there over it: it never covers them. */
+function lift(id: string) {
+  const w = windows.find((x) => x.id === id);
+  patch(id, { z: ++zTop });
+  for (const p of windows.filter((x) => x.panel?.of === id && x.surface === w?.surface).sort((a, b) => a.z - b.z)) patch(p.id, { z: ++zTop });
+}
+
 export function focus(id: string) {
   const w = windows.find((x) => x.id === id);
   if (!w) return;
@@ -215,7 +226,8 @@ export function focus(id: string) {
   // Asked for, and no OS window shows its surface: it comes to where it was asked.
   if (!isShown(w.surface)) patch(id, { surface: front, bounds: clampBounds(w.bounds, w.min, front) });
   else turnTo(w.surface);
-  patch(id, { z: ++zTop, ...(w.mode === "min" ? { mode: w.wasMode ?? "normal", wasMode: undefined } : null) });
+  lift(id);
+  if (w.mode === "min") patch(id, { mode: w.wasMode ?? "normal", wasMode: undefined });
   focused = id;
   notify();
 }
@@ -226,9 +238,36 @@ const topmost = () => onHere().filter((w) => w.mode !== "min").sort((a, b) => b.
 export function close(id: string) {
   const gone = windows.find((w) => w.id === id);
   if (!gone) return;
-  windows = windows.filter((w) => w.id !== id);
-  for (const cb of closeListeners) cb(gone);
-  if (focused === id) focused = topmost()?.id ?? null;
+  // Its detached panels go with it.
+  const all = windows.filter((w) => w.id === id || w.panel?.of === id), had = all.some((w) => w.id === focused);
+  windows = windows.filter((w) => !all.includes(w));
+  for (const cb of closeListeners) for (const w of all) cb(w);
+  if (had) focused = topmost()?.id ?? null;
+  notify();
+}
+
+/** The window a window belongs to: a detached panel's own, else itself. */
+export const ownerOf = (id: string | null): string | null => (id && windows.find((w) => w.id === id)?.panel?.of) || id;
+const PANEL_MIN: Size = { w: 200, h: 96 };
+/** Detach a dock panel of a window: a floating window of its own, on a surface of that window's desktop, at a place there or beside its window. */
+export function openPanel(of: string, panel: { id: string; title: string }, size: Size, at?: { surface: string; x: number; y: number }): string | null {
+  const owner = windows.find((w) => w.id === of), there = windows.find((w) => w.panel?.of === of && w.panel.id === panel.id);
+  if (!owner) return null;
+  if (there) { focus(there.id); return there.id; }
+  const surface = at?.surface ?? owner.surface;
+  const spot = at ?? { x: owner.bounds.x + 48, y: owner.bounds.y + 64 };
+  const win: Win = { id: crypto.randomUUID(), app: owner.app, desk: owner.desk, surface, resource: null, title: `${panel.title} – ${owner.title}`, panel: { of, id: panel.id }, min: PANEL_MIN, mode: "normal", z: ++zTop, bounds: clampBounds({ x: spot.x, y: spot.y, ...size }, PANEL_MIN, surface) };
+  windows = [...windows, win];
+  if (surface === front || !isShown(surface)) focused = win.id; else { turnTo(surface); focused = win.id; }
+  notify();
+  return win.id;
+}
+/** Whether a detached panel is drawn by its window now. */
+export function setOff(id: string, off: boolean) {
+  const w = windows.find((x) => x.id === id);
+  if (!w || !!w.off === off) return;
+  patch(id, { off });
+  if (off && focused === id) focused = topmost()?.id ?? null;
   notify();
 }
 
@@ -243,7 +282,8 @@ export function minimize(id: string) {
 export function toggleMax(id: string) {
   const w = windows.find((x) => x.id === id);
   if (!w) return;
-  patch(id, w.mode === "max" ? { mode: "normal", snap: undefined } : { mode: "max", snap: undefined, z: ++zTop });
+  patch(id, w.mode === "max" ? { mode: "normal", snap: undefined } : { mode: "max", snap: undefined });
+  if (w.mode !== "max") lift(id);
   focused = id;
   notify();
 }
@@ -252,8 +292,8 @@ export function toggleMax(id: string) {
 export function setSnap(id: string, half: SnapHalf | null) {
   const w = windows.find((x) => x.id === id);
   if (!w) return;
-  patch(id, half ? { mode: "snapped", snap: half, z: ++zTop } : { mode: "normal", snap: undefined });
-  if (half) focused = id;
+  patch(id, half ? { mode: "snapped", snap: half } : { mode: "normal", snap: undefined });
+  if (half) { lift(id); focused = id; }
   notify();
 }
 
@@ -280,7 +320,7 @@ export function setRoute(id: string, route: string) {
 export function setResource(id: string, resource: ResourceRef | null): boolean {
   const w = windows.find((x) => x.id === id);
   if (!w) return false;
-  const other = resource && windows.find((x) => x.id !== id && x.app === w.app && x.resource?.type === resource.type && x.resource.id === resource.id);
+  const other = resource && windows.find((x) => x.id !== id && !x.panel && x.app === w.app && x.resource?.type === resource.type && x.resource.id === resource.id);
   if (other) { focus(other.id); return false; }
   patch(id, { resource });
   notify();
@@ -476,12 +516,14 @@ export function renameDesk(id: string, name: string) {
 export function moveToDesk(winId: string, to: string | "new") {
   const w = windows.find((x) => x.id === winId);
   if (!w) return;
+  // A detached panel stands on its window's desktop; that window takes its panels along.
+  if (w.panel) return;
   const target = to === "new" ? addDesk() : to;
   if (target === w.desk || !desks.some((x) => x.id === target)) return;
-  patch(winId, { desk: target, surface: MAIN, ...(w.surface === MAIN ? null : { bounds: clampBounds(w.bounds, w.min) }) });
+  for (const x of windows.filter((x) => x.id === winId || x.panel?.of === winId)) patch(x.id, { desk: target, surface: MAIN, ...(x.surface === MAIN ? null : { bounds: clampBounds(x.bounds, x.min) }) });
   // It is that desktop's front window now.
   desks = desks.map((x) => (x.id === target ? { ...x, focusedId: winId } : x));
-  if (focused === winId) focused = topmost()?.id ?? null;
+  if (ownerOf(focused) === winId) focused = topmost()?.id ?? null;
   notify();
 }
 
@@ -527,9 +569,11 @@ export function hydrate(s: WmSnapshot) {
   preview = null;
   surfaces = (s.surfaces ?? []).filter((x) => known.has(x.desk));
   const at = new Map(surfaces.map((x) => [x.id, x.desk]));
-  windows = s.windows.map((w) => {
+  const ids = new Set(s.windows.filter((w) => !w.panel).map((w) => w.id));
+  windows = s.windows.filter((w) => !w.panel || ids.has(w.panel.of)).map((w) => {
     const desk = w.desk && known.has(w.desk) ? w.desk : desks[0].id, surface = w.surface && at.get(w.surface) === desk ? w.surface : MAIN;
-    return { ...w, desk, surface, bounds: clampBounds(w.bounds, w.min, surface) };
+    // A panel is there once its window draws it.
+    return { ...w, desk, surface, bounds: clampBounds(w.bounds, w.min, surface), ...(w.panel ? { off: true } : null) };
   });
   zTop = Math.max(s.zTop, ...windows.map((w) => w.z), 0);
   focused = s.focusedId && onHere().some((w) => w.id === s.focusedId) ? s.focusedId : topmost()?.id ?? null;
