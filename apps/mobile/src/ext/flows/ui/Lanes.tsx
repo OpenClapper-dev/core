@@ -97,6 +97,8 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     const charge = g?.power.kind === "battery" ? g.power.charge : undefined, batCol = charge === undefined ? c.textDim : charge <= 15 ? c.danger : charge <= 30 ? c.warn : c.ok;
     // On a phone the letters are signs only: they are switched in the track's sheet.
     const signs = wide ? "" : [t.muted && "M", t.solo && "S"].filter(Boolean).join(" ");
+    // Beside the name where there is room; on a phone under it, in place of the battery, so the name is not cut short.
+    const offset = t.offset ? <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text> : null;
     return (
       <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightColor: c.accent }]}>
         {r.bracket && bracket(r.bracket.last)}
@@ -105,14 +107,15 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
             <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>{t.name}</Text>
             {t.fresh && <Text style={s.new}>New</Text>}
             {!!signs && <Text style={s.new}>{signs}</Text>}
-            {!!t.offset && <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text>}
+            {wide && offset}
           </View>
           {other ? <View style={s.devRow}><Icon name="warning" size={14} color={c.warn} /><Text style={[s.dim, s.devName, { color: c.text }]} numberOfLines={wide ? 2 : 1}>{`${deviceName(t.device)} is also on ${other.name}${other.on && other.on !== t.on ? ` (${nameOf(other.on)})` : ""}`}</Text></View>
           : (
             <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
               {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
               <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.on ? `${nameOf(t.on)} · ` : ""}{t.from && !t.device ? (wide && !t.on ? "No device: set in the composition" : "No device") : `${no === "muted" && wide ? "Muted · " : ""}${deviceName(t.device)}`}</Text>
-              {g?.power.kind === "battery" && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
+              {!wide && offset}
+              {g?.power.kind === "battery" && (wide || (charge !== undefined && !offset)) && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
               {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
             </View>
           )}
@@ -127,10 +130,10 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
   const lane = (r: Row) => {
     if (r.kind === "group") return <View key={r.key} style={[s.groupLane, { height: r.h }]}>{linksOf(r.g).map((time) => <View key={time} pointerEvents="none" style={[s.linkHead, { left: x(time) - 4, backgroundColor: c.accent }]} />)}</View>;
     if (r.kind === "composition") {
-      const muted = r.tracks.filter((t) => t.muted).length, solo = r.tracks.filter((t) => t.solo).length;
+      const muted = r.tracks.filter((t) => t.muted).length, solo = r.tracks.filter((t) => t.solo).length, inClash = r.shut ? r.tracks.filter((t) => clash.has(t.id)).length : 0;
       return (
-        <View key={r.key} style={[s.groupLane, s.headLane, { height: r.h, paddingLeft: lead + 8 }]}>
-          <Text style={s.dim}>{[`${r.tracks.length} ${r.tracks.length === 1 ? "light" : "lights"}`, muted && `${muted} muted`, solo && `${solo} soloed`].filter(Boolean).join(" · ")}</Text>
+        <View key={r.key} style={[s.groupLane, s.headLane, { height: r.h, paddingLeft: lead + 8 }, r.shut && s.shutLane]}>
+          <Text style={s.dim}>{[`${r.tracks.length} ${r.tracks.length === 1 ? "light" : "lights"}`, muted && `${muted} muted`, solo && `${solo} soloed`, inClash && `${inClash} not driven`].filter(Boolean).join(" · ")}</Text>
           {/* Folded: every keyframe as a line, in its track's colour. */}
           {r.shut && r.tracks.flatMap((t) => t.keyframes.filter((k) => k.id !== START_KEYFRAME).map((k) => <View key={t.id + k.id} pointerEvents="none" style={[s.foldTick, { left: x(k.at) - 1, backgroundColor: catColor(c, (t.color ?? 0) + 1) }]} />))}
         </View>
@@ -397,7 +400,9 @@ const useStyles = makeStyles((c) => ({
   headFold: { flex: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6 },
   headName: { ...type("label", "bold"), color: c.text, flex: 1, minWidth: 0 },
   headLane: { justifyContent: "center", backgroundColor: c.surfaceSunken },
-  foldTick: { position: "absolute", top: 8, bottom: 8, width: 3, borderRadius: 1 },
+  // Folded, the words stand over the lines of the keyframes.
+  shutLane: { justifyContent: "flex-start", paddingTop: 4 },
+  foldTick: { position: "absolute", top: 32, bottom: 6, width: 3, borderRadius: 1 },
   lost: { flexDirection: "row", alignItems: "center", gap: 6 },
   goneLane: { backgroundColor: c.surfaceSunken, opacity: 0.7 },
   goneDot: { borderStyle: "dashed", borderColor: c.textDim },

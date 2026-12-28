@@ -64,6 +64,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   // Upright (portrait) the bar takes two rows; on its side one (#426).
   const win = useWindowDimensions();
   const upright = win.height > win.width;
+  // A phone held upright: the bar shows icons without words, or half of it would lie beyond the edge.
+  const narrow = upright && win.width < 600;
   const uprightRef = useRef(upright); uprightRef.current = upright;
   // What is stored of it, and the flow as it is live with its compositions now (placed.ts): everything here works on that.
   const [kept, setKept] = useState<FlowBody>(flow.body), files = useProjectFiles(), read = useMemo(() => compositionsIn(new Map(files.map((f) => [f.id, f]))), [files]);
@@ -216,7 +218,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const marker = pick?.kind === "marker" ? body.markers?.find((m) => m.id === pick.id) : undefined;
   const choose = (p: Pick, show = false) => {
     setPick(p);
-    setOpen(show && !!p);
+    // Read-only there is nothing to open, and it would come up by itself once the lock is free.
+    setOpen(show && !!p && !locked);
     if (playing) return;
     if (p?.kind === "kf") { const k = body.tracks.find((t) => t.id === p.track)?.keyframes.find((x) => x.id === p.id); if (k) setPlayhead(k.at); }
     if (p?.kind === "marker") { const m = body.markers?.find((x) => x.id === p.id); if (m) setPlayhead(m.at); }
@@ -254,7 +257,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         <View style={s.remoteHead}>
           <Text style={s.remoteName} numberOfLines={1}>{p.id === INSPECT ? pickTitle || "Selected" : remote?.name ?? "A remote that is gone"}</Text>
           <IconButton icon="settings" label="Where this shows, and other remotes" plain onPress={onRemoteSheet} />
-          <IconButton icon="close" label={p.id === INSPECT ? "Back to a sheet over the flow" : "Hide this remote"} plain onPress={() => setPanes((x) => (p.id === INSPECT ? setPlace(x, INSPECT, "over") : showPane(x, p.id, false)))} />
+          <IconButton icon="close" label={p.id === INSPECT ? "Back to a dialog over the flow" : "Hide this remote"} plain onPress={() => { if (p.id === INSPECT) setOpen(false); setPanes((x) => (p.id === INSPECT ? setPlace(x, INSPECT, "over") : showPane(x, p.id, false))); }} />
         </View>
         {p.id !== INSPECT ? remote && <RemoteView remote={remote} side={upright} source={`remote:${remote.id}`} />
           : <ScrollView style={s.fill} contentContainerStyle={s.inspectPane} keyboardShouldPersistTaps="handled">{inspector ?? <Hint>{locked ? "Read-only: someone else edits this flow." : "Tap a keyframe, the strip between two, a marker or a track's label."}</Hint>}</ScrollView>}
@@ -286,7 +289,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     <Seg accessibilityLabel={`Where ${id === INSPECT ? "the selected keyframe" : "the remote"} shows`} block value={at} onChange={onPlace} options={[{ id: "over", label: "Dialog" }, { id: "first", label: upright ? "Above" : "Left" }, { id: "last", label: upright ? "Below" : "Right" }]} />
   );
   const status = lock.state === "theirs" ? `${lock.by} editing it elsewhere: read-only here` : lock.state === "offline" ? (unsent ? "Offline · changes kept here" : "Offline · editing here") : unsent ? "Saving…" : "Saved";
-  /** Size (#426): two grouped boxes, each a slider and its Fit. In View while slots leave the flow little height, so its tracks keep it. */
+  /** Size (#426): two grouped boxes, each a slider and its Fit. In View on a phone and while slots leave the flow little height, so its tracks keep it. */
   const sizes = (stacked = false) => (
     <View style={[s.sizes, stacked && s.sizesIn]}>
       <View style={[s.box, stacked && s.boxIn]}>
@@ -299,6 +302,10 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </View>
     </View>
   );
+  const remotesButton = (
+    <IconButton icon="sliders" label={anyRemote ? "Hide the remotes" : known.length ? "Show the remotes" : "Open a remote"} on={anyRemote}
+      onPress={() => { if (!known.length) onRemoteSheet(); else if (!anyRemote && known.every((x) => x.at === "over")) setPanes((x) => showPane(x, known[0].id, true)); else setPanes((x) => showRemotes(x, !anyRemote)); }} />
+  );
   return (
     <View style={s.screen}>
       <Header title={name || "Flow"} sub={`${fmtSeconds(body.durationMs)} · ${status}`} onBack={back}
@@ -310,13 +317,13 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       {/* The bar (#426): in landscape one row; upright two: Track/Stage, the modes and View spread over the first,
           the axis focus at the left and playing at the right of the second. */}
       <View style={[s.bar, upright && s.barUpright]}>
-        <View style={[s.barRow, upright && s.spread]}>
+        <View style={[s.barRow, upright && s.spread, narrow && s.wrapping]}>
           {/* Track or Stage (#426): the stage is read only here; it is drawn and lights are placed in the Studio. */}
-          <Seg accessibilityLabel="View" value={stageOn ? "stage" : "track"} onChange={(v) => setDv({ pane: v as "track" | "stage" })}
+          <Seg icons={narrow} accessibilityLabel="View" value={stageOn ? "stage" : "track"} onChange={(v) => setDv({ pane: v as "track" | "stage" })}
             options={[{ id: "track", icon: "timeline", label: "Track" }, { id: "stage", icon: "frame", label: "Stage" }]} />
           {!stageOn && <>
           {/* Modes (#426): Select moves, Insert adds, Edit opens what is tapped; only Edit opens a sheet. */}
-          <Seg accessibilityLabel="Mode" value={mode} onChange={setMode} disabled={locked}
+          <Seg icons={narrow} accessibilityLabel="Mode" value={mode} onChange={setMode} disabled={locked}
             options={[{ id: "select", icon: "cursor", label: "Select" }, { id: "insert", icon: "plus", label: "Insert" }, { id: "edit", icon: "edit", label: "Edit" }]} />
           <IconButton icon="eye" label="View" onPress={() => setSheet("view")} />
           </>}
@@ -331,12 +338,14 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
             <Chip label={`${Math.round(stageZoom.z * 100)} %`} check={false} selected={stageZoom.z !== 1} disabled={stageZoom.z === 1} onPress={() => setStageZoom(NO_ZOOM)} />
           </View>}
           {/* Remotes (#426): a tap shows or hides those chosen; none chosen yet, it asks which. */}
-          <IconButton icon="sliders" label={anyRemote ? "Hide the remotes" : known.length ? "Show the remotes" : "Open a remote"} on={anyRemote}
-            onPress={() => { if (!known.length) onRemoteSheet(); else if (!anyRemote && known.every((x) => x.at === "over")) setPanes((x) => showPane(x, known[0].id, true)); else setPanes((x) => showRemotes(x, !anyRemote)); }} />
+          {!(narrow && stageOn) && remotesButton}
         </View>
-        <View style={[s.barRow, s.spread, !upright && s.grow]}>
+        <View style={[s.barRow, s.spread, !upright && s.grow, narrow && s.wrapping]}>
           {/* Axis focus for dragging a keyframe (#426): Time on, a drag moves only the time; Intensity on, only the intensity; one at a time. */}
-          {!stageOn ? <View style={s.barRow}>
+          {!stageOn ? narrow ? <View style={s.barRow}>
+            <IconButton icon="arrows-horizontal" label="Drag only the time" on={dv.axisFocus === "time"} disabled={locked} onPress={() => setDv({ axisFocus: dv.axisFocus === "time" ? undefined : "time" })} />
+            <IconButton icon="arrows-vertical" label="Drag only the intensity" on={dv.axisFocus === "level"} disabled={locked} onPress={() => setDv({ axisFocus: dv.axisFocus === "level" ? undefined : "level" })} />
+          </View> : <View style={s.barRow}>
             <Chip label="Time" icon="arrows-horizontal" check={false} selected={dv.axisFocus === "time"} disabled={locked} onPress={() => setDv({ axisFocus: dv.axisFocus === "time" ? undefined : "time" })} />
             <Chip label="Intensity" icon="arrows-vertical" check={false} selected={dv.axisFocus === "level"} disabled={locked} onPress={() => setDv({ axisFocus: dv.axisFocus === "level" ? undefined : "level" })} />
           </View> : <View />}
@@ -346,13 +355,14 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
             <IconButton icon="repeat" label={body.loop ? "Loop: on" : "Loop: off"} on={body.loop} disabled={locked} onPress={() => change((b) => ({ ...b, loop: !b.loop }))} />
             <IconButton icon={playing ? "pause" : "play"} label={playing ? "Pause" : holds ? "Play" : "Play on the stage"} onPress={play} color={playing ? c.danger : c.accent} />
           </View>
+          {narrow && stageOn && remotesButton}
           {/* Passive (#426): on its own at the very right, apart from the playing controls. */}
           <IconButton icon="moon" label={passive ? "Passive: the flow's lights are at 0. Tap to let the flow drive them again" : "Passive: put the flow's lights to 0"} on={passive} onPress={() => setPassive(!passive)} />
           {/* The connections from here (#514): the lights' groups, with Reconnect all. */}
           <IconButton icon="group" label="Light groups and Reconnect all" onPress={() => setSheet("groups")} />
         </View>
       </View>
-      {!stageOn && !tight && sizes()}
+      {!stageOn && !tight && !narrow && sizes()}
       {lock.state === "theirs" && !tight && <Block><Banner kind="info" icon="lock" title="Read-only" meta={`${lock.by} editing this flow elsewhere. You can still play it.`} /></Block>}
       {unsent?.error && <Block><Banner kind="warn" icon="warning" title="Not saved to the server" meta={`${unsent.error}. It stays on this device; change it to try again.`} /></Block>}
       {!holds && !tight && <Block><Hint>Play drives the stage only until this device is the proxy.</Hint><Button kind="secondary" icon="bluetooth" label="Make this device the proxy" onPress={() => { startProxy(); }} /></Block>}
@@ -392,7 +402,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       <Sheet visible={sheet === "remote"} title="Remotes and keyframes" sub="Where they show on this device, with every flow" onClose={() => setSheet(null)} height={0.7} keep="flows.remotes">
         <View style={s.form}>
           <Text style={s.label}>What is selected (a keyframe, a track)</Text>
-          {placeSeg(INSPECT, inspectAt, (at) => setPanes((x) => setPlace(x, INSPECT, at)))}
+          {placeSeg(INSPECT, inspectAt, (at) => { setOpen(false); setPanes((x) => setPlace(x, INSPECT, at)); })}
           {remotes.map((x) => { const p = paneOf(panes, x.id); return (
             <View key={x.id} style={s.paneRow}>
               <Toggle label={x.name} meta={remoteStatus(x)} value={!!p?.open} onChange={(on) => setPanes((n) => (on ? setPlace(n, x.id, p?.at ?? "last") : showPane(n, x.id, false)))} />
@@ -436,7 +446,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </Sheet>
       <Sheet visible={sheet === "view"} title="View" onClose={() => setSheet(null)}>
         <View style={s.form}>
-          {tight && !stageOn && sizes(true)}
+          {(tight || narrow) && !stageOn && sizes(true)}
           {(Object.keys(VIEW_LABELS) as (keyof FlowView)[]).map((k) => <Toggle key={k} label={VIEW_LABELS[k]} meta={k === "graph" ? "Drag a keyframe up or down to set its intensity" : undefined} value={view[k]} disabled={k === "tagsSelected" && !view.tags} onChange={(on) => setDv({ view: { ...view, [k]: on } })} />)}
           <Button kind="secondary" icon="sliders" label="Remotes and keyframes: where they show" onPress={onRemoteSheet} />
           <Text style={s.label}>Keyframes</Text>
@@ -498,6 +508,7 @@ const useStyles = makeStyles((c) => ({
   bar: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   barUpright: { flexDirection: "column", alignItems: "stretch", flexWrap: "nowrap" },
   barRow: { flexDirection: "row", alignItems: "center", gap: 4 },
+  wrapping: { flexWrap: "wrap" },
   spread: { justifyContent: "space-between" },
   grow: { flex: 1 },
   center: { flex: 1, justifyContent: "center" },

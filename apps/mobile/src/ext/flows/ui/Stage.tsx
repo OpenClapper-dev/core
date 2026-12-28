@@ -46,6 +46,8 @@ export function StageView({ body, called, read, stage: shown, t, tags = true, ta
   const quiet = silences(body.tracks), states = placed.map(({ tr }) => widgetState(tr, t, quiet.get(tr.id) ?? null));
   const now = useClock(states.some((x) => x.effect));
   const pick = placed.find((x) => x.key === chosen);
+  // Its card stands at the other side of the stage, so it does not lie over the light it is about.
+  const atRight = !!pick && zoom.x + zoom.z * w1 * ((pick.l.x - 0.5) * Math.cos(rad) - ((pick.l.y - 0.5) / stage.aspect) * Math.sin(rad)) < 0;
   const box = useRef<View>(null), middle = useRef<[number, number]>([0, 0]);
   const measure = () => box.current?.measureInWindow((x, y, mw, mh) => { middle.current = [x + mw / 2, y + mh / 2]; });
   const onRoom = (e: LayoutChangeEvent) => { setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }); measure(); };
@@ -140,7 +142,7 @@ export function StageView({ body, called, read, stage: shown, t, tags = true, ta
         </View>
         </Pressable>
       )}
-      {pick && <Card st={states[placed.indexOf(pick)]} name={called(pick.tr)} tr={pick.tr} l={pick.l} t={t} onShowTrack={() => onShowTrack(pick.tr.id)} onClose={() => setChosen(null)} />}
+      {pick && <Card right={atRight} st={states[placed.indexOf(pick)]} name={called(pick.tr)} tr={pick.tr} l={pick.l} t={t} onShowTrack={() => onShowTrack(pick.tr.id)} onClose={() => setChosen(null)} />}
     </View>
   );
 }
@@ -153,7 +155,7 @@ function Placed({ o, read, aspect, w, h }: { o: DrawObject; read: Reader; aspect
   const d = read.of(o.file), view = d && roomOf(d), at = view ? seated(o, view, aspect) : o, bw = at.w * w, bh = at.h * h;
   return (
     <View style={{ position: "absolute", left: at.x * w, top: at.y * h, width: bw, height: bh, opacity: o.opacity, transform: at.rot ? [{ rotate: `${at.rot}deg` }] : undefined }}>
-      {d && view ? <CompositionArt d={d} how={null} room={{ x: view[0], y: view[1], w: view[2], h: view[3] }} w={bw} h={bh} ink={ink} /> : <NoPicture icon="alert" says="Missing file" width={bw} height={bh} />}
+      {d && view ? <CompositionArt objects={d.objects} room={{ x: view[0], y: view[1], w: view[2], h: view[3] }} w={bw} h={bh} ink={ink} /> : <NoPicture icon="alert" says="Missing file" width={bw} height={bh} />}
     </View>
   );
 }
@@ -180,13 +182,13 @@ function useClock(on: boolean): number {
 }
 
 /** A tapped widget's state at the playhead (read only). */
-function Card({ st, name, tr, l, t, onShowTrack, onClose }: { st: WidgetState; name: string; tr: FlowTrack; l: StageLight; t: number; onShowTrack: () => void; onClose: () => void }) {
+function Card({ right, st, name, tr, l, t, onShowTrack, onClose }: { right: boolean; st: WidgetState; name: string; tr: FlowTrack; l: StageLight; t: number; onShowTrack: () => void; onClose: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
   const m = modelOf(tr.model);
   const rows: [string, string][] = [["Power", st.silent ? { muted: "Muted", clash: "Not driven: another track has its device", solo: "Dark: other tracks are soloed" }[st.silent] : st.line === "off" ? "Off" : "On"], ["Intensity", `${Math.round(st.level * 100)} %`], ["Light", st.tint ?? "Not set"], ["Effect", st.effect ? `${st.effect.name} (${st.effect.family})` : "None"]];
   return (
-    <View style={s.card}>
+    <View style={[s.card, right ? s.cardRight : s.cardLeft]}>
       <View style={s.cardHead}>
         <View style={[s.dot, { backgroundColor: catColor(c, (tr.color ?? 0) + 1) }]} />
         <Text style={s.cardTitle} numberOfLines={1}>{name}</Text>
@@ -243,7 +245,9 @@ const useStyles = makeStyles((c) => ({
   paper: { overflow: "hidden", borderRadius: 4 },
   fill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
   empty: { position: "absolute", left: 12, bottom: 10, right: 12, ...type("caption"), color: STAGE_INK.line },
-  card: { position: "absolute", left: 16, bottom: 16, width: 360, maxWidth: "92%", gap: 8, padding: 14, borderRadius: 14, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },
+  cardLeft: { left: 16 },
+  cardRight: { right: 16 },
+  card: { position: "absolute", bottom: 16, width: 360, maxWidth: "92%", gap: 8, padding: 14, borderRadius: 14, backgroundColor: c.surface, borderWidth: 1, borderColor: c.border },
   cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   cardTitle: { flex: 1, ...type("label", "semibold"), color: c.text },
   dot: { width: 12, height: 12, borderRadius: 6 },
