@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, hsiCss, modelOf, optionShown, type Control, type Curve, type EffectId, type Value } from "@openclapper/ext-hardware";
-import { FLOW_CAMERA_CONTROLS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, setTrackFlag, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { Button, catColor, Chip, Hint, HueSatField, Input, makeStyles, Seg, Slider, Toggle, type, useTheme } from "../../../ui";
 import type { HardwareDevice } from "../../hardware/library";
 
@@ -63,7 +63,7 @@ const Margins = ({ kf, durationMs, hide, onChange }: { kf: Keyframe; durationMs:
   </>
 );
 
-export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange, onDelete, onLock }: { kf: Keyframe; track: FlowTrack; durationMs: number; /** What the account leaves out (#426). */ hide?: PanelHides; onChange: (k: Keyframe) => void; onDelete: () => void; /** A track lock set or cleared (#426), from the start keyframe. */ onLock?: (p: LockParam, on: boolean) => void }) {
+export function LightKeyframe({ kf, track, readout, durationMs, hide = NO_HIDES, onChange, onDelete, onLock }: { kf: Keyframe; track: FlowTrack; /** What the track shows at the playhead, in words. */ readout: string; durationMs: number; /** What the account leaves out (#426). */ hide?: PanelHides; onChange: (k: Keyframe) => void; onDelete: () => void; /** A track lock set or cleared (#426), from the start keyframe. */ onLock?: (p: LockParam, on: boolean) => void }) {
   const s = useStyles();
   const [picking, setPicking] = useState(false);
   const [fxPicking, setFxPicking] = useState(false);
@@ -109,6 +109,7 @@ export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange
       </Channel>}
       {shown("intensity") && <Channel label="Intensity" fixed={isStart} on={kf.intensity !== undefined} toggle={(on) => (on ? set({ intensity: 0.5 }) : drop("intensity"))} lock={lock("intensity")}>
         <Slider label="Intensity" value={Math.round((kf.intensity ?? 0.5) * 100)} min={0} max={100} format={(x) => `${x} %`} onChange={(x) => set({ intensity: x / 100 })} />
+        {!!track.offset && kf.intensity !== undefined && <Hint>{`Shown and sent as ${Math.round(shownLevel(track, kf.intensity) * 100)} %: the track's offset is ${fmtOffset(track.offset)}.`}</Hint>}
       </Channel>}
       {/* A keyframe that turns an effect on (#426): the effect's own options are its light. */}
       {!(fx && !isStart) && ((cct && (inPanel("kelvin") || inPanel("gm"))) || (caps?.hsi && inPanel("colour"))) && (
@@ -188,6 +189,7 @@ export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange
           <Choices value={kf.curve ?? "linear"} onChange={(v) => set({ curve: v as Curve })} options={CURVES.map((c) => ({ value: c as string, label: CURVE_LABELS[c] }))} />
         </Channel>
       )}
+      <Hint>{`At the playhead: ${readout}`}</Hint>
       <Hint>Values jump at the keyframe; a fade on the strip before it blends into them instead.</Hint>
       {!isStart && <Button kind="danger" icon="trash" label="Delete keyframe" onPress={onDelete} />}
     </View>
@@ -257,7 +259,7 @@ function GroupName({ name, onRename }: { name: string; onRename: (name: string) 
 /** What a track's sheet does with groups (#518): put the track into one (null: out of it; "new": a new one), rename or remove its group. */
 export interface GroupActions { groups: readonly FlowGroup[]; onGroup: (id: string | null) => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
 
-export function TrackInspect({ t, devices, onChange, onDelete, group }: { t: FlowTrack; devices: HardwareDevice[]; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onDelete: () => void; group: GroupActions }) {
+export function TrackInspect({ t, tracks, readout, devices, onChange, onDelete, group }: { t: FlowTrack; /** The flow's tracks: a device another unmuted one has is not offered. */ tracks: readonly FlowTrack[]; /** What the track shows at the playhead, in words. */ readout: string; devices: HardwareDevice[]; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onDelete: () => void; group: GroupActions }) {
   const s = useStyles();
   const { c } = useTheme();
   const m = modelOf(t.model);
@@ -265,13 +267,19 @@ export function TrackInspect({ t, devices, onChange, onDelete, group }: { t: Flo
   const mine = group.groups.find((g) => g.tracks.includes(t.id));
   return (
     <View style={s.wrap}>
-      <Part label="Name"><Input value={t.name} maxLength={60} onChangeText={(name) => onChange((x) => ({ ...x, name }))} /></Part>
+      {t.from ? <Text style={s.label}>{t.name}</Text> : <Part label="Name"><Input value={t.name} maxLength={60} onChangeText={(name) => onChange((x) => ({ ...x, name }))} /></Part>}
       <Text style={s.note}>{m ? `${m.brand} ${m.model}` : t.model}</Text>
-      <Part label="Drives">
-        <Choices value={t.device ?? ""} onChange={(id) => onChange((x) => ({ ...x, device: id || null }))} options={[{ value: "", label: "Nothing yet" }, ...fits.map((d) => ({ value: d.id, label: d.name }))]} />
+      {t.from ? <Hint>A light of a composition: its name, colour and device are set there, in the Studio.</Hint> : <Part label="Drives">
+        <Choices value={t.device ?? ""} onChange={(id) => onChange((x) => ({ ...x, device: id || null }))} options={[{ value: "", label: "Nothing yet" }, ...fits.map((d) => { const by = tracks.find((x) => x.id !== t.id && x.device === d.id && !x.muted); return { value: d.id, label: by ? `${d.name} · on ${by.name}` : d.name, disabled: !!by && d.id !== t.device }; })]} />
         {!fits.length && <Hint>No device of this model yet: add one in Hardware.</Hint>}
-      </Part>
-      <Toggle label="Muted" meta="Left out of playback and Live" value={!!t.muted} onChange={(muted) => onChange((x) => ({ ...x, muted }))} />
+      </Part>}
+      <Toggle label="Muted" meta="Left out of playback and Live; its device is free for another track" value={!!t.muted} onChange={(on) => onChange((x) => setTrackFlag(x, "muted", on))} />
+      <Toggle label="Solo" meta="Only soloed tracks are driven, the flow's other lights are dark" value={!!t.solo} onChange={(on) => onChange((x) => setTrackFlag(x, "solo", on))} />
+      {m?.type === "light" && <>
+        <Slider label="Intensity offset" value={t.offset ?? 0} min={-100} max={100} step={1} format={fmtOffset} onChange={(v) => onChange((x) => setOffset(x, v))} />
+        <Hint>{`Added to every keyframe as it plays, between 0 and 100 %; the keyframes stay as they are. At the playhead: ${readout}`}</Hint>
+        {!!t.offset && <Button kind="secondary" icon="undo" label="No offset" onPress={() => onChange((x) => setOffset(x, 0))} />}
+      </>}
       {/* Groups (#518): lights in a mesh that get one message where they all change the same way. */}
       {groupable(t) && <Part label="Group">
         <Choices value={mine?.id ?? ""} onChange={(id) => group.onGroup(id || null)} options={[{ value: "", label: "No group" }, ...group.groups.map((g) => ({ value: g.id, label: g.name })), { value: "new", label: "New group" }]} />
@@ -279,10 +287,10 @@ export function TrackInspect({ t, devices, onChange, onDelete, group }: { t: Flo
         <Hint>Lights of a group change at the same moment where they change the same way.</Hint>
         {mine && <Button kind="secondary" icon="trash" label="Delete the group" onPress={() => group.onRemoveGroup(mine.id)} />}
       </Part>}
-      <Part label="Colour">
+      {!t.from && <Part label="Colour">
         <View style={s.chips}>{Array.from({ length: TRACK_COLORS }, (_, i) => <Chip key={i} label={String(i + 1)} swatch={catColor(c, i + 1)} selected={(t.color ?? 0) === i} onPress={() => onChange((x) => ({ ...x, color: i }))} />)}</View>
-      </Part>
-      <Button kind="danger" icon="trash" label="Delete track" onPress={onDelete} />
+      </Part>}
+      {!t.from && <Button kind="danger" icon="trash" label="Delete track" onPress={onDelete} />}
     </View>
   );
 }

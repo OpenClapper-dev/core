@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { PanResponder, Pressable, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import { Image } from "expo-image";
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { modelOf } from "@openclapper/ext-hardware";
@@ -11,9 +11,11 @@ import { roomOf, seated, type DrawObject } from "@openclapper/model";
 import { CompositionArt } from "../../../drawing/CompositionArt";
 import { Shapes, Stencil, type Ink } from "../../../drawing/Drawing";
 import { NoPicture } from "../../../places/picture";
+import { kept, NO_ZOOM, pinched, type Zoom } from "./zoom";
 import { imageSource } from "../../../media/cache";
 import { Button, catColor, IconButton, makeStyles, type, useTheme } from "../../../ui";
 
+type P2 = [number, number];
 /** What a flow without stages shows: an empty paper. */
 const NONE = emptyStage("none", "Stage 1");
 
@@ -22,7 +24,7 @@ const NONE = emptyStage("none", "Stage 1");
  * Studio and a widget per placed light showing what its track plays at the playhead, drawn from the same shared
  * shapes, beams and motions as the Studio's. Nothing is drawn, placed or moved here; a widget tapped shows its state.
  */
-export function StageView({ body, read, stage: shown, t, tags = true, tagsSelected = false, deviceName, turn = 0, onShowTrack }: { body: FlowBody; /** Reads the compositions on it. */ read: Reader; stage: FlowStage | null; t: number; /** The lights' name tags (the View's switch). */ tags?: boolean; /** Those of a composition's lights only once one of them is tapped. */ tagsSelected?: boolean; /** A device's name by its id, undefined when it is gone: the tags' second line (#627). */ deviceName: (id: string) => string | undefined; /** How this device turns the stage (its own, not the Studio's). */ turn?: number; onShowTrack: (track: string) => void }) {
+export function StageView({ body, read, stage: shown, t, tags = true, tagsSelected = false, deviceName, turn = 0, zoom, onZoom, onShowTrack }: { body: FlowBody; /** Reads the compositions on it. */ read: Reader; stage: FlowStage | null; t: number; /** The lights' name tags (the View's switch). */ tags?: boolean; /** Those of a composition's lights only once one of them is tapped. */ tagsSelected?: boolean; /** A device's name by its id, undefined when it is gone: the tags' second line (#627). */ deviceName: (id: string) => string | undefined; /** How this device turns the stage (its own, not the Studio's). */ turn?: number; /** How large it is seen, and where: pinched, and moved with one finger while it is larger. */ zoom: Zoom; onZoom: (z: Zoom) => void; onShowTrack: (track: string) => void }) {
   const s = useStyles();
   const stage = shown ?? NONE;
   const [room, setRoom] = useState({ w: 0, h: 0 });
@@ -40,7 +42,30 @@ export function StageView({ body, read, stage: shown, t, tags = true, tagsSelect
   const quiet = silences(body.tracks), states = placed.map(({ tr }) => widgetState(tr, t, quiet.get(tr.id) ?? null));
   const now = useClock(states.some((x) => x.effect));
   const pick = placed.find((x) => x.key === chosen);
-  const onRoom = (e: LayoutChangeEvent) => setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
+  const box = useRef<View>(null), middle = useRef<[number, number]>([0, 0]);
+  const measure = () => box.current?.measureInWindow((x, y, mw, mh) => { middle.current = [x + mw / 2, y + mh / 2]; });
+  const onRoom = (e: LayoutChangeEvent) => { setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height }); measure(); };
+  // Two fingers make it larger around what lies between them; one moves it while it is. A tap stays a tap.
+  const live = useRef({ zoom, onZoom, bw, bh, room });
+  live.current = { zoom, onZoom, bw, bh, room };
+  const pan = useMemo(() => {
+    let from = NO_ZOOM, two: [P2, P2] | null = null, one: P2 = [0, 0];
+    const touches = (e: GestureResponderEvent) => e.nativeEvent.touches.map((t): P2 => [t.pageX - middle.current[0], t.pageY - middle.current[1]]);
+    const begin = (ts: P2[]) => { from = live.current.zoom; two = ts.length > 1 ? [ts[0], ts[1]] : null; one = ts[0] ?? [0, 0]; };
+    const takes = (e: GestureResponderEvent, g: { dx: number; dy: number }) => e.nativeEvent.touches.length > 1 || (live.current.zoom.z > 1 && Math.abs(g.dx) + Math.abs(g.dy) > 8);
+    return PanResponder.create({
+      onMoveShouldSetPanResponderCapture: takes, onMoveShouldSetPanResponder: takes, onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: (e) => { measure(); begin(touches(e)); },
+      onPanResponderMove: (e) => {
+        const ts = touches(e), v = live.current;
+        // A finger came down or went up: on from here.
+        if (ts.length > 1 !== !!two) { begin(ts); return; }
+        if (!ts.length) return;
+        const next = two ? pinched(from, two[0], two[1], ts[0], ts[1]) : { ...from, x: from.x + ts[0][0] - one[0], y: from.y + ts[0][1] - one[1] };
+        v.onZoom(kept(next, { w: v.bw, h: v.bh }, v.room));
+      },
+    }).panHandlers;
+  }, []);
   // A tap: the widget nearest to it, within reach of a finger; elsewhere lets go.
   const tap = (e: GestureResponderEvent) => {
     // The touch in the box, turned back onto the paper.
@@ -52,9 +77,9 @@ export function StageView({ body, read, stage: shown, t, tags = true, tagsSelect
   };
 
   return (
-    <View style={s.room} onLayout={onRoom}>
+    <View ref={box} style={s.room} onLayout={onRoom} {...pan}>
       {w > 0 && (
-        <Pressable onPress={tap} style={{ width: bw, height: bh }} accessibilityLabel="The flow's stage">
+        <Pressable onPress={tap} style={{ width: bw, height: bh, transform: [{ translateX: zoom.x }, { translateY: zoom.y }, { scale: zoom.z }] }} accessibilityLabel="The flow's stage">
         <View pointerEvents="none" style={[s.paper, { position: "absolute", left: (bw - w) / 2, top: (bh - h) / 2, width: w, height: h, backgroundColor: STAGE_INK.paper }, turn ? { transform: [{ rotate: `${turn}deg` }] } : null]}>
           {stage.underlay && <Image source={imageSource(stage.underlay.photo, "preview")} style={[s.fill, { opacity: stage.underlay.opacity }]} contentFit="contain" />}
           {/* The drawing in the stack's order, under the lights as in the Studio. A stencil brings its drawing with it (#553). */}
@@ -184,7 +209,7 @@ export function MiniScrubber({ body, t, onSeek }: { body: FlowBody; t: number; o
   const { c } = useTheme();
   const [w, setW] = useState(0);
   const D = body.durationMs;
-  const lights = useMemo(() => body.tracks.filter((x) => modelOf(x.model)?.type === "light"), [body.tracks]);
+  const lights = useMemo(() => body.tracks.filter((x) => !x.gone && modelOf(x.model)?.type === "light"), [body.tracks]);
   const seek = (e: GestureResponderEvent) => { if (w > 0) onSeek(Math.min(D, Math.max(0, (e.nativeEvent.locationX / w) * D))); };
   const marks: number[] = [];
   const step = D <= 30_000 ? 5000 : D <= 120_000 ? 15_000 : 60_000;
@@ -210,7 +235,7 @@ export function MiniScrubber({ body, t, onSeek }: { body: FlowBody; t: number; o
 }
 
 const useStyles = makeStyles((c) => ({
-  room: { flex: 1, alignItems: "center", justifyContent: "center", padding: 8, backgroundColor: c.surfaceSunken },
+  room: { flex: 1, overflow: "hidden", alignItems: "center", justifyContent: "center", padding: 8, backgroundColor: c.surfaceSunken },
   paper: { overflow: "hidden", borderRadius: 4 },
   fill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 },
   empty: { position: "absolute", left: 12, bottom: 10, right: 12, ...type("caption"), color: STAGE_INK.line },

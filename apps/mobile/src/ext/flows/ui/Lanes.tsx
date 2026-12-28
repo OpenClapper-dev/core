@@ -2,20 +2,20 @@ import { useRef, useState } from "react";
 import { PanResponder, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Polygon, Polyline } from "react-native-svg";
 import { effectName, modelOf, type LinkGlance, type PowerGlance } from "@openclapper/ext-hardware";
-import { fmtSeconds, graphLine, groupLinks, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowGroup, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize } from "@openclapper/ext-flows";
-import { catColor, Icon, makeStyles, num, type, useTheme } from "../../../ui";
+import { clashes, fmtOffset, fmtSeconds, mutedOf, silences, graphLine, groupLinks, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowGroup, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type Silence } from "@openclapper/ext-flows";
+import { catColor, Icon, IconButton, makeStyles, num, type, useTheme } from "../../../ui";
+import { GROUP_H, laneRows, type Row } from "./rows";
 
-/** What is chosen in the lanes: one keyframe, the fade into one, a marker, or a track. */
-/** A keyframe drag held to one axis (#426): "time" keeps its time, "level" its intensity. */
 /** A keyframe drag kept to one axis (a pen on set): "time" moves only its time, "level" only its intensity. */
 export type AxisFocus = "time" | "level";
 /** What a tap does (#426): Select chooses and drags, Insert adds, Edit opens what is tapped (no drags). */
 export type Mode = "select" | "insert" | "edit";
+/** What is chosen in the lanes: one keyframe, the fade into one, a marker, or a track. */
 export type Pick = { kind: "kf" | "fade"; track: string; id: string } | { kind: "marker"; id: string } | { kind: "track"; id: string } | null;
 
-export const LABEL_W = 112, RULER_H = 32, MARKS_H = 28;
-/** A group's head above its tracks (#518): its name, the top of its bracket. */
-const GROUP_H = 22;
+export const RULER_H = 32, MARKS_H = 28;
+/** The labels' width: on a tablet with Mute and Solo beside the name, on a phone without (they are in the track's sheet). */
+const WIDE = 560, LABEL_WIDE = 288, LABEL_NARROW = 124;
 /** Keyframe sizes (#426): small for a pen, large for a finger. */
 export const DOT_SIZES: Record<KeyframeSize, number> = { s: 22, m: 30, l: 40 };
 /** The strip between two keyframes (the fade): thick enough to see and to tap with a finger. */
@@ -29,64 +29,121 @@ const pad = (dot: number) => dot / 2 + 4;
  * In Insert mode a tap on a lane adds a keyframe and a tap on the strip a marker; keyframes and markers are dragged
  * in Select and Insert, never in Edit, where a tap is for opening what it hits.
  */
-export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, laneHeight, levelStep, axisFocus, onPick, onSeek, onAddKeyframe, onAddMarker, onMoveMarker, onMoveKeyframe, onRun, onAddTrack, deviceName, deviceGlance }: {
+export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, laneHeight, levelStep, axisFocus, folded, onFold, nameOf, onMuteAll, onForget, onFlag, onPick, onSeek, onAddKeyframe, onAddMarker, onMoveMarker, onMoveKeyframe, onRun, onAddTrack, deviceName, deviceGlance }: {
   body: FlowBody; zoom: number; mode: Mode; playhead: number; pick: Pick; locked: boolean; view: FlowView; kfSize: KeyframeSize; laneHeight: number; /** Intensity drags snap to this many percent. */ levelStep: number; axisFocus?: AxisFocus;
+  /** Compositions (#616): those folded to their head, what one is called, the mute of all its tracks, and what is kept of a light that is gone, deleted. */
+  folded: readonly string[]; onFold: (composition: string) => void; nameOf: (composition: string) => string; onMuteAll: (composition: string, on: boolean) => void; onForget: (track: FlowTrack) => void;
+  /** Mute or Solo of a track (#631). */ onFlag: (track: string, flag: "muted" | "solo", on: boolean) => void;
   onPick: (p: Pick) => void; onSeek: (t: number) => void; onAddKeyframe: (track: string, t: number) => void; onAddMarker: (t: number) => void; /** A marker dragged to a time (snapped). */ onMoveMarker: (id: string, t: number) => void;
   /** A keyframe dragged: to a time, and with the graph to a level (0..1; undefined: unchanged). */ onMoveKeyframe: (track: string, kf: Keyframe, t: number, level?: number) => void;
   /** A Fade in's child keyframe dragged (#426): its times in seconds and the level it rises to. */ onRun: (track: string, runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }) => void; onAddTrack: () => void; deviceName: (id: string | null) => string; /** The track's device at a glance (#426): its connection and what it runs on; null: none assigned, or gone. */ deviceGlance: (id: string | null) => { link: LinkGlance; power: PowerGlance } | null;
 }) {
   const s = useStyles();
   const { c } = useTheme();
-  const [room, setRoom] = useState(0);
-  const width = Math.max(1, room * zoom);
-  const x = (t: number) => (t / body.durationMs) * width;
-  const at = (px: number) => Math.min(body.durationMs, Math.max(0, snap((px / width) * body.durationMs)));
-  const onRoom = (e: LayoutChangeEvent) => setRoom(e.nativeEvent.layout.width - LABEL_W);
-  const seconds = ticks(body.durationMs, width);
+  const [all, setAll] = useState(0), wide = all >= WIDE, labelW = wide ? LABEL_WIDE : LABEL_NARROW;
+  const [opened, setOpened] = useState<readonly string[]>([]);
+  const dot = DOT_SIZES[kfSize], lead = dot / 2 + 8;
+  // Time 0 lies a keyframe's width into the lanes, so the start keyframes are whole and a finger reaches them.
+  const width = Math.max(lead + 1, (all - labelW) * zoom);
+  const x = (t: number) => lead + (t / body.durationMs) * (width - lead);
+  const at = (px: number) => Math.min(body.durationMs, Math.max(0, snap(((px - lead) / (width - lead)) * body.durationMs)));
+  const onRoom = (e: LayoutChangeEvent) => setAll(e.nativeEvent.layout.width);
+  const seconds = ticks(body.durationMs, width - lead);
   const markers = (body.markers ?? []).filter((m) => !m.trackId);
   const press = (e: GestureResponderEvent) => e.nativeEvent.locationX;
   const insert = mode === "insert" && !locked, drags = mode !== "edit" && !locked;
-  // Groups (#518): the group's tracks stand together (the edits keep them so), under a head with its name; a bracket
-  // beside their labels, and a link across their lanes where the group's lights go out as one message.
-  const links = groupLinks(body);
-  const placeOf = (i: number) => {
-    const t = body.tracks[i], g = body.groups?.find((x) => x.tracks.includes(t.id));
-    const inG = (o?: { id: string }) => !!o && !!g && g.tracks.includes(o.id);
-    return g ? { g, first: !inG(body.tracks[i - 1]), last: !inG(body.tracks[i + 1]), at: links.filter((l) => l.group === g.id).map((l) => l.at) } : null;
+  // The rows of both columns: heads over the tracks of a light group (#518) and of a composition (#616).
+  const rows = laneRows(body, { folded, opened, h: Math.max(laneHeight, wide ? 56 : 48) });
+  const links = groupLinks(body), linksOf = (g: FlowGroup | null) => (g ? links.filter((l) => l.group === g.id).map((l) => l.at) : []);
+  const quiet = silences(body.tracks), clash = clashes(body.tracks);
+  const bracket = (last: boolean) => <View pointerEvents="none" style={[s.bracket, { borderColor: c.accent }, last && s.bracketLast]} />;
+
+  const label = (r: Row) => {
+    if (r.kind === "group") return <GroupHead key={r.key} g={r.g} />;
+    if (r.kind === "composition") {
+      const muted = mutedOf(r.tracks), name = nameOf(r.id);
+      return (
+        <View key={r.key} style={[s.labelCell, s.head, { height: r.h }]}>
+          <Pressable onPress={() => onFold(r.id)} accessibilityRole="button" accessibilityLabel={r.shut ? `Show the tracks of ${name}` : `Fold ${name}`} accessibilityState={{ expanded: !r.shut }} style={({ pressed }) => [s.headFold, pressed && { backgroundColor: c.surfaceSunken }]}>
+            <Icon name={r.shut ? "chevron-right" : "chevron-down"} size={20} color={c.text} />
+            {wide && <Icon name="composition" size={20} color={c.text} />}
+            <Text style={s.headName} numberOfLines={wide ? 1 : 2}>{name}</Text>
+          </Pressable>
+          {wide && r.tracks.length > 0 && <Letter is="M" label={`Mute all of ${name}`} on={muted === "all"} some={muted === "some"} disabled={locked} onPress={() => onMuteAll(r.id, muted !== "all")} />}
+        </View>
+      );
+    }
+    if (r.kind === "lost") return (
+      <Pressable key={r.key} onPress={() => setOpened(r.open ? opened.filter((x) => x !== r.id) : [...opened, r.id])} accessibilityRole="button" accessibilityState={{ expanded: r.open }} style={({ pressed }) => [s.labelCell, s.inGroup, s.lost, { height: r.h }, pressed && { backgroundColor: c.surfaceSunken }]}>
+        {bracket(!r.open)}
+        <Icon name={r.open ? "chevron-down" : "chevron-right"} size={16} color={c.textDim} />
+        <Text style={[s.dim, s.devName]} numberOfLines={2}>{r.tracks.length === 1 ? "1 track without its light" : `${r.tracks.length} tracks without their lights`}</Text>
+      </Pressable>
+    );
+    if (r.kind === "gone") return (
+      <View key={r.key} style={[s.labelCell, s.inGroup, s.lost, { height: r.h }]}>
+        {bracket(r.last)}
+        <Text style={[s.dim, s.devName, { textDecorationLine: "line-through" }]} numberOfLines={1}>{r.t.name}</Text>
+        <IconButton icon="trash" label={`Delete the keyframes of ${r.t.name}`} disabled={locked} plain onPress={() => onForget(r.t)} />
+      </View>
+    );
+    const t = r.t, on = pick?.kind === "track" && pick.id === t.id, no = quiet.get(t.id), other = clash.get(t.id)?.[0];
+    // The device at a glance (#426): a dot for the connection, then the battery's charge or the socket.
+    const g = deviceGlance(t.device), tone = g ? (g.link.tone === "ok" ? c.ok : g.link.tone === "warn" ? c.warn : g.link.tone === "danger" ? c.danger : c.textDisabled) : null;
+    const charge = g?.power.kind === "battery" ? g.power.charge : undefined, batCol = charge === undefined ? c.textDim : charge <= 15 ? c.danger : charge <= 30 ? c.warn : c.ok;
+    // On a phone the letters are signs only: they are switched in the track's sheet.
+    const signs = wide ? "" : [t.muted && "M", t.solo && "S"].filter(Boolean).join(" ");
+    return (
+      <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightWidth: 3, borderRightColor: c.accent }]}>
+        {r.bracket && bracket(r.bracket.last)}
+        <Pressable onPress={() => onPick({ kind: "track", id: t.id })} accessibilityRole="button" accessibilityLabel={`${t.name}: open the track`} style={({ pressed }) => [s.labelText, pressed && { backgroundColor: c.surfaceSunken }]}>
+          <View style={s.devRow}>
+            <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>{t.name}</Text>
+            {t.fresh && <Text style={s.new}>New</Text>}
+            {!!signs && <Text style={s.new}>{signs}</Text>}
+            {!!t.offset && <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text>}
+          </View>
+          {other ? <View style={s.devRow}><Icon name="warning" size={14} color={c.warn} /><Text style={[s.dim, s.devName, { color: c.text }]} numberOfLines={wide ? 2 : 1}>{`${deviceName(t.device)} is also on ${other.name}`}</Text></View>
+          : (
+            <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
+              {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
+              <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.from && !t.device ? (wide ? "No device: set in the composition" : "No device") : `${no === "muted" && wide ? "Muted · " : ""}${deviceName(t.device)}`}</Text>
+              {g?.power.kind === "battery" && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
+              {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
+            </View>
+          )}
+        </Pressable>
+        {wide && <>
+          <Letter is="M" label={`Mute ${t.name}`} on={!!t.muted} disabled={locked} onPress={() => onFlag(t.id, "muted", !t.muted)} />
+          <Letter is="S" label={`Solo ${t.name}`} on={!!t.solo} disabled={locked} onPress={() => onFlag(t.id, "solo", !t.solo)} />
+        </>}
+      </View>
+    );
+  };
+  const lane = (r: Row) => {
+    if (r.kind === "group") return <View key={r.key} style={[s.groupLane, { height: r.h }]}>{linksOf(r.g).map((time) => <View key={time} pointerEvents="none" style={[s.linkHead, { left: x(time) - 4, backgroundColor: c.accent }]} />)}</View>;
+    if (r.kind === "composition") {
+      const muted = r.tracks.filter((t) => t.muted).length, solo = r.tracks.filter((t) => t.solo).length;
+      return (
+        <View key={r.key} style={[s.groupLane, s.headLane, { height: r.h }]}>
+          <Text style={s.dim}>{[`${r.tracks.length} ${r.tracks.length === 1 ? "light" : "lights"}`, muted && `${muted} muted`, solo && `${solo} soloed`].filter(Boolean).join(" · ")}</Text>
+          {/* Folded: every keyframe as a line, in its track's colour. */}
+          {r.shut && r.tracks.flatMap((t) => t.keyframes.filter((k) => k.id !== START_KEYFRAME).map((k) => <View key={t.id + k.id} pointerEvents="none" style={[s.foldTick, { left: x(k.at) - 1, backgroundColor: catColor(c, (t.color ?? 0) + 1) }]} />))}
+        </View>
+      );
+    }
+    if (r.kind === "lost") return <View key={r.key} style={[s.groupLane, { height: r.h }]} />;
+    if (r.kind === "gone") return <View key={r.key} style={[s.groupLane, s.goneLane, { height: r.h }]}>{r.t.keyframes.map((k) => <View key={k.id} pointerEvents="none" style={[s.dot, s.goneDot, { width: 18, height: 18, borderRadius: 9, left: x(k.at) - 9, top: r.h / 2 - 9 }]} />)}</View>;
+    return <Lane key={r.key} links={r.g ? { at: linksOf(r.g), last: !!r.bracket?.last } : null} t={r.t} silent={quiet.get(r.t.id) ?? null} x={x} at={at} width={width} h={r.h} dot={dot} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(r.t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(r.t.id, kf, time, level)} onRun={(id, patch) => onRun(r.t.id, id, patch)} />;
   };
 
   return (
     <ScrollView style={s.wrap} contentContainerStyle={s.content}>
       <View style={s.row} onLayout={onRoom}>
-        <View style={s.labels}>
+        <View style={[s.labels, { width: labelW }]}>
           <View style={[s.labelCell, { height: RULER_H }]} />
           <View style={[s.labelCell, { height: MARKS_H }]}><Text style={s.dim}>Markers</Text></View>
-          {body.tracks.map((t, i) => {
-            const on = pick?.kind === "track" && pick.id === t.id;
-            const place = placeOf(i);
-            const head = place?.first ? <GroupHead key={`g${place.g.id}`} g={place.g} /> : null;
-            return [head, (
-              <Pressable key={t.id} onPress={() => onPick({ kind: "track", id: t.id })} style={[s.labelCell, s.trackLabel, { height: laneHeight, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, place && s.inGroup, on && s.labelOn]}>
-                {place && <View pointerEvents="none" style={[s.bracket, { borderColor: c.accent }, place.last && s.bracketLast]} />}
-                <Text style={s.name} numberOfLines={1}>{t.name}</Text>
-                {(() => {
-                  // The device at a glance (#426): a dot for the connection, then the battery's charge or the socket.
-                  const g = deviceGlance(t.device);
-                  const tone = g ? (g.link.tone === "ok" ? c.ok : g.link.tone === "warn" ? c.warn : g.link.tone === "danger" ? c.danger : c.textDisabled) : null;
-                  const charge = g?.power.kind === "battery" ? g.power.charge : undefined;
-                  const batCol = charge === undefined ? c.textDim : charge <= 15 ? c.danger : charge <= 30 ? c.warn : c.ok;
-                  return (
-                    <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
-                      {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
-                      <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.muted ? "Muted · " : ""}{deviceName(t.device)}</Text>
-                      {g?.power.kind === "battery" && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "—" : `${Math.round(charge)}`}</Text></>}
-                      {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
-                    </View>
-                  );
-                })()}
-              </Pressable>
-            )];
-          })}
+          {rows.map(label)}
         </View>
         <ScrollView horizontal style={s.scroll} contentContainerStyle={{ width }}>
           <View style={{ width }}>
@@ -96,12 +153,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
             <Pressable style={[s.marks, { height: MARKS_H }]} onPress={(e) => { if (insert) onAddMarker(at(press(e))); }}>
               {markers.map((m) => <MarkerChip key={m.id} m={m} x={x} drags={drags} onDrop={(dx) => onMoveMarker(m.id, at(x(m.at) + dx))} on={pick?.kind === "marker" && pick.id === m.id} onPress={() => onPick({ kind: "marker", id: m.id })} />)}
             </Pressable>
-            {body.tracks.map((t, i) => {
-              const place = placeOf(i);
-              return [place?.first ? <View key={`g${place.g.id}`} style={[s.groupLane, { height: GROUP_H }]}>{place.at.map((at) => <View key={at} pointerEvents="none" style={[s.linkHead, { left: x(at) - 4, backgroundColor: c.accent }]} />)}</View> : null, (
-              <Lane key={t.id} links={place ? { at: place.at, last: place.last } : null} t={t} x={x} at={at} width={width} h={laneHeight} dot={DOT_SIZES[kfSize]} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(t.id, kf, time, level)} onRun={(id, patch) => onRun(t.id, id, patch)} />
-              )];
-            })}
+            {rows.map(lane)}
             <View pointerEvents="none" style={[s.playhead, { left: x(playhead) }]} />
           </View>
         </ScrollView>
@@ -111,6 +163,19 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
         <Text style={[s.addText, locked && { color: c.textDisabled }]}>Add a track</Text>
       </Pressable>
     </ScrollView>
+  );
+}
+
+/** Mute or Solo as a letter of finger size (#631): filled when on, dashed when only some of a composition's tracks are. */
+function Letter({ is, label, on, some, disabled, onPress }: { is: "M" | "S"; label: string; on: boolean; some?: boolean; disabled: boolean; onPress: () => void }) {
+  const s = useStyles();
+  const { c } = useTheme();
+  const fill = !on ? undefined : is === "S" ? c.accent : c.text;
+  return (
+    <Pressable onPress={onPress} disabled={disabled} accessibilityRole="togglebutton" accessibilityLabel={label} accessibilityState={{ checked: some ? "mixed" : on, disabled }}
+      style={({ pressed }) => [s.letter, { borderColor: fill ?? (some ? c.text : c.border), backgroundColor: fill ?? c.surface }, some && { borderStyle: "dashed", borderWidth: 3 }, pressed && { opacity: 0.6 }, disabled && { opacity: 0.5 }]}>
+      <Text style={[s.letterText, { color: !on ? c.text : is === "S" ? c.onAccent : c.surface }]}>{is}</Text>
+    </Pressable>
   );
 }
 
@@ -167,9 +232,9 @@ function MarkerChip({ m, x, on, drags, onPress, onDrop }: { m: FlowMarker; x: (t
  * keyframes sit at their level on the line and dragging up or down sets it; light colour fills a dot with what the
  * light shows there; value labels and badges say what a keyframe sets.
  */
-function Lane({ links, t, x, at, width, h, dot, view, levelStep, axisFocus, duration, insert, drags, pick, onPick, onAdd, onMove, onRun }: {
+function Lane({ links, t, silent, x, at, width, h, dot, view, levelStep, axisFocus, duration, insert, drags, pick, onPick, onAdd, onMove, onRun }: {
   /** Where its group goes out as one message (#518); `last`: the group's last track. */ links: { at: number[]; last: boolean } | null;
-  t: FlowTrack; x: (t: number) => number; at: (px: number) => number; width: number; h: number; dot: number; view: FlowView; levelStep: number; axisFocus?: AxisFocus; duration: number; insert: boolean; /** Keyframes may be dragged (not in Edit mode, not read-only). */ drags: boolean; pick: Pick;
+  t: FlowTrack; /** Why it drives nothing now. */ silent: Silence | null; x: (t: number) => number; at: (px: number) => number; width: number; h: number; dot: number; view: FlowView; levelStep: number; axisFocus?: AxisFocus; duration: number; insert: boolean; /** Keyframes may be dragged (not in Edit mode, not read-only). */ drags: boolean; pick: Pick;
   onPick: (p: Pick) => void; onAdd: (t: number) => void; onMove: (kf: Keyframe, t: number, level?: number) => void;
   onRun: (runId: string, patch: { fadeIn?: number; hold?: number; fadeOut?: number; level?: number }) => void;
 }) {
@@ -189,7 +254,8 @@ function Lane({ links, t, x, at, width, h, dot, view, levelStep, axisFocus, dura
   const yRun = (level: number) => pad(dot) + (1 - level) * room;
   const line = graph ? graphLine(played, duration).map(([time, y]) => `${x(time).toFixed(1)},${(pad(dot) + y * room).toFixed(1)}`).join(" ") : "";
   return (
-    <Pressable style={[s.lane, { height: h, backgroundColor: c.surfaceSunken }, t.muted && { opacity: 0.4 }]} onPress={(e) => { if (insert) onAdd(at(e.nativeEvent.locationX)); else onPick(null); }}>
+    <Pressable style={[s.lane, { height: h, backgroundColor: c.surfaceSunken }, silent && { opacity: silent === "clash" ? 0.6 : 0.4 }]} onPress={(e) => { if (insert) onAdd(at(e.nativeEvent.locationX)); else onPick(null); }}>
+      {silent === "clash" && <View pointerEvents="none" style={s.clash} />}
       {links?.at.map((time) => <View key={`link${time}`} pointerEvents="none" style={[s.link, { left: x(time) - 1, backgroundColor: c.accent }, links.last && { bottom: 6 }]} />)}
       {/* Margins (#426): a band before and after a keyframe that has one, stronger on the chosen keyframe. */}
       {kfs.flatMap((k) => {
@@ -315,9 +381,22 @@ const useStyles = makeStyles((c) => ({
   wrap: { flex: 1 },
   content: { paddingBottom: 24 },
   row: { flexDirection: "row" },
-  labels: { width: LABEL_W, borderRightWidth: 1, borderRightColor: c.borderSubtle },
+  labels: { borderRightWidth: 1, borderRightColor: c.borderSubtle },
   labelCell: { justifyContent: "center", paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
-  trackLabel: { borderLeftWidth: 4 },
+  trackLabel: { borderLeftWidth: 4, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0 },
+  labelText: { flex: 1, minWidth: 0, alignSelf: "stretch", justifyContent: "center", paddingLeft: 8, gap: 2 },
+  letter: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderWidth: 2, borderRadius: 12 },
+  letterText: { ...type("body", "bold") },
+  new: { ...type("caption", "semibold"), color: c.text, paddingHorizontal: 5, borderWidth: 1, borderColor: c.accent, borderRadius: 4 },
+  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0, backgroundColor: c.surfaceSunken },
+  headFold: { flex: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6 },
+  headName: { ...type("label", "bold"), color: c.text, flex: 1, minWidth: 0 },
+  headLane: { justifyContent: "center", paddingLeft: 12, backgroundColor: c.surfaceSunken },
+  foldTick: { position: "absolute", top: 8, bottom: 8, width: 3, borderRadius: 1 },
+  lost: { flexDirection: "row", alignItems: "center", gap: 6 },
+  goneLane: { backgroundColor: c.surfaceSunken, opacity: 0.7 },
+  goneDot: { borderStyle: "dashed", borderColor: c.textDim },
+  clash: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderWidth: 2, borderStyle: "dashed", borderColor: c.warn },
   inGroup: { paddingLeft: 18 },
   groupHead: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 18 },
   groupName: { ...type("caption", "semibold"), color: c.text, flex: 1, minWidth: 0 },
