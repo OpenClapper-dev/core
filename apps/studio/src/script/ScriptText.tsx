@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { AppIcon, Button, cx, Icon } from "@openclapper/design";
 import {
-  canTag, caret, setTag, tagAt, tagSpan, tagText, untagged,
+  canTag, caret, setTag, tagAt, tagPlaces, tagSpan, tagText, untagged,
   copy, cutOut, enter, enterSame, isBlank, isCaret, joinAt, landing, offerAt, plainText, readFountain, replace, scriptError, scriptRefs, spliceText, tab, take, type as typeText,
   type Edited, type ElementType, type Offer, type ScriptBody, type ScriptElement, type Span, type TitlePage,
 } from "@openclapper/model";
@@ -13,7 +13,7 @@ import { labelOf } from "../props";
 import type { ScriptDoc } from "./doc";
 import type { Links } from "./links";
 import { mark, markTags, ScriptSurface, type SurfaceEvents } from "./surface";
-import { TagBar, TagCard, type OpenTag } from "./Tags";
+import { MentionCard, TagBar, TagCard, type OpenTag } from "./Tags";
 import "./script.css";
 
 /** Copied elements on the clipboard, beside their plain text. */
@@ -90,10 +90,10 @@ export function ScriptText({ id, doc, editing, links, current, keys, onTitle, on
     const r = s.rectOf({ i: sel.from.i, at: at.from }), page = box.current!.getBoundingClientRect();
     setOffer({ at, i: sel.from.i, pick: at.typed ? 0 : -1, x: r.left - page.left, y: r.bottom - page.top + 4 });
   };
-  const did = (d: Edited, how = "") => { doc.apply(d, how); offers(d.sel); onCaret(d.sel); setBar(null); if (how) setCard(null); };
+  const did = (d: Edited, how = "") => { doc.apply(d, how); offers(d.sel); onCaret(d.sel); setBar(null); setMention(null); if (how) setCard(null); };
 
   // ---------- Tags ----------
-  const [bar, setBar] = useState<{ x: number; y: number } | null>(null), [card, setCard] = useState<OpenTag | null>(null), pressed = useRef(false);
+  const [bar, setBar] = useState<{ x: number; y: number } | null>(null), [card, setCard] = useState<OpenTag | null>(null), pressed = useRef(false), [mention, setMention] = useState<{ id: string; from: number; who: string; words: string; x: number; y: number } | null>(null);
   const page = () => box.current!.getBoundingClientRect();
   /** The buttons stand over words that can be tagged, once they are selected. */
   const bars = (sel: Span | null) => {
@@ -105,6 +105,19 @@ export function ScriptText({ id, doc, editing, links, current, keys, onTitle, on
   const openTag = (i: number, from: number, to: number, fresh = false) => {
     const r = doc.surface.current?.rangeOf(i, from, to)?.getClientRects(), last = r?.[r.length - 1], p = page();
     if (last) setCard({ id: els()[i].id, from, x: Math.max(0, Math.min(last.left - p.left, p.width - 320)), y: last.bottom - p.top + 6, fresh });
+  };
+  /** The untagged character at a place of the text, as it is now. */
+  const mentionAt = (i: number, at: number) => { const e = els()[i], m = e && links.mentions.find((x) => x.i === i && x.from <= at && at <= x.to); return m && doc.body.elements[i] === e ? m : null; };
+  const openMention = (i: number, at: number): boolean => {
+    const m = can.current ? mentionAt(i, at) : null, r = m && doc.surface.current?.rangeOf(i, m.from, m.to)?.getClientRects(), last = r?.[r.length - 1], p = page();
+    if (!m || !last) return false;
+    setMention({ id: els()[i].id, from: m.from, who: m.key, words: els()[i].text.slice(m.from, m.to), x: Math.max(0, Math.min(last.left - p.left, p.width - 320)), y: last.bottom - p.top + 6 });
+    return true;
+  };
+  const tagMention = (all: boolean) => {
+    const now = els(), at = links.mentions.filter((m) => m.key === mention!.who && doc.body.elements[m.i] === now[m.i] && (all || (now[m.i].id === mention!.id && m.from === mention!.from)));
+    setMention(null);
+    if (at.length) { doc.apply({ elements: tagPlaces(now, at, "character"), sel: doc.now.current.sel }, "", false); doc.settle(); }
   };
   keys.current = {
     tag: (as) => {
@@ -119,21 +132,23 @@ export function ScriptText({ id, doc, editing, links, current, keys, onTitle, on
       const sel = doc.surface.current?.selection ?? doc.now.current.sel;
       if (!isCaret(sel)) { box.current?.parentElement?.querySelector<HTMLElement>(".sc-tagbar button")?.focus(); return; }
       const t = tagAt(els(), sel.from);
-      if (t) openTag(sel.from.i, t.from, t.to);
+      if (t) openTag(sel.from.i, t.from, t.to); else openMention(sel.from.i, sel.from.at);
     },
   };
   const owner = useRef({});
   useEffect(() => {
     const view = box.current!.ownerDocument.defaultView as Window & typeof globalThis;
     markTags(view, owner.current, doc.surface.current, els());
-  }, [doc.body.elements]);
-  useEffect(() => { const view = box.current!.ownerDocument.defaultView as Window & typeof globalThis; return () => markTags(view, owner.current, null, []); }, []);
+    // Offered to who can tag; a character nobody can tag here is only read.
+    mark(view, owner.current, "sc-mention", editing && doc.body.elements === els() ? links.mentions.flatMap((m) => doc.surface.current?.rangeOf(m.i, m.from, m.to) ?? []) : []);
+  }, [doc.body.elements, links.mentions, editing]);
+  useEffect(() => { const view = box.current!.ownerDocument.defaultView as Window & typeof globalThis; return () => { markTags(view, owner.current, null, []); mark(view, owner.current, "sc-mention", []); }; }, []);
   const press = () => {
     pressed.current = true;
     setBar(null);
     box.current!.ownerDocument.addEventListener("pointerup", () => { pressed.current = false; const s = doc.surface.current; if (s) bars(s.selection); }, { once: true });
   };
-  const click = (e: MouseEvent) => { const at = doc.surface.current?.tagUnder(e.clientX, e.clientY, e.target), sel = doc.surface.current?.selection, t = at && els()[at.i].tags?.[at.n]; if (t && (!sel || isCaret(sel))) openTag(at.i, t.from, t.to); };
+  const click = (e: MouseEvent) => { const at = doc.surface.current?.tagUnder(e.clientX, e.clientY, e.target), sel = doc.surface.current?.selection, t = at && els()[at.i].tags?.[at.n]; if (t && (!sel || isCaret(sel))) openTag(at.i, t.from, t.to); else if (sel && isCaret(sel)) openMention(sel.from.i, sel.from.at); };
   const over = (e: PointerEvent) => { box.current!.classList.toggle("is-tag", !!els().length && !e.buttons && !!doc.surface.current?.tagUnder(e.clientX, e.clientY, e.target)); };
   const choose = (item: string, goOn: boolean) => {
     const o = open.current!, d = take(els(), o.i, o.at, item);
@@ -209,6 +224,7 @@ export function ScriptText({ id, doc, editing, links, current, keys, onTitle, on
       <div className="sc-write">
         <div ref={box} className={cx("sc-text", !editing && "is-read")} contentEditable={editing} spellcheck={true} tabIndex={0} role="textbox" aria-multiline="true" aria-label="Script" aria-readonly={!editing} onPointerDown={press} onPointerMove={over} onClick={click} aria-controls={offer ? `offers-${id}` : undefined}
           aria-activedescendant={offer && offer.pick >= 0 ? `offers-${id}-${offer.pick}` : undefined} onBlur={() => setOffer(null)} />
+        {mention && !card && <MentionCard key={`${mention.id}-${mention.from}`} {...mention} all={links.mentions.filter((m) => m.key === mention.who).length} onTag={tagMention} onClose={() => setMention(null)} />}
         {bar && !card && <TagBar {...bar} onTag={(as) => keys.current!.tag(as)} />}
         {card && <TagCard key={`${card.id}-${card.from}`} at={card} els={els()} links={links} editing={editing} onClose={() => setCard(null)}
           onChange={(to, left) => { doc.apply({ elements: to, sel: doc.now.current.sel }, "", false); doc.settle(); if (!left) setCard(null); }} />}

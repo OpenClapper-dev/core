@@ -118,6 +118,7 @@ A **tag** says that words of the text are a prop, a vehicle, an extra. A place i
 - **A click on a tag**, or Alt + T with the caret in it, opens its card: what it stands for, another category, a file to link it to by hand (then the words do not matter), "Tag 4 more places" for the same words elsewhere, and Remove the tag. A change goes to every tag on the same words unless the tick is taken away.
 - **One over another** is not possible: a new tag takes the place of those it touches. Two side by side stay two.
 - Tagging is a step of the undo history and part of a checkpoint. New text is never tagged by itself; the card offers the places that came.
+- **A character in the action** that has no tag is offered one: a known name (of a cue, a tag, a character's file), as a whole word with a capital, has a thin dashed line, and a click on it, or Alt + T, opens a card with Tag it and Tag all of its places. In Elements a character has a button with the number of such places, which tags them all. One undo takes it back (`mentionsOf`, `packages/model/src/scriptNames.ts`).
 
 **Elements**, a panel at the left, lists what the script names by category, with how often: a click goes from place to place, a dashed icon means there is no file yet, a folder shows the file.
 
