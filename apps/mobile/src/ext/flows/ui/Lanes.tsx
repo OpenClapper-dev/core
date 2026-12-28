@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PanResponder, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Polygon, Polyline } from "react-native-svg";
 import { effectName, modelOf, type LinkGlance, type PowerGlance } from "@openclapper/ext-hardware";
 import { clashes, fmtOffset, fmtSeconds, mutedOf, silences, graphLine, groupLinks, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowGroup, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type Silence } from "@openclapper/ext-flows";
@@ -15,7 +15,7 @@ export type Pick = { kind: "kf" | "fade"; track: string; id: string } | { kind: 
 
 export const RULER_H = 32, MARKS_H = 28;
 /** The labels' width: on a tablet with Mute and Solo beside the name, on a phone without (they are in the track's sheet). */
-const WIDE = 560, LABEL_WIDE = 288, LABEL_NARROW = 124;
+const WIDE = 560, LABEL_WIDE = 288, LABEL_NARROW = 124, LETTERS = 108;
 /** Keyframe sizes (#426): small for a pen, large for a finger. */
 export const DOT_SIZES: Record<KeyframeSize, number> = { s: 22, m: 30, l: 40 };
 /** The strip between two keyframes (the fade): thick enough to see and to tap with a finger. */
@@ -40,7 +40,9 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
 }) {
   const s = useStyles();
   const { c } = useTheme();
-  const [all, setAll] = useState(0), wide = all >= WIDE, labelW = wide ? LABEL_WIDE : LABEL_NARROW;
+  const [all, setAll] = useState(0), wide = all >= WIDE, { fontScale } = useWindowDimensions();
+  // What is text of a label grows with the device's letters, so a name stays whole at a large font too.
+  const labelW = wide ? LETTERS + (LABEL_WIDE - LETTERS) * Math.min(1.4, Math.max(1, fontScale)) : LABEL_NARROW;
   const [opened, setOpened] = useState<readonly string[]>([]);
   const dot = DOT_SIZES[kfSize], lead = dot / 2 + 8;
   // Time 0 lies a keyframe's width into the lanes, so the start keyframes are whole and a finger reaches them.
@@ -70,6 +72,8 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
             <Text style={s.headName} numberOfLines={wide ? 1 : 2}>{name}</Text>
           </Pressable>
           {wide && r.tracks.length > 0 && <Letter is="M" label={`Mute all of ${name}`} on={muted === "all"} some={muted === "some"} disabled={locked} onPress={() => onMuteAll(r.id, muted !== "all")} />}
+          {/* It has no solo: its M stands over the M of its tracks. */}
+          {wide && r.tracks.length > 0 && <View style={s.noLetter} />}
         </View>
       );
     }
@@ -94,7 +98,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     // On a phone the letters are signs only: they are switched in the track's sheet.
     const signs = wide ? "" : [t.muted && "M", t.solo && "S"].filter(Boolean).join(" ");
     return (
-      <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightWidth: 3, borderRightColor: c.accent }]}>
+      <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightColor: c.accent }]}>
         {r.bracket && bracket(r.bracket.last)}
         <Pressable onPress={() => onPick({ kind: "track", id: t.id })} accessibilityRole="button" accessibilityLabel={`${t.name}: open the track`} style={({ pressed }) => [s.labelText, pressed && { backgroundColor: c.surfaceSunken }]}>
           <View style={s.devRow}>
@@ -125,7 +129,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     if (r.kind === "composition") {
       const muted = r.tracks.filter((t) => t.muted).length, solo = r.tracks.filter((t) => t.solo).length;
       return (
-        <View key={r.key} style={[s.groupLane, s.headLane, { height: r.h }]}>
+        <View key={r.key} style={[s.groupLane, s.headLane, { height: r.h, paddingLeft: lead + 8 }]}>
           <Text style={s.dim}>{[`${r.tracks.length} ${r.tracks.length === 1 ? "light" : "lights"}`, muted && `${muted} muted`, solo && `${solo} soloed`].filter(Boolean).join(" · ")}</Text>
           {/* Folded: every keyframe as a line, in its track's colour. */}
           {r.shut && r.tracks.flatMap((t) => t.keyframes.filter((k) => k.id !== START_KEYFRAME).map((k) => <View key={t.id + k.id} pointerEvents="none" style={[s.foldTick, { left: x(k.at) - 1, backgroundColor: catColor(c, (t.color ?? 0) + 1) }]} />))}
@@ -383,15 +387,16 @@ const useStyles = makeStyles((c) => ({
   row: { flexDirection: "row" },
   labels: { borderRightWidth: 1, borderRightColor: c.borderSubtle },
   labelCell: { justifyContent: "center", paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
-  trackLabel: { borderLeftWidth: 4, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0 },
+  trackLabel: { borderLeftWidth: 4, borderRightWidth: 3, borderRightColor: "transparent", flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0 },
   labelText: { flex: 1, minWidth: 0, alignSelf: "stretch", justifyContent: "center", paddingLeft: 8, gap: 2 },
-  letter: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderWidth: 2, borderRadius: 12 },
+  letter: { borderStyle: "solid", width: 48, height: 48, alignItems: "center", justifyContent: "center", borderWidth: 2, borderRadius: 12 },
+  noLetter: { width: 48 },
   letterText: { ...type("body", "bold") },
   new: { ...type("caption", "semibold"), color: c.text, paddingHorizontal: 5, borderWidth: 1, borderColor: c.accent, borderRadius: 4 },
-  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0, backgroundColor: c.surfaceSunken },
+  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0, paddingRight: 11, backgroundColor: c.surfaceSunken },
   headFold: { flex: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6 },
   headName: { ...type("label", "bold"), color: c.text, flex: 1, minWidth: 0 },
-  headLane: { justifyContent: "center", paddingLeft: 12, backgroundColor: c.surfaceSunken },
+  headLane: { justifyContent: "center", backgroundColor: c.surfaceSunken },
   foldTick: { position: "absolute", top: 8, bottom: 8, width: 3, borderRadius: 1 },
   lost: { flexDirection: "row", alignItems: "center", gap: 6 },
   goneLane: { backgroundColor: c.surfaceSunken, opacity: 0.7 },
@@ -428,7 +433,7 @@ const useStyles = makeStyles((c) => ({
   runLabel: { position: "absolute", ...type("caption"), fontSize: 10, left: 4, bottom: 2, right: 4, color: c.text },
   gap: { position: "absolute", height: GAP_H, borderRadius: GAP_H / 2, borderWidth: 1, borderStyle: "dashed" },
   gapOn: { borderWidth: 2, borderStyle: "solid", borderColor: c.text },
-  dot: { position: "absolute", borderWidth: 3 },
+  dot: { position: "absolute", borderStyle: "solid", borderWidth: 3 },
   dotOff: { borderStyle: "dashed", opacity: 0.6 },
   value: { position: "absolute", ...type("caption", "semibold"), color: c.text, backgroundColor: c.surface, paddingHorizontal: 4, borderRadius: 3 },
   kfLabel: { position: "absolute", ...type("caption"), fontSize: 11, color: c.textDim, maxWidth: 140 },

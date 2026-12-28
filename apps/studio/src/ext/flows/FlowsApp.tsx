@@ -12,7 +12,7 @@ import {
 import { DrawInspector, DrawLayers, freeOf, History, newId as newDrawId, toEdit, toStore, useDraw, useDrawView, type Steps } from "@openclapper/draw";
 import { detached, roomOf, seated } from "@openclapper/model";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
-import { adopt, changeLive, detachPlaced, driven, flowClaim, flowRefs, FLOW_TRACKS_MAX, handOver, isLit, LIGHTS_PART, lightsForComposition, liveBody, muteAll, placedIn, placedLights, programmed, tracksFrom, type CompLight, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
+import { adopt, changeLive, detachPlaced, driven, flowClaim, flowRefs, FLOW_TRACKS_MAX, handOver, isLit, LIGHTS_PART, lightsForComposition, liveBody, muteAll, placedIn, placedLights, programmed, tracksFrom, type CompLight, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, revisionOf, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
@@ -175,7 +175,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   /** A change of the list of stages (new, rename, duplicate, delete): one undo step like any other. */
   const changeStages = (fn: (list: FlowStage[]) => FlowStage[]) => change((b) => withCame({ ...b, stages: fn(b.stages?.length ? b.stages : [blank]) }, b));
   const patchTrack = (id: string, fn: (t: FlowTrack) => FlowTrack) => change((b) => ({ ...b, tracks: b.tracks.map((t) => (t.id === id ? fn(t) : t)) }));
-  const flow: Flow = { id: f.id, name: f.name, updatedAt: f.updated_at ?? "", ...body };
+  const flow: Flow = { id: f.id, name: f.name, updatedAt: revisionOf(f), ...body };
 
   // ---------- Playing through the proxy, Live; only while this flow drives (driving.ts) ----------
   const driver = useDriver(), mine = driver?.id === f.id, mineRef = useRef(mine), source = sourceOf(f.id);
@@ -253,7 +253,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     const fading = driven(flow.tracks).filter((t) => inFade(t.keyframes, from)).length;
     if (from > 0 && fading) toast(`${fading} track${fading === 1 ? " starts" : "s start"} inside a fade: ${fading === 1 ? "its light jumps" : "their lights jump"} to the value there, then ${fading === 1 ? "fades" : "fade"} the rest`, { tone: "info" });
     // The phone plays exactly what was saved: save first (as the editor), else what the server has.
-    const revision = lock.editing ? await flush() : f.updated_at;
+    const revision = lock.editing ? await flush() : revisionOf(f);
     if (!revision) { toast("Not started on the device: the flow could not be saved", { tone: "danger" }); return; }
     setPlaying(false);
     requestRun({ type: "run", flow: f.id, revision, fromMs: from });
