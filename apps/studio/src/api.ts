@@ -197,8 +197,8 @@ export const putFileLocked = (id: string, body: Record<string, unknown>, holder:
   const json = JSON.stringify(body);
   return request<{ file: FileRec }>(`/api/files/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: json, ...lasting(json) }).then((x) => x.file);
 };
-/** The render or thumbnail of a sketch or a board. */
+/** The render or thumbnail of a file with a stored picture; `holder`: the lock this window has on it, else it must be free. */
 export const putRender = (id: string, part: "render" | "thumbnail", image: Blob, holder: string) =>
-  request<{ file: FileRec }>(`/api/files/${id}/render/${part}`, { method: "PUT", headers: { "content-type": image.type || "application/octet-stream", "x-lock-holder": holder }, body: image }).then((x) => x.file);
+  request<{ file: FileRec }>(`/api/files/${id}/render/${part}`, { method: "PUT", headers: { "content-type": image.type || "application/octet-stream", ...(holder ? { "x-lock-holder": holder } : {}) }, body: image }).then((x) => x.file);
 /** Where the render or thumbnail of a sketch or a board is, versioned by the file's last change so a new one is fetched. */
 export const renderUrl = (f: Pick<FileRec, "id" | "updated_at" | "created_at">, size: "render" | "thumbnail" = "render") => `/api/files/${f.id}/render?size=${size}&v=${encodeURIComponent(f.updated_at ?? f.created_at)}`;

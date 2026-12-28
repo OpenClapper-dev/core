@@ -4,6 +4,7 @@ import { binDaysLeft, matchesSearch } from "@openclapper/model";
 import type { Root } from "../api";
 import { useFileArt } from "../fileArt";
 import { kindOf } from "../fileKinds";
+import { cameOrWent } from "../fileOps";
 import * as store from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { count } from "../count";
@@ -37,7 +38,8 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
   const restore = async (ids: string[]) => {
     if (!ids.length) return;
     try {
-      const r = await store.restore(root, ids);
+      const back = (bin ?? []).filter((f) => ids.includes(f.id)), r = await store.restore(root, ids);
+      cameOrWent(root, back);
       setSel([]); setCur(null);
       toast(`${ids.length === 1 ? `“${bin?.find((f) => f.id === ids[0])?.name ?? "It"}”` : count(ids.length, "entry", "entries")} restored${r.to_top.length ? `; ${r.to_top.length === ids.length ? "to the top level, its folder is gone" : `${r.to_top.length} to the top level`}` : ""}`);
     } catch (e) { toastError(e); }

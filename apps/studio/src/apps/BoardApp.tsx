@@ -164,7 +164,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
       access={lock.editing ? { editing: true, onStop: () => void lock.stop(async () => { await flush(); }) } : { editing: false, by: lock.by, onEdit: () => void lock.edit(), onTakeOver: () => void lock.takeOver() }}
       undo={{ can: history.canUndo, run: undo }} redo={{ can: history.canRedo, run: redo }} links={links}
       onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
-      menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, ...(hosted ? [] : [{ separator: true } as const, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void flush().then(() => binFiles({ project: projectId }, [f])).then(close) } as const])]}
+      menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, ...(hosted ? [] : [{ separator: true } as const, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close?.(); }) } as const])]}
       saved={saved} onDraft={lock.sendDraft} remoteDraft={lock.editing ? null : remote}
       status={lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"} />
   );

@@ -21,6 +21,29 @@ A **template** is drawn the same way and says what differs: what it **exposes** 
 - **`ext`** is what extensions add, by their id. An extension registers how its part is checked (`registerCompositionPart`), told whether it stands in a composition, a template or an instance. It never counts for the size.
 - Both types are edited under a [lock](sketch.md#the-edit-lock-appsworkersrcsketchests) and have a stored picture.
 
+## In the Studio: the Compositions app (`apps/studio/src/apps/CompositionApp.tsx`, `composition/`)
+
+- **Opened without a file** it shows a row of compositions and a row of templates (the start screen of every app). **New composition**, **New template**, and **New from template**, which asks for a name and opens the instance. A card says "Instance of “Car”", "Drawn here" or "3 instances"; as a list there are the columns Template, Instances and Exposed. In Files both types have an entry, and the filter of compositions offers "Instances of “Car”" for each template (in the filter builder: Instance of the template).
+- **The window** is the drawing module on a surface without edges, on the theme's ground, which is no part of the drawing: a background is a rectangle one draws. A dashed line around everything says how large it is. Tools, sizing, groups, locks, stencils and the keys are those of a [sketch](sketch.md) and a [board](board.md); the panel **Placed in** lists the files that show it.
+- **Placed** in it, by the docked Files panel or a drag, a composition stands at the size it was drawn and is one piece: moved, turned and scaled in proportion, never changed or erased in part. A double click opens it. Its properties and its menu have **Open**, Open its template and **Detach**. One that would make a circle is refused with the reason. A **template** dragged in makes a new instance there.
+- **Detach** makes plain drawings of it that follow nothing, everything nested too, each where it stood, as a group with its name. A toast offers Undo.
+- **Make a composition of it…** (properties and menu of a selection) asks for a name; the new composition stands where the selection stood. Undo in the toast also deletes the new file; the window's own Undo only puts the drawings back.
+- **A template's window** also has **Set in each instance** in the properties of the selected object: a switch each for Text, Colour, Shown and Swap, as far as the object has them, and a name. **Exposed** lists them with what the template has and who sets it; an object with something exposed has a mark at its corner. Stopping to expose what instances set asks first and names them. The values then do nothing and go with the instance's next change; until then Undo brings them back. An exposed object that is deleted takes its properties along.
+- **An instance's window** shows the drawing read-only beside the form of what it sets. A click on an exposed part goes to its row; the arrow beside a value goes back to the template's. A swap is chosen in the docked Files panel or dragged onto its row. It has its name, **Open the template** and **Detach from the template**: a drawing of its own from then on, in which compositions go on following theirs.
+- **Make a template of it…** (the window's menu): the drawing goes to a new template and this composition becomes its first instance, so it stays in all its places.
+- **Deleted**: where it is placed its box says "Missing file" (or that it is in the recycle bin, with **Restore it**), and it is back once restored. A template with instances asks first, naming them: without it they have no drawing. Deleted for good, their drawing is lost.
+
+## Pictures
+
+In the Studio a placed composition is drawn live (`composition/Art.tsx`), so every place follows at once. The stored pictures (a WebP on nothing, 1600 px, and a thumbnail of 400 px) are for cards, rows and the phone. They are kept in step like this (`composition/follow.ts`, `pictures.ts`):
+
+1. Whoever edits a composition or a template draws its picture 1.5 s after the last change.
+2. 4 s later that window draws the pictures of everything that shows it, from the inside out: instances, compositions it is placed in, and so on.
+3. A file somebody else is editing is left to that window, which sees the change and draws its own.
+4. What was missed (the page was closed meanwhile) is drawn when a project is opened in the Studio, or when the file is next opened to edit: a picture is behind when the file, or anything it shows however deep, changed after it was made.
+
+So a phone may show a picture that is behind until somebody opens the project in the Studio.
+
 ## How one is read
 
 `drawings(files).of(id)` gives a composition as plain objects from the back to the front, everything nested already moved, scaled and turned into its place and an instance's values set, with the box around them. Every renderer draws those, so none of them knows of nesting or templates. A composition that is missing in it stays as an object of the kind `file`, drawn as a missing file. An instance whose template is missing is missing itself.

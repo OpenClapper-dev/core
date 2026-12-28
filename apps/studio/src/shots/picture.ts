@@ -1,8 +1,9 @@
 // What stands for a file as a picture (docs/features/shots.md): a photo or a sketch, always whole, and a progression or a
 // timeline by the stage at its start. Pure: the stage, the strips and every thumbnail use it, so a picture looks the same
 // everywhere.
-import { allClips, coverTime, hasClips, stageAt, tracksOf, type SketchBody } from "@openclapper/model";
+import { allClips, coverTime, hasClips, isCompositionType, stageAt, tracksOf, type SketchBody } from "@openclapper/model";
 import { renderUrl, type FileRec } from "../api";
+import { readerIn } from "../composition/read";
 import { imageUrl } from "../media";
 import { baseOf, isClear } from "../sketch/base";
 
@@ -31,6 +32,10 @@ export function see(id: string, files: ReadonlyMap<string, FileRec>): Seen {
     const first = stageAt(body, coverTime(body)).find((s) => s.clip.file)?.clip.file ?? allClips(body).find((c) => c.file)?.file, pic = first ? files.get(first) : undefined;
     const seen = pic && pic.type !== "shot" ? see(pic.id, files) : null;
     return { file, src: seen?.src, aspect: seen?.src ? seen.aspect : aspect };
+  }
+  if (isCompositionType(file.type)) {
+    const box = readerIn(files).of(id)?.box;
+    return { file, src: box && file.rendered ? renderUrl(file, "render") : undefined, aspect: box ? box[2] / box[3] : 4 / 3, clear: true };
   }
   if (file.type !== "sketch") return { file, aspect: 4 / 3 };
   const body = file.body as unknown as SketchBody | undefined;

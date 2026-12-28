@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "composition" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "flows";
 
 export interface Scope {
   label: string;
@@ -26,12 +26,13 @@ export const SCOPES: Record<ScopeId, Scope> = {
   wm: { label: "Windows (always live, like Everywhere)", with: [] },
   files: { label: "Files", with: [] },
   shotlist: { label: "Shot list", with: [] },
-  panel: { label: "Files panel in a shot, set, location, timeline, sketch, board or shot list (after a click in it)", with: [] },
+  panel: { label: "Files panel in a shot, set, location, timeline, sketch, composition, board or shot list (after a click in it)", with: [] },
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
   photo: { label: "Photo", with: ["framing"] },
   framing: { label: "Photo · framing", with: ["photo"] },
   sketch: { label: "Sketch", with: [] },
+  composition: { label: "Compositions and templates", with: [] },
   board: { label: "Board", with: [] },
   script: { label: "Script", with: [] },
   start: { label: "Start screens (an app opened without a file)", with: [] },
@@ -225,6 +226,45 @@ export const SHORTCUTS = [
   { scope: "board", action: "nextPlace", keys: ["n"], pass: true, label: "Go to the next place of the selected file" },
   { scope: "board", action: "open", keys: ["Double-click"], info: true, label: "Open the placed file, or the one an area stands for, in its own window" },
   { scope: "board", action: "paste", keys: ["Mod+v"], info: true, label: "Paste a copied image at the pointer" },
+
+  // ---- Compositions (docs/features/compositions.md); the drawing module's keys as in a sketch
+  { scope: "composition", action: "undo", keys: ["Mod+z"], label: "Undo" },
+  { scope: "composition", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
+  { scope: "composition", action: "select", keys: ["v"], label: "Move" },
+  { scope: "composition", action: "scale", keys: ["k"], label: "Scale: every handle in proportion, line widths and text too" },
+  { scope: "composition", action: "pen", keys: ["p"], label: "Pen" },
+  { scope: "composition", action: "eraser", keys: ["e"], label: "Eraser" },
+  { scope: "composition", action: "line", keys: ["l"], label: "Line" },
+  { scope: "composition", action: "arrow", keys: ["a"], label: "Arrow" },
+  { scope: "composition", action: "rect", keys: ["r"], label: "Rectangle" },
+  { scope: "composition", action: "ellipse", keys: ["o"], label: "Ellipse" },
+  { scope: "composition", action: "text", keys: ["t"], label: "Text" },
+  { scope: "composition", action: "stencil", keys: ["s"], label: "Stencil" },
+  { scope: "composition", action: "remove", keys: ["Delete", "Backspace"], display: "Delete", label: "Delete the selected objects" },
+  { scope: "composition", action: "nudge", keys: ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"], display: "← → ↑ ↓", pass: true, label: "Move the selected objects by 1 px" },
+  { scope: "composition", action: "nudgeMore", keys: ["Shift+ArrowLeft", "Shift+ArrowRight", "Shift+ArrowUp", "Shift+ArrowDown"], display: "Shift+← → ↑ ↓", pass: true, label: "Move the selected objects by 10 px" },
+  { scope: "composition", action: "forward", keys: ["Mod+ArrowUp"], label: "Bring the selected objects forward, one step" },
+  { scope: "composition", action: "backward", keys: ["Mod+ArrowDown"], label: "Send the selected objects backward, one step" },
+  { scope: "composition", action: "front", keys: ["Mod+Shift+ArrowUp"], label: "Bring the selected objects to the front" },
+  { scope: "composition", action: "back", keys: ["Mod+Shift+ArrowDown"], label: "Send the selected objects to the back" },
+  { scope: "composition", action: "duplicate", keys: ["Mod+d"], label: "Duplicate the selected objects" },
+  { scope: "composition", action: "group", keys: ["Mod+g"], label: "Group the selected objects" },
+  { scope: "composition", action: "ungroup", keys: ["Mod+G"], label: "Ungroup" },
+  { scope: "composition", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection, back to Move" },
+  { scope: "composition", action: "type", keys: ["Enter"], pass: true, label: "Type in the selected text (or double-click it)" },
+  { scope: "composition", action: "pick", keys: ["Shift+Click"], info: true, label: "Add an object to the selection, or leave it out" },
+  { scope: "composition", action: "copyDrag", keys: ["Alt+Drag"], info: true, label: "Drag a copy" },
+  { scope: "composition", action: "fromCentre", keys: ["Alt"], info: true, label: "Held while resizing: from the centre" },
+  { scope: "composition", action: "noSnap", keys: ["Mod"], info: true, label: "Held while moving or resizing: no snapping" },
+  { scope: "composition", action: "turnSteps", keys: ["Shift"], info: true, label: "Held while rotating: steps of 15°" },
+  { scope: "composition", action: "hand", keys: [" "], info: true, label: "Held: drag the view" },
+  { scope: "composition", action: "zoomWheel", keys: ["Mod+Wheel"], info: true, label: "Zoom at the pointer" },
+  { scope: "composition", action: "zoomIn", keys: ["+", "="], display: "+", label: "Zoom in" },
+  { scope: "composition", action: "zoomOut", keys: ["-"], label: "Zoom out" },
+  { scope: "composition", action: "fit", keys: ["0"], label: "Show everything" },
+  { scope: "composition", action: "full", keys: ["1"], label: "Zoom to 100 %" },
+  { scope: "composition", action: "toSelection", keys: ["z"], pass: true, label: "Show the selected objects" },
+  { scope: "composition", action: "open", keys: ["Double-click"], info: true, label: "Open the placed composition in its own window" },
 
   // ---- Start screens (docs/features/desktop.md)
   // ---- script (docs/features/script.md); what Enter and Tab do is the text's own

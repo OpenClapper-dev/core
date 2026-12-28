@@ -77,7 +77,7 @@ export interface Makeable {
   /** "named": Enter, once a new one is named, opens it: a sketch is made to be drawn on, a board to be filled. "made": it opens at once and is named in its window, where its day is set too (a shot list). */
   opens?: "named" | "made";
 }
-const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: "named" }, { type: "board", opens: "named" }, { type: "shotlist", opens: "made" }, { type: "timeline" }, { type: "script", opens: "named" }, ...BREAKDOWN_TYPES.map((type) => ({ type }))];
+const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: "named" }, { type: "composition", opens: "named" }, { type: "template", opens: "named" }, { type: "board", opens: "named" }, { type: "shotlist", opens: "made" }, { type: "timeline" }, { type: "script", opens: "named" }, ...BREAKDOWN_TYPES.map((type) => ({ type }))];
 /** An extension's type offered under New (from its extensions.ts entry). */
 export function registerMakeable(m: Makeable) { MAKEABLE.push(m); }
 /** What can be made in a container (null: the top level): the one list behind every New button and menu (#586), by the server's own rules of place. */

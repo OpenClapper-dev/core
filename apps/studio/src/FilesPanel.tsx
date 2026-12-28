@@ -40,6 +40,8 @@ export interface FilesTarget {
   again?: boolean;
   /** What its button and menu say instead of "Add to …": "Put underneath". */
   act?: string;
+  /** Why it does not take this file, in words (a composition that holds the one it would be placed in); null: it does. */
+  refuse?: (f: FileRec) => string | null;
   /** It takes one file: with several selected nothing can be added. */
   one?: boolean;
   add: (ids: string[]) => void;
@@ -96,11 +98,13 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
 
   const go = (id: string | null) => { setFolder(id); b.clear(); };
   /** What adding these files to a target would put in: collections as their photos, without what it cannot take again. */
-  const fresh = (t: FilesTarget, list: readonly FileRec[]) => { const into = withPhotos(list, b.photosIn).filter((f) => t.takes.includes(f.type) && (t.again || !t.used(f.id))); return t.one && into.length > 1 ? [] : into; };
+  const fresh = (t: FilesTarget, list: readonly FileRec[]) => { const into = withPhotos(list, b.photosIn).filter((f) => t.takes.includes(f.type) && (t.again || !t.used(f.id)) && !t.refuse?.(f)); return t.one && into.length > 1 ? [] : into; };
   const add = (t: FilesTarget, list: readonly FileRec[]) => {
     if (disabled) return;
     const into = fresh(t, list);
+    const no = into.length ? null : list.map((f) => t.refuse?.(f)).find(Boolean);
     if (into.length) t.add(into.map((f) => f.id));
+    else if (no) toast(no, { tone: "info" });
     else if (withPhotos(list, b.photosIn).some((f) => t.used(f.id))) toast(`Already ${isIn(t)}`, { tone: "info" });
   };
   /** A double click or Enter: into a folder or a collection, anything else is added. */

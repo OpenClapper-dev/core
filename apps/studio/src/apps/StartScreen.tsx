@@ -27,13 +27,15 @@ const changed = (f: FileRec) => f.updated_at ?? f.created_at;
  * into that file's window; one that is open elsewhere comes to the front instead. A search looks through every file of
  * the type.
  */
-export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCreate = true, action, listed, more }: {
+export function StartScreen({ winId, projectId, type, also = [], setTitle, setRoute, canCreate = true, action, listed, more }: {
   winId: string; projectId: string; type: string; setTitle: (t: string) => void; setRoute: (r: string) => void;
+  /** Other types the app opens and lists here too (the templates in Compositions). */
+  also?: readonly string[];
   canCreate?: boolean;
   /** A button of the app's own beside New (the master timeline in Timeline). */
   action?: ComponentChildren;
   /** Another list than the files changed last: every file of the type in groups of the app's own, with its own line on a card (Shot list: coming and past days). */
-  listed?: Required<Pick<BrowserScope, "parts" | "meta">>;
+  listed?: Required<Pick<BrowserScope, "parts" | "meta">> & Pick<BrowserScope, "said" | "visible">;
   /** What the app adds to the menu of one file. */
   more?: (f: FileRec) => MenuEntry[];
 }) {
@@ -42,15 +44,15 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCre
   const [panels, setPanels, resetPanels] = usePanels(app, { right: { tabs: ["info"] } }, "start");
   const [busy, setBusy] = useState(false);
   const { files } = store.useRoot(root);
-  const mine = changedLast((files ?? []).filter((f) => f.type === type && !f.internal_of));
+  const mine = changedLast((files ?? []).filter((f) => (f.type === type || also.includes(f.type)) && !f.internal_of));
   const open = (f: FileRec) => { wm.setResource(winId, { type: f.type, id: f.id }); };
   const b = useBrowser({
-    root, keep: `start-${type}`, columns: `start-${type}`, offer: [type], folder: null, ordered: true, own: (narrowed) => (narrowed || listed ? mine : mine.slice(0, START_FILES)),
+    root, keep: `start-${type}`, columns: `start-${type}`, offer: [type, ...also], folder: null, ordered: true, own: (narrowed) => (narrowed || listed ? mine : mine.slice(0, START_FILES)),
     first: { view: "cards" }, meta: (f) => day(changed(f)), ...listed, onOpen: open,
   });
-  useEffect(() => { setTitle(kind.label); setRoute(""); }, [type]);
+  useEffect(() => { setTitle(also.length ? kind.plural : kind.label); setRoute(""); }, [type]);
   const { chosen } = b;
-  const create = async () => {
+  const create = async (type: string) => {
     setBusy(true);
     b.setQ("");
     const f = await b.naming.make(root, type, null);
@@ -85,16 +87,19 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCre
     clear: () => { if (b.sel.length || b.cur) b.clear(); else return false; },
   }));
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
-  const make = canCreate && <Button size="sm" variant="primary" icon="plus" disabled={busy} onClick={() => void create()}>New {kind.label.toLowerCase()}</Button>;
+  const make = canCreate && <Button size="sm" variant="primary" icon="plus" disabled={busy} onClick={() => void create(type)}>New {kind.label.toLowerCase()}</Button>;
+  const makeAlso = canCreate && also.map((t) => <Button key={t} size="sm" icon="plus" disabled={busy} onClick={() => void create(t)}>New {kindOf(t).label.toLowerCase()}</Button>);
+  /** How many of each type there are, where the app lists more than one. */
+  const each = [type, ...also].map((t) => { const k = kindOf(t), m = mine.filter((f) => f.type === t).length; return count(m, k.label.toLowerCase(), k.plural.toLowerCase()); }).join(" · ");
   const n = b.items.length, all = mine.length;
   return (
     <FileBrowser {...b.listing} inspector={<FileInspector b={b} root={root} projectId={projectId} rootLabel={project} title={kind.plural} open={open} />}
-      frame={{ kind: "window", slate: appSlate(app), name: kind.plural, action: <>{action}{make}</>, dock: { layout: panels, onLayoutChange: setPanels, onReset: resetPanels }, panels: { inspector: { id: "info" } } }}
+      frame={{ kind: "window", slate: appSlate(app), name: kind.plural, action: <>{action}{makeAlso}{make}</>, dock: { layout: panels, onLayoutChange: setPanels, onReset: resetPanels }, panels: { inspector: { id: "info" } } }}
       tools={<>{b.searchBox}{entry && <Button size="sm" variant="quiet" icon="folder-open" onClick={() => { launch({ app: "files", state: { entry } }); }}>Browse in Files</Button>}</>}
       views={b.viewSwitch()}
       item={(id) => { const f = b.map.get(id)!; return { onPointerDown: (e: PointerEvent) => ops.dragFiles(e, b.map, () => group(f)), onContextMenu: (e: MouseEvent) => menu(f, e) }; }}
       empty={b.narrowed ? <EmptyState icon="search" title="Nothing matches" action={<Button size="sm" onClick={() => b.setQ("")}>Clear the search</Button>} />
         : <EmptyState icon={kind.glyph} title={`No ${plural} yet`} action={make || undefined}>{canCreate ? "" : `${kind.plural} are imported in Files.`}</EmptyState>}
-      status={<>{b.narrowed ? `${n} of ${count(all, kind.label.toLowerCase(), plural)} match${n === 1 ? "es" : ""}` : !all ? `No ${plural}` : n < all ? `${n} of ${all} ${plural}, changed last` : all === 1 ? `1 ${kind.label.toLowerCase()}` : `${all} ${plural}`}{b.sel.length > 0 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />
+      status={<>{b.narrowed ? `${n} of ${count(all, kind.label.toLowerCase(), plural)} match${n === 1 ? "es" : ""}` : !all ? `No ${plural}` : also.length ? each : n < all ? `${n} of ${all} ${plural}, changed last` : all === 1 ? `1 ${kind.label.toLowerCase()}` : `${all} ${plural}`}{b.sel.length > 0 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />
   );
 }

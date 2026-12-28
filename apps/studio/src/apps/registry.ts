@@ -7,6 +7,7 @@ import { FilesApp, filesFromRoute } from "./FilesApp";
 import { PhotoApp } from "./PhotoApp";
 import { SketchApp } from "./SketchApp";
 import { BoardApp } from "./BoardApp";
+import { CompositionApp, compositionFromRoute } from "./CompositionApp";
 import { ScriptApp } from "./ScriptApp";
 import { ShotApp } from "./ShotApp";
 import { TimelineApp, timelineFromRoute } from "./TimelineApp";
@@ -77,6 +78,8 @@ const APPS: AppDef[] = [
   { id: "devices", name: "Devices", glyph: "mobile", color: 9, tier: "core", singleton: true, opens: ["device"], defaultSize: { w: 1040, h: 720 }, minSize: { w: 600, h: 400 }, component: DevicesApp, about: "Your phones and tablets: their tabs and camera layout" },
   { id: "sketch", name: "Sketch", glyph: "brush", color: 7, tier: "core", singleton: false, opens: ["sketch"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: SketchApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "sketch", id: rest } : null }), about: "Draw on a paper or on a photo" },
+  { id: "composition", name: "Compositions", glyph: "composition", color: 7, tier: "core", singleton: false, opens: ["composition", "template"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 720, h: 480 }, component: CompositionApp,
+    fromRoute: compositionFromRoute, about: "Drawings made once and placed in many files, and templates several of them come from" },
   { id: "board", name: "Board", glyph: "board", color: 13, tier: "core", singleton: false, opens: ["board"], defaultSize: { w: 1400, h: 860 }, minSize: { w: 720, h: 480 }, component: BoardApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "board", id: rest } : null }), about: "Files laid out on an endless surface, with drawings between them" },
   { id: "script", name: "Script", glyph: "script", color: 14, tier: "core", singleton: false, opens: ["script"], defaultSize: { w: 1400, h: 880 }, minSize: { w: 640, h: 420 }, component: ScriptApp,
