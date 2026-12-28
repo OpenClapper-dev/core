@@ -47,6 +47,18 @@
 .oc-table tbody tr[aria-selected="true"] td{background:var(--selection)}
 @media (hover:hover){.oc-table tbody tr[aria-selected="true"]:hover td{background:var(--selection-hover)}}
 .oc-table tbody tr[aria-selected="true"]:active:not(:has(:is(button,input,a,[role=button]):active)) td{background:var(--selection-pressed)}
+/* Rows with an order of their own (#633): the grip that leads each, dashed while the order cannot be changed; what stands
+   between two rows; a heading across the columns; the row on the pointer. */
+.oc-table__lead{width:28px;padding:0!important}
+.oc-table__rowgrip{display:grid;place-items:center;width:28px;height:100%;min-height:var(--control-h);color:var(--text-secondary);cursor:grab;touch-action:none}
+@media (hover:hover){.oc-table__rowgrip:not(.is-off):hover{background:var(--wash-strong-hover);color:var(--text)}}
+.oc-table__rowgrip:not(.is-off):active{background:var(--wash-strong-pressed);cursor:grabbing}
+.oc-table__rowgrip:focus-visible{outline:0;box-shadow:var(--ring-inset)}
+.oc-table__rowgrip.is-off{color:var(--text-disabled);cursor:default}
+.oc-table__rowgrip.is-off>.oc-icon{border:var(--border-w) dashed var(--text-disabled);border-radius:var(--radius-xs)}
+.oc-table tbody tr.oc-table__above{cursor:default}
+.oc-table tbody tr.oc-table__above>td{height:auto;padding:0;border-bottom:0;background:none!important}
+.oc-table__liftedrow{table-layout:fixed;border:var(--border-w) solid var(--border-window-focused);border-radius:var(--radius-control);background:var(--surface-raised)}
 .oc-thumb{display:flex;flex-direction:column;gap:var(--space-2);min-width:0;padding:0;border:0;background:transparent;color:var(--text);font:var(--weight-regular) var(--font-size-sm)/var(--leading-ui) var(--font-sans);text-align:left;cursor:default}
 .oc-thumb__img{position:relative;aspect-ratio:3/2;overflow:hidden;border-radius:2px;background:var(--photo-bg)}
 .oc-thumb__img>img{display:block;width:100%;height:100%;object-fit:contain}

@@ -11,7 +11,7 @@ function Arranging() {
   const fill = { padding: 8, color: "var(--text-secondary)" };
   return (
     <>
-      <L>dock · drag a panel by its grip onto an edge, a half of another panel, or its tabs · grip focused: ← → ↓ move it, Alt ← → among its tabs, Enter folds it</L>
+      <L>dock · drag a panel by its grip onto an edge, a half of another panel, or its tabs · grip focused: ← → ↑ ↓ move it, Alt ← → among its tabs, Enter folds it</L>
       <div style={{ display: "flex", height: 190, border: "1px solid var(--border-window)", borderRadius: 6, overflow: "hidden", marginBottom: 12 }}>
         <Dock layout={layout} onLayoutChange={setLayout} zoneSizes={{ left: 120, right: 150, bottom: 70 }} panels={[
           { id: "folders", title: "Folders", icon: "folder", body: <div style={fill}>Tree</div> },

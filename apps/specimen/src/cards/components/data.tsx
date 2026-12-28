@@ -1,5 +1,5 @@
 // Port of components/data/data.card.html.
-import { AppIcon, Badge, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceBadge, DeviceCard, Segmented, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, Table, ThumbnailTile, colorCss, type ChosenColor, type CollectionMark, type IconName } from "@openclapper/design";
+import { AppIcon, Badge, BatteryBar, Button, ColorChooser, ConnectionMark, DeviceBadge, DeviceCard, Segmented, Slider, Switch, CollectionTag, EmptyState, FileCard, FileGrid, List, ListRow, MapControl, MapPin, Table, ThumbnailTile, colorCss, moved, type ChosenColor, type CollectionMark, type IconName } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
@@ -75,6 +75,24 @@ function Devices() {
   );
 }
 
+/** Rows with an order of their own: grips, lines between the rows, a heading across the columns; sorted, the grips are off. */
+function Ordered() {
+  const [rows, setRows] = useState([{ id: "a", name: "Wide, from the pier", min: 20 }, { id: "b", name: "Close, the rope", min: 15 }, { id: "h", name: "After lunch", min: null }, { id: "c", name: "Gulls lift off", min: 25 }, { id: "d", name: "She waits", min: 40 }]);
+  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | undefined>();
+  const [sel, setSel] = useState<string[]>([]);
+  const shown = sort ? [...rows].sort((a, b) => ((a.min ?? 999) - (b.min ?? 999)) * (sort.dir === "asc" ? 1 : -1)) : rows;
+  return (
+    <>
+      <L>table · rows in an order of their own: drag the grip, or Alt ↑ ↓ on it · a line above a row, a heading across the columns · sorted, the grips are off</L>
+      <div style={{ marginBottom: 10 }}><Table selectable selected={sel} onSelect={setSel} sort={sort} onSort={(s) => setSort(sort?.dir === "desc" ? undefined : s)}
+        order={{ onMove: (from, to) => setRows((r) => moved(r, from, to)), off: sort && "Sorted: the order cannot be changed" }}
+        above={(id) => (!sort && id === "c" ? <div style={{ padding: "3px 8px", background: "var(--surface-sunken)", fontSize: 11 }}>Sunset 16:06</div> : null)}
+        across={(id) => (id === "h" ? { from: "name", to: "name", body: <strong>After lunch</strong> } : null)}
+        columns={[{ key: "name", label: "Name" }, { key: "min", label: "Minutes", numeric: true, sortable: true, width: 120 }]} rows={shown.map((r) => ({ id: r.id, name: r.name, min: r.min ?? "–" }))} /></div>
+    </>
+  );
+}
+
 function Demo() {
   const [sel, setSel] = useState(["2"]);
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" }>({ key: "name", dir: "asc" });
@@ -95,6 +113,7 @@ function Demo() {
           { id: "aputure", collapsed: folded.includes("aputure"), onToggle: () => fold("aputure"), head: <>Aputure lights <Badge>2</Badge><span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="moon">Sleep all</Button></>, rows: [{ id: "g1", name: "MC 1", link: <ConnectionMark tone="ok" label="Connected" /> }, { id: "g2", name: "MC 2", link: <ConnectionMark tone="danger" label="Cannot connect" /> }] },
           { id: "bat", collapsed: folded.includes("bat"), onToggle: () => fold("bat"), head: <>Batteries <Badge>1</Badge><span style={{ flex: 1 }} /><Button size="sm" variant="quiet" icon="sun">Wake all</Button></>, rows: [{ id: "g3", name: "V-mount 1", link: <ConnectionMark tone="off" label="Asleep · not connecting" /> }] },
         ]} /></div>
+      <Ordered />
       <L>thumbnail tiles · map</L>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr) 1.4fr", gap: 8, alignItems: "start" }}>
         <ThumbnailTile name="IMG_0142.jpg" meta="24 mm · f/2.8" badges={["RAW"]}><Ph /></ThumbnailTile>

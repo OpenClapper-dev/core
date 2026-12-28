@@ -85,7 +85,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | `menu` | ⋯, always there. The frame adds "Reset panels" when the window has panels. Duplicate and Delete live here, never as toolbar buttons |
 
 - **A second bar** (`second`) under the toolbar is for a transport or for filters.
-- **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes) are a panel at the bottom.
+- **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes, a shooting day) are a panel at the bottom. The person moves any of them: to the left, the right, above or below the middle, beside another panel or into its tabs.
 - **The status bar** (`status`) is in every window: a count, the selection, facts about what is open.
 - **Two wide sides** (`dock.oneSide`): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some.
 - **Where the panels sit** is kept with the account under the app's id: `usePanels(app, initial, variant?)` (`apps/studio/src/panels.ts`) hands `dock` its layout, setter and reset. `Dock` itself is controlled and keeps nothing.
@@ -163,7 +163,7 @@ What every control does when it is pointed at, focused, pressed, chosen or off (
 A field whose value goes to the server never sends a request per key or per pointer move (#593). Several under way at once arrive in any order, and each answer puts an older value back into the field.
 
 - **Text and numbers** keep their own text while they are typed in and are saved on blur and Enter. Esc puts the stored value back; so does a blank text where one is needed, or one that cannot be saved.
-  `TextInput` with `onCommit` (`required`: never blank; `check`: what can be saved), `TextArea` with `onCommit` (Enter is a new line), `NumberInput` with `commitOnBlur` (`onClear`: may be emptied; an arrow key held down is one change). A field drawn by hand takes the same from `useCommit`. Nobody writes a draft state of their own. Answer the save's promise from `onCommit`: the field then shows what was typed until the save has settled.
+  `TextInput` with `onCommit` (`required`: never blank; `check`: what can be saved), `TextArea` with `onCommit` (Enter is a new line), `NumberInput` with `commitOnBlur` (`onClear`: may be emptied; an arrow key held down is one change; `mixed`: it stands for several things whose numbers differ). A field drawn by hand takes the same from `useCommit`. Nobody writes a draft state of their own. Answer the save's promise from `onCommit`: the field then shows what was typed until the save has settled.
 - **What is dragged** is saved once, when it is let go. `ColorChooser` and `ColorPicker` tell every colour on the way through `onInput` (show it, never save it) and the chosen one through `onChange`. A `Slider` calls `onChange` with every move: fine for a view or for a document held in the window, not for a request.
 - **Saves of one thing go out one after the other**, the newest replacing the one that waits, and nothing read meanwhile replaces what is being edited. In the Studio (`apps/studio/src/saving.ts`, `files.ts`): every change of a file goes through `saveFile` (or `rename`, `saveBody`, `changeBody`), anything else through `saveInOrder`; `usePending` shows a change at once and holds it until its saves have settled.
 - **A document held in the window** (a sketch, a timeline, a flow, a layout, a remote) changes with every key and move and is saved a moment after the last one. Its fields need none of the above; its saves go through `saveFile` too.
@@ -191,6 +191,8 @@ A field whose value goes to the server never sends a request per key or per poin
 ## Columns
 
 **Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". The file browser is the one list with optional columns so far.
+
+**A list in an order of its own** (a day's shots, #633) is a `Table` with `order`: a grip leads every row, dragged or moved with Alt and an arrow on it. `above` puts a line between two rows across all columns, `across` a heading in place of a row's cells. Sorted by a column, such a list is a view: `order.off` says why the grips are off, and the app offers to make the view the order.
 
 ## Dates and times
 

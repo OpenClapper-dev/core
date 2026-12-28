@@ -1,5 +1,5 @@
-import type { ComponentChildren, JSX } from "preact";
-import { useRef } from "preact/hooks";
+import type { ComponentChildren, JSX, VNode } from "preact";
+import { useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import { moved, useSort } from "../drag/useSort";
 import { dragBorder } from "../layout/useGrip";
@@ -62,6 +62,16 @@ export interface TableProps extends Omit<JSX.HTMLAttributes<HTMLTableElement>, "
    * menu; `fit` sizes that column to its widest cell, through `onResize`.
    */
   onHeaderMenu?: (at: HeaderMenuAt, column: string | null, fit: (() => void) | null) => void;
+  /**
+   * The rows have an order of their own (#633): a grip leads each one, dragged or moved with Alt and an arrow on it.
+   * `off` says why that cannot be done just now (the view is sorted): the grips stay, dashed, with it as their tooltip.
+   * Not with `groups`.
+   */
+  order?: { onMove: (from: number, to: number) => void; off?: string };
+  /** What stands between a row and the one before it, across all columns (a time of day the list passes): no row, never selected, and it goes with its row when that is dragged. */
+  above?: (id: string) => ComponentChildren;
+  /** A row that is no record among the others (a heading): `body` stands in place of its cells from the column `from` up to `to`. */
+  across?: (id: string) => { from: string; to: string; body: ComponentChildren } | null;
 }
 /** Where a header's menu opens; `keyboard`: it was asked for with a key, so the menu takes the focus. */
 export interface HeaderMenuAt { x: number; y: number; keyboard: boolean }
@@ -96,14 +106,20 @@ function Grip({ th, onDone }: { th: () => HTMLTableCellElement | null; onDone: (
   return <span className="oc-table__grip" role="separator" aria-orientation="vertical" title="Drag to resize the column" onPointerDown={down} onClick={(e) => e.stopPropagation()} />;
 }
 
-export function Table({ columns = [], rows: flat = [], groups, sort, onSort, selected = [], onSelect, cursor, selectable, onCursor, onOpen, rowProps, onResize, onReorder, onHeaderMenu, className, ...rest }: TableProps) {
+export function Table({ columns = [], rows: flat = [], groups, sort, onSort, selected = [], onSelect, cursor, selectable, onCursor, onOpen, rowProps, onResize, onReorder, onHeaderMenu, order: rowOrder, above, across, className, ...rest }: TableProps) {
   const emit = (ids: string[]) => onSelect && onSelect(ids);
   const ths = useRef(new Map<string, HTMLTableCellElement>());
   // The headers are the items; the cells below follow when the header is dropped.
   const order = useSort("x", (from, to) => onReorder?.(moved(columns.map((c) => c.key), from, to)));
   const fixed = !!onResize;
+  // The rows' own order: each row is a `tbody`, so what stands above it moves along.
+  const sorting = useSort("y", (from, to) => rowOrder?.onMove(from, to));
+  const table = useRef<HTMLTableElement>(null);
+  /** The columns' widths while a row is dragged: the lifted one is a table of its own. */
+  const [widths, setWidths] = useState<number[]>([]);
+  const lead = rowOrder ? 1 : 0, span = columns.length + lead + (fixed ? 1 : 0);
   const headerMenu = (at: HeaderMenuAt, th: Element | null) => {
-    const el = th as HTMLTableCellElement | null, key = el ? columns[el.cellIndex]?.key ?? null : null;
+    const el = th as HTMLTableCellElement | null, key = el ? columns[el.cellIndex - lead]?.key ?? null : null;
     onHeaderMenu!(at, key, key && onResize ? () => onResize(key, fitWidth(el!)) : null);
   };
   const menuKey = (e: JSX.TargetedKeyboardEvent<HTMLTableCellElement>) => {
@@ -113,7 +129,22 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
     headerMenu({ x: r.left, y: r.bottom, keyboard: true }, e.currentTarget);
   };
   const rows = groups ? groups.flatMap((g) => (g.collapsed ? [] : g.rows)) : flat;
-  const row = (r: TableRow) => {
+  const grip = (i: number, ghost?: boolean) => (rowOrder!.off
+    ? <span className="oc-table__rowgrip is-off" title={rowOrder!.off}><Icon name="grip" /></span>
+    : <span className="oc-table__rowgrip" role="button" tabIndex={ghost ? undefined : 0} aria-label="Move the row" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="Drag to move the row" onKeyDown={sorting.keys(i)}
+        onPointerDown={(e) => { setWidths([...table.current!.tHead!.rows[0].cells].map((c) => c.getBoundingClientRect().width)); sorting.start(i)(e); }}><Icon name="grip" /></span>);
+  /** A row's cells; those a heading replaces are one. */
+  const cells = (r: TableRow, i: number, ghost?: boolean) => {
+    const wide = across?.(r.id), from = wide ? columns.findIndex((c) => c.key === wide.from) : -1, to = wide ? columns.findIndex((c) => c.key === wide.to) : -1;
+    return <>
+      {rowOrder && <td className="oc-table__lead">{grip(i, ghost)}</td>}
+      {columns.map((c, k) => (wide && from >= 0 && k >= from && k <= to
+        ? k === from && <td key={c.key} colSpan={to - from + 1} className="oc-table__across">{wide.body}</td>
+        : <td key={c.key} className={cx(c.numeric && "is-num", c.mono && "is-mono")}>{r[c.key]}</td>))}
+      {fixed && <td className="oc-table__fill" />}
+    </>;
+  };
+  const row = (r: TableRow, i: number) => {
     const sel = selected.includes(r.id);
     const { className: rowClass, onClick: also, ...more } = rowProps?.(r.id) ?? {};
     const click = (e: JSX.TargetedMouseEvent<HTMLTableRowElement>) => {
@@ -123,14 +154,25 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
     };
     return (
       <tr key={r.id} {...more} data-row-id={r.id} aria-selected={sel} className={cx(cursor === r.id && "is-cursor", rowClass as string | undefined)} onClick={click} onDblClick={onOpen ? () => onOpen(r.id) : undefined}>
-        {columns.map(c => <td key={c.key} className={cx(c.numeric && "is-num", c.mono && "is-mono")}>{r[c.key]}</td>)}
-        {fixed && <td className="oc-table__fill" />}
+        {cells(r, i)}
       </tr>
     );
   };
+  /** A row with what stands above it, as one block. */
+  const block = (r: TableRow, i: number): VNode => {
+    const over = above?.(r.id);
+    return <tbody key={r.id} data-sort={rowOrder ? "row" : undefined} style={rowOrder && sorting.style(i)}>{over && <tr className="oc-table__above"><td colSpan={span}>{over}</td></tr>}{row(r, i)}</tbody>;
+  };
+  const lifted = (i: number) => (
+    <table className={cx("oc-table oc-table__liftedrow", className)} style={{ ...(rest.style as object | undefined), minWidth: 0 }}>
+      <colgroup>{widths.map((w, k) => <col key={k} style={{ width: w }} />)}</colgroup>
+      <tbody><tr className={rowProps?.(rows[i].id)?.className as string | undefined}>{cells(rows[i], i, true)}</tr></tbody>
+    </table>
+  );
   return (
-    <table role="grid" className={cx("oc-table", fixed && "is-fixed", className)} {...rest}>
+    <table ref={table} role="grid" className={cx("oc-table", fixed && "is-fixed", className)} {...rest}>
       <thead><tr title={onHeaderMenu ? "Right-click for columns" : undefined} onContextMenu={onHeaderMenu ? (e) => { e.preventDefault(); headerMenu({ x: e.clientX, y: e.clientY, keyboard: false }, (e.target as Element).closest("th")); } : undefined}>
+        {rowOrder && <th className="oc-table__lead" aria-label="Order" />}
         {columns.map((c, i) => {
           const dir = sort && sort.key === c.key ? sort.dir : null;
           return (
@@ -151,14 +193,15 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
       {groups ? groups.map((g) => (
         <tbody key={g.id} className="oc-table__group">
           <tr className={cx("oc-table__group-head", g.onToggle && "is-foldable")} onClick={g.onToggle ? (e) => { if (!(e.target as Element).closest("button, a, input, select") || (e.target as Element).closest(".oc-table__fold")) g.onToggle!(); } : undefined}>
-            <th scope="rowgroup" colSpan={columns.length + (fixed ? 1 : 0)}><div className="oc-table__group-row">
+            <th scope="rowgroup" colSpan={span}><div className="oc-table__group-row">
               {g.onToggle && <button type="button" className="oc-table__fold" aria-expanded={!g.collapsed} aria-label={g.collapsed ? "Unfold the group" : "Fold the group"}><Icon name={g.collapsed ? "chevron-right" : "chevron-down"} size={14} /></button>}
               {g.head}
             </div></th>
           </tr>
           {!g.collapsed && g.rows.map(row)}
         </tbody>
-      )) : <tbody>{rows.map(row)}</tbody>}
+      )) : rowOrder || above ? rows.map(block) : <tbody>{rows.map(row)}</tbody>}
+      {rowOrder && sorting.ghost(lifted)}
     </table>
   );
 }
