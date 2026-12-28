@@ -4,7 +4,7 @@
 // Everything a widget shows and how it is shaped comes from @openclapper/ext-flows, so the phone's Stage view shows
 // the same.
 import { useEffect, useState } from "preact/hooks";
-import { Button, cx, Dialog, Icon, NumberInput, Popover, Segmented, Slider } from "@openclapper/design";
+import { Button, cx, Dialog, dragKind, dragThing, Icon, NumberInput, Popover, Segmented, Slider } from "@openclapper/design";
 import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, StencilPicker, toPx, TOOLS, ZoomButtons, type Draw, type DrawHint, type DrawTool, type DrawView, type P, type Unit } from "@openclapper/draw";
 import type { ComponentChildren, JSX } from "preact";
 import { modelOf } from "@openclapper/ext-hardware";
@@ -28,7 +28,7 @@ const isLight = (t: FlowTrack) => modelOf(t.model)?.type === "light";
 /** A light that is placed by itself: not one of a composition, which stands with it. */
 const isOwnLight = (t: FlowTrack) => isLight(t) && !t.from;
 const trackInk = (t: FlowTrack | undefined) => (t?.color !== undefined ? STAGE_TRACK_COLOURS[t.color] : STAGE_INK.rim);
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /** The paper in the stage's units (packages/ext-flows, STAGE_W), what the drawing module measures in: a square is as large on every paper. */
 export const stagePaper = (s: FlowStage) => { const w = STAGE_W * stageScale(s); return { w, h: w / s.aspect }; };
@@ -253,23 +253,12 @@ export function StagePane(p: StagePaneProps) {
   );
 }
 
+/** A light track dragged onto the paper. */
+export const LIGHT = dragKind<string>("flow-light");
 /** The panel "Place a light": the flow's light tracks, dragged onto the paper or placed in its middle. */
-export function PlacePalette({ flow, stage, editing, at, onPlace, onLocate }: { flow: Flow; stage: FlowStage; editing: boolean; /** The point of the paper under the pointer. */ at: (e: PointerEvent) => P; onPlace: (track: string, at?: P) => void; onLocate: (track: string) => void }) {
+export function PlacePalette({ flow, stage, editing, onPlace, onLocate }: { flow: Flow; stage: FlowStage; editing: boolean; onPlace: (track: string) => void; onLocate: (track: string) => void }) {
   const lights = flow.tracks.filter(isOwnLight), cams = flow.tracks.filter((t) => !isLight(t));
-  const drag = (e: PointerEvent, tr: FlowTrack) => {
-    if (e.button > 0 || !editing || (e.target as HTMLElement).closest("button")) return;
-    e.preventDefault();
-    const ghost = document.createElement("div");
-    ghost.className = "fl-ghost"; ghost.textContent = tr.name; document.body.appendChild(ghost);
-    const mv = (ev: PointerEvent) => { ghost.style.left = `${ev.clientX}px`; ghost.style.top = `${ev.clientY}px`; };
-    const end = (ev: PointerEvent) => {
-      document.removeEventListener("pointermove", mv); document.removeEventListener("pointerup", end); ghost.remove();
-      if (!document.elementFromPoint(ev.clientX, ev.clientY)?.closest(".fl-paper")) return;
-      const q = at(ev);
-      onPlace(tr.id, [clamp01(q[0]), clamp01(q[1])]);
-    };
-    mv(e); document.addEventListener("pointermove", mv); document.addEventListener("pointerup", end);
-  };
+  const drag = (e: PointerEvent, tr: FlowTrack) => { if (editing && !(e.target as HTMLElement).closest("button")) dragThing(e, () => LIGHT.of(tr.id, { icon: <Icon name="light-fixture" />, name: tr.name })); };
   return (
     <ul className="fl-pal">
       {lights.map((tr) => {

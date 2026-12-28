@@ -5,6 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppFrame, AppIcon, Button, Checkbox, colorCss, cx, dockShow, DropdownMenu, EmptyState, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type DockSheets, type Dragged, type FrameMenuItem, type SavedState,
+  useView,
 } from "@openclapper/design";
 import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
@@ -132,7 +133,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
 
   // ---------- The surface ----------
   /** The room the board is seen in, in px of the screen. */
-  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null), win = useView();
   const boxesOf = (os: readonly DrawObject[]) => boundsOf(os.filter((o) => o.kind !== "group").map((o) => ({ x: o.x * BOARD_UNIT, y: o.y * BOARD_UNIT, w: o.w * BOARD_UNIT, h: o.h * BOARD_UNIT, rot: o.rot })));
   /** The view with these objects in it, no larger than life. */
   const fittedOn = (os: readonly DrawObject[]) => (room && os.some((o) => o.kind !== "group") ? viewOn(boxesOf(os), room, { min: ZOOM.min, max: 1 }) : { z: 1, x: 0, y: 0 });
@@ -142,10 +143,10 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     const el = view.fit.current;
     if (!el) return;
     page.current = el.ownerDocument;
-    const read = () => setRoom({ w: el.clientWidth, h: el.clientHeight }), watch = new (viewOf(el).ResizeObserver)(read);
+    const read = () => setRoom({ w: el.clientWidth, h: el.clientHeight }), watch = new win.ResizeObserver(read);
     read(); watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [win]);
   // It opens with everything on it in view.
   const opened = useRef(false);
   useEffect(() => { if (room && room.w > 0 && !opened.current) { opened.current = true; view.reset(); } }, [room]);

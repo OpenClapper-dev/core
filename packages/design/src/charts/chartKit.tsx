@@ -1,6 +1,7 @@
 // Shared chart helpers (not a public component).
 import type { ComponentChildren, RefObject } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useView } from "../core/view";
 
 /** Series: `key` in each data row, `label` for legend and tooltip, `color` 1–5 (chart tokens) or a CSS colour. */
 export interface ChartSeries { key: string; label?: string; color?: number | string }
@@ -22,16 +23,15 @@ export function niceMax(v: number) {
 /** The element's width, kept current by a ResizeObserver, so an SVG chart can draw in pixels. */
 export function useWidth(fallback?: number): [RefObject<HTMLDivElement>, number] {
   const ref = useRef<HTMLDivElement>(null);
-  const [w, setW] = useState(fallback || 400);
+  const [w, setW] = useState(fallback || 400), view = useView();
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
     const m = () => { if (el.clientWidth) setW(el.clientWidth); };
     m();
-    if (typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver(m); ro.observe(el);
+    const ro = new view.ResizeObserver(m); ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [view]);
   return [ref, w];
 }
 

@@ -332,9 +332,16 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **The browser's drag and drop** (`draggable`, `dataTransfer`) is only for files coming in from the computer (Files' `fromComputer`): its ghost cannot be styled and nothing can move aside.
 
-**Several OS windows** (#567): a Studio window may one day stand in an OS window of its own, with its own `document`. New and touched code in shared UI never reaches for the global `document` or `window`: listeners, portals, `elementFromPoint` and timers go through the element (`el.ownerDocument`, `viewOf(el)`, `layerOf(el)` for what is drawn over everything). `scripts/page-globals.test.mjs` counts what is left per file in `packages/design/src`, `packages/draw/src` and `apps/studio/src/wm` against `scripts/page-globals.json`: a count may go down (lower the number there), never up.
+**Several OS windows** (#567): one app draws into several browser windows, each with its own `document`, and a window's elements are moved from one to another while they stay mounted. So no UI code uses the global `document` or `window`:
+- **In an event or a drag** go through the element: `el.ownerDocument`, `viewOf(el)` (listeners, `getComputedStyle`, `innerWidth`, `elementFromPoint`), `layerOf(el)` for what is drawn over everything.
+- **In an effect that binds something to the window** (a listener, a `ResizeObserver`) take `const view = useView()` and name `view` among its dependencies: what it bound to the old window hears nothing in the new one. An observer is `new view.ResizeObserver(…)`; one of the global page is only told when that page draws.
+- **Never `instanceof HTMLElement` or `instanceof Event`**: an event of another window is of that window's class. Ask for `tagName`, `type`, or a member.
+- **What has no element** (the keys, a toast, the clipboard, a download) is in `apps/studio/src/pages.ts`: `eachPage`, `activePage`, `copyText`, `download`. What belongs to the page the app runs in (`pagehide`, the address bar) says so: `main`.
+- **Leaflet** listens on the document it was loaded in; `draggedIn` (`places/map.tsx`) hands it the drags of a map that stands elsewhere.
 
-**Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage.
+`scripts/page-globals.test.mjs` fails on a page global in `packages/design/src`, `packages/draw/src` and `apps/studio/src`; an exception would be recorded in `scripts/page-globals.json` (there is none).
+
+**Not on these yet**, until they are rebuilt: the Flows lanes.
 
 **On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room. The scroll view around it gets `useDragScroll` (`Screen`'s `drag`): it is held while a row is dragged, and scrolls when the row comes near its top or bottom. Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
 

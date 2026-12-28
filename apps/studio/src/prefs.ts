@@ -3,6 +3,7 @@ import type { DockLayout } from "@openclapper/design";
 import { knownPreferences, TEXT_SIZE } from "@openclapper/model";
 import { get, putFile, type FileRec } from "./api";
 import { saveInOrder } from "./saving";
+import { main } from "./pages";
 import { getTheme, onTheme, setTheme, type Theme } from "./theme";
 
 /**
@@ -139,7 +140,7 @@ export function setPrefs(change: Partial<Prefs>) {
 // The theme has switches of its own (the taskbar, the palette); whatever sets it, it is a preference.
 onTheme((t) => { if (!hosted && prefs.theme !== t) setPrefs({ theme: t }); });
 // A change made just before the page closes is sent on its way.
-if (typeof window !== "undefined") window.addEventListener("pagehide", () => { if (state === "unsaved") { clearTimeout(timer); void save(); } });
+main?.addEventListener("pagehide", () => { if (state === "unsaved") { clearTimeout(timer); void save(); } });
 
 export function usePrefs(): Prefs {
   const [, tick] = useState(0);

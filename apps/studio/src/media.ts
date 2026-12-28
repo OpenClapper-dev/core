@@ -2,6 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { readExif, readoutOf, takenAt, type Exif } from "@openclapper/model";
 import { ApiError, send, type Root } from "./api";
 import * as store from "./files";
+import { main } from "./pages";
 
 /**
  * Importing photos in the Studio (docs/rewrite/01-media.md). The browser makes what the server does
@@ -189,7 +190,7 @@ export function importFiles(root: Root, files: Iterable<File>, container: string
 }
 
 /** Before the page closes with uploads still running: the browser asks the person to stay. */
-if (typeof window !== "undefined") window.addEventListener("beforeunload", (e) => { if (jobs.some((j) => j.state !== "stuck")) e.preventDefault(); });
+main?.addEventListener("beforeunload", (e) => { if (jobs.some((j) => j.state !== "stuck")) e.preventDefault(); });
 
 /** The URL of a photo's image in a size. */
 export const imageUrl = (id: string, size: "thumbnail" | "preview" | "original" = "preview") => `/api/photos/${id}/image?size=${size}`;

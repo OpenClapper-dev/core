@@ -5,13 +5,14 @@ import type { FileRec } from "../api";
 import { loadFiles, rootOf } from "../files";
 import { toastError } from "../hosts";
 import { saveInOrder } from "../saving";
+import { main } from "../pages";
 import { FramesDraft, type FramesDoc } from "./draft";
 
 // One draft per photo for the whole page: stepping on or closing the window leaves nothing unsaved.
 const drafts = new Map<string, FramesDraft>();
 const listeners = new Set<() => void>();
 const told = () => { for (const cb of listeners) cb(); };
-window.addEventListener("pagehide", () => { for (const d of drafts.values()) void d.flush(); });
+main?.addEventListener("pagehide", () => { for (const d of drafts.values()) void d.flush(); });
 /** What was changed on a photo's frames is saved now; settles once it is. */
 export const saveFrames = (id: string): Promise<void> => drafts.get(id)?.flush() ?? Promise.resolve();
 

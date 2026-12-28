@@ -4,7 +4,7 @@
 // phone's web view: pointer events, so a finger works like the mouse.
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { AppIcon, Badge, BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx, useMarquee, type Slate } from "@openclapper/design";
+import { AppIcon, Badge, BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx, useMarquee, useView, type Slate } from "@openclapper/design";
 import { compareNames, effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
 import { clashes, effectRuns, fmtOffset, fmtSeconds, ownLevel, setTrackFlag, silences, groupLinks, moveTracks, mutedOf, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep, type Silence } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
@@ -72,12 +72,12 @@ export function Lanes(p: LanesProps) {
   const rulerRef = useRef<HTMLDivElement>(null);
   // The ruler's labels as dense as the room allows (#426): the finest step (half a second up) that leaves a label
   // at least 36 px; the ruler's width is followed as the window, the panels and the zoom change it.
-  const [rulerW, setRulerW] = useState(0);
+  const [rulerW, setRulerW] = useState(0), view = useView();
   useEffect(() => {
     const el = rulerRef.current; if (!el) return;
-    const ro = new ResizeObserver(() => setRulerW(el.clientWidth)); ro.observe(el);
+    const ro = new view.ResizeObserver(() => setRulerW(el.clientWidth)); ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [view]);
   const perSec = (rulerW - lead) / Math.max(1, flow.durationMs / 1000);
   const step = RULER_STEPS.find((x) => x * perSec >= 36) ?? RULER_STEPS[RULER_STEPS.length - 1];
   // A track or a group being dragged by its grip: the lanes show the order a drop there gives (moveTracks: a grouped
@@ -91,9 +91,9 @@ export function Lanes(p: LanesProps) {
   const timeAt = (clientX: number) => { const r = rulerRef.current!.getBoundingClientRect(); return Math.min(flow.durationMs, Math.max(0, snap(((clientX - r.left - lead) / (r.width - lead)) * flow.durationMs))); };
   const msPerPx = () => flow.durationMs / (rulerRef.current!.getBoundingClientRect().width - lead);
   const gesture: Gesture = (move, up) => {
-    const end = (e: PointerEvent) => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", end); up?.(e); };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
+    const end = (e: PointerEvent) => { view.removeEventListener("pointermove", move); view.removeEventListener("pointerup", end); up?.(e); };
+    view.addEventListener("pointermove", move);
+    view.addEventListener("pointerup", end);
   };
 
   // Rows slide from where they were to where the order puts them (each row and group head carries data-slide).

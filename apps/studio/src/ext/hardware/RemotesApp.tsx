@@ -14,6 +14,7 @@ import type { AppProps } from "../../apps/registry";
 import { fileSlate } from "../../fileKinds";
 import * as store from "../../files";
 import { confirm, toast, toastError } from "../../hosts";
+import { copyText, download } from "../../pages";
 import { usePanels } from "../../panels";
 import { RemoteView } from "./RemoteView";
 import { claim, useHardware } from "./link";
@@ -85,12 +86,11 @@ const importDevice = (f: FileRec): ImportDevice => ({ id: f.id, name: f.name, mo
 async function exportRemote(name: string, body: RemoteBody, devices: FileRec[], how: "file" | "copy") {
   const text = formatRemoteFile(name, body, (id) => { const d = devices.find((x) => x.id === id); return d ? String(bodyOf(d).model) : undefined; });
   if (how === "copy") {
-    try { await navigator.clipboard.writeText(text); toast(`“${name}” copied as JSON`, { tone: "success" }); } catch (e) { toastError(e); }
+    try { await copyText(text); toast(`“${name}” copied as JSON`, { tone: "success" }); } catch (e) { toastError(e); }
     return;
   }
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-  const a = document.createElement("a");
-  a.href = url; a.download = `${name.replace(/[\\/:*?"<>|]+/g, "-")}.json`; a.click();
+  download(url, `${name.replace(/[\\/:*?"<>|]+/g, "-")}.json`);
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

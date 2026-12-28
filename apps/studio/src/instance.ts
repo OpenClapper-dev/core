@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { fetchServerBuild } from "./api";
+import { main } from "./pages";
 
 /**
  * Which instance this Studio talks to: "" for production, the server's INSTANCE_LABEL otherwise
@@ -13,7 +14,7 @@ const listeners = new Set<(l: string) => void>();
 fetchServerBuild().then(
   (b) => {
     label = b.instance ?? "";
-    if (label) document.title = `${label[0].toUpperCase()}${label.slice(1)} · ${document.title}`;
+    if (label) main.document.title = `${label[0].toUpperCase()}${label.slice(1)} · ${main.document.title}`;
     for (const cb of listeners) cb(label);
   },
   () => {},

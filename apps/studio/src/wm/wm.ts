@@ -15,6 +15,8 @@ export interface ResourceRef { type: string; id: string }
 export type SnapHalf = "left" | "right";
 export type WinMode = "normal" | "max" | "snapped" | "min";
 export type SnapZone = SnapHalf | "max";
+/** The surface of every desk that is the Studio's own page. */
+export const MAIN = "main";
 
 /** A virtual desktop: its own windows, focus and side-by-side split. */
 export interface Desk {

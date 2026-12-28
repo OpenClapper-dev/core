@@ -4,12 +4,13 @@
 // now and after with what the change costs, and a proposed removal is never ticked. Nothing is saved
 // before "Apply".
 import { useState } from "preact/hooks";
-import { Badge, Button, Checkbox, Dialog, Icon, Segmented, TextArea, cx } from "@openclapper/design";
+import { Badge, Button, Checkbox, Dialog, Icon, Segmented, TextArea, useView, cx } from "@openclapper/design";
 import { FIELD_TYPES, fitValue, isChoice, optionId, planChange, type FieldType, type PropertyDef, type PropertyValue } from "@openclapper/model";
 import type { FileRec } from "../../api";
 import { kindOf } from "../../fileKinds";
 import { bin, loadRoot } from "../../files";
 import { toast, toastError } from "../../hosts";
+import { copyText } from "../../pages";
 import { createDefinition, heldValues, PROPERTY_TYPES, saveDefinition, type Definition } from "../../props";
 import { FieldPreview, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { usesOf } from "./Properties";
@@ -147,7 +148,7 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
   const [request, setRequest] = useState("");
   const [answer, setAnswer] = useState("");
   const [skip, setSkip] = useState<string[]>([]);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false), view = useView();
   const [busy, setBusy] = useState(false);
 
   const prompt = buildPrompt(mode, request, defs.filter((d) => !d.def.system));
@@ -156,8 +157,8 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
   const take = good.filter((i) => !skip.includes(i.key));
   const changed = good.filter((i) => i.kind === "changed"), fresh = good.filter((i) => i.kind === "new"), removed = good.filter((i) => i.kind === "removed");
   const copy = async () => {
-    try { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2500); }
-    catch { const el = document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast(`The browser did not allow copying: the prompt is selected, press ${keyLabel("Mod+c")}`, { tone: "warning" }); }
+    try { await copyText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2500); }
+    catch { const el = view.document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast(`The browser did not allow copying: the prompt is selected, press ${keyLabel("Mod+c")}`, { tone: "warning" }); }
   };
   const apply = async () => {
     setBusy(true);

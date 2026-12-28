@@ -1,34 +1,53 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { Button, Confirm, ContextMenu, Dialog, FormField, TextInput, Toast, type MenuItemData } from "@openclapper/design";
+import { Button, Confirm, ContextMenu, Dialog, FormField, TextInput, Toast, useView, viewOf, type MenuItemData } from "@openclapper/design";
+import { activePage, onActivePage, onPages, pageOf } from "./pages";
+import { MAIN } from "./wm/wm";
 
 /**
  * What any part of the Studio can ask of the shell without knowing where it is drawn: a toast, a
- * yes/no question, a one-line prompt, a menu at the pointer. The shell mounts `<Hosts />` once, above every window. No
- * browser dialogs anywhere (`window.confirm`, `alert`, `prompt`).
+ * yes/no question, a one-line prompt, a menu at the pointer. The shell mounts `<Hosts />` once per OS window, above every
+ * window in it; each thing shows in the one it was asked for in (`activePage`). No browser dialogs anywhere
+ * (`window.confirm`, `alert`, `prompt`).
  */
 type Tone = "info" | "success" | "warning" | "danger";
-interface ToastItem { id: number; text: string; tone?: Tone; action?: { label: string; onClick: () => void }; /** A long task's toast (#521): stays until ended, with its bar. */ progress?: { key: string; value: number; max: number } }
-interface ConfirmAsk { kind: "confirm"; title: string; message?: string; confirmLabel?: string; danger?: boolean; done: (ok: boolean) => void }
-interface PromptAsk { kind: "prompt"; title: string; label: string; value: string; confirmLabel: string; check?: (v: string) => string | null; done: (v: string | null) => void }
+interface ToastItem { id: number; page: string; text: string; tone?: Tone; action?: { label: string; onClick: () => void }; /** A long task's toast (#521): stays until ended, with its bar. */ progress?: { key: string; value: number; max: number } }
+interface ConfirmAsk { kind: "confirm"; page: string; title: string; message?: string; confirmLabel?: string; danger?: boolean; done: (ok: boolean) => void }
+interface PromptAsk { kind: "prompt"; page: string; title: string; label: string; value: string; confirmLabel: string; check?: (v: string) => string | null; done: (v: string | null) => void }
 
 /** A menu entry with what it does; separators and headings as in the design system's menu. */
 export type MenuEntry = (Extract<MenuItemData, { id: string }> & { run: () => void }) | Exclude<MenuItemData, { id: string }>;
 /** `right`: where a menu opened from a button ends when it has to open leftwards (the button's right edge). */
-interface OpenMenu { x: number; y: number; right?: number; /** Opened with a key: the menu takes the focus. */ keyboard?: boolean; items: MenuEntry[] }
+interface OpenMenu { page: string; x: number; y: number; right?: number; /** Opened with a key: the menu takes the focus. */ keyboard?: boolean; items: MenuEntry[] }
 
 let menu: OpenMenu | null = null;
-/** A dialog of an app's own making (a folder picker), drawn above every window until it closes itself. */
-let custom: { id: number; render: (close: () => void) => ComponentChildren } | null = null;
+/** Dialogs of an app's own making (a folder picker), drawn above every window until they close themselves; one per OS window. */
+let customs: { id: number; page: string; render: (close: () => void) => ComponentChildren }[] = [];
 let toasts: ToastItem[] = [];
-let ask: ConfirmAsk | PromptAsk | null = null;
+/** One question at a time in an OS window. */
+let asks: (ConfirmAsk | PromptAsk)[] = [];
 let seq = 0;
 const listeners = new Set<() => void>();
 const notify = () => { for (const cb of listeners) cb(); };
+// What showed in an OS window that is gone goes on in the Studio's own page: a question still waits for its answer.
+onPages(() => {
+  const home = <T extends { page: string }>(x: T): T => (pageOf(x.page) ? x : { ...x, page: MAIN });
+  if (menu && !pageOf(menu.page)) menu = null;
+  customs = customs.map(home); toasts = toasts.map(home); asks = asks.map(home);
+  notify();
+});
+// A menu closes with a press beside it, also in another OS window.
+onActivePage((page) => { if (menu && menu.page !== page) closeMenu(); });
+/** Asks in the OS window in use; a question that still stands there is taken back. */
+function put(q: ConfirmAsk | PromptAsk) {
+  for (const old of asks) if (old.page === q.page) old.done(null as never);
+  asks = [...asks.filter((x) => x.page !== q.page), q];
+  notify();
+}
 
 /** A short notice in the corner; with an action (Undo) it stays twice as long. The answer takes it away before its time. */
 export function toast(text: string, opts: { tone?: Tone; action?: { label: string; onClick: () => void } } = {}): () => void {
-  const item: ToastItem = { id: ++seq, text, ...opts };
+  const item: ToastItem = { id: ++seq, page: activePage(), text, ...opts };
   // The same notice again (a save failing on every keystroke) replaces the one shown instead of stacking up.
   const tasks = toasts.filter((t) => t.progress);
   toasts = [...tasks, ...toasts.filter((t) => !t.progress && !(t.text === text && t.tone === opts.tone && !t.action && !opts.action)).slice(-3), item];
@@ -45,7 +64,7 @@ const hiddenTasks = new Set<string>();
 export function taskToast(key: string, text: string, value: number, max: number) {
   if (hiddenTasks.has(key)) return;
   const at = toasts.find((t) => t.progress?.key === key);
-  const item: ToastItem = { id: at?.id ?? ++seq, text, progress: { key, value, max } };
+  const item: ToastItem = { id: at?.id ?? ++seq, page: at?.page ?? activePage(), text, progress: { key, value, max } };
   toasts = at ? toasts.map((t) => (t === at ? item : t)) : [...toasts, item];
   notify();
 }
@@ -67,20 +86,22 @@ function dismiss(id: number) {
 export const toastError = (e: unknown) => { const m = e instanceof Error ? e.message : String(e); toast(m.charAt(0).toUpperCase() + m.slice(1), { tone: "danger" }); };
 
 export function confirm(q: { title: string; message?: string; confirmLabel?: string; danger?: boolean }): Promise<boolean> {
-  return new Promise((done) => { ask?.done(null as never); ask = { kind: "confirm", ...q, done }; notify(); });
+  return new Promise((done) => put({ kind: "confirm", page: activePage(), ...q, done }));
 }
 
 /** One line of text, or null when it was cancelled. `check` returns what is wrong with a value, if anything. */
 export function prompt(q: { title: string; label: string; value?: string; confirmLabel?: string; check?: (v: string) => string | null }): Promise<string | null> {
-  return new Promise((done) => { ask?.done(null as never); ask = { kind: "prompt", value: "", confirmLabel: "Save", ...q, done }; notify(); });
+  return new Promise((done) => put({ kind: "prompt", page: activePage(), value: "", confirmLabel: "Save", ...q, done }));
 }
 
 /** Open a menu at the pointer (a right-click), or at a point (below a button, with its right edge for opening leftwards). Entries that are false are left out. */
 export function contextMenu(at: MouseEvent | { x: number; y: number; right?: number; keyboard?: boolean }, items: (MenuEntry | false | null | undefined)[]) {
-  if (at instanceof Event) at.preventDefault();
+  // Not `instanceof Event`: an event of another OS window is one of that window's.
+  if ("preventDefault" in at) at.preventDefault();
   const list = items.filter((i): i is MenuEntry => !!i);
   if (!list.length) return;
-  menu = "clientX" in at ? { x: at.clientX, y: at.clientY, items: list } : { x: at.x, y: at.y, right: at.right, keyboard: at.keyboard, items: list };
+  const page = activePage();
+  menu = "clientX" in at ? { page, x: at.clientX, y: at.clientY, items: list } : { page, x: at.x, y: at.y, right: at.right, keyboard: at.keyboard, items: list };
   notify();
 }
 export const closeMenu = () => { if (menu) { menu = null; notify(); } };
@@ -92,8 +113,8 @@ function MenuHost({ m }: { m: OpenMenu }) {
   useLayoutEffect(() => {
     const el = box.current?.firstElementChild as HTMLElement | null;
     if (!el) return;
-    const r = el.getBoundingClientRect();
-    setPos({ x: Math.max(4, m.x + r.width > innerWidth - 4 ? (m.right ?? m.x) - r.width : m.x), y: Math.max(4, m.y + r.height > innerHeight - 4 ? m.y - r.height : m.y) });
+    const r = el.getBoundingClientRect(), { innerWidth: w, innerHeight: h } = viewOf(el);
+    setPos({ x: Math.max(4, m.x + r.width > w - 4 ? (m.right ?? m.x) - r.width : m.x), y: Math.max(4, m.y + r.height > h - 4 ? m.y - r.height : m.y) });
   }, [m]);
   return (
     <div ref={box} className="st-menuhost" data-overlay>
@@ -104,10 +125,11 @@ function MenuHost({ m }: { m: OpenMenu }) {
 
 /** Show a dialog built by the caller; it gets `close` and is gone once that is called. */
 export function openDialog(render: (close: () => void) => ComponentChildren) {
-  custom = { id: ++seq, render };
+  const page = activePage();
+  customs = [...customs.filter((x) => x.page !== page), { id: ++seq, page, render }];
   notify();
 }
-function closeDialog() { custom = null; notify(); }
+const closeDialog = (id: number) => () => { customs = customs.filter((x) => x.id !== id); notify(); };
 
 function PromptDialog({ q, close }: { q: PromptAsk; close: (v: string | null) => void }) {
   const [v, setV] = useState(q.value);
@@ -115,7 +137,8 @@ function PromptDialog({ q, close }: { q: PromptAsk; close: (v: string | null) =>
   const [tried, setTried] = useState(false);
   const submit = () => { if (wrong) setTried(true); else close(v.trim()); };
   // Focus by hand: the autofocus attribute does nothing on an element added after the page loaded.
-  useEffect(() => { const el = document.getElementById("oc-prompt") as HTMLInputElement | null; el?.focus(); el?.select(); }, []);
+  const view = useView();
+  useEffect(() => { const el = view.document.getElementById("oc-prompt") as HTMLInputElement | null; el?.focus(); el?.select(); }, []);
   return (
     <Dialog fixed data-overlay title={q.title} onClose={() => close(null)} footer={<><Button onClick={() => close(null)}>Cancel</Button><Button variant="primary" onClick={submit}>{q.confirmLabel}</Button></>}>
       <form onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -127,19 +150,20 @@ function PromptDialog({ q, close }: { q: PromptAsk; close: (v: string | null) =>
   );
 }
 
-export function Hosts() {
+/** `page`: the OS window it is mounted in. */
+export function Hosts({ page = MAIN }: { page?: string }) {
   const [, tick] = useState(0);
   useEffect(() => { const cb = () => tick((n) => n + 1); listeners.add(cb); return () => { listeners.delete(cb); }; }, []);
-  const q = ask;
-  const answer = (v: boolean | string | null) => { ask = null; notify(); (q!.done as (x: unknown) => void)(v); };
+  const q = asks.find((x) => x.page === page), custom = customs.find((x) => x.page === page);
+  const answer = (v: boolean | string | null) => { asks = asks.filter((x) => x !== q); notify(); (q!.done as (x: unknown) => void)(v); };
   return (
     <>
       {q?.kind === "confirm" && <div data-overlay><Confirm fixed title={q.title} message={q.message} confirmLabel={q.confirmLabel} danger={q.danger} onConfirm={() => answer(true)} onCancel={() => answer(false)} /></div>}
       {q?.kind === "prompt" && <PromptDialog key={q.title + q.value} q={q} close={answer} />}
-      {custom && <div key={custom.id} data-overlay>{custom.render(closeDialog)}</div>}
-      {menu && <MenuHost key={`${menu.x},${menu.y}`} m={menu} />}
+      {custom && <div key={custom.id} data-overlay>{custom.render(closeDialog(custom.id))}</div>}
+      {menu?.page === page && <MenuHost key={`${menu.x},${menu.y}`} m={menu} />}
       <div className="oc-toast-stack st-toasts">
-        {toasts.map((t) => <Toast key={t.id} tone={t.tone} loading={!!t.progress} progress={t.progress && { value: t.progress.value, max: t.progress.max, label: t.text }} action={t.action && { label: t.action.label, onClick: () => { t.action!.onClick(); dismiss(t.id); } }} onDismiss={() => dismiss(t.id)}>{t.text}</Toast>)}
+        {toasts.filter((t) => t.page === page).map((t) => <Toast key={t.id} tone={t.tone} loading={!!t.progress} progress={t.progress && { value: t.progress.value, max: t.progress.max, label: t.text }} action={t.action && { label: t.action.label, onClick: () => { t.action!.onClick(); dismiss(t.id); } }} onDismiss={() => dismiss(t.id)}>{t.text}</Toast>)}
       </div>
     </>
   );

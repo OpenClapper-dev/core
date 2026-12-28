@@ -13,6 +13,7 @@ import * as store from "../files";
 import { toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { imageUrl } from "../media";
+import { download } from "../pages";
 import { presetsIn } from "../optics";
 import { useEditorPanels, usePanels } from "../panels";
 import { PhotoFactsSections } from "../photoParts";
@@ -138,7 +139,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
   }), active && framing);
 
   // ---------- The window ----------
-  const download = () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); };
+  const saveOriginal = () => download(imageUrl(f.id, "original"), f.name);
   const facts = <div className="st-info"><PropertyList>{cur ? <FrameProperties key={cur.id} photo={photo} f={cur} presets={presets} acts={acts} draft={draft} /> : <PhotoFactsSections f={f} map={map} frames={framing ? null : { list: frames, open: () => onFraming(true) }} />}</PropertyList></div>;
   const panes = look.all, cols = Math.ceil(Math.sqrt(panes.length));
   const covers = cur && look.all.find((t) => t.frame.id === cur.id);
@@ -161,7 +162,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
         )}
         views={hosted ? undefined : <Segmented label="Mode" value={framing ? "framing" : "photo"} onChange={(v) => onFraming(v === "framing")} options={[{ value: "photo", label: "Photo", icon: "image" }, { value: "framing", label: "Framing", icon: "frame", title: tip("Framing", "photo", "framing") }]} />}
         action={hosted || framing ? undefined : <Button size="sm" icon="brush" onClick={() => void sketchFromPhoto(f, map)}>Make a sketch</Button>}
-        menu={hosted ? [] : [...(framing ? [{ id: "sketch", label: "Make a sketch", icon: "brush", run: () => void sketchFromPhoto(f, map) } as FrameMenuItem] : []), { id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: download }]}
+        menu={hosted ? [] : [...(framing ? [{ id: "sketch", label: "Make a sketch", icon: "brush", run: () => void sketchFromPhoto(f, map) } as FrameMenuItem] : []), { id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: saveOriginal }]}
         second={framing ? (
           <>
             <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "framing", "undo")} disabled={!draft.canUndo} onClick={() => draft.undo()} />

@@ -15,6 +15,7 @@ import { bind, useKeys } from "../keys";
 import { keyFor } from "../shortcuts";
 import { count } from "../count";
 import { dropStuck, imageUrl, retryUploads, useUploads } from "../media";
+import { download } from "../pages";
 import { importScripts, isScriptFile, SCRIPT_FILES } from "../script/importScript";
 import { previewImport } from "../importDialog";
 import { usePanels } from "../panels";
@@ -257,7 +258,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
       !many && f.type === "scene" && !home && { id: "shot", label: "New shot", icon: "slate", run: () => void ops.newShotIn(f) },
       !many && f.type === "photo" && !home && { id: "framing", label: "Open in framing", icon: "frame", run: () => ops.openFraming(f) },
       !many && f.type === "photo" && !home && { id: "sketch", label: "Make a sketch", icon: "brush", run: () => void ops.sketchFromPhoto(f, map) },
-      !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { const a = document.createElement("a"); a.href = imageUrl(f.id, "original"); a.download = f.name; a.click(); } },
+      !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { download(imageUrl(f.id, "original"), f.name); } },
       !many && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("files", "rename"), disabled: !!f.fixed, run: () => b.naming.rename(f) },
       !many && { id: "copy", label: "Duplicate", icon: "copy", disabled: !!f.fixed, run: () => void ops.duplicateFile(f) },
       !many && f.type === "folder" && makeableIn(f, home).some((m) => m.type === "folder") && { id: "newin", label: "New folder inside", icon: "folder-plus", run: () => void newInside(f) },

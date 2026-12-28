@@ -1,9 +1,6 @@
-import { SnapGrip } from "@openclapper/design";
+import { SnapGrip, viewOf } from "@openclapper/design";
 import { endGesture, startGesture } from "./gesture";
 import * as wm from "./wm";
-
-/** The desktop area the windows live in; the split is a CSS variable on it (`--oc-split`). */
-const areaEl = () => document.querySelector<HTMLElement>(".oc-desktop__area");
 
 /**
  * Drag the side-by-side split: from the grip between two snapped windows, or from a snapped
@@ -13,30 +10,31 @@ const areaEl = () => document.querySelector<HTMLElement>(".oc-desktop__area");
  */
 export function startSplitDrag(e: PointerEvent) {
   if (e.button !== 0) return;
-  const area = areaEl();
+  const handle = e.currentTarget as HTMLElement, view = viewOf(handle);
+  // The desktop area the windows live in; the split is a CSS variable on it (`--oc-split`).
+  const area = handle.closest<HTMLElement>(".oc-desktop__area");
   if (!area) return;
   const box = area.getBoundingClientRect();
-  const handle = e.currentTarget as HTMLElement;
   let ratio = wm.getSplit();
   let raf = 0;
   const paint = () => { raf = 0; area.style.setProperty("--oc-split", String(ratio)); };
   const move = (ev: PointerEvent) => {
     ratio = wm.clampSplit((ev.clientX - box.left) / box.width);
-    if (!raf) raf = requestAnimationFrame(paint);
+    if (!raf) raf = view.requestAnimationFrame(paint);
   };
   const done = (commit: boolean) => {
     handle.removeEventListener("pointermove", move);
     handle.removeEventListener("pointerup", up);
     handle.removeEventListener("pointercancel", cancel);
-    endGesture();
-    if (raf) cancelAnimationFrame(raf);
+    endGesture(handle);
+    if (raf) view.cancelAnimationFrame(raf);
     // The shell writes the variable from the store again on render; set it here so nothing jumps.
     area.style.setProperty("--oc-split", String(commit ? wm.clampSplit(ratio) : wm.getSplit()));
     if (commit) wm.setSplit(ratio);
   };
   const up = () => done(true);
   const cancel = () => done(false);
-  startGesture();
+  startGesture(handle);
   handle.setPointerCapture(e.pointerId);
   handle.addEventListener("pointermove", move);
   handle.addEventListener("pointerup", up);

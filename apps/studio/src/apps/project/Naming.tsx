@@ -3,11 +3,12 @@
 // get, the property the type is shown as (#609), and editing the patterns with an AI in the same three steps as the properties.
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
-import { AppIcon, Button, Checkbox, Dialog, Icon, Select, TextArea, useCommit, cx } from "@openclapper/design";
+import { AppIcon, Button, Checkbox, Dialog, Icon, Select, TextArea, useCommit, useView, cx } from "@openclapper/design";
 import { canLabel, MAX_DIGITS, NAME_TOKENS, patternProblems, renderName, shownAsAmong, shownAsProblem, type ShownAs } from "@openclapper/model";
 import type { FileRec } from "../../api";
 import { kindOf } from "../../fileKinds";
 import { toast, toastError } from "../../hosts";
+import { copyText } from "../../pages";
 import { NAMED_TYPES, patternOf, saveNaming, type Definition } from "../../props";
 import { usePending } from "../../saving";
 import { keyLabel } from "../../shortcuts";
@@ -55,12 +56,12 @@ function Row({ projectId, type, stored, onFocus, put, children }: { projectId: s
 export function NamingPage({ projectId, patterns, defs }: { projectId: string; patterns: FileRec[]; defs: readonly Definition[] }) {
   const shownAs = shownAsAmong(patterns);
   const stored = Object.fromEntries(NAMED_TYPES.map((t) => { const p = patternOf(patterns, t); return [t, { pattern: p.pattern, digits: p.digits }]; })) as Record<string, P>;
-  const put = useRef<Record<string, (text: string) => void>>({});
+  const put = useRef<Record<string, (text: string) => void>>({}), view = useView();
   const [editing, setEditing] = useState("shot");
   const [ai, setAi] = useState(false);
   /** Types a token into the pattern last edited, at the caret; saved like anything typed, when the field is left. */
   const insert = (token: string) => {
-    const el = document.querySelector<HTMLInputElement>(`input[data-pattern="${editing}"]`);
+    const el = view.document.querySelector<HTMLInputElement>(`input[data-pattern="${editing}"]`);
     if (!el) return;
     const cur = el.value, at = el.selectionStart ?? cur.length, end = el.selectionEnd ?? at, text = `{${token}}`;
     put.current[editing](cur.slice(0, at) + text + cur.slice(end));
@@ -138,15 +139,15 @@ function AiNames({ patterns, onApply, onClose }: { patterns: Record<string, P>; 
   const [request, setRequest] = useState("");
   const [answer, setAnswer] = useState("");
   const [skip, setSkip] = useState<string[]>([]);
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState(false), view = useView();
   const [busy, setBusy] = useState(false);
   const prompt = buildPrompt(request, patterns);
   const { items, stray, error } = read(answer, patterns);
   const good = items.filter((i) => !i.problems.length && !i.same), bad = items.filter((i) => i.problems.length), same = items.filter((i) => i.same && !i.problems.length);
   const take = good.filter((i) => !skip.includes(i.key));
   const copy = async () => {
-    try { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2500); }
-    catch { const el = document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast(`The browser did not allow copying: the prompt is selected, press ${keyLabel("Mod+c")}`, { tone: "warning" }); }
+    try { await copyText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2500); }
+    catch { const el = view.document.querySelector<HTMLTextAreaElement>(".ai-prompt"); el?.focus(); el?.select(); toast(`The browser did not allow copying: the prompt is selected, press ${keyLabel("Mod+c")}`, { tone: "warning" }); }
   };
   const row = (i: Item, usable: boolean) => { const k = kindOf(i.type); return (
     <article key={i.key} className={cx("ai-card", skip.includes(i.key) && "is-skipped", !usable && "is-bad")}>

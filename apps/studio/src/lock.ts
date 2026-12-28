@@ -9,6 +9,7 @@ import * as api from "./api";
 import type { FileRec } from "./api";
 import type { Draft } from "@openclapper/draw";
 import { toastError } from "./hosts";
+import { anyShown, main } from "./pages";
 
 const RENEW_MS = 20_000;
 /** How long a lock holds without a renewal (the Worker's LOCK_MS). */
@@ -105,11 +106,11 @@ export function useEditLock(file: FileRec, nameOf: (userId: string) => string, o
     void api.locksLeft.free(file.id).then(() => take());
     const renew = setInterval(() => { if (held.current) void take(); }, RENEW_MS);
     // (Editors renew; a window open somewhere keeps its lock as long as it is open: "Take over" ends that, #556.)
-    const look = setInterval(() => { if (!held.current && !liveRef.current && !document.hidden) void reread(false).catch(() => {}); }, LOOK_MS);
+    const look = setInterval(() => { if (!held.current && !liveRef.current && anyShown()) void reread(false).catch(() => {}); }, LOOK_MS);
     const gone = () => { leaving.current?.(); if (held.current || asking.current) api.locksLeft.leave(file.id, holder); };
-    window.addEventListener("pagehide", gone);
+    main.addEventListener("pagehide", gone);
     return () => {
-      clearInterval(renew); clearInterval(look); window.removeEventListener("pagehide", gone);
+      clearInterval(renew); clearInterval(look); main.removeEventListener("pagehide", gone);
       const last = leaving.current?.(), asked = asking.current;
       closed.current = true;
       if (held.current || asked) void api.locksLeft.close(file.id, holder, () => Promise.allSettled([last, asked]));

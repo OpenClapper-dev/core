@@ -1,6 +1,6 @@
 // A script on its page: the title page, the text (surface.ts) and what is offered at the caret. Editable, or to read.
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { AppIcon, Button, cx, Icon } from "@openclapper/design";
+import { AppIcon, Button, cx, Icon, useView } from "@openclapper/design";
 import {
   canTag, caret, setTag, tagAt, tagPlaces, tagSpan, tagText, untagged,
   copy, cutOut, enter, enterSame, isBlank, isCaret, joinAt, landing, offerAt, plainText, readFountain, replace, scriptError, scriptRefs, spliceText, tab, take, type as typeText,
@@ -40,22 +40,23 @@ function Title({ title, onEdit }: { title: TitlePage; onEdit?: () => void }) {
 
 /** A script to read: what a checkpoint holds. `place`: a piece of it that is pointed out, and brought into sight. */
 export function ReadText({ body, surface, place }: { body: ScriptBody; surface: { current: ScriptSurface | null }; place?: { i: number; from: number; to: number } | null }) {
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), view = useView();
   useLayoutEffect(() => {
     const nothing = () => {}, s = new ScriptSurface(box.current!, { onType: nothing, onDelete: nothing, onEnter: nothing, onComposed: nothing, onCompose: nothing, onHistory: nothing, onKey: () => false, onSelect: nothing,
       onClipboard: (e, what, sel) => { if (what === "copy") e.clipboardData?.setData("text/plain", plainText(copy(body.elements, sel))); } });
     s.show(body.elements); surface.current = s;
-    const view = box.current!.ownerDocument.defaultView as Window & typeof globalThis, owner = {};
+    const owner = {};
     markTags(view, owner, s, body.elements);
     return () => { markTags(view, owner, null, []); s.destroy(); if (surface.current === s) surface.current = null; };
   }, [body]);
+  useLayoutEffect(() => { surface.current?.follow(); }, [view]);
   const owner = useRef({});
   useEffect(() => {
-    const view = box.current!.ownerDocument.defaultView as Window & typeof globalThis, r = place && surface.current?.rangeOf(place.i, place.from, place.to);
+    const r = place && surface.current?.rangeOf(place.i, place.from, place.to);
     if (place) surface.current?.reveal({ i: place.i, at: place.from }, true);
     mark(view, owner.current, "sc-place", r ? [r] : []);
     return () => mark(view, owner.current, "sc-place", []);
-  }, [place, body]);
+  }, [place, body, view]);
   return <Page title={body.title}><div ref={box} className="sc-text" tabIndex={0} role="document" aria-label="The checkpoint’s text" /></Page>;
 }
 const Page = ({ title, onTitle, children }: { title?: TitlePage; onTitle?: () => void; children: preact.ComponentChildren }) => (
@@ -73,7 +74,7 @@ export function ScriptText({ id, doc, editing, links, current, keys, onTitle, on
   /** The caret or the selection moved, or what is under it changed. */
   onCaret: (sel: Span | null) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null), can = useRef(editing);
+  const box = useRef<HTMLDivElement>(null), can = useRef(editing), view = useView();
   can.current = editing;
   const [offer, setOfferState] = useState<{ at: Offer; i: number; pick: number; x: number; y: number } | null>(null), open = useRef(offer);
   const setOffer = (o: typeof offer) => { open.current = o; setOfferState(o); };
@@ -137,12 +138,11 @@ export function ScriptText({ id, doc, editing, links, current, keys, onTitle, on
   };
   const owner = useRef({});
   useEffect(() => {
-    const view = box.current!.ownerDocument.defaultView as Window & typeof globalThis;
     markTags(view, owner.current, doc.surface.current, els());
     // Offered to who can tag; a character nobody can tag here is only read.
     mark(view, owner.current, "sc-mention", editing && doc.body.elements === els() ? links.mentions.flatMap((m) => doc.surface.current?.rangeOf(m.i, m.from, m.to) ?? []) : []);
-  }, [doc.body.elements, links.mentions, editing]);
-  useEffect(() => { const view = box.current!.ownerDocument.defaultView as Window & typeof globalThis; return () => { markTags(view, owner.current, null, []); mark(view, owner.current, "sc-mention", []); }; }, []);
+  }, [doc.body.elements, links.mentions, editing, view]);
+  useEffect(() => () => { markTags(view, owner.current, null, []); mark(view, owner.current, "sc-mention", []); }, [view]);
   const press = () => {
     pressed.current = true;
     setBar(null);
@@ -215,6 +215,7 @@ export function ScriptText({ id, doc, editing, links, current, keys, onTitle, on
     s.show(els()); doc.surface.current = s;
     return () => { s.destroy(); if (doc.surface.current === s) doc.surface.current = null; };
   }, []);
+  useLayoutEffect(() => { doc.surface.current?.follow(); }, [view]);
   if (doc.surface.current) doc.surface.current.events = events;
   // A new script is written in at once.
   useEffect(() => { if (editing && els().length === 1 && !els()[0].text) doc.surface.current?.select(doc.now.current.sel); if (!editing) setOffer(null); }, [editing]);

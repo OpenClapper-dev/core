@@ -4,6 +4,7 @@
 // elements (packages/model, scriptEdit.ts), and only the paragraphs that changed are written back. The one exception is
 // composition (dead keys, input methods), which a page cannot take over: there the browser writes, and what it wrote is read
 // when it is done. Reaches for no global document: a window may stand in an OS window of its own.
+import { viewOf } from "@openclapper/design";
 import { before, caret, ELEMENT_TYPES, isAside, isCaret, isCaps, sceneNumbers, type ElementType, type Pos, type ScriptElement, type Span } from "@openclapper/model";
 
 export interface SurfaceEvents {
@@ -32,19 +33,27 @@ export class ScriptSurface {
   private on: SurfaceEvents;
   private last: Span | null = null;
   private off: () => void;
+  private page!: Document;
 
   constructor(box: HTMLElement, on: SurfaceEvents) {
     this.box = box; this.on = on;
-    const doc = box.ownerDocument, listen: [EventTarget, string, (e: never) => void][] = [
+    const listen: [EventTarget, string, (e: never) => void][] = [
       [box, "beforeinput", this.input], [box, "keydown", this.key], [box, "compositionstart", this.compose], [box, "compositionend", this.composed],
       [box, "copy", (e: ClipboardEvent) => this.clip(e, "copy")], [box, "cut", (e: ClipboardEvent) => this.clip(e, "cut")], [box, "paste", (e: ClipboardEvent) => this.clip(e, "paste")],
       // Text is not dragged about: a slip of the hand would move a line unseen.
-      [box, "dragstart", (e: Event) => e.preventDefault()], [box, "drop", (e: Event) => e.preventDefault()], [doc, "selectionchange", this.selected],
+      [box, "dragstart", (e: Event) => e.preventDefault()], [box, "drop", (e: Event) => e.preventDefault()],
     ];
     for (const [t, n, f] of listen) t.addEventListener(n, f as EventListener);
     this.off = () => { for (const [t, n, f] of listen) t.removeEventListener(n, f as EventListener); };
+    this.follow();
   }
-  destroy() { this.off(); }
+  destroy() { this.off(); this.page.removeEventListener("selectionchange", this.selected); }
+  /** Hears the selection of the page the text is on now: its window may have been moved to another OS window (#567). */
+  follow() {
+    this.page?.removeEventListener("selectionchange", this.selected);
+    this.page = this.box.ownerDocument;
+    this.page.addEventListener("selectionchange", this.selected);
+  }
   set events(on: SurfaceEvents) { this.on = on; }
   get isComposing() { return this.composing !== null; }
 
@@ -122,8 +131,8 @@ export class ScriptSurface {
     r.setStart(n, at); r.collapse(true);
     const rect = r.getClientRects()[0];
     if (rect) return rect;
-    const p = this.nodes[Math.min(pos.i, this.nodes.length - 1)], b = p.getBoundingClientRect(), pad = parseFloat(this.box.ownerDocument.defaultView!.getComputedStyle(p).paddingLeft) || 0;
-    return new DOMRect(b.left + pad, b.top, 0, b.height);
+    const p = this.nodes[Math.min(pos.i, this.nodes.length - 1)], b = p.getBoundingClientRect(), pad = parseFloat(viewOf(p).getComputedStyle(p).paddingLeft) || 0;
+    return new (viewOf(this.box).DOMRect)(b.left + pad, b.top, 0, b.height);
   }
   rangeOf(i: number, from: number, to: number): Range | null {
     const t = this.nodes[i]?.firstChild;
@@ -224,11 +233,14 @@ export class ScriptSurface {
 
 // ---------- Matches of a search, drawn without touching the text ----------
 
-const marked = new Map<string, Map<object, Range[]>>();
+/** Per page: an OS window has its own set of highlights. */
+const pages = new WeakMap<Window, Map<string, Map<object, Range[]>>>();
 /** Tags lie under what a search found, and both under the place that is looked at. */
 const OVER: Record<string, number> = { "sc-match": 1, "sc-match-at": 2, "sc-place": 1 };
 /** Marks ranges under a name (`::highlight(name)`) for one window (`owner`); the browser keeps one set per name for the page. */
 export function mark(view: Window & typeof globalThis, owner: object, name: string, ranges: Range[]) {
+  let marked = pages.get(view);
+  if (!marked) pages.set(view, marked = new Map());
   let of = marked.get(name);
   if (!ranges.length && !of?.has(owner)) return;
   if (!of) marked.set(name, of = new Map());

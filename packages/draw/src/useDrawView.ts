@@ -3,7 +3,7 @@
 // the hand resting on the screen never draws. A picture that is looked at rather than drawn on zooms with the wheel alone
 // (`wheelZooms`) and pans with a plain drag (`pan`). The surface puts `props`, `fit` and the class `dr-view` on the box around it.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { startDrag, viewOf } from "@openclapper/design";
+import { startDrag, useView, viewOf } from "@openclapper/design";
 import type { P } from "./geom.ts";
 
 export interface View { z: number; x: number; y: number }
@@ -34,7 +34,7 @@ export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOO
   const setView = (to: View | ((v: View) => View)) => putView((v) => bound(typeof to === "function" ? to(v) : to));
   const within = (z: number) => Math.min(max, Math.max(min, z));
   const fit = useRef<HTMLDivElement>(null);
-  const hand = useRef(false), penSeen = useRef(false);
+  const win = useView(), hand = useRef(false), penSeen = useRef(false);
   const touches = useRef(new Map<number, P>());
   const pinch = useRef<{ d: number; mid: P; from: View } | null>(null);
   /** From the middle of the box to a point of the screen. */
@@ -61,7 +61,6 @@ export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOO
   useEffect(() => {
     const el = fit.current;
     if (!space || !active || !el) return;
-    const win = viewOf(el);
     const hold = (on: boolean) => { hand.current = on; fit.current?.classList.toggle("is-hand", on); };
     const down = (e: KeyboardEvent) => {
       if (e.key !== " " || e.defaultPrevented || isOver(e) || (e.target as Element).closest?.("input, textarea, [contenteditable], [role=combobox], .oc-popover")) return;
@@ -70,7 +69,7 @@ export function useDrawView({ abort, space, active = true, wheelZooms, min = ZOO
     const up = (e: KeyboardEvent) => { if (e.key === " ") hold(false); };
     win.addEventListener("keydown", down); win.addEventListener("keyup", up);
     return () => { win.removeEventListener("keydown", down); win.removeEventListener("keyup", up); hold(false); };
-  }, [space, active]);
+  }, [space, active, win]);
 
   /** Drags the view from a press; `tap`: it was let go where it was pressed. */
   const pan = (e: PointerEvent, tap?: () => void) => {

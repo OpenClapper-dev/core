@@ -3,6 +3,7 @@ import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
+import { useView } from "../core/view";
 import { layerOf, setDragCursor, viewOf } from "../drag/session";
 import { useSort, type SortOut } from "../drag/useSort";
 import { cx } from "../util";
@@ -138,14 +139,14 @@ function DockTabs({ tabs, active, byId, slim, folded, rail, out, onOrder, onOpen
 const MIDDLE = 200;
 /** The width of an element, followed as it changes; 0 until it is measured. */
 function useWidth(ref: RefObject<HTMLElement>, on: boolean): number {
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState(0), view = useView();
   useLayoutEffect(() => {
     const el = ref.current;
     if (!on || !el) return;
-    const read = () => setWidth(el.clientWidth), watch = new (viewOf(el).ResizeObserver)(read);
+    const read = () => setWidth(el.clientWidth), watch = new view.ResizeObserver(read);
     read(); watch.observe(el);
     return () => watch.disconnect();
-  }, [on]);
+  }, [on, view]);
   return width;
 }
 
@@ -223,7 +224,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
     e.preventDefault(); e.stopPropagation();
     if (zone) { if (!holds(layout[zone] ?? { tabs: [] }, id)) onLayoutChange(dockMove(layout, id, { zone })); }
     else if (!byId.get(id)?.slim) { const g = ZONES.flatMap((z) => groupsOf(layout[z])).find((x) => x.tabs.includes(id)); patch(id, { active: id, collapsed: !g?.collapsed && (!shut || sideOf(layout, id) !== shut) }); }
-    requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-dock-tab="${id}"] .oc-dock__grip`)?.focus());
+    viewOf(root.current!).requestAnimationFrame(() => root.current?.querySelector<HTMLElement>(`[data-dock-tab="${id}"] .oc-dock__grip`)?.focus());
   };
 
   /** Where panel `id` would go for a pointer there; null in its own row of tabs, which is reordered like a list. */

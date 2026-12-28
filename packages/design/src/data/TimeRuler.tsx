@@ -1,5 +1,6 @@
 import type { JSX, RefObject } from "preact";
 import { useRef } from "preact/hooks";
+import { viewOf } from "../drag/session";
 import { cx } from "../util";
 
 /** Seconds between labelled ticks, from fine to coarse; the first that leaves 64 px between labels is taken. */
@@ -38,8 +39,8 @@ export function useTimeScrub(scale: number, onSeek: (ms: number) => void, pad = 
     const to = (x: number) => { const r = ref.current?.getBoundingClientRect(); if (r) live.current.onSeek(Math.max(0, ((x - r.left - live.current.pad) / live.current.scale) * 1000)); };
     to(e.clientX);
     const move = (m: PointerEvent) => to(m.clientX);
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); };
-    addEventListener("pointermove", move); addEventListener("pointerup", up);
+    const win = viewOf(e.currentTarget), up = () => { win.removeEventListener("pointermove", move); win.removeEventListener("pointerup", up); };
+    win.addEventListener("pointermove", move); win.addEventListener("pointerup", up);
   };
   return { ref, start };
 }

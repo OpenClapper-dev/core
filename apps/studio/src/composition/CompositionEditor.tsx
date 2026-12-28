@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppFrame, AppIcon, Badge, Button, colorCss, cx, dockShow, EmptyState, Icon, LockControl, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Switch, TextArea, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf,
   type DockLayout, type DockPanel, type Dragged, type FrameMenuItem, type IconName, type SavedState,
+  useView,
 } from "@openclapper/design";
 import { boxOf, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, fitText, measureIn, newId, SnapButton, StencilPicker, seenIn, toEdit, toPx, underPoint, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
@@ -100,17 +101,17 @@ export function CompositionEditor(props: CompositionEditorProps) {
   const [panels, setPanels, resetPanels] = usePanels("composition", first, mode === "composition" ? undefined : mode);
 
   // ---------- The surface ----------
-  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null), win = useView();
   const viewAll = (b = whole?.box) => (room && b ? viewOn({ x: b[0] * BOARD_UNIT, y: b[1] * BOARD_UNIT, w: b[2] * BOARD_UNIT, h: b[3] * BOARD_UNIT }, room, { min: ZOOM.min, max: 2 }, ROOM) : { z: 1, x: 0, y: 0 });
   const view = useDrawView({ abort: () => draw.abort(), space: true, active: active && !locked, ...ZOOM, home: () => viewAll() }), { z } = view.view;
   useEffect(() => {
     const el = view.fit.current;
     if (!el) return;
     page.current = el.ownerDocument;
-    const read = () => setRoom({ w: el.clientWidth, h: el.clientHeight }), watch = new (viewOf(el).ResizeObserver)(read);
+    const read = () => setRoom({ w: el.clientWidth, h: el.clientHeight }), watch = new win.ResizeObserver(read);
     read(); watch.observe(el);
     return () => watch.disconnect();
-  }, [!!own]);
+  }, [!!own, win]);
   const opened = useRef(false);
   useEffect(() => { if (room && room.w > 0 && !opened.current) { opened.current = true; view.reset(); } }, [room]);
 

@@ -1,4 +1,5 @@
 import type { RefObject } from "preact";
+import { viewOf } from "@openclapper/design";
 import { endGesture, startGesture } from "./gesture";
 import * as wm from "./wm";
 import type { Rect, SnapZone, Win } from "./wm";
@@ -14,7 +15,7 @@ const SNAP_X = 16;
 const SNAP_Y = 8;
 
 /** The desktop area the window lives in (its offset parent), as a viewport rect. */
-const areaBox = (el: HTMLElement) => (el.offsetParent as HTMLElement | null)?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+const areaBox = (el: HTMLElement) => (el.offsetParent as HTMLElement | null)?.getBoundingClientRect() ?? el.ownerDocument.documentElement.getBoundingClientRect();
 
 function zoneAt(e: PointerEvent, area: DOMRect): SnapZone | null {
   if (e.clientY - area.top < SNAP_Y) return "max";
@@ -33,7 +34,7 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
   const onBarPointerDown = (e: PointerEvent) => {
     const el = rootRef.current;
     if (e.button !== 0 || !el || (e.target as HTMLElement).closest("button")) return;
-    const bar = e.currentTarget as HTMLElement;
+    const bar = e.currentTarget as HTMLElement, view = viewOf(el);
     const start = { x: e.clientX, y: e.clientY };
     // base is the geometry the deltas apply to; for a maxed/snapped window it is fixed on the
     // first real move, when the window restores to its normal size under the cursor.
@@ -50,7 +51,7 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
       if (!moved) {
         if (Math.abs(ev.clientX - start.x) < DRAG_START && Math.abs(ev.clientY - start.y) < DRAG_START) return;
         moved = true;
-        startGesture();
+        startGesture(el);
         if (!base) {
           // Restore under the cursor: normal width/height, the grab point kept proportional.
           const r = el.getBoundingClientRect();
@@ -66,7 +67,7 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
         }
       }
       last = { dx: ev.clientX - origin.x, dy: ev.clientY - origin.y };
-      if (!raf) raf = requestAnimationFrame(paint);
+      if (!raf) raf = view.requestAnimationFrame(paint);
       const z = zoneAt(ev, area);
       if (z !== zone) { zone = z; wm.setSnapPreview(z); }
     };
@@ -74,9 +75,9 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
       bar.removeEventListener("pointermove", onMove);
       bar.removeEventListener("pointerup", onUp);
       bar.removeEventListener("pointercancel", onCancel);
-      endGesture();
+      endGesture(el);
       wm.setSnapPreview(null);
-      if (raf) cancelAnimationFrame(raf);
+      if (raf) view.cancelAnimationFrame(raf);
       el.style.transform = "";
       if (!commit || !moved || !base) return;
       if (zone === "max") wm.toggleMax(win.id);
@@ -95,7 +96,7 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
   const onHandlePointerDown = (e: PointerEvent, dir: HandleDir) => {
     const el = rootRef.current;
     if (e.button !== 0 || !el || win.mode !== "normal") return;
-    const handle = e.currentTarget as HTMLElement;
+    const handle = e.currentTarget as HTMLElement, view = viewOf(el);
     const start = { x: e.clientX, y: e.clientY };
     const base = win.bounds;
     const { min } = win;
@@ -120,20 +121,20 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
       if (w < min.w) { if (dir.includes("w")) x -= min.w - w; w = min.w; }
       if (h < min.h) { if (dir.includes("n")) y -= min.h - h; h = min.h; }
       next = { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) };
-      if (!raf) raf = requestAnimationFrame(apply);
+      if (!raf) raf = view.requestAnimationFrame(apply);
     };
     const done = (commit: boolean) => {
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", onUp);
       handle.removeEventListener("pointercancel", onCancel);
-      endGesture();
-      if (raf) cancelAnimationFrame(raf);
+      endGesture(el);
+      if (raf) view.cancelAnimationFrame(raf);
       if (commit) wm.setBounds(win.id, next);
       else { next = base; apply(); }
     };
     const onUp = () => done(true);
     const onCancel = () => done(false);
-    startGesture();
+    startGesture(el);
     handle.setPointerCapture(e.pointerId);
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", onUp);

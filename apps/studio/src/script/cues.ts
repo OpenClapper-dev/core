@@ -13,8 +13,8 @@ import { scriptWriter } from "./open";
 
 /** Changes a script's text: a step of the window that writes it, else saved under its lock. Whether it was changed. */
 async function rewrite(script: FileRec, fn: (els: readonly ScriptElement[]) => ScriptElement[]): Promise<boolean> {
-  const window = scriptWriter(script.id);
-  if (window) { await window.change(fn); return true; }
+  const writer = scriptWriter(script.id);
+  if (writer) { await writer.change(fn); return true; }
   try {
     await underLock(script.id, script.type, async (holder) => {
       const was = bodyOf(await api.fetchFile(script.id)), body = { ...was, elements: fn(was.elements) };
