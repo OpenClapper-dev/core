@@ -44,17 +44,21 @@ export function FilesScreen({ active, type: first = null, onClose }: { active: b
     if (f.type === "shortcut") { const to = f.refs?.find((r) => r.kind === "target")?.to, target = to && shelf.map.get(to); if (target) { open(target); return; } }
     if (f.type === "folder" || f.type === "collection" || hasPage(f.type)) { push({ id: f.id, list }); return; }
     const app = { shotlist: "shotlist", flow: "flows" }[f.type];
+    // A shot list opens in its tab, or over Files where it is none.
+    if (f.type === "shotlist" && !openApp("shotlist", f.id)) { push({ id: f.id }); return; }
+    if (f.type === "shotlist") return;
     if (!app) toast(`“${shelf.names.label(f)}” opens in the Studio`, "neutral");
     else if (!openApp(app, f.id)) toast(`${appOf(app)?.label ?? kindOf(f.type).plural} is not a tab on this device (Settings › Tabs)`, "danger");
   };
   // What was deleted meanwhile is passed over.
   const over = stack.flatMap((o) => { const f = shelf.map.get(o.id); return f && !f.deleted_at ? [{ o, f }] : []; });
+  const ShotList = appOf("shotlist")?.Screen;
   const front = (i: number) => active && i === over.length - 1;
   return (
     <Layers>
       <Place key={at.seq} shelf={shelf} active={front(-1)} type={at.type} onType={(type) => setAt((x) => ({ ...x, type }))} here={null} back={onClose} open={open} />
-      {over.map(({ o, f }, i) => (hasPage(f.type)
-        ? <FilePage key={i} f={f} shelf={shelf} active={front(i)} back={pop} list={o.list} go={(id) => setStack((st) => st.map((x) => (x === o ? { ...o, id } : x)))} open={open} />
+      {over.map(({ o, f }, i) => (f.type === "shotlist" && ShotList ? <ShotList key={i} active={front(i)} over={{ id: f.id, back: pop }} />
+        : hasPage(f.type) ? <FilePage key={i} f={f} shelf={shelf} active={front(i)} back={pop} list={o.list} go={(id) => setStack((st) => st.map((x) => (x === o ? { ...o, id } : x)))} open={open} />
         : <Place key={i} shelf={shelf} active={front(i)} type={at.type} here={f} back={pop} open={open} />))}
     </Layers>
   );
