@@ -1,7 +1,7 @@
 // The shot list's weather on the phone and the tablet (docs/features/shot-list.md, "The weather"): the day's
 // forecast at the list's location, all 24 hours, with what matters for the gear, and which place it is for; offline
 // the kept forecast with its age. The reading of Open-Meteo's answer is @openclapper/model's, shared with the Studio.
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -98,7 +98,7 @@ export function WeatherSheet({ forecast, date, today, place, sun, now, offline, 
                     {f && <Fact icon={offline ? "cloud-off" : "cloud-download"} strong={offline} text={offline ? `Kept from ${clock(f.fetchedAt)}, ${fmtAge(f.fetchedAt, now)} old: this device is offline, it is fetched again when it is online` : `Fetched at ${clock(f.fetchedAt)} by Open-Meteo`} />}
                   </View>
                 </View>
-                {f ? <Day f={f} sun={sun} at={date === today ? now.getHours() : null} tile={narrow && portrait ? "46%" : portrait ? "30%" : "18%"} />
+                {f ? <Day f={f} sun={sun} at={date === today ? now.getHours() : null} slim={narrow} tile={narrow && portrait ? "46%" : portrait ? "30%" : "18%"} />
                   : reach === "past" ? <Banner kind="info" icon="history" title="This day has passed" meta="Forecasts cover today and the 15 days after it." />
                   : reach === "ahead" ? <Banner kind="info" icon="hourglass" title="No forecast yet" meta={`It reaches about 16 days ahead: this day's forecast can be had from ${fmtDate(forecastFrom(date), today, true)}.`} />
                   : offline ? <Banner kind="offline" title="No forecast kept for this list" meta="It is fetched when this device is online, and kept for offline." />
@@ -122,16 +122,31 @@ function Fact({ icon, ring, text, strong }: { icon?: IconName; ring?: boolean; t
   );
 }
 
-/** The table's columns: name, unit, width. What matters most for the gear first: upright, the rest is scrolled to. */
-const COLS: [string, string, number][] = [
-  ["Hour", "", 74], ["Light", "", 136], ["Weather", "", 164], ["Temp", "°C", 62], ["Feels", "°C", 62], ["Chance", "% rain", 76], ["Precip.", "mm", 74],
-  ["Dew pt", "°C", 78], ["Humid.", "%", 72], ["Gusts", "km/h", 66], ["Wind", "km/h", 62], ["From", "", 76], ["Cloud", "%", 62], ["Visib.", "km", 62],
-];
-const TABLE_W = COLS.reduce((a, c) => a + c[2], 0);
+type Col = "light" | "sky" | "weather" | "temp" | "feels" | "pop" | "precip" | "dew" | "humidity" | "gusts" | "wind" | "dir" | "cloud" | "visibility";
+/** The table's columns: name and unit. */
+const COLS: Record<Col, [string, string]> = {
+  light: ["Light", ""], sky: ["", ""], weather: ["Weather", ""], temp: ["Temp", "°C"], feels: ["Feels", "°C"], pop: ["Chance", "% rain"], precip: ["Precip.", "mm"],
+  dew: ["Dew pt", "°C"], humidity: ["Humid.", "%"], gusts: ["Gusts", "km/h"], wind: ["Wind", "km/h"], dir: ["From", ""], cloud: ["Cloud", "%"], visibility: ["Visib.", "km"],
+};
+/** Which columns, in which order and how wide; the hour stands before them. What matters most for the gear first, the rest is scrolled to. */
+interface Layout { hour: number; cols: [Col, number][]; /** The light is its colour alone, named above the table; sunrise and sunset stand by the hour. */ slim: boolean }
+const WIDE: Layout = { hour: 74, slim: false, cols: [["light", 136], ["weather", 164], ["temp", 62], ["feels", 62], ["pop", 76], ["precip", 74], ["dew", 78], ["humidity", 72], ["gusts", 66], ["wind", 62], ["dir", 76], ["cloud", 62], ["visibility", 62]] };
+/** A phone's: up to the gusts it fits a screen of 360 dp. */
+const SLIM: Layout = { hour: 58, slim: true, cols: [["light", 26], ["sky", 30], ["temp", 50], ["pop", 58], ["precip", 56], ["gusts", 52], ["weather", 146], ["feels", 54], ["dew", 62], ["humidity", 60], ["wind", 54], ["dir", 70], ["cloud", 54], ["visibility", 54]] };
+const PHASES = ["Night", "Blue hour", "Golden hour", "Day"] as const;
+type Phase = (typeof PHASES)[number];
+/** The band's colours, fixed over both themes for night and day. */
+const phaseColor = (c: ReturnType<typeof useTheme>["c"], p: Phase) => ({ Night: FIXED.black, "Blue hour": c.accent, "Golden hour": c.warn, Day: FIXED.white })[p];
+/** Sunrise or sunset, when it is in this hour. */
+function sunIn(h: ForecastHour, sun: DayMinutes | null): { word: string; icon: IconName; at: string } | null {
+  const within = (m: number | null) => m != null && m >= h.hour * 60 && m < h.hour * 60 + 60;
+  return sun && within(sun.sunrise) ? { word: "Sunrise", icon: "sunrise", at: fmtMin(sun.sunrise!) } : sun && within(sun.sunset) ? { word: "Sunset", icon: "sunset", at: fmtMin(sun.sunset!) } : null;
+}
 
-function Day({ f, sun, at, tile }: { f: Forecast; sun: DayMinutes | null; at: number | null; /** How wide a fact is at least. */ tile: `${number}%` }) {
+function Day({ f, sun, at, slim, tile }: { /** A phone. */ slim: boolean; f: Forecast; sun: DayMinutes | null; at: number | null; /** How wide a fact is at least. */ tile: `${number}%` }) {
   const s = useStyles();
   const { c } = useTheme();
+  const lay = slim ? SLIM : WIDE;
   const d = f.daily, w = weatherOf(d.code);
   const dew = f.hours.filter((h) => hourFlags(h).dew).map((h) => h.hour);
   const tiles: [string, string, IconName?][] = [
@@ -149,32 +164,37 @@ function Day({ f, sun, at, tile }: { f: Forecast; sun: DayMinutes | null; at: nu
         ))}
       </View>
       <Text style={s.sum}>{forecastSummary(f)}{dew.length > 0 ? ` · dew point within ${DEW_SPREAD} °C ${dew.length === 24 ? "all day" : hourSpans(dew)}: lenses mist up` : ""}</Text>
+      {slim && sun && <View style={s.legend}>{PHASES.map((p) => <View key={p} style={s.tileRow}><View style={[s.key, { backgroundColor: phaseColor(c, p) }]} /><Text style={s.small}>{p}</Text></View>)}</View>}
       {/* The hour stays in view while the rest is scrolled sideways: rows of one height in both parts. */}
       <View style={s.table}>
-        <View style={{ width: COLS[0][2] }}>
-          <View style={[s.tr, s.th]}><View style={[s.cell, { width: COLS[0][2] }]}><Text style={s.thText}>Hour</Text></View></View>
-          {f.hours.map((h) => (
+        <View style={{ width: lay.hour }}>
+          <View style={[s.tr, s.th]}><View style={[s.cell, { width: lay.hour }]}><Text style={s.thText}>Hour</Text></View></View>
+          {f.hours.map((h) => { const mark = slim ? sunIn(h, sun) : null; return (
             <View key={h.hour} style={[s.tr, s.row, isNight(h, sun) && { backgroundColor: c.surfaceSunken }, at === h.hour && s.now, at === h.hour && s.nowEdge]}>
-              <View style={[s.cell, { width: COLS[0][2] }]}><Text style={[s.td, s.strong]}>{String(h.hour).padStart(2, "0")}:00</Text>{at === h.hour && <Text style={s.tdSmall}>now</Text>}</View>
+              <View style={[s.cell, { width: lay.hour }]}>
+                <Text style={[s.td, s.strong]}>{String(h.hour).padStart(2, "0")}:00</Text>
+                {mark ? <View style={s.sunAt} accessible accessibilityLabel={`${mark.word} ${mark.at}`}><Icon name={mark.icon} size={12} /><Text style={s.tdSmall} numberOfLines={1}>{mark.at}</Text></View> : at === h.hour && <Text style={s.tdSmall}>now</Text>}
+              </View>
             </View>
-          ))}
+          ); })}
         </View>
         <ScrollView horizontal style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1 }}>
-          <View style={{ width: TABLE_W - COLS[0][2], flexGrow: 1 }}>
+          <View style={{ width: lay.cols.reduce((a, x) => a + x[1], 0), flexGrow: 1 }}>
             <View style={[s.tr, s.th]}>
-              {COLS.slice(1).map(([name, unit, wd]) => (
-                <View key={name} style={[s.cell, { width: wd }, unit !== "" && s.right]}>
-                  <Text style={s.thText} numberOfLines={1}>{name}</Text>
+              {lay.cols.map(([id, wd]) => { const [name, unit] = COLS[id]; return (
+                <View key={id} style={[s.cell, { width: wd }, unit !== "" && s.right]}>
+                  {/* No room for the word over a colour: the line above the table says what it is. */}
+                  {!(slim && id === "light") && <Text style={s.thText} numberOfLines={1}>{name}</Text>}
                   {unit ? <Text style={s.thUnit} numberOfLines={1}>{unit}</Text> : null}
                 </View>
-              ))}
+              ); })}
             </View>
-            {f.hours.map((h) => <Hour key={h.hour} h={h} sun={sun} at={at} />)}
+            {f.hours.map((h) => <Hour key={h.hour} h={h} sun={sun} at={at} lay={lay} />)}
           </View>
         </ScrollView>
       </View>
       <Text style={s.small}>
-        Marked: rain from {WET_POP} % or {WET_MM} mm, gusts from {GUSTY_KMH} km/h, dew point within {DEW_SPREAD} °C of the temperature. Light by the band's borders at the hour's middle. From: where the wind blows from. Forecast by Open-Meteo.
+        {slim && f.hours.some((h) => (h.snow ?? 0) > 0) ? "cm under the precipitation: snow. " : ""}Marked: rain from {WET_POP} % or {WET_MM} mm, gusts from {GUSTY_KMH} km/h, dew point within {DEW_SPREAD} °C of the temperature. Light by the band's borders at the hour's middle. From: where the wind blows from. Forecast by Open-Meteo.
       </Text>
     </>
   );
@@ -183,49 +203,45 @@ function Day({ f, sun, at, tile }: { f: Forecast; sun: DayMinutes | null; at: nu
 /** Whether an hour is in the night: by the band's borders, else by Open-Meteo's is_day. */
 const isNight = (h: ForecastHour, sun: DayMinutes | null) => (sun ? phaseAt(sun, h.hour * 60 + 30) === "Night" : h.isDay === false);
 
-function Hour({ h, sun, at }: { h: ForecastHour; sun: DayMinutes | null; at: number | null }) {
+function Hour({ h, sun, at, lay }: { h: ForecastHour; sun: DayMinutes | null; at: number | null; lay: Layout }) {
   const s = useStyles();
   const { c } = useTheme();
   const fl = hourFlags(h), w = weatherOf(h.code);
   const phase = sun ? phaseAt(sun, h.hour * 60 + 30) : null;
-  const within = (m: number | null) => m != null && m >= h.hour * 60 && m < h.hour * 60 + 60;
-  const mark = sun && within(sun.sunrise) ? `Sunrise ${fmtMin(sun.sunrise!)}` : sun && within(sun.sunset) ? `Sunset ${fmtMin(sun.sunset!)}` : null;
-  const night = isNight(h, sun);
-  const key = { Night: FIXED.black, "Blue hour": c.accent, "Golden hour": c.warn, Day: FIXED.white } as const;
+  const mark = sunIn(h, sun), night = isNight(h, sun), sky = weatherIcon(h.code, night);
   const isNow = at === h.hour, past = at != null && h.hour < at;
-  const cell = (i: number, text: string, hot = false, bold = false) => (
-    <View style={[s.cell, { width: COLS[i][2] }, s.right, hot && s.hot]}>
-      <Text style={[s.td, bold && s.strong, hot && s.strong, past && !hot && { color: c.textDim }]}>{text}</Text>
-    </View>
-  );
+  const num1 = (text: string, hot = false, bold = false) => <Text style={[s.td, bold && s.strong, hot && s.strong, past && !hot && { color: c.textDim }]}>{text}</Text>;
+  const cells: Record<Col, ReactNode> = {
+    light: lay.slim ? phase && <View accessible accessibilityLabel={`Light: ${phase}`} style={[s.key, { backgroundColor: phaseColor(c, phase) }]} /> : <>
+      {phase && <View style={s.tileRow}><View style={[s.key, { backgroundColor: phaseColor(c, phase) }]} /><Text style={s.td} numberOfLines={1}>{phase}</Text></View>}
+      {mark && <Text style={s.tdSmall}>{mark.word} {mark.at}</Text>}
+    </>,
+    sky: <Icon name={sky} size={18} />,
+    weather: <View style={s.tileRow}>{!lay.slim && <Icon name={sky} size={18} />}<Text style={s.td} numberOfLines={1}>{w?.label ?? "–"}</Text></View>,
+    temp: num1(n0(h.temp), false, true),
+    feels: num1(n0(h.feels)),
+    pop: num1(n0(h.pop), fl.wet),
+    precip: <>
+      <Text style={[s.td, fl.wet && s.strong]}>{mm(h.precip)}</Text>
+      {(h.snow ?? 0) > 0 && <Text style={s.tdSmall}>{h.snow!.toFixed(1)} cm{lay.slim ? "" : " snow"}</Text>}
+    </>,
+    dew: num1(n0(h.dew), fl.dew),
+    humidity: num1(n0(h.humidity)),
+    gusts: num1(n0(h.gusts), fl.gusty),
+    wind: num1(n0(h.wind)),
+    dir: h.dir == null ? <Text style={s.td}>–</Text> : (
+      <View style={s.tileRow}>
+        <View style={{ transform: [{ rotate: `${h.dir + 180}deg` }] }}><Icon name="arrow-up" size={14} /></View>
+        <Text style={s.td}>{compass(h.dir)}</Text>
+      </View>
+    ),
+    cloud: num1(n0(h.cloud)),
+    visibility: num1(km(h.visibility)),
+  };
+  const hot: Partial<Record<Col, boolean>> = { pop: fl.wet, precip: fl.wet, dew: fl.dew, gusts: fl.gusty };
   return (
     <View style={[s.tr, s.row, night && { backgroundColor: c.surfaceSunken }, isNow && s.now]}>
-      <View style={[s.cell, { width: COLS[1][2] }]}>
-        {phase && <View style={s.tileRow}><View style={[s.key, { backgroundColor: key[phase] }]} /><Text style={s.td} numberOfLines={1}>{phase}</Text></View>}
-        {mark && <Text style={s.tdSmall}>{mark}</Text>}
-      </View>
-      <View style={[s.cell, { width: COLS[2][2] }]}><View style={s.tileRow}><Icon name={weatherIcon(h.code, night)} size={18} /><Text style={s.td} numberOfLines={1}>{w?.label ?? "–"}</Text></View></View>
-      {cell(3, n0(h.temp), false, true)}
-      {cell(4, n0(h.feels))}
-      {cell(5, n0(h.pop), fl.wet)}
-      <View style={[s.cell, { width: COLS[6][2] }, s.right, fl.wet && s.hot]}>
-        <Text style={[s.td, fl.wet && s.strong]}>{mm(h.precip)}</Text>
-        {(h.snow ?? 0) > 0 && <Text style={s.tdSmall}>{h.snow!.toFixed(1)} cm snow</Text>}
-      </View>
-      {cell(7, n0(h.dew), fl.dew)}
-      {cell(8, n0(h.humidity))}
-      {cell(9, n0(h.gusts), fl.gusty)}
-      {cell(10, n0(h.wind))}
-      <View style={[s.cell, { width: COLS[11][2] }]}>
-        {h.dir == null ? <Text style={s.td}>–</Text> : (
-          <View style={s.tileRow}>
-            <View style={{ transform: [{ rotate: `${h.dir + 180}deg` }] }}><Icon name="arrow-up" size={14} /></View>
-            <Text style={s.td}>{compass(h.dir)}</Text>
-          </View>
-        )}
-      </View>
-      {cell(12, n0(h.cloud))}
-      {cell(13, km(h.visibility))}
+      {lay.cols.map(([id, width]) => <View key={id} style={[s.cell, { width }, COLS[id][1] !== "" && s.right, hot[id] && s.hot]}>{cells[id]}</View>)}
     </View>
   );
 }
@@ -253,6 +269,8 @@ const useStyles = makeStyles((c) => ({
   tileRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   tileValue: { ...type("title", "bold"), ...num, color: c.text, flexShrink: 1 },
   sum: { ...type("body", "bold"), color: c.text },
+  legend: { flexDirection: "row", flexWrap: "wrap", columnGap: 14, rowGap: 4 },
+  sunAt: { flexDirection: "row", alignItems: "center", gap: 2 },
   table: { flexDirection: "row", borderRadius: RADIUS.sm, borderWidth: 1, borderColor: c.borderSubtle },
   tr: { flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   th: { height: 56, backgroundColor: c.surfaceRaised },
