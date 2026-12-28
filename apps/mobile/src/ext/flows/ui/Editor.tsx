@@ -29,6 +29,7 @@ import { INSPECT, inSlot, NO_PANES, paneOf, placeOf, remoteOver, remotesOf, resh
 import { NO_ZOOM } from "./zoom";
 import { Lanes, MARKS_H, RULER_H, type AxisFocus, type Mode, type Pick } from "./Lanes";
 import { useNames } from "../../../media/values";
+import { sendUnder } from "../../../outbox/outbox";
 import { MiniScrubber, StageView } from "./Stage";
 
 const RENEW_MS = 30_000;
@@ -106,6 +107,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         const l = await lockFile(flow.id, holder);
         // Closed while it was asked for: let go again, or nobody could edit it for a minute.
         if (stop) { void unlockFile(flow.id, holder).catch(() => undefined); return; }
+        if (holderRef.current !== holder) sendUnder(flow.id, holder);
         holderRef.current = holder;
         void l;
         setLock({ state: "mine", holder });
