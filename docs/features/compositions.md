@@ -2,7 +2,7 @@
 
 > Decided in [#616](https://github.com/OpenClapper-dev/core/issues/616) (comments of 2026-12-28). The core is the drawing; the Flows extension puts [lights](#lights-packagesext-flowssrclightsts) on it.
 
-A **composition** is a drawing made once and used in many places: a floor plan, a car, a set. It is placed in [sketches](sketch.md), on [boards](board.md), on the stage of a [progression or a timeline](timeline.md) and in other compositions, any number of times. Everywhere it is one piece that follows its original. It has no paper and no background: it is see-through like a PNG, and as large as what is drawn.
+A **composition** is a drawing made once and used in many places: a floor plan, a car, a set. It is placed in [sketches](sketch.md), on [boards](board.md), on the [stages of a flow](flows.md#compositions-in-a-flow-packagesext-flowssrcplacedts), on the stage of a [progression or a timeline](timeline.md) and in other compositions, any number of times. Everywhere it is one piece that follows its original. It has no paper and no background: it is see-through like a PNG, and as large as what is drawn.
 
 A **template** is drawn the same way and says what differs: what it **exposes** (a text, a colour, whether a part is shown, which composition stands somewhere). An **instance** is a composition made from a template: it follows the template's drawing and sets only what is exposed. Three cars are three instances of one car.
 
@@ -45,6 +45,7 @@ With the **Flows** extension on, a composition and a template carry lights (#616
 
 - **In the window** (`apps/studio/src/ext/flows/compositionLights.tsx`): **Add a light** puts one in the middle of what is seen; it is moved and turned on the drawing, and that is all: no handles to size it, no groups, no copy. The panel **Lights** lists them, Properties has the selected one. An instance's form has a device for each light.
 - **A device another composition names** is still offered, with that composition's name beside it. Two on one device are a conflict only inside a flow.
+- **A light that flows have keyframes for** names them before it is removed. Afterwards it is listed under "Removed, kept by flows" with **Put back**, which brings its programming back in every flow, and **Delete for good**, after which it cannot be put back; the flows keep its keyframes until they are deleted there.
 - **A nested composition keeps its own devices**, also inside a template, and a swap brings the other one's.
 - **Anywhere but in a flow** (a sketch, a board, a stage of clips, another composition, their stored pictures, the phone) lights are symbols with name tags, without any live state. The symbols are as large as the composition is placed; the names keep one size there and stand upright. A switch in the properties of the placed composition hides them (`bare` on the object or the clip).
 - **Detach** leaves the symbols that show as plain drawings; in another composition the lights become that one's own, with their devices. **Make a template of it** moves the lights to the template and the devices to the first instance. A copy keeps the devices.

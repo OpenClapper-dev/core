@@ -4,10 +4,13 @@ import { Image } from "expo-image";
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
-  beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, silences, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
-  type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart, type WidgetState,
+  beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, placedLights, poolRadius, silences, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
+  type FlowBody, type FlowStage, type FlowTrack, type Reader, type StageLight, type WidgetPart, type WidgetState,
 } from "@openclapper/ext-flows";
+import { roomOf, seated, type DrawObject } from "@openclapper/model";
+import { CompositionArt } from "../../../drawing/CompositionArt";
 import { Shapes, Stencil, type Ink } from "../../../drawing/Drawing";
+import { NoPicture } from "../../../places/picture";
 import { imageSource } from "../../../media/cache";
 import { Button, catColor, IconButton, makeStyles, type, useTheme } from "../../../ui";
 
@@ -19,7 +22,7 @@ const NONE = emptyStage("none", "Stage 1");
  * Studio and a widget per placed light showing what its track plays at the playhead, drawn from the same shared
  * shapes, beams and motions as the Studio's. Nothing is drawn, placed or moved here; a widget tapped shows its state.
  */
-export function StageView({ body, stage: shown, t, tags = true, deviceName, turn = 0, onShowTrack }: { body: FlowBody; stage: FlowStage | null; t: number; /** The lights' name tags (the View's switch). */ tags?: boolean; /** A device's name by its id, undefined when it is gone: the tags' second line (#627). */ deviceName: (id: string) => string | undefined; /** How this device turns the stage (its own, not the Studio's). */ turn?: number; onShowTrack: (track: string) => void }) {
+export function StageView({ body, read, stage: shown, t, tags = true, tagsSelected = false, deviceName, turn = 0, onShowTrack }: { body: FlowBody; /** Reads the compositions on it. */ read: Reader; stage: FlowStage | null; t: number; /** The lights' name tags (the View's switch). */ tags?: boolean; /** Those of a composition's lights only once one of them is tapped. */ tagsSelected?: boolean; /** A device's name by its id, undefined when it is gone: the tags' second line (#627). */ deviceName: (id: string) => string | undefined; /** How this device turns the stage (its own, not the Studio's). */ turn?: number; onShowTrack: (track: string) => void }) {
   const s = useStyles();
   const stage = shown ?? NONE;
   const [room, setRoom] = useState({ w: 0, h: 0 });
@@ -31,10 +34,12 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
   const rad = (turn * Math.PI) / 180, cs = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad));
   const w = Math.max(0, Math.min(room.w / (cs + sn / stage.aspect), room.h / (sn + cs / stage.aspect))), h = w / stage.aspect;
   const bw = w * cs + h * sn, bh = w * sn + h * cs;
-  const placed = stage.lights.map((l) => ({ l, tr: body.tracks.find((x) => x.id === l.track) })).filter((x): x is { l: StageLight; tr: FlowTrack } => !!x.tr);
+  // The lights of placed compositions, as large as the composition stands there, and the flow's own.
+  const placed = [...placedLights(stage, body.tracks, read), ...stage.lights].map((l: Shown) => ({ l, tr: body.tracks.find((x) => x.id === l.track), key: `${l.object ?? ""}${l.track}` })).filter((x): x is { l: Shown; tr: FlowTrack; key: string } => !!x.tr);
+  const size = (l: Shown) => (l.k && l.k !== 1 ? ` scale(${l.k})` : "");
   const quiet = silences(body.tracks), states = placed.map(({ tr }) => widgetState(tr, t, quiet.get(tr.id) ?? null));
   const now = useClock(states.some((x) => x.effect));
-  const pick = placed.find((x) => x.tr.id === chosen);
+  const pick = placed.find((x) => x.key === chosen);
   const onRoom = (e: LayoutChangeEvent) => setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
   // A tap: the widget nearest to it, within reach of a finger; elsewhere lets go.
   const tap = (e: GestureResponderEvent) => {
@@ -42,7 +47,7 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
     const dx = e.nativeEvent.locationX - bw / 2, dy = e.nativeEvent.locationY - bh / 2, c = Math.cos(-rad), si = Math.sin(-rad);
     const px = dx * c - dy * si + w / 2, py = dx * si + dy * c + h / 2;
     const x = (px / w) * W, y = (py / h) * H, reach = (40 / w) * W;
-    const near = placed.map(({ l, tr }) => ({ id: tr.id, d: Math.hypot(l.x * W - x, l.y * H - y) })).sort((a, b) => a.d - b.d)[0];
+    const near = placed.map(({ l, key }) => ({ id: key, d: Math.hypot(l.x * W - x, l.y * H - y) })).sort((a, b) => a.d - b.d)[0];
     setChosen(near && near.d < reach ? near.id : null);
   };
 
@@ -55,22 +60,23 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
           {/* The drawing in the stack's order, under the lights as in the Studio. A stencil brings its drawing with it (#553). */}
           {drawnLayers(stage.objects).map((l) => ("shapes" in l
             ? <Shapes key={l.shapes[0].id} shapes={l.shapes} w={w} h={h} W={W} H={H} ink={ink} />
-            : <Stencil key={l.stencil.id} o={l.stencil} w={w} h={h} ink={ink} />))}
+            : "stencil" in l ? <Stencil key={l.stencil.id} o={l.stencil} w={w} h={h} ink={ink} />
+            : <Placed key={l.composition.id} o={l.composition} read={read} aspect={stage.aspect} w={w} h={h} />))}
           <Svg width={w} height={h} viewBox={`0 0 ${W} ${H}`} style={s.fill}>
-            {placed.map(({ l, tr }, i) => {
+            {placed.map(({ l, tr, key }, i) => {
               const st = states[i], c = st.colour ?? "#ffffff", id = `w${i}`;
               if (!st.on) return null;
               const fade = beamOpacity(st.level) * (st.effect ? effectOpacity(st.effect.family, now) : 1);
               // A top-down light: a pool of light around it, no direction (as the Studio draws it).
               if (isCeiling(l)) return (
-                <G key={`b${tr.id}`} transform={`translate(${l.x * W} ${l.y * H})`} opacity={fade}>
+                <G key={`b${key}`} transform={`translate(${l.x * W} ${l.y * H})${size(l)}`} opacity={fade}>
                   <Defs><RadialGradient id={`${id}p`}><Stop offset="0" stopColor={c} stopOpacity={0.8} /><Stop offset="0.4" stopColor={c} stopOpacity={0.4} /><Stop offset="1" stopColor={c} stopOpacity={0} /></RadialGradient></Defs>
                   <Circle cx={0} cy={0} r={poolRadius(ceilingShape(tr.model), st.level)} fill={`url(#${id}p)`} />
                 </G>
               );
               const g = widgetShape(tr.model);
               return (
-                <G key={`b${tr.id}`} transform={`translate(${l.x * W} ${l.y * H}) rotate(${l.rot})`} opacity={fade}>
+                <G key={`b${key}`} transform={`translate(${l.x * W} ${l.y * H})${size(l)} rotate(${l.rot})`} opacity={fade}>
                   <Defs>
                     <RadialGradient id={`${id}g`}><Stop offset="0" stopColor={c} stopOpacity={0.95} /><Stop offset="0.45" stopColor={c} stopOpacity={0.45} /><Stop offset="1" stopColor={c} stopOpacity={0} /></RadialGradient>
                     <LinearGradient id={`${id}b`} x1="0" y1="0" x2="1" y2="0"><Stop offset="0" stopColor={c} stopOpacity={0.7} /><Stop offset="1" stopColor={c} stopOpacity={0} /></LinearGradient>
@@ -80,16 +86,17 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
                 </G>
               );
             })}
-            {placed.map(({ l, tr }, i) => (
-              <G key={`w${tr.id}`} transform={`translate(${l.x * W} ${l.y * H})${isCeiling(l) ? "" : ` rotate(${l.rot})`}`}>
+            {placed.map(({ l, tr, key }, i) => (
+              <G key={`w${key}`} transform={`translate(${l.x * W} ${l.y * H})${size(l)}${isCeiling(l) ? "" : ` rotate(${l.rot})`}`}>
                 <Body shape={isCeiling(l) ? ceilingShape(tr.model) : widgetShape(tr.model)} face={states[i].on ? states[i].colour ?? "#ffffff" : STAGE_INK.unlit} muted={states[i].muted} />
               </G>
             ))}
-            {tags && placed.map(({ l, tr }, i) => {
+            {tags && placed.map(({ l, tr, key }, i) => {
+              if (l.object && tagsSelected && l.object !== pick?.l.object) return null;
               // The device's name under the track's (#627), laid out by the shared rules as in the Studio.
               const st = states[i], dev = tagDevice(tr.device, deviceName), lay = tagLayout(dev !== null), tw = tagWidth(tr.name, st.line, dev), [tx, ty] = tagAt(l, stage.aspect, tw, stageScale(stage), lay.h), ink = tr.color !== undefined ? STAGE_TRACK_COLOURS[tr.color] : STAGE_INK.rim;
               return (
-                <G key={`t${tr.id}`} transform={`translate(${tx} ${ty})`}>
+                <G key={`t${key}`} transform={`translate(${tx} ${ty})`}>
                   <Rect x={-tw / 2} y={-lay.h / 2} width={tw} height={lay.h} rx={6} fill={STAGE_INK.tag} stroke={ink} strokeWidth={1.5} />
                   <Rect x={-tw / 2 + 4} y={-lay.h / 2 + 5} width={5} height={lay.h - 10} rx={2} fill={ink} />
                   <SvgText x={-tw / 2 + 16} y={lay.name} fontSize={18} fontWeight="700" fill={STAGE_INK.name}>{tr.name}</SvgText>
@@ -105,6 +112,19 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
         </Pressable>
       )}
       {pick && <Card st={states[placed.indexOf(pick)]} tr={pick.tr} l={pick.l} t={t} onShowTrack={() => onShowTrack(pick.tr.id)} onClose={() => setChosen(null)} />}
+    </View>
+  );
+}
+
+/** A light on the stage: the flow's own, or one of a placed composition. */
+type Shown = StageLight & { object?: string; k?: number };
+
+/** A composition placed on the stage, drawn from its body as it is now, without its lights: those are drawn live over it. */
+function Placed({ o, read, aspect, w, h }: { o: DrawObject; read: Reader; aspect: number; w: number; h: number }) {
+  const d = read.of(o.file), view = d && roomOf(d), at = view ? seated(o, view, aspect) : o, bw = at.w * w, bh = at.h * h;
+  return (
+    <View style={{ position: "absolute", left: at.x * w, top: at.y * h, width: bw, height: bh, opacity: o.opacity, transform: at.rot ? [{ rotate: `${at.rot}deg` }] : undefined }}>
+      {d && view ? <CompositionArt d={d} how={null} room={{ x: view[0], y: view[1], w: view[2], h: view[3] }} w={bw} h={bh} ink={ink} /> : <NoPicture icon="alert" says="Missing file" width={bw} height={bh} />}
     </View>
   );
 }

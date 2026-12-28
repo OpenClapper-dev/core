@@ -15,9 +15,12 @@ export type MenuAction = MenuKey | "lock" | "unlock" | "hide" | "show";
 /** The selected objects a command may change: not the locked ones, nor the members of a locked group. */
 export const freeOf = (objs: readonly Obj[], ids: readonly string[]) => objs.filter((o) => ids.includes(o.id) && !lockOf(objs, o));
 
+/** An object that stands once on its surface and by itself (a composition with lights on a flow's stage): there is no copy of it, and it goes into no group. */
+export type Once = (o: Obj) => boolean;
 /** Whether a command would change something. */
-export function can(objs: readonly Obj[], ids: readonly string[], what: MenuKey): boolean {
+export function can(objs: readonly Obj[], ids: readonly string[], what: MenuKey, once?: Once): boolean {
   const free = freeOf(objs, ids);
+  if (once && (what === "duplicate" || what === "group") && objs.some((o) => once(o) && free.some((f) => f.id === o.id || f.id === o.group))) return false;
   // A copy of a group's member would leave the group: the group is copied, or the member taken out first.
   if (what === "duplicate") return free.length > 0 && !free.some((o) => o.group && !free.some((g) => g.id === o.group));
   if (what === "group") return free.filter((o) => !o.group && o.kind !== "group").length > 1;
@@ -31,11 +34,11 @@ const ORDERS: readonly (readonly [Order, string])[] = [["front", "Bring to front
 export const orderLabel = (how: Order) => ORDERS.find(([o]) => o === how)![1];
 
 /** The entries for the selection: for locked objects only the way out. `keys`: what the key of a command is called. `tracks`: each object is a clip on a track (`DrawSurface`): no groups, and locking and hiding are the track's. */
-export function menuFor(objs: readonly Obj[], ids: readonly string[], keys: (what: MenuKey) => string, run: (what: MenuAction) => void, tracks = false): DrawMenuEntry[] {
+export function menuFor(objs: readonly Obj[], ids: readonly string[], keys: (what: MenuKey) => string, run: (what: MenuAction) => void, tracks = false, once?: Once): DrawMenuEntry[] {
   const free = freeOf(objs, ids), held = objs.filter((o) => ids.includes(o.id) && lockOf(objs, o));
   const entry = (id: MenuAction, label: string, more: Partial<Extract<MenuItemData, { id: string }>> = {}): DrawMenuEntry => ({ id, label, ...more, run: () => run(id) });
   if (!free.length) return held.length ? [entry("unlock", tracks ? "Unlock the track" : held.every((o) => lockOf(objs, o) !== o.id) ? "Unlock the group" : "Unlock", { icon: "unlock" })] : [];
-  const command = (id: MenuKey, label: string, more: Partial<Extract<MenuItemData, { id: string }>> = {}) => entry(id, label, { kbd: keys(id), disabled: !can(objs, ids, id), ...more });
+  const command = (id: MenuKey, label: string, more: Partial<Extract<MenuItemData, { id: string }>> = {}) => entry(id, label, { kbd: keys(id), disabled: !can(objs, ids, id, once), ...more });
   const hidden = free.every((o) => !o.visible);
   return [
     ...ORDERS.map(([how, label]) => command(how, label)),

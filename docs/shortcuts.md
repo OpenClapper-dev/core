@@ -415,6 +415,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | - | Stage: zoom out |
 | 0 | Stage: fit it into the view |
 | Alt + drag | On the stage: drag a copy |
+| Shift + click | On the stage: adds lights and drawings to the selection |
 | Shift + S | Show or hide the stage |
 | Alt + wheel | Over the tracks: the timeline wider or narrower, at the pointer |
 | Ctrl + wheel | Over the stage: zoom |

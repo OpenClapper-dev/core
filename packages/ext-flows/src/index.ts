@@ -3,11 +3,12 @@
  * Hardware extension's devices expose, today's light sequences grown to cameras. A flow is a file of a project,
  * edited by one person at a time; it plays from the Studio through the proxy phone or on the phone itself.
  */
-import { registerExtension, registerFileType, type ExtensionDef, type FileType } from "@openclapper/model";
+import { registerExtension, registerFileType, type ExtensionDef, type FileType, type Ref } from "@openclapper/model";
 import { EFFECTS, modelOf } from "@openclapper/ext-hardware";
 import { FLOW_MAX_MS, parseFlowMarkers, parseFlowTracks, type Flow, locksFromV2 } from "./flow.ts";
 import { parseFlowGroups } from "./groups.ts";
-import { stagesError, stagesFromV1, type FlowStage } from "./stage.ts";
+import { flowRefsError } from "./placed.ts";
+import { stagesError, stagesFromV1 } from "./stage.ts";
 
 export const FLOWS: ExtensionDef = {
   id: "flows",
@@ -25,7 +26,7 @@ const EFFECT_IDS = new Set<string>(EFFECTS.map((e) => e.id));
 const isKind = (id: string) => { const m = modelOf(id); return m?.type === "light" || m?.type === "camera"; };
 
 /** Null when a flow's body is valid. */
-export function flowError(b: Record<string, unknown>): string | null {
+export function flowError(b: Record<string, unknown>, refs: readonly Ref[] = []): string | null {
   for (const k of Object.keys(b)) if (!["durationMs", "loop", "tracks", "markers", "stages", "groups"].includes(k)) return `a flow has no "${k}"`;
   if (typeof b.durationMs !== "number" || !Number.isInteger(b.durationMs) || b.durationMs < 1000 || b.durationMs > FLOW_MAX_MS) return `durationMs is 1000 to ${FLOW_MAX_MS}`;
   if (typeof b.loop !== "boolean") return "loop is true or false";
@@ -36,8 +37,7 @@ export function flowError(b: Record<string, unknown>): string | null {
   if ("error" in m) return m.error;
   const g = parseFlowGroups(b.groups, t.tracks);
   if ("error" in g) return g.error;
-  if (b.stages !== undefined) return stagesError(b.stages, t.tracks);
-  return null;
+  return (b.stages === undefined ? null : stagesError(b.stages, t.tracks)) ?? flowRefsError(b as unknown as FlowBody, refs);
 }
 
 export const emptyFlow = (): FlowBody => ({ durationMs: 30_000, loop: false, tracks: [], markers: [] });
@@ -50,13 +50,21 @@ export const emptyFlow = (): FlowBody => ({ durationMs: 30_000, loop: false, tra
 export const FLOW: FileType = {
   type: "flow", label: "Flow", plural: "Flows", roots: ["project"], version: 3, lockable: true,
   empty: () => emptyFlow() as unknown as Record<string, unknown>,
-  check: (body) => flowError(body),
+  check: flowError,
+  refs: ["placed"], refTargets: { placed: ["composition"] },
   upgrade: (body, from) => { let b = body; if (from < 2) b = stagesFromV1(b); if (from < 3) b = locksFromV2(b); return b; },
-  // A copy whose stages' underlay photos were copied along shows the copies.
+  // A copy whose stages' underlay photos and compositions were copied along shows the copies, and their tracks come from them.
   remap: (body, ids) => {
-    const stages = body.stages as FlowStage[] | undefined;
-    if (!stages?.some((s) => s.underlay && ids.has(s.underlay.photo))) return body;
-    return { ...body, stages: stages.map((s) => { const to = s.underlay && ids.get(s.underlay.photo); return to ? { ...s, underlay: { ...s.underlay!, photo: to } } : s; }) };
+    const b = body as unknown as FlowBody, to = (id: string) => ids.get(id) ?? id;
+    return {
+      ...body, tracks: b.tracks.map((t) => (t.from ? { ...t, from: { ...t.from, composition: to(t.from.composition) } } : t)),
+      ...(b.stages ? { stages: b.stages.map((s) => ({ ...s, ...(s.underlay ? { underlay: { ...s.underlay, photo: to(s.underlay.photo) } } : {}), objects: s.objects.map((o) => (o.kind === "file" && o.file ? { ...o, file: to(o.file) } : o)) })) } : {}),
+    };
+  },
+  // A composition that is gone for good keeps its place, which says so; what was programmed for it goes with it.
+  forget: (body, gone) => {
+    const b = body as unknown as FlowBody;
+    return { ...body, tracks: b.tracks.filter((t) => !t.from || !gone.has(t.from.composition)), ...(b.stages ? { stages: b.stages.map((s) => ({ ...s, objects: s.objects.map((o) => (o.kind === "file" && o.file && gone.has(o.file.toLowerCase()) ? { ...o, file: null } : o)) })) } : {}) };
   },
 };
 
@@ -79,4 +87,5 @@ export * from "./batch.ts";
 export * from "./look.ts";
 export * from "./stage.ts";
 export * from "./lights.ts";
+export * from "./placed.ts";
 export * from "./groups.ts";

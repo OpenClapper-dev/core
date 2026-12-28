@@ -5,15 +5,17 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Button, cx, DropdownMenu, EmptyState, PropertyLine, PropertyRow, PropertySection, Segmented, Select, Slider, TextInput } from "@openclapper/design";
 import { angleTo, inSteps, newId, norm, ObjectView, toEdit, toPx } from "@openclapper/draw";
 import { CATALOGUE, compareNames, modelOf } from "@openclapper/ext-hardware";
-import { BEAM_MAX, BEAM_MIN, beamAngleOf, COMP_LIGHTS_MAX, devicesOf, isCeiling, keptLights, LIGHTS_PART, lightsOf, round, TRACK_COLORS, widgetShape, type CompLight, type LightData, type StageMount } from "@openclapper/ext-flows";
-import { BOARD_UNIT, symbolsOf, type Mark } from "@openclapper/model";
+import { BEAM_MAX, BEAM_MIN, beamAngleOf, COMP_LIGHTS_MAX, devicesOf, isBlank, isCeiling, keptLights, LIGHTS_PART, lightsOf, programmed, round, tracksOfLight, TRACK_COLORS, widgetShape, type CompLight, type LightData, type StageMount } from "@openclapper/ext-flows";
+import { BOARD_UNIT, holdsComposition, symbolsOf, type Mark } from "@openclapper/model";
 import type { FileRec } from "../../api";
 import { count } from "../../count";
 import * as store from "../../files";
 import { registerPartUi, type PartContext, type PartView } from "../../composition/partUi";
 import { readerIn, type Files } from "../../composition/read";
+import { confirm } from "../../hosts";
 import { labelOf } from "../../props";
 import { keyFor } from "../../shortcuts";
+import { bodyOf } from "./facts";
 import { MiniWidget, MOUNTS } from "./stage";
 import "./compositionLights.css";
 
@@ -60,12 +62,33 @@ function useLights(ctx: PartContext): PartView {
   };
   const add = (model: string) => {
     if (kept.lights.length >= COMP_LIGHTS_MAX) return;
-    const id = newId("l"), n = kept.lights.filter((l) => l.model === model).length + 1, used = new Set(kept.lights.map((l) => l.color)), [x, y] = ctx.middle();
+    const id = newId("l"), base = modelOf(model)?.model ?? "Light", names = [...kept.lights, ...(kept.removed ?? [])].map((l) => l.name);
+    let n = 1;
+    while (names.includes(`${base} ${n}`)) n++;
+    const used = new Set(kept.lights.map((l) => l.color)), [x, y] = ctx.middle();
     const color = Array.from({ length: TRACK_COLORS }, (_, i) => i).find((i) => !used.has(i)) ?? kept.lights.length % TRACK_COLORS;
-    change((ls) => [...ls, { id, name: `${modelOf(model)?.model ?? "Light"} ${n}`, model, color, x: round(x), y: round(y), rot: 0, ...(at === "template" ? {} : { device: null }) }]);
+    change((ls) => [...ls, { id, name: `${base} ${n}`, model, color, x: round(x), y: round(y), rot: 0, ...(at === "template" ? {} : { device: null }) }]);
     draw.setTool("select"); pick(id);
   };
-  const remove = (id: string) => { change((ls) => ls.filter((l) => l.id !== id)); setSel(null); };
+  /** The flows that have something for a light, here or in what this one is placed in. */
+  const flowsOf = (id: string) => [...ctx.files.values()].flatMap((x) => {
+    if (x.type !== "flow" || x.deleted_at) return [];
+    const ts = tracksOfLight(bodyOf(x), id, (comp) => holdsComposition(comp, ctx.f.id, ctx.files)).filter((t) => !isBlank(t));
+    return ts.length ? [{ flow: x, keys: ts.reduce((n, t) => n + programmed(t), 0) }] : [];
+  });
+  /** Taken off. One that flows have keyframes for is asked about and listed, so it can be put back and finds them again. */
+  const remove = async (id: string) => {
+    const l = kept.lights.find((x) => x.id === id), by = flowsOf(id);
+    if (!l || locked) return;
+    if (by.length && !(await confirm({ title: `Remove “${l.name}”?`, message: `${by.map((x) => `“${labelOf(x.flow)}” (${count(x.keys, "keyframe")})`).join(", ")} ${by.length > 1 ? "use" : "uses"} it. What is programmed is kept there, hidden; put back, the light has it again.`, confirmLabel: "Remove the light", danger: true }))) return;
+    ctx.change((data) => { const d = lightsOf(data), x = d.lights.find((y) => y.id === id); return x ? keptLights({ lights: d.lights.filter((y) => y !== x), removed: [...(d.removed ?? []), ...(by.length ? [x] : [])].slice(-COMP_LIGHTS_MAX) }) : data; });
+    setSel(null);
+  };
+  const putBack = (id: string) => { ctx.change((data) => { const d = lightsOf(data), x = d.removed?.find((y) => y.id === id); return x ? keptLights({ lights: [...d.lights, x], removed: d.removed!.filter((y) => y !== x) }) : data; }); pick(id); };
+  const forGood = async (l: CompLight) => {
+    if (!(await confirm({ title: `Delete “${l.name}” for good?`, message: "It cannot be put back any more. The flows show its track without a light until its keyframes are deleted there.", confirmLabel: "Delete for good", danger: true }))) return;
+    ctx.change((data) => { const d = lightsOf(data); return keptLights({ ...d, removed: d.removed?.filter((y) => y.id !== l.id) }); });
+  };
 
   const grab = (e: PointerEvent, m: Mark, how: "move" | "turn") => {
     if (e.button !== 0 || (editing && !draw.pointing)) return;
@@ -93,16 +116,30 @@ function useLights(ctx: PartContext): PartView {
     <li key={l.id} className={cx("is-link", sel === l.id && "is-current")} onClick={() => pick(l.id)} style={l.color !== undefined ? { "--track-c": `var(--cat-${l.color + 1})` } : undefined}>
       <span className="cl-colour" /><span className="cl-mini"><MiniWidget tr={{ ...l, device: null, keyframes: [] }} mount={l.mount} /></span>
       <span className="cp-list__text"><strong>{l.name}</strong><small>{modelText(l.model)}{at === "template" ? "" : ` · ${deviceOf(l) ? devices.find((d) => d.id === deviceOf(l))?.name ?? "Device gone" : "No device"}`}</small></span>
-      {!inst && <Button size="sm" variant="quiet" icon="trash" label={`Remove ${l.name}`} disabled={locked} onClick={(e) => { e.stopPropagation(); remove(l.id); }} />}
+      {!inst && <Button size="sm" variant="quiet" icon="trash" label={`Remove ${l.name}`} disabled={locked} onClick={(e) => { e.stopPropagation(); void remove(l.id); }} />}
     </li>
   ));
+  const used = light && !inst ? flowsOf(light.id) : [];
+  const removed = inst || !kept.removed?.length ? null : (
+    <>
+      <p className="cl-heading">Removed, kept by flows</p>
+      <ul className="cp-list">{kept.removed.map((l) => { const by = flowsOf(l.id); return (
+        <li key={l.id} style={l.color !== undefined ? { "--track-c": `var(--cat-${l.color + 1})` } : undefined}>
+          <span className="cl-colour" />
+          <span className="cp-list__text"><strong>{l.name}</strong><small>{by.length ? by.map((x) => `${labelOf(x.flow)}: ${count(x.keys, "keyframe")}`).join(", ") : "No flow has anything for it any more"}</small></span>
+          <Button size="sm" disabled={locked} onClick={() => putBack(l.id)}>Put back</Button>
+          <Button size="sm" variant="quiet" icon="trash" label={`Delete ${l.name} for good`} disabled={locked} onClick={() => void forGood(l)} />
+        </li>
+      ); })}</ul>
+    </>
+  );
   const beam = light ? light.angle ?? beamAngleOf(widgetShape(light.model)) : 0;
   return {
     over,
     tools: editing ? <DropdownMenu size="sm" variant="secondary" icon="light-fixture" label="Add a light" items={LIGHTS.map((m) => ({ id: m.id, label: `${m.brand} ${m.model}` }))} onSelect={add} /> : undefined,
     panel: {
       id: "lights", title: `Lights · ${kept.lights.length}`, icon: "light-fixture",
-      body: rows.length ? <ul className="cp-list">{rows}</ul> : <EmptyState icon="light-fixture" title="No lights">{inst ? "The template has none." : "Add a light above: in a flow each one is a track."}</EmptyState>,
+      body: rows.length || removed ? <>{rows.length > 0 && <ul className="cp-list">{rows}</ul>}{removed}</> : <EmptyState icon="light-fixture" title="No lights">{inst ? "The template has none." : "Add a light above: in a flow each one is a track."}</EmptyState>,
     },
     properties: light && !inst ? (
       <PropertySection title="Light" icon="light-fixture">
@@ -115,7 +152,8 @@ function useLights(ctx: PartContext): PartView {
           <PropertyLine label="Beam"><Slider aria-label="Beam angle" value={beam} min={BEAM_MIN} max={BEAM_MAX} step={5} onChange={(v: number) => patch(light.id, { angle: Math.round(v) }, false)} /><b className="fl-num">{beam}°</b></PropertyLine>
           <PropertyLine label="Turned"><Button size="sm" variant="quiet" icon="rotate" label="Turn left 15°" onClick={() => patch(light.id, { rot: (light.rot + 345) % 360 })} /><b className="fl-num">{light.rot}°</b><Button size="sm" variant="quiet" icon="rotate-cw" label="Turn right 15°" onClick={() => patch(light.id, { rot: (light.rot + 15) % 360 })} /></PropertyLine>
         </>}
-        <div className="dr-bar"><Button size="sm" variant="quiet" icon="trash" onClick={() => remove(light.id)}>Remove the light</Button></div>
+        {used.length > 0 && <PropertyRow label="Flows" value={used.map((x) => `${labelOf(x.flow)} (${count(x.keys, "keyframe")})`).join(", ")} />}
+        <div className="dr-bar"><Button size="sm" variant="quiet" icon="trash" onClick={() => void remove(light.id)}>Remove the light</Button></div>
       </PropertySection>
     ) : null,
     form: inst && kept.lights.length ? (
@@ -123,7 +161,7 @@ function useLights(ctx: PartContext): PartView {
         {kept.lights.map((l) => <div key={l.id} className={cx("cp-row", sel === l.id && "is-current")} onPointerDown={() => setSel(l.id)}><PropertyLine label={l.name}><DeviceSelect l={l} value={set[l.id] ?? null} devices={devices} others={others} disabled={locked} onChange={(id) => setDevice(l, id)} /></PropertyLine></div>)}
       </PropertySection>
     ) : undefined,
-    remove: () => { if (!light || !editing) return false; remove(light.id); return true; },
+    remove: () => { if (!light || !editing) return false; void remove(light.id); return true; },
     clear: () => { if (!sel) return false; setSel(null); return true; },
     status: kept.lights.length ? count(kept.lights.length, "light") : undefined,
   };

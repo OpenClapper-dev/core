@@ -418,6 +418,7 @@ export const SHORTCUTS = [
   { scope: "flows", action: "stageZoomOut", keys: ["-"], label: "Stage: zoom out" },
   { scope: "flows", action: "stageFit", keys: ["0"], label: "Stage: fit it into the view" },
   { scope: "flows", action: "stageCopyDrag", keys: ["Alt+Drag"], info: true, label: "On the stage: drag a copy" },
+  { scope: "flows", action: "pickStage", keys: ["Shift+Click"], info: true, label: "On the stage: adds lights and drawings to the selection" },
   { scope: "flows", action: "stageToggle", keys: ["S"], display: "Shift+s", label: "Show or hide the stage" },
   { scope: "flows", action: "zoomWheel", keys: ["Alt+Wheel"], info: true, label: "Over the tracks: the timeline wider or narrower, at the pointer" },
   { scope: "flows", action: "zoomStage", keys: ["Mod+Wheel"], info: true, label: "Over the stage: zoom" },

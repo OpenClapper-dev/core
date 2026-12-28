@@ -4,13 +4,15 @@ import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
 import { CATALOGUE, groupsGlance, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
 import {
-  addGroup, addKeyframe, addMarker, addTrack, flowClaim, ownLevel, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
+  changeLive, liveBody, addGroup, addKeyframe, addMarker, addTrack, flowClaim, ownLevel, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
 import { ApiError, authHeaders, canCall, lockFile, unlockFile } from "../../../api";
 import { signedInUserId } from "../../../auth";
 import { editorOf } from "../../../places/editing";
 import { API_URL } from "../../../config";
+import { compositionsIn } from "../../../drawing/compositions";
+import { useProjectFiles } from "../../../media/library";
 import { log } from "../../../log";
 import { useBack } from "../../../shell/back";
 import { Banner, Block, Button, Chip, Header, Hint, IconButton, Input, ListRow, makeStyles, Seg, Sheet, SheetList, Slider, toast, Toggle, type, useTheme } from "../../../ui";
@@ -60,7 +62,9 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const win = useWindowDimensions();
   const upright = win.height > win.width;
   const uprightRef = useRef(upright); uprightRef.current = upright;
-  const [body, setBody] = useState<FlowBody>(flow.body);
+  // What is stored of it, and the flow as it is live with its compositions now (placed.ts): everything here works on that.
+  const [kept, setKept] = useState<FlowBody>(flow.body), files = useProjectFiles(), read = useMemo(() => compositionsIn(new Map(files.map((f) => [f.id, f]))), [files]);
+  const body = useMemo(() => liveBody(kept, read), [kept, read]);
   const [name, setName] = useState(flow.name);
   const [pick, setPick] = useState<Pick>(null);
   // Whether what is chosen shows its sheet: only a tap in Edit mode or on a track label opens it (#426).
@@ -153,17 +157,20 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const remoteStatus = (x: (typeof remotes)[number]) => x.body.panes.map((pn) => { const d = devices.find((y) => y.id === pn.device); return d ? `${d.name}: ${linkOf(d, hw.state?.devices.find((y) => y.id === d.id), !!hw.state?.proxy).label}` : "no device"; }).join(" · ") || "Nothing on it yet";
   const showStage = (id: string) => setDv({ stages: Object.fromEntries([...Object.entries(dv.stages ?? {}).filter(([k]) => k !== flow.id).slice(-49), [flow.id, id]]) });
   // Read-only, it shows the flow as its editor last saved it.
-  useEffect(() => { if (lock.state === "theirs") { setBody(flow.body); setName(flow.name); } }, [flow.body, flow.name, lock.state]);
+  useEffect(() => { if (lock.state === "theirs") { setKept(flow.body); setName(flow.name); } }, [flow.body, flow.name, lock.state]);
 
   // ---------- Changes: kept at once, sent by the store ----------
-  const latest = useRef({ body, name });
-  latest.current = { body, name };
+  const latest = useRef({ body: kept, name }), reader = useRef(read);
+  latest.current = { body: kept, name }; reader.current = read;
+  const now = () => liveBody(latest.current.body, reader.current);
   /** The flow as it was when a drag of the length began (null: no drag). */
   const lengthFrom = useRef<FlowBody | null>(null);
   const change = (fn: (b: FlowBody) => FlowBody) => {
     if (locked) return;
-    const next = fn(latest.current.body);
-    setBody(next);
+    const next = changeLive(latest.current.body, reader.current, fn);
+    if (next === latest.current.body) return;
+    latest.current = { ...latest.current, body: next };
+    setKept(next);
     saveFlow({ id: flow.id, projectId: flow.projectId, name: latest.current.name, body: next }, holderRef.current ?? undefined);
   };
   const rename = (n: string) => {
@@ -321,14 +328,14 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         {stages.length > 1 && <View style={s.stages}>{stages.length <= 3
           ? <Seg accessibilityLabel="Stage shown" value={shownStage?.id ?? null} onChange={showStage} options={stages.map((x) => ({ id: x.id, label: x.name }))} />
           : <Chip icon="frame" label={`${shownStage?.name ?? "Stage"} · ${stages.length} stages`} selected onPress={() => setSheet("stages")} />}</View>}
-        <StageView body={body} stage={shownStage} t={playhead} tags={view.tags} deviceName={(id) => devices.find((d) => d.id === id)?.name} turn={turn} onShowTrack={(id) => { setDv({ pane: "track" }); choose({ kind: "track", id }, true); }} />
+        <StageView body={body} read={read} stage={shownStage} t={playhead} tags={view.tags} tagsSelected={view.tagsSelected} deviceName={(id) => devices.find((d) => d.id === id)?.name} turn={turn} onShowTrack={(id) => { setDv({ pane: "track" }); choose({ kind: "track", id }, true); }} />
         <MiniScrubber body={body} t={playhead} onSeek={(t) => { setPlayhead(t); if (playing) player.current?.play(t); }} />
       </> : (
       <View style={{ flex: 1 }} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
       <Lanes body={body} zoom={zoom} view={view} kfSize={dv.kfSize} levelStep={dv.levelStep ?? 1} axisFocus={dv.axisFocus} laneHeight={dv.height} mode={mode} playhead={playhead} pick={pick} locked={locked} deviceName={deviceName} deviceGlance={deviceGlance}
         onPick={(p) => choose(p, p?.kind === "track" || mode === "edit")} onSeek={(t) => { if (!playing) setPlayhead(t); }}
-        onAddKeyframe={(trackId, t) => { const r = addKeyframe(latest.current.body, trackId, t, randomUUID()); if (r.keyframe) { change(() => r.body); choose({ kind: "kf", track: trackId, id: r.keyframe.id }); if (!playing) setPlayhead(r.keyframe.at); } }}
-        onAddMarker={(t) => { const r = addMarker(latest.current.body, t, randomUUID()); change(() => r.body); choose({ kind: "marker", id: r.marker.id }); }}
+        onAddKeyframe={(trackId, t) => { const r = addKeyframe(now(), trackId, t, randomUUID()); if (r.keyframe) { change(() => r.body); choose({ kind: "kf", track: trackId, id: r.keyframe.id }); if (!playing) setPlayhead(r.keyframe.at); } }}
+        onAddMarker={(t) => { const r = addMarker(now(), t, randomUUID()); change(() => r.body); choose({ kind: "marker", id: r.marker.id }); }}
         onMoveMarker={(id, t) => change((b) => patchMarker(b, id, (m) => {
           // A range keeps its length and stays inside the flow.
           const len = m.end !== undefined ? m.end - m.at : 0, at = Math.min(b.durationMs - len, Math.max(0, t));
@@ -410,7 +417,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           <Input value={name} maxLength={120} editable={!locked} onChangeText={rename} />
           {/* While the thumb is dragged the length is cut from the flow as it was when the drag began: passing a shorter length on the way takes nothing for good. */}
           <Slider label="Length" value={body.durationMs} min={1000} max={600_000} step={1000} format={fmtSeconds} disabled={locked}
-            onDragStart={() => { lengthFrom.current = latest.current.body; }} onDragEnd={() => { lengthFrom.current = null; }}
+            onDragStart={() => { lengthFrom.current = now(); }} onDragEnd={() => { lengthFrom.current = null; }}
             onChange={(ms) => change((b) => setDuration(lengthFrom.current ?? b, ms))} />
           <Toggle label="Loop" meta="Starts again at the end" value={body.loop} disabled={locked} onChange={(loop) => change((b) => ({ ...b, loop }))} />
           <Toggle label="Live" meta="While stopped, the lights show the flow at the playhead" value={live} onChange={setLive} />

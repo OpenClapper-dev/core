@@ -38,3 +38,12 @@ test("a locked object has only the way out, and no command works on it", () => {
 test("a hidden object can be shown", () => {
   assert.ok(on(["a"], [o("a", { visible: false })]).includes("show"));
 });
+
+test("what stands once has no copy and goes into no group, nor does a group that holds it", () => {
+  const os = [o("a"), o("b"), o("c", { group: "g" }), o("g", { kind: "group" })], once = (x: Obj) => x.id === "a" || x.id === "c";
+  assert.equal(can(os, ["a"], "duplicate", once), false);
+  assert.equal(can(os, ["a", "b"], "group", once), false);
+  assert.equal(can(os, ["g"], "duplicate", once), false);
+  assert.equal(can(os, ["b"], "duplicate", once), true);
+  assert.equal(can(os, ["a"], "remove", once), true);
+});

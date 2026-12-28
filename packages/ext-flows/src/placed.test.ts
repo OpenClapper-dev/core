@@ -1,0 +1,131 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { drawings, showCompositionParts, type CompositionFile, type DrawObject } from "@openclapper/model";
+import {
+  addKeyframe, adopt, changeLive, detachPlaced, driven, emptyStage, FLOW, flowError, flowRefs, handOver, isLit, lightsForComposition, liveBody, moveTracks, mutedOf, muteAll, placedLights, silences, storedBody, tracksOfLight,
+  type CompLight, type FlowBody, type FlowTrack, type Reader,
+} from "./index.ts";
+
+const CAR = "11111111-1111-4111-8111-111111111111", SET = "22222222-2222-4222-8222-222222222222", PLAN = "33333333-3333-4333-8333-333333333333", D1 = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", D2 = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const rect = (id: string, x = 0, y = 0, w = 0.4, h = 0.2): DrawObject => ({ id, kind: "rect", name: id, x, y, w, h, stroke: 0, width: 0, opacity: 1, visible: true, locked: false });
+const put = (id: string, file: string, more: Partial<DrawObject> = {}): DrawObject => ({ ...rect(id, 0.3, 0.3), kind: "file", file, view: [0, 0, 0.4, 0.2], h: (0.2 * 16) / 9, ...more });
+const light = (id: string, more: Partial<CompLight> = {}): CompLight => ({ id, name: `L ${id}`, model: "aputure-mc", color: 2, x: 0.4, y: 0.1, rot: 0, device: null, ...more });
+const comp = (lights: CompLight[], objects = [rect("body")]): CompositionFile => ({ type: "composition", body: { objects, ext: { flows: { lights } } } });
+const reader = (files: Record<string, CompositionFile>): Reader => { showCompositionParts(["flows"]); return drawings(new Map(Object.entries(files))); };
+const own = (id: string, device: string | null = null): FlowTrack => ({ id, name: id, model: "aputure-mc", device, keyframes: [{ id: "start", at: 0, power: true, intensity: 0.5, kelvin: 5600, gm: 0 }] });
+const flow = (objects: DrawObject[], tracks: FlowTrack[] = []): FlowBody => ({ durationMs: 10_000, loop: false, tracks, markers: [], stages: [{ ...emptyStage("s1", "Plan"), objects }] });
+const names = (b: FlowBody) => b.tracks.map((t) => `${t.name}${t.fresh ? " new" : ""}${t.gone ? " gone" : ""}`);
+
+test("each light of a placed composition is a track with its name, model, colour and device; nothing of it is stored until the flow does something", () => {
+  const read = reader({ [CAR]: comp([light("a", { device: D1 }), light("b")]) }), b = flow([put("car", CAR)], [own("x")]), live = liveBody(b, read);
+  assert.deepEqual(names(live), ["x", "L a new", "L b new"]);
+  assert.deepEqual([live.tracks[1].device, live.tracks[2].device, live.tracks[1].color], [D1, null, 2]);
+  assert.equal(live.tracks[1].keyframes[0].intensity, 0, "dark until something lights it");
+  assert.deepEqual(storedBody(live).tracks, b.tracks);
+  assert.equal(changeLive(b, read, (x) => x), b);
+  const a = live.tracks[1].id;
+  const keyed = changeLive(b, read, (x) => addKeyframe(x, a, 2000, "k").body);
+  assert.deepEqual(keyed.tracks.map((t) => [t.name, t.device, t.from]), [["x", null, undefined], ["L a", null, { composition: CAR, light: "a" }]]);
+  assert.equal(flowError(keyed as never, flowRefs(keyed)), null);
+  assert.deepEqual(names(liveBody(keyed, read)), ["x", "L a", "L b new"]);
+  assert.deepEqual(names(liveBody(changeLive(b, read, (x) => muteAll(x, CAR, true)), read)), ["x", "L a", "L b"], "muting counts as something");
+  assert.deepEqual(names(liveBody(storedBody(adopt(live, CAR)), read)), ["x", "L a", "L b"], "placed by hand, its lights are not new");
+  // Without the composition's part nothing would be there to check it: the reference has to name it.
+  assert.match(flowError(keyed as never, [])!, /references are the compositions/);
+});
+
+test("a flow follows: a light that came is new, one that went keeps its programming hidden, and is back with it", () => {
+  const before = reader({ [CAR]: comp([light("a"), light("b")]) }), after = reader({ [CAR]: comp([light("a", { name: "Head", device: D2 }), light("c")]) });
+  const b = changeLive(flow([put("car", CAR)]), before, (x) => addKeyframe(adopt(x, CAR), x.tracks[1].id, 3000, "k").body);
+  const live = liveBody(b, after);
+  assert.deepEqual(names(live), ["Head", "L c new", "L b gone"]);
+  assert.deepEqual(live.tracks[2].keyframes.map((k) => k.at), [0, 3000]);
+  // What is gone drives nothing, and a solo on it silences nobody.
+  const soloed = { ...live, tracks: live.tracks.map((t) => (t.gone ? { ...t, solo: true as const, device: null } : t)) };
+  assert.equal(silences(soloed.tracks).size, 0);
+  assert.deepEqual(driven(live.tracks).map((t) => t.device), [D2]);
+  // Another change meanwhile keeps it, and the light put back finds its keyframes.
+  const later = changeLive(b, after, (x) => muteAll(x, CAR, true));
+  assert.deepEqual(liveBody(later, before).tracks[1].keyframes.map((k) => k.at), [0, 3000]);
+  assert.equal(mutedOf(liveBody(later, after).tracks), "all");
+  // A missing composition: what is programmed is kept, a track that holds nothing is not missed.
+  assert.deepEqual(names(liveBody(b, reader({}))), ["L b gone"]);
+});
+
+test("a composition taken off its last stage takes its tracks along; a marker on one stays with the flow", () => {
+  const read = reader({ [CAR]: comp([light("a")]) }), b = changeLive(flow([put("car", CAR)]), read, (x) => ({ ...adopt(x, CAR), markers: [{ id: "m", at: 0, name: "Go", trackId: x.tracks[0].id }] }));
+  assert.equal(b.tracks.length, 1);
+  const off = changeLive(b, read, (x) => ({ ...x, stages: x.stages!.map((s) => ({ ...s, objects: [] })) }));
+  assert.deepEqual(off.tracks, []);
+  assert.deepEqual(off.markers, [{ id: "m", at: 0, name: "Go" }]);
+});
+
+test("lights stand on the stage where the composition stands, moved, turned and scaled with it, on every stage it is on", () => {
+  const read = reader({ [CAR]: comp([light("a", { mount: "ceiling" })]), [SET]: comp([light("s")], [rect("floor"), put("p", CAR, { x: 0, y: 0.2, w: 0.4, h: 0.2 })]) });
+  const b = flow([put("car", CAR, { w: 0.8, h: (0.4 * 16) / 9, x: 0.1, y: 0.1 })]), live = liveBody(b, read), [l] = placedLights(b.stages![0], live.tracks, read);
+  assert.deepEqual([l.track, l.object, l.mount], [live.tracks[0].id, "car", "ceiling"]);
+  // The middle of the car's right edge, twice as large.
+  assert.ok(Math.abs(l.x - 0.9) < 1e-9 && Math.abs(l.y - (0.1 + (0.2 * 16) / 9)) < 1e-9 && Math.abs(l.k - 2) < 1e-9);
+  assert.equal(placedLights({ ...b.stages![0], objects: [put("car", CAR, { visible: false })] }, live.tracks, read).length, 0);
+  assert.equal(Math.round(placedLights({ ...b.stages![0], cols: 50, aspect: 16 / 9, objects: [put("car", CAR, { w: 0.2, h: (0.1 * 16) / 9 })] }, live.tracks, read)[0].k), 1, "as large as a light of the stage's own on a paper twice as wide");
+  const nested = liveBody(flow([put("set", SET)]), read);
+  assert.deepEqual(nested.tracks.map((t) => t.from!.light), ["s", "p.a"]);
+  assert.deepEqual(tracksOfLight(storedBody(adopt(nested, SET)), "a", (id) => id === SET).map((t) => t.name), ["L a"]);
+  assert.equal(isLit(CAR, read), true);
+  assert.equal(isLit(PLAN, reader({ [PLAN]: { type: "composition", body: { objects: [rect("r")] } } })), false);
+});
+
+test("detached, its lights are the flow's own tracks with devices and keyframes, on every stage it stood on", () => {
+  const read = reader({ [CAR]: comp([light("a", { device: D1 }), light("b")]) });
+  const two: FlowBody = { ...flow([put("car", CAR), rect("wall")]), stages: [{ ...emptyStage("s1", "Plan"), objects: [put("car", CAR), rect("wall")] }, { ...emptyStage("s2", "Side"), objects: [put("c2", CAR)] }] };
+  const b = changeLive(two, read, (x) => addKeyframe(x, x.tracks[0].id, 1000, "k").body), id = b.tracks[0].id;
+  const out = changeLive(b, read, (x) => detachPlaced(x, CAR, read, (_s, o) => [{ ...rect(`${o.id}-part`) }]));
+  assert.deepEqual(out.tracks.map((t) => [t.name, t.device, t.from, t.keyframes.length]), [["L a", D1, undefined, 2], ["L b", null, undefined, 1]]);
+  assert.equal(out.tracks[0].id, id, "the same track, so markers on it stay");
+  assert.deepEqual(out.stages!.map((s) => [s.objects.map((o) => o.id), s.lights.length]), [[["car-part", "wall"], 2], [["c2-part"], 2]]);
+  assert.equal(flowError(out as never, flowRefs(out)), null);
+});
+
+test("made a composition of, tracks and keyframes go under it, out of their light group and off the stages", () => {
+  const b: FlowBody = { ...flow([rect("r")], [own("x", D1), own("y"), own("z")]), groups: [{ id: "g", name: "G", tracks: ["x", "y"] }] };
+  b.stages![0].lights = [{ track: "x", x: 0.5, y: 0.5, rot: 90 }, { track: "z", x: 0.1, y: 0.1, rot: 0 }];
+  let n = 0;
+  const lights = lightsForComposition(b, b.stages![0], ["x"], ([x, y]) => [x - 0.5, y - 0.5], () => `l${n++}`);
+  assert.deepEqual([...lights.values()], [{ id: "l0", name: "x", model: "aputure-mc", x: 0, y: 0, rot: 90, device: D1 }]);
+  const made = { ...handOver(b, CAR, lights), stages: [{ ...b.stages![0], lights: b.stages![0].lights.slice(1), objects: [put("car", CAR)] }] }, stored = storedBody(made);
+  assert.deepEqual(stored.tracks.map((t) => [t.id, t.device, t.from?.light]), [["x", null, "l0"], ["y", null, undefined], ["z", null, undefined]]);
+  assert.deepEqual(stored.groups, [{ id: "g", name: "G", tracks: ["y"] }]);
+  assert.equal(flowError(stored as never, flowRefs(stored)), null);
+  assert.equal(liveBody(stored, reader({ [CAR]: comp([...lights.values()]) })).tracks[0].device, D1);
+});
+
+test("two tracks on one device: from two compositions, or one and the flow's own, neither drives; a flow with that saves", () => {
+  const read = reader({ [CAR]: comp([light("a", { device: D1 })]), [SET]: comp([light("s", { device: D1 }), light("t", { device: D2 })]) });
+  const b = changeLive(flow([put("c", CAR), put("s", SET)], [own("x", D2)]), read, (x) => adopt(adopt(x, CAR), SET)), live = liveBody(b, read);
+  assert.deepEqual([...silences(live.tracks).values()], ["clash", "clash", "clash", "clash"]);
+  assert.deepEqual(driven(liveBody(changeLive(b, read, (x) => muteAll(x, SET, true)), read).tracks).map((t) => t.name), ["x", "L a"]);
+  assert.equal(flowError(b as never, flowRefs(b)), null);
+});
+
+test("what is stored is checked: no device, one track per light, no place of its own; a copy and what is gone for good follow", () => {
+  const from = { composition: CAR, light: "a" }, t = { ...own("c1"), from }, ok = flow([put("car", CAR)], [t]);
+  assert.equal(flowError(ok as never, flowRefs(ok)), null);
+  const bad = (tracks: unknown[], stage = {}) => flowError({ ...ok, tracks, stages: [{ ...ok.stages![0], ...stage }] } as never, flowRefs(ok));
+  assert.match(bad([{ ...t, device: D1 }])!, /set in the composition/);
+  assert.match(bad([t, { ...t, id: "c2" }])!, /one track/);
+  assert.match(bad([{ ...t, from: { composition: "x", light: "a" } }])!, /names a composition/);
+  assert.match(bad([{ ...t, fresh: true }])!, /not stored/);
+  assert.match(bad([t], { lights: [{ track: "c1", x: 0, y: 0, rot: 0 }] })!, /stands with the composition/);
+  const copy = FLOW.remap!(ok as never, new Map([[CAR, SET]])) as unknown as FlowBody;
+  assert.deepEqual([copy.stages![0].objects[0].file, copy.tracks[0].from!.composition], [SET, SET]);
+  const gone = FLOW.forget!(ok as never, new Set([CAR])) as unknown as FlowBody;
+  assert.deepEqual([gone.stages![0].objects[0].file, gone.tracks], [null, []]);
+  assert.equal(flowError(gone as never, []), null);
+});
+
+test("tracks are dragged around a composition's, never among them", () => {
+  const read = reader({ [CAR]: comp([light("a"), light("b")]) }), live = liveBody(changeLive(flow([put("car", CAR)], [own("x")]), read, (x) => adopt(x, CAR)), read), order = (b: FlowBody) => b.tracks.map((t) => t.name);
+  assert.deepEqual(order(moveTracks(live, { kind: "track", id: "x", before: live.tracks[2].id })), ["x", "L a", "L b"]);
+  assert.deepEqual(order(moveTracks(live, { kind: "track", id: "x", before: null })), ["L a", "L b", "x"]);
+  assert.equal(moveTracks(live, { kind: "track", id: live.tracks[1].id, before: null }), live);
+});

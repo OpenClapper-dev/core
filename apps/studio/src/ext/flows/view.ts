@@ -34,3 +34,5 @@ export const useAxisFocus = () => useLocal<AxisFocus>("flows.axisFocus.v1", null
 /** The stage above the lanes (#426): shown or not, its height (px), dragged at the divider, and which of the flow's stages is shown (a viewer's choice, not the flow's). */
 export interface StageLayout { on: boolean; h: number; shown?: string }
 export const useStageLayout = (flow: string) => usePerFlow<StageLayout>("flows.stage.v2", flow, { on: true, h: 360 });
+/** The compositions whose tracks are folded to one line in the lanes. */
+export const useFolded = (flow: string): [readonly string[], (ids: readonly string[]) => void] => { const [v, set] = usePerFlow<{ ids: readonly string[] }>("flows.folded.v1", flow, { ids: [] }); return [v.ids, (ids) => set({ ids })]; };

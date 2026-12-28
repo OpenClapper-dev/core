@@ -5,7 +5,7 @@ import type { FlowTrack } from "./flow.ts";
 import { groupDevices } from "./groups.ts";
 import type { FlowBody } from "./index.ts";
 
-type Tracks = readonly Pick<FlowTrack, "id" | "device" | "muted" | "solo" | "model">[];
+type Tracks = readonly Pick<FlowTrack, "id" | "device" | "muted" | "solo" | "model" | "gone">[];
 /** Why a track drives nothing: it is muted, another unmuted track names its device, or others are soloed. */
 export type Silence = "muted" | "clash" | "solo";
 
@@ -16,9 +16,11 @@ export function clashes<T extends Tracks[number]>(tracks: readonly T[]): Map<str
   return new Map([...by.values()].filter((ts) => ts.length > 1).flatMap((ts) => ts.map((t) => [t.id, ts.filter((x) => x !== t)] as const)));
 }
 
+/** Whether any track is soloed; one whose light is gone does not count. */
+const soloed = (tracks: Tracks) => tracks.some((t) => t.solo && !t.gone);
 /** The tracks that drive nothing now, and why. While any track is soloed only soloed ones drive; a solo resolves no conflict. */
 export function silences(tracks: Tracks): Map<string, Silence> {
-  const clash = clashes(tracks), solo = tracks.some((t) => t.solo), out = new Map<string, Silence>();
+  const clash = clashes(tracks), solo = soloed(tracks), out = new Map<string, Silence>();
   for (const t of tracks) { const why = t.muted ? "muted" : clash.has(t.id) ? "clash" : solo && !t.solo ? "solo" : null; if (why) out.set(t.id, why); }
   return out;
 }
@@ -37,6 +39,6 @@ const devicesOf = (tracks: Tracks) => [...new Set(tracks.flatMap((t) => (t.devic
 export function flowClaim(b: Pick<FlowBody, "tracks" | "groups">, passive: boolean): HardwareClaim["flows"] {
   const lights = b.tracks.filter((t) => !t.muted && modelOf(t.model)?.type === "light");
   if (passive) { const devices = devicesOf(b.tracks.filter((t) => !t.muted)); return devices.length ? [{ devices, passive: true }] : []; }
-  const on = devicesOf(driven(b.tracks)), dark = b.tracks.some((t) => t.solo) ? devicesOf(lights).filter((d) => !on.includes(d)) : [];
+  const on = devicesOf(driven(b.tracks)), dark = soloed(b.tracks) ? devicesOf(lights).filter((d) => !on.includes(d)) : [];
   return [...(on.length ? [{ devices: on, passive: false, groups: groupDevices(b) }] : []), ...(dark.length ? [{ devices: dark, passive: true }] : [])];
 }

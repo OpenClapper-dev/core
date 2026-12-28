@@ -7,17 +7,18 @@ import "./flows.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   AppFrame, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Slider, Spinner, Switch, ToolbarSpacer,
-  cx, dockShow, type DockLayout, type DockPanel, type SavedState,
+  cx, dockShow, useDropTargets, type Dragged, type DockLayout, type DockPanel, type SavedState,
 } from "@openclapper/design";
-import { DrawInspector, DrawLayers, History, useDraw, useDrawView, type Steps } from "@openclapper/draw";
+import { DrawInspector, DrawLayers, freeOf, History, newId as newDrawId, toEdit, toStore, useDraw, useDrawView, type Steps } from "@openclapper/draw";
+import { detached, roomOf, seated } from "@openclapper/model";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
-import { driven, flowClaim, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
+import { adopt, changeLive, detachPlaced, driven, flowClaim, flowRefs, FLOW_TRACKS_MAX, handOver, isLit, LIGHTS_PART, lightsForComposition, liveBody, muteAll, placedIn, placedLights, programmed, tracksFrom, type CompLight, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
 import { StartScreen } from "../../apps/StartScreen";
 import { fileSlate } from "../../fileKinds";
-import { binFiles, duplicateFile } from "../../fileOps";
+import { binFiles, duplicateFile, openFile } from "../../fileOps";
 import * as store from "../../files";
 import { confirm, contextMenu, openDialog, prompt, toast, toastError } from "../../hosts";
 import { bind, useKeys } from "../../keys";
@@ -35,9 +36,14 @@ import { bodyOf } from "./facts";
 import { LightGroups, CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, SelectionInspect, TrackInspect } from "./inspect";
 import { keyOf, Lanes, leadOf, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
-import { useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
+import { useFlowView, useFolded, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
-import { LightInspect, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_HINTS, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
+import { LightInspect, moveTogether, NO_SEL, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_HINTS, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
+import type { BrowserSession } from "../../browser";
+import { placing, widened } from "../../composition/placing";
+import { fitted, PLACES, readerIn } from "../../composition/read";
+import { FilesPanel, type FilesTarget } from "../../FilesPanel";
+import { picksIn } from "../../picking";
 import { imageUrl } from "../../media";
 import { PropertySections } from "../../propertyEditors";
 import { labelOf, readerOf } from "../../props";
@@ -53,21 +59,22 @@ export function FlowsApp(p: AppProps) {
 }
 
 function FlowView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
-  const id = win.resource?.id ?? "", { files } = store.useRoot({ project: projectId });
+  const id = win.resource?.id ?? "", { files, bin } = store.useRoot({ project: projectId });
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Flow"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
   if (!f || f.type !== "flow") return <div className="oc-app"><EmptyState icon="timeline" title="This flow is gone">It was deleted or moved to the recycle bin.</EmptyState></div>;
-  return <FlowEditor key={f.id} f={f} files={files} projectId={projectId} winId={win.id} active={focused} close={close} />;
+  return <FlowEditor key={f.id} f={f} files={files} bin={bin ?? []} projectId={projectId} winId={win.id} active={focused} close={close} />;
 }
 
-const PANELS: DockLayout = { left: { tabs: ["place", "layers"], collapsed: true }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["view"] }] } };
+const compositionSlate = fileSlate({ type: "composition" } as FileRec);
+const PANELS: DockLayout = { left: { tabs: ["files", "place", "layers"], collapsed: true }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["view"] }] } };
 
 /**
  * One flow: the document under the edit lock (saved a moment after each change), the player shared with the device,
  * Live (the devices follow the playhead and every edit while stopped), running on the device, and the editing.
  */
-function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec; files: FileRec[]; projectId: string; winId: string; active: boolean; close: () => void }) {
+function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; winId: string; active: boolean; close: () => void }) {
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId);
@@ -79,21 +86,28 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   const run = useRun();
 
   // ---------- The document, saved under the lock ----------
-  const [body, setBody] = useState<FlowBody>(() => bodyOf(f));
-  const latest = useRef(body);
-  latest.current = body;
+  // What is stored of it, and the flow as it is live with its compositions now (ext-flows placed.ts): everything here works on that.
+  const [kept, setKept] = useState<FlowBody>(() => bodyOf(f)), map = useMemo(() => store.byId(files), [files]), read = readerIn(map);
+  const body = useMemo(() => liveBody(kept, read), [kept, read]);
+  const latest = useRef(kept);
+  latest.current = kept;
+  /** The flow, and the files, as they are at this moment, also between two draws. */
+  const filesNow = useRef({ list: files, map });
+  const readNow = () => { const list = store.getRoot({ project: projectId }).files ?? files; if (list !== filesNow.current.list) filesNow.current = { list, map: store.byId(list) }; return readerIn(filesNow.current.map); };
+  const gone = useMemo(() => store.byId(bin), [bin]);
+  const now = () => liveBody(latest.current, readNow());
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hist = useRef<History<FlowBody> | null>(null);
   const history = (hist.current ??= new History<FlowBody>());
   const [status, setStatus] = useState<SavedState>("saved");
-  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
-    { realtime: project?.live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setBody(b); } });
+  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setKept(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
+    { realtime: project?.live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setKept(b); } });
   async function save(): Promise<string | null> {
     pending.current = null;
     if (!lock.held()) return null;
     setStatus("saving");
     try {
-      const rec = await store.saveFile(f.id, { body: latest.current }, lock.holder);
+      const rec = await store.saveFile(f.id, { body: latest.current, refs: flowRefs(latest.current) as { kind: string; to: string }[] }, lock.holder);
       setStatus(pending.current ? "changed" : "saved");
       void store.loadFiles({ project: projectId }, [f.id]);
       return rec.updated_at ?? null;
@@ -112,7 +126,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   // Undo and redo (#426, with the stage): the tracks and the stage together. Changes in quick succession (a drag)
   // are one step; a body replaced from outside (someone else's save, the lock taken again) starts a new history.
   const apply = (b: FlowBody) => {
-    latest.current = b; setBody(b);
+    latest.current = b; setKept(b);
     setStatus("changed");
     if (pending.current) clearTimeout(pending.current);
     pending.current = setTimeout(() => void save(), SAVE_AFTER_MS);
@@ -120,7 +134,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   };
   const change = (fn: (b: FlowBody) => FlowBody) => {
     if (readonly) return;
-    const before = latest.current, b = fn(before);
+    const before = latest.current, b = changeLive(before, readNow(), fn);
     if (b === before) return;
     history.record(before);
     apply(b);
@@ -128,7 +142,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   /** A new length; what a shorter one cuts off is said, with the way back. */
   const setLength = (seconds: number) => {
     if (!(seconds > 0)) return;
-    const before = latest.current, d = Math.min(FLOW_MAX_MS, Math.max(1000, snap(seconds * 1000)));
+    const before = now(), d = Math.min(FLOW_MAX_MS, Math.max(1000, snap(seconds * 1000)));
     if (d === before.durationMs) return;
     const keys = before.tracks.reduce((n, t) => n + t.keyframes.filter((k) => k.at > d).length, 0), marks = (before.markers ?? []).filter((m) => m.at > d).length;
     // A step of its own, so Undo brings back exactly what the cut took.
@@ -151,12 +165,15 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   const stage = stageOf(stages, stageLayout.shown)!;
   const showStageId = (id: string) => setStageLayout({ ...stageLayout, shown: id });
   /** A change of the stage shown; on the empty first one, that stage is stored with it. */
-  const changeStage = (fn: (s: FlowStage) => FlowStage) => change((b) => {
+  const changeStage = (fn: (s: FlowStage) => FlowStage) => change((b) => stageIn(b, fn));
+  const stageIn = (b: FlowBody, fn: (s: FlowStage) => FlowStage): FlowBody => {
     const list = b.stages?.length ? b.stages : [blank], cur = stageOf(list, stage.id)!, n = fn(cur);
-    return n === cur ? b : { ...b, stages: list.map((s) => (s.id === cur.id ? n : s)) };
-  });
+    return n === cur ? b : withCame({ ...b, stages: list.map((s) => (s.id === cur.id ? n : s)) }, b);
+  };
+  /** The lights of a composition that was just placed are the flow's at once; only one that comes later is marked as new. */
+  const withCame = (b: FlowBody, was: FlowBody): FlowBody => { const had = placedIn(was.stages), came = placedIn(b.stages).filter((id) => !had.includes(id)); return came.length ? came.reduce(adopt, liveBody(b, readNow())) : b; };
   /** A change of the list of stages (new, rename, duplicate, delete): one undo step like any other. */
-  const changeStages = (fn: (list: FlowStage[]) => FlowStage[]) => change((b) => ({ ...b, stages: fn(b.stages?.length ? b.stages : [blank]) }));
+  const changeStages = (fn: (list: FlowStage[]) => FlowStage[]) => change((b) => withCame({ ...b, stages: fn(b.stages?.length ? b.stages : [blank]) }, b));
   const patchTrack = (id: string, fn: (t: FlowTrack) => FlowTrack) => change((b) => ({ ...b, tracks: b.tracks.map((t) => (t.id === id ? fn(t) : t)) }));
   const flow: Flow = { id: f.id, name: f.name, updatedAt: f.updated_at ?? "", ...body };
 
@@ -254,7 +271,8 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   const hidesOf = usePanelHides();
   const [trackHeight, setTrackHeight] = useTrackHeight();
   const [zoom, setZoom] = useZoom(f.id);
-  const [heights, setHeights] = useState<Record<string, number>>({});
+  const [heights, setHeights] = useState<Record<string, number>>({}), [folded, setFolded] = useFolded(f.id);
+  const drops = useDropTargets(), dropped = (d: Dragged) => (readonly ? [] : picksIn(d, map, PLACES)), session = useRef<BrowserSession | null>(null);
   const rangeIn = useRef<number | null>(null);
   useEffect(() => { if (readonly) { setSel(new Set()); setTile(null); } }, [readonly]);
   const select = (keys: Iterable<string>, add = false) => { setTile(null); setTrackPick(null); setSel(new Set([...(add ? sel : []), ...keys])); };
@@ -262,26 +280,52 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   const newId = () => crypto.randomUUID();
 
   // ---------- The stage (#426) ----------
-  const [stageSel, setStageSel] = useState<StageSel>(null);
+  const [stageSel, setStageSel] = useState<StageSel>(NO_SEL), onStageSel = stageSel.lights.length + stageSel.ids.length;
+  /** The one light of the flow's own that is selected by itself. */
+  const lightSel = stageSel.lights.length === 1 && !stageSel.ids.length ? stageSel.lights[0] : null;
   const [flash, setFlash] = useState<string | null>(null);
-  const { files: projectFiles } = store.useRoot({ project: projectId });
-  const photos = useMemo<StagePhoto[]>(() => (projectFiles ?? []).filter((x) => x.type === "photo" && x.photo?.stored.preview)
-    .map((x) => ({ id: x.id, name: labelOf(x), thumb: imageUrl(x.id, "thumbnail"), src: imageUrl(x.id, "preview") })), [projectFiles]);
+  const photos = useMemo<StagePhoto[]>(() => files.filter((x) => x.type === "photo" && x.photo?.stored.preview)
+    .map((x) => ({ id: x.id, name: labelOf(x), thumb: imageUrl(x.id, "thumbnail"), src: imageUrl(x.id, "preview") })), [files]);
   // One selection: choosing in the lanes lets go of what was chosen on the stage, and the other way round (pickOnStage).
-  useEffect(() => { if (sel.size || tile || trackPick) setStageSel(null); }, [sel, tile, trackPick]);
+  useEffect(() => { if (sel.size || tile || trackPick) setStageSel(NO_SEL); }, [sel, tile, trackPick]);
   // What is chosen on the stage must still be there (an undo, someone else's save).
   useEffect(() => {
-    if (stageSel?.kind === "light" && !stage.lights.some((l) => l.track === stageSel.track)) setStageSel(null);
-    if (stageSel?.kind === "obj") {
-      const left = stageSel.ids.filter((id) => stage.objects.some((o) => o.id === id));
-      if (left.length !== stageSel.ids.length) setStageSel(left.length ? { kind: "obj", ids: left } : null);
-    }
+    const lights = stageSel.lights.filter((id) => stage.lights.some((l) => l.track === id)), ids = stageSel.ids.filter((id) => stage.objects.some((o) => o.id === id));
+    if (lights.length !== stageSel.lights.length || ids.length !== stageSel.ids.length) setStageSel({ lights, ids });
   }, [stage, stageSel]);
-  const pickOnStage = (s: StageSel) => { if (s) { setSel(new Set()); setTile(null); setTrackPick(null); } setStageSel(s); };
+  const pickOnStage = (s: StageSel) => { if (s.lights.length + s.ids.length) { setSel(new Set()); setTile(null); setTrackPick(null); } setStageSel(s); };
   // The drawing on the stage shown (packages/draw, as the sketch): the objects are the stage's, the history the flow's.
+  const objects = useMemo(() => fitted(stage.objects, map, stage.aspect), [stage, map]), placed = useMemo(() => placedLights(stage, body.tracks, read), [stage, body.tracks, read]);
+  /** Compositions on this stage (composition/placing.tsx): placed, taken apart, made of a selection. */
+  const making = useRef<ReadonlyMap<string, CompLight>>(new Map());
+  const litHere = (id: string) => isLit(id, readNow()) && stageOf(now().stages, stage.id)?.objects.some((o) => o.file === id);
+  const refuse = (x: FileRec) => litHere(x.id) ? `“${labelOf(x)}” stands on this stage already: one with lights stands there once`
+    : x.type === "composition" && !placedIn(body.stages).includes(x.id) && body.tracks.length + (read.of(x.id)?.marks.length ?? 0) > FLOW_TRACKS_MAX ? `“${labelOf(x)}” would bring the flow over ${FLOW_TRACKS_MAX} tracks` : null;
+  const put = placing({
+    f, projectId, files: map, bin: gone, what: "stage", paper: stagePaper(stage), scale: stageScale(stage), locked: readonly, live: true, refuse, undo: () => { undo(); }, select: (ids) => pickOnStage({ lights: [], ids }),
+    now: () => stageOf(latest.current.stages, stage.id)?.objects ?? [],
+    command: (fn, _parts, made) => { steps.begin(); change((b) => stageIn(made ? handOver(b, made, making.current) : b, (s) => ({ ...s, objects: fn(s.objects) }))); steps.end(); },
+    takeApart: (o) => {
+      const id = o.file, d = id ? readNow().of(id) : null, room = d && roomOf(d);
+      if (!id || !d || !room || !isLit(id, readNow())) return false;
+      const name = labelOf(map.get(id)!), kept_ = now().tracks.filter((t) => t.gone && t.from?.composition === id && programmed(t)).length, before = JSON.stringify(latest.current);
+      steps.begin();
+      change((b) => detachPlaced(b, id, readNow(), (s, x) => detached(d, { ...seated(x, room, s.aspect), opacity: x.opacity, group: x.group }, s.aspect, name, newDrawId, null).map((y) => toStore(toEdit(widened(y, stageScale(s)))))));
+      steps.end();
+      const after = JSON.stringify(latest.current);
+      if (after === before) return true;
+      pickOnStage(NO_SEL);
+      toast(`“${name}” detached: its lights are the flow's own${kept_ ? `; what was kept of ${count(kept_, "removed light")} went` : ""}`, { action: { label: "Undo", onClick: () => { if (JSON.stringify(latest.current) === after) undo(); else toast("The flow changed since: use its own Undo", { tone: "info" }); } } });
+      return true;
+    },
+    extra: { count: stageSel.lights.length, parts: (toPlane) => { making.current = lightsForComposition(now(), stage, stageSel.lights, toPlane, newDrawId); return making.current.size ? { [LIGHTS_PART]: { lights: [...making.current.values()] } } : undefined; } },
+    onPlaced: () => { making.current = new Map(); },
+  });
   const draw = useDraw({
-    objects: stage.objects, onObjects: (objects) => changeStage((s) => ({ ...s, objects })), steps, paper: stagePaper(stage), scale: stageScale(stage), turned: stage.turn, unit: STAGE_UNIT, readonly,
-    selection: stageSel?.kind === "obj" ? stageSel.ids : [], onSelect: (ids) => pickOnStage(ids.length ? { kind: "obj", ids } : null),
+    objects, onObjects: (objects) => changeStage((s) => ({ ...s, objects })), steps, paper: stagePaper(stage), scale: stageScale(stage), turned: stage.turn, unit: STAGE_UNIT, readonly,
+    selection: stageSel.ids, onSelect: (ids, _from, more) => pickOnStage({ lights: more ? stageSel.lights : [], ids }),
+    along: () => { const move = moveTogether(stage, { lights: stageSel.lights, ids: [] }); return (d) => { if (stageSel.lights.length) changeStage((s) => move(s, d)); }; },
+    own: { view: put.view, name: put.label, icon: put.icon, open: put.open, menu: put.menu, once: (o) => isLit(o.file, read) },
     grid: stage.grid === false ? null : STAGE_CELL, lines: () => ({ xs: stage.lights.map((l) => l.x), ys: stage.lights.map((l) => l.y) }),
     colours: stage.colours, onColours: (colours) => changeStage(({ colours: _was, ...s }) => (colours?.length ? { ...s, colours } : s)),
     theme: "dark", menu: contextMenu, hint: (h) => keyFor("flows", STAGE_HINTS[h]), start: { stroke: STAGE_DRAW_COLOUR },
@@ -295,19 +339,25 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
     showStage();
     changeStage((s) => placeLight(s, track, at));
     draw.setTool("select");
-    pickOnStage({ kind: "light", track }); pointAt(track);
+    pickOnStage({ lights: [track], ids: [] }); pointAt(track);
   };
-  const locate = (track: string) => { showStage(); pickOnStage({ kind: "light", track }); pointAt(track); };
+  const locate = (track: string) => { showStage(); pickOnStage({ lights: [track], ids: [] }); pointAt(track); };
   const showTrack = (track: string) => {
-    setStageSel(null); setSel(new Set()); setTile(null); setTrackPick(track);
+    setStageSel(NO_SEL); setSel(new Set()); setTile(null); setTrackPick(track);
     requestAnimationFrame(() => stageRef.current?.querySelector(`[data-row="${CSS.escape(track)}"]`)?.scrollIntoView({ block: "nearest" }));
   };
   const removeStageSel = () => {
-    if (readonly || !stageSel) return false;
-    if (stageSel.kind === "light") changeStage((s) => withoutLight(s, stageSel.track));
+    if (readonly || !onStageSel) return false;
+    // A composition that leaves its last stage takes its tracks along: said, with the way back.
+    const before = placedIn(latest.current.stages), tracks = now().tracks;
+    steps.begin();
+    if (stageSel.lights.length) changeStage((s) => stageSel.lights.reduce(withoutLight, s));
+    if (stageSel.ids.length) { const which = freeOf(draw.objs, stageSel.ids).map((o) => o.id); changeStage((s) => ({ ...s, objects: s.objects.filter((o) => !which.includes(o.id) && !(o.group && which.includes(o.group))) })); }
+    steps.end();
+    const left = placedIn(latest.current.stages), lost = tracks.filter((t) => t.from && before.includes(t.from.composition) && !left.includes(t.from.composition) && programmed(t));
+    if (lost.length) toast(`Off the flow, with the keyframes of ${count(lost.length, "track")}`, { tone: "info", action: { label: "Undo", onClick: () => { undo(); } } });
     // What is locked stays, and stays selected.
-    else { draw.remove(); return; }
-    setStageSel(null);
+    setStageSel((s) => ({ lights: [], ids: s.ids.filter((id) => stageOf(latest.current.stages, stage.id)?.objects.some((o) => o.id === id)) }));
   };
   /** A key of the stage's drawing: only while the stage is shown. */
   const onStage = (key: (e: KeyboardEvent) => void | boolean) => (e: KeyboardEvent) => (stageLayout.on ? key(e) : false);
@@ -320,8 +370,15 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
     el.onpointerup = el.onpointercancel = () => { el.onpointermove = null; el.onpointerup = null; el.onpointercancel = null; el.classList.remove("is-drag"); };
   };
   /** Asked first (#426): a track goes with all its keyframes; undo brings it back. */
+  /** What the flow keeps of a light that is gone, deleted for good. */
+  const askForget = async (id: string) => {
+    const t = now().tracks.find((x) => x.id === id && x.gone);
+    if (!t || readonly) return;
+    if (!(await confirm({ danger: true, title: `Delete the keyframes of “${t.name}”?`, message: "Its light is not on the composition any more. Put back later, it comes without programming. Undo brings them back.", confirmLabel: "Delete" }))) return;
+    change((b) => ({ ...b, tracks: b.tracks.filter((x) => x.id !== id) }));
+  };
   const askRemoveTrack = async (id: string) => {
-    const t = latest.current.tracks.find((x) => x.id === id);
+    const t = now().tracks.find((x) => x.id === id);
     if (!t || readonly) return;
     const n = t.keyframes.length;
     if (!(await confirm({ danger: true, title: `Delete “${t.name}”?`, message: `Its ${n} keyframe${n === 1 ? "" : "s"} go with it; its markers stay as the flow's. Undo brings it back.`, confirmLabel: "Delete" }))) return;
@@ -338,7 +395,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   });
 
   // The stage picker and its menu (#426): perspectives on the same tracks; the shown one is this browser's.
-  const pickStage = (id: string) => { setStageSel(null); showStageId(id); };
+  const pickStage = (id: string) => { setStageSel(NO_SEL); showStageId(id); };
   const newStage = () => { const id = newId(); changeStages((l) => [...l, emptyStage(id, nextStageName(l))]); pickStage(id); };
   const duplicateStage = () => { const id = newId(); changeStages((l) => { const i = l.findIndex((s) => s.id === stage.id); return [...l.slice(0, i + 1), copyStage(l[i] ?? stage, id), ...l.slice(i + 1)]; }); pickStage(id); };
   const renameStage = async () => {
@@ -350,7 +407,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
     if (!(await confirm({ title: `Delete “${stage.name}”?`, message: `${what ? `Its drawing and placements go with it (${what}). ` : ""}The tracks stay. Undo brings it back.`, confirmLabel: "Delete", danger: true }))) return;
     const i = stages.findIndex((s) => s.id === stage.id), next = stages[i + 1] ?? stages[i - 1];
     changeStages((l) => l.filter((s) => s.id !== stage.id));
-    if (next) pickStage(next.id); else setStageSel(null);
+    if (next) pickStage(next.id); else setStageSel(NO_SEL);
   };
   const full = stages.length >= STAGES_MAX;
   const stageOps: Record<string, () => void> = {
@@ -387,7 +444,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   };
   const addKeyframe = (trackId: string, at: number) => {
     // The shared rule: snapped, never on another's time, pushing a neighbour whose margin it lands in.
-    const { body: next, keyframe: k } = addKeyframeTo(latest.current, trackId, at, newId());
+    const { body: next, keyframe: k } = addKeyframeTo(now(), trackId, at, newId());
     if (!k) return;
     change(() => next);
     select([keyOf(trackId, k.id)]);
@@ -429,15 +486,15 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
     insertMode: () => setMode("insert"),
     marker: () => addMarker(playhead),
     markerRange: () => markRange(),
-    remove: () => (stageSel ? removeStageSel() : deleteSelected()),
+    remove: () => (onStageSel ? removeStageSel() : deleteSelected()),
     undo: () => undo(), redo: () => redo(),
     stageScale: onStage(draw.keys.scale), stageNudge: onStage(draw.keys.nudge), stageNudgeMore: onStage(draw.keys.nudge),
     stagePen: onStage(draw.keys.pen), stageLine: onStage(draw.keys.line), stageArrow: onStage(draw.keys.arrow), stageRect: onStage(draw.keys.rect), stageEllipse: onStage(draw.keys.ellipse), stageText: onStage(draw.keys.text), stageStencil: onStage(draw.keys.stencil), stageEraser: onStage(draw.keys.eraser),
     stageDuplicate: onStage(draw.keys.duplicate), stageGroup: onStage(draw.keys.group), stageUngroup: onStage(draw.keys.ungroup), stageType: onStage(draw.keys.type),
     stageFront: onStage(draw.keys.front), stageForward: onStage(draw.keys.forward), stageBackward: onStage(draw.keys.backward), stageBack: onStage(draw.keys.back),
     stageZoomIn: onStage(stageView.zoomIn), stageZoomOut: onStage(stageView.zoomOut), stageFit: onStage(stageView.reset),
-    all: () => select([...body.tracks.flatMap((t) => t.keyframes.map((k) => keyOf(t.id, k.id))), ...(body.markers ?? []).map((m) => markKey(m.id))]),
-    clear: () => { if (!sel.size && !tile && !trackPick && !stageSel && draw.tool === "select") return false; draw.setTool("select"); setSel(new Set()); setTile(null); setTrackPick(null); setStageSel(null); },
+    all: () => select([...body.tracks.filter((t) => !t.gone).flatMap((t) => t.keyframes.map((k) => keyOf(t.id, k.id))), ...(body.markers ?? []).map((m) => markKey(m.id))]),
+    clear: () => { if (!sel.size && !tile && !trackPick && !onStageSel && draw.tool === "select") return false; draw.setTool("select"); setSel(new Set()); setTile(null); setTrackPick(null); setStageSel(NO_SEL); },
   }), active);
 
   /**
@@ -466,9 +523,9 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   }, [stageLayout.on]);
   // A light chosen on the stage (#426): its track is brought into view in the lanes.
   useEffect(() => {
-    if (stageSel?.kind !== "light") return;
-    stageRef.current?.querySelector<HTMLElement>(`.fl-scroll .fl-row[data-row="${stageSel.track}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [stageSel?.kind === "light" ? stageSel.track : null]);
+    if (!lightSel) return;
+    stageRef.current?.querySelector<HTMLElement>(`.fl-scroll .fl-row[data-row="${lightSel}"]`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [lightSel]);
   const fitHeight = () => {
     const scroll = stageRef.current?.querySelector<HTMLElement>(".fl-scroll");
     const rows = [...(scroll?.querySelectorAll<HTMLElement>(".fl-row[data-row]") ?? [])];
@@ -487,18 +544,27 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   // ---------- What is chosen ----------
   const quiet = silences(body.tracks);
   const one = sel.size === 1 && !selMarker ? splitKey([...sel][0]) : null;
-  const selTrack = one ? body.tracks.find((t) => t.id === one[0]) : undefined;
+  const there = body.tracks.filter((t) => !t.gone), selTrack = one ? there.find((t) => t.id === one[0]) : undefined;
   const selKf = one && selTrack ? selTrack.keyframes.find((k) => k.id === one[1]) ?? null : null;
-  const tileTrack = tile ? body.tracks.find((t) => t.id === tile.trackId) : undefined;
+  const tileTrack = tile ? there.find((t) => t.id === tile.trackId) : undefined;
   const tileKf = tile && tileTrack ? tileTrack.keyframes.find((k) => k.id === tile.toId) ?? null : null;
-  const pickedTrack = trackPick ? body.tracks.find((t) => t.id === trackPick) : undefined;
+  const pickedTrack = trackPick ? there.find((t) => t.id === trackPick) : undefined;
   const marker = selMarker ? body.markers?.find((m) => m.id === selMarker) : undefined;
   // Through the shared rule, so a new time or margin pushes the neighbours as a drag does (#426).
   const setKf = (tr: FlowTrack, _k: Keyframe) => (next: Keyframe) => change((b) => setKeyframe(b, tr.id, next));
   const readout = (tr: FlowTrack) => widgetState(tr, runsThis ? runAt : playhead, quiet.get(tr.id) ?? null).line;
-  const chosen = stageSel?.kind === "light"
-    ? <LightInspect flow={flow} stage={stage} track={stageSel.track} t={runsThis ? runAt : playhead} editing={!readonly} onLight={(fn) => changeStage((s) => ({ ...s, lights: s.lights.map((l) => (l.track === stageSel.track ? fn(l) : l)) }))} onShowTrack={() => showTrack(stageSel.track)} onRemove={() => removeStageSel()} />
-    : stageSel?.kind === "obj" ? <PropertyList><DrawInspector draw={draw} /></PropertyList>
+  const compSel = draw.one?.kind === "file" && !stageSel.lights.length ? draw.one : null;
+  const chosen = lightSel
+    ? <LightInspect flow={flow} stage={stage} track={lightSel} t={runsThis ? runAt : playhead} editing={!readonly} onLight={(fn) => changeStage((s) => ({ ...s, lights: s.lights.map((l) => (l.track === lightSel ? fn(l) : l)) }))} onShowTrack={() => showTrack(lightSel)} onRemove={() => removeStageSel()} />
+    : onStageSel ? (
+      <PropertyList>
+        {stageSel.lights.length > 0 && <PropertySection title={`${count(stageSel.lights.length, "light")}${stageSel.ids.length ? ` and ${count(stageSel.ids.length, "drawing")}` : ""}`} icon="light-fixture"><p className="dr-note">{body.tracks.filter((t) => stageSel.lights.includes(t.id)).map((t) => t.name).join(", ")}</p>{!stageSel.ids.length && <p className="dr-note">{keyFor("flows", "pickStage")} adds drawings: together they can become a composition.</p>}</PropertySection>}
+        {compSel && put.section(compSel)}
+        {compSel && isLit(compSel.file, read) && <PropertySection title="In this flow" icon="light-fixture"><PropertyRow label="Tracks" value={String(tracksFrom(body.tracks, compSel.file!).filter((t) => !t.gone).length)} /><p className="dr-note">Its drawing, its lights and their devices are set in the composition. Here they are programmed and muted.</p></PropertySection>}
+        <DrawInspector draw={draw} />
+        {stageSel.ids.length > 0 && put.makeBar(stageSel.ids)}
+      </PropertyList>
+    )
     : readonly && (selKf || tileKf || marker || pickedTrack)
     ? <div className="fl-inspect"><p className="fl-note">{runsThis ? "Running on the device: locked until it stops." : "Read-only: Edit to change it."}</p></div>
     : selKf && selTrack ? (modelOf(selTrack.model)?.type === "camera"
@@ -518,7 +584,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
           {/* Taken on Enter or on leaving the field, never while typing: a shorter length cuts what lies past it, and "20" typed over "30" passes through 2 seconds. */}
           <PropertyLine label="Length (s)"><NumberInput size="sm" commitOnBlur value={body.durationMs / 1000} step={1} min={1} max={FLOW_MAX_MS / 1000} disabled={readonly} onChange={setLength} /></PropertyLine>
           <PropertyLine label="Loop"><Switch checked={body.loop} disabled={readonly} aria-label="Loop" onChange={(on: boolean) => change((b) => ({ ...b, loop: on }))} /></PropertyLine>
-          <PropertyRow label="Tracks" value={String(body.tracks.length)} />
+          <PropertyRow label="Tracks" value={String(there.length)} />
         </PropertySection>
         <PropertySections projectId={projectId} targets={[f]} defs={readerOf(files).defs} files={files} />
       </PropertyList>
@@ -555,7 +621,10 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
       onMove={(m) => change((b) => moveTracks(b, m))}
       onRenameGroup={(id, name) => change((b) => renameGroup(b, id, name))} onRemoveGroup={(id) => change((b) => removeGroup(b, id))}
       onHeight={(id, h) => setHeights((x) => ({ ...x, [id]: h }))}
-      onMarkerAdd={addMarker} onMarkerPick={(id) => pickMarker(id)} onMarkerResize={(id, edge, at) => patchMarker(id, (m) => ({ ...m, [edge]: at }))} marked={stageSel?.kind === "light" ? stageSel.track : null}>{below}</Lanes>
+      onMarkerAdd={addMarker} onMarkerPick={(id) => pickMarker(id)} onMarkerResize={(id, edge, at) => patchMarker(id, (m) => ({ ...m, [edge]: at }))} marked={lightSel}
+      nameOf={(id) => { const x = map.get(id) ?? gone.get(id); return x ? labelOf(x) : "Missing file"; }} slate={compositionSlate} chosen={stage.objects.flatMap((o) => (stageSel.ids.includes(o.id) && o.file ? [o.file] : []))} folded={folded} onFold={(id) => setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id])}
+      onPickComposition={(id) => { const at = stage.objects.find((o) => o.file === id); if (at) { showStage(); pickOnStage({ lights: [], ids: [at.id] }); } }} onOpenComposition={(id) => { const x = map.get(id); if (x) openFile(x, map); }}
+      onMuteAll={(id, on) => change((b) => muteAll(b, id, on))} onForget={(id) => void askForget(id)}>{below}</Lanes>
   );
   const centre = (
     <div className="fl-stage" ref={stageRef}>
@@ -566,7 +635,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
       )}
       {run?.phase === "error" && run.flow === f.id && <div className="fl-running"><Banner tone="danger" title={run.error ?? "Not started on the device"} /></div>}
       {stageLayout.on && <>
-        <StagePane tags={view.tags} deviceName={(id) => devices.find((d) => d.id === id)?.name} flow={flow} stage={stage} picker={stagePicker} t={runsThis ? runAt : playhead} editing={!readonly} draw={draw} view={stageView} sel={stageSel} onSel={pickOnStage}
+        <StagePane tags={view.tags} tagsSelected={view.tagsSelected} placed={placed} drop={drops.target("stage", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => void put.place(dropped(d), draw.at(e)) })} dropping={drops.over === "stage"} deviceName={(id) => devices.find((d) => d.id === id)?.name} flow={flow} stage={stage} picker={stagePicker} t={runsThis ? runAt : playhead} editing={!readonly} draw={draw} view={stageView} sel={stageSel} onSel={pickOnStage}
           marked={selTrack?.id ?? tileTrack?.id ?? pickedTrack?.id ?? null} flash={flash} height={stageLayout.h} photos={photos} onChange={changeStage} />
         <div className="fl-split" role="separator" aria-orientation="horizontal" onPointerDown={splitDrag} />
       </>}
@@ -586,7 +655,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
       <div className="fl-view__row">
         <Popover trigger={<Button size="sm" variant="quiet" icon="eye" iconAfter="chevron-down">View</Button>}>
           <div className="fl-menu">
-            {(Object.keys(VIEW_LABELS) as (keyof FlowView)[]).map((k) => <Switch key={k} checked={view[k]} onChange={(on: boolean) => setView({ ...view, [k]: on })}>{VIEW_LABELS[k]}</Switch>)}
+            {(Object.keys(VIEW_LABELS) as (keyof FlowView)[]).map((k) => <Switch key={k} checked={view[k]} disabled={k === "tagsSelected" && !view.tags} onChange={(on: boolean) => setView({ ...view, [k]: on })}>{VIEW_LABELS[k]}</Switch>)}
             <label className="hw-ctl"><small>Keyframes</small><Segmented label="Keyframe size" value={kfSize} onChange={(v: string) => setKfSize(v as "s" | "m" | "l")} options={[{ value: "s", label: "S" }, { value: "m", label: "M" }, { value: "l", label: "L" }]} /></label>
           </div>
         </Popover>
@@ -624,9 +693,11 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
 
   const [panels, setPanels, resetPanels] = usePanels("flow", PANELS);
   // What is chosen on the stage shows its panel.
-  useEffect(() => { if (stageSel) setPanels(dockShow(panels, "properties", false)); }, [stageSel?.kind, stageSel && (stageSel.kind === "light" ? stageSel.track : stageSel.ids.join(","))]);
+  useEffect(() => { if (onStageSel) setPanels(dockShow(panels, "properties", false)); }, [[...stageSel.lights, "", ...stageSel.ids].join()]);
+  const target: FilesTarget = { id: "stage", where: "the stage", at: "on the stage", takes: PLACES, again: true, refuse, used: (id) => stage.objects.filter((o) => o.file === id).length, add: (ids) => { showStage(); void put.place(ids, [0.5, 0.5]); } };
   const dock: DockPanel[] = [
     { id: "place", title: "Place a light", icon: "light-fixture", actions: <small className="fl-st__count">{stage.lights.length} placed</small>, body: <PlacePalette flow={flow} stage={stage} editing={!readonly} at={draw.at} onPlace={place} onLocate={locate} /> },
+    { id: "files", title: "Files", icon: "folder", tall: true, body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="compositions; a template makes an instance" disabled={readonly} session={session} /> },
     { id: "layers", title: "Layers", icon: "layers", body: <PropertyList inert={readonly} className={cx(readonly && "dr-readonly")}><DrawLayers draw={draw} /></PropertyList> },
     { id: "properties", title: "Properties", icon: "info", body: chosen },
     { id: "view", title: "View", icon: "eye", fit: true, body: viewPanel },
@@ -668,8 +739,8 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
         <Button size="sm" variant="quiet" icon="skip-forward" label="Run on the device from the playhead" disabled={!proxy || off} onClick={() => void runOnPhone(playhead)} />
         <Button size="sm" variant={playing || runsThis ? "secondary" : "primary"} icon={playing || runsThis ? "stop" : "play"} title={playing ? `${tip("Stop and go back", "flows", "play")}; ${keyFor("flows", "stopHere")} stops here` : proxy && !off ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: on the stage only, no light is driven`} onClick={play}>{runsThis || playing ? "Stop" : "Play"}</Button>
       </>}
-      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 280, right: 340, bottom: 280 }, panels: dock }}
-      status={<>{count(body.tracks.length, "track")} · {count(body.tracks.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""}{lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"}</>}>
+      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 440, right: 340, bottom: 280 }, panels: dock }}
+      status={<>{count(there.length, "track")} · {count(there.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""}{lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"}</>}>
       {centre}
     </AppFrame>
   );

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { flowBodyOf, flowClaim, FLOWS_CHANNEL, FlowPlayer, groupDevices, parseFlowRequest, RUN_REPORT_MS, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
-import { getFile } from "../../api";
+import { flowBodyOf, flowClaim, FLOWS_CHANNEL, FlowPlayer, groupDevices, liveBody, parseFlowRequest, placedIn, RUN_REPORT_MS, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
+import { drawings } from "@openclapper/model";
+import { getFile, listFiles } from "../../api";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
 import { hub } from "../hardware/hub";
@@ -55,7 +56,10 @@ async function run(id: string, revision: string, fromMs: number) {
     for (let i = 0; i < FETCH_TRIES && !got; i++) {
       if (i) await new Promise((r) => setTimeout(r, FETCH_GAP_MS));
       const f = await getFile(id);
-      if (f.updated_at === revision && f.type === "flow") got = { id: f.id, name: f.name, updatedAt: f.updated_at, ...flowBodyOf(f.body, f.body_version) };
+      if (f.updated_at !== revision || f.type !== "flow") continue;
+      // With its compositions as the server has them now: their lights are tracks of it, and name the devices.
+      const body = flowBodyOf(f.body, f.body_version), files = placedIn(body.stages).length && f.project_id ? await listFiles({ project_id: f.project_id }, { type: "composition,template", body: true }) : [];
+      got = { id: f.id, name: f.name, updatedAt: f.updated_at, ...liveBody(body, drawings(new Map(files.map((x) => [x.id, x])), ["flows"])) };
     }
   } catch (e) {
     if (mine !== gen) return;
