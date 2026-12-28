@@ -25,6 +25,7 @@ import { bodyOf, useScriptDoc } from "../script/doc";
 import { importScripts, SCRIPT_FILES } from "../script/importScript";
 import { Elements } from "../script/Elements";
 import { useBreakdown, useLinks } from "../script/links";
+import { writesScript, type ScriptWriter } from "../script/open";
 import { ReviewBar, ReviewBody, useReview, type Applied, type Reviewing } from "../script/Review";
 import { doneWords } from "../script/reviewText";
 import { Scenes } from "../script/Scenes";
@@ -112,6 +113,18 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   const review = useReview(f, files, last, reviewing, (a) => { setReviewing(null); setLooking(null); setApplied(a); void points.load(); });
   const editing = lock.editing && !looking && !reviewing, body = looking?.body ?? doc.body, els = body.elements, links = useLinks(els, files, last), tags = useRef<TagKeys | null>(null);
   const surface = () => (looking ? read.current : doc.surface.current);
+
+  // A change from elsewhere on the page (a character renamed) is a step here while this window writes.
+  const fromOutside = useRef<ScriptWriter>({ elements: () => [], change: async () => {} });
+  fromOutside.current = {
+    elements: () => doc.now.current.body.elements,
+    change: (fn) => {
+      const { body: { elements }, sel: { from, to } } = doc.now.current, next = fn(elements), at = (p: typeof from) => ({ i: p.i, at: Math.min(p.at, next[p.i]?.text.length ?? 0) });
+      doc.apply({ elements: next, sel: { from: at(from), to: at(to) } }, "", false); doc.settle();
+      return doc.flush();
+    },
+  };
+  useEffect(() => (lock.editing ? writesScript(f.id, { elements: () => fromOutside.current.elements(), change: (fn) => fromOutside.current.change(fn) }) : undefined), [f.id, lock.editing]);
 
   // ---------- Where the caret is ----------
   const [at, setAt] = useState<{ type: ScriptType | "" ; id: string | null; words: boolean }>({ type: "", id: null, words: false }), sel = useRef<Span | null>(null);

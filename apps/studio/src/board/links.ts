@@ -2,9 +2,10 @@
 // (packages/model, areas.ts) are saved one drop after the other through the same requests as everywhere, a shot's content
 // under its edit lock, and said in a toast with Undo. Undo and redo of the board take the links of a drop along.
 import { useRef, useState } from "preact/hooks";
-import { changesOf, editContent, fileType, linkKey, valueText, type ContentEdit, type DropPlan, type Kept, type LinkChanges, type LinkEdit, type LinkWorld, type Misfit } from "@openclapper/model";
+import { changesOf, editContent, linkKey, valueText, type ContentEdit, type DropPlan, type Kept, type LinkChanges, type LinkEdit, type LinkWorld, type Misfit } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
+import { Held, underLock } from "../briefLock";
 import { count } from "../count";
 import { kindOf } from "../fileKinds";
 import { releaseFile } from "../fileOps";
@@ -63,9 +64,6 @@ function misfitText({ link, file, why }: { link: DropPlan["misfits"][number]["li
 
 // ---------- Saving ----------
 
-/** Someone else edits the file whose content was to change. */
-class Held extends Error { by: string | null; constructor(by: string | null) { super("held"); this.by = by; } }
-
 /**
  * Changes a file's content list as the server has it now; a type that is edited under a lock is locked for as long. A
  * window of this page that edits the file makes the change itself. The answer brings the list back; null: not saved, and
@@ -78,22 +76,17 @@ async function saveContent(projectId: string, id: string, edit: ContentEdit): Pr
     const saved = await window((had) => { const r = editContent(had, edit); back = r.back; return r.list; });
     return saved ? back : null;
   }
-  const type = filesOf(projectId).find((f) => f.id === id)?.type, holder = fileType(type)?.lockable ? `b${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}` : null;
-  if (holder) {
-    await api.locksLeft.free(id);
-    const got = await api.takeLock(id, holder);
-    if (!got.ok) throw new Held(got.lock?.by ?? null);
-  }
+  let locked = false;
   try {
-    const f = await api.fetchFile(id);
-    if (f.deleted_at) throw new Error(`${quoted(f)} is in the recycle bin`);
-    const had = (f.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to), { list, back } = editContent(had, edit);
-    if (list.join() !== had.join()) await store.saveFile(id, { refs: list.map((to) => ({ kind: "content", to })) }, holder ?? undefined);
-    return back;
-  } finally {
-    if (holder) await api.releaseLock(id, holder);
-    await store.loadFiles({ project: projectId }, [id]);
-  }
+    return await underLock(id, filesOf(projectId).find((f) => f.id === id)?.type, async (holder) => {
+      locked = true;
+      const f = await api.fetchFile(id);
+      if (f.deleted_at) throw new Error(`${quoted(f)} is in the recycle bin`);
+      const had = (f.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to), { list, back } = editContent(had, edit);
+      if (list.join() !== had.join()) await store.saveFile(id, { refs: list.map((to) => ({ kind: "content", to })) }, holder);
+      return back;
+    });
+  } finally { if (locked) await store.loadFiles({ project: projectId }, [id]); }
 }
 /** Sets values, the files that get the same one together. */
 async function saveValues(projectId: string, values: readonly { file: string; property: string; to: unknown }[]): Promise<void> {

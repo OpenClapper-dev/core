@@ -189,6 +189,10 @@ In the table `breakdowns` ([data model](../data-model.md)), beside the script an
 - **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), without a scene file (a star: new, or the file was deleted). Its menu shows the scene in Files, makes a new shot of it and opens the set.
 - **On the page**, with the caret in a heading, the scene's file and its set stand above it. A tag's card names its file.
 
+### Renaming a character
+
+A character's file renamed in Files offers to rename its cues too: those a breakdown linked to the file, whatever they say, and those written as the file was called, in every script of the project. What stands in brackets (V.O.) stays; words of the action are left alone. The change is one step of the script's undo where a window writes it, else it is saved under the script's lock; the toast's Undo takes it back either way, but for cues changed since. (`cueRenames`, `packages/model/src/scriptNames.ts`; `script/cues.ts`)
+
 ### Locking the scene numbers
 
 ⋯, "Lock the scene numbers", also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. "Unlock the scene numbers", offered while any is fixed, counts them again.

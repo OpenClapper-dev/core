@@ -258,19 +258,23 @@ export function take(els: Els, i: number, offer: Offer, item: string): Edited {
 
 // ---------- Find ----------
 
+/** A text folded (case and accents aside), and for each of its places the one in the text itself. */
+export function foldedText(text: string): { plain: string; at: number[] } {
+  // Folded one character at a time, so a place in the folded text is one in the text.
+  const at: number[] = [];
+  let k = 0;
+  for (const c of text) { for (let n = fold(c).length; n > 0; n--) at.push(k); k += c.length; }
+  at.push(k);
+  return { plain: fold(text), at };
+}
 /** Every place of a text in the script, in order; case and accents aside. */
 export function findText(els: Els, query: string): { i: number; from: number; to: number }[] {
   const want = fold(query);
   if (!want) return [];
   const out: { i: number; from: number; to: number }[] = [];
   els.forEach((e, i) => {
-    const plain = fold(e.text);
-    if (!plain.includes(want)) return;
-    // Folded one character at a time, so a place in the folded text is one in the text.
-    const at: number[] = [];
-    let k = 0;
-    for (const c of e.text) { for (let n = fold(c).length; n > 0; n--) at.push(k); k += c.length; }
-    at.push(k);
+    if (!fold(e.text).includes(want)) return;
+    const { plain, at } = foldedText(e.text), k = e.text.length;
     for (let p = plain.indexOf(want); p >= 0; p = plain.indexOf(want, p + want.length)) { let end = at[p + want.length] ?? k; const from = at[p] ?? k; if (end <= from) end = from + 1; out.push({ i, from, to: end }); }
   });
   return out;

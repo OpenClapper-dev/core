@@ -10,6 +10,7 @@ import { fixedGlyph, hasWindow, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
 import { labelOf, readerOf, setValues } from "./props";
+import { offerCues } from "./script/cues";
 
 /**
  * What a person does with files, wherever they do it (the Files app, the desktop, the bin): each
@@ -98,8 +99,16 @@ export async function sketchFromPhoto(photo: FileRec, files: ReadonlyMap<string,
   } catch (e) { toastError(e); }
 }
 
+/** Renames a file. One that is named elsewhere by its words is asked about after: a character in its scripts. */
+export async function rename(f: FileRec, name: string): Promise<unknown> {
+  const done = await store.rename(f, name);
+  // Not waited for: the field the name was typed in closes now.
+  if (f.type === "character" && f.name !== name) void offerCues(f, f.name, name);
+  return done;
+}
+
 /** Rename in a dialog: only for a file that is not in sight as a row, card or icon (`useNaming` names those in place). Returns whether a name was confirmed. */
-export async function renameFile(f: FileRec, save: (f: FileRec, name: string) => Promise<unknown> = store.rename): Promise<boolean> {
+export async function renameFile(f: FileRec, save: (f: FileRec, name: string) => Promise<unknown> = rename): Promise<boolean> {
   const name = await prompt({ title: `Rename ${kindOf(f.type).label.toLowerCase()}`, label: "Name", value: f.name, confirmLabel: "Rename", check: nameCheck });
   if (!name) return false;
   if (name === f.name) return true;
