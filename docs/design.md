@@ -105,6 +105,7 @@ An editor that also stands alone in the phone app's web view (`apps/studio/src/e
 - **What brings up a panel** is still `dockShow`. Selecting something does not: with one panel at a time it is the person who changes it. A file that was asked for ("Choose the file in the Files panel") opens Files, and the choice goes back to where it was asked.
 - **The arrangement** comes from `useEditorPanels` (`panels.ts`): in the phone app one of its own, as sheets always the same at first (closed; the framing on an upright screen with its list of frames) and never kept.
 - **Sizes for a finger**: `data-touch` on `<html>` raises the heights of controls, rows and bars (`base.css`). Nothing sets a size of its own for the phone. Keys are not shown in menus there.
+- **Android's back** closes the innermost thing that is open in the page, a menu or a list before the sheet it was opened from, and only then the editor. What lies over a page registers with `useStepBack(close)` (`Floating`, `ContextMenu`, `Dialog`, the sheets and the stencil picker do); the app asks the page (`openclapperBack`, `embed.tsx`). The header's back leaves at once.
 - **`hosted`** leaves out the file's icon and name, which the app's header has. A page there has no other window: `openFile` asks the app (`elsewhere.ts`), and what it has no page for is not offered (`opensHere`).
 - **A list of draggable rows** scrolls under a finger (`touch-action: pan-y` on the Layers rows); its order is changed with the arrows.
 

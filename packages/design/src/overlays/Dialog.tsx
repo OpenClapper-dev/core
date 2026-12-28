@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { Button } from "../actions/Button";
 import { cx } from "../util";
+import { useStepBack } from "./stepBack";
 
 /** A modal over a window (or the screen) on a scrim. */
 export interface DialogProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "title"> {
@@ -15,6 +16,7 @@ export interface DialogProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "t
 
 export function Dialog({ title, footer, onClose, fixed, children, className, ...rest }: DialogProps) {
   const box = useRef<HTMLDivElement>(null);
+  useStepBack(onClose);
   // The keys are the dialog's from the start (Esc, Tab), also where no field of it takes the focus.
   useEffect(() => { const el = box.current; if (el && !el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true }); }, []);
   return (

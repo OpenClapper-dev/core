@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { Menu, type MenuProps } from "./Menu";
+import { useStepBack } from "./stepBack";
 
 /** A menu at the pointer, opened by right-click; closes on outside press or Escape. The arrows, Home and End move in it once it has the focus. */
 export interface ContextMenuProps extends Omit<MenuProps, "items" | "onSelect"> {
@@ -15,6 +16,7 @@ export interface ContextMenuProps extends Omit<MenuProps, "items" | "onSelect"> 
 
 export function ContextMenu({ items = [], x = 0, y = 0, onSelect, onClose, keyboard, ...rest }: ContextMenuProps) {
   const box = useRef<HTMLDivElement>(null);
+  useStepBack(onClose);
   useEffect(() => {
     if (!onClose) return undefined;
     // Esc closes the menu and does nothing else: the app's own Esc would clear what the menu was opened for.

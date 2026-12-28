@@ -25,11 +25,13 @@ export function SketchPage({ sketch, back, onEdit }: { sketch: FileRec; back: ()
 
 /** The longest wait for the editor's last save as it closes; a board draws its picture from everything on it. */
 const CLOSE_MS = { sketch: 5000, photo: 5000, board: 10_000 } as const;
+/** How long the page has to answer to Android's back. */
+const ANSWER_MS = 1000;
 const SAYS = { sketch: "Sketch", photo: "Framing", board: "Board" } as const;
 /**
  * An editor of the Studio in a web view (05-composition.md: the embedded way first): a sketch, a board, or a photo's
  * framing mode. The web view opens /api/web with this session as a bearer header; the server sets the same session as a cookie and
- * sends it on to the editor page. Back closes it; the editor saves on its own and lets the lock go.
+ * sends it on to the editor page. The header's back closes it; Android's closes first what is open in the page (a menu, then a sheet). The editor saves on its own and lets the lock go.
  */
 export const SketchWeb = (p: { id: string; name: string; onClose: () => void; active: boolean }) => <EditorWeb type="sketch" {...p} />;
 export function EditorWeb({ type: kind, id, name, onClose, active, opens = [], onOpen }: { type: keyof typeof SAYS; /** The types of file this app can open for the editor, and what opens one. */ opens?: readonly string[]; onOpen?: (id: string) => void; id: string; name: string; onClose: () => void; /** Its tab is in front: Android's back is its own. */ active: boolean }) {
@@ -48,9 +50,18 @@ export function EditorWeb({ type: kind, id, name, onClose, active, opens = [], o
     wait.current = setTimeout(gone, CLOSE_MS[kind]);
     web.current?.injectJavaScript('if (window.openclapperClose) window.openclapperClose(); else window.ReactNativeWebView.postMessage("closed"); true;');
   };
-  useEffect(() => () => { if (wait.current) clearTimeout(wait.current); }, []);
-  useBack(close, active);
-  const hear = (data: string) => { const m = editorMessage(data); if (!m) return; if ("closed" in m) gone(); else if (!closing) onOpen?.(m.open); };
+  /** Android's back: the page closes the innermost thing that is open in it, or says there is none. One that does not answer is closed. */
+  const asked = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const answered = () => { if (asked.current) clearTimeout(asked.current); asked.current = null; };
+  const back = () => {
+    if (closing || error || !loaded.current) { close(); return; }
+    answered();
+    asked.current = setTimeout(close, ANSWER_MS);
+    web.current?.injectJavaScript("window.openclapperBack?.(); true;");
+  };
+  useEffect(() => () => { answered(); if (wait.current) clearTimeout(wait.current); }, []);
+  useBack(back, active);
+  const hear = (data: string) => { const m = editorMessage(data); if (!m) return; if ("closed" in m) gone(); else if ("back" in m) { answered(); if (m.back === "out" && !closing) close(); } else if (!closing) onOpen?.(m.open); };
   return (
     <View ref={box} collapsable={false} style={[s.page, over > 0 && { paddingBottom: over }]}>
       <Header title={name} sub={closing ? "Saving…" : `${SAYS[kind]} · saves on its own`} onBack={close} />

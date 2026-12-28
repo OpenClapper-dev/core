@@ -7,6 +7,7 @@ import { layerOf, setDragCursor, viewOf } from "../drag/session";
 import { useSort, type SortOut } from "../drag/useSort";
 import { cx } from "../util";
 import { ResizablePanel } from "./ResizablePanel";
+import { useStepBack } from "../overlays/stepBack";
 import { SHUT, sheetShare, type DockSheets } from "./sheets.ts";
 import { dragBorder } from "./useGrip";
 
@@ -149,6 +150,7 @@ const SHEET = 0.5, TALL = 0.72;
 function Sheets({ panels, layout, onLayoutChange, sheets, root }: Pick<DockProps, "panels" | "layout" | "onLayoutChange"> & { sheets: DockSheets; root: RefObject<HTMLDivElement> }) {
   const slim = panels.filter((p) => p.slim), rest = panels.filter((p) => !p.slim), below = sheets === "below";
   const open = rest.find((p) => dockShown(layout, p.id)), show = (id: string | null) => onLayoutChange(dockOnly(layout, rest, id));
+  useStepBack(open && (() => show(null)));
   const [shares, setShares] = useState<Record<string, number>>({}), sheet = useRef<HTMLElement>(null);
   const share = open ? shares[open.id] ?? (open.tall ? TALL : SHEET) : 0, set = (to: number) => setShares((was) => ({ ...was, [open!.id]: to }));
   const pull = (e: JSX.TargetedPointerEvent<HTMLElement>) => {
