@@ -13,7 +13,7 @@ export interface Panes { list: Pane[]; /** How much of the room each slot takes.
 export const NO_PANES: Panes = { list: [{ id: INSPECT, at: "over", open: true, share: 1 }], size: { first: 0.36, last: 0.36 } };
 
 /** The least a slot, the flow and a pane keep. */
-const SLOT_MIN = 0.18, FLOW_MIN = 0.25, PANE_MIN = 0.15;
+const SLOT_MIN = 0.18, FLOW_MIN = 0.3, PANE_MIN = 0.15;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 export const paneOf = (p: Panes, id: string): Pane | undefined => p.list.find((x) => x.id === id);
 export const placeOf = (p: Panes, id: string): Place => paneOf(p, id)?.at ?? "last";
@@ -37,10 +37,18 @@ export const dropPane = (p: Panes, id: string): Panes => (id === INSPECT ? p : {
 /** All remotes shown or hidden at once; the last that showed over the flow comes back alone. */
 export const showRemotes = (p: Panes, open: boolean): Panes => remotesOf(p).reduce((n, x) => (x.at === "over" && open ? n : setOpen(n, x.id, open)), p);
 
+/** How much of the room each slot takes now: as set, but both together leave the flow its least. */
+export function sizesIn(p: Panes): Record<Side, number> {
+  const { first, last } = p.size, over = first + last - (1 - FLOW_MIN);
+  if (over <= 0 || !inSlot(p, "first").length || !inSlot(p, "last").length) return p.size;
+  // Each gives of what it has over its least, so neither falls below it.
+  const spare = first + last - 2 * SLOT_MIN, give = (v: number) => r2(v - (over * (v - SLOT_MIN)) / spare);
+  return { first: give(first), last: give(last) };
+}
 /** The border between a slot and the flow dragged: how much of the room the slot takes, leaving the flow its least. */
 export function resizeSlot(p: Panes, side: Side, to: number): Panes {
-  const other = side === "first" ? "last" : "first", taken = inSlot(p, other).length ? p.size[other] : 0;
-  return { ...p, size: { ...p.size, [side]: r2(Math.max(SLOT_MIN, Math.min(1 - FLOW_MIN - taken, to))) } };
+  const size = sizesIn(p), other = side === "first" ? "last" : "first", taken = inSlot(p, other).length ? size[other] : 0;
+  return { ...p, size: { ...size, [side]: r2(Math.max(SLOT_MIN, Math.min(1 - FLOW_MIN - taken, to))) } };
 }
 /** Each pane's part of its slot, 0..1. */
 export function sharesIn(p: Panes, side: Side): number[] { const ps = inSlot(p, side), all = ps.reduce((n, x) => n + x.share, 0) || 1; return ps.map((x) => x.share / all); }
