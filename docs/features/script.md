@@ -186,7 +186,7 @@ In the table `breakdowns` ([data model](../data-model.md)), beside the script an
 
 ### What the script is linked to
 
-- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), without a scene file (a star: new, or the file was deleted). Its menu shows the scene in Files and opens the set.
+- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), without a scene file (a star: new, or the file was deleted). Its menu shows the scene in Files, makes a new shot of it and opens the set.
 - **On the page**, with the caret in a heading, the scene's file and its set stand above it. A tag's card names its file.
 
 ### Locking the scene numbers
@@ -230,5 +230,7 @@ The app brings the properties a breakdown fills, as [properties of its own](prop
 | | Omitted | Yes: cut from the script and kept |
 | | Characters, Extras, Props, Vehicles, Costumes, Make-up, Animals, Sounds, Special effects, Set dressing | Files of that type, several |
 | Shot | Scene | A scene, set by hand |
+
+**New shot**, in the menu of a scene in Files, under **Shots** in its properties and in the script's list of scenes, makes a shot with its Scene set and opens it (`newShotIn`). Scenes are called by number and name, and stand by number ([shown as](properties.md#shown-as)); a shot plays in its scene's set ([shots](shots.md#the-files-packagesmodelsrcshotts-typests)).
 
 **Belongs to**: a shot belongs to its scene, a scene to its set, and what a scene names (a prop, a character) to that scene ([filters](properties.md#filters-packagesmodelsrcfiltersts)).

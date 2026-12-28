@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, Button, EmptyState, Icon, PropertyList, PropertyRow, PropertySection, TextInput } from "@openclapper/design";
-import { editTargets } from "@openclapper/model";
+import { editTargets, pointingAt } from "@openclapper/model";
 import { fetchUses, type FileRec, type FileUse, type Root } from "./api";
 import { day, type Browser } from "./browser";
 import { targetsLine } from "./bulk";
@@ -18,7 +18,7 @@ import { usePeople } from "./people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "./photoParts";
 import { useProjects } from "./projects";
 import { PropertySections } from "./propertyEditors";
-import { labelOf } from "./props";
+import { inNameOrder, labelOf, labelTip, readerOf } from "./props";
 import { useUser } from "./user";
 
 export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
@@ -58,6 +58,19 @@ export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
   );
 }
 
+/** The shots of a scene, and a new one. */
+function SceneShots({ scene, map }: { scene: FileRec; map: ReadonlyMap<string, FileRec> }) {
+  const shots = inNameOrder(pointingAt(scene, "shot", readerOf(store.getRoot(store.rootOf(scene)).files).defs, map));
+  return (
+    <PropertySection title={`Shots · ${shots.length}`} icon="slate">
+      <span className="st-tags">
+        {shots.map((x) => <button key={x.id} type="button" className="st-tag" title={`Open ${labelTip(x)}`} onClick={() => ops.openFile(x, map)}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button>)}
+        <Button size="sm" icon="plus" onClick={() => void ops.newShotIn(scene)}>New shot</Button>
+      </span>
+    </PropertySection>
+  );
+}
+
 /** The properties of one file: its name (editable), what it is, its facts or settings, its system properties, and where it is used. */
 function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f: FileRec; files: readonly FileRec[]; map: ReadonlyMap<string, FileRec>; facts: string; where: string; who: (id: string | null) => string; onOpen: () => void; icon: ComponentChildren; props?: ComponentChildren }) {
   const [uses, setUses] = useState<FileUse[] | null>(null);
@@ -78,6 +91,7 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
           </PropertySection>
         )}
         {props}
+        {f.type === "scene" && <SceneShots scene={f} map={map} />}
         <PropertySection title="System" icon="clock" defaultOpen={f.type !== "photo"}>
           <PropertyRow label="In" value={where} overflow="truncate" />
           <PropertyRow label="Created" value={day(f.created_at)} />

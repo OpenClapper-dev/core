@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
-import { MAX_FILE_NAME, fileType, placementError } from "@openclapper/model";
+import { MAX_FILE_NAME, fileType, placementError, systemDef } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
@@ -9,7 +9,7 @@ import { getOutside } from "./elsewhere";
 import { fixedGlyph, hasWindow, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
-import { labelOf } from "./props";
+import { labelOf, readerOf, setValues } from "./props";
 
 /**
  * What a person does with files, wherever they do it (the Files app, the desktop, the bin): each
@@ -73,6 +73,16 @@ export const openFraming = (f: FileRec) => { launch({ app: "photo", resource: { 
 /** A new empty file, named by the server from its type's pattern. The view it was asked in then opens its name (`useNaming`). */
 export async function newFile(root: Root, type: string, container: string | null): Promise<FileRec | null> {
   try { return await store.create(root, type, { container }); } catch (e) { toastError(e); return null; }
+}
+
+/** A new shot of a scene: its Scene is set, it lies at the top level as one made in Shots does, and its window opens. */
+export async function newShotIn(scene: FileRec): Promise<void> {
+  const root = store.rootOf(scene), def = systemDef(readerOf(store.getRoot(root).files).defs, "shot.scene");
+  if (root === "home" || !def) return;
+  const shot = await newFile(root, "shot", null);
+  if (!shot) return;
+  try { await setValues(root.project, [shot.id], { [def.id]: [scene.id] }); } catch (e) { toastError(e); }
+  launch({ app: "shot", resource: { type: "shot", id: shot.id }, title: shot.name });
 }
 
 /**
