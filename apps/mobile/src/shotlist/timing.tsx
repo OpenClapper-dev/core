@@ -282,7 +282,7 @@ const useStyles = makeStyles((c) => ({
   markCall: { backgroundColor: c.accentTint },
   markRule: { flex: 1, height: 1, backgroundColor: c.border },
   markStrong: { ...type("small", "bold"), ...num, color: c.text },
-  markWait: { ...type("small"), fontStyle: "italic", color: c.textDim, flexShrink: 1 },
+  markWait: { ...type("small"), color: c.textDim, flexShrink: 1 },
   line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
   lineText: { ...type("small"), ...num, color: c.text },
   prob: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },

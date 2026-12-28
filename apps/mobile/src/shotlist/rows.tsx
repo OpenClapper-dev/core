@@ -170,7 +170,7 @@ export function BlockItem({ r, ...x }: { r: BlockRow } & RowLook) {
       {x.wide && <When slot={x.slot} minutes={r.minutes} state={r.state} onPress={x.onMinutes} />}
       {!x.arrange && <View style={{ width: x.wide ? 104 : 72, alignItems: "center" }}><View style={s.tile}><Icon name="hourglass" size={20} /></View></View>}
       <View style={s.main}>
-        <Text style={[s.name, x.wide && s.nameWide, { fontStyle: "italic", flex: undefined }, done && s.nameDone]} numberOfLines={1}>{r.name || "Block"}</Text>
+        <Text style={[s.name, x.wide && s.nameWide, { fontFamily: type("body").fontFamily, flex: undefined }, done && s.nameDone]} numberOfLines={1}>{r.name || "Block"}</Text>
         {!x.wide && (done && !x.arrange ? <StateWord state="done" pending={x.pending} /> : <Text style={s.text2} numberOfLines={1}>{x.slot ? `${range(x.slot)} · ` : ""}{mins(r.minutes)}</Text>)}
         {x.wide && x.pending && <StateWord state="left" pending />}
       </View>
