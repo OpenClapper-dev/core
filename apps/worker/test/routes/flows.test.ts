@@ -40,6 +40,30 @@ describe("flows", () => {
     expect(up.file.body.stages).toEqual([{ ...v1, id: "s1", name: "Stage 1" }]);
   });
 
+  test("compositions on a stage (#616): referenced, only compositions, their tracks without a device; copies and what is gone follow", async () => {
+    const make = async (type: string) => { const id = uuid(); await ok(api(u.token, "PUT", `/api/files/${id}`, { type, project_id: project }), 201); return id; };
+    const car = await make("composition"), template = await make("template"), id = await make("flow"), device = uuid();
+    const at = (file: string) => ({ id: "o1", kind: "file", name: "", file, x: 0.3, y: 0.3, w: 0.2, h: 0.2, view: [0, 0, 0.2, 0.2], stroke: 0, width: 0, opacity: 1, visible: true, locked: false });
+    const track = { ...light, id: "c-1", from: { composition: car, light: "key" } };
+    const body = (file: string, t: Record<string, unknown> = track) => ({ durationMs: 10000, loop: false, tracks: [t], markers: [], stages: [{ id: "s1", name: "Plan", aspect: 1.78, objects: [at(file)], lights: [] }] });
+    const refs = (to: string) => [{ kind: "placed", to }];
+    interface F { body: { tracks: { from?: { composition: string } }[]; stages: { objects: { file: string | null }[] }[] }; refs: { to: string }[] }
+    const put = (b: unknown, status = 200) => ok<{ file: F; error: string }>(api(u.token, "PUT", `/api/files/${id}`, b), status);
+    await put({ body: body(car), refs: refs(car) });
+    expect((await put({ body: body(car), refs: [] }, 400)).error).toMatch(/references are the compositions/);
+    expect((await put({ body: body(template), refs: refs(template) }, 400)).error).toMatch(/composition, not a template/);
+    expect((await put({ body: body(car, { ...track, device }), refs: refs(car) }, 400)).error).toMatch(/set in the composition/);
+    const { uses } = await ok<{ uses: { id: string }[] }>(api(u.token, "GET", `/api/files/${car}/uses`));
+    expect(uses.map((x) => x.id)).toEqual([id]);
+    // A solo, an offset, and two unmuted tracks on one device: that conflict is the player's to deal with, the flow saves.
+    await put({ body: { ...body(car), tracks: [track, { ...light, device, solo: true, offset: -20 }, { ...light, id: "t2", device }] }, refs: refs(car) });
+    await put({ body: { ...body(car), tracks: [{ ...light, offset: 101 }] }, refs: refs(car) }, 400);
+    await ok(api(u.token, "POST", "/api/files/bin", { ids: [car] }));
+    await ok(api(u.token, "POST", "/api/files/purge", { ids: [car] }));
+    const f = (await put({ body: body(car), refs: refs(car) })).file;
+    expect([f.body.stages[0].objects[0].file, f.body.tracks, f.refs]).toEqual([null, [], []]);
+  });
+
   test("one editor at a time: another holder's save is refused while the lock is held", async () => {
     const id = uuid();
     await ok(api(u.token, "PUT", `/api/files/${id}`, { type: "flow", project_id: project }), 201);

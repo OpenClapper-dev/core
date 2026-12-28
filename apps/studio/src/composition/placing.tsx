@@ -2,7 +2,7 @@
 // how a selection becomes one. The same on every surface of the drawing module; a board gives its places a frame.
 import { AppIcon, Button, PropertyLine, PropertySection, Switch } from "@openclapper/design";
 import { newId, toEdit, toStore, type DrawMenuEntry, type Obj, type P, type Paper } from "@openclapper/draw";
-import { BOARD_REACH, compositionRefs, detached, gathered, MARK_LETTERS, MARK_ON_PAPER, markingAt, partLabel, placedAt, REACH, roomOf, seatMark, takeParts, templateOf, type CompositionParts, type Drawing, type DrawObject, type Marking, type DrawnBody, type Spot } from "@openclapper/model";
+import { BOARD_REACH, compositionRefs, detached, gathered, MARK_LETTERS, MARK_ON_PAPER, markingAt, partLabel, placedAt, REACH, roomOf, seatMark, takeParts, templateOf, TEXT_SIZE, type CompositionParts, type Drawing, type DrawObject, type Marking, type DrawnBody, type Spot } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { count } from "../count";
 import { opensHere } from "../elsewhere";
@@ -27,7 +27,17 @@ export interface Surface {
   endless?: boolean;
   /** The newest objects, and a change of them as one step; `parts`: with it a change of what extensions keep with this composition. */
   now: () => readonly DrawObject[];
-  command: (fn: (os: readonly DrawObject[]) => DrawObject[], parts?: (ext: CompositionParts | undefined) => CompositionParts | undefined) => void;
+  command: (fn: (os: readonly DrawObject[]) => DrawObject[], parts?: (ext: CompositionParts | undefined) => CompositionParts | undefined, made?: string) => void;
+  /** How many times as large the paper is as the one its lines and letters are measured on (a flow's larger stage). */
+  scale?: number;
+  /** The surface shows itself what extensions put on a composition (a flow its lights, live): nothing is drawn of it here, nor is there a switch. */
+  live?: boolean;
+  /** Why this one is not placed here, in words. */
+  refuse?: (f: FileRec) => string | null;
+  /** Takes a placed composition apart itself; false: as anywhere. */
+  takeApart?: (o: DrawObject) => boolean;
+  /** What goes into a new composition besides the drawings: how many things, and what extensions keep of them, their points taken to its plane. `command` is then told the new file. */
+  extra?: { count: number; parts: (toPlane: (p: P) => P) => CompositionParts | undefined };
   /** It is a composition itself: the lights of one that is taken apart in it become its own. */
   composition?: boolean;
   /** The letters of a light's name on it, as a share of its width (a paper's, where nothing else is said). */
@@ -63,6 +73,9 @@ export async function makeInstance(t: FileRec, projectId: string, files: Files, 
   return f;
 }
 
+/** A drawing's lines and letters `k` times as wide: they are measured on another paper than they lie on. */
+export const widened = (o: DrawObject, k: number): DrawObject => (k === 1 ? o : { ...o, width: o.width * k, ...(o.kind === "text" ? { size: (o.size ?? TEXT_SIZE) * k } : {}) });
+
 export function placing(s: Surface) {
   const aspect = s.paper.w / s.paper.h, letters = s.letters ?? (s.endless ? MARK_LETTERS : MARK_ON_PAPER), reach = s.endless ? BOARD_REACH : REACH, read = readerIn(s.files), files = s.files;
   const fileOf = (o: Pick<Obj, "file">) => { const f = o.file ? files.get(o.file) : undefined; return f && !f.deleted_at ? f : undefined; };
@@ -75,13 +88,14 @@ export function placing(s: Surface) {
   const spotOf = (o: DrawObject): Spot & { view?: DrawObject["view"] } => s.frame?.spot(o) ?? fitted([o], files, aspect)[0];
   /** The part of its plane a placed composition is seen by, and how what extensions put on it is drawn there; null: hidden. */
   const roomIn = (o: Pick<Obj, "file">) => { const d = drawing(o); return d && roomOf(d); };
-  const how = (o: Pick<Obj, "file" | "w" | "rot" | "bare">): Marking | null => { const v = roomIn(o); return v ? markingAt(o, v, letters) : null; };
+  const how = (o: Pick<Obj, "file" | "w" | "rot" | "bare">): Marking | null => { const v = s.live ? null : roomIn(o); return v ? markingAt(o, v, letters) : null; };
+  const wide = s.scale ?? 1;
   const round = (o: DrawObject) => toStore(toEdit(o), reach);
 
   /** Puts compositions, and instances of templates, on top of everything around a point, side by side, at the size they were drawn. */
   const place = async (ids: readonly string[], at: P) => {
     if (s.locked) return;
-    const ok = ids.filter((id) => { const f = files.get(id), no = f && circleIn(f, s.f, files); if (no) toast(no, { tone: "warning" }); return f && !no; });
+    const ok = ids.filter((id) => { const f = files.get(id), no = f && (circleIn(f, s.f, files) ?? s.refuse?.(f)); if (no) toast(no, { tone: "warning" }); return f && !no; });
     if (!ok.length) return;
     try {
       const made = await asCompositions(ok, s.projectId, files, s.f.container), now = store.byId(store.getRoot({ project: s.projectId }).files ?? []), fresh = readerIn(now);
@@ -101,10 +115,10 @@ export function placing(s: Surface) {
   /** The placed composition as plain drawings that follow nothing, in its place in the stack. */
   const detach = (id: string) => {
     const o = s.now().find((x) => x.id === id), d = o && drawing(o), room = d && roomOf(d);
-    if (!o || !room || s.locked) return;
+    if (!o || !room || s.locked || s.takeApart?.(o)) return;
     // In a composition its lights go on as that one's own; anywhere else those that show stay as drawings.
     const spot = spotOf(o), mine = s.composition ? d.marks.map((m) => seatMark(m, room, spot, aspect)) : [];
-    const parts = detached(d, { ...spot, opacity: o.opacity, group: o.group }, aspect, label(o), newId, s.composition ? null : how({ ...o, ...spot })).map(round), tops = parts.filter((x) => o.group || !x.group);
+    const parts = detached(d, { ...spot, opacity: o.opacity, group: o.group }, aspect, label(o), newId, s.composition ? null : how({ ...o, ...spot })).map((x) => round(widened(x, wide))), tops = parts.filter((x) => o.group || !x.group);
     s.command((os) => os.flatMap((x) => (x.id === id ? parts : [x])), mine.length ? (ext) => takeParts(ext, mine, newId) : undefined);
     s.select(tops.map((x) => x.id));
     offerUndo(`“${label(o)}” detached: ${count(parts.filter((x) => x.kind !== "group").length, "drawing")}`);
@@ -113,7 +127,7 @@ export function placing(s: Surface) {
   /** What a selection would put into a new composition; null when something in it is no drawing (a photo on a board, an area). */
   const gatherable = (ids: readonly string[]): DrawObject[] | null => {
     const os = s.now().filter((o) => ids.includes(o.id) || (!!o.group && ids.includes(o.group)));
-    if (!os.some((o) => o.kind !== "group") || (os.length === 1 && os[0].kind === "file")) return null;
+    if (!os.some((o) => o.kind !== "group") || (os.length === 1 && os[0].kind === "file" && !s.extra?.count)) return null;
     return os.every((o) => DRAWN.includes(o.kind) || (o.kind === "file" && fileOf(o)?.type === "composition")) ? os : null;
   };
   /** "Make a composition of it": the selection becomes a file, which stands where it stood. */
@@ -126,7 +140,9 @@ export function placing(s: Surface) {
     // Another one may have changed them meanwhile.
     const still = gatherable(ids);
     if (!still) return;
-    const g = gathered(still.map((o) => (o.kind === "file" ? { ...o, ...spotOf(o) } : o)), s.paper.w, aspect), body: DrawnBody = { objects: g.objects.map((o) => toStore(toEdit(o), BOARD_REACH)) };
+    const g = gathered(still.map((o) => (o.kind === "file" ? { ...o, ...spotOf(o) } : widened(o, 1 / wide))), s.paper.w, aspect), { place: in_ } = g;
+    const ext = s.extra?.count ? s.extra.parts(([x, y]) => [in_.view[0] + ((x - in_.x) / in_.w) * in_.view[2], in_.view[1] + ((y - in_.y) / in_.h) * in_.view[3]]) : undefined;
+    const body: DrawnBody = { objects: g.objects.map((o) => toStore(toEdit(o), BOARD_REACH)), ...(ext ? { ext } : {}) };
     try {
       const f = await store.create({ project: s.projectId }, "composition", { name: as, container: s.f.container, body: body as unknown as Record<string, unknown>, refs: compositionRefs(body) as { kind: string; to: string }[] });
       // Members of a group that stays: the composition is one in their place.
@@ -137,7 +153,7 @@ export function placing(s: Surface) {
         // A group without members goes too.
         const out = was.flatMap((x) => (x.id === top.id ? [o] : gone.has(x.id) ? [] : [x])), used = new Set(out.map((x) => x.group));
         return out.filter((x) => x.kind !== "group" || used.has(x.id));
-      });
+      }, undefined, f.id);
       s.select([o.id]);
       s.onPlaced?.(before, [o.id]);
       void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles({ project: s.projectId }, [f.id])).catch(() => {});
@@ -173,7 +189,7 @@ export function placing(s: Surface) {
         {t && <PropertyLine label="Template">{labelOf(t)}</PropertyLine>}
         {f && !d && <p className="dr-note">Its template is missing, so there is nothing to show.</p>}
         {f && !s.frame && d?.box && o.view && <PropertyLine label="Shown at"><span className="oc-num">{Math.round((o.w * s.paper.w * 100) / (o.view[2] * 1000))} %</span></PropertyLine>}
-        {d && d.marks.length > 0 && hiding(o, d)}
+        {d && d.marks.length > 0 && !s.live && hiding(o, d)}
         <div className="dr-bar dr-bar--wraps">
           {f && opensHere(f.type) && <Button size="sm" icon="external" onClick={() => open(o)}>Open</Button>}
           {d && roomOf(d) && <Button size="sm" variant="quiet" icon="scissors" disabled={s.locked} title="Plain drawings here, which do not follow the composition any more" onClick={() => detach(o.id)}>Detach</Button>}

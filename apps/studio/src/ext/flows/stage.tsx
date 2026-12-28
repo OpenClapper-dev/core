@@ -6,11 +6,11 @@
 import { useEffect, useState } from "preact/hooks";
 import { Button, cx, Dialog, Icon, NumberInput, Popover, Segmented, Slider } from "@openclapper/design";
 import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGrid, SnapButton, StencilPicker, toPx, TOOLS, ZoomButtons, type Draw, type DrawHint, type DrawTool, type DrawView, type P, type Unit } from "@openclapper/draw";
-import type { ComponentChildren } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
   BEAM_MAX, BEAM_MIN, beamAngleOf, beamOpacity, beamPath, ceilingShape, STAGE_COLS, STAGE_SIDE_MAX, STAGE_SIDE_MIN, stageScale, stageSize, effectOpacity, fmtClock, glowRadius, isCeiling, poolRadius, setMount, silences, STAGE_INK, type Silence, STAGE_TRACK_COLOURS, STAGE_W, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
-  type Flow, type FlowStage, type FlowTrack, type StageLight, type StageMount, type WidgetPart,
+  type Flow, type FlowStage, type FlowTrack, type PlacedLight, type StageLight, type StageMount, type WidgetPart,
 } from "@openclapper/ext-flows";
 import "./stage.css";
 import { keyFor, tip, type ListedOf } from "../../shortcuts";
@@ -19,11 +19,14 @@ import { keyFor, tip, type ListedOf } from "../../shortcuts";
 const TOOL_KEYS: Record<DrawTool, ListedOf<"flows">> = { select: "selectMode", scale: "stageScale", pen: "stagePen", line: "stageLine", arrow: "stageArrow", rect: "stageRect", ellipse: "stageEllipse", text: "stageText", stencil: "stageStencil", eraser: "stageEraser" };
 /** What this app calls the keys the drawing names in its menu and hints. */
 export const STAGE_HINTS: Record<DrawHint, ListedOf<"flows">> = { noSnap: "noSnap", turnSteps: "turnSteps", front: "stageFront", forward: "stageForward", backward: "stageBackward", back: "stageBack", duplicate: "stageDuplicate", group: "stageGroup", ungroup: "stageUngroup", remove: "remove" };
-/** What is selected on the stage: a light, or drawn objects. */
-export type StageSel = { kind: "light"; track: string } | { kind: "obj"; ids: string[] } | null;
+/** What is selected on the stage: lights of the flow's own by their tracks, and drawn objects and compositions, together with Shift. */
+export interface StageSel { lights: readonly string[]; ids: readonly string[] }
+export const NO_SEL: StageSel = { lights: [], ids: [] };
 export interface StagePhoto { id: string; name: string; thumb: string; src: string }
 
 const isLight = (t: FlowTrack) => modelOf(t.model)?.type === "light";
+/** A light that is placed by itself: not one of a composition, which stands with it. */
+const isOwnLight = (t: FlowTrack) => isLight(t) && !t.from;
 const trackInk = (t: FlowTrack | undefined) => (t?.color !== undefined ? STAGE_TRACK_COLOURS[t.color] : STAGE_INK.rim);
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
@@ -59,35 +62,38 @@ export function MiniWidget({ tr, mount }: { tr: FlowTrack; mount?: StageMount })
     : <g transform="translate(-10 0)"><Body shape={widgetShape(tr.model)} face={trackInk(tr)} /></g>}</svg>;
 }
 
-interface WidgetsProps { /** The lights' name tags shown (the View's switch). */ tags: boolean; /** A device's name by its id, undefined when it is gone (the tags' device line, #627). */ deviceName: (id: string) => string | undefined; flow: Flow; stage: FlowStage; t: number; sel: StageSel; marked: string | null; flash: string | null; editing: boolean; onGrab: (e: PointerEvent, l: StageLight, how: "move" | "turn") => void }
+/** A light on the stage: the flow's own, or one of a placed composition (`object`, and how large it is there). */
+type Shown = StageLight & { object?: string; k?: number };
+interface WidgetsProps { /** The lights' name tags shown (the View's switch), and whether those of a composition only while it is selected. */ tags: boolean; tagsSelected: boolean; /** The lights of the compositions on it. */ placed: readonly PlacedLight[]; /** A device's name by its id, undefined when it is gone (the tags' device line, #627). */ deviceName: (id: string) => string | undefined; flow: Flow; stage: FlowStage; t: number; sel: StageSel; marked: string | null; flash: string | null; editing: boolean; onGrab: (e: PointerEvent, l: Shown, how: "move" | "turn") => void }
 
 /**
  * The widgets: beams (an aimed light's wedge, a ceiling light's pool) under bodies under tags, each sampled at the
  * playhead; the chosen one with a ring and, when aimed, a handle to turn it.
  */
-function Widgets({ tags, deviceName, flow, stage, t, sel, marked, flash, editing, onGrab }: WidgetsProps) {
+function Widgets({ tags, tagsSelected, placed: others, deviceName, flow, stage, t, sel, marked, flash, editing, onGrab }: WidgetsProps) {
   // On a larger paper the units run further, so the widgets keep their size in squares.
   const k = stageScale(stage), W = STAGE_W * k, H = W / stage.aspect;
-  const placed = stage.lights.map((l) => ({ l, tr: flow.tracks.find((x) => x.id === l.track) })).filter((x): x is { l: StageLight; tr: FlowTrack } => !!x.tr);
+  const placed = [...others, ...stage.lights].map((l: Shown) => ({ l, tr: flow.tracks.find((x) => x.id === l.track), key: `${l.object ?? ""}${l.track}` })).filter((x): x is { l: Shown; tr: FlowTrack; key: string } => !!x.tr);
+  const size = (l: Shown) => (l.k && l.k !== 1 ? ` scale(${l.k})` : "");
   const quiet = silences(flow.tracks), states = placed.map(({ tr }) => widgetState(tr, t, quiet.get(tr.id) ?? null));
   const now = useFrames(states.some((s) => s.effect));
   const at = (l: StageLight) => [l.x * W, l.y * H] as const;
-  const ring = sel?.kind === "light" ? sel.track : marked;
+  const ringed = (id: string) => sel.lights.includes(id) || (id === marked && !sel.lights.length), alone = sel.lights.length === 1 && !sel.ids.length;
   return (
     <svg className="fl-widgets" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-      <g>{placed.map(({ l, tr }, i) => {
-        const s = states[i], [x, y] = at(l), c = s.colour ?? "#ffffff", id = `w${tr.id}`;
+      <g>{placed.map(({ l, tr, key }, i) => {
+        const s = states[i], [x, y] = at(l), c = s.colour ?? "#ffffff", id = `w${key}`;
         if (!s.on) return null;
         const fx = s.effect ? effectOpacity(s.effect.family, now) : 1;
         if (isCeiling(l)) return (
-          <g key={tr.id} transform={`translate(${x} ${y})`} opacity={beamOpacity(s.level) * fx} style={{ pointerEvents: "none" }}>
+          <g key={key} transform={`translate(${x} ${y})${size(l)}`} opacity={beamOpacity(s.level) * fx} style={{ pointerEvents: "none" }}>
             <defs><radialGradient id={`${id}p`}><stop offset="0" stop-color={c} stop-opacity=".8" /><stop offset=".4" stop-color={c} stop-opacity=".4" /><stop offset="1" stop-color={c} stop-opacity="0" /></radialGradient></defs>
             <circle r={poolRadius(ceilingShape(tr.model), s.level)} fill={`url(#${id}p)`} />
           </g>
         );
         const g = widgetShape(tr.model);
         return (
-          <g key={tr.id} transform={`translate(${x} ${y}) rotate(${l.rot})`} opacity={beamOpacity(s.level) * fx} style={{ pointerEvents: "none" }}>
+          <g key={key} transform={`translate(${x} ${y})${size(l)} rotate(${l.rot})`} opacity={beamOpacity(s.level) * fx} style={{ pointerEvents: "none" }}>
             <defs>
               <radialGradient id={`${id}g`}><stop offset="0" stop-color={c} stop-opacity=".95" /><stop offset=".45" stop-color={c} stop-opacity=".45" /><stop offset="1" stop-color={c} stop-opacity="0" /></radialGradient>
               <linearGradient id={`${id}b`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color={c} stop-opacity=".7" /><stop offset="1" stop-color={c} stop-opacity="0" /></linearGradient>
@@ -97,10 +103,10 @@ function Widgets({ tags, deviceName, flow, stage, t, sel, marked, flash, editing
           </g>
         );
       })}</g>
-      <g>{placed.map(({ l, tr }, i) => {
+      <g>{placed.map(({ l, tr, key }, i) => {
         const s = states[i], [x, y] = at(l);
         return (
-          <g key={tr.id} className={cx("fl-w", editing && "is-movable")} data-light={tr.id} transform={`translate(${x} ${y})`} onPointerDown={(e) => onGrab(e, l, "move")}>
+          <g key={key} className={cx("fl-w", editing && "is-movable")} data-light={tr.id} transform={`translate(${x} ${y})${size(l)}`} onPointerDown={(e) => onGrab(e, l, "move")}>
             {isCeiling(l)
               ? <Body shape={ceilingShape(tr.model)} face={s.on ? s.colour ?? "#ffffff" : STAGE_INK.unlit} muted={s.muted} />
               : <g transform={`rotate(${l.rot})`}><Body shape={widgetShape(tr.model)} face={s.on ? s.colour ?? "#ffffff" : STAGE_INK.unlit} muted={s.muted} /></g>}
@@ -108,11 +114,12 @@ function Widgets({ tags, deviceName, flow, stage, t, sel, marked, flash, editing
           </g>
         );
       })}</g>
-      <g>{tags && placed.map(({ l, tr }, i) => {
+      <g>{tags && placed.map(({ l, tr, key }, i) => {
+        if (l.object && tagsSelected && !sel.ids.includes(l.object)) return null;
         // The device's name under the track's (#627); the lines and the tag's size from the shared rules.
         const s = states[i], dev = tagDevice(tr.device, deviceName), lay = tagLayout(dev !== null), w = tagWidth(tr.name, s.line, dev), [tx, ty] = tagAt(l, stage.aspect, w, k, lay.h), ink = trackInk(tr);
         return (
-          <g key={tr.id} className={cx("fl-w", editing && "is-movable")} transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)})`} onPointerDown={(e) => onGrab(e, l, "move")}>
+          <g key={key} className={cx("fl-w", editing && "is-movable")} transform={`translate(${tx.toFixed(1)} ${ty.toFixed(1)})`} onPointerDown={(e) => onGrab(e, l, "move")}>
             <rect x={-w / 2} y={-lay.h / 2} width={w} height={lay.h} rx={6} fill={STAGE_INK.tag} stroke={ink} stroke-width={1.5} />
             <rect x={-w / 2 + 4} y={-lay.h / 2 + 5} width={5} height={lay.h - 10} rx={2} fill={ink} />
             <text x={-w / 2 + 16} y={lay.name} className="fl-w__name" fill={STAGE_INK.name}>{tr.name}</text>
@@ -121,13 +128,13 @@ function Widgets({ tags, deviceName, flow, stage, t, sel, marked, flash, editing
           </g>
         );
       })}</g>
-      {placed.filter(({ tr }) => tr.id === ring || tr.id === flash).map(({ l, tr }) => {
+      {placed.filter(({ tr }) => ringed(tr.id) || tr.id === flash).map(({ l, tr, key }) => {
         const [x, y] = at(l), a = (l.rot * Math.PI) / 180, hx = x + Math.cos(a) * 80, hy = y + Math.sin(a) * 80;
         return (
-          <g key={`r${tr.id}`}>
+          <g key={`r${key}`}>
             {tr.id === flash && <circle className="fl-w__flash" cx={x} cy={y} r={20} />}
-            {tr.id === ring && <circle cx={x} cy={y} r={42} fill="none" stroke={STAGE_INK.select} stroke-width={1.5} stroke-dasharray="5 4" style={{ pointerEvents: "none" }} />}
-            {tr.id === ring && sel?.kind === "light" && editing && !isCeiling(l) && <>
+            {ringed(tr.id) && <circle cx={x} cy={y} r={42 * (l.k ?? 1)} fill="none" stroke={STAGE_INK.select} stroke-width={1.5} stroke-dasharray="5 4" style={{ pointerEvents: "none" }} />}
+            {alone && sel.lights[0] === tr.id && editing && !isCeiling(l) && <>
               <line x1={x + Math.cos(a) * 42} y1={y + Math.sin(a) * 42} x2={hx} y2={hy} stroke={STAGE_INK.select} stroke-width={1.5} stroke-dasharray="5 4" style={{ pointerEvents: "none" }} />
               <circle className="fl-w__turn" cx={hx} cy={hy} r={9} fill={STAGE_INK.paper} stroke={STAGE_INK.select} stroke-width={2} onPointerDown={(e) => onGrab(e, l, "turn")}><title>{`Turn (${keyFor("flows", "turnFree")}: free)`}</title></circle>
             </>}
@@ -146,6 +153,10 @@ export interface StagePaneProps {
   /** The drawing on it, and how it is seen. */
   draw: Draw; view: DrawView;
   sel: StageSel; onSel: (s: StageSel) => void;
+  /** The lights of the compositions on it, by their tracks. */
+  placed: readonly PlacedLight[];
+  /** Compositions are dropped on it. */
+  drop: JSX.HTMLAttributes<HTMLDivElement>; dropping: boolean;
   /** The track chosen in the lanes (its keyframe, its label): its widget shows a ring. */
   marked: string | null;
   /** A widget to point at for a moment (Show on the stage, just placed). */
@@ -153,10 +164,17 @@ export interface StagePaneProps {
   height: number;
   photos: readonly StagePhoto[];
   /** The lights' name tags shown (the View's "Light labels on the stage"). */
-  tags: boolean;
+  tags: boolean; tagsSelected: boolean;
   /** A device's name by its id, undefined when it is gone: the tags' second line (#627). */
   deviceName: (id: string) => string | undefined;
   onChange: (fn: (s: FlowStage) => FlowStage) => void;
+}
+
+/** What is selected moved together from where it is now, however far (in fractions). A light stays on the paper. */
+export function moveTogether(from: FlowStage, sel: StageSel): (s: FlowStage, d: P) => FlowStage {
+  const lights = new Map(from.lights.filter((l) => sel.lights.includes(l.track)).map((l) => [l.track, l])), objects = new Map(from.objects.filter((o) => (sel.ids.includes(o.id) || (!!o.group && sel.ids.includes(o.group))) && !o.locked && o.kind !== "group").map((o) => [o.id, o]));
+  const on = (v: number) => Number(clamp01(v).toFixed(4));
+  return (s, d) => ({ ...s, lights: s.lights.map((l) => { const x = lights.get(l.track); return x ? { ...l, x: on(x.x + d[0]), y: on(x.y + d[1]) } : l; }), objects: s.objects.map((o) => { const x = objects.get(o.id); return x ? { ...o, x: x.x + d[0], y: x.y + d[1] } : o; }) });
 }
 
 /** The stage pane: its bar (the stage picker, the drawing tools, the underlay) and the paper. */
@@ -166,22 +184,28 @@ export function StagePane(p: StagePaneProps) {
   // Zoom and pan are for this session; the turn is the stage's own and is saved.
   useEffect(() => view.reset(), [stage.id]);
   const setTurn = (deg: number) => p.onChange((st) => { const t = norm(Math.round(deg)), n = { ...st }; if (t) n.turn = t; else delete n.turn; return n; });
-  const lights = p.flow.tracks.filter(isLight);
+  const lights = p.flow.tracks.filter(isOwnLight);
   const underlay = stage.underlay ? p.photos.find((x) => x.id === stage.underlay!.photo) : undefined;
   const setLight = (track: string, fn: (l: StageLight) => StageLight) => p.onChange((s) => ({ ...s, lights: s.lights.map((l) => (l.track === track ? fn(l) : l)) }));
 
-  const grabLight = (e: PointerEvent, l: StageLight, how: "move" | "turn") => {
+  const grabLight = (e: PointerEvent, l: Shown, how: "move" | "turn") => {
+    // A composition is one piece: its lights are pressed as it is.
+    if (l.object) { const o = draw.byId.get(l.object); if (o && !draw.frozen(o)) draw.grab(e, o); return; }
     // With a tool in hand the light is no more in its way than anything else on the paper.
     if (e.button !== 0 || (p.editing && !pointing)) return;
     e.stopPropagation();
-    p.onSel({ kind: "light", track: l.track });
-    if (!p.editing) return;
+    const { lights: on, ids } = p.sel, had = on.includes(l.track);
+    const next: StageSel = e.shiftKey ? { ids, lights: had ? on.filter((x) => x !== l.track) : [...on, l.track] } : had && how === "move" ? p.sel : { lights: [l.track], ids: [] };
+    p.onSel(next);
+    if (!p.editing || !next.lights.includes(l.track)) return;
     if (how === "turn") {
       draw.drag(e, { slop: 0, cursor: "grabbing", apply: (q, m) => setLight(l.track, (x) => ({ ...x, rot: norm(inSteps(angleTo(toPx([l.x, l.y], paper), toPx(q, paper)), m.shift ? 1 : 15)) })) });
       return;
     }
-    const from = draw.at(e), others = stage.lights.filter((x) => x.track !== l.track), to = draw.targets(undefined, { xs: others.map((x) => x.x), ys: others.map((x) => x.y) });
-    draw.drag(e, { cursor: "grabbing", apply: (q, m) => { const d = draw.snapped({ x: l.x, y: l.y, w: 0, h: 0 }, [q[0] - from[0], q[1] - from[1]], to, m); setLight(l.track, (x) => ({ ...x, x: Number(clamp01(l.x + d[0]).toFixed(4)), y: Number(clamp01(l.y + d[1]).toFixed(4)) })); } });
+    const from = draw.at(e), others = stage.lights.filter((x) => !next.lights.includes(x.track)), to = draw.targets(new Set(next.ids), { xs: others.map((x) => x.x), ys: others.map((x) => x.y) }), move = moveTogether(stage, next);
+    draw.drag(e, { cursor: "grabbing", apply: (q, m) => { const d = draw.snapped({ x: l.x, y: l.y, w: 0, h: 0 }, [q[0] - from[0], q[1] - from[1]], to, m); p.onChange((s) => move(s, d)); },
+      // A click on one of several leaves that one selected.
+      tap: () => { if (!e.shiftKey && next.lights.length + next.ids.length > 1) p.onSel({ lights: [l.track], ids: [] }); } });
   };
   return (
     <div className="fl-st" style={{ height: `${p.height}px` }}>
@@ -205,14 +229,14 @@ export function StagePane(p: StagePaneProps) {
       </div>
       {/* A row of its own that is always there while editing: the paper must not change its size when a tool is taken or something is selected. */}
       {p.editing && <div className="fl-st__opts"><DrawOptions draw={draw} /></div>}
-      <div className="fl-st__fit dr-view" ref={view.fit} {...view.props}>
+      <div className={cx("fl-st__fit dr-view", p.dropping && "is-drop")} ref={view.fit} {...view.props} {...p.drop}>
         {/* The paper is dark in both themes, so the drawing's eight colours and the handles take Set's. */}
         <div className={cx("fl-paper", stage.grid === false && "is-plain")} data-theme="dark"
           style={{ "--aspect": stage.aspect, "--cols": stage.cols ?? STAGE_COLS, "--fl-grid": STAGE_INK.grid, "--c": Math.abs(Math.cos((turn * Math.PI) / 180)), "--s": Math.abs(Math.sin((turn * Math.PI) / 180)), "--inv": 1 / view.view.z, background: STAGE_INK.paper, transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${view.view.z}) rotate(${turn}deg)` }}>
-          <DrawObjects draw={draw} className="fl-paper__in" over={<Widgets tags={p.tags} deviceName={p.deviceName} flow={p.flow} stage={stage} t={p.t} sel={p.sel} marked={p.marked} flash={p.flash} editing={p.editing && pointing} onGrab={grabLight} />}>
+          <DrawObjects draw={draw} className="fl-paper__in" over={<Widgets tags={p.tags} tagsSelected={p.tagsSelected} placed={p.placed} deviceName={p.deviceName} flow={p.flow} stage={stage} t={p.t} sel={p.sel} marked={p.marked} flash={p.flash} editing={p.editing && pointing} onGrab={grabLight} />}>
             {stage.underlay && underlay && <img className="fl-paper__under" src={underlay.src} alt="" draggable={false} style={{ opacity: stage.underlay.opacity }} />}
           </DrawObjects>
-          {!stage.lights.length && !stage.objects.length && <span className="fl-paper__hint">{p.editing ? "Draw a plan with the tools above; drag lights here from “Place a light”." : "Nothing on the stage yet."}</span>}
+          {!stage.lights.length && !stage.objects.length && <span className="fl-paper__hint">{p.editing ? "Draw a plan with the tools above; drag lights here from “Place a light”, or a composition from Files." : "Nothing on the stage yet."}</span>}
           <DrawOverlay draw={draw} zoom={view.view.z} />
         </div>
         <StencilPicker draw={draw} />
@@ -231,7 +255,7 @@ export function StagePane(p: StagePaneProps) {
 
 /** The panel "Place a light": the flow's light tracks, dragged onto the paper or placed in its middle. */
 export function PlacePalette({ flow, stage, editing, at, onPlace, onLocate }: { flow: Flow; stage: FlowStage; editing: boolean; /** The point of the paper under the pointer. */ at: (e: PointerEvent) => P; onPlace: (track: string, at?: P) => void; onLocate: (track: string) => void }) {
-  const lights = flow.tracks.filter(isLight), cams = flow.tracks.filter((t) => !isLight(t));
+  const lights = flow.tracks.filter(isOwnLight), cams = flow.tracks.filter((t) => !isLight(t));
   const drag = (e: PointerEvent, tr: FlowTrack) => {
     if (e.button > 0 || !editing || (e.target as HTMLElement).closest("button")) return;
     e.preventDefault();

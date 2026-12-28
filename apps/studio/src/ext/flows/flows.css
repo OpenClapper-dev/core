@@ -58,6 +58,31 @@
 .fl-label.is-solo { box-shadow: inset 4px 0 0 var(--track-c), inset -3px 0 0 var(--accent); }
 .fl-clash { display: flex; align-items: flex-start; gap: var(--space-1); padding: 1px 4px; border-left: 3px solid var(--warning); color: var(--text); font-size: var(--font-size-2xs); line-height: 1.3; }
 .fl-offset { flex: none; padding: 1px 3px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-xs); color: var(--text); font: var(--font-size-2xs)/1.1 var(--font-mono); white-space: nowrap; }
+/* A composition's tracks: its head, what the head says, one line for what is kept of lights that are gone. */
+.fl-name.is-fixed { overflow: hidden; border: 0; white-space: nowrap; text-overflow: ellipsis; }
+@media (hover: hover) { .fl-name.is-fixed:hover { border: 0; } }
+.fl-label__device { display: flex; align-items: center; gap: var(--space-2); padding-left: 4px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.fl-comp { min-height: 30px; }
+.fl-comp > .fl-label { align-items: center; padding-right: var(--space-3); cursor: default; }
+.fl-comp.is-marked > .fl-label { background: var(--selection); }
+.fl-comp__fold { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); cursor: pointer; }
+.fl-comp__name { flex: 1; min-width: 0; padding: 2px 4px; overflow: hidden; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text); font: var(--weight-bold) var(--font-size-sm)/1.2 var(--font-sans); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+@media (hover: hover) { :is(.fl-comp__fold, .fl-comp__name, .fl-lost__open):hover { background: var(--wash-strong-hover); } }
+:is(.fl-comp__fold, .fl-comp__name, .fl-lost__open):active { background: var(--wash-strong-pressed); }
+:is(.fl-comp__fold, .fl-comp__name, .fl-lost__open):focus-visible { outline: 0; box-shadow: var(--ring); }
+.fl-comp__lane { display: flex; align-items: center; overflow: hidden; background: var(--surface-sunken); }
+.fl-comp__says { position: relative; z-index: 1; padding: 0 var(--space-3); background: var(--surface-sunken); color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
+.fl-tickmark { position: absolute; top: 5px; bottom: 5px; width: 3px; margin-left: -1px; border-radius: 1px; background: var(--track-c, var(--text-secondary)); }
+.fl-lost { min-height: 26px; }
+.fl-lost > .fl-label { align-items: center; padding-block: 0; cursor: default; }
+.fl-lost__open { display: inline-flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2) 2px 2px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); font-family: inherit; font-size: var(--font-size-2xs); cursor: pointer; }
+.fl-lost__row { min-height: 52px; }
+.fl-lost__row > .fl-label { cursor: default; }
+.fl-lost__row .fl-name { color: var(--text-secondary); text-decoration: line-through; }
+.fl-lost__lane { background: var(--surface-sunken); outline: var(--border-w) dashed var(--border-control); outline-offset: -3px; }
+.fl-lost__kf { position: absolute; top: 50%; width: var(--kf); height: var(--kf); box-sizing: border-box; border: var(--border-w-strong) dashed var(--track-c); transform: translate(-50%, -50%) rotate(45deg); opacity: .6; }
+.fl-lost__kf.is-start { transform: translate(-50%, -50%); }
+.fl-st__fit.is-drop { box-shadow: inset 0 0 0 2px var(--accent); }
 /* Mute and Solo: filled when on, never by colour alone. */
 .fl-ms { flex: none; display: inline-flex; gap: 2px; }
 .fl-ms__b { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: var(--weight-bold) var(--font-size-2xs)/1 var(--font-sans); cursor: pointer; }

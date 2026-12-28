@@ -3,9 +3,9 @@
 import { effectLight, effectName, hsiCss, modelOf, type HeldLight } from "@openclapper/ext-hardware";
 import { effectRuns, runLength, runLevel, runLevelAt, sampleTrack, type EffectRun, type Keyframe, type SequenceSample } from "./flow.ts";
 
-export interface FlowView { graph: boolean; fill: boolean; labels: boolean; badges: boolean; /** The lights' name tags on the stage (#426). */ tags: boolean }
-export const VIEW_LABELS: Record<keyof FlowView, string> = { graph: "Intensity graph", fill: "Light colour", labels: "Value labels", badges: "Effect and power badges", tags: "Light labels on the stage" };
-export const DEFAULT_VIEW: FlowView = { graph: false, fill: true, labels: false, badges: true, tags: true };
+export interface FlowView { graph: boolean; fill: boolean; labels: boolean; badges: boolean; /** The lights' name tags on the stage (#426). */ tags: boolean; /** Those of a composition's lights only while it is selected (#616); of no effect while tags are off. */ tagsSelected: boolean }
+export const VIEW_LABELS: Record<keyof FlowView, string> = { graph: "Intensity graph", fill: "Light colour", labels: "Value labels", badges: "Effect and power badges", tags: "Light labels on the stage", tagsSelected: "Those of a composition only while it is selected" };
+export const DEFAULT_VIEW: FlowView = { graph: false, fill: true, labels: false, badges: true, tags: true, tagsSelected: false };
 export type KeyframeSize = "s" | "m" | "l";
 
 /**

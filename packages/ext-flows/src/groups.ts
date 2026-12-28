@@ -21,8 +21,8 @@ export interface FlowGroup {
 export const FLOW_GROUPS_MAX = 32;
 export const GROUP_NAME_MAX = 40;
 
-/** Whether a track can be grouped: a light reached through a mesh (the Aputure MC), where one message can reach several. */
-export const groupable = (t: Pick<FlowTrack, "model">): boolean => { const m = modelOf(t.model); return m?.type === "light" && m.transport === "mesh"; };
+/** Whether a track can be grouped: a light of the flow's own reached through a mesh (the Aputure MC), where one message can reach several. A composition's tracks stand together already, as its group. */
+export const groupable = (t: Pick<FlowTrack, "model" | "from">): boolean => { if (t.from) return false; const m = modelOf(t.model); return m?.type === "light" && m.transport === "mesh"; };
 
 /** The group a track is in, if any. */
 export const groupOf = (b: Pick<FlowBody, "groups">, trackId: string): FlowGroup | undefined => b.groups?.find((g) => g.tracks.includes(trackId));
@@ -85,7 +85,7 @@ export function parseFlowGroups(v: unknown, tracks: readonly FlowTrack[]): { gro
     for (const id of g.tracks as string[]) {
       const t = tracks.find((x) => x.id === id);
       if (!t) continue;
-      if (!groupable(t)) return { error: `${where}: only tracks of lights in a mesh (Aputure MC) can be grouped` };
+      if (!groupable(t)) return { error: `${where}: only tracks of the flow's own lights in a mesh (Aputure MC) can be grouped` };
       if (taken.has(id)) return { error: `${where}: a track is in one group at most` };
       taken.add(id);
       mine.push(id);
@@ -171,7 +171,7 @@ export interface TrackMove { kind: "track" | "group"; id: string; before: string
 /**
  * The flow with a drag's move made. A track in a group moves only within it (`before` one of its group, null: to the
  * group's end). A track in no group, or a whole group, moves as a block among the blocks: before the block `before`
- * belongs to, never into a group.
+ * belongs to, never into a group nor among a composition's tracks, which keep the order of its lights.
  */
 export function moveTracks(b: FlowBody, m: TrackMove): FlowBody {
   const g = m.kind === "group" ? b.groups?.find((x) => x.id === m.id) : groupOf(b, m.id);
@@ -183,12 +183,13 @@ export function moveTracks(b: FlowBody, m: TrackMove): FlowBody {
     let i = 0;
     return { ...b, tracks: b.tracks.map((t) => (g.tracks.includes(t.id) ? order[i++] : t)) };
   }
+  if (!g && b.tracks.find((t) => t.id === m.id)?.from) return b;
   const moving = g ? b.tracks.filter((t) => g.tracks.includes(t.id)) : b.tracks.filter((t) => t.id === m.id);
   if (!moving.length) return b;
   const rest = b.tracks.filter((t) => !moving.includes(t));
   // Into a group: before its first track.
-  const target = m.before ? groupOf(b, m.before) : undefined;
-  const anchor = target ? rest.find((t) => target.tracks.includes(t.id))?.id ?? null : m.before;
+  const target = m.before ? groupOf(b, m.before) : undefined, comp = b.tracks.find((t) => t.id === m.before)?.from?.composition;
+  const anchor = target ? rest.find((t) => target.tracks.includes(t.id))?.id ?? null : comp ? rest.find((t) => t.from?.composition === comp)!.id : m.before;
   const at = anchor === null ? rest.length : rest.findIndex((t) => t.id === anchor);
   if (at < 0) return b;
   return { ...b, tracks: keepGroupsTogether([...rest.slice(0, at), ...moving, ...rest.slice(at)], b.groups) };

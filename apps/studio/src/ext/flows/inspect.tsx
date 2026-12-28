@@ -247,7 +247,7 @@ export function TrackInspect({ tr, readout, custom, onChange, onRemove, onHeight
   const mine = group.groups.find((g) => g.tracks.includes(tr.id));
   return (
     <div className="fl-inspect">
-      <label className="hw-ctl"><small>Name</small><Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) onChange((t) => ({ ...t, name })); }}>{(d) => <TextInput size="sm" maxLength={60} {...d} />}</Draft></label>
+      {tr.from ? <><strong>{tr.name}</strong><p className="fl-note">A light of a composition: its name, colour and device are set there.</p></> : <label className="hw-ctl"><small>Name</small><Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) onChange((t) => ({ ...t, name })); }}>{(d) => <TextInput size="sm" maxLength={60} {...d} />}</Draft></label>}
       <p className="fl-note">{m ? `${m.brand} ${m.model}` : tr.model} · {tr.keyframes.length} keyframe{tr.keyframes.length === 1 ? "" : "s"}{tr.muted ? " · muted" : ""}{tr.device ? "" : " · no device: it does not play"}</p>
       {m?.type === "light" && <div className="fl-chan">
         <Range label="Intensity offset" value={tr.offset ?? 0} min={-100} max={100} step={1} format={fmtOffset} onChange={(v) => onChange((t) => setOffset(t, v))} />
@@ -265,7 +265,7 @@ export function TrackInspect({ tr, readout, custom, onChange, onRemove, onHeight
         {mine && <div><Button size="sm" variant="quiet" icon="trash" onClick={() => group.onRemoveGroup(mine.id)}>Delete the group</Button></div>}
       </>}
       {custom && <div><Button size="sm" variant="secondary" onClick={onHeight}>Back to the common height</Button></div>}
-      <div><Button size="sm" variant="danger" icon="trash" onClick={onRemove}>Delete the track</Button></div>
+      {!tr.from && <div><Button size="sm" variant="danger" icon="trash" onClick={onRemove}>Delete the track</Button></div>}
     </div>
   );
 }

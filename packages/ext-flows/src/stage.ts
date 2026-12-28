@@ -84,8 +84,8 @@ export function resizeStage(s: FlowStage, cols: number, rows: number, anchor: [n
   return n;
 }
 
-/** What the stage draws: a sketch's shapes, text and stencils, also in groups (#558); no placed photos. */
-export const STAGE_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "group"];
+/** What the stage draws: a sketch's shapes, text and stencils, also in groups (#558), and placed compositions (#616). */
+export const STAGE_KINDS: readonly ObjKind[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "file", "group"];
 export const STAGE_OBJECTS_MAX = 500;
 export const STAGE_POINTS_MAX = 40_000;
 export const STAGE_ASPECT = 16 / 9;
@@ -102,7 +102,7 @@ const num = (v: unknown, min: number, max: number): v is number => typeof v === 
 const isLightTrack = (t: Pick<FlowTrack, "model">) => modelOf(t.model)?.type === "light";
 
 /** Null when a stage is valid for these tracks: its drawing within limits, each widget on a light track of the flow, once. */
-export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "model">[]): string | null {
+export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "model" | "from">[]): string | null {
   if (!isObj(v)) return "stage is an object";
   for (const k of Object.keys(v)) if (!["id", "name", "aspect", "objects", "lights", "underlay", "turn", "cols", "grid", "colours"].includes(k)) return `a stage has no "${k}"`;
   if (typeof v.id !== "string" || !STAGE_ID.test(v.id)) return "stage.id is 1 to 40 letters, digits, - or _";
@@ -116,7 +116,7 @@ export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "
   const ids = new Set<string>(), groups = new Set<string>();
   let points = 0;
   for (const [i, o] of v.objects.entries()) {
-    const e = drawObjectError(o, ids, groups);
+    const e = drawObjectError(o, ids, groups, { files: true });
     if (e) return `stage.objects[${i}]: ${e}`;
     const c = o as DrawObject;
     if (!STAGE_KINDS.includes(c.kind)) return `stage.objects[${i}]: a stage draws ${STAGE_KINDS.join(", ")}`;
@@ -131,6 +131,7 @@ export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "
     const tr = tracks.find((t) => t.id === l.track);
     if (!tr) return `stage.lights[${i}] names a track that is not in the flow`;
     if (!isLightTrack(tr)) return `stage.lights[${i}]: only light tracks go on the stage`;
+    if (tr.from) return `stage.lights[${i}]: a composition's light stands with the composition`;
     if (placed.has(tr.id)) return `stage.lights[${i}]: a track has one widget`;
     placed.add(tr.id);
     if (!num(l.x, 0, 1) || !num(l.y, 0, 1)) return `stage.lights[${i}] stands on the paper (x and y 0 to 1)`;
@@ -144,7 +145,7 @@ export function stageError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "
 }
 
 /** Null when a flow's stages are valid for these tracks: at most STAGES_MAX, each valid, each with its own id. */
-export function stagesError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "model">[]): string | null {
+export function stagesError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | "model" | "from">[]): string | null {
   if (!Array.isArray(v) || v.length > STAGES_MAX) return `stages is a list of at most ${STAGES_MAX}`;
   const ids = new Set<string>();
   for (const [i, s] of v.entries()) {
@@ -159,16 +160,18 @@ export function stagesError(v: unknown, tracks: readonly Pick<FlowTrack, "id" | 
 
 /**
  * The drawing as a client without the Studio's module draws it (the phone): what is shown, from the bottom to the top,
- * a hidden group's members left out. Stencils stand alone, since they are not drawn as the rest is; everything between
- * two of them comes together.
+ * a hidden group's members left out. Stencils and placed compositions stand alone, since they are not drawn as the rest is;
+ * everything between two of them comes together.
  */
-export function drawnLayers(objects: readonly DrawObject[]): ({ stencil: DrawObject } | { shapes: DrawObject[] })[] {
+export type DrawnLayer = { stencil: DrawObject } | { composition: DrawObject } | { shapes: DrawObject[] };
+export function drawnLayers(objects: readonly DrawObject[]): DrawnLayer[] {
   const hidden = new Set(objects.filter((o) => o.kind === "group" && !o.visible).map((o) => o.id));
-  const out: ({ stencil: DrawObject } | { shapes: DrawObject[] })[] = [];
+  const out: DrawnLayer[] = [];
   for (const o of objects) {
     if (o.kind === "group" || !o.visible || (o.group && hidden.has(o.group))) continue;
     const last = out.at(-1);
     if (o.kind === "stencil") out.push({ stencil: o });
+    else if (o.kind === "file") out.push({ composition: o });
     else if (last && "shapes" in last) last.shapes.push(o);
     else out.push({ shapes: [o] });
   }

@@ -4,9 +4,9 @@
 // phone's web view: pointer events, so a finger works like the mouse.
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx, useMarquee } from "@openclapper/design";
+import { AppIcon, Badge, BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx, useMarquee, type Slate } from "@openclapper/design";
 import { compareNames, effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
-import { clashes, effectRuns, fmtOffset, fmtSeconds, ownLevel, setTrackFlag, silences, groupLinks, moveTracks, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep, type Silence } from "@openclapper/ext-flows";
+import { clashes, effectRuns, fmtOffset, fmtSeconds, ownLevel, setTrackFlag, silences, groupLinks, moveTracks, mutedOf, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep, type Silence } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
@@ -49,6 +49,11 @@ export interface LanesProps {
   onRenameGroup: (id: string, name: string) => void; onRemoveGroup: (id: string) => void;
   /** The track whose widget is chosen on the stage (#426): its label shows it. */
   marked?: string | null;
+  /** Compositions on the stages (#616): what one is called, its icon, the ones selected on the stage, and those whose tracks are folded to one line. */
+  nameOf: (composition: string) => string; slate: Slate; chosen: readonly string[]; folded: readonly string[]; onFold: (composition: string) => void;
+  onPickComposition: (composition: string) => void; onOpenComposition: (composition: string) => void; onMuteAll: (composition: string, on: boolean) => void;
+  /** What is kept of a light that is gone, deleted. */
+  onForget: (trackId: string) => void;
   /** Below the tracks, in what scrolls. */
   children?: ComponentChildren;
   onMarkerAdd: (at: number, end?: number, trackId?: string) => void; onMarkerPick: (id: string) => void; onMarkerResize: (id: string, edge: "at" | "end", at: number) => void;
@@ -143,6 +148,9 @@ export function Lanes(p: LanesProps) {
     const blocks: { key: string; first: string | null; top: number; bottom: number }[] = [];
     for (const el of els) {
       const id = el.dataset.slide!, g = id.startsWith("g-") ? id.slice(2) : flow.groups?.find((x) => x.tracks.includes(id))?.id;
+      // A composition's head stands for its tracks: something is dropped before the first of them.
+      const comp = id.startsWith("c:") ? id.slice(2) : flow.tracks.find((t) => t.id === id)?.from?.composition;
+      if (comp) { const last = blocks[blocks.length - 1], bottom = posOf(el) + el.offsetHeight; if (last?.key === `c:${comp}`) last.bottom = bottom; else blocks.push({ key: `c:${comp}`, first: flow.tracks.find((t) => t.from?.composition === comp)?.id ?? null, top: posOf(el), bottom }); continue; }
       const key = g ? `g-${g}` : id, last = blocks[blocks.length - 1];
       if (last?.key === key) { last.bottom = posOf(el) + el.offsetHeight; if (!last.first && !id.startsWith("g-")) last.first = id; continue; }
       blocks.push({ key, first: id.startsWith("g-") ? null : id, top: posOf(el), bottom: posOf(el) + el.offsetHeight });
@@ -255,6 +263,17 @@ export function Lanes(p: LanesProps) {
         <MarkStrip {...p} markers={(flow.markers ?? []).filter((m) => !m.trackId)} pos={pos} len={len} timeAt={timeAt} gesture={gesture} pressKf={pressKf} />
       </div>
       {tracks.map((tr, i) => {
+        const comp = tr.from?.composition;
+        if (comp) {
+          // The tracks of a composition stand together under its head; those whose light is gone in one line below.
+          if (tracks[i - 1]?.from?.composition === comp) return null;
+          const all = tracks.filter((t) => t.from?.composition === comp), mine = all.filter((t) => !t.gone), lost = all.filter((t) => t.gone), shut = p.folded.includes(comp);
+          return [
+            <CompositionHead key={`c:${comp}`} {...p} id={comp} tracks={mine} shut={shut} alone={shut || (!mine.length && !lost.length)} pos={pos} />,
+            ...(shut ? [] : mine.map((t, k) => <TrackRow key={t.id} {...p} tr={t} pos={pos} len={len} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={{ first: k === 0, last: k === mine.length - 1 && !lost.length, links: [] }} dragged={false} quiet={quiet.get(t.id) ?? null} clash={clash.get(t.id)} />)),
+            !shut && lost.length > 0 && <Lost key={`lost:${comp}`} {...p} tracks={lost} pos={pos} len={len} />,
+          ];
+        }
         // A group (#518): its tracks stand together (the edits keep them so), under a head with its name, a bracket
         // beside their labels, and a link across their lanes where they go out as one message.
         const g = flow.groups?.find((x) => x.tracks.includes(tr.id));
@@ -331,6 +350,53 @@ function GroupHead(p: LanesProps & { g: FlowGroup; links: number[]; pos: (t: num
   );
 }
 
+/** The head of a composition's tracks (#616): folds them to one line, selects it on the stage, opens it, and mutes all of them. */
+function CompositionHead(p: LanesProps & { id: string; tracks: FlowTrack[]; shut: boolean; /** Nothing stands under it. */ alone: boolean; pos: (t: number) => string }) {
+  const { tracks } = p, name = p.nameOf(p.id), muted = mutedOf(tracks), n = tracks.filter((t) => t.muted).length, s = tracks.filter((t) => t.solo).length;
+  const says = [`${tracks.length} ${tracks.length === 1 ? "light" : "lights"}`, n && `${n} muted`, s && `${s} soloed`].filter(Boolean).join(" · ");
+  return (
+    <div className={cx("fl-row fl-row--group fl-comp", p.chosen.includes(p.id) && "is-marked")} data-slide={`c:${p.id}`}>
+      <div className="fl-label fl-group-head">
+        {!p.alone && <span className="fl-bracket is-head" aria-hidden="true" />}
+        <button type="button" className="fl-comp__fold" aria-expanded={!p.shut} aria-label={p.shut ? `Show the tracks of ${name}` : `Fold ${name}`} title={p.shut ? "Show its tracks" : "Fold"} onClick={() => p.onFold(p.id)}><Icon name={p.shut ? "chevron-right" : "chevron-down"} size={14} /></button>
+        <AppIcon {...p.slate} size={18} />
+        <button type="button" className="fl-comp__name" title={`${name}: select it on the stage; a double click opens it`} onClick={() => p.onPickComposition(p.id)} onDblClick={() => p.onOpenComposition(p.id)}>{name}</button>
+        {tracks.length > 0 && <span className="fl-ms"><button type="button" className="fl-ms__b is-mute" aria-pressed={muted === "some" ? "mixed" : muted === "all"} aria-label={`Mute all of ${name}`} title={muted === "all" ? "Unmute all its tracks" : "Mute all its tracks"} disabled={p.locked} onClick={() => p.onMuteAll(p.id, muted !== "all")}>M</button></span>}
+      </div>
+      <div className="fl-group-lane fl-comp__lane">
+        <span className="fl-comp__says">{says}</span>
+        {p.shut && tracks.flatMap((t) => t.keyframes.filter((k) => k.id !== START_KEYFRAME).map((k) => <i key={t.id + k.id} className="fl-tickmark" style={{ left: p.pos(k.at), ...(t.color !== undefined ? { "--track-c": `var(--cat-${t.color + 1})` } : {}) }} />))}
+        {p.shut && <span className="fl-playhead" style={{ left: p.pos(p.playhead) }} />}
+      </div>
+    </div>
+  );
+}
+
+/** What the flow keeps of lights that are gone: one line, which opens to their tracks, greyed. */
+function Lost(p: LanesProps & { tracks: FlowTrack[]; pos: (t: number) => string; len: (t: number) => string }) {
+  const [open, setOpen] = useState(false), n = p.tracks.length;
+  return <>
+    <div className="fl-row fl-row--group fl-lost">
+      <div className="fl-label in-group">
+        <span className={cx("fl-bracket", !open && "is-last")} aria-hidden="true" />
+        <button type="button" className="fl-lost__open" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name={open ? "chevron-down" : "chevron-right"} size={12} />{n === 1 ? "1 track without its light" : `${n} tracks without their lights`}</button>
+      </div>
+      <div className="fl-group-lane" />
+    </div>
+    {open && p.tracks.map((t, i) => (
+      <div key={t.id} className="fl-row fl-lost__row" style={t.color !== undefined ? { "--track-c": `var(--cat-${t.color + 1})` } : undefined}>
+        <div className="fl-label in-group">
+          <span className={cx("fl-bracket", i === n - 1 && "is-last")} aria-hidden="true" />
+          <div className="fl-label__text"><b className="fl-name is-fixed">{t.name}</b><Button size="sm" variant="quiet" icon="trash" disabled={p.locked} onClick={() => p.onForget(t.id)}>Delete its keyframes</Button></div>
+        </div>
+        <div className="fl-lane fl-lost__lane">
+          {t.keyframes.map((k) => <span key={k.id} className={cx("fl-lost__kf", k.id === START_KEYFRAME && "is-start")} style={{ left: p.pos(k.at) }} title={fmtSeconds(k.at)} />)}
+        </div>
+      </div>
+    ))}
+  </>;
+}
+
 /** Mute and Solo of a track (#631), as letters beside its name. */
 function MuteSolo({ tr, locked, onTrack }: { tr: FlowTrack; locked: boolean; onTrack: (fn: (t: FlowTrack) => FlowTrack) => void }) {
   return (
@@ -347,7 +413,7 @@ function onStages(flow: Flow, track: string): string {
   return !n ? "" : all.length === 1 ? " · on the stage" : ` · on ${n} of ${all.length} stages`;
 }
 
-function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; len: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null; /** It is being dragged by its grip (alone, or with its group). */ dragged: boolean; /** Why it drives nothing now, and the tracks it is in conflict with. */ quiet: Silence | null; clash?: FlowTrack[]; onGrip: (e: PointerEvent) => void }) {
+function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; len: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null; /** It is being dragged by its grip (alone, or with its group). */ dragged: boolean; /** Why it drives nothing now, and the tracks it is in conflict with. */ quiet: Silence | null; clash?: FlowTrack[]; /** Absent: it is not moved by itself. */ onGrip?: (e: PointerEvent) => void }) {
   const { tr, flow, pos, len } = p;
   const model = modelOf(tr.model);
   const camera = model?.type === "camera";
@@ -405,18 +471,19 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
       <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked", tr.solo && "is-solo", p.group && "in-group")}
         onClick={(e) => { if (!(e.target as Element).closest("button, input, select, a, .oc-select, .oc-popover, .fl-label__grip, .fl-resize")) p.onPickTrack(tr.id); }}>
         {p.group && <span className={cx("fl-bracket", p.group.last && "is-last")} aria-hidden="true" />}
-        <span className="fl-label__grip" onPointerDown={p.onGrip} title={p.group ? "Drag to reorder within the group" : "Drag to reorder the tracks"}><Icon name="grip" size={14} /></span>
+        {p.onGrip && <span className="fl-label__grip" onPointerDown={p.onGrip} title={p.group ? "Drag to reorder within the group" : "Drag to reorder the tracks"}><Icon name="grip" size={14} /></span>}
         <div className="fl-label__text">
           <div className="fl-label__top">
-            <Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) p.onTrack(tr.id, (t) => ({ ...t, name })); }}>{(d) => <input className="fl-name" aria-label="Track name" disabled={p.locked} maxLength={60} {...d} />}</Draft>
+            {tr.from ? <b className="fl-name is-fixed" title={tr.name}>{tr.name}</b> : <Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) p.onTrack(tr.id, (t) => ({ ...t, name })); }}>{(d) => <input className="fl-name" aria-label="Track name" disabled={p.locked} maxLength={60} {...d} />}</Draft>}
+            {tr.fresh && <Badge tone="accent">New</Badge>}
             {tr.offset && <span className="fl-offset" title="Intensity offset: added to every keyframe as it plays">{fmtOffset(tr.offset)}</span>}
             <MuteSolo tr={tr} locked={p.locked} onTrack={(fn) => p.onTrack(tr.id, fn)} />
           </div>
           <button type="button" className="fl-label__kind" title="Open the track's panel" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
-          <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} disabled={p.locked}
+          {tr.from ? <span className="fl-label__device">{tr.device ? dev?.name ?? "Device gone" : <><Icon name="ban" size={12} />No device: set in the composition</>}</span> : <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} disabled={p.locked}
             onChange={(id: string) => p.onTrack(tr.id, (t) => ({ ...t, device: id || null }))}
-            options={[{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options]} />
-          {p.clash && <span className="fl-clash" title="Mute one of them, or give one another device"><Icon name="warning" size={12} />{dev?.name ?? "Its device"} is also on {p.clash.map((t) => `“${t.name}”`).join(", ")}: not driven</span>}
+            options={[{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options]} />}
+          {p.clash && <span className="fl-clash" title="Mute one of them, or give one another device"><Icon name="warning" size={12} />{dev?.name ?? "Its device"} is also on {p.clash.map((t) => `“${t.name}”${t.from && t.from.composition !== tr.from?.composition ? ` of “${p.nameOf(t.from.composition)}”` : ""}`).join(", ")}: not driven</span>}
           {link && power && <span className="fl-label__state">
             <ConnectionMark tone={link.tone} label={link.label} />
             {power.kind === "battery" && <span className="fl-label__power" title={`${power.from ? `Runs on ${power.from}` : "Its own battery"}${power.plugged ? ", on external power" : ""}${power.charge === undefined ? ": charge not known yet" : ""}`}>
@@ -424,7 +491,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
             {power.kind === "socket" && <span className="fl-label__power" title="Runs on a socket (no battery set for it in Devices)"><Icon name="plug" size={14} />Socket</span>}
           </span>}
         </div>
-        <div className="fl-label__actions">
+        {!tr.from && <div className="fl-label__actions">
           <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="palette" label="Track colour" disabled={p.locked} />}>
             <div className="fl-swatches" role="radiogroup" aria-label="Track colour">
               {Array.from({ length: TRACK_COLORS }, (_, i) => (
@@ -435,7 +502,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
             </div>
           </Popover>
           <Button size="sm" variant="quiet" icon="trash" label="Delete the track…" disabled={p.locked} onClick={() => p.onRemoveTrack(tr.id)} />
-        </div>
+        </div>}
         <span className="fl-resize" onPointerDown={resize} title="Drag to make this track taller or lower" />
       </div>
       <div className={cx("fl-lane", !tr.device && "is-unassigned", p.quiet && `is-${p.quiet}`)} data-track={tr.id} onPointerLeave={() => setHover(null)}>

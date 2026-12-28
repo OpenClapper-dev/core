@@ -317,12 +317,13 @@ export interface Drawings {
   /** A composition or a template as it is drawn now; null when it is missing, or the template it is made from is. */
   of(id: string | null | undefined): Drawing | null;
 }
-export function drawings(files: Files): Drawings {
+/** `shown`: the extensions whose parts are read, when others than the current project's. */
+export function drawings(files: Files, shown: readonly string[] = on): Drawings {
   const known = new Map<string, Drawing | null>(), open = new Set<string>();
   const read = (id: string): Drawing | null => {
     const f = files.get(id), own = f && !f.deleted_at && isCompositionType(f.type) ? ownObjects(f.body, files) : null;
     if (!own) return null;
-    const out: DrawObject[] = [], marks = ownMarks(f!.body, files);
+    const out: DrawObject[] = [], marks = ownMarks(f!.body, files, shown);
     for (const { group: _g, ...o } of shownObjects(own)) {
       const d = o.kind === "file" ? of(o.file) : null;
       if (!d) { out.push(o); continue; }
@@ -349,9 +350,9 @@ export function drawings(files: Files): Drawings {
   return { of };
 }
 /** What the shown extensions put on a file itself, an instance's from its template with what it keeps. */
-function ownMarks(body: Record<string, unknown> | undefined, files: Files): Mark[] {
+function ownMarks(body: Record<string, unknown> | undefined, files: Files, shown: readonly string[]): Mark[] {
   const ext = body?.ext as CompositionParts | undefined, t = isInstance(body) && body.of ? files.get(body.of) : undefined, base = t?.body?.ext as CompositionParts | undefined;
-  return idsOf(ext, base).filter((id) => on.includes(id)).flatMap((id) => parts.get(id)!.marks(ext?.[id], isInstance(body) ? base?.[id] ?? null : undefined).map((m): Mark => ({ rot: 0, ...m, part: id, k: 1, bare: false })));
+  return idsOf(ext, base).filter((id) => shown.includes(id)).flatMap((id) => parts.get(id)!.marks(ext?.[id], isInstance(body) ? base?.[id] ?? null : undefined).map((m): Mark => ({ rot: 0, ...m, part: id, k: 1, bare: false })));
 }
 /** The objects of a composition's or a template's own drawing, an instance's from its template with its values set; null: the template is missing. Compositions placed in it stay placed. */
 export function ownObjects(body: Record<string, unknown> | undefined, files: Files): DrawObject[] | null {

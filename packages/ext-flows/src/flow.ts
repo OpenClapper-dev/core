@@ -80,6 +80,13 @@ export interface FlowTrack {
    * values for them are kept but ignored (`playedKeyframes`), so unlocking brings them back.
    */
   locked?: LockParam[];
+  /**
+   * The light of a placed composition it is the track of (placed.ts, #616): `light` is its id, with the nested compositions
+   * it lies in before it. Its device is the composition's and never stored here; name, model and colour are as last seen.
+   */
+  from?: { composition: string; light: string };
+  /** Live only, never stored: its light came and the flow has done nothing with it yet; or its light is not there. */
+  fresh?: true; gone?: true;
 }
 
 /**
@@ -541,6 +548,7 @@ export const FLOW_TRACKS_MAX = 64;
 export const FLOW_KEYFRAMES_MAX = 2000;
 
 const isNum = (v: unknown, min: number, max: number): v is number => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i, LIGHT_PATH = /^[a-z0-9_-]{1,40}(\.[a-z0-9_-]{1,40}){0,12}$/i;
 const CURVE_IDS = ["linear", "exp", "log", "s"];
 
 /**
@@ -616,7 +624,16 @@ export function parseFlowTracks(v: unknown, durationMs: number, isKind: (id: str
       if (t.locked.some((p) => LIGHT_SUBLOCKS.includes(p as LockParam)) && !t.locked.includes("light")) return { error: `${where}: a lock on the white's or the colour's values needs the light's lock` };
       if (t.locked.length) locked = t.locked as LockParam[];
     }
-    tracks.push({ id: t.id, name: t.name.trim(), model: t.model, device: (t.device as string | null | undefined) ?? null, ...(t.muted === true ? { muted: true } : {}), ...(t.solo === true ? { solo: true } : {}), ...(t.offset ? { offset: t.offset as number } : {}), ...(t.color != null ? { color: t.color as number } : {}), keyframes, ...(locked ? { locked } : {}) });
+    let from: FlowTrack["from"];
+    if (t.from != null) {
+      const s = t.from as Record<string, unknown>;
+      if (typeof s !== "object" || typeof s.composition !== "string" || !UUID.test(s.composition) || typeof s.light !== "string" || !LIGHT_PATH.test(s.light) || Object.keys(s).length !== 2) return { error: `${where}.from names a composition and a light on it` };
+      if (camera || t.device != null) return { error: `${where}: the device of a composition's light is set in the composition` };
+      if (tracks.some((x) => x.from?.composition === s.composition && x.from?.light === s.light)) return { error: `${where}: a composition's light has one track` };
+      from = { composition: s.composition, light: s.light };
+    }
+    if (t.fresh !== undefined || t.gone !== undefined) return { error: `${where}: what a track is live is not stored` };
+    tracks.push({ id: t.id, name: t.name.trim(), model: t.model, device: (t.device as string | null | undefined) ?? null, ...(t.muted === true ? { muted: true } : {}), ...(t.solo === true ? { solo: true } : {}), ...(t.offset ? { offset: t.offset as number } : {}), ...(t.color != null ? { color: t.color as number } : {}), keyframes, ...(locked ? { locked } : {}), ...(from ? { from } : {}) });
   }
   return { tracks };
 }

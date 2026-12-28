@@ -19,7 +19,8 @@ test("a stage is part of the flow's body, checked on every save", () => {
   assert.match(flowError(withStage({ ...ok, lights: [{ track: "gone", x: 0.5, y: 0.5, rot: 0 }] }))!, /not in the flow/);
   assert.match(flowError(withStage({ ...ok, lights: [...ok.lights, { track: "t1", x: 0.6, y: 0.5, rot: 0 }] }))!, /one widget/);
   assert.match(flowError(withStage({ ...ok, lights: [{ track: "t1", x: 1.4, y: 0.5, rot: 0 }] }))!, /on the paper/);
-  assert.match(flowError(withStage({ ...ok, objects: [{ ...line, kind: "file", file: "6f1c2c1e-1111-4111-8111-111111111111" }] }))!, /no file is placed here/);
+  assert.match(flowError(withStage({ ...ok, objects: [{ ...line, kind: "area" }] }))!, /areas are on a board/);
+  assert.equal(flowError(withStage({ ...ok, objects: [{ ...line, kind: "file", file: "6f1c2c1e-1111-4111-8111-111111111111" }] }), [{ kind: "placed", to: "6f1c2c1e-1111-4111-8111-111111111111" }]), null, "a composition is placed on it");
   assert.match(flowError(withStage({ ...ok, objects: [{ ...line, stroke: "red" }] }))!, /colour/);
   assert.match(flowError(withStage({ ...ok, objects: Array.from({ length: STAGE_OBJECTS_MAX + 1 }, (_, i) => ({ ...line, id: `o${i}` })) }))!, /at most/);
   assert.match(flowError(withStage({ ...ok, frames: [] }))!, /no "frames"/);
@@ -40,8 +41,8 @@ test("a stage's drawing has groups, kept colours and a grid that can be off (#55
 
 test("the drawing in layers: the stack's order kept, stencils alone, hidden groups left out", () => {
   const o = (id: string, more: Partial<FlowStage["objects"][number]> = {}) => ({ ...line, id, ...more }) as FlowStage["objects"][number];
-  const all = [o("a"), o("b", { group: "g" }), o("g", { kind: "group" }), o("s", { kind: "stencil" }), o("c"), o("d", { group: "h" }), o("h", { kind: "group", visible: false }), o("e", { visible: false })];
-  assert.deepEqual(drawnLayers(all).map((l) => ("stencil" in l ? l.stencil.id : l.shapes.map((x) => x.id))), [["a", "b"], "s", ["c"]]);
+  const all = [o("a"), o("b", { group: "g" }), o("g", { kind: "group" }), o("s", { kind: "stencil" }), o("c"), o("d", { group: "h" }), o("h", { kind: "group", visible: false }), o("e", { visible: false }), o("p", { kind: "file", file: null })];
+  assert.deepEqual(drawnLayers(all).map((l) => ("stencil" in l ? l.stencil.id : "composition" in l ? l.composition.id : l.shapes.map((x) => x.id))), [["a", "b"], "s", ["c"], "p"]);
 });
 
 test("a flow has up to 12 stages, each with its own id and a name; a track once per stage, on several stages", () => {
@@ -64,7 +65,7 @@ test("removing a track takes its widget off every stage; a copy's underlays foll
   const withPhoto = { ...b, stages: [b.stages![0], { ...b.stages![1], underlay: { photo: old, opacity: 1 } }] };
   const copied = FLOW.remap!(withPhoto as unknown as Record<string, unknown>, new Map([[old, neu]]));
   assert.equal((copied.stages as FlowStage[])[1].underlay!.photo, neu);
-  assert.equal((copied.stages as FlowStage[])[0], b.stages![0]);
+  assert.deepEqual((copied.stages as FlowStage[])[0], b.stages![0]);
 });
 
 test("a flow of version 1 (one stage) is upgraded to a list: its stage becomes Stage 1", () => {

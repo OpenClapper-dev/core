@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { FLOW, flowBodyOf, flowError, type FlowBody } from "@openclapper/ext-flows";
+import { FLOW, flowBodyOf, flowError, flowRefs, type FlowBody } from "@openclapper/ext-flows";
 import { ApiError, canCall, getFile, isRejection, listFiles, putFile, putLockedFile, type FileRec } from "../../api";
 import { log } from "../../log";
 import { persisted } from "../../store";
@@ -78,7 +78,7 @@ export function flushFlows(): Promise<void> {
     for (const p of Object.values(pending.get())) {
       if (!canCall()) return;
       if (p.error) continue; // refused before and not edited since: shown, not retried in a loop
-      const bad = flowError(p.body as unknown as Record<string, unknown>);
+      const refs = flowRefs(p.body) as { kind: string; to: string }[], bad = flowError(p.body as unknown as Record<string, unknown>, flowRefs(p.body));
       if (bad) { pending.set((all) => (all[p.id]?.rev === p.rev ? { ...all, [p.id]: { ...p, error: bad } } : all)); continue; }
       try {
         let server: FileRec | null = null;
@@ -88,11 +88,11 @@ export function flushFlows(): Promise<void> {
         if (changedElsewhere) {
           // Edited in the Studio meanwhile, or deleted: this device's version goes beside it, as a copy.
           const copy = randomUUID(), name = `${p.name} (from this device)`.slice(0, 120);
-          const f = await putFile(copy, { type: "flow", project_id: p.projectId, name, body });
+          const f = await putFile(copy, { type: "flow", project_id: p.projectId, name, body, refs });
           kept.set((all) => upsert(all, fromFile(f, p.projectId)));
           toast(`“${p.name}” changed elsewhere while this device was editing: saved as “${name}”`, "neutral");
         } else {
-          const req = { type: "flow", project_id: p.projectId, name: p.name, body };
+          const req = { type: "flow", project_id: p.projectId, name: p.name, body, refs };
           const f = p.holder ? await putLockedFile(p.id, p.holder, req) : await putFile(p.id, req);
           kept.set((all) => upsert(all, fromFile(f, p.projectId)));
           // Edited again while it was on its way: that edit now starts from the version just saved.
