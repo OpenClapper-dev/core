@@ -33,7 +33,8 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   const [browsing, setBrowsing] = useState(false);
   const refresh = useLibraryRefresh();
   const search = useSearch(plural);
-  const page = open ? shelf.files.find((f) => f.id === open && f.type === type) : undefined;
+  // Not from the listed files: another app also opens one that is internal to a shot or a set, which no list shows.
+  const asked = open ? shelf.map.get(open) : undefined, page = asked?.type === type && !asked.deleted_at ? asked : undefined;
   const over = !!page || browsing;
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
   useEffect(() => { setOpen(null); setBrowsing(false); }, [project?.id]);

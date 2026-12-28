@@ -8,6 +8,7 @@ import type { Ref } from "./files.ts";
 import { clockOf, isClock, isDate, localDate } from "./dates.ts";
 import { localDay, sunTimes, type SunTimes } from "./daylight.ts";
 import { isEmptyValue, isLight, LIGHT_LABELS, LIGHTS, shownOn, type Light, type Named } from "./properties.ts";
+import { setsThroughScene, type RelatedFile } from "./relations.ts";
 import type { PropertyFile, PropertyReader } from "./values.ts";
 
 /**
@@ -285,21 +286,23 @@ export type ShotChip = { name: string; value: string } | { name: string; yes: bo
 export interface ShotFacts { set: string | null; chips: ShotChip[]; all: { name: string; text: string }[]; notes: { name: string; text: string }[] }
 
 /**
- * A shot's facts from its property values. The Set is the first reference property on shots that points at sets;
+ * A shot's facts from its property values. The Set is the first reference property on shots that points at sets, else
+ * the set its scene plays in (`setsThroughScene`, for which `fileOf` finds the project's files);
  * the chips are the shown choices, yes/no and numbers that have a value; long texts are its notes. The ID is not
  * among them: the list shows it as the shot's pill.
  */
-export function shotFacts(f: PropertyFile | undefined, read: PropertyReader): ShotFacts {
+export function shotFacts(f: PropertyFile | undefined, read: PropertyReader, fileOf: (id: string) => (PropertyFile & RelatedFile) | undefined): ShotFacts {
   if (!f) return { set: null, chips: [], all: [], notes: [] };
   const id = idProperty(read.defs);
   const shown = read.defs.filter((d) => shownOn(d.def, "shot") && d !== id && !isEmptyValue(read.value(f, d)));
   const setDef = shown.find((d) => d.def.field === "reference" && (d.def.targets ?? []).includes("set"));
+  const through = () => setsThroughScene(f, read.defs, fileOf).flatMap((x) => { const s = fileOf(x.set); return s && !s.deleted_at ? [read.label(s)] : []; }).join(", ");
   const chips: ShotChip[] = shown.filter((d) => d.def.field === "choice" || d.def.field === "yesno" || d.def.field === "number")
     .map((d) => (d.def.field === "yesno" ? { name: d.name, yes: read.value(f, d) === true } : { name: d.name, value: read.text(f, d) }))
     .filter((c) => !("value" in c) || c.value !== "");
   const text = (d: (typeof shown)[number]) => ({ name: d.name, text: read.text(f, d) });
   return {
-    set: setDef ? read.text(f, setDef) || null : null,
+    set: (setDef && read.text(f, setDef)) || through() || null,
     chips,
     all: shown.filter((d) => d.def.field !== "long" && d !== setDef).map(text).filter((x) => x.text !== ""),
     notes: shown.filter((d) => d.def.field === "long").map(text),
@@ -371,7 +374,9 @@ export function planDay(entries: readonly PlanEntry[], sun: DayMinutes, call: nu
   // A block without a time is a heading: the day starts with what comes after it.
   const first = entries.find((e) => !gone(e) && !(e.block && e.minutes == null));
   const firstWin = first?.light && !first.block ? windowsOf(sun, first.light)[0] : undefined;
-  const from = Math.max(call ?? firstWin?.[0] ?? sun.sunrise ?? 480, now ?? -Infinity);
+  const light = firstWin?.[0] ?? sun.sunrise ?? 480;
+  // On the day itself it is under way by sunrise: a first shot in the evening's light is waited for, from now.
+  const from = Math.max(call ?? (now == null ? light : Math.min(light, sun.sunrise ?? light)), now ?? -Infinity);
   let t = from;
   const slots = entries.map((e): Slot | null => {
     if (gone(e)) return null;

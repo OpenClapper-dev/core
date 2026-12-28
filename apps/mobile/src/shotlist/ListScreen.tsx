@@ -15,13 +15,13 @@ import { usePropertyReader } from "../media/values";
 import { isOfflineMode, useOnline } from "../net";
 import { positionOf } from "../places/position";
 import { useBack } from "../shell/back";
-import { Button, Empty, Header, Icon, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, Sheet, SheetList, toast, type, useTheme } from "../ui";
+import { Button, Empty, Header, Icon, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, Sheet, SheetList, toast, type, useDragScroll, useTheme } from "../ui";
 import { AddShots } from "./AddShots";
 import { Day, useNow } from "./day";
 import { EditSheet } from "./EditSheet";
 import { BlockItem, live, ShotCard, ShotItem, type RowLook, type ShotLook } from "./rows";
 import { ShotSheet } from "./ShotSheet";
-import { dayOpen, docOf, keepFilter, mark, refreshForecast, saveList, setMinutes, shotListView, useKeptFilters, useKeptForecasts, usePendingMarks } from "./store";
+import { dayOpen, docOf, keepFilter, mark, refreshForecast, saveList, setMinutes, shotListView, useKeptFilters, useKeptForecasts, usePendingMarks, useWaitingMarks } from "./store";
 import { Budgets, DurSheet, Marks, PlanLine, PlanStrip, span, Summary, type StripItem } from "./timing";
 
 /** `list` with the item at `from` moved to `to`. */
@@ -30,16 +30,16 @@ const moved = <T,>(list: readonly T[], from: number, to: number): T[] => { const
 export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: boolean; back?: () => void; /** Another list to show: the copy for the day after. */ onOpened: (id: string) => void }) {
   const s = useStyles();
   const files = useLibraryMap(), read = usePropertyReader(), defs = read.defs;
-  const pending = usePendingMarks(), waiting = pending[f.id] ?? {}, unsent = Object.keys(waiting).length;
-  const doc = docOf(f, pending), rows = doc.rows;
   const online = useOnline() && !isOfflineMode();
+  const pending = usePendingMarks(), waiting = useWaitingMarks(f.id, online), unsent = Object.keys(waiting).length;
+  const doc = docOf(f, pending), rows = doc.rows;
   const { width, height } = useWindowDimensions(), portrait = height > width, wide = Math.min(width, height) >= 600;
   const now = useNow(active), today = localDate(now);
   const view = shotListView.use(), kept = useKeptForecasts(), filters = useKeptFilters();
   const filter = openingFilter(doc.date, today, filters[f.id]), n = stateCounts(rows);
   const open = dayOpen.use() ?? wide;
   const [arranging, setArranging] = useState(false), arrange = arranging && online && !wide;
-  const [still, setStill] = useState(false);
+  const drag = useDragScroll();
   const [sheet, setSheet] = useState<"menu" | "edit" | "add" | null>(null);
   /** The row whose menu, whose duration (or block), and the shot whose sheet is open, by key. */
   const [menu, setMenu] = useState<string | null>(null), [dur, setDur] = useState<string | null>(null), [shotOpen, setShotOpen] = useState<string | null>(null);
@@ -108,7 +108,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   };
   const shotLook = (r: Extract<ShotListRow, { kind: "shot" }>): ShotLook => {
     const shot = live(files, r.shot), slot = slotOf(r.shot), light = lightOf(r.shot);
-    return { r, shot, files, name: called(r), own: shot ? read.ownName(shot) : null, ...nameOf(r.shot), facts: shotFacts(shot, read), light, lit, problem: r.state === "left" && slot ? slotProblem(light, slot) : null };
+    return { r, shot, files, name: called(r), own: shot ? read.ownName(shot) : null, ...nameOf(r.shot), facts: shotFacts(shot, read, (id) => files.get(id)), light, lit, problem: r.state === "left" && slot ? slotProblem(light, slot) : null };
   };
   const item = (r: ShotListRow, grip: ReactNode, lifted: boolean) => <View>{lines(r)}{r.kind === "shot" ? <ShotItem {...shotLook(r)} {...look(r, grip, lifted)} /> : <BlockItem r={r} {...look(r, grip, lifted)} />}</View>;
   // The room beside the tab bar, which stands at the side when the device is held in landscape.
@@ -120,7 +120,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
     </View>
   );
   const list = view === "cards" && !arrange ? cards()
-    : <ReorderList items={shown} keyOf={rowKey} enabled={online && (arrange || (wide && filter === "all"))} onDragging={setStill} onMove={(from, to) => void change({ rows: moved(rows, from, to) })} render={(r, _i, grip, lifted) => item(r, grip, lifted)} />;
+    : <ReorderList items={shown} keyOf={rowKey} enabled={online && (arrange || (wide && filter === "all"))} scroll={drag} onMove={(from, to) => void change({ rows: moved(rows, from, to) })} render={(r, _i, grip, lifted) => item(r, grip, lifted)} />;
   const empty = !rows.length
     ? <Empty icon="slate" title="No shots in this list" body={online ? "Add the shots of this day, then put them in the order they are shot." : "Adding shots needs a connection."}>{online && <Button icon="plus" label="Add shots" onPress={() => setSheet("add")} />}</Empty>
     : <Empty icon={filter === "skipped" ? "skip-forward" : "check"} title={filter === "left" ? "Nothing left" : filter === "done" ? "Nothing done yet" : "Nothing skipped"} body={filter === "left" ? `${n.done} done · ${n.skipped} skipped` : undefined}><Button kind="secondary" label="Show all" onPress={() => keepFilter(f.id, "all")} /></Empty>;
@@ -148,7 +148,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
       {(!online || unsent > 0) && <View style={s.offline} accessibilityLiveRegion="polite"><Icon name="cloud-off" size={20} /><Text style={s.offlineText}>{[!online && (isOfflineMode() ? "Offline mode" : "Offline"), unsent > 0 && `${unsent} ${unsent === 1 ? "mark" : "marks"} not sent yet`].filter(Boolean).join(" · ")}</Text></View>}
     </>}>
       {head && folded && <>{day}{bar}</>}
-      <ScrollView style={{ flex: 1 }} scrollEnabled={!still} contentContainerStyle={{ paddingBottom: 24 }} stickyHeaderIndices={head && !folded ? [1] : undefined} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+      <ScrollView {...drag.props} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} stickyHeaderIndices={head && !folded ? [1] : undefined} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
         {head && !folded ? [<View key="day">{day}</View>, <View key="filter">{bar}</View>, body] : [...(!arrange && !rows.length ? [<View key="day">{day}</View>] : []), body]}
       </ScrollView>
 

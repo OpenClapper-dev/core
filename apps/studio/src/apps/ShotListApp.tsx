@@ -182,7 +182,8 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   const picked = setup.visible ?? usual, propCols = offered.filter((d) => picked.includes(`p:${d.id}`));
   const setVisible = (visible: string[] | undefined) => setPrefs({ columns: { ...prefs.columns, [COLUMNS]: { ...setup, visible } } });
   const [panels, setPanels, resetPanels] = usePanels("shotlist", { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props"] }, bottom: { tabs: ["day"] } });
-  const filesOpen = dockShown(panels, "files");
+  // Open in the layout is not enough: in a window too narrow for both sides the other one may have folded it.
+  const [squeezed, setSqueezed] = useState<string[]>([]), filesOpen = dockShown(panels, "files") && !squeezed.includes("files");
   const columns: TableColumn[] = [
     { key: "place", label: "#", numeric: true, sortable: true, width: 48 },
     ...(idDef ? [{ key: "code", label: "ID", sortable: true, width: 92 }] : []),
@@ -213,7 +214,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     : <strong title={r.name}>{r.name || "Block"}</strong>);
   const nameCell = (r: ShotListRow): ComponentChildren => {
     if (r.kind === "block") return <span className="sl-name"><span className="sl-tile"><Icon name="hourglass" size={12} /></span>{nameOf(r)}</span>;
-    const x = shotOf(r), prob = problemOf(r), set = shotFacts(x, read).set, second = [x && ownNameOf(x), set].filter(Boolean).join(" · ");
+    const x = shotOf(r), prob = problemOf(r), set = shotFacts(x, read, (id) => map.get(id)).set, second = [x && ownNameOf(x), set].filter(Boolean).join(" · ");
     return (
       <span className="sl-name">
         <span className="sl-thumb">{x && coverOf(x, map) ? <CoverArt f={x} files={map} fill /> : <Icon name={x ? "slate" : "warning"} size={12} />}</span>
@@ -329,7 +330,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
         <span style={{ flex: 1 }} />
         {plan && <span className="sl-sum">{span(plan.total)} planned · wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong> · {plan.out} out of the light</strong>}</span>}
       </>}
-      dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
+      dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, onSqueezed: setSqueezed, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
       status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>} · crew call {doc.call ?? "not set"}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
       <div className="sl-mid">
         {sorted && says && (

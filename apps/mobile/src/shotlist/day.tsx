@@ -92,7 +92,7 @@ export function Day({ date, place, now, forecast, offline, portrait, open, onTog
         {line && at != null ? <>
           <Text style={s.strong}>Now {fmtMin(at)}</Text> · {line.phase}
           {line.next ? <> · {!slim && <>{line.next.label} in <Text style={s.strong}>{line.next.in}</Text>{line.sunset ? ", " : ""}</>}{(slim || line.sunset) && <>{line.sunset ? "sunset" : line.next.label.toLowerCase()} in <Text style={s.strong}>{line.sunset ?? line.next.in}</Text></>}</> : " · The day's light is over."}
-        </> : <>Sunrise <Text style={s.strong}>{sun.sunrise == null ? "–" : fmtMin(sun.sunrise)}</Text> · sunset <Text style={s.strong}>{sun.sunset == null ? "–" : fmtMin(sun.sunset)}</Text>{plan && ` · ${plan.line}`}</>}
+        </> : <>{slim ? "Sun" : "Sunrise"} <Text style={s.strong}>{sun.sunrise == null ? "–" : fmtMin(sun.sunrise)}</Text>{slim ? "–" : " · sunset "}<Text style={s.strong}>{sun.sunset == null ? "–" : fmtMin(sun.sunset)}</Text>{plan && ` · ${plan.line}`}</>}
       </Text>
       <Icon name={open ? "chevron-up" : "chevron-down"} />
     </View>

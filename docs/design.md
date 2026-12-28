@@ -87,7 +87,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 - **A second bar** (`second`) under the toolbar is for a transport or for filters.
 - **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes, a shooting day) are a panel at the bottom. The person moves any of them: to the left, the right, above or below the middle, beside another panel or into its tabs.
 - **The status bar** (`status`) is in every window: a count, the selection, facts about what is open.
-- **Two wide sides** (`dock.oneSide`; a number is the width the middle needs): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some.
+- **Two wide sides** (`dock.oneSide`; a number is the width the middle needs): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some. `onSqueezed` tells which panels are folded that way.
 - **Where the panels sit** is kept with the account under the app's id: `usePanels(app, initial, variant?)` (`apps/studio/src/panels.ts`) hands `dock` its layout, setter and reset. `Dock` itself is controlled and keeps nothing.
 
 | Case | Use |
@@ -327,7 +327,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage.
 
-**On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room, the scroll view is held (`Screen`'s `still`). Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
+**On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room. The scroll view around it gets `useDragScroll` (`Screen`'s `drag`): it is held while a row is dragged, and scrolls when the row comes near its top or bottom. Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
 
 ## Drawing surfaces
 

@@ -2,7 +2,7 @@
 // shot that is left, done or skipped looks, read at arm's length in the sun, so never by colour alone. A phone's row leads
 // with a small picture and has the mark at its end; a tablet's has room for the grip, the time and the row's menu too.
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, useWindowDimensions, View } from "react-native";
 import { clockOf, isHeadingRow, STATE_LABELS, type BlockRow, type Light, type ShotChip, type ShotFacts, type ShotRow, type ShotState, type Slot } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { coverOf } from "../places/cover";
@@ -67,16 +67,19 @@ function Problem({ text }: { text: string }) {
   return <View style={s.problem}><Icon name="warning" size={18} color={c.danger} /><Text style={s.problemText} numberOfLines={2}>{text}</Text></View>;
 }
 
-/** The shot's filled short properties. */
-export function Chips({ chips, wrap }: { chips: ShotChip[]; wrap?: boolean }) {
+/** The shot's filled short properties in one line. What does not fit is left out whole (it wraps out of sight): cut at the edge, "Lens 50 mm" read "Lens 5". */
+function Chips({ chips }: { chips: ShotChip[] }) {
   const s = useStyles();
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions();
   if (!chips.length) return null;
   return (
-    <View style={[s.chips, wrap && { flexWrap: "wrap" }]}>
+    <View style={[s.chips, { height: Math.ceil(type("caption").lineHeight! * fontScale) + 5 }]}>
+      {/* Stands first in the line, so that a chip as wide as the line wraps, too. */}
+      <View style={s.chipsStart} />
       {chips.map((p) => (
         <View key={p.name} style={s.chip}>
-          {"yes" in p ? <><Icon name={p.yes ? "check" : "close"} size={14} /><Text style={s.chipText}>{p.name}</Text></> : <Text style={s.chipText}><Text style={{ color: c.textDim }}>{p.name} </Text>{p.value}</Text>}
+          {"yes" in p ? <><Icon name={p.yes ? "check" : "close"} size={14} /><Text style={s.chipText} numberOfLines={1}>{p.name}</Text></> : <Text style={s.chipText} numberOfLines={1}><Text style={{ color: c.textDim }}>{p.name} </Text>{p.value}</Text>}
         </View>
       ))}
     </View>
@@ -170,7 +173,7 @@ export function BlockItem({ r, ...x }: { r: BlockRow } & RowLook) {
       {x.wide && <When slot={x.slot} minutes={r.minutes} state={r.state} onPress={x.onMinutes} />}
       {!x.arrange && <View style={{ width: x.wide ? 104 : 72, alignItems: "center" }}><View style={s.tile}><Icon name="hourglass" size={20} /></View></View>}
       <View style={s.main}>
-        <Text style={[s.name, x.wide && s.nameWide, { fontStyle: "italic", flex: undefined }, done && s.nameDone]} numberOfLines={1}>{r.name || "Block"}</Text>
+        <Text style={[s.name, x.wide && s.nameWide, { fontFamily: type("body").fontFamily, flex: undefined }, done && s.nameDone]} numberOfLines={1}>{r.name || "Block"}</Text>
         {!x.wide && (done && !x.arrange ? <StateWord state="done" pending={x.pending} /> : <Text style={s.text2} numberOfLines={1}>{x.slot ? `${range(x.slot)} · ` : ""}{mins(r.minutes)}</Text>)}
         {x.wide && x.pending && <StateWord state="left" pending />}
       </View>
@@ -233,9 +236,10 @@ const useStyles = makeStyles((c) => ({
   when: { width: 88, minHeight: 48, justifyContent: "center", borderRadius: RADIUS.sm },
   whenAt: { ...type("body", "bold"), ...num, color: c.text },
   whenMin: { ...type("caption"), ...num, color: c.textDim },
-  chips: { flexDirection: "row", gap: 6, overflow: "hidden", flexShrink: 1 },
+  chips: { flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", columnGap: 6, rowGap: 8, overflow: "hidden", flex: 1, minWidth: 0 },
+  chipsStart: { width: 1, height: "100%", marginRight: -7 },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 1, borderRadius: RADIUS.pill, borderWidth: 1.5, borderColor: c.border },
-  chipText: { ...type("caption", "semibold"), color: c.text },
+  chipText: { ...type("caption", "semibold"), color: c.text, flexShrink: 1 },
   tile: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: RADIUS.sm, borderWidth: 2, borderStyle: "dashed", borderColor: c.border },
   heading: { paddingVertical: 2 },
   headingText: { ...type("overline", "bold"), color: c.text, flexShrink: 1, textDecorationLine: "none" },

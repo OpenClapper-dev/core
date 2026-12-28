@@ -7,6 +7,7 @@ import { comingAndPast, fmtAhead, fmtDate, localDate, matchesSearch, showDate, s
 import { canCall, putFile, type FileRec } from "../api";
 import { BrowseRow, useLibraryRefresh, useSearch } from "../browse/parts";
 import { loadLibrary, takeFile, useLibraryMap } from "../media/library";
+import { useLiveProject } from "../media/live";
 import { useNames, usePropertyReader } from "../media/values";
 import { isOfflineMode, useOnline } from "../net";
 import { coverOf } from "../places/cover";
@@ -43,6 +44,7 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
     return () => sub.remove();
   }, [active]);
   const [making, setMaking] = useState(false), [browsing, setBrowsing] = useState(false);
+  useLiveProject(active);
   const search = useSearch("shot lists"), refresh = useLibraryRefresh();
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
   useEffect(() => { setPicked(null); setBrowsing(false); }, [project?.id]);

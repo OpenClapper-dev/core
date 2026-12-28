@@ -2,7 +2,7 @@
 // shot's ID as a pill, the plan on the band, a budget per light, the sum of the day, the lines between the rows, and
 // the sheets for a duration, a block and the crew call. The rules are @openclapper/model's, shared with the Studio.
 import { useEffect, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import {
   clockOf, crossed, fmtLeft, LIGHT_LABELS, MAX_BLOCK_NAME, MAX_MINUTES, parseClock, REPEATED_VALUE, slotProblem, windowsOf,
   type Budget, type DayMinutes, type Light, type Plan, type ShotListRow, type ShotState, type Slot,
@@ -58,18 +58,20 @@ export function IdPill({ id, no, state = "left", big }: { id: { text: string; re
 export interface StripItem { key: string; start: number; end: number; label: string; light: Light | null; block: boolean; out: boolean }
 
 /** The plan under the band, on the same axis (`at`: minutes to percent), with the crew call marked. */
-export function PlanStrip({ items, at, call, slim, labels }: { items: StripItem[]; at: (min: number) => number; call: number | null; slim?: boolean; /** There is room for the shots' IDs. */ labels: boolean }) {
+export function PlanStrip({ items, at, call, slim, labels }: { items: StripItem[]; at: (min: number) => number; call: number | null; slim?: boolean; /** There is room for the shots' IDs, each where its piece is wide enough for it. */ labels: boolean }) {
   const s = useStyles();
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions(), [width, setWidth] = useState(0);
+  const fits = (x: StripItem) => ((at(x.end) - at(x.start)) / 100) * width >= x.label.length * 8.5 * fontScale + 4;
   return (
     <View style={{ marginTop: 3 }}>
-      <View style={[s.plan, slim && { height: 22 }]} accessibilityLabel="The shots and blocks on the day's time axis">
+      <View style={[s.plan, slim && { height: 22 }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityLabel="The shots and blocks on the day's time axis">
         {items.map((x) => {
           const col = lightColors(c, x.light);
           return (
             <View key={x.key} style={[s.piece, { left: `${at(x.start)}%`, width: `${Math.max(0.3, at(x.end) - at(x.start))}%` },
               x.block ? s.pieceBlock : { backgroundColor: col.bg }, x.out && s.pieceOut]}>
-              {labels && !x.block && <Text style={[s.pieceText, { color: x.out ? c.text : col.fg }]} numberOfLines={1}>{x.label}</Text>}
+              {labels && !x.block && fits(x) && <Text style={[s.pieceText, { color: x.out ? c.text : col.fg }]} numberOfLines={1}>{x.label}</Text>}
             </View>
           );
         })}
@@ -199,9 +201,11 @@ export function DurSheet({ row, title, online, planLine, onPatch, onTick, onRemo
   onPatch: (c: { minutes?: number | null; name?: string }) => void; onTick: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const s = useStyles();
-  const [name, setName] = useState(row.kind === "block" ? row.name : "");
-  useEffect(() => { if (row.kind === "block") setName(row.name); }, [row.kind === "block" ? row.name : ""]);
-  const commitName = (n = name) => { if (row.kind === "block" && n !== row.name) onPatch({ name: n.slice(0, MAX_BLOCK_NAME) }); };
+  // A new block is called "Block": its field is empty, so nothing has to be deleted before typing.
+  const stored = row.kind === "block" ? row.name : "", shown = stored === "Block" ? "" : stored;
+  const [name, setName] = useState(shown);
+  useEffect(() => setName(shown), [shown]);
+  const commitName = (n = name.trim()) => { if (n && n !== stored) onPatch({ name: n.slice(0, MAX_BLOCK_NAME) }); };
   return (
     <Sheet visible title={title} onClose={() => { commitName(); onClose(); }} height={0.7} keep="shotlist.duration" doneLabel="Done" onDone={() => { commitName(); onClose(); }}>
       {row.kind === "block" && (
@@ -216,7 +220,7 @@ export function DurSheet({ row, title, online, planLine, onPatch, onTick, onRemo
       {!online && <Text style={s.dim}>Changing a duration needs a connection; the marks work offline.</Text>}
       <Button kind="secondary" label="No duration" disabled={!online || row.minutes == null} onPress={() => onPatch({ minutes: null })} />
       {row.kind === "block" && <View style={s.sheetActions}>
-        <Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.state === "done" ? "secondary" : "primary"} icon="check" label={row.state === "done" ? "Done: undo" : "Done"} onPress={onTick} style={{ flex: 1 }} />
+        <Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind="secondary" icon={row.state === "done" ? "circle" : "check"} label={row.state === "done" ? "Mark as left" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} />
       </View>}
     </Sheet>
   );
@@ -257,7 +261,7 @@ const useStyles = makeStyles((c) => ({
   pillTextBig: type("heading", "bold"),
   pillTextDim: { color: c.textDim, fontFamily: type("label").fontFamily },
   plan: { height: 30, overflow: "hidden", borderRadius: RADIUS.xs, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
-  piece: { position: "absolute", top: 0, bottom: 0, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: c.border },
+  piece: { position: "absolute", top: 0, bottom: 0, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.border },
   pieceBlock: { backgroundColor: c.surfaceSunken, borderWidth: 1, borderStyle: "dashed", borderColor: c.textDim },
   pieceOut: { backgroundColor: c.dangerTint, borderWidth: 2, borderColor: c.danger },
   pieceText: { ...type("caption", "bold"), ...num },
@@ -282,7 +286,7 @@ const useStyles = makeStyles((c) => ({
   markCall: { backgroundColor: c.accentTint },
   markRule: { flex: 1, height: 1, backgroundColor: c.border },
   markStrong: { ...type("small", "bold"), ...num, color: c.text },
-  markWait: { ...type("small"), fontStyle: "italic", color: c.textDim, flexShrink: 1 },
+  markWait: { ...type("small"), color: c.textDim, flexShrink: 1 },
   line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
   lineText: { ...type("small"), ...num, color: c.text },
   prob: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },
