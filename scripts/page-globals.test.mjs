@@ -18,7 +18,7 @@ const allowed = JSON.parse(readFileSync(join(import.meta.dirname, "page-globals.
  */
 export function countGlobals(source) {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-  const own = /(?<![\w$.])(?:(?:document|window)\s*\??\.|(?:addEventListener|getComputedStyle|matchMedia)\s*\(|(?:innerWidth|innerHeight|devicePixelRatio)\b(?!\s*:)|new (?:Resize|Intersection)Observer\b|navigator\s*\??\.\s*clipboard)|\binstanceof (?:HTML\w*|SVG\w*|Element|Node|\w*Event|Document|Window)\b/g;
+  const own = /(?<![\w$.])(?:(?:document|window)\s*\??\.(?=\w)|(?:addEventListener|getComputedStyle|matchMedia)\s*\(|(?:innerWidth|innerHeight|devicePixelRatio)\b(?!\s*:)|new (?:Resize|Intersection)Observer\b|navigator\s*\??\.\s*clipboard)|\binstanceof (?:HTML\w*|SVG\w*|Element|Node|\w*Event|Document|Window)\b/g;
   return (code.match(own) ?? []).length;
 }
 
@@ -32,7 +32,7 @@ for (const dir of DIRS) for (const f of readdirSync(join(ROOT, dir), { recursive
 test("the count finds globals, not properties or comments", () => {
   assert.equal(countGlobals('document.body; window.innerWidth; addEventListener("x", f);'), 3);
   assert.equal(countGlobals('new ResizeObserver(f); x instanceof HTMLElement; getComputedStyle(el); innerHeight - 4; navigator.clipboard.writeText(t)'), 5);
-  assert.equal(countGlobals('new view.ResizeObserver(f); view.getComputedStyle(el); view.innerHeight; x instanceof Error; requestAnimationFrame(f)'), 0);
+  assert.equal(countGlobals('new view.ResizeObserver(f); view.getComputedStyle(el); view.innerHeight; x instanceof Error; requestAnimationFrame(f); "Close the window. Then"'), 0);
   assert.equal(countGlobals('el.ownerDocument.body; doc.defaultView.addEventListener("x"); a.window.b; // document.body\n/* window.x */'), 0);
 });
 

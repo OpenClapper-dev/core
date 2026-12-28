@@ -58,7 +58,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
   const root: Root = { project: projectId };
   const { files, bin } = store.useRoot(root);
   const prefs = usePrefs();
-  const focused = wm.useFocusedId();
+  const focused = wm.useFocusedId(), front = wm.useFront();
   const overlay = useOverlay();
   const box = useRef<HTMLDivElement>(null), view = useView();
   const [size, setSize] = useState({ w: 1200, h: 700 });
@@ -207,7 +207,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
     rename: () => { if (chosen.length === 1) naming.rename(chosen[0]); else return false; },
     remove: () => { if (chosen.length) remove(chosen); else return false; },
     left: step(-1, 0), right: step(1, 0), up: step(0, -1), down: step(0, 1),
-  }), focused === null && !overlay);
+  }), focused === null && front === wm.MAIN && !overlay);
 
   const at = (id: string) => { const s = cellSpot(grid, cells.get(id) ?? { c: 0, r: 0 }); return { left: s.x, top: s.y, width: CELL.w }; };
   return (

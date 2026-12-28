@@ -291,6 +291,10 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | omitted | A scene cut from the script whose file is kept | removed, archived |
 | character(s), extra(s), prop(s), vehicle(s), costume(s), make-up, animal(s), sound(s), special effect(s), set dressing | What a scene needs, each a file type. Make-up and set dressing have no plural | element (that is a paragraph), asset |
 | plays in | A scene's set | location |
+| window | What an app stands in, on a desktop of the Studio | app, tab |
+| OS window | A window of the computer the Studio stands in. The extra ones have a number: "OS window 2" | surface (that is the code's word), monitor, external window, pop-up |
+| main window | The OS window the Studio was opened in | first window, home |
+| reopen | An OS window that is not there opens again, with its windows | restore (that is one window's size) |
 | timeline | The file, and what is in it | the cut |
 | progression | The same inside a shot | sequence |
 | stage | What the clips stand on, with a shape and a colour | canvas, frame, viewer |
@@ -339,7 +343,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 - **What has no element** (the keys, a toast, the clipboard, a download) is in `apps/studio/src/pages.ts`: `eachPage`, `activePage`, `copyText`, `download`. What belongs to the page the app runs in (`pagehide`, the address bar) says so: `main`.
 - **Leaflet** listens on the document it was loaded in; `draggedIn` (`places/map.tsx`) hands it the drags of a map that stands elsewhere.
 
-`scripts/page-globals.test.mjs` fails on a page global in `packages/design/src`, `packages/draw/src` and `apps/studio/src`; an exception would be recorded in `scripts/page-globals.json` (there is none).
+`scripts/page-globals.test.mjs` fails on a page global in `packages/design/src`, `packages/draw/src` and `apps/studio/src`; an exception is recorded in `scripts/page-globals.json` (one: `surface.ts`, a page of its own).
 
 **Not on these yet**, until they are rebuilt: the Flows lanes.
 

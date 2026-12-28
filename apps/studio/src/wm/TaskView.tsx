@@ -42,20 +42,22 @@ function WindowPreview({ win, frame }: { win: Win; frame: Rect }) {
  * Task view (like Windows' Win+Tab): every desktop with a miniature of its windows, and the windows
  * of the one under the pointer as cards with a picture of what they show.
  */
+const isMain = (w: Win) => w.surface === wm.MAIN;
 export function TaskView({ onClose }: { onClose: () => void }) {
   const desks = wm.useDesks();
   const active = wm.useActiveDesk();
   const all = wm.useAllWindows();
-  const view = wm.getViewport();
+  const view = wm.getViewport(wm.MAIN);
   const frame = (w: Win) => frameOf(w, view, desks.find((d) => d.id === w.desk)?.split ?? 0.5);
   return (
     <TaskViewPanel data-overlay current={active} aspect={view.h / Math.max(1, view.w)} onClose={onClose}
       desks={desks.map((d, i) => ({
         id: d.id, label: d.name, hint: i < 9 ? keyFor("wm", "deskGo", i) : undefined,
         windows: all.filter((w) => w.desk === d.id).sort((a, b) => (d.id === active ? b.z - a.z : a.z - b.z)).map((w) => {
-          const f = frame(w);
+          // A tile is the main window's picture; what stands in an extra OS window has only its card.
+          const f = isMain(w) ? frame(w) : null;
           const def = appDef(w.app);
-          return { id: w.id, title: w.title, minimized: w.mode === "min", icon: def && <AppIcon {...appSlate(def.id)} size={16} />, box: f && { x: f.x / view.w, y: f.y / view.h, w: f.w / view.w, h: f.h / view.h } };
+          return { id: w.id, title: w.title, note: isMain(w) ? undefined : wm.surfaceName(w.surface), minimized: w.mode === "min", icon: def && <AppIcon {...appSlate(def.id)} size={16} />, box: f && { x: f.x / view.w, y: f.y / view.h, w: f.w / view.w, h: f.h / view.h } };
         }),
       }))}
       preview={(id) => { const w = all.find((x) => x.id === id); return w ? <WindowPreview win={w} frame={frame(w) ?? w.bounds} /> : null; }}

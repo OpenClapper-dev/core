@@ -87,7 +87,7 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   taskbarAlign: (v) => oneOf(v, ["start", "center"]),
   binOnDesktop: (v) => typeof v === "boolean",
   // Taskbar items the person hides (#426); the launcher and the task view always stay.
-  taskbarHide: (v) => Array.isArray(v) && v.length <= 5 && new Set(v).size === v.length && v.every((x) => oneOf(x, ["clock", "account", "theme", "search", "project"])),
+  taskbarHide: (v) => Array.isArray(v) && v.length <= 6 && new Set(v).size === v.length && v.every((x) => oneOf(x, ["clock", "account", "theme", "search", "project", "windows"])),
   // How a collection's colour is drawn on its photos (docs/rewrite/ux-1-files.md).
   collectionMark: (v) => oneOf(v, ["bar", "barleft", "dot", "frame"]),
   // How the Studio draws a file with a picture (#578): in list rows, and on cards; "icon" is its type's icon only.

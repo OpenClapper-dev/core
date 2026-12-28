@@ -63,20 +63,20 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
           };
           origin = { x: ev.clientX, y: ev.clientY };
           wm.setBounds(win.id, base, "normal");
-          base = wm.getWindows().find((x) => x.id === win.id)?.bounds ?? base;
+          base = wm.getAllWindows().find((x) => x.id === win.id)?.bounds ?? base;
         }
       }
       last = { dx: ev.clientX - origin.x, dy: ev.clientY - origin.y };
       if (!raf) raf = view.requestAnimationFrame(paint);
       const z = zoneAt(ev, area);
-      if (z !== zone) { zone = z; wm.setSnapPreview(z); }
+      if (z !== zone) { zone = z; wm.setSnapPreview(z, win.surface); }
     };
     const done = (commit: boolean) => {
       bar.removeEventListener("pointermove", onMove);
       bar.removeEventListener("pointerup", onUp);
       bar.removeEventListener("pointercancel", onCancel);
       endGesture(el);
-      wm.setSnapPreview(null);
+      wm.setSnapPreview(null, win.surface);
       if (raf) view.cancelAnimationFrame(raf);
       el.style.transform = "";
       if (!commit || !moved || !base) return;

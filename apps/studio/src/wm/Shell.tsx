@@ -1,16 +1,17 @@
 import type { JSX } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { BootClapper, Button, Desktop, Dialog, EmptyState, ProjectPicker, SignIn, Spinner, useView } from "@openclapper/design";
+import { createPortal } from "preact/compat";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { BootClapper, Button, Desktop, Dialog, EmptyState, ProjectPicker, SignIn, Spinner, useView, ViewContext } from "@openclapper/design";
 import { ApiError } from "../api";
 import { appDef, launch, extensionOn, setActiveExtensions } from "../apps/registry";
 import { NeedsExtension } from "./NeedsExtension";
 import { ShortcutList } from "../apps/SettingsApp";
 import { clearFiles } from "../files";
 import { drawLeftBehind } from "../composition/pictures";
-import { Hosts, prompt, toastError, type MenuEntry } from "../hosts";
+import { contextMenu, Hosts, prompt, toastError, type MenuEntry } from "../hosts";
 import { envOf, useInstance } from "../instance";
 import { bind, useKeys } from "../keys";
-import { eachPage, main } from "../pages";
+import { eachPage, main, type Page } from "../pages";
 import { forgetPrefs, loadPrefs, usePrefs } from "../prefs";
 import { setProjectId, useProjectId } from "../project";
 import { clearProjects, loadProjects, saveProject, useProjects } from "../projects";
@@ -20,11 +21,13 @@ import { requestClose, setCloser } from "./closeGuards";
 import { DesktopIcons } from "./DesktopIcons";
 import * as desktopState from "./desktopState";
 import { setFocusSource } from "./keyboard";
+import { closeOsWindows, onOsWindows, osPages, startOsWindows } from "./osWindows";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
+import { setArea } from "./places";
 import { openHash, startRouteBridge } from "./routeBridge";
 import { SplitGrip } from "./SplitGrip";
 import { Search } from "./Search";
-import { Taskbar } from "./Taskbar";
+import { osWindowMenu, Taskbar } from "./Taskbar";
 import { TaskView } from "./TaskView";
 import { Window } from "./Window";
 import { keyFor } from "../shortcuts";
@@ -41,6 +44,7 @@ wm.subscribe(() => { if (desktopOf) desktopState.save(desktopOf, wm.snapshot());
  * left (windows of apps this build does not know are dropped; min sizes come from the registry).
  */
 function showDesktop(projectId: string) {
+  closeOsWindows();
   desktopState.flush();
   desktopOf = projectId;
   const stored = desktopState.load(projectId);
@@ -131,6 +135,7 @@ function SignedIn() {
     setReady(valid);
   }, [valid]);
   useEffect(() => (ready ? startRouteBridge() : undefined), [!!ready]);
+  useEffect(() => (ready ? startOsWindows() : undefined), [!!ready]);
   useStartUp(!list ? (error ? "over" : "Projects") : !valid ? "over" : ready === valid ? "clap" : "Desktop");
   useEffect(() => {
     const flush = () => desktopState.flush();
@@ -160,14 +165,66 @@ function SignedIn() {
 }
 
 const LEFT_BEHIND_MS = 6000;
-function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean }) {
+/**
+ * One surface of the desktop, filling the OS window it is drawn in: its ground with the snap preview, its taskbar, the
+ * overlays and hosts that were asked for there. The windows are put into its area by themselves (places.ts), so they stay
+ * the same ones when they change the surface. Icons are the main one's.
+ */
+function SurfaceView({ surface, projectId, icons }: { surface: string; projectId: string; icons?: JSX.Element }) {
   const root = useRef<HTMLDivElement>(null), view = useView();
+  const split = wm.useSplit(surface), zone = wm.useSnapPreview(surface), overlay = useOverlay(surface), prefs = usePrefs();
+  useEffect(() => {
+    const el = root.current!.querySelector<HTMLElement>(".oc-desktop__area")!;
+    const fit = () => wm.setViewport({ w: el.clientWidth, h: el.clientHeight }, surface);
+    fit();
+    const ro = new view.ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [view]);
+  useEffect(() => { root.current!.querySelector<HTMLElement>(".oc-desktop__area")!.style.setProperty("--oc-split", String(split)); }, [split]);
+  const area = useCallback((el: HTMLElement | null) => setArea(surface, el), [surface]);
+  const pct = (n: number) => `${n * 100}%`;
+  const snapPreview: JSX.CSSProperties | undefined = zone === "max" ? { inset: 0 } : zone === "left" ? { left: 0, top: 0, bottom: 0, width: pct(split) } : zone === "right" ? { right: 0, top: 0, bottom: 0, width: pct(1 - split) } : undefined;
+  return (
+    <div ref={root} className="st-root">
+      <Desktop taskbarEdge={prefs.taskbarEdge} snapPreview={snapPreview} taskbar={<Taskbar projectId={projectId} surface={surface} />} icons={icons}
+        overlay={<>
+          {overlay === "taskview" && <TaskView onClose={closeOverlay} />}
+          {overlay === "palette" && <Search projectId={projectId} onClose={closeOverlay} />}
+          {overlay === "sheet" && <Dialog fixed data-overlay className="st-sheet" title="Keyboard shortcuts" onClose={closeOverlay}><ShortcutList /></Dialog>}
+        </>}>
+        {!icons && <ExtraGround />}
+        <div ref={area} className="st-windows" />
+        <SplitGrip surface={surface} />
+      </Desktop>
+      <Hosts page={surface} />
+    </div>
+  );
+}
+/** The ground of an extra OS window: no icons, a click takes the focus from its windows. */
+function ExtraGround() {
+  return <div className="st-desk" onPointerDown={(e) => { if (e.button === 0) wm.focusDesktop(); }} onContextMenu={(e) => contextMenu(e, [...osWindowMenu()])} />;
+}
+/** Draws a surface into the page of its OS window. */
+function OsWindow({ page, projectId }: { page: Page; projectId: string }) {
+  const desk = wm.useDesks().find((d) => d.id === wm.getActiveDesk());
+  const [box] = useState(() => { const el = page.view.document.createElement("div"); el.id = "app"; page.view.document.body.replaceChildren(el); return el; });
+  const title = `${wm.surfaceName(page.id)} · ${desk?.name ?? ""} · OpenClapper`;
+  useEffect(() => { page.view.document.title = title; }, [title]);
+  return createPortal(<ViewContext.Provider value={page.view}><SurfaceView surface={page.id} projectId={projectId} /></ViewContext.Provider>, box);
+}
+function useOsPages(): Page[] {
+  const [list, set] = useState(osPages);
+  useEffect(() => { set(osPages()); return onOsWindows(() => set(osPages())); }, []);
+  return list;
+}
+
+function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean }) {
   const windows = wm.useAllWindows();
   const activeDesk = wm.useActiveDesk();
-  const split = wm.useSplit();
   const focusedId = wm.useFocusedId();
-  const zone = wm.useSnapPreview();
-  const overlay = useOverlay();
+  const shown = wm.useShown();
+  const pages = useOsPages();
   const prefs = usePrefs();
   const [theme] = useTheme();
   // How Highlight marks what a search found: on the root element, so menus and dialogs in the body follow it too.
@@ -181,17 +238,8 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
   useEffect(() => { if (!ready) return; const t = setTimeout(() => drawLeftBehind(projectId), LEFT_BEHIND_MS); return () => clearTimeout(t); }, [projectId, ready]);
   useEffect(() => { setCloser((id) => setClosing((c) => (c.includes(id) ? c : [...c, id]))); return () => setCloser(wm.close); }, []);
 
-  useEffect(() => {
-    const el = root.current!.querySelector<HTMLElement>(".oc-desktop__area")!;
-    const fit = () => wm.setViewport({ w: el.clientWidth, h: el.clientHeight });
-    fit();
-    const ro = new view.ResizeObserver(fit);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [view]);
-  useEffect(() => { root.current!.querySelector<HTMLElement>(".oc-desktop__area")!.style.setProperty("--oc-split", String(split)); }, [split]);
-
-  const focusedWin = () => windows.find((w) => w.id === focusedId) ?? null;
+  // Read when a key is pressed: turning to an OS window with that press moves the focus first.
+  const focusedWin = () => wm.getAllWindows().find((w) => w.id === wm.getFocusedId()) ?? null;
   /** Desktop n (1-based) from a digit key, by its physical key. */
   const deskOfKey = (e: KeyboardEvent) => wm.getDesks()[Number(e.code.slice(5)) - 1];
   const onFocused = (fn: (id: string) => void) => () => { const w = focusedWin(); if (w) fn(w.id); };
@@ -205,7 +253,7 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
     goMedia: open("files", { entry: "media" }),
     goProject: open("settings", { tab: "general" }),
     goSettings: open("settings"),
-  }), !overlay || overlay === "launcher");
+  }));
   useKeys(bind("wm", {
     next: () => wm.cycle(1),
     prev: () => wm.cycle(-1),
@@ -221,46 +269,37 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
     deskNew: () => { wm.addDesk({ go: true }); },
     deskGo: (e) => { const d = deskOfKey(e); if (d) wm.switchDesk(d.id); else return false; },
     deskMove: (e) => { const w = focusedWin(); const d = deskOfKey(e); if (!w || !d) return false; wm.moveToDesk(w.id, d.id); },
-  }), !overlay);
+  }));
 
   const nextTheme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
 
-  const pct = (n: number) => `${n * 100}%`;
-  const snapPreview: JSX.CSSProperties | undefined = zone === "max" ? { inset: 0 } : zone === "left" ? { left: 0, top: 0, bottom: 0, width: pct(split) } : zone === "right" ? { right: 0, top: 0, bottom: 0, width: pct(1 - split) } : undefined;
   /** What the shell adds to the desktop's right-click menu, under the icons' own entries. */
   const shellMenu: MenuEntry[] = [
     { id: "taskview", label: "Task view", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
     { id: "newdesk", label: "New desktop", icon: "plus", kbd: keyFor("wm", "deskNew"), run: () => { wm.addDesk({ go: true }); } },
+    ...osWindowMenu(),
     { separator: true },
     { id: "theme", label: `Theme: switch to ${nextTheme === "auto" ? "the system's" : nextTheme}`, icon: "palette", run: () => setTheme(nextTheme) },
     { id: "settings", label: "Settings…", icon: "settings", run: open("settings") },
   ];
 
   return (
-    <div ref={root} className="st-root">
-      <Desktop taskbarEdge={prefs.taskbarEdge} snapPreview={snapPreview} taskbar={<Taskbar projectId={projectId} />}
-        icons={<DesktopIcons projectId={projectId} shellMenu={shellMenu} />}
-        overlay={<>
-          {overlay === "taskview" && <TaskView onClose={closeOverlay} />}
-          {overlay === "palette" && <Search projectId={projectId} onClose={closeOverlay} />}
-          {overlay === "sheet" && <Dialog fixed data-overlay className="st-sheet" title="Keyboard shortcuts" onClose={closeOverlay}><ShortcutList /></Dialog>}
-        </>}>
-        {/* Every desktop's windows stay mounted (apps keep their state); the others are hidden. */}
-        {ready && windows.map((w) => {
-          const def = appDef(w.app);
-          if (!def) return null;
-          const App = def.component;
-          return (
-            <Window key={w.id} win={w} focused={w.id === focusedId} away={w.desk !== activeDesk} closing={closing.includes(w.id)}
-              onClosed={() => { setClosing((c) => c.filter((x) => x !== w.id)); wm.close(w.id); }}>
-              {!extensionOn(def.extension) ? <NeedsExtension id={def.extension!} /> : <App win={w} focused={w.id === focusedId} resource={w.resource} projectId={projectId} setTitle={(t) => wm.setTitle(w.id, t)} setRoute={(r) => wm.setRoute(w.id, r)}
-                open={(intent) => { launch(intent); }} close={() => void requestClose(w.id)} />}
-            </Window>
-          );
-        })}
-        <SplitGrip />
-      </Desktop>
-      <Hosts />
-    </div>
+    <>
+      <SurfaceView surface={wm.MAIN} projectId={projectId} icons={<DesktopIcons projectId={projectId} shellMenu={shellMenu} />} />
+      {pages.map((p) => <OsWindow key={p.id} page={p} projectId={projectId} />)}
+      {/* Every desktop's windows stay mounted (apps keep their state); the others are hidden. */}
+      {ready && windows.map((w) => {
+        const def = appDef(w.app);
+        if (!def) return null;
+        const App = def.component;
+        return (
+          <Window key={w.id} win={w} focused={w.id === focusedId} away={w.desk !== activeDesk || (w.surface !== wm.MAIN && !shown.has(w.surface))} closing={closing.includes(w.id)}
+            onClosed={() => { setClosing((c) => c.filter((x) => x !== w.id)); wm.close(w.id); }}>
+            {!extensionOn(def.extension) ? <NeedsExtension id={def.extension!} /> : <App win={w} focused={w.id === focusedId} resource={w.resource} projectId={projectId} setTitle={(t) => wm.setTitle(w.id, t)} setRoute={(r) => wm.setRoute(w.id, r)}
+              open={(intent) => { launch(intent); }} close={() => void requestClose(w.id)} />}
+          </Window>
+        );
+      })}
+    </>
   );
 }
