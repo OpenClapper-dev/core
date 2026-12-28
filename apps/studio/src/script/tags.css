@@ -29,7 +29,7 @@
 .sc-tagbar { position: absolute; z-index: 5; display: flex; gap: var(--space-1); padding: var(--space-1); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); }
 .sc-tagbar__b { display: grid; place-items: center; width: var(--control-h); height: var(--control-h); padding: 0; border: 0; border-bottom: 3px solid var(--tag); border-radius: var(--radius-sm); background: none; color: var(--text); cursor: pointer; }
 .sc-tagbar__b:is(.sc-cat--makeup, .sc-cat--dressing) { border-bottom-style: dotted; }
-.sc-tagbar__b:hover { background: var(--wash-strong-hover); } .sc-tagbar__b:active { background: var(--wash-strong-pressed); }
+@media (hover: hover) { .sc-tagbar__b:hover { background: var(--wash-strong-hover); } } .sc-tagbar__b:active { background: var(--wash-strong-pressed); }
 .sc-tagbar__b:focus-visible { outline: none; box-shadow: var(--ring-inset); }
 
 .sc-tagcard { position: absolute; z-index: 6; box-sizing: border-box; width: 310px; max-width: 100%; display: grid; gap: var(--space-3); justify-items: start; padding: var(--space-4); border: var(--border-w) solid var(--border-control); border-top: 3px solid var(--tag); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); font-family: var(--font-sans); font-size: var(--font-size-sm); line-height: var(--leading-ui); cursor: default; }
@@ -49,12 +49,12 @@
 .sc-elements__head { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--row-h); padding: 0 var(--space-3); border: 0; border-left: 3px solid var(--tag, var(--border-control)); background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
 .sc-elements__head > span { flex: 1; } .sc-elements__head > small { font-weight: 400; color: var(--text-secondary); }
 :is(.sc-cat--makeup, .sc-cat--dressing) > .sc-elements__head { border-left-style: dotted; }
-.sc-elements__head:hover { background: var(--wash-hover); } .sc-elements__head:active { background: var(--wash-pressed); }
+@media (hover: hover) { .sc-elements__head:hover { background: var(--wash-hover); } } .sc-elements__head:active { background: var(--wash-pressed); }
 .sc-elements__head:focus-visible, .sc-element:focus-visible { outline: none; box-shadow: var(--ring-inset); }
 .sc-elements ul { margin: 0 0 var(--space-3); padding: 0; list-style: none; }
 .sc-element { display: flex; align-items: center; gap: var(--space-3); min-height: var(--row-h); padding: 0 var(--space-2) 0 var(--space-4); border-radius: var(--radius-sm); cursor: pointer; font-size: var(--font-size-sm); }
-.sc-element:hover { background: var(--wash-hover); } .sc-element:active:not(:has(button:active)) { background: var(--wash-pressed); }
-.sc-element.is-current { background: var(--selection); } .sc-element.is-current:hover { background: var(--selection-hover); } .sc-element.is-current:active:not(:has(button:active)) { background: var(--selection-pressed); }
+@media (hover: hover) { .sc-element:hover { background: var(--wash-hover); } } .sc-element:active:not(:has(button:active)) { background: var(--wash-pressed); }
+.sc-element.is-current { background: var(--selection); } @media (hover: hover) { .sc-element.is-current:hover { background: var(--selection-hover); } } .sc-element.is-current:active:not(:has(button:active)) { background: var(--selection-pressed); }
 .sc-element small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .sc-element__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sc-element__name > small { margin-left: var(--space-3); }
 .sc-element__none { display: grid; place-items: center; flex: none; width: 20px; height: 20px; border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-sm); color: var(--text-secondary); }

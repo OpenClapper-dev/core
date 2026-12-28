@@ -10,7 +10,7 @@
 @keyframes oc-desk-in{from{opacity:0;scale:1.04}}
 @keyframes oc-mini-in{from{opacity:0;scale:.9}}
 .oc-listbox,.oc-menu-host>.oc-menu,.oc-menu-host>.oc-popover,.oc-menu--context{animation:oc-pop-in var(--dur) var(--ease) both}
-.oc-tip.is-open,.oc-tip-host:hover>.oc-tip,.oc-tip-host:focus-within>.oc-tip{animation:oc-fade-in var(--dur-fast) var(--ease) both}
+.oc-tip.is-open,.oc-tip-host:focus-within>.oc-tip{animation:oc-fade-in var(--dur-fast) var(--ease) both}@media (hover:hover){.oc-tip-host:hover>.oc-tip{animation:oc-fade-in var(--dur-fast) var(--ease) both}}
 .oc-launcher{animation:oc-pop-up var(--dur) var(--ease) both;transform-origin:bottom left}
 .oc-scrim{animation:oc-fade-in var(--dur) var(--ease) both}
 .oc-scrim>.oc-dialog{animation:oc-dialog-in var(--dur-slow) var(--ease) both}
@@ -22,7 +22,7 @@
 .oc-taskview__windows{animation:oc-desk-in var(--dur-slow) var(--ease) both}
 .oc-taskview__win{animation:oc-mini-in var(--dur-slow) var(--ease) both}
 .oc-taskview__desk{transition:translate var(--dur) var(--ease)}
-.oc-taskview__desk:hover{translate:0 -2px}
+@media (hover:hover){.oc-taskview__desk:hover{translate:0 -2px}}
 .oc-window.is-opening{animation:oc-scale-in var(--dur) var(--ease) both}
 .oc-window.is-closing{animation:oc-scale-in var(--dur-fast) var(--ease-in) reverse both;pointer-events:none}
 .oc-window.is-tweening{transition:left var(--dur-slow) var(--ease),top var(--dur-slow) var(--ease),width var(--dur-slow) var(--ease),height var(--dur-slow) var(--ease),border-radius var(--dur-slow) var(--ease)}

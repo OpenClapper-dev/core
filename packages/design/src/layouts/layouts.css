@@ -42,7 +42,7 @@
 .oc-browser__fold{display:flex;align-items:center;gap:var(--space-3);width:100%;min-height:var(--row-h-lg);padding:0 var(--space-4);box-sizing:border-box;border:0;border-bottom:var(--border-w) solid var(--border-control);background:var(--surface-sunken);color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans);text-align:left;cursor:pointer}
 .oc-browser__fold>.oc-icon{flex:none;color:var(--text-secondary)}
 .oc-browser__fold:disabled{cursor:default}
-.oc-browser__fold:not(:disabled):hover{background-image:linear-gradient(var(--wash-hover),var(--wash-hover))}
+@media (hover:hover){.oc-browser__fold:not(:disabled):hover{background-image:linear-gradient(var(--wash-hover),var(--wash-hover))}}
 .oc-browser__fold:not(:disabled):active{background-image:linear-gradient(var(--wash-pressed),var(--wash-pressed))}
 .oc-browser__fold:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-browser__bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2);padding:var(--space-2) var(--space-3);border-bottom:var(--border-w) solid var(--border-divider);background:var(--surface)}

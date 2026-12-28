@@ -43,10 +43,9 @@ export function FilesScreen({ active, type: first = null, onClose }: { active: b
   const open = (f: FileRec, list?: string[]) => {
     if (f.type === "shortcut") { const to = f.refs?.find((r) => r.kind === "target")?.to, target = to && shelf.map.get(to); if (target) { open(target); return; } }
     if (f.type === "folder" || f.type === "collection" || hasPage(f.type)) { push({ id: f.id, list }); return; }
-    const app = { shotlist: "shotlist", flow: "flows" }[f.type];
     // A shot list opens in its tab, or over Files where it is none.
-    if (f.type === "shotlist" && !openApp("shotlist", f.id)) { push({ id: f.id }); return; }
-    if (f.type === "shotlist") return;
+    if (f.type === "shotlist") { if (!openApp("shotlist", f.id)) push({ id: f.id }); return; }
+    const app = { flow: "flows" }[f.type];
     if (!app) toast(`“${shelf.names.label(f)}” opens in the Studio`, "neutral");
     else if (!openApp(app, f.id)) toast(`${appOf(app)?.label ?? kindOf(f.type).plural} is not a tab on this device (Settings › Tabs)`, "danger");
   };

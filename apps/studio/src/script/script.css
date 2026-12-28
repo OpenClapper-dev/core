@@ -51,10 +51,10 @@
 /* What is offered at the caret. */
 .sc-offers { position: absolute; z-index: 5; min-width: 18ch; max-width: 60ch; margin: 0; padding: var(--space-2); list-style: none; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); font-size: 14px; }
 .sc-offers > li { padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: default; }
-.sc-offers > li:hover { background: var(--wash-hover); }
+@media (hover: hover) { .sc-offers > li:hover { background: var(--wash-hover); } }
 .sc-offers > li:active { background: var(--wash-pressed); }
 .sc-offers > li.is-hi { background: var(--selection); font-weight: 700; }
-.sc-offers > li.is-hi:hover { background: var(--selection-hover); }
+@media (hover: hover) { .sc-offers > li.is-hi:hover { background: var(--selection-hover); } }
 
 /* The toolbar's own. */
 .sc-type { display: inline-flex; width: 148px; } .sc-type > * { width: 100%; }
@@ -71,10 +71,10 @@
 .sc-point { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-sm); outline: var(--border-w) solid transparent; cursor: pointer; }
 .sc-point__text { flex: 1; min-width: 0; display: grid; gap: 2px; } .sc-point__text > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .sc-point__text > .is-auto { font-weight: 400; font-style: italic; }
 .sc-point__text > small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
-.sc-scene:hover, .sc-point:hover { background: var(--wash-hover); }
+@media (hover: hover) { .sc-scene:hover, .sc-point:hover { background: var(--wash-hover); } }
 .sc-scene:active, .sc-point:active:not(:has(:is(button, input):active)) { background: var(--wash-pressed); }
 .sc-scene.is-current, .sc-point.is-current { background: var(--selection); outline-color: var(--accent); }
-.sc-scene.is-current:hover, .sc-point.is-current:hover { background: var(--selection-hover); }
+@media (hover: hover) { .sc-scene.is-current:hover, .sc-point.is-current:hover { background: var(--selection-hover); } }
 .sc-scene.is-current:active, .sc-point.is-current:active:not(:has(:is(button, input):active)) { background: var(--selection-pressed); }
 .sc-scene:focus-visible, .sc-point:focus-visible { box-shadow: var(--ring-inset); }
 

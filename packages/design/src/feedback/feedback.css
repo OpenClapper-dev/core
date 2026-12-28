@@ -1,7 +1,7 @@
 .oc-tip-host{position:relative;display:inline-flex}
 .oc-tip{position:absolute;left:50%;bottom:calc(100% + var(--space-3));z-index:var(--z-tooltip);translate:-50% 0;display:none;align-items:center;gap:var(--space-4);height:28px;padding:0 var(--space-5);border-radius:var(--radius-sm);background:var(--surface-inverse);color:var(--text-inverse);font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-sans);white-space:nowrap;pointer-events:none}
 .oc-tip--bottom{bottom:auto;top:calc(100% + var(--space-3))}
-.oc-tip-host:hover>.oc-tip,.oc-tip-host:focus-within>.oc-tip,.oc-tip.is-open{display:inline-flex}
+.oc-tip-host:focus-within>.oc-tip,.oc-tip.is-open{display:inline-flex}@media (hover:hover){.oc-tip-host:hover>.oc-tip{display:inline-flex}}
 .oc-tip .oc-kbd{color:inherit}
 .oc-tip .oc-kbd__key{border-color:currentColor;background:transparent}
 .oc-spinner{flex:none;display:inline-block;animation:oc-spin .8s linear infinite}

@@ -39,9 +39,9 @@
 /* The content as cards, flowing downwards like the rows do (#572). */
 .sh-strip { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--space-4) var(--space-5); }
 .sh-tile { position: relative; flex: none; display: flex; flex-direction: column; border-radius: 4px; overflow: hidden; background: var(--surface-sunken); outline: var(--border-w) solid var(--border-divider); cursor: pointer; user-select: none; touch-action: none; }
-.sh-tile:hover { outline-color: var(--text); }
+@media (hover: hover) { .sh-tile:hover { outline-color: var(--text); } }
 .sh-tile.is-current { outline: 2px solid var(--accent); z-index: 1; }
-.sh-tile.is-current:hover { outline-color: var(--accent-hover); }
+@media (hover: hover) { .sh-tile.is-current:hover { outline-color: var(--accent-hover); } }
 .sh-tile:active { outline-width: 2px; }
 .sh-tile.is-missing { outline-style: dashed; outline-color: var(--danger); }
 /* These have an outline at rest, so the ring is one too, with its halo; on the chosen one, whose outline is as blue, it is thicker. */
@@ -61,10 +61,10 @@
 .sh-lines { list-style: none; margin: 0; padding: var(--space-3) var(--space-4); display: grid; gap: 2px; }
 .sh-line { display: flex; align-items: center; gap: var(--space-4); height: 40px; padding: 0 var(--space-2) 0 var(--space-3); border-radius: 4px; background: var(--surface); outline: var(--border-w) solid transparent; cursor: pointer; user-select: none; touch-action: none; }
 .sh-line > .oc-icon:first-child { color: var(--text-disabled); flex: none; }
-.sh-line:hover { background: var(--surface-hover); }
+@media (hover: hover) { .sh-line:hover { background: var(--surface-hover); } }
 .sh-line:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--surface-pressed); }
 .sh-line.is-current { background: var(--selection); outline-color: var(--accent); }
-.sh-line.is-current:hover { background: var(--selection-hover); }
+@media (hover: hover) { .sh-line.is-current:hover { background: var(--selection-hover); } }
 .sh-line.is-current:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
 .sh-line.is-missing { color: var(--danger); }
 .sh-line .sh-tile__menu { position: static; flex: none; }

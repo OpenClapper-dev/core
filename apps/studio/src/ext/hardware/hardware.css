@@ -27,7 +27,7 @@
 .hw-group h4 button { all: unset; cursor: pointer; }
 .hw-group h4 button::before { content: "▾ "; }
 .hw-group.is-shut h4 button::before { content: "▸ "; }
-.hw-group h4 button:hover { text-decoration: underline; }
+@media (hover: hover) { .hw-group h4 button:hover { text-decoration: underline; } }
 .hw-group h4 button:active { color: var(--accent-pressed); }
 .hw-group h4 button:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .hw-ctls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-4) var(--space-6); }
@@ -46,7 +46,7 @@
 /* A light's colour swatch and the field it opens (#426); the light's colour is content, not a token. */
 .hw-pick__swatch { display: block; width: 24px; height: 24px; padding: 0; border-radius: var(--radius-xs); border: var(--border-w) solid var(--border-control); cursor: pointer; }
 .hw-pick__swatch:disabled { cursor: default; }
-.hw-pick__swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+@media (hover: hover) { .hw-pick__swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); } }
 .hw-pick__swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
 .hw-pick__swatch:focus-visible { outline: var(--focus-w) solid var(--focus); outline-offset: 2px; }
 .hw-pick { display: grid; gap: var(--space-3); width: 260px; }
@@ -71,7 +71,7 @@
 .hw-ctl.is-unknown { opacity: .7; }
 /* A row dragged by its grip (#426): the one taken lifted out, a line where it goes. */
 .hw-ritem__grip { display: inline-grid; place-items: center; width: 20px; align-self: stretch; color: var(--text-secondary); cursor: grab; touch-action: none; }
-.hw-ritem__grip:hover { background: var(--wash-strong-hover); color: var(--text); }
+@media (hover: hover) { .hw-ritem__grip:hover { background: var(--wash-strong-hover); color: var(--text); } }
 .hw-ritem__grip:active { background: var(--wash-strong-pressed); cursor: grabbing; }
 .hw-ritem.is-dragged { visibility: hidden; }
 .hw-ritem.is-drop-top { box-shadow: inset 0 3px 0 var(--accent); }
@@ -94,7 +94,7 @@
 .hw-rpick { align-items: center; flex-wrap: wrap; gap: var(--space-2); font-weight: var(--weight-regular); }
 .hw-rpick__one { display: inline-flex; align-items: center; gap: var(--space-1); height: var(--control-h-sm); padding: 0 var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-pill); background: var(--surface); font-size: var(--font-size-sm); white-space: nowrap; }
 .hw-rpick__one > button { display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--text-secondary); cursor: pointer; }
-.hw-rpick__one > button:hover { background: var(--wash-strong-hover); color: var(--text); }
+@media (hover: hover) { .hw-rpick__one > button:hover { background: var(--wash-strong-hover); color: var(--text); } }
 .hw-rpick__one > button:active { background: var(--wash-strong-pressed); }
 .hw-rpick > small { color: var(--text-secondary); }
 .hw-rcell > .oc-btn { width: 100%; }

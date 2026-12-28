@@ -34,7 +34,7 @@
 .bd-area__wrong > .oc-icon { flex: none; width: 1.3em; height: 1.3em; }
 .bd-area__more { flex: none; margin: 0 0 0 auto; padding: .1em .6em; border: max(1px, .08em) solid transparent; border-radius: 999px; background: none; color: inherit; font: inherit; font-size: .72em; }
 button.bd-area__more { border-color: currentColor; cursor: pointer; }
-button.bd-area__more:hover { background: color-mix(in srgb, var(--app-glyph) 18%, transparent); }
+@media (hover: hover) { button.bd-area__more:hover { background: color-mix(in srgb, var(--app-glyph) 18%, transparent); } }
 button.bd-area__more:active { background: color-mix(in srgb, var(--app-glyph) 30%, transparent); }
 button.bd-area__more:focus-visible { outline: 2px solid var(--app-glyph); outline-offset: 1px; }
 .dr-surface.is-drawing button.bd-area__more { pointer-events: none; }

@@ -4,7 +4,7 @@ html, body, #root { height: 100%; margin: 0; }
 .sp-nav { overflow: auto; padding: 12px 8px; border-right: 1px solid var(--border-divider); background: var(--surface-sunken); }
 .sp-nav h2 { margin: 12px 8px 4px; font-size: var(--font-size-2xs); font-weight: var(--weight-semibold); color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
 .sp-nav a { display: block; padding: 4px 8px; border-radius: var(--radius-control); color: var(--text); text-decoration: none; }
-.sp-nav a:hover { background: var(--surface-hover); color: var(--text); }
+@media (hover: hover) { .sp-nav a:hover { background: var(--surface-hover); color: var(--text); } }
 .sp-nav a[aria-current="page"] { background: var(--selection); font-weight: var(--weight-bold); }
 .sp-main { overflow: auto; }
 .sp-head { padding: 16px 16px 8px; border-bottom: 1px solid var(--border-divider); }
@@ -35,8 +35,8 @@ html, body, #root { height: 100%; margin: 0; }
 
 /* The card "Drag and drop". */
 .sd-item { display: flex; align-items: center; gap: 8px; box-sizing: border-box; min-height: 28px; padding: 0 8px; border: 1px solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font-size: var(--font-size-sm); white-space: nowrap; user-select: none; cursor: grab; }
-.sd-item:hover { background: var(--surface-hover); } .sd-item:active { background: var(--surface-pressed); }
-.sd-grip { display: grid; border-radius: var(--radius-xs); cursor: grab; } .sd-grip:hover { background: var(--wash-strong-hover); } .sd-grip:active { background: var(--wash-strong-pressed); }
+@media (hover: hover) { .sd-item:hover { background: var(--surface-hover); } } .sd-item:active { background: var(--surface-pressed); }
+.sd-grip { display: grid; border-radius: var(--radius-xs); cursor: grab; } @media (hover: hover) { .sd-grip:hover { background: var(--wash-strong-hover); } } .sd-grip:active { background: var(--wash-strong-pressed); }
 .sd-col, .sd-row, .sd-grid { display: grid; gap: 4px; margin-bottom: 12px; }
 .sd-col--scroll { height: 150px; overflow: auto; padding: 4px; border: 1px solid var(--border-divider); }
 .sd-row, .sd-lane { display: flex; gap: 6px; }
