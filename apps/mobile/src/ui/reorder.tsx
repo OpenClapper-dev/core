@@ -92,11 +92,12 @@ export function ReorderList<T>({ items, keyOf, gap = 0, enabled, onMove, scroll,
     },
     /** One place up or down, without a drag. */
     step(i: number, by: -1 | 1) { const to = i + by; if (to >= 0 && to < cb.current.count) cb.current.onMove(i, to); },
-    end() {
+    /** Let go; `drop` false: the drag was taken away (the scroll view, a call), so nothing moves. */
+    end(drop: boolean) {
       const x = live.current;
       cancelAnimationFrame(finger.current.frame);
       live.current = null; setDrag(null); dy.setValue(0); cb.current.scroll.hold(false);
-      if (x && x.to !== x.from) cb.current.onMove(x.from, x.to);
+      if (drop && x && x.to !== x.from) cb.current.onMove(x.from, x.to);
     },
   }), []);
   const size = drag ? (boxes.current[drag.from]?.h ?? 0) + gap : 0;
@@ -117,7 +118,7 @@ export function ReorderList<T>({ items, keyOf, gap = 0, enabled, onMove, scroll,
 }
 
 /** The handle: held and dragged, it moves its item. */
-function Grip({ index, ctl }: { index: number; ctl: { start: (i: number, y: number) => void; move: (d: number, y: number) => void; step: (i: number, by: -1 | 1) => void; end: () => void } }) {
+function Grip({ index, ctl }: { index: number; ctl: { start: (i: number, y: number) => void; move: (d: number, y: number) => void; step: (i: number, by: -1 | 1) => void; end: (drop: boolean) => void } }) {
   const s = useStyles();
   const { c } = useTheme();
   const at = useRef(index);
@@ -128,8 +129,8 @@ function Grip({ index, ctl }: { index: number; ctl: { start: (i: number, y: numb
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: (e) => ctl.start(at.current, e.nativeEvent.pageY),
     onPanResponderMove: (_e, g) => ctl.move(g.dy, g.moveY),
-    onPanResponderRelease: () => ctl.end(),
-    onPanResponderTerminate: () => ctl.end(),
+    onPanResponderRelease: () => ctl.end(true),
+    onPanResponderTerminate: () => ctl.end(false),
   }), [ctl]);
   return <View {...pan.panHandlers} style={s.grip} accessible accessibilityRole="adjustable" accessibilityLabel="Drag to reorder"
     accessibilityActions={[{ name: "decrement", label: "Move up" }, { name: "increment", label: "Move down" }]} onAccessibilityAction={(e) => ctl.step(index, e.nativeEvent.actionName === "decrement" ? -1 : 1)}><Icon name="grip" color={c.textDim} /></View>;
