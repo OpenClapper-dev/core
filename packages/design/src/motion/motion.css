@@ -31,7 +31,8 @@
 .oc-snap-preview{animation:oc-fade-in var(--dur) var(--ease) both}
 .oc-ind{position:absolute;z-index:0;pointer-events:none;box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-sm);background:var(--surface);box-shadow:var(--shadow-xs);transition:left var(--dur) var(--ease),width var(--dur) var(--ease),top var(--dur) var(--ease),height var(--dur) var(--ease)}
 .oc-ind.is-instant{transition:none}
-.oc-has-ind{position:relative}
+/* Its layers are its own: a switch in a table does not show through the sticky header. */
+.oc-has-ind{position:relative;isolation:isolate}
 .oc-has-ind>button{position:relative;z-index:1}
 .oc-has-ind>[aria-checked="true"],.oc-has-ind>[aria-selected="true"]{border-color:transparent!important;background:transparent!important}
 .oc-thumb__img,.oc-pin,.oc-cam__view,.oc-grip,.oc-snapgrip,.oc-marquee{animation:none;transition:none}
