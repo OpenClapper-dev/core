@@ -1,8 +1,9 @@
 import type { ComponentChildren, JSX } from "preact";
+import { useContext } from "preact/hooks";
 import { AppIcon, type Slate } from "../os/AppIcon";
 import type { IconName } from "../core/glyphs";
 import { TextInput } from "../forms/TextInput";
-import { Dock, type DockProps } from "../layout/Dock";
+import { Dock, PanelsOutContext, type DockProps } from "../layout/Dock";
 import { StatusBar } from "../layout/StatusBar";
 import { Toolbar, ToolbarSpacer } from "../layout/Toolbar";
 import { DropdownMenu } from "../overlays/DropdownMenu";
@@ -61,7 +62,9 @@ export function AppFrame({ slate, name, file, onRename, lock, saved, tools, view
     ...(arranged && menu.length ? [{ separator: true as const }] : []),
     ...menu.map((m): MenuItemData => { if ("separator" in m) return m; const { run: _run, ...item } = m; return item; }),
   ];
-  const pick = (id: string) => { if (id === RESET) onReset?.(); else for (const m of menu) if (!("separator" in m) && m.id === id) m.run(); };
+  // Those that are detached are the app's own again too.
+  const outside = useContext(PanelsOutContext), reset = () => { onReset?.(); for (const id of outside?.out.keys() ?? []) outside!.dock(id); };
+  const pick = (id: string) => { if (id === RESET) reset(); else for (const m of menu) if (!("separator" in m) && m.id === id) m.run(); };
   // On a screen held sideways height is what is short: the second bar goes into the first.
   const flat = dock?.sheets === "side";
   const middle = <div className="oc-app__main">{children}</div>;

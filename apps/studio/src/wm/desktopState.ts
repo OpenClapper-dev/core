@@ -8,7 +8,7 @@ import type { Desk, Size, Surface, Win, WmSnapshot } from "./wm";
 
 /** 4: surfaces (#567). Layouts of an older version are not read. */
 const VERSION = 4;
-interface Stored { v: number; windows: Omit<Win, "state" | "mark">[]; zTop: number; focusedId: string | null; desks?: Desk[]; active?: string; surfaces?: Surface[] }
+interface Stored { v: number; windows: Omit<Win, "state" | "mark" | "off">[]; zTop: number; focusedId: string | null; desks?: Desk[]; active?: string; surfaces?: Surface[] }
 
 const key = (projectId: string) => `desktop.${projectId}`;
 
@@ -30,7 +30,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let pending: (() => void) | null = null;
 function write(projectId: string, snap: WmSnapshot) {
   // Launch-intent state is transient; a restored window re-derives it.
-  const s: Stored = { v: VERSION, windows: snap.windows.map(({ state: _state, mark: _mark, ...w }) => w), zTop: snap.zTop, focusedId: snap.focusedId, desks: snap.desks, active: snap.active, surfaces: snap.surfaces };
+  const s: Stored = { v: VERSION, windows: snap.windows.map(({ state: _state, mark: _mark, off: _off, ...w }) => w), zTop: snap.zTop, focusedId: snap.focusedId, desks: snap.desks, active: snap.active, surfaces: snap.surfaces };
   try { localStorage.setItem(key(projectId), JSON.stringify(s)); } catch { /* private mode: layout kept for this session */ }
 }
 

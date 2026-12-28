@@ -25,23 +25,26 @@ export const WinIcon = ({ win, size }: { win: Win; size: number }) => <span clas
 
 /** A window's actions (title bar and taskbar right-click): sizes, snapping, desktops, close. */
 export function windowMenu(win: Win, extra: MenuEntry[] = []): MenuEntry[] {
-  const desks = wm.getDesks();
+  const desks = win.panel ? [] : wm.getDesks();
   return [
+    ...(win.panel ? [{ id: "dock", label: "Dock again", icon: "sidebar", run: () => wm.close(win.id) } satisfies MenuEntry, { separator: true } satisfies MenuEntry] : []),
     ...extra,
     { id: "min", label: "Minimise", icon: "minus", run: () => wm.minimize(win.id) },
     { id: "max", label: win.mode === "max" ? "Restore" : "Maximise", icon: win.mode === "max" ? "restore" : "maximize", run: () => wm.toggleMax(win.id) },
     { id: "left", label: "Snap left", icon: "sidebar", kbd: keyFor("wm", "snapLeft"), run: () => wm.setSnap(win.id, "left") },
     { id: "right", label: "Snap right", icon: "columns", kbd: keyFor("wm", "snapRight"), run: () => wm.setSnap(win.id, "right") },
     { separator: true },
-    { heading: "Move to" },
+    ...(win.panel && !canOpen && win.surface === wm.MAIN ? [] : [{ heading: "Move to" } satisfies MenuEntry]),
     ...(canOpen || win.surface !== wm.MAIN ? [
       ...[wm.MAIN, ...wm.getSurfaces().map((s) => s.id)].filter((s) => win.desk === wm.getActiveDesk() && s !== win.surface).map((s): MenuEntry => ({ id: `surface-${s}`, label: wm.surfaceName(s), icon: "window", run: () => wm.moveToSurface(win.id, s) })),
       ...(canOpen && win.desk === wm.getActiveDesk() ? [{ id: "surface-new", label: "New OS window", icon: "external", run: () => newOsWindow(win.id) } satisfies MenuEntry] : []),
     ] : []),
     ...desks.map((d, i): MenuEntry => ({ id: `desk-${d.id}`, label: d.name, icon: "desktop", checked: d.id === win.desk ? true : undefined, disabled: d.id === win.desk, kbd: i < 9 ? keyFor("wm", "deskMove", i) : undefined, run: () => wm.moveToDesk(win.id, d.id) })),
-    { id: "desk-new", label: "New desktop", icon: "plus", run: () => wm.moveToDesk(win.id, "new") },
-    { separator: true },
-    { id: "close", label: "Close window", icon: "close", danger: true, kbd: keyFor("wm", "close"), run: () => void requestClose(win.id) },
+    ...(win.panel ? [] : [
+      { id: "desk-new", label: "New desktop", icon: "plus", run: () => wm.moveToDesk(win.id, "new") } satisfies MenuEntry,
+      { separator: true } satisfies MenuEntry,
+      { id: "close", label: "Close window", icon: "close", danger: true, kbd: keyFor("wm", "close"), run: () => void requestClose(win.id) } satisfies MenuEntry,
+    ]),
   ];
 }
 

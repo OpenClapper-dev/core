@@ -32,7 +32,11 @@ body { overflow: hidden; }
 .oc-window--snap-left > .st-handle--e, .oc-window--snap-right > .st-handle--w { cursor: col-resize; }
 
 /* While a window is dragged or resized its content must not see the pointer, and nothing animates. */
-body.wm-gesture .oc-window__content { pointer-events: none; }
+body.wm-gesture:not(.wm-docking) .oc-window__content { pointer-events: none; }
+.oc-window.is-carried { pointer-events: none; }
+/* A detached panel over the dock it would go back into: what it would take is seen through it. */
+.oc-window.is-landing { opacity: .45; }
+.st-panel { overflow: hidden; }
 body.wm-gesture .oc-window { transition: none !important; }
 body.wm-gesture { user-select: none; }
 

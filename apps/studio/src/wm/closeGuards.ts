@@ -15,6 +15,8 @@ export function setCloseGuard(winId: string, guard: (() => boolean | Promise<boo
 
 /** Close a window once its guard (if any) agrees. */
 export async function requestClose(winId: string) {
+  // A detached panel has nothing to ask: closed, it is in its dock again.
+  if (wm.getAllWindows().find((w) => w.id === winId)?.panel) { wm.close(winId); return; }
   const g = guards.get(winId);
   if (g && !(await g())) return;
   guards.delete(winId);

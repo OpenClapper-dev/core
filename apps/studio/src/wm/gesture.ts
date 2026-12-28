@@ -7,9 +7,11 @@ import { viewOf } from "@openclapper/design";
  */
 let gen = 0;
 
-export function startGesture(el: Element): void {
+export function startGesture(el: Element, docking = false): void {
   gen++;
   el.ownerDocument.body.classList.add("wm-gesture");
+  // A panel that may go back into a dock has to find it in the window under it.
+  el.ownerDocument.body.classList.toggle("wm-docking", docking);
 }
 
 /**
@@ -18,5 +20,5 @@ export function startGesture(el: Element): void {
  */
 export function endGesture(el: Element): void {
   const mine = gen, view = viewOf(el), { body } = el.ownerDocument;
-  view.requestAnimationFrame(() => view.requestAnimationFrame(() => { if (gen === mine) body.classList.remove("wm-gesture"); }));
+  view.requestAnimationFrame(() => view.requestAnimationFrame(() => { if (gen === mine) body.classList.remove("wm-gesture", "wm-docking"); }));
 }
