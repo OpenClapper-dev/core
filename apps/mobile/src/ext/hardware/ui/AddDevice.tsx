@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CATALOGUE, modelName, modelOf, type Model, type ScannedDevice } from "@openclapper/ext-hardware";
-import { canCall } from "../../../api";
+import { useCanCall } from "../../../api";
 import { Banner, Block, Button, Empty, Header, Hint, Input, ListRow, Row, Screen, SectionLabel, toast } from "../../../ui";
 import { addDevice } from "../library";
 import { request, useHardware } from "../proxy";
@@ -17,7 +17,7 @@ export function AddDevice({ back, opened }: { back: () => void; opened: (id: str
   const [model, setModel] = useState<Model | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const proxy = !!state?.proxy;
+  const proxy = !!state?.proxy, online = useCanCall();
   useEffect(() => { if (proxy) request({ type: "scan", on: true }); return () => request({ type: "scan", on: false }); }, [proxy]);
 
   const save = async () => {
@@ -38,7 +38,7 @@ export function AddDevice({ back, opened }: { back: () => void; opened: (id: str
         <Block>
           <Row label="Name"><Input value={name} onChangeText={setName} placeholder={modelName(model)} maxLength={120} /></Row>
           <Hint>{model.pairing}</Hint>
-          <Button icon="plus" label={model.transport === "mesh" ? "Add and pair" : "Add"} busy={busy} disabled={!canCall()} onPress={() => void save()} />
+          <Button icon="plus" label={model.transport === "mesh" ? "Add and pair" : "Add"} busy={busy} disabled={!online} onPress={() => void save()} />
         </Block>
       </Screen>
     );

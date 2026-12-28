@@ -1,8 +1,7 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { authHeaders, canCall } from "../api";
+import { authHeaders, canCall, useCanCall } from "../api";
 import { API_URL } from "../config";
-import { useOnline } from "../net";
 import { useProject } from "../projects";
 import { loadLibrary, rereadFile } from "./library";
 
@@ -13,7 +12,7 @@ import { loadLibrary, rereadFile } from "./library";
  * costs a connection, and the other tabs load when they are opened.
  */
 export function useLiveProject(on: boolean) {
-  const id = useProject()?.id, online = useOnline();
+  const id = useProject()?.id, online = useCanCall();
   useEffect(() => {
     if (!on || !id || !online) return;
     let ws: WebSocket | null = null, tries = 0, all = false;

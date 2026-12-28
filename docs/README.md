@@ -45,6 +45,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/schedule.md](features/schedule.md) | Shooting days, daylight phases, forecast, shootable windows |
 | [features/shot-list.md](features/shot-list.md) | The shot list, one shooting day's shots in order, each left, done or skipped, with the day's light, forecast and plan; the Studio's window, the phone's and tablet's tab, marks offline |
 | [features/timeline.md](features/timeline.md) | Progressions and timelines: the stage, tracks, clips and keyframes, their one editor, chapters, placeholders, the master timeline (#611) |
+| [features/offline.md](features/offline.md) | The phone and the tablet without a connection: whether the server is there |
 | [features/day-mode-offline.md](features/day-mode-offline.md) | Phone "Day" tab, offline days, offline project, offline mode, edits kept on the phone |
 | [features/phone-app.md](features/phone-app.md) | Phone shell: 5 tabs, gates, pushed screens, header and sync state, Settings hub, shared components |
 | [features/files.md](features/files.md) | Files on the desktop: folders, the Desktop folder, the Files app, desktop icons and selection, the recycle bin |

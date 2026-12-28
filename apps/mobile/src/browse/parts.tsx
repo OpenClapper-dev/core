@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { isCompositionType, isInstance, holdsText, localDate, matchesSearch, matchingValue, readShotList, setsThroughScene, showDate } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { imageSource, renderSource, useSource } from "../media/cache";
-import { onLoading, useProjectFiles, loadLibrary } from "../media/library";
+import { onLoading, refreshLibrary, useProjectFiles } from "../media/library";
 import { queue, queuedUri } from "../media/queue";
 import { stateOf, type QueueState } from "../media/steps";
 import { useNames, usePropertyReader } from "../media/values";
@@ -63,7 +63,7 @@ export type Shelf = ReturnType<typeof useShelf>;
 export function useLibraryRefresh() {
   const [busy, setBusy] = useState(false);
   useEffect(() => onLoading(setBusy), []);
-  return useRefreshControl(busy, () => void loadLibrary());
+  return useRefreshControl(busy, () => void refreshLibrary());
 }
 
 /** The header's search button, the field it opens under the header, and what is typed. */

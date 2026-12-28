@@ -4,6 +4,7 @@ import { authHeaders, canCall } from "./api";
 import { API_URL } from "./config";
 import { device, syncDevice } from "./device";
 import { log } from "./log";
+import { checkServer } from "./net";
 import { persisted } from "./store";
 import { onSync } from "./sync";
 
@@ -73,7 +74,10 @@ function open() {
     if (ws === s) { ws = null; setStatus({ open: false, studios: null }); }
     // A preview never outlives the link: the phone's own layout comes back.
     previewLayout.set(null);
-    if (AppState.currentState === "active" && canCall()) retry = setTimeout(open, [2000, 5000, 15000, 30000][Math.min(tries++, 3)]);
+    if (AppState.currentState !== "active") return;
+    // A link that drops while the app is in front is the first to know that the server is away.
+    void checkServer();
+    if (canCall()) retry = setTimeout(open, [2000, 5000, 15000, 30000][Math.min(tries++, 3)]);
   };
   s.onerror = () => log("warn", "phone link error");
 }

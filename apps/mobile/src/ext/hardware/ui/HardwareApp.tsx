@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { controlGroups, deviceGroupsOf, groupDevices, groupSleepActions, modelName, modelOf, type DeviceFilter, type DeviceGroup, type FixtureLive } from "@openclapper/ext-hardware";
+import { reach } from "../../../api";
 import { useLinkStatus } from "../../../link";
 import { useBack } from "../../../shell/back";
 import { persisted } from "../../../store";
@@ -53,7 +54,7 @@ export function HardwareApp({ active }: { active: boolean }) {
   useEffect(() => { claim("hardware", active ? { hand: true } : null); return () => claim("hardware", null); }, [active]);
   const live = (id: string): FixtureLive | undefined => state?.devices.find((x) => x.id === id);
   // Pulled down: the networks first (a light names its network), then the devices, and the proxy's state again.
-  const refresh = async () => { hello(); await syncMeshNetworks(); await syncDevices(); if (state?.proxy) request({ type: "sync" }); };
+  const refresh = async () => { hello(); if (!(await reach())) return; await syncMeshNetworks(); await syncDevices(); if (state?.proxy) request({ type: "sync" }); };
 
   const open = page ? devices.find((d) => d.id === page) : undefined;
   // Connected is what the row's mark calls Connected (#520).
