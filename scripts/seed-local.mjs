@@ -10,10 +10,13 @@
 // shot lists: one for today with shots in every state, a block with a time and one without, one of three days ago, one of next week; a sketch and
 // a board get their picture when they are first saved in the editor. And compositions: a floor plan, a car as a template with three
 // instances, a set that holds the plan and two of the cars, and one car on the board, in a sketch and in a progression of the shot
-// "Playback check". Ids come from the seed names, so a re-run adds
+// "Playback check". The car carries three lights, slots in the template; the instances name the account's own Aputure MCs (none:
+// they stay without a device), Car 1 and Car 2 one of them both. Two flows: "Quay night" with that set on its stage, lights of its
+// own, one of them soloed, one muted, one with an intensity offset, and "Rooftop, dusk". Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
 import { createHash } from "node:crypto";
+import { flowRefs } from "../packages/ext-flows/src/index.ts";
 import { boardRefs, compare, compositionRefs, drawings, fileLayout, middleOf, placedAt, placedSize, readFountain, reviewOf, sketchRefs } from "../packages/model/src/index.ts";
 
 const API = process.env.API_URL ?? "http://localhost:8787";
@@ -49,7 +52,7 @@ async function image(seed, w, h) {
 }
 
 const project = uuid("project:stock");
-await api("PUT", `/api/projects/${project}`, { name: "Stock demo" });
+await api("PUT", `/api/projects/${project}`, { name: "Stock demo", extensions: ["hardware", "flows"] });
 const collections = ["Harbour at dawn", "Old brewery", "Rooftops"].map((name, i) => ({ id: uuid(`collection:${name}`), name, color: i * 3 + 1 }));
 for (const c of collections) await api("PUT", `/api/files/${c.id}`, { type: "collection", project_id: project, name: c.name, body: { color: c.color, order: "time" } });
 
@@ -96,7 +99,11 @@ const plan = await composition("composition:plan", "Harbour office, floor plan",
   shape("desk", "rect", "Desk", -0.4, -0.2, 0.22, 0.1, { stroke: 2, fill: "#d9c7a3" }), shape("chair", "ellipse", "Chair", -0.33, -0.07, 0.08, 0.08, { stroke: 2 }), shape("table", "ellipse", "Table", 0.24, -0.12, 0.16, 0.16, { stroke: 3 }),
   label("office", "Office", -0.44, 0.16, 0.15, 36), label("store", "Store", 0.2, 0.16, 0.13, 36),
 ] });
+// Its lights (the Flows extension): slots in the template, a device each in the instances. The devices are the account's own.
+const mcs = (await (await fetch(`${API}/api/files?home=1&type=device&body=1`, { headers: auth })).json()).files.filter((f) => f.body?.model === "aputure-mc").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => f.id);
+const mc = (n) => mcs[n - 1] ?? null, CAR_LIGHTS = [["hl", "Headlight left", 1, 0.36, 0.04, 0], ["hr", "Headlight right", 1, 0.36, 0.13, 0], ["tail", "Tail", 7, 0, 0.085, 180]];
 const car = await composition("template:car", "Car", {
+  ext: { flows: { lights: CAR_LIGHTS.map(([id, name, color, x, y, rot]) => ({ id, name, model: "aputure-mc", color, x, y, rot })) } },
   objects: [
     shape("body", "rect", "Body", 0, 0.01, 0.36, 0.15, { fill: 1, width: 3 }), shape("screen", "rect", "Windscreen", 0.235, 0.028, 0.04, 0.114, { fill: "#9fc4e8", width: 1.5 }), shape("rear", "rect", "Rear window", 0.062, 0.034, 0.03, 0.102, { fill: "#9fc4e8", width: 1.5 }),
     shape("mirror-l", "line", "Mirror", 0.25, -0.008, 0.02, 0.018, { pts: [0, 1, 1, 0], width: 3 }), shape("mirror-r", "line", "Mirror", 0.25, 0.16, 0.02, 0.018, { pts: [0, 0, 1, 1], width: 3 }),
@@ -105,8 +112,29 @@ const car = await composition("template:car", "Car", {
   exposed: [{ id: "number", name: "Number", object: "number", what: "text" }, { id: "paint", name: "Paint", object: "body", what: "colour" }, { id: "sign", name: "Taxi sign", object: "sign", what: "shown" }, { id: "lamps", name: "Light bar", object: "lamps", what: "swap" }],
 }, "template");
 const cars = [];
-for (const [n, values] of [[1, { sign: { shown: false } }], [2, { number: { text: "2" }, paint: { colour: 5 }, sign: { shown: false }, lamps: { file: barLong } }], [3, { number: { text: "3" }, paint: { colour: "#3f7d58" } }]]) cars.push(await composition(`composition:car-${n}`, `Car ${n}`, { of: car, values }));
-await composition("composition:set", "Pier 4 at night", { objects: [at("plan", plan, 0, 0), shape("kerb", "line", "Kerb", -0.6, 0.42, 1.3, 0.001, { pts: [0, 0, 1, 0], width: 6, stroke: 2 }), at("car1", cars[0], -0.3, 0.6), at("car2", cars[1], 0.3, 0.6, -12), label("note", "Cars arrive from the left", -0.58, 0.74, 0.44, 32)] });
+for (const [n, devices, values] of [[1, [1, 2, 3], { sign: { shown: false } }], [2, [4, 5, 3], { number: { text: "2" }, paint: { colour: 5 }, sign: { shown: false }, lamps: { file: barLong } }], [3, [6, 7, 8], { number: { text: "3" }, paint: { colour: "#3f7d58" } }]]) cars.push(await composition(`composition:car-${n}`, `Car ${n}`, { of: car, values, ext: { flows: { devices: Object.fromEntries(CAR_LIGHTS.flatMap(([id], i) => (mc(devices[i]) ? [[id, mc(devices[i])]] : []))) } } }));
+const set = await composition("composition:set", "Pier 4 at night", { objects: [at("plan", plan, 0, 0), shape("kerb", "line", "Kerb", -0.6, 0.42, 1.3, 0.001, { pts: [0, 0, 1, 0], width: 6, stroke: 2 }), at("car1", cars[0], -0.3, 0.6), at("car2", cars[1], 0.3, 0.6, -12), label("note", "Cars arrive from the left", -0.58, 0.74, 0.44, 32)] });
+
+// Two flows. A track of a composition's light names the light, with the placed car it is on; its device is the car's.
+const start = (intensity, more = {}) => ({ id: "start", at: 0, power: true, intensity, kelvin: 4900, gm: 0, ...more });
+const track = (id, name, color, keys, more = {}) => ({ id, name, model: "aputure-mc", device: null, color, keyframes: keys.map(([at, intensity, k = {}], i) => (at === 0 ? start(intensity, k) : { id: `k${i}`, at: at * 1000, intensity, ...k })), ...more });
+const ofCar = (n, light, keys, more = {}) => { const [, name, color] = CAR_LIGHTS.find(([id]) => id === light); return track(`car${n}-${light}`, name, color, keys, { from: { composition: set, light: `car${n}.${light}` }, ...more }); };
+const flow = async (id, name, body) => api("PUT", `/api/files/${uuid(id)}`, { type: "flow", project_id: project, name, body, refs: flowRefs(body) });
+const pier = placedAt(drawings(drawn).of(set).box, [0.4, 0.5], 2000, 1.5);
+await flow("flow:quay", "Quay night", {
+  durationMs: 30_000, loop: true, markers: [{ id: "arrive", at: 6000, end: 14_000, name: "Cars arrive" }, { id: "stop", at: 18_000, name: "Engines off" }],
+  tracks: [
+    track("key", "Key on Anna", 4, [[0, 0.6], [16, 0.35, { fadeIn: "s" }]], { device: mc(9), solo: true }),
+    track("lantern", "Lantern", 1, [[0, 0.4, { kelvin: 3200 }], [10, 0.7, { fadeIn: "linear" }]], { device: mc(10), muted: true }),
+    ofCar(1, "hl", [[0, 0], [6, 1, { fadeIn: "linear" }], [18, 0]], { offset: -20 }), ofCar(1, "hr", [[0, 0], [6, 1, { fadeIn: "linear" }], [18, 0]]), ofCar(1, "tail", [[0, 0, { hue: 0, sat: 1, kelvin: undefined, gm: undefined }], [12, 0.8], [18, 0]]),
+    ofCar(2, "hl", [[0, 0], [9, 1, { fadeIn: "linear" }], [18, 0]]), ofCar(2, "hr", [[0, 0], [9, 1, { fadeIn: "linear" }], [18, 0]]), ofCar(2, "tail", [[0, 0, { hue: 0, sat: 1, kelvin: undefined, gm: undefined }], [14, 0.8], [18, 0]]),
+  ],
+  stages: [{ id: "plan", name: "Pier 4", aspect: 1.5, cols: 50, objects: [shape("set", "file", "", pier.x, pier.y, pier.w, pier.h, { file: set, view: pier.view, width: 0 })], lights: [{ track: "key", x: 0.86, y: 0.3, rot: 180 }, { track: "lantern", x: 0.86, y: 0.72, rot: 0, mount: "ceiling" }] }],
+});
+await flow("flow:roof", "Rooftop, dusk", {
+  durationMs: 20_000, loop: false, markers: [], tracks: [track("sky", "Sky", 5, [[0, 0.8, { kelvin: 7500 }], [15, 0.2, { fadeIn: "s", kelvin: 9000 }]], { device: mc(11) })],
+  stages: [{ id: "roof", name: "Roof", aspect: 16 / 9, objects: [box("parapet", "rect", "Parapet", 0.1, 0.2, 0.8, 0.6, { stroke: "#ececea" })], lights: [{ track: "sky", x: 0.2, y: 0.5, rot: 0 }] }],
+});
 
 const paper = { surface: { kind: "blank", aspect: 16 / 9, color: null }, comments: [] }, onPhoto = { surface: { kind: "photo" }, comments: [] };
 const photo = (n) => uuid(`photo:${n}`), file = (id, type, name, more = {}) => api("PUT", `/api/files/${uuid(id)}`, { type, project_id: project, name, ...more });

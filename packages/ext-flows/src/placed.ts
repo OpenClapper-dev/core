@@ -35,10 +35,10 @@ export function placedTrackId(composition: string, light: string): string {
 /** The start of a light nothing is programmed for: on at 0 %, so it is dark until a keyframe lights it. */
 const darkStart = (model: string) => ({ ...startKeyframe(fixtureKind(model)), intensity: 0 });
 
-const asLight = (t: FlowTrack, l: LightData): FlowTrack => { const { color: _c, gone: _g, ...rest } = t; return { ...rest, name: l.name, model: l.model, device: l.device, ...(l.color !== undefined ? { color: l.color } : {}) }; };
+const asLight = (t: FlowTrack, m: Mark): FlowTrack => { const { color: _c, gone: _g, on: _o, ...rest } = t, l = m.data as LightData; return { ...rest, name: l.name, model: l.model, device: l.device, ...(l.color !== undefined ? { color: l.color } : {}), ...(m.on ? { on: m.on } : {}) }; };
 const freshTrack = (composition: string, m: Mark): FlowTrack => {
   const l = m.data as LightData;
-  return { ...asLight({ id: placedTrackId(composition, m.id), name: l.name, model: l.model, device: null, keyframes: [darkStart(l.model)], from: { composition, light: m.id } }, l), fresh: true };
+  return { ...asLight({ id: placedTrackId(composition, m.id), name: l.name, model: l.model, device: null, keyframes: [darkStart(l.model)], from: { composition, light: m.id } }, m), fresh: true };
 };
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -55,7 +55,7 @@ export function liveBody(b: FlowBody, read: Reader): FlowBody {
   if (!placed.length && !b.tracks.some((t) => t.from)) return b;
   const block = (id: string): FlowTrack[] => {
     const mine = new Map(b.tracks.flatMap((t) => (t.from?.composition === id ? [[t.from.light, t] as const] : []))), marks = lightMarks(read.of(id));
-    const there = marks.map((m) => { const t = mine.get(m.id); mine.delete(m.id); return t ? asLight(t, m.data as LightData) : freshTrack(id, m); });
+    const there = marks.map((m) => { const t = mine.get(m.id); mine.delete(m.id); return t ? asLight(t, m) : freshTrack(id, m); });
     return [...there, ...[...mine.values()].filter((t) => !isBlank(t)).map((t) => ({ ...t, device: null, gone: true as const }))];
   };
   const done = new Set<string>(), tracks = b.tracks.flatMap((t) => {
@@ -80,7 +80,7 @@ export function storedBody(live: FlowBody): FlowBody {
   const tracks = live.tracks.flatMap((t): FlowTrack[] => {
     if (!t.from) return [t];
     if (!on.has(t.from.composition) || untouched(t, live)) return [];
-    const { fresh: _f, gone: _g, ...rest } = t;
+    const { fresh: _f, gone: _g, on: _o, ...rest } = t;
     return [{ ...rest, device: null }];
   });
   if (tracks.length === live.tracks.length && tracks.every((t, i) => t === live.tracks[i])) return live;
@@ -137,7 +137,7 @@ export function detachPlaced(live: FlowBody, composition: string, read: Reader, 
   const mine = new Map(tracksFrom(live.tracks, composition).map((t) => [t.from!.light, t.id]));
   return {
     ...live,
-    tracks: live.tracks.flatMap((t) => { if (t.from?.composition !== composition) return [t]; if (t.gone) return []; const { from: _from, fresh: _f, ...rest } = t; return [rest]; }),
+    tracks: live.tracks.flatMap((t) => { if (t.from?.composition !== composition) return [t]; if (t.gone) return []; const { from: _from, fresh: _f, on: _o, ...rest } = t; return [rest]; }),
     stages: live.stages?.map((s) => {
       const here = s.objects.filter((o) => o.kind === "file" && o.file === composition);
       if (!here.length) return s;

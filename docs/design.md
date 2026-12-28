@@ -265,13 +265,18 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | Settings › Properties | Where a project's properties are edited | the Project app |
 | Files | The Files app | file browser |
 | is gone / Missing file | In a sentence / as the name in its place | no longer exists |
-| drives | What a flow or a hand does to a light | holds |
+| drives | What a flow or a hand does to a light. **Drive from here**: another flow does from now on | holds |
 | device link | The live connection to phones and tablets | phone link |
 | card | A picture with its name in a grid | tile |
 | installation | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | instance (which is made from a template) |
 | composition | A drawing made once and **placed** in other files, where it follows its original; one that is no instance is "drawn here" | component, symbol, flow object |
 | template | What several compositions are made from; it **exposes** what each of them sets | master, main component, class |
 | instance | A composition made from a template: "Car 1 is an instance of “Car”" | copy, variant, made from |
+| light (of a composition) | A light that stands on a composition and names its device; in a template a slot for one. Outside a flow it is a symbol | lamp, fixture |
+| track | What a flow programs for one light or camera; the tracks of a composition's lights stand under its name | lane (that is where it is drawn), channel |
+| mute, solo | A track left out; the tracks that are driven alone | deactivate, disable; isolate |
+| intensity offset | What a track adds to the intensity of all its keyframes | trim, master |
+| dialog, slot, pane | Over the flow; the room beside it; one of the things that stand in it (on the device) | dock, split, float |
 | detach | A placed composition becomes plain drawings, an instance a drawing of its own; neither follows any more | unlink, ungroup, break apart |
 | script | The file, and the screenplay in it | screenplay (only where a script from outside is meant), book |
 | element | A paragraph of a script by its type: scene heading, action, character, dialogue, parenthetical, transition, shot, section, synopsis, note | block, line |

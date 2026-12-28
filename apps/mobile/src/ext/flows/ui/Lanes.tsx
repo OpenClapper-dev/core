@@ -103,11 +103,11 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
             {!!signs && <Text style={s.new}>{signs}</Text>}
             {!!t.offset && <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text>}
           </View>
-          {other ? <View style={s.devRow}><Icon name="warning" size={14} color={c.warn} /><Text style={[s.dim, s.devName, { color: c.text }]} numberOfLines={wide ? 2 : 1}>{`${deviceName(t.device)} is also on ${other.name}`}</Text></View>
+          {other ? <View style={s.devRow}><Icon name="warning" size={14} color={c.warn} /><Text style={[s.dim, s.devName, { color: c.text }]} numberOfLines={wide ? 2 : 1}>{`${deviceName(t.device)} is also on ${other.name}${other.on && other.on !== t.on ? ` (${nameOf(other.on)})` : ""}`}</Text></View>
           : (
             <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
               {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
-              <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.from && !t.device ? (wide ? "No device: set in the composition" : "No device") : `${no === "muted" && wide ? "Muted · " : ""}${deviceName(t.device)}`}</Text>
+              <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.on ? `${nameOf(t.on)} · ` : ""}{t.from && !t.device ? (wide && !t.on ? "No device: set in the composition" : "No device") : `${no === "muted" && wide ? "Muted · " : ""}${deviceName(t.device)}`}</Text>
               {g?.power.kind === "battery" && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
               {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
             </View>

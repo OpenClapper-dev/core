@@ -69,7 +69,8 @@ test("lights stand on the stage where the composition stands, moved, turned and 
   assert.equal(placedLights({ ...b.stages![0], objects: [put("car", CAR, { visible: false })] }, live.tracks, read).length, 0);
   assert.equal(Math.round(placedLights({ ...b.stages![0], cols: 50, aspect: 16 / 9, objects: [put("car", CAR, { w: 0.2, h: (0.1 * 16) / 9 })] }, live.tracks, read)[0].k), 1, "as large as a light of the stage's own on a paper twice as wide");
   const nested = liveBody(flow([put("set", SET)]), read);
-  assert.deepEqual(nested.tracks.map((t) => t.from!.light), ["s", "p.a"]);
+  assert.deepEqual(nested.tracks.map((t) => [t.from!.light, t.on]), [["s", undefined], ["p.a", CAR]], "one of a nested composition says which it is on");
+  assert.equal(storedBody(adopt(nested, SET)).tracks[1].on, undefined);
   assert.deepEqual(tracksOfLight(storedBody(adopt(nested, SET)), "a", (id) => id === SET).map((t) => t.name), ["L a"]);
   assert.equal(isLit(CAR, read), true);
   assert.equal(isLit(PLAN, reader({ [PLAN]: { type: "composition", body: { objects: [rect("r")] } } })), false);
