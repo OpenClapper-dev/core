@@ -1,5 +1,6 @@
 // What the phone keeps for the shot list (docs/features/shot-list.md): marks (done, skipped, left again) until they
 // reach the server, the last forecast per list, and this device's choices.
+import { useEffect, useState } from "react";
 import { fetchForecast, localDate, readShotList, shotListBody, shotListRefs, withValues, type Forecast, type KeptFilter, type ListFilter, type ShotListDoc, type ShotState } from "@openclapper/model";
 import { ApiError, canCall, getFile, isRejection, putFile, setEntries, type FileRec } from "../api";
 import { takeFile } from "../media/library";
@@ -20,6 +21,24 @@ export const shotListView = persisted<"list" | "cards">("shotlist.view.v1", "lis
  */
 const pendingMarks = persisted<Pending>("shotlist.marks.v1", {}, isRecord);
 export const usePendingMarks = () => pendingMarks.use();
+
+/** How long a mark may be under way before the list says that it waits. */
+const SENDING_MS = 4000;
+const NONE: Marks = {};
+/**
+ * A list's marks to call "not sent yet": all of them offline; with a connection only once sending takes long. Each one is
+ * on its way for a moment, and a line that came and went with every tap pushed the rows from under the finger.
+ */
+export function useWaitingMarks(listId: string, online: boolean): Marks {
+  const marks = pendingMarks.use()[listId], any = !!marks, [late, setLate] = useState(false);
+  useEffect(() => {
+    setLate(false);
+    if (!any || !online) return;
+    const t = setTimeout(() => setLate(true), SENDING_MS);
+    return () => clearTimeout(t);
+  }, [any, online, listId]);
+  return marks && (!online || late) ? marks : NONE;
+}
 
 /** A list as stored, with the marks still on their way laid over it. */
 export function docOf(f: FileRec, pending: Pending): ShotListDoc {

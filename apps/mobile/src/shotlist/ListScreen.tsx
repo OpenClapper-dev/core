@@ -21,7 +21,7 @@ import { Day, useNow } from "./day";
 import { EditSheet } from "./EditSheet";
 import { BlockItem, live, ShotCard, ShotItem, type RowLook, type ShotLook } from "./rows";
 import { ShotSheet } from "./ShotSheet";
-import { dayOpen, docOf, keepFilter, mark, refreshForecast, saveList, setMinutes, shotListView, useKeptFilters, useKeptForecasts, usePendingMarks } from "./store";
+import { dayOpen, docOf, keepFilter, mark, refreshForecast, saveList, setMinutes, shotListView, useKeptFilters, useKeptForecasts, usePendingMarks, useWaitingMarks } from "./store";
 import { Budgets, DurSheet, Marks, PlanLine, PlanStrip, span, Summary, type StripItem } from "./timing";
 
 /** `list` with the item at `from` moved to `to`. */
@@ -30,9 +30,9 @@ const moved = <T,>(list: readonly T[], from: number, to: number): T[] => { const
 export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: boolean; back?: () => void; /** Another list to show: the copy for the day after. */ onOpened: (id: string) => void }) {
   const s = useStyles();
   const files = useLibraryMap(), read = usePropertyReader(), defs = read.defs;
-  const pending = usePendingMarks(), waiting = pending[f.id] ?? {}, unsent = Object.keys(waiting).length;
-  const doc = docOf(f, pending), rows = doc.rows;
   const online = useOnline() && !isOfflineMode();
+  const pending = usePendingMarks(), waiting = useWaitingMarks(f.id, online), unsent = Object.keys(waiting).length;
+  const doc = docOf(f, pending), rows = doc.rows;
   const { width, height } = useWindowDimensions(), portrait = height > width, wide = Math.min(width, height) >= 600;
   const now = useNow(active), today = localDate(now);
   const view = shotListView.use(), kept = useKeptForecasts(), filters = useKeptFilters();
