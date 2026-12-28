@@ -255,5 +255,8 @@ test("a file that takes another one's place gets its links, and the other loses 
   assert.deepEqual(to("p5", [area("a", s1, 0, 0), put("x", "p4", 0.4, 0.4), put("again", "p4", 0.7, 0.7)]).edits, [{ link: s1, file: "p5", on: true }], "it stands there a second time");
   const used = to("p5", [area("a", s1, 0, 0), put("x", "p2", 0.4, 0.4)]);
   assert.deepEqual([used.edits.length, used.kept], [1, [{ link: s1, file: "p2", kept: { why: "progression", by: "prog" } }]], "what the shot uses stays");
+  assert.deepEqual(to("p5", [area("a", content("s2"), 0, 0), put("x", "p1", 0.4, 0.4)]).edits.length, 1);
+  const thumb = world(file("s", "shot", { refs: refs("content", "p1") }), file("p1", "photo"), file("p2", "photo")), one = [area("a", content("s"), 0, 0), put("x", "p1", 0.4, 0.4)];
+  assert.deepEqual(planDrop(one, [one[0], put("x", "p2", 0.4, 0.4)], ["x"], [], thumb), { edits: [{ link: content("s"), file: "p1", on: false }, { link: content("s"), file: "p2", on: true }], kept: [], misfits: [] }, "the thumbnail too");
   assert.equal(to("hall", [area("a", s1, 0, 0), put("x", "p4", 0.4, 0.4)]).misfits[0].why, "type", "one the area does not take is said, though the area is not new to the object");
 });

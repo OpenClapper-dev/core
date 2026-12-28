@@ -237,15 +237,16 @@ export function planDrop(before: readonly AreaObject[], after: readonly AreaObje
   const keysIn = (o: AreaObject, f: LinkFile, p: typeof is) => new Map(wanted(o, f, p.areasOf(o), world).map((w) => [linkKey(w.link), w.link]));
   const along = new Set(carried), all = new Set([...moved, ...carried]), done = new Set<string>();
   const edit = (link: AreaLink, file: string, on: boolean) => { const k = `${on} ${linkKey(link)} ${file}`; if (!done.has(k)) { done.add(k); plan.edits.push({ link, file, on }); } };
-  /** A file is out of the areas these links are of; `now`: those it is still in by the same object. */
-  const leave = (f: LinkFile, o: AreaObject, left: ReadonlyMap<string, AreaLink>, now?: ReadonlyMap<string, AreaLink>) => {
+  /** A file is out of the areas these links are of; `now`: those it is still in by the same object, null when another file took its place. */
+  const leave = (f: LinkFile, o: AreaObject, left: ReadonlyMap<string, AreaLink>, now: ReadonlyMap<string, AreaLink> | null) => {
     for (const [key, link] of left) {
       if (now?.has(key) || !isLinked(link, f, world)) continue;
       const again = after.some((x) => x.id !== o.id && fileBehind(x) === f.id && keysIn(x, f, is).has(key)), scene = linkedByScene(link, f, world);
       // Its own Set goes; what follows from its scene cannot.
       if (scene && !again && linkedItself(link, f, world)) edit(link, f.id, false);
       const kept = again ? { why: "place" as const } : scene ? { why: "scene" as const, by: scene } : link.kind === "content" ? usedInside(world.files.get(link.file!)!, f.id, world) : null;
-      if (!kept) edit(link, f.id, false);
+      // Being the thumbnail holds a file that is dragged out by accident; one that is replaced was meant to go.
+      if (!kept || (!now && kept.why === "thumbnail")) edit(link, f.id, false);
       else if (!plan.kept.some((k) => k.file === f.id && linkKey(k.link) === key)) plan.kept.push({ link, file: f.id, kept });
     }
   };
@@ -253,7 +254,7 @@ export function planDrop(before: readonly AreaObject[], after: readonly AreaObje
     if (!all.has(o.id) && !(o.group && all.has(o.group))) continue;
     const id = fileBehind(o), f = id ? world.files.get(id) : undefined, before_ = had.get(o.id), oldId = before_ ? fileBehind(before_) : null;
     const gone = before_ && oldId && oldId !== id ? world.files.get(oldId) : undefined, old = oldId === id ? before_ : undefined;
-    if (gone) leave(gone, o, keysIn(before_!, gone, was));
+    if (gone) leave(gone, o, keysIn(before_!, gone, was), null);
     if (!f) continue;
     const left = old ? keysIn(old, f, was) : new Map<string, AreaLink>(), now = keysIn(o, f, is);
     leave(f, o, left, now);

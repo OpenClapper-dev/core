@@ -36,8 +36,10 @@ export function useLinks(els: readonly ScriptElement[], files: readonly FileRec[
   const map = useMemo(() => store.byId(files), [files]);
   return useMemo(() => {
     const state = b?.state ?? null, live = (id: string) => map.has(id), names = namesIn(els, live);
+    // Also what the script called a character before its file was renamed.
+    const called = Object.entries(state?.names ?? {}).flatMap(([key, l]) => (key.startsWith("character:") && !l.gone && live(l.file) ? [{ name: l.name }] : []));
     return {
-      files, map, broken: !!state, names, mentions: mentionsOf(els, knownCharacters(names, files.filter((f) => f.type === "character" && !f.internal_of).map((f) => ({ name: f.name, label: labelOf(f) })))), marks: sceneMarks(els, state, live, names),
+      files, map, broken: !!state, names, mentions: mentionsOf(els, knownCharacters(names, [...files.filter((f) => f.type === "character" && !f.internal_of).map((f) => ({ name: f.name, label: labelOf(f) })), ...called])), marks: sceneMarks(els, state, live, names),
       fileOf: (type, text, linked) => map.get(linked ?? "") ?? map.get(state?.names[nameKey(type, text)]?.file ?? "") ?? null,
       sceneFile: (id) => { const l = state?.scenes[id]; return l && !l.gone ? map.get(l.file) ?? null : null; },
     };
