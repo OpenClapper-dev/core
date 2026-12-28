@@ -13,7 +13,7 @@ import { THEMES, THEME_LABEL, useTheme } from "../theme";
 import { signOut, useUser } from "../user";
 import { requestClose } from "./closeGuards";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
-import { windowMenu } from "./Window";
+import { windowMenu, WinIcon } from "./Window";
 import { keyFor, tip } from "../shortcuts";
 import * as wm from "./wm";
 import type { Win } from "./wm";
@@ -157,7 +157,7 @@ export function Taskbar({ projectId }: { projectId: string }) {
           const wins = winsOf(p);
           return { id: pinId(p), title: wins.length > 1 ? `${def?.name} · ${wins.length} windows` : wins[0]?.title ?? def?.name ?? (file && labelOf(file)) ?? "", icon: <AppIcon {...slate} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
         })}
-        tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <AppIcon {...appSlate(w.app)} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
+        tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <WinIcon win={w} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
         {env !== "production" && <EnvMarker env={env} className="st-env" />}
         {!hide.has("project") && <TaskbarButton icon="slate" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
         {!hide.has("search") && <TaskbarButton icon="search" label={tip("Search", "global", "palette")} onClick={() => openOverlay("palette")} />}

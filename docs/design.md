@@ -95,7 +95,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
 | Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
-| Sketch, Flows | Not on the frame yet: they move when they are rebuilt. `EditorLayout` exists for the sketch and `BrowserLayout` for the recycle bin inside Files; nothing new uses them |
+| Sketch | Not on the frame yet: it moves when it is rebuilt. `EditorLayout` exists for the sketch and `BrowserLayout` for the recycle bin inside Files; nothing new uses them |
 
 ### On a small screen
 

@@ -1,9 +1,9 @@
 // What is chosen in a flow's lanes (docs/features/flows.md, "In the Studio"): a keyframe of a light or a camera, a
 // fade tile, a marker, a track, or several things at once. The panel keeps its width whatever it shows.
 import type { ComponentChildren } from "preact";
-import { Button, Checkbox, ConnectionMark, EmptyState, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
+import { Button, Checkbox, ConnectionMark, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
 import { groupsGlance, CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
-import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, FLOW_MAX_MS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { ColourSwatch } from "../hardware/ColourSwatch";
 import { Draft } from "./draft";
 import { CURVE_LABELS } from "./lanes";
@@ -397,5 +397,3 @@ export function LightGroups({ groups, proxy, on, onSwitch }: { groups: ReturnTyp
   );
 }
 
-export const NothingChosen = () => <EmptyState icon="cursor" title="Nothing selected">Select a keyframe, the strip between two keyframes, a marker or a track's label.</EmptyState>;
-export const LENGTH_MAX = FLOW_MAX_MS;

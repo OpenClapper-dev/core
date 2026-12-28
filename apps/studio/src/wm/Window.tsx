@@ -2,7 +2,6 @@ import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
 import { AppIcon, AppWindow } from "@openclapper/design";
 import { appSlate } from "../apps/registry";
-import type { AppDef } from "../apps/registry";
 import { contextMenu, type MenuEntry } from "../hosts";
 import { requestClose } from "./closeGuards";
 import { WindowIdContext } from "./keyboard";
@@ -17,6 +16,9 @@ function taskButton(win: Win): DOMRect | undefined {
   const el = document.querySelector(`[data-task-id="${win.id}"]`) ?? document.querySelector(`[data-pin-id="app:${win.app}"]`);
   return el?.getBoundingClientRect();
 }
+
+/** A window's icon with its mark. */
+export const WinIcon = ({ win, size }: { win: Win; size: number }) => <span className="st-winicon"><AppIcon {...appSlate(win.app)} size={size} />{win.mark && <i role="img" aria-label={win.mark} title={win.mark} />}</span>;
 
 /** A window's actions (title bar and taskbar right-click): sizes, snapping, desktops, close. */
 export function windowMenu(win: Win, extra: MenuEntry[] = []): MenuEntry[] {
@@ -42,13 +44,13 @@ export function windowMenu(win: Win, extra: MenuEntry[] = []): MenuEntry[] {
  * minimised); during a drag the frame is written directly and committed once at the end. A window
  * of another desktop stays mounted but hidden, so its app keeps its state.
  */
-export function Window({ win, def, focused, away, closing, onClosed, children }: { win: Win; def: AppDef; focused: boolean; away?: boolean; closing?: boolean; onClosed: () => void; children: ComponentChildren }) {
+export function Window({ win, focused, away, closing, onClosed, children }: { win: Win; focused: boolean; away?: boolean; closing?: boolean; onClosed: () => void; children: ComponentChildren }) {
   const ref = useRef<HTMLElement>(null);
   const { onBarPointerDown, onHandlePointerDown } = useWindowDrag(win, ref);
   const normal = win.mode === "normal";
   const b = win.bounds;
   return (
-    <AppWindow frameRef={ref} title={win.title} icon={<AppIcon {...appSlate(def.id)} size={16} />} focused={focused} resizable={false}
+    <AppWindow frameRef={ref} title={win.title} icon={<WinIcon win={win} size={16} />} focused={focused} resizable={false}
       state={win.mode === "snapped" ? `snap-${win.snap ?? "left"}` : win.mode} closing={closing} onClosed={onClosed} minimizeTarget={win.mode === "min" ? taskButton(win) : undefined}
       className={away ? "st-away" : undefined} aria-hidden={away || undefined} data-win-id={win.id}
       style={{ left: b.x, top: b.y, width: b.w, height: b.h, zIndex: win.z }}

@@ -54,6 +54,9 @@ body.wm-gesture { user-select: none; }
 /* In a sheet what is selected leaves a few rows of the list in sight; the picture stands beside its facts (st-pick--wide). */
 [data-touch="below"] .oc-browser__preview { max-height: calc(100% - 270px); }
 .st-env { margin-right: var(--space-2); }
+/* A window's icon, and the dot that says something goes on in it (wm.ts, mark). */
+.st-winicon { position: relative; display: inline-grid; }
+.st-winicon > i { position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; box-sizing: border-box; border: 2px solid var(--surface); border-radius: 50%; background: var(--success); }
 
 /* The shortcut sheet is wider than a question. */
 .st-sheet { width: min(640px, calc(100% - 32px)); }

@@ -1,20 +1,23 @@
-// The Flows app (docs/features/flows.md, docs/rewrite/ux-6-devices.md): the project's flows in a panel, the chosen
-// one's tracks in the middle, what is chosen in them in the other panel (the Dock: move, size, collapse, stack as
-// tabs). One person edits a flow at a time (the edit lock); the others watch. It plays through the phone that holds
-// the connections, or runs on that phone itself. The same editor runs in the phone and tablet app's web view.
+// The Flows app (docs/features/flows.md, docs/rewrite/ux-6-devices.md): one window per flow, and without one the start
+// screen (#615). Its stage and its tracks are in the middle, what is chosen in them in Properties. One person edits a
+// flow at a time (the edit lock); the others watch. One flow of the page drives the lights (driving.ts): it plays through
+// the phone that holds the connections, or runs on that phone itself.
 import "../hardware/hardware.css";
 import "./flows.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  Badge, Banner, Button, Dock, DropdownMenu, EmptyState, Icon, ListRow, List, LockControl, NumberInput, Popover, Segmented, Select, Slider, Spinner, StatusBar, Switch, TextInput, Toolbar, ToolbarSpacer,
-  cx, dockShow, PropertyList, type DockLayout, type DockPanel,
+  AppFrame, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Slider, Spinner, Switch, ToolbarSpacer,
+  cx, dockShow, type DockLayout, type DockPanel, type SavedState,
 } from "@openclapper/design";
 import { DrawInspector, DrawLayers, History, useDraw, useDrawView, type Steps } from "@openclapper/draw";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
-import { addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, copyStage, resizeStage, emptyStage, flowBodyOf, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupDevices, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
+import { addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupDevices, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
+import { StartScreen } from "../../apps/StartScreen";
+import { fileSlate } from "../../fileKinds";
+import { binFiles, duplicateFile } from "../../fileOps";
 import * as store from "../../files";
 import { confirm, contextMenu, openDialog, prompt, toast, toastError } from "../../hosts";
 import { bind, useKeys } from "../../keys";
@@ -26,57 +29,45 @@ import { usePeople } from "../../people";
 import { setPrefs, usePrefs } from "../../prefs";
 import { useProjects } from "../../projects";
 import { useUser } from "../../user";
-import { claim as claimDevices, command as sendCommand, request as askProxy, setBusyDevices, useHardware } from "../hardware/link";
-import { LightGroups, CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, NothingChosen, SelectionInspect, TrackInspect } from "./inspect";
+import { claim as claimDevices, command as sendCommand, dropCommands, request as askProxy, setBusyDevices, useHardware } from "../hardware/link";
+import { drive, driveIfFree, getDriver, letGo, sourceOf, tellDriver, useDriver } from "./driving";
+import { bodyOf } from "./facts";
+import { LightGroups, CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, SelectionInspect, TrackInspect } from "./inspect";
 import { keyOf, Lanes, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
-import { keepShown, useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
+import { useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
 import { LightInspect, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_HINTS, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
 import { imageUrl } from "../../media";
-import { labelOf } from "../../props";
+import { PropertySections } from "../../propertyEditors";
+import { labelOf, readerOf } from "../../props";
+import * as wm from "../../wm/wm";
 
 const SAVE_AFTER_MS = 400;
 const TRACK_MODELS = CATALOGUE.filter((m) => m.type === "light" || m.type === "camera");
-/** The flow as this code reads it, upgraded from the version it was saved at (a stored body is upgraded on its next save). */
-const bodyOf = (f: FileRec): FlowBody => flowBodyOf(f.body, f.body_version);
+/** `#/flows/<id>`. */
+export const flowFromRoute = (rest: string) => ({ resource: rest ? { type: "flow", id: rest } : null });
 
-export function FlowsApp({ projectId, setTitle, setRoute, resource, focused }: AppProps) {
-  const { files } = store.useRoot({ project: projectId });
-  const flows = (files ?? []).filter((f) => f.type === "flow").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const [chosen, setChosen] = useState<string | null>(resource?.id ?? null);
-  useEffect(() => { if (resource?.id) setChosen(resource.id); }, [resource?.id]);
-  useEffect(() => { if (files && !flows.some((f) => f.id === chosen)) setChosen(flows[0]?.id ?? null); }, [files, flows.map((f) => f.id).join(",")]);
-  const f = flows.find((x) => x.id === chosen) ?? null;
-  useEffect(() => { setTitle(f ? `Flows · ${f.name}` : "Flows"); setRoute(f ? f.id : ""); }, [f?.id, f?.name]);
-  const create = async () => {
-    try { const made = await store.create({ project: projectId }, "flow"); setChosen((made as FileRec).id); } catch (e) { toastError(e); }
-  };
+export function FlowsApp(p: AppProps) {
+  return p.win.resource ? <FlowView {...p} /> : <StartScreen winId={p.win.id} projectId={p.projectId} type="flow" setTitle={p.setTitle} setRoute={p.setRoute} />;
+}
+
+function FlowView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
+  const id = win.resource?.id ?? "", { files } = store.useRoot({ project: projectId });
+  const f = files?.find((x) => x.id === id);
+  useEffect(() => { setTitle(f?.name ?? "Flow"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
-  const list = (
-    <List className="fl-list">
-      {flows.map((x) => <ListRow key={x.id} icon="timeline" selected={x.id === chosen} onClick={() => setChosen(x.id)} meta={fmtSeconds(bodyOf(x).durationMs)}>{x.name}</ListRow>)}
-      {!flows.length && <EmptyState icon="timeline" title="No flows yet">Tracks of lights and cameras, keyframes on them, played through a device.</EmptyState>}
-    </List>
-  );
-  return f ? <FlowEditor key={f.id} f={f} projectId={projectId} active={focused} list={list} onNew={() => void create()} onGone={() => setChosen(null)} />
-    : <Empty list={list} onNew={() => void create()} />;
+  if (!f || f.type !== "flow") return <div className="oc-app"><EmptyState icon="timeline" title="This flow is gone">It was deleted or moved to the recycle bin.</EmptyState></div>;
+  return <FlowEditor key={f.id} f={f} files={files} projectId={projectId} winId={win.id} active={focused} close={close} />;
 }
 
-/** One arrangement for the window, whether a flow is chosen or not (then only the list and Chosen show). */
-const PANELS: DockLayout = { left: { tabs: ["flows"] }, right: { dir: "col", kids: [{ tabs: ["view"] }, { tabs: ["place", "layers"] }, { tabs: ["chosen"] }] } };
-
-function Empty({ list, onNew }: { list: preact.ComponentChildren; onNew: () => void }) {
-  const [panels, setPanels] = usePanels("flows", PANELS);
-  const dock: DockPanel[] = [{ id: "flows", title: "Flows", icon: "timeline", actions: <Button size="sm" variant="quiet" icon="plus" onClick={onNew}>New flow</Button>, body: list }, { id: "chosen", title: "Selected", icon: "cursor", body: <NothingChosen /> }];
-  return <div className="oc-app"><Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340 }}><div className="fl-stage st-center"><EmptyState icon="timeline" title="No flow selected"><Button variant="primary" icon="plus" onClick={onNew}>New flow</Button></EmptyState></div></Dock></div>;
-}
+const PANELS: DockLayout = { left: { tabs: ["place", "layers"], collapsed: true }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["view"] }] } };
 
 /**
  * One flow: the document under the edit lock (saved a moment after each change), the player shared with the device,
  * Live (the devices follow the playhead and every edit while stopped), running on the device, and the editing.
  */
-function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec; projectId: string; active: boolean; list?: preact.ComponentChildren; onNew?: () => void; onGone?: () => void }) {
+function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec; files: FileRec[]; projectId: string; winId: string; active: boolean; close: () => void }) {
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId);
@@ -94,7 +85,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hist = useRef<History<FlowBody> | null>(null);
   const history = (hist.current ??= new History<FlowBody>());
-  const [status, setStatus] = useState<"saved" | "waiting" | "saving" | "failed">("saved");
+  const [status, setStatus] = useState<SavedState>("saved");
   const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setBody(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
     { realtime: project?.live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setBody(b); } });
   async function save(): Promise<string | null> {
@@ -103,11 +94,11 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     setStatus("saving");
     try {
       const rec = await store.saveFile(f.id, { body: latest.current }, lock.holder);
-      setStatus(pending.current ? "waiting" : "saved");
+      setStatus(pending.current ? "changed" : "saved");
       void store.loadFiles({ project: projectId }, [f.id]);
       return rec.updated_at ?? null;
     } catch (e) {
-      setStatus("failed");
+      setStatus("unsaved");
       if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e);
       return null;
     }
@@ -122,7 +113,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   // are one step; a body replaced from outside (someone else's save, the lock taken again) starts a new history.
   const apply = (b: FlowBody) => {
     latest.current = b; setBody(b);
-    setStatus("waiting");
+    setStatus("changed");
     if (pending.current) clearTimeout(pending.current);
     pending.current = setTimeout(() => void save(), SAVE_AFTER_MS);
     lock.send(() => ({ body: latest.current as unknown as Record<string, unknown> }));
@@ -153,12 +144,12 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const steps: Steps = { begin: () => history.begin(), end: () => history.end(), cancel: () => { const b = history.cancel(); if (b) apply(b); } };
   useEffect(() => { history.clear(); }, [lock.editing]);
   // ---------- The stages (#426): which one is shown is kept per browser, per flow ----------
-  const [stageLayout, setStageLayout] = useStageLayout();
+  const [stageLayout, setStageLayout] = useStageLayout(f.id);
   // A flow without stages shows an empty first one; the first change made on it (drawn, placed) stores it.
   const blank = useMemo(() => emptyStage(crypto.randomUUID(), "Stage 1"), [f.id]);
   const stages = body.stages?.length ? body.stages : [blank];
-  const stage = stageOf(stages, stageLayout.shown?.[f.id])!;
-  const showStageId = (id: string) => setStageLayout({ ...stageLayout, shown: keepShown(stageLayout.shown, f.id, id) });
+  const stage = stageOf(stages, stageLayout.shown)!;
+  const showStageId = (id: string) => setStageLayout({ ...stageLayout, shown: id });
   /** A change of the stage shown; on the empty first one, that stage is stored with it. */
   const changeStage = (fn: (s: FlowStage) => FlowStage) => change((b) => {
     const list = b.stages?.length ? b.stages : [blank], cur = stageOf(list, stage.id)!, n = fn(cur);
@@ -169,7 +160,10 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const patchTrack = (id: string, fn: (t: FlowTrack) => FlowTrack) => change((b) => ({ ...b, tracks: b.tracks.map((t) => (t.id === id ? fn(t) : t)) }));
   const flow: Flow = { id: f.id, name: f.name, updatedAt: f.updated_at ?? "", ...body };
 
-  // ---------- Playing through the proxy, Live ----------
+  // ---------- Playing through the proxy, Live; only while this flow drives (driving.ts) ----------
+  const driver = useDriver(), mine = driver?.id === f.id, mineRef = useRef(mine), source = sourceOf(f.id);
+  // Not while the device runs a flow: it alone drives then.
+  mineRef.current = mine && !runActive;
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
   const playFrom = useRef(0);
@@ -183,16 +177,19 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const [passive, setPassive] = useState(false);
   const passiveRef = useRef(passive);
   passiveRef.current = passive;
-  const send: SendLight = (id, cmd, together) => { if (proxyRef.current && !passiveRef.current) sendCommand(id, cmd, together); };
+  const send: SendLight = (id, cmd, together) => { if (proxyRef.current && !passiveRef.current && mineRef.current) sendCommand(id, cmd, together, source); };
   const player = useRef<FlowPlayer | null>(null);
   player.current ??= new FlowPlayer(() => flowRef.current, send, { now: () => performance.now(), setInterval: (fn, ms) => setInterval(fn, ms), clearInterval: (h) => clearInterval(h as ReturnType<typeof setInterval>) },
     { tick: (t) => setPlayhead(t), end: (t) => { setPlayhead(t); setPlaying(false); } });
+  const halt = () => { player.current?.stop(); dropCommands(source); setPlaying(false); setPassive(false); };
+  useEffect(() => { driveIfFree({ id: f.id, name: f.name, playing: false, stop: halt }); return () => { dropCommands(source); letGo(f.id); }; }, []);
+  useEffect(() => tellDriver(f.id, { name: f.name, playing }), [mine, f.name, playing]);
   useEffect(() => {
     if (!playing) return;
     // The devices it drives are locked in Devices while it plays.
-    if (proxyRef.current) setBusyDevices(flowRef.current.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])));
+    if (proxyRef.current && mineRef.current) setBusyDevices(source, flowRef.current.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])));
     player.current!.play(playhead);
-    return () => { player.current!.stop(); setBusyDevices([]); };
+    return () => { player.current!.stop(); setBusyDevices(source, []); };
   }, [playing]);
   useEffect(() => () => player.current?.stop(), []);
   // After a run on the device, Live sends everything again: the devices show what the phone left them at.
@@ -200,16 +197,26 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   // A proxy that (re)appears knows nothing of what was sent before: Live sends everything again.
   useEffect(() => { if (proxy) player.current?.emitter.reset(); }, [proxy, hw.state?.phone.id]);
   const tracksKey = JSON.stringify([body.tracks, body.groups]);
-  useEffect(() => { if (!playing && live && !runActive && proxy && !passive) player.current!.emitter.emit(flowRef.current, playhead, false, send); }, [playhead, tracksKey, live, playing, proxy, runActive, passive]);
+  useEffect(() => { if (mine && !playing && live && !runActive && proxy && !passive) player.current!.emitter.emit(flowRef.current, playhead, false, send); }, [playhead, tracksKey, live, playing, proxy, runActive, passive, mine]);
   // The flow holds the lights of its tracks while Live or playing (passive mode, #426); Passive puts them to 0.
   const devicesKey = body.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])).join(",");
   // The declared groups (#518): the proxy makes them while the flow holds its lights.
   const groupsKey = JSON.stringify(groupDevices(body));
   useEffect(() => {
-    claimDevices(`flow:${f.id}`, devicesKey && (passive || (proxy && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive, groups: JSON.parse(groupsKey) as string[][] }] } : null);
+    claimDevices(source, mine && !runActive && devicesKey && (passive || (proxy && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive, groups: JSON.parse(groupsKey) as string[][] }] } : null);
     if (!passive) player.current?.emitter.reset();
-  }, [devicesKey, groupsKey, passive, proxy, live, playing]);
-  useEffect(() => () => claimDevices(`flow:${f.id}`, null), []);
+  }, [devicesKey, groupsKey, passive, proxy, live, playing, mine, runActive]);
+  useEffect(() => () => claimDevices(source, null), []);
+  // The mark on the window and its task: what drives now, a run on the device before anything here.
+  const drives = runActive ? runsThis : mine;
+  useEffect(() => { wm.setMark(winId, drives ? "Drives the lights" : null); }, [drives]);
+  useEffect(() => () => wm.setMark(winId, null), []);
+  /** The lights go from the flow that drives to this one; one that plays is asked about first. */
+  const driveFromHere = async () => {
+    const other = getDriver();
+    if (other?.playing && !(await confirm({ title: `Stop “${other.name}” and drive from here?`, message: `“${other.name}” plays now. It stops, and its lights are let go; this flow's lights follow this window from then on.`, confirmLabel: "Drive from here" }))) return;
+    drive({ id: f.id, name: f.name, playing, stop: halt });
+  };
   // The phone's position, carried on between its reports.
   const [, tickRun] = useState(0);
   useEffect(() => { if (!runsThis) return; const h = setInterval(() => tickRun((n) => n + 1), 100); return () => clearInterval(h); }, [runsThis]);
@@ -220,14 +227,14 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   })();
 
   const play = () => {
-    if (runActive) { requestRun({ type: "stop" }); return; }
+    if (runsThis) { requestRun({ type: "stop" }); return; }
     if (playing) { setPlaying(false); setPlayhead(playFrom.current); return; }
     // Without a proxy, Play drives the stage alone (#426): the player runs, nothing is sent.
     const from = playhead >= flow.durationMs ? 0 : playhead;
     playFrom.current = from; setPlayhead(from); setPlaying(true);
   };
   const runOnPhone = async (from: number) => {
-    if (!proxy) return;
+    if (!proxy || !mine) return;
     const fading = flow.tracks.filter((t) => t.device && !t.muted && inFade(t.keyframes, from)).length;
     if (from > 0 && fading) toast(`${fading} track${fading === 1 ? " starts" : "s start"} inside a fade: ${fading === 1 ? "its light jumps" : "their lights jump"} to the value there, then ${fading === 1 ? "fades" : "fade"} the rest`, { tone: "info" });
     // The phone plays exactly what was saved: save first (as the editor), else what the server has.
@@ -248,7 +255,7 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   const [axisFocus, setAxisFocus] = useAxisFocus();
   const hidesOf = usePanelHides();
   const [trackHeight, setTrackHeight] = useTrackHeight();
-  const [zoom, setZoom] = useZoom();
+  const [zoom, setZoom] = useZoom(f.id);
   const [heights, setHeights] = useState<Record<string, number>>({});
   const rangeIn = useRef<number | null>(null);
   useEffect(() => { if (readonly) { setSel(new Set()); setTile(null); } }, [readonly]);
@@ -435,11 +442,6 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     clear: () => { if (!sel.size && !tile && !trackPick && !stageSel && draw.tool === "select") return false; draw.setTool("select"); setSel(new Set()); setTile(null); setTrackPick(null); setStageSel(null); },
   }), active);
 
-  const remove = async () => {
-    if (!(await confirm({ danger: true, title: `Delete “${f.name}”?`, message: "It goes to the recycle bin of the project.", confirmLabel: "Delete" }))) return;
-    try { await store.bin({ project: projectId }, [f.id]); onGone?.(); } catch (e) { toastError(e); }
-  };
-  const duplicate = async () => { try { await store.duplicate(f, { name: `${f.name}, copy`.slice(0, 120) }); } catch (e) { toastError(e); } };
   /**
    * Fit height: every track shares the room there is. Measured, not guessed: what is not a track (ruler, markers,
    * padding, the add row) and what a row has beyond the track height (the graph's strip, borders) come off first.
@@ -510,7 +512,17 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     : pickedTrack ? <TrackInspect tr={pickedTrack} custom={heights[pickedTrack.id] !== undefined} onChange={(fn) => patchTrack(pickedTrack.id, fn)} onHeight={() => setHeights((h) => { const n = { ...h }; delete n[pickedTrack.id]; return n; })}
       onRemove={() => void askRemoveTrack(pickedTrack.id)} group={groupActions(pickedTrack.id)} />
     : sel.size > 1 ? <SelectionInspect n={sel.size} offer={batchOffer(body, sel, hidesOf)} levelStep={levelStep} durationMs={body.durationMs} onChange={change} onDelete={() => deleteSelected()} />
-    : <NothingChosen />;
+    : (
+      <PropertyList>
+        <PropertySection title="Flow" icon="timeline">
+          {/* Taken on Enter or on leaving the field, never while typing: a shorter length cuts what lies past it, and "20" typed over "30" passes through 2 seconds. */}
+          <PropertyLine label="Length (s)"><NumberInput size="sm" commitOnBlur value={body.durationMs / 1000} step={1} min={1} max={FLOW_MAX_MS / 1000} disabled={readonly} onChange={setLength} /></PropertyLine>
+          <PropertyLine label="Loop"><Switch checked={body.loop} disabled={readonly} aria-label="Loop" onChange={(on: boolean) => change((b) => ({ ...b, loop: on }))} /></PropertyLine>
+          <PropertyRow label="Tracks" value={String(body.tracks.length)} />
+        </PropertySection>
+        <PropertySections projectId={projectId} targets={[f]} defs={readerOf(files).defs} files={files} />
+      </PropertyList>
+    );
 
   // ---------- The stage ----------
   const lanes = (
@@ -547,29 +559,9 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
   );
   const centre = (
     <div className="fl-stage" ref={stageRef}>
-      <div className="fl-bar">
-        <Segmented label="Click on a lane" value={mode} onChange={(v: string) => setMode(v as "select" | "insert")} options={[{ value: "select", icon: "cursor", title: `${tip("Select", "flows", "selectMode")}: clicks select, never add` }, { value: "insert", icon: "plus", title: `${tip("Insert", "flows", "insertMode")}: a click on a lane adds a keyframe; ${keyFor("flows", "add")} adds in Select too` }]} />
-        <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "flows", "undo")} disabled={readonly || !history.canUndo} onClick={() => undo()} />
-        <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "flows", "redo")} disabled={readonly || !history.canRedo} onClick={() => redo()} />
-        <Switch checked={live} onChange={setLive}>Live</Switch>
-        <Button size="sm" variant={passive ? "secondary" : "quiet"} selected={passive} icon="moon" label={passive ? "Passive: this flow's lights are at 0. Click to let the flow drive them again" : "Passive: put this flow's lights to 0 (Keep on or not)"} onClick={() => setPassive(!passive)} />
-        {/* The connections from here (#514): Reconnect all as in Devices, and the groups the lights move through at once. */}
-        <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
-        <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="Light groups" />}>
-          <LightGroups groups={groupsGlance(hw.state?.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} on={hw.state?.groupsOn !== false}
-            onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
-        </Popover>
-        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={tip(stageLayout.on ? "Hide the stage" : "Show the stage", "flows", "stageToggle")} onClick={toggleStage} />
-        <ToolbarSpacer />
-        <span className="fl-time">{fmtClock(runsThis ? runAt : playhead)} / {fmtSeconds(flow.durationMs)}</span>
-        <Button size="sm" variant="quiet" icon="skip-back" label="To the start" disabled={runsThis} onClick={() => { setPlaying(false); setPlayhead(0); }} />
-        <Button size="sm" variant="secondary" icon="mobile" disabled={!proxy || runActive} title="Run on the device from the start: it plays on its own, as on set" onClick={() => void runOnPhone(0)}>Run on device</Button>
-        <Button size="sm" variant="quiet" icon="skip-forward" label="Run on the device from the playhead" disabled={!proxy || runActive} onClick={() => void runOnPhone(playhead)} />
-        <Button size="sm" variant={playing ? "secondary" : "primary"} icon={playing ? "stop" : "play"} disabled={runActive && !runsThis} title={playing ? `${tip("Stop and go back", "flows", "play")}; ${keyFor("flows", "stopHere")} stops here` : proxy ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: without a proxy, on the stage only`} onClick={play}>{runsThis ? "Stop" : playing ? "Stop" : "Play"}</Button>
-      </div>
       {runActive && run && (
         <div className="fl-running"><Banner tone="info" icon="mobile" title={run.phase === "loading" ? "Starting on the device…" : `Running on the device: ${run.name ?? "a flow"}`} action={<Button size="sm" icon="stop" onClick={() => requestRun({ type: "stop" })}>Stop</Button>}>
-          {runsThis ? `The device plays it on its own; this flow is locked until it stops (${keyFor("flows", "play")}). The playhead follows the device.` : "Play and Live are off while the device runs a flow."}
+          {runsThis ? `The device plays it on its own; this flow is locked until it stops (${keyFor("flows", "play")}). The playhead follows the device.` : "It drives the lights until it is stopped: Live and Passive are off here meanwhile, and Play moves the stage only."}
         </Banner></div>
       )}
       {run?.phase === "error" && run.flow === f.id && <div className="fl-running"><Banner tone="danger" title={run.error ?? "Not started on the device"} /></div>}
@@ -603,7 +595,6 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
         <Popover maxWidth={460} trigger={<Button size="sm" variant="quiet" icon="sliders" iconAfter="chevron-down">Customize</Button>}>
           <Customize models={[...new Set(body.tracks.map((t) => t.model))]} />
         </Popover>
-        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" title={tip("Show the flow's stage above the tracks", "flows", "stageToggle")} onClick={toggleStage}>Stage</Button>
       </div>
       {/* Size (#426): two grouped boxes, each a slider and its Fit. */}
       <div className="fl-size" role="group" aria-label="Timeline width">
@@ -632,41 +623,55 @@ function FlowEditor({ f, projectId, active, list, onNew, onGone }: { f: FileRec;
     </div>
   );
 
-  const props = (
-    <div className="fl-props">
-      <label className="hw-ctl"><small>Name</small><TextInput size="sm" value={f.name} required disabled={readonly} maxLength={120} onCommit={(to) => store.rename(f, to, lock.editing ? lock.holder : undefined).catch(toastError)} /></label>
-      <label className="hw-ctl"><small>Length (s)</small>{/* Taken on Enter or on leaving the field, never while typing: a shorter length cuts what lies past it, and "20" typed over "30" passes through 2 seconds. */}
-        <NumberInput size="sm" commitOnBlur value={body.durationMs / 1000} step={1} min={1} max={FLOW_MAX_MS / 1000} disabled={readonly} onChange={setLength} /></label>
-      <Switch checked={body.loop} disabled={readonly} onChange={(on: boolean) => change((b) => ({ ...b, loop: on }))}>Loop</Switch>
-      <div className="hw-row">
-        <Button size="sm" variant="secondary" icon="copy" onClick={() => void duplicate()}>Duplicate</Button>
-        <Button size="sm" variant="danger" icon="trash" disabled={!lock.editing} onClick={() => void remove()}>Delete…</Button>
-      </div>
-    </div>
-  );
-
-  const [panels, setPanels] = usePanels("flows", PANELS);
+  const [panels, setPanels, resetPanels] = usePanels("flow", PANELS);
   // What is chosen on the stage shows its panel.
-  useEffect(() => { if (stageSel) setPanels(dockShow(panels, "chosen", false)); }, [stageSel?.kind, stageSel && (stageSel.kind === "light" ? stageSel.track : stageSel.ids.join(","))]);
-  const lightsPlaced = stage.lights.length;
+  useEffect(() => { if (stageSel) setPanels(dockShow(panels, "properties", false)); }, [stageSel?.kind, stageSel && (stageSel.kind === "light" ? stageSel.track : stageSel.ids.join(","))]);
   const dock: DockPanel[] = [
-    { id: "flows", title: "Flows", icon: "timeline", actions: onNew ? <Button size="sm" variant="quiet" icon="plus" onClick={onNew}>New flow</Button> : undefined, body: <>{list}{props}</> },
-    { id: "view", title: "View", icon: "eye", fit: true, body: viewPanel },
-    { id: "place", title: "Place a light", icon: "light-fixture", actions: <small className="fl-st__count">{lightsPlaced} placed</small>, body: <PlacePalette flow={flow} stage={stage} editing={!readonly} at={draw.at} onPlace={place} onLocate={locate} /> },
+    { id: "place", title: "Place a light", icon: "light-fixture", actions: <small className="fl-st__count">{stage.lights.length} placed</small>, body: <PlacePalette flow={flow} stage={stage} editing={!readonly} at={draw.at} onPlace={place} onLocate={locate} /> },
     { id: "layers", title: "Layers", icon: "layers", body: <PropertyList inert={readonly} className={cx(readonly && "dr-readonly")}><DrawLayers draw={draw} /></PropertyList> },
-    { id: "chosen", title: "Selected", icon: "cursor", body: chosen },
+    { id: "properties", title: "Properties", icon: "info", body: chosen },
+    { id: "view", title: "View", icon: "eye", fit: true, body: viewPanel },
   ];
+  /** Live and Passive belong to the flow that drives, and to nothing while the device runs one. */
+  const off = !mine || runActive;
   return (
-    <div className="oc-app">
-      <Toolbar>
-        <Icon name="timeline" size={20} /><strong className="st-title">{f.name}</strong>
-        <Badge>{count(body.tracks.length, "track")}</Badge>
-        <ToolbarSpacer />
+    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
+      lock={<LockControl what="flow" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
+      saved={<SavedMark state={status} />}
+      tools={<>
+        <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "flows", "undo")} disabled={readonly || !history.canUndo} onClick={() => undo()} />
+        <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "flows", "redo")} disabled={readonly || !history.canRedo} onClick={() => redo()} />
+      </>}
+      views={<>
+        <span className={cx("fl-drive", drives && "is-on")}><i />{drives ? (runActive ? "Runs on the device" : "Drives the lights") : runActive ? `“${run?.name ?? "A flow"}” runs on the device` : driver ? `“${driver.name}” drives the lights` : "Nothing drives the lights"}</span>
+        {!mine && <Button size="sm" disabled={runActive} title={runActive ? "The device runs a flow: stop it first" : "Live, Play, Passive and Run on device go to this flow"} onClick={() => void driveFromHere()}>Drive from here</Button>}
         <span className={cx("lay-pill", proxy ? "is-preview" : "is-none")}><i />{proxy ? `Proxy: ${hw.state!.phone.name || "a device"}` : "No proxy"}</span>
-        <LockControl what="flow" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />
-      </Toolbar>
-      <Dock panels={dock} layout={panels} onLayoutChange={setPanels} zoneSizes={{ left: 280, right: 340, bottom: 280 }}>{centre}</Dock>
-      <StatusBar>{count(body.tracks.length, "track")} · {count(body.tracks.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""} · {!lock.editing ? (lock.live ? "Read-only, live" : "Read-only · updated every 5 s") : status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : "Saved"}</StatusBar>
-    </div>
+        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={tip(stageLayout.on ? "Hide the stage" : "Show the stage", "flows", "stageToggle")} onClick={toggleStage} />
+      </>}
+      menu={[
+        { id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, { separator: true },
+        { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, disabled: !lock.editing, run: () => void flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close(); }) },
+      ]}
+      second={<>
+        <Segmented label="Click on a lane" value={mode} onChange={(v: string) => setMode(v as "select" | "insert")} options={[{ value: "select", icon: "cursor", title: `${tip("Select", "flows", "selectMode")}: clicks select, never add` }, { value: "insert", icon: "plus", title: `${tip("Insert", "flows", "insertMode")}: a click on a lane adds a keyframe; ${keyFor("flows", "add")} adds in Select too` }]} />
+        <Switch checked={live && !off} disabled={off} onChange={setLive}>Live</Switch>
+        <Button size="sm" variant={passive ? "secondary" : "quiet"} selected={passive} disabled={off} icon="moon" label={passive ? "Passive: this flow's lights are at 0. Click to let the flow drive them again" : "Passive: put this flow's lights to 0 (Keep on or not)"} onClick={() => setPassive(!passive)} />
+        {/* The connections from here (#514): Reconnect all as in Devices, and the groups the lights move through at once. */}
+        <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
+        <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="Light groups" />}>
+          <LightGroups groups={groupsGlance(hw.state?.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} on={hw.state?.groupsOn !== false}
+            onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
+        </Popover>
+        <ToolbarSpacer />
+        <span className="fl-time">{fmtClock(runsThis ? runAt : playhead)} / {fmtSeconds(flow.durationMs)}</span>
+        <Button size="sm" variant="quiet" icon="skip-back" label="To the start" disabled={runsThis} onClick={() => { setPlaying(false); setPlayhead(0); }} />
+        <Button size="sm" variant="secondary" icon="mobile" disabled={!proxy || off} title="Run on the device from the start: it plays on its own, as on set" onClick={() => void runOnPhone(0)}>Run on device</Button>
+        <Button size="sm" variant="quiet" icon="skip-forward" label="Run on the device from the playhead" disabled={!proxy || off} onClick={() => void runOnPhone(playhead)} />
+        <Button size="sm" variant={playing || runsThis ? "secondary" : "primary"} icon={playing || runsThis ? "stop" : "play"} title={playing ? `${tip("Stop and go back", "flows", "play")}; ${keyFor("flows", "stopHere")} stops here` : proxy && !off ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: on the stage only, no light is driven`} onClick={play}>{runsThis || playing ? "Stop" : "Play"}</Button>
+      </>}
+      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 280, right: 340, bottom: 280 }, panels: dock }}
+      status={<>{count(body.tracks.length, "track")} · {count(body.tracks.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""}{lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"}</>}>
+      {centre}
+    </AppFrame>
   );
 }
