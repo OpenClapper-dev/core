@@ -72,7 +72,7 @@ A checklist for the device that goes on set, tablet and phone each, the day befo
 **Without one** (flight mode, then Bluetooth on again; not the app's offline mode, which tests less)
 
 7. The banner says "Offline" within half a minute.
-8. Shot list: opens on its day, with pictures, sun times and the forecast's age. Mark a shot done and one skipped, move one, set a duration, add a block. "Not sent yet" shows.
+8. Shot list: opens on its day, with pictures, sun times and the forecast's age. Mark a shot done and one skipped, move one, set a duration, add a block. Each carries a crossed-out cloud, and "… changes not sent yet" stands under the header.
 9. A shot's sheet: the pictures, a progression plays through with every picture and composition.
 10. Shots, Sets, Locations: open three shots with a progression, a sketch and a photo. Rename one, add a photo to one. No tile says "Not kept on this device".
 11. Media: scroll through; open a photo full screen (zoomed in it stays at its preview).

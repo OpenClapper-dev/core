@@ -125,13 +125,15 @@ export function ShotItem({ r, shot, files, name, own, id, no, facts, light, lit,
     <View style={s.line1}>
       <IdPill id={id} no={no} state={r.state} />
       <Text style={[s.name, x.wide && s.nameWide, r.state === "done" && s.nameDone, r.state === "skipped" && s.nameSkipped]} numberOfLines={1}>{name}</Text>
+      {/* Beside the name, where it shows on a row that is out of its light too and takes no room from the facts. */}
+      {x.wide && x.pending && <View accessible accessibilityLabel="Not sent yet"><Icon name="cloud-off" size={20} color={c.text} /></View>}
     </View>
   );
   const menu = x.onMenu && <IconButton plain icon="more-vertical" label={`More for ${short}`} onPress={x.onMenu} />;
   const tag = lit && <LightTag light={light} bare />;
   const second = problem ? <Problem text={problem} />
     : x.arrange ? <Text style={s.text2} numberOfLines={1}>{left ? "" : `${STATE_LABELS[r.state]} · `}{x.slot ? `${range(x.slot)} · ` : ""}{mins(r.minutes)}</Text>
-    : x.wide ? <View style={s.line2}>{x.pending && <StateWord state="left" pending />}{tag}<Text style={[s.text2, { flexShrink: 0, maxWidth: "62%" }]} numberOfLines={1}>{[own, facts.set ?? (shot ? "No set" : null)].filter(Boolean).join(" · ")}</Text><Chips chips={facts.chips} /></View>
+    : x.wide ? <View style={s.line2}>{tag}<Text style={[s.text2, { flexShrink: 0, maxWidth: "62%" }]} numberOfLines={1}>{[own, facts.set ?? (shot ? "No set" : null)].filter(Boolean).join(" · ")}</Text><Chips chips={facts.chips} /></View>
     : !left ? <StateWord state={r.state} pending={x.pending} />
     : <View style={s.line2}>{x.pending && <Icon name="cloud-off" size={16} />}{x.slot && <Text style={s.strong}>{clockOf(x.slot.start)}</Text>}<Text style={s.text2} numberOfLines={1}>{mins(r.minutes)}</Text>{tag}</View>;
   return (
