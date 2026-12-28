@@ -1,21 +1,23 @@
 // Compositions and templates as the Studio reads them (docs/features/compositions.md): one reader per state of the files,
 // so every window, card and picture shares what was worked out.
-import { BOARD_UNIT, drawings, holdsComposition, seated, templateOf, type Drawing, type Drawings, type DrawObject, type TemplateBody } from "@openclapper/model";
+import { BOARD_UNIT, drawings, holdsComposition, partsShown, roomOf, seated, templateOf, type Drawing, type Drawings, type DrawObject, type TemplateBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { labelOf } from "../props";
 
 export type Files = ReadonlyMap<string, FileRec>;
 /** What is placed as a composition: one, or a template, which makes an instance. */
 export const PLACES: readonly string[] = ["composition", "template"];
-const readers = new WeakMap<object, Drawings>();
+const readers = new WeakMap<object, { shows: string; read: Drawings }>();
 /** The reader of these files. */
 export function readerIn(files: Files): Drawings {
   let r = readers.get(files);
-  if (!r) readers.set(files, r = drawings(files));
-  return r;
+  const shows = partsShown();
+  if (r?.shows !== shows) readers.set(files, r = { shows, read: drawings(files) });
+  return r.read;
 }
 /** Stored objects, each placed composition with the box its original has now. */
-export const fitted = (objects: readonly DrawObject[], files: Files, aspect: number): DrawObject[] => objects.map((o) => (o.kind === "file" && o.file ? seated(o, readerIn(files).of(o.file)?.box ?? null, aspect) : o));
+export const fitted = (objects: readonly DrawObject[], files: Files, aspect: number): DrawObject[] => objects.map((o) => (o.kind === "file" && o.file ? seated(o, boxIn(o.file, files), aspect) : o));
+const boxIn = (id: string, files: Files) => { const d = readerIn(files).of(id); return d && roomOf(d); };
 /** A drawing being edited, as whoever places it will see it. */
 export function drawingOf(body: Record<string, unknown>, files: Files): Drawing | null {
   const id = "edited", with_ = new Map<string, FileRec>(files);

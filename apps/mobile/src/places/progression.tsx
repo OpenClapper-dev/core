@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Animated, PixelRatio, Pressable, ScrollView, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { allClips, coverTime, edgeFrom, emptyTracks, hasClips, lengthOf, pictureBox, pictureIn, shapeAt, stageTheme, throughFrame, tracksOf, type Clip } from "@openclapper/model";
+import { allClips, coverTime, edgeFrom, emptyTracks, hasClips, lengthOf, markingOf, pictureBox, pictureIn, shapeAt, stageTheme, throughFrame, tracksOf, type Clip } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { kindOf } from "../browse/kinds";
 import { roomOf } from "../drawing/box";
@@ -84,7 +84,7 @@ function CompositionClip({ c, value, w, h, ink, files }: ClipProps & { ink: Ink;
   const d = compositionsIn(files).of(c.file), room = clipRoom(c, d), unit = unitOn(w);
   return (
     <Moving c={c} value={value} w={w} h={h} bw={room.w * unit} bh={room.h * unit}
-      draw={(_laid, vw, vh) => (d ? <CompositionArt d={d} room={room} w={vw} h={vh} ink={ink} /> : <NoPicture icon="alert" says="Missing file" width={vw} height={vh} />)} />
+      draw={(_laid, vw, vh) => (d ? <CompositionArt d={d} how={markingOf(c)} room={room} w={vw} h={vh} ink={ink} /> : <NoPicture icon="alert" says="Missing file" width={vw} height={vh} />)} />
   );
 }
 /** An object drawn on a track: its text, shape, stroke or stencil. */

@@ -1,6 +1,6 @@
 # Compositions and templates
 
-> Decided in [#616](https://github.com/OpenClapper-dev/core/issues/616) (comments of 2026-12-28). The core part: drawings. Lights on a composition, and compositions on a flow's stage, come with the Flows extension's own step.
+> Decided in [#616](https://github.com/OpenClapper-dev/core/issues/616) (comments of 2026-12-28). The core is the drawing; the Flows extension puts [lights](#lights-packagesext-flowssrclightsts) on it.
 
 A **composition** is a drawing made once and used in many places: a floor plan, a car, a set. It is placed in [sketches](sketch.md), on [boards](board.md), on the stage of a [progression or a timeline](timeline.md) and in other compositions, any number of times. Everywhere it is one piece that follows its original. It has no paper and no background: it is see-through like a PNG, and as large as what is drawn.
 
@@ -18,7 +18,7 @@ A **template** is drawn the same way and says what differs: what it **exposes** 
 - **Values**: `{ text, em?, lines? }` (the text's width in sizes of its letters and its wrapped lines, since only an editor measures letters), `{ colour }` (a shape's fill where the template has one, else its line; a text's letters), `{ shown }`, `{ file }`. A value of something that is not exposed any more does nothing.
 - **References**: `placed` for each composition placed in it, once (an instance: each it swaps in), then the instance's template as `target`. The Worker checks that they fit the body, that only compositions are placed and that `of` is a template.
 - **No circles**: a composition that comes to itself through what is placed in it, a template or a swapped composition is refused with `400` (`assertNoCircle`; clients ask `holdsComposition` first). What an instance swaps away still counts, and so do files in the recycle bin: both can come back.
-- **`ext`** is what extensions add, by their id. An extension registers how its part is checked (`registerCompositionPart`), told whether it stands in a composition, a template or an instance. It never counts for the size.
+- **`ext`** is what extensions add, by their id. An extension registers its part (`registerCompositionPart`): how it is checked, told whether it stands in a composition, a template or an instance; the **marks** it puts on the drawing and the plain objects that stand for one; and what becomes of its data when an instance leaves its template (`leave`), a composition becomes a template's first instance (`split`) or a placed one is taken apart in another (`take`). It never counts for the size. A project without the extension shows nothing of it, and nothing is lost.
 - Both types are edited under a [lock](sketch.md#the-edit-lock-appsworkersrcsketchests) and have a stored picture.
 
 ## In the Studio: the Compositions app (`apps/studio/src/apps/CompositionApp.tsx`, `composition/`)
@@ -32,6 +32,23 @@ A **template** is drawn the same way and says what differs: what it **exposes** 
 - **An instance's window** shows the drawing read-only beside the form of what it sets. A click on an exposed part goes to its row; the arrow beside a value goes back to the template's. A swap is chosen in the docked Files panel or dragged onto its row. It has its name, **Open the template** and **Detach from the template**: a drawing of its own from then on, in which compositions go on following theirs.
 - **Make a template of it…** (the window's menu): the drawing goes to a new template and this composition becomes its first instance, so it stays in all its places.
 - **Deleted**: where it is placed its box says "Missing file" (or that it is in the recycle bin, with **Restore it**), and it is back once restored. A template with instances asks first, naming them: without it they have no drawing. Deleted for good, their drawing is lost.
+
+## Lights (`packages/ext-flows/src/lights.ts`)
+
+With the **Flows** extension on, a composition and a template carry lights (#616); without it they are only drawings and the tools for lights are not there. A light has a name, a model of the catalogue, a colour, how it is mounted and how wide its beam is drawn, as a light on a flow's [stage](flows.md) has, and it names the **device** it drives. In a flow each of them is a track.
+
+| Kept under `ext.flows` | What |
+| --- | --- |
+| A composition | `{ lights, removed? }`: each `{ id, name, model, color?, x, y, rot, mount?, angle?, device? }` on the composition's plane; `removed`: lights taken away that flows still have keyframes for |
+| A template | the same without devices: its lights are slots, without a default |
+| An instance | `{ devices }`: a device by the id of the template's light |
+
+- **In the window** (`apps/studio/src/ext/flows/compositionLights.tsx`): **Add a light** puts one in the middle of what is seen; it is moved and turned on the drawing, and that is all: no handles to size it, no groups, no copy. The panel **Lights** lists them, Properties has the selected one. An instance's form has a device for each light.
+- **A device another composition names** is still offered, with that composition's name beside it. Two on one device are a conflict only inside a flow.
+- **A nested composition keeps its own devices**, also inside a template, and a swap brings the other one's.
+- **Anywhere but in a flow** (a sketch, a board, a stage of clips, another composition, their stored pictures, the phone) lights are symbols with name tags, without any live state. The symbols are as large as the composition is placed; the names keep one size there and stand upright. A switch in the properties of the placed composition hides them (`bare` on the object or the clip).
+- **Detach** leaves the symbols that show as plain drawings; in another composition the lights become that one's own, with their devices. **Make a template of it** moves the lights to the template and the devices to the first instance. A copy keeps the devices.
+- Devices are files of the account, not of the project: a composition names them by id, without a reference, as a flow's track does. One that is gone says "Device gone".
 
 ## Pictures
 
@@ -52,7 +69,7 @@ A progression that has a composition on its stage draws it natively (`drawing/co
 
 ## How one is read
 
-`drawings(files).of(id)` gives a composition as plain objects from the back to the front, everything nested already moved, scaled and turned into its place and an instance's values set, with the box around them. Every renderer draws those, so none of them knows of nesting or templates. A composition that is missing in it stays as an object of the kind `file`, drawn as a missing file. An instance whose template is missing is missing itself.
+`drawings(files).of(id)` gives a composition as plain objects from the back to the front, everything nested already moved, scaled and turned into its place and an instance's values set, with the box around them, and what extensions put on it (`marks`). `inView` and `everything` add the marks as plain objects too. Every renderer draws those, so none of them knows of nesting or templates. A composition that is missing in it stays as an object of the kind `file`, drawn as a missing file. An instance whose template is missing is missing itself.
 
 - **The size** is the box around what is shown: turned things by their corners, lines with their width.
 - **Placed in a sketch or a composition**, the object keeps the part of the original's plane its box shows (`view`). When the original grows, `seated` grows the box by it, so what was drawn before keeps its size and its place.

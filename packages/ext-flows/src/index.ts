@@ -78,4 +78,5 @@ export * from "./edit.ts";
 export * from "./batch.ts";
 export * from "./look.ts";
 export * from "./stage.ts";
+export * from "./lights.ts";
 export * from "./groups.ts";

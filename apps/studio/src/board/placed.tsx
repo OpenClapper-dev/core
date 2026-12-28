@@ -1,7 +1,7 @@
 // A file placed on a board (#576, docs/features/board.md): what stands for it, and how it looks. It is read from the
 // project's files every time it is drawn, so it follows its file. The board's picture (render.ts) draws the same thing.
 import { colorCss, cx, Icon, type IconName } from "@openclapper/design";
-import { BOARD_REACH, BOARD_UNIT, fileLayout, pictureIn, throughFrame, type Drawing, type FileLayout, type FrameRect, type PhotoFrame, type PresetBody, type DrawObject, type Through } from "@openclapper/model";
+import { BOARD_REACH, BOARD_UNIT, fileLayout, MARK_LETTERS, markingAt, pictureIn, roomOf, type Marking, throughFrame, type Drawing, type FileLayout, type FrameRect, type PhotoFrame, type PresetBody, type DrawObject, type Through } from "@openclapper/model";
 import { newId, toEdit, toStore, type Obj } from "@openclapper/draw";
 import type { FileRec } from "../api";
 import { DrawingArt } from "../composition/Art";
@@ -52,7 +52,7 @@ export function placedOf(o: Pick<Obj, "file" | "through">, { map, bin, presets }
     return { label: was ? `${labelOf(was)} · in the recycle bin` : "Missing file", glyph: "warning", color: 0, aspect: null };
   }
   if (f.type === "composition") {
-    const drawing = readerIn(map).of(f.id), box = drawing?.box, slate = fileSlate(f);
+    const drawing = readerIn(map).of(f.id), box = drawing && roomOf(drawing), slate = fileSlate(f);
     return { file: f, label: labelOf(f), glyph: slate.glyph, color: slate.color, clear: true, drawing, aspect: box ? box[2] / box[3] : drawing ? 4 / 3 : null };
   }
   const { glyph, color } = fileSlate(f), from = pictureOf(f, map), pic = from ? map.get(from) : undefined, seen = from ? see(from, map) : null;
@@ -78,6 +78,9 @@ export const needsLarge = (l: FileLayout, p: Placed, scale: number) => (l.pictur
 const pct = (v: number) => `${v * 100}%`;
 export const boxIn = (r: FrameRect) => ({ left: pct(r.x), top: pct(r.y), width: pct(r.w), height: pct(r.h) });
 
+/** How the lights of a composition are drawn in its frame; null: hidden. */
+export function boardMarking(o: Pick<Obj, "rot" | "bare">, p: Placed, l: FileLayout): Marking | null { const view = p.drawing && roomOf(p.drawing); return view ? markingAt({ w: l.picture.w / BOARD_UNIT, rot: o.rot, bare: o.bare }, view, MARK_LETTERS) : null; }
+
 /** A placed file in its box: a frame in its type's colour, a bar with its icon and label, its picture. Sizes are px of the board, so it zooms with it.
  * `unlinked`: it lies in an area it is not linked to; `outside`: it is linked to one it lies outside of; both in words. */
 export function FileView({ o, p, scale, unlinked, outside }: { o: Obj; p: Placed; scale: number; unlinked?: string; outside?: string }) {
@@ -87,8 +90,8 @@ export function FileView({ o, p, scale, unlinked, outside }: { o: Obj; p: Placed
       <span className="bd-file__bar" style={{ height: `${l.bar - l.edge}px`, fontSize: `${l.letters}px`, padding: `0 ${l.letters * 0.5}px`, gap: `${l.letters * 0.45}px` }}>
         <Icon name={p.glyph} size={l.letters * 1.25} /><span>{p.label}</span>{!unlinked && outside && <Icon name="link" size={l.letters * 1.15} />}
       </span>
-      <span className={p.clear ? "bd-file__pic is-clear" : "bd-file__pic"}>
-        {p.drawing !== undefined ? <DrawingArt d={p.drawing} label="Its template is missing" /> : p.small ? <img src={p.small} alt="" draggable={false} decoding="async" style={boxIn(at)} /> : <Icon name={p.file ? p.glyph : "file"} size={Math.min(l.picture.w, l.picture.h) * 0.3} />}
+      <span className={cx("bd-file__pic", p.clear && "is-clear", p.drawing && "is-drawn")}>
+        {p.drawing !== undefined ? <DrawingArt d={p.drawing} label="Its template is missing" how={boardMarking(o, p, l)} /> : p.small ? <img src={p.small} alt="" draggable={false} decoding="async" style={boxIn(at)} /> : <Icon name={p.file ? p.glyph : "file"} size={Math.min(l.picture.w, l.picture.h) * 0.3} />}
         {/* Over the small one, which stays until it is there. */}
         {large && <img key={p.large} src={p.large} alt="" draggable={false} decoding="async" style={boxIn(at)} />}
         {/* Over a photo the frames have the colours of a dark ground, as in the framing. */}

@@ -76,3 +76,17 @@ test("both are edited under a lock and keep a picture", async () => {
     expect(files.find((f) => f.id === id)?.rendered).toBe(true);
   }
 });
+
+test("lights (Flows): devices in a composition, slots in a template, an instance sets them; a copy keeps them, and nothing refers to a device", async () => {
+  const light = { id: "key", name: "Key", model: "aputure-mc", x: 0.1, y: 0.1, rot: 0 }, device = uuid(), withLights = (lights: unknown[]) => ({ body: { objects: [obj("r")], ext: { flows: { lights } } } });
+  const a = await make("composition", withLights([{ ...light, device }])), t = await make("template", { body: { ...withLights([light]).body, exposed: [] } });
+  expect((await put(t, { body: { ...withLights([{ ...light, device }]).body, exposed: [] } }, 400)).error).toMatch(/slot/);
+  expect((await put(a, withLights([{ ...light, model: "bmd-pocket-6k" }]), 400)).error).toMatch(/light model/);
+  const i = await make("composition", { ...of(t), body: { of: t, values: {}, ext: { flows: { devices: { key: device } } } } });
+  expect((await put(i, { ...of(t), body: { of: t, values: {}, ext: { flows: { lights: [light] } } } }, 400)).error).toMatch(/devices of its template's lights/);
+  const copy = uuid();
+  await ok(api(u.token, "POST", `/api/files/${a}/duplicate`, { id: copy }), 201);
+  const got = (await ok<{ file: F & { body: { ext: unknown } } }>(api(u.token, "GET", `/api/files/${copy}`))).file;
+  expect(got.body.ext).toEqual({ flows: { lights: [{ ...light, device }] } });
+  expect(got.refs).toEqual([]);
+});

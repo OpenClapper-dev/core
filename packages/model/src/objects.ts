@@ -59,6 +59,8 @@ export interface DrawObject {
    * units), so what is drawn keeps its size and its place when the original grows.
    */
   view?: [number, number, number, number];
+  /** A placed composition without what extensions put on it: its lights are not shown here. Absent: they are. */
+  bare?: true;
   through?: Through;
   /** An area (#590, on a board only): what it does with a file dropped into it. Absent: nothing, it is a section with a title (`name`, in the colour `stroke`). */
   link?: AreaLink;
@@ -125,6 +127,7 @@ export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string
   if (o.link !== undefined) { const e = o.kind === "area" ? areaLinkError(o.link) : "only an area is linked"; if (e) return e; }
   if (o.kind === "file" ? !(o.file === null || (typeof o.file === "string" && UUID.test(o.file))) : o.file !== undefined) return "a placed file names a file, or none when it is gone";
   if (o.view !== undefined && !(o.kind === "file" && Array.isArray(o.view) && o.view.length === 4 && o.view.every((v, i) => (i < 2 ? num(v, -4000, 4000) : num(v, 1e-6, 8000))))) return "a placed composition shows a part of its plane: x, y, width and height";
+  if (o.bare !== undefined && !(o.kind === "file" && o.bare === true)) return "only a placed composition hides what is on it";
   if (o.through !== undefined && !(o.kind === "file" && isObj(o.through) && Object.keys(o.through).length === 2 && typeof o.through.frame === "string" && LOCAL_ID.test(o.through.frame) && (o.through.as === "crop" || o.through.as === "outline"))) return "a placed photo is shown through a frame, cut to it or outlined";
   if (o.rot !== undefined && !num(o.rot, -3600, 3600)) return "rotation is degrees";
   if (o.pen !== undefined && !(PEN_TYPES as readonly unknown[]).includes(o.pen)) return "a pen is one of the kinds of pen";

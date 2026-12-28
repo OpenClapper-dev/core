@@ -10,6 +10,7 @@ import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects
 import {
   AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, frameAround, framesOf, pictureOnBoard, linkedByScene, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
   type AreaLink, type AreaObject, type BoardBody, type DrawObject, type LinkEdit, type Through,
+  roomOf,
 } from "@openclapper/model";
 import "./board.css";
 import type { FileRec } from "../api";
@@ -392,7 +393,8 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
           {(!x || opensHere(x.type)) && <Button size="sm" icon="external" disabled={!x} onClick={() => open(o)}>Open</Button>}
           <Button size="sm" selected={replacing === o.id} aria-pressed={replacing === o.id} onClick={() => (replacing === o.id ? setAsking(null) : replace(o.id))}>Replace with…</Button>
         </div>
-        {x?.type === "composition" && <div className="dr-bar"><Button size="sm" variant="quiet" icon="scissors" disabled={!p.drawing?.box} title="Plain drawings here, which do not follow the composition any more" onClick={() => put.detach(o.id)}>Detach</Button></div>}
+        {x?.type === "composition" && p.drawing && p.drawing.marks.length > 0 && put.hiding(o, p.drawing)}
+        {x?.type === "composition" && <div className="dr-bar"><Button size="sm" variant="quiet" icon="scissors" disabled={!p.drawing || !roomOf(p.drawing)} title="Plain drawings here, which do not follow the composition any more" onClick={() => put.detach(o.id)}>Detach</Button></div>}
         {replacing === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
         {lost.length > 0 && <div className="dr-bar"><span className="dr-grow">{says(lost, false)}</span><Button size="sm" icon="link" onClick={() => restore([o])}>Restore link</Button></div>}
         {outside && <p className="dr-note">{outside}</p>}

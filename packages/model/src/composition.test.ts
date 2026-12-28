@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  boxOfDrawn, compositionRefs, detached, drawings, frameAround, gathered, holdsComposition, inView, newInstance, pictureOnBoard, placedAt, registerCompositionPart, seat, seated, templateOf,
-  type CompositionBody, type CompositionFile, type InstanceValue, type Rect, type TemplateBody,
+  boxOfDrawn, compositionRefs, detached, drawings, frameAround, gathered, holdsComposition, inView, newInstance, pictureOnBoard, placedAt, registerCompositionPart, seat, seated, seatMark, showCompositionParts, symbolsOf, takeParts, templateOf,
+  type CompositionBody, type CompositionFile, type CompositionPart, type InstanceValue, type Rect, type TemplateBody,
 } from "./composition.ts";
 import { checkFile, fileType } from "./files.ts";
 import type { DrawObject } from "./objects.ts";
@@ -47,6 +47,36 @@ test("a body: objects and compositions, or a template and values; the references
   assert.match(check("composition", { of: T, values: { paint: { shown: true, colour: 1 } } })!, /an instance sets/);
 });
 
+/** What a test extension puts on a composition: lamps, each at a point; an instance only counts them. */
+interface Lamp { id: string; x: number; y: number; rot?: number }
+const LAMPS: CompositionPart = {
+  id: "lamps", label: "Lamps", check: (d, at) => (Array.isArray(d) && at !== "instance" ? null : "lamps are a list"),
+  marks: (own, base) => ((base === undefined ? own : base) as Lamp[] | null ?? []).map((l) => ({ ...l, data: l.id })),
+  symbol: (m, how) => [obj(`${m.id}.s`, m.x, m.y, how.letters ?? 0.01, 0.01)],
+  leave: (_own, base) => base, split: (d) => [d, undefined],
+  take: (d, marks, newId) => [...((d as Lamp[] | undefined) ?? []), ...marks.map((m) => ({ id: newId("l"), x: m.x, y: m.y }))],
+};
+test("marks of a shown extension are read through nesting, moved, turned and scaled, and never count for the size", () => {
+  registerCompositionPart(LAMPS);
+  const files = new Map([
+    [A, file("composition", { objects: [obj("r", 0, 0, 0.2, 0.1)], ext: { lamps: [{ id: "l", x: 0.2, y: 0.05 }] } })],
+    [B, file("composition", { objects: [put("p", A, 1, 1, 0.4, 0.2, { rot: 90 }), put("q", A, 2, 2, 0.2, 0.1, { bare: true })] })],
+  ]);
+  showCompositionParts([]);
+  assert.deepEqual(drawings(files).of(B)!.marks, [], "an extension that is off shows nothing");
+  showCompositionParts(["lamps"]);
+  const d = drawings(files).of(B)!, [m, hidden] = d.marks;
+  assert.deepEqual([m.id, m.k, m.rot, m.bare, hidden.id, hidden.bare], ["p.l", 2, 90, false, "q.l", true]);
+  // The lamp stood at the middle of the right edge; turned by 90° it is below the middle.
+  close(m.x, 1.2); close(m.y, 1.3);
+  assert.deepEqual(d.box, drawings(new Map([...files, [A, file("composition", { objects: [obj("r", 0, 0, 0.2, 0.1)] })]])).of(B)!.box);
+  assert.equal(symbolsOf(d).length, 1, "the hidden one is not drawn");
+  assert.equal(inView(d, d.box!, null).length, d.objects.length);
+  const taken = takeParts(undefined, [seatMark(m, d.box!, { x: 0, y: 0, w: d.box![2], h: d.box![3] }, 1)], (p = "") => `${p}1`);
+  assert.equal((taken!.lamps as Lamp[])[0].id, "l1");
+  showCompositionParts([]);
+});
+
 test("a template exposes what an object of it has, each once, with a name", () => {
   const t = (exposed: object[]) => check("template", { ...TEMPLATE, exposed }), e = TEMPLATE.exposed[0];
   assert.equal(check("template", TEMPLATE), null);
@@ -57,8 +87,8 @@ test("a template exposes what an object of it has, each once, with a name", () =
 });
 
 test("what an extension adds is checked by it, and nobody else's is taken", () => {
-  assert.match(check("composition", { objects: [], ext: { lamps: [] } })!, /no extension adds "lamps"/);
-  registerCompositionPart({ id: "lamps", check: (d, at) => (Array.isArray(d) && at !== "instance" ? null : "lamps are a list") });
+  assert.match(check("composition", { objects: [], ext: { horns: [] } })!, /no extension adds "horns"/);
+  registerCompositionPart(LAMPS);
   assert.equal(check("composition", { objects: [], ext: { lamps: [1] } }), null);
   assert.equal(check("template", { objects: [], exposed: [], ext: { lamps: [1] } }), null);
   assert.match(check("composition", { of: T, values: {}, ext: { lamps: [1] } })!, /lamps are/);
@@ -142,7 +172,7 @@ test("detached, a turned and scaled one comes out where it stood, also what is n
 
 test("made of a selection it stands where that was, on a paper of any shape", () => {
   const aspect = 16 / 9, on = [obj("a", 0.2, 0.3, 0.1, 0.2, { width: 4 }), obj("t", 0.5, 0.5, 0.1, 0.05, { kind: "text", text: "x", size: 20, group: "elsewhere" })];
-  const g = gathered(on, 1920, aspect), d = { objects: g.objects, box: boxOfDrawn(g.objects) };
+  const g = gathered(on, 1920, aspect), d = { objects: g.objects, box: boxOfDrawn(g.objects), marks: [] };
   same(g.objects[0], { w: 0.192, h: (0.2 * 1080) / 1000, width: 7.68 });
   assert.equal(g.objects[1].group, undefined);
   d.box!.forEach((v, i) => close(v, g.place.view[i]));
@@ -153,7 +183,7 @@ test("made of a selection it stands where that was, on a paper of any shape", ()
 test("put down at its own size, and drawn into a box of its own", () => {
   const p = placedAt([0, 0, 0.192, 0.108], [0.5, 0.5], 1920, 16 / 9);
   same(p, { x: 0.45, y: 0.45, w: 0.1, h: 0.1 });
-  same(inView({ objects: [obj("a", 0.1, 0.1, 0.1, 0.1, { width: 2 })] }, [0, 0, 0.2, 0.4])[0], { x: 0.5, y: 0.25, w: 0.5, h: 0.25, width: 10 });
+  same(inView({ objects: [obj("a", 0.1, 0.1, 0.1, 0.1, { width: 2 })], box: null, marks: [] }, [0, 0, 0.2, 0.4])[0], { x: 0.5, y: 0.25, w: 0.5, h: 0.25, width: 10 });
 });
 
 test("a frame on a board around a picture, and back", () => {

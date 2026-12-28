@@ -1,5 +1,5 @@
 import { Button, ColorChooser, CollectionTag, colorCss, PropertyRow, PropertySection, Segmented } from "@openclapper/design";
-import { describePhotoFrame, framesOf, isCompositionType, TAKEN, type PhotoFrame } from "@openclapper/model";
+import { describePhotoFrame, framesOf, isCompositionType, pictureView, TAKEN, type Drawing, type PhotoFrame } from "@openclapper/model";
 import { usePending } from "./saving";
 import { renderUrl, type FileRec } from "./api";
 import { bodyOf, collectionOf, photosOf, setColor, setOrder, tintOf } from "./collections";
@@ -97,7 +97,7 @@ export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<
     return photo ? thumbOf(photo, files, map) : null;
   }
   // A composition or a template once it was drawn; with nothing in it, none.
-  if (isCompositionType(f.type)) return f.rendered && readerIn(map).of(f.id)?.box ? renderUrl(f, "thumbnail") : null;
+  if (isCompositionType(f.type)) return f.rendered && hasPicture(readerIn(map).of(f.id)) ? renderUrl(f, "thumbnail") : null;
   // A board once it was saved; one with nothing on it has no picture.
   if (f.type === "board") return f.rendered && (f.body as { objects?: unknown[] } | undefined)?.objects?.length ? renderUrl(f, "thumbnail") : null;
   // A progression or a timeline: the stage at its start, once it was drawn; until then the first picture on it.
@@ -109,3 +109,4 @@ export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<
   const to = c ? map.get(c.to) : undefined;
   return to && to.type !== f.type ? thumbOf(to, files, map) : null;
 }
+const hasPicture = (d: Drawing | null) => !!d && !!pictureView(d);

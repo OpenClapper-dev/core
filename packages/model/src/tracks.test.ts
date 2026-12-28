@@ -242,7 +242,7 @@ test("a composition's clip taken apart: each part goes where the whole took it",
   const box: Rect = [0, 0, 0.4, 0.2], stage = 16 / 9, part = (id: string, x: number): DrawObject => ({ id, kind: "rect", name: id, x, y: 0, w: 0.1, h: 0.2, stroke: 1, width: 2, opacity: 1, visible: true, locked: false });
   const c: Clip = { ...fileClip("c", "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a01", 500, 2000), keys: { place: [{ at: 0, v: [0.2, 0.5] }, { at: 1000, v: [0.8, 0.5] }], rot: [{ at: 0, v: 0 }, { at: 1000, v: 90 }], size: [{ at: 0, v: 1 }, { at: 1000, v: 2 }] } };
   let n = 0;
-  const d = { objects: [part("l", 0), part("r", 0.3)], box }, out = detachClip(c, d, stage, () => `n${n++}`);
+  const d = { objects: [part("l", 0), part("r", 0.3)], box, marks: [] }, out = detachClip(c, d, stage, () => `n${n++}`);
   assert.deepEqual(out.map((x) => [x.kind, x.at, x.ms, x.name]), [["drawn", 500, 2000, "l"], ["drawn", 500, 2000, "r"]]);
   for (const t of [0, 1000, 1500]) out.forEach((x, i) => {
     const whole = placementAt(c, t), o = seat(d.objects[i], box, compositionBox(whole, box, undefined, stage), stage), s = shapeAt(x, placementAt(x, t));
