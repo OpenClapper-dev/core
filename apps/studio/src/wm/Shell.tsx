@@ -250,7 +250,7 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
           if (!def) return null;
           const App = def.component;
           return (
-            <Window key={w.id} win={w} def={def} focused={w.id === focusedId} away={w.desk !== activeDesk} closing={closing.includes(w.id)}
+            <Window key={w.id} win={w} focused={w.id === focusedId} away={w.desk !== activeDesk} closing={closing.includes(w.id)}
               onClosed={() => { setClosing((c) => c.filter((x) => x !== w.id)); wm.close(w.id); }}>
               {!extensionOn(def.extension) ? <NeedsExtension id={def.extension!} /> : <App win={w} focused={w.id === focusedId} resource={w.resource} projectId={projectId} setTitle={(t) => wm.setTitle(w.id, t)} setRoute={(r) => wm.setRoute(w.id, r)}
                 open={(intent) => { launch(intent); }} close={() => void requestClose(w.id)} />}

@@ -48,6 +48,8 @@ export interface Win {
   stateSeq?: number;
   /** The hash this window shows in the URL while focused (set by the app via replaceRoute). */
   route?: string;
+  /** What goes on in it that the title bar and the taskbar show as a dot on its icon, in words ("Drives the lights"). Not persisted. */
+  mark?: string;
 }
 
 export interface OpenIntent {
@@ -273,6 +275,14 @@ export function setTitle(id: string, title: string) {
   const w = windows.find((x) => x.id === id);
   if (!w || w.title === title) return;
   patch(id, { title });
+  notify();
+}
+
+/** Marks a window, or takes the mark away (null). */
+export function setMark(id: string, mark: string | null) {
+  const w = windows.find((x) => x.id === id);
+  if (!w || (w.mark ?? null) === mark) return;
+  patch(id, { mark: mark ?? undefined });
   notify();
 }
 

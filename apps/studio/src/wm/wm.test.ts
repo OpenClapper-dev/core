@@ -294,3 +294,17 @@ test("split: per desktop, clamped to 20–80 % and to the snapped windows' minim
   assert.equal(wm.getSplit(), 0.3);
   assert.ok(other);
 });
+
+test("a mark is set on a window and taken away; nobody is told twice", () => {
+  fresh();
+  const a = openApp("flows", { resource: { type: "flow", id: "f1" } });
+  let told = 0;
+  const off = wm.subscribe(() => { told++; });
+  wm.setMark(a, "Drives the lights");
+  wm.setMark(a, "Drives the lights");
+  assert.equal(wm.getAllWindows()[0].mark, "Drives the lights");
+  wm.setMark(a, null);
+  assert.equal(wm.getAllWindows()[0].mark, undefined);
+  assert.equal(told, 2);
+  off();
+});

@@ -1,9 +1,13 @@
 /* The flow editor (docs/features/flows.md): the ruler, the marker strip, a lane per track with its keyframes, the
    gaps between them (fade tiles), the intensity graph. Track colours are the categorical ones. */
 .fl-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.fl-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3) var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
 .fl-time { font: var(--weight-medium) var(--font-size-sm)/1 var(--font-mono); color: var(--text-secondary); }
 .fl-scroll { flex: 1; min-height: 0; overflow: auto; }
+/* Who drives the lights: this flow (filled) or another one. */
+.fl-drive { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-pill); color: var(--text-secondary); font: var(--weight-semibold) var(--font-size-xs)/1.4 var(--font-sans); white-space: nowrap; }
+.fl-drive > i { width: 8px; height: 8px; box-sizing: border-box; border: var(--border-w-strong) solid var(--text-secondary); border-radius: 50%; }
+.fl-drive.is-on { border-color: var(--success); background: var(--success-tint); color: var(--text); }
+.fl-drive.is-on > i { border: 0; background: var(--success); }
 /* The banner while the flow runs on the device (not .fl-run: that is an effect's band in a lane). */
 .fl-running { padding: var(--space-3) var(--space-5) 0; }
 /* Zoom: the lanes are --zoom times as wide as the room beside the labels; the labels stay put while it scrolls. */
@@ -125,8 +129,6 @@
 .fl-size .hw-ctl--range { width: 120px; }
 .fl-size__label { color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .fl-row > :first-child { position: sticky; left: 0; z-index: 3; background: var(--surface); }
-.fl-list { display: grid; }
-.fl-props { display: grid; gap: var(--space-3); padding: var(--space-3) var(--space-5) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
 .fl-inspect { display: grid; gap: var(--space-4); padding: var(--space-4) var(--space-5); }
 .fl-inspect .hw-ctl--range { width: 100%; }
 .fl-chan { display: grid; gap: var(--space-3); }

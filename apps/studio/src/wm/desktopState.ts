@@ -8,7 +8,7 @@ import type { Desk, Win, WmSnapshot } from "./wm";
 
 /** 3: the rebuild (desks; app ids of the new catalogue). Layouts of the first app are not read. */
 const VERSION = 3;
-interface Stored { v: number; windows: Omit<Win, "state">[]; zTop: number; focusedId: string | null; desks?: Desk[]; active?: string }
+interface Stored { v: number; windows: Omit<Win, "state" | "mark">[]; zTop: number; focusedId: string | null; desks?: Desk[]; active?: string }
 
 const key = (projectId: string) => `desktop.${projectId}`;
 
@@ -28,7 +28,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let pending: (() => void) | null = null;
 function write(projectId: string, snap: WmSnapshot) {
   // Launch-intent state is transient; a restored window re-derives it.
-  const s: Stored = { v: VERSION, windows: snap.windows.map(({ state: _state, ...w }) => w), zTop: snap.zTop, focusedId: snap.focusedId, desks: snap.desks, active: snap.active };
+  const s: Stored = { v: VERSION, windows: snap.windows.map(({ state: _state, mark: _mark, ...w }) => w), zTop: snap.zTop, focusedId: snap.focusedId, desks: snap.desks, active: snap.active };
   try { localStorage.setItem(key(projectId), JSON.stringify(s)); } catch { /* private mode: layout kept for this session */ }
 }
 

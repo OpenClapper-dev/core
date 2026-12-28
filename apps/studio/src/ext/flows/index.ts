@@ -2,14 +2,20 @@
 // device has its own native editor). Imported only by src/extensions.ts.
 import { registerApp } from "../../apps/registry";
 import { registerPhoneTab } from "../../devices";
-import { registerFileLook, registerMakeable } from "../../fileKinds";
-import { FlowsApp } from "./FlowsApp";
+import { registerFileLook, registerMakeable, registerTypeFacts } from "../../fileKinds";
+import { fmtSeconds } from "@openclapper/ext-flows";
+import { bodyOf } from "./facts";
+import { flowFromRoute, FlowsApp } from "./FlowsApp";
 
 registerApp({
-  id: "flows", name: "Flows", glyph: "bulb", color: 11, tier: "extension", extension: "flows", singleton: true, opens: ["flow"],
+  id: "flows", name: "Flows", glyph: "bulb", color: 11, tier: "extension", extension: "flows", singleton: false, opens: ["flow"],
   defaultSize: { w: 1320, h: 820 }, minSize: { w: 760, h: 480 }, component: FlowsApp,
-  fromRoute: (rest) => ({ resource: rest ? { type: "flow", id: rest } : null }), about: "Timed programmes for lights and cameras",
+  fromRoute: flowFromRoute, about: "Timed programmes for lights and cameras",
 });
 registerFileLook("flow", { glyph: "bulb", color: 11 });
 registerMakeable({ type: "flow", extension: "flows" });
 registerPhoneTab({ id: "flows", label: "Flows", icon: "timeline", extension: "flows" });
+registerTypeFacts("flow", [
+  { key: "length", label: "Length", width: 90, numeric: true, text: (f) => fmtSeconds(bodyOf(f).durationMs), sort: (f) => bodyOf(f).durationMs },
+  { key: "tracks", label: "Tracks", width: 90, numeric: true, text: (f) => String(bodyOf(f).tracks.length), sort: (f) => bodyOf(f).tracks.length },
+]);
