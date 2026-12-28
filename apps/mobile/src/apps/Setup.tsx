@@ -7,6 +7,7 @@ import { isSignedIn, onAuthChange, signedInEmail } from "../auth";
 import { API_URL, isConfigured } from "../config";
 import { device, lenses, lensesOff, renameDevice, reportedModel, setLensOff, setTabs } from "../device";
 import { clearLog, logCount, logText } from "../log";
+import { isAsked } from "../media/available";
 import { setPrefs, usePrefs, usePrefsPending, type Prefs } from "../prefs";
 import { useExtensionsOn, useProject } from "../projects";
 import { setSettings, settings } from "../settings";
@@ -86,7 +87,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
     ...extraMetas.map(({ r, meta }) => ({ id: r.id, icon: r.icon, label: r.label, meta, open: r.open })),
     { id: "camera", icon: "camera", label: "Camera", meta: prefs.lensNames === "phone" ? "Lenses by the phone's names" : "Lenses by focal length" },
     { id: "look", icon: "palette", label: "Appearance", meta: prefs.theme === "auto" ? "Theme follows the device" : prefs.theme === "dark" ? "Dark" : "Light" },
-    { id: "offline", icon: "cloud-off", label: "Offline", meta: local.offlineMode ? "Offline mode is on" : local.keepProject ? "Project kept on this device" : "Off" },
+    { id: "offline", icon: "cloud-off", label: "Offline", meta: [local.offlineMode && "Offline mode is on", project && (isAsked(project.id) ? "Project available offline" : "Project not available offline")].filter(Boolean).join(" · ") || "Off" },
     { id: "log", icon: "notes", label: "Debug log", meta: local.logging ? "Recording" : "Off" },
   ];
   return (
@@ -319,7 +320,7 @@ function LookPage({ back }: { back: () => void }) {
 }
 
 const offlineExtras: ComponentType[] = [];
-/** More switches on the Offline page (keeping the project on the device, with Media). */
+/** More on the Offline page (making projects available offline). */
 export const addOfflineSection = (c: (typeof offlineExtras)[number]) => { offlineExtras.push(c); };
 
 function OfflinePage({ back }: { back: () => void }) {

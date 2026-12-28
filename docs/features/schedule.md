@@ -35,4 +35,4 @@ Studio **Plan** (`apps/studio/src/Plan.tsx`, route `#/plan/<dayId>`), per projec
 
 `shooting_days` + `day_shots` (ordered, `planned_time` HH:MM, notes). `PUT /api/days/:id` replaces the whole day. Shots of another project, or deleted ones, are dropped silently. A shot moved to another project leaves the old project's days. See [api](../api.md).
 
-The phone reads the same days in its [Day tab](day-mode-offline.md).
+The first app's phone read the same days in its Day tab (its page is at tag v0.24.0, `docs/features/day-mode-offline.md`).

@@ -12,6 +12,32 @@ A phone with Wi-Fi or mobile data may still not reach the server: a login page o
 - When the server is back, the sync runs.
 - **Offline mode** (Settings › Offline) makes no request at all, not even this one.
 
+## Make available offline (`src/media/available.ts`, the page `src/apps/Offline.tsx`)
+
+Settings › Offline lists every project of the account with a button, the open one first (#634). **Nothing is fetched ahead unless it is pressed.** One press fetches:
+
+- the project's files again, with the contents of shots, sets, locations, shot lists, progressions, flows, compositions and templates, and all property values;
+- the thumbnail and the preview of every photo (the originals stay on the server);
+- the stored pictures of sketches, boards, compositions, templates, progressions and timelines, and the paper a sketch is drawn on;
+- the forecasts of the coming shot lists whose location has a position, as far ahead as there is one;
+- what the account brings along: devices, remotes, camera layouts, preferences.
+
+What a composition placed on a progression or a flow's stage needs is its body, which comes with the files: it is drawn natively.
+
+| Rule | How |
+| --- | --- |
+| Progress and size | "312 of 400 · 84 MB" with a bar; before the first press the size to come, as far as the server said it (photos) |
+| Goes on after a failure | Four pictures at a time; one that fails is passed over, and tried once more at the end |
+| A partial download never counts | A picture is written beside its place and moved there once it is whole; a photo's must have the size the server names (`needs.ts`, tested). What is here is read from the phone's folder each time, not from a list of what was fetched |
+| What is missing is shown | "7 of 400 missing", with the files' names and the reason; **Fetch what is missing** tries again |
+| The connection drops, or the app is closed | It goes on once the server is back, or the app is open again. Android stops it in the background, so the page keeps the screen on while it runs. **Stop** ends it |
+| New files, changed pictures | They show as missing after the next time the project's files are read; **Bring up to date** fetches them |
+| Too little room | It does not start and says how much is needed and free |
+
+**Remove** takes the project's pictures off the device. The files themselves are kept for every project that was opened, so another project's lists open offline too, their pictures as far as they are here.
+
+A picture's version is when it was made (`rendered_at`), so a file that is renamed or moved keeps it. Without the server an earlier picture stands in for one drawn anew; a picture that is not here is a tile that says so.
+
 ## The outbox (`src/outbox/`)
 
 Every change of a file goes through one outbox (#630): kept on the phone first (`outbox.v1`), shown at once wherever files are listed, and sent in the order it was made, with a connection at once, without one when the server is back. It holds what a restart must not lose, so a closed app loses nothing.

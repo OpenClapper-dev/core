@@ -9,3 +9,4 @@ import "./ShotList";
 import "./Setup";
 import "./Uploads";
 import "./Changes";
+import "./Offline";

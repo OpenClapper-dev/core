@@ -3,14 +3,12 @@ import { setOfflineMode } from "./net";
 import { persisted } from "./store";
 
 /**
- * What belongs to this phone rather than to the account: offline mode, keeping the project on the
- * phone, the debug log. Applied at start, before the first request.
+ * What belongs to this phone rather than to the account: offline mode, the camera's buttons,
+ * the debug log. Applied at start, before the first request.
  */
 export interface LocalSettings {
   /** No requests at all; photos wait in the queue. */
   offlineMode: boolean;
-  /** Keep the active project's thumbnails and previews on the phone (Media without a connection). */
-  keepProject: boolean;
   logging: boolean;
   /** How large the camera's buttons are on this device (#426): small on a phone, large on a tablet. */
   cameraButtons?: CameraButtonSize;
@@ -25,7 +23,7 @@ export const CAMERA_BUTTONS: Record<CameraButtonSize, { size: number; icon: numb
   l: { size: 60, icon: 28, shutter: 92 },
 };
 
-export const settings = persisted<LocalSettings>("settings.v2", { offlineMode: false, keepProject: false, logging: false });
+export const settings = persisted<LocalSettings>("settings.v2", { offlineMode: false, logging: false });
 /** This device's camera button sizes. */
 export const useCameraButtons = () => CAMERA_BUTTONS[settings.use().cameraButtons ?? "m"] ?? CAMERA_BUTTONS.m;
 

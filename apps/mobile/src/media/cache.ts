@@ -1,104 +1,101 @@
 import { useEffect, useState } from "react";
 import { File } from "expo-file-system";
 import { Image } from "expo-image";
-import { authHeaders, imageUrl, sketchImageUrl, type FileRec, type ImageSize } from "../api";
+import { authHeaders, imageUrl, sketchImageUrl, type ImageSize } from "../api";
 import { dataDir } from "../kv";
 import { log } from "../log";
-import { isOfflineMode, useOnline } from "../net";
-import { renderName, staleRenders } from "./renders";
+import { isOnline, useOnline } from "../net";
+import type { Need } from "./needs";
+import { earlierRender, earlierRenders, renderName, type Drawn } from "./renders";
 
 /**
- * Thumbnails and previews kept on the phone, by photo id: those of photos sent from here (moved over
- * from the queue), and those of the project kept on the device for Media without a connection
- * (Settings › Offline), with the pictures of its sketches, progressions, timelines and boards. An image not in here is
- * loaded from the server (and cached by the image view).
+ * The pictures kept on the phone (docs/features/offline.md): thumbnails and previews of photos sent from here (moved over
+ * from the queue), and those of projects made available offline, with the pictures of their sketches, boards and so on. One
+ * that is not in here is loaded from the server (and cached by the image view, for as long as it likes).
  */
 type Small = Exclude<ImageSize, "original">;
 const dir = () => { const d = dataDir("images"); if (!d.exists) d.create({ intermediates: true }); return d; };
-const fileOf = (id: string, size: Small) => new File(dir(), `${id}-${size}.jpg`);
+const PART = ".part";
+let names: Map<string, number> | null = null;
+/** What is kept, by name, with its size: read from the folder once, then kept up with every change. */
+export function kept(): ReadonlyMap<string, number> { return index(); }
+function index(): Map<string, number> {
+  if (names) return names;
+  names = new Map();
+  // A download that was cut off is no picture.
+  try { for (const f of dir().list()) if (f instanceof File) { if (f.name.endsWith(PART)) f.delete(); else names.set(f.name, f.size); } } catch (e) { log("warn", "kept pictures not read", e); }
+  return names;
+}
+const uriOf = (name: string) => new File(dir(), name).uri;
 
 /** Moves a file into the cache (the queue's thumbnail and preview, once uploaded). */
 export function cacheImage(id: string, size: Small, from: File) {
-  try { const to = fileOf(id, size); if (to.exists) to.delete(); if (from.exists) from.move(to); } catch (e) { log("warn", "cache move failed", { id, size, error: e }); }
+  try { if (!from.exists) return; const to = new File(dir(), `${id}-${size}.jpg`); if (to.exists) to.delete(); from.moveSync(to); index().set(to.name, to.size); } catch (e) { log("warn", "cache move failed", { id, size, error: e }); }
 }
 
 /** Where an image is shown from: the phone's copy, else the server. */
 export interface Source { uri: string; headers?: Record<string, string> }
 export function imageSource(id: string, size: Small): Source {
-  const f = fileOf(id, size), uri = f.exists ? f.uri : onPhone.queued?.(id, size);
+  const name = `${id}-${size}.jpg`, uri = index().has(name) ? uriOf(name) : onPhone.queued?.(id, size);
   return uri ? { uri } : { uri: imageUrl(id, size), headers: authHeaders() };
 }
 /** The image of a photo that still waits to be uploaded (queue.ts, which uses this module, says it). */
 export const onPhone: { queued?: (id: string, size: Small) => string | null } = {};
 
-export const isCached = (id: string, size: Small) => fileOf(id, size).exists;
-
-/** Downloads an image into the cache unless it is there. */
-export async function fetchImage(id: string, size: Small): Promise<void> {
-  const f = fileOf(id, size);
-  if (f.exists) return;
-  await File.downloadFileAsync(imageUrl(id, size), f, { headers: authHeaders(), idempotent: true });
+/** Downloads a picture into its place. It gets its name only once it is whole, so one that was cut off never counts. */
+export async function fetchPicture(n: Need, f: Drawn): Promise<void> {
+  const part = new File(dir(), n.name + PART), url = n.kind === "photo" ? imageUrl(n.id, n.size as Small) : sketchImageUrl(f, n.size as "render" | "thumbnail");
+  try {
+    await File.downloadFileAsync(url, part, { headers: authHeaders(), idempotent: true });
+    const size = part.size;
+    if (!size || (n.bytes !== null && size !== n.bytes)) throw new Error(`the download was cut off (${size} of ${n.bytes ?? "?"} bytes)`);
+    const to = new File(dir(), n.name);
+    if (to.exists) to.delete();
+    part.moveSync(to);
+    index().set(n.name, size);
+    // The picture it had before.
+    if (n.kind === "render") for (const old of earlierRenders(index().keys(), f, n.size as "render" | "thumbnail")) if (old !== n.name) drop(old);
+  } finally { try { if (part.exists) part.delete(); } catch { /* the next start clears it */ } }
 }
-
-/** The pictures of files that are gone from their project. */
+const drop = (name: string) => { index().delete(name); try { const f = new File(dir(), name); if (f.exists) f.delete(); } catch (e) { log("warn", "kept picture not removed", { name, error: e }); } };
+/** The pictures of these files leave the phone (files that are gone, a project that is no longer kept). */
 export function removeKept(ids: readonly string[]) {
   if (!ids.length) return;
   const gone = new Set(ids);
   // A name starts with the file's id (a UUID).
-  try { for (const f of dir().list()) if (f instanceof File && gone.has(f.name.slice(0, 36))) f.delete(); } catch (e) { log("warn", "pictures of gone files not removed", e); }
+  for (const name of [...index().keys()]) if (gone.has(name.slice(0, 36))) drop(name);
 }
 
-type Drawn = Pick<FileRec, "id" | "updated_at" | "created_at">;
-const renderFile = (f: Drawn, size: "render" | "thumbnail") => new File(dir(), renderName(f, size));
-/** Where the stored picture of a sketch, a progression, a timeline or a board is shown from: the phone's copy of this very version, else the server. */
+/** Where the stored picture of a sketch, a progression, a timeline or a board is shown from: the phone's copy of this very picture, without the server also an earlier one, else the server. */
 export function renderSource(f: Drawn, size: "render" | "thumbnail"): Source {
-  const kept = renderFile(f, size);
-  return kept.exists ? { uri: kept.uri } : { uri: sketchImageUrl(f, size), headers: authHeaders() };
-}
-/** Keeps the stored pictures of these files on the phone, both sizes; those of earlier versions go. */
-export async function fetchRenders(files: readonly Drawn[], go: () => boolean): Promise<void> {
-  let failed = 0;
-  for (const f of files) for (const size of ["thumbnail", "render"] as const) {
-    if (!go()) return;
-    const to = renderFile(f, size);
-    if (to.exists) continue;
-    // One the server does not have is passed over; several in a row are a lost connection.
-    try { await File.downloadFileAsync(sketchImageUrl(f, size), to, { headers: authHeaders(), idempotent: true }); failed = 0; } catch (e) { if (++failed > 3) throw e; }
-  }
-  for (const name of staleRenders(dir().list().flatMap((x) => (x instanceof File ? [x.name] : [])), files)) new File(dir(), name).delete();
+  const name = renderName(f, size), have = index().has(name) ? name : isOnline() ? undefined : earlierRender(index().keys(), f, size);
+  return have ? { uri: uriOf(have) } : { uri: sketchImageUrl(f, size), headers: authHeaders() };
 }
 
 /** Whether a picture can be shown without the server: it is a file here, or the image view has it on disk. */
 export const isHere = async (s: Source) => !/^https?:/.test(s.uri) || !!(await Image.getCachePathAsync(s.uri));
-/** Pictures fetched to the disk before they are needed; those that cannot be had are left. In offline mode nothing is asked for. */
+/** Pictures fetched to the disk before they are needed; those that cannot be had are left. Without the server nothing is asked for. */
 export async function fetchAhead(sources: readonly Source[]): Promise<void> {
   const far = [...new Set(sources.map((s) => s.uri))].filter((uri) => /^https?:/.test(uri));
-  if (!far.length || isOfflineMode()) return;
+  if (!far.length || !isOnline()) return;
   await Promise.all(far.map((uri) => Image.prefetch(uri, { headers: authHeaders(), cachePolicy: "disk" }).catch(() => false)));
 }
 
 /**
- * A picture as it can be shown now. The image view knows nothing of offline mode and would ask the server: there only
+ * A picture as it can be shown now. The image view knows nothing of the server being away and would ask it: then only
  * what is on the phone is given to it. `away`: it is not on the phone and cannot be had now; it is tried again once
  * there is a connection.
  */
 export function useSource(source: Source | null): { source: Source | null; away: boolean; onError: () => void } {
-  const online = useOnline(), offline = isOfflineMode(), uri = source?.uri ?? null, near = !uri || !/^https?:/.test(uri);
+  const online = useOnline(), uri = source?.uri ?? null, near = !uri || !/^https?:/.test(uri);
   const [found, setFound] = useState<{ uri: string; here: boolean } | null>(null), [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
     setFailed(null);
-    if (near || !offline) return;
+    if (near || online) return;
     let on = true;
     void isHere({ uri }).then((here) => { if (on) setFound({ uri, here }); });
     return () => { on = false; };
-  }, [uri, online, offline]);
-  const known = near || !offline || found?.uri === uri, away = !!uri && (failed === uri || (!near && offline && known && !found?.here));
+  }, [uri, online]);
+  const known = near || online || found?.uri === uri, away = !!uri && (failed === uri || (!near && !online && known && !found?.here));
   return { source: away || !known ? null : source, away, onError: () => setFailed(uri) };
-}
-
-/** Bytes of the images kept on the phone. */
-export function cacheBytes(): number {
-  let bytes = 0;
-  try { for (const f of dir().list()) if (f instanceof File) bytes += f.size ?? 0; } catch { /* no folder yet */ }
-  return bytes;
 }

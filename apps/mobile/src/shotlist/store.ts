@@ -57,6 +57,8 @@ export const saveList = (f: FileRec, next: ShotListDoc, name?: string) => edit(f
 // v2: the whole day with the grid point (#617, the weather sheet); what v1 kept is not read.
 const forecasts = persisted<Record<string, Forecast>>("shotlist.forecast.v2", {}, isRecord);
 export const useKeptForecasts = () => forecasts.use();
+/** Whether a list's forecast is kept for its day and place. */
+export const hasForecast = (listId: string, pos: { lat: number; lng: number }, date: string) => { const k = forecasts.get()[listId]; return !!k && k.date === date && Math.abs(k.lat - pos.lat) < 1e-4 && Math.abs(k.lng - pos.lng) < 1e-4; };
 const trying = new Set<string>();
 
 /**
@@ -64,9 +66,7 @@ const trying = new Set<string>();
  * asked directly (not through the server); offline mode asks nothing. A failure keeps what was kept.
  */
 export async function refreshForecast(listId: string, pos: { lat: number; lng: number }, date: string): Promise<void> {
-  const kept = forecasts.get()[listId];
-  const same = kept && kept.date === date && Math.abs(kept.lat - pos.lat) < 1e-4 && Math.abs(kept.lng - pos.lng) < 1e-4;
-  if ((same && Date.now() - Date.parse(kept.fetchedAt) < 3_600_000) || isOfflineMode() || trying.has(listId)) return;
+  if ((hasForecast(listId, pos, date) && Date.now() - Date.parse(forecasts.get()[listId].fetchedAt) < 3_600_000) || isOfflineMode() || trying.has(listId)) return;
   trying.add(listId);
   try {
     const f = await fetchForecast(pos.lat, pos.lng, date, localDate());

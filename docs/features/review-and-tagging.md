@@ -74,7 +74,7 @@ The **History** tab (`screens/History.tsx`, was Review until issue #48) steps th
   - **Edit** (pencil) opens the edit sheet: the same tag editor as after a capture, Save pinned; a failure keeps the sheet open with the error.
   - **⋯** opens Shot details, Show on map, Correct position and Delete (a confirm with **Archive** as the safe alternative).
 - **Pinned**: Prev · "n of m" (with the order under it) · Next, then the two states the shot is not in (unreviewed → Archive | Approve; approved → Back to review | Archive; archived → Back to review | Approve). A decision shows "Approved · Undo" (4 s) and moves on to the next shot; in To review the decided shot leaves and the next takes its position.
-- States: skeleton while loading; "No shots yet", or in To review "Nothing to review" with the project's totals and **Show all shots**; a load error with Try again (pull to refresh too). Offline: the banner; decisions and edits still work and are kept on the phone until they can be sent ([offline](day-mode-offline.md)).
+- States: skeleton while loading; "No shots yet", or in To review "Nothing to review" with the project's totals and **Show all shots**; a load error with Try again (pull to refresh too). Offline: the banner; decisions and edits still work and are kept on the phone until they can be sent.
 - Landscape: the photo fills the left with the mode switch floating on it; a 292 dp side panel holds the strip, the filter, the summary and the decisions at the bottom.
 
 **Shot details** (Shots → a shot, or ⋯ → Shot details; `screens/ShotDetails.tsx`) is a full screen:
