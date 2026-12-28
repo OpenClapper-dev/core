@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { PanResponder, Pressable, ScrollView, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
+import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Polygon, Polyline } from "react-native-svg";
 import { effectName, modelOf, type LinkGlance, type PowerGlance } from "@openclapper/ext-hardware";
 import { clashes, fmtOffset, fmtSeconds, mutedOf, silences, graphLine, groupLinks, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowGroup, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type Silence } from "@openclapper/ext-flows";
@@ -15,7 +15,7 @@ export type Pick = { kind: "kf" | "fade"; track: string; id: string } | { kind: 
 
 export const RULER_H = 32, MARKS_H = 28;
 /** The labels' width: on a tablet with Mute and Solo beside the name, on a phone without (they are in the track's sheet). */
-const WIDE = 560, LABEL_WIDE = 288, LABEL_NARROW = 124;
+const WIDE = 560, LABEL_WIDE = 288, LABEL_NARROW = 124, LETTERS = 108;
 /** Keyframe sizes (#426): small for a pen, large for a finger. */
 export const DOT_SIZES: Record<KeyframeSize, number> = { s: 22, m: 30, l: 40 };
 /** The strip between two keyframes (the fade): thick enough to see and to tap with a finger. */
@@ -40,7 +40,9 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
 }) {
   const s = useStyles();
   const { c } = useTheme();
-  const [all, setAll] = useState(0), wide = all >= WIDE, labelW = wide ? LABEL_WIDE : LABEL_NARROW;
+  const [all, setAll] = useState(0), wide = all >= WIDE, { fontScale } = useWindowDimensions();
+  // What is text of a label grows with the device's letters, so a name stays whole at a large font too.
+  const labelW = wide ? LETTERS + (LABEL_WIDE - LETTERS) * Math.min(1.4, Math.max(1, fontScale)) : LABEL_NARROW;
   const [opened, setOpened] = useState<readonly string[]>([]);
   const dot = DOT_SIZES[kfSize], lead = dot / 2 + 8;
   // Time 0 lies a keyframe's width into the lanes, so the start keyframes are whole and a finger reaches them.
@@ -70,6 +72,8 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
             <Text style={s.headName} numberOfLines={wide ? 1 : 2}>{name}</Text>
           </Pressable>
           {wide && r.tracks.length > 0 && <Letter is="M" label={`Mute all of ${name}`} on={muted === "all"} some={muted === "some"} disabled={locked} onPress={() => onMuteAll(r.id, muted !== "all")} />}
+          {/* It has no solo: its M stands over the M of its tracks. */}
+          {wide && r.tracks.length > 0 && <View style={s.noLetter} />}
         </View>
       );
     }
@@ -83,7 +87,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     if (r.kind === "gone") return (
       <View key={r.key} style={[s.labelCell, s.inGroup, s.lost, { height: r.h }]}>
         {bracket(r.last)}
-        <Text style={[s.dim, s.devName, { textDecorationLine: "line-through" }]} numberOfLines={1}>{r.t.name}</Text>
+        <Text style={[s.dim, s.devName, { textDecorationLine: "line-through" }]} numberOfLines={1}>{r.t.name}{r.t.on ? ` · ${nameOf(r.t.on)}` : ""}</Text>
         <IconButton icon="trash" label={`Delete the keyframes of ${r.t.name}`} disabled={locked} plain onPress={() => onForget(r.t)} />
       </View>
     );
@@ -93,22 +97,25 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     const charge = g?.power.kind === "battery" ? g.power.charge : undefined, batCol = charge === undefined ? c.textDim : charge <= 15 ? c.danger : charge <= 30 ? c.warn : c.ok;
     // On a phone the letters are signs only: they are switched in the track's sheet.
     const signs = wide ? "" : [t.muted && "M", t.solo && "S"].filter(Boolean).join(" ");
+    // Beside the name where there is room; on a phone under it, in place of the battery, so the name is not cut short.
+    const offset = t.offset ? <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text> : null;
     return (
-      <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightWidth: 3, borderRightColor: c.accent }]}>
+      <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightColor: c.accent }]}>
         {r.bracket && bracket(r.bracket.last)}
         <Pressable onPress={() => onPick({ kind: "track", id: t.id })} accessibilityRole="button" accessibilityLabel={`${t.name}: open the track`} style={({ pressed }) => [s.labelText, pressed && { backgroundColor: c.surfaceSunken }]}>
           <View style={s.devRow}>
             <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>{t.name}</Text>
             {t.fresh && <Text style={s.new}>New</Text>}
             {!!signs && <Text style={s.new}>{signs}</Text>}
-            {!!t.offset && <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text>}
+            {wide && offset}
           </View>
           {other ? <View style={s.devRow}><Icon name="warning" size={14} color={c.warn} /><Text style={[s.dim, s.devName, { color: c.text }]} numberOfLines={wide ? 2 : 1}>{`${deviceName(t.device)} is also on ${other.name}${other.on && other.on !== t.on ? ` (${nameOf(other.on)})` : ""}`}</Text></View>
           : (
             <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
               {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
               <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.on ? `${nameOf(t.on)} · ` : ""}{t.from && !t.device ? (wide && !t.on ? "No device: set in the composition" : "No device") : `${no === "muted" && wide ? "Muted · " : ""}${deviceName(t.device)}`}</Text>
-              {g?.power.kind === "battery" && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
+              {!wide && offset}
+              {g?.power.kind === "battery" && (wide || (charge !== undefined && !offset)) && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
               {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
             </View>
           )}
@@ -123,10 +130,10 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
   const lane = (r: Row) => {
     if (r.kind === "group") return <View key={r.key} style={[s.groupLane, { height: r.h }]}>{linksOf(r.g).map((time) => <View key={time} pointerEvents="none" style={[s.linkHead, { left: x(time) - 4, backgroundColor: c.accent }]} />)}</View>;
     if (r.kind === "composition") {
-      const muted = r.tracks.filter((t) => t.muted).length, solo = r.tracks.filter((t) => t.solo).length;
+      const muted = r.tracks.filter((t) => t.muted).length, solo = r.tracks.filter((t) => t.solo).length, inClash = r.shut ? r.tracks.filter((t) => clash.has(t.id)).length : 0;
       return (
-        <View key={r.key} style={[s.groupLane, s.headLane, { height: r.h }]}>
-          <Text style={s.dim}>{[`${r.tracks.length} ${r.tracks.length === 1 ? "light" : "lights"}`, muted && `${muted} muted`, solo && `${solo} soloed`].filter(Boolean).join(" · ")}</Text>
+        <View key={r.key} style={[s.groupLane, s.headLane, { height: r.h, paddingLeft: lead + 8 }, r.shut && s.shutLane]}>
+          <Text style={s.dim}>{[`${r.tracks.length} ${r.tracks.length === 1 ? "light" : "lights"}`, muted && `${muted} muted`, solo && `${solo} soloed`, inClash && `${inClash} not driven`].filter(Boolean).join(" · ")}</Text>
           {/* Folded: every keyframe as a line, in its track's colour. */}
           {r.shut && r.tracks.flatMap((t) => t.keyframes.filter((k) => k.id !== START_KEYFRAME).map((k) => <View key={t.id + k.id} pointerEvents="none" style={[s.foldTick, { left: x(k.at) - 1, backgroundColor: catColor(c, (t.color ?? 0) + 1) }]} />))}
         </View>
@@ -383,16 +390,19 @@ const useStyles = makeStyles((c) => ({
   row: { flexDirection: "row" },
   labels: { borderRightWidth: 1, borderRightColor: c.borderSubtle },
   labelCell: { justifyContent: "center", paddingHorizontal: 8, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
-  trackLabel: { borderLeftWidth: 4, flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0 },
+  trackLabel: { borderLeftWidth: 4, borderRightWidth: 3, borderRightColor: "transparent", flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0 },
   labelText: { flex: 1, minWidth: 0, alignSelf: "stretch", justifyContent: "center", paddingLeft: 8, gap: 2 },
-  letter: { width: 48, height: 48, alignItems: "center", justifyContent: "center", borderWidth: 2, borderRadius: 12 },
+  letter: { borderStyle: "solid", width: 48, height: 48, alignItems: "center", justifyContent: "center", borderWidth: 2, borderRadius: 12 },
+  noLetter: { width: 48 },
   letterText: { ...type("body", "bold") },
   new: { ...type("caption", "semibold"), color: c.text, paddingHorizontal: 5, borderWidth: 1, borderColor: c.accent, borderRadius: 4 },
-  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0, backgroundColor: c.surfaceSunken },
+  head: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0, paddingRight: 11, backgroundColor: c.surfaceSunken },
   headFold: { flex: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6 },
   headName: { ...type("label", "bold"), color: c.text, flex: 1, minWidth: 0 },
-  headLane: { justifyContent: "center", paddingLeft: 12, backgroundColor: c.surfaceSunken },
-  foldTick: { position: "absolute", top: 8, bottom: 8, width: 3, borderRadius: 1 },
+  headLane: { justifyContent: "center", backgroundColor: c.surfaceSunken },
+  // Folded, the words stand over the lines of the keyframes.
+  shutLane: { justifyContent: "flex-start", paddingTop: 4 },
+  foldTick: { position: "absolute", top: 32, bottom: 6, width: 3, borderRadius: 1 },
   lost: { flexDirection: "row", alignItems: "center", gap: 6 },
   goneLane: { backgroundColor: c.surfaceSunken, opacity: 0.7 },
   goneDot: { borderStyle: "dashed", borderColor: c.textDim },
@@ -428,7 +438,7 @@ const useStyles = makeStyles((c) => ({
   runLabel: { position: "absolute", ...type("caption"), fontSize: 10, left: 4, bottom: 2, right: 4, color: c.text },
   gap: { position: "absolute", height: GAP_H, borderRadius: GAP_H / 2, borderWidth: 1, borderStyle: "dashed" },
   gapOn: { borderWidth: 2, borderStyle: "solid", borderColor: c.text },
-  dot: { position: "absolute", borderWidth: 3 },
+  dot: { position: "absolute", borderStyle: "solid", borderWidth: 3 },
   dotOff: { borderStyle: "dashed", opacity: 0.6 },
   value: { position: "absolute", ...type("caption", "semibold"), color: c.text, backgroundColor: c.surface, paddingHorizontal: 4, borderRadius: 3 },
   kfLabel: { position: "absolute", ...type("caption"), fontSize: 11, color: c.textDim, maxWidth: 140 },

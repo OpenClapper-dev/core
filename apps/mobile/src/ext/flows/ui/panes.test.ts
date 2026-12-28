@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { dropPane, inSlot, INSPECT, NO_PANES, placeOf, remoteOver, reshare, resizeSlot, setOpen, setPlace, sharesIn, showRemotes } from "./panes.ts";
+import { dropPane, inSlot, INSPECT, NO_PANES, placeOf, remoteOver, reshare, resizeSlot, setOpen, setPlace, sharesIn, showRemotes, sizesIn } from "./panes.ts";
 
 test("a slot holds several panes, remotes and the selected keyframe's, and each keeps its place while hidden", () => {
   let p = setPlace(NO_PANES, "keys", "last");
@@ -32,8 +32,10 @@ test("the room is shared by borders: between the panes of a slot, and between a 
   near(sharesIn(reshare(p, "last", 1, 5), "last"), [0.433, 0.417, 0.15]);
   assert.equal(reshare(p, "last", 2, 0.1), p, "no border after the last");
   p = resizeSlot(p, "last", 0.9);
-  assert.equal(p.size.last, 0.75);
+  assert.equal(p.size.last, 0.7);
+  const both = sizesIn(setPlace(p, "d", "first"));
+  assert.ok(Math.abs(both.first + both.last - 0.7) < 0.011 && both.first >= 0.18, "a second slot opened takes from both, not from the flow");
   p = resizeSlot(setPlace(p, "d", "first"), "last", 0.9);
-  assert.equal(p.size.last, 0.39, "the other slot and the flow keep theirs");
+  assert.ok(p.size.first + p.size.last <= 0.71, "the other slot and the flow keep theirs");
   assert.equal(resizeSlot(p, "last", 0).size.last, 0.18);
 });

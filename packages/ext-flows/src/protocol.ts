@@ -1,8 +1,11 @@
 /**
  * The Flows extension's channel on the phone link (docs/features/flows.md): running a flow on the phone itself, as on
  * set, with no relay for its commands. A client saves the flow and names the revision it saved (the file's
- * updated_at); the proxy phone fetches exactly that and plays it on its own clock through its own connections.
+ * `revisionOf`); the proxy phone fetches exactly that and plays it on its own clock through its own connections.
  */
+/** Which version of a flow a file is: when it was last saved, or, never changed since, when it was made. */
+export const revisionOf = (f: { updated_at: string | null; created_at: string }): string => f.updated_at ?? f.created_at;
+
 export const FLOWS_CHANNEL = "flows";
 
 /** A client → the proxy phone. `hello` asks for the run's state now. */

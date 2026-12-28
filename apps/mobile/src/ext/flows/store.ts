@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { FLOW, flowBodyOf, flowError, flowRefs, type FlowBody } from "@openclapper/ext-flows";
+import { FLOW, flowBodyOf, flowError, flowRefs, revisionOf, type FlowBody } from "@openclapper/ext-flows";
 import { ApiError, canCall, getFile, isRejection, listFiles, putFile, putLockedFile, type FileRec } from "../../api";
 import { log } from "../../log";
 import { persisted } from "../../store";
@@ -29,7 +29,7 @@ const upgraded = <T extends { body: FlowBody; v?: number }>(x: T): T => (stale(x
 if (kept.get().some(stale)) kept.set((all) => all.map(upgraded));
 if (Object.values(pending.get()).some(stale)) pending.set((all) => Object.fromEntries(Object.entries(all).map(([k, p]) => [k, upgraded(p)])));
 
-const fromFile = (f: FileRec, projectId: string): LocalFlow => ({ id: f.id, projectId, name: f.name, body: flowBodyOf(f.body, f.body_version), updatedAt: f.updated_at, v: FLOW.version });
+const fromFile = (f: FileRec, projectId: string): LocalFlow => ({ id: f.id, projectId, name: f.name, body: flowBodyOf(f.body, f.body_version), updatedAt: revisionOf(f), v: FLOW.version });
 const upsert = (list: LocalFlow[], f: LocalFlow) => [...list.filter((x) => x.id !== f.id), f];
 
 /** The server's flows of a project, kept for offline use (the device's unsent edits stay on top of them). */
@@ -83,7 +83,7 @@ export function flushFlows(): Promise<void> {
       try {
         let server: FileRec | null = null;
         if (p.base !== null) { try { server = await getFile(p.id); } catch (e) { if (!(e instanceof ApiError && e.status === 404)) throw e; } }
-        const changedElsewhere = p.base !== null && (!server || server.deleted_at !== null || server.updated_at !== p.base);
+        const changedElsewhere = p.base !== null && (!server || server.deleted_at !== null || revisionOf(server) !== p.base);
         const body = p.body as unknown as Record<string, unknown>;
         if (changedElsewhere) {
           // Edited in the Studio meanwhile, or deleted: this device's version goes beside it, as a copy.
@@ -96,7 +96,7 @@ export function flushFlows(): Promise<void> {
           const f = p.holder ? await putLockedFile(p.id, p.holder, req) : await putFile(p.id, req);
           kept.set((all) => upsert(all, fromFile(f, p.projectId)));
           // Edited again while it was on its way: that edit now starts from the version just saved.
-          if (pending.get()[p.id]?.rev !== p.rev) { pending.set((all) => (all[p.id] ? { ...all, [p.id]: { ...all[p.id], base: f.updated_at } } : all)); continue; }
+          if (pending.get()[p.id]?.rev !== p.rev) { pending.set((all) => (all[p.id] ? { ...all, [p.id]: { ...all[p.id], base: revisionOf(f) } } : all)); continue; }
         }
         pending.set((all) => { if (all[p.id]?.rev !== p.rev) return all; const { [p.id]: _sent, ...rest } = all; void _sent; return rest; });
       } catch (e) {

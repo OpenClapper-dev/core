@@ -7,6 +7,7 @@ import { EmptyState, sheetsFor, Spinner, stepBack, type DockSheets } from "@open
 import * as api from "./api";
 import { Editing as EditingBoard } from "./apps/BoardApp";
 import { Editing } from "./apps/SketchApp";
+import { setActiveExtensions } from "./apps/registry";
 import { openMessage, setOutside } from "./elsewhere";
 import { byId, useRoot } from "./files";
 import { saveFrames } from "./framing/frames";
@@ -69,9 +70,11 @@ export function EmbedEditor({ kind, id, theme, opens }: { kind: CoreKind; id: st
     void api.get<{ file: api.FileRec }>(`/api/files/${id}`).then((r) => setFile(r.file), () => setFile("gone"));
   }, [user.status]);
   const projectId = file && file !== "gone" ? file.project_id : null;
-  const { list } = useProjects(), project = list?.find((p) => p.id === projectId);
+  const { list, error } = useProjects(), project = list?.find((p) => p.id === projectId);
+  // As the desktop does: what the project's extensions add to a drawing (the lights of a placed composition) is drawn here too, and is in the picture this editor stores.
+  setActiveExtensions(project?.extensions ?? []);
   useEffect(() => { if (projectId) void loadProjects(); }, [projectId]);
-  if (user.status === "checking" || (user.status === "signed-in" && file === null)) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
+  if (user.status === "checking" || (user.status === "signed-in" && (file === null || (projectId && !list && !error)))) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open the {kind} from the app again.</EmptyState>;
   if (file === "gone" || !file || file.type !== kind || !projectId) return <EmptyState icon={kind === "photo" ? "image" : kind === "board" ? "board" : "brush"} title={`This ${kind} is gone`}>It was deleted, or it is not yours to open.</EmptyState>;
   if (file.type === "photo") return <EmbeddedPhoto file={file} projectId={projectId} sheets={sheets} />;

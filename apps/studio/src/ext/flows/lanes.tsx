@@ -387,7 +387,7 @@ function Lost(p: LanesProps & { tracks: FlowTrack[]; pos: (t: number) => string;
       <div key={t.id} className="fl-row fl-lost__row" style={t.color !== undefined ? { "--track-c": `var(--cat-${t.color + 1})` } : undefined}>
         <div className="fl-label in-group">
           <span className={cx("fl-bracket", i === n - 1 && "is-last")} aria-hidden="true" />
-          <div className="fl-label__text"><b className="fl-name is-fixed">{t.name}</b><Button size="sm" variant="quiet" icon="trash" disabled={p.locked} onClick={() => p.onForget(t.id)}>Delete its keyframes</Button></div>
+          <div className="fl-label__text"><b className="fl-name is-fixed">{t.name}{t.on ? ` · ${p.nameOf(t.on)}` : ""}</b><Button size="sm" variant="quiet" icon="trash" disabled={p.locked} onClick={() => p.onForget(t.id)}>Delete its keyframes</Button></div>
         </div>
         <div className="fl-lane fl-lost__lane">
           {t.keyframes.map((k) => <span key={k.id} className={cx("fl-lost__kf", k.id === START_KEYFRAME && "is-start")} style={{ left: p.pos(k.at) }} title={fmtSeconds(k.at)} />)}

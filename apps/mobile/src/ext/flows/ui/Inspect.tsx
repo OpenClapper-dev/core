@@ -259,7 +259,7 @@ function GroupName({ name, onRename }: { name: string; onRename: (name: string) 
 /** What a track's sheet does with groups (#518): put the track into one (null: out of it; "new": a new one), rename or remove its group. */
 export interface GroupActions { groups: readonly FlowGroup[]; onGroup: (id: string | null) => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
 
-export function TrackInspect({ t, tracks, readout, devices, onChange, onDelete, group }: { t: FlowTrack; /** The flow's tracks: a device another unmuted one has is not offered. */ tracks: readonly FlowTrack[]; /** What the track shows at the playhead, in words. */ readout: string; devices: HardwareDevice[]; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onDelete: () => void; group: GroupActions }) {
+export function TrackInspect({ t, called, tracks, readout, devices, onChange, onDelete, group }: { t: FlowTrack; /** A track by name, with the nested composition its light is on. */ called: (t: FlowTrack) => string; /** The flow's tracks: a device another unmuted one has is not offered. */ tracks: readonly FlowTrack[]; /** What the track shows at the playhead, in words. */ readout: string; devices: HardwareDevice[]; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onDelete: () => void; group: GroupActions }) {
   const s = useStyles();
   const { c } = useTheme();
   const m = modelOf(t.model);
@@ -267,10 +267,10 @@ export function TrackInspect({ t, tracks, readout, devices, onChange, onDelete, 
   const mine = group.groups.find((g) => g.tracks.includes(t.id));
   return (
     <View style={s.wrap}>
-      {t.from ? <Text style={s.label}>{t.name}</Text> : <Part label="Name"><Input value={t.name} maxLength={60} onChangeText={(name) => onChange((x) => ({ ...x, name }))} /></Part>}
+      {t.from ? <Text style={s.label}>{called(t)}</Text> : <Part label="Name"><Input value={t.name} maxLength={60} onChangeText={(name) => onChange((x) => ({ ...x, name }))} /></Part>}
       <Text style={s.note}>{m ? `${m.brand} ${m.model}` : t.model}</Text>
       {t.from ? <Hint>A light of a composition: its name, colour and device are set there, in the Studio.</Hint> : <Part label="Drives">
-        <Choices value={t.device ?? ""} onChange={(id) => onChange((x) => ({ ...x, device: id || null }))} options={[{ value: "", label: "Nothing yet" }, ...fits.map((d) => { const by = tracks.find((x) => x.id !== t.id && x.device === d.id && !x.muted); return { value: d.id, label: by ? `${d.name} · on ${by.name}` : d.name, disabled: !!by && d.id !== t.device }; })]} />
+        <Choices value={t.device ?? ""} onChange={(id) => onChange((x) => ({ ...x, device: id || null }))} options={[{ value: "", label: "Nothing yet" }, ...fits.map((d) => { const by = tracks.find((x) => x.id !== t.id && x.device === d.id && !x.muted); return { value: d.id, label: by ? `${d.name} · on ${called(by)}` : d.name, disabled: !!by && d.id !== t.device }; })]} />
         {!fits.length && <Hint>No device of this model yet: add one in Hardware.</Hint>}
       </Part>}
       <Toggle label="Muted" meta="Left out of playback and Live; its device is free for another track" value={!!t.muted} onChange={(on) => onChange((x) => setTrackFlag(x, "muted", on))} />

@@ -17,7 +17,7 @@
 .bd-file__pic { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; background: var(--photo-bg, #111); color: var(--text-secondary); }
 .bd-file__pic.is-clear { background: var(--surface); }
 /* What of a composition's lights lies beyond its drawing is not cut off at the frame. */
-.bd-file__pic.is-drawn { overflow: visible; }
+.bd-file__pic.is-drawn, .bd-file:has(> .is-drawn) { overflow: visible; }
 .bd-file__pic > img { position: absolute; max-width: none; pointer-events: none; }
 .bd-file__pic > i { position: absolute; box-sizing: border-box; border-style: solid; pointer-events: none; }
 /* The other places of a selected file. */

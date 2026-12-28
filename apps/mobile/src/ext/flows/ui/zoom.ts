@@ -2,6 +2,10 @@
 export interface Zoom { z: number; x: number; y: number }
 export const NO_ZOOM: Zoom = { z: 1, x: 0, y: 0 };
 export const ZOOM_MOST = 6;
+/** The longest side of a drawing, in the screen's pixels: every layer of the stage is a bitmap of this size. */
+const LONGEST_PX = 3072;
+/** How many times as large the paper is laid out at a zoom, where its longer side has `px` screen pixels at 1: twice while it is larger than that, as far as its bitmaps allow. */
+export const drawnAt = (z: number, px: number): number => (z <= 1 || px <= 0 ? 1 : Math.max(1, Math.min(2, LONGEST_PX / px)));
 type P = readonly [number, number];
 interface Size { w: number; h: number }
 
