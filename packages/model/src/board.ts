@@ -22,7 +22,7 @@ export const BOARD_REACH = 1000;
 /** How large a grid's cells may be, in px of the board. */
 export const BOARD_GRID = { min: 4, max: 2000 } as const;
 /** The types of file placed on a board: those with a picture of their own or a cover, and what a script's breakdown makes, which stands there by its icon. Collections are placed as their photos, and a board is not placed on a board. */
-export const PLACEABLE: readonly string[] = ["photo", "sketch", "shot", "set", "location", ...BREAKDOWN_TYPES];
+export const PLACEABLE: readonly string[] = ["photo", "sketch", "composition", "shot", "set", "location", ...BREAKDOWN_TYPES];
 
 export interface BoardBody {
   /** The colour behind everything (null: none, the board's picture is transparent there) and the grid, which is never in the picture. */
@@ -48,7 +48,7 @@ export function boardError(b: Record<string, unknown>, refs: readonly Ref[]): st
   const ids = new Set<string>(), groups = new Set<string>();
   let points = 0;
   for (const o of b.objects) {
-    const e = drawObjectError(o, ids, groups, { reach: BOARD_REACH, files: true });
+    const e = drawObjectError(o, ids, groups, { reach: BOARD_REACH, files: true, areas: true });
     if (e) return e;
     points += ((o as DrawObject).pts?.length ?? 0) / 2;
   }

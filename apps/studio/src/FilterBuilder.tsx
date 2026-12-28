@@ -21,7 +21,7 @@ export function filterFields(defs: readonly Definition[], files: readonly FileRe
   const entryOf = (f: FilterField) => { const e = entryField(f.id)!; return { ...f, options: e.field.options?.map((o) => ({ id: o.id, label: o.label })), lists: named(files.filter((x) => x.type === e.type)) }; };
   const ownersFor = (field: string) => { const type = ownerOf(field); return type && named(files.filter((f) => f.type === type && !f.internal_of)); };
   return [
-    ...SYSTEM_FIELDS.map((f) => (f.kind === "entry" ? entryOf(f) : f.id === "type" ? { ...f, options: types.map((t) => ({ id: t, label: kindOf(t).label })) } : f.id === "container" ? { ...f, options: named(holders) } : { ...f, options: ownersFor(f.id) ?? undefined })),
+    ...SYSTEM_FIELDS.map((f) => (f.kind === "entry" ? entryOf(f) : f.id === "type" ? { ...f, options: types.map((t) => ({ id: t, label: kindOf(t).label })) } : f.id === "container" ? { ...f, options: named(holders) } : f.id === "template" ? { ...f, options: named(files.filter((x) => x.type === "template")) } : { ...f, options: ownersFor(f.id) ?? undefined })),
     ...defs.map((d) => {
       const field = propertyField(d.id, d.name, d.def);
       if (d.def.field !== "reference") return field;

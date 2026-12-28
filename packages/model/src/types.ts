@@ -7,6 +7,7 @@ import { TEXT_SIZE_MAX } from "./objects.ts";
 import { presetError } from "./optics.ts";
 import { emptySketch, sketchError } from "./sketch.ts";
 import { boardError, emptyBoard, forgetFiles, PLACEABLE, remapBoard } from "./board.ts";
+import { compositionError, emptyComposition, emptyTemplate, forgetInComposition, remapComposition, templateError } from "./composition.ts";
 import { photoFramesError } from "./framing.ts";
 import { filterError } from "./filters.ts";
 import { emptyShot, placeError } from "./shot.ts";
@@ -337,7 +338,7 @@ export const SHOT: FileType = {
  */
 export const PROGRESSION: FileType = {
   type: "progression", label: "Progression", plural: "Progressions", roots: ["project"], refs: ["clip"], version: 1, insideOf: ["shot"], rendered: true,
-  refTargets: { clip: ["photo", "sketch"] },
+  refTargets: { clip: ["photo", "sketch", "composition"] },
   empty: () => emptyTracks() as unknown as Body,
   check: (body, refs) => tracksError("progression", body, refs),
   remap: (body, ids) => remapTracks(body, ids),
@@ -367,13 +368,38 @@ registerFileType(SET);
 registerFileType(LOCATION);
 
 /**
- * A sketch (docs/features/sketch.md): a drawing on a fixed paper, or on one photo (the "base" reference). It holds no
- * other files. One editor at a time.
+ * A sketch (docs/features/sketch.md): a drawing on a fixed paper, or on one photo (the "base" reference), with
+ * compositions placed in it. One editor at a time.
  */
 export const SKETCH: FileType = {
-  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project"], refs: ["base"], version: 1, lockable: true, rendered: true,
+  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project"], refs: ["base", "placed"], version: 1, lockable: true, rendered: true,
+  refTargets: { placed: ["composition"] },
   empty: () => emptySketch() as unknown as Body,
   check: (body, refs) => sketchError(body, refs),
+  remap: (body, ids) => remapBoard(body, ids),
+  forget: (body, gone) => forgetFiles(body, gone),
+};
+
+/**
+ * A composition (composition.ts, #616): a drawing without a paper, placed in sketches, boards, stages and other compositions
+ * ("placed" references), or an instance of a template (its "target" reference) that sets only what the template exposes.
+ */
+export const COMPOSITION: FileType = {
+  type: "composition", label: "Composition", plural: "Compositions", roots: ["project"], refs: ["placed", "target"], version: 1, lockable: true, rendered: true,
+  refTargets: { placed: ["composition"], target: ["template"] },
+  empty: () => emptyComposition() as unknown as Body,
+  check: (body, refs) => compositionError(body, refs),
+  remap: (body, ids) => remapComposition(body, ids),
+  forget: (body, gone) => forgetInComposition(body, gone),
+};
+/** A template (composition.ts, #616): drawn like a composition, it says what each of its instances sets itself. It is not placed: its instances are. */
+export const TEMPLATE: FileType = {
+  type: "template", label: "Template", plural: "Templates", roots: ["project"], refs: ["placed"], version: 1, lockable: true, rendered: true,
+  refTargets: { placed: ["composition"] },
+  empty: () => emptyTemplate() as unknown as Body,
+  check: (body, refs) => templateError(body, refs),
+  remap: (body, ids) => remapComposition(body, ids),
+  forget: (body, gone) => forgetInComposition(body, gone),
 };
 
 /**
@@ -406,7 +432,7 @@ export const PRESET: FileType = {
  */
 export const TIMELINE: FileType = {
   type: "timeline", label: "Timeline", plural: "Timelines", roots: ["project"], refs: ["clip", "target"], version: 1, lockable: true, rendered: true,
-  refTargets: { clip: ["photo", "sketch", "shot"], target: ["progression"] },
+  refTargets: { clip: ["photo", "sketch", "composition", "shot"], target: ["progression"] },
   empty: () => emptyTracks() as unknown as Body,
   check: (body, refs) => tracksError("timeline", body, refs),
   remap: (body, ids) => remapTracks(body, ids),
@@ -414,6 +440,8 @@ export const TIMELINE: FileType = {
 };
 
 registerFileType(SKETCH);
+registerFileType(COMPOSITION);
+registerFileType(TEMPLATE);
 registerFileType(BOARD);
 registerFileType(TIMELINE);
 registerFileType(PRESET);

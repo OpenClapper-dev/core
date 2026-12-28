@@ -60,6 +60,7 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "belongs:location", label: "Belongs to location", kind: "belongs" },
   { id: "belongs:timeline", label: "Belongs to timeline", kind: "belongs" },
   { id: "belongs:board", label: "Belongs to board", kind: "belongs" },
+  { id: "template", label: "Instance of the template", kind: "ref" },
   { id: "entry:shotlist:state", label: "State in a shot list", kind: "entry" },
 ];
 /** The type whose files a "belongs to" field is asked about, else null. */
@@ -76,6 +77,8 @@ export function propertyField(id: string, name: string, def: PropertyDef): Filte
 export interface Filterable {
   name: string; type: string; created_at: string; updated_at: string; container: string | null;
   taken?: string | null; aov?: number | null;
+  /** The template a composition is made from (`templateOf`). */
+  template?: string | null;
   /** The value of a property by its definition's id, a composed one's too: through the client's `propertyReader`. */
   valueOf: (id: string) => unknown;
   /** Every shot, scene, set, location and timeline the file belongs to (`belongings`). */
@@ -95,6 +98,7 @@ function fieldValue(f: Filterable, id: string, list?: string): unknown {
     case "container": return f.container ? [f.container] : [];
     case "taken": return f.taken ? f.taken.slice(0, 10) : null;
     case "aov": return f.aov ?? null;
+    case "template": return f.template ? [f.template] : [];
   }
   if (ownerOf(id)) return [...f.belongsTo()];
   if (!id.startsWith("p:")) return null;
@@ -155,7 +159,7 @@ export const stateInList = (state: ShotState, list?: string | null): FilterGroup
 });
 
 const OPS = new Set(Object.values(OPS_BY_KIND).flat());
-const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|scene|set|location|timeline|board)|entry:shotlist:state|p:[0-9a-f-]{36})$/i;
+const FIELD_ID = /^(name|type|created|updated|container|taken|aov|template|belongs:(shot|scene|set|location|timeline|board)|entry:shotlist:state|p:[0-9a-f-]{36})$/i;
 const MAX_RULES = 100;
 
 /** Null when a filter's body is well formed, else what is wrong (it does not check that the properties it names exist: a deleted one just matches as empty). */

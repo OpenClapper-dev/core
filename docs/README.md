@@ -33,6 +33,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/review-and-tagging.md](features/review-and-tagging.md) | Tags (light model, INT/EXT, weather, location, spot), the shot view, Metadata board, History on the phone, view modes (mask/frame/fit/raw) |
 | [features/script.md](features/script.md) | Scripts: the file, writing (Enter and Tab), scenes, checkpoints, tagging, the breakdown and its review, Fountain import |
 | [features/board.md](features/board.md) | The board: an endless surface with files placed by their picture and drawings; its file, its window, its picture |
+| [features/compositions.md](features/compositions.md) | Compositions and templates: reusable drawings that are placed and followed, instances, how one is read |
 | [features/sketch.md](features/sketch.md) | The sketch: its file, the drawing editor, comments, the edit lock, live updates, renders, the editor on the tablet |
 | [features/optics.md](features/optics.md) | Optics (generic factors, formats), optics presets and their additive rule, the Optics presets app |
 | [features/shots.md](features/shots.md) | Shots (content, progressions, thumbnail), sets and locations, internal files (rebuild, B6) |

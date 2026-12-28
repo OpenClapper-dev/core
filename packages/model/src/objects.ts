@@ -52,8 +52,13 @@ export interface DrawObject {
    * Absent: it was never given a width; it is as wide as its longest line and breaks only where `text` does.
    */
   lines?: string[];
-  /** A placed file (#576, on a board only): the file of the project it stands for. Null: that file is gone for good. */
+  /** A placed file: the file of the project it stands for, on a board any with a picture (#576), elsewhere a composition (#616). Null: that file is gone for good. */
   file?: string | null;
+  /**
+   * A placed composition (composition.ts), but not on a board: the part of its plane that fills the box (x, y, w, h in its
+   * units), so what is drawn keeps its size and its place when the original grows.
+   */
+  view?: [number, number, number, number];
   through?: Through;
   /** An area (#590, on a board only): what it does with a file dropped into it. Absent: nothing, it is a section with a title (`name`, in the colour `stroke`). */
   link?: AreaLink;
@@ -82,8 +87,8 @@ export function lookError(l: unknown): string | null {
 
 /** How far from the surface an object may lie, in fractions of it. */
 export const REACH = 10;
-/** What a surface allows its objects: how far they may lie (absent: `REACH`), and whether files and areas stand on it (a board). */
-export interface Plane { reach?: number; files?: boolean }
+/** What a surface allows its objects: how far they may lie (absent: `REACH`), whether files are placed on it, and areas (a board). */
+export interface Plane { reach?: number; files?: boolean; areas?: boolean }
 
 const OPTION = /^[a-z0-9][a-z0-9_-]{0,39}$/i;
 /** Null when what an area does is one of the three things it can do. Whether the file, the property and the value are there is not asked: they may go at any time. */
@@ -97,7 +102,7 @@ export function areaLinkError(l: unknown): string | null {
 }
 
 /** Null when one object is valid; `ids` and `groups` collect what the objects before it took (a flow's stage checks its drawing with it). */
-export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string>, { reach = REACH, files = false }: Plane = {}): string | null {
+export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string>, { reach = REACH, files = false, areas = false }: Plane = {}): string | null {
   if (!isObj(o)) return "an object is an object";
   if (typeof o.id !== "string" || !LOCAL_ID.test(o.id) || ids.has(o.id)) return "each object has its own id";
   ids.add(o.id);
@@ -115,9 +120,11 @@ export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string
   if (o.icon !== undefined && !text(o.icon, 40)) return "a stencil's name has at most 40 characters";
   if ((o.path !== undefined || o.solid !== undefined) && o.kind !== "stencil") return "only a stencil has a drawing";
   if (![o.path, o.solid].every((d) => d === undefined || (text(d, STENCIL_PATH_MAX) && PATH.test(d as string)))) return `a stencil's drawing is path data of at most ${STENCIL_PATH_MAX} characters`;
-  if ((o.kind === "file" || o.kind === "area") && !files) return "files and areas are placed on a board only";
+  if (o.kind === "file" && !files) return "no file is placed here";
+  if (o.kind === "area" && !areas) return "areas are on a board only";
   if (o.link !== undefined) { const e = o.kind === "area" ? areaLinkError(o.link) : "only an area is linked"; if (e) return e; }
   if (o.kind === "file" ? !(o.file === null || (typeof o.file === "string" && UUID.test(o.file))) : o.file !== undefined) return "a placed file names a file, or none when it is gone";
+  if (o.view !== undefined && !(o.kind === "file" && Array.isArray(o.view) && o.view.length === 4 && o.view.every((v, i) => (i < 2 ? num(v, -4000, 4000) : num(v, 1e-6, 8000))))) return "a placed composition shows a part of its plane: x, y, width and height";
   if (o.through !== undefined && !(o.kind === "file" && isObj(o.through) && Object.keys(o.through).length === 2 && typeof o.through.frame === "string" && LOCAL_ID.test(o.through.frame) && (o.through.as === "crop" || o.through.as === "outline"))) return "a placed photo is shown through a frame, cut to it or outlined";
   if (o.rot !== undefined && !num(o.rot, -3600, 3600)) return "rotation is degrees";
   if (o.pen !== undefined && !(PEN_TYPES as readonly unknown[]).includes(o.pen)) return "a pen is one of the kinds of pen";
@@ -127,6 +134,8 @@ export function drawObjectError(o: unknown, ids: Set<string>, groups: Set<string
   return null;
 }
 
+/** Null when a colour is one of the eight, grey (0) or #rrggbb. */
+export const colourError = (c: unknown): string | null => (colourOk(c) ? null : "a colour is 0 to 8 or #rrggbb");
 /** Null when a drawing's kept colours are valid (a sketch's, a flow stage's). */
 export const keptColoursError = (v: unknown): string | null =>
   Array.isArray(v) && v.length <= KEPT_COLOURS && v.every((c) => typeof c === "string" && HEX.test(c)) ? null : `a drawing keeps at most ${KEPT_COLOURS} colours, each #rrggbb`;

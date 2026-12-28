@@ -10,7 +10,7 @@ import {
   type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
 } from "@openclapper/design";
 import {
-  attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections, STATE_LABELS,
+  attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections, STATE_LABELS, templateOf,
   type FilterBody, type FilterGroup, type ShotState, type SortKey,
 } from "@openclapper/model";
 import type { FileRec, Root } from "./api";
@@ -189,7 +189,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   /** What search reads of a file: its name, its property values as text, and the collection it is in. */
   const texts = (f: FileRec) => { const c = collectionBeside(f); return [f.name, ...read.texts(f).map((v) => v.text), ...(c ? [labelOf(c)] : []), ...said.filter((x) => x.found).map((x) => x.text(f, map))]; };
   const matches = (f: FileRec) => evaluate(rules, {
-    name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null,
+    name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null, template: templateOf(f),
     valueOf: (id) => { const d = defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongsTo(f.id), entriesOf: () => entriesOf(f.id),
   });
   /** Rules about what a collection does not have itself but its photos do: they are asked, or every collection would be "without a Set". */

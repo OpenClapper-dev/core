@@ -7,6 +7,9 @@ export const GLYPHS = {
   // Drawing tools of the drawing module (rewrite UX workshop U2). The Tabler ones were written out from the published set
   // and are to be checked against the package when icons are next synced; "cursor", "line-tool" and "group" are in-house.
   "cursor": ["custom", "<path d=\"M6 4l11 8.4l-5.1 1.1l3.2 5.6l-2 1.1l-3.2 -5.6l-3.9 3.5z\"/>"],
+  // A composition: drawn things that make one piece; a template: the pattern its instances are cut from.
+  "composition": ["custom", "<path d=\"M4 8v-3a1 1 0 0 1 1 -1h3\"/> <path d=\"M16 4h3a1 1 0 0 1 1 1v3\"/> <path d=\"M20 16v3a1 1 0 0 1 -1 1h-3\"/> <path d=\"M8 20h-3a1 1 0 0 1 -1 -1v-3\"/> <path d=\"M8 8h5v5h-5z\"/> <path d=\"M13 11a3 3 0 1 1 -2 2\"/>"],
+  "template": ["custom", "<path d=\"M4 14v-9a1 1 0 0 1 1 -1h9a1 1 0 0 1 1 1v9a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1\"/> <path d=\"M18.5 9h.5a1 1 0 0 1 1 1v1\"/> <path d=\"M20 14.5v2\"/> <path d=\"M20 19a1 1 0 0 1 -1 1h-1\"/> <path d=\"M14.5 20h-2\"/> <path d=\"M9 18.5v.5a1 1 0 0 0 .5 .87\"/> <path d=\"M7 9.500h5\"/> <path d=\"M9.500 7v5\"/>"],
   "pencil": ["pencil", "<path d=\"M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4\"/> <path d=\"M13.5 6.5l4 4\"/>"],
   "eraser": ["eraser", "<path d=\"M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3\"/> <path d=\"M18 13.3l-6.3 -6.3\"/>"],
   "line-tool": ["custom", "<path d=\"M6 18l12 -12\"/> <path d=\"M4 20a1.5 1.5 0 1 0 3 -3a1.5 1.5 0 0 0 -3 3\"/> <path d=\"M17 7a1.5 1.5 0 1 0 3 -3a1.5 1.5 0 0 0 -3 3\"/>"],

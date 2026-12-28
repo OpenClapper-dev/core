@@ -19,7 +19,7 @@ test("a stage is part of the flow's body, checked on every save", () => {
   assert.match(flowError(withStage({ ...ok, lights: [{ track: "gone", x: 0.5, y: 0.5, rot: 0 }] }))!, /not in the flow/);
   assert.match(flowError(withStage({ ...ok, lights: [...ok.lights, { track: "t1", x: 0.6, y: 0.5, rot: 0 }] }))!, /one widget/);
   assert.match(flowError(withStage({ ...ok, lights: [{ track: "t1", x: 1.4, y: 0.5, rot: 0 }] }))!, /on the paper/);
-  assert.match(flowError(withStage({ ...ok, objects: [{ ...line, kind: "file", file: "6f1c2c1e-1111-4111-8111-111111111111" }] }))!, /on a board only/);
+  assert.match(flowError(withStage({ ...ok, objects: [{ ...line, kind: "file", file: "6f1c2c1e-1111-4111-8111-111111111111" }] }))!, /no file is placed here/);
   assert.match(flowError(withStage({ ...ok, objects: [{ ...line, stroke: "red" }] }))!, /colour/);
   assert.match(flowError(withStage({ ...ok, objects: Array.from({ length: STAGE_OBJECTS_MAX + 1 }, (_, i) => ({ ...line, id: `o${i}` })) }))!, /at most/);
   assert.match(flowError(withStage({ ...ok, frames: [] }))!, /no "frames"/);
