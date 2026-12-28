@@ -57,7 +57,7 @@
 .oc-table__rowgrip.is-off{color:var(--text-disabled);cursor:default}
 .oc-table__rowgrip.is-off>.oc-icon{border:var(--border-w) dashed var(--text-disabled);border-radius:var(--radius-xs)}
 .oc-table tbody tr.oc-table__above{cursor:default}
-.oc-table tbody tr.oc-table__above>td,.oc-table tbody tr.oc-table__above:hover>td,.oc-table tbody tr.oc-table__above:active>td{height:auto;padding:0;border-bottom:0;background:none}
+.oc-table tbody tr.oc-table__above>td{height:auto;padding:0;border-bottom:0;background:none!important}
 .oc-table__liftedrow{table-layout:fixed;border:var(--border-w) solid var(--border-window-focused);border-radius:var(--radius-control);background:var(--surface-raised)}
 .oc-thumb{display:flex;flex-direction:column;gap:var(--space-2);min-width:0;padding:0;border:0;background:transparent;color:var(--text);font:var(--weight-regular) var(--font-size-sm)/var(--leading-ui) var(--font-sans);text-align:left;cursor:default}
 .oc-thumb__img{position:relative;aspect-ratio:3/2;overflow:hidden;border-radius:2px;background:var(--photo-bg)}
