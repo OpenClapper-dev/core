@@ -67,6 +67,8 @@ const ROUTES: Record<string, Case> = {
   "DELETE /api/files/:id/breakdown/:breakdown": { kind: "id", path: (a) => `/api/files/${a.script}/breakdown/${uuid()}`, ownerStatus: [409] },
   "PUT /api/files/:id/properties": { kind: "id", path: (a) => `/api/files/${a.folder}/properties`, body: () => ({ values: {} }) },
   "POST /api/properties/set": { kind: "id", path: () => "/api/properties/set", body: (a) => ({ ids: [a.folder], values: {} }) },
+  // A folder has no entries with values: 400 for A, past the workspace check.
+  "POST /api/files/:id/entries": { kind: "id", path: (a) => `/api/files/${a.folder}/entries`, body: () => ({ changes: [{ entries: [uuid()], values: {} }] }), ownerStatus: [400] },
   "POST /api/files/:id/release": { kind: "id", path: (a) => `/api/files/${a.internal}/release`, body: () => ({}) },
 
   // B names B's own project for A's photo id: refused on the photo, never a takeover.

@@ -6,7 +6,8 @@
 // internal sketch and a progression (two tracks: photos with a push-in and a fade, over them a sketch, a drawn dimmer and a
 // text), in a timeline of shots with chapters and a placeholder, and a set, a location, a board with files placed on it, and a board with
 // areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them), and two scripts (one
-// written and tagged, broken down once and then rewritten, with the review of a second breakdown waiting, one read from Fountain); a sketch and
+// written and tagged, broken down once and then rewritten, with the review of a second breakdown waiting, one read from Fountain), and three
+// shot lists: one for today with shots in every state, a block with a time and one without, one of three days ago, one of next week; a sketch and
 // a board get their picture when they are first saved in the editor. Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
@@ -138,6 +139,45 @@ if (COUNT > 5) {
     area("notes", -0.9, 0.36, 0.8, 0.3, undefined, { name: "To be sorted", stroke: 8 }),
   ];
   if (COUNT > 13) await file("board:areas", "board", "Shots by set", { body: { surface: { color: null }, objects: areas }, refs: [...placedRefs(areas), ...["set:seed", "shot:wide", "shot:close"].map((x) => ({ kind: "target", to: uuid(x) }))] });
+}
+
+// ---------- Shot lists (#633) ----------
+if (COUNT > 13) {
+  const { files: folders } = await (await fetch(`${API}/api/files?project_id=${project}&type=folder`, { headers: auth })).json(), settings = folders.find((f) => f.fixed === "settings").id;
+  const property = (id, name, order, body) => file(id, "property", name, { container: settings, body: { ...body, order } }), onShots = { attached: [{ type: "shot" }] };
+  await property("property:light", "Light", 2, { field: "light", ...onShots });
+  await property("property:intext", "INT / EXT", 3, { field: "choice", options: [{ id: "int", label: "INT", color: 2 }, { id: "ext", label: "EXT", color: 5 }], ...onShots });
+  await property("property:lens", "Lens", 4, { field: "number", unit: "mm", ...onShots });
+  await property("property:code", "Shot no.", 5, { field: "text", ...onShots });
+  await property("property:id", "ID", 6, { field: "composed", pattern: ["H-", { property: uuid("property:code") }], unique: true, ...onShots });
+  await property("property:position", "Position", 7, { field: "position", section: "Places", attached: [{ type: "location" }] });
+  const set = (id, values) => api("PUT", `/api/files/${uuid(id)}/properties`, { values: Object.fromEntries(Object.entries(values).map(([k, v]) => [uuid(`property:${k}`), v])) });
+  await set("location:seed", { position: { lat: 53.5436, lng: 9.9665 } });
+  // [seed id, name, photo, light, INT/EXT, lens, minutes, state] in shooting order; a string: a block, with its minutes after "|".
+  const day = [
+    "Morning, on the quay", ["shot:wide", "Wide, from the pier", null, "dawn", "ext", 24, 20, "done"], ["shot:close", "Close, the rope", null, "golden", "ext", 85, 15, "done"], ["shot:gulls", "Gulls lift off", 12, "golden", "ext", 100, 25, "skipped"],
+    ["shot:gate", "The gate opens, a van backs in past the crates", 13, "day", "ext", 35, 30, "left"], "Company move|30", "Inside the brewery",
+    ["shot:kettles", "Kettles, tracking", 1, "day", "int", 35, 40, "left"], ["shot:keys", "Keys on the crate", 2, null, "int", 100, null, "left"], "Meal|45",
+    ["shot:seed", "Opening, on the quay", null, "golden", "ext", 50, 35, "left"], ["shot:lamp", "The lamp flickers", 4, "dusk", "ext", 85, 20, "left"], ["shot:rain", "Rain on the ramp", 5, "night", "ext", 35, 30, "skipped"], ["shot:ladder", "Ladder, from above", 9, "day", "ext", 24, 15, "left"],
+  ];
+  const shots = day.filter(Array.isArray), many = [...shots, ["shot:boat", "The empty boat", 10, "night", "ext", 50], ["shot:stairs", "Stairs, handheld", 11, "day", "int", 24]];
+  for (const [n, [id, name, pic, light, intext, lens]] of many.entries()) {
+    if (pic !== null) await file(id, "shot", name, { refs: [{ kind: "content", to: photo(pic) }] });
+    await set(id, { light, intext, lens, code: String(n + 1).padStart(2, "0"), set: [uuid("set:seed")] });
+  }
+  const local = (days) => { const d = new Date(); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  /** `rows`: [shot, minutes, state], or a block as above. */
+  const list = async (id, name, days, rows, call) => {
+    let at = 0;
+    const blocks = [];
+    for (const r of rows) { if (Array.isArray(r)) at++; else { const [label, min] = r.split("|"); blocks.push({ id: `b${blocks.length}`, name: label, at, ...(min ? { minutes: Number(min) } : {}) }); } }
+    await file(id, "shotlist", name, { body: { date: local(days), call, blocks }, refs: [...rows.filter(Array.isArray).map((r) => ({ kind: "item", to: uuid(r[0]) })), { kind: "target", to: uuid("location:seed") }] });
+    // What the entries carry goes by a route of its own; a save of the list keeps what they have.
+    await api("POST", `/api/files/${uuid(id)}/entries`, { changes: rows.filter(Array.isArray).map(([sid, minutes, state]) => ({ entries: [uuid(sid)], values: { minutes: minutes ?? null, state: state ?? "left" } })) });
+  };
+  await list("shotlist:today", "Harbour day 1", 0, day.map((r) => (Array.isArray(r) ? [r[0], r[6], r[7]] : r)), "07:45");
+  await list("shotlist:before", "Night pier", -3, [["shot:boat", 40, "skipped"], ["shot:lamp", 20, "done"], ["shot:stairs", 15, "done"]], "16:00");
+  await list("shotlist:next", "Pickups", 7, [["shot:stairs", 20], ["shot:keys"]], "09:00");
 }
 
 // ---------- Scripts (#619) ----------

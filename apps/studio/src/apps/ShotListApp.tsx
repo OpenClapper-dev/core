@@ -16,8 +16,8 @@ import {
 } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
-import { bin, byId, create, loadFiles, rename, saveFile, useRoot } from "../files";
-import { usePending } from "../saving";
+import { bin, byId, create, loadFiles, rename, useRoot } from "../files";
+import { useList } from "../shotlist/useList";
 import { confirm, toast, toastError } from "../hosts";
 import { positionOf } from "../places/map";
 import { labelOf, ownNameOf, readerOf, setValues, type Definition } from "../props";
@@ -84,25 +84,19 @@ export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppPro
  */
 function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx; now: Date; open: AppProps["open"]; onGone: () => void; sidebar: ComponentChildren }) {
   const today = localDate(now);
-  const stored = readShotList(f.body, f.refs);
-  const [doc, edit] = usePending(stored);
-  const [adding, setAdding] = useState(false);
+  const { doc, save, set } = useList(f);  const [adding, setAdding] = useState(false);
   const missing = new Set((f.refs ?? []).filter((r) => r.missing).map((r) => r.to));
 
-  const save = (change: Partial<ShotListDoc>) => edit((d) => ({ ...d, ...change }), async (next) => {
-    try { await saveFile(f.id, { body: shotListBody(next), refs: shotListRefs(next) }); } catch (e) { toastError(e); }
-    finally { await loadFiles({ project: f.project_id! }, [f.id]); }
-  });
   const setRows = (rows: ShotListRow[]) => void save({ rows });
   const location = live(ctx, doc.location);
   const locations = [...ctx.files.values()].filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const pos = location ? positionOf(location, ctx.defs) : null;
   const place = location ? { name: labelOf(location), position: pos } : null;
   const shots = shotRows(doc.rows);
-  const done = shots.filter((e) => e.done).length;
+  const done = shots.filter((e) => e.state === "done").length;
   const duplicate = async () => {
     const id = crypto.randomUUID();
-    const fresh = { ...doc, date: addDays(doc.date, 1), rows: doc.rows.map((r) => ({ ...r, done: false })) };
+    const fresh = { ...doc, date: addDays(doc.date, 1), rows: doc.rows.map((r) => ({ ...r, state: "left" as const })) };
     try {
       await create({ project: f.project_id! }, "shotlist", { id, name: `${f.name} copy`.slice(0, 120), body: shotListBody(fresh) as unknown as Record<string, unknown> });
       await api.putFile(id, { refs: shotListRefs(fresh) });
@@ -115,7 +109,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
     try { await bin({ project: f.project_id! }, [f.id]); onGone(); } catch (e) { toastError(e); }
   };
   const openShot = (id: string) => open({ app: "shot", resource: { type: "shot", id } });
-  const addBlock = (id: string) => { const b = BLOCK_NAMES.find((x) => x[0] === id); setRows([...doc.rows, { kind: "block", id: newBlockId(), name: b?.[0] ?? "Block", minutes: b?.[1] ?? 30, done: false }]); };
+  const addBlock = (id: string) => { const b = BLOCK_NAMES.find((x) => x[0] === id); setRows([...doc.rows, { kind: "block", id: newBlockId(), name: b?.[0] ?? "Block", minutes: null, state: "left" }]); };
 
   // The plan: the rows from the crew call (or, on the list's own day, what is left from now) in their light.
   const sun = useMemo(() => (pos ? dayMinutes(doc.date, pos.lat, pos.lng) : null), [doc.date, pos?.lat, pos?.lng]);
@@ -151,7 +145,7 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
               ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
           <ToolbarSpacer />
           <DropdownMenu icon="hourglass" label="Add block" align="end" onSelect={addBlock}
-            items={[...BLOCK_NAMES.map(([n, min]) => ({ id: n, label: `${n} · ${fmtLeft(min)}`, icon: "hourglass" as IconName })), { separator: true as const }, { id: "other", label: "Another block", icon: "plus" as IconName }]} />
+            items={[...BLOCK_NAMES.map(([n]) => ({ id: n, label: n, icon: "hourglass" as IconName })), { separator: true as const }, { id: "other", label: "Another block", icon: "plus" as IconName }]} />
           <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add shots</Button>
           <DropdownMenu icon="more" variant="quiet" align="end" onSelect={(id) => void (id === "dup" ? duplicate() : id === "bin" ? remove() : undefined)}
             items={[{ id: "dup", label: "Duplicate for the day after", icon: "copy" }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash" }]} />
@@ -161,12 +155,12 @@ function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx
         <div className="st-scroll">
           <Day date={doc.date} place={place} now={now} plan={planHead} onOpenPlace={location ? () => open({ app: "location", resource: { type: "location", id: location.id } }) : undefined} />
           {doc.rows.length
-            ? <Rows doc={doc} ctx={ctx} missing={missing} names={names} p={p} sun={sun} callMin={callMin} live={nowMin != null} lightOf={lightOf} lightDef={lightDef?.id ?? null} onRows={setRows} onOpenShot={openShot} />
+            ? <Rows doc={doc} ctx={ctx} missing={missing} names={names} p={p} sun={sun} callMin={callMin} live={nowMin != null} lightOf={lightOf} lightDef={lightDef?.id ?? null} onRows={setRows} onValues={(key, v) => void set([key], v)} onOpenShot={openShot} />
             : <EmptyState icon="film" title="No shots in this list" action={<Button icon="plus" onClick={() => setAdding(true)}>Add shots</Button>}>Add the shots of this day, then drag them into the order they are shot.</EmptyState>}
         </div>
       </BrowserLayout>
       {adding && <Picker title={`Add shots to ${fmtDate(doc.date, today)} · ${f.name}`} ctx={ctx} have={shots.map((e) => e.shot)} onClose={() => setAdding(false)}
-        onAdd={(ids) => { setAdding(false); setRows([...doc.rows, ...ids.map((shot): ShotListRow => ({ kind: "shot", shot, done: false, minutes: null }))]); }} />}
+        onAdd={(ids) => { setAdding(false); setRows([...doc.rows, ...ids.map((shot): ShotListRow => ({ kind: "shot", shot, state: "left", minutes: null }))]); }} />}
     </>
   );
 }
@@ -197,17 +191,18 @@ const BlockName = ({ value, onSet }: { value: string; onSet: (n: string) => void
 
 interface RowsProps {
   doc: ShotListDoc; ctx: Ctx; missing: ReadonlySet<string>; names: RowName[]; p: Plan | null; sun: DayMinutes | null; callMin: number | null; live: boolean;
-  lightOf: (shot: string) => Light | null; lightDef: string | null; onRows: (rows: ShotListRow[]) => void; onOpenShot: (id: string) => void;
+  lightOf: (shot: string) => Light | null; lightDef: string | null; onRows: (rows: ShotListRow[]) => void; onValues: (key: string, v: { minutes?: number | null; state?: "left" | "done" }) => void; onOpenShot: (id: string) => void;
 }
 
 /**
  * The list in shooting order as an agenda: shots and blocks, dragged by the handle (or Alt with the arrows on it),
  * ticked, removed; between them the crew call, the sun's times the day passes and the waits.
  */
-function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf, lightDef, onRows, onOpenShot }: RowsProps) {
+function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf, lightDef, onRows, onValues, onOpenShot }: RowsProps) {
   const rows = doc.rows;
   const sort = useSort("y", (from, to) => onRows(moved(rows, from, to)));
-  const patch = (i: number, c: Partial<{ done: boolean; minutes: number | null; name: string }>) => onRows(rows.map((x, k) => (k === i ? ({ ...x, ...c } as ShotListRow) : x)));
+  const patch = (i: number, c: { state?: "left" | "done"; minutes?: number | null }) => onValues(rowKey(rows[i]), c);
+  const nameBlock = (i: number, name: string) => onRows(rows.map((x, k) => (k === i ? ({ ...x, name } as ShotListRow) : x)));
   const setLight = (shot: string, l: Light | null) => { if (lightDef) void setValues(live(ctx, shot)!.project_id!, [shot], { [lightDef]: l }).catch(toastError); };
   /** The start of the row planned before this one. */
   const before = (i: number) => { for (let k = i - 1; k >= 0; k--) if (p?.slots[k]) return p.slots[k]!.start; return (p?.from ?? 0) - 1; };
@@ -216,21 +211,21 @@ function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf
   const row = (i: number, ghost = false) => {
     const r = rows[i], s = p?.slots[i] ?? null;
     const grip = <span className="sl-row__grip" aria-label="Drag to reorder" tabIndex={ghost ? undefined : 0} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i)}><Icon name="grip" /></span>;
-    const when = <span className="slp-when">{s ? <><b>{clockOf(s.start)}</b><small>–{clockOf(s.end)}</small></> : p ? <small>done</small> : null}</span>;
-    const tick = <span data-nodrag><Checkbox checked={r.done} onChange={(v) => patch(i, { done: v })} aria-label="Done" /></span>;
+    const when = <span className="slp-when">{s ? <><b>{clockOf(s.start)}</b><small>–{clockOf(s.end)}</small></> : p ? <small>{r.state}</small> : null}</span>;
+    const tick = <span data-nodrag><Checkbox checked={r.state === "done"} onChange={(v) => patch(i, { state: v ? "done" : "left" })} aria-label="Done" /></span>;
     const shotAlive = r.kind === "shot" && !missing.has(r.shot) && !!live(ctx, r.shot);
     const light = r.kind === "shot" ? lightOf(r.shot) : null;
     const lightItems = lightDef && shotAlive ? [{ heading: "Light" }, ...LIGHTS.map((l) => ({ id: `light:${l}`, label: `${LIGHT_LABELS[l]}: ${LIGHT_SPANS[l]}`, icon: LIGHT_ICON[l], checked: light === l })), { id: "light:", label: "No value: any time", icon: LIGHT_ICON.any, checked: light == null }, { separator: true as const }] : [];
     const pick = (id: string) => {
       if (id.startsWith("light:") && r.kind === "shot") setLight(r.shot, (id.slice(6) || null) as Light | null);
-      if (id === "after") onRows([...rows.slice(0, i + 1), { kind: "block", id: newBlockId(), name: "Pause", minutes: 15, done: false }, ...rows.slice(i + 1)]);
+      if (id === "after") onRows([...rows.slice(0, i + 1), { kind: "block", id: newBlockId(), name: "Pause", minutes: null, state: "left" }, ...rows.slice(i + 1)]);
       if (id === "clear") patch(i, { minutes: null });
       if (id === "remove") onRows(rows.filter((_, k) => k !== i));
     };
     const menu = (
       <span data-nodrag><DropdownMenu icon="more" variant="quiet" size="sm" align="end" onSelect={pick}
         items={[...lightItems, { id: "after", label: "Add a block after this", icon: "hourglass" as IconName },
-          ...(r.kind === "shot" && r.minutes != null ? [{ id: "clear", label: "Clear the duration", icon: "close" as IconName }] : []),
+          ...(r.minutes != null ? [{ id: "clear", label: "Clear the duration", icon: "close" as IconName }] : []),
           { separator: true as const }, { id: "remove", label: r.kind === "block" ? "Delete the block" : "Remove from the list", icon: "close" as IconName }]} /></span>
     );
     if (r.kind === "block") {
@@ -238,7 +233,7 @@ function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf
         <>
           {grip}<span className="sl-row__no slp-no" />{when}
           <span className="slp-pause__tile"><Icon name="hourglass" size={14} /></span>
-          <span className="sl-row__main" data-nodrag><BlockName value={r.name} onSet={(n) => patch(i, { name: n })} /></span>
+          <span className="sl-row__main" data-nodrag><BlockName value={r.name} onSet={(n) => nameBlock(i, n)} /></span>
           <Badge icon="hourglass">Block</Badge>
           <Minutes value={r.minutes} onSet={(m) => patch(i, { minutes: m })} />{tick}{menu}
         </>
@@ -273,7 +268,7 @@ function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf
       {r.kind === "shot" && s.wait > 0 && s.window && <div className="slp-mark slp-mark--wait"><Icon name="hourglass" size={14} />Waits {fmtLeft(s.wait)} for {lightLabel(lightOf(r.shot)).toLowerCase()} ({clockOf(s.window[0])})</div>}
     </>;
   };
-  const cls = (i: number) => { const r = rows[i], s = p?.slots[i]; return cx("sl-row", r.kind === "block" && "slp-pause", r.done && "is-done", r.kind === "shot" && missing.has(r.shot) && "is-missing", r.kind === "shot" && s && slotProblem(lightOf(r.shot), s) && "is-out"); };
+  const cls = (i: number) => { const r = rows[i], s = p?.slots[i]; return cx("sl-row", r.kind === "block" && "slp-pause", r.state !== "left" && "is-done", r.kind === "shot" && missing.has(r.shot) && "is-missing", r.kind === "shot" && s && slotProblem(lightOf(r.shot), s) && "is-out"); };
   return (
     <div className="sl-rows">
       {rows.map((r, i) => (

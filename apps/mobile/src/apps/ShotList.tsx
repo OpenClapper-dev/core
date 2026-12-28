@@ -7,7 +7,7 @@ import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "r
 import { randomUUID } from "expo-crypto";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
-  addDays, dayMinutes, fileType, fmtAhead, fmtDate, lightProperty, localDate, matchesSearch, minutesNow, newBlockId, nextListDate, parseClock, planDay, planEntries,
+  addDays, dayMinutes, fileType, fmtAhead, fmtDate, lightProperty, localDate, matchesSearch, minutesNow, comingAndPast, newBlockRow, newShotRow, parseClock, planDay, planEntries,
   rowKey, shotFacts, shotId, shotLight, shotRows, slotProblem,
   type Named, type PropertyReader, type ShotChip, type ShotListDoc, type ShotListRow,
 } from "@openclapper/model";
@@ -24,7 +24,7 @@ import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
 import { Day, useNow } from "../shotlist/day";
 import { Budgets, CrewCall, DurSheet, IdPill, LightTag, Marks, PlanLine, PlanStrip, Stepper, Summary, When, type StripItem } from "../shotlist/timing";
-import { docOf, refreshForecast, saveList, shotListView, tick, useKeptForecasts, usePendingTicks } from "../shotlist/store";
+import { docOf, refreshForecast, mark, saveList, setMinutes, shotListView, useKeptForecasts, usePendingMarks } from "../shotlist/store";
 import { Block, Button, DateField, Empty, FIXED, Header, Highlight, Hint, Icon, IconButton, Input, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, SectionLabel, Sheet, SheetList, SearchStrip, toast, type, useTheme, type IconName } from "../ui";
 import { registerApp } from "./registry";
 
@@ -32,7 +32,7 @@ type Defs = readonly Named[];
 /** `list` with the item at `from` moved to `to`. */
 const moved = <T,>(list: readonly T[], from: number, to: number): T[] => { const out = [...list], [x] = out.splice(from, 1); out.splice(to, 0, x); return out; };
 const live = (files: ReadonlyMap<string, FileRec>, id: string | null | undefined) => { const x = id ? files.get(id) : undefined; return x && !x.deleted_at ? x : undefined; };
-const countLabel = (d: ShotListDoc) => { const shots = shotRows(d.rows); return shots.length === 0 ? "No shots" : `${shots.filter((e) => e.done).length} of ${shots.length} done`; };
+const countLabel = (d: ShotListDoc) => { const shots = shotRows(d.rows); return shots.length === 0 ? "No shots" : `${shots.filter((e) => e.state === "done").length} of ${shots.length} done`; };
 
 // INTERIM (#617): the tab a file of a shot's content opens in (with the file open), and the glyph of each type.
 const OPENS: Record<string, { app: string; tab: string }> = {
@@ -85,7 +85,7 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
   const project = useProject();
   const files = useLibraryMap();
   const read = usePropertyReader(), defs = read.defs;
-  const pending = usePendingTicks();
+  const pending = usePendingMarks();
   const view = shotListView.use();
   const kept = useKeptForecasts();
   const online = useOnline() && !isOfflineMode();
@@ -95,7 +95,7 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
   const today = localDate(now);
   const lists = [...files.values()].filter((f) => f.type === "shotlist" && !f.deleted_at && f.project_id === project?.id).map((f) => ({ f, doc: docOf(f, pending) })).sort((a, b) => a.doc.date.localeCompare(b.doc.date));
   const [chosen, setChosen] = useState<string | null>(over?.id ?? null);
-  const cur = lists.find((l) => l.f.id === chosen) ?? nextListDate(lists.map((l) => ({ ...l, date: l.doc.date })), today) ?? lists.at(-1) ?? null;
+  const cur = lists.find((l) => l.f.id === chosen) ?? comingAndPast(lists.map((l) => ({ ...l, date: l.doc.date })), today).coming[0] ?? lists.at(-1) ?? null;
   const [sheet, setSheet] = useState<"lists" | "edit" | "new" | "add" | null>(null);
   const [menu, setMenu] = useState<number | null>(null);
   const [open, setOpen] = useState<number | null>(null);
@@ -120,9 +120,8 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
     try { await saveList(cur.f, next, name); } catch (e) { toast(`Not saved: ${(e as Error).message}`, "danger"); }
   };
   const setRows = (rows: ShotListRow[]) => doc && void change({ ...doc, rows });
-  const patch = (key: string, c: { minutes?: number | null; name?: string }) => doc && setRows(doc.rows.map((r) => (rowKey(r) === key ? ({ ...r, ...c } as ShotListRow) : r)));
-  const newBlock = (): ShotListRow => ({ kind: "block", id: newBlockId(), name: "Pause", minutes: 15, done: false });
-  const addBlock = () => { if (!doc) return; const b = newBlock(); setRows([...doc.rows, b]); setDur({ key: rowKey(b), fresh: true }); };
+  const patch = (key: string, c: { minutes?: number | null; name?: string }) => c.minutes !== undefined ? cur && void setMinutes(cur.f, [key], c.minutes).catch((e: Error) => toast(`Not saved: ${e.message}`, "danger")) : doc && setRows(doc.rows.map((r) => (rowKey(r) === key ? ({ ...r, ...c } as ShotListRow) : r)));
+  const addBlock = () => { if (!doc) return; const b = newBlockRow("Pause"); setRows([...doc.rows, b]); setDur({ key: rowKey(b), fresh: true }); };
   const make = async (name: string, date: string, loc: string | null, call: string | null) => {
     if (!project || !canCall()) { toast("A new shot list needs a connection", "danger"); return; }
     try {
@@ -171,7 +170,7 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
 
   const row = (i: number, grip: ReactNode, lifted: boolean) => {
     const r = doc!.rows[i], key = rowKey(r), sl = p?.slots[i];
-    const tickIt = () => tick(cur!.f.id, key, !r.done);
+    const tickIt = () => mark(cur!.f.id, key, r.state === "done" ? "left" : "done");
     const more = online && <IconButton plain icon="more-vertical" label="More" onPress={() => setMenu(i)} />;
     const when = (out?: boolean) => <When slot={sl} minutes={r.minutes} out={out} live={nowMin != null} onPress={() => setDur({ key })} />;
     const marks = sl && sun ? <Marks first={i === firstPlanned && nowMin == null} call={callMin} sun={sun} after={before(i)} slot={sl} light={r.kind === "shot" ? lightOf(r.shot) : undefined} /> : null;
@@ -182,13 +181,13 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
           <Pressable onPress={() => setDur({ key })} style={[s.row, s.block, view === "cards" && s.blockCard, lifted && view !== "cards" && s.lifted]} accessibilityRole="button" accessibilityLabel={`Block: ${r.name}`}>
             {grip ?? <View style={{ width: 16 }} />}
             <View style={s.noCol} />
-            <View style={[s.blockTile, r.done && { opacity: 0.5 }]}><Icon name="hourglass" size={24} /></View>
+            <View style={[s.blockTile, (r.state === "done") && { opacity: 0.5 }]}><Icon name="hourglass" size={24} /></View>
             <View style={s.main}>
-              <Text style={[s.blockName, r.done && s.dim]} numberOfLines={1}>{r.name || "Block"}</Text>
+              <Text style={[s.blockName, (r.state === "done") && s.dim]} numberOfLines={1}>{r.name || "Block"}</Text>
               <Text style={s.set} numberOfLines={1}>Block · no light</Text>
             </View>
             {when()}{more}
-            <Tick done={r.done} onPress={tickIt} />
+            <Tick done={(r.state === "done")} onPress={tickIt} />
             {view === "cards" && <View pointerEvents="none" style={[s.cardEdge, { borderStyle: "dashed" }, lifted && { borderColor: c.accent }]} />}
           </Pressable>
         </View>
@@ -201,14 +200,14 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
       ? <View style={s.prob}><Icon name="warning" size={16} color={c.danger} /><Text style={s.probText} numberOfLines={1}>{prob}</Text></View>
       : <Text style={s.set} numberOfLines={1}>{own && `${own} · `}{facts.set ?? (shot ? "No set" : "")}</Text>;
     const tag = !noLight && <LightTag light={light} />;
-    const pill = <View style={s.noCol}><IdPill id={names[i].id} no={names[i].no} done={r.done} /></View>;
+    const pill = <View style={s.noCol}><IdPill id={names[i].id} no={names[i].no} done={(r.state === "done")} /></View>;
     if (view === "cards") {
       // The card's width: the list's padding off (its outline is drawn over it).
       const w = width - 32 - (portrait ? 0 : 88);
       return (
         <View>
           {marks}
-          <Pressable onPress={() => setOpen(i)} style={[s.card, r.done && s.done, prob && { backgroundColor: c.dangerTint }]} accessibilityRole="button" accessibilityLabel={name}>
+          <Pressable onPress={() => setOpen(i)} style={[s.card, (r.state === "done") && s.done, prob && { backgroundColor: c.dangerTint }]} accessibilityRole="button" accessibilityLabel={name}>
             <View style={s.cardPic}>
               <Thumb shot={shot} files={files} w={w} h={Math.round(w / 3)} />
               {tag && <View style={s.cardLight}>{tag}</View>}
@@ -217,12 +216,12 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
               {grip ?? <View style={{ width: 8 }} />}
               {pill}
               <View style={s.main}>
-                <Text style={[s.name, r.done && s.dim]} numberOfLines={1}>{name}</Text>
+                <Text style={[s.name, (r.state === "done") && s.dim]} numberOfLines={1}>{name}</Text>
                 {sub}
                 <Chips chips={facts.chips} wrap />
               </View>
               {when(!!prob)}{more}
-              <Tick done={r.done} onPress={tickIt} />
+              <Tick done={(r.state === "done")} onPress={tickIt} />
             </View>
             {/* The outline is drawn last, over the picture and the bar: drawn by the card itself, Android lost its bottom edge. */}
             <View pointerEvents="none" style={[s.cardEdge, prob && { borderColor: c.danger }, lifted && { borderColor: c.accent }]} />
@@ -237,15 +236,15 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
           {prob && <View pointerEvents="none" style={s.outBar} />}
           {grip ?? <View style={{ width: 16 }} />}
           {pill}
-          <View style={r.done && { opacity: 0.5 }}><Thumb shot={shot} files={files} w={104} h={58} /></View>
+          <View style={(r.state === "done") && { opacity: 0.5 }}><Thumb shot={shot} files={files} w={104} h={58} /></View>
           <View style={s.main}>
-            <Text style={[s.name, r.done && s.dim]} numberOfLines={1}>{name}</Text>
+            <Text style={[s.name, (r.state === "done") && s.dim]} numberOfLines={1}>{name}</Text>
             {sub}
-            {portrait && <View style={[{ flexDirection: "row", gap: 6, alignItems: "center", overflow: "hidden" }, r.done && { opacity: 0.5 }]}>{tag}<Chips chips={facts.chips} /></View>}
+            {portrait && <View style={[{ flexDirection: "row", gap: 6, alignItems: "center", overflow: "hidden" }, (r.state === "done") && { opacity: 0.5 }]}>{tag}<Chips chips={facts.chips} /></View>}
           </View>
-          {!portrait && <View style={[{ maxWidth: "34%", flexDirection: "row", gap: 6, alignItems: "center", overflow: "hidden" }, r.done && { opacity: 0.5 }]}>{tag}<Chips chips={facts.chips} /></View>}
+          {!portrait && <View style={[{ maxWidth: "34%", flexDirection: "row", gap: 6, alignItems: "center", overflow: "hidden" }, (r.state === "done") && { opacity: 0.5 }]}>{tag}<Chips chips={facts.chips} /></View>}
           {when(!!prob)}{more}
-          <Tick done={r.done} onPress={tickIt} />
+          <Tick done={(r.state === "done")} onPress={tickIt} />
         </Pressable>
       </View>
     );
@@ -287,13 +286,13 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
       {sheet === "new" && <EditSheet title="New shot list" name="" doc={{ date: today, notes: "", call: null, location: doc?.location ?? null, rows: [] }} files={files} defs={defs} done="Create" onClose={() => setSheet(null)}
         onDone={(name, date, loc, call) => { setSheet(null); void make(name, date, loc, call); }} />}
       {sheet === "add" && doc && <AddSheet doc={doc} files={files} read={read} onClose={() => setSheet(null)}
-        onAdd={(ids) => { setSheet(null); setRows([...doc.rows, ...ids.map((shot): ShotListRow => ({ kind: "shot", shot, done: false, minutes: null }))]); }} />}
+        onAdd={(ids) => { setSheet(null); setRows([...doc.rows, ...ids.map((shot): ShotListRow => newShotRow(shot))]); }} />}
       {menu !== null && doc && menuRow && (
         <Sheet visible title={menuRow.kind === "block" ? `Block: ${menuRow.name}` : (live(files, menuRow.shot) ? read.label(live(files, menuRow.shot)!) : "A shot that is gone")} onClose={() => setMenu(null)} doneLabel={null}>
           <SheetList>
             {menuRow.kind === "shot" && live(files, menuRow.shot) && <ListRow icon="slate" title="Open the shot" onPress={() => { const i = menu; setMenu(null); setOpen(i); }} />}
             <ListRow icon="hourglass" title={menuRow.kind === "shot" ? "How long it takes" : "Name and duration"} onPress={() => { setMenu(null); setDur({ key: rowKey(menuRow) }); }} />
-            <ListRow icon="hourglass" title="Add a block after this" trailing={null} onPress={() => { const i = menu, b = newBlock(); setMenu(null); setRows([...doc.rows.slice(0, i + 1), b, ...doc.rows.slice(i + 1)]); setDur({ key: rowKey(b) }); }} />
+            <ListRow icon="hourglass" title="Add a block after this" trailing={null} onPress={() => { const i = menu, b = newBlockRow("Pause"); setMenu(null); setRows([...doc.rows.slice(0, i + 1), b, ...doc.rows.slice(i + 1)]); setDur({ key: rowKey(b) }); }} />
             {menu > 0 && <ListRow icon="arrow-up" title="Move to the top" trailing={null} onPress={() => { const i = menu; setMenu(null); setRows(moved(doc.rows, i, 0)); }} />}
             <ListRow icon="close" title={menuRow.kind === "block" ? "Delete the block" : "Remove from the list"} trailing={null} onPress={() => { const i = menu; setMenu(null); setRows(doc.rows.filter((_, k) => k !== i)); }} />
           </SheetList>
@@ -303,7 +302,7 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
         <DurSheet row={durRow} fresh={dur?.fresh} online={online} onClose={() => setDur(null)}
           title={durRow.kind === "block" ? (dur?.fresh ? "New block" : "Block") : `How long does ${live(files, durRow.shot) ? read.label(live(files, durRow.shot)!) : "this shot"} take?`}
           planLine={<PlanLine row={durRow} slot={p?.slots[durIndex]} light={durRow.kind === "shot" ? lightOf(durRow.shot) : null} sun={sun} live={nowMin != null} />}
-          onPatch={(ch) => patch(rowKey(durRow), ch)} onTick={() => tick(cur.f.id, rowKey(durRow), !durRow.done)} onRemove={() => setRows(doc.rows.filter((r) => r !== durRow))} />
+          onPatch={(ch) => patch(rowKey(durRow), ch)} onTick={() => mark(cur.f.id, rowKey(durRow), durRow.state === "done" ? "left" : "done")} onRemove={() => setRows(doc.rows.filter((r) => r !== durRow))} />
       )}
       {open !== null && cur && doc && doc.rows[open]?.kind === "shot" && (
         <ShotSheet listId={cur.f.id} doc={doc} index={open} files={files} read={read} portrait={portrait} names={names} online={online}
@@ -316,7 +315,7 @@ function ShotListApp({ active, over }: { active: boolean; /** Over Files, where 
 
 /** The project's lists: coming days first, the next one marked; past days after them. */
 function ListsSheet({ lists, cur, today, online, files, onPick, onNew, onClose }: { lists: { f: FileRec; doc: ShotListDoc }[]; cur: string | null; today: string; online: boolean; files: ReadonlyMap<string, FileRec>; onPick: (id: string) => void; onNew: () => void; onClose: () => void }) {
-  const next = nextListDate(lists.map((l) => ({ ...l, date: l.doc.date })), today), names = useNames();
+  const next = comingAndPast(lists.map((l) => ({ ...l, date: l.doc.date })), today).coming[0], names = useNames();
   const row = (l: { f: FileRec; doc: ShotListDoc }) => (
     <ListRow key={l.f.id} icon="calendar-event" selected={l.f.id === cur} title={`${fmtDate(l.doc.date, today)} · ${l.f.name}${l.f.id === next?.f.id ? " · next" : ""}`}
       meta={`${fmtAhead(l.doc.date, today)} · ${live(files, l.doc.location) ? names.label(live(files, l.doc.location)!) : "No location"} · ${countLabel(l.doc)}`} trailing={null} onPress={() => onPick(l.f.id)} />
@@ -482,7 +481,7 @@ function ShotSheet({ listId, doc, index, files, read, portrait, names, online, p
           </ScrollView>
           <View style={s.panelFoot}>
             <Button kind="secondary" icon="arrow-left" label={prev == null ? "First shot" : near(prev)} disabled={prev == null} onPress={() => prev != null && go(prev)} style={{ flex: 1 }} />
-            <Button kind={e.done ? "secondary" : "primary"} icon="check" label={e.done ? "Done: undo" : "Mark as done"} onPress={() => tick(listId, e.shot, !e.done)} style={{ flex: 1 }} />
+            <Button kind={e.state === "done" ? "secondary" : "primary"} icon="check" label={e.state === "done" ? "Done: undo" : "Mark as done"} onPress={() => mark(listId, e.shot, e.state === "done" ? "left" : "done")} style={{ flex: 1 }} />
             <Button kind="secondary" icon="arrow-right" label={next == null ? "Last shot" : near(next)} disabled={next == null} onPress={() => next != null && go(next)} style={{ flex: 1 }} />
           </View>
         </Pressable>

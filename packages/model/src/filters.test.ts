@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import "./types.ts";
 import { evaluate, evaluateRule, filterError, propertyField, type Filterable } from "./filters.ts";
 
 const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
-const shot = (values: Record<string, unknown>, more: Partial<Filterable> = {}): Filterable => ({ name: "Shot 4", type: "shot", created_at: "2026-11-24T10:00:00Z", updated_at: "2026-11-24T10:00:00Z", container: null, valueOf: (id) => values[id], belongsTo: () => [], ...more });
+const shot = (values: Record<string, unknown>, more: Partial<Filterable> = {}): Filterable => ({ name: "Shot 4", type: "shot", created_at: "2026-11-24T10:00:00Z", updated_at: "2026-11-24T10:00:00Z", container: null, valueOf: (id) => values[id], belongsTo: () => [], entriesOf: () => [], ...more });
 
 test("rules per kind, groups nest", () => {
   const f = { match: "all" as const, rules: [{ field: `p:${P}`, op: "is" as const, value: "ext" }, { match: "any" as const, rules: [{ field: "name", op: "contains" as const, value: "shot" }, { field: "type", op: "is" as const, value: "photo" }] }] };
@@ -45,6 +46,22 @@ test("belongs to is a rule on every owner found on the way up", () => {
   assert.ok(!evaluate(f("in", ["set-1"]), shot({})));
   assert.equal(filterError({ ...f("in", ["set-1"]) }), null);
   assert.match(filterError({ match: "all", rules: [{ field: "belongs:photo", op: "in" }] })!, /names a field/);
+});
+
+test("a shot's state in a shot list, in any or in one", () => {
+  const rule = (op: "in" | "not_in", value: string[], list?: string) => ({ match: "all" as const, rules: [{ field: "entry:shotlist:state", op, value, ...(list ? { list } : {}) }] });
+  const s = shot({}, { entriesOf: () => [{ list: "one", type: "shotlist", data: { state: "skipped" } }, { list: "two", type: "shotlist", data: {} }, { list: "x", type: "other", data: { state: "done" } }] });
+  assert.ok(evaluate(rule("in", ["skipped"]), s));
+  assert.ok(evaluate(rule("in", ["left"]), s), "nothing stored is left");
+  assert.ok(!evaluate(rule("in", ["done"]), s), "another type's entries do not count");
+  assert.ok(evaluate(rule("in", ["skipped"], "one"), s));
+  assert.ok(!evaluate(rule("in", ["skipped"], "two"), s));
+  assert.ok(!evaluate(rule("not_in", ["skipped"]), s));
+  assert.ok(!evaluate(rule("in", ["left"]), shot({})), "in no list");
+  assert.ok(evaluate(rule("not_in", ["left", "done", "skipped"]), shot({})));
+  assert.equal(filterError(rule("in", ["skipped"], "one")), null);
+  assert.match(filterError({ match: "all", rules: [{ field: "entry:shotlist:minutes", op: "in" }] })!, /names a field/);
+  assert.match(filterError({ match: "all", rules: [{ field: "entry:shotlist:state", op: "in", list: 3 }] })!, /one list/);
 });
 
 test("in the last so many days counts from now, to the minute where it is known", () => {

@@ -1,6 +1,9 @@
-// INTERIM (#617): the shot list, a stopgap until the timeline rethink (#611); built to be removed. The file type,
-// its rules, and the pure reading of a day's light both clients share. The sun math (daylight.ts) and the forecast
-// (weather.ts) are not interim.
+/**
+ * The shot list (docs/features/shot-list.md): one shooting day. The file type's rules, what its entries carry (minutes and
+ * a state, entries.ts), the filter and the sorted view of a list, and the pure reading of a day's light and its plan, which
+ * both clients share.
+ */
+import { entryValuesError, type EntryList } from "./entries.ts";
 import type { Ref } from "./files.ts";
 import { clockOf, isClock, isDate, localDate } from "./dates.ts";
 import { localDay, sunTimes, type SunTimes } from "./daylight.ts";
@@ -9,19 +12,24 @@ import type { PropertyFile, PropertyReader } from "./values.ts";
 
 /**
  * A shot list's body: its shooting day, a note, the crew call (HH:MM) and the blocks between its shots. Its shots
- * are "item" references in shooting order (data `{ done, minutes }`), its location one "target" reference: the sun
+ * are "item" references in shooting order (data: their entry values), its location one "target" reference: the sun
  * times and the forecast are for that location's Position.
  */
 export interface ShotListBody { date: string; notes?: string; call?: string; blocks?: ShotListBlockBody[] }
 /**
- * A block as stored: a stretch of the day that is no shot (a meal, a lens switch). `at` is how many shots come
- * before it, so the shots' order stays in the references; blocks at the same place keep their order here.
+ * A block as stored: a stretch of the day that is no shot (a meal, a lens switch), or without minutes a heading between the
+ * shots. `at` is how many shots come before it, so the shots' order stays in the references; blocks at the same place keep
+ * their order here.
  */
-export interface ShotListBlockBody { id: string; name: string; minutes: number; at: number; done?: boolean }
-/** One row of a list in shooting order: a shot (with how long it takes) or a block. */
-export type ShotListRow =
-  | { kind: "shot"; shot: string; done: boolean; minutes: number | null }
-  | { kind: "block"; id: string; name: string; done: boolean; minutes: number };
+export interface ShotListBlockBody { id: string; name: string; at: number; minutes?: number; state?: "done" }
+/** Where a shot stands on the day: still to do, done, or skipped (it takes no time any more). A block is never skipped. */
+export const SHOT_STATES = ["left", "done", "skipped"] as const;
+export type ShotState = (typeof SHOT_STATES)[number];
+export const STATE_LABELS: Record<ShotState, string> = { left: "Left", done: "Done", skipped: "Skipped" };
+export interface ShotRow { kind: "shot"; shot: string; state: ShotState; minutes: number | null }
+export interface BlockRow { kind: "block"; id: string; name: string; state: "left" | "done"; minutes: number | null }
+/** One row of a list in shooting order: a shot or a block, with how long it takes. */
+export type ShotListRow = ShotRow | BlockRow;
 /** A list as the clients work with it: body and references read together, shots and blocks in one row list. */
 export interface ShotListDoc { date: string; notes: string; call: string | null; location: string | null; rows: ShotListRow[] }
 
@@ -32,6 +40,15 @@ export const MAX_SHOTLIST_BLOCKS = 200;
 export const MAX_BLOCK_NAME = 80;
 /** The longest duration of a shot or a block: 12 hours. */
 export const MAX_MINUTES = 720;
+
+/** What a shot and a block carry in a list. */
+export const SHOT_ENTRIES: EntryList = {
+  ref: "item", own: { list: "blocks", prefix: "block:", label: "block" },
+  fields: [
+    { id: "minutes", label: "Minutes", kind: "number", unit: "min", min: 0, max: MAX_MINUTES, step: 5 },
+    { id: "state", label: "State", kind: "choice", initial: "left", options: SHOT_STATES.map((id) => ({ id, label: STATE_LABELS[id], ...(id === "skipped" ? { filesOnly: true } : {}) })) },
+  ],
+};
 
 /** A new list's body: today. */
 export const emptyShotList = (): ShotListBody => ({ date: localDate() });
@@ -48,29 +65,23 @@ export function shotListError(body: Record<string, unknown>, refs: readonly Ref[
   const items = refs.filter((r) => r.kind === "item");
   if (items.length > MAX_SHOTLIST_SHOTS) return `at most ${MAX_SHOTLIST_SHOTS} shots in a shot list`;
   if (new Set(items.map((r) => r.to)).size !== items.length) return "a shot is in a shot list once";
-  for (const r of items) {
-    if (r.data == null) continue;
-    for (const k of Object.keys(r.data)) if (k !== "done" && k !== "minutes") return `a shot of a shot list has no "${k}"`;
-    if (r.data.done !== undefined && typeof r.data.done !== "boolean") return "done is true or false";
-    if (r.data.minutes !== undefined && !isMinutes(r.data.minutes)) return `minutes are a whole number from 0 to ${MAX_MINUTES}`;
-  }
+  for (const r of items) { const wrong = entryValuesError(SHOT_ENTRIES, r.data ?? {}); if (wrong) return wrong; }
   if (refs.filter((r) => r.kind === "target").length > 1) return "a shot list has one location";
   if (body.blocks !== undefined) {
     if (!Array.isArray(body.blocks) || body.blocks.length > MAX_SHOTLIST_BLOCKS) return `blocks are a list of at most ${MAX_SHOTLIST_BLOCKS}`;
     const ids = new Set<string>();
     let last = 0;
     for (const b of body.blocks as unknown[]) {
-      if (typeof b !== "object" || b === null || Array.isArray(b)) return "each block has an id, a name, minutes and its place";
+      if (typeof b !== "object" || b === null || Array.isArray(b)) return "each block has an id, a name and its place";
       const x = b as Record<string, unknown>;
-      for (const k of Object.keys(x)) if (!["id", "name", "minutes", "at", "done"].includes(k)) return `a block has no "${k}"`;
+      const { id: _id, name: _name, at: _at, ...values } = x, wrong = entryValuesError(SHOT_ENTRIES, values, true);
+      if (wrong) return wrong;
       if (typeof x.id !== "string" || !BLOCK_ID.test(x.id) || ids.has(x.id)) return "each block has its own id";
       ids.add(x.id);
       if (typeof x.name !== "string" || x.name.length > MAX_BLOCK_NAME || x.name.includes("\n")) return `a block's name is one line of at most ${MAX_BLOCK_NAME} characters`;
-      if (!isMinutes(x.minutes)) return `a block's minutes are a whole number from 0 to ${MAX_MINUTES}`;
       if (typeof x.at !== "number" || !Number.isInteger(x.at) || x.at < 0 || x.at > items.length) return `a block's place is a number of shots from 0 to ${items.length}`;
       if (x.at < last) return "blocks are in the order of their places";
       last = x.at;
-      if (x.done !== undefined && typeof x.done !== "boolean") return "done is true or false";
     }
   }
   return null;
@@ -78,12 +89,12 @@ export function shotListError(body: Record<string, unknown>, refs: readonly Ref[
 
 type RefLike = { kind: string; to: string; data?: Record<string, unknown> | null };
 
-/** A block as read: a body that is not valid (an older client's) gives what can be read of it. */
+/** A block as read: a body that is not valid gives what can be read of it. */
 function readBlocks(v: unknown): ShotListBlockBody[] {
   if (!Array.isArray(v)) return [];
   return v.flatMap((b): ShotListBlockBody[] => {
     if (typeof b !== "object" || b === null || typeof b.id !== "string") return [];
-    return [{ id: b.id, name: typeof b.name === "string" ? b.name : "", minutes: isMinutes(b.minutes) ? b.minutes : 0, at: typeof b.at === "number" ? b.at : Infinity, done: b.done === true }];
+    return [{ id: b.id, name: typeof b.name === "string" ? b.name : "", at: typeof b.at === "number" ? b.at : Infinity, ...(isMinutes(b.minutes) ? { minutes: b.minutes } : {}), ...(b.state === "done" ? { state: "done" as const } : {}) }];
   });
 }
 
@@ -93,7 +104,7 @@ function readBlocks(v: unknown): ShotListBlockBody[] {
  */
 export function readShotList(body: Record<string, unknown> | undefined, refs: readonly RefLike[] | undefined): ShotListDoc {
   const r = refs ?? [];
-  const shots: ShotListRow[] = r.filter((x) => x.kind === "item").map((x) => ({ kind: "shot", shot: x.to, done: x.data?.done === true, minutes: isMinutes(x.data?.minutes) ? x.data.minutes : null }));
+  const shots: ShotListRow[] = r.filter((x) => x.kind === "item").map((x) => ({ kind: "shot", shot: x.to, state: SHOT_STATES.find((s) => s === x.data?.state) ?? "left", minutes: isMinutes(x.data?.minutes) ? x.data.minutes : null }));
   // A stable sort by place: blocks at the same place keep their order.
   const blocks = readBlocks(body?.blocks).map((b, i) => ({ b, i })).sort((a, z) => a.b.at - z.b.at || a.i - z.i).map((x) => x.b);
   const rows: ShotListRow[] = [];
@@ -108,19 +119,27 @@ export function readShotList(body: Record<string, unknown> | undefined, refs: re
     rows,
   };
 }
-const blockRow = (b: ShotListBlockBody): ShotListRow => ({ kind: "block", id: b.id, name: b.name, done: b.done === true, minutes: b.minutes });
+const blockRow = (b: ShotListBlockBody): ShotListRow => ({ kind: "block", id: b.id, name: b.name, state: b.state ?? "left", minutes: b.minutes ?? null });
 
-/** A row's key in lists and among the offline ticks: the shot's id, or "block:" and the block's. */
+/** A row's key, in lists and as an entry (entries.ts): the shot's id, or "block:" and the block's. */
 export const rowKey = (r: ShotListRow): string => (r.kind === "shot" ? r.shot : `block:${r.id}`);
 /** The shot rows of a list, in order. */
-export const shotRows = (rows: readonly ShotListRow[]) => rows.filter((r): r is Extract<ShotListRow, { kind: "shot" }> => r.kind === "shot");
+export const shotRows = (rows: readonly ShotListRow[]) => rows.filter((r): r is ShotRow => r.kind === "shot");
 /** A new block's id: short, unique in its list. */
 export const newBlockId = (): string => Math.random().toString(36).slice(2, 10);
+/** A shot as it comes into a list, and a new block: left, without a duration. */
+export const newShotRow = (shot: string): ShotRow => ({ kind: "shot", shot, state: "left", minutes: null });
+export const newBlockRow = (name = "Block"): BlockRow => ({ kind: "block", id: newBlockId(), name, state: "left", minutes: null });
+/** A block without a duration only structures the list: it is drawn as a heading line. */
+export const isHeadingRow = (r: ShotListRow): boolean => r.kind === "block" && r.minutes == null;
 
-/** The references a list saves: its shots in order (done only where true, minutes where set), then its location. */
+/**
+ * The references a list saves: its shots in order, then its location. A save says which shots there are and where; the
+ * values go along for the new ones only (the Worker keeps those of shots the list has already).
+ */
 export function shotListRefs(doc: Pick<ShotListDoc, "location" | "rows">): { kind: "item" | "target"; to: string; data: Record<string, unknown> | null }[] {
   return [
-    ...shotRows(doc.rows).map((e) => ({ kind: "item" as const, to: e.shot, data: e.done || e.minutes != null ? { ...(e.done ? { done: true } : {}), ...(e.minutes != null ? { minutes: e.minutes } : {}) } : null })),
+    ...shotRows(doc.rows).map((e) => ({ kind: "item" as const, to: e.shot, data: e.state !== "left" || e.minutes != null ? { ...(e.state !== "left" ? { state: e.state } : {}), ...(e.minutes != null ? { minutes: e.minutes } : {}) } : null })),
     ...(doc.location ? [{ kind: "target" as const, to: doc.location, data: null }] : []),
   ];
 }
@@ -131,9 +150,45 @@ export function shotListBody(doc: Pick<ShotListDoc, "date" | "notes" | "call" | 
   const blocks: ShotListBlockBody[] = [];
   for (const r of doc.rows) {
     if (r.kind === "shot") at++;
-    else blocks.push({ id: r.id, name: r.name.slice(0, MAX_BLOCK_NAME), minutes: r.minutes, at, ...(r.done ? { done: true } : {}) });
+    else blocks.push({ id: r.id, name: r.name.slice(0, MAX_BLOCK_NAME), at, ...(r.minutes != null ? { minutes: r.minutes } : {}), ...(r.state === "done" ? { state: "done" } : {}) });
   }
   return { date: doc.date, ...(doc.notes ? { notes: doc.notes } : {}), ...(doc.call ? { call: doc.call } : {}), ...(blocks.length ? { blocks } : {}) };
+}
+
+/** The rows with values changed on some of them, by key. A block takes no "skipped". */
+export const withValues = (rows: readonly ShotListRow[], keys: readonly string[], { state, ...rest }: { minutes?: number | null; state?: ShotState }): ShotListRow[] =>
+  rows.map((r) => (keys.includes(rowKey(r)) ? { ...r, ...rest, ...(state && (r.kind === "shot" || state !== "skipped") ? { state } : {}) } as ShotListRow : r));
+
+// ---------- What is shown of a list: the filter, a sorted view ----------
+
+/** What a list shows: the rows in one state, or all. */
+export const LIST_FILTERS = [...SHOT_STATES, "all"] as const;
+export type ListFilter = (typeof LIST_FILTERS)[number];
+export const FILTER_LABELS: Record<ListFilter, string> = { ...STATE_LABELS, all: "All" };
+/** The numbers on the filter: shots only. A block is listed with its state and not counted. */
+export function stateCounts(rows: readonly ShotListRow[]): Record<ListFilter, number> {
+  const out = { left: 0, done: 0, skipped: 0, all: 0 };
+  for (const r of rows) if (r.kind === "shot") { out[r.state]++; out.all++; }
+  return out;
+}
+/** The rows a filter shows, in their order. Headings alone are nothing: without a shot or a block that takes time there are none. */
+export function rowsShown(rows: readonly ShotListRow[], filter: ListFilter): ShotListRow[] {
+  const out = filter === "all" ? [...rows] : rows.filter((r) => r.state === filter);
+  return filter === "all" || out.some((r) => !isHeadingRow(r)) ? out : [];
+}
+/** The filter picked for a list, and on which day. */
+export interface KeptFilter { filter: ListFilter; on: string }
+/** What a list opens with: what was picked for it today, on its own day what is left, else what was picked last. */
+export const openingFilter = (date: string, today: string, kept: KeptFilter | undefined): ListFilter =>
+  (kept?.on === today ? kept.filter : date === today ? "left" : kept?.filter ?? "all");
+
+/** The rows as a view sorted by some value has them; what has no value (null) stands last either way, equal ones keep their order. */
+export function sortedRows(rows: readonly ShotListRow[], keyOf: (r: ShotListRow) => number | string | null, dir: "asc" | "desc"): ShotListRow[] {
+  return rows.map((r, i) => ({ r, i, k: keyOf(r) })).sort((a, b) => {
+    if (a.k === null || b.k === null) return a.k === b.k ? a.i - b.i : a.k === null ? 1 : -1;
+    const by = typeof a.k === "number" && typeof b.k === "number" ? a.k - b.k : String(a.k).localeCompare(String(b.k), undefined, { numeric: true, sensitivity: "base" });
+    return (dir === "asc" ? by : -by) || a.i - b.i;
+  }).map((x) => x.r);
 }
 
 // ---------- The day, as minutes of the local day ----------
@@ -153,8 +208,8 @@ export type DayTime = (typeof DAY_TIMES)[number];
 export type DayMinutes = Record<keyof SunTimes, number | null>;
 
 /**
- * A date's sun times at a place, as minutes of the day in this device's time zone (`localDay`): the interim
- * assumes the device is in the place's zone (docs/features/shot-list.md).
+ * A date's sun times at a place, as minutes of the day in this device's time zone (`localDay`), which is taken to be
+ * the place's (docs/features/shot-list.md).
  */
 export function dayMinutes(date: string, lat: number, lng: number): DayMinutes {
   const { start, hours } = localDay(date);
@@ -199,9 +254,10 @@ export function nowLine(sun: DayMinutes, now: number): { phase: ReturnType<typeo
   return { phase: phaseAt(sun, now), next: next && { label: next.label, in: fmtLeft(sun[next.key]! - now) }, sunset };
 }
 
-/** The lists by date; the next one (today or later) is the one a client opens by itself. */
-export function nextListDate<T extends { date: string }>(lists: readonly T[], today: string): T | null {
-  return [...lists].sort((a, b) => a.date.localeCompare(b.date)).find((l) => l.date >= today) ?? null;
+/** The lists of a start screen: the coming ones (today or later), the soonest first, then the past ones, the latest first. */
+export function comingAndPast<T extends { date: string }>(lists: readonly T[], today: string): { coming: T[]; past: T[] } {
+  const by = [...lists].sort((a, b) => a.date.localeCompare(b.date));
+  return { coming: by.filter((l) => l.date >= today), past: by.filter((l) => l.date < today).reverse() };
 }
 
 /** "today", "tomorrow", "in 3 days", "10 days ago". */
@@ -293,7 +349,7 @@ export function windowsOf(sun: DayMinutes, light: Light): Window[] {
 export const LIGHT_ENDS: Record<Light, string> = { dawn: "sunrise", golden: "the golden hour", day: "sunset", dusk: "dusk", night: "dawn" };
 
 /** A row for the plan: a shot with its light (null: any time), or a block (no light: it happens where it stands). */
-export interface PlanEntry { block?: boolean; light: Light | null; minutes: number | null; done: boolean }
+export interface PlanEntry { block?: boolean; light: Light | null; minutes: number | null; state: ShotState }
 /** A row's place in the day. `late`: it runs past its light by `by`; `missed`: its light was over before it starts. */
 export interface Slot { start: number; end: number; wait: number; window: Window | null; state: "ok" | "late" | "missed"; by: number }
 /**
@@ -307,11 +363,11 @@ export interface Plan { slots: (Slot | null)[]; from: number; wrap: number; budg
 /**
  * The day laid out in the list's order, never reordered or cut: a row starts when the one before it ends, when its
  * light's window begins, or at the crew call, whichever is latest; the wait is kept, so a gap shows. A row past its
- * window is flagged. A row without a duration takes no time. With `now` (the list's own day) only the rows not ticked
- * are planned, from now. Without a crew call the day starts with the first row's light (else at sunrise).
+ * window is flagged. A row without a duration takes no time. A skipped one is not planned: its time is free. With `now`
+ * (the list's own day) only what is left is planned, from now. Without a crew call the day starts with the first row's light (else at sunrise).
  */
 export function planDay(entries: readonly PlanEntry[], sun: DayMinutes, call: number | null, now: number | null): Plan {
-  const gone = (e: PlanEntry) => now != null && e.done;
+  const gone = (e: PlanEntry) => e.state === "skipped" || (now != null && e.state === "done");
   const first = entries.find((e) => !gone(e));
   const firstWin = first?.light && !first.block ? windowsOf(sun, first.light)[0] : undefined;
   const from = Math.max(call ?? firstWin?.[0] ?? sun.sunrise ?? 480, now ?? -Infinity);
@@ -361,5 +417,5 @@ export function crossed(sun: DayMinutes, after: number, upTo: number): { key: st
 
 /** The plan's rows from a list's rows: a shot's light read from its values. */
 export function planEntries(rows: readonly ShotListRow[], lightOf: (shot: string) => Light | null): PlanEntry[] {
-  return rows.map((r) => (r.kind === "block" ? { block: true, light: null, minutes: r.minutes, done: r.done } : { light: lightOf(r.shot), minutes: r.minutes, done: r.done }));
+  return rows.map((r) => (r.kind === "block" ? { block: true, light: null, minutes: r.minutes, state: r.state } : { light: lightOf(r.shot), minutes: r.minutes, state: r.state }));
 }

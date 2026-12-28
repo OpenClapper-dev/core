@@ -120,7 +120,7 @@ Over names and property values as text (choices by label, references by the labe
 
 ## Filters (`packages/model/src/filters.ts`)
 
-A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view), what a file belongs to (`belongs:shot`, `belongs:scene`, `belongs:set`, `belongs:location`, `belongs:timeline`) and any property (`p:<id>`), with the operators of its kind:
+A saved query, itself a file of the type `filter`: a group of rules joined by **all** or **any**, groups nesting four deep, optionally narrowed to file types and a search text. Rules test the system properties (name, type, created, changed, folder or collection), a photo's facts (taken, horizontal angle of view), what a file belongs to (`belongs:shot`, `belongs:scene`, `belongs:set`, `belongs:location`, `belongs:timeline`), a shot's state in a shot list (`entry:shotlist:state`) and any property (`p:<id>`), with the operators of its kind:
 
 | Kind | Fields | Operators |
 | --- | --- | --- |
@@ -130,9 +130,12 @@ A saved query, itself a file of the type `filter`: a group of rules joined by **
 | enum | Type, single choice, yes / no | is, is not, is one of, is none of, is empty, is set |
 | set, ref | Multiple choice, reference, folder | is one of, is none of, is empty, is set |
 | belongs | Belongs to shot, scene, set, location, timeline | is one of, is none of |
+| entry | State in a shot list: Left, Done, Skipped; in any list, or in the one the rule names (`list`) | is one of, is none of |
 | presence | Position | is empty, is set |
 
 A light property is an enum (its five values).
+
+**State in a shot list** asks the [entry values](../data-model.md) of the lists a shot is in (`entriesIn`), those in the recycle bin left out: "is one of Skipped, in any list" finds what earlier days left over, for the next list. A shot that is in no list is none of the three.
 
 **Belongs to follows the chain** (#574, `relations.ts`, `belongings`), however many steps it takes, so "belongs to set Pier" finds the shots that play there and what those shots hold. A file belongs to
 

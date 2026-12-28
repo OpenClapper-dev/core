@@ -219,13 +219,13 @@ export function DurSheet({ row, title, fresh, online, planLine, onPatch, onTick,
         </>
       )}
       <View style={s.presets}>{PRESETS.map((m) => <Button key={m} kind={row.minutes === m ? "primary" : "secondary"} label={fmtLeft(m)} disabled={!online} onPress={() => onPatch({ minutes: m })} style={s.preset} />)}</View>
-      {online && <Stepper value={row.minutes} onSet={(m) => onPatch({ minutes: row.kind === "block" ? m ?? 0 : m })} />}
+      {online && <Stepper value={row.minutes} onSet={(m) => onPatch({ minutes: m })} />}
       {planLine}
       {!online && <Text style={s.dim}>Durations and blocks change with a connection; the tick works offline.</Text>}
       {fresh && <Text style={[s.dim, { textAlign: "center" }]}>Added at the end of the list; drag it to its place.</Text>}
       <View style={s.sheetActions}>
         {row.kind === "block"
-          ? <><Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.done ? "secondary" : "primary"} icon="check" label={row.done ? "Done: undo" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} /></>
+          ? <><Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.state === "done" ? "secondary" : "primary"} icon="check" label={row.state === "done" ? "Done: undo" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} /></>
           : <Button kind="secondary" label="No duration" disabled={!online || row.minutes == null} onPress={() => { onPatch({ minutes: null }); onClose(); }} style={{ flex: 1 }} />}
       </View>
     </Sheet>

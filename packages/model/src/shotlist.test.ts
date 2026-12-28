@@ -4,7 +4,10 @@ import { checkFile, type Checked } from "./files.ts";
 import { SHOTLIST } from "./types.ts";
 import { propertyReader } from "./values.ts";
 import type { Named } from "./properties.ts";
-import { crossed, planDay, rowKey, shotId, shotLight, shotListBody, slotProblem, windowsOf, shotFacts, bandCuts, fmtAhead, fmtDate, fmtLeft, hoursShown, nextListDate, nowLine, phaseAt, readShotList, shotListRefs, type DayMinutes } from "./shotlist.ts";
+import {
+  bandCuts, comingAndPast, crossed, fmtAhead, fmtDate, fmtLeft, hoursShown, nowLine, openingFilter, phaseAt, planDay, readShotList, rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, slotProblem,
+  sortedRows, stateCounts, windowsOf, withValues, type DayMinutes, type ShotListRow,
+} from "./shotlist.ts";
 import { clockOf, fmtMin, isDate } from "./dates.ts";
 
 const err = (c: Checked) => (c.ok ? null : c.error);
@@ -20,8 +23,8 @@ test("a shot list's body: a real day and an optional note", () => {
   assert.match(err(checkFile(SHOTLIST, { date: "2026-12-22", position: { lat: 1, lng: 2 } }, 1, null))!, /no "position"/);
 });
 
-test("a shot list's references: shots once each with done, one location, nothing else", () => {
-  const ok = [{ kind: "item", to: A, data: { done: true } }, { kind: "item", to: B }, { kind: "target", to: L }];
+test("a shot list's references: shots once each with their values, one location, nothing else", () => {
+  const ok = [{ kind: "item", to: A, data: { state: "done" } }, { kind: "item", to: B }, { kind: "target", to: L }];
   assert.equal(err(checkFile(SHOTLIST, { date: "2026-12-22" }, 1, ok)), null);
   assert.match(err(checkFile(SHOTLIST, { date: "2026-12-22" }, 1, [{ kind: "item", to: A }, { kind: "item", to: A }]))!, /once/);
   assert.match(err(checkFile(SHOTLIST, { date: "2026-12-22" }, 1, [{ kind: "item", to: A, data: { done: "yes" } }]))!, /done/);
@@ -32,9 +35,9 @@ test("a shot list's references: shots once each with done, one location, nothing
 });
 
 test("a list reads from body and references and saves back the same", () => {
-  const doc = readShotList({ date: "2026-12-22" }, [{ kind: "item", to: A, data: { done: true } }, { kind: "item", to: B, data: null }, { kind: "target", to: L }]);
-  assert.deepEqual(doc, { date: "2026-12-22", notes: "", call: null, location: L, rows: [{ kind: "shot", shot: A, done: true, minutes: null }, { kind: "shot", shot: B, done: false, minutes: null }] });
-  assert.deepEqual(shotListRefs(doc), [{ kind: "item", to: A, data: { done: true } }, { kind: "item", to: B, data: null }, { kind: "target", to: L, data: null }]);
+  const doc = readShotList({ date: "2026-12-22" }, [{ kind: "item", to: A, data: { state: "skipped" } }, { kind: "item", to: B, data: null }, { kind: "target", to: L }]);
+  assert.deepEqual(doc, { date: "2026-12-22", notes: "", call: null, location: L, rows: [{ kind: "shot", shot: A, state: "skipped", minutes: null }, { kind: "shot", shot: B, state: "left", minutes: null }] });
+  assert.deepEqual(shotListRefs(doc), [{ kind: "item", to: A, data: { state: "skipped" } }, { kind: "item", to: B, data: null }, { kind: "target", to: L, data: null }]);
   assert.equal(readShotList({ date: "nope" }, undefined).rows.length, 0);
   assert.ok(isDate(readShotList({}, []).date));
 });
@@ -69,8 +72,9 @@ test("times, spans and dates as they are read", () => {
   assert.equal(fmtDate("2026-12-22", "2026-12-20"), "Tue 22 Dec");
   assert.equal(fmtDate("2027-01-21", "2026-12-20", true), "Thursday 21 January 2027");
   const lists = [{ date: "2026-12-12" }, { date: "2026-12-29" }, { date: "2026-12-22" }];
-  assert.equal(nextListDate(lists, "2026-12-22")?.date, "2026-12-22");
-  assert.equal(nextListDate(lists, "2027-01-01"), null);
+  const days = (l: { date: string }[]) => l.map((x) => x.date.slice(8));
+  const cp = comingAndPast([...lists, { date: "2026-12-14" }], "2026-12-22");
+  assert.deepEqual([days(cp.coming), days(cp.past)], [["22", "29"], ["14", "12"]]);
 });
 
 test("a shot's facts: its Set, short properties as chips, long texts as notes", () => {
@@ -97,9 +101,10 @@ test("a shot's facts: its Set, short properties as chips, long texts as notes", 
 // ---------- Timing: durations, crew call, blocks, the plan ----------
 
 test("a shot list's crew call, durations and blocks are checked", () => {
-  const refs = [{ kind: "item", to: A, data: { done: true, minutes: 30 } }, { kind: "item", to: B }];
+  const refs = [{ kind: "item", to: A, data: { state: "done", minutes: 30 } }, { kind: "item", to: B }];
   const ok = (body: Record<string, unknown>) => err(checkFile(SHOTLIST, { date: "2026-12-22", ...body }, 1, refs));
-  assert.equal(ok({ call: "07:30", blocks: [{ id: "b1", name: "Meal", minutes: 30, at: 1, done: true }, { id: "b2", name: "", minutes: 0, at: 2 }] }), null);
+  assert.equal(ok({ call: "07:30", blocks: [{ id: "b1", name: "Meal", minutes: 30, at: 1, state: "done" }, { id: "b2", name: "", at: 2 }] }), null);
+  assert.match(ok({ blocks: [{ id: "b1", name: "Meal", at: 0, state: "skipped" }] })!, /state of a block/);
   assert.match(ok({ call: "7:30" })!, /call/);
   assert.match(ok({ call: "24:00" })!, /call/);
   assert.match(ok({ blocks: [{ id: "b1", name: "Meal", minutes: 30, at: 3 }] })!, /0 to 2/);
@@ -112,14 +117,15 @@ test("a shot list's crew call, durations and blocks are checked", () => {
 });
 
 test("blocks merge into the rows by their place and save back the same", () => {
-  const body = { date: "2026-12-22", call: "09:00", blocks: [{ id: "first", name: "Setup", minutes: 20, at: 0 }, { id: "meal", name: "Meal", minutes: 30, at: 1, done: true }, { id: "pause", name: "Pause", minutes: 10, at: 1 }, { id: "end", name: "Wrap", minutes: 15, at: 2 }] };
-  const refs = [{ kind: "item", to: A, data: { minutes: 45 } }, { kind: "item", to: B, data: { done: true } }];
+  const body = { date: "2026-12-22", call: "09:00", blocks: [{ id: "first", name: "Setup", minutes: 20, at: 0 }, { id: "meal", name: "Meal", at: 1, minutes: 30, state: "done" }, { id: "pause", name: "Pause", at: 1 }, { id: "end", name: "Wrap", minutes: 15, at: 2 }] };
+  const refs = [{ kind: "item", to: A, data: { minutes: 45 } }, { kind: "item", to: B, data: { state: "done" } }];
   const doc = readShotList(body, refs);
   assert.equal(doc.call, "09:00");
   assert.deepEqual(doc.rows.map(rowKey), ["block:first", A, "block:meal", "block:pause", B, "block:end"]);
-  assert.deepEqual(doc.rows[2], { kind: "block", id: "meal", name: "Meal", done: true, minutes: 30 });
+  assert.deepEqual(doc.rows[2], { kind: "block", id: "meal", name: "Meal", state: "done", minutes: 30 });
+  assert.equal(doc.rows[3].minutes, null);
   assert.deepEqual(shotListBody(doc), body);
-  assert.deepEqual(shotListRefs(doc), [{ kind: "item", to: A, data: { minutes: 45 } }, { kind: "item", to: B, data: { done: true } }]);
+  assert.deepEqual(shotListRefs(doc), [{ kind: "item", to: A, data: { minutes: 45 } }, { kind: "item", to: B, data: { state: "done" } }]);
   // A block dragged up: its place is counted from the rows.
   const moved = [doc.rows[5], ...doc.rows.slice(0, 5)];
   assert.deepEqual(shotListBody({ ...doc, rows: moved }).blocks!.map((b) => [b.id, b.at]), [["end", 0], ["first", 0], ["meal", 1], ["pause", 1]]);
@@ -137,9 +143,9 @@ test("a light's windows on a day", () => {
 });
 
 test("the plan: in order from the crew call, waiting for the light, flagged past it", () => {
-  const day = (minutes: number) => ({ light: "day" as const, minutes, done: false });
+  const day = (minutes: number) => ({ light: "day" as const, minutes, state: "left" as const });
   // Crew call 09:00 (540): two day shots, a block, a night shot that waits for dusk, a shot without a light.
-  const p = planDay([day(60), day(30), { block: true, light: null, minutes: 30, done: false }, { light: "night", minutes: 20, done: false }, { light: null, minutes: null, done: false }], SUN, 540, null);
+  const p = planDay([day(60), day(30), { block: true, light: null, minutes: 30, state: "left" }, { light: "night", minutes: 20, state: "left" }, { light: null, minutes: null, state: "left" }], SUN, 540, null);
   assert.equal(p.from, 540);
   assert.deepEqual(p.slots.map((s) => [s!.start, s!.end, s!.wait, s!.state]), [[540, 600, 0, "ok"], [600, 630, 0, "ok"], [630, 660, 0, "ok"], [1005, 1025, 345, "ok"], [1025, 1025, 0, "ok"]]);
   assert.equal(p.wrap, 1025);
@@ -161,19 +167,67 @@ test("the plan: in order from the crew call, waiting for the light, flagged past
 });
 
 test("the plan: blocks between a light's shots count against it; no crew call starts with the light", () => {
-  const p = planDay([{ light: "day", minutes: 60, done: false }, { block: true, light: null, minutes: 45, done: false }, { light: "day", minutes: 60, done: false }], SUN, null, null);
+  const p = planDay([{ light: "day", minutes: 60, state: "left" }, { block: true, light: null, minutes: 45, state: "left" }, { light: "day", minutes: 60, state: "left" }], SUN, null, null);
   assert.equal(p.from, 515);
   assert.deepEqual(p.budgets, [{ light: "day", shots: 2, planned: 120, between: 45, capacity: 450, over: 0, out: 0, unset: 0 }]);
   // A dawn shot first without a crew call: the day starts at dawn.
-  assert.equal(planDay([{ light: "dawn", minutes: 10, done: false }], SUN, null, null).from, 475);
+  assert.equal(planDay([{ light: "dawn", minutes: 10, state: "left" }], SUN, null, null).from, 475);
 });
 
 test("the plan on the list's own day: only what is not ticked, from now", () => {
-  const p = planDay([{ light: "day", minutes: 60, done: true }, { block: true, light: null, minutes: 30, done: true }, { light: "day", minutes: 60, done: false }], SUN, 540, 815);
+  const p = planDay([{ light: "day", minutes: 60, state: "done" }, { block: true, light: null, minutes: 30, state: "done" }, { light: "day", minutes: 60, state: "left" }], SUN, 540, 815);
   assert.deepEqual(p.slots.map((s) => s && [s.start, s.end]), [null, null, [815, 875]]);
   assert.equal(p.from, 815);
   assert.equal(p.budgets[0].capacity, 965 - 815);
   assert.equal(p.total, 60);
+});
+
+test("the plan leaves a skipped shot out on any day: its time is free", () => {
+  const p = planDay([{ light: "day", minutes: 60, state: "left" }, { light: "day", minutes: 60, state: "skipped" }, { light: "day", minutes: 30, state: "done" }], SUN, 540, null);
+  assert.deepEqual(p.slots.map((s) => s && [s.start, s.end]), [[540, 600], null, [600, 630]]);
+  assert.equal(p.total, 90);
+  assert.equal(p.budgets[0].shots, 2);
+  // First in the list and skipped: the day starts with the first one that is not.
+  assert.equal(planDay([{ light: "night", minutes: 60, state: "skipped" }, { light: "day", minutes: 60, state: "left" }], SUN, null, null).from, 515);
+});
+
+const rows: ShotListRow[] = [
+  { kind: "block", id: "am", name: "Morning", state: "left", minutes: null },
+  { kind: "shot", shot: A, state: "done", minutes: 30 },
+  { kind: "block", id: "meal", name: "Meal", state: "left", minutes: 45 },
+  { kind: "shot", shot: B, state: "left", minutes: null },
+  { kind: "shot", shot: L, state: "skipped", minutes: 10 },
+];
+const keys = (r: readonly ShotListRow[]) => r.map(rowKey);
+
+test("the filter: rows by their state, shots counted, headings alone are nothing", () => {
+  assert.deepEqual(stateCounts(rows), { left: 1, done: 1, skipped: 1, all: 3 });
+  assert.deepEqual(keys(rowsShown(rows, "left")), ["block:am", "block:meal", B]);
+  assert.deepEqual(keys(rowsShown(rows, "skipped")), [L]);
+  assert.equal(rowsShown(rows, "all").length, 5);
+  assert.deepEqual(rowsShown(rows.slice(0, 2), "left"), []);
+  assert.deepEqual(keys(rowsShown(rows.slice(0, 1), "all")), ["block:am"]);
+});
+
+test("a list opens on Left on its day, on what was picked that day, else on what was picked last", () => {
+  assert.equal(openingFilter("2026-12-22", "2026-12-22", undefined), "left");
+  assert.equal(openingFilter("2026-12-22", "2026-12-22", { filter: "done", on: "2026-12-21" }), "left");
+  assert.equal(openingFilter("2026-12-22", "2026-12-22", { filter: "all", on: "2026-12-22" }), "all");
+  assert.equal(openingFilter("2026-12-22", "2026-12-23", { filter: "skipped", on: "2026-12-22" }), "skipped");
+  assert.equal(openingFilter("2026-12-22", "2026-12-20", undefined), "all");
+});
+
+test("a sorted view takes blocks along; what has no value stands last either way", () => {
+  assert.deepEqual(keys(sortedRows(rows, (r) => r.minutes, "asc")), [L, A, "block:meal", "block:am", B]);
+  assert.deepEqual(keys(sortedRows(rows, (r) => r.minutes, "desc")), ["block:meal", A, L, "block:am", B]);
+  assert.deepEqual(keys(sortedRows(rows, (r) => ["left", "done", "skipped"].indexOf(r.state), "asc")), ["block:am", "block:meal", B, A, L]);
+  assert.deepEqual(keys(sortedRows(rows, (r) => (r.kind === "shot" ? r.shot : null), "asc")), [A, B, L, "block:am", "block:meal"]);
+});
+
+test("values set on several rows; a block is not skipped", () => {
+  const next = withValues(rows, [B, "block:meal"], { state: "skipped", minutes: 20 });
+  assert.deepEqual(next.map((r) => [r.state, r.minutes]), [["left", null], ["done", 30], ["left", 20], ["skipped", 20], ["skipped", 10]]);
+  assert.deepEqual(withValues(rows, [A], { minutes: null })[1], { kind: "shot", shot: A, state: "done", minutes: null });
 });
 
 test("the sun times crossed between two rows, and clock times past midnight", () => {
