@@ -18,6 +18,9 @@ body { overflow: hidden; }
 /* The boxes the windows are drawn into (wm/places.ts): they are moved between OS windows and lay nothing out. */
 .st-windows, .st-winbox { display: contents; }
 
+/* A window on its way to another OS window: over everything there, nothing in it yet. */
+.oc-window.st-visit { z-index: 2147482000; opacity: .92; pointer-events: none; }
+
 /* The eight resize handles around a window, and a snapped window's inner edge. */
 .st-handle { position: absolute; z-index: 2; touch-action: none; }
 .st-handle--n, .st-handle--s { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }

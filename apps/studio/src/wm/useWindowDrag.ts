@@ -1,6 +1,8 @@
 import type { RefObject } from "preact";
-import { viewOf } from "@openclapper/design";
+import { across, viewOf } from "@openclapper/design";
+import { allPages } from "../pages";
 import { endGesture, startGesture } from "./gesture";
+import { areaOf } from "./places";
 import * as wm from "./wm";
 import type { Rect, SnapZone, Win } from "./wm";
 
@@ -25,10 +27,27 @@ function zoneAt(e: PointerEvent, area: DOMRect): SnapZone | null {
 }
 
 /**
+ * The window over another OS window while it is dragged there: its bar over an empty frame, where a drop puts it. The
+ * window itself stays where it was, unseen: moved with the button held it would lose the pointer.
+ */
+interface Visit { surface: string; box: HTMLElement; area: DOMRect; w: number; h: number; zone: SnapZone | null }
+function visit(el: HTMLElement, size: { w: number; h: number }, surface: string): Visit | null {
+  const host = areaOf(surface);
+  if (!host) return null;
+  const area = host.closest(".oc-desktop__area")!.getBoundingClientRect(), box = host.ownerDocument.createElement("section");
+  const w = Math.min(size.w, area.width), h = Math.min(size.h, area.height);
+  box.className = "oc-window is-focused st-visit";
+  Object.assign(box.style, { width: `${w}px`, height: `${h}px` });
+  box.append(el.querySelector(".oc-window__bar")!.cloneNode(true));
+  host.append(box);
+  return { surface, box, area, w, h, zone: null };
+}
+
+/**
  * Pointer-capture drag and resize for one window (pattern: the Panel grip in ui/layout.tsx).
  * During a gesture the element is written directly (rAF-throttled) and `wm-gesture` on <body>
  * turns off pointer events inside every window content (Leaflet/canvas must not see the drag);
- * the result is committed to the store once, on pointerup.
+ * the result is committed to the store once, on pointerup. Dragged over another OS window the window goes there.
  */
 export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
   const onBarPointerDown = (e: PointerEvent) => {
@@ -44,7 +63,26 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
     let raf = 0;
     let zone: SnapZone | null = null;
     let last = { dx: 0, dy: 0 };
+    let guest: Visit | null = null;
     const area = areaBox(el);
+    const home = () => { if (!guest) return; wm.setSnapPreview(null, guest.surface); guest.box.remove(); guest = null; el.style.visibility = ""; };
+    /** Over another OS window: drawn there, held where it was gripped. */
+    const abroad = (ev: PointerEvent): boolean => {
+      const over = across(view, ev), page = over.view === view ? undefined : allPages().find((p) => p.view === over.view);
+      if (!page || !wm.isShown(page.id)) { home(); return false; }
+      if (guest?.surface !== page.id) {
+        home();
+        guest = visit(el, base!, page.id);
+        if (!guest) return false;
+        el.style.visibility = "hidden";
+        if (zone) { zone = null; wm.setSnapPreview(null, win.surface); }
+      }
+      const { box, w, zone: was } = guest, z = zoneAt(over.e, guest.area);
+      const spot = { x: over.e.clientX - guest.area.left - Math.min(origin.x - area.left - base!.x, w - 60), y: over.e.clientY - guest.area.top - (origin.y - area.top - base!.y) };
+      box.style.left = `${spot.x}px`; box.style.top = `${spot.y}px`; box.dataset.at = `${Math.round(spot.x)},${Math.round(spot.y)}`;
+      if (z !== was) { guest.zone = z; wm.setSnapPreview(z, page.id); }
+      return true;
+    };
 
     const paint = () => { raf = 0; el.style.transform = `translate(${last.dx}px, ${last.dy}px)`; };
     const onMove = (ev: PointerEvent) => {
@@ -66,6 +104,7 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
           base = wm.getAllWindows().find((x) => x.id === win.id)?.bounds ?? base;
         }
       }
+      if (abroad(ev)) return;
       last = { dx: ev.clientX - origin.x, dy: ev.clientY - origin.y };
       if (!raf) raf = view.requestAnimationFrame(paint);
       const z = zoneAt(ev, area);
@@ -79,7 +118,15 @@ export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
       wm.setSnapPreview(null, win.surface);
       if (raf) view.cancelAnimationFrame(raf);
       el.style.transform = "";
+      const there = guest;
+      home();
       if (!commit || !moved || !base) return;
+      if (there) {
+        const [x, y] = there.box.dataset.at!.split(",").map(Number);
+        wm.moveToSurface(win.id, there.surface, { x, y });
+        if (there.zone === "max") wm.toggleMax(win.id); else if (there.zone) wm.setSnap(win.id, there.zone);
+        return;
+      }
       if (zone === "max") wm.toggleMax(win.id);
       else if (zone) wm.setSnap(win.id, zone);
       else wm.setBounds(win.id, { ...base, x: base.x + last.dx, y: base.y + last.dy }, "normal");

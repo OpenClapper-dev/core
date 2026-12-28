@@ -2,6 +2,7 @@ import { render, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { cx } from "../util";
 import { autoScroll, edgeSpeed, layerOf, mayDrag, scrollerOf, setDragCursor, startDrag, viewOf } from "./session";
+import { across, arrived, type Over } from "./across";
 import { gridGap, type SortAxis } from "./order";
 import type { SortOut } from "./useSort";
 
@@ -54,16 +55,17 @@ export function useDropTargets() {
 }
 
 /** The target under the pointer that takes the thing: the innermost first, then what lies around it. */
-function under(from: Element, d: Dragged, e: PointerEvent): { id: string; t: DropTarget; el: HTMLElement } | null {
-  for (let el = from.ownerDocument.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-drop]"); el; el = el.parentElement?.closest<HTMLElement>("[data-drop]")) {
+function under(d: Dragged, { view, e }: Over): { id: string; t: DropTarget; el: HTMLElement } | null {
+  for (let el = view.document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-drop]"); el; el = el.parentElement?.closest<HTMLElement>("[data-drop]")) {
     const id = el.dataset.drop!, t = targets.get(id);
     if (t?.accepts(d)) return { id, t, el };
   }
   return null;
 }
 
-/** The thing over the targets of its page: tells them as the pointer moves, and the one under the release takes it. */
+/** The thing over the targets of the pages it may go to: tells them as the pointer moves, and the one under the release takes it. */
 function carry(from: Element, d: Dragged) {
+  const home = viewOf(from);
   let at: ReturnType<typeof under> = null;
   const to = (next: typeof at, e: PointerEvent | null) => {
     if (at && at.id !== next?.id) at.t.onOver?.(d, null, at.el);
@@ -72,20 +74,21 @@ function carry(from: Element, d: Dragged) {
     if (next && e) next.t.onOver?.(d, e, next.el);
   };
   return {
-    move: (e: PointerEvent) => { to(under(from, d, e), e); return !!at; },
-    drop: (e: PointerEvent) => { const hit = under(from, d, e); to(null, null); hit?.t.onDrop(d, e, hit.el); return !!hit; },
+    move: (m: PointerEvent) => { const over = across(home, m); to(under(d, over), over.e); return !!at; },
+    drop: (u: PointerEvent) => { const over = across(home, u), hit = under(d, over); to(null, null); if (hit && over.view !== home) arrived(over.view); hit?.t.onDrop(d, over.e, hit.el); return !!hit; },
     leave: () => to(null, null),
   };
 }
 
 /**
  * Starts dragging a thing onto targets, from the `onPointerDown` of what stands for it. `what` is asked once the drag
- * begins (null: nothing to drag). The browser's own drag and drop is only for files coming in from the computer.
+ * begins (null: nothing to drag). It goes on in another OS window (`across`): the card is drawn there, and what lies there
+ * takes it. The browser's own drag and drop is only for files coming in from the computer.
  */
 export function dragThing(e: PointerEvent, what: () => Dragged | null, onEnd?: () => void) {
   if (!mayDrag(e)) return;
-  const el = e.currentTarget as Element, doc = el.ownerDocument;
-  let ride: ReturnType<typeof carry> | null = null, card: HTMLElement | null = null, last: PointerEvent = e, stopScroll = () => {};
+  const el = e.currentTarget as Element, doc = el.ownerDocument, home = viewOf(el);
+  let ride: ReturnType<typeof carry> | null = null, card: HTMLElement | null = null, last: PointerEvent = e, at: Over = { view: home, e }, stopScroll = () => {};
   const follow = () => { if (ride) setDragCursor(doc.documentElement, ride.move(last) ? "grabbing" : "no"); };
   startDrag(e, {
     start: () => {
@@ -96,8 +99,8 @@ export function dragThing(e: PointerEvent, what: () => Dragged | null, onEnd?: (
       card.className = "oc-dragcard-at";
       layerOf(el).append(card);
       render(<DragCard {...d.card} />, card);
-      stopScroll = autoScroll(viewOf(doc.documentElement), () => {
-        const on = doc.elementFromPoint(last.clientX, last.clientY);
+      stopScroll = autoScroll(home, () => {
+        const last = at.e, on = at.view.document.elementFromPoint(last.clientX, last.clientY);
         return (["x", "y"] as const).flatMap((axis) => {
           const box = scrollerOf(on, axis), r = box?.getBoundingClientRect(), x = axis === "x";
           const by = r ? edgeSpeed(x ? last.clientX : last.clientY, x ? r.left : r.top, x ? r.right : r.bottom) : 0;
@@ -105,7 +108,11 @@ export function dragThing(e: PointerEvent, what: () => Dragged | null, onEnd?: (
         });
       }, follow);
     },
-    move: (m) => { last = m; card!.style.left = `${m.clientX}px`; card!.style.top = `${m.clientY}px`; follow(); },
+    move: (m) => {
+      const to = across(home, m);
+      if (to.view !== at.view) (to.view === home ? layerOf(el) : to.view.document.body).append(card!);
+      last = m; at = to; card!.style.left = `${to.e.clientX}px`; card!.style.top = `${to.e.clientY}px`; follow();
+    },
     drop: (u) => { ride!.drop(u); },
     cancel: () => ride!.leave(),
     end: () => { stopScroll(); if (card) { render(null, card); card.remove(); } onEnd?.(); },

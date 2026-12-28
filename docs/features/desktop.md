@@ -31,6 +31,7 @@ A desktop can stand in more than one window of the computer: on a second monitor
 
 - **Opening one:** a window's menu (title bar or taskbar button) has **Move to › New OS window**, the other OS windows and the main window. An empty one comes from the taskbar's OS windows button, the task view button's menu or the desktop's menu.
 - **Its taskbar** has the launcher, the task view, the pins, the buttons of its own windows, its name (with the menu to close it) and Search. Project, theme, account and clock, and the desktop's icons, are the main window's only.
+- **Dragging between them:** a window by its title bar over another OS window goes there (its bar over an empty frame shows where; the edges snap as usual), and files are dragged from one to the other as within one: from Files into a timeline, onto a board, the desktop, the taskbar. The windows need not touch.
 - **What is opened** (launcher, a double click, Search) opens in the OS window one works in. What is open already comes to the front where it stands, and its OS window with it. An address (`#/…`) opens in the main window, and the address bar shows the main window's focused window.
 - **Closing it** sends its windows to the main window. Closing the main window closes the extra ones.
 - **They follow the desktop:** switching to another closes those of the one that was left and opens those of the new one. A window sent to another desktop stands in that one's main window.

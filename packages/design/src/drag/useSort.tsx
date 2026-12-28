@@ -2,6 +2,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { autoScroll, edgeSpeed, layerOf, mayDrag, scrollerOf, startDrag, viewOf } from "./session";
+import { across } from "./across";
 import { dropIndex, keyIndex, shiftOf, unscrolled, type Box, type ListAt, type Point, type SortAxis } from "./order";
 
 export { moved, type SortAxis } from "./order";
@@ -25,13 +26,18 @@ export interface SortOut {
  */
 export function useLift() {
   const [up, setUp] = useState<{ w: number; h: number; layer: Element } | null>(null);
-  const box = useRef<HTMLDivElement | null>(null), at = useRef<Point>({ x: 0, y: 0 }), grip = useRef<Point>({ x: 0, y: 0 });
+  const box = useRef<HTMLDivElement | null>(null), from = useRef<Element | null>(null), at = useRef<Point>({ x: 0, y: 0 }), grip = useRef<Point>({ x: 0, y: 0 });
   // A card hangs beside the pointer, the item is held where it was gripped.
   const put = () => { const el = box.current, by = el?.dataset.card ? { x: 0, y: 0 } : grip.current; if (el) { el.style.left = `${at.current.x - by.x}px`; el.style.top = `${at.current.y - by.y}px`; } };
   return {
     /** Lifts `el`, gripped where the press `e` was. */
-    lift: (el: Element, press: Point) => { const r = el.getBoundingClientRect(); grip.current = { x: press.x - r.left, y: press.y - r.top }; at.current = press; setUp({ w: r.width, h: r.height, layer: layerOf(el) }); },
-    move: (e: PointerEvent) => { at.current = { x: e.clientX, y: e.clientY }; put(); },
+    lift: (el: Element, press: Point) => { const r = el.getBoundingClientRect(); grip.current = { x: press.x - r.left, y: press.y - r.top }; at.current = press; from.current = el; setUp({ w: r.width, h: r.height, layer: layerOf(el) }); },
+    /** Over another OS window it is drawn there. */
+    move: (e: PointerEvent) => {
+      const el = from.current!, over = across(viewOf(el), e), layer = over.view === viewOf(el) ? layerOf(el) : over.view.document.body;
+      at.current = { x: over.e.clientX, y: over.e.clientY }; put();
+      setUp((was) => (was && was.layer !== layer ? { ...was, layer } : was));
+    },
     land: () => setUp(null),
     /** Rendered once by the list; draws the lifted item, or a small card in its place. */
     ghost: (children: () => ComponentChildren, card?: ComponentChildren) => {

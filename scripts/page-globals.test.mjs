@@ -18,7 +18,7 @@ const allowed = JSON.parse(readFileSync(join(import.meta.dirname, "page-globals.
  */
 export function countGlobals(source) {
   const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
-  const own = /(?<![\w$.])(?:(?:document|window)\s*\??\.(?=\w)|(?:addEventListener|getComputedStyle|matchMedia)\s*\(|(?:innerWidth|innerHeight|devicePixelRatio)\b(?!\s*:)|new (?:Resize|Intersection)Observer\b|navigator\s*\??\.\s*clipboard)|\binstanceof (?:HTML\w*|SVG\w*|Element|Node|\w*Event|Document|Window)\b/g;
+  const own = /(?<![\w$."'])(?:(?:document|window)\s*\??\.(?=\w)|(?:addEventListener|getComputedStyle|matchMedia)\s*\(|(?:innerWidth|innerHeight|devicePixelRatio)\b(?!\s*:)|new (?:Resize|Intersection)Observer\b|navigator\s*\??\.\s*clipboard)|\binstanceof (?:HTML\w*|SVG\w*|Element|Node|\w*Event|Document|Window)\b/g;
   return (code.match(own) ?? []).length;
 }
 

@@ -1,3 +1,4 @@
+import { dragPage, onArrival } from "@openclapper/design/across";
 import { MAIN } from "./wm/wm.ts";
 
 /**
@@ -28,6 +29,13 @@ export const anyShown = () => pages.some((p) => !p.view.document.hidden);
 export function onPages(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
 /** Told which OS window the person turned to. */
 export function onActivePage(cb: (id: string) => void): () => void { actives.add(cb); return () => { actives.delete(cb); }; }
+/** Brings an OS window to the front, with the focus. Chrome lets a page do that with the windows it opened, not with itself: the main one stays where it is. */
+export function raise(id: string) {
+  const p = pageOf(id);
+  if (!p) return;
+  p.view.focus();
+  setActivePage(id);
+}
 export function setActivePage(id: string) {
   if (id === active || !pageOf(id)) return;
   active = id;
@@ -70,6 +78,9 @@ if (main) {
   main.requestAnimationFrame = (fn) => { if (pages.length === 1 || !main.document.hidden) return own(fn); ask(--asked, fn); return asked; };
   main.cancelAnimationFrame = (n) => { const f = frames.get(n); if (!f) { cancelOwn(n); return; } frames.delete(n); if (f.view === main) cancelOwn(f.id); else f.view.cancelAnimationFrame(f.id); };
 }
+
+// Our drags go from one to another, and what was dropped there is worked on there.
+if (main) { eachPage(({ view }) => dragPage(view)); onArrival((view) => { const p = pages.find((x) => x.view === view); if (p) raise(p.id); }); }
 
 // Whoever is pressed, typed into or given the focus is the window that is used.
 if (main) eachPage(({ id, view }) => {
