@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { BREAKDOWN_TYPES, definitionsAmong, type Changes, type Named, type PresetBody } from "@openclapper/model";
+import { BREAKDOWN_TYPES, byTime, definitionsAmong, sameContent, type Changes, type Named, type PresetBody } from "@openclapper/model";
 import { canCall, getFile, listFiles, reach, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
 import { change, flush as sendChanges, make, onSettled, outbox, recordOf, remove } from "../outbox/outbox";
@@ -129,7 +129,9 @@ export function loadProject(id: string): Promise<boolean> {
       const list = [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named], had = mapOf(libraryOf(id)?.files ?? NONE), got = new Set(list.map((f) => f.id));
       // An answer that came in while the list was on its way knows better than the list.
       const since = (f: FileRec) => (takenAt.get(f.id) ?? 0) >= asked;
-      const files = [...list.map((f) => { const h = had.get(f.id); return h && since(h) && newer(h, f) ? h : f; }), ...[...had.values()].filter((h) => !got.has(h.id) && since(h))];
+      // What did not change stays the very same record, and nothing changed the very same list: nothing on a screen is drawn again for it.
+      const now = [...list.map((f) => { const h = had.get(f.id); return h && ((since(h) && newer(h, f)) || sameContent(h, f)) ? h : f; }), ...[...had.values()].filter((h) => !got.has(h.id) && since(h))];
+      const was = libraryOf(id)?.files, files = was?.length === now.length && now.every((f, i) => f === was[i]) ? was : now;
       storeOf(id).set({ projectId: id, files, loaded: new Date().toISOString() });
       const there = new Set(files.map((f) => f.id));
       removeKept([...had.keys()].filter((x) => !there.has(x)));
@@ -174,7 +176,7 @@ export function useLibrary(): { photos: MediaPhoto[]; holders: Holder[] } {
     const photos = files.filter((f) => f.type === "photo").map((f): MediaPhoto => {
       const x = queued.get(f.id);
       return { id: f.id, name: f.name, container: f.container, taken: f.photo?.taken_at ?? f.created_at, width: f.photo?.width ?? 0, height: f.photo?.height ?? 0, photo: x ? null : f.photo ?? null, queued: x ? { state: stateOf(x), error: x.error, uri: queuedUri(x) } : null };
-    }).sort((a, b) => (a.taken ?? "").localeCompare(b.taken ?? ""));
+    }).sort((a, b) => byTime(a.taken ?? "", b.taken ?? ""));
     const holders = files.filter((f) => f.type === "folder" || f.type === "collection").map((f): Holder => ({ id: f.id, type: f.type as Holder["type"], name: f.name, container: f.container, color: (f.body?.color as number | string | undefined) ?? 1, created: f.created_at, fixed: !!f.fixed }));
     return { photos, holders };
   }, [files, q]);

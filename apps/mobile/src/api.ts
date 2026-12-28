@@ -3,7 +3,7 @@ import { File, UploadType } from "expo-file-system";
 import { getSession, getToken, onAuthChange, setSession } from "./auth";
 import { API_URL, isConfigured } from "./config";
 import { log } from "./log";
-import { checkServer, isOfflineMode, isOnline, markOnline, onOnlineChange } from "./net";
+import { checkServer, isOfflineMode, isOnline, isCut, markOnline, onCut, onOnlineChange, wire } from "./net";
 import { pictureVersion, type Drawn } from "./media/renders";
 import { isWebPage as isPage } from "./reach";
 import type { CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
@@ -38,12 +38,20 @@ const onReachChange = (cb: () => void) => { const net = onOnlineChange(cb), auth
 /** `canCall` for a component: a control that needs a connection follows it. */
 export const useCanCall = (): boolean => useSyncExternalStore(onReachChange, canCall);
 
+/** A socket to the server. React Native's takes headers: the session goes as it does for every call. */
+export function socket(path: string): WebSocket {
+  const s = new (WebSocket as unknown as new (url: string, protocols: string[] | null, opts: { headers: Record<string, string> }) => WebSocket)(`${API_URL.replace(/^http/, "ws")}${path}`, null, { headers: authHeaders() });
+  if (isCut()) s.close();
+  s.addEventListener("close", onCut(() => s.close()));
+  return s;
+}
+
 /** How long a request may go unanswered before the server is asked whether it is there. */
 const WATCH_MS = 10_000;
 /** On a dead network a request can hang for minutes: one that takes long goes on only while the server answers a question beside it. */
 async function watched<T>(request: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const stop = new AbortController(), watch = setInterval(() => void checkServer().then((there) => { if (!there) stop.abort(); }), WATCH_MS);
-  try { return await request(stop.signal); } finally { clearInterval(watch); }
+  try { return await wire(request, stop); } finally { clearInterval(watch); }
 }
 
 /** One request; `body` is sent as JSON. */
@@ -83,7 +91,7 @@ export const isRejection = (e: unknown) => e instanceof ApiError && e.status >= 
 /** Sign in with email and password. Not through call(): there is no session yet, and a 401 here is a wrong password. */
 export async function signIn(email: string, password: string): Promise<void> {
   if (!isConfigured) throw new ApiError(0, "this build has no server");
-  const res = await fetch(`${API_URL}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ email, password, client: "mobile" }) });
+  const res = await wire((signal) => fetch(`${API_URL}/api/auth/login`, { signal, method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify({ email, password, client: "mobile" }) }));
   if (isWebPage(res)) throw new ApiError(0, WEB_PAGE);
   const body = (await res.json().catch(() => null)) as { token?: string; user?: { id: string; email: string }; error?: string } | null;
   if (!res.ok || !body?.token || !body.user) throw new ApiError(res.status, body?.error ?? `the server answered with an error (${res.status})`, body);
@@ -99,7 +107,7 @@ export const changePassword = (current: string, password: string) => call<null>(
 export async function signOut(): Promise<void> {
   const session = getSession();
   setSession(null);
-  if (session && isConfigured) await fetch(`${API_URL}/api/auth/logout`, { method: "POST", headers: { Authorization: `Bearer ${session.token}` } }).catch(() => {});
+  if (session && isConfigured) await wire((signal) => fetch(`${API_URL}/api/auth/logout`, { signal, method: "POST", headers: { Authorization: `Bearer ${session.token}` } })).catch(() => {});
 }
 
 export interface Me { user: { id: string; email: string; name: string }; workspaces: { id: string; name: string; role: string; personal: boolean }[] }

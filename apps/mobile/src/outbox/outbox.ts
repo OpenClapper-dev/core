@@ -46,6 +46,17 @@ export function change(file: Pick<FileRec, "id" | "type" | "name" | "project_id"
   schedule(o.after ?? 0);
 }
 
+/**
+ * What waits of a file goes under this edit lock from now on: its editor holds it (again), and without it the server would
+ * take what was changed here before for someone else's and refuse it for as long as the editor is open.
+ */
+export function sendUnder(id: string, holder: string) {
+  const own = (o: Op): o is Edit => o.kind === "edit" && o.id === id && o.holder !== holder;
+  if (!store.get().some(own)) return;
+  store.set((ops) => ops.map((o) => (own(o) ? { ...o, holder } : o)), true);
+  schedule(0);
+}
+
 /** A new file, here at once; answers it as it is shown until the server has it (without a name it gets the project's pattern's there). */
 export function make(where: { project_id: string } | { home: true }, type: string, file: Make["file"] = {}): FileRec {
   const id = randomUUID(), label = fileType(type)?.label.toLowerCase() ?? type;

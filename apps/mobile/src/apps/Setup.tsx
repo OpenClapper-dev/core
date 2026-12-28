@@ -220,7 +220,7 @@ function TabsPage({ back }: { back: () => void }) {
           {grip}
           <Icon name={a.icon} />
           <Text style={s.tabLabel}>{a.label}</Text>
-          <Pressable onPress={() => toggle(id, false)} accessibilityRole="switch" accessibilityState={{ checked: true }} accessibilityLabel={`${a.label} is a tab`} style={s.check}><Icon name="check" color={c.onAccent} /></Pressable>
+          <Pressable onPress={() => toggle(id, false)} hitSlop={8} accessibilityRole="switch" accessibilityState={{ checked: true }} accessibilityLabel={`${a.label} is a tab`} style={s.check}><Icon name="check" color={c.onAccent} /></Pressable>
         </View>
       ); }} />
       <ListRow icon="settings" title="Settings" meta="Always there: tabs are chosen here" trailing={<Icon name="lock" color={c.textDim} />} />
@@ -363,6 +363,7 @@ function LogPage({ back }: { back: () => void }) {
       </>}>
       <Toggle icon="record" label="Record a detailed log" value={local.logging} onChange={(v) => { setSettings({ logging: v }); setEntries(logCount()); }} />
       <Block><Hint>Turn on, repeat the problem, then share the log. It holds no photos and no passwords.</Hint></Block>
+      {__DEV__ && <Toggle icon="cloud-off" label="Pretend the server is away" meta="Development builds only. Every request fails, as on a dead network." value={!!local.serverAway} onChange={(v) => setSettings({ serverAway: v })} />}
     </Screen>
   );
 }

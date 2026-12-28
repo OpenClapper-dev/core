@@ -1,5 +1,5 @@
 import { setLogging } from "./log";
-import { setOfflineMode } from "./net";
+import { pretendAway, setOfflineMode } from "./net";
 import { persisted } from "./store";
 
 /**
@@ -10,6 +10,8 @@ export interface LocalSettings {
   /** No requests at all; photos wait in the queue. */
   offlineMode: boolean;
   logging: boolean;
+  /** Development builds: the server is pretended away (net.ts). */
+  serverAway?: boolean;
   /** How large the camera's buttons are on this device (#426): small on a phone, large on a tablet. */
   cameraButtons?: CameraButtonSize;
   /** How the app turns while the Camera tab is open (#426): as the device is held, or always landscape or portrait. */
@@ -36,5 +38,6 @@ export function setSettings(change: Partial<LocalSettings>) {
 export function apply() {
   const s = settings.get();
   setLogging(s.logging);
+  pretendAway(!!s.serverAway);
   setOfflineMode(s.offlineMode);
 }

@@ -1,7 +1,6 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { authHeaders, canCall, useCanCall } from "../api";
-import { API_URL } from "../config";
+import { canCall, socket, useCanCall } from "../api";
 import { useProject } from "../projects";
 import { loadLibrary, rereadFile } from "./library";
 
@@ -27,8 +26,7 @@ export function useLiveProject(on: boolean) {
     const open = () => {
       clearTimeout(retry);
       if (ws || !canCall() || AppState.currentState !== "active") return;
-      // React Native's WebSocket takes headers: the session goes as it does for every call (link.ts).
-      const s = new (WebSocket as unknown as new (url: string, protocols: string[] | null, opts: { headers: Record<string, string> }) => WebSocket)(`${API_URL.replace(/^http/, "ws")}/api/live/root?project_id=${id}`, null, { headers: authHeaders() });
+      const s = socket(`/api/live/root?project_id=${id}`);
       ws = s;
       // After a drop: what was missed meanwhile.
       s.onopen = () => { if (tries) { all = true; later(); } tries = 0; };

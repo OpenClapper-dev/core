@@ -7,10 +7,9 @@ import {
   changeLive, liveBody, addGroup, addKeyframe, addMarker, addTrack, flowClaim, muteAll, ownLevel, setTrackFlag, silences, widgetState, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
-import { ApiError, authHeaders, canCall, lockFile, unlockFile, useCanCall } from "../../../api";
+import { ApiError, canCall, lockFile, socket, unlockFile, useCanCall } from "../../../api";
 import { signedInUserId } from "../../../auth";
 import { editorOf } from "../../../places/editing";
-import { API_URL } from "../../../config";
 import { compositionsIn } from "../../../drawing/compositions";
 import { rereadFile, useProjectFiles } from "../../../media/library";
 import { log } from "../../../log";
@@ -30,6 +29,7 @@ import { INSPECT, inSlot, NO_PANES, paneOf, placeOf, remoteOver, remotesOf, resh
 import { NO_ZOOM } from "./zoom";
 import { Lanes, MARKS_H, RULER_H, type AxisFocus, type Mode, type Pick } from "./Lanes";
 import { useNames } from "../../../media/values";
+import { sendUnder } from "../../../outbox/outbox";
 import { MiniScrubber, StageView } from "./Stage";
 
 const RENEW_MS = 30_000;
@@ -107,6 +107,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         const l = await lockFile(flow.id, holder);
         // Closed while it was asked for: let go again, or nobody could edit it for a minute.
         if (stop) { void unlockFile(flow.id, holder).catch(() => undefined); return; }
+        if (holderRef.current !== holder) sendUnder(flow.id, holder);
         holderRef.current = holder;
         void l;
         setLock({ state: "mine", holder });
@@ -123,8 +124,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     let ws: WebSocket | null = null, retry: ReturnType<typeof setTimeout> | undefined;
     const open = () => {
       if (stop || !onServer || !canCall()) return;
-      // React Native's WebSocket takes headers: the session goes as it does for every call (link.ts).
-      const s = new (WebSocket as unknown as new (url: string, protocols: string[] | null, opts: { headers: Record<string, string> }) => WebSocket)(`${API_URL.replace(/^http/, "ws")}/api/files/${flow.id}/live?holder=${holder}`, null, { headers: authHeaders() });
+      const s = socket(`/api/files/${flow.id}/live?holder=${holder}`);
       ws = s;
       s.onmessage = (e) => {
         let m: { type?: string; by?: string | null };
