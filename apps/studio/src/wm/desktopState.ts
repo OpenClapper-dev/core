@@ -21,7 +21,7 @@ export function load(projectId: string): WmSnapshot | null {
     if (s.v !== VERSION || !Array.isArray(s.windows)) return null;
     const desks = Array.isArray(s.desks) ? s.desks.filter((d) => d && typeof d.id === "string" && typeof d.name === "string") : undefined;
     const size = (z: unknown): z is Size => !!z && typeof (z as Size).w === "number" && typeof (z as Size).h === "number";
-    const surfaces = Array.isArray(s.surfaces) ? s.surfaces.filter((x) => x && typeof x.id === "string" && typeof x.desk === "string" && typeof x.n === "number" && size(x.size)) : undefined;
+    const surfaces = Array.isArray(s.surfaces) ? s.surfaces.filter((x) => x && typeof x.id === "string" && typeof x.desk === "string" && typeof x.n === "number" && size(x.size)).map((x) => ({ ...x, place: x.place && size(x.place) && typeof x.place.x === "number" && typeof x.place.y === "number" ? x.place : undefined })) : undefined;
     return { surfaces, windows: s.windows as Win[], zTop: s.zTop ?? 0, focusedId: s.focusedId ?? null, desks, active: s.active };
   } catch { return null; }
 }

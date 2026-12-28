@@ -1,6 +1,7 @@
 import { toast } from "../hosts";
-import { activePage, addPage, allPages, main, onActivePage, pageOf, raise, removePage, setActivePage, type PageView } from "../pages";
+import { activePage, activeView, addPage, allPages, main, onActivePage, pageOf, raise, removePage, setActivePage, type PageView } from "../pages";
 import { evacuate } from "./places";
+import { kept, placeNow, samePlace, sameSpot, type Monitor, type Place } from "./screens";
 import * as wm from "./wm";
 
 /**
@@ -30,18 +31,87 @@ const DEFAULT = { w: 1100, h: 760 };
 /** How long a page may stay away before its window counts as gone: a reload is quicker. */
 const AWAY_MS = 15_000;
 
+// ---------- Monitors (the Window Management API) ----------
+
+interface ScreenList extends EventTarget { screens: Monitor[]; currentScreen: Monitor }
+type WithScreens = PageView & { getScreenDetails?: () => Promise<ScreenList> };
+/** The monitors, once Chrome was allowed to tell them; it keeps the list current by itself. */
+let screens: ScreenList | null = null;
+/** Whether Chrome would ask for it: "prompt"; "granted" and "denied" are answered, null: this browser has no such thing. */
+let allowed: PermissionState | null = null;
+const monitors = () => screens?.screens ?? [];
+/** Reads whether the permission is there; granted, the monitors come without a question. */
+async function readScreens() {
+  if (!main?.navigator.permissions || !("getScreenDetails" in main)) return;
+  try {
+    const p = await main.navigator.permissions.query({ name: "window-management" as PermissionName });
+    const read = async () => { allowed = p.state; screens = p.state === "granted" ? await (main as WithScreens).getScreenDetails!() : null; tell(); };
+    p.onchange = () => void read().catch(() => {});
+    await read();
+  } catch { /* a Chrome without it: windows open on the main window's monitor */ }
+}
+/** Whether it makes sense to ask: there are several monitors and nobody has answered yet. */
+export const mayAskScreens = () => allowed === "prompt" && !!(main.screen as Screen & { isExtended?: boolean }).isExtended;
+/** Asks Chrome to tell the monitors and to place windows on them. From a click: Chrome asks only then. */
+export async function askScreens() {
+  try {
+    screens = await (activeView() as WithScreens).getScreenDetails!();
+    allowed = "granted";
+    toast("OS windows open on the monitor they were on");
+    for (const [id, view] of open) { const s = wm.getSurfaces().find((x) => x.id === id); if (s && pageOf(id)) stand(view, s); }
+  } catch { toast("Without the permission OS windows open on the main window’s monitor. It can be given in Chrome’s site settings", { tone: "warning" }); }
+  tell();
+}
+
+/** Where a page's window stands now. */
+const placeIn = (view: PageView): Place => kept({ x: view.screenX, y: view.screenY, w: view.innerWidth, h: view.innerHeight }, monitors());
+/**
+ * Where each window came to stand when it was put somewhere: "new" until that is known. Not where it was meant to when
+ * Chrome keeps it on the main window's monitor: until the person moves it, its surface keeps the place it had.
+ */
+const put = new WeakMap<PageView, Place | "new">();
+/** The place of a surface's window to keep, null when there is nothing new. */
+function moved(id: string, view: PageView): Place | null {
+  if (view.closed || !pageOf(id) || !view.innerWidth) return null;
+  const now = placeIn(view), was = put.get(view), s = wm.getSurface(id);
+  if (was === "new") put.set(view, now);
+  if (s?.place && !sameSpot(s.place, now) && (was === "new" || (was && sameSpot(was, now)))) return null;
+  put.delete(view);
+  return samePlace(s?.place, now) ? null : now;
+}
+/** Keeps where the OS windows stand: no event tells that one was moved. */
+function remember() { for (const [id, view] of open) { const at = moved(id, view); if (at) wm.setPlace(id, at); } }
+/** Puts an open window where its surface was last. */
+function stand(view: PageView, s: wm.Surface) {
+  if (!s.place) return;
+  put.set(view, "new");
+  const at = placeNow(s.place, monitors(), screens?.currentScreen);
+  if (at.x === view.screenX && at.y === view.screenY && at.w === view.innerWidth && at.h === view.innerHeight) return;
+  view.moveTo(at.x, at.y);
+  view.resizeTo(at.w + view.outerWidth - view.innerWidth, at.h + view.outerHeight - view.innerHeight);
+}
+const LOOK_MS = 1000;
+
 /** Opens the OS window of a surface. False when Chrome did not: it opens one per click unless pop-ups are allowed for the site. */
 function openFor(s: wm.Surface): boolean {
   const there = open.get(s.id);
   if (there && !there.closed) return true;
-  const { w, h } = s.size;
-  const view = main.open(`/surface.html#${s.id}`, "", `popup,width=${w},height=${h}`) as PageView | null;
+  const at = s.place && placeNow(s.place, monitors(), screens?.currentScreen), { w, h } = at ?? s.size;
+  const view = main.open(`/surface.html#${s.id}`, "", `popup,width=${w},height=${h}${at ? `,left=${at.x},top=${at.y}` : ""}`) as PageView | null;
   if (!view) return false;
+  put.set(view, "new");
   open.set(s.id, view);
   wm.setShown(s.id, true);
   awaitPage(s.id, view);
   return true;
 }
+/**
+ * The desktop as it was before an OS window closed a moment ago. When Chrome is quit its windows close one after the
+ * other: the extra ones may go first, and giving their windows to the main one is not what anybody asked for then.
+ */
+let before: { at: number; as: wm.WmSnapshot } | null = null;
+const QUIT_MS = 3000;
+export const beforeQuit = (): wm.WmSnapshot | null => (before && Date.now() - before.at < QUIT_MS ? before.as : null);
 /** A page that does not come (back) in time leaves its surface without an OS window; one that was closed takes it away. */
 function awaitPage(id: string, view: PageView) {
   const until = Date.now() + AWAY_MS;
@@ -53,6 +123,7 @@ function awaitPage(id: string, view: PageView) {
   };
   main.setTimeout(look, 100);
 }
+let told = false;
 const blocked = (n: number) => toast(n === 1 ? "Chrome blocked an OS window. Allow pop-ups for this site to open several at once" : `Chrome blocked ${n} OS windows. Allow pop-ups for this site to open them at once`, { tone: "warning" });
 
 /** A new OS window, with a window in it or empty. */
@@ -67,6 +138,8 @@ export function reopen() {
   const missing = wm.getSurfaces().filter((s) => !wm.getShown().has(s.id));
   const left = missing.filter((s) => !openFor(s));
   if (left.length) blocked(left.length);
+  // Without the permission Chrome keeps them on the main window's monitor: said once, where it matters.
+  else if (mayAskScreens() && !told) { told = true; toast("Chrome opens OS windows on this monitor until it may place them on others", { action: { label: "Allow…", onClick: () => void askScreens() } }); }
 }
 /** Gives up the OS windows that are not there: their windows come to the main window. */
 export function bringHere() { for (const s of wm.getSurfaces()) if (!wm.getShown().has(s.id)) wm.removeSurface(s.id); }
@@ -77,7 +150,10 @@ export function closeOsWindow(id: string) { drop(id); wm.removeSurface(id); }
 function drop(id: string) {
   const view = open.get(id);
   if (!view) return;
+  const at = moved(id, view);
+  // First out of the list: the store tells of the place at once, and this is among those who hear it.
   open.delete(id);
+  if (at) wm.setPlace(id, at);
   closing.add(view);
   away(id);
   view.close();
@@ -94,8 +170,40 @@ export function closeOsWindows() { for (const id of [...open.keys()]) { drop(id)
 
 /** The OS windows of the desktop that is shown now, and no others. */
 function follow() {
+  if (changing) return;
   const mine = new Set(wm.getSurfaces().map((s) => s.id));
   for (const id of [...open.keys()]) if (!mine.has(id)) { drop(id); wm.setShown(id, false); }
+}
+/**
+ * Another desktop is shown. An OS window of the one before is taken over by a surface of the new one and goes to its
+ * place: nothing flickers, the focus stays, and Chrome opens only one new window per click. What is left over is closed,
+ * what is missing is opened.
+ */
+function change() {
+  changing = true;
+  try { takeOver(); } finally { changing = false; }
+  follow();
+  for (const s of wm.getSurfaces()) openFor(s);
+}
+let changing = false;
+function takeOver() {
+  const now = wm.getSurfaces(), missing = now.filter((s) => !open.has(s.id));
+  for (const [id, view] of [...open]) {
+    if (!missing.length) break;
+    if (now.some((s) => s.id === id) || !pageOf(id) || view.closed) continue;
+    const s = missing.shift()!;
+    const at = moved(id, view);
+    if (at) wm.setPlace(id, at);
+    away(id);
+    open.delete(id);
+    wm.setShown(id, false);
+    open.set(s.id, view);
+    view.history.replaceState(null, "", `#${s.id}`);
+    wm.setShown(s.id, true);
+    addPage({ id: s.id, view });
+    stand(view, s);
+    tell();
+  }
 }
 
 // ---------- A page that is taken ----------
@@ -140,7 +248,10 @@ function take(extra: Window): "taken" | "gone" {
   });
   view.addEventListener("pagehide", () => {
     styles.end();
-    if (closing.has(view) || open.get(id) !== view) return;
+    // By now another desktop's surface may have taken it over.
+    const id = [...open].find(([, v]) => v === view)?.[0];
+    if (closing.has(view) || !id) return;
+    if (!beforeQuit()) before = { at: Date.now(), as: wm.snapshot() };
     // Its elements belong to a document that ends now: out of it at once, whether it comes back or not.
     away(id);
     awaitPage(id, view);
@@ -151,10 +262,12 @@ function take(extra: Window): "taken" | "gone" {
 /** From when the desktop is there until it is not (another account, signed out). Returns the end. */
 export function startOsWindows(): () => void {
   main.openclapperSurface = take;
-  const leave = () => { for (const [id, view] of open) { away(id); view.document.body.replaceChildren(); view.openclapperLeft?.(); } open.clear(); };
+  void readScreens();
+  const look = main.setInterval(remember, LOOK_MS);
+  const leave = () => { remember(); for (const [id, view] of open) { away(id); view.document.body.replaceChildren(); view.openclapperLeft?.(); } open.clear(); };
   main.addEventListener("pagehide", leave);
   const ends = [
-    wm.onDesk(() => { follow(); for (const s of wm.getSurfaces()) openFor(s); }),
+    wm.onDesk(change),
     onActivePage(wm.enterSurface),
     // Two directions: the person turns to an OS window (above), or the Studio brings one of its windows to the front.
     wm.subscribe(() => {
@@ -170,6 +283,7 @@ export function startOsWindows(): () => void {
   ];
   return () => {
     for (const end of ends) end();
+    main.clearInterval(look);
     main.removeEventListener("pagehide", leave);
     closeOsWindows();
     delete main.openclapperSurface;

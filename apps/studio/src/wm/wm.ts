@@ -9,6 +9,8 @@ import { useEffect, useState } from "preact/hooks";
  * `open()` call (the registry's `launch()` fills them in).
  */
 
+import type { Place } from "./screens.ts";
+
 export interface Size { w: number; h: number }
 export interface Rect { x: number; y: number; w: number; h: number }
 /** The file/resource a window shows; part of the dedupe key, so one window per resource. */
@@ -42,6 +44,8 @@ export interface Surface {
   size: Size;
   split?: number;
   focusedId?: string | null;
+  /** Where its OS window stood last (screens.ts). */
+  place?: Place;
 }
 
 export interface Win {
@@ -395,6 +399,8 @@ export const getSurfaces = (): Surface[] => {
   if (extrasOf?.surfaces !== surfaces || extrasOf.active !== active) { extras = surfaces.filter((s) => s.desk === active); extrasOf = { surfaces, active }; }
   return extras;
 };
+/** Any surface, whichever desktop it is of. */
+export const getSurface = (id: string) => surfaces.find((s) => s.id === id);
 export const getShown = () => shown;
 /** Whether a surface of the active desktop can be seen. */
 export const isShown = (surface: string) => surface === MAIN || (shown.has(surface) && surfaces.some((s) => s.id === surface && s.desk === active));
@@ -423,6 +429,12 @@ export function addSurface(size: Size): string {
   surfaces = [...surfaces, s];
   notify();
   return s.id;
+}
+/** Where the OS window of a surface stands. */
+export function setPlace(surface: string, place: Place) {
+  if (!surfaces.some((s) => s.id === surface)) return;
+  surfaces = surfaces.map((s) => (s.id === surface ? { ...s, place } : s));
+  notify();
 }
 /** Whether an OS window shows the surface now. */
 export function setShown(surface: string, on: boolean) {

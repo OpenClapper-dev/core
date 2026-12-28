@@ -21,7 +21,7 @@ import { requestClose, setCloser } from "./closeGuards";
 import { DesktopIcons } from "./DesktopIcons";
 import * as desktopState from "./desktopState";
 import { setFocusSource } from "./keyboard";
-import { closeOsWindows, onOsWindows, osPages, startOsWindows } from "./osWindows";
+import { beforeQuit, closeOsWindows, onOsWindows, osPages, startOsWindows } from "./osWindows";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
 import { PanelWindow, useWindowPanels } from "./panelWindows";
 import { setArea } from "./places";
@@ -140,7 +140,7 @@ function SignedIn() {
   useEffect(() => (ready ? startOsWindows() : undefined), [!!ready]);
   useStartUp(!list ? (error ? "over" : "Projects") : !valid ? "over" : ready === valid ? "clap" : "Desktop");
   useEffect(() => {
-    const flush = () => desktopState.flush();
+    const flush = () => { const as = beforeQuit(); if (as && desktopOf) desktopState.save(desktopOf, as); desktopState.flush(); };
     main.addEventListener("pagehide", flush);
     return () => main.removeEventListener("pagehide", flush);
   }, []);
