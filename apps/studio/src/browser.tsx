@@ -218,7 +218,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     const by = sort.key.startsWith("p:") ? defs.find((d) => d.id === sort.key.slice(2)) : undefined;
     const key = (f: FileRec): SortKey | null => (by ? read.sort(f, by) : sort.key === "type" ? kindOf(f.type).label : sort.key === "created" ? f.created_at : sort.key === "changed" ? f.updated_at ?? f.created_at
       // A collection is as old as its newest photo, so it sits among them by time.
-      : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosIn(f).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : f.name);
+      : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosIn(f).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : home ? f.name : read.nameOrder(f));
     // Folders first, whatever the order: a folder is where one goes, not what one looks for.
     const place = (f: FileRec) => kindOf(f.type).holds && !offer?.includes(f.type), dir = sort.dir === "asc" ? 1 : -1;
     return [...sortFiles(out.filter(place), key, dir), ...sortFiles(out.filter((f) => !place(f)), key, dir)];

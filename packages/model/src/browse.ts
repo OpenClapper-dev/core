@@ -103,7 +103,8 @@ export function lanesOf<F extends PropertyFile & { internal_of?: string | null }
     lanes = [...live.values()].filter((f) => !f.internal_of && by.def.targets?.includes(f.type)).map((f) => ({ id: `v:${f.id}`, value: f.id, label: read.label(f), target: f, files: take(`v:${f.id}`) }));
     // Named, but not among them: a file that is gone, or of a type the property no longer refers to.
     for (const g of groups.values()) { const id = String((g.value as string[])[0]); lanes.push({ id: g.id, value: id, label: g.label, target: live.get(id), files: g.files }); }
-    lanes.sort((a, b) => bySortKey(a.label, b.label) || (a.id < b.id ? -1 : 1));
+    const key = (l: Lane<F>) => (l.target?.type === "scene" ? read.nameOrder(l.target) : l.label);
+    lanes.sort((a, b) => bySortKey(key(a), key(b)) || (a.id < b.id ? -1 : 1));
   }
   return [...lanes, none].filter((l) => !hideEmpty || l.files.length > 0);
 }

@@ -86,7 +86,7 @@ function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf
   const search = useSearch(plural);
   useBack(search.open ? search.close : back, active);
   const flat = mode === "all" && !here;
-  const items = listed(shelf.files, { folder: here?.id ?? null, type, flat, matches: search.q ? shelf.matches(search.q) : null });
+  const items = listed(shelf.files, { folder: here?.id ?? null, type, flat, matches: search.q ? shelf.matches(search.q) : null, order: shelf.names.order });
   const photos = items.filter((f) => f.type === "photo").map((f) => f.id);
   const sub = !here ? project?.name : shelf.names.line(here, here.type === "collection" ? `Collection · ${countOf(shelf.photos(here.id).length, "photo")}` : kind ? `Folder · ${kind.plural}` : "Folder");
   return (

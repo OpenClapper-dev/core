@@ -1,4 +1,4 @@
-import { BREAKDOWN_TYPES, defaultPattern, definitionsAmong, MAX_BULK, optionId, propertyReader, shownAsAmong, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
+import { BREAKDOWN_TYPES, defaultPattern, definitionsAmong, MAX_BULK, optionId, propertyReader, shownAsAmong, sortFiles, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
 import { inParts } from "./bulk";
@@ -42,6 +42,8 @@ const readerFor = (f: FileRec) => (f.project_id ? readerOf(getRoot(rootOf(f)).fi
 export const labelOf = (f: FileRec): string => readerFor(f)?.label(f) ?? f.name;
 /** The file's name where its label is something else, to show beside it. */
 export const ownNameOf = (f: FileRec): string | null => readerFor(f)?.ownName(f) ?? null;
+/** Files as a list by name has them: scenes in the script's order (their numbers), the rest by name. */
+export const inNameOrder = (list: readonly FileRec[]): FileRec[] => sortFiles(list, (f) => readerFor(f)?.nameOrder(f) ?? f.name);
 /** Label and name in one line, for a tooltip. */
 export const labelTip = (f: FileRec): string => [labelOf(f), ownNameOf(f)].filter(Boolean).join(" · ");
 /** What a search by name looks at: both. */

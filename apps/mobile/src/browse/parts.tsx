@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
-import { holdsText, localDate, matchesSearch, matchingValue, showDate } from "@openclapper/model";
+import { holdsText, localDate, matchesSearch, matchingValue, setsThroughScene, showDate } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { imageSource, renderSource, useSource } from "../media/cache";
 import { onLoading, useProjectFiles, loadLibrary } from "../media/library";
@@ -46,9 +46,9 @@ export function useShelf() {
     if (f.type === "collection") return countOf(photos(f.id).length, "photo");
     const day = (iso: string) => showDate(localDate(new Date(iso)));
     const up = uploads.get(f.id);
-    // What it belongs to next: a shot its set, a set its locations.
+    // What it belongs to next: a shot its set (its own, else its scene's), a set its locations.
     const above = f.type === "shot" ? "set" : f.type === "set" ? "location" : null;
-    const owner = above && read.defs.filter((d) => d.def.field === "reference" && d.def.targets?.includes(above)).map((d) => read.text(f, d)).find(Boolean);
+    const owner = above && read.defs.filter((d) => d.def.field === "reference" && d.def.targets?.includes(above)).map((d) => read.text(f, d)).find(Boolean) || setsThroughScene(f, read.defs, (id) => map.get(id)).map((x) => { const s = map.get(x.set); return s && names.label(s); }).find(Boolean);
     return joined([typed && kindOf(f.type).label, owner, up && UPLOAD_STATE[up.state], f.type === "photo" ? day(takenOf(f)) : `Changed ${day(f.updated_at ?? f.created_at)}`]);
   };
   /** The value a search found where the row shows none of it. */

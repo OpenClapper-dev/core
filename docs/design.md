@@ -181,7 +181,8 @@ A field whose value goes to the server never sends a request per key or per poin
 
 **A file is called by the label helper, never by `f.name`** (#609, [shown as](features/properties.md#shown-as)): the project can show a type's files as a property instead of their name.
 
-- **Studio**: `labelOf(f)` (`props.ts`), and `ownNameOf(f)` for the name where the label is something else; `namesOf(f)` is what a search by name looks at. **Phone**: `useNames()` (`media/values.ts`: `label`, `own`, `line`).
+- **Studio**: `labelOf(f)` (`props.ts`), and `ownNameOf(f)` for the name where the label is something else; `namesOf(f)` is what a search by name looks at. **Phone**: `useNames()` (`media/values.ts`: `label`, `own`, `line`, `order`).
+- **A list by name** is ordered with `inNameOrder(files)` (`props.ts`), on the phone `useNames().order`: scenes stand by their number, the rest by name.
 - **The name stays reachable** wherever the label replaces it: a second, quieter line or text where there is room (`FileCard`'s `own`, `CommandPalette`'s and `Combobox`'s `also`, `FileLabel` and `OwnName` of `labels.tsx`), else the tooltip (`labelTip`).
 - **`f.name` is for** naming the file (`NameEdit`, a name field), its own window's title, sorting by name, and new files named after it.
 

@@ -10,7 +10,7 @@ import { fileSlate, kindOf } from "./fileKinds";
 import { openFile } from "./fileOps";
 import { openDialog, toastError } from "./hosts";
 import { PinDialog } from "./places/map";
-import { labelOf, labelTip, ownNameOf, setValues, type Definition } from "./props";
+import { inNameOrder, labelOf, labelTip, ownNameOf, setValues, type Definition } from "./props";
 import { usePending } from "./saving";
 import { ComposedValue } from "./composed";
 
@@ -96,7 +96,7 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
       const list = Array.isArray(v) ? (v as string[]) : [];
       const byId = new Map(files.map((f) => [f.id, f]));
       const targets = def.targets ?? [];
-      const candidates = files.filter((f) => !f.internal_of && !f.fixed && !list.includes(f.id) && (targets.length ? targets.includes(f.type) : !["property", "naming", "preferences"].includes(f.type)));
+      const candidates = inNameOrder(files.filter((f) => !f.internal_of && !f.fixed && !list.includes(f.id) && (targets.length ? targets.includes(f.type) : !["property", "naming", "preferences"].includes(f.type))));
       return (
         <span className="st-tags">
           {mixed && <span className="st-note">Mixed</span>}

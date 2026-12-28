@@ -21,9 +21,9 @@ export const photosIn = <F extends Listed>(files: readonly F[], collection: stri
 /**
  * The files at one place. `type`: narrowed to it, with only the folders that hold something of it. `flat`: all of the
  * type without folders. `matches`: a search is on, which looks through everything below the place. Folders stand first;
- * by name, photos by when they were taken, the newest first.
+ * by name (`order`: what a name counts as there, a scene's number), photos by when they were taken, the newest first.
  */
-export function listed<F extends Listed>(files: readonly F[], { folder, type = null, flat = false, matches }: { folder: string | null; type?: string | null; flat?: boolean; matches?: ((f: F) => boolean) | null }): F[] {
+export function listed<F extends Listed>(files: readonly F[], { folder, type = null, flat = false, matches, order = (f) => f.name }: { folder: string | null; type?: string | null; flat?: boolean; matches?: ((f: F) => boolean) | null; order?: (f: F) => string }): F[] {
   const offered = offeredBy(type), inCollection = files.some((f) => f.id === folder && f.type === "collection");
   const holding = type && !matches && !flat ? holdersOf(files, offered) : null;
   const there = matches ? filesBelow(files, folder).filter(offered)
@@ -33,5 +33,5 @@ export function listed<F extends Listed>(files: readonly F[], { folder, type = n
   const byTime = type === "photo" || inCollection, place = (f: F) => f.type === "folder" || (!type && f.type === "collection");
   // A collection is as old as its newest photo, so it sits among them by time.
   const taken = (f: F) => (f.type === "collection" ? photosIn(files, f.id).map(takenOf).pop() ?? f.created_at : takenOf(f));
-  return [...sortFiles(out.filter(place), (f) => f.name), ...(byTime ? sortFiles(out.filter((f) => !place(f)), taken, -1) : sortFiles(out.filter((f) => !place(f)), (f) => f.name))];
+  return [...sortFiles(out.filter(place), (f) => f.name), ...(byTime ? sortFiles(out.filter((f) => !place(f)), taken, -1) : sortFiles(out.filter((f) => !place(f)), order))];
 }

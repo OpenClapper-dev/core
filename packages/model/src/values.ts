@@ -4,6 +4,7 @@
  * through, in both clients and in the Worker. A composed property (pattern.ts) has no stored value: the reader
  * makes it when it is asked for, so nobody reads `values` of a file directly to show, find or order something.
  */
+import { systemDef } from "./breakdown.ts";
 import { isDate, showDate } from "./dates.ts";
 import { fileType } from "./files.ts";
 import { BY_NAME, FACT_LABELS, FACTS, partReads, partTexts, patternParts, type CounterPart, type DateFormat, type FactId, type PartFormat, type Pattern, type PatternPart } from "./pattern.ts";
@@ -59,6 +60,14 @@ const words = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 export function bySortKey(a: SortKey | null, b: SortKey | null, dir: 1 | -1 = 1): number {
   if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
   return dir * (typeof a === "number" && typeof b === "number" ? a - b : words.compare(String(a), String(b)));
+}
+
+/** What a scene is called wherever it is shown: "2 · EXT. QUAY - NIGHT". */
+export const sceneLabel = (number: string, name: string): string => `${number} · ${name}`;
+/** Orders scenes by their numbers as a script does: 9, 10, A12, 12, 12A, 13. */
+export function sceneKey(number: string): string {
+  const m = /^\s*(\p{L}*)\s*(\d+)(.*)$/u.exec(number);
+  return m ? `${m[2].padStart(6, "0")} ${m[1] ? "0" : "1"} ${m[1]}${m[3].trim()}` : `999999 2 ${number}`;
 }
 
 // ---------- Composing ----------
@@ -125,10 +134,13 @@ export interface PropertyReader<D extends Named = Named> {
   texts(f: PropertyFile): { id: string; label: string; text: string }[];
   /**
    * What the file is called wherever it is shown: the property its type is shown as, or its name when there is none or it
-   * is empty (#609). The name itself is for naming the file, sorting by name and files that are not the project's.
+   * is empty (#609); a scene's name comes after its number (`sceneLabel`). The name itself is for naming the file, sorting
+   * by name and files that are not the project's.
    */
   label(f: PropertyFile): string;
-  /** The file's name where the label is something else, to show beside it; null when the label is the name. */
+  /** What the file is ordered by in a list by name: its name, a scene by its number. */
+  nameOrder(f: PropertyFile): string;
+  /** The file's name where the label is something else, to show beside it; null when the label is the name or has it in it. */
   ownName(f: PropertyFile): string | null;
   /** Whether the property should be unique and another file has the same value. */
   repeated(f: PropertyFile, d: Named): boolean;
@@ -177,11 +189,15 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
     return isEmptyValue(v) ? undefined : v;
   };
   const text = (f: PropertyFile, d: Named) => valueText(d.def, value(f, d), labelOf);
-  /** A property that is gone, no longer on the type or of another field type now is no label: the name is. */
+  const numbers = systemDef([...defOf.values()], "scene.number");
+  const numberOf = (f: PropertyFile) => (f.type === "scene" && numbers ? text(f, numbers).trim() : "");
+  /** The property a file is shown as. One that is gone, no longer on the type or of another field type now is no label: the name is. */
+  const shown = (f: PropertyFile): string => { const d = defOf.get(shownAs[f.type] ?? ""); return d && canLabel(d.def, f.type) ? text(f, d).trim() : ""; };
   function label(asked: PropertyFile): string {
-    const f = now(asked), d = defOf.get(shownAs[f.type] ?? "");
-    return (d && canLabel(d.def, f.type) && text(f, d).trim()) || f.name;
+    const f = now(asked), own = shown(f), number = own ? "" : numberOf(f);
+    return own || (number ? sceneLabel(number, f.name) : f.name);
   }
+  const nameOrder = (asked: PropertyFile): string => { const f = now(asked); return f.type === "scene" ? `${sceneKey(numberOf(f))} ${f.name}` : f.name; };
 
   /** A property's value in a part's format; a file that is gone is no value here. */
   function propertyText(f: PropertyFile, id: string, p: PartFormat, of?: string): string {
@@ -243,12 +259,15 @@ export function propertyReader<D extends Named>(defs: readonly D[], files: Itera
 
   function sort(f: PropertyFile, d: Named): SortKey | null {
     const v = value(f, d);
+    if (v !== undefined && d.def.system === "scene.number") return sceneKey(String(v));
+    // By the scenes it names, in the script's order; other files by what they are called.
+    if (v !== undefined && d.def.field === "reference") return list(v).map((id) => { const to = byId.get(id); return !to ? "Missing file" : to.type === "scene" ? nameOrder(to) : label(to); }).join(", ");
     return v === undefined ? null : CONTRACT[d.def.field].sort(d.def, v, labelOf);
   }
 
   return {
-    defs, value, text, sort, label,
-    ownName: (f) => (label(f) === now(f).name ? null : now(f).name),
+    defs, value, text, sort, label, nameOrder,
+    ownName: (f) => { const n = now(f), own = shown(n); return own && own !== n.name ? n.name : null; },
     texts: (f) => defs.flatMap((d) => { const t = text(f, d); return t ? [{ id: d.id, label: d.name, text: t }] : []; }),
     repeated(f, d) {
       if (d.def.field !== "composed" || !d.def.unique) return false;
