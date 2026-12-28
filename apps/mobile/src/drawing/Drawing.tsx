@@ -77,5 +77,7 @@ function Shape({ o, W, vh, ink }: { o: DrawObject; W: number; vh: number; ink: I
       </G>
     );
   }
+  // A composition that is missing in the one that is drawn: its place, dashed.
+  if (o.kind === "file") return <Rect x={o.x * W} y={o.y * vh} width={o.w * W} height={o.h * vh} fill="none" stroke={ink(0)} strokeWidth={2} strokeDasharray={[8, 6]} opacity={o.opacity} transform={turn} />;
   return null;
 }

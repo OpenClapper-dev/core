@@ -44,6 +44,12 @@ In the Studio a placed composition is drawn live (`composition/Art.tsx`), so eve
 
 So a phone may show a picture that is behind until somebody opens the project in the Studio.
 
+## On the phone
+
+Compositions and templates are looked at, not edited (`apps/mobile/src/apps/CompositionPage.tsx`): in Files, with a chip of their own each, by their picture; their page has the picture, the name and the properties, for an instance its template and for a template its instances and what they set. A sketch or a board shows its stored picture as before.
+
+A progression that has a composition on its stage draws it natively (`drawing/compositions.ts`, `CompositionArt.tsx`) from the same plain objects as the Studio. The library keeps the bodies of all compositions and templates, so it plays offline, and as they are now, whatever the stored pictures show.
+
 ## How one is read
 
 `drawings(files).of(id)` gives a composition as plain objects from the back to the front, everything nested already moved, scaled and turned into its place and an instance's values set, with the box around them. Every renderer draws those, so none of them knows of nesting or templates. A composition that is missing in it stays as an object of the kind `file`, drawn as a missing file. An instance whose template is missing is missing itself.

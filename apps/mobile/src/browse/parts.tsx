@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
-import { holdsText, localDate, matchesSearch, matchingValue, readShotList, setsThroughScene, showDate } from "@openclapper/model";
+import { isCompositionType, isInstance, holdsText, localDate, matchesSearch, matchingValue, readShotList, setsThroughScene, showDate } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { imageSource, renderSource, useSource } from "../media/cache";
 import { onLoading, useProjectFiles, loadLibrary } from "../media/library";
@@ -44,6 +44,7 @@ export function useShelf() {
   const facts = (f: FileRec, typed = false): string => {
     if (f.type === "folder") return joined(holds(f.id).replace(/(\d) /g, "$1\u00a0").split(" · "));
     if (f.type === "collection") return countOf(photos(f.id).length, "photo");
+    if (f.type === "composition" && isInstance(f.body)) { const t = f.body.of ? map.get(f.body.of) : undefined; return joined([typed && kindOf(f.type).label, `Instance of “${t ? names.label(t) : "Missing file"}”`]); }
     if (f.type === "shotlist") return joined([typed && kindOf(f.type).label, showDate(readShotList(f.body, f.refs).date)]);
     const day = (iso: string) => showDate(localDate(new Date(iso)));
     const up = uploads.get(f.id);
@@ -94,11 +95,11 @@ function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
 function Art({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: number }) {
   const { c } = useTheme();
   const photo = f.type === "photo" ? f : f.type === "collection" ? shelf.photos(f.id)[0] : undefined;
-  const local = photo && shelf.uploads.get(photo.id)?.uri, drawn = f.type === "sketch" || ((f.type === "board" || f.type === "timeline") && f.rendered);
+  const local = photo && shelf.uploads.get(photo.id)?.uri, drawn = f.type === "sketch" || ((f.type === "board" || f.type === "timeline" || isCompositionType(f.type)) && f.rendered);
   const { source, away, onError } = useSource(photo ? (local ? { uri: local } : imageSource(photo.id, "thumbnail")) : drawn ? renderSource(f, "thumbnail") : null);
   if (photo && !away) return <Image source={source} onError={onError} style={{ width: w, height: h }} contentFit="cover" recyclingKey={photo.id} cachePolicy="disk" />;
   // On transparent paper a drawing needs a ground to be seen on.
-  if (drawn && !away) return <Image source={source} style={{ width: w, height: h, backgroundColor: c.surface }} contentFit="cover" recyclingKey={f.id} cachePolicy="disk" onError={onError} />;
+  if (drawn && !away) return <Image source={source} style={{ width: w, height: h, backgroundColor: c.surface }} contentFit={isCompositionType(f.type) ? "contain" : "cover"} recyclingKey={f.id} cachePolicy="disk" onError={onError} />;
   if (["shot", "set", "location"].includes(f.type)) return <PlaceArt f={f} shelf={shelf} w={w} h={h} />;
   return <Glyph f={f} w={w} h={h} />;
 }
