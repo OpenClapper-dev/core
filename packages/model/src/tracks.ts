@@ -8,7 +8,7 @@
 import type { Ref } from "./files.ts";
 import { TEXT_SIZE } from "./drawing.ts";
 import { BOARD_UNIT } from "./board.ts";
-import { seat, type Drawing, type Spot, type Rect } from "./composition.ts";
+import { everything, MARK_ON_PAPER, roomOf, seat, type Drawing, type Marking, type Spot, type Rect } from "./composition.ts";
 import { drawObjectError, keptColoursError, type DrawObject } from "./objects.ts";
 import type { Colour } from "./properties.ts";
 
@@ -69,6 +69,8 @@ export interface Clip extends Placement {
   frame?: string;
   /** A composition: the point of its plane that stands at the clip's position and that it turns around, so it stays where it is when its original grows. */
   mid?: [number, number];
+  /** A composition without what extensions put on it (its lights). Absent: they are shown. */
+  bare?: true;
   /** The shot's progression it plays (absent: what the shot is shown by), and how far into it the clip starts, in ms. */
   progression?: string; from?: number;
   drawn?: Drawn;
@@ -126,7 +128,7 @@ function placeError(p: { place?: unknown[]; size?: unknown; rot?: unknown; opaci
   return "opacity" in p && !num(p.opacity, 0, 1) ? "a clip's opacity is 0 to 1" : null;
 }
 
-const CLIP_KEYS: Record<Clip["kind"], readonly string[]> = { file: ["file", "frame", "mid", "progression", "from"], drawn: ["name", "drawn"], placeholder: ["name"] };
+const CLIP_KEYS: Record<Clip["kind"], readonly string[]> = { file: ["file", "frame", "mid", "bare", "progression", "from"], drawn: ["name", "drawn"], placeholder: ["name"] };
 const ANY_KEYS = ["id", "kind", "at", "ms", "x", "y", "size", "rot", "opacity", "keys", "chapter"];
 function clipError(what: TracksKind, c: unknown, ids: Set<string>): string | null {
   if (!isObj(c)) return "a clip is an object";
@@ -147,6 +149,7 @@ function clipError(what: TracksKind, c: unknown, ids: Set<string>): string | nul
     if (!(c.file === null || (typeof c.file === "string" && UUID.test(c.file)))) return "a clip shows a file, or none when it is gone";
     if (c.frame !== undefined && (typeof c.frame !== "string" || !LOCAL_ID.test(c.frame))) return "a photo is shown through one of its frames";
     if (c.mid !== undefined && !(Array.isArray(c.mid) && c.mid.length === 2 && c.mid.every((v) => num(v, -4000, 4000)))) return "a composition stands by a point of its plane";
+    if (c.bare !== undefined && c.bare !== true) return "bare is yes or left out";
     if (c.progression !== undefined && (typeof c.progression !== "string" || !UUID.test(c.progression))) return "a shot's clip names a progression";
     if (c.from !== undefined && !int(c.from, 0, LATEST)) return "a shot's clip starts at 0 or later in its progression";
   }
@@ -320,6 +323,9 @@ export const middleOf = (box: Rect): [number, number] => [box[0] + box[2] / 2, b
 /** The size at which a composition fits the stage whole, or covers it. */
 export const compositionSize = (box: Rect, stage: number, how: "fit" | "fill"): number => { const w = (box[2] * BOARD_UNIT) / STAGE_PX, h = (box[3] * BOARD_UNIT * stage) / STAGE_PX; return clamp(1 / (how === "fit" ? Math.max(w, h) : Math.min(w, h)), CLIP_SIZE.min, CLIP_SIZE.max); };
 
+/** How the marks on a composition's clip are drawn: names keep their size on the stage at the clip's own size; null: hidden. */
+export const markingOf = (c: Pick<Clip, "bare" | "size" | "rot">): Marking | null => (c.bare ? null : { letters: (MARK_ON_PAPER * STAGE_PX) / BOARD_UNIT / c.size, turn: c.rot });
+
 /** Between two keyframes of a turn, so many steps: the way of a part around the middle, in straight pieces. */
 const TURN_STEPS = 6;
 /**
@@ -327,7 +333,7 @@ const TURN_STEPS = 6;
  * where it stood. What it moves, sizes and turns by the keyframes of the whole is worked out for each: a position at every keyframe, and between those of a turn.
  */
 export function detachClip(c: Clip, d: Drawing, stage: number, newId: () => string): Clip[] {
-  const box = d.box;
+  const box = roomOf(d);
   if (!box) return [];
   const [mx, my] = c.mid ?? middleOf(box), unit = BOARD_UNIT / STAGE_PX, whole: Spot = { x: 0, y: 0, w: box[2] * unit, h: box[3] * unit * stage };
   const place = c.keys?.place ?? [], size = c.keys?.size ?? [], rot = c.keys?.rot ?? [], own = [...place, ...size, ...rot].map((k) => k.at), times = new Set(own);
@@ -337,7 +343,7 @@ export function detachClip(c: Clip, d: Drawing, stage: number, newId: () => stri
   const at = [...times].sort((x, y) => x - y).slice(0, MAX_KEYFRAMES);
   /** Whether everything stands still from here to the next keyframe. */
   const still = (t: number) => ([place, size, rot] as { at: number; hold?: true }[][]).every((l) => { const k = l.filter((x) => x.at <= t).at(-1); return !k || !!k.hold || !l.some((x) => x.at > t); });
-  return d.objects.filter((o) => o.kind !== "file").map((o): Clip => {
+  return everything(d, markingOf(c)).filter((o) => o.kind !== "file").map((o): Clip => {
     const s = seat(o, box, whole, stage), dx = (o.x + o.w / 2 - mx) * unit, dy = (o.y + o.h / 2 - my) * unit;
     const spot = (p: Placement): [number, number] => { const r = (p.rot * Math.PI) / 180, x = dx * p.size, y = dy * p.size; return [p.x + x * Math.cos(r) - y * Math.sin(r), p.y + (x * Math.sin(r) + y * Math.cos(r)) * stage]; };
     const [x, y] = spot(c), turn = o.rot ?? 0, keys: Keyframes = {

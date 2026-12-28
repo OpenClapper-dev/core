@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Dragged } from "@openclapper/design";
 import { toEdit, toStore, useDraw, useDrawView, type DrawMenuEntry, type Obj } from "@openclapper/draw";
 import {
-  BOARD_REACH, CLIP_MS, compositionBox, compositionRefs, compositionSize, detachClip, gathered, MAX_TRACKS, middleOf, positionOf, shapeAt, STAGE_PX,
+  BOARD_REACH, CLIP_MS, placementAt, roomOf, compositionBox, compositionRefs, compositionSize, detachClip, gathered, MAX_TRACKS, middleOf, positionOf, shapeAt, STAGE_PX,
   addOver, addTrack, allClips, clipOf, coverSize, edgeFrom, emptyTracks, endingAt, endOf, fileClip, freeFor, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
   type Clip, type DrawnBody, type DrawObject, type KeyProp, type Placement, type TracksBody, type TracksKind,
 } from "@openclapper/model";
@@ -108,7 +108,7 @@ export function useTracksEditor(o: EditorInput) {
   if (was.current !== objects) { was.current = objects; live.current = objects; }
   const clipOn = (x: Pick<Obj, "id">) => { const c = clipOf(doc.now(), x.id); return c ?? null; };
   const own = {
-    view: (x: Obj) => { const c = clipOn(x); return c && <ClipPicture c={c} s={shown(c)} local={localOf(c, t)} world={world} />; }, name: (x: Obj) => { const c = clipOn(x); return c ? shown(c).label : ""; }, icon: () => null,
+    view: (x: Obj) => { const c = clipOn(x); return c && <ClipPicture c={c} s={shown(c)} at={placementAt(c, localOf(c, t))} local={localOf(c, t)} world={world} />; }, name: (x: Obj) => { const c = clipOn(x); return c ? shown(c).label : ""; }, icon: () => null,
     open: (x: Obj) => { const c = clipOn(x); if (c) openClip(c); },
     menu: (objs: readonly Obj[], locked: boolean): DrawMenuEntry[] => { const c = objs.length === 1 ? clipOn(objs[0]) : null; return c ? fileEntries(c, locked) : makeEntry(objs.map((x) => x.id), locked); },
   };
@@ -129,7 +129,7 @@ export function useTracksEditor(o: EditorInput) {
     const f = shown(c).file, no = locked || readonly;
     return [
       ...(f ? [...(f.type === "sketch" ? [{ id: "sketch", label: "Edit the sketch here", icon: "edit" as const, run: () => o.onSketch(f) }] : []), { id: "open", label: "Open in its own window", icon: "external" as const, run: () => o.onOpen(f) }] : []),
-      ...(!no && shown(c).drawing?.box ? [{ id: "detach", label: "Detach", icon: "scissors" as const, run: () => detach(c) }] : []),
+      ...(!no && canDetach(c) ? [{ id: "detach", label: "Detach", icon: "scissors" as const, run: () => detach(c) }] : []),
       ...(c.kind === "drawn" ? makeEntry([c.id], no) : []),
       ...(c.kind !== "drawn" && !no ? [{ id: "fit", label: "Fit the stage", icon: "frame" as const, run: () => toStage(c, "fit") }, { id: "fill", label: "Fill the stage", icon: "expand" as const, run: () => toStage(c, "fill") }] : []),
     ];
@@ -147,6 +147,7 @@ export function useTracksEditor(o: EditorInput) {
   };
   const offerUndo = (text: string, back?: () => void) => { const after = JSON.stringify(doc.now()); toast(text, { action: { label: "Undo", onClick: () => { if (JSON.stringify(doc.now()) !== after) { toast(`The ${what} changed since: use its own Undo`, { tone: "info" }); return; } doc.undo.run(); back?.(); } } }); };
   /** A composition's clip as a clip for each thing drawn in it, on tracks of their own right in front of it. */
+  const canDetach = (c: Clip) => { const d = shown(c).drawing; return !!d && !!roomOf(d); };
   const detach = (c: Clip) => {
     const s = shown(c), b = doc.now(), parts = s.drawing && free([c.id]).length ? detachClip(c, s.drawing, b.stage.aspect, newClip) : [], more = parts.length - 1;
     if (!parts.length) return;
@@ -211,7 +212,7 @@ export function useTracksEditor(o: EditorInput) {
   const seeAt = (made: readonly Clip[]) => { const c = made[0] && clipOf(doc.now(), made[0].id); if (!c) return; select(made.map((x) => x.id)); clock.length = lengthOf(doc.now()); if (clock.now < c.at || clock.now >= endOf(c)) clock.seek(c.at); };
   const addPlaceholder = (to?: { track: number; at: number }) => { if (readonly || kind !== "timeline") return; const c = placeholderClip(newClip(), "Placeholder", 0, ms); command((b) => { const track = to?.track ?? inUse(b), after = b.tracks[track].clips.filter((x) => picked.includes(x.id)).at(-1); return insertClips(b, track, [c], to?.at ?? (after ? endOf(after) : clock.now), together); }); seeAt([c]); };
   /** Another file in a clip, which keeps its place, its time and its keyframes. */
-  const showIn = (clip: string, file: string) => withInstances([file], ([id], world) => { command((b) => patchClip(b, clip, (c) => { const { name: _n, frame: _f, progression: _p, from: _x, drawn: _d, mid: _m, ...rest } = c; return standing(world, { ...rest, kind: "file", file: id }); })); select([clip]); });
+  const showIn = (clip: string, file: string) => withInstances([file], ([id], world) => { command((b) => patchClip(b, clip, (c) => { const { name: _n, frame: _f, progression: _p, from: _x, drawn: _d, mid: _m, bare: _b, ...rest } = c; return standing(world, { ...rest, kind: "file", file: id }); })); select([clip]); });
   const remove = (ids: readonly string[] = picked) => { const gone = free(ids); if (readonly || !gone.length) return; command((b) => removeClips(b, gone, together)); setSel([]); };
   const split = () => {
     if (readonly) return;

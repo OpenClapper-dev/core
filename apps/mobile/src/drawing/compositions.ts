@@ -1,4 +1,4 @@
-import { drawings, isCompositionType, STAGE_PX, BOARD_UNIT, EMPTY_VIEW, type Clip, type Drawing, type DrawObject, type Drawings, type Rect } from "@openclapper/model";
+import { drawings, isCompositionType, markingOf, partsShown, pictureView, STAGE_PX, BOARD_UNIT, EMPTY_VIEW, type Clip, type Drawing, type DrawObject, type Drawings, type Rect } from "@openclapper/model";
 import type { Box } from "./box";
 
 /** What reading a composition needs of a file of the library. */
@@ -10,18 +10,18 @@ let last: { key: string; read: Drawings } | null = null;
  * often the library is read again, so a stage that plays is not built anew.
  */
 export function compositionsIn(files: ReadonlyMap<string, Kept>): Drawings {
-  const own = new Map([...files].filter(([, f]) => isCompositionType(f.type))), key = [...own.values()].map((f) => `${f.id}${f.updated_at ?? ""}${f.deleted_at ?? ""}`).join();
+  const own = new Map([...files].filter(([, f]) => isCompositionType(f.type))), key = partsShown() + [...own.values()].map((f) => `${f.id}${f.updated_at ?? ""}${f.deleted_at ?? ""}`).join();
   if (last?.key !== key) last = { key, read: drawings(own) };
   return last.read;
 }
 
 /**
  * The part of a composition's plane a clip is laid out in: around the point it stands by and turns around (`mid`), so far
- * that all of it fits. An empty or missing one keeps a place.
+ * that all of it fits, its lights too. An empty or missing one keeps a place.
  */
-export function clipRoom(c: Pick<Clip, "mid">, d: Drawing | null): Box {
+export function clipRoom(c: Pick<Clip, "mid" | "bare" | "size" | "rot">, d: Drawing | null): Box {
   const [mx, my] = c.mid ?? (d?.box ? [d.box[0] + d.box[2] / 2, d.box[1] + d.box[3] / 2] : [0, 0]);
-  const [x, y, w, h]: Rect = d?.box ?? [mx - EMPTY_VIEW[2] / 2, my - EMPTY_VIEW[3] / 2, EMPTY_VIEW[2], EMPTY_VIEW[3]];
+  const [x, y, w, h]: Rect = (d && pictureView(d, markingOf(c))) ?? [mx - EMPTY_VIEW[2] / 2, my - EMPTY_VIEW[3] / 2, EMPTY_VIEW[2], EMPTY_VIEW[3]];
   const hx = Math.max(mx - x, x + w - mx), hy = Math.max(my - y, y + h - my);
   return { x: mx - hx, y: my - hy, w: 2 * hx, h: 2 * hy };
 }

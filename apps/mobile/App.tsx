@@ -14,6 +14,7 @@ import "./src/extensions";
 import { appOf, usableApp, type PhoneApp } from "./src/apps/registry";
 import { device } from "./src/device";
 import { usePrefs } from "./src/prefs";
+import { showCompositionParts } from "@openclapper/model";
 import { useExtensionsOn, useProject } from "./src/projects";
 import { apply as applySettings, settings } from "./src/settings";
 import { handleBack } from "./src/shell/back";
@@ -70,6 +71,8 @@ function StartUp({ ready, onDone }: { ready: boolean; onDone: () => void }) {
 function useTabs(): PhoneApp[] {
   const dev = device.use();
   const on = useExtensionsOn();
+  // What the project's extensions put on compositions (lights) is read from here on, by whatever draws one.
+  showCompositionParts(on);
   const key = `${dev.tabs.join(",")}|${on.join(",")}`;
   return useMemo(() => [...dev.tabs.filter((t) => t !== "setup").map((t) => usableApp(t, on)).filter((a): a is PhoneApp => !!a), appOf("setup")!], [key]);
 }

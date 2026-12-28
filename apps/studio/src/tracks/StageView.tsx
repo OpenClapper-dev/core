@@ -5,7 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 import { Button, colorCss, cx, EmptyState, Icon } from "@openclapper/design";
 import { ObjectView, toEdit } from "@openclapper/draw";
-import { hasClips, lengthOf, pictureIn, shapeAt, stageAt, stageTheme, type Clip, type TracksBody } from "@openclapper/model";
+import { hasClips, lengthOf, markingOf, pictureIn, shapeAt, stageAt, stageTheme, type Clip, type Placement, type TracksBody } from "@openclapper/model";
 import { load } from "../drawn";
 import { useClock, useNow, usePlaying, type Clock } from "./clock";
 import { DrawingArt } from "../composition/Art";
@@ -17,10 +17,10 @@ const pct = (v: number) => `${v * 100}%`;
 
 const NONE = { placeholder: ["hourglass", "Something is still missing here"], missing: ["warning", "The clip keeps its place"], empty: ["slate", "This shot has no picture yet"] } as const;
 /** What a clip shows, filling its box. `local`: how far into the clip it is. */
-export function ClipPicture({ c, s, local, world, small }: { c: Clip; s: Shown; local: number; world: World; small?: boolean }) {
+export function ClipPicture({ c, s, local, world, small, at: spot }: { c: Clip; s: Shown; local: number; world: World; small?: boolean; /** Where its keyframes have it now. */ at?: Pick<Placement, "size" | "rot"> }) {
   if (s.none) { const [icon, says] = NONE[s.none]; return <span className={cx("tk-none", s.none === "missing" && "is-missing")}>{!small && <span><Icon name={icon} size={20} /><strong>{s.label}</strong><small>{says}</small></span>}</span>; }
   if (s.plays) return <StageView body={s.plays.body} t={playedAt(c, s.plays, local)} world={world} fill />;
-  if (s.drawing) return <DrawingArt d={s.drawing} label={s.label} />;
+  if (s.drawing) return <DrawingArt d={s.drawing} label={s.label} how={markingOf({ ...c, ...(spot && { size: spot.size, rot: spot.rot }) })} />;
   if (!s.src) return <span className="tk-none"><Icon name="image" size={20} /></span>;
   const at = s.crop ? pictureIn(s.crop) : { x: 0, y: 0, w: 1, h: 1 };
   return <span className="tk-cut"><img src={s.src} alt="" draggable={false} decoding="sync" style={{ left: pct(at.x), top: pct(at.y), width: pct(at.w), height: pct(at.h) }} /></span>;
@@ -34,7 +34,7 @@ export function StageView({ body, t, world, fill, small, children }: { body: Tra
       {stageAt(body, t).map(({ clip: c, local, at }) => {
         if (c.kind === "drawn") return <ObjectView key={c.id} o={toEdit(shapeAt(c, at))} vh={1000 / aspect} />;
         const s = shownBy(c, world, aspect), b = spotOf(c, s, at, aspect);
-        return <span key={c.id} className="tk-clippic" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h), opacity: at.opacity, transform: b.rot ? `rotate(${b.rot}deg)` : undefined }}><ClipPicture c={c} s={s} local={local} world={world} small={small} /></span>;
+        return <span key={c.id} className="tk-clippic" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h), opacity: at.opacity, transform: b.rot ? `rotate(${b.rot}deg)` : undefined }}><ClipPicture c={c} s={s} at={at} local={local} world={world} small={small} /></span>;
       })}
       {children}
     </span>

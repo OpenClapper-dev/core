@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { DropdownMenu, EmptyState, Spinner, type SavedState } from "@openclapper/design";
 import { History, type Draft, type Steps } from "@openclapper/draw";
-import { compositionRefs, emptyComposition, emptyTemplate, isInstance, type CompositionBody, type DrawnBody, type TemplateBody } from "@openclapper/model";
+import { compositionRefs, emptyComposition, emptyTemplate, isInstance, splitParts, type CompositionBody, type DrawnBody, type TemplateBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { CompositionEditor } from "../composition/CompositionEditor";
@@ -74,7 +74,7 @@ const bodyOf = (f: Pick<FileRec, "type" | "body">): AnyBody => (isInstance(f.bod
 function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; close?: () => void }) {
   const root = { project: projectId };
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
+  const project = useProjects().list?.find((p) => p.id === projectId), extensions = project?.extensions ?? [], people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const [body, setBody] = useState(() => bodyOf(f));
   const map = useMemo(() => store.byId(files), [files]), gone = useMemo(() => store.byId(bin), [bin]);
@@ -140,10 +140,10 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
     const name = await prompt({ title: "Make a template of it", label: "Name of the template", value: f.name.replace(/\s+\d+$/, "") || f.name, confirmLabel: "Make", check: nameCheck });
     const b = latest.current;
     if (!name || isInstance(b) || !lock.held()) return;
-    const { ext, ...drawing } = b, t: TemplateBody = { ...drawing, exposed: [] };
+    const { ext, ...drawing } = b, { template, instance } = splitParts(ext), t: TemplateBody = { ...drawing, exposed: [], ...(template ? { ext: template } : {}) };
     try {
       const made = await store.create(root, "template", { name, container: f.container, body: t as unknown as Record<string, unknown>, refs: compositionRefs(t) as { kind: string; to: string }[] });
-      steps.begin(); change({ of: made.id, values: {}, ...(ext ? { ext } : {}) }); steps.end();
+      steps.begin(); change({ of: made.id, values: {}, ...(instance ? { ext: instance } : {}) }); steps.end();
       void storePicture(made.id, new Map(around.current).set(made.id, made), document).then(() => store.loadFiles(root, [made.id])).catch(() => {});
       const after = latest.current;
       toast(`“${name}” is a template now, and “${f.name}” its first instance`, { action: { label: "Undo", onClick: () => { if (latest.current !== after || !lock.held()) { toast("It changed since: use its own Undo", { tone: "info" }); return; } undo(); void flush().then(() => store.bin(root, [made.id])).catch(toastError); } } });
@@ -152,7 +152,7 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
   const isTemplate = f.type === "template";
   return (
     // An instance's window has other panels: turned into one, or out of one, it is another editor on the same history.
-    <CompositionEditor key={isInstance(body) ? "instance" : "drawn"} f={f} files={files} map={map} bin={gone} projectId={projectId} body={body} onChange={change} steps={steps} active={active} page={page}
+    <CompositionEditor key={`${isInstance(body) ? "instance" : "drawn"} ${extensions.join()}`} extensions={extensions} f={f} files={files} map={map} bin={gone} projectId={projectId} body={body} onChange={change} steps={steps} active={active} page={page}
       access={lock.editing ? { editing: true, onStop: () => void lock.stop(async () => { await flush(); }) } : { editing: false, by: lock.by, onEdit: () => void lock.edit(), onTakeOver: () => void lock.takeOver() }}
       undo={{ can: history.canUndo, run: undo }} redo={{ can: history.canRedo, run: redo }}
       onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}

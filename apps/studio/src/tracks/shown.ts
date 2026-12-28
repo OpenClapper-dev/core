@@ -1,6 +1,6 @@
 // What a clip shows (docs/features/timeline.md): the picture of its file as it is now, a photo cut to a frame, a shot as
 // the progression it plays. Pure: the stage, the player, the bars on the tracks and the picture (render.ts) read it alike.
-import { compositionBox, EMPTY_VIEW, lengthOf, pictureBox, throughFrame, tracksOf, type Clip, type Drawing, type FrameRect, type Placement, type PresetBody, type Rect, type Spot, type TracksBody } from "@openclapper/model";
+import { compositionBox, EMPTY_VIEW, lengthOf, pictureBox, roomOf, throughFrame, tracksOf, type Clip, type Drawing, type FrameRect, type Placement, type PresetBody, type Rect, type Spot, type TracksBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { readerIn } from "../composition/read";
 import { presetsIn } from "../optics";
@@ -54,7 +54,8 @@ export function shownBy(c: Clip, { files, presets, small }: World, stage: number
 }
 /** The part of its composition a clip shows; one that is missing or empty keeps a place around its middle. Undefined: it shows something else. */
 export function viewOf(c: Clip, s: Pick<Shown, "drawing">): Rect | undefined {
-  if (s.drawing?.box) return s.drawing.box;
+  const box = s.drawing && roomOf(s.drawing);
+  if (box) return box;
   return s.drawing || c.mid ? [(c.mid?.[0] ?? 0) - EMPTY_VIEW[2] / 2, (c.mid?.[1] ?? 0) - EMPTY_VIEW[3] / 2, EMPTY_VIEW[2], EMPTY_VIEW[3]] : undefined;
 }
 /** Where a clip's picture stands on the stage, in fractions of it, turned around its middle. */

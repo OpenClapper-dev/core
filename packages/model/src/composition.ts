@@ -49,14 +49,36 @@ export const templateOf = (f: { type: string; body?: Record<string, unknown> }):
 
 /** Where the data of an extension stands. */
 export type CompositionHost = "composition" | "instance" | "template";
+/** What an extension puts on a composition, at a point of its plane and turned: a light. `data` is the extension's own. */
+export interface PartMark { id: string; x: number; y: number; rot?: number; data: unknown }
+/** One as it is read from a composition: its `id` with the placed compositions it lies in before it ("f1.l2"), how large it is there, and whether a placed one hides it. */
+export interface Mark extends PartMark { rot: number; part: string; k: number; bare: boolean }
+/** How marks are drawn: the letters' size in the composition's units (absent: as on a board), and how far the place is turned, so that names stay upright. */
+export interface Marking { letters?: number; turn?: number }
+/** How the marks of a composition are drawn where it is placed: their names as large as on any other place of the surface (`letters`: a share of its width), upright. Null: hidden there. `view`: the part of its plane in the place. */
+export const markingAt = (o: Pick<Spot, "w" | "rot"> & { bare?: true }, view: Rect, letters: number): Marking | null => (o.bare ? null : { letters: (letters * view[2]) / o.w, turn: o.rot ?? 0 });
+/** The size of a mark's name on a board, and on a paper as a share of its width. */
+export const MARK_LETTERS = 14 / BOARD_UNIT, MARK_ON_PAPER = 0.012;
 /**
  * An extension's data in a body, under its id: made for the Flows extension's lights, which have a device each in a
  * composition, are slots in a template, and get their devices in an instance. It never counts for a composition's size.
  */
 export interface CompositionPart {
   id: string;
+  /** What it is called where it can be hidden: "Lights". */
+  label: string;
   /** Null when the data is valid there. `objects`: the drawing it lies on (an instance has none of its own). */
   check(data: unknown, at: CompositionHost, objects: readonly DrawObject[]): string | null;
+  /** What stands on the drawing; for an instance `base` is its template's data. */
+  marks(own: unknown, base?: unknown): PartMark[];
+  /** One of them as plain objects, without any live state: everywhere but where the extension itself shows it. */
+  symbol(m: Mark, how: Marking): DrawObject[];
+  /** An instance's data once it leaves its template: from both. Undefined: nothing. */
+  leave(own: unknown, base: unknown): unknown;
+  /** A composition's data once it becomes the first instance of a new template: the template's, and what it keeps. */
+  split(data: unknown): [template: unknown, instance: unknown];
+  /** A composition's data with these added, which stood on one that is taken apart in it. */
+  take(data: unknown, marks: readonly PartMark[], newId: (prefix?: string) => string): unknown;
 }
 const parts = new Map<string, CompositionPart>();
 /** Adds an extension's part; the same id twice is a programming error, except with the very same object. */
@@ -65,6 +87,30 @@ export function registerCompositionPart(p: CompositionPart): void {
   if (have && have !== p) throw new Error(`the composition part "${p.id}" is registered twice`);
   parts.set(p.id, p);
 }
+let on: readonly string[] = [];
+/** The extensions whose parts are shown: the ones the current project has on. A client says so before it reads compositions. */
+export const showCompositionParts = (extensions: readonly string[]): void => { on = extensions; };
+/** Another text once other parts are shown, for whoever keeps a reader. */
+export const partsShown = (): string => on.filter((id) => parts.has(id)).join();
+/** What a mark's part is called ("Lights"). */
+export const partLabel = (part: string): string => parts.get(part)?.label ?? part;
+
+const withData = (all: [string, unknown][]): CompositionParts | undefined => { const kept = all.filter(([, v]) => v !== undefined); return kept.length ? Object.fromEntries(kept) : undefined; };
+const idsOf = (...exts: (CompositionParts | undefined)[]) => [...new Set(exts.flatMap((e) => Object.keys(e ?? {})))].filter((id) => parts.has(id));
+/** What extensions keep with an instance that leaves its template. */
+export const leaveParts = (own: CompositionParts | undefined, base: CompositionParts | undefined): CompositionParts | undefined => withData(idsOf(own, base).map((id) => [id, parts.get(id)!.leave(own?.[id], base?.[id])]));
+/** What they keep with a new template and with the composition that becomes its first instance. */
+export function splitParts(ext: CompositionParts | undefined): { template?: CompositionParts; instance?: CompositionParts } {
+  const both = idsOf(ext).map((id) => [id, parts.get(id)!.split(ext![id])] as const);
+  return { template: withData(both.map(([id, [t]]) => [id, t])), instance: withData(both.map(([id, [, i]]) => [id, i])) };
+}
+/** What they keep once marks of a composition that was taken apart are its host's own. */
+export function takeParts(ext: CompositionParts | undefined, marks: readonly Mark[], newId: (prefix?: string) => string): CompositionParts | undefined {
+  const out: CompositionParts = { ...ext };
+  for (const id of new Set(marks.map((m) => m.part))) if (parts.has(id)) out[id] = parts.get(id)!.take(out[id], marks.filter((m) => m.part === id), newId);
+  return Object.keys(out).length ? out : undefined;
+}
+
 function partsError(ext: unknown, at: CompositionHost, objects: readonly DrawObject[]): string | null {
   if (ext === undefined) return null;
   if (!isObj(ext)) return "ext holds what extensions add, by their id";
@@ -187,7 +233,7 @@ export function holdsComposition(from: string, to: string, files: Files): boolea
 /** An upright box in a composition's units: x, y, width, height. */
 export type Rect = [number, number, number, number];
 /** A composition as it is drawn: plain objects from the back to the front, what is nested already in its place, and the box around them (null: nothing is drawn). One that is missing in it is left as an object of the kind "file". */
-export interface Drawing { objects: DrawObject[]; box: Rect | null }
+export interface Drawing { objects: DrawObject[]; box: Rect | null; /** What extensions put on it (its lights), also on what is nested. */ marks: Mark[] }
 
 /** The objects of a template with an instance's values set. A value of something that is not exposed any more does nothing. */
 export function instanceObjects(t: Pick<TemplateBody, "objects" | "exposed">, values: Record<string, InstanceValue>): DrawObject[] {
@@ -244,6 +290,12 @@ export function seat(o: DrawObject, view: Rect, at: Spot, aspect: number): DrawO
   return { ...rest, x: at.x + at.w / 2 + dx - w / 2, y: at.y + at.h / 2 + dy * aspect - h / 2, w, h, width: o.width * k, ...(o.kind === "text" ? { size: (o.size ?? TEXT_SIZE) * k } : {}), ...(rot ? { rot } : {}) };
 }
 
+/** A mark where the composition it is on stands, as `seat` moves an object: in fractions of the surface, `k` as many times as large as drawn. */
+export function seatMark(m: Mark, view: Rect, at: Spot, aspect: number): Mark {
+  const k = at.w / view[2], [dx, dy] = turned([(m.x - view[0] - view[2] / 2) * k, (m.y - view[1] - view[3] / 2) * k], at.rot);
+  return { ...m, x: at.x + at.w / 2 + dx, y: at.y + at.h / 2 + dy * aspect, rot: angle(m.rot + (at.rot ?? 0)), k: m.k * k };
+}
+
 const near = (a: number, b: number) => Math.abs(a - b) < 2e-6;
 /**
  * A placed composition with the box its original has now: what is drawn already stays where it is and as large as it is,
@@ -270,14 +322,18 @@ export function drawings(files: Files): Drawings {
   const read = (id: string): Drawing | null => {
     const f = files.get(id), own = f && !f.deleted_at && isCompositionType(f.type) ? ownObjects(f.body, files) : null;
     if (!own) return null;
-    const out: DrawObject[] = [];
+    const out: DrawObject[] = [], marks = ownMarks(f!.body, files);
     for (const { group: _g, ...o } of shownObjects(own)) {
       const d = o.kind === "file" ? of(o.file) : null;
-      if (!d) out.push(o);
-      else if (d.box) { const box = d.box, at = seated(o, box, 1); for (const x of d.objects) out.push({ ...seat(x, box, at, 1), id: `${o.id}.${x.id}`, opacity: x.opacity * o.opacity }); }
+      if (!d) { out.push(o); continue; }
+      const box = roomOf(d);
+      if (!box) continue;
+      const at = seated(o, box, 1);
+      for (const x of d.objects) out.push({ ...seat(x, box, at, 1), id: `${o.id}.${x.id}`, opacity: x.opacity * o.opacity });
+      for (const m of d.marks) marks.push({ ...seatMark(m, box, at, 1), id: `${o.id}.${m.id}`, bare: m.bare || !!o.bare });
       if (out.length > MOST) return null;
     }
-    return { objects: out, box: boxOfDrawn(out) };
+    return { objects: out, box: boxOfDrawn(out), marks };
   };
   const of = (id: string | null | undefined): Drawing | null => {
     // One that holds itself after all (the server refuses to save one) ends here.
@@ -292,6 +348,11 @@ export function drawings(files: Files): Drawings {
   };
   return { of };
 }
+/** What the shown extensions put on a file itself, an instance's from its template with what it keeps. */
+function ownMarks(body: Record<string, unknown> | undefined, files: Files): Mark[] {
+  const ext = body?.ext as CompositionParts | undefined, t = isInstance(body) && body.of ? files.get(body.of) : undefined, base = t?.body?.ext as CompositionParts | undefined;
+  return idsOf(ext, base).filter((id) => on.includes(id)).flatMap((id) => parts.get(id)!.marks(ext?.[id], isInstance(body) ? base?.[id] ?? null : undefined).map((m): Mark => ({ rot: 0, ...m, part: id, k: 1, bare: false })));
+}
 /** The objects of a composition's or a template's own drawing, an instance's from its template with its values set; null: the template is missing. Compositions placed in it stay placed. */
 export function ownObjects(body: Record<string, unknown> | undefined, files: Files): DrawObject[] | null {
   if (!isInstance(body)) return (body?.objects as DrawObject[] | undefined) ?? [];
@@ -303,8 +364,21 @@ export function shownObjects(objects: readonly DrawObject[]): DrawObject[] {
   const groups = new Map(objects.filter((o) => o.kind === "group").map((o) => [o.id, o]));
   return objects.filter((o) => o.kind !== "group" && o.visible && (!o.group || groups.get(o.group)?.visible !== false));
 }
-/** A drawing's objects in fractions of a box that shows `view` and has its shape, for whoever draws a composition into an element or a picture of its own. */
-export const inView = (d: Pick<Drawing, "objects">, view: Rect): DrawObject[] => d.objects.map((o) => seat(o, view, { x: 0, y: 0, w: 1, h: 1 }, view[2] / view[3]));
+/** The part of its plane a composition is placed by: the box around what is drawn, and a place of its own while it holds only marks. Null: it is empty. */
+export const roomOf = (d: Pick<Drawing, "box" | "marks">): Rect | null => d.box ?? (d.marks.length ? EMPTY_VIEW : null);
+/** Its marks that are not hidden, as plain objects over the drawing. */
+export const symbolsOf = (d: Pick<Drawing, "marks">, how: Marking = {}): DrawObject[] => d.marks.flatMap((m) => (m.bare ? [] : parts.get(m.part)?.symbol(m, how) ?? []));
+/** Everything there is to draw of it: the drawing, and over it its marks (`how` null: without them). */
+export const everything = (d: Drawing, how: Marking | null = {}): DrawObject[] => (how && d.marks.length ? [...d.objects, ...symbolsOf(d, how)] : d.objects);
+/** The part of its plane a picture of it shows: its box, and what of its marks lies beyond. */
+export function pictureView(d: Drawing, how: Marking | null = {}): Rect | null {
+  const over = how && boxOfDrawn(symbolsOf(d, how)), b = d.box;
+  if (!b || !over) return b ?? over;
+  const x = Math.min(b[0], over[0]), y = Math.min(b[1], over[1]);
+  return [x, y, Math.max(b[0] + b[2], over[0] + over[2]) - x, Math.max(b[1] + b[3], over[1] + over[3]) - y];
+}
+/** A drawing in fractions of a box that shows `view` and has its shape, for whoever draws a composition into an element or a picture of its own; `how` null: without marks. */
+export const inView = (d: Drawing, view: Rect, how: Marking | null = {}): DrawObject[] => everything(d, how).map((o) => seat(o, view, { x: 0, y: 0, w: 1, h: 1 }, view[2] / view[3]));
 
 // ---------- Placing, taking apart, putting together ----------
 
@@ -328,13 +402,14 @@ export function frameAround(p: Spot): Spot {
 
 /**
  * A placed composition as plain objects that follow nothing, each where it stood (`at`: its place, already `seated`). What
- * is nested comes apart too. Several are a group with the composition's name, unless it stood in a group itself.
+ * is nested comes apart too. Several are a group with the composition's name, unless it stood in a group itself. What
+ * shows of its marks comes along as drawings (`how` null: they do not).
  */
-export function detached(d: Drawing, at: Spot & { opacity: number; group?: string | null }, aspect: number, name: string, newId: (prefix?: string) => string): DrawObject[] {
-  const { box } = d;
+export function detached(d: Drawing, at: Spot & { opacity: number; group?: string | null }, aspect: number, name: string, newId: (prefix?: string) => string, how: Marking | null = {}): DrawObject[] {
+  const box = roomOf(d), all = everything(d, how);
   if (!box) return [];
-  const group = at.group ?? (d.objects.length > 1 ? newId("g") : null);
-  const out = d.objects.map((o): DrawObject => ({ ...seat(o, box, at, aspect), id: newId(), opacity: o.opacity * at.opacity, visible: true, locked: false, ...(group ? { group } : {}) }));
+  const group = at.group ?? (all.length > 1 ? newId("g") : null);
+  const out = all.map((o): DrawObject => ({ ...seat(o, box, at, aspect), id: newId(), opacity: o.opacity * at.opacity, visible: true, locked: false, ...(group ? { group } : {}) }));
   return group && !at.group ? [...out, { id: group, kind: "group", name: name.slice(0, 120), x: 0, y: 0, w: 0, h: 0, stroke: 0, width: 0, opacity: 1, visible: true, locked: false }] : out;
 }
 

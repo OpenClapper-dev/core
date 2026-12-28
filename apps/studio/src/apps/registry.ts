@@ -1,5 +1,6 @@
 import type { ComponentType } from "preact";
 import type { IconName, Slate } from "@openclapper/design";
+import { showCompositionParts } from "@openclapper/model";
 import * as wm from "../wm/wm";
 import type { ResourceRef, Size, Win } from "../wm/wm";
 import { BinApp } from "./BinApp";
@@ -95,7 +96,7 @@ const APPS: AppDef[] = [
 
 let active: readonly string[] = [];
 /** The extensions the current project has on; the shell sets it when the project or its switches change. */
-export function setActiveExtensions(list: readonly string[]) { active = list; }
+export function setActiveExtensions(list: readonly string[]) { active = list; showCompositionParts(list); }
 export const extensionOn = (id: string | undefined): boolean => !id || active.includes(id);
 export const activeExtensions = (): readonly string[] => active;
 /** Adds an app an extension brings (from the client's extensions.ts). */

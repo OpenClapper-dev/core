@@ -2,9 +2,9 @@
 // shows, where it stands. Position, size, rotation and opacity have one value until their diamond is pressed; from then on a
 // change writes a keyframe at the playhead. With nothing selected, the stage.
 import type { ComponentChildren } from "preact";
-import { AppIcon, Button, Checkbox, ColorChooser, colorCss, cx, NumberInput, NumberSlider, Popover, PropertyLine, PropertySection, Segmented, Select, TextInput } from "@openclapper/design";
+import { AppIcon, Button, Checkbox, ColorChooser, colorCss, cx, NumberInput, NumberSlider, Popover, PropertyLine, PropertySection, Segmented, Select, Switch, TextInput } from "@openclapper/design";
 import { ColourButton, DrawInspector } from "@openclapper/draw";
-import { chaptersOf, clipOf, CLIP_MS, CLIP_SIZE, describePhotoFrame, endOf, framesOf, keyAt, keysOf, keyTimes, lengthOf, trackOf, trimClip, valueAt, type Clip, type Colour, type KeyProp } from "@openclapper/model";
+import { chaptersOf, clipOf, CLIP_MS, CLIP_SIZE, describePhotoFrame, endOf, framesOf, keyAt, keysOf, keyTimes, lengthOf, partLabel, roomOf, trackOf, trimClip, valueAt, type Clip, type Colour, type KeyProp } from "@openclapper/model";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
 import { labelOf, labelTip } from "../props";
@@ -59,7 +59,8 @@ function ClipSection({ ed, c, onFill }: { ed: Editor; c: Clip; onFill?: () => vo
   const field = (k: "frame" | "progression", v: string) => ed.patch(c.id, (x) => { const next = { ...x, [k]: v }; if (!v) delete next[k]; return next; });
   return (
     <PropertySection title={c.kind === "placeholder" ? "Placeholder" : "Clip"} icon={c.kind === "placeholder" ? "hourglass" : "film"}>
-      {raw && <PropertyLine><span className="tk-of" title={labelTip(raw)}><AppIcon {...fileSlate(raw)} size={20} /><strong>{s.label}</strong></span>{f && <Button size="sm" onClick={() => ed.openClip(c)}>{f.type === "sketch" ? "Edit here" : "Open"}</Button>}{s.drawing?.box && <Button size="sm" variant="quiet" icon="scissors" disabled={off} title="A drawn clip for each thing in it, which do not follow the composition any more" onClick={() => ed.detach(c)}>Detach</Button>}</PropertyLine>}
+      {raw && <PropertyLine><span className="tk-of" title={labelTip(raw)}><AppIcon {...fileSlate(raw)} size={20} /><strong>{s.label}</strong></span>{f && <Button size="sm" onClick={() => ed.openClip(c)}>{f.type === "sketch" ? "Edit here" : "Open"}</Button>}{s.drawing && roomOf(s.drawing) && <Button size="sm" variant="quiet" icon="scissors" disabled={off} title="A drawn clip for each thing in it, which do not follow the composition any more" onClick={() => ed.detach(c)}>Detach</Button>}</PropertyLine>}
+      {s.drawing && s.drawing.marks.length > 0 && <PropertyLine label={[...new Set(s.drawing.marks.map((m) => partLabel(m.part)))].join(", ")}><Switch checked={!c.bare} disabled={off} aria-label="Shown with its lights" onChange={(on) => ed.patch(c.id, ({ bare: _was, ...x }) => (on ? x : { ...x, bare: true }))} /></PropertyLine>}
       {!raw && c.kind === "file" && <PropertyLine><strong>Missing file</strong></PropertyLine>}
       {c.kind === "placeholder" && <><PropertyLine><TextInput size="sm" className="dr-grow" aria-label="What is missing here" value={c.name ?? ""} maxLength={200} disabled={off} onCommit={(name) => ed.patch(c.id, (x) => ({ ...x, name }))} /></PropertyLine>{onFill && <div className="dr-bar"><Button size="sm" icon="folder" disabled={off} onClick={onFill}>Fill it…</Button></div>}</>}
       <PropertyLine label="Starts at"><NumberInput size="sm" className="dr-px" commitOnBlur disabled={off} unit="s" aria-label="Starts at" value={seconds(c.at)} min={0} max={36000} step={0.1} onChange={(v) => ed.moveTo(c, v * 1000)} /></PropertyLine>

@@ -1,0 +1,13 @@
+/* Lights on a composition in its own window (compositionLights.tsx): what is pressed and turned; the symbols are drawings. */
+.cl-lights { position: absolute; inset: 0; pointer-events: none; }
+.cl-hit { position: absolute; width: calc(2 * var(--r) * max(1, var(--inv, 1))); height: calc(2 * var(--r) * max(1, var(--inv, 1))); transform: translate(-50%, -50%); border-radius: 50%; pointer-events: auto; }
+.cl-lights.is-off .cl-hit { pointer-events: none; }
+.cl-hit.is-movable { cursor: move; }
+.cl-hit.is-on { outline: calc(1.5px * var(--inv, 1)) dashed var(--accent); }
+@media (hover: hover) { .cl-hit:hover:not(.is-on) { outline: calc(1px * var(--inv, 1)) solid var(--accent); } }
+.cl-turn { position: absolute; box-sizing: border-box; width: calc(16px * var(--inv, 1)); height: calc(16px * var(--inv, 1)); transform: translate(-50%, -50%); border: calc(2px * var(--inv, 1)) solid var(--accent); border-radius: 50%; background: var(--surface); cursor: grab; pointer-events: auto; }
+@media (hover: hover) { .cl-turn:hover { background: var(--accent-tint); } }
+.cl-turn:active { background: var(--accent); cursor: grabbing; }
+.cl-colour { flex: none; align-self: stretch; width: 4px; border-radius: 2px; background: var(--track-c, var(--text-secondary)); }
+.cl-mini { flex: none; width: 40px; height: 36px; border-radius: var(--radius-xs); background: #15171b; }
+.cl-mini > svg { width: 100%; height: 100%; }

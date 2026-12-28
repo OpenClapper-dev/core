@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Text, View } from "react-native";
 import { Image } from "expo-image";
-import { coverTime, hasClips, isCompositionType, stageAt, tracksOf } from "@openclapper/model";
+import { coverTime, hasClips, isCompositionType, pictureView, stageAt, tracksOf } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { kindOf } from "../browse/kinds";
 import { compositionsIn } from "../drawing/compositions";
@@ -26,7 +26,7 @@ export function seenOf(id: string | null, files: ReadonlyMap<string, FileRec>): 
     return { file: f, src: f.rendered && hasClips(body) ? renderSource(f, "render") : null, aspect: body.stage.aspect, clear: false };
   }
   if (f.type === "photo") return { file: f, src: imageSource(f.id, "preview"), aspect: aspectOf(f), clear: false };
-  if (isCompositionType(f.type)) { const box = compositionsIn(files).of(f.id)?.box; return { file: f, src: box && f.rendered ? renderSource(f, "render") : null, aspect: box ? box[2] / box[3] : 4 / 3, clear: true }; }
+  if (isCompositionType(f.type)) { const d = compositionsIn(files).of(f.id), box = d && pictureView(d); return { file: f, src: box && f.rendered ? renderSource(f, "render") : null, aspect: box ? box[2] / box[3] : 4 / 3, clear: true }; }
   if (f.type !== "sketch") return { file: f, src: null, aspect: 4 / 3, clear: false };
   const on = f.refs?.find((r) => r.kind === "base")?.to, paper = on ? undefined : paperOf(f);
   // Never saved in an editor, it has no picture yet: the photo it is drawn on stands in.

@@ -267,7 +267,7 @@ export function PlacePalette({ flow, stage, editing, at, onPlace, onLocate }: { 
 
 /** Why a light on the stage is dark, in Properties. */
 const SILENT: Record<Silence, string> = { muted: "Muted", clash: "Not driven: another track has its device", solo: "Dark: other tracks are soloed" };
-const MOUNTS: { value: StageMount; label: string; title: string }[] = [
+export const MOUNTS: { value: StageMount; label: string; title: string }[] = [
   { value: "aimed", label: "Aimed", title: "On a stand or a wall, pointing across the floor" },
   { value: "ceiling", label: "Top-down", title: "Pointing straight down (from a ceiling, a boom or a stand): a pool of light" },
 ];

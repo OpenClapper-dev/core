@@ -7,11 +7,11 @@ const obj = (id: string, kind: DrawObject["kind"] = "rect"): DrawObject => ({ id
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is not ${b}`);
 
 test("a clip is laid out around the point it turns around, with room for all of it", () => {
-  const d: Drawing = { objects: [], box: [0, 0, 0.4, 0.2] }, room = clipRoom({ mid: [0.1, 0.1] }, d);
+  const d: Drawing = { objects: [], box: [0, 0, 0.4, 0.2], marks: [] }, room = clipRoom({ mid: [0.1, 0.1], size: 1, rot: 0 }, d);
   [room.x, room.y, room.w, room.h].forEach((v, i) => near(v, [-0.2, 0, 0.6, 0.2][i]));
   // As large on a stage of 960 dp as the Studio has it.
   near(0.4 * unitOn(960), compositionBox({ x: 0, y: 0, size: 1, rot: 0 }, d.box!, undefined, 16 / 9).w * 960);
-  const none = clipRoom({ mid: [1, 1] }, null);
+  const none = clipRoom({ mid: [1, 1], size: 1, rot: 0 }, null);
   near(none.x + none.w / 2, 1);
 });
 

@@ -9,8 +9,8 @@ import {
 } from "@openclapper/design";
 import { boxOf, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, fitText, measureIn, newId, SnapButton, StencilPicker, seenIn, toEdit, toPx, underPoint, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
-  BOARD_REACH, BOARD_UNIT, colourOf, emptyTemplate, EXPOSED_NAME, exposable, isInstance, ownObjects, TEXT_SIZE,
-  type CompositionBody, type DrawnBody, type DrawObject, type Exposed, type Exposes, type InstanceBody, type InstanceValue, type TemplateBody,
+  BOARD_REACH, BOARD_UNIT, colourOf, emptyTemplate, EXPOSED_NAME, exposable, isInstance, leaveParts, ownObjects, TEXT_SIZE,
+  type CompositionBody, type CompositionParts, type DrawnBody, type DrawObject, type Exposed, type Exposes, type InstanceBody, type InstanceValue, type TemplateBody,
 } from "@openclapper/model";
 import "../board/board.css";
 import "./composition.css";
@@ -29,6 +29,7 @@ import { PropertySections } from "../propertyEditors";
 import { labelOf, readerOf } from "../props";
 import { keyFor, tip } from "../shortcuts";
 import { asCompositions, makeInstance, placing, type Placing } from "./placing";
+import { partUis, withPart } from "./partUi";
 import { circleIn, drawingOf, fitted, instanceName, instancesOf, PLACES, placesOf, sizeText, type Files } from "./read";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT }, ZOOM = { min: 0.02, max: 8 } as const;
@@ -58,6 +59,8 @@ export interface CompositionEditorProps {
   status: ComponentChildren;
   page: { current: Document | null };
   active: boolean;
+  /** The extensions the project has on: what they add stands in the window (partUi.ts). A window that is open is made anew when they change. */
+  extensions: readonly string[];
 }
 
 export function CompositionEditor(props: CompositionEditorProps) {
@@ -92,6 +95,8 @@ export function CompositionEditor(props: CompositionEditorProps) {
   const first: DockLayout = inst
     ? { left: { tabs: ["files"], collapsed: true }, right: { dir: "col", kids: [{ tabs: ["set"] }, { tabs: ["uses"] }], sizes: [3, 1] } }
     : { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"], collapsed: true }], sizes: [1, 1] }, right: { dir: "col", kids: [{ tabs: ["properties", "layers"] }, { tabs: isTemplate ? ["exposed", "uses"] : ["uses"] }], sizes: isTemplate ? [1, 1] : [5, 3] } };
+  const uis = partUis(props.extensions);
+  if (uis.length && !inst) (first.right as { kids: { tabs: string[] }[] }).kids[1].tabs.unshift("lights");
   const [panels, setPanels, resetPanels] = usePanels("composition", first, mode === "composition" ? undefined : mode);
 
   // ---------- The surface ----------
@@ -112,7 +117,8 @@ export function CompositionEditor(props: CompositionEditorProps) {
   function onSelect(ids: string[], from: From): void { setSel(ids); if (ids.length && from !== "layers") setPanels(dockShow(panels, "properties", false)); }
   const put: Placing = placing({
     f, projectId, files: map, bin, what, paper: PLANE, locked: locked || !!inst, endless: true,
-    now: () => (isInstance(now.current) ? [] : now.current.objects), command: (fn) => command(() => patch({ objects: fn(isInstance(now.current) ? [] : now.current.objects) })), undo: undo.run, select: setSel,
+    now: () => (isInstance(now.current) ? [] : now.current.objects), composition: true,
+    command: (fn, parts) => command(() => { if (isInstance(now.current)) return; const { ext: was, ...b } = now.current, ext = parts ? parts(was) : was; change({ ...b, objects: fn(b.objects), ...(ext ? { ext } : {}) } as DrawnBody); }), undo: undo.run, select: setSel,
   });
   const colours = isInstance(body) ? undefined : body.colours;
   const draw = useDraw({
@@ -122,6 +128,15 @@ export function CompositionEditor(props: CompositionEditorProps) {
     own: { view: put.view, name: put.label, icon: put.icon, open: put.open, menu: put.menu },
   });
   const { tool, setTool, objs, one } = draw, pointing = draw.pointing;
+  const seenNow = useRef(view.view), extNow = () => (now.current as { ext?: CompositionParts }).ext;
+  seenNow.current = view.view;
+  const middle = (): P => { const v = seenNow.current; return [-v.x / v.z / BOARD_UNIT, -v.y / v.z / BOARD_UNIT]; };
+  // ---------- What extensions add: as many hooks as there are parts, for as long as the window is there ----------
+  const added = uis.map((u) => u.use({
+    f, files: map, projectId, at: mode, data: (body as { ext?: CompositionParts }).ext?.[u.extension], base: inst ? tpl.ext?.[u.extension] : undefined, marks: (whole?.marks ?? []).filter((m) => m.part === u.extension && !m.id.includes(".")),
+    change: (fn, step = true) => { if (locked) return; const put_ = () => { const { ext: was, ...b } = now.current as DrawnBody, ext = withPart(was, u.extension, fn(extNow()?.[u.extension])); change({ ...b, ...(ext ? { ext } : {}) } as DrawnBody); }; if (step) command(put_); else put_(); },
+    draw, zoom: z, middle, locked, show: (id) => setPanels(dockShow(panels, id, false)),
+  })), theirs = added.map((a) => a.properties).filter(Boolean);
   useEffect(() => { if (!locked) props.onDraft(draw.draft); }, [draw.draft]);
   useEffect(() => { if (locked) setAsking(null); }, [locked]);
 
@@ -217,7 +232,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
   };
   const openTemplate = () => { if (template) openFile(template, map); };
   /** From now on a drawing of its own, as it looks now; compositions in it go on following theirs. */
-  const leaveTemplate = () => { if (own) command(() => change({ objects: own, ...(tpl.colours?.length ? { colours: tpl.colours } : {}), ...(inst?.ext ? { ext: inst.ext } : {}) })); };
+  const leaveTemplate = () => { const ext = leaveParts(inst?.ext, tpl.ext); if (own) command(() => change({ objects: own, ...(tpl.colours?.length ? { colours: tpl.colours } : {}), ...(ext ? { ext } : {}) })); };
   const form = (
     <div className="cp-form">
       <div className="cp-from">
@@ -227,8 +242,9 @@ export function CompositionEditor(props: CompositionEditorProps) {
       <PropertyList>
         <PropertySection title="Set here" icon="sliders">
           {exposed.map(line)}
-          {template && !exposed.length && <p className="dr-note">The template exposes nothing: this instance is the template as it is.</p>}
+          {template && !exposed.length && !tpl.ext && <p className="dr-note">The template exposes nothing: this instance is the template as it is.</p>}
         </PropertySection>
+        {added.map((a) => a.form)}
         <PropertySections projectId={projectId} targets={[f]} defs={readerOf(files).defs} files={files} />
       </PropertyList>
     </div>
@@ -242,9 +258,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
   };
 
   // ---------- Files ----------
-  const session = useRef<BrowserSession | null>(null), seenNow = useRef(view.view);
-  seenNow.current = view.view;
-  const middle = (): P => { const v = seenNow.current; return [-v.x / v.z / BOARD_UNIT, -v.y / v.z / BOARD_UNIT]; };
+  const session = useRef<BrowserSession | null>(null);
   const refuse = (x: FileRec) => circleIn(x, f, map), asked = exposed.find((e) => e.id === asking), usedIn = (id: string) => objs.filter((o) => o.kind === "file" && o.file === id).length;
   const target: FilesTarget = asked
     ? { id: "swap", where: `“${asked.name}”`, act: `Use for “${asked.name}”`, one: true, takes: TAKES, again: true, refuse, used: usedIn, add: ([id]) => void swapIn(asked, id) }
@@ -268,14 +282,15 @@ export function CompositionEditor(props: CompositionEditorProps) {
   useKeys(bind("composition", {
     undo: history(undo.run), redo: history(redo.run),
     select: draw.keys.select, scale: draw.keys.scale, nudge: draw.keys.nudge, nudgeMore: draw.keys.nudge, pen: draw.keys.pen, eraser: draw.keys.eraser, line: draw.keys.line, arrow: draw.keys.arrow, rect: draw.keys.rect, ellipse: draw.keys.ellipse, text: draw.keys.text, stencil: draw.keys.stencil,
-    remove: draw.keys.remove, duplicate: draw.keys.duplicate, group: draw.keys.group, ungroup: draw.keys.ungroup, type: draw.keys.type,
-    front: draw.keys.front, forward: draw.keys.forward, backward: draw.keys.backward, back: draw.keys.back, clear: draw.keys.clear,
+    remove: (e) => added.some((a) => a.remove()) || draw.keys.remove(e), duplicate: draw.keys.duplicate, group: draw.keys.group, ungroup: draw.keys.ungroup, type: draw.keys.type,
+    front: draw.keys.front, forward: draw.keys.forward, backward: draw.keys.backward, back: draw.keys.back, clear: (e) => added.some((a) => a.clear()) || draw.keys.clear(e),
     zoomIn: view.zoomIn, zoomOut: view.zoomOut, fit: view.reset, full: () => view.zoomTo(1), toSelection,
   }), active);
   const ro = locked ? { inert: true, className: "dr-readonly" } : {};
   const properties = (
     <PropertyList {...ro}>
-      {!draw.marks.length && <>
+      {theirs}
+      {!draw.marks.length && !theirs.length && <>
         <PropertySection title={kindOf(f.type).label} icon={isTemplate ? "template" : "composition"}>
           <PropertyRow label="Size" value={sizeText(whole)} />
           {isTemplate && <PropertyRow label="Exposed" value={exposed.length ? exposed.map((e) => e.name).join(", ") : "Nothing"} />}
@@ -296,6 +311,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
       { id: "layers", title: "Layers", icon: "layers" as const, body: <PropertyList {...ro}><DrawLayers draw={draw} /></PropertyList> },
     ]),
     { id: "files", title: "Files", icon: "folder", tall: true, body: filesPanel },
+    ...(inst ? [] : added.flatMap((a) => a.panel ?? [])),
     ...(isTemplate ? [{ id: "exposed", title: `Exposed · ${exposed.length}`, icon: "sliders" as const, body: exposedPanel }] : []),
     { id: "uses", title: isTemplate ? `Instances · ${instances.length}` : `Placed in · ${places.length}`, icon: "link", ...(isTemplate && instances.length ? { actions: <Button size="sm" variant="quiet" icon="plus" onClick={() => void newInstance_()}>New instance</Button> } : {}), body: usesPanel },
   ];
@@ -309,15 +325,15 @@ export function CompositionEditor(props: CompositionEditorProps) {
         <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "composition", "redo")} disabled={locked || !redo.can} onClick={redo.run} />
         <ZoomButtons view={view} labels={{ out: tip("Zoom out", "composition", "zoomOut"), fit: tip("Show everything", "composition", "fit"), in: tip("Zoom in", "composition", "zoomIn") }} />
       </>}
-      second={locked || inst ? undefined : <><DrawOptions draw={draw} /><ToolbarSpacer /><SnapButton draw={draw} /></>}
+      second={locked || inst ? undefined : <>{added.map((a) => a.tools)}<DrawOptions draw={draw} /><ToolbarSpacer /><SnapButton draw={draw} /></>}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 440, right: 340 }, panels: dock }}
-      status={<>{count(drawn, "drawn object")}{nested > 0 && <> · {count(nested, "composition")}</>} · {sizeText(whole)}{isTemplate && <> · {count(instances.length, "instance")}</>}{draw.ids.length > 0 && <> · <strong>{draw.ids.length} selected</strong></>}{props.status}</>}>
+      status={<>{count(drawn, "drawn object")}{nested > 0 && <> · {count(nested, "composition")}</>}{added.map((a) => a.status && <> · {a.status}</>)} · {sizeText(whole)}{isTemplate && <> · {count(instances.length, "instance")}</>}{draw.ids.length > 0 && <> · <strong>{draw.ids.length} selected</strong></>}{props.status}</>}>
       {gone ? (
         <EmptyState icon="warning" title="Its template is missing" action={inst.of && bin.has(inst.of) ? <Button size="sm" icon="undo" onClick={() => void restoreFiles({ project: projectId }, [bin.get(inst.of!)!]).catch(toastError)}>Restore “{labelOf(bin.get(inst.of)!)}”</Button> : undefined}>{inst.of && bin.has(inst.of) ? "It is in the recycle bin. What is set here is kept." : "It was deleted for good, and the drawing with it."}</EmptyState>
       ) : (
         <div ref={view.fit} className={cx("bd-view dr-view", inst && "is-instance", drops.over === "surface" && "is-drop")} onClick={pick} {...view.props} {...onto}>
           <div className="bd-zero" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${z})`, "--inv": 1 / z }}>
-            <DrawObjects draw={draw} remote={locked ? props.remoteDraft : null} />
+            <DrawObjects draw={draw} remote={locked ? props.remoteDraft : null} over={added.map((a) => a.over)} />
             <DrawOverlay draw={draw} zoom={z}>
               {box && <span className="cp-extent" style={{ left: pct(box[0]), top: pct(box[1]), width: pct(box[2]), height: pct(box[3]) }}><small>{sizeText(whole)}</small></span>}
               {isTemplate && pointing && [...new Set(exposed.map((e) => e.object))].map((id) => { const o = draw.byId.get(id), b = o && (o.kind === "group" ? draw.boundsOf(o) : o); return b && o && draw.shown(o) ? <i key={id} className="cp-mark" title={`Exposed: ${exposed.filter((e) => e.object === id).map((e) => e.name).join(", ")}`} style={{ left: pct(b.x + b.w), top: pct(b.y) }} /> : null; })}

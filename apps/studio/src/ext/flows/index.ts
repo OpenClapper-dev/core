@@ -5,6 +5,7 @@ import { registerPhoneTab } from "../../devices";
 import { registerFileLook, registerMakeable, registerTypeFacts } from "../../fileKinds";
 import { fmtSeconds } from "@openclapper/ext-flows";
 import { bodyOf } from "./facts";
+import "./compositionLights";
 import { flowFromRoute, FlowsApp } from "./FlowsApp";
 
 registerApp({
