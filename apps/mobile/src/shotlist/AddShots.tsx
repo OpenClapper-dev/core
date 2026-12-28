@@ -3,7 +3,7 @@
 // selects, several at once; Add puts them at the end of the list in the order they were selected.
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { belongings, entriesIn, evaluate, STATE_LABELS, type FilterBody, type FilterGroup, type ShotState } from "@openclapper/model";
+import { belongings, entriesIn, evaluate, STATE_LABELS, stateInList, type FilterBody, type FilterGroup, type ShotState } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { countOf } from "../browse/kinds";
 import { listed } from "../browse/listing";
@@ -21,7 +21,7 @@ export function AddShots({ have, onAdd, onClose }: { /** The shots in the list. 
   const belongs = useMemo(() => belongings(read.defs, all), [read, all]), entries = useMemo(() => entriesIn(all), [all]);
   const lists = shelf.files.filter((f) => f.type === "shotlist"), filters = shelf.files.filter((f) => f.type === "filter" && f.body);
   const chosen = filters.find((f) => f.id === saved)?.body as unknown as FilterBody | undefined;
-  const group: FilterGroup | null = state ? { match: "all", rules: [{ field: "entry:shotlist:state", op: "in", value: [state], ...(list ? { list } : {}) }] } : chosen ?? null;
+  const group: FilterGroup | null = state ? stateInList(state, list) : chosen ?? null;
   const passes = (f: FileRec) => !group || evaluate(group, {
     name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null,
     valueOf: (id) => { const d = read.defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongs(f.id), entriesOf: () => entries(f.id),

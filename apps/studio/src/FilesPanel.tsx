@@ -4,7 +4,7 @@
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
 import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
-import { belongings, editTargets, tracksOf, type OwnerType } from "@openclapper/model";
+import { belongings, editTargets, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
@@ -86,8 +86,8 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
       ...(isOwner(about.type) ? [{ id: "here", label: `In ${here1}`, icon: ICON[about.type], group: by(about.type, [about.id]) }] : []),
       // What the window's file belongs to; a timeline belongs to nothing.
       ...OWN_WINDOW.filter((t) => t !== about.type).flatMap((type) => { const own = up.filter((f) => f.type === type); return own.length ? [{ id: type, label: `In this ${type}`, sub: own.map(labelOf).join(", "), icon: ICON[type], group: by(type, own.map((f) => f.id)) }] : []; }),
-      // For the next shooting day: what an earlier one left over.
-      ...(about.type === "shotlist" ? [{ id: "skipped", label: "Skipped in a shot list", icon: "skip-forward" as const, group: { match: "all" as const, rules: [{ field: "entry:shotlist:state", op: "in" as const, value: ["skipped"] }] } }] : []),
+      // For the next shooting day: what an earlier one left over and none has done since.
+      ...(about.type === "shotlist" ? [{ id: "skipped", label: "Skipped in a shot list", sub: "Not done in another", icon: "skip-forward" as const, group: stateInList("skipped") }] : []),
       { id: "recent", label: "Recent", sub: "Changed in the last 24 hours", icon: "history", group: { match: "all", rules: [{ field: "updated", op: "within", value: 1 }] } },
     ];
   }, [files, about.id]);

@@ -135,7 +135,7 @@ A saved query, itself a file of the type `filter`: a group of rules joined by **
 
 A light property is an enum (its five values).
 
-**State in a shot list** asks the [entry values](../data-model.md) of the lists a shot is in (`entriesIn`), those in the recycle bin left out: "is one of Skipped, in any list" finds what earlier days left over, for the next list. A shot that is in no list is none of the three.
+**State in a shot list** asks the [entry values](../data-model.md) of the lists a shot is in (`entriesIn`), those in the recycle bin left out: "is one of Skipped, in any list" finds what earlier days left over, for the next list. A shot that is in no list is none of the three. The **ready filter Skipped** where shots are added to a shot list (`stateInList`; "Skipped in a shot list" in the Studio's Files panel, "Skipped in a list" on the phone) means more than that one rule: skipped in a list (any, or the one picked) **and** done in none, so a shot leaves it once it is shot. One that is left in a later list stays in it. In the Studio both rules stand in the Filter menu and can be changed there; a saved filter keeps the rules it was saved with.
 
 **Belongs to follows the chain** (#574, `relations.ts`, `belongings`), however many steps it takes, so "belongs to set Pier" finds the shots that play there and what those shots hold. A file belongs to
 

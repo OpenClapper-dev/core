@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import "./types.ts";
-import { evaluate, evaluateRule, filterError, propertyField, type Filterable } from "./filters.ts";
+import { evaluate, evaluateRule, filterError, propertyField, stateInList, type Filterable } from "./filters.ts";
 
 const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
 const shot = (values: Record<string, unknown>, more: Partial<Filterable> = {}): Filterable => ({ name: "Shot 4", type: "shot", created_at: "2026-11-24T10:00:00Z", updated_at: "2026-11-24T10:00:00Z", container: null, valueOf: (id) => values[id], belongsTo: () => [], entriesOf: () => [], ...more });
@@ -46,6 +46,20 @@ test("belongs to is a rule on every owner found on the way up", () => {
   assert.ok(!evaluate(f("in", ["set-1"]), shot({})));
   assert.equal(filterError({ ...f("in", ["set-1"]) }), null);
   assert.match(filterError({ match: "all", rules: [{ field: "belongs:photo", op: "in" }] })!, /names a field/);
+});
+
+test("the ready filter Skipped leaves out what is done in another list", () => {
+  const s = (...states: (string | null)[]) => shot({}, { entriesOf: () => states.map((state, i) => ({ list: `l${i}`, type: "shotlist", data: state ? { state } : {} })) });
+  assert.ok(evaluate(stateInList("skipped"), s("skipped")));
+  assert.ok(evaluate(stateInList("skipped"), s("skipped", null)), "left in a later list: not shot yet");
+  assert.ok(!evaluate(stateInList("skipped"), s("skipped", "done")));
+  assert.ok(!evaluate(stateInList("skipped"), s("done", "skipped")), "whichever came first");
+  assert.ok(evaluate(stateInList("skipped", "l0"), s("skipped", null)));
+  assert.ok(!evaluate(stateInList("skipped", "l0"), s("skipped", "done")), "asked of one list, done in another");
+  assert.ok(!evaluate(stateInList("skipped", "l1"), s("skipped", null)));
+  assert.ok(evaluate(stateInList("left"), s(null, "done")), "Left and Done are taken as they stand");
+  assert.ok(evaluate(stateInList("done"), s("skipped", "done")));
+  assert.equal(filterError({ ...stateInList("skipped", "l0") }), null);
 });
 
 test("a shot's state in a shot list, in any or in one", () => {

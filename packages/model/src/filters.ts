@@ -6,6 +6,7 @@
  */
 import { entryField, entryValue, type EntryOf } from "./entries.ts";
 import { OWNER_TYPES, type OwnerType } from "./relations.ts";
+import type { ShotState } from "./shotlist.ts";
 import { fold, isEmptyValue, LIGHT_LABELS, LIGHTS, type PropertyDef } from "./properties.ts";
 
 export type FilterKind = "text" | "number" | "date" | "enum" | "set" | "ref" | "belongs" | "entry" | "presence";
@@ -142,6 +143,16 @@ export function evaluate(g: FilterGroup, f: Filterable): boolean {
   const test = (r: FilterRule | FilterGroup) => (isGroup(r) ? evaluate(r, f) : evaluateRule(r, f));
   return g.match === "all" ? g.rules.every(test) : g.rules.some(test);
 }
+
+const LIST_STATE = "entry:shotlist:state";
+/**
+ * The filter ready to pick for a shot's state in a shot list (any, or one). Skipped finds what is still to be shot, so a
+ * shot that is done in any list is left out: else every shot ever skipped would stay in it for good.
+ */
+export const stateInList = (state: ShotState, list?: string | null): FilterGroup => ({
+  match: "all",
+  rules: [{ field: LIST_STATE, op: "in", value: [state], ...(list ? { list } : {}) }, ...(state === "skipped" ? [{ field: LIST_STATE, op: "not_in" as const, value: ["done"] }] : [])],
+});
 
 const OPS = new Set(Object.values(OPS_BY_KIND).flat());
 const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|scene|set|location|timeline|board)|entry:shotlist:state|p:[0-9a-f-]{36})$/i;
