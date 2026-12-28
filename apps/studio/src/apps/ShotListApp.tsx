@@ -182,7 +182,8 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   const picked = setup.visible ?? usual, propCols = offered.filter((d) => picked.includes(`p:${d.id}`));
   const setVisible = (visible: string[] | undefined) => setPrefs({ columns: { ...prefs.columns, [COLUMNS]: { ...setup, visible } } });
   const [panels, setPanels, resetPanels] = usePanels("shotlist", { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props"] }, bottom: { tabs: ["day"] } });
-  const filesOpen = dockShown(panels, "files");
+  // Open in the layout is not enough: in a window too narrow for both sides the other one may have folded it.
+  const [squeezed, setSqueezed] = useState<string[]>([]), filesOpen = dockShown(panels, "files") && !squeezed.includes("files");
   const columns: TableColumn[] = [
     { key: "place", label: "#", numeric: true, sortable: true, width: 48 },
     ...(idDef ? [{ key: "code", label: "ID", sortable: true, width: 92 }] : []),
@@ -329,7 +330,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
         <span style={{ flex: 1 }} />
         {plan && <span className="sl-sum">{span(plan.total)} planned · wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong> · {plan.out} out of the light</strong>}</span>}
       </>}
-      dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
+      dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, onSqueezed: setSqueezed, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
       status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>} · crew call {doc.call ?? "not set"}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
       <div className="sl-mid">
         {sorted && says && (

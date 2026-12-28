@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX, RefObject } from "preact";
 import { createPortal } from "preact/compat";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
 import { layerOf, setDragCursor, viewOf } from "../drag/session";
@@ -97,6 +97,8 @@ export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "chi
    * middle needs (a table with fixed columns), else a little.
    */
   oneSide?: boolean | number;
+  /** The panels folded for want of room though the layout has them open (`oneSide`), told whenever that changes: `dockShown` does not know it. */
+  onSqueezed?: (panels: string[]) => void;
   /**
    * On a small screen (`sheetsFor`): no panel stands at a side. The slim ones are a strip, the others a row of buttons that
    * open one panel at a time as a sheet, and the middle keeps the rest. Which one is open is the layout's: `dockShow`.
@@ -183,7 +185,7 @@ function Sheets({ panels, layout, onLayoutChange, sheets, root }: Pick<DockProps
   );
 }
 
-export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, sheets, children, className, ...rest }: DockProps) {
+export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, onSqueezed, sheets, children, className, ...rest }: DockProps) {
   const root = useRef<HTMLDivElement>(null);
   const width = useWidth(root, !!oneSide);
   /** How wide each side was when it was last open. */
@@ -196,6 +198,8 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
   const folded = (n: DockNode | null | undefined) => mapGroups(n, (g) => (slimOf(g) ? g : { ...g, collapsed: true }));
   /** The side that is folded for want of room, though the layout has it open. */
   const shut: DockSide | null = oneSide && width > 0 && isOpen("left") && isOpen("right") && wide.current.left + wide.current.right + (typeof oneSide === "number" ? oneSide : MIDDLE) > width ? (layout.front === "right" ? "left" : "right") : null;
+  const squeezed = shut ? groupsOf(kept(shut)).filter((g) => !g.collapsed).flatMap((g) => g.tabs).join("|") : "";
+  useEffect(() => { onSqueezed?.(squeezed ? squeezed.split("|") : []); }, [squeezed]);
   const shown = (z: DockZone) => (z === shut ? folded(kept(z)) : kept(z));
   useLayoutEffect(() => {
     if (!oneSide) return;
