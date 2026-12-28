@@ -6,8 +6,9 @@ import type { Win } from "./wm";
 /**
  * URL ⇄ windows. In: a hash is a launch command, `#/<app>[/<rest>]`: on boot (after the desktop is
  * restored) and on every hashchange it opens or focuses that app's window, so deep links work.
- * Out: the address bar shows the focused window's route (replaceState, no history entries); the
- * desktop itself is `#/`.
+ * Out: the address bar shows the route of the main window's focused window (replaceState, no history entries); the
+ * desktop itself is `#/`. An address belongs to the main window: what it opens opens there, also while an extra OS
+ * window is in use.
  */
 export const DESKTOP_HASH = "#/";
 const isDesktopHash = (h: string) => h === "" || h === "#" || h === DESKTOP_HASH;
@@ -18,6 +19,7 @@ export function openHash(hash: string) {
   const [app, ...rest] = hash.replace(/^#\/?/, "").split("/");
   const def = appDef(decodeURIComponent(app));
   if (!def) return;
+  wm.enterSurface(wm.MAIN);
   // A reload restores the window the address names: an app with several windows would open one more for it.
   const route = rest.join("/"), there = def.multi && wm.getAllWindows().find((w) => w.app === def.id && (w.route ?? "") === route);
   if (there) { wm.focus(there.id); return; }
@@ -34,7 +36,7 @@ export const windowHash = (w: Win): string => `#/${w.app}${w.route ? `/${w.route
 export function startRouteBridge(): () => void {
   let last: string | null = null;
   const sync = () => {
-    const f = wm.getWindows().find((w) => w.id === wm.getFocusedId());
+    const id = wm.getMainFocused(), f = id ? wm.getAllWindows().find((w) => w.id === id) : undefined;
     const want = f ? windowHash(f) : DESKTOP_HASH;
     const key = `${f?.id ?? ""} ${want}`;
     if (key === last) return;

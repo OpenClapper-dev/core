@@ -1,10 +1,13 @@
 import type { ComponentChildren } from "preact";
-import { useRef } from "preact/hooks";
-import { AppIcon, AppWindow, useView } from "@openclapper/design";
+import { createPortal } from "preact/compat";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { AppIcon, AppWindow, useView, ViewContext } from "@openclapper/design";
 import { appSlate } from "../apps/registry";
 import { contextMenu, type MenuEntry } from "../hosts";
 import { requestClose } from "./closeGuards";
 import { WindowIdContext } from "./keyboard";
+import { canOpen, newOsWindow } from "./osWindows";
+import { onAreas, drawn, forget, placed, scrollBack, viewIn } from "./places";
 import { startSplitDrag } from "./SplitGrip";
 import { HANDLE_DIRS, useWindowDrag } from "./useWindowDrag";
 import { keyFor } from "../shortcuts";
@@ -31,6 +34,10 @@ export function windowMenu(win: Win, extra: MenuEntry[] = []): MenuEntry[] {
     { id: "right", label: "Snap right", icon: "columns", kbd: keyFor("wm", "snapRight"), run: () => wm.setSnap(win.id, "right") },
     { separator: true },
     { heading: "Move to" },
+    ...(canOpen || win.surface !== wm.MAIN ? [
+      ...[wm.MAIN, ...wm.getSurfaces().map((s) => s.id)].filter((s) => win.desk === wm.getActiveDesk() && s !== win.surface).map((s): MenuEntry => ({ id: `surface-${s}`, label: wm.surfaceName(s), icon: "window", run: () => wm.moveToSurface(win.id, s) })),
+      ...(canOpen && win.desk === wm.getActiveDesk() ? [{ id: "surface-new", label: "New OS window", icon: "external", run: () => newOsWindow(win.id) } satisfies MenuEntry] : []),
+    ] : []),
     ...desks.map((d, i): MenuEntry => ({ id: `desk-${d.id}`, label: d.name, icon: "desktop", checked: d.id === win.desk ? true : undefined, disabled: d.id === win.desk, kbd: i < 9 ? keyFor("wm", "deskMove", i) : undefined, run: () => wm.moveToDesk(win.id, d.id) })),
     { id: "desk-new", label: "New desktop", icon: "plus", run: () => wm.moveToDesk(win.id, "new") },
     { separator: true },
@@ -42,9 +49,19 @@ export function windowMenu(win: Win, extra: MenuEntry[] = []): MenuEntry[] {
  * One window: the design system's frame, moved and sized by the window manager. Geometry comes
  * from the store (inline in normal mode, the frame's own classes for maximised, snapped and
  * minimised); during a drag the frame is written directly and committed once at the end. A window
- * of another desktop stays mounted but hidden, so its app keeps its state.
+ * of another desktop, or of an OS window that is not open, stays mounted but hidden, so its app keeps its state. Its
+ * elements are in the OS window it stands in (places.ts).
  */
-export function Window({ win, focused, away, closing, onClosed, children }: { win: Win; focused: boolean; away?: boolean; closing?: boolean; onClosed: () => void; children: ComponentChildren }) {
+export function Window(props: WindowProps) {
+  const { win } = props, [, again] = useState(0);
+  useEffect(() => onAreas(() => again((n) => n + 1)), []);
+  useEffect(() => () => forget(win.id), []);
+  const box = placed(win), view = viewIn(box), away = props.away || !drawn(win);
+  useLayoutEffect(() => { if (!away) scrollBack(win.id); }, [away, view]);
+  return createPortal(<ViewContext.Provider value={view}><Frame {...props} away={away} /></ViewContext.Provider>, box);
+}
+interface WindowProps { win: Win; focused: boolean; away?: boolean; closing?: boolean; onClosed: () => void; children: ComponentChildren }
+function Frame({ win, focused, away, closing, onClosed, children }: WindowProps) {
   const ref = useRef<HTMLElement>(null), view = useView();
   const { onBarPointerDown, onHandlePointerDown } = useWindowDrag(win, ref);
   const normal = win.mode === "normal";
@@ -59,7 +76,7 @@ export function Window({ win, focused, away, closing, onClosed, children }: { wi
       onBarPointerDown={onBarPointerDown} onBarContextMenu={(e) => { if (!(e.target as HTMLElement).closest("button")) contextMenu(e, windowMenu(win)); }}
       frame={<>
         {/* A snapped window keeps its inner edge, and it moves the split: the window beside follows. */}
-        {win.mode === "snapped" && <div className={`st-handle st-handle--${win.snap === "left" ? "e" : "w"}`} onPointerDown={startSplitDrag} onDblClick={() => wm.setSplit(wm.SPLIT_DEFAULT)} />}
+        {win.mode === "snapped" && <div className={`st-handle st-handle--${win.snap === "left" ? "e" : "w"}`} onPointerDown={startSplitDrag(win.surface)} onDblClick={() => wm.setSplit(wm.SPLIT_DEFAULT, win.surface)} />}
         {normal && HANDLE_DIRS.map((dir) => <div key={dir} className={`st-handle st-handle--${dir}`} onPointerDown={(e) => onHandlePointerDown(e, dir)} />)}
       </>}>
       <WindowIdContext.Provider value={win.id}>{children}</WindowIdContext.Provider>

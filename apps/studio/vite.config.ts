@@ -25,7 +25,8 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [preact(), watchShared],
     define: build,
-    build: { outDir: "dist", emptyOutDir: true, sourcemap: false },
+    // surface.html: the page of an extra OS window (src/surface.ts).
+    build: { outDir: "dist", emptyOutDir: true, sourcemap: false, rollupOptions: { input: ["index.html", "surface.html"].map((f) => fileURLToPath(new URL(f, import.meta.url))) } },
     server: {
       // Its own port (scripts/ports.mjs), never another: taken, it fails instead of moving onto the admin board's.
       port: 5173,

@@ -20,7 +20,7 @@ const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces",
 const PAGE_TAB: Record<string, Tab> = { general: "general", properties: "properties", naming: "naming", customizations: "customizations", extensions: "extensions", appearance: "appearance", account: "account", shortcuts: "shortcuts" };
 
 /** Taskbar items one can hide (#426), in the order they sit. */
-const TASKBAR_ITEMS: [TaskbarItem, string][] = [["project", "Switch project"], ["search", "Search"], ["theme", "Theme"], ["account", "Account"], ["clock", "Clock"]];
+const TASKBAR_ITEMS: [TaskbarItem, string][] = [["project", "Switch project"], ["windows", "OS windows"], ["search", "Search"], ["theme", "Theme"], ["account", "Account"], ["clock", "Clock"]];
 
 /** Every shortcut of the registry, scope by scope: the same list as the `?` sheet and docs/shortcuts.md. */
 export function ShortcutList() {

@@ -12,6 +12,8 @@ export interface TaskViewWindow {
   /** Where it sits on its desktop, as fractions of the desktop (0 to 1); absent draws a stacked stand-in, null a minimised window. */
   box?: { x: number; y: number; w: number; h: number } | null;
   minimized?: boolean;
+  /** Where it stands when not on the desktop's own picture ("OS window 2"): in its card. */
+  note?: string;
 }
 
 /** A window dragged onto a desktop. */
@@ -109,7 +111,7 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
             <div role="button" tabIndex={0} className={cx("oc-taskview__win", i === cursor && "is-cursor", w.minimized && "is-minimized")} title={w.minimized ? `${w.title} (minimised)` : w.title}
               onPointerDown={onMoveWindow && ((e) => dragThing(e, () => WINDOW.of(w.id, { icon: w.icon, name: w.title })))}
               onFocus={() => setCursor(i)} onClick={() => onWindow && onWindow(w.id)}>
-              <span className="oc-taskview__bar">{w.icon}<span className="oc-taskview__title">{w.title}</span></span>
+              <span className="oc-taskview__bar">{w.icon}<span className="oc-taskview__title">{w.title}</span>{w.note && <small className="oc-taskview__note">{w.note}</small>}</span>
               <span className="oc-taskview__body">{preview?.(w.id, "card")}</span>
             </div>
             {onCloseWindow && <button type="button" className="oc-taskview__x oc-taskview__x--card" aria-label={`Close ${w.title}`} title={`Close ${w.title}`} onClick={() => onCloseWindow(w.id)}><Icon name="close" size={12} /></button>}

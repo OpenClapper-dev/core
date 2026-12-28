@@ -2,8 +2,9 @@ import { useEffect, useState } from "preact/hooks";
 
 /**
  * The window manager (epic #72): a module store in the settings.ts idiom holding every open
- * window, the z-order, the snap preview and the desks (virtual desktops: each window belongs to one;
- * the desktop icons are shared by all). Pure logic — no DOM, no registry
+ * window, the z-order, the snap preview, the desks (virtual desktops: each window belongs to one;
+ * the desktop icons are shared by all) and their surfaces (#567: the Studio's own page and any number
+ * of extra OS windows, each a piece of the desk with windows of its own). Pure logic — no DOM, no registry
  * import — so wm.test.ts can run it under node --test; sizes and singleton flags arrive with each
  * `open()` call (the registry's `launch()` fills them in).
  */
@@ -22,9 +23,24 @@ export const MAIN = "main";
 export interface Desk {
   id: string;
   name: string;
-  /** The left share while two windows are snapped side by side (0.2..0.8). */
+  /** The left share while two windows are snapped side by side (0.2..0.8), on its main surface. */
   split?: number;
-  /** The window that had focus when this desktop was left. */
+  /** The window that had focus when this desktop (its main surface) was left. */
+  focusedId?: string | null;
+}
+
+/**
+ * An extra OS window of a desk: a second piece of it, with windows that float, snap and overlap as on the main one. It
+ * is there also while no OS window shows it (another desk, a reload): its windows wait on it.
+ */
+export interface Surface {
+  id: string;
+  desk: string;
+  /** Its number in its name, from 2. */
+  n: number;
+  /** The room for windows, without the taskbar, as it was last. */
+  size: Size;
+  split?: number;
   focusedId?: string | null;
 }
 
@@ -33,6 +49,8 @@ export interface Win {
   app: string;
   /** The desktop it sits on. */
   desk: string;
+  /** The surface of that desktop: MAIN, or an extra one's id. */
+  surface: string;
   resource: ResourceRef | null;
   title: string;
   /** Normal-mode geometry. Snapping and maximizing never touch it, so restore is free. */
@@ -78,19 +96,33 @@ const BAR = 36;
 let windows: Win[] = [];
 let zTop = 0;
 let focused: string | null = null;
-let preview: SnapZone | null = null;
+let preview: { zone: SnapZone; surface: string } | null = null;
 const firstDesk = (): Desk => ({ id: crypto.randomUUID(), name: "Desktop 1" });
 let desks: Desk[] = [firstDesk()];
 let active = desks[0].id;
-/** The active desktop's windows, cached until the windows or the desktop change. */
-let here: Win[] = [];
+let surfaces: Surface[] = [];
+/** The extra surfaces that stand in an OS window now. */
+let shown: ReadonlySet<string> = new Set();
+/** The surface in use: what is opened goes there, and `focused` is a window of it. */
+let front = MAIN;
+/** The windows of each surface of the active desktop, cached until the windows or the desktop change. */
+let here = new Map<string, Win[]>();
 let hereOf: { windows: Win[]; active: string } | null = null;
-const onHere = () => {
-  if (!hereOf || hereOf.windows !== windows || hereOf.active !== active) { here = windows.filter((w) => w.desk === active); hereOf = { windows, active }; }
-  return here;
+const onHere = (surface = front): Win[] => {
+  if (!hereOf || hereOf.windows !== windows || hereOf.active !== active) { here = new Map(); hereOf = { windows, active }; }
+  let list = here.get(surface);
+  if (!list) here.set(surface, list = windows.filter((w) => w.desk === active && w.surface === surface));
+  return list;
 };
-/** The desktop area (without the taskbar); Shell keeps it current via a ResizeObserver. */
+/** The main surface's area (without the taskbar); Shell keeps it current via a ResizeObserver. An extra one keeps its own. */
 let viewport: Size = { w: 1280, h: 768 };
+const sizeOf = (surface: string): Size => (surface === MAIN ? viewport : surfaces.find((s) => s.id === surface)?.size ?? viewport);
+/** What a surface remembers: the active desktop's own record for the main one. */
+const recordOf = (surface: string): { split?: number; focusedId?: string | null } | undefined => (surface === MAIN ? desks.find((d) => d.id === active) : surfaces.find((s) => s.id === surface));
+function remember(surface: string, p: { split?: number; focusedId?: string | null; size?: Size }) {
+  if (surface === MAIN) desks = desks.map((d) => (d.id === active ? { ...d, ...p } : d));
+  else surfaces = surfaces.map((s) => (s.id === surface ? { ...s, ...p } : s));
+}
 
 const listeners = new Set<() => void>();
 function notify() { for (const cb of listeners) cb(); }
@@ -99,25 +131,34 @@ const closeListeners = new Set<(w: Win) => void>();
 /** Called with a window as it is closed (not when a project switch replaces them all): the shell draws its fade-out. */
 export function onClose(cb: (w: Win) => void): () => void { closeListeners.add(cb); return () => { closeListeners.delete(cb); }; }
 
-/** The active desktop's windows (what the taskbar, cycling and Show desktop work on). */
-export const getWindows = () => onHere();
+const deskListeners = new Set<() => void>();
+/** Called as soon as another desktop is the active one, before anybody else hears of it: its extra OS windows are opened there, while Chrome still counts it as the click that did it. */
+export function onDesk(cb: () => void): () => void { deskListeners.add(cb); return () => { deskListeners.delete(cb); }; }
+
+/** The active desktop's windows on a surface, the one in use by default (what the taskbar, cycling and Show desktop work on). */
+export const getWindows = (surface = front) => onHere(surface);
 /** Every window of every desktop (the shell keeps them all mounted; the task view shows them). */
 export const getAllWindows = () => windows;
 export const getDesks = () => desks;
 export const getActiveDesk = () => active;
 export const getFocusedId = () => focused;
-export const getSnapPreview = () => preview;
-export const getViewport = () => viewport;
+/** The surface in use. */
+export const getFront = () => front;
+export const getSnapPreview = (surface = front) => (preview?.surface === surface ? preview.zone : null);
+export const getViewport = (surface = front) => sizeOf(surface);
+/** The focused window of the main surface: what the address bar shows, also while an extra OS window is in use. */
+export const getMainFocused = (): string | null => (front === MAIN ? focused : recordOf(MAIN)?.focusedId ?? null);
 
-export function setViewport(s: Size) {
-  if (s.w === viewport.w && s.h === viewport.h) return;
-  viewport = s;
-  windows = windows.map((w) => ({ ...w, bounds: clampBounds(w.bounds, w.min) }));
+export function setViewport(s: Size, surface = MAIN) {
+  const was = sizeOf(surface);
+  if ((s.w === was.w && s.h === was.h) || (surface !== MAIN && !surfaces.some((x) => x.id === surface))) return;
+  if (surface === MAIN) viewport = s; else remember(surface, { size: s });
+  windows = windows.map((w) => (w.surface === surface ? { ...w, bounds: clampBounds(w.bounds, w.min, surface) } : w));
   notify();
 }
 
-export function clampBounds(r: Rect, min: Size): Rect {
-  const w = Math.min(Math.max(r.w, min.w), viewport.w);
+export function clampBounds(r: Rect, min: Size, surface = MAIN): Rect {
+  const viewport = sizeOf(surface), w = Math.min(Math.max(r.w, min.w), viewport.w);
   const h = Math.min(Math.max(r.h, min.h), viewport.h);
   const x = Math.round(Math.min(Math.max(r.x, KEEP - w), viewport.w - KEEP));
   const y = Math.round(Math.min(Math.max(r.y, 0), Math.max(0, viewport.h - BAR)));
@@ -132,9 +173,9 @@ const dedupeKey = (app: string, resource: ResourceRef | null | undefined, single
   !singleton && resource ? `${app}:${resource.type}:${resource.id}` : app;
 
 /** Cascade placement so new windows don't stack exactly. */
-function place(size: Size): Rect {
-  const step = 32;
-  const n = onHere().length % 10;
+function place(size: Size, surface = front): Rect {
+  const step = 32, viewport = sizeOf(surface);
+  const n = onHere(surface).length % 10;
   const w = Math.min(size.w, viewport.w - 16);
   const h = Math.min(size.h, viewport.h - 16);
   return { x: Math.min(40 + n * step, Math.max(8, viewport.w - w - 8)), y: Math.min(32 + n * step, Math.max(8, viewport.h - h - 8)), w, h };
@@ -155,8 +196,8 @@ export function open(intent: OpenIntent): string {
     return existing.id;
   }
   const min = intent.minSize ?? MIN_DEFAULT;
-  const bounds = clampBounds(intent.bounds ?? place(intent.size ?? SIZE_DEFAULT), min);
-  const win: Win = { id: crypto.randomUUID(), app: intent.app, desk: active, resource: intent.resource ?? null, title: intent.title, bounds, min, z: ++zTop, mode: "normal", state: intent.state };
+  const bounds = clampBounds(intent.bounds ?? place(intent.size ?? SIZE_DEFAULT), min, front);
+  const win: Win = { id: crypto.randomUUID(), app: intent.app, desk: active, surface: front, resource: intent.resource ?? null, title: intent.title, bounds, min, z: ++zTop, mode: "normal", state: intent.state };
   windows = [...windows, win];
   focused = win.id;
   notify();
@@ -171,12 +212,15 @@ export function focus(id: string) {
   const w = windows.find((x) => x.id === id);
   if (!w) return;
   if (w.desk !== active) leaveFor(w.desk);
+  // Asked for, and no OS window shows its surface: it comes to where it was asked.
+  if (!isShown(w.surface)) patch(id, { surface: front, bounds: clampBounds(w.bounds, w.min, front) });
+  else turnTo(w.surface);
   patch(id, { z: ++zTop, ...(w.mode === "min" ? { mode: w.wasMode ?? "normal", wasMode: undefined } : null) });
   focused = id;
   notify();
 }
 
-/** The active desktop's visible window with the highest z, if any. */
+/** The visible window with the highest z of the surface in use, if any. */
 const topmost = () => onHere().filter((w) => w.mode !== "min").sort((a, b) => b.z - a.z)[0] ?? null;
 
 export function close(id: string) {
@@ -217,7 +261,7 @@ export function setSnap(id: string, half: SnapHalf | null) {
 export function setBounds(id: string, r: Rect, mode: "normal" | "keep" = "keep") {
   const w = windows.find((x) => x.id === id);
   if (!w) return;
-  patch(id, { bounds: clampBounds(r, w.min), ...(mode === "normal" ? { mode: "normal" as const, snap: undefined } : null) });
+  patch(id, { bounds: clampBounds(r, w.min, w.surface), ...(mode === "normal" ? { mode: "normal" as const, snap: undefined } : null) });
   notify();
 }
 
@@ -260,14 +304,14 @@ export function focusDesktop() {
   notify();
 }
 
-/** Show desktop: minimize every window (again: bring them back). */
+/** Show desktop: minimize every window of the surface in use (again: bring them back). */
 export function toggleDesktop() {
-  const visible = onHere().filter((w) => w.mode !== "min");
+  const mine = new Set(onHere()), visible = onHere().filter((w) => w.mode !== "min");
   if (visible.length) {
-    windows = windows.map((w) => (w.desk !== active || w.mode === "min" ? w : { ...w, mode: "min" as const, wasMode: w.mode as Exclude<WinMode, "min"> }));
+    windows = windows.map((w) => (!mine.has(w) || w.mode === "min" ? w : { ...w, mode: "min" as const, wasMode: w.mode as Exclude<WinMode, "min"> }));
     focused = null;
   } else {
-    windows = windows.map((w) => (w.desk !== active ? w : { ...w, mode: w.wasMode ?? "normal", wasMode: undefined }));
+    windows = windows.map((w) => (!mine.has(w) ? w : { ...w, mode: w.wasMode ?? "normal", wasMode: undefined }));
     focused = topmost()?.id ?? null;
   }
   notify();
@@ -297,21 +341,89 @@ export function cycle(dir: 1 | -1 = 1) {
   if (next) focus(next.id);
 }
 
-export function setSnapPreview(zone: SnapZone | null) {
-  if (zone === preview) return;
-  preview = zone;
+export function setSnapPreview(zone: SnapZone | null, surface = front) {
+  if (zone === (preview?.zone ?? null) && (!zone || preview?.surface === surface)) return;
+  preview = zone && { zone, surface };
   notify();
+}
+
+// ---------- Surfaces (extra OS windows, #567) ----------
+
+/** The active desktop's extra surfaces, shown or not. */
+let extras: Surface[] = [], extrasOf: { surfaces: Surface[]; active: string } | null = null;
+export const getSurfaces = (): Surface[] => {
+  if (extrasOf?.surfaces !== surfaces || extrasOf.active !== active) { extras = surfaces.filter((s) => s.desk === active); extrasOf = { surfaces, active }; }
+  return extras;
+};
+export const getShown = () => shown;
+/** Whether a surface of the active desktop can be seen. */
+export const isShown = (surface: string) => surface === MAIN || (shown.has(surface) && surfaces.some((s) => s.id === surface && s.desk === active));
+export const surfaceName = (surface: string) => (surface === MAIN ? "Main window" : `OS window ${surfaces.find((s) => s.id === surface)?.n ?? ""}`);
+
+/** Turn to a surface: the window that had the focus there has it again. */
+function turnTo(surface: string) {
+  if (surface === front || !isShown(surface)) return;
+  remember(front, { focusedId: focused });
+  front = surface;
+  const back = recordOf(surface)?.focusedId;
+  focused = onHere().find((w) => w.id === back && w.mode !== "min")?.id ?? topmost()?.id ?? null;
+}
+/** The person turned to that OS window. */
+export function enterSurface(surface: string) {
+  if (surface === front || !isShown(surface)) return;
+  turnTo(surface);
+  notify();
+}
+/** A new, empty surface of the active desktop; whoever makes it opens its OS window. Returns its id. */
+export function addSurface(size: Size): string {
+  const taken = new Set(getSurfaces().map((s) => s.n));
+  let n = 2;
+  while (taken.has(n)) n++;
+  const s: Surface = { id: crypto.randomUUID(), desk: active, n, size };
+  surfaces = [...surfaces, s];
+  notify();
+  return s.id;
+}
+/** Whether an OS window shows the surface now. */
+export function setShown(surface: string, on: boolean) {
+  if (shown.has(surface) === on) return;
+  if (!on && front === surface) turnTo(MAIN);
+  const next = new Set(shown);
+  if (on) next.add(surface); else next.delete(surface);
+  shown = next;
+  notify();
+}
+/** Take a surface away; its windows go to the main one of its desktop. */
+export function removeSurface(surface: string) {
+  if (!surfaces.some((s) => s.id === surface)) return;
+  if (front === surface) turnTo(MAIN);
+  windows = windows.map((w) => (w.surface === surface ? { ...w, surface: MAIN, bounds: clampBounds(w.bounds, w.min) } : w));
+  surfaces = surfaces.filter((s) => s.id !== surface);
+  if (shown.has(surface)) { const next = new Set(shown); next.delete(surface); shown = next; }
+  // What was worked on last lies in front, also when it came from there.
+  if (front === MAIN) focused = topmost()?.id ?? null;
+  notify();
+}
+/** Move a window to another surface of its desktop, to a place there or like a new one; it has the focus then, if it can be seen. */
+export function moveToSurface(id: string, surface: string, at?: { x: number; y: number }) {
+  const w = windows.find((x) => x.id === id);
+  if (!w || w.surface === surface || (surface !== MAIN && !surfaces.some((s) => s.id === surface && s.desk === w.desk))) return;
+  const bounds = clampBounds(at ? { ...w.bounds, ...at } : place({ w: w.bounds.w, h: w.bounds.h }, surface), w.min, surface);
+  patch(id, { surface, bounds, ...(w.mode === "min" ? { mode: w.wasMode ?? "normal", wasMode: undefined } : null) });
+  if (focused === id) focused = topmost()?.id ?? null;
+  if (w.desk === active && isShown(surface)) focus(id); else notify();
 }
 
 // ---------- Desktops (virtual desktops, epic #90) ----------
 
-/** Make `id` the active desktop, remembering what had focus on the one left. */
+/** Make `id` the active desktop, on its main surface, remembering what had focus on the one left. */
 function leaveFor(id: string) {
-  desks = desks.map((x) => (x.id === active ? { ...x, focusedId: focused } : x));
+  remember(front, { focusedId: focused });
   active = id;
-  const back = desks.find((x) => x.id === id)?.focusedId;
-  const w = back ? windows.find((x) => x.id === back && x.desk === id && x.mode !== "min") : undefined;
-  focused = w?.id ?? topmost()?.id ?? null;
+  front = MAIN;
+  const back = recordOf(MAIN)?.focusedId;
+  focused = onHere().find((x) => x.id === back && x.mode !== "min")?.id ?? topmost()?.id ?? null;
+  for (const cb of deskListeners) cb();
 }
 
 /** The next free "Desktop n" name. */
@@ -343,10 +455,13 @@ export function removeDesk(id: string) {
   const i = desks.findIndex((w) => w.id === id);
   if (i < 0 || desks.length === 1) return;
   const heir = desks[i > 0 ? i - 1 : 1];
-  windows = windows.map((w) => (w.desk === id ? { ...w, desk: heir.id } : w));
   const wasActive = active === id;
+  if (wasActive) leaveFor(heir.id);
+  // Its extra surfaces go with it: their windows come to the main one.
+  windows = windows.map((w) => (w.desk === id ? { ...w, desk: heir.id, surface: MAIN, bounds: w.surface === MAIN ? w.bounds : clampBounds(w.bounds, w.min) } : w));
+  surfaces = surfaces.filter((s) => s.desk !== id);
   desks = desks.filter((w) => w.id !== id);
-  if (wasActive) { active = heir.id; focused = topmost()?.id ?? null; }
+  if (wasActive) focused = topmost()?.id ?? null;
   notify();
 }
 
@@ -357,13 +472,13 @@ export function renameDesk(id: string, name: string) {
   notify();
 }
 
-/** Move a window to another desktop ("new": a fresh one); the active one keeps its focus. */
+/** Move a window to another desktop's main surface ("new": a fresh desktop); the active one keeps its focus. */
 export function moveToDesk(winId: string, to: string | "new") {
   const w = windows.find((x) => x.id === winId);
   if (!w) return;
   const target = to === "new" ? addDesk() : to;
   if (target === w.desk || !desks.some((x) => x.id === target)) return;
-  patch(winId, { desk: target });
+  patch(winId, { desk: target, surface: MAIN, ...(w.surface === MAIN ? null : { bounds: clampBounds(w.bounds, w.min) }) });
   // It is that desktop's front window now.
   desks = desks.map((x) => (x.id === target ? { ...x, focusedId: winId } : x));
   if (focused === winId) focused = topmost()?.id ?? null;
@@ -374,40 +489,48 @@ export function moveToDesk(winId: string, to: string | "new") {
 
 export const SPLIT_DEFAULT = 0.5;
 const SPLIT_MIN = 0.2, SPLIT_MAX = 0.8;
-/** The active desktop's split: the left half's share of the width while windows are snapped. */
-export const getSplit = () => desks.find((w) => w.id === active)?.split ?? SPLIT_DEFAULT;
+/** A surface's split: the left half's share of the width while windows are snapped. */
+export const getSplit = (surface = front) => recordOf(surface)?.split ?? SPLIT_DEFAULT;
 
 /**
  * How far the split may go: 20–80 %, and never so far that a snapped window gets narrower than
  * its app allows (the widest minimum on each side counts).
  */
-export function splitRange(): { lo: number; hi: number } {
-  const snapped = onHere().filter((w) => w.mode === "snapped");
+export function splitRange(surface = front): { lo: number; hi: number } {
+  const viewport = sizeOf(surface), snapped = onHere(surface).filter((w) => w.mode === "snapped");
   const minOf = (half: SnapHalf) => Math.max(0, ...snapped.filter((w) => w.snap === half).map((w) => w.min.w));
   const lo = Math.max(SPLIT_MIN, minOf("left") / viewport.w);
   const hi = Math.min(SPLIT_MAX, 1 - minOf("right") / viewport.w);
   return lo <= hi ? { lo, hi } : { lo: SPLIT_DEFAULT, hi: SPLIT_DEFAULT };
 }
-export const clampSplit = (r: number) => { const { lo, hi } = splitRange(); return Math.min(hi, Math.max(lo, r)); };
+export const clampSplit = (r: number, surface = front) => { const { lo, hi } = splitRange(surface); return Math.min(hi, Math.max(lo, r)); };
 
-/** Move the split of the active desktop (both snapped windows follow). */
-export function setSplit(r: number) {
-  const v = Math.round(clampSplit(r) * 1000) / 1000;
-  if (v === getSplit()) return;
-  desks = desks.map((w) => (w.id === active ? { ...w, split: v } : w));
+/** Move the split of a surface of the active desktop (both snapped windows follow). */
+export function setSplit(r: number, surface = front) {
+  const v = Math.round(clampSplit(r, surface) * 1000) / 1000;
+  if (v === getSplit(surface)) return;
+  remember(surface, { split: v });
   notify();
 }
 
 // ---------- Persistence seam (wm/desktopState.ts stores this per project) ----------
 
-export interface WmSnapshot { windows: Win[]; zTop: number; focusedId: string | null; desks?: Desk[]; active?: string }
-export const snapshot = (): WmSnapshot => ({ windows, zTop, focusedId: focused, desks, active });
-/** Restore a stored desktop; windows of a desktop that is gone (or from before desks) land on the first. */
+export interface WmSnapshot { windows: Win[]; zTop: number; /** On the main surface: a restored desktop starts there. */ focusedId: string | null; desks?: Desk[]; active?: string; surfaces?: Surface[] }
+export const snapshot = (): WmSnapshot => ({ windows, zTop, focusedId: getMainFocused(), desks, active, surfaces });
+/** Restore a stored desktop, in the main surface; windows of a desktop or a surface that is gone land on the first and the main one. */
 export function hydrate(s: WmSnapshot) {
   desks = s.desks?.length ? s.desks : [firstDesk()];
   const known = new Set(desks.map((w) => w.id));
   active = s.active && known.has(s.active) ? s.active : desks[0].id;
-  windows = s.windows.map((w) => ({ ...w, desk: w.desk && known.has(w.desk) ? w.desk : desks[0].id, bounds: clampBounds(w.bounds, w.min) }));
+  front = MAIN;
+  shown = new Set();
+  preview = null;
+  surfaces = (s.surfaces ?? []).filter((x) => known.has(x.desk));
+  const at = new Map(surfaces.map((x) => [x.id, x.desk]));
+  windows = s.windows.map((w) => {
+    const desk = w.desk && known.has(w.desk) ? w.desk : desks[0].id, surface = w.surface && at.get(w.surface) === desk ? w.surface : MAIN;
+    return { ...w, desk, surface, bounds: clampBounds(w.bounds, w.min, surface) };
+  });
   zTop = Math.max(s.zTop, ...windows.map((w) => w.z), 0);
   focused = s.focusedId && onHere().some((w) => w.id === s.focusedId) ? s.focusedId : topmost()?.id ?? null;
   notify();
@@ -416,19 +539,23 @@ export function reset() { hydrate({ windows: [], zTop: 0, focusedId: null }); }
 
 // ---------- Hooks (settings.ts idiom) ----------
 
-function useWm<T>(get: () => T): T {
+function useWm<T>(get: () => T, of?: string): T {
   const [v, setV] = useState(get);
   // Read again on subscribing: the store may have changed between the first render and this effect
   // (a desktop restored on load), and no later notify would tell.
-  useEffect(() => { setV(get()); return subscribe(() => setV(get())); }, []);
+  useEffect(() => { setV(get()); return subscribe(() => setV(get())); }, [of]);
   return v;
 }
-/** The active desktop's windows; a new array on every change, unsorted (render sorted by z). */
-export const useWindows = () => useWm(getWindows);
+/** A surface's windows; a new array on every change, unsorted (render sorted by z). */
+export const useWindows = (surface = MAIN) => useWm(() => getWindows(surface), surface);
 export const useAllWindows = () => useWm(getAllWindows);
 export const useDesks = () => useWm(getDesks);
 export const useActiveDesk = () => useWm(getActiveDesk);
-export const useSplit = () => useWm(getSplit);
+export const useSplit = (surface = MAIN) => useWm(() => getSplit(surface), surface);
 export const useFocusedId = () => useWm(getFocusedId);
-export const useSnapPreview = () => useWm(getSnapPreview);
+export const useSnapPreview = (surface = MAIN) => useWm(() => getSnapPreview(surface), surface);
+/** The active desktop's extra surfaces, and which of them stand in an OS window. */
+export const useSurfaces = () => useWm(getSurfaces);
+export const useShown = () => useWm(getShown);
+export const useFront = () => useWm(getFront);
 

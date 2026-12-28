@@ -152,6 +152,7 @@
 .oc-taskview__win:active{outline-color:var(--accent-pressed)}
 .oc-taskview__bar{flex:none;display:flex;align-items:center;gap:var(--space-3);height:var(--row-h);padding:0 var(--space-7) 0 var(--space-4);border-bottom:var(--border-w) solid var(--border-divider);background:var(--surface-bar);font-weight:var(--weight-bold)}
 .oc-taskview__title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.oc-taskview__note{flex:none;margin-left:auto;color:var(--text-secondary);font-weight:var(--weight-regular)}
 .oc-taskview__body{position:relative;flex:1;overflow:hidden;background:var(--surface-sunken)}
 .oc-taskview__x--card{position:absolute;top:2px;right:2px}
 .oc-taskview__hint{flex:none;margin:0;padding:var(--space-4);color:var(--text-secondary);text-align:center}

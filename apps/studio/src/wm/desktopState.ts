@@ -1,14 +1,14 @@
-import type { Desk, Win, WmSnapshot } from "./wm";
+import type { Desk, Size, Surface, Win, WmSnapshot } from "./wm";
 
 /**
- * Per-project window layout: geometry, z-order and the desks, per browser in
+ * Per-project window layout: geometry, z-order, the desks and their extra OS windows, per browser in
  * localStorage["desktop.<projectId>"], saved debounced. Geometry depends on the screen, so it stays
  * with the browser (docs/rewrite/09-shells.md); pins and icon places are preferences of the account.
  */
 
-/** 3: the rebuild (desks; app ids of the new catalogue). Layouts of the first app are not read. */
-const VERSION = 3;
-interface Stored { v: number; windows: Omit<Win, "state" | "mark">[]; zTop: number; focusedId: string | null; desks?: Desk[]; active?: string }
+/** 4: surfaces (#567). Layouts of an older version are not read. */
+const VERSION = 4;
+interface Stored { v: number; windows: Omit<Win, "state" | "mark">[]; zTop: number; focusedId: string | null; desks?: Desk[]; active?: string; surfaces?: Surface[] }
 
 const key = (projectId: string) => `desktop.${projectId}`;
 
@@ -20,7 +20,9 @@ export function load(projectId: string): WmSnapshot | null {
     const s = JSON.parse(raw) as Stored;
     if (s.v !== VERSION || !Array.isArray(s.windows)) return null;
     const desks = Array.isArray(s.desks) ? s.desks.filter((d) => d && typeof d.id === "string" && typeof d.name === "string") : undefined;
-    return { windows: s.windows as Win[], zTop: s.zTop ?? 0, focusedId: s.focusedId ?? null, desks, active: s.active };
+    const size = (z: unknown): z is Size => !!z && typeof (z as Size).w === "number" && typeof (z as Size).h === "number";
+    const surfaces = Array.isArray(s.surfaces) ? s.surfaces.filter((x) => x && typeof x.id === "string" && typeof x.desk === "string" && typeof x.n === "number" && size(x.size)) : undefined;
+    return { surfaces, windows: s.windows as Win[], zTop: s.zTop ?? 0, focusedId: s.focusedId ?? null, desks, active: s.active };
   } catch { return null; }
 }
 
@@ -28,7 +30,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let pending: (() => void) | null = null;
 function write(projectId: string, snap: WmSnapshot) {
   // Launch-intent state is transient; a restored window re-derives it.
-  const s: Stored = { v: VERSION, windows: snap.windows.map(({ state: _state, mark: _mark, ...w }) => w), zTop: snap.zTop, focusedId: snap.focusedId, desks: snap.desks, active: snap.active };
+  const s: Stored = { v: VERSION, windows: snap.windows.map(({ state: _state, mark: _mark, ...w }) => w), zTop: snap.zTop, focusedId: snap.focusedId, desks: snap.desks, active: snap.active, surfaces: snap.surfaces };
   try { localStorage.setItem(key(projectId), JSON.stringify(s)); } catch { /* private mode: layout kept for this session */ }
 }
 

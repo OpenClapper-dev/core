@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, EnvMarker, Launcher, Taskbar as Bar, TaskbarButton, TaskbarClock, insertAt, moved, useDropTargets, useView, viewOf, type Dragged } from "@openclapper/design";
 import { appDef, apps, appSlate, launch } from "../apps/registry";
+import { count } from "../count";
 import { lookOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
@@ -12,6 +13,7 @@ import { useProjects } from "../projects";
 import { THEMES, THEME_LABEL, useTheme } from "../theme";
 import { signOut, useUser } from "../user";
 import { requestClose } from "./closeGuards";
+import { bringHere, canOpen, closeOsWindow, newOsWindow, reopen } from "./osWindows";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
 import { windowMenu, WinIcon } from "./Window";
 import { keyFor, tip } from "../shortcuts";
@@ -41,19 +43,37 @@ export function togglePin(projectId: string, all: Record<string, Pin[]>, pin: Pi
 /** A menu that opens from a taskbar button, on the side away from the bar. */
 const below = (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left, right: r.right, y: r.top < viewOf(e.currentTarget as HTMLElement).innerHeight / 2 ? r.bottom + 4 : r.top - 4 }; };
 
+/** The extra OS windows of the desktop, in a menu: a new one, the ones that are open, the ones that wait to be opened again. */
+export function osWindowMenu(): MenuEntry[] {
+  if (!canOpen) return [];
+  const all = wm.getSurfaces(), waiting = all.filter((s) => !wm.isShown(s.id));
+  return [
+    { separator: true },
+    { heading: "OS windows" },
+    { id: "os-new", label: "New OS window", icon: "external", run: () => newOsWindow() },
+    ...all.filter((s) => wm.isShown(s.id)).map((s): MenuEntry => ({ id: `os-${s.id}`, label: `Close ${wm.surfaceName(s.id)}`, icon: "close", run: () => closeOsWindow(s.id) })),
+    ...(waiting.length ? [
+      { id: "os-reopen", label: `Reopen ${count(waiting.length, "OS window")}`, icon: "restore", run: reopen } satisfies MenuEntry,
+      { id: "os-here", label: "Bring their windows here", icon: "window", run: bringHere } satisfies MenuEntry,
+    ] : []),
+  ];
+}
+
 /**
- * The taskbar, on any edge: the launcher, the task view, the pins, the active desktop's windows,
+ * The taskbar of a surface, on any edge: the launcher, the task view, the pins, the active desktop's windows,
  * then project, Search, theme, account and clock. A single-window app's pin and its window are one
  * button; every window of an app with one window per file or folder has a button of its own (#426),
- * and pins and buttons are reordered by dragging, each among themselves.
+ * and pins and buttons are reordered by dragging, each among themselves. An extra OS window's bar has the
+ * launcher, the task view, the pins, its own windows and Search; project, theme, account and clock are the main one's.
  */
-export function Taskbar({ projectId }: { projectId: string }) {
-  const windows = wm.useWindows();
+export function Taskbar({ projectId, surface }: { projectId: string; surface: string }) {
+  const windows = wm.useWindows(surface), extra = surface !== wm.MAIN;
+  const surfaces = wm.useSurfaces(), shown = wm.useShown(), waiting = surfaces.filter((s) => !shown.has(s.id));
   const focusedId = wm.useFocusedId();
   const desks = wm.useDesks();
   const active = wm.useActiveDesk();
   const prefs = usePrefs();
-  const overlay = useOverlay();
+  const overlay = useOverlay(surface);
   const [theme, setTheme] = useTheme();
   const { list } = useProjects();
   const user = useUser();
@@ -130,6 +150,7 @@ export function Taskbar({ projectId }: { projectId: string }) {
     { separator: true },
     { id: "new", label: "New desktop", icon: "plus", kbd: keyFor("wm", "deskNew"), run: () => { wm.addDesk({ go: true }); } },
     { id: "view", label: "Task view…", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
+    ...osWindowMenu(),
   ]);
 
   const launcherOpen = overlay === "launcher", view = useView();
@@ -158,12 +179,18 @@ export function Taskbar({ projectId }: { projectId: string }) {
           return { id: pinId(p), title: wins.length > 1 ? `${def?.name} · ${wins.length} windows` : wins[0]?.title ?? def?.name ?? (file && labelOf(file)) ?? "", icon: <AppIcon {...slate} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
         })}
         tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <WinIcon win={w} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
-        {env !== "production" && <EnvMarker env={env} className="st-env" />}
-        {!hide.has("project") && <TaskbarButton icon="slate" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
+        {extra && <TaskbarButton icon="window" label={`${wm.surfaceName(surface)}: closing it sends its windows to the main window`} onClick={(e) => contextMenu(below(e), osWindowMenu().slice(1))}>{wm.surfaceName(surface)}</TaskbarButton>}
+        {!extra && canOpen && waiting.length > 0 && <>
+          <TaskbarButton icon="restore" className="st-reopen" label={`${waiting.map((s) => wm.surfaceName(s.id)).join(", ")} of this desktop: open again`} onClick={reopen}>Reopen {count(waiting.length, "OS window")}</TaskbarButton>
+          <TaskbarButton icon="window" label="Bring their windows here" onClick={bringHere} />
+        </>}
+        {!extra && env !== "production" && <EnvMarker env={env} className="st-env" />}
+        {!extra && canOpen && !hide.has("windows") && <TaskbarButton icon="external" label="OS windows" count={shown.size || undefined} onClick={(e) => contextMenu(below(e), osWindowMenu().slice(1))} />}
+        {!extra && !hide.has("project") && <TaskbarButton icon="slate" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
         {!hide.has("search") && <TaskbarButton icon="search" label={tip("Search", "global", "palette")} onClick={() => openOverlay("palette")} />}
-        {!hide.has("theme") && <TaskbarButton icon={theme === "auto" ? "desktop" : theme === "light" ? "sun" : "moon"} label={`${THEME_LABEL[theme]} (click for ${next === "auto" ? "the system's" : next})`} onClick={() => setTheme(next)} />}
-        {!hide.has("account") && <TaskbarButton icon="user" label={me ? `Account · ${me.email}` : "Account"} onClick={userMenu} />}
-        {!hide.has("clock") && <TaskbarClock>{clock}</TaskbarClock>}
+        {!extra && !hide.has("theme") && <TaskbarButton icon={theme === "auto" ? "desktop" : theme === "light" ? "sun" : "moon"} label={`${THEME_LABEL[theme]} (click for ${next === "auto" ? "the system's" : next})`} onClick={() => setTheme(next)} />}
+        {!extra && !hide.has("account") && <TaskbarButton icon="user" label={me ? `Account · ${me.email}` : "Account"} onClick={userMenu} />}
+        {!extra && !hide.has("clock") && <TaskbarClock>{clock}</TaskbarClock>}
       </Bar>
       {launcherOpen && (
         <div className="st-launcher" data-overlay data-edge={prefs.taskbarEdge} data-align={prefs.taskbarAlign} onPointerDown={(e) => { if (e.target === e.currentTarget) closeOverlay(); }}>
