@@ -16,7 +16,6 @@ import { importRemote, type PhoneRemote } from "../remotes";
 export function RemoteFile({ remote, imported }: { remote: PhoneRemote | null; imported: (r: PhoneRemote) => void }) {
   const devices = useDevices();
   const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [read, setRead] = useState<{ name: string; body: RemoteBody } | null>(null);
   const [picked, setPicked] = useState<Record<string, string | null>>({});
@@ -33,16 +32,13 @@ export function RemoteFile({ remote, imported }: { remote: PhoneRemote | null; i
     setError(null); setRead({ name: r.name, body: r.body });
     setPicked(Object.fromEntries(importChoices(r.body, all).map((c) => [c.pane, c.picked])));
   };
-  const save = async () => {
+  const save = () => {
     if (!read) return;
-    setBusy(true);
-    try {
-      const r = await importRemote({ name: read.name, body: mapPanes(read.body, picked, all) });
-      setText(""); setRead(null);
-      const open = r.body.panes.filter((p) => !p.device).length;
-      toast(open ? `Imported as “${r.name}”; ${open} ${open === 1 ? "pane has" : "panes have"} no device yet` : `Imported as “${r.name}”`, open ? "neutral" : "ok");
-      imported(r);
-    } catch (e) { setError(`Not imported: ${(e as Error).message}`); } finally { setBusy(false); }
+    const r = importRemote({ name: read.name, body: mapPanes(read.body, picked, all) });
+    setText(""); setRead(null);
+    const open = r.body.panes.filter((p) => !p.device).length;
+    toast(open ? `Imported as “${r.name}”; ${open} ${open === 1 ? "pane has" : "panes have"} no device yet` : `Imported as “${r.name}”`, open ? "neutral" : "ok");
+    imported(r);
   };
   const pick = async () => {
     setError(null);
@@ -72,8 +68,8 @@ export function RemoteFile({ remote, imported }: { remote: PhoneRemote | null; i
             </Block>
           );
         })}
-        <Button icon="download" label="Import" busy={busy} disabled={busy} onPress={() => void save()} />
-        <Button kind="secondary" label="Back" disabled={busy} onPress={() => setRead(null)} />
+        <Button icon="download" label="Import" onPress={() => save()} />
+        <Button kind="secondary" label="Back" onPress={() => setRead(null)} />
         {error && <ErrorText>{error}</ErrorText>}
       </Block>
     );
@@ -81,10 +77,10 @@ export function RemoteFile({ remote, imported }: { remote: PhoneRemote | null; i
   return (
     <Block>
       <SectionLabel>As JSON</SectionLabel>
-      {remote ? <Button kind="secondary" icon="share" label={`Export “${remote.name}”`} disabled={busy} onPress={() => void share()} /> : <Hint>Choose a remote above to export it.</Hint>}
-      <Button kind="secondary" icon="file" label="Import from a file" busy={busy} disabled={busy} onPress={() => void pick()} />
-      <Input value={text} onChangeText={setText} editable={!busy} placeholder="…or paste an exported remote here" multiline autoCapitalize="none" autoCorrect={false} />
-      {text.trim() !== "" && <Button icon="download" label="Next: the devices" busy={busy} disabled={busy} onPress={() => take(text)} />}
+      {remote ? <Button kind="secondary" icon="share" label={`Export “${remote.name}”`} onPress={() => void share()} /> : <Hint>Choose a remote above to export it.</Hint>}
+      <Button kind="secondary" icon="file" label="Import from a file" onPress={() => void pick()} />
+      <Input value={text} onChangeText={setText} placeholder="…or paste an exported remote here" multiline autoCapitalize="none" autoCorrect={false} />
+      {text.trim() !== "" && <Button icon="download" label="Next: the devices" onPress={() => take(text)} />}
       {error && <ErrorText>{error}</ErrorText>}
     </Block>
   );

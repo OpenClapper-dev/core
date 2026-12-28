@@ -3,15 +3,15 @@ import { knownPreferences } from "@openclapper/model";
 import { canCall, listFiles, putFile, type FileRec } from "./api";
 import { signedInUserId } from "./auth";
 import { log } from "./log";
+import { addSender, change as changeFile, onSettled, outbox, waiting } from "./outbox/outbox";
 import { persisted } from "./store";
 import type { ThemeChoice } from "./ui/theme";
 
 /**
  * The person's preferences (docs/rewrite/09-shells.md): one `preferences` file in the account home,
  * shared with the Studio. The phone reads and sets its own keys (theme, collection mark, camera)
- * and leaves the Studio's (taskbar, pins, icons) as they are: a save merges what was changed here
- * into the file as it is on the server. A copy is kept on the phone per account, so the app draws at
- * once and what was changed offline is saved when the server answers again.
+ * and leaves the Studio's (taskbar, pins, icons) as they are: a change goes through the outbox as any
+ * file's does, key by key. A copy is kept on the phone, so the app draws at once.
  */
 export interface Prefs {
   theme: ThemeChoice;
@@ -30,24 +30,25 @@ export interface Prefs {
 }
 export const DEFAULT_PREFS: Prefs = { theme: "auto", collectionMark: "bar", searchMark: "accent", lensNames: "phone", askCollectionName: "never", lightParamsHidden: {}, keyframeFieldsHidden: [] };
 
-interface Cached { userId: string | null; fileId: string | null; prefs: Prefs; dirty: (keyof Prefs)[] }
-const cache = persisted<Cached>("prefs.v2", { userId: null, fileId: null, prefs: DEFAULT_PREFS, dirty: [] });
+const PREFERENCES = "preferences";
+/** The account's preferences as the server had them last. */
+const cache = persisted<{ userId: string | null; prefs: Partial<Prefs> }>("prefs.v3", { userId: null, prefs: {} });
 
 const pick = (body: Record<string, unknown> | undefined): Partial<Prefs> => {
   const out: Partial<Prefs> = {};
   for (const k of Object.keys(DEFAULT_PREFS) as (keyof Prefs)[]) if (body && body[k] !== undefined) (out as Record<string, unknown>)[k] = body[k];
   return out;
 };
+/** What was changed here and is not with the account yet. */
+const waits = (): Partial<Prefs> => pick(Object.fromEntries(Object.entries(waiting(PREFERENCES)).map(([k, v]) => [k.replace(/^body:/, ""), v])));
 
-export const getPrefs = (): Prefs => ({ ...DEFAULT_PREFS, ...cache.get().prefs });
-export const usePrefs = (): Prefs => { const c = cache.use(); return { ...DEFAULT_PREFS, ...c.prefs }; };
+export const getPrefs = (): Prefs => ({ ...DEFAULT_PREFS, ...cache.get().prefs, ...waits() });
+export const usePrefs = (): Prefs => { cache.use(); outbox.use(); return getPrefs(); };
 
-let saving: Promise<void> | null = null;
-
-/** Change preferences; saved to the account at once when it can be, else at the next sync. */
+/** Changes preferences (from what the account has, not from what is shown for want of it): at once here, with the account when the server can be reached; set before anyone signed in, they go to whoever does. */
 export function setPrefs(change: Partial<Prefs>) {
-  cache.set((c) => ({ ...c, prefs: { ...c.prefs, ...change }, dirty: [...new Set([...c.dirty, ...(Object.keys(change) as (keyof Prefs)[])])] }));
-  void syncPrefs();
+  const user = signedInUserId();
+  changeFile({ id: PREFERENCES, type: "preferences", name: "Preferences", project_id: null, body: { ...cache.get().prefs, ...waits() } }, Object.fromEntries(Object.entries(change).map(([k, v]) => [`body:${k}`, v])), { known: !!user && cache.get().userId === user });
 }
 
 /** The account's preferences file, the oldest if two were made at once (as the Studio picks it). */
@@ -55,36 +56,22 @@ async function fetchFile(): Promise<FileRec | null> {
   const files = await listFiles({ home: true }, { type: "preferences", body: true });
   return [...files].sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
 }
+const take = (file: FileRec | null) => cache.set({ userId: signedInUserId(), prefs: pick(file?.body) });
+// The phone may not know the file's id, or there may be none yet. Keys this version no longer knows are dropped, or the server would refuse the file (#426).
+addSender({ takes: (op) => op.id === PREFERENCES, find: fetchFile, orMake: () => putFile(randomUUID(), { type: "preferences", home: true, name: "Preferences", body: {} }), body: knownPreferences });
+onSettled((op, file) => { if (op.id === PREFERENCES && file) take(file); });
 
-/**
- * Brings the preferences in line with the account: what was changed on the phone is merged into the
- * file and saved, then the file's values are taken. Another account signing in starts from the defaults.
- */
+let reading: Promise<void> | null = null;
+/** Takes the account's preferences (what was changed here goes with the outbox). Another account signing in starts from its own, in the theme that is on. */
 export function syncPrefs(): Promise<void> {
-  if (saving) return saving;
-  saving = (async () => {
+  reading ??= (async () => {
     const user = signedInUserId();
     if (!user || !canCall()) return;
-    // Set before anyone signed in: they go to the account. Another account's: that account starts from its own.
-    const was = cache.get().userId;
-    if (was === null) cache.set((c) => ({ ...c, userId: user }));
-    else if (was !== user) cache.set({ userId: user, fileId: null, prefs: { ...DEFAULT_PREFS, theme: cache.get().prefs.theme }, dirty: [] });
-    try {
-      const file = await fetchFile();
-      const { dirty, prefs } = cache.get();
-      const body = { ...file?.body } as Record<string, unknown>;
-      if (dirty.length) {
-        for (const k of dirty) body[k] = prefs[k];
-        const id = file?.id ?? cache.get().fileId ?? randomUUID();
-        // Keys this version no longer knows are dropped, or the server would refuse the file (#426).
-        await putFile(id, { type: "preferences", home: true, name: "Preferences", body: knownPreferences(body) });
-        cache.set((c) => ({ ...c, fileId: id, dirty: c.dirty.filter((k) => !dirty.includes(k) || c.prefs[k] !== prefs[k]) }));
-      }
-      cache.set((c) => ({ ...c, fileId: file?.id ?? c.fileId, prefs: { ...DEFAULT_PREFS, ...pick(body), ...Object.fromEntries(c.dirty.map((k) => [k, c.prefs[k]])) } }));
-    } catch (e) { log("warn", "prefs sync failed", e); }
-  })().finally(() => { saving = null; });
-  return saving;
+    if (cache.get().userId !== null && cache.get().userId !== user) cache.set({ userId: null, prefs: { theme: getPrefs().theme } });
+    try { take(await fetchFile()); } catch (e) { log("warn", "prefs sync failed", e); }
+  })().finally(() => { reading = null; });
+  return reading;
 }
 
 /** Whether preferences changed here still wait to be saved to the account. */
-export const usePrefsPending = (): boolean => cache.use().dirty.length > 0;
+export const usePrefsPending = (): boolean => { outbox.use(); return Object.keys(waits()).length > 0; };

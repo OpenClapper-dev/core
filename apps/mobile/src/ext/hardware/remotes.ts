@@ -1,8 +1,7 @@
-import { randomUUID } from "expo-crypto";
 import { remoteError, uniqueRemoteName, type RemoteBody } from "@openclapper/ext-hardware";
-import { canCall, listFiles, putFile } from "../../api";
-import { log } from "../../log";
-import { persisted } from "../../store";
+import type { FileRec } from "../../api";
+import { homeFiles } from "../../media/homeFiles";
+import { make } from "../../outbox/outbox";
 import { onSync } from "../../sync";
 
 /**
@@ -10,27 +9,12 @@ import { onSync } from "../../sync";
  * account home, kept here so one opens offline too. Read again with every sync and when the list is opened.
  */
 export interface PhoneRemote { id: string; name: string; body: RemoteBody }
-const remotes = persisted<PhoneRemote[]>("hardware.remotes.v1", [], Array.isArray);
-
-export async function loadRemotes(): Promise<void> {
-  if (!canCall()) return;
-  try {
-    const files = await listFiles({ home: true }, { type: "remote", body: true });
-    remotes.set(files.filter((f) => f.body && !remoteError(f.body)).map((f) => ({ id: f.id, name: f.name, body: f.body as unknown as RemoteBody })).sort((a, b) => a.name.localeCompare(b.name)));
-  } catch (e) { log("warn", "remotes load failed", e); }
-}
+const files = homeFiles("remote", (f) => !!f.body && !remoteError(f.body));
+const remoteOf = (f: FileRec): PhoneRemote => ({ id: f.id, name: f.name, body: f.body as unknown as RemoteBody });
+export const loadRemotes = files.load;
 onSync(loadRemotes);
-export const useRemotes = () => remotes.use();
+export const useRemotes = (): PhoneRemote[] => files.use().map(remoteOf).sort((a, b) => a.name.localeCompare(b.name));
 
-/**
- * Import (#522): a new remote of the account from a read export (its panes given devices of this account already),
- * under a name of its own. Throws when the server cannot be reached (a remote is a file of the account: made online only).
- */
-export async function importRemote(read: { name: string; body: RemoteBody }): Promise<PhoneRemote> {
-  if (!canCall()) throw new Error("Importing needs a connection to the server.");
-  const name = uniqueRemoteName(read.name, remotes.get().map((x) => x.name));
-  const id = randomUUID();
-  await putFile(id, { type: "remote", home: true, name, body: read.body as unknown as Record<string, unknown> });
-  await loadRemotes();
-  return { id, name, body: read.body };
-}
+/** Import (#522): a new remote of the account from a read export (its panes given devices of this account already), under a name of its own. */
+export const importRemote = (read: { name: string; body: RemoteBody }): PhoneRemote =>
+  remoteOf(make({ home: true }, "remote", { name: uniqueRemoteName(read.name, files.all().map((x) => x.name)), body: read.body as unknown as Record<string, unknown> }));

@@ -1,5 +1,6 @@
 import { ApiError, call } from "../../api";
 import { log } from "../../log";
+import { flush } from "../../outbox/outbox";
 import { IMPORT_MARGIN, KEY_FILE_FORMAT, type KeyFile, type KeyFileDevice, type KeyFileNetwork } from "./bt/keyFileFormat";
 import { getDevices, setMesh, syncDevices } from "./library";
 import { adoptMeshNetwork, deviceId, forgetGroups, getMeshNetworks, heldHere, importSecrets, meshApi, saveMeshNetwork, secretsJson, seqFor, type MeshNetwork } from "./meshNetworks";
@@ -55,6 +56,7 @@ export async function importKeyFile(file: KeyFile): Promise<{ networks: number; 
     adoptMeshNetwork(record);
     await saveMeshNetwork(record);
   }
+  await flush();
   await syncDevices();
   let devices = 0;
   for (const d of file.devices) {

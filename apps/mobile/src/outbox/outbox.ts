@@ -7,7 +7,6 @@ import { log } from "../log";
 import { onProjectRemap, projects } from "../projects";
 import { openApp } from "../shell/nav";
 import { persisted } from "../store";
-import { onSync } from "../sync";
 import { toast } from "../ui";
 import { addEdit, addMake, addRemove, isUnmade, movesFrom, nextOp, overlaid, rebased, repointed, waitingOf, withoutFields, type Edit, type Gate, type Make, type Op, type Remove, type Root } from "./ops";
 
@@ -74,7 +73,7 @@ export function recordOf(op: Make): FileRec {
 /** The files of a root with what waits laid over them. */
 export const withWaiting = (files: readonly FileRec[], root: Root): readonly FileRec[] => overlaid(files, store.get(), root, signedInUserId(), recordOf);
 /** The fields of a file that are not on the server yet. */
-export const waiting = (id: string): Changes => waitingOf(store.get(), id);
+export const waiting = (id: string): Changes => waitingOf(mine(store.get()), id);
 export const isUnsent = (id: string) => isUnmade(store.get(), id);
 /** The operations of this account (and those made before anyone signed in), the oldest first. */
 export const mine = (ops: readonly Op[]) => ops.filter((o) => o.user === null || o.user === signedInUserId());
@@ -101,8 +100,8 @@ export interface Sender {
   /** Makes it (also where `find` of a changed file answers that there is none yet: `orMake`). */
   make?: (op: Make) => Promise<FileRec>;
   orMake?: (op: Edit) => Promise<FileRec>;
-  /** Fields that have a route of their own, sent after the others; what they replaced elsewhere. */
-  own?: { fields: (field: string) => boolean; save: (id: string, write: Changes) => Promise<{ file: FileRec; overwritten?: Overwritten[] }> };
+  /** Fields that have a route of their own, sent after the others; `others`: what that changed on other files. */
+  own?: { fields: (field: string) => boolean; save: (id: string, write: Changes) => Promise<{ file: FileRec; others?: { file: FileRec; lines: Overwritten[] }[] }> };
   /** The last word on a body before it is saved. */
   body?: (body: Record<string, unknown>) => Record<string, unknown>;
 }
@@ -181,9 +180,9 @@ async function sendEdit(op: Edit, s: Sender | undefined) {
   let file: FileRec = now;
   const said = new Set<string>();
   /** These fields are on the server: they leave the outbox, and what they replaced is said. */
-  const saved = (fields: readonly string[], f: FileRec, more: Overwritten[] = []) => {
+  const saved = (fields: readonly string[], f: FileRec) => {
     file = { ...f, values: f.values ?? file.values };
-    const lines = [...overwritten.filter((o) => fields.includes(o.field) && !said.has(o.field)), ...more];
+    const lines = overwritten.filter((o) => fields.includes(o.field) && !said.has(o.field));
     for (const o of lines) said.add(o.field);
     if (lines.length) tell(op, "overwritten", lines);
     take(op, file);
@@ -229,7 +228,7 @@ async function sendEdit(op: Edit, s: Sender | undefined) {
       saved(entries.filter((k) => part.some((c) => c.entries.includes(entryOf(k)!.row) && entryOf(k)!.value in c.values && c.values[entryOf(k)!.value] === write[k])), r.file);
     }
   }
-  if (own.length) { const r = await s!.own!.save(now.id, Object.fromEntries(own.map((k) => [k, write[k]]))); saved(own, r.file, r.overwritten); }
+  if (own.length) { const r = await s!.own!.save(now.id, Object.fromEntries(own.map((k) => [k, write[k]]))); saved(own, r.file); for (const x of r.others ?? []) tell({ ...op, id: x.file.id, name: x.file.name }, "overwritten", x.lines); }
   rebase(op, file, was);
 }
 
@@ -296,8 +295,6 @@ export function flush(): Promise<void> {
   running = (async () => { do { more = false; await run(); } while (more); })().finally(() => { running = null; });
   return running;
 }
-onSync(flush);
-
 /** Waits until a file is on the server with everything changed here, for what cannot go on without it (an editor in a web view). Throws why it is not. */
 export async function sent(id: string): Promise<void> {
   await flush();
@@ -307,4 +304,4 @@ export async function sent(id: string): Promise<void> {
 
 onProjectRemap((from, to) => store.set((ops) => repointed(ops, from, to)));
 // What the separate queues kept before there was one outbox (#630): nothing reads it any more.
-for (const k of ["pendingValues.v1", "flowEdits.v1", "shotlist.marks.v1", "library.v1", "flows.v1"]) try { kv.removeItemSync(k); } catch { /* none */ }
+for (const k of ["pendingValues.v1", "flowEdits.v1", "shotlist.marks.v1", "library.v1", "flows.v1", "hardware.edits.v1", "hardware.devices.v1", "hardware.remotes.v1", "layoutEdits.v1", "layouts.v2", "prefs.v2", "device.v2"]) try { kv.removeItemSync(k); } catch { /* none */ }

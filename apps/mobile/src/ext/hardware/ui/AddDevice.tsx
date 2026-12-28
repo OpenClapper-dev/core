@@ -2,14 +2,15 @@ import { useEffect, useState } from "react";
 import { CATALOGUE, modelName, modelOf, type Model, type ScannedDevice } from "@openclapper/ext-hardware";
 import { useCanCall } from "../../../api";
 import { Banner, Block, Button, Empty, Header, Hint, Input, ListRow, Row, Screen, SectionLabel, toast } from "../../../ui";
+import { sent } from "../../../outbox/outbox";
 import { addDevice } from "../library";
 import { request, useHardware } from "../proxy";
-import { TYPE_LOOK } from "./parts";
+import { savedLater, TYPE_LOOK } from "./parts";
 
 /**
  * Add a device (docs/features/hardware.md, U6): the proxy phone scans, the list shows what it found with the likely
  * model beside the catalogue; pick one, confirm the model and name it. An Aputure light is then paired into the
- * phone's mesh. A device reached over Wi-Fi (the transmitter) is added from the catalogue without a scan.
+ * phone's mesh, which needs a connection; without one it is added and paired later. A device reached over Wi-Fi (the transmitter) is added from the catalogue without a scan.
  */
 export function AddDevice({ back, opened }: { back: () => void; opened: (id: string) => void }) {
   const { state, scan } = useHardware();
@@ -23,13 +24,13 @@ export function AddDevice({ back, opened }: { back: () => void; opened: (id: str
   const save = async () => {
     if (!model || busy) return;
     setBusy(true);
+    const d = addDevice(model.id, model.transport === "wifi" ? null : picked!.address, name.trim() || undefined), mesh = model.transport === "mesh";
     try {
-      const d = await addDevice(model.id, model.transport === "wifi" ? null : picked!.address, name.trim() || undefined);
-      request({ type: "sync" });
-      if (model.transport === "mesh") setTimeout(() => request({ type: "provision", device: d.id }), 500);
-      toast(model.transport === "mesh" ? `${d.name} added; pairing it now` : `${d.name} added`);
-      opened(d.id);
-    } catch (e) { toast(`Not added: ${(e as Error).message}`, "danger"); } finally { setBusy(false); }
+      // Another device may be the proxy, and it pairs what the server has.
+      if (online) { await sent(d.id); request({ type: "sync" }); if (mesh) setTimeout(() => request({ type: "provision", device: d.id }), 500); }
+      toast(mesh ? `${d.name} added${online ? "; pairing it now" : "; pair it from its page once there is a connection"}` : `${d.name} added${savedLater()}`, online ? "ok" : "neutral");
+    } catch (e) { toast(`${d.name} is on this device only: ${(e as Error).message}`, "danger"); } finally { setBusy(false); }
+    opened(d.id);
   };
 
   if (model) {
@@ -38,7 +39,8 @@ export function AddDevice({ back, opened }: { back: () => void; opened: (id: str
         <Block>
           <Row label="Name"><Input value={name} onChangeText={setName} placeholder={modelName(model)} maxLength={120} /></Row>
           <Hint>{model.pairing}</Hint>
-          <Button icon="plus" label={model.transport === "mesh" ? "Add and pair" : "Add"} busy={busy} disabled={!online} onPress={() => void save()} />
+          {model.transport === "mesh" && !online && <Hint>Pairing needs a connection: the light is added now and paired later.</Hint>}
+          <Button icon="plus" label={model.transport === "mesh" && online ? "Add and pair" : "Add"} busy={busy} onPress={() => void save()} />
         </Block>
       </Screen>
     );

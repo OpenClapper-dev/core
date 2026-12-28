@@ -8,7 +8,7 @@ import { usePrefs } from "../../../prefs";
 import { removeDevice, renameDevice, setPower, useDevices, type HardwareDevice } from "../library";
 import { command, request, useHardware } from "../proxy";
 import { ControlView, useHeld } from "./Controls";
-import { BatteryBar, KeepOn, LinkMark, TypeTag, chargeOf, linkOf, reconnectAction, toggleSleep } from "./parts";
+import { BatteryBar, KeepOn, LinkMark, TypeTag, chargeOf, linkOf, reconnectAction, savedLater, toggleSleep } from "./parts";
 import { Picture } from "./Picture";
 
 /**
@@ -37,13 +37,15 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
   const prov = provision?.device === d.id ? provision : null;
   const reconnect = reconnectAction(d, all, !!state?.proxy);
 
-  const rename = () => { const to = name?.trim(); setName(null); if (to && to !== d.name) void renameDevice(d, to).then(() => request({ type: "sync" }), () => toast("Not renamed: the server is not reachable", "danger")); };
+  /** Said only while the server does not have it: with a connection the screen shows it. */
+  const later = (what: string) => { if (savedLater()) toast(`${what}${savedLater()}`, "neutral"); };
+  const rename = () => { const to = name?.trim(); setName(null); if (to && to !== d.name) { renameDevice(d, to); later(`Renamed to ${to}`); } };
   const remove = async () => {
     const mesh = m.transport === "mesh" && d.body.mesh;
     if (!(await confirm({ title: `Delete “${d.name}”?`, body: mesh ? "It goes to the recycle bin. The light keeps your network keys until it is reset on the light itself." : "It goes to the recycle bin.", confirmLabel: "Delete", danger: true }))) return;
-    try { await removeDevice(d); request({ type: "sync" }); back(); } catch { toast("Not deleted: the server is not reachable", "danger"); }
+    removeDevice(d); later(`${d.name} deleted`); back();
   };
-  const pickPower = (battery: string | null) => { setPowerOpen(false); void setPower(d.id, battery).then(() => request({ type: "sync" }), () => toast("Not changed: the server is not reachable", "danger")); };
+  const pickPower = (battery: string | null) => { setPowerOpen(false); setPower(d.id, battery); later("Power source changed"); };
 
   return (
     <Screen header={<Header title={d.name} sub={modelName(m)} onBack={back} />}>
@@ -62,6 +64,7 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
         <Block>
           <SectionLabel>Pairing</SectionLabel>
           {prov && <Banner kind={prov.phase === "error" ? "danger" : prov.phase === "done" ? "ok" : "info"} title={prov.phase === "error" ? prov.error ?? "Pairing failed" : prov.phase === "done" ? "Paired" : prov.stage ? PROVISION_STAGE_LABELS[prov.stage] : "Starting…"} />}
+          {!online && <Hint>Pairing needs a connection to the server.</Hint>}
           {!d.body.mesh && <Hint>Not paired with your network yet. Remove the light from Sidus Link first, or reset it.</Hint>}
           <Button kind={d.body.mesh ? "secondary" : "primary"} icon="bluetooth" label={d.body.mesh ? "Run setup again" : "Pair with OpenClapper"} disabled={!state?.proxy || !online || prov?.phase === "running"} onPress={() => request({ type: "provision", device: d.id })} />
           {d.body.mesh && <Button kind="secondary" icon="refresh" label="Pair again (after a reset)" disabled={!state?.proxy || !online || prov?.phase === "running"} onPress={() => request({ type: "provision", device: d.id, fresh: true })} />}
@@ -93,17 +96,17 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
 
       <Block>
         <SectionLabel>Power</SectionLabel>
-        {m.takesBattery && <ListRow icon="plug" title="Runs on" meta={d.body.poweredBy ? all.find((x) => x.id === d.body.poweredBy)?.name ?? "A battery that is gone (socket)" : "A socket"} onPress={online ? () => setPowerOpen(true) : undefined} />}
+        {m.takesBattery && <ListRow icon="plug" title="Runs on" meta={d.body.poweredBy ? all.find((x) => x.id === d.body.poweredBy)?.name ?? "A battery that is gone (socket)" : "A socket"} onPress={() => setPowerOpen(true)} />}
         {m.powers && <ListRow icon="battery" title="Powers" meta={powers.length ? powers.map((x) => x.name).join(", ") : "Nothing"} />}
         {!m.takesBattery && !m.powers && <Hint>{m.states.some((s) => s.id === "battery") ? "Its own battery." : "Its own power."}</Hint>}
       </Block>
 
       <Block>
         <SectionLabel>Device</SectionLabel>
-        <Row label="Name"><Input value={name ?? d.name} onChangeText={setName} onEndEditing={rename} onSubmitEditing={rename} maxLength={120} editable={online} /></Row>
+        <Row label="Name"><Input value={name ?? d.name} onChangeText={setName} onEndEditing={rename} onSubmitEditing={rename} maxLength={120} /></Row>
         <Button kind="secondary" icon={d.body.asleep ? "sun" : "moon"} label={d.body.asleep ? "Wake" : "Sleep"} onPress={() => toggleSleep(d)} />
         <Hint>An asleep device gets no connection attempts until it is woken. It takes effect at once, also offline.</Hint>
-        <Button kind="danger" icon="trash" label="Delete" disabled={!online} onPress={() => void remove()} />
+        <Button kind="danger" icon="trash" label="Delete" onPress={() => void remove()} />
         <Hint>{m.pairing}</Hint>
       </Block>
 
