@@ -75,6 +75,8 @@ function Chips({ chips }: { chips: ShotChip[] }) {
   if (!chips.length) return null;
   return (
     <View style={[s.chips, { height: Math.ceil(type("caption").lineHeight! * fontScale) + 5 }]}>
+      {/* Stands first in the line, so that a chip as wide as the line wraps, too. */}
+      <View style={s.chipsStart} />
       {chips.map((p) => (
         <View key={p.name} style={s.chip}>
           {"yes" in p ? <><Icon name={p.yes ? "check" : "close"} size={14} /><Text style={s.chipText} numberOfLines={1}>{p.name}</Text></> : <Text style={s.chipText} numberOfLines={1}><Text style={{ color: c.textDim }}>{p.name} </Text>{p.value}</Text>}
@@ -235,7 +237,8 @@ const useStyles = makeStyles((c) => ({
   whenAt: { ...type("body", "bold"), ...num, color: c.text },
   whenMin: { ...type("caption"), ...num, color: c.textDim },
   chips: { flexDirection: "row", flexWrap: "wrap", alignContent: "flex-start", columnGap: 6, rowGap: 8, overflow: "hidden", flex: 1, minWidth: 0 },
-  chip: { maxWidth: "100%", flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 1, borderRadius: RADIUS.pill, borderWidth: 1.5, borderColor: c.border },
+  chipsStart: { width: 1, height: "100%", marginRight: -7 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 9, paddingVertical: 1, borderRadius: RADIUS.pill, borderWidth: 1.5, borderColor: c.border },
   chipText: { ...type("caption", "semibold"), color: c.text, flexShrink: 1 },
   tile: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: RADIUS.sm, borderWidth: 2, borderStyle: "dashed", borderColor: c.border },
   heading: { paddingVertical: 2 },
