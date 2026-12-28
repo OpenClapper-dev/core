@@ -96,7 +96,7 @@ A tab of its own (`shotlist`; put it among the device's tabs in its Settings or 
 - **Cards:** the picture across the width with the light on it, done and skipped as a large mark with the word, a bar with ID, name, Set, start, duration and mark; two a row where there is room. The order is changed in the list.
 - **The order:** on a phone in **Arrange**, a mode from the header's menu: all rows with a grip and their menu (how long it takes, add a block after this, move to the top, remove) in place of the mark. On a tablet by the grip in the row, while all rows are shown.
 - **Add shots** (`AddShots.tsx`): Files in a sheet, narrowed to the shots that are not in the list: the project's folders, a search, and filters: Skipped, Left or Done in a list (any, or one), and the project's saved filters. A tap selects, several at once; they go to the end in the order they were selected.
-- **How long it takes:** usual durations, five minutes back and forth, "No duration", and what the plan says (light, window, when, what is wrong). A block's sheet also has its name (typed or a usual one), Delete and Done.
+- **How long it takes:** usual durations, five minutes back and forth, "No duration", and what the plan says (light, window, when, what is wrong). A block's sheet also has its name (typed or a usual one), Delete and "Mark as done".
 
 ### The shot's sheet
 

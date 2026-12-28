@@ -201,9 +201,11 @@ export function DurSheet({ row, title, online, planLine, onPatch, onTick, onRemo
   onPatch: (c: { minutes?: number | null; name?: string }) => void; onTick: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const s = useStyles();
-  const [name, setName] = useState(row.kind === "block" ? row.name : "");
-  useEffect(() => { if (row.kind === "block") setName(row.name); }, [row.kind === "block" ? row.name : ""]);
-  const commitName = (n = name) => { if (row.kind === "block" && n !== row.name) onPatch({ name: n.slice(0, MAX_BLOCK_NAME) }); };
+  // A new block is called "Block": its field is empty, so nothing has to be deleted before typing.
+  const stored = row.kind === "block" ? row.name : "", shown = stored === "Block" ? "" : stored;
+  const [name, setName] = useState(shown);
+  useEffect(() => setName(shown), [shown]);
+  const commitName = (n = name.trim()) => { if (n && n !== stored) onPatch({ name: n.slice(0, MAX_BLOCK_NAME) }); };
   return (
     <Sheet visible title={title} onClose={() => { commitName(); onClose(); }} height={0.7} keep="shotlist.duration" doneLabel="Done" onDone={() => { commitName(); onClose(); }}>
       {row.kind === "block" && (
@@ -218,7 +220,7 @@ export function DurSheet({ row, title, online, planLine, onPatch, onTick, onRemo
       {!online && <Text style={s.dim}>Changing a duration needs a connection; the marks work offline.</Text>}
       <Button kind="secondary" label="No duration" disabled={!online || row.minutes == null} onPress={() => onPatch({ minutes: null })} />
       {row.kind === "block" && <View style={s.sheetActions}>
-        <Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.state === "done" ? "secondary" : "primary"} icon="check" label={row.state === "done" ? "Done: undo" : "Done"} onPress={onTick} style={{ flex: 1 }} />
+        <Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind="secondary" icon={row.state === "done" ? "circle" : "check"} label={row.state === "done" ? "Mark as left" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} />
       </View>}
     </Sheet>
   );
