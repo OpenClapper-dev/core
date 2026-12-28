@@ -52,6 +52,25 @@ export function useLibraryMap(): Map<string, FileRec> {
 /** Puts a file the server answered with into the copy on the phone (a shot after its lists changed). */
 export const takeFile = (file: FileRec) => store.set((l) => (l ? { ...l, files: l.files.some((f) => f.id === file.id) ? l.files.map((f) => (f.id === file.id ? { ...f, ...file, values: file.values ?? f.values } : f)) : [file, ...l.files] } : l));
 
+// Files with a change of this phone on its way: what is shown of them is ahead of the server, so nothing read meanwhile replaces it.
+const held = new Map<string, number>();
+/** Says that a change of a file is on its way; the answer says that it is settled. */
+export function holdFile(id: string): () => void {
+  held.set(id, (held.get(id) ?? 0) + 1);
+  return () => { const n = held.get(id)! - 1; if (n) held.set(id, n); else held.delete(id); };
+}
+/** The types the library holds whole, which `GET /api/files/:id` can replace one by one (the others are kept without their bodies). */
+const WHOLE = ["shot", "set", "location", "progression", "shotlist"];
+/** Reads a file again that was changed elsewhere (live.ts); one the library does not know brings the whole library. */
+export async function rereadFile(id: string): Promise<void> {
+  const had = libraryFile(id);
+  if (!had) return loadLibrary();
+  if (!WHOLE.includes(had.type) || !canCall()) return;
+  const file = await getFile(id).catch(() => null), now = libraryFile(id);
+  // An answer from before what is here already (its own change was quicker) is dropped.
+  if (file && now && !held.has(id) && (file.updated_at ?? "") >= (now.updated_at ?? "")) takeFile(file);
+}
+
 /** A file of the loaded library by id (for the names of references). */
 export const libraryFile = (id: string) => store.get()?.files.find((f) => f.id === id) ?? null;
 /** Stored values of a file of the library. */
@@ -95,7 +114,8 @@ export function loadLibrary(): Promise<void> {
         listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
         listFiles(root, { type: `flow,timeline,board,script,${BREAKDOWN_TYPES.join()}`, values: true }),
       ]);
-      store.set({ projectId: project.id, files: [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named], loaded: new Date().toISOString() });
+      const files = [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named].map((f) => (held.has(f.id) ? libraryFile(f.id) ?? f : f));
+      store.set({ projectId: project.id, files, loaded: new Date().toISOString() });
       if (settings.get().keepProject) void keepOnPhone();
     } catch (e) { log("warn", "media load failed", e); }
   })().finally(() => { loading = null; for (const cb of loadListeners) cb(false); });

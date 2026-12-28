@@ -20,7 +20,7 @@ A block **without minutes** only structures the list: it is drawn as a heading l
 
 The Worker checks that the items are shots and the target a location (`refTargets`); a shot binned or deleted later stays as a missing reference and is shown as "a shot that is gone", which can be removed from the list.
 
-**Two clients on one list.** What an entry carries is changed entry by entry ([API](../api.md#the-entries-of-a-list)): a mark on set and an edit in the Studio never undo each other. What the list is (its day, its rows, their order, the blocks' names) is saved whole by the general file route: of two such saves at the same moment the later one stands.
+**Two clients on one list.** Each shows what the other changes within a moment: the Studio always, the phone while its Shot list tab is in front (`src/media/live.ts`, on the project's socket, [API](../api.md)). What an entry carries is changed entry by entry ([API](../api.md#the-entries-of-a-list)): a mark on set and an edit in the Studio never undo each other. What the list is (its day, its rows, their order, the blocks' names) is saved whole by the general file route: of two such saves at the same moment the later one stands.
 
 ## The day: light and forecast
 

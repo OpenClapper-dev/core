@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { fetchForecast, localDate, readShotList, shotListBody, shotListRefs, withValues, type Forecast, type KeptFilter, type ListFilter, type ShotListDoc, type ShotState } from "@openclapper/model";
 import { ApiError, canCall, getFile, isRejection, putFile, setEntries, type FileRec } from "../api";
-import { takeFile } from "../media/library";
+import { holdFile, takeFile } from "../media/library";
 import { log } from "../log";
 import { isOfflineMode } from "../net";
 import { persisted } from "../store";
@@ -92,11 +92,12 @@ function send(f: FileRec, next: ShotListDoc, name: string | undefined, run: () =
   const body = shotListBody(next) as unknown as Record<string, unknown>, refs = shotListRefs(next);
   takeFile({ ...f, ...(name !== undefined ? { name } : {}), body, refs });
   under++;
+  const settle = holdFile(f.id);
   const mine = line.then(run).then((file) => { if (--under === 0) takeFile(file); }, async (e: unknown) => {
     // What was shown is not what is stored: back to that, as far as it can be read.
     if (--under === 0) takeFile(await getFile(f.id).catch(() => f));
     throw e;
-  });
+  }).finally(settle);
   line = mine.catch(() => undefined);
   return mine;
 }
