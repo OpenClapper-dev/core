@@ -10,7 +10,7 @@ import {
   type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
 } from "@openclapper/design";
 import {
-  attachedTo, belongings, canGroup, canLane, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections,
+  attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections,
   type FilterBody, type FilterGroup, type SortKey,
 } from "@openclapper/model";
 import type { FileRec, Root } from "./api";
@@ -170,7 +170,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     const holding = holdersOf(visible, offered);
     return visible.filter((f) => kindOf(f.type).holds && (holding.has(f.id) || offered(f)));
   }, [visible, offers]);
-  const belongsTo = useMemo(() => belongings(defs, all), [files]);
+  const belongsTo = useMemo(() => belongings(defs, all), [files]), entriesOf = useMemo(() => entriesIn(all), [files]);
   const filtering = ruleCount(rules) > 0;
   // Lanes and a map show no folders, so a browser of some types looks through them.
   const through = !!offer && (view === "lanes" || view === "map");
@@ -181,7 +181,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const texts = (f: FileRec) => { const c = collectionBeside(f); return [f.name, ...read.texts(f).map((v) => v.text), ...(c ? [labelOf(c)] : [])]; };
   const matches = (f: FileRec) => evaluate(rules, {
     name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null,
-    valueOf: (id) => { const d = defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongsTo(f.id),
+    valueOf: (id) => { const d = defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongsTo(f.id), entriesOf: () => entriesOf(f.id),
   });
   /** Rules about what a collection does not have itself but its photos do: they are asked, or every collection would be "without a Set". */
   const asksPhotos = (g: FilterGroup): boolean => g.rules.some((r) => (isGroup(r) ? asksPhotos(r) : r.field === "taken" || r.field === "aov" || (r.field.startsWith("p:") && !defs.some((d) => `p:${d.id}` === r.field && attachedTo(d.def, "collection")))));

@@ -1,5 +1,5 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
-import type { BreakdownPlan, BreakdownState, FrameValues, PhotoFrame } from "@openclapper/model";
+import type { BreakdownPlan, BreakdownState, EntryChange, FrameValues, PhotoFrame } from "@openclapper/model";
 import { LocksLeft, pageShown } from "./lockLeft.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
@@ -137,6 +137,8 @@ export const releaseFile = (id: string, container: string | null = null) => send
 export const fetchUses = (id: string) => get<{ uses: FileUse[] }>(`/api/files/${id}/uses`).then((x) => x.uses);
 export const putFile = (id: string, body: Record<string, unknown>) => send<{ file: FileRec }>("PUT", `/api/files/${id}`, body).then((x) => x.file);
 export const createFile = (r: Root, id: string, body: Record<string, unknown>) => putFile(id, { ...rootBody(r), ...body });
+/** What entries of a list carry in it (minutes, a state): changes these values of these entries and nothing else. */
+export const setEntries = (id: string, changes: EntryChange[]) => send<{ file: FileRec; missing: string[] }>("POST", `/api/files/${id}/entries`, { changes });
 export const moveFiles = (ids: string[], container: string | null) => send<unknown>("POST", "/api/files/move", { ids, container });
 export const binFiles = (ids: string[]) => send<unknown>("POST", "/api/files/bin", { ids });
 export const restoreFiles = (ids: string[]) => send<{ restored: string[]; to_top: string[] }>("POST", "/api/files/restore", { ids });

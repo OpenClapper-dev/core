@@ -1,6 +1,7 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, MAX_BULK, MAX_CONTAINER_DEPTH, MAX_FILE_NAME,
   insideError, nameError, placementError, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
+import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
@@ -432,7 +433,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
    * Upsert a file: JSON { type, project_id | home (both on create only), name?, container?,
    * internal_of? (create only), body?, body_version?, refs? }. What is absent is kept; a new file
    * gets its type's default name and empty body. `container` null is the top level. `refs`, when
-   * sent, replaces the file's references. A file's type and root never change.
+   * sent, replaces the file's references; what a list's entries carry stays (entries.ts). A file's type and root never change.
    */
   r.on("PUT", "/api/files/:id", async (ctx, { id }) => {
     const { env, request, tenant } = ctx;
@@ -511,14 +512,15 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const system = stored ? [] : await systemStatements(env, root.projectId, t.type, tenant.userId, at);
     const stmts: D1PreparedStatement[] = [...system];
     if (stored) {
-      stmts.push(env.DB.prepare("UPDATE files SET name = ?2, container = ?3, updated_at = ?4, body = coalesce(?5, body), body_version = coalesce(?6, body_version) WHERE id = ?1")
+      // A list's save leaves what its entries carry alone: that is changed entry by entry (entries.ts).
+      stmts.push(env.DB.prepare(`UPDATE files SET name = ?2, container = ?3, updated_at = ?4, body = coalesce(${t.entries ? keptOwn("?5", t.entries) : "?5"}, body), body_version = coalesce(?6, body_version) WHERE id = ?1`)
         .bind(fid, name, container, at, save ? JSON.stringify(save.body) : null, save?.version ?? null));
     } else {
       stmts.push(env.DB.prepare(
         "INSERT INTO files (id, project_id, home_of, type, name, container, internal_of, created_by, created_at, body, body_version) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
       ).bind(fid, root.projectId, root.userId, t.type, name, container, internalOf, tenant.userId, at, JSON.stringify(save!.body), save!.version));
     }
-    if (save?.refs) stmts.push(...writeRefs(env, fid, save.refs));
+    if (save?.refs) stmts.push(...(stored && t.entries ? writeEntryRefs(env, fid, save.refs, t.entries) : writeRefs(env, fid, save.refs)));
     // What changes inside a file under its parent's lock changes the parent: its watchers read it again.
     if (underParent) stmts.push(env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(parent!.id, at));
     if (fitted) stmts.push(...fitted.stmts);

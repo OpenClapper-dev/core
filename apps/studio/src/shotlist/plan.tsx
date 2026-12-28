@@ -10,7 +10,7 @@ export const lightLabel = (l: Light | null) => (l ? LIGHT_LABELS[l] : "Any time"
 /** A span of minutes; nothing planned reads "0 min". */
 export const span = (m: number) => (m <= 0 ? "0 min" : fmtLeft(m));
 export const spans = (ws: readonly (readonly [number, number])[]) => ws.map((w) => `${clockOf(w[0])}–${clockOf(w[1])}`).join(", ");
-/** The blocks offered by name, with a usual duration; any other name can be typed. */
+/** The blocks offered by name, with a usual duration to pick; a new one starts without. */
 export const BLOCK_NAMES: [string, number][] = [["Pause", 15], ["Lens switch", 15], ["Meal", 30], ["Company move", 30], ["Rework the scene", 30]];
 
 /** The light a shot needs as every row, card and budget names it: the band's colour, an icon and the word. */

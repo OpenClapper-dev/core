@@ -10,6 +10,7 @@ import { registerSketchRoutes } from "./sketches.ts";
 import { registerCheckpointRoutes } from "./checkpoints.ts";
 import { registerBreakdownRoutes } from "./breakdowns.ts";
 import { registerDeviceRoutes } from "./devices.ts";
+import { registerEntryRoutes } from "./entries.ts";
 import { registerExtensionRoutes } from "./extensions.ts";
 import { registerFileRoutes } from "./files.ts";
 import type { Ctx } from "./index.ts";
@@ -56,6 +57,7 @@ router.on("GET", "/api/me", async ({ env, identity }) => {
 });
 registerProjectRoutes(router);
 registerFileRoutes(router);
+registerEntryRoutes(router);
 registerPropertyRoutes(router);
 registerSketchRoutes(router);
 registerCheckpointRoutes(router);

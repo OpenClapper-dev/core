@@ -3,7 +3,7 @@ import { getSession, getToken, setSession } from "./auth";
 import { API_URL, isConfigured } from "./config";
 import { log } from "./log";
 import { isOfflineMode, markOnline } from "./net";
-import type { CaptureFrame, PhotoFrame } from "@openclapper/model";
+import type { CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
 
 /**
  * The phone's client of the Worker (docs/api.md): sign-in, projects, files, photos, devices. Every
@@ -143,6 +143,8 @@ export const putLockedFile = (id: string, holder: string, f: Parameters<typeof p
 /** Take or renew a lockable file's edit lock (it holds 60 s); 423 with the lock when someone else holds it. */
 export const lockFile = (id: string, holder: string) => call<{ lock: { by: string | null; until: string } }>(`/api/files/${id}/lock`, { method: "POST", body: { holder } }).then((r) => r.lock);
 export const unlockFile = (id: string, holder: string) => call<unknown>(`/api/files/${id}/lock?holder=${encodeURIComponent(holder)}`, { method: "DELETE" });
+/** What entries of a list carry in it (minutes, a state): changes these values of these entries and nothing else. `missing`: entries that are not in the list any more. */
+export const setEntries = (id: string, changes: EntryChange[]) => call<{ file: FileRec; missing: string[] }>(`/api/files/${id}/entries`, { method: "POST", body: { changes } });
 export const moveFiles = (ids: string[], container: string | null) => call<unknown>("/api/files/move", { method: "POST", body: { ids, container } });
 /** Property values of one file (null removes one) → the file's values after. */
 export const putValues = (id: string, values: Record<string, unknown>) => call<{ values: Record<string, unknown> }>(`/api/files/${id}/properties`, { method: "PUT", body: { values } }).then((r) => r.values);

@@ -2,12 +2,13 @@
  * Filters (docs/rewrite/07-organisation.md, "Finding and bulk editing"): a saved query over the files
  * of a project, itself a file of the type `filter`. A group of rules joined by all or any; groups
  * nest, so "A and (B or C)" can be said. Rules test the system properties, a photo's facts, any
- * property of the catalogue, and what a file belongs to (relations.ts). Evaluated by every client on what it loaded, the same way everywhere.
+ * property of the catalogue, what a file belongs to (relations.ts) and what it carries in a list (entries.ts). Evaluated by every client on what it loaded, the same way everywhere.
  */
+import { entryField, entryValue, type EntryOf } from "./entries.ts";
 import { OWNER_TYPES, type OwnerType } from "./relations.ts";
 import { fold, isEmptyValue, LIGHT_LABELS, LIGHTS, type PropertyDef } from "./properties.ts";
 
-export type FilterKind = "text" | "number" | "date" | "enum" | "set" | "ref" | "belongs" | "presence";
+export type FilterKind = "text" | "number" | "date" | "enum" | "set" | "ref" | "belongs" | "entry" | "presence";
 export type FilterOp =
   | "is" | "is_not" | "in" | "not_in"
   | "contains" | "not_contains"
@@ -15,7 +16,11 @@ export type FilterOp =
   | "before" | "after" | "within"
   | "empty" | "not_empty";
 
-export interface FilterRule { field: string; op: FilterOp; value?: unknown }
+export interface FilterRule {
+  field: string; op: FilterOp; value?: unknown;
+  /** Of a rule about what a file carries in a list: the one list that is asked (its id); absent: any. */
+  list?: string;
+}
 export interface FilterGroup { match: "all" | "any"; rules: (FilterRule | FilterGroup)[] }
 export const isGroup = (r: FilterRule | FilterGroup): r is FilterGroup => "rules" in r;
 
@@ -30,6 +35,7 @@ export const OPS_BY_KIND: Record<FilterKind, readonly FilterOp[]> = {
   set: ["in", "not_in", "empty", "not_empty"],
   ref: ["in", "not_in", "empty", "not_empty"],
   belongs: ["in", "not_in"],
+  entry: ["in", "not_in"],
   presence: ["empty", "not_empty"],
 };
 export const OP_LABELS: Record<FilterOp, string> = {
@@ -38,7 +44,7 @@ export const OP_LABELS: Record<FilterOp, string> = {
 };
 
 /** A field a rule can test. Property fields are "p:<definition id>". */
-export interface FilterField { id: string; label: string; kind: FilterKind; options?: { id: string; label: string }[] }
+export interface FilterField { id: string; label: string; kind: FilterKind; options?: { id: string; label: string }[]; /** Of the kind "entry": the lists that can be asked. */ lists?: { id: string; label: string }[] }
 export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "name", label: "Name", kind: "text" },
   { id: "type", label: "Type", kind: "enum" },
@@ -53,6 +59,7 @@ export const SYSTEM_FIELDS: readonly FilterField[] = [
   { id: "belongs:location", label: "Belongs to location", kind: "belongs" },
   { id: "belongs:timeline", label: "Belongs to timeline", kind: "belongs" },
   { id: "belongs:board", label: "Belongs to board", kind: "belongs" },
+  { id: "entry:shotlist:state", label: "State in a shot list", kind: "entry" },
 ];
 /** The type whose files a "belongs to" field is asked about, else null. */
 export const ownerOf = (field: string): OwnerType | null => OWNER_TYPES.find((t) => field === `belongs:${t}`) ?? null;
@@ -72,9 +79,13 @@ export interface Filterable {
   valueOf: (id: string) => unknown;
   /** Every shot, scene, set, location and timeline the file belongs to (`belongings`). */
   belongsTo: () => Iterable<string>;
+  /** The lists the file is an entry of, with what it carries there (`entriesIn`). */
+  entriesOf: () => readonly EntryOf[];
 }
 
-function fieldValue(f: Filterable, id: string): unknown {
+function fieldValue(f: Filterable, id: string, list?: string): unknown {
+  const entry = entryField(id);
+  if (entry) return f.entriesOf().filter((e) => e.type === entry.type && (!list || e.list === list)).map((e) => entryValue(entry.field, e.data));
   switch (id) {
     case "name": return f.name;
     case "type": return f.type;
@@ -95,7 +106,7 @@ const momentOf = (f: Filterable, id: string): unknown => (id === "created" ? f.c
 const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]);
 
 export function evaluateRule(r: FilterRule, f: Filterable, now = Date.now()): boolean {
-  const v = fieldValue(f, r.field);
+  const v = fieldValue(f, r.field, r.list);
   const blank = isEmptyValue(v);
   switch (r.op) {
     case "empty": return blank;
@@ -133,7 +144,7 @@ export function evaluate(g: FilterGroup, f: Filterable): boolean {
 }
 
 const OPS = new Set(Object.values(OPS_BY_KIND).flat());
-const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|scene|set|location|timeline|board)|p:[0-9a-f-]{36})$/i;
+const FIELD_ID = /^(name|type|created|updated|container|taken|aov|belongs:(shot|scene|set|location|timeline|board)|entry:shotlist:state|p:[0-9a-f-]{36})$/i;
 const MAX_RULES = 100;
 
 /** Null when a filter's body is well formed, else what is wrong (it does not check that the properties it names exist: a deleted one just matches as empty). */
@@ -154,6 +165,7 @@ export function filterError(body: Record<string, unknown>): string | null {
       const rule = r as Record<string, unknown>;
       if (typeof rule.field !== "string" || !FIELD_ID.test(rule.field)) return "a rule names a field";
       if (typeof rule.op !== "string" || !OPS.has(rule.op as FilterOp)) return "a rule has an operator";
+      if (rule.list !== undefined && (typeof rule.list !== "string" || rule.list.length > 40)) return "a rule asks one list";
       if (rule.value !== undefined && JSON.stringify(rule.value).length > 2000) return "a rule's value is too large";
     }
     return null;

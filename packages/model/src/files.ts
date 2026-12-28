@@ -8,6 +8,7 @@
  * A type is registered once (`registerFileType`). The core registers its own in types.ts; an
  * extension registers what it brings from its own entry point, so nothing here imports one.
  */
+import type { EntryList } from "./entries.ts";
 
 /** A project, or the account home of one user (files that follow a person into every project). */
 export const ROOT_KINDS = ["project", "home"] as const;
@@ -44,7 +45,7 @@ export function binDaysLeft(deletedAt: string, now = Date.now()): number {
 
 /**
  * What a pointer from one file to another is for. Nothing is stored on a reference but its order
- * and, where the kind needs it, a small `data` (whether a shot of a shot list is done).
+ * and, where the kind needs it, a small `data` (what a shot carries in a shot list, entries.ts).
  */
 export const REF_KINDS = ["content", "item", "clip", "base", "placed", "property", "target"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
@@ -81,6 +82,8 @@ export interface FileType {
    * shot); never a file of its own, so it cannot be released. Absent: anywhere its roots allow.
    */
   insideOf?: readonly string[];
+  /** Its entries carry values of their own in it (a shot in a shot list: entries.ts). A save keeps those of entries it has already. */
+  entries?: EntryList;
   /** Edited by one person at a time (05-composition.md): a save needs the edit lock, when someone holds it. */
   lockable?: boolean;
   /** Whoever edits it uploads a picture of it with its saves (a sketch, a board, a progression, a timeline): its render and its thumbnail. */

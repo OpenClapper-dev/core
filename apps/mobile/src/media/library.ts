@@ -85,7 +85,7 @@ export function loadLibrary(): Promise<void> {
       // Everything with its property values: a composed one can read any file (#609). Folders, collections, the property definitions and what each type is shown as (naming) with their bodies.
       // Sketches without their bodies (those can be large): a sketch's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; sketches made inside a shot or a progression too (internal).
-      // INTERIM (#617): shot lists the same way, so a list reads offline.
+      // Shot lists the same way, so a list reads offline.
       // Boards by name too: their page shows their picture. Flows and timelines without their bodies, so Files and a shot's content name them offline; a shortcut with what it opens.
       // So are scripts, and what their breakdown makes: that is a name and values and nothing else (#619).
       // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.

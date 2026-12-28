@@ -16,7 +16,7 @@ import { BREAKDOWN_LABELS, BREAKDOWN_TYPES, ELEMENT_TYPES } from "./breakdown.ts
 import { emptyScript, forgetInScript, remapScript, scriptError, scriptRefs, type ScriptBody } from "./script.ts";
 import { defaultPattern, definitionError, MAX_DIGITS } from "./properties.ts";
 import { deviceKind } from "./extensions.ts";
-import { emptyShotList, shotListError } from "./shotlist.ts";
+import { emptyShotList, SHOT_ENTRIES, shotListError } from "./shotlist.ts";
 
 const noKeys = (body: Body, what: string): string | null => {
   const extra = Object.keys(body);
@@ -442,12 +442,12 @@ export const BREAKDOWN_FILE_TYPES: readonly FileType[] = BREAKDOWN_TYPES.map((ty
 BREAKDOWN_FILE_TYPES.forEach(registerFileType);
 
 /**
- * INTERIM (#617): a shot list, one shooting day (shotlist.ts): its date and note in the body, its shots in shooting
- * order as "item" references (data `{ done }`), its location as one "target" reference.
+ * A shot list, one shooting day (shotlist.ts): its date, note, crew call and blocks in the body, its shots in shooting
+ * order as "item" references (data: their entry values), its location as one "target" reference.
  */
 export const SHOTLIST: FileType = {
   type: "shotlist", label: "Shot list", plural: "Shot lists", roots: ["project"], refs: ["item", "target"], version: 1,
-  refTargets: { item: ["shot"], target: ["location"] },
+  refTargets: { item: ["shot"], target: ["location"] }, entries: SHOT_ENTRIES,
   empty: () => emptyShotList() as unknown as Body,
   check: (body, refs) => shotListError(body, refs),
 };

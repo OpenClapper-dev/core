@@ -3,6 +3,7 @@
  * must agree on about files. It replaces `@openclapper/vocab` step by step; the two never mix.
  */
 export * from "./files.ts";
+export * from "./entries.ts";
 export * from "./types.ts";
 export * from "./holds.ts";
 export * from "./exif.ts";
@@ -23,7 +24,6 @@ export * from "./layout.ts";
 export * from "./extensions.ts";
 export * from "./daylight.ts";
 export * from "./weather.ts";
-// INTERIM (#617): the shot list.
 export * from "./shotlist.ts";
 export * from "./pattern.ts";
 export * from "./values.ts";
