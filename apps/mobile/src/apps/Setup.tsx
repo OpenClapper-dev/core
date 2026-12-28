@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentType, type ReactElement } from "react";
 import { BLACKOUT_TINTS, FRAME_COLOURS, FRAME_WIDTHS, REFERENCE_STEPS } from "@openclapper/model";
-import { allLayouts, chooseLayout, copyLayoutToChange, editLayout, ownLayouts, useLayout } from "../camera/layouts";
+import { allLayouts, chooseLayout, copyLayoutToChange, editLayout, useLayout, useOwnLayouts } from "../camera/layouts";
 import { Pressable, Share, Text, View } from "react-native";
 import { changePassword, signOut } from "../api";
 import { isSignedIn, onAuthChange, signedInEmail } from "../auth";
@@ -244,13 +244,13 @@ function PrefSeg<K extends keyof Prefs>({ k, label, options, hint }: { k: K; lab
 function PendingNote() {
   const pending = usePrefsPending();
   const email = useEmail();
-  return <Block><Hint>{!email ? "Kept on this device until you sign in; then they follow your account." : pending ? "Changed here; saved to your account at the next sync." : "Saved with your account: the same in the Studio and on your other devices."}</Hint></Block>;
+  return <Block><Hint>{!email ? "Kept on this device until you sign in; then they follow your account." : pending ? "Changed here; not saved to your account yet." : "Saved with your account: the same in the Studio and on your other devices."}</Hint></Block>;
 }
 
 function CameraPage({ back }: { back: () => void }) {
   const local = settings.use();
   const { layout } = useLayout();
-  const own = ownLayouts.use();
+  const own = useOwnLayouts();
   const { c } = useTheme();
   const look = layout.body.look, opts = layout.body.options;
   const edit = (p: Parameters<typeof editLayout>[1]) => editLayout(layout.id, p);
@@ -267,7 +267,7 @@ function CameraPage({ back }: { back: () => void }) {
       {allLayouts().map((l) => <ListRow key={l.id} icon={l.builtin ? "lock" : "camera-layout"} title={l.name} meta={l.builtin ? "Built in" : undefined} selected={layout.id === l.id} trailing={null} onPress={() => chooseLayout(l.id)} />)}
       <Block><Hint>{own.length ? "Its controls are arranged in the Studio (Camera layouts)." : "Layouts of your own are made in the Studio (Camera layouts)."}</Hint></Block>
       {layout.builtin ? (
-        <Block><Hint>{`“${layout.name}” is built in and cannot be changed.`}</Hint><Button kind="secondary" icon="copy" label="Duplicate to change" onPress={() => void copyLayoutToChange(layout)} /></Block>
+        <Block><Hint>{`“${layout.name}” is built in and cannot be changed.`}</Hint><Button kind="secondary" icon="copy" label="Duplicate to change" onPress={() => copyLayoutToChange(layout)} /></Block>
       ) : (
         <>
           <Block>

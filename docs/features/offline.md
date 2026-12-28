@@ -21,13 +21,15 @@ Every change of a file goes through one outbox (#630): kept on the phone first (
 | `packages/model/src/fields.ts` | A file's fields: reading one, laying changes over a file, and bringing them together with what the server has now (tested) |
 | `ops.ts` | The order, what waits for what, how it lies over the files (tested) |
 | `outbox.ts` | `change`, `make`, `remove`, `sent`; the sending; the notices |
-| `words.ts` | What a change is called (tested) |
+| `words.ts`, `names.ts` | What a change is called (tested) |
 
-**What works offline:** names, property values, the folder or collection of a photo, the content of a shot, a set or a location, everything of a shot list (order, shots, blocks, minutes, marks, day, crew call, location), flows, new files (shots, sets, locations, shot lists, flows, folders, collections), a photo to the recycle bin.
+Some files go another way than the file route (`addSender`): a device is added and given a battery by the hardware routes, which keep one battery to one light; the device's own record is found by registering.
 
-**What needs a connection**, and says so on its control: the editors of sketches, boards and frames, so also a new sketch and a new board; running a flow through another device; maps and a new forecast.
+**What works offline:** names, property values, the folder or collection of a photo, the content of a shot, a set or a location, everything of a shot list (order, shots, blocks, minutes, marks, day, crew call, location), flows, new files (shots, sets, locations, shot lists, flows, folders, collections), a photo to the recycle bin; of the account: a device's name, power source, Keep on, Sleep, adding and deleting one ([hardware](hardware.md)), importing a remote, a camera layout's look, options and copy, this device's name, tabs and layout, the preferences.
 
-- **The library stays as the server had it** (`media/library.ts`, one copy per project): what waits is laid over it when it is shown. So a list read again never takes a change away, and one that is undone leaves the file as it was.
+**What needs a connection**, and says so on its control: pairing a light; the editors of sketches, boards and frames, so also a new sketch and a new board; running a flow through another device; maps and a new forecast.
+
+- **The library stays as the server had it** (`media/library.ts`, one copy per project): what waits is laid over it when it is shown. So a list read again never takes a change away, and one that is undone leaves the file as it was. The files of the account home that the phone keeps (devices, remotes, layouts) work the same way (`media/homeFiles.ts`); so do this device's own record and the preferences, which the outbox calls by what they are, since the phone may not know their ids yet.
 - **Only changed fields are sent.** Before a change goes, the file is read as it is now; the fields changed here are written into it, the others stay as they are there.
 - **Order:** the changes of one file go one after the other; a change that names a file the server does not have yet (a photo moved into a folder made offline, a photo still in the upload queue) waits for that file. Nothing else waits for it.
 - **An answer that was lost** (the connection drops after the server saved) makes nothing twice: a new file is looked for before it is made again.

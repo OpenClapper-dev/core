@@ -4,18 +4,19 @@ import { isSignedIn, onAuthChange } from "./auth";
 import { syncDevice } from "./device";
 import { log } from "./log";
 import { checkByClock, checkServer, isOnline, onOnlineChange } from "./net";
+import { flush } from "./outbox/outbox";
 import { syncPrefs } from "./prefs";
 import { syncProjects } from "./projects";
 
 /**
  * Brings the phone and the server in line: projects first (a project made on the phone must exist
- * before its photos), then the preferences, the device, and whatever else registered a step (the
- * upload queue). Runs at start, on sign-in, when the app comes to the front and when the server answers
+ * before its photos), then the preferences and the device, what was changed here (the outbox), and
+ * whatever else registered a step (the upload queue, reading files again). Runs at start, on sign-in, when the app comes to the front and when the server answers
  * again. Whether it does is asked every CLOCK_MS while the app is in front (net.ts says when that takes a request).
  */
 const CLOCK_MS = 15_000;
 const steps: (() => Promise<void>)[] = [];
-/** Adds a step that runs after projects, preferences and device. */
+/** Adds a step that runs after projects, preferences, device and the outbox. */
 export const onSync = (step: () => Promise<void>) => { steps.push(step); };
 
 let running: Promise<void> | null = null;
@@ -25,6 +26,7 @@ export function syncAll(): Promise<void> {
     if (!(await reach())) return;
     await syncProjects();
     await Promise.all([syncPrefs(), syncDevice()]);
+    await flush();
     for (const s of steps) { try { await s(); } catch (e) { log("warn", "sync step failed", e); } }
   })().finally(() => { running = null; });
   return running;

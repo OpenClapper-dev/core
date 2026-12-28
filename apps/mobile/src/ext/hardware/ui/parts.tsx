@@ -1,7 +1,6 @@
 import { Text, View } from "react-native";
 import { modelOf, reconnectScope, TYPE_LABELS, type FixtureLive, type HardwareType } from "@openclapper/ext-hardware";
 import { canCall } from "../../../api";
-import { isOnline } from "../../../net";
 import { catColor, Hint, IconButton, makeStyles, num, toast, Toggle, type, useTheme, type IconName } from "../../../ui";
 import { setAsleep, setKeepOn, type HardwareDevice } from "../library";
 import { request } from "../proxy";
@@ -62,8 +61,8 @@ export function chargeOf(d: HardwareDevice, all: HardwareDevice[], live: (id: st
   return bat ? { charge: t?.battery, minutes: t?.minutesLeft, from: bat.name } : {};
 }
 
-/** Added to what a switch says while the server does not answer: the change is on this phone, not saved there yet. */
-export const savedLater = () => (canCall() && isOnline() ? "" : " · saved to the server when it answers");
+/** Added to what a change says while the server does not answer: it is on this phone, not saved there yet. */
+export const savedLater = () => (canCall() ? "" : " · saved to the server when it answers");
 
 /** Sleep or wake, from any of the phone's views: at once, also offline (library.ts setAsleep). */
 export function toggleSleep(d: HardwareDevice) {

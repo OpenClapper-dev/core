@@ -7,13 +7,14 @@ import { canCall } from "../../api";
 import { device } from "../../device";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
+import { flush } from "../../outbox/outbox";
 import { addRestartCheck } from "../../shell/restart";
 import { toast } from "../../ui";
 import { adapterState, scan } from "./ble/link";
 import { askBluetooth } from "./ble/permissions";
 import { suggestKinds } from "./bt/registry";
 import { hub, watchAppState } from "./hub";
-import { getDevices, getFixtures, onDevicesChange, onEditsSent, syncDevices } from "./library";
+import { getDevices, getFixtures, onDevicesChange, onDeviceSent, syncDevices } from "./library";
 import { forgetGroups, getMeshNetworks, groupsEnabled, setGroupsEnabled } from "./meshNetworks";
 import { pairingFailure } from "./pairingText";
 import { provisionFixture } from "./provisionFlow";
@@ -106,8 +107,9 @@ function handle(r: HardwareRequest) {
   }
 }
 
-// A Sleep, Wake or Keep on made on this phone reached the server: the proxy (here or on another phone) takes the list again.
-onEditsSent(() => request({ type: "sync" }));
+// A change of a device made on this phone reached the server: the proxy (here or on another phone) takes the list again, once for several.
+let tell: ReturnType<typeof setTimeout> | undefined;
+onDeviceSent(() => { clearTimeout(tell); tell = setTimeout(() => request({ type: "sync" }), 300); });
 
 /** Everything on the channel: requests (acted on only while this phone is the proxy) and other phones' reports. */
 onChannel(HARDWARE_CHANNEL, (m) => {
@@ -285,6 +287,8 @@ async function provision(deviceId: string, fresh: boolean) {
   // The light's place in the network is stored on the server as it is paired: without it the address could be handed out twice.
   if (!canCall()) { state({ phase: "error", stage: null, resume: false, error: "Pairing needs a connection to the server." }); return; }
   provisioning = true;
+  // A light added a moment ago must be on the server before its place in the network is stored there.
+  await flush();
   await syncDevices();
   const f = getFixtures().find((x) => x.id === deviceId);
   const resume = !!f?.mesh && !fresh;

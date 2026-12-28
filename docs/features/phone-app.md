@@ -27,7 +27,7 @@ One app, five installs side by side, each with its own package id, storage and i
 | --- | --- | --- |
 | Session | Keystore (`src/auth.ts`) | Token, email, user id |
 | Projects, the active one | `projects.ts` | Made offline or without an account and created at the next sync |
-| Preferences | `prefs.ts` | The account's `preferences` file, shared with the Studio. The phone sets theme, collection mark, lens names, asking for a collection's name; it writes back only the keys it knows (`knownPreferences`); a save merges only what was changed here into the file as it is on the server, so the Studio's keys stay. A copy per account works offline |
+| Preferences | `prefs.ts` | The account's `preferences` file, shared with the Studio. The phone sets theme, collection mark, lens names, asking for a collection's name; it writes back only the keys it knows (`knownPreferences`); only what was changed here is sent, key by key ([outbox](offline.md#the-outbox-srcoutbox)), so the Studio's keys stay. A copy works offline |
 | This device | `device.ts` | The `device` file of the account (below) |
 | Offline mode, keeping the project, debug log | `settings.ts` | This phone only |
 | Upload queue, the projects' files, image cache | `media/` | [Capture](capture.md#upload-queue-srcmediaqueuets-rules-in-stepsts-tested); one copy of the files per project |
@@ -45,7 +45,7 @@ The app registers its device itself (`POST /api/devices/register`, [api](../api.
 2. Separate back cameras (wide, ultra-wide, tele): each is opened on its own.
 3. Otherwise the default back camera only.
 
-Each lens keeps its 35 mm equivalent (`focal35`: Camera2's focal length × 43.27 mm ÷ the active sensor diagonal, from the app's module `modules/camera-optics`, #426; the camera library's own `focalLength` is the physical one on Android and is not used as an equivalent; none means no optics frame on it, as in a dev client built before the module). Each capture compares it with the photo's EXIF `FocalLengthIn35mmFilm` and logs a difference over 10 % and its name as the phone calls it (0.5×, 1×, 5×). Renaming the device and changing its tabs save to the file (`PUT /api/files/:id`); offline they wait for the next sync.
+Each lens keeps its 35 mm equivalent (`focal35`: Camera2's focal length × 43.27 mm ÷ the active sensor diagonal, from the app's module `modules/camera-optics`, #426; the camera library's own `focalLength` is the physical one on Android and is not used as an equivalent; none means no optics frame on it, as in a dev client built before the module). Each capture compares it with the photo's EXIF `FocalLengthIn35mmFilm` and logs a difference over 10 % and its name as the phone calls it (0.5×, 1×, 5×). Renaming the device and changing its tabs save to the file through the [outbox](offline.md#the-outbox-srcoutbox), so they work offline.
 
 ## Camera
 

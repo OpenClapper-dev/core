@@ -6,6 +6,7 @@ import { kindOf } from "../browse/kinds";
 import { useNames, usePropertyReader } from "../media/values";
 import { useLibraryMap } from "../media/library";
 import { again, answer, flush, mine, notices, outbox, undo, type Notice } from "../outbox/outbox";
+import { homeName } from "../outbox/names";
 import type { Op, Remove } from "../outbox/ops";
 import { opLine, replacedLine, type Look } from "../outbox/words";
 import { persisted } from "../store";
@@ -16,13 +17,9 @@ import { addSetupPage, addSetupRow, openSetup } from "./Setup";
  * Settings › Changes (docs/features/offline.md, "The outbox"): what is not on the server yet, what the server refused, and
  * what was replaced where the same thing was changed elsewhere. The sheet brings the last up by itself once it happens.
  */
-const more: ((id: string) => string | undefined)[] = [];
-/** Names of files that are not the project's (devices). */
-export const addNames = (nameOf: (id: string) => string | undefined) => { more.push(nameOf); };
-
 function useLook(): Look {
   const files = useLibraryMap(), names = useNames(), { defs } = usePropertyReader();
-  return { defs, nameOf: (id) => { const f = files.get(id); if (f) return names.label(f); for (const m of more) { const n = m(id); if (n) return n; } return undefined; } };
+  return { defs, nameOf: (id) => { const f = files.get(id); return f ? names.label(f) : homeName(id); } };
 }
 
 const asked = (o: Op): o is Remove => o.kind === "remove" && !!o.asks;

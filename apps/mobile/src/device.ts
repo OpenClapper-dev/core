@@ -1,12 +1,14 @@
+import { useSyncExternalStore } from "react";
 import { cameraOptics } from "../modules/camera-optics";
 import { Dimensions, Platform } from "react-native";
 import * as Application from "expo-application";
 import { randomUUID } from "expo-crypto";
 import { addOnCameraDevicesChangedListener, getAllCameraDevices } from "react-native-vision-camera";
-import { canCall, putFile, registerDevice, type DeviceReport, type FileRec } from "./api";
+import { canCall, registerDevice, type DeviceReport, type FileRec } from "./api";
 import { signedInUserId } from "./auth";
 import { deviceLens, lensSet, type CamLike, type LensSet } from "./lenses";
 import { log } from "./log";
+import { addSender, change, onSettled, outbox, waiting } from "./outbox/outbox";
 import { persisted } from "./store";
 import { APP_VERSION } from "./version";
 
@@ -18,24 +20,37 @@ import { APP_VERSION } from "./version";
  */
 export const DEFAULT_TABS = ["camera", "media", "shots", "setup"];
 
-interface DeviceState {
-  /** The account the file belongs to; another account registers anew. */
-  userId: string | null;
-  file: { id: string; name: string; body: Record<string, unknown> } | null;
-  /** The tabs as this phone shows them (the file's, or chosen here). */
+/** What the outbox calls this device: its file's id is known only once it registered. */
+export const THIS_DEVICE = "this-device";
+/** The device's file as the server had it last, and the account it belongs to; another account registers anew. */
+interface Registered { userId: string | null; file: { id: string; name: string; body: Record<string, unknown> } | null }
+const registered = persisted<Registered>("device.v3", { userId: null, file: null }, (v) => typeof v === "object" && v !== null && "file" in v);
+
+/** This device as the phone shows it, with what was chosen here and is not on the server yet. */
+export interface DeviceState {
+  file: Registered["file"];
   tabs: string[];
-  /** The camera layout in use (the file's, or chosen here): a built-in id or a layout's id. */
+  /** The camera layout in use: a built-in id or a layout's id. */
   layout?: string;
-  /** Tabs, name or layout changed here and not saved yet. */
-  dirty: { tabs?: boolean; name?: boolean; layout?: boolean };
 }
-/**
- * Kept under `device.v2`: the first app (v0.16.0) stored its device specs under `device.v1`, a different shape, so a
- * phone that ran it read that entry and had no tabs. A stored value of another shape counts as none: registering
- * again finds the device by its fingerprint and takes its tabs and layout from the server.
- */
-const isDeviceState = (v: unknown) => typeof v === "object" && v !== null && Array.isArray((v as DeviceState).tabs) && (v as DeviceState).tabs.every((t) => typeof t === "string") && typeof (v as DeviceState).dirty === "object" && (v as DeviceState).dirty !== null;
-export const device = persisted<DeviceState>("device.v2", { userId: null, file: null, tabs: DEFAULT_TABS, dirty: {} }, isDeviceState);
+let last: { from: Registered; waits: string; state: DeviceState } | null = null;
+function state(): DeviceState {
+  const from = registered.get(), w = waiting(THIS_DEVICE), waits = JSON.stringify(w);
+  if (last?.from === from && last.waits === waits) return last.state;
+  const body = from.file?.body, tabs = w["body:tabs"] ?? body?.tabs, layout = w["body:layout"] ?? body?.layout;
+  last = { from, waits, state: {
+    file: from.file && typeof w.name === "string" ? { ...from.file, name: w.name } : from.file,
+    tabs: Array.isArray(tabs) && tabs.every((t) => typeof t === "string") ? (tabs as string[]) : DEFAULT_TABS, ...(typeof layout === "string" ? { layout } : {}),
+  } };
+  return last.state;
+}
+const subscribe = (cb: () => void) => {
+  let was = state();
+  const heard = () => { const now = state(); if (now !== was) { was = now; cb(); } };
+  const offs = [registered.subscribe(heard), outbox.subscribe(heard)];
+  return () => { for (const off of offs) off(); };
+};
+export const device = { get: state, use: () => useSyncExternalStore(subscribe, state), subscribe };
 
 /** The real lenses as last read from the camera (persisted, so Settings can list them with the camera closed). */
 export const lenses = persisted<LensSet>("lenses.v1", { lenses: [], torch: false });
@@ -102,18 +117,16 @@ function report(): DeviceReport {
 /** The model as the phone reports it, for the screens before registration. */
 export const reportedModel = () => { const r = report(); return `${r.make} ${r.model}`.trim(); };
 
-const take = (f: FileRec) => device.set((d) => ({
-  ...d, userId: signedInUserId(),
-  file: { id: f.id, name: d.dirty.name && d.file ? d.file.name : f.name, body: f.body ?? {} },
-  tabs: d.dirty.tabs ? d.tabs : Array.isArray(f.body?.tabs) ? (f.body!.tabs as string[]) : d.tabs,
-  layout: d.dirty.layout ? d.layout : typeof f.body?.layout === "string" ? f.body.layout : d.layout,
-}));
+const take = (f: FileRec) => registered.set({ userId: signedInUserId(), file: { id: f.id, name: f.name, body: f.body ?? {} } });
+// Registering finds the record again, so it is also how the file is asked for before a change is written into it.
+addSender({ takes: (op) => op.id === THIS_DEVICE, find: () => registerDevice(report()) });
+onSettled((op, file) => { if (op.id === THIS_DEVICE && file) take(file); });
 
 let running: Promise<void> | null = null;
 
 /**
- * Registers the device (or finds its record again) and keeps it current, then saves what was
- * changed here. Waits a moment for the camera to report its lenses on the first run.
+ * Registers the device (or finds its record again) and keeps it current; what was chosen here goes with the outbox.
+ * Waits a moment for the camera to report its lenses on the first run.
  */
 export function syncDevice(): Promise<void> {
   if (running) return running;
@@ -121,35 +134,24 @@ export function syncDevice(): Promise<void> {
     const user = signedInUserId();
     if (!user || !canCall()) return;
     if (!lensesRead) { readLenses(); if (!lensesRead) await new Promise((r) => setTimeout(r, 1500)); readLenses(); }
-    if (device.get().userId !== user) device.set({ userId: user, file: null, tabs: device.get().tabs, dirty: { tabs: device.get().dirty.tabs } });
-    try {
-      take(await registerDevice(report()));
-      const { file, dirty, tabs, layout } = device.get();
-      if (file && (dirty.tabs || dirty.name || dirty.layout)) {
-        const saved = await putFile(file.id, { type: "device", home: true, name: file.name, body: { ...file.body, tabs, ...(layout ? { layout } : {}) } });
-        device.set((d) => ({ ...d, dirty: {} }));
-        take(saved);
-      }
-    } catch (e) { log("warn", "device sync failed", e); }
+    if (registered.get().userId !== user) registered.set({ userId: user, file: null });
+    try { take(await registerDevice(report())); } catch (e) { log("warn", "device sync failed", e); }
   })().finally(() => { running = null; });
   return running;
 }
 
-/** The person's choice of tabs on this device, in order; Settings is always there and not part of it. */
-export function setTabs(tabs: string[]) {
-  device.set((d) => ({ ...d, tabs: [...tabs.filter((t) => t !== "setup"), "setup"], dirty: { ...d.dirty, tabs: true } }));
-  void syncDevice();
+/** A choice made on this device: at once, on the server when it can be reached. */
+function choose(fields: Record<string, unknown>) {
+  const { file, tabs, layout } = state();
+  change({ id: THIS_DEVICE, type: "device", project_id: null, name: file?.name ?? reportedModel(), body: { tabs, layout } }, fields, { known: !!file });
 }
+/** The person's choice of tabs on this device, in order; Settings is always there and not part of it. */
+export const setTabs = (tabs: string[]) => choose({ "body:tabs": [...tabs.filter((t) => t !== "setup"), "setup"] });
 
 /** The camera layout this device uses (a built-in id or a layout's id); also set from the Studio. */
-export function setDeviceLayout(id: string) {
-  device.set((d) => ({ ...d, layout: id, dirty: { ...d.dirty, layout: true } }));
-  void syncDevice();
-}
+export const setDeviceLayout = (id: string) => choose({ "body:layout": id });
 
 export function renameDevice(name: string) {
   const n = name.trim().slice(0, 120);
-  if (!n) return;
-  device.set((d) => (d.file ? { ...d, file: { ...d.file, name: n }, dirty: { ...d.dirty, name: true } } : d));
-  void syncDevice();
+  if (n && state().file) choose({ name: n });
 }
