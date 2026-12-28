@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkFile, extensionsError, fileType, PREFERENCES } from "@openclapper/model";
 import type { LightCommand } from "@openclapper/ext-hardware";
-import { FlowEmitter, emptyFlow, flowError, KEYFRAME_FIELDS, LIGHT_PARAMS, modelParams, parseFlowRequest, sampleControls, START_KEYFRAME, startKeyframe, type Flow, type FlowTrack } from "./index.ts";
+import { FlowEmitter, emptyFlow, flowError, KEYFRAME_FIELDS, LIGHT_PARAMS, modelParams, parseFlowRequest, revisionOf, sampleControls, START_KEYFRAME, startKeyframe, type Flow, type FlowTrack } from "./index.ts";
 
 test("the account's preferences take every parameter and panel field the editors can hide (#426)", () => {
   assert.equal(PREFERENCES.check({ lightParamsHidden: { "aputure-mc": [...LIGHT_PARAMS] }, keyframeFieldsHidden: [...KEYFRAME_FIELDS, ...LIGHT_PARAMS] }, []), null);
@@ -54,4 +54,9 @@ test("run requests are checked", () => {
   assert.deepEqual(parseFlowRequest({ type: "run", flow: "6f1c2c1e-1111-4111-8111-111111111111", revision: "2026-11-25T10:00:00.000Z", fromMs: 0 }), { type: "run", flow: "6f1c2c1e-1111-4111-8111-111111111111", revision: "2026-11-25T10:00:00.000Z", fromMs: 0 });
   assert.equal(parseFlowRequest({ type: "run", flow: "x", revision: "r", fromMs: 0 }), null);
   assert.deepEqual(parseFlowRequest({ type: "stop" }), { type: "stop" });
+});
+
+test("a flow never changed since it was made has a version too", () => {
+  assert.equal(revisionOf({ updated_at: null, created_at: "2026-12-28T10:00:00.000Z" }), "2026-12-28T10:00:00.000Z");
+  assert.equal(revisionOf({ updated_at: "2026-12-28T11:00:00.000Z", created_at: "2026-12-28T10:00:00.000Z" }), "2026-12-28T11:00:00.000Z");
 });
