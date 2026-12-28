@@ -108,7 +108,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   };
   const shotLook = (r: Extract<ShotListRow, { kind: "shot" }>): ShotLook => {
     const shot = live(files, r.shot), slot = slotOf(r.shot), light = lightOf(r.shot);
-    return { r, shot, files, name: called(r), own: shot ? read.ownName(shot) : null, ...nameOf(r.shot), facts: shotFacts(shot, read), light, lit, problem: r.state === "left" && slot ? slotProblem(light, slot) : null };
+    return { r, shot, files, name: called(r), own: shot ? read.ownName(shot) : null, ...nameOf(r.shot), facts: shotFacts(shot, read, (id) => files.get(id)), light, lit, problem: r.state === "left" && slot ? slotProblem(light, slot) : null };
   };
   const item = (r: ShotListRow, grip: ReactNode, lifted: boolean) => <View>{lines(r)}{r.kind === "shot" ? <ShotItem {...shotLook(r)} {...look(r, grip, lifted)} /> : <BlockItem r={r} {...look(r, grip, lifted)} />}</View>;
   // The room beside the tab bar, which stands at the side when the device is held in landscape.

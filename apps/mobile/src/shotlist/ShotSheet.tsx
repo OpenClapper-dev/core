@@ -36,7 +36,7 @@ export function ShotSheet({ doc, shotId, files, read, wide, name, online, pendin
   const [pic, setPic] = useState(0);
   const body = useRef<ScrollView>(null);
   const shots = shotRows(doc.rows), at = shots.findIndex((r) => r.shot === shotId), r: ShotRow = shots[at];
-  const shot = live(files, shotId), facts = shotFacts(shot, read), called = name(shotId);
+  const shot = live(files, shotId), facts = shotFacts(shot, read, (id) => files.get(id)), called = name(shotId);
   const prev = shots[at - 1], next = shots[at + 1];
   // The shot's content in order; its photos, sketches and progressions are its pictures. A progression is shown by its
   // stage and plays as the big picture.

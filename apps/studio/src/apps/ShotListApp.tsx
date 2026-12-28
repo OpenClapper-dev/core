@@ -214,7 +214,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     : <strong title={r.name}>{r.name || "Block"}</strong>);
   const nameCell = (r: ShotListRow): ComponentChildren => {
     if (r.kind === "block") return <span className="sl-name"><span className="sl-tile"><Icon name="hourglass" size={12} /></span>{nameOf(r)}</span>;
-    const x = shotOf(r), prob = problemOf(r), set = shotFacts(x, read).set, second = [x && ownNameOf(x), set].filter(Boolean).join(" · ");
+    const x = shotOf(r), prob = problemOf(r), set = shotFacts(x, read, (id) => map.get(id)).set, second = [x && ownNameOf(x), set].filter(Boolean).join(" · ");
     return (
       <span className="sl-name">
         <span className="sl-thumb">{x && coverOf(x, map) ? <CoverArt f={x} files={map} fill /> : <Icon name={x ? "slate" : "warning"} size={12} />}</span>

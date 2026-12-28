@@ -87,15 +87,21 @@ test("a shot's facts: its Set, short properties as chips, long texts as notes", 
     { id: "lens", name: "Lens", def: def("text") },
     { id: "note", name: "Note", def: def("long") },
     { id: "hidden", name: "Hidden", def: { ...def("number"), attached: [{ type: "shot", hidden: true }] } },
+    { id: "scene", name: "Scene", def: def("reference", { targets: ["scene"], system: "shot.scene" }) },
+    { id: "plays", name: "Plays in", def: { ...def("reference", { targets: ["set"], system: "scene.set" }), attached: [{ type: "scene" }] } },
   ];
   const s = { id: "s", name: "Shot 1", type: "shot", created_at: "2026-12-22T10:00:00Z", values: { set: [A], light: "day", ext: false, actors: 2, lens: "35 mm", note: "Low and wide", hidden: 4 } };
   const read = propertyReader(defs, [s, { ...s, id: A, name: "Pier", type: "set", values: {} }]);
-  const f = shotFacts(s, read);
+  const none = () => undefined, f = shotFacts(s, read, none);
   assert.equal(f.set, "Pier");
   assert.deepEqual(f.chips, [{ name: "Light", value: "Day" }, { name: "EXT", yes: false }, { name: "Actors", value: "2" }]);
   assert.deepEqual(f.all.map((x) => x.name), ["Light", "EXT", "Actors", "Lens"]);
   assert.deepEqual(f.notes, [{ name: "Note", text: "Low and wide" }]);
-  assert.deepEqual(shotFacts(undefined, read), { set: null, chips: [], all: [], notes: [] });
+  assert.deepEqual(shotFacts(undefined, read, none), { set: null, chips: [], all: [], notes: [] });
+  // Without a Set of its own: the one its scene plays in.
+  const pier = { ...s, id: A, name: "Pier", type: "set", values: {} }, scene = { ...s, id: B, name: "Dawn", type: "scene", values: { plays: [A] } };
+  const byScene = { ...s, values: { scene: [B] } }, files = [byScene, pier, scene];
+  assert.equal(shotFacts(byScene, propertyReader(defs, files), (id) => files.find((x) => x.id === id)).set, "Pier");
 });
 
 // ---------- Timing: durations, crew call, blocks, the plan ----------
