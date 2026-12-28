@@ -261,6 +261,14 @@ export function comingAndPast<T extends { date: string }>(lists: readonly T[], t
   return { coming: by.filter((l) => l.date >= today), past: by.filter((l) => l.date < today).reverse() };
 }
 
+/** The list opened last on a day, as a device remembers it. */
+export interface OpenedList { day: string; id: string }
+/** Which list a shooting day opens on: of several, the one opened last that day, else the first by name. Undefined: no list has this day. */
+export function listOfDay<T extends { id: string; name: string; date: string }>(lists: readonly T[], today: string, opened?: OpenedList): T | undefined {
+  const those = lists.filter((l) => l.date === today).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return (opened?.day === today ? those.find((l) => l.id === opened.id) : undefined) ?? those[0];
+}
+
 /** "today", "tomorrow", "in 3 days", "10 days ago". */
 export function fmtAhead(date: string, today: string): string {
   const [a, b] = [today, date].map((s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); });

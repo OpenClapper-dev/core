@@ -5,7 +5,7 @@ import { SHOTLIST } from "./types.ts";
 import { propertyReader } from "./values.ts";
 import type { Named } from "./properties.ts";
 import {
-  bandCuts, comingAndPast, crossed, fmtAhead, fmtDate, fmtLeft, hoursShown, nowLine, openingFilter, phaseAt, planDay, readShotList, rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, slotProblem,
+  bandCuts, comingAndPast, crossed, fmtAhead, fmtDate, fmtLeft, hoursShown, listOfDay, nowLine, openingFilter, phaseAt, planDay, readShotList, rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, slotProblem,
   sortedRows, stateCounts, windowsOf, withValues, type DayMinutes, type ShotListRow,
 } from "./shotlist.ts";
 import { clockOf, fmtMin, isDate } from "./dates.ts";
@@ -240,6 +240,17 @@ test("values set on several rows; a block is not skipped", () => {
   const next = withValues(rows, [B, "block:meal"], { state: "skipped", minutes: 20 });
   assert.deepEqual(next.map((r) => [r.state, r.minutes]), [["left", null], ["done", 30], ["left", 20], ["skipped", 20], ["skipped", 10]]);
   assert.deepEqual(withValues(rows, [A], { minutes: null })[1], { kind: "shot", shot: A, state: "done", minutes: null });
+});
+
+test("a day with two lists opens on the one opened last that day", () => {
+  const lists = [{ id: "b", name: "Unit 10", date: "2026-12-28" }, { id: "a", name: "Unit 2", date: "2026-12-28" }, { id: "c", name: "Unit 1", date: "2026-12-29" }];
+  const at = (opened?: { day: string; id: string }, today = "2026-12-28") => listOfDay(lists, today, opened)?.id;
+  assert.equal(at(), "a", "the first by name");
+  assert.equal(at({ day: "2026-12-28", id: "b" }), "b");
+  assert.equal(at({ day: "2026-12-27", id: "b" }), "a", "opened on another day");
+  assert.equal(at({ day: "2026-12-28", id: "c" }), "a", "a list of another day");
+  assert.equal(at({ day: "2026-12-28", id: "gone" }), "a");
+  assert.equal(at(undefined, "2026-12-30"), undefined);
 });
 
 test("the sun times crossed between two rows, and clock times past midnight", () => {

@@ -85,7 +85,7 @@ A shot list is a file like the others: made with New in Files or on the start sc
 
 A tab of its own (`shotlist`; put it among the device's tabs in its Settings or in the Studio's Devices). Where it is no tab, a list opened from Files opens over Files, with a way back.
 
-**The tab opens on today's list** on a shooting day, else on the project's lists: coming ones first, then past ones, each with its day and how far it is, a search, New and **Browse in Files**. Back leads from a list to the lists. When the tab or the app comes to the front on another day it starts over, but not before five in the morning: a night's shoot goes on in its list.
+**The tab opens on today's list** on a shooting day (of several, the one opened last that day on this device, else the first by name), else on the project's lists: coming ones first, then past ones, each with its day and how far it is, a search, New and **Browse in Files**. Back leads from a list to the lists. When the tab or the app comes to the front on another day it starts over, but not before five in the morning: a night's shoot goes on in its list.
 
 **A list** (`src/shotlist/ListScreen.tsx`) has its name, day and location in the header, with list or cards (remembered on this device) and a menu: name, date, crew call and location; add shots; add a block; arrange (phone); duplicate for the day after.
 

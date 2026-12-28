@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { AppState, ScrollView, View } from "react-native";
-import { comingAndPast, fmtAhead, fmtDate, localDate, matchesSearch, showDate, shotRows, stateCounts, type ShotListDoc } from "@openclapper/model";
+import { comingAndPast, fmtAhead, fmtDate, listOfDay, localDate, matchesSearch, showDate, shotRows, stateCounts, type ShotListDoc } from "@openclapper/model";
 import { canCall, putFile, type FileRec } from "../api";
 import { BrowseRow, useLibraryRefresh, useSearch } from "../browse/parts";
 import { loadLibrary, takeFile, useLibraryMap } from "../media/library";
@@ -17,7 +17,7 @@ import { onOpen, openApp } from "../shell/nav";
 import { EditSheet, type ListHead } from "../shotlist/EditSheet";
 import { ListScreen } from "../shotlist/ListScreen";
 import { live, Thumb } from "../shotlist/rows";
-import { docOf, usePendingMarks } from "../shotlist/store";
+import { docOf, keepOpened, useOpenedLists, usePendingMarks } from "../shotlist/store";
 import { Button, Empty, Header, Highlight, Layers, ListRow, Screen, SectionHeading, toast, useTheme } from "../ui";
 import { FilesScreen } from "./Files";
 import { registerApp } from "./registry";
@@ -30,10 +30,12 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
   const pending = usePendingMarks(), online = useOnline() && !isOfflineMode();
   const today = localDate();
   const lists = [...files.values()].filter((f) => f.type === "shotlist" && !f.deleted_at && f.project_id === project?.id).map((f): Listed => { const doc = docOf(f, pending); return { f, doc, date: doc.date }; }).sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
-  // What was opened or left today (null: the lists); until then the day's own list stands open, on a shooting day.
+  // What was opened or left today (null: the lists); until then the day's own list stands open, on a shooting day: of two the one opened last.
   const [picked, setPicked] = useState<{ day: string; id: string | null } | null>(null);
-  const id = over?.id ?? (picked ? picked.id : lists.find((l) => l.date === today)?.f.id ?? null);
-  const cur = lists.find((l) => l.f.id === id);
+  const opened = useOpenedLists()[project?.id ?? ""];
+  const id = over?.id ?? (picked ? picked.id : listOfDay(lists.map((l) => ({ id: l.f.id, name: l.f.name, date: l.date })), today, opened)?.id ?? null);
+  const cur = lists.find((l) => l.f.id === id), curToday = cur?.date === today ? cur.f.id : null;
+  useEffect(() => { if (active && project && curToday) keepOpened(project.id, today, curToday); }, [active, project?.id, curToday, today]);
   const show = (to: string | null) => setPicked({ day: today, id: to });
   // A new day starts over, when the tab or the app comes to the front. Not before five in the morning: a night's shoot goes on in its list.
   useEffect(() => {
