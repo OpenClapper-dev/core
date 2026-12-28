@@ -1,0 +1,238 @@
+/* The shot-list board's phone and tablet stand-ins (#633, #632). Prefix slb-. 1 px is 1 dp: sizes are those of
+   apps/mobile/src/ui/theme.tsx (touch 48, control 52, tick 56, header 64; caption 13, small 15, body 17, title 20,
+   heading 24; control borders 2 dp). `--fs` is Android's font scale: 1 on the phone, 1.3 on the tablet. No hover: a
+   phone has none; pressed is the feedback. */
+.slb-ph { --fs: 1; --cap: calc(13px * var(--fs)); --sm: calc(15px * var(--fs)); --bd: calc(17px * var(--fs)); --ti: calc(20px * var(--fs)); --hd: calc(24px * var(--fs));
+  position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; background: var(--surface-sunken); color: var(--text); font: var(--weight-regular) var(--bd)/1.4 var(--font-sans); }
+.slb-ph--tablet { --fs: 1.3; }
+.slb-ph button { font-family: inherit; cursor: pointer; }
+.slb-ph .oc-m-tabs { flex: none; }
+.slb-num { font-variant-numeric: tabular-nums; }
+
+/* Header: 64 dp, a title over a line that says where you are, 48 dp actions. */
+.slb-hd { flex: none; display: flex; align-items: center; gap: 2px; min-height: 64px; box-sizing: border-box; padding: 0 4px; border-bottom: 2px solid var(--border-control); background: var(--surface); }
+.slb-hd__t { flex: 1; min-width: 0; padding: 6px 8px; }
+.slb-hd__t strong { display: block; overflow: hidden; font: var(--weight-bold) var(--ti)/1.3 var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.slb-hd__t span { display: block; overflow: hidden; color: var(--text-secondary); font-size: var(--cap); line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+.slb-ib { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--text); }
+.slb-ib:active { background: var(--surface-pressed); }
+.slb-ib:focus-visible, .slb-btn:focus-visible, .slb-tick:focus-visible, .slb-filter__opt:focus-visible, .slb-when:focus-visible { outline: 0; box-shadow: var(--ring); }
+.slb-ib.is-on { background: var(--accent); color: var(--text-on-accent); }
+.slb-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; box-sizing: border-box; padding: 0 16px; border: 2px solid var(--border-control); border-radius: 12px; background: var(--surface); color: var(--text); font: var(--weight-bold) var(--bd)/1.2 var(--font-sans); }
+.slb-btn:active { background: var(--surface-pressed); }
+.slb-btn--primary { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
+.slb-btn--primary:active { border-color: var(--accent-pressed); background: var(--accent-pressed); }
+.slb-btn--ok { border-color: var(--success); background: var(--success); color: var(--text-inverse); }
+.slb-btn--ok:active { border-color: var(--success-pressed); background: var(--success-pressed); }
+.slb-btn--inv { border-color: var(--text); background: var(--text); color: var(--surface); }
+.slb-btn--sm { min-height: 48px; padding: 0 12px; font-size: var(--sm); }
+.slb-offline { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 14px; background: var(--warning-tint); color: var(--text); font: var(--weight-bold) var(--sm)/1.3 var(--font-sans); border-bottom: 2px solid var(--warning); }
+
+/* The day's head: slim (the now line and the band) or whole. The band, the plan and the budgets are the Studio's parts;
+   their type is raised to the phone's scale here. */
+.slb-day { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border: 0; border-bottom: 1px solid var(--border-divider); background: var(--surface); color: var(--text); text-align: left; }
+.slb-day__now { display: flex; align-items: center; gap: 8px; min-height: 28px; font-size: var(--sm); line-height: 1.35; }
+.slb-day__now > span { flex: 1; min-width: 0; }
+.slb-day__now b { font-weight: var(--weight-bold); }
+.slb-day--slim .slb-day__now > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.slb-day__toggle { padding: 0; border: 0; background: none; color: inherit; text-align: left; }
+.slb-day__toggle .slb-day__now { align-items: flex-start; }
+.slb-ph:not(.slb-ph--tablet) .slb-day .slp-block { font-size: 0; }
+.slb-list > .slb-filter { position: sticky; top: 0; z-index: 2; }
+.slb-day .sl-band { margin: 4px 0 0; }
+.slb-day .sl-now > b { display: none; }
+.slb-day .slp-callmark > b { display: none; }
+.slb-day .slp-axis, .slb-day .slp-block { font-size: 11px; }
+.slb-day .slp-axis { margin-top: -4px; }
+.slb-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.slb-ph--tablet .slb-times { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.slb-times > div { padding: 4px 8px; border: 1.5px solid var(--border-divider); border-radius: 8px; background: var(--surface); }
+.slb-times dt { overflow: hidden; color: var(--text-secondary); font-size: var(--cap); line-height: 1.4; white-space: nowrap; text-overflow: ellipsis; }
+.slb-times dd { margin: 0; font: var(--weight-bold) var(--ti)/1.3 var(--font-sans); font-variant-numeric: tabular-nums; }
+.slb-times dd small { margin-left: 6px; font: var(--weight-bold) var(--cap)/1.3 var(--font-sans); }
+.slb-times > .is-past dt, .slb-times > .is-past dd { color: var(--text-secondary); font-weight: var(--weight-regular); }
+.slb-times > .is-next { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-tint); }
+.slb-times > .is-next dt { color: var(--text); }
+.slb-wx { display: flex; align-items: center; gap: 8px; }
+.slb-wx > span { flex: 1; min-width: 0; font: var(--weight-bold) var(--sm)/1.35 var(--font-sans); }
+.slb-day .slp-budgets { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.slb-ph--tablet .slb-day .slp-budgets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.slb-day .slp-budget__n, .slb-day .slp-budget__nums, .slb-day .slp-sum, .slb-day .oc-badge { font-size: var(--cap); }
+.slb-day .slp-budget__top { font-size: var(--sm); }
+.slb-day .slp-budget__nums strong { font-size: var(--sm); }
+.slb-day .slp-sum { gap: 2px 14px; }
+.slb-day__fold { align-self: center; }
+
+/* The filter: four pills in one bar, 48 dp high, each with its count. */
+.slb-filter { flex: none; display: flex; gap: 4px; padding: 6px 8px; border-bottom: 2px solid var(--border-control); background: var(--surface); }
+.slb-filter__opt { flex: 1 1 0; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 48px; padding: 0 4px; border: 2px solid transparent; border-radius: 999px; background: none; color: var(--text-secondary); font: var(--weight-medium) var(--sm)/1 var(--font-sans); white-space: nowrap; }
+.slb-filter__opt b { color: var(--text); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
+.slb-filter__opt:active { background: var(--surface-pressed); }
+.slb-filter__opt[aria-checked="true"] { border-color: var(--selection-border); background: var(--selection); color: var(--text); font-weight: var(--weight-bold); }
+.slb-ph--tablet .slb-filter { justify-content: flex-start; padding: 8px 14px; }
+.slb-ph--tablet .slb-filter__opt { flex: none; padding: 0 20px; }
+
+/* The list. A row: a bar at the left edge and the ground say its state, with the mark at the right and a word. */
+.slb-list { flex: 1; min-height: 0; overflow-y: auto; background: var(--surface-sunken); }
+.slb-row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 72px; box-sizing: border-box; padding: 6px 10px 6px 14px; border-bottom: 1px solid var(--border-divider); background: var(--surface); }
+.slb-row::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 6px; }
+.slb-row:active:not(:has(button:active)) { background: var(--surface-pressed); }
+.slb-row.is-done { background: var(--success-tint); }
+.slb-row.is-done::before { background: var(--success); }
+.slb-row.is-skipped { background: var(--surface-sunken); }
+.slb-row.is-skipped::before { background: repeating-linear-gradient(to bottom, var(--text-secondary) 0 6px, transparent 6px 12px); }
+.slb-row.is-out { background: var(--danger-tint); }
+.slb-row.is-out::before { background: var(--danger); }
+.slb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.slb-l1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.slb-id { flex: none; max-width: 46%; box-sizing: border-box; overflow: hidden; padding: 0 7px; border: 1.5px solid var(--border-control); border-radius: 8px; background: var(--surface-sunken); color: var(--text); font: var(--weight-bold) var(--sm)/1.45 var(--font-sans); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+.slb-name { flex: 1; min-width: 0; overflow: hidden; font: var(--weight-bold) var(--bd)/1.4 var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.slb-l2 { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; color: var(--text-secondary); font-size: var(--sm); line-height: 1.35; white-space: nowrap; }
+.slb-l2 > * { flex: none; }
+.slb-l2 > .slb-cut { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.slb-l2 .slp-light { color: var(--text); }
+.slb-l2 b { color: var(--text); font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
+.slb-prob { display: flex; align-items: flex-start; gap: 6px; color: var(--text); font: var(--weight-bold) var(--sm)/1.3 var(--font-sans); }
+.slb-prob .oc-icon { flex: none; margin-top: 2px; color: var(--danger); }
+.slb-state { display: inline-flex; align-items: center; gap: 4px; color: var(--text); font-weight: var(--weight-bold); }
+.is-done > .slb-main .slb-name, .is-done .slb-card__bar .slb-name, .is-done > .slb-headname > span { font-weight: var(--weight-regular); text-decoration: line-through; text-decoration-thickness: 2px; }
+.is-done .slb-id { background: transparent; font-weight: var(--weight-regular); }
+.is-skipped .slb-name, .is-skipped .slb-id { color: var(--text-secondary); font-weight: var(--weight-regular); }
+.is-skipped .slb-id { border-style: dashed; background: transparent; }
+.is-done .slb-thumb img, .is-skipped .slb-thumb img { opacity: .45; }
+
+/* The mark: empty for left, filled with a check for done, dashed with the skip glyph for skipped. */
+.slb-tick { position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 56px; box-sizing: border-box; padding: 0; border: 3px solid var(--border-control); border-radius: 50%; background: var(--surface); color: transparent; touch-action: manipulation; }
+.slb-tick:active { background: var(--surface-pressed); }
+.slb-tick.is-done { border-color: var(--success); background: var(--success); color: var(--text-inverse); }
+.slb-tick.is-done:active { border-color: var(--success-pressed); background: var(--success-pressed); }
+.slb-tick.is-skipped { border-style: dashed; border-color: var(--text-secondary); background: transparent; color: var(--text); }
+.slb-tick--sm { width: 40px; height: 40px; margin: 0 8px; }
+.slb-tick--sm::after { content: ""; position: absolute; inset: -8px; }
+
+/* When and how long: one button that sets the duration. */
+.slb-when { flex: none; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; width: 60px; min-height: 48px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text); text-align: left; }
+.slb-when:active { background: var(--surface-pressed); }
+.slb-when b { font: var(--weight-bold) var(--bd)/1.3 var(--font-sans); font-variant-numeric: tabular-nums; }
+.slb-when small { color: var(--text-secondary); font-size: var(--cap); line-height: 1.35; white-space: nowrap; }
+.slb-when small.slb-state { color: var(--text); }
+.slb-when--end { align-items: flex-end; width: auto; min-width: 60px; text-align: right; }
+.slb-thumb { flex: none; display: grid; place-items: center; width: 72px; height: 40px; overflow: hidden; border-radius: 3px; background: var(--photo-bg); }
+.slb-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.slb-grip { flex: none; display: grid; place-items: center; width: 40px; height: 48px; margin-left: -6px; color: var(--text-secondary); }
+
+/* Variant B: the picture leads; the row is the same otherwise. */
+.slb-row--b { padding-left: 14px; }
+/* The tablet's row: the interim's columns, with the new states. */
+.slb-row--t { gap: 12px; min-height: 88px; padding: 8px 14px 8px 10px; }
+.slb-row--t .slb-grip { width: 48px; margin: 0; color: var(--text); }
+.slb-row--t .slb-thumb { width: 104px; height: 58px; }
+.slb-row--t .slb-name { font-size: var(--ti); line-height: 1.3; }
+.slb-row--t .slb-when { width: 88px; }
+.slb-chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 9px; border: 1.5px solid var(--border-control); border-radius: 999px; color: var(--text); font: var(--weight-semibold) var(--cap)/1.7 var(--font-sans); }
+
+/* A block: sunken, a hatched tile, its name in italics. One without a time is a heading between the shots. */
+.slb-row--block { min-height: 56px; background: var(--surface-sunken); }
+.slb-row--block .slb-name { font-style: italic; }
+.slb-tile { flex: none; display: grid; place-items: center; width: 40px; height: 40px; box-sizing: border-box; border: 2px dashed var(--border-control); border-radius: 8px; color: var(--text); }
+.slb-tile .oc-icon { border-radius: 999px; background: var(--surface-sunken); box-shadow: 0 0 0 3px var(--surface-sunken); }
+.slb-row--b .slb-tilebox, .slb-row--t .slb-tilebox { flex: none; display: grid; place-items: center; width: 72px; }
+.slb-row--t .slb-tilebox { width: 104px; }
+.slb-row--head { min-height: 48px; }
+.slb-headname { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; color: var(--text); font: var(--weight-bold) var(--cap)/1.25 var(--font-sans); letter-spacing: .8px; text-transform: uppercase; }
+.slb-headname::before, .slb-headname::after { content: ""; flex: 1; border-top: 2px solid var(--border-control); }
+.slb-headname::before { flex: 0 0 18px; }
+
+/* Between the rows: a sun time the day passes, a wait for a light. */
+.slb-mark { display: flex; align-items: center; gap: 8px; min-height: 30px; box-sizing: border-box; padding: 3px 14px; border-bottom: 1px solid var(--border-divider); background: var(--surface-sunken); color: var(--text); font-size: var(--cap); line-height: 1.35; }
+.slb-mark--sun { font-weight: var(--weight-bold); font-variant-numeric: tabular-nums; }
+.slb-mark--sun::before, .slb-mark--sun::after { content: ""; flex: 1; border-top: 1.5px solid var(--border-control); }
+.slb-mark--sun::before { flex: 0 0 46px; }
+.slb-mark--wait { padding-left: 20px; font-size: var(--sm); font-style: italic; }
+.slb-mark .oc-icon { flex: none; }
+
+/* Cards: the picture across the width, the state on it as a large opaque mark, the same bar under it. */
+.slb-cards { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.slb-ph--tablet .slb-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.slb-card { position: relative; overflow: hidden; border: 2px solid var(--border-control); border-radius: 12px; background: var(--surface); }
+.slb-card.is-done { border-color: var(--success); border-width: 3px; }
+.slb-card.is-skipped { border-style: dashed; border-color: var(--text-secondary); }
+.slb-card.is-out { border-color: var(--danger); border-width: 3px; }
+.slb-card__pic { position: relative; aspect-ratio: 16 / 9; background: var(--photo-bg); }
+.slb-card__pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.slb-card.is-done .slb-card__pic img, .slb-card.is-skipped .slb-card__pic img { opacity: .4; }
+.slb-card__light { position: absolute; top: 10px; left: 10px; padding: 1px 10px; border: 1.5px solid var(--border-control); border-radius: 999px; background: var(--surface); color: var(--text); font: var(--weight-semibold) var(--sm)/1.6 var(--font-sans); }
+.slb-card__over { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.slb-bigmark { display: grid; place-items: center; width: 84px; height: 84px; box-sizing: border-box; border: 4px solid var(--over-paper); border-radius: 50%; background: var(--success); color: var(--text-inverse); }
+.slb-bigmark.is-skipped { border-style: dashed; background: var(--over-ink); color: var(--over-paper); }
+.slb-bigword { padding: 1px 12px; border-radius: 999px; background: var(--over-ink); color: var(--over-paper); font: var(--weight-bold) var(--sm)/1.6 var(--font-sans); }
+.slb-card__bar { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 12px; }
+.slb-card.is-done .slb-card__bar { background: var(--success-tint); }
+.slb-card.is-skipped .slb-card__bar { background: var(--surface-sunken); }
+.slb-card.is-out .slb-card__bar { background: var(--danger-tint); }
+.slb-card--block { align-self: start; border-style: dashed; background: var(--surface-sunken); }
+.slb-card--block .slb-row { border: 0; background: none; }
+.slb-card--block .slb-row::before { display: none; }
+
+/* What lies over the list: a toast with Undo, a sheet of options, the shot's sheet. */
+.slb-toast { position: absolute; right: 12px; bottom: 76px; left: 12px; z-index: 3; display: flex; align-items: center; gap: 10px; min-height: 56px; box-sizing: border-box; padding: 4px 6px 4px 14px; border-radius: 12px; background: var(--surface-inverse); color: var(--text-inverse); box-shadow: var(--shadow-toast); font: var(--weight-bold) var(--bd)/1.3 var(--font-sans); }
+.slb-toast > span { flex: 1; min-width: 0; }
+.slb-toast > button { flex: none; min-width: 72px; height: 48px; padding: 0 14px; border: 2px solid var(--text-inverse); border-radius: 10px; background: none; color: inherit; font: var(--weight-bold) var(--bd)/1 var(--font-sans); }
+.slb-opt { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; box-sizing: border-box; padding: 8px 16px; border: 0; border-top: 1px solid var(--border-divider); background: none; color: var(--text); font: var(--weight-bold) var(--ti)/1.3 var(--font-sans); text-align: left; }
+.slb-opt:active { background: var(--surface-pressed); }
+.slb-opt > span:not(.slb-tick) { flex: 1; }
+.slb-opt > span small { display: block; color: var(--text-secondary); font: var(--weight-regular) var(--sm)/1.35 var(--font-sans); }
+.slb-opt[aria-checked="true"] { background: var(--selection); }
+.slb-opt--plain { min-height: 56px; font: var(--weight-semibold) var(--bd)/1.3 var(--font-sans); }
+.slb-ph .oc-m-sheet__body { padding-bottom: 8px; }
+
+.slb-sheet { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; background: var(--surface); }
+.slb-sheet__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 64px; box-sizing: border-box; padding: 0 4px 0 14px; border-bottom: 2px solid var(--border-control); }
+.slb-sheet__head .slb-name { font-size: var(--ti); }
+.slb-sheet__state { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px; font: var(--weight-bold) var(--bd)/1.3 var(--font-sans); }
+.slb-sheet__state.is-done { background: var(--success); color: var(--text-inverse); }
+.slb-sheet__state.is-skipped { border-bottom: 2px dashed var(--text-secondary); background: var(--surface-sunken); color: var(--text); }
+.slb-sheet__body { flex: 1; min-height: 0; overflow-y: auto; }
+.slb-sheet__pic { position: relative; aspect-ratio: 16 / 9; background: var(--photo-bg); }
+.slb-sheet__pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.slb-strip { display: flex; gap: 6px; padding: 8px 14px; overflow-x: auto; }
+.slb-strip > span { position: relative; flex: none; width: 72px; height: 40px; overflow: hidden; border: 3px solid transparent; border-radius: 6px; background: var(--photo-bg); }
+.slb-strip > span.is-on { border-color: var(--accent); }
+.slb-strip img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.slb-strip__play { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--over-ink); color: var(--over-paper); }
+.slb-sec { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-top: 1px solid var(--border-divider); }
+.slb-sec > h5 { margin: 0; color: var(--text-secondary); font: var(--weight-semibold) var(--sm)/1.35 var(--font-sans); }
+.slb-step { display: flex; align-items: center; gap: 8px; }
+.slb-step > b { flex: 1; font: var(--weight-bold) var(--hd)/1.2 var(--font-sans); font-variant-numeric: tabular-nums; text-align: center; }
+.slb-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.slb-facts span { display: block; color: var(--text-secondary); font-size: var(--sm); line-height: 1.35; }
+.slb-facts b { display: block; font: var(--weight-bold) var(--bd)/1.35 var(--font-sans); }
+.slb-note { margin: 0; padding-left: 12px; border-left: 3px solid var(--border-control); font-size: var(--bd); line-height: 1.4; }
+.slb-entry { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.slb-entry > .slb-thumb { width: 64px; height: 36px; }
+.slb-entry > span:nth-child(2) { flex: 1; min-width: 0; font: var(--weight-semibold) var(--bd)/1.35 var(--font-sans); }
+.slb-entry small { display: block; color: var(--text-secondary); font: var(--weight-regular) var(--sm)/1.35 var(--font-sans); }
+.slb-sheet__foot { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 6px; border-top: 2px solid var(--border-control); background: var(--surface); }
+.slb-sheet__foot > .slb-btn { flex: 1 1 0; min-width: 0; min-height: 60px; padding: 0 8px; }
+.slb-sheet__foot > .slb-btn--wide { flex-grow: 1.6; }
+
+/* An empty place. */
+.slb-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 32px; text-align: center; }
+.slb-empty__icon { display: grid; place-items: center; width: 64px; height: 64px; border: 2px solid var(--border-control); border-radius: 50%; background: var(--surface); }
+.slb-empty strong { font: var(--weight-bold) var(--ti)/1.3 var(--font-sans); }
+.slb-empty span { color: var(--text-secondary); font-size: var(--bd); }
+
+/* The tab's first screen: the lists, coming then past. */
+.slb-secthead { padding: 14px 16px 6px; color: var(--text-secondary); font: var(--weight-bold) var(--cap)/1.25 var(--font-sans); letter-spacing: .8px; text-transform: uppercase; }
+.slb-lrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 72px; box-sizing: border-box; padding: 8px 12px 8px 16px; border: 0; border-bottom: 1px solid var(--border-divider); background: var(--surface); color: var(--text); text-align: left; }
+.slb-lrow:active { background: var(--surface-pressed); }
+.slb-lrow > span:nth-child(2) { flex: 1; min-width: 0; }
+.slb-lrow strong { display: block; overflow: hidden; font: var(--weight-bold) var(--bd)/1.4 var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.slb-lrow small { display: block; overflow: hidden; color: var(--text-secondary); font-size: var(--sm); line-height: 1.35; white-space: nowrap; text-overflow: ellipsis; }
+.slb-lrow.is-today { box-shadow: inset 6px 0 0 var(--accent); }
+
+/* The board's own captions over a specimen row: not part of the app. */
+.slb-spec { height: 100%; overflow: auto; background: var(--bg-desktop); }
+.slb-spec > section { margin: 0 0 14px; }
+.slb-spec h4 { margin: 0; padding: 6px 10px 4px; color: var(--text-secondary); font: var(--weight-medium) 12px/1.3 var(--font-mono); }
+.slb-spec .slb-ph { height: auto; }

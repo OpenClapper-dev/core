@@ -1,0 +1,95 @@
+/* The Studio frames of the shot-list board (#633). Prefix slb-s-. The plan's and the day's own looks are the Studio's (sl-, slp-). */
+.slb-s-win { position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; background: var(--surface); color: var(--text); }
+.slb-s-win > .oc-app { flex: 1; min-height: 0; }
+.slb-s-mid { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.slb-s-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.slb-s-scroll.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--marquee); }
+.slb-s-scroll > .oc-empty { margin: var(--space-8) auto; max-width: 420px; }
+.slb-s-grow { flex: 1; }
+.slb-s-sum { color: var(--text-secondary); font-size: var(--font-size-sm); white-space: nowrap; }
+.slb-s-sum strong { color: var(--text); }
+.slb-s-search { width: 180px; }
+.slb-s-sorted { flex: none; margin: var(--space-4); }
+.slb-s-toast { position: absolute; left: 0; right: 0; bottom: var(--space-6); z-index: 3; display: flex; justify-content: center; pointer-events: none; }
+.slb-s-toast > * { pointer-events: auto; }
+
+/* The list: rows a little higher than a plain table's, for the picture and the controls. */
+.slb-s-table td { height: 36px; }
+.slb-s-table tbody tr.slb-s-row { cursor: default; }
+.slb-s-c-grip { width: 28px; padding: 0 !important; }
+.slb-s-c-no { width: 36px; }
+.slb-s-c-id { width: 80px; }
+.slb-s-c-time { width: 104px; }
+.slb-s-c-light { width: 120px; }
+.slb-s-c-min { width: 100px; }
+.slb-s-c-state { width: 100px; }
+.slb-s-c-intext { width: 70px; }
+.slb-s-c-lens { width: 68px; }
+.slb-s-grip { display: grid; place-items: center; width: 28px; height: 36px; color: var(--text-secondary); cursor: grab; touch-action: none; }
+@media (hover: hover) { .slb-s-grip:not(.is-off):hover { background: var(--wash-strong-hover); color: var(--text); } }
+.slb-s-grip:not(.is-off):active { background: var(--wash-strong-pressed); }
+.slb-s-grip:focus-visible { outline: 0; box-shadow: var(--ring-inset); }
+/* Sorted: the order is not dragged. Off is dashed and does not react. */
+.slb-s-grip.is-off { color: var(--text-disabled); cursor: default; box-shadow: inset 0 0 0 var(--border-w) transparent; }
+.slb-s-grip.is-off .oc-icon { border: var(--border-w) dashed var(--text-disabled); border-radius: var(--radius-xs); }
+.slb-s-when { font-family: var(--font-mono); white-space: nowrap; }
+.slb-s-when b { font-weight: var(--weight-bold); }
+.slb-s-when small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.slb-s-name { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.slb-s-name > strong { overflow: hidden; font-weight: var(--weight-semibold); white-space: nowrap; text-overflow: ellipsis; }
+.slb-s-name > .slp-prob { flex: 1; min-width: 0; }
+.slb-s-set { overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; text-overflow: ellipsis; }
+.slb-s-thumb { flex: none; width: 44px; height: 25px; border-radius: var(--radius-xs); background: var(--photo-bg); object-fit: cover; }
+.slb-s-tile.slp-pause__tile { width: 44px; height: 25px; }
+.slb-s-min { width: 88px; }
+.slb-s-table .oc-seg.slb-s-state { height: var(--control-h-sm); vertical-align: middle; }
+.slb-s-state .oc-seg__opt { padding: 0 var(--space-3); }
+/* Done: the check on the success colour; skipped: its glyph on a dashed outline. Never the colour alone. */
+.slb-s-state--done > .oc-ind { border-color: var(--success); background: var(--success); }
+.slb-s-state--done > [aria-checked="true"] { color: var(--text-inverse); }
+.slb-s-state--skipped > .oc-ind { border-style: dashed; border-color: var(--text-secondary); background: var(--surface-sunken); box-shadow: none; }
+
+/* A row's state: a bar at its left edge and the name. */
+.slb-s-row.is-done > td:first-child { box-shadow: inset 3px 0 0 var(--success); }
+.slb-s-row.is-done .slb-s-name > strong { color: var(--text-secondary); font-weight: var(--weight-regular); text-decoration: line-through; }
+.slb-s-row.is-done .slb-s-thumb, .slb-s-row.is-skipped .slb-s-thumb { opacity: .5; }
+.slb-s-row.is-skipped > td:first-child { background-image: repeating-linear-gradient(to bottom, var(--text-secondary) 0 5px, transparent 5px 9px); background-repeat: no-repeat; background-size: 3px 100%; }
+.slb-s-row.is-skipped .slb-s-name > strong { color: var(--text-secondary); font-style: italic; font-weight: var(--weight-regular); }
+.slb-s-table tbody tr.slb-s-row.is-out:not([aria-selected="true"]) > td { background: var(--danger-tint); }
+.slb-s-row.is-out > td:first-child { box-shadow: inset 3px 0 0 var(--danger); }
+.slb-s-table tbody tr.slb-s-row.is-block:not([aria-selected="true"]) > td { background: var(--surface-sunken); }
+.slb-s-row.is-block .slb-s-name > strong { font-style: italic; }
+.slb-s-row.is-block.is-done .slb-s-tile { opacity: .5; }
+/* A mark between two rows: across all columns, no row of its own to select. */
+.slb-s-table tbody tr.slb-s-markrow { cursor: default; }
+.slb-s-table tbody tr.slb-s-markrow > td { height: auto; padding: 0; border-bottom: 0; background: none; }
+.slb-s-ghost { border: var(--border-w) solid var(--border-window-focused); border-radius: var(--radius-control); background: var(--surface-raised); }
+
+/* The day: above the rows it folds to one line; as a panel it scrolls in its own place. */
+.slb-s-day { flex: none; }
+.slb-s-day--panel { height: 100%; box-sizing: border-box; overflow: auto; border-bottom: 0; }
+.slb-s-day__head { display: flex; align-items: center; gap: var(--space-3); }
+
+/* Properties: the picture or the pile of what is selected, then the sections. */
+.slb-s-insp { display: flex; flex-direction: column; }
+.slb-s-insp__art { margin: var(--space-5) var(--space-5) 0; overflow: hidden; border-radius: var(--radius-control); background: var(--photo-bg); aspect-ratio: 16 / 9; }
+.slb-s-insp__art > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.slb-s-insp__name { padding: var(--space-4) var(--space-5); font-size: var(--font-size-lg); }
+.slb-s-insp__many { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
+.slb-s-insp__many > span:last-child { color: var(--text-secondary); font-size: var(--font-size-sm); }
+.slb-s-pile { display: flex; margin-bottom: var(--space-3); }
+.slb-s-pile > img { width: 64px; height: 36px; margin-right: -20px; border: 2px solid var(--surface); border-radius: var(--radius-xs); background: var(--photo-bg); object-fit: cover; }
+.slb-s-insp__acts { display: flex; flex-wrap: wrap; gap: var(--space-3); padding: var(--space-5); }
+
+/* The columns keep their widths and the name takes what is left, so the list never scrolls sideways. */
+.slb-s-table { table-layout: fixed; }
+.slb-s-table td { overflow: hidden; }
+.slb-s-name > strong { flex: 0 1 auto; min-width: 2ch; }
+.slb-s-set { flex: 0 2 auto; min-width: 0; }
+.slb-s-table th { box-sizing: border-box; }
+.slb-s-table td.slb-s-when { text-overflow: clip; }
+/* Files is open beside the list: the chosen properties give way, the list's own columns stay. */
+.slb-s-table--own th:nth-child(n+9), .slb-s-table--own tr.slb-s-row > td:nth-child(n+9) { width: 0; padding: 0; overflow: hidden; font-size: 0; }
+.slb-s-table--own th:nth-child(n+9) > * { display: none; }
+.slb-s-in { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
+.slb-s-in > span:last-child { overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-2xs); text-overflow: ellipsis; }

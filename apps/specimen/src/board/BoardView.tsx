@@ -197,7 +197,36 @@ interface FrameProps {
   onLoad: () => void;
 }
 
-/** One frame: its title bar, and the iframe once it is near the viewport (a placeholder of the same size before). */
+/**
+ * How many frames load at once. A board fitted to the window has all its frames in sight, and each is a page of its
+ * own: forty of them asking for their files together are more than the browser lets one page ask for, and most stay
+ * blank. The others wait for their turn as placeholders.
+ */
+const LOADING_AT_ONCE = 8;
+/** A frame that has not said it is loaded after this long gives its turn on. */
+const TURN_MS = 8000;
+const waiting: (() => void)[] = [];
+let loading = 0;
+
+/** A frame's turn to load: `turn` once it may mount; `loaded` hands the turn to the next one waiting. */
+function useTurn(wanted: boolean): [turn: boolean, loaded: () => void] {
+  const [turn, setTurn] = useState(false);
+  const held = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loaded = () => {
+    if (held.current == null) return;
+    clearTimeout(held.current); held.current = null;
+    loading--; waiting.shift()?.();
+  };
+  useEffect(() => {
+    if (!wanted) { setTurn(false); return undefined; }
+    const go = () => { loading++; held.current = setTimeout(loaded, TURN_MS); setTurn(true); };
+    if (loading < LOADING_AT_ONCE) go(); else waiting.push(go);
+    return () => { const i = waiting.indexOf(go); if (i >= 0) waiting.splice(i, 1); loaded(); };
+  }, [wanted]);
+  return [turn, loaded];
+}
+
+/** One frame: its title bar, and the iframe once it is near the viewport and has its turn to load (a placeholder of the same size before). */
 function FrameOnBoard({ frame, port, theme, active, src, link, onTheme, onFrame, onLoad }: FrameProps) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
@@ -214,10 +243,11 @@ function FrameOnBoard({ frame, port, theme, active, src, link, onTheme, onFrame,
   }, []);
   useEffect(() => { if (!copied) return undefined; const t = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(t); }, [copied]);
   const copy = () => { void navigator.clipboard.writeText(`${location.origin}${location.pathname}${link}`).then(() => setCopied(true)); };
-  const mounted = near || active;
+  const [turn, loaded] = useTurn(near || active);
+  const mounted = (near || active) && turn;
   opened.current = mounted ? opened.current ?? src : null;
   const page = mounted
-    ? <iframe ref={onFrame} src={`${location.pathname}${opened.current}`} title={frame.title} className="bd-iframe" style={{ width: screen.w, height: screen.h }} onLoad={onLoad} />
+    ? <iframe ref={onFrame} src={`${location.pathname}${opened.current}`} title={frame.title} className="bd-iframe" style={{ width: screen.w, height: screen.h }} onLoad={() => { loaded(); onLoad(); }} />
     : <div className="bd-ph" style={{ width: screen.w, height: screen.h }}>{frame.title}</div>;
   return (
     <div className="bd-frame" data-frame={frame.id} style={{ width: outer.w }}>
