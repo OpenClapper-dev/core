@@ -4,7 +4,7 @@ import { Image } from "expo-image";
 import { authHeaders, imageUrl, sketchImageUrl, type ImageSize } from "../api";
 import { dataDir } from "../kv";
 import { log } from "../log";
-import { isOnline, useOnline } from "../net";
+import { isOnline, useOnline, wire } from "../net";
 import type { Need } from "./needs";
 import { earlierRender, earlierRenders, renderName, type Drawn } from "./renders";
 
@@ -46,7 +46,7 @@ export const onPhone: { queued?: (id: string, size: Small) => string | null } = 
 export async function fetchPicture(n: Need, f: Drawn): Promise<void> {
   const part = new File(dir(), n.name + PART), url = n.kind === "photo" ? imageUrl(n.id, n.size as Small) : sketchImageUrl(f, n.size as "render" | "thumbnail");
   try {
-    await File.downloadFileAsync(url, part, { headers: authHeaders(), idempotent: true });
+    await wire((signal) => File.downloadFileAsync(url, part, { headers: authHeaders(), idempotent: true, signal }));
     const size = part.size;
     if (!size || (n.bytes !== null && size !== n.bytes)) throw new Error(`the download was cut off (${size} of ${n.bytes ?? "?"} bytes)`);
     const to = new File(dir(), n.name);

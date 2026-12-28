@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { AppState } from "react-native";
-import { authHeaders, canCall } from "./api";
-import { API_URL } from "./config";
+import { canCall, socket } from "./api";
 import { device, syncDevice } from "./device";
 import { log } from "./log";
 import { checkServer } from "./net";
@@ -55,8 +54,7 @@ function hello() {
 function open() {
   clearTimeout(retry);
   if (ws || !canCall() || AppState.currentState !== "active") return;
-  // React Native's WebSocket takes headers: the session goes as it does for every call.
-  const s = new (WebSocket as unknown as new (url: string, protocols: string[] | null, opts: { headers: Record<string, string> }) => WebSocket)(`${API_URL.replace(/^http/, "ws")}/api/link?role=phone`, null, { headers: authHeaders() });
+  const s = socket("/api/link?role=phone");
   ws = s;
   s.onopen = () => { tries = 0; hello(); setStatus({ open: true }); };
   s.onmessage = (e) => {

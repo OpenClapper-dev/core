@@ -29,6 +29,23 @@ export function onOnlineChange(cb: (v: boolean) => void): () => void {
   return () => { listeners.delete(cb); };
 }
 
+/**
+ * "Pretend the server is away" (Settings › Debug log, development builds only): every request made through `wire` fails as
+ * on a dead network, one under way is cut off, and sockets drop. The app is not told; it finds out as it would for real.
+ */
+let cut = false;
+const cuts = new Set<() => void>();
+export const isCut = () => cut;
+export function pretendAway(v: boolean) { if (!__DEV__) return; cut = v; if (v) for (const stop of [...cuts]) stop(); }
+/** Has `stop` called when the server is pretended away; returns the way to let go. */
+export function onCut(stop: () => void): () => void { cuts.add(stop); return () => { cuts.delete(stop); }; }
+/** Makes one request to the server; all of them go through here. */
+export async function wire<T>(ask: (signal: AbortSignal) => Promise<T>, stop = new AbortController()): Promise<T> {
+  if (cut) throw new TypeError("Network request failed (the server is pretended away)");
+  const off = onCut(() => stop.abort());
+  try { return await ask(stop.signal); } finally { off(); }
+}
+
 /** How long the server has to answer before it counts as away. */
 const ANSWER_MS = 5000;
 let asking: Promise<boolean> | null = null;
@@ -39,8 +56,10 @@ export function checkServer(): Promise<boolean> {
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), ANSWER_MS);
     let there = false;
     try {
-      const res = await fetch(`${API_URL}/api/ping`, { signal: stop.signal, headers: { accept: "application/json" }, cache: "no-store" });
-      there = isPing({ ok: res.ok, redirected: res.redirected, url: res.url, type: res.headers.get("content-type"), body: await res.json().catch(() => null) }, API_URL);
+      there = await wire(async (signal) => {
+        const res = await fetch(`${API_URL}/api/ping`, { signal, headers: { accept: "application/json" }, cache: "no-store" });
+        return isPing({ ok: res.ok, redirected: res.redirected, url: res.url, type: res.headers.get("content-type"), body: await res.json().catch(() => null) }, API_URL);
+      }, stop);
     } catch { /* away */ } finally { clearTimeout(t); }
     // Switched to offline mode meanwhile: that stands.
     if (paused) return false;

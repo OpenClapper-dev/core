@@ -221,3 +221,5 @@ Not from this checkout: deploying and production APKs belong to a deployment, wh
 ## Debugging on the phone
 
 Turn on Settings › Debug log, reproduce, then share the log ([debug log](features/debug-log.md)). Worker logs: Workers observability is enabled (`wrangler.jsonc`), queryable in the Cloudflare dashboard or through the API.
+
+**Without the server, the device left as it is:** Settings › Debug log › **Pretend the server is away** (development builds only, kept over a restart). Every request, upload and download then fails as on a dead network, what is under way is cut off and sockets drop; the app has to find that out by itself, unlike with its offline mode, which asks nothing. Pages in a web view (maps, the Studio's editors) and pictures the image view loads itself still reach the network, so flight mode stays the real test.
