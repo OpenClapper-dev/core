@@ -171,7 +171,7 @@ A field whose value goes to the server never sends a request per key or per poin
 
 ## Naming
 
-**A file is named where it is shown, never in a dialog while it is in sight** (#587). Making one never asks first: it is made with its pattern's name, which then opens for editing.
+**A file is named where it is shown, never in a dialog while it is in sight** (#587). Making one never asks first: it is made with its pattern's name, which then opens for editing. A type that is set up in its own window opens there at once instead and is named in that window's bar (`opens: "made"` in `fileKinds.ts`: a shot list, with its date, crew call and location beside the name).
 
 - **One editor**: `NameEdit` of `@openclapper/design` (`forms/NameEdit.tsx`, on `useCommit`), in a `Table` cell, or as `nameEdit` of `FileCard` and `FileTile`. The whole name is selected. Enter, Tab and a click outside save; Esc and a blank name leave it as it was; what is wrong with a name (`check`, or the server's answer) stands under the field, which stays open.
 - **One hook in the Studio**: `useNaming` (`apps/studio/src/naming.tsx`) makes a file and opens its name (`make`), renames (`rename`; `save` passes an edit lock along, as the shot's content does for the files made inside it), and falls back to the dialog for a file the view does not show as a row, card or icon (a pin on the map).

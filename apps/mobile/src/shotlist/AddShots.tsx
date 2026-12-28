@@ -3,13 +3,14 @@
 // selects, several at once; Add puts them at the end of the list in the order they were selected.
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { belongings, entriesIn, evaluate, STATE_LABELS, type FilterBody, type FilterGroup, type ShotState } from "@openclapper/model";
+import { belongings, entriesIn, evaluate, shotId, STATE_LABELS, stateInList, type FilterBody, type FilterGroup, type ShotState } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { countOf } from "../browse/kinds";
 import { listed } from "../browse/listing";
 import { Listing, useLibraryRefresh, useShelf } from "../browse/parts";
 import { useProjectFiles } from "../media/library";
 import { usePropertyReader } from "../media/values";
+import { IdPill } from "./timing";
 import { Block, Chip, Empty, Hint, ListRow, SearchStrip, Sheet } from "../ui";
 
 export function AddShots({ have, onAdd, onClose }: { /** The shots in the list. */ have: ReadonlySet<string>; onAdd: (ids: string[]) => void; onClose: () => void }) {
@@ -21,13 +22,15 @@ export function AddShots({ have, onAdd, onClose }: { /** The shots in the list. 
   const belongs = useMemo(() => belongings(read.defs, all), [read, all]), entries = useMemo(() => entriesIn(all), [all]);
   const lists = shelf.files.filter((f) => f.type === "shotlist"), filters = shelf.files.filter((f) => f.type === "filter" && f.body);
   const chosen = filters.find((f) => f.id === saved)?.body as unknown as FilterBody | undefined;
-  const group: FilterGroup | null = state ? { match: "all", rules: [{ field: "entry:shotlist:state", op: "in", value: [state], ...(list ? { list } : {}) }] } : chosen ?? null;
+  const group: FilterGroup | null = state ? stateInList(state, list) : chosen ?? null;
   const passes = (f: FileRec) => !group || evaluate(group, {
     name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null,
     valueOf: (id) => { const d = read.defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongs(f.id), entriesOf: () => entries(f.id),
   });
   const text = [q.trim(), chosen?.q ?? ""].filter(Boolean).join(" "), found = shelf.matches(text), narrowed = !!text || !!group;
   const items = listed(files, { folder, type: "shot", matches: narrowed ? (f) => f.type === "shot" && found(f) && passes(f) : null, order: shelf.names.order });
+  /** Its ID, where that is not what it is called anyway. */
+  const idOf = (f: FileRec) => { const id = f.type === "shot" ? shotId(f, read) : null; return id && (id.repeated || id.text !== shelf.names.label(f)) ? { text: id.text, body: (query: string) => <IdPill id={id} query={query} /> } : null; };
   const here = folder ? shelf.map.get(folder) : undefined, n = picked.length;
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const pick = (s: ShotState) => { setSaved(null); setList(null); setState((x) => (x === s ? null : s)); };
@@ -35,7 +38,7 @@ export function AddShots({ have, onAdd, onClose }: { /** The shots in the list. 
   return (
     <Sheet visible scroll={false} title="Add shots" sub={n ? `${n} selected` : here ? shelf.names.label(here) : "Files · shots"} onClose={onClose} height={0.88} keep="shotlist.add" leadLabel="Cancel" doneLabel={n ? `Add ${n}` : null} onDone={() => onAdd(picked)}>
       <SearchStrip value={q} onChangeText={setQ} placeholder="Search shots" autoCorrect={false} returnKeyType="search" />
-      <Listing items={items} shelf={shelf} view="list" query={q.trim()} picked={picked} where={narrowed} here={folder ?? undefined} refresh={refresh}
+      <Listing items={items} shelf={shelf} view="list" query={q.trim()} picked={picked} tag={idOf} where={narrowed} here={folder ?? undefined} refresh={refresh}
         onPress={(f) => { if (f.type === "folder") setFolder(f.id); else toggle(f.id); }}
         head={<>
           {lists.length + filters.length > 0 && chips("filters", <>

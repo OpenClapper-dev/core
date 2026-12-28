@@ -1,7 +1,7 @@
 // What the phone keeps for the shot list (docs/features/shot-list.md): marks (done, skipped, left again) until they
 // reach the server, the last forecast per list, and this device's choices.
 import { useEffect, useState } from "react";
-import { fetchForecast, localDate, readShotList, shotListBody, shotListRefs, withValues, type Forecast, type KeptFilter, type ListFilter, type ShotListDoc, type ShotState } from "@openclapper/model";
+import { fetchForecast, localDate, readShotList, shotListBody, shotListRefs, withValues, type Forecast, type KeptFilter, type ListFilter, type OpenedList, type ShotListDoc, type ShotState } from "@openclapper/model";
 import { ApiError, canCall, getFile, isRejection, putFile, setEntries, type FileRec } from "../api";
 import { holdFile, takeFile } from "../media/library";
 import { log } from "../log";
@@ -14,6 +14,14 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /** How this device shows a list: rows or cards. Kept on the device, not with the account. */
 export const shotListView = persisted<"list" | "cards">("shotlist.view.v1", "list", (v) => v === "list" || v === "cards");
+
+/** The list opened last on its own day, per project: where a day has two, the tab opens on that one. */
+const openedLists = persisted<Record<string, OpenedList>>("shotlist.opened.v1", {}, isRecord);
+export const useOpenedLists = () => openedLists.use();
+export function keepOpened(projectId: string, day: string, id: string) {
+  const had = openedLists.get()[projectId];
+  if (had?.day !== day || had.id !== id) openedLists.set((all) => ({ ...all, [projectId]: { day, id } }));
+}
 
 /**
  * Marks not on the server yet, per list. Never lose a mark: it is written here first and sent from here, also when the

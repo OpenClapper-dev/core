@@ -4,9 +4,9 @@
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
 import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
-import { belongings, editTargets, tracksOf, type OwnerType } from "@openclapper/model";
+import { belongings, editTargets, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
-import { useBrowser, useRemembered, type Browser, type BrowserSession, type ReadyFilter } from "./browser";
+import { useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
 import { count } from "./count";
 import { kindOf } from "./fileKinds";
@@ -51,7 +51,7 @@ const isOwner = (type: string): type is OwnerType => type in ICON;
 const isIn = (t: FilesTarget) => t.at ?? `in ${t.where}`, isInUp = (t: FilesTarget) => { const s = isIn(t); return s[0].toUpperCase() + s.slice(1); };
 const addTo = (t: FilesTarget) => t.act ?? `Add to ${t.where}`;
 
-export function FilesPanel({ about, files, projectId, targets, takes, disabled, alone, columns, session }: {
+export function FilesPanel({ about, files, projectId, targets, takes, disabled, alone, columns, tag, session }: {
   /** The file the window is about. */
   about: FileRec & { type: string };
   files: FileRec[];
@@ -64,6 +64,8 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   disabled?: boolean;
   /** The columns beside the name until the person picks others ("lists": the shot lists a shot is in). */
   columns?: readonly string[];
+  /** What a file goes by in this window beside its name: a shot's ID in a shot list. */
+  tag?: BrowserScope["tag"];
   /** The window is the whole page (the phone's web view): there is no other one to open a file in. */
   alone?: boolean;
   /** The window keeps what is searched, filtered and selected while the panel is folded. */
@@ -86,8 +88,8 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
       ...(isOwner(about.type) ? [{ id: "here", label: `In ${here1}`, icon: ICON[about.type], group: by(about.type, [about.id]) }] : []),
       // What the window's file belongs to; a timeline belongs to nothing.
       ...OWN_WINDOW.filter((t) => t !== about.type).flatMap((type) => { const own = up.filter((f) => f.type === type); return own.length ? [{ id: type, label: `In this ${type}`, sub: own.map(labelOf).join(", "), icon: ICON[type], group: by(type, own.map((f) => f.id)) }] : []; }),
-      // For the next shooting day: what an earlier one left over.
-      ...(about.type === "shotlist" ? [{ id: "skipped", label: "Skipped in a shot list", icon: "skip-forward" as const, group: { match: "all" as const, rules: [{ field: "entry:shotlist:state", op: "in" as const, value: ["skipped"] }] } }] : []),
+      // For the next shooting day: what an earlier one left over and none has done since.
+      ...(about.type === "shotlist" ? [{ id: "skipped", label: "Skipped in a shot list", sub: "Not done in another", icon: "skip-forward" as const, group: stateInList("skipped") }] : []),
       { id: "recent", label: "Recent", sub: "Changed in the last 24 hours", icon: "history", group: { match: "all", rules: [{ field: "updated", op: "within", value: 1 }] } },
     ];
   }, [files, about.id]);
@@ -110,7 +112,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     return !n ? null : t.again ? <Badge key={t.id} count title={`${n} × ${isIn(t)}`}>{n}×</Badge> : <span key={t.id} className="st-used" role="img" aria-label={isInUp(t)} title={isInUp(t)}><Icon name="check" size={12} /></span>;
   };
   const b = useBrowser({
-    root: { project: projectId }, keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], session, onOpen: enter,
+    root: { project: projectId }, keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], tag, session, onOpen: enter,
     mark: (f) => (f.type === "folder" ? null : <>
       {targets.map((t) => usedMark(t, f))}
       {fresh(main, [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={main.act ? `${main.act}: ${labelOf(f)}` : `Add ${labelOf(f)} to ${main.where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(main, [f]); }} />}

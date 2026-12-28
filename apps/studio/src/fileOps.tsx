@@ -6,7 +6,7 @@ import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { getOutside } from "./elsewhere";
-import { fixedGlyph, hasWindow, kindOf, lookOf, targetOf } from "./fileKinds";
+import { fixedGlyph, hasWindow, kindOf, lookOf, startOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
 import { labelOf, readerOf, setValues } from "./props";
@@ -71,9 +71,9 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
 /** A photo in the Photo app's framing mode (docs/features/media.md, "Framing"). */
 export const openFraming = (f: FileRec) => { launch({ app: "photo", resource: { type: "photo", id: f.id }, title: f.name, state: { framing: true } }); };
 
-/** A new empty file, named by the server from its type's pattern. The view it was asked in then opens its name (`useNaming`). */
+/** A new file with what its type starts with, named by the server from its type's pattern. The view it was asked in then opens its name (`useNaming`). */
 export async function newFile(root: Root, type: string, container: string | null): Promise<FileRec | null> {
-  try { return await store.create(root, type, { container }); } catch (e) { toastError(e); return null; }
+  try { return await store.create(root, type, { container, ...startOf(type)?.(store.getRoot(root).files ?? []) }); } catch (e) { toastError(e); return null; }
 }
 
 /** A new shot of a scene: its Scene is set, it lies at the top level as one made in Shots does, and its window opens. */

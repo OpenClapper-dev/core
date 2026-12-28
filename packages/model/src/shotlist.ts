@@ -261,6 +261,22 @@ export function comingAndPast<T extends { date: string }>(lists: readonly T[], t
   return { coming: by.filter((l) => l.date >= today), past: by.filter((l) => l.date < today).reverse() };
 }
 
+/** The location a new list starts with: the one of the list made last that has one which is still there. Null: none has. */
+export function lastLocation(files: Iterable<{ id: string; type: string; created_at: string; deleted_at?: string | null; refs?: readonly RefLike[] | null }>): string | null {
+  const all = [...files].filter((f) => !f.deleted_at), there = new Set(all.filter((f) => f.type === "location").map((f) => f.id));
+  const lists = all.filter((f) => f.type === "shotlist").sort((a, b) => b.created_at.localeCompare(a.created_at));
+  for (const l of lists) { const at = l.refs?.find((r) => r.kind === "target")?.to; if (at && there.has(at)) return at; }
+  return null;
+}
+
+/** The list opened last on a day, as a device remembers it. */
+export interface OpenedList { day: string; id: string }
+/** Which list a shooting day opens on: of several, the one opened last that day, else the first by name. Undefined: no list has this day. */
+export function listOfDay<T extends { id: string; name: string; date: string }>(lists: readonly T[], today: string, opened?: OpenedList): T | undefined {
+  const those = lists.filter((l) => l.date === today).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  return (opened?.day === today ? those.find((l) => l.id === opened.id) : undefined) ?? those[0];
+}
+
 /** "today", "tomorrow", "in 3 days", "10 days ago". */
 export function fmtAhead(date: string, today: string): string {
   const [a, b] = [today, date].map((s) => { const [y, m, d] = s.split("-").map(Number); return Date.UTC(y, m - 1, d); });

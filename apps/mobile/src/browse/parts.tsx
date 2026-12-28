@@ -52,8 +52,8 @@ export function useShelf() {
     const owner = above && read.defs.filter((d) => d.def.field === "reference" && d.def.targets?.includes(above)).map((d) => read.text(f, d)).find(Boolean) || setsThroughScene(f, read.defs, (id) => map.get(id)).map((x) => { const s = map.get(x.set); return s && names.label(s); }).find(Boolean);
     return joined([typed && kindOf(f.type).label, owner, up && UPLOAD_STATE[up.state], f.type === "photo" ? day(takenOf(f)) : `Changed ${day(f.updated_at ?? f.created_at)}`]);
   };
-  /** The value a search found where the row shows none of it. */
-  const found = (f: FileRec, q: string) => (q ? matchingValue(q, `${f.name}\n${names.label(f)}`, values(f)) : null);
+  /** The value a search found where the row shows none of it; `tag`: what else stands in the row. */
+  const found = (f: FileRec, q: string, tag = "") => (q ? matchingValue(q, `${f.name}\n${names.label(f)}\n${tag}`, values(f)) : null);
   return { files, map, names, uploads, photos, holder, collection, matches, facts, found };
 }
 export type Shelf = ReturnType<typeof useShelf>;
@@ -113,6 +113,9 @@ function Mark({ mark, color }: { mark: Prefs["collectionMark"]; color: string })
 }
 const colorOf = (f: FileRec) => (f.body?.color as number | string | undefined) ?? 1;
 
+/** What a file goes by beside its name, before it in a row: a shot's ID in a shot list. */
+export type Tag = (f: FileRec) => { text: string; body: (query: string) => ReactNode } | null;
+
 interface ItemProps {
   f: FileRec; shelf: Shelf; query: string;
   /** Several types in one list: each says which it is. */
@@ -121,16 +124,17 @@ interface ItemProps {
   where: boolean; here?: string;
   /** Selected or not, while files are being selected. */
   picked: boolean | null;
+  tag?: Tag;
   onPress: () => void; onLongPress?: () => void;
 }
 
-function Row({ f, shelf, query, typed, where, here, picked, onPress, onLongPress }: ItemProps) {
+function Row({ f, shelf, query, typed, where, here, picked, tag, onPress, onLongPress }: ItemProps) {
   const s = useStyles();
   const { c } = useTheme();
-  const own = shelf.names.own(f), found = shelf.found(f, query), at = where && f.container !== here ? shelf.holder(f) : undefined, up = shelf.uploads.get(f.id);
+  const own = shelf.names.own(f), by = tag?.(f), found = shelf.found(f, query, by?.text), at = where && f.container !== here ? shelf.holder(f) : undefined, up = shelf.uploads.get(f.id);
   const color = f.type === "collection" ? catColor(c, colorOf(f)) : null;
   return (
-    <ListRow title={shelf.names.label(f)} query={query} onPress={onPress} onLongPress={onLongPress} selected={picked ?? undefined}
+    <ListRow tag={by?.body(query)} title={shelf.names.label(f)} query={query} onPress={onPress} onLongPress={onLongPress} selected={picked ?? undefined}
       art={f.type === "folder" ? <View style={s.folder}><Icon name={glyphOf(f)} size={28} /></View> : <View style={s.thumb}><Art key={f.updated_at} f={f} shelf={shelf} w={THUMB.w} h={THUMB.h} /><View style={[s.frame, s.edge, color ? { borderWidth: BORDER.control, borderColor: color } : null]} />{up && <Upload state={up.state} />}</View>}
       meta={<>{own && <><Highlight text={own} query={query} />{DOT}</>}{found && <>{found.label}: <Highlight text={found.text} query={query} />{DOT}</>}{shelf.facts(f, typed)}{at && `${DOT}in “${shelf.names.label(at)}”`}</>}
       trailing={picked === null ? undefined : null} />
@@ -138,7 +142,7 @@ function Row({ f, shelf, query, typed, where, here, picked, onPress, onLongPress
 }
 const THUMB = { w: 72, h: 54 };
 
-function Card({ f, shelf, query, typed, picked, onPress, onLongPress, w, h }: Omit<ItemProps, "where" | "here"> & { w: number; h: number }) {
+function Card({ f, shelf, query, typed, picked, onPress, onLongPress, w, h }: Omit<ItemProps, "where" | "here" | "tag"> & { w: number; h: number }) {
   const s = useStyles();
   const { c } = useTheme();
   const mark = usePrefs().collectionMark;
@@ -178,10 +182,12 @@ export const PHOTO_CARDS: CardSize = { min: 132, cols: 3, ratio: 1 };
 const GAP = 2;
 
 /** Files as rows or as a grid of cards, measured by the room it has, so it is right beside the tab bar too. */
-export function Listing({ items, shelf, view, cards = CARDS, query = "", typed = false, where = false, here, picked = null, onPress, onLongPress, head, foot, empty, refresh }: {
+export function Listing({ items, shelf, view, cards = CARDS, query = "", typed = false, where = false, here, picked = null, tag, onPress, onLongPress, head, foot, empty, refresh }: {
   items: FileRec[]; shelf: Shelf; view: ListView; cards?: CardSize; query?: string; typed?: boolean; where?: boolean; here?: string;
   /** The files selected, while files are being selected. */
   picked?: string[] | null;
+  /** In rows only. */
+  tag?: Tag;
   onPress: (f: FileRec) => void; onLongPress?: (f: FileRec) => void;
   head?: ReactNode; foot?: ReactNode; empty: ReactElement; refresh: ReturnType<typeof useRefreshControl>;
 }) {
@@ -190,7 +196,7 @@ export function Listing({ items, shelf, view, cards = CARDS, query = "", typed =
   const room = box.width || width;
   const cols = view === "list" ? 1 : Math.max(cards.cols, Math.floor(room / cards.min));
   const w = Math.floor((room - GAP * (cols + 1)) / cols), h = Math.round(w / cards.ratio);
-  const item = (f: FileRec): ItemProps => ({ f, shelf, query, typed, where, here, picked: picked ? picked.includes(f.id) : null, onPress: () => onPress(f), onLongPress: onLongPress && (() => onLongPress(f)) });
+  const item = (f: FileRec): ItemProps => ({ f, shelf, query, typed, where, here, picked: picked ? picked.includes(f.id) : null, tag, onPress: () => onPress(f), onLongPress: onLongPress && (() => onLongPress(f)) });
   return (
     <View style={{ flex: 1 }} onLayout={onLayout}>
       <FlatList key={cols} data={items} numColumns={cols} keyExtractor={(f) => f.id} refreshControl={refresh} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}

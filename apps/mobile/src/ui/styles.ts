@@ -65,6 +65,8 @@ export const useStyles = makeStyles((c) => ({
   listRow: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: 64, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   listRowOn: { backgroundColor: c.accentTint },
   listTitle: { ...type("body", "semibold"), color: c.text },
+  /** The title with what stands before it (`tag`). */
+  listHead: { flexDirection: "row", alignItems: "center", gap: 8 },
   listTitleOn: { fontFamily: type("body", "heavy").fontFamily },
   listMeta: { ...type("small"), color: c.textDim, ...num },
   banner: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 12, paddingVertical: 8, borderWidth: BORDER.control, borderRadius: RADIUS.sm },

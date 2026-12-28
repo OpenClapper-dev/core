@@ -81,8 +81,8 @@ const SAYS: Record<string, [string, string, string]> = {
   light: ["light", "dawn to night", "night to dawn"], minutes: ["minutes", "shortest first", "longest first"], state: ["state", "left first", "skipped first"],
 };
 const STATE_ICON: Record<ShotState, IconName> = { left: "circle", done: "check", skipped: "skip-forward" };
-/** Property columns until the person picks others, and what the columns are kept under. */
-const FIRST_PROPS = 2, COLUMNS = "shotlist";
+/** At most so many property columns until the person picks others (with two, names were cut after a dozen letters in a new window), and what the columns are kept under. */
+const FIRST_PROPS = 1, COLUMNS = "shotlist";
 /** A click on a control in a row is the control's, not the row's. */
 const own = (e: Event) => e.stopPropagation();
 
@@ -178,7 +178,9 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   // ---- Columns: what an entry carries stands in its place, the shots' own properties are picked in the header row's menu.
   const prefs = usePrefs(), setup = prefs.columns[COLUMNS] ?? {};
   const offered = defs.filter((d) => shownOn(d.def, "shot") && d !== lightDef && d !== idDef && d.def.field !== "long");
-  const usual = offered.filter((d) => ["choice", "yesno", "number"].includes(d.def.field)).slice(0, FIRST_PROPS).map((d) => `p:${d.id}`);
+  // Only where a shot of the list has a value: an empty column would take its room from the names.
+  const filled = (d: Definition) => rows.some((r) => { const x = shotOf(r); return x && read.value(x, d) !== undefined; });
+  const usual = offered.filter((d) => ["choice", "yesno", "number"].includes(d.def.field) && filled(d)).slice(0, FIRST_PROPS).map((d) => `p:${d.id}`);
   const picked = setup.visible ?? usual, propCols = offered.filter((d) => picked.includes(`p:${d.id}`));
   const setVisible = (visible: string[] | undefined) => setPrefs({ columns: { ...prefs.columns, [COLUMNS]: { ...setup, visible } } });
   const [panels, setPanels, resetPanels] = usePanels("shotlist", { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props"] }, bottom: { tabs: ["day"] } });
@@ -281,6 +283,8 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   const session = useRef<BrowserSession | null>(null), drops = useDropTargets();
   const [gap, setGap] = useState<{ line: { left: number; top: number; width: number; height: number }; layer: Element } | null>(null);
   const target: FilesTarget = { id: "list", where: "this list", takes: ["shot"], used: (id) => (has(id) ? 1 : 0), add: (ids) => addShots(ids) };
+  /** A shot's ID where shots are added; not where it is what the shot is called anyway. */
+  const idOf = (x: FileRec) => { const id = x.type === "shot" ? shotId(x, read) : null; return id && (id.repeated || id.text !== labelOf(x)) ? { text: id.text, body: (query: string) => <IdPill id={id} query={query} /> } : null; };
   const showFiles = () => setPanels(dockShow(panels, "files"));
   const rowEls = (el: Element) => [...el.querySelectorAll("tbody[data-sort]")];
   const free = whole && !sorted;
@@ -294,7 +298,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     plan={plan} strip={strip} call={callMin} noLight={!lightDef} />;
 
   const dockPanels: DockPanel[] = [
-    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="shots only" columns={["lists"]} session={session} /> },
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="shots only" columns={["lists"]} tag={idOf} session={session} /> },
     { id: "props", title: "Properties", icon: "info", body: <RowProperties chosen={chosen} n={n} doc={doc} plan={plan} place={location ? labelOf(location) : null} files={files} map={map} projectId={projectId} short={short} problem={problemOf}
       onMinutes={setMinutes} onState={setState} onName={nameBlock} onOpen={openShot} onRemove={removeRows} onBlockAfter={addBlock} /> },
     { id: "day", title: "Day", icon: "sun", body: day },
