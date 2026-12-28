@@ -1,4 +1,4 @@
-import { drawings, isCompositionType, markingOf, partsShown, pictureView, STAGE_PX, BOARD_UNIT, EMPTY_VIEW, type Clip, type Drawing, type DrawObject, type Drawings, type Rect } from "@openclapper/model";
+import { drawings, isCompositionType, markingOf, partsShown, pictureView, STAGE_PX, symbolsOf, BOARD_UNIT, EMPTY_VIEW, type Clip, type Drawing, type DrawObject, type Drawings, type Rect } from "@openclapper/model";
 import type { Box } from "./box";
 
 /** What reading a composition needs of a file of the library. */
@@ -24,6 +24,18 @@ export function clipRoom(c: Pick<Clip, "mid" | "bare" | "size" | "rot">, d: Draw
   const [x, y, w, h]: Rect = (d && pictureView(d, markingOf(c))) ?? [mx - EMPTY_VIEW[2] / 2, my - EMPTY_VIEW[3] / 2, EMPTY_VIEW[2], EMPTY_VIEW[3]];
   const hx = Math.max(mx - x, x + w - mx), hy = Math.max(my - y, y + h - my);
   return { x: mx - hx, y: my - hy, w: 2 * hx, h: 2 * hy };
+}
+/** The name of a mark as it is hung under it: the mark's point, how far below it the mark itself reaches, and from there on to the middle of the name. In the units of the plane. */
+export interface NameTag { text: DrawObject; x: number; y: number; reach: number; down: number }
+/** The marks of a composition whose place turns or grows while it is shown: what is drawn with it, and the names, which stay upright and as large as they are. */
+export function marksOn(d: Drawing, letters: number | undefined): { bodies: DrawObject[]; names: NameTag[] } {
+  const bodies: DrawObject[] = [], names: NameTag[] = [];
+  for (const m of d.marks) {
+    const all = symbolsOf({ marks: [m] }, { letters }), own = all.filter((o) => o.kind !== "text"), reach = Math.max(0, ...own.map((o) => o.h / 2));
+    bodies.push(...own);
+    for (const o of all) if (o.kind === "text") names.push({ text: o, x: m.x, y: m.y, reach, down: o.y + o.h / 2 - m.y - reach });
+  }
+  return { bodies, names };
 }
 /** How large a part of a composition is at size 1 on a stage `width` dp wide, per unit of its plane. */
 export const unitOn = (width: number) => (BOARD_UNIT * width) / STAGE_PX;

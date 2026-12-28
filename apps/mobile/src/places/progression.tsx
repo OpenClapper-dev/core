@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
 import { Animated, PixelRatio, Pressable, ScrollView, Text, View } from "react-native";
 import { Image } from "expo-image";
-import { allClips, coverTime, edgeFrom, emptyTracks, hasClips, lengthOf, markingOf, pictureBox, pictureIn, shapeAt, stageTheme, throughFrame, tracksOf, type Clip } from "@openclapper/model";
+import { allClips, BOARD_UNIT, coverTime, edgeFrom, emptyTracks, hasClips, lengthOf, markingOf, pictureBox, pictureIn, shapeAt, stageTheme, throughFrame, tracksOf, type Clip } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { kindOf } from "../browse/kinds";
 import { roomOf } from "../drawing/box";
 import { CompositionArt } from "../drawing/CompositionArt";
-import { clipRoom, compositionsIn, unitOn } from "../drawing/compositions";
+import { clipRoom, compositionsIn, marksOn, unitOn, type NameTag } from "../drawing/compositions";
 import { inkOn, Shapes, Stencil, type Ink } from "../drawing/Drawing";
 import { fetchAhead, useSource } from "../media/cache";
 import { usePresets } from "../media/library";
 import { FIXED, IconButton, makeStyles, num, RADIUS, type } from "../ui";
 import { StageClock, useHeard } from "./clock";
-import { clipsNear, motionOf, stepsOf, type Line } from "./motion";
+import { clipsNear, motionOf, stepsOf, type Line, type Motion } from "./motion";
 import { AWAY, NoPicture, Picture, seenOf, useSeen } from "./picture";
 
 /**
@@ -57,14 +57,14 @@ const run = (value: Animated.Value, l: Line) => (l.v.every((v) => v === l.v[0]) 
 const turn = (value: Animated.Value, l: Line) => (l.v.every((v) => v === l.v[0]) ? `${l.v[0]}deg` : value.interpolate({ inputRange: l.at, outputRange: l.v.map((v) => `${v.toFixed(3)}deg`), extrapolate: "clamp" }));
 
 /** A clip on a stage of `w` × `h` dp, unseen while it is not its time; `bw` × `bh`: how large it is at size 1. `draw` fills a view as many times as large as it says. */
-function Moving({ c, value, w, h, bw, bh, off = 0, draw }: { c: Clip; value: Animated.Value; w: number; h: number; bw: number; bh: number; /** How far below the clip's middle what it shows has its own, at size 1. */ off?: number; draw: (laid: number, w: number, h: number) => React.ReactNode }) {
+function Moving({ c, value, w, h, bw, bh, off = 0, open, draw }: { c: Clip; value: Animated.Value; w: number; h: number; bw: number; bh: number; /** How far below the clip's middle what it shows has its own, at size 1. */ off?: number; /** What it shows may reach beyond its box. */ open?: boolean; draw: (laid: number, w: number, h: number, m: Motion) => React.ReactNode }) {
   const most = MOST_PX / PixelRatio.get() / Math.max(bw, bh, 1);
   const { m, style } = useMemo(() => {
     const m = motionOf(c, w, h, most), y = off * m.laid;
     return { m, style: { opacity: run(value, m.opacity), transform: [{ translateX: run(value, m.x) }, { translateY: run(value, m.y) }, { scale: run(value, m.scale) }, ...(y ? [{ translateY: y }] : []), { rotate: turn(value, m.rot) }] } };
   }, [c, value, w, h, most, off]);
   const vw = bw * m.laid, vh = bh * m.laid;
-  return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -vw / 2, top: -vh / 2, width: vw, height: vh, overflow: "hidden" }, style]}>{draw(m.laid, vw, vh)}</Animated.View>;
+  return <Animated.View pointerEvents="none" style={[{ position: "absolute", left: -vw / 2, top: -vh / 2, width: vw, height: vh, overflow: open ? "visible" : "hidden" }, style]}>{draw(m.laid, vw, vh, m)}</Animated.View>;
 }
 
 interface ClipProps { c: Clip; value: Animated.Value; w: number; h: number }
@@ -81,10 +81,22 @@ function FileClip({ c, value, w, h, files }: ClipProps & { files: ReadonlyMap<st
 }
 /** A composition, drawn natively from the bodies the library keeps, so it plays offline and as it is now (docs/features/compositions.md). It stands and turns by a point of its own. */
 function CompositionClip({ c, value, w, h, ink, files }: ClipProps & { ink: Ink; files: ReadonlyMap<string, FileRec> }) {
-  const d = compositionsIn(files).of(c.file), room = clipRoom(c, d), unit = unitOn(w);
+  const d = compositionsIn(files).of(c.file), room = clipRoom(c, d), unit = unitOn(w), how = markingOf(c), marks = d && how ? marksOn(d, how.letters) : null;
   return (
-    <Moving c={c} value={value} w={w} h={h} bw={room.w * unit} bh={room.h * unit}
-      draw={(_laid, vw, vh) => (d ? <CompositionArt d={d} how={markingOf(c)} room={room} w={vw} h={vh} ink={ink} /> : <NoPicture icon="alert" says="Missing file" width={vw} height={vh} />)} />
+    <Moving c={c} value={value} w={w} h={h} bw={room.w * unit} bh={room.h * unit} open
+      draw={(laid, vw, vh, m) => (d ? <>
+        <CompositionArt objects={marks ? [...d.objects, ...marks.bodies] : d.objects} room={room} w={vw} h={vh} ink={ink} />
+        {marks?.names.map((n) => <Name key={n.text.id} n={n} size={c.size} value={value} m={m} unit={unit * laid} x={(n.x - room.x) * unit * laid} y={(n.y - room.y) * unit * laid} ink={ink} />)}
+      </> : <NoPicture icon="alert" says="Missing file" width={vw} height={vh} />)} />
+  );
+}
+/** The name of a light under it: upright and as large as it is, however the composition turns and grows while it plays. `unit`: dp to a unit of the plane, as laid out. */
+function Name({ n, size, value, m, unit, x, y, ink }: { n: NameTag; size: number; value: Animated.Value; m: Motion; unit: number; x: number; y: number; ink: Ink }) {
+  const { text: o } = n, w = o.w * unit, h = o.h * unit, back = { at: m.rot.at, v: m.rot.v.map((v) => -v) }, keep = { at: m.scale.at, v: m.scale.v.map((v) => size / Math.max(0.001, v * m.laid)) };
+  return (
+    <Animated.View pointerEvents="none" style={{ position: "absolute", left: x - w / 2, top: y - h / 2, width: w, height: h, transform: [{ rotate: turn(value, back) }, { translateY: n.reach * unit }, { scale: run(value, keep) }, { translateY: n.down * unit }] }}>
+      <Shapes shapes={[o]} w={w} h={h} W={BOARD_UNIT} H={BOARD_UNIT} ink={ink} part={{ x: o.x * BOARD_UNIT, y: o.y * BOARD_UNIT, w: o.w * BOARD_UNIT, h: o.h * BOARD_UNIT }} />
+    </Animated.View>
   );
 }
 /** An object drawn on a track: its text, shape, stroke or stencil. */
