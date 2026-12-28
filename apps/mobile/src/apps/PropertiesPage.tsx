@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { TextInput } from "react-native";
 import { canCall, putFile, type FileRec } from "../api";
 import { kindOf } from "../browse/kinds";
@@ -10,9 +10,9 @@ import { PhotoProperties } from "./PhotoProperties";
 
 /**
  * The page of a file that is its name and its properties and nothing else (#619): a scene, a character, a prop and what
- * else a script's breakdown makes. Properties are kept until they are sent, as on a photo; the name needs a connection.
+ * else a script's breakdown makes. `head`: what a type with something to look at shows above them (a composition). Properties are kept until they are sent, as on a photo; the name needs a connection.
  */
-export function PropertiesPage({ f, shelf, active, back }: { f: FileRec; shelf: Shelf; active: boolean; back: () => void }) {
+export function PropertiesPage({ f, shelf, active, back, head }: { f: FileRec; shelf: Shelf; active: boolean; back: () => void; head?: ReactNode }) {
   const s = useStyles(), { c } = useTheme();
   const [name, setName] = useState(f.name);
   useEffect(() => setName(f.name), [f.name]);
@@ -25,6 +25,7 @@ export function PropertiesPage({ f, shelf, active, back }: { f: FileRec; shelf: 
   };
   return (
     <Screen header={<Header title={shelf.names.label(f)} sub={shelf.names.line(f, kindOf(f.type).label)} onBack={back} />}>
+      {head}
       <Block><TextInput value={name} onChangeText={setName} onEndEditing={() => void rename()} returnKeyType="done" maxLength={120} accessibilityLabel="Name" style={[s.input, { color: c.text }]} /></Block>
       <PhotoProperties fileId={f.id} type={f.type} />
     </Screen>

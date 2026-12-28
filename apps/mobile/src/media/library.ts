@@ -60,7 +60,7 @@ export function holdFile(id: string): () => void {
   return () => { const n = held.get(id)! - 1; if (n) held.set(id, n); else held.delete(id); };
 }
 /** The types the library holds whole, which `GET /api/files/:id` can replace one by one (the others are kept without their bodies). */
-const WHOLE = ["shot", "set", "location", "progression", "shotlist"];
+const WHOLE = ["shot", "set", "location", "progression", "shotlist", "composition", "template"];
 /** Reads a file again that was changed elsewhere (live.ts); one the library does not know brings the whole library. */
 export async function rereadFile(id: string): Promise<void> {
   const had = libraryFile(id);
@@ -104,14 +104,14 @@ export function loadLibrary(): Promise<void> {
       // Everything with its property values: a composed one can read any file (#609). Folders, collections, the property definitions and what each type is shown as (naming) with their bodies.
       // Sketches without their bodies (those can be large): a sketch's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; sketches made inside a shot or a progression too (internal).
-      // Shot lists the same way, so a list reads offline.
+      // Shot lists the same way, so a list reads offline; and compositions and templates, which a progression's stage draws from their bodies.
       // Boards by name too: their page shows their picture. Flows and timelines without their bodies, so Files and a shot's content name them offline; a shortcut with what it opens.
       // So are scripts, and what their breakdown makes: that is a name and values and nothing else (#619).
       // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,sketch", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
-        listFiles(root, { type: "shot,set,location,progression,shotlist", body: true, refs: true, values: true, internal: true }),
+        listFiles(root, { type: "shot,set,location,progression,shotlist,composition,template", body: true, refs: true, values: true, internal: true }),
         listFiles(root, { type: `flow,timeline,board,script,${BREAKDOWN_TYPES.join()}`, values: true }),
       ]);
       const files = [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named].map((f) => (held.has(f.id) ? libraryFile(f.id) ?? f : f));

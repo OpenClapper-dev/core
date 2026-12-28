@@ -16,7 +16,7 @@ import { hasPage } from "./pages";
 import { appOf, registerApp } from "./registry";
 
 /** What Files can be narrowed to, as the Studio's Quick access: the types that open on the phone. */
-const TYPES = ["photo", "shot", "set", "location", "sketch", "board", "shotlist"];
+const TYPES = ["photo", "shot", "set", "location", "sketch", "composition", "template", "board", "shotlist"];
 
 /** A folder, a collection or a file opened over the list; a photo with the photos it was among. */
 interface Open { id: string; list?: string[] }

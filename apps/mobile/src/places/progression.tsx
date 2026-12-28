@@ -5,6 +5,8 @@ import { allClips, coverTime, edgeFrom, emptyTracks, hasClips, lengthOf, picture
 import type { FileRec } from "../api";
 import { kindOf } from "../browse/kinds";
 import { roomOf } from "../drawing/box";
+import { CompositionArt } from "../drawing/CompositionArt";
+import { clipRoom, compositionsIn, unitOn } from "../drawing/compositions";
 import { inkOn, Shapes, Stencil, type Ink } from "../drawing/Drawing";
 import { fetchAhead, useSource } from "../media/cache";
 import { usePresets } from "../media/library";
@@ -37,7 +39,7 @@ export function useProgression(file: FileRec | undefined, files: ReadonlyMap<str
   useEffect(() => clock.set(total, coverTime(body)), [body]);
   useEffect(() => () => clock.stop(), []);
   const ready = async () => {
-    const pictures = allClips({ tracks: body.tracks.filter((t) => !t.hidden) }).flatMap((c) => seenOf(c.file ?? null, files)?.src ?? []);
+    const pictures = allClips({ tracks: body.tracks.filter((t) => !t.hidden) }).flatMap((c) => (c.mid ? [] : seenOf(c.file ?? null, files)?.src ?? []));
     await Promise.race([fetchAhead(pictures), new Promise((r) => setTimeout(r, WAIT_MS))]);
   };
   /** The step the playhead is in; -1 without any. */
@@ -77,6 +79,14 @@ function FileClip({ c, value, w, h, files }: ClipProps & { files: ReadonlyMap<st
       : source && <Image source={source} contentFit="cover" cachePolicy="disk" transition={0} onError={onError} style={{ position: "absolute", left: p.x * vw, top: p.y * vh, width: p.w * vw, height: p.h * vh }} />)} />
   );
 }
+/** A composition, drawn natively from the bodies the library keeps, so it plays offline and as it is now (docs/features/compositions.md). It stands and turns by a point of its own. */
+function CompositionClip({ c, value, w, h, ink, files }: ClipProps & { ink: Ink; files: ReadonlyMap<string, FileRec> }) {
+  const d = compositionsIn(files).of(c.file), room = clipRoom(c, d), unit = unitOn(w);
+  return (
+    <Moving c={c} value={value} w={w} h={h} bw={room.w * unit} bh={room.h * unit}
+      draw={(_laid, vw, vh) => (d ? <CompositionArt d={d} room={room} w={vw} h={vh} ink={ink} /> : <NoPicture icon="alert" says="Missing file" width={vw} height={vh} />)} />
+  );
+}
 /** An object drawn on a track: its text, shape, stroke or stencil. */
 function DrawnClip({ c, value, w, h, ink }: ClipProps & { ink: Ink }) {
   const H = (UNITS * h) / w, unit = w / UNITS, at = (size: number) => shapeAt(c, { x: 0.5, y: 0.5, size, rot: 0, opacity: 1 }), room = roomOf(at(1), UNITS, H);
@@ -99,7 +109,7 @@ export function ProgressionPicture({ p, width, height }: { p: Playback; width: n
   return (
     <View style={{ width, height, alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg }}>
       <View style={{ width: w, height: h, overflow: "hidden", backgroundColor: ink(color) }}>
-        {p.body.tracks.flatMap((t) => (t.hidden ? [] : t.clips.filter((c) => on.has(c.id)))).map((c) => (c.kind === "drawn" ? <DrawnClip key={c.id} c={c} value={p.clock.value} w={w} h={h} ink={ink} /> : <FileClip key={c.id} c={c} value={p.clock.value} w={w} h={h} files={p.files} />))}
+        {p.body.tracks.flatMap((t) => (t.hidden ? [] : t.clips.filter((c) => on.has(c.id)))).map((c) => (c.kind === "drawn" ? <DrawnClip key={c.id} c={c} value={p.clock.value} w={w} h={h} ink={ink} /> : c.mid || p.files.get(c.file ?? "")?.type === "composition" ? <CompositionClip key={c.id} c={c} value={p.clock.value} w={w} h={h} ink={ink} files={p.files} /> : <FileClip key={c.id} c={c} value={p.clock.value} w={w} h={h} files={p.files} />))}
       </View>
     </View>
   );
