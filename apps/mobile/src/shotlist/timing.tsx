@@ -194,10 +194,10 @@ export function Stepper({ value, onSet }: { value: number | null; onSet: (m: num
 
 /**
  * A tap on a row's time: how long a shot takes, or a block's name and duration (marked and deleted here too). Each
- * change is saved at once and needs a connection; a block's mark works offline as a shot's does.
+ * change is saved at once.
  */
-export function DurSheet({ row, title, online, planLine, onPatch, onTick, onRemove, onClose }: {
-  row: ShotListRow; title: string; online: boolean; planLine: ReactNode;
+export function DurSheet({ row, title, planLine, onPatch, onTick, onRemove, onClose }: {
+  row: ShotListRow; title: string; planLine: ReactNode;
   onPatch: (c: { minutes?: number | null; name?: string }) => void; onTick: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const s = useStyles();
@@ -210,17 +210,16 @@ export function DurSheet({ row, title, online, planLine, onPatch, onTick, onRemo
     <Sheet visible title={title} onClose={() => { commitName(); onClose(); }} height={0.7} keep="shotlist.duration" doneLabel="Done" onDone={() => { commitName(); onClose(); }}>
       {row.kind === "block" && (
         <>
-          <Input value={name} onChangeText={setName} onEndEditing={() => commitName()} editable={online} placeholder="Name of the block" maxLength={MAX_BLOCK_NAME} />
-          <View style={s.presets}>{BLOCK_NAMES.map((n) => <Button key={n} kind={row.name === n ? "primary" : "secondary"} label={n} disabled={!online} onPress={() => { setName(n); onPatch({ name: n }); }} style={s.preset} />)}</View>
+          <Input value={name} onChangeText={setName} onEndEditing={() => commitName()} placeholder="Name of the block" maxLength={MAX_BLOCK_NAME} />
+          <View style={s.presets}>{BLOCK_NAMES.map((n) => <Button key={n} kind={row.name === n ? "primary" : "secondary"} label={n} onPress={() => { setName(n); onPatch({ name: n }); }} style={s.preset} />)}</View>
         </>
       )}
-      <View style={s.presets}>{PRESETS.map((m) => <Button key={m} kind={row.minutes === m ? "primary" : "secondary"} label={fmtLeft(m)} disabled={!online} onPress={() => onPatch({ minutes: m })} style={s.preset} />)}</View>
-      {online && <Stepper value={row.minutes} onSet={(m) => onPatch({ minutes: m })} />}
+      <View style={s.presets}>{PRESETS.map((m) => <Button key={m} kind={row.minutes === m ? "primary" : "secondary"} label={fmtLeft(m)} onPress={() => onPatch({ minutes: m })} style={s.preset} />)}</View>
+      <Stepper value={row.minutes} onSet={(m) => onPatch({ minutes: m })} />
       {planLine}
-      {!online && <Text style={s.dim}>Changing a duration needs a connection; the marks work offline.</Text>}
-      <Button kind="secondary" label="No duration" disabled={!online || row.minutes == null} onPress={() => onPatch({ minutes: null })} />
+      <Button kind="secondary" label="No duration" disabled={row.minutes == null} onPress={() => onPatch({ minutes: null })} />
       {row.kind === "block" && <View style={s.sheetActions}>
-        <Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind="secondary" icon={row.state === "done" ? "circle" : "check"} label={row.state === "done" ? "Mark as left" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} />
+        <Button kind="secondary" icon="trash" label="Delete" onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind="secondary" icon={row.state === "done" ? "circle" : "check"} label={row.state === "done" ? "Mark as left" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} />
       </View>}
     </Sheet>
   );

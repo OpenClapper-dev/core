@@ -25,9 +25,11 @@ export function cacheImage(id: string, size: Small, from: File) {
 /** Where an image is shown from: the phone's copy, else the server. */
 export interface Source { uri: string; headers?: Record<string, string> }
 export function imageSource(id: string, size: Small): Source {
-  const f = fileOf(id, size);
-  return f.exists ? { uri: f.uri } : { uri: imageUrl(id, size), headers: authHeaders() };
+  const f = fileOf(id, size), uri = f.exists ? f.uri : onPhone.queued?.(id, size);
+  return uri ? { uri } : { uri: imageUrl(id, size), headers: authHeaders() };
 }
+/** The image of a photo that still waits to be uploaded (queue.ts, which uses this module, says it). */
+export const onPhone: { queued?: (id: string, size: Small) => string | null } = {};
 
 export const isCached = (id: string, size: Small) => fileOf(id, size).exists;
 
@@ -36,6 +38,14 @@ export async function fetchImage(id: string, size: Small): Promise<void> {
   const f = fileOf(id, size);
   if (f.exists) return;
   await File.downloadFileAsync(imageUrl(id, size), f, { headers: authHeaders(), idempotent: true });
+}
+
+/** The pictures of files that are gone from their project. */
+export function removeKept(ids: readonly string[]) {
+  if (!ids.length) return;
+  const gone = new Set(ids);
+  // A name starts with the file's id (a UUID).
+  try { for (const f of dir().list()) if (f instanceof File && gone.has(f.name.slice(0, 36))) f.delete(); } catch (e) { log("warn", "pictures of gone files not removed", e); }
 }
 
 type Drawn = Pick<FileRec, "id" | "updated_at" | "created_at">;

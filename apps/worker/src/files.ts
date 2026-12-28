@@ -28,12 +28,12 @@ interface FileRow {
   lock_by: string | null; lock_until: string | null; body_version: number; body?: string; ws?: string | null; binned_with?: number; /** When its picture was stored, '' before; null for a type without one. */ rendered?: string | null; /** A script's last breakdown. */ breakdown?: string | null;
   // A photo's facts (LEFT JOIN photos); all null for any other file.
   ph_origin?: string | null; ph_media_type?: string | null; ph_taken_at?: string | null; ph_width?: number | null; ph_height?: number | null;
-  ph_original?: number | null; ph_preview?: number | null; ph_thumbnail?: number | null; ph_aov_h?: number | null; ph_aov_v?: number | null; ph_aov_source?: string | null; ph_device?: string | null; ph_frame?: string | null; ph_frames?: string | null; ph_taken_hidden?: number | null;
+  ph_original?: number | null; ph_preview?: number | null; ph_thumbnail?: number | null; ph_aov_h?: number | null; ph_aov_v?: number | null; ph_aov_source?: string | null; ph_device?: string | null; ph_frame?: string | null; ph_frames?: string | null; ph_taken_hidden?: number | null; ph_readout?: string | null;
 }
 /** Everything but the body: a list never carries bodies unless asked. */
 const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board', 'composition', 'template', 'progression', 'timeline') THEN coalesce((SELECT re.at FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail'), '') END AS rendered, CASE WHEN f.type = 'script' THEN (SELECT b.id FROM breakdowns b WHERE b.file_id = f.id ORDER BY b.at DESC, b.rowid DESC LIMIT 1) END AS breakdown";
 /** A photo's facts next to its file: joined into every list and single read, so Media needs one request. */
-const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden";
+const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.readout') END AS ph_readout";
 const PHOTO_JOIN = "LEFT JOIN photos ph ON ph.file_id = f.id";
 
 interface Root { kind: RootKind; projectId: string | null; userId: string | null }
@@ -73,6 +73,8 @@ function toApi(f: FileRow, withBody: boolean) {
         // The frames people put on it, in their order (kept in its body), and whether the one it was taken with is hidden among them.
         frames: f.ph_frames ? (JSON.parse(f.ph_frames) as Record<string, unknown>[]) : [],
         taken_hidden: !!f.ph_taken_hidden,
+        // The camera and the lens, as the photo reports them.
+        readout: f.ph_readout ? (JSON.parse(f.ph_readout) as Record<string, string>) : null,
       },
     } : {}),
   };

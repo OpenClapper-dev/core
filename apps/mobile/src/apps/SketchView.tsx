@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Text, useWindowDimensions, View } from "react-native";
 import { WebView } from "react-native-webview";
-import { authHeaders, webUrl, type FileRec } from "../api";
+import { authHeaders, useCanCall, webUrl, type FileRec } from "../api";
 import { loadLibrary, useLibraryMap } from "../media/library";
 import { useNames } from "../media/values";
 import { Picture, useSeen } from "../places/picture";
@@ -12,13 +12,13 @@ import { editorMessage } from "./editorMessage";
 /** A sketch on the phone (docs/features/sketch.md): its picture, and the editor, the Studio's in a web view (the tablet's way to draw). */
 export function SketchPage({ sketch, back, onEdit }: { sketch: FileRec; back: () => void; onEdit: () => void }) {
   const { width, height } = useWindowDimensions();
-  const names = useNames(), seen = useSeen(sketch.id, useLibraryMap());
+  const names = useNames(), seen = useSeen(sketch.id, useLibraryMap()), online = useCanCall();
   // As large as fits.
   const w = Math.min(width - 32, height * 0.6 * (seen?.aspect ?? 4 / 3));
   return (
-    <Screen header={<Header title={names.label(sketch)} sub={names.line(sketch, "Sketch")} onBack={back} actions={[{ icon: "brush", label: "Edit the sketch", onPress: onEdit }]} />}>
+    <Screen header={<Header title={names.label(sketch)} sub={names.line(sketch, "Sketch")} onBack={back} actions={[online && { icon: "brush", label: "Edit the sketch", onPress: onEdit }]} />}>
       <View style={{ alignItems: "center", paddingVertical: 16 }}><Picture seen={seen} width={w} height={w / (seen?.aspect ?? 4 / 3)} /></View>
-      <Block><Button kind="secondary" icon="brush" label="Edit the sketch" onPress={onEdit} /></Block>
+      <Block><Button kind="secondary" icon="brush" label="Edit the sketch" disabled={!online} onPress={onEdit} />{!online && <Hint>The editor needs a connection.</Hint>}</Block>
     </Screen>
   );
 }

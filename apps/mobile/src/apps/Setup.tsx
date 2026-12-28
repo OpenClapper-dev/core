@@ -119,7 +119,7 @@ function AccountPage({ back, open }: { back: () => void; open: (p: Page) => void
             <Text style={s.value}>{email}</Text>
             <Button kind="secondary" icon="lock" label="Change password" onPress={() => open("password")} />
             <Button kind="secondary" icon="logout" label="Sign out" onPress={() => { void signOut(); toast("Signed out", "neutral"); }} />
-            <Hint>Signing out keeps photos that wait in the queue on this device. They upload after the next sign-in.</Hint>
+            <Hint>Signing out keeps what waits on this device: photos upload after the next sign-in, changes after the next with this account.</Hint>
           </>
         ) : (
           <>
@@ -326,7 +326,7 @@ function OfflinePage({ back }: { back: () => void }) {
   const local = settings.use();
   return (
     <Screen header={<Header title="Offline" onBack={back} />}>
-      <Toggle icon="cloud-off" label="Offline mode" meta="Nothing is sent. Photos wait until it is off." value={local.offlineMode} onChange={(v) => setSettings({ offlineMode: v })} />
+      <Toggle icon="cloud-off" label="Offline mode" meta="Nothing is sent. Photos and changes wait until it is off." value={local.offlineMode} onChange={(v) => setSettings({ offlineMode: v })} />
       {offlineExtras.map((C, i) => <C key={i} />)}
     </Screen>
   );

@@ -282,16 +282,16 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
   // Values are the file's own: its watchers read the files that got them.
   changedOnly(ctx, ...ids);
   const after = await valuesOf(env, ids);
-  return Object.fromEntries(ids.map((id) => [id, after.get(id) ?? {}]));
+  return { at, values: Object.fromEntries(ids.map((id) => [id, after.get(id) ?? {}])) };
 }
 
 export function registerPropertyRoutes(r: Router<Ctx>) {
-  /** Values of one file: JSON { values: { <property id>: value | null } } → { values } (all of the file's values after). */
+  /** Values of one file: JSON { values: { <property id>: value | null } } → { values, updated_at } (all of the file's values after, and its new version). */
   r.on("PUT", "/api/files/:id/properties", async (ctx, { id }) => {
     const b = await readJson<Record<string, unknown>>(ctx.request);
     const fid = assertUuid(id, "id");
     const out = await setValues(ctx, [fid], readChange(b.values));
-    return json({ values: out[fid] });
+    return json({ values: out.values[fid], updated_at: out.at });
   });
 
   /** The same values on many files at once (bulk edit): JSON { ids, values } → { values: { <file id>: values } }. All or none. */
@@ -299,6 +299,6 @@ export function registerPropertyRoutes(r: Router<Ctx>) {
     const b = await readJson<Record<string, unknown>>(ctx.request);
     if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > MAX_BULK) throw new HttpError(400, `ids must be a list of 1 to ${MAX_BULK} file ids`);
     const ids = [...new Set(b.ids.map((x) => assertUuid(x, "ids")))];
-    return json({ values: await setValues(ctx, ids, readChange(b.values)) });
+    return json({ values: (await setValues(ctx, ids, readChange(b.values))).values });
   });
 }

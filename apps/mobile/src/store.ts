@@ -7,7 +7,8 @@ import { kv } from "./kv";
  */
 export interface Persisted<T> {
   get(): T;
-  set(next: T | ((cur: T) => T)): void;
+  /** `quiet`: written, but nobody is told: nothing on a screen depends on it. */
+  set(next: T | ((cur: T) => T), quiet?: boolean): void;
   subscribe(cb: () => void): () => void;
   use(): T;
 }
@@ -23,10 +24,10 @@ export function persisted<T>(key: string, fallback: T, valid: (v: unknown) => bo
   };
   const p: Persisted<T> = {
     get,
-    set(next) {
+    set(next, quiet) {
       value = typeof next === "function" ? (next as (cur: T) => T)(get()) : next;
       try { kv.setItemSync(key, JSON.stringify(value)); } catch (e) { console.warn("kv write", key, e); }
-      for (const cb of listeners) cb();
+      if (!quiet) for (const cb of listeners) cb();
     },
     subscribe(cb) { listeners.add(cb); return () => { listeners.delete(cb); }; },
     use() {

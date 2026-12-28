@@ -5,7 +5,7 @@ import { authHeaders, imageUrl } from "../api";
 import { UPLOAD_STATE } from "../browse/uploads";
 import { device } from "../device";
 import { imageSource } from "../media/cache";
-import { binPhoto, photoFile, placePhotos, renamePhoto, type Holder, type MediaPhoto } from "../media/library";
+import { binFile, place as putInto, rename, type Holder, type MediaPhoto } from "../media/library";
 import { discard, queue, queuedUri, retry } from "../media/queue";
 import { useNames } from "../media/values";
 import { Banner, Block, Button, catColor, confirm, FieldRow, FIXED, Header, Hint, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Sheet, toast, type, useTheme } from "../ui";
@@ -23,7 +23,7 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
   const dev = device.use(), names = useNames();
   const q = queue.use().find((x) => x.id === p.id) ?? null;
   const [name, setName] = useState(p.name);
-  const [readout, setReadout] = useState<Record<string, string> | null>(q ? (q.meta.readout ?? null) : null);
+  const readout = q ? q.meta.readout : p.photo?.readout;
   const [sheet, setSheet] = useState(false);
   const [full, setFull] = useState(false);
   const look = usePhotoThrough(p.photo);
@@ -34,7 +34,6 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
   const next = at >= 0 && at < list.length - 1 ? () => go(list[at + 1]) : undefined;
   const place_ = at >= 0 && list.length > 1 ? `${at + 1} / ${list.length}` : null;
   const original = q ? null : { uri: imageUrl(p.id, "original"), headers: authHeaders() };
-  useEffect(() => { if (!q) photoFile(p.id).then((f) => setReadout((f.body?.readout as Record<string, string> | undefined) ?? null), () => {}); }, [p.id, !q]);
   const coll = holders.find((h) => h.id === p.container && h.type === "collection") ?? null;
   const folderId = coll ? coll.container : p.container;
   const folder = holders.find((h) => h.id === folderId) ?? null;
@@ -46,9 +45,9 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
       if (!(await confirm({ title: "Delete this photo?", body: "It is not on the server yet: it is deleted from this device for good.", confirmLabel: "Delete", danger: true, icon: "trash" }))) return;
       discard(p.id); back(); return;
     }
-    try { await binPhoto(p.id); toast("In the recycle bin"); back(); } catch (e) { toast(`Not moved: ${(e as Error).message}`, "danger"); }
+    binFile(p.id); toast("In the recycle bin"); back();
   };
-  const place = async (container: string | null) => { setSheet(false); try { await placePhotos([p.id], container); } catch (e) { toast(`Not moved: ${(e as Error).message}`, "danger"); } };
+  const place = (container: string | null) => { setSheet(false); putInto([p.id], container); };
   return (
     <Screen header={<Header title={names.label(p)} sub={[place_, names.own(p), p.queued ? UPLOAD_STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the recycle bin", onPress: () => void bin() }]} />}
       footer={<Button style={{ flex: 1 }} kind="secondary" icon="layers" label={coll ? `Collection: ${names.label(coll)}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
@@ -60,7 +59,7 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
         action={<View style={{ flexDirection: "row", gap: 8 }}><Button kind="secondary" label="Retry" onPress={() => retry(p.id)} /><Button kind="danger" label="Delete" onPress={() => void confirm({ title: "Delete this photo?", body: "It is deleted from this device for good.", confirmLabel: "Delete", danger: true, icon: "trash" }).then((ok) => { if (ok === true) { discard(p.id); back(); } })} /></View>} /></Block>}
       <Block>
         <SectionLabel>Name</SectionLabel>
-        <TextInput value={name} onChangeText={setName} onEndEditing={() => { if (name.trim() && name !== p.name) void renamePhoto(p.id, name).catch((e) => toast(`Not renamed: ${(e as Error).message}`, "danger")); }} style={s.input} returnKeyType="done" />
+        <TextInput value={name} onChangeText={setName} onEndEditing={() => rename(p.id, name)} style={s.input} returnKeyType="done" />
       </Block>
       {p.photo && <PhotoFrames photo={p.photo} look={look} onEdit={p.queued ? undefined : onFrames} />}
       <Block><SectionLabel>Photo facts</SectionLabel></Block>
@@ -74,8 +73,8 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
       <FieldRow label="Collection" value={coll ? names.label(coll) : "None"} />
       <PhotoProperties fileId={p.id} type="photo" />
       <Sheet visible={sheet} title="Collection" onClose={() => setSheet(false)} doneLabel={null}>
-        {coll && <ListRow icon="close" title="Remove from its collection" trailing={null} onPress={() => void place(folderId ?? null)} />}
-        {colls.filter((c) => c.id !== coll?.id).map((c) => <CollRow key={c.id} c={c} onPress={() => void place(c.id)} />)}
+        {coll && <ListRow icon="close" title="Remove from its collection" trailing={null} onPress={() => place(folderId ?? null)} />}
+        {colls.filter((c) => c.id !== coll?.id).map((c) => <CollRow key={c.id} c={c} onPress={() => place(c.id)} />)}
         {!colls.length && <Hint>No collections yet: long-press a photo in Media to choose photos for one.</Hint>}
       </Sheet>
     </Screen>

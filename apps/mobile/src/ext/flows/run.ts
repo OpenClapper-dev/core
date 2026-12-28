@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { flowBodyOf, flowClaim, FLOWS_CHANNEL, FlowPlayer, groupDevices, liveBody, parseFlowRequest, placedIn, revisionOf, RUN_REPORT_MS, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
-import { drawings } from "@openclapper/model";
-import { getFile, listFiles } from "../../api";
+import { drawings, isCompositionType } from "@openclapper/model";
+import { canCall, getFile, listFiles, type FileRec } from "../../api";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
+import { libraryFile, projectFiles } from "../../media/library";
+import { waiting } from "../../outbox/outbox";
 import { hub } from "../hardware/hub";
 import { claim, onLetGo, prepareGroups, proxyRunning } from "../hardware/proxy";
 
@@ -11,7 +13,8 @@ import { claim, onLetGo, prepareGroups, proxyRunning } from "../hardware/proxy";
  * A flow running on the phone itself (docs/features/flows.md, "Running on the device"; #321): a client names a flow and
  * the revision it saved; the proxy phone fetches exactly that and plays it on its own clock through its own
  * connections, with the same player as the Studio. It keeps playing when the Studio goes away; it stops when the
- * proxy lets go of its connections (switched off, or a pairing takes the radio).
+ * proxy lets go of its connections (switched off, or a pairing takes the radio). Started on the proxy itself it plays
+ * the flow as it is on this device, with or without a connection to the server.
  */
 const FETCH_TRIES = 4;
 const FETCH_GAP_MS = 400;
@@ -47,19 +50,29 @@ function set(patch: Partial<RunState>) {
   report();
 }
 
-async function run(id: string, revision: string, fromMs: number) {
+/** A flow to play from its file and the compositions it may place. */
+const flowOf = (f: FileRec, revision: string, files: readonly FileRec[]): Flow => {
+  const body = flowBodyOf(f.body, f.body_version);
+  return { id: f.id, name: f.name, updatedAt: revision, ...liveBody(body, drawings(new Map(files.map((x) => [x.id, x])), ["flows"])) };
+};
+const placedHere = () => projectFiles().filter((x) => isCompositionType(x.type));
+
+/** `revision`: the saved version that was asked for; null: as it is on this device. */
+async function run(id: string, revision: string | null, fromMs: number) {
   const mine = ++gen;
   player.stop();
-  set({ phase: "loading", flow: id, revision, atMs: fromMs, error: undefined, name: undefined });
-  let got: Flow | null = null;
+  set({ phase: "loading", flow: id, revision: revision ?? undefined, atMs: fromMs, error: undefined, name: undefined });
+  // What this device has of it: as it is here, or, asked for by another client while the server is away, that very version.
+  const here = libraryFile(id), same = here?.type === "flow" && (revision === null || (!canCall() && revisionOf(here) === revision && !Object.keys(waiting(id)).length));
+  let got: Flow | null = same ? flowOf(here, revision ?? revisionOf(here), placedHere()) : null;
+  if (!got && revision === null) { set({ phase: "error", error: "This flow is not on the device." }); return; }
   try {
     for (let i = 0; i < FETCH_TRIES && !got; i++) {
       if (i) await new Promise((r) => setTimeout(r, FETCH_GAP_MS));
       const f = await getFile(id);
       if (revisionOf(f) !== revision || f.type !== "flow") continue;
       // With its compositions as the server has them now: their lights are tracks of it, and name the devices.
-      const body = flowBodyOf(f.body, f.body_version), files = placedIn(body.stages).length && f.project_id ? await listFiles({ project_id: f.project_id }, { type: "composition,template", body: true }) : [];
-      got = { id: f.id, name: f.name, updatedAt: revision, ...liveBody(body, drawings(new Map(files.map((x) => [x.id, x])), ["flows"])) };
+      got = flowOf(f, revision!, placedIn(flowBodyOf(f.body, f.body_version).stages).length && f.project_id ? await listFiles({ project_id: f.project_id }, { type: "composition,template", body: true }) : []);
     }
   } catch (e) {
     if (mine !== gen) return;
@@ -74,7 +87,7 @@ async function run(id: string, revision: string, fromMs: number) {
   if (mine !== gen) return;
   flow = got;
   const from = Math.min(Math.max(0, fromMs), got.durationMs);
-  log("info", "run: playing", { flow: got.id, revision, from });
+  log("info", "run: playing", { flow: got.id, revision: got.updatedAt, from });
   set({ phase: "playing", name: got.name, durationMs: got.durationMs, loop: got.loop, atMs: from });
   player.play(from);
 }
@@ -94,6 +107,8 @@ function handle(r: FlowRequest) {
   else void run(r.flow, r.revision, r.fromMs);
 }
 
+/** Runs a flow of this device on its own connections, as it is here now. */
+export const runHere = (id: string) => { if (proxyRunning()) void run(id, null, 0); };
 /** A request from this phone's screens: run here when this phone is the proxy, else sent to the one that is. */
 export function request(r: FlowRequest) {
   if (proxyRunning()) handle(r);

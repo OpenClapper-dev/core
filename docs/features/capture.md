@@ -32,7 +32,7 @@ One photo per entry, persisted with its three files on the phone.
 
 - Steps, each idempotent on the server: what is known (`PUT /api/photos/:id`), thumbnail, preview, original (`PUT /api/photos/:id/<part>`, streamed from disk by the native uploader).
 - The original follows thumbnail and preview at once, on any network (#426: no Wi-Fi-only option); it is stored untouched, at full size.
-- A network error stops the run until the next sync (sync retries every 20 s while the server cannot be reached). A refused step counts; the third parks the photo as **stuck** with the server's error, as does a file gone from the phone. A stuck photo is retried or deleted by hand (Media's photo page, Settings, Uploads). Nothing is deleted for a rejection.
+- A network error stops the run until the next sync (which runs once the server is reached again). A refused step counts; the third parks the photo as **stuck** with the server's error, as does a file gone from the phone. A stuck photo is retried or deleted by hand (Media's photo page, Settings, Uploads). Nothing is deleted for a rejection.
 - Photos of a project made on the phone wait until the project is on the server; a project that turned out to exist under another id takes them along.
 - Once the original is stored, the phone deletes its copy and keeps thumbnail and preview in the image cache (`src/media/cache.ts`).
 - While a photo waits, its name and place can be changed; they are sent with it.

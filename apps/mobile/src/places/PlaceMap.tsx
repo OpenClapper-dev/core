@@ -1,9 +1,8 @@
 import { useMemo } from "react";
 import { Text, View } from "react-native";
-import type { FileRec } from "../api";
+import { useCanCall, type FileRec } from "../api";
 import { useDefinitions } from "../media/library";
 import { useNames, useValues } from "../media/values";
-import { isOfflineMode, useOnline } from "../net";
 import { Block, Icon, makeStyles, RADIUS, SectionLabel, type } from "../ui";
 import { MapWeb } from "./MapWeb";
 import { positionOf } from "./position";
@@ -15,7 +14,7 @@ import { positionOf } from "./position";
 export function PlaceMap({ f }: { f: FileRec }) {
   const s = useStyles();
   const defs = useDefinitions(), values = useValues(f.id), name = useNames().label(f);
-  const online = useOnline() && !isOfflineMode();
+  const online = useCanCall();
   const pos = positionOf({ values }, defs);
   const pins = useMemo(() => (pos ? [{ id: f.id, name, lat: pos.lat, lng: pos.lng }] : []), [f.id, name, pos?.lat, pos?.lng]);
   if (!pos) return null;

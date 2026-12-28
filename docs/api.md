@@ -55,7 +55,7 @@ A file as the API gives it:
 | `created_at`, `updated_at`, `created_by`, `deleted_at` | System properties; `deleted_at` is set while the file is in the recycle bin |
 | `lock` | `{ by, until }` while someone edits it, else `null`. The routes that take and release it are [below](#sketches-and-the-edit-lock-sketchests) |
 | `body_version`, `body` | The type's own document and the version of its shape. `body` is in single-file answers, and in lists only with `body=1`; a script's (its whole text) in single-file answers only |
-| `photo` | A photo's facts, on every answer about a photo: `origin`, `media_type`, `taken_at`, `width`, `height` (upright), `stored` (bytes of `thumbnail`, `preview`, `original`; null until it arrived), `angle_of_view` (`{ horizontal, vertical, source }` or null), `device_id` |
+| `photo` | A photo's facts, on every answer about a photo: `origin`, `media_type`, `taken_at`, `width`, `height` (upright), `stored` (bytes of `thumbnail`, `preview`, `original`; null until it arrived), `angle_of_view` (`{ horizontal, vertical, source }` or null), `device_id`, `readout` (the camera and lens it reports, or null) |
 | `rendered` | A sketch, a board, a composition, a template, a progression or a timeline: whether its picture and thumbnail are stored, that is, whether it was ever saved in an editor (a new one that was only named was not) |
 | `rendered_at` | When that picture was made; absent before the first. A board shows other files, so its picture is out of date once one of them changed later |
 | `refs` | Single-file answers, and lists with `refs=1`: the file's references in order, `[{ kind, to, data, missing }]`. `missing` is true when the file pointed at is gone, binned or not of this root |
@@ -91,7 +91,7 @@ Values of a project's properties on its files ([properties](features/properties.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| PUT | `/api/files/:id/properties` | `{ values: { <property id>: value \| null } }` → `{ values }` |
+| PUT | `/api/files/:id/properties` | `{ values: { <property id>: value \| null } }` → `{ values, updated_at }` (the file's new version) |
 | POST | `/api/properties/set` | Bulk edit: `{ ids, values }` (files of one project, at most 500) → `{ values: { <file id>: values } }`. All or none |
 
 ### The app's own properties

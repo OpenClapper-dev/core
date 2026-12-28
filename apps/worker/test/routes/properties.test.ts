@@ -20,7 +20,7 @@ const put = (id: string, body: unknown, status: number | number[] = [200, 201]) 
 const list = async (query = "") => (await ok<{ files: FileOut[] }>(api(u.token, "GET", `/api/files?project_id=${project}${query}`))).files;
 const defs = async () => Object.fromEntries((await list("&type=property&body=1")).map((f) => [f.name, f]));
 const shot = async (name?: string) => { const id = uuid(); await put(id, { type: "shot", project_id: project, ...(name ? { name } : {}) }, 201); return id; };
-const setProps = (id: string, values: Record<string, unknown>, status: number | number[] = 200) => ok<{ values: Record<string, unknown>; error: string }>(api(u.token, "PUT", `/api/files/${id}/properties`, { values }), status);
+const setProps = (id: string, values: Record<string, unknown>, status: number | number[] = 200) => ok<{ values: Record<string, unknown>; updated_at: string; error: string }>(api(u.token, "PUT", `/api/files/${id}/properties`, { values }), status);
 const settings = async () => (await list("&type=folder")).find((f) => f.name === "Settings")!.id;
 const defBody = (more: Record<string, unknown>) => ({ field: "text", attached: [{ type: "shot" }], order: 50, ...more });
 const newDef = async (name: string, body: Record<string, unknown>) => { const id = uuid(); await put(id, { type: "property", project_id: project, name, container: await settings(), body: defBody(body) }, 201); return id; };
@@ -54,7 +54,10 @@ describe("values", () => {
     const s = await shot("Shot A");
     const size = d["Shot size"], kind = d.Kind;
     const opts = (size.body!.options as { id: string }[]).map((o) => o.id);
-    expect((await setProps(s, { [size.id]: opts[2], [d.Scene.id]: "12A" })).values).toEqual({ [size.id]: opts[2], [d.Scene.id]: "12A" });
+    const set = await setProps(s, { [size.id]: opts[2], [d.Scene.id]: "12A" });
+    expect(set.values).toEqual({ [size.id]: opts[2], [d.Scene.id]: "12A" });
+    // The file's new version, so a client that keeps a copy knows which one it has.
+    expect(set.updated_at).toBe((await ok<{ file: { updated_at: string } }>(api(u.token, "GET", `/api/files/${s}`))).file.updated_at);
     expect((await setProps(s, { [size.id]: "nope" }, 400)).error).toMatch(/Shot size.*one of the options/);
     expect((await setProps(s, { [kind.id]: (kind.body!.options as { id: string }[])[0].id }, 400)).error).toMatch(/not a property of shots/);
     expect((await setProps(s, { [uuid()]: "x" }, 400)).error).toMatch(/no property/);

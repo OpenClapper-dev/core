@@ -28,7 +28,7 @@ export function Header({ title, sub, onBack, actions = [], offline = true }: { t
         {actions.filter((a): a is HeadAction => !!a).map((a) => <IconButton key={a.label} plain icon={a.icon} label={a.label} onPress={a.onPress} />)}
       </View>
       {offline && !online && (isOfflineMode()
-        ? <OfflineBanner title="Offline mode" meta="Nothing is sent: photos wait on this device. Switch it off in Settings › Offline." />
+        ? <OfflineBanner title="Offline mode" meta="Nothing is sent: photos and changes wait on this device. Switch it off in Settings › Offline." />
         : <OfflineBanner />)}
     </View>
   );
@@ -77,7 +77,7 @@ export function OfflineBanner({ meta, title = "Offline" }: { meta?: string; titl
       <Icon name="cloud-off" size={22} />
       <View style={{ flex: 1 }}>
         <Text style={s.offlineTitle}>{title}</Text>
-        <Text style={s.offlineMeta}>{meta ?? "The server can't be reached. Photos wait on this device."}</Text>
+        <Text style={s.offlineMeta}>{meta ?? "The server can't be reached. Photos and changes wait on this device."}</Text>
       </View>
     </View>
   );

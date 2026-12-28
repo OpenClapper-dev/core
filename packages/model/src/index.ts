@@ -26,6 +26,7 @@ export * from "./extensions.ts";
 export * from "./daylight.ts";
 export * from "./weather.ts";
 export * from "./shotlist.ts";
+export * from "./fields.ts";
 export * from "./pattern.ts";
 export * from "./values.ts";
 export * from "./relations.ts";

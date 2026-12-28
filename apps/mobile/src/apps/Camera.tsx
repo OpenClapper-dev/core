@@ -1,15 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { randomUUID } from "expo-crypto";
 import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { Camera as VisionCamera, CommonResolutions, useCameraDevices, useCameraPermission, usePhotoOutput } from "react-native-vision-camera";
 import { DELIVERIES, FORMATS, PRIMES, opticsFrame } from "@openclapper/fov-math";
 import { CONTROLS, focalsOf, REFERENCE_STEPS, type Bar, type ControlId, type Distribution, type Edge, type LayoutBody, type LayoutItem, type PresetBody } from "@openclapper/model";
-import { canCall, putFile } from "../api";
 import { measureCamera, useLensSet } from "../device";
 import type { Lens } from "../lenses";
 import { leavePreview, previewLayout } from "../link";
 import { log } from "../log";
-import { libraryFile, loadLibrary, useLibrary, usePresets } from "../media/library";
+import { libraryFile, useLibrary, usePresets } from "../media/library";
+import { make } from "../outbox/outbox";
 import { useNames } from "../media/values";
 import { addCapture } from "../media/pipeline";
 import { imageSource } from "../media/cache";
@@ -146,8 +145,8 @@ function Camera({ active }: { active: boolean }) {
   };
   const collectionTap = () => {
     if (!project) return;
-    if (mode) { if (prefs.askCollectionName === "end") setSheet("name-end"); else void endCollection(); return; }
-    if (prefs.askCollectionName === "start") setSheet("name-start"); else void startCollection(project.id, folder);
+    if (mode) { if (prefs.askCollectionName === "end") setSheet("name-end"); else endCollection(); return; }
+    if (prefs.askCollectionName === "start") setSheet("name-start"); else startCollection(project.id, folder);
   };
   const readout = (c: ControlId): { text: string; warn?: boolean } | null => {
     switch (c) {
@@ -266,7 +265,7 @@ function Camera({ active }: { active: boolean }) {
       {sheet === "layout" && <LayoutSheet current={layout.id} onClose={() => setSheet(null)} />}
       {extOpen && (() => { const V = cameraControlView(extOpen)?.Sheet; return V ? <V onClose={() => setExtOpen(null)} /> : null; })()}
       {(sheet === "name-start" || sheet === "name-end") && project && <NameSheet title={sheet === "name-start" ? "A name for the new collection" : `A name for “${mode?.name ?? "the collection"}”`} initial={sheet === "name-end" ? mode?.name ?? "" : ""}
-        onClose={() => setSheet(null)} onDone={(n) => { setSheet(null); if (sheet === "name-start") void startCollection(project.id, folder, n || undefined); else void endCollection(n); }} />}
+        onClose={() => setSheet(null)} onDone={(n) => { setSheet(null); if (sheet === "name-start") startCollection(project.id, folder, n || undefined); else endCollection(n); }} />}
     </View>
   );
 }
@@ -393,17 +392,13 @@ function FolderSheet({ project, current, folders, onClose }: { project: string; 
   const names = useNames();
   const [name, setName] = useState("");
   const set = (id: string | null) => { nextFolder.set((f) => ({ ...f, [project]: id })); onClose(); };
-  const make = async () => {
-    if (!canCall()) { toast("A new folder needs a connection", "danger"); return; }
-    try { const id = randomUUID(); const f = await putFile(id, { type: "folder", project_id: project, name: name.trim() || "Photos" }); await loadLibrary(); set(f.id); }
-    catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
-  };
+  const create = () => set(make({ project_id: project }, "folder", { name: name.trim().slice(0, 120) || "Photos" }).id);
   return (
     <Sheet visible title="New photos go to" onClose={onClose}>
       <SheetList>
         <ListRow icon="folder" title="The top level of the project" selected={!current} trailing={null} onPress={() => set(null)} />
         {folders.map((f) => <ListRow key={f.id} icon="folder" title={names.label(f)} meta={names.own(f)} selected={current === f.id} trailing={null} onPress={() => set(f.id)} />)}
-        <Block><SectionLabel>A new folder</SectionLabel><NameInput value={name} onChange={setName} placeholder="Name" /><Button kind="secondary" icon="plus" label="Create and use it" onPress={() => void make()} /></Block>
+        <Block><SectionLabel>A new folder</SectionLabel><NameInput value={name} onChange={setName} placeholder="Name" /><Button kind="secondary" icon="plus" label="Create and use it" onPress={create} /></Block>
       </SheetList>
     </Sheet>
   );

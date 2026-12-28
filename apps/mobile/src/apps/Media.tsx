@@ -70,10 +70,10 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
   const items = stackCollections([...collections, ...sketches, ...photos.reverse()], { photosOf: (c) => shelf.photos(c.id), matches: shelf.matches(search.q), spread: spread || !!picked });
   const list = items.filter((f) => f.type === "photo").map((f) => f.id);
   // The server names it from the project's pattern (#548): unique, whatever was renamed or deleted.
-  const make = async () => {
-    if (!picked?.length) return;
-    try { const name = await makeCollection(picked, null); setPicked(null); toast(`${name} made`); }
-    catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
+  const make = () => {
+    if (!picked?.length || !project) return;
+    makeCollection(project.id, picked); setPicked(null);
+    toast(`Collection of ${countOf(picked.length, "photo")} made`);
   };
   const press = (f: FileRec) => {
     if (picked) setPicked(picked.includes(f.id) ? picked.filter((x) => x !== f.id) : [...picked, f.id]);
@@ -85,7 +85,7 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
     <Screen scroll={false}
       header={<Header title={title} sub={sub} onBack={picked ? () => setPicked(null) : back}
         actions={[search.action, viewAction(view, setView), !picked && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id ?? null); } }]} />}
-      footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="layers" label="New collection" disabled={!picked.length} onPress={() => void make()} /></> : undefined}>
+      footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="layers" label="New collection" disabled={!picked.length} onPress={make} /></> : undefined}>
       {search.field}
       <Listing items={items} shelf={shelf} view={view} cards={PHOTO_CARDS} query={search.q} typed where={!here} picked={picked} refresh={refresh}
         head={!picked && collections.length > 0 && <Block style={{ paddingVertical: 8 }}><Seg block options={[{ id: "stacked", label: "Collections stacked", icon: "layers" }, { id: "spread", label: "Spread out", icon: "image" }]} value={spread ? "spread" : "stacked"} onChange={(v) => spreadOut.set(v === "spread")} accessibilityLabel="Collections stacked or spread out" /></Block>}

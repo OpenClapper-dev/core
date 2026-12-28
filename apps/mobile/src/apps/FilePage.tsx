@@ -1,11 +1,10 @@
 import { useState } from "react";
 import { isBreakdownType, isCompositionType } from "@openclapper/model";
-import { canCall, type FileRec } from "../api";
+import type { FileRec } from "../api";
 import { photosIn } from "../browse/listing";
 import type { Shelf } from "../browse/parts";
 import { useLibrary } from "../media/library";
 import { useBack } from "../shell/back";
-import { toast } from "../ui";
 import { BoardPage, BoardWeb } from "./BoardView";
 import { CompositionPage } from "./CompositionPage";
 import { SketchPage, SketchWeb, EditorWeb } from "./SketchView";
@@ -25,7 +24,7 @@ export function FilePage({ f, shelf, active, back, list, go, open, editing = fal
   useBack(["photo", "sketch", "board"].includes(f.type) && !drawing ? back : null, active);
   if (f.type === "sketch") return drawing ? <SketchWeb active={active} id={f.id} name={shelf.names.label(f)} onClose={() => setDrawing(false)} /> : <SketchPage sketch={f} back={back} onEdit={() => setDrawing(true)} />;
   if (f.type === "board") return drawing ? <BoardWeb Page={FilePage} board={f} shelf={shelf} active={active} onClose={() => setDrawing(false)} />
-    : <BoardPage board={f} shelf={shelf} back={back} onEdit={() => { if (canCall()) setDrawing(true); else toast("Editing a board needs a connection", "danger"); }} />;
+    : <BoardPage board={f} shelf={shelf} back={back} onEdit={() => setDrawing(true)} />;
   if (isCompositionType(f.type)) return <CompositionPage f={f} shelf={shelf} active={active} back={back} open={open} />;
   if (isBreakdownType(f.type)) return <PropertiesPage f={f} shelf={shelf} active={active} back={back} />;
   if (f.type !== "photo") return <PlaceForm key={f.id} f={f} files={shelf.map} active={active} back={back} open={open} />;

@@ -1,18 +1,17 @@
 // One shot list on the phone and the tablet (docs/features/shot-list.md, "Phone and tablet"): the day's head, the filter,
-// the rows or cards in shooting order, and what is done with them. Reads offline from the cached library, and marking works
-// offline (store.ts); every other change needs a connection. A phone's rows are put in order in a mode of its own
+// the rows or cards in shooting order, and what is done with them, all of it offline too (store.ts). A phone's rows are put in order in a mode of its own
 // (Arrange), a tablet's have the grip and the menu in the row.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
-import { randomUUID } from "expo-crypto";
 import {
   addDays, crossed, dayMinutes, FILTER_LABELS, fmtDate, LIST_FILTERS, lightProperty, localDate, minutesNow, newBlockRow, newShotRow, openingFilter, parseClock, planDay, planEntries, clockOf, isHeadingRow,
   rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem, stateCounts, type ListFilter, type ShotListDoc, type ShotListRow, type ShotState,
 } from "@openclapper/model";
-import { putFile, type FileRec } from "../api";
-import { takeFile, useLibraryMap } from "../media/library";
+import { useCanCall, type FileRec } from "../api";
+import { useLibraryMap } from "../media/library";
 import { usePropertyReader } from "../media/values";
-import { isOfflineMode, useOnline } from "../net";
+import { isOfflineMode } from "../net";
+import { make } from "../outbox/outbox";
 import { positionOf } from "../places/position";
 import { useBack } from "../shell/back";
 import { Button, Empty, Header, Icon, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, Sheet, SheetList, toast, type, useDragScroll, useTheme } from "../ui";
@@ -21,7 +20,7 @@ import { Day, useNow } from "./day";
 import { EditSheet } from "./EditSheet";
 import { BlockItem, live, ShotCard, ShotItem, type RowLook, type ShotLook } from "./rows";
 import { ShotSheet } from "./ShotSheet";
-import { dayOpen, docOf, keepFilter, mark, refreshForecast, saveList, setMinutes, shotListView, useKeptFilters, useKeptForecasts, usePendingMarks, useWaitingMarks } from "./store";
+import { dayOpen, docOf, keepFilter, mark, refreshForecast, saveList, setMinutes, shotListView, useKeptFilters, useKeptForecasts, useWaiting } from "./store";
 import { Budgets, DurSheet, Marks, PlanLine, PlanStrip, span, Summary, type StripItem } from "./timing";
 
 /** `list` with the item at `from` moved to `to`. */
@@ -30,15 +29,14 @@ const moved = <T,>(list: readonly T[], from: number, to: number): T[] => { const
 export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: boolean; back?: () => void; /** Another list to show: the copy for the day after. */ onOpened: (id: string) => void }) {
   const s = useStyles();
   const files = useLibraryMap(), read = usePropertyReader(), defs = read.defs;
-  const online = useOnline() && !isOfflineMode();
-  const pending = usePendingMarks(), waiting = useWaitingMarks(f.id, online), unsent = Object.keys(waiting).length;
-  const doc = docOf(f, pending), rows = doc.rows;
+  const online = useCanCall(), waiting = useWaiting(f.id, online), unsent = waiting.size;
+  const doc = docOf(f), rows = doc.rows, isWaiting = (key: string) => waiting.has(`entry:${key}:state`) || waiting.has(`entry:${key}:minutes`);
   const { width, height } = useWindowDimensions(), portrait = height > width, wide = Math.min(width, height) >= 600;
   const now = useNow(active), today = localDate(now);
   const view = shotListView.use(), kept = useKeptForecasts(), filters = useKeptFilters();
   const filter = openingFilter(doc.date, today, filters[f.id]), n = stateCounts(rows);
   const open = dayOpen.use() ?? wide;
-  const [arranging, setArranging] = useState(false), arrange = arranging && online && !wide;
+  const [arranging, setArranging] = useState(false), arrange = arranging && !wide;
   const drag = useDragScroll();
   const [sheet, setSheet] = useState<"menu" | "edit" | "add" | null>(null);
   /** The row whose menu, whose duration (or block), and the shot whose sheet is open, by key. */
@@ -61,9 +59,8 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   const short = (r: ShotListRow) => (r.kind === "block" ? r.name || "Block" : nameOf(r.shot).id?.text ?? `#${nameOf(r.shot).no}`);
   const called = (r: ShotListRow) => { if (r.kind === "block") return r.name || "Block"; const x = live(files, r.shot); return x ? read.label(x) : "A shot that is gone"; };
 
-  // ---- Changes: a mark is kept on the device and sent from there, anything else needs a connection.
-  const failed = (e: unknown) => toast(`Not saved: ${(e as Error).message}`, "danger");
-  const change = (next: Partial<ShotListDoc>, name?: string) => saveList(f, { ...doc, ...next }, name).catch(failed);
+  // ---- Changes: at once here, on the server when it can be reached.
+  const change = (next: Partial<ShotListDoc>, name?: string) => saveList(f, { ...doc, ...next }, name);
   const setState = (r: ShotListRow, to: ShotState, say: boolean) => {
     const key = rowKey(r), was = r.state;
     mark(f.id, key, to);
@@ -72,19 +69,18 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   };
   const addBlock = (after?: string) => {
     const b = newBlockRow(), i = after === undefined ? rows.length : at.get(after)! + 1;
-    void change({ rows: [...rows.slice(0, i), b, ...rows.slice(i)] }).then(() => setDur(rowKey(b)));
+    change({ rows: [...rows.slice(0, i), b, ...rows.slice(i)] });
+    setDur(rowKey(b));
   };
   const addShots = (ids: string[]) => {
     setSheet(null);
-    void change({ rows: [...rows, ...ids.map(newShotRow)] });
+    change({ rows: [...rows, ...ids.map(newShotRow)] });
     if (filter !== "all" && filter !== "left") keepFilter(f.id, "all");
   };
-  const duplicate = async () => {
-    const id = randomUUID(), fresh = { ...doc, date: addDays(doc.date, 1), rows: rows.map((r) => ({ ...r, state: "left" as const })) };
-    try {
-      takeFile(await putFile(id, { type: "shotlist", project_id: f.project_id!, name: `${f.name} copy`.slice(0, 120), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown>, refs: shotListRefs(fresh) }));
-      toast("Duplicated for the day after"); onOpened(id);
-    } catch (e) { toast(`Not duplicated: ${(e as Error).message}`, "danger"); }
+  const duplicate = () => {
+    const fresh = { ...doc, date: addDays(doc.date, 1), rows: rows.map((r) => ({ ...r, state: "left" as const })) };
+    const copy = make({ project_id: f.project_id! }, "shotlist", { name: `${f.name} copy`.slice(0, 120), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown>, refs: shotListRefs(fresh) });
+    toast("Duplicated for the day after"); onOpened(copy.id);
   };
 
   // ---- The rows and cards.
@@ -100,10 +96,10 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   const look = (r: ShotListRow, grip: ReactNode, lifted: boolean): RowLook => {
     const key = rowKey(r);
     return {
-      wide, slot: slotOf(key), pending: key in waiting, arrange, grip, lifted,
+      wide, slot: slotOf(key), pending: isWaiting(key), arrange, grip, lifted,
       onMark: () => setState(r, r.state === "left" ? "done" : "left", true),
       onOpen: () => { if (r.kind === "shot") setShotOpen(r.shot); else setDur(key); },
-      onMenu: online ? () => setMenu(key) : undefined, onMinutes: online ? () => setDur(key) : undefined,
+      onMenu: () => setMenu(key), onMinutes: () => setDur(key),
     };
   };
   const shotLook = (r: Extract<ShotListRow, { kind: "shot" }>): ShotLook => {
@@ -120,14 +116,14 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
     </View>
   );
   const list = view === "cards" && !arrange ? cards()
-    : <ReorderList items={shown} keyOf={rowKey} enabled={online && (arrange || (wide && filter === "all"))} scroll={drag} onMove={(from, to) => void change({ rows: moved(rows, from, to) })} render={(r, _i, grip, lifted) => item(r, grip, lifted)} />;
+    : <ReorderList items={shown} keyOf={rowKey} enabled={arrange || (wide && filter === "all")} scroll={drag} onMove={(from, to) => change({ rows: moved(rows, from, to) })} render={(r, _i, grip, lifted) => item(r, grip, lifted)} />;
   const empty = !rows.length
-    ? <Empty icon="slate" title="No shots in this list" body={online ? "Add the shots of this day, then put them in the order they are shot." : "Adding shots needs a connection."}>{online && <Button icon="plus" label="Add shots" onPress={() => setSheet("add")} />}</Empty>
+    ? <Empty icon="slate" title="No shots in this list" body="Add the shots of this day, then put them in the order they are shot."><Button icon="plus" label="Add shots" onPress={() => setSheet("add")} /></Empty>
     : <Empty icon={filter === "skipped" ? "skip-forward" : "check"} title={filter === "left" ? "Nothing left" : filter === "done" ? "Nothing done yet" : "Nothing skipped"} body={filter === "left" ? `${n.done} done · ${n.skipped} skipped` : undefined}><Button kind="secondary" label="Show all" onPress={() => keepFilter(f.id, "all")} /></Empty>;
 
   // ---- The head and the filter: folded, the head stands above the rows with the filter; whole, it scrolls away and the filter stays.
   const day = (
-    <Day date={doc.date} place={place} now={now} forecast={kept[f.id] ?? null} offline={!online} portrait={portrait} open={open} onToggle={() => dayOpen.set(!open)} cols={!wide && portrait ? 2 : portrait ? 3 : 6} onChoosePlace={online ? () => setSheet("edit") : undefined}
+    <Day date={doc.date} place={place} now={now} forecast={kept[f.id] ?? null} offline={!online} portrait={portrait} open={open} onToggle={() => dayOpen.set(!open)} cols={!wide && portrait ? 2 : portrait ? 3 : 6} onChoosePlace={() => setSheet("edit")}
       plan={p && sun ? {
         from: p.from, wrap: p.wrap, mark: nowMin == null && callMin != null, line: `${span(p.total)}, wrap ${clockOf(p.wrap)}`,
         band: (to, slim) => <PlanStrip at={to} slim={slim} labels={wide} call={nowMin == null ? callMin : null} items={rows.flatMap((r, i): StripItem[] => { const x = p.slots[i]; return x ? [{ key: rowKey(r), start: x.start, end: x.end, label: r.kind === "shot" ? short(r) : "", block: r.kind === "block", light: r.kind === "shot" ? lightOf(r.shot) : null, out: x.state !== "ok" }] : []; })} />,
@@ -139,13 +135,12 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   const folded = !open && !!sun && height >= 500, head = !arrange && rows.length > 0;
   const body = <View key="rows">{shown.length ? list : empty}</View>;
   const menuRow = menu === null ? undefined : rows[at.get(menu) ?? -1], durRow = dur === null ? undefined : rows[at.get(dur) ?? -1];
-  const need = online ? undefined : "Needs a connection";
   return (
     <Screen scroll={false} header={<>
       {arrange ? <Header offline={false} title="Arrange" sub={f.name} onBack={() => setArranging(false)} actions={[{ icon: "check", label: "Done", onPress: () => setArranging(false) }]} />
         : <Header offline={false} title={f.name} sub={`${fmtDate(doc.date, today)} · ${place?.name ?? "No location"}`} onBack={back}
             actions={[{ icon: view === "list" ? "grid" : "list", label: view === "list" ? "Show as cards" : "Show as a list", onPress: () => shotListView.set(view === "list" ? "cards" : "list") }, { icon: "more-vertical", label: "More", onPress: () => setSheet("menu") }]} />}
-      {(!online || unsent > 0) && <View style={s.offline} accessibilityLiveRegion="polite"><Icon name="cloud-off" size={20} /><Text style={s.offlineText}>{[!online && (isOfflineMode() ? "Offline mode" : "Offline"), unsent > 0 && `${unsent} ${unsent === 1 ? "mark" : "marks"} not sent yet`].filter(Boolean).join(" · ")}</Text></View>}
+      {(!online || unsent > 0) && <View style={s.offline} accessibilityLiveRegion="polite"><Icon name="cloud-off" size={20} /><Text style={s.offlineText}>{[!online && (isOfflineMode() ? "Offline mode" : "Offline"), unsent > 0 && `${unsent} ${unsent === 1 ? "change" : "changes"} not sent yet`].filter(Boolean).join(" · ")}</Text></View>}
     </>}>
       {head && folded && <>{day}{bar}</>}
       <ScrollView {...drag.props} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} stickyHeaderIndices={head && !folded ? [1] : undefined} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
@@ -155,16 +150,16 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
       {sheet === "menu" && (
         <Sheet visible title={f.name} onClose={() => setSheet(null)} doneLabel={null}>
           <SheetList>
-            <ListRow icon="edit" title="Name, date, crew call and location" meta={need} disabled={!online} onPress={() => setSheet("edit")} />
-            <ListRow icon="plus" title="Add shots" meta={need} disabled={!online} onPress={() => setSheet("add")} />
-            <ListRow icon="hourglass" title="Add a block" meta={need} disabled={!online} trailing={null} onPress={() => { setSheet(null); addBlock(); }} />
-            {!wide && rows.length > 1 && <ListRow icon="grip" title="Arrange" meta={need} disabled={!online} trailing={null} onPress={() => { setSheet(null); setArranging(true); }} />}
-            <ListRow icon="copy" title="Duplicate for the day after" meta={need} disabled={!online} trailing={null} onPress={() => { setSheet(null); void duplicate(); }} />
+            <ListRow icon="edit" title="Name, date, crew call and location" onPress={() => setSheet("edit")} />
+            <ListRow icon="plus" title="Add shots" onPress={() => setSheet("add")} />
+            <ListRow icon="hourglass" title="Add a block" trailing={null} onPress={() => { setSheet(null); addBlock(); }} />
+            {!wide && rows.length > 1 && <ListRow icon="grip" title="Arrange" trailing={null} onPress={() => { setSheet(null); setArranging(true); }} />}
+            <ListRow icon="copy" title="Duplicate for the day after" trailing={null} onPress={() => { setSheet(null); duplicate(); }} />
           </SheetList>
         </Sheet>
       )}
       {sheet === "edit" && <EditSheet title="Shot list" start={{ name: f.name, date: doc.date, location: doc.location, call: doc.call }} files={files} defs={defs} done="Done" onClose={() => setSheet(null)}
-        onDone={({ name, ...h }) => { setSheet(null); void change(h, name && name !== f.name ? name : undefined); }} />}
+        onDone={({ name, ...h }) => { setSheet(null); change(h, name && name !== f.name ? name : undefined); }} />}
       {sheet === "add" && <AddShots have={new Set(shotRows(rows).map((r) => r.shot))} onAdd={addShots} onClose={() => setSheet(null)} />}
       {menu !== null && menuRow && (
         <Sheet visible title={menuRow.kind === "block" ? called(menuRow) : `${short(menuRow)} · ${called(menuRow)}`} onClose={() => setMenu(null)} doneLabel={null}>
@@ -172,21 +167,21 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
             {menuRow.kind === "shot" && <ListRow icon="slate" title="Open the shot" onPress={() => { setMenu(null); setShotOpen(menuRow.shot); }} />}
             <ListRow icon="hourglass" title={menuRow.kind === "shot" ? "How long it takes" : "Name and duration"} onPress={() => { setMenu(null); setDur(menu); }} />
             <ListRow icon="plus" title="Add a block after this" trailing={null} onPress={() => { setMenu(null); addBlock(menu); }} />
-            {at.get(menu)! > 0 && (arrange || filter === "all") && <ListRow icon="arrow-up" title="Move to the top" trailing={null} onPress={() => { setMenu(null); void change({ rows: moved(rows, at.get(menu)!, 0) }); }} />}
-            <ListRow icon="close" title={menuRow.kind === "block" ? "Delete the block" : "Remove from the list"} trailing={null} onPress={() => { setMenu(null); void change({ rows: rows.filter((r) => rowKey(r) !== menu) }); }} />
+            {at.get(menu)! > 0 && (arrange || filter === "all") && <ListRow icon="arrow-up" title="Move to the top" trailing={null} onPress={() => { setMenu(null); change({ rows: moved(rows, at.get(menu)!, 0) }); }} />}
+            <ListRow icon="close" title={menuRow.kind === "block" ? "Delete the block" : "Remove from the list"} trailing={null} onPress={() => { setMenu(null); change({ rows: rows.filter((r) => rowKey(r) !== menu) }); }} />
           </SheetList>
         </Sheet>
       )}
       {dur !== null && durRow && (
-        <DurSheet row={durRow} online={online} onClose={() => setDur(null)} title={durRow.kind === "block" ? "Block" : `How long does ${short(durRow)} take?`}
+        <DurSheet row={durRow} onClose={() => setDur(null)} title={durRow.kind === "block" ? "Block" : `How long does ${short(durRow)} take?`}
           planLine={<PlanLine row={durRow} slot={slotOf(dur)} light={durRow.kind === "shot" ? lightOf(durRow.shot) : null} sun={sun} />}
-          onPatch={(ch) => { if (ch.minutes !== undefined) void setMinutes(f, doc, [dur], ch.minutes).catch(failed); if (ch.name !== undefined) { const name = ch.name; void change({ rows: rows.map((r) => (rowKey(r) === dur && r.kind === "block" ? { ...r, name } : r)) }); } }}
-          onTick={() => setState(durRow, durRow.state === "done" ? "left" : "done", false)} onRemove={() => void change({ rows: rows.filter((r) => rowKey(r) !== dur) })} />
+          onPatch={(ch) => { if (ch.minutes !== undefined) setMinutes(f.id, dur, ch.minutes); if (ch.name !== undefined) { const name = ch.name; change({ rows: rows.map((r) => (rowKey(r) === dur && r.kind === "block" ? { ...r, name } : r)) }); } }}
+          onTick={() => setState(durRow, durRow.state === "done" ? "left" : "done", false)} onRemove={() => change({ rows: rows.filter((r) => rowKey(r) !== dur) })} />
       )}
       {shotOpen !== null && numbers.has(shotOpen) && (
-        <ShotSheet doc={doc} shotId={shotOpen} files={files} read={read} wide={wide} name={nameOf} online={online} pending={shotOpen in waiting}
+        <ShotSheet doc={doc} shotId={shotOpen} files={files} read={read} wide={wide} name={nameOf} pending={isWaiting(shotOpen)}
           planLine={<PlanLine row={rows[at.get(shotOpen)!]} slot={slotOf(shotOpen)} light={lightOf(shotOpen)} sun={sun} />}
-          onMinutes={(m) => void setMinutes(f, doc, [shotOpen], m).catch(failed)} onState={(to) => setState(rows[at.get(shotOpen)!], to, false)} onGo={setShotOpen} onClose={() => setShotOpen(null)} />
+          onMinutes={(m) => setMinutes(f.id, shotOpen, m)} onState={(to) => setState(rows[at.get(shotOpen)!], to, false)} onGo={setShotOpen} onClose={() => setShotOpen(null)} />
       )}
     </Screen>
   );

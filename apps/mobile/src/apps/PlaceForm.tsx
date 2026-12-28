@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
-import { randomUUID } from "expo-crypto";
 import { emptySketch, hasClips, pointingAt } from "@openclapper/model";
-import { ApiError, binFiles, canCall, getFile, purgeFiles, putFile, type FileRec } from "../api";
+import { canCall, getFile, useCanCall, type FileRec } from "../api";
 import { signedInUserId } from "../auth";
 import { kindOf } from "../browse/kinds";
 import { log } from "../log";
-import { loadLibrary, refreshLibrary, takeFile, useDefinitions } from "../media/library";
+import { edit, loadLibrary, refreshLibrary, rename, takeFile, useDefinitions } from "../media/library";
+import { make, sent } from "../outbox/outbox";
 import { useNames } from "../media/values";
 import { coverOf, live } from "../places/cover";
-import { lockedWhy, makeListed } from "../places/editing";
+import { lockedWhy } from "../places/editing";
 import { Picture, useSeen } from "../places/picture";
 import { PlaceMap } from "../places/PlaceMap";
 import { PictureThumb, ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
@@ -31,7 +31,8 @@ function useShotLock(f: FileRec, active: boolean) {
   const latest = useRef(f);
   latest.current = f;
   const look = async () => {
-    if (!canCall()) return;
+    // Nobody else can have a file that is not on the server yet, and offline nobody can be asked.
+    if (!canCall() || latest.current.unsent) { setLock(null); return; }
     try {
       const now = await getFile(f.id);
       setLock(now.lock ?? null);
@@ -44,14 +45,13 @@ function useShotLock(f: FileRec, active: boolean) {
     const h = setInterval(() => void look(), LOOK_MS);
     return () => clearInterval(h);
   }, [f.id, active]);
-  return { lock, look };
+  return { lock };
 }
 
 /**
  * The touch form of one shot, set or location (docs/features/shots.md): the picture, a shot's progression played back,
  * the content (added, reordered, removed; a sketch opens in the editor), who refers to it, a location's position on a
- * small map, the properties as in Media. `open` shows another file named in it. Changes of the content and the name
- * need a connection.
+ * small map, the properties as in Media. `open` shows another file named in it. Everything but drawing works offline.
  */
 export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files: ReadonlyMap<string, FileRec>; active: boolean; back: () => void; open: (f: FileRec) => void }) {
   const s = useStyles();
@@ -76,45 +76,19 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   const [name, setName] = useState(f.name);
   useEffect(() => setName(f.name), [f.name]);
   useBack(editing ? null : back, active);
-  const { lock, look } = useShotLock(f, active);
+  const { lock } = useShotLock(f, active), online = useCanCall();
   const locked = lockedWhy(lock, signedInUserId());
-  /** What went wrong with the last change of the content; stays until the next one goes through or it is closed. */
-  const [problem, setProblem] = useState<string | null>(null);
-  const failed = (what: string, e: unknown) => {
-    // Refused because someone took the shot since the last look: the reason stands in the banner from now on.
-    if (e instanceof ApiError && e.status === 423) { setProblem(`${what}: the ${k.label.toLowerCase()} is being edited in the Studio.`); void look(); } else setProblem(`${what}: ${(e as Error).message}`);
-  };
-
   const sel = pick ?? (play.total ? { list: "prog" as const } : content.length ? { list: "content" as const, i: 0 } : null);
   /** The progression's stage is shown, or an item of the content. */
   const onStage = sel?.list === "prog", shown = !sel ? null : sel.list === "prog" ? (play.step < 0 ? null : play.steps[play.step].file ?? "") : content[sel.i];
   const seen = useSeen(shown, files);
 
-  /** Saves the content list (a shot keeps nothing else; its progressions are files of their own). */
-  const putContent = async (next: string[]) => takeFile(await putFile(f.id, { type: f.type, project_id: f.project_id!, refs: next.map((to) => ({ kind: "content", to })) }));
-  const saveContent = async (next: string[]) => {
-    if (!canCall()) { toast("Changing the content needs a connection", "danger"); return; }
-    try { await putContent(next); setProblem(null); } catch (e) { failed("Not saved", e); }
-  };
-  const rename = async () => {
-    const n = name.trim().slice(0, 120);
-    if (!n || n === f.name) { setName(f.name); return; }
-    if (!canCall()) { toast("Renaming needs a connection", "danger"); setName(f.name); return; }
-    try { takeFile(await putFile(f.id, { type: f.type, project_id: f.project_id!, name: n })); } catch (e) { toast(`Not renamed: ${(e as Error).message}`, "danger"); setName(f.name); }
-  };
+  /** The content list: what was added, removed and put in order elsewhere meanwhile is kept with it (packages/model, fields.ts). */
+  const saveContent = (next: string[]) => edit(f.id, { content: next });
   const drawSketch = async () => {
-    if (!canCall()) { toast("A new sketch needs a connection", "danger"); return; }
-    try {
-      const id = randomUUID();
-      const made = await makeListed({
-        make: () => putFile(id, { type: "sketch", project_id: f.project_id!, internal_of: f.id, body: emptySketch() as unknown as Record<string, unknown> }),
-        list: () => putContent([...content, id]),
-        // Nothing is drawn on it yet: it goes for good instead of waiting in the recycle bin.
-        remove: async () => { await binFiles([id]); await purgeFiles([id]); },
-      });
-      takeFile(made);
-      setProblem(null); setEditing(id);
-    } catch (e) { failed("No sketch made", e); }
+    const s = make({ project_id: f.project_id! }, "sketch", { internal_of: f.id, body: emptySketch() as unknown as Record<string, unknown> });
+    saveContent([...content, s.id]);
+    try { await sent(s.id); setEditing(s.id); } catch (e) { toast(`The editor cannot open yet: ${(e as Error).message}`, "danger"); }
   };
 
   if (editing) return <SketchWeb active={active} id={editing} name={files.has(editing) ? names.label(files.get(editing)!) : "Sketch"} onClose={() => { setEditing(null); void loadLibrary(); }} />;
@@ -133,10 +107,9 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       <ProgressionControls p={play} title={`${progFile?.name}${progFile && progFile.id === cover?.to ? " (thumbnail)" : ""}`} thumbW={thumbW}
         on={onStage} onShow={() => setPick({ list: "prog" })} />
       {locked && <Block style={{ paddingTop: 12 }}><Banner kind="info" icon="lock" title={`This ${k.label.toLowerCase()} is being edited`} meta={locked} /></Block>}
-      {problem && <Block style={{ paddingTop: 12 }}><Banner kind="danger" title={problem} action={<Button kind="secondary" label="Close" onPress={() => setProblem(null)} />} /></Block>}
       <Block style={{ paddingTop: 12 }}>
         <Text style={s.label}>Name</Text>
-        <TextInput value={name} onChangeText={setName} onEndEditing={() => void rename()} editable={!locked} returnKeyType="done" maxLength={120} style={[s.input, { color: c.text }]} />
+        <TextInput value={name} onChangeText={setName} onEndEditing={() => { if (name.trim()) rename(f.id, name); else setName(f.name); }} editable={!locked} returnKeyType="done" maxLength={120} style={[s.input, { color: c.text }]} />
       </Block>
       <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
       {content.length ? (
@@ -146,8 +119,9 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       ) : <Block><Hint>Nothing yet. Add photos and sketches of the project; press and hold one for more.</Hint></Block>}
       <Block style={{ paddingTop: 8, flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}><Button kind="secondary" icon="plus" label="Add files" disabled={!!locked} onPress={() => setAdding(true)} /></View>
-        <View style={{ flex: 1 }}><Button kind="secondary" icon="brush" label="Draw a sketch" disabled={!!locked} onPress={() => void drawSketch()} /></View>
+        <View style={{ flex: 1 }}><Button kind="secondary" icon="brush" label="Draw a sketch" disabled={!!locked || !online} onPress={() => void drawSketch()} /></View>
       </Block>
+      {!online && <Block style={{ paddingTop: 0 }}><Hint>Drawing needs a connection.</Hint></Block>}
       {pointing.length > 0 && (
         <>
           <Block style={{ paddingTop: 12 }}><SectionLabel>{kind === "set" ? "Shots that play here" : "Sets filmed here"}</SectionLabel></Block>
@@ -159,15 +133,15 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       {menu !== null && (
         <Sheet visible title={files.has(content[menu]) ? names.label(files.get(content[menu])!) : "Missing file"} onClose={() => setMenu(null)}>
           <SheetList>
-            {files.get(content[menu])?.type === "sketch" && <ListRow icon="brush" title="Draw on it" onPress={() => { const id = content[menu]; setMenu(null); setEditing(id); }} />}
-            {menu !== thumbAt && canStand(content[menu]) && <ListRow disabled={!!locked} icon="image" title="Use as thumbnail" trailing={null} onPress={() => { const n = [content[menu], ...content.filter((_, i) => i !== menu)]; setMenu(null); void saveContent(n); }} />}
-            {menu > 0 && <ListRow disabled={!!locked} icon="arrow-left" title="Earlier" trailing={null} onPress={() => { const n = [...content]; [n[menu - 1], n[menu]] = [n[menu], n[menu - 1]]; setMenu(null); void saveContent(n); }} />}
-            {menu < content.length - 1 && <ListRow disabled={!!locked} icon="arrow-right" title="Later" trailing={null} onPress={() => { const n = [...content]; [n[menu + 1], n[menu]] = [n[menu], n[menu + 1]]; setMenu(null); void saveContent(n); }} />}
-            {files.get(content[menu])?.type !== "progression" && <ListRow icon="close" title="Remove from the content" trailing={null} disabled={!!locked} titleColor={locked ? undefined : c.danger} onPress={() => { const n = content.filter((_, i) => i !== menu); setMenu(null); setPick(null); void saveContent(n); }} />}
+            {files.get(content[menu])?.type === "sketch" && <ListRow icon="brush" title="Draw on it" meta={online ? undefined : "Needs a connection"} disabled={!online} onPress={() => { const id = content[menu]; setMenu(null); setEditing(id); }} />}
+            {menu !== thumbAt && canStand(content[menu]) && <ListRow disabled={!!locked} icon="image" title="Use as thumbnail" trailing={null} onPress={() => { const n = [content[menu], ...content.filter((_, i) => i !== menu)]; setMenu(null); saveContent(n); }} />}
+            {menu > 0 && <ListRow disabled={!!locked} icon="arrow-left" title="Earlier" trailing={null} onPress={() => { const n = [...content]; [n[menu - 1], n[menu]] = [n[menu], n[menu - 1]]; setMenu(null); saveContent(n); }} />}
+            {menu < content.length - 1 && <ListRow disabled={!!locked} icon="arrow-right" title="Later" trailing={null} onPress={() => { const n = [...content]; [n[menu + 1], n[menu]] = [n[menu], n[menu + 1]]; setMenu(null); saveContent(n); }} />}
+            {files.get(content[menu])?.type !== "progression" && <ListRow icon="close" title="Remove from the content" trailing={null} disabled={!!locked} titleColor={locked ? undefined : c.danger} onPress={() => { const n = content.filter((_, i) => i !== menu); setMenu(null); setPick(null); saveContent(n); }} />}
           </SheetList>
         </Sheet>
       )}
-      {adding && <AddSheet files={files} self={f.id} have={content} onClose={() => setAdding(false)} onAdd={(ids) => { setAdding(false); void saveContent([...content, ...ids.filter((x) => !content.includes(x))]); }} />}
+      {adding && <AddSheet files={files} self={f.id} have={content} onClose={() => setAdding(false)} onAdd={(ids) => { setAdding(false); saveContent([...content, ...ids.filter((x) => !content.includes(x))]); }} />}
     </Screen>
   );
 }

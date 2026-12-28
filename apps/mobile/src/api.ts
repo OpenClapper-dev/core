@@ -118,6 +118,8 @@ export interface PhotoFacts {
   angle_of_view: { horizontal: number; vertical: number; source: string } | null; device_id: string | null;
   /** The frame it was taken with (a fact), and the frames people put on it (docs/features/media.md, "Framing"); absent in a copy from before. */
   frame?: CaptureFrame | null; frames?: PhotoFrame[]; taken_hidden?: boolean;
+  /** The camera and the lens as the photo reports them. */
+  readout?: Record<string, string> | null;
 }
 export interface FileRec {
   id: string; project_id: string | null; type: string; name: string; container: string | null; internal_of: string | null; fixed: string | null;
@@ -131,6 +133,8 @@ export interface FileRec {
   refs?: { kind: string; to: string; data: Record<string, unknown> | null; missing?: boolean }[];
   /** Who edits it now (a shot, a sketch), and until when that holds without a renewal. */
   lock?: { by: string | null; until: string } | null;
+  /** Made on this phone, and the server does not have it yet (outbox/outbox.ts). */
+  unsent?: boolean;
 }
 export type Root = { project_id: string } | { home: true };
 const rootQuery = (r: Root) => ("home" in r ? "home=1" : `project_id=${encodeURIComponent(r.project_id)}`);
@@ -158,8 +162,8 @@ export const unlockFile = (id: string, holder: string) => call<unknown>(`/api/fi
 /** What entries of a list carry in it (minutes, a state): changes these values of these entries and nothing else. `missing`: entries that are not in the list any more. */
 export const setEntries = (id: string, changes: EntryChange[]) => call<{ file: FileRec; missing: string[] }>(`/api/files/${id}/entries`, { method: "POST", body: { changes } });
 export const moveFiles = (ids: string[], container: string | null) => call<unknown>("/api/files/move", { method: "POST", body: { ids, container } });
-/** Property values of one file (null removes one) → the file's values after. */
-export const putValues = (id: string, values: Record<string, unknown>) => call<{ values: Record<string, unknown> }>(`/api/files/${id}/properties`, { method: "PUT", body: { values } }).then((r) => r.values);
+/** Property values of one file (null removes one) → the file's values after, and when that was. */
+export const putValues = (id: string, values: Record<string, unknown>) => call<{ values: Record<string, unknown>; updated_at: string }>(`/api/files/${id}/properties`, { method: "PUT", body: { values } });
 /** Deletes files of the recycle bin for good. */
 export const purgeFiles = (ids: string[]) => call<unknown>("/api/files/purge", { method: "POST", body: { ids } });
 export const binFiles = (ids: string[]) => call<unknown>("/api/files/bin", { method: "POST", body: { ids } });

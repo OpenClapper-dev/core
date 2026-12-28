@@ -1,15 +1,14 @@
 // The Shot list tab (docs/features/shot-list.md, "Phone and tablet"): on a shooting day it opens on that day's list, else on
 // the project's lists, coming and past. A list opened from Files where this is no tab stands over Files (`over`).
 import { useEffect, useState } from "react";
-import { randomUUID } from "expo-crypto";
 import { AppState, ScrollView, View } from "react-native";
 import { comingAndPast, fmtAhead, fmtDate, lastLocation, listOfDay, localDate, matchesSearch, showDate, shotRows, stateCounts, type ShotListDoc } from "@openclapper/model";
-import { canCall, putFile, type FileRec } from "../api";
+import type { FileRec } from "../api";
 import { BrowseRow, useLibraryRefresh, useSearch } from "../browse/parts";
-import { loadLibrary, takeFile, useLibraryMap } from "../media/library";
+import { loadLibrary, useLibraryMap } from "../media/library";
 import { useLiveProject } from "../media/live";
 import { useNames, usePropertyReader } from "../media/values";
-import { isOfflineMode, useOnline } from "../net";
+import { make as makeFile } from "../outbox/outbox";
 import { coverOf } from "../places/cover";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
@@ -17,8 +16,8 @@ import { onOpen, openApp } from "../shell/nav";
 import { EditSheet, type ListHead } from "../shotlist/EditSheet";
 import { ListScreen } from "../shotlist/ListScreen";
 import { live, Thumb } from "../shotlist/rows";
-import { docOf, keepOpened, useOpenedLists, usePendingMarks } from "../shotlist/store";
-import { Button, Empty, Header, Highlight, Layers, ListRow, Screen, SectionHeading, toast, useTheme } from "../ui";
+import { docOf, keepOpened, useOpenedLists } from "../shotlist/store";
+import { Button, Empty, Header, Highlight, Layers, ListRow, Screen, SectionHeading, useTheme } from "../ui";
 import { FilesScreen } from "./Files";
 import { registerApp } from "./registry";
 
@@ -27,9 +26,8 @@ interface Listed { f: FileRec; doc: ShotListDoc; date: string }
 function ShotListApp({ active, over }: { active: boolean; over?: { id: string; back: () => void } }) {
   const { c } = useTheme();
   const project = useProject(), files = useLibraryMap(), names = useNames(), defs = usePropertyReader().defs;
-  const pending = usePendingMarks(), online = useOnline() && !isOfflineMode();
   const today = localDate();
-  const lists = [...files.values()].filter((f) => f.type === "shotlist" && !f.deleted_at && f.project_id === project?.id).map((f): Listed => { const doc = docOf(f, pending); return { f, doc, date: doc.date }; }).sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
+  const lists = [...files.values()].filter((f) => f.type === "shotlist" && !f.deleted_at && f.project_id === project?.id).map((f): Listed => { const doc = docOf(f); return { f, doc, date: doc.date }; }).sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   // What was opened or left today (null: the lists); until then the day's own list stands open, on a shooting day: of two the one opened last.
   const [picked, setPicked] = useState<{ day: string; id: string | null } | null>(null);
   const opened = useOpenedLists()[project?.id ?? ""];
@@ -54,14 +52,9 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
   useBack(search.open ? search.close : null, active && !cur && !browsing);
   if (over) return cur ? <ListScreen f={cur.f} active={active} back={over.back} onOpened={() => undefined} /> : <Screen header={<Header title="Shot list" onBack={over.back} />}><Empty icon="list" title="This shot list is gone" /></Screen>;
 
-  const make = async ({ name, date, location, call }: ListHead) => {
+  const make = ({ name, date, location, call }: ListHead) => {
     setMaking(false);
-    if (!project || !canCall()) { toast("A new shot list needs a connection", "danger"); return; }
-    try {
-      const at = randomUUID();
-      takeFile(await putFile(at, { type: "shotlist", project_id: project.id, ...(name ? { name } : {}), body: { date, ...(call ? { call } : {}) }, refs: location ? [{ kind: "target", to: location }] : [] }));
-      show(at);
-    } catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
+    if (project) show(makeFile({ project_id: project.id }, "shotlist", { ...(name ? { name } : {}), body: { date, ...(call ? { call } : {}) }, refs: location ? [{ kind: "target", to: location }] : [] }).id);
   };
   const placeOf = (l: Listed) => { const x = live(files, l.doc.location); return x ? names.label(x) : null; };
   const found = search.q ? lists.filter((l) => matchesSearch(search.q, [l.f.name, showDate(l.date), placeOf(l) ?? ""])) : lists;
@@ -78,10 +71,10 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
       </View>
     );
   };
-  const add = online && <Button icon="plus" label="New shot list" onPress={() => setMaking(true)} />;
+  const add = <Button icon="plus" label="New shot list" onPress={() => setMaking(true)} />;
   return (
     <Layers>
-      <Screen scroll={false} header={<Header title="Shot list" sub={project?.name} actions={[lists.length > 0 && search.action, { icon: "plus", label: "New shot list", onPress: () => (online ? setMaking(true) : toast("A new shot list needs a connection", "danger")) }]} />}>
+      <Screen scroll={false} header={<Header title="Shot list" sub={project?.name} actions={[lists.length > 0 && search.action, { icon: "plus", label: "New shot list", onPress: () => setMaking(true) }]} />}>
         {search.field}
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
           {coming.length > 0 && <SectionHeading>Coming</SectionHeading>}
@@ -91,7 +84,7 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
           {!found.length && (search.q ? <Empty icon="search" title="Nothing matches" /> : <Empty icon="list" title="No shot lists yet" body="One shooting day: its shots in order, with the day's light and forecast.">{add}</Empty>)}
           {!search.q && <BrowseRow n={lists.length} type="shotlist" onPress={() => { if (!openApp("files", "shotlist")) setBrowsing(true); }} />}
         </ScrollView>
-        {making && <EditSheet title="New shot list" start={{ name: "", date: today, location: lastLocation([...files.values()].filter((f) => f.project_id === project?.id)), call: null }} files={files} defs={defs} done="Create" onClose={() => setMaking(false)} onDone={(h) => void make(h)} />}
+        {making && <EditSheet title="New shot list" start={{ name: "", date: today, location: lastLocation([...files.values()].filter((f) => f.project_id === project?.id)), call: null }} files={files} defs={defs} done="Create" onClose={() => setMaking(false)} onDone={make} />}
       </Screen>
       {browsing && <FilesScreen active={active && !cur} type="shotlist" onClose={() => setBrowsing(false)} />}
       {cur && <ListScreen key={cur.f.id} f={cur.f} active={active} back={() => show(null)} onOpened={show} />}

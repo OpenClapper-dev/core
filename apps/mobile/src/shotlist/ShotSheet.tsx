@@ -13,7 +13,7 @@ import { ProgressionControls, ProgressionPicture, useProgression } from "../plac
 import { openApp } from "../shell/nav";
 import { BORDER, Button, FIXED, Icon, IconButton, makeStyles, RADIUS, toast, type, useTheme } from "../ui";
 import { live, STATE_ICON, Thumb } from "./rows";
-import { IdPill, mins, Stepper } from "./timing";
+import { IdPill, Stepper } from "./timing";
 
 /** The tab a file of a shot's content opens in, with the file open. */
 const OPENS: Record<string, { app: string; tab: string }> = {
@@ -22,11 +22,11 @@ const OPENS: Record<string, { app: string; tab: string }> = {
 };
 const PICTURES = ["photo", "sketch", "progression"];
 
-export function ShotSheet({ doc, shotId, files, read, wide, name, online, pending, planLine, onMinutes, onState, onGo, onClose }: {
+export function ShotSheet({ doc, shotId, files, read, wide, name, pending, planLine, onMinutes, onState, onGo, onClose }: {
   doc: ShotListDoc; shotId: string; files: ReadonlyMap<string, FileRec>; read: PropertyReader; wide: boolean;
   /** What names a shot of the list: its ID, and its running number. */
   name: (shot: string) => { no: number; id: { text: string; repeated: boolean } | null };
-  online: boolean; pending: boolean; planLine: ReactNode; onMinutes: (m: number | null) => void; onState: (s: ShotState) => void; onGo: (shot: string) => void; onClose: () => void;
+  pending: boolean; planLine: ReactNode; onMinutes: (m: number | null) => void; onState: (s: ShotState) => void; onGo: (shot: string) => void; onClose: () => void;
 }) {
   const s = useStyles();
   const { c } = useTheme();
@@ -99,7 +99,7 @@ export function ShotSheet({ doc, shotId, files, read, wide, name, online, pendin
             </View>
             <View style={{ flex: twoCols ? 1 : undefined, gap: 14, minWidth: 0, padding: wide ? 0 : pad }}>
               {planLine}
-              <View style={s.takes}><Text style={s.factName}>Takes</Text>{online ? <Stepper value={r.minutes} onSet={onMinutes} /> : <Text style={s.factValue}>{mins(r.minutes)}</Text>}</View>
+              <View style={s.takes}><Text style={s.factName}>Takes</Text><Stepper value={r.minutes} onSet={onMinutes} /></View>
               <View style={s.facts}>
                 <View style={s.fact}><Text style={s.factName}>Set</Text><Text style={s.factValue}>{facts.set ?? "–"}</Text></View>
                 {facts.all.map((x) => <View key={x.name} style={s.fact}><Text style={s.factName}>{x.name}</Text><Text style={s.factValue}>{x.text}</Text></View>)}
