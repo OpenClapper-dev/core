@@ -13,7 +13,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [testing.md](testing.md) | What runs where (unit, Worker and admin route tests), the route-test helpers, the tenancy map rule |
 | [infrastructure.md](infrastructure.md) | Cloudflare resources, auth, secrets |
 | [releasing.md](releasing.md) | One product version (SemVer 0.x), cutting a release, what a deployment does after |
-| [self-hosting.md](self-hosting.md) | Running your own instance: API token, settings, the deploy workflow, the admin plane's Access app, updates, the phone |
+| [self-hosting.md](self-hosting.md) | Running your own installation: API token, settings, the deploy workflow, the admin plane's Access app, updates, the phone |
 | [known-issues.md](known-issues.md) | Risks and untested cases we know about, with where they live |
 | [design.md](design.md) | Design system: Sun/Set themes, contrast rules, tokens, icons, where the styles live |
 
@@ -22,7 +22,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | Page | What it covers |
 | --- | --- |
 | [features/accounts.md](features/accounts.md) | Sign-in, sessions, workspaces and their members and roles, the Account settings |
-| [features/admin.md](features/admin.md) | The admin plane: its own Worker and board behind its own Access app, accounts and workspaces across the instance |
+| [features/admin.md](features/admin.md) | The admin plane: its own Worker and board behind its own Access app, accounts and workspaces across the installation |
 | [features/monitoring.md](features/monitoring.md) | Storage monitoring in the admin plane: the daily snapshot, the operator's marks, the optional Cloudflare overlay |
 | [features/projects.md](features/projects.md) | Projects as a hard scope, the active project on both clients |
 | [features/capture.md](features/capture.md) | Phone camera: real lenses, what a capture produces, import, the upload queue |
@@ -42,11 +42,9 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/positions.md](features/positions.md) | GPS modes (High · Low · Off), photos without a position, manual pin correction, location pins and shots synced to them |
 | [features/rig-explorer.md](features/rig-explorer.md) | Framing: re-frame a photo (other rig + lens, moved), saved framings, the root frame, Compare A / B |
 | [features/media.md](features/media.md) | Photos and collections: the three stored images, facts and angle of view, import in the Studio, the Media and Photo apps |
-| [features/compose.md](features/compose.md) | Shot descriptions, the drawing model, sketches (floor plans, diagrams); Studio editor, phone viewer, renders |
 | [features/schedule.md](features/schedule.md) | Shooting days, daylight phases, forecast, shootable windows |
 | [features/shot-list.md](features/shot-list.md) | The shot list, one shooting day's shots in order, each left, done or skipped, with the day's light, forecast and plan; the Studio's window, the phone's and tablet's tab, marks offline |
 | [features/timeline.md](features/timeline.md) | Progressions and timelines: the stage, tracks, clips and keyframes, their one editor, chapters, placeholders, the master timeline (#611) |
-| [features/composition.md](features/composition.md) | A shot as a composition: steps, layers (drawing and adjustment, with order, range and space), bakes for the phone, the Compose stage, merge and extract, the migration from overlays |
 | [features/day-mode-offline.md](features/day-mode-offline.md) | Phone "Day" tab, offline days, offline project, offline mode, edits kept on the phone |
 | [features/phone-app.md](features/phone-app.md) | Phone shell: 5 tabs, gates, pushed screens, header and sync state, Settings hub, shared components |
 | [features/files.md](features/files.md) | Files on the desktop: folders, the Desktop folder, the Files app, desktop icons and selection, the recycle bin |

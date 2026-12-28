@@ -19,7 +19,7 @@ The first base primitive: a photo that exists on its own. Everything else in the
 | Per photo: timestamp, lat/lon, GPS accuracy, `position_corrected`, `preset_id`, `lens_mm`, width, height, `framing` JSON (rig snapshot), `device` JSON (phone model, EXIF focal lengths, zoom, GPS altitude/heading/fix age), `root_framing_id`, `size_bytes` | `photos` table |
 | Per shot, not per photo: location, spot, name, review state, all tags, description | `shots` table |
 | A capture with several photos is one shot; over 200 photos the upload is refused | `docs/known-issues.md` |
-| Photos are immutable; a photo can be moved to another shot (and loses its steps) | `docs/features/composition.md` |
+| Photos are immutable; a photo can be moved to another shot (and loses its steps) | `docs/features/composition.md` (at tag `v0.24.0`) |
 | Storage is accounted per workspace from `photos.size_bytes` | `docs/features/monitoring.md` |
 
 ## Problems and leaks

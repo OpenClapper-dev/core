@@ -31,8 +31,7 @@ export interface Example { id: string; label: string; src: string; view: PhotoVi
 
 /**
  * The test chart: a picture "taken" at 14 mm on full frame (104° × 81°, 3:2), with the frames of the
- * usual full-frame focal lengths drawn on it, so a preset can be previewed in an empty project. The
- * example photos of docs/rewrite/optics-example-photos.md replace it once they are shot.
+ * usual full-frame focal lengths drawn on it, so a preset can be previewed in an empty project.
  */
 export const CHART: Example = (() => {
   const W = 1500, H = 1000, view = { horizontal: (2 * Math.atan(36 / 28) * 180) / Math.PI, vertical: (2 * Math.atan(24 / 28) * 180) / Math.PI };

@@ -1,11 +1,11 @@
 # Monitoring
 
-Epic [#67](https://github.com/OpenClapper-dev/core/issues/67). Storage monitoring inside the admin plane ([admin](admin.md)): how much R2 storage the instance occupies, per workspace and in total, how it grows, with marks the operator sets. Nothing to run or set up; an optional read-only Cloudflare token adds the account-wide numbers.
+Epic [#67](https://github.com/OpenClapper-dev/core/issues/67). Storage monitoring inside the admin plane ([admin](admin.md)): how much R2 storage the installation occupies, per workspace and in total, how it grows, with marks the operator sets. Nothing to run or set up; an optional read-only Cloudflare token adds the account-wide numbers.
 
 Two kinds of monitoring, and only one lives here:
 
 - **Ops** (is it up, latency, error rates, platform usage): the Cloudflare dashboard shows Worker, D1 and R2 metrics, Workers Logs holds every `console.error` of both Workers (observability is enabled), and Cloudflare notifications alert. Neither Grafana nor a copy of those panels adds anything a self-hoster does not already have in their own account.
-- **Product** (what the instance's own entities occupy): the admin plane, from its own tables. This page.
+- **Product** (what the installation's own entities occupy): the admin plane, from its own tables. This page.
 
 Parked with their own issues under the `monitoring` label: request metering per account (#218, groundwork for quotas) and a server error log tied to accounts (#219, support).
 
@@ -45,7 +45,7 @@ The charts (`charts.tsx`) are hand-written SVG with no dependency, one hue (the 
 
 ## The Cloudflare overlay (#217, optional)
 
-Some numbers only Cloudflare's analytics know: R2 storage across **every bucket of the account** (what storage is billed on; there can be more than this instance's bucket), Worker requests, errors and CPU, D1 rows. The admin Worker reads them from the GraphQL Analytics API (`apps/admin/src/cloudflare.ts`) once a read-only API token with only *Account · Account Analytics · Read* is set as the secret `CF_ANALYTICS_TOKEN` ([self-hosting](../self-hosting.md#6-monitoring-optional)). Without it `GET /api/cloudflare` answers `{ configured: false }` and the board's Cloudflare section says how to enable it.
+Some numbers only Cloudflare's analytics know: R2 storage across **every bucket of the account** (what storage is billed on; there can be more than this installation's bucket), Worker requests, errors and CPU, D1 rows. The admin Worker reads them from the GraphQL Analytics API (`apps/admin/src/cloudflare.ts`) once a read-only API token with only *Account · Account Analytics · Read* is set as the secret `CF_ANALYTICS_TOKEN` ([self-hosting](../self-hosting.md#6-monitoring-optional)). Without it `GET /api/cloudflare` answers `{ configured: false }` and the board's Cloudflare section says how to enable it.
 
 - `GET /api/cloudflare?days=30` (1..31, the storage dataset's window): `r2` (buckets with bytes, metadata, objects, the app's one marked; the account total; a per-day series of the summed daily peaks), `r2_ops` (class A and B, by action), `worker` (requests, errors, subrequests, CPU p50/p99 of the latest day, per-day series, filtered to `APP_WORKER_NAME`), `d1` (rows and queries, per-day series), `history` (the stored snapshots). Each dataset is read on its own: one failing (a renamed field, a missing permission) reports its `error` in place and the others stay. Answers are cached per isolate for 5 minutes (the API allows 300 queries per 5 minutes).
 - The admin Worker's own daily cron (03:47 UTC, `triggers` in `apps/admin/wrangler.jsonc`) keeps yesterday's values in `cf_usage_daily` (`r2.bytes.total`, `r2.bytes.<bucket>`, `r2.objects.total`, `worker.requests`, `worker.errors`, `d1.rows_read`, `d1.rows_written`), so the R2 chart reaches beyond the API's 31 days. Without the token it logs "not configured" and does nothing.

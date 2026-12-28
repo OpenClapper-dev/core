@@ -17,7 +17,7 @@ What field of view a picture has, and what part of a photo a camera would see. O
 | Rig orientation (landscape/portrait) is a capture setting that swaps axes | `framing.rig_orientation`, `fovOnPhoto` |
 | Every phone photo carries a **rig snapshot** (`photos.framing` JSON: rig name, ids, sensor, reducer, lens, orientation, derived FOV, the frame, the phone's equivalent focal length) | `docs/data-model.md` |
 | **Framings** (`framings` table) are saved frames per photo: name, `rig_id` (or null = as shot), lens, frame size + centre. Size always comes from a rig + lens: there is no free crop. One framing can be the photo's **root**, which every view shows | `packages/vocab/src/framing.ts`, `docs/features/rig-explorer.md` |
-| Steps reference framings; timeline clips reference a framing plus a copy of its frame; inline re-frames live only in a clip until promoted | `docs/features/composition.md`, `timeline.md` |
+| Steps reference framings; timeline clips reference a framing plus a copy of its frame; inline re-frames live only in a clip until promoted | `docs/features/composition.md` (at tag `v0.24.0`), `timeline.md` |
 | **Vignetting** belongs to the rig and is read live from the current preset, while FOV is read from the snapshot | `packages/vocab/src/vignetting.ts`, `apps/studio/src/vignette.ts` |
 | Uploaded and drawn images have no rig and cannot be framed at all | `docs/features/rig-explorer.md` |
 | The phone cannot take a photo without a rig | `apps/mobile/src/screens/Viewfinder.tsx:240` |

@@ -14,7 +14,7 @@ What a shot is once photos stand on their own: an intent with a list of referenc
 | The light phases fed the shooting-day schedule, which is deleted in the rewrite | `docs/features/schedule.md`, [README](README.md) |
 | Review state on every shot: `unreviewed` on upload, then `approved` or `archived`. The phone's History tab and the Studio's Timeline are built around deciding it; a project can hold back phone images of compositions until a shot is approved | `review-and-tagging.md` (Reviewing, History), `projects.bake_approved_only` |
 | The Metadata board sets one tag on many shots by drag and drop | `review-and-tagging.md` (Metadata board) |
-| **Steps** (`shot_steps`): a step shows one of the shot's own photos, optionally through one of that photo's framings. A shot without stored steps shows its photos as steps; only the Studio stores steps. Layers range over steps; timeline clips can reference a step | `docs/features/composition.md`, `packages/vocab/src/steps.ts` |
+| **Steps** (`shot_steps`): a step shows one of the shot's own photos, optionally through one of that photo's framings. A shot without stored steps shows its photos as steps; only the Studio stores steps. Layers range over steps; timeline clips can reference a step | `docs/features/composition.md` (at tag `v0.24.0`), `packages/vocab/src/steps.ts` |
 | So a shot has two lists that mostly say the same: its photos (ownership, capture order) and its steps (what is shown) | same |
 | Photos can be moved between shots, shots merged and a photo extracted into a shot of its own | `composition.md` |
 | The first photo is the cover; `captured_at` is the earliest photo's time | `apps/worker/src/shots.ts` |

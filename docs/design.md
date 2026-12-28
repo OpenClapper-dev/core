@@ -39,7 +39,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 
 - **Striped = an app.** The launcher, taskbar pins and tasks, a window's title bar, the task view, apps found by a search, a shortcut to an app, the title of an app's start screen, a window's toolbar while no file is open. Three stripes from 24 px, two wider ones below.
 - **Plain = a file.** List rows, cards, reference chips, desktop files, files found by a search, crumbs and content lists, lists of file types, a window's toolbar with a file open, a file pinned to the taskbar.
-- **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph.
+- **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
 **A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, a shot list (its first shot with one), or a collection (its first photo); a folder never has one.
@@ -268,7 +268,11 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | drives | What a flow or a hand does to a light | holds |
 | device link | The live connection to phones and tablets | phone link |
 | card | A picture with its name in a grid | tile |
-| instance | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | installation |
+| installation | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | instance (which is made from a template) |
+| composition | A drawing made once and **placed** in other files, where it follows its original; one that is no instance is "drawn here" | component, symbol, flow object |
+| template | What several compositions are made from; it **exposes** what each of them sets | master, main component, class |
+| instance | A composition made from a template: "Car 1 is an instance of “Car”" | copy, variant, made from |
+| detach | A placed composition becomes plain drawings, an instance a drawing of its own; neither follows any more | unlink, ungroup, break apart |
 | script | The file, and the screenplay in it | screenplay (only where a script from outside is meant), book |
 | element | A paragraph of a script by its type: scene heading, action, character, dialogue, parenthetical, transition, shot, section, synopsis, note | block, line |
 | scene, scenes | A part of a script from its heading to the next; the file a breakdown makes of it | take, sequence |
@@ -293,7 +297,7 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | board | An endless surface with files on it. The view of Files by a property is Lanes | canvas, mood board |
 | area | A region of a board that links what is dropped into it; it **stands for** a file or a value | section, frame, zone, linker, binding |
 | linked, not linked | Whether the files say what a file's area says | bound, connected |
-| placed file | A file on a board; it stands in several places, a copy of the place is no copy of the file | file object, reference |
+| placed file | A file on a board, or a composition in any drawing; it stands in several places, a copy of the place is no copy of the file | file object, reference |
 | item | A thing in a shot's content | entry |
 | refers to | What a reference property does | points at |
 | Settings | On the phone as in the Studio | Setup |
@@ -338,7 +342,7 @@ Everything one draws on uses the drawing module, `packages/draw` (`@openclapper/
 - **One step per drag or command** (`History`, `Steps`): the surface keeps one `History` of its whole document and records before every change.
 - **Units**: stored in fractions, calculated in px of the paper, where both directions are alike. Only `units.ts` converts. Places and sizes are shown and typed in px of the paper, or in the surface's own `unit` (a stage's squares).
 - **A surface without edges** (`endless`, #610: the board): the part in view and how far objects may lie. To the module it is a paper of 1000 × 1000 px whose objects lie anywhere around it, so a stored 1 is 1000 px and nothing else converts; only what is in view snaps, what lies far outside it is not drawn, and no paper holds anything. `plane.ts` has the maths of its view (`viewOn`, `seenIn`), its grid and rows. The box around it is `overflow: clip`, or a focus far outside would scroll it.
-- **Objects of the surface's own** (`own`, the board only: placed files and areas): the module moves, sizes and stacks them, a file as a picture that is never stretched, an area as a box that is taken by its title (`dr-grab`) and pressed through elsewhere; what stands in them, their names and icons in Layers, the double click and the menu's first entries come from the surface.
+- **Objects of the surface's own** (`own`: a board's placed files and areas, a placed composition anywhere, `apps/studio/src/composition/placing.tsx`): the module moves, sizes and stacks them, a file as a picture that is never stretched, an area as a box that is taken by its title (`dr-grab`) and pressed through elsewhere; what stands in them, their names and icons in Layers, the double click and the menu's first entries come from the surface.
 - **Clips as objects** (`tracks`, #611): on a progression's or a timeline's stage each object stands for a clip at the playhead (`apps/studio/src/tracks/onStage.ts` turns clips into objects and changes back into clips). There are no groups, a track is locked and hidden instead of an object, `without` leaves out tools, and `centred` names what is sized around its middle.
 - **What a move takes along and what a drop means** are the surface's: `carried` names the objects that go with the moved ones (and are copied with them), `onDropped` is told of every drag that is let go, inside its step, with the objects as they were before.
 - **Sizing** (#575, #589): one selection box with eight handles for one object, a group and several; Move stretches, Scale (K) and the chain keep the ratio, Alt holds the centre, Ctrl switches snapping off. Handles are white in the same blue in both themes, so they show on dark and on light objects.
@@ -408,11 +412,11 @@ The mark is white on the background colour, which tells the environments apart, 
 | Development | `#3B7A1A` moss | 5.3:1 |
 | Staging | `#B8471F` clay | 5.3:1 |
 
-Production is a deeper blue than the UI accent (`#0040D8`); development stays clear of approve green by hue and lightness. Staging's web sets are picked by builds with `INSTANCE_LABEL=staging` (the Vite configs: an instance whose label names an icon set gets that set, any other build the production one), and its badge (`InstanceBadge`, `--instance` / `--on-instance`) is the same clay; the phone set is the staging app's (`APP_VARIANT=staging`).
+Production is a deeper blue than the UI accent (`#0040D8`); development stays clear of approve green by hue and lightness. Staging's web sets are picked by builds with `INSTANCE_LABEL=staging` (the Vite configs: an installation whose label names an icon set gets that set, any other build the production one), and its badge (`InstanceBadge`, `--instance` / `--on-instance`) is the same clay; the phone set is the staging app's (`APP_VARIANT=staging`).
 
 | Surface | Files | Which set |
 | --- | --- | --- |
-| Studio | `apps/studio/public/icons/{prod,dev,staging}/`: `favicon.svg` (a separate 16-unit drawing on the pixel grid, three stripes instead of seven), `icon-192/512.png` (rounded tile, 22 % radius), `icon-maskable-512.png` (full bleed, the glyph inside the 80 % safe circle), `manifest.webmanifest` | `index.html` links `/icons/%VITE_ICON_SET%/…`; `vite.config.ts` sets `dev` for the dev server, `prod` for builds, the instance's set for builds with `INSTANCE_LABEL` naming one (`staging`) |
+| Studio | `apps/studio/public/icons/{prod,dev,staging}/`: `favicon.svg` (a separate 16-unit drawing on the pixel grid, three stripes instead of seven), `icon-192/512.png` (rounded tile, 22 % radius), `icon-maskable-512.png` (full bleed, the glyph inside the 80 % safe circle), `manifest.webmanifest` | `index.html` links `/icons/%VITE_ICON_SET%/…`; `vite.config.ts` sets `dev` for the dev server, `prod` for builds, the installation's set for builds with `INSTANCE_LABEL` naming one (`staging`) |
 | Admin | `apps/admin/ui/public/icons/{prod,dev,staging}/`, the same files | the same switch in `apps/admin/vite.config.ts` |
 | Phone | `apps/mobile/assets/icons/{prod,dev,staging}/`: `app-icon-1024.png` (opaque, full bleed), `android-adaptive-foreground-1024.png` and `android-adaptive-monochrome-1024.png` (white on transparent; the 72 box is the visible 72 dp of the 108 dp layer) | `app.json` names the prod set and background; `APP_VARIANT` (`app.config.ts`) switches to the dev set and moss (`development`, `local`) or the staging set and clay (`staging`) |
 
