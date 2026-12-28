@@ -93,7 +93,7 @@ function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
 function Art({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: number }) {
   const { c } = useTheme();
   const photo = f.type === "photo" ? f : f.type === "collection" ? shelf.photos(f.id)[0] : undefined;
-  const local = photo && shelf.uploads.get(photo.id)?.uri, drawn = f.type === "sketch" || (f.type === "board" && f.rendered);
+  const local = photo && shelf.uploads.get(photo.id)?.uri, drawn = f.type === "sketch" || ((f.type === "board" || f.type === "timeline") && f.rendered);
   const { source, away, onError } = useSource(photo ? (local ? { uri: local } : imageSource(photo.id, "thumbnail")) : drawn ? renderSource(f, "thumbnail") : null);
   if (photo && !away) return <Image source={source} onError={onError} style={{ width: w, height: h }} contentFit="cover" recyclingKey={photo.id} cachePolicy="disk" />;
   // On transparent paper a drawing needs a ground to be seen on.

@@ -2,7 +2,7 @@
 
 > **Rebuilt with [#611](https://github.com/OpenClapper-dev/core/issues/611)**, for a shot's **progression** and a project's **timeline** alike. Specification of the first ones: [06 timeline](../rewrite/06-timeline.md), [U4 timeline](../rewrite/ux-4-timeline.md). Gone: overlays, the timing modes, hold times, the timeline's one lane with a shot spread into cells, editing a shot inside a timeline. Migration 0005 deleted every progression and timeline from before.
 
-A **stage** with a shape, **tracks** over it, and on them **clips** with a start and a length. Still pictures only: no video, no audio, no export. Inside a shot it is a progression ([shots](shots.md)), in the project a timeline, where a clip can also be a whole shot. The phone plays progressions and lists timelines by name; both are edited in the Studio only. Flows keep a model and tracks of their own ([flows](flows.md)).
+A **stage** with a shape, **tracks** over it, and on them **clips** with a start and a length. Still pictures only: no video, no audio, no export. Inside a shot it is a progression ([shots](shots.md)), in the project a timeline, where a clip can also be a whole shot. The phone plays progressions and lists timelines with their picture; both are edited in the Studio only. Flows keep a model and tracks of their own ([flows](flows.md)).
 
 ## The file (`packages/model/src/tracks.ts`, file types `progression` and `timeline`)
 
