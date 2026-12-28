@@ -148,7 +148,7 @@ td.sl-wxt__hot { background: var(--warning-tint) !important; }
 .slp-key { flex: none; width: 10px; height: 10px; box-sizing: border-box; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-xs); }
 .slp-light { display: inline-flex; align-items: center; gap: var(--space-2); white-space: nowrap; }
 .slp-plan { position: relative; height: 22px; margin-top: 3px; overflow: hidden; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); }
-.slp-block { position: absolute; top: 0; bottom: 0; min-width: 3px; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; overflow: hidden; border-left: var(--border-w) solid var(--border-control); font: var(--weight-bold) var(--font-size-2xs)/20px var(--font-mono); white-space: nowrap; }
+.slp-block { position: absolute; top: 0; bottom: 0; min-width: 3px; box-sizing: border-box; display: flex; flex-wrap: wrap; justify-content: center; overflow: hidden; border: var(--border-w) solid var(--border-control); border-block: 0; font: var(--weight-bold) var(--font-size-2xs)/20px var(--font-mono); white-space: nowrap; }
 /* A label is whole or not there: where it has no room beside this it wraps under the piece, out of sight. */
 .slp-block::before { content: ""; width: 1px; height: 100%; }
 .slp-block.is-out, .slp-meter__over { background-color: var(--danger-tint); background-image: repeating-linear-gradient(135deg, var(--danger) 0 2px, transparent 2px 6px); color: var(--text); box-shadow: inset 0 0 0 2px var(--danger); }

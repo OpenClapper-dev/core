@@ -261,7 +261,7 @@ const useStyles = makeStyles((c) => ({
   pillTextBig: type("heading", "bold"),
   pillTextDim: { color: c.textDim, fontFamily: type("label").fontFamily },
   plan: { height: 30, overflow: "hidden", borderRadius: RADIUS.xs, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
-  piece: { position: "absolute", top: 0, bottom: 0, alignItems: "center", justifyContent: "center", borderLeftWidth: 1, borderLeftColor: c.border },
+  piece: { position: "absolute", top: 0, bottom: 0, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: c.border },
   pieceBlock: { backgroundColor: c.surfaceSunken, borderWidth: 1, borderStyle: "dashed", borderColor: c.textDim },
   pieceOut: { backgroundColor: c.dangerTint, borderWidth: 2, borderColor: c.danger },
   pieceText: { ...type("caption", "bold"), ...num },
