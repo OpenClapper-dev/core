@@ -12,7 +12,7 @@ import {
   AppFrame, AppIcon, Badge, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Spinner,
   cx, dockCollapse, dockShow, insertAt, layerOf, moved, ontoTargets, useDropTargets, useSort, type DockLayout, type DockPanel, type Dragged,
 } from "@openclapper/design";
-import { allClips, contentTakes, emptyTracks, lengthOf, PICTURE_TYPES, tracksOf, tracksRefs, type TracksBody } from "@openclapper/model";
+import { allClips, contentTakes, emptyTracks, lengthOf, PICTURE_TYPES, pointingAt, systemDef, tracksOf, tracksRefs, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { fileSlate, kindOf } from "../fileKinds";
@@ -279,7 +279,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const defs = readerOf(files).defs;
   // Who points here: a reference property of the other type that targets this one. A project starts without one (#426), so the section offers to add it.
   const pointers = (type: string) => defs.filter((d) => d.def.field === "reference" && (d.def.targets ?? []).includes(f.type) && d.def.attached.some((a) => a.type === type));
-  const pointsHere = (type: string) => files.filter((x) => x.type === type && !x.internal_of && pointers(type).some((d) => ((v) => (Array.isArray(v) ? v : [v]).includes(f.id))(x.values?.[d.id])));
+  const pointsHere = f.type === "set" ? pointingAt(f, "shot", defs, map) : f.type === "location" ? pointingAt(f, "set", defs, map) : [];
   const offer = (which: "set" | "locations", label: string) => (
     <p className="sh-note">No {which === "set" ? "shot" : "set"} property refers to {which === "set" ? "sets" : "locations"} yet.{" "}<Button size="sm" icon="plus" onClick={() => void addStarter(projectId, files, which).catch(toastError)}>Add a {label} property</Button></p>
   );
@@ -299,8 +299,8 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
       </header>
       <PropertyList key={f.id}>
         <PropertySections projectId={projectId} targets={[f]} defs={defs} files={files} />
-        {f.type === "set" && <PropertySection title={`Shots that play here · ${pointsHere("shot").length}`} icon="slate">{pointsHere("shot").length ? <div className="sh-chips">{pointsHere("shot").map((x) => <Chip key={x.id} f={x} onOpen={open} />)}</div> : !pointers("shot").length ? offer("set", "Set") : <p className="sh-note">No shot names this set yet. A shot's {pointers("shot").map((d) => d.name).join(" or ")} property points here.</p>}</PropertySection>}
-        {f.type === "location" && <PropertySection title={`Sets filmed here · ${pointsHere("set").length}`} icon="home">{pointsHere("set").length ? <div className="sh-chips">{pointsHere("set").map((x) => <Chip key={x.id} f={x} onOpen={open} />)}</div> : !pointers("set").length ? offer("locations", "Locations") : <p className="sh-note">No set names this location yet. A set's {pointers("set").map((d) => d.name).join(" or ")} property points here.</p>}</PropertySection>}
+        {f.type === "set" && <PropertySection title={`Shots that play here · ${pointsHere.length}`} icon="slate">{pointsHere.length ? <div className="sh-chips">{pointsHere.map((x) => <Chip key={x.id} f={x} onOpen={open} />)}</div> : !pointers("shot").length && !systemDef(defs, "shot.scene") ? offer("set", "Set") : <p className="sh-note">No shot plays here yet: none names this set{systemDef(defs, "shot.scene") ? ", or a scene that plays here" : ""}.</p>}</PropertySection>}
+        {f.type === "location" && <PropertySection title={`Sets filmed here · ${pointsHere.length}`} icon="home">{pointsHere.length ? <div className="sh-chips">{pointsHere.map((x) => <Chip key={x.id} f={x} onOpen={open} />)}</div> : !pointers("set").length ? offer("locations", "Locations") : <p className="sh-note">No set names this location yet. A set's {pointers("set").map((d) => d.name).join(" or ")} property points here.</p>}</PropertySection>}
         {internal.length > 0 && (
           <PropertySection title={`Internal files · ${internal.length}`} icon="lock">
             <ul className="sh-internal">{internal.map((x) => (

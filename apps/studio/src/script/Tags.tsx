@@ -28,17 +28,34 @@ export function TagBar({ x, y, onTag }: { x: number; y: number; onTag: (as: Elem
   );
 }
 
+/** What is offered for a character the action names without a tag: to tag this place, or every one of the name. */
+export function MentionCard({ x, y, words, all, onTag, onClose }: { x: number; y: number; words: string; /** How many places name the same one. */ all: number; onTag: (all: boolean) => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  usePressOutside(box, onClose);
+  return (
+    <div ref={box} className="sc-tagcard sc-cat--character" role="dialog" aria-label={`“${words}” is a character`} style={{ left: x, top: y }} onKeyDown={(ev) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); onClose(); } }}>
+      <header><Icon name={kindOf("character").glyph} /><strong>{words}</strong><Button size="sm" variant="quiet" icon="close" label="Close" onClick={onClose} /></header>
+      <p>A character, not tagged here</p>
+      <footer><Button size="sm" variant="primary" icon="tag" onClick={() => onTag(false)}>Tag it</Button>{all > 1 && <Button size="sm" icon="tag" onClick={() => onTag(true)}>Tag all {all} places</Button>}</footer>
+    </div>
+  );
+}
+/** Calls back on a press anywhere but in the box or in what floats from it. */
+function usePressOutside(box: { current: HTMLDivElement | null }, onClose: () => void) {
+  useEffect(() => {
+    const doc = box.current!.ownerDocument, press = (ev: PointerEvent) => { const el = ev.target as Element; if (!box.current?.contains(el) && !el.closest(".oc-floating")) onClose(); };
+    doc.addEventListener("pointerdown", press, true);
+    return () => doc.removeEventListener("pointerdown", press, true);
+  }, []);
+}
+
 /** Which tag a card is about, and where it stands on the page. */
 export interface OpenTag { id: string; from: number; x: number; y: number; /** Opened by tagging: only what is left to do. */ fresh?: boolean }
 export function TagCard({ at, els, links, editing, onChange, onClose }: { at: OpenTag; els: readonly ScriptElement[]; links: Links; editing: boolean; onChange: (els: ScriptElement[], left: { from: number } | null) => void; onClose: () => void }) {
   const box = useRef<HTMLDivElement>(null), [all, setAll] = useState(true);
   const i = els.findIndex((e) => e.id === at.id), e = els[i], t = e?.tags?.find((x) => x.from === at.from);
   useEffect(() => { if (!t) onClose(); }, [!t]);
-  useEffect(() => {
-    const doc = box.current!.ownerDocument, press = (ev: PointerEvent) => { const el = ev.target as Element; if (!box.current?.contains(el) && !el.closest(".oc-floating")) onClose(); };
-    doc.addEventListener("pointerdown", press, true);
-    return () => doc.removeEventListener("pointerdown", press, true);
-  }, []);
+  usePressOutside(box, onClose);
   if (!t) return <div ref={box} />;
   const words = tagText(e, t), same = sameTags(els, t.as, words), others = untagged(els, words).length, scope = all ? same : [{ i, from: t.from }];
   const type = BREAKDOWN_LABELS[t.as][0].toLowerCase(), file = links.fileOf(t.as, words, t.file), ofType = links.files.filter((f) => f.type === t.as);

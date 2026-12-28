@@ -51,6 +51,8 @@ export interface FileNames {
   label(f: { id: string; name: string }): string;
   /** The name where the label is something else, to show beside it. */
   own(f: { id: string; name: string }): string | null;
+  /** What it is ordered by in a list by name: its name, a scene by its number. */
+  order(f: { id: string; name: string }): string;
   /** A second line: that name before the facts; undefined with neither. */
   line(f: { id: string; name: string }, facts?: string | null): string | undefined;
 }
@@ -60,7 +62,7 @@ export function useNames(): FileNames {
     // The reader looks the file up by its id; one it does not know is called by its name.
     const asked = (f: { id: string; name: string }) => ({ type: "", created_at: "", ...f });
     const own = (f: { id: string; name: string }) => read.ownName(asked(f));
-    return { label: (f) => read.label(asked(f)), own, line: (f, facts) => [own(f), facts].filter(Boolean).join(" · ") || undefined };
+    return { label: (f) => read.label(asked(f)), own, order: (f) => read.nameOrder(asked(f)), line: (f, facts) => [own(f), facts].filter(Boolean).join(" · ") || undefined };
   }, [read]);
 }
 

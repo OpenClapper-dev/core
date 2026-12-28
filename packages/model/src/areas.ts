@@ -4,9 +4,11 @@
  * nothing of it is stored but the area's `link`; the states are read from the files whenever the board is drawn.
  */
 import { areaFile, BOARD_UNIT, PLACEABLE } from "./board.ts";
+import { systemDef } from "./breakdown.ts";
 import { fileType, fileTypes } from "./files.ts";
 import type { AreaLink, DrawObject } from "./objects.ts";
 import { allowedOptions, shownOn, type Named } from "./properties.ts";
+import { setsThroughScene } from "./relations.ts";
 import { PICTURE_TYPES, shotCover } from "./shot.ts";
 
 // ---------- What lies in which area ----------
@@ -135,18 +137,28 @@ export function misfitOf(l: AreaLink, f: LinkFile, { files, defs }: LinkWorld): 
   if ("file" in l && l.file === f.id) return "self";
   if (l.kind === "content") return !contentTakes(files.get(l.file ?? "")?.type ?? "").includes(f.type) ? "type" : f.internal_of && f.internal_of !== l.file ? "internal" : null;
   const def = defs.find((d) => d.id === l.property)!.def;
+  if (linkedByScene(l, f, { files, defs })) return null;
   if (!shownOn(def, f.type)) return "property";
   return l.kind === "value" && def.dependsOn && !allowedOptions(def, f.values?.[def.dependsOn.property]).some((o) => o.id === l.value) ? "depends" : null;
 }
 
 const listOf = (v: unknown): readonly string[] => (Array.isArray(v) ? (v as string[]) : []);
 const contentOf = (f: LinkFile | undefined): string[] => (f?.refs ?? []).filter((r) => r.kind === "content").map((r) => r.to);
-/** Whether the files say what the area does: the file is in that content, or has that value. */
-export function isLinked(l: AreaLink, f: LinkFile, { files }: LinkWorld): boolean {
+/** Whether the file itself has what the area does: it is in that content, or has that value. */
+function linkedItself(l: AreaLink, f: LinkFile, { files }: LinkWorld): boolean {
   if (l.kind === "content") return !!files.get(l.file ?? "")?.refs?.some((r) => r.kind === "content" && r.to === f.id);
   const v = f.values?.[l.property];
   return l.kind === "file" ? listOf(v).includes(l.file ?? "") : v === l.value;
 }
+/** Whether a property says which set a file plays in: a scene's Plays in, or a shot's Set, the first of its properties made for sets. Another one that names sets ("Second choice") says something else. */
+const saysSet = (property: string, defs: readonly Named[]): boolean => property === systemDef(defs, "scene.set")?.id || property === defs.find((d) => d.def.field === "reference" && d.def.targets?.includes("set") && shownOn(d.def, "shot"))?.id;
+/** The scene by which a shot plays in the set an area stands for (relations.ts); null: it does not, or the area is about something else. */
+export function linkedByScene(l: AreaLink, f: LinkFile, { files, defs }: LinkWorld): string | null {
+  if (l.kind !== "file" || f.type !== "shot" || files.get(l.file ?? "")?.type !== "set" || !saysSet(l.property, defs)) return null;
+  return setsThroughScene(f, defs, (id) => files.get(id)).find((x) => x.set === l.file)?.scene ?? null;
+}
+/** Whether the files say what the area does: the file has it itself, or a shot plays in the area's set through its scene. */
+export const isLinked = (l: AreaLink, f: LinkFile, world: LinkWorld): boolean => linkedItself(l, f, world) || !!linkedByScene(l, f, world);
 
 /** Two areas with the same key do the same. */
 export const linkKey = (l: AreaLink): string => (l.kind === "content" ? `content:${l.file}` : l.kind === "file" ? `${l.property}:${l.file}` : `${l.property}=${String(l.value)}`);
@@ -168,8 +180,8 @@ function wanted(o: AreaObject, f: LinkFile, areas: readonly AreaObject[], world:
   return out;
 }
 
-/** Why a file dragged out of an area stays linked: it is used inside the file whose content it leaves, or it stands in the area a second time. */
-export type Kept = { why: "progression" | "sketch"; by: string } | { why: "thumbnail" | "internal" | "place" };
+/** Why a file dragged out of an area stays linked: it is used inside the file whose content it leaves, its scene plays in the area's set, or it stands in the area a second time. */
+export type Kept = { why: "progression" | "sketch" | "scene"; by: string } | { why: "thumbnail" | "internal" | "place" };
 /** What still uses a file of a content list inside the file that has the list (docs/features/shots.md). */
 export function usedInside(owner: LinkFile, id: string, { files }: LinkWorld): Kept | null {
   if (files.get(id)?.internal_of === owner.id) return { why: "internal" };
@@ -217,25 +229,35 @@ export interface DropPlan {
 /**
  * What a drop changes: `moved` were dropped (or are new), `carried` went along with an area. A file gets the links of the
  * areas it has come into and loses those of the areas it has left. One that stays in its area is left as it is, also where
- * the files say something else by now. An area that stands for a file is that file.
+ * the files say something else by now. An area that stands for a file is that file. An object that has another file now
+ * (Replace with…) took that one's place: the old file has left, the new one has come.
  */
 export function planDrop(before: readonly AreaObject[], after: readonly AreaObject[], moved: readonly string[], carried: readonly string[], world: LinkWorld): DropPlan {
   const was = placesIn(before), is = placesIn(after), had = new Map(before.map((o) => [o.id, o])), plan: DropPlan = { edits: [], kept: [], misfits: [] };
   const keysIn = (o: AreaObject, f: LinkFile, p: typeof is) => new Map(wanted(o, f, p.areasOf(o), world).map((w) => [linkKey(w.link), w.link]));
   const along = new Set(carried), all = new Set([...moved, ...carried]), done = new Set<string>();
   const edit = (link: AreaLink, file: string, on: boolean) => { const k = `${on} ${linkKey(link)} ${file}`; if (!done.has(k)) { done.add(k); plan.edits.push({ link, file, on }); } };
-  for (const o of after) {
-    if (!all.has(o.id) && !(o.group && all.has(o.group))) continue;
-    const id = fileBehind(o), f = id ? world.files.get(id) : undefined;
-    if (!f) continue;
-    const old = had.get(o.id), left = old ? keysIn(old, f, was) : new Map<string, AreaLink>(), now = keysIn(o, f, is);
+  /** A file is out of the areas these links are of; `now`: those it is still in by the same object, null when another file took its place. */
+  const leave = (f: LinkFile, o: AreaObject, left: ReadonlyMap<string, AreaLink>, now: ReadonlyMap<string, AreaLink> | null) => {
     for (const [key, link] of left) {
-      if (now.has(key) || !isLinked(link, f, world)) continue;
-      const again = after.some((x) => x.id !== o.id && fileBehind(x) === f.id && keysIn(x, f, is).has(key));
-      const kept = again ? { why: "place" as const } : link.kind === "content" ? usedInside(world.files.get(link.file!)!, f.id, world) : null;
-      if (!kept) edit(link, f.id, false);
+      if (now?.has(key) || !isLinked(link, f, world)) continue;
+      const again = after.some((x) => x.id !== o.id && fileBehind(x) === f.id && keysIn(x, f, is).has(key)), scene = linkedByScene(link, f, world);
+      // Its own Set goes; what follows from its scene cannot.
+      if (scene && !again && linkedItself(link, f, world)) edit(link, f.id, false);
+      const kept = again ? { why: "place" as const } : scene ? { why: "scene" as const, by: scene } : link.kind === "content" ? usedInside(world.files.get(link.file!)!, f.id, world) : null;
+      // Being the thumbnail holds a file that is dragged out by accident; one that is replaced was meant to go.
+      if (!kept || (!now && kept.why === "thumbnail")) edit(link, f.id, false);
       else if (!plan.kept.some((k) => k.file === f.id && linkKey(k.link) === key)) plan.kept.push({ link, file: f.id, kept });
     }
+  };
+  for (const o of after) {
+    if (!all.has(o.id) && !(o.group && all.has(o.group))) continue;
+    const id = fileBehind(o), f = id ? world.files.get(id) : undefined, before_ = had.get(o.id), oldId = before_ ? fileBehind(before_) : null;
+    const gone = before_ && oldId && oldId !== id ? world.files.get(oldId) : undefined, old = oldId === id ? before_ : undefined;
+    if (gone) leave(gone, o, keysIn(before_!, gone, was), null);
+    if (!f) continue;
+    const left = old ? keysIn(old, f, was) : new Map<string, AreaLink>(), now = keysIn(o, f, is);
+    leave(f, o, left, now);
     for (const [key, link] of now) if (!left.has(key) && !isLinked(link, f, world)) edit(link, f.id, true);
     if (now.size || along.has(o.id)) continue;
     const old_ = new Set(old ? was.areasOf(old).map((a) => a.id) : []);

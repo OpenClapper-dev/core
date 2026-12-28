@@ -101,7 +101,8 @@ export async function searchTexts(env: Env, projectId: string | null, files: rea
   const found = files.map((f): Row => ({ id: f.id, name: f.name, type: f.type, created_at: f.created_at, taken_at: f.ph_taken_at ?? null }));
   const values = await valuesOf(env, [...new Set([...(whole ?? []), ...found].map((f) => f.id))]);
   const others = whole ?? await read("f.id IN (SELECT value FROM json_each(?1))", JSON.stringify([...new Set([...values.values()].flatMap((v) => Object.entries(v).flatMap(([d, x]) => (byId.has(d) ? filesNamed(byId.get(d)!, x) : []))))]));
-  if (!whole && Object.keys(shownAs).length) for (const [id, v] of await valuesOf(env, others.map((f) => f.id))) values.set(id, v);
+  // What labels a file named by a reference: the property its type is shown as, a scene's number.
+  if (!whole && (Object.keys(shownAs).length || others.some((f) => f.type === "scene"))) for (const [id, v] of await valuesOf(env, others.map((f) => f.id))) values.set(id, v);
   const asFile = (f: Row): PropertyFile => ({ id: f.id, name: f.name, type: f.type, created_at: f.created_at, values: values.get(f.id), photo: f.taken_at ? { taken_at: f.taken_at } : null });
   const reader = propertyReader(defs, others.map(asFile), shownAs);
   return new Map(found.map((f) => [f.id, [f.name, ...reader.texts(asFile(f)).map((x) => x.text)]]));

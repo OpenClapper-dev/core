@@ -36,7 +36,7 @@
 .bd-box > .bd-iframe, .bd-box > .bd-ph { box-shadow: var(--shadow-window); }
 /* Until clicked the frame is a picture: the cover takes the pointer, so the board pans and zooms over it. */
 .bd-cover { position: absolute; inset: 0; cursor: pointer; }
-.bd-cover:hover { background: var(--marquee); }
+@media (hover: hover) { .bd-cover:hover { background: var(--marquee); } }
 .bd-ph { display: grid; place-items: center; box-sizing: border-box; border: var(--border-w) dashed var(--border-control); background: var(--surface-sunken); color: var(--text-secondary); font-size: 24px; }
 
 /* A frame on its own page: exactly its size; alone in a tab, centred on the desktop's ground. */

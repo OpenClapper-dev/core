@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { belongings, type RelatedFile } from "./relations.ts";
+import { belongings, pointingAt, setsThroughScene, type RelatedFile } from "./relations.ts";
 import type { Named } from "./properties.ts";
 
 const def = (id: string, type: string, target: string, many = false): Named => ({ id, name: id, def: { field: "reference", targets: [target], many, attached: [{ type }], order: 0 } });
@@ -51,4 +51,17 @@ test("a timeline holds what its clips show, and what those hold", () => {
 test("a binned file ends the chain, and a way back to itself does too", () => {
   assert.deepEqual(of(FILES.map((x) => (x.id === "pier" ? { ...x, deleted_at: "2026-12-26" } : x)), "p1"), ["s1"]);
   assert.deepEqual(of([f("a", "shot", { refs: content("b") }), f("b", "shot", { refs: content("a") })], "a"), ["b"]);
+});
+
+test("a shot plays where its scene does, beside a Set of its own", () => {
+  const sys = (key: string, type: string, target: string): Named => ({ id: key, name: key, def: { ...def(key, type, target).def, system: key } }), defs = [...DEFS, sys("shot.scene", "shot", "scene"), sys("scene.set", "scene", "set")];
+  const files = new Map([
+    f("quay", "set"), f("hall", "set"), f("sc", "scene", { values: { "scene.set": ["quay"] } }), f("gone", "scene", { values: { "scene.set": ["quay"] }, deleted_at: "2026-12-28" }),
+    f("by", "shot", { values: { "shot.scene": ["sc"] } }), f("both", "shot", { values: { "shot.scene": ["sc"], Set: ["hall"] } }), f("own", "shot", { values: { Set: ["quay"] } }), f("no", "shot", { values: { "shot.scene": ["gone"] } }),
+  ].map((x) => [x.id, x]));
+  const shots = (set: string) => pointingAt(files.get(set)!, "shot", defs, files).map((x) => x.id);
+  assert.deepEqual(shots("quay"), ["by", "both", "own"]);
+  assert.deepEqual(shots("hall"), ["both"]);
+  assert.deepEqual(setsThroughScene(files.get("both")!, defs, (id) => files.get(id)), [{ set: "quay", scene: "sc" }]);
+  assert.deepEqual(pointingAt(files.get("quay")!, "shot", DEFS, files).map((x) => x.id), ["own"], "a project without scenes");
 });

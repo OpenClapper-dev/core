@@ -75,7 +75,7 @@
 .dr-lock > .oc-tip-host { position: absolute; right: 6px; top: 6px; rotate: calc(-1 * var(--rot, 0deg) - var(--turned, 0deg)); pointer-events: auto; }
 .dr-lock.is-outside > .oc-tip-host { right: auto; left: 4px; top: -36px; }
 .dr-lock__btn { position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: var(--border-w) solid var(--border-control); border-radius: 50%; background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-menu); cursor: pointer; touch-action: none; }
-.dr-lock__btn:hover { background: var(--surface-hover); border-color: var(--text); }
+@media (hover: hover) { .dr-lock__btn:hover { background: var(--surface-hover); border-color: var(--text); } }
 .dr-lock__btn:active { background: var(--surface-pressed); }
 .dr-lock__ring { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); rotate: -90deg; fill: none; stroke: var(--accent); stroke-width: 3; pointer-events: none; }
 .dr-lock__ring circle { stroke-dasharray: 100; stroke-dashoffset: 100; }
@@ -124,14 +124,14 @@
 .dr-range b { flex: none; min-width: 48px; text-align: right; font-weight: 500; }
 .dr-zoomer { display: inline-flex; flex: none; align-items: center; }
 .dr-zoomer__now { min-width: 52px; white-space: nowrap; height: var(--control-h-sm, 24px); padding: 0 4px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font: var(--font-size-2xs)/1 var(--font-mono); cursor: pointer; }
-.dr-zoomer__now:hover { background: var(--wash-strong-hover); }
+@media (hover: hover) { .dr-zoomer__now:hover { background: var(--wash-strong-hover); } }
 .dr-zoomer__now:active { background: var(--wash-strong-pressed); }
 .dr-swatch { display: grid; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: 0 0 0 1px var(--border-control); cursor: pointer; }
 [data-touch] .dr-swatch { width: 24px; height: 24px; }
 /* A finger has more to press than what is drawn. */
 [data-touch] .dr-swatch::after { content: ""; position: absolute; width: var(--control-h-sm); height: var(--control-h-sm); translate: -6px -6px; }
 .dr-swatch > i { border-radius: 50%; }
-.dr-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+@media (hover: hover) { .dr-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); } }
 .dr-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
 /* The stencil picker (#553): over the left of the surface, which the box around it (`dr-view`) places it in. */
 .dr-picker { position: absolute; inset: var(--space-4) auto var(--space-4) var(--space-4); place-self: stretch; z-index: 6; box-sizing: border-box; width: 364px; max-width: calc(100% - 2 * var(--space-4)); display: flex; flex-direction: column; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); color: var(--text); box-shadow: var(--shadow-menu); outline: none; cursor: default; }
@@ -142,7 +142,7 @@
 .dr-cells { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: start; box-sizing: border-box; }
 /* As high as CELL_H in StencilPicker.tsx. */
 .dr-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: var(--cell-h, 64px); min-width: 0; padding: 4px 2px; overflow: hidden; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); cursor: pointer; }
-.dr-cell:hover { background: var(--wash-hover); }
+@media (hover: hover) { .dr-cell:hover { background: var(--wash-hover); } }
 .dr-cell:active { background: var(--wash-pressed); }
 .dr-cell > svg { flex: none; }
 .dr-cell__name, .dr-cell__tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font: var(--font-size-2xs)/1.15 var(--font-sans); }
@@ -167,16 +167,16 @@
 .dr-block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; touch-action: none; }
 .dr-ghost { border-radius: var(--radius-control); background: var(--surface-raised); outline: var(--border-w) solid var(--selection-border); }
 .dr-row { display: flex; align-items: center; gap: var(--space-3); min-height: 32px; padding: 0 2px 0 6px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); cursor: default; }
-.dr-row:hover { background: var(--wash-hover); }
+@media (hover: hover) { .dr-row:hover { background: var(--wash-hover); } }
 .dr-row:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--wash-pressed); }
 .dr-row.is-current { border-color: var(--selection-border); background: var(--selection); }
-.dr-row.is-current:hover { background: var(--selection-hover); }
+@media (hover: hover) { .dr-row.is-current:hover { background: var(--selection-hover); } }
 .dr-row.is-current:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
 .dr-row.is-hidden .dr-row__name { color: var(--text-disabled); }
 .dr-row > .oc-icon { color: var(--text-secondary); }
 .dr-row__twist { flex: none; display: grid; place-items: center; width: 14px; height: 20px; padding: 0; border: 0; background: transparent; color: var(--text-secondary); }
 button.dr-row__twist { cursor: pointer; }
-button.dr-row__twist:hover { background: var(--wash-strong-hover); color: var(--text); }
+@media (hover: hover) { button.dr-row__twist:hover { background: var(--wash-strong-hover); color: var(--text); } }
 button.dr-row__twist:active { background: var(--wash-strong-pressed); }
 .dr-row__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dr-row__name small { color: var(--text-secondary); }
@@ -191,7 +191,7 @@ button.dr-row__twist:active { background: var(--wash-strong-pressed); }
 .dr-readonly .oc-switch input:not(:checked) + .oc-switch__track .oc-icon { visibility: hidden; }
 .dr-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: var(--space-3); max-height: 340px; overflow: auto; width: 400px; max-width: 100%; }
 .dr-photos button { display: grid; gap: 2px; padding: 3px; border: var(--border-w) solid transparent; border-radius: var(--radius-control); background: transparent; color: var(--text-secondary); font: var(--font-size-2xs)/1.2 var(--font-sans); text-align: left; cursor: pointer; }
-.dr-photos button:hover { background: var(--wash-hover); }
+@media (hover: hover) { .dr-photos button:hover { background: var(--wash-hover); } }
 .dr-photos button:active { background: var(--wash-pressed); }
 .dr-photos button.is-on { border-color: var(--accent); color: var(--text); }
 .dr-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 2px; }

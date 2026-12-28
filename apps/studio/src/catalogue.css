@@ -14,10 +14,10 @@
 .pc-group { margin-bottom: var(--space-6); }
 .pc-group h3 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); color: var(--text-secondary); font: var(--weight-medium, 500) var(--font-size-2xs)/1.4 var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
 .pc-row { display: grid; grid-template-columns: 20px minmax(120px, 1fr) minmax(120px, 1fr) 96px; align-items: center; gap: var(--space-5); width: 100%; min-height: 32px; padding: 2px var(--space-4); border: var(--border-w) solid transparent; border-bottom-color: var(--border-divider); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.pc-row:hover { background: var(--wash-hover); }
+@media (hover: hover) { .pc-row:hover { background: var(--wash-hover); } }
 .pc-row:active { background: var(--wash-pressed); }
 .pc-row.is-current { border-color: var(--selection-border); background: var(--selection); border-radius: var(--radius-control); }
-.pc-row.is-current:hover { background: var(--selection-hover); }
+@media (hover: hover) { .pc-row.is-current:hover { background: var(--selection-hover); } }
 .pc-row.is-current:active { background: var(--selection-pressed); }
 .pc-row__name { font-weight: var(--weight-medium, 500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pc-row__type { color: var(--text-secondary); font-size: var(--font-size-2xs); white-space: nowrap; }
@@ -41,7 +41,7 @@
 .pc-options { display: grid; gap: 4px; }
 .pc-option { display: grid; grid-template-columns: 22px minmax(0, 1fr) 72px auto; align-items: center; gap: var(--space-3); }
 .pc-swatch { width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
-.pc-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); }
+@media (hover: hover) { .pc-swatch:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--text-secondary); } }
 .pc-swatch:active:not(:disabled) { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text-secondary); }
 .pc-on { display: grid; gap: 2px; }
 .pc-lights { display: flex; flex-direction: column; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
@@ -57,7 +57,7 @@
 .pc-tokens { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .pc-page--wide { max-width: 980px; }
 .pc-token { padding: 1px 6px; border: 0; border-radius: 3px; background: var(--accent-tint); box-shadow: 0 0 0 1px var(--accent); color: var(--text); font: var(--font-size-2xs)/1.5 var(--font-mono); cursor: pointer; }
-.pc-token:hover { background: var(--accent); color: var(--text-on-accent); }
+@media (hover: hover) { .pc-token:hover { background: var(--accent); color: var(--text-on-accent); } }
 .pc-token:active { background: var(--accent-pressed); color: var(--text-on-accent); }
 .pc-token:focus-visible { outline: 0; box-shadow: var(--ring-gap); }
 .pc-names { display: grid; }
@@ -68,7 +68,7 @@
 .pc-names__off { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .pc-names__problem { grid-column: 2 / -1; margin: 2px 0 2px; color: var(--danger); font-size: var(--font-size-2xs); }
 .pc-pattern { position: relative; display: block; height: var(--control-h); box-sizing: border-box; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--field, var(--surface)); }
-.pc-pattern:hover { border-color: var(--text); }
+@media (hover: hover) { .pc-pattern:hover { border-color: var(--text); } }
 .pc-pattern:focus-within { border-color: var(--focus); box-shadow: var(--ring); }
 .pc-pattern.is-bad { border-color: var(--danger); }
 .pc-pattern__back, .pc-pattern > input { position: absolute; inset: 0; margin: 0; padding: 0 10px; border: 0; box-sizing: border-box; width: 100%; font: var(--font-size-sm)/calc(var(--control-h) - 2px) var(--font-mono); letter-spacing: 0; white-space: pre; overflow: hidden; }
@@ -159,13 +159,13 @@
 .cs-open { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--danger); font-size: var(--font-size-2xs); }
 /* A composed property's editor (PatternEditor.tsx): the pattern reads as one field, texts and part chips in a row that wraps. */
 .pe-pattern { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 0; min-height: var(--control-h); box-sizing: border-box; padding: 4px 8px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--field, var(--surface)); cursor: text; }
-.pe-pattern:hover { border-color: var(--text); }
+@media (hover: hover) { .pe-pattern:hover { border-color: var(--text); } }
 .pe-pattern:focus-within { border-color: var(--focus); box-shadow: var(--ring); }
 .pe-pattern.is-bad { border-color: var(--danger); }
 .pe-text { field-sizing: content; min-width: 6px; max-width: 100%; box-sizing: border-box; padding: 0 1px; border: 0; outline: 0; background: transparent; color: var(--text); font: var(--font-size-sm)/20px var(--font-mono); letter-spacing: 0; }
 .pe-text.is-last { flex: 1; }
 .pe-part { max-width: 100%; overflow: hidden; padding: 0 6px; border: 0; border-radius: 3px; background: var(--accent-tint); box-shadow: 0 0 0 1px var(--accent); color: var(--text); font: var(--font-size-sm)/20px var(--font-sans); white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-.pe-part:hover, .pe-part.is-current { background: var(--accent); color: var(--text-on-accent); }
+.pe-part.is-current { background: var(--accent); color: var(--text-on-accent); } @media (hover: hover) { .pe-part:hover { background: var(--accent); color: var(--text-on-accent); } }
 .pe-part:active { background: var(--accent-pressed); color: var(--text-on-accent); }
 .pe-part:focus-visible { outline: 0; box-shadow: var(--ring-gap); }
 .pe-part.is-bad { background: var(--danger-tint); box-shadow: 0 0 0 1px var(--danger); color: var(--text); text-decoration: underline wavy var(--danger); text-underline-offset: 3px; }

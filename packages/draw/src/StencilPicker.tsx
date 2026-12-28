@@ -2,7 +2,7 @@
 // ones used last. It opens with the Stencil tool, to place one with the next click, or for a placed stencil, to give it
 // another drawing; a choice closes it. The surface puts it into the box around it (`dr-view`).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { Button, Highlight, SearchInput, Spinner, viewOf } from "@openclapper/design";
+import { Button, Highlight, SearchInput, Spinner, useStepBack, viewOf } from "@openclapper/design";
 import { textZoom } from "./measure.ts";
 import { StencilArt } from "./ObjectView";
 import { COMMON_STENCILS, matchedTag, searchStencils, type Stencil } from "./stencils.ts";
@@ -37,6 +37,7 @@ function Picker({ draw }: { draw: Draw }) {
   const [cellH, setCellH] = useState(64);
   const el = useRef<HTMLDivElement>(null), body = useRef<HTMLDivElement>(null), all = useRef<HTMLDivElement>(null);
   const load = () => { setFailed(false); loadStencils().then(setSet, () => setFailed(true)); };
+  useStepBack(draw.closeStencils);
   useEffect(load, []);
   useEffect(() => setCellH(cellHeight(el.current!.ownerDocument)), []);
   // Ready to be typed in; not by finger, where the keyboard on the screen would cover what can be tapped.

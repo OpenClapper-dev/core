@@ -9,7 +9,7 @@ import { count } from "../count";
 import { kindOf } from "../fileKinds";
 import * as store from "../files";
 import { toastError } from "../hosts";
-import { labelOf, ownNameOf } from "../props";
+import { inNameOrder, labelOf, ownNameOf } from "../props";
 import { bodyOf } from "./doc";
 import { projectFiles } from "./links";
 import { ReadText } from "./ScriptText";
@@ -149,7 +149,7 @@ function Row({ x, r, words, current, onGo, onStep }: { x: ReviewRow; r: OpenRevi
       </div>
       {!same && options.length > 0 && <div className="sr-row__pick">
         <Select size="sm" aria-label={`What to do with ${title}`} value={mode ?? x.choice} onChange={pick} options={options} />
-        {mode === "file" && <span ref={field}><Combobox size="sm" placeholder={`Which ${kindOf(x.group).label.toLowerCase()}?`} value={x.choice.startsWith("file:") ? x.choice.slice(5) : ""} onChange={(v) => { setOpen(null); r.choose({ [x.id]: `file:${v}` }); }} options={[...links, ...(x.file && x.choice.startsWith("file:") && !links.some((f) => f.id === x.file) ? r.files.filter((f) => f.id === x.file) : [])].map((f) => ({ value: f.id, label: labelOf(f), also: ownNameOf(f) ?? undefined }))} /></span>}
+        {mode === "file" && <span ref={field}><Combobox size="sm" placeholder={`Which ${kindOf(x.group).label.toLowerCase()}?`} value={x.choice.startsWith("file:") ? x.choice.slice(5) : ""} onChange={(v) => { setOpen(null); r.choose({ [x.id]: `file:${v}` }); }} options={inNameOrder([...links, ...(x.file && x.choice.startsWith("file:") && !links.some((f) => f.id === x.file) ? r.files.filter((f) => f.id === x.file) : [])]).map((f) => ({ value: f.id, label: labelOf(f), also: ownNameOf(f) ?? undefined }))} /></span>}
         {mode === "with" && <span ref={field}><Combobox size="sm" placeholder="Which one?" value={x.choice.startsWith("with:") ? x.choice.slice(5) : ""} onChange={(v) => { setOpen(null); r.choose({ [x.id]: `with:${v}` }); }} options={others.map((o) => ({ value: o.id, label: o.title }))} /></span>}
       </div>}
     </div>

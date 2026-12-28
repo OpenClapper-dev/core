@@ -13,7 +13,7 @@
 .lay-pick > i { width: 8px; height: 8px; border-radius: 50%; background: var(--text-disabled); flex: none; }
 .lay-pick.is-connected > i { background: var(--warning); }
 .lay-pick.is-preview > i { background: var(--success); }
-.lay-pill:hover:not(:disabled) { background: var(--surface-hover); }
+@media (hover: hover) { .lay-pill:hover:not(:disabled) { background: var(--surface-hover); } }
 .lay-pill:active:not(:disabled) { background: var(--surface-pressed); }
 
 .lay-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-6); overflow: auto; background: var(--surface-sunken); }
@@ -36,7 +36,7 @@
 .lay-bar + .lay-bar { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--over-paper) 14%, transparent), inset 1px 0 0 color-mix(in srgb, var(--over-paper) 14%, transparent); }
 .lay-bar__empty { margin: auto; color: color-mix(in srgb, var(--over-paper) 45%, transparent); font: 600 10px/1 var(--font-sans); }
 .lay-slot { flex: none; display: inline-flex; cursor: grab; touch-action: none; border-radius: 26px; }
-.lay-slot:hover { box-shadow: 0 0 0 2px var(--accent); }
+@media (hover: hover) { .lay-slot:hover { box-shadow: 0 0 0 2px var(--accent); } }
 .lay-slot.is-dragged, .lay-item.is-dragged { opacity: .3; }
 .lay-slot * { pointer-events: none; }
 .lay-strip { display: inline-flex; gap: 6px; }
@@ -75,7 +75,7 @@
 /* The Bars panel's rows. */
 .lay-items { list-style: none; margin: 0; padding: var(--space-2) var(--space-4); display: grid; gap: 2px; }
 .lay-item { display: flex; align-items: center; gap: var(--space-3); min-height: 36px; padding: 2px var(--space-3); border-radius: 4px; background: var(--surface); cursor: grab; user-select: none; touch-action: none; flex-wrap: wrap; }
-.lay-item:not(.lay-item--empty):hover { background: var(--surface-hover); }
+@media (hover: hover) { .lay-item:not(.lay-item--empty):hover { background: var(--surface-hover); } }
 .lay-item:not(.lay-item--empty):active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--surface-pressed); }
 .lay-item > .oc-icon:first-child { color: var(--text-disabled); }
 .lay-item__name { flex: 1; min-width: 80px; }
@@ -93,7 +93,7 @@
 .dev-group__head.is-foldable { cursor: pointer; }
 .dev-group.is-folded { padding-bottom: var(--space-5); }
 .dev-group__fold { display: inline-grid; place-items: center; width: 24px; height: 24px; margin-left: calc(-1 * var(--space-2)); padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); cursor: pointer; }
-.dev-group__fold:hover { background: var(--wash-strong-hover); color: var(--text); }
+@media (hover: hover) { .dev-group__fold:hover { background: var(--wash-strong-hover); color: var(--text); } }
 .dev-group__fold:active { background: var(--wash-strong-pressed); }
 .dev-group__fold:focus-visible { outline: 0; box-shadow: var(--ring); }
 .dev-group .dev-cards { padding-top: var(--space-4); }
@@ -108,7 +108,7 @@
 .dev-tabs li.is-off { color: var(--text-secondary); }
 .dev-tabs li.is-sortable { cursor: grab; touch-action: none; user-select: none; }
 .dev-tabs__grip { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-secondary); cursor: grab; }
-.dev-tabs__grip:hover { background: var(--wash-strong-hover); color: var(--text); }
+@media (hover: hover) { .dev-tabs__grip:hover { background: var(--wash-strong-hover); color: var(--text); } }
 .dev-tabs__grip:active { background: var(--wash-strong-pressed); }
 .dev-tabs__grip:focus-visible { outline: 0; box-shadow: var(--ring); }
 .dev-tabs__ghost { display: flex; align-items: center; gap: var(--space-2); height: 100%; padding-right: 7px; color: var(--text-secondary); }

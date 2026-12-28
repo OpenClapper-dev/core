@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
+import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, sortFiles, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
 import { listFiles, type FileRec } from "../api";
 import { currentProject } from "../projects";
 import { useProjectFiles } from "../media/library";
@@ -123,7 +123,7 @@ function ChoiceSheet({ name, def, value, parent, onClose, onChange }: { name: st
         <SheetList>
           {list.length > 0 && <ListRow icon="close" title="Clear" trailing={null} onPress={() => { onChange(null); onClose(); }} />}
           {files === null ? <Block><Hint>Loading…</Hint></Block> : !files.length ? <Block><Hint>Nothing to pick, or no connection.</Hint></Block>
-            : files.map((f) => <ListRow key={f.id} title={names.label(f)} meta={names.own(f)} selected={list.includes(f.id)} trailing={null}
+            : sortFiles(files, names.order).map((f) => <ListRow key={f.id} title={names.label(f)} meta={names.own(f)} selected={list.includes(f.id)} trailing={null}
               onPress={() => { if (def.many) onChange(list.includes(f.id) ? list.filter((x) => x !== f.id) : [...list, f.id]); else { onChange([f.id]); onClose(); } }} />)}
         </SheetList>
       </Sheet>

@@ -118,3 +118,16 @@ test("a collection stands in the group of its photos", () => {
   const read = propertyReader([mood], [photo, coll]);
   assert.deepEqual(groupFiles([coll], mood, read, () => photo).map((g) => g.label), ["Approved"]);
 });
+
+test("scenes are called by their number and name, and stand in the script's order", () => {
+  const NUMBER = prop("Number", { attached: [{ type: "scene" }], system: "scene.number" }), SCENE = prop("Scene", { field: "reference", targets: ["scene"], many: false });
+  const scenes = ["13", "2", "A2", "12A", "12", ""].map((x) => file(`EXT. ${x || "NOWHERE"}`, "scene", x ? { Number: x } : {})), read = propertyReader([NUMBER, SCENE], [...scenes]);
+  assert.deepEqual(sortFiles(scenes, read.nameOrder).map((f) => read.label(f)), ["A2 · EXT. A2", "2 · EXT. 2", "12 · EXT. 12", "12A · EXT. 12A", "13 · EXT. 13", "EXT. NOWHERE"]);
+  assert.equal(read.ownName(scenes[0]), null, "the name is in the label");
+  const shots = [file("S1", "shot", { Scene: [scenes[0].id] }), file("S2", "shot", { Scene: [scenes[2].id] })], all = [...scenes, ...shots], of = propertyReader([NUMBER, SCENE], all);
+  assert.deepEqual(lanesOf(shots, SCENE, of, all).map((l) => l.label).slice(0, 3), ["A2 · EXT. A2", "2 · EXT. 2", "12 · EXT. 12"]);
+  assert.deepEqual(groupFiles(shots, SCENE, of).map((g) => g.label), ["A2 · EXT. A2", "13 · EXT. 13"]);
+  assert.deepEqual(sortFiles(scenes, (f) => read.sort(f, NUMBER)).map((f) => f.name).slice(0, 2), ["EXT. A2", "EXT. 2"]);
+  const shown = propertyReader([NUMBER], scenes, { scene: "Number" });
+  assert.deepEqual([shown.label(scenes[1]), shown.ownName(scenes[1])], ["2", "EXT. 2"], "what the project shows scenes as goes first");
+});

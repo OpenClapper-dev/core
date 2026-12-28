@@ -12,9 +12,9 @@ export type ClipObject = DrawObject & { clip?: string };
 export const localOf = (c: Clip, t: number) => Math.min(c.ms, Math.max(0, t - c.at));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** The clips on the stage at `t`, back to front. `aspectOf`: the shape of what a clip shows. */
-export function objectsAt(b: TracksBody, t: number, aspectOf: (c: Clip) => number): ClipObject[] {
-  return stageAt(b, t).map(({ clip: c, track }) => {
+/** The clips on the stage at `t`, back to front. `aspectOf`: the shape of what a clip shows; `ending`: as `stageAt` has it. */
+export function objectsAt(b: TracksBody, t: number, aspectOf: (c: Clip) => number, ending = false): ClipObject[] {
+  return stageAt(b, t, ending).map(({ clip: c, track }) => {
     const at = placementAt(c, localOf(c, t)), locked = !!b.tracks[track].locked;
     // What has a size over time is only scaled: its own width and height stay.
     if (c.kind === "drawn") return { ...toStore(toEdit({ ...shapeAt(c, at), locked, ...(keysOf(c, "size").length ? { keepRatio: true } : {}) })), clip: c.id };

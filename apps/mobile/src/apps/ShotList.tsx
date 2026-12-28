@@ -79,7 +79,7 @@ function Tick({ done, onPress }: { done: boolean; onPress: () => void }) {
   );
 }
 
-function ShotListApp({ active }: { active: boolean }) {
+function ShotListApp({ active, over }: { active: boolean; /** Over Files, where the shot list is no tab: the list it opens on, and the way back. */ over?: { id: string; back: () => void } }) {
   const s = useStyles();
   const { c } = useTheme();
   const project = useProject();
@@ -94,7 +94,7 @@ function ShotListApp({ active }: { active: boolean }) {
   const now = useNow(active);
   const today = localDate(now);
   const lists = [...files.values()].filter((f) => f.type === "shotlist" && !f.deleted_at && f.project_id === project?.id).map((f) => ({ f, doc: docOf(f, pending) })).sort((a, b) => a.doc.date.localeCompare(b.doc.date));
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(over?.id ?? null);
   const cur = lists.find((l) => l.f.id === chosen) ?? nextListDate(lists.map((l) => ({ ...l, date: l.doc.date })), today) ?? lists.at(-1) ?? null;
   const [sheet, setSheet] = useState<"lists" | "edit" | "new" | "add" | null>(null);
   const [menu, setMenu] = useState<number | null>(null);
@@ -105,8 +105,8 @@ function ShotListApp({ active }: { active: boolean }) {
   const [slim, setSlim] = useState(false);
   const dayH = useRef(0);
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
-  useEffect(() => onOpen("shotlist", (id) => { setSheet(null); setOpen(null); setChosen(id); }), []);
-  useBack(open !== null ? () => setOpen(null) : null, active);
+  useEffect(() => (over ? undefined : onOpen("shotlist", (id) => { setSheet(null); setOpen(null); setChosen(id); })), []);
+  useBack(open !== null ? () => setOpen(null) : over?.back, active);
 
   const doc = cur?.doc ?? null;
   const location = doc ? live(files, doc.location) : undefined;
@@ -156,7 +156,7 @@ function ShotListApp({ active }: { active: boolean }) {
 
   const header = cur && doc
     ? <Header title={`${fmtDate(doc.date, today)} · ${cur.f.name}`}
-        sub={`${place?.name ?? "No location"} · crew call ${doc.call ?? "not set"} · ${countLabel(doc)}${waiting ? ` · ${waiting} ${waiting === 1 ? "tick" : "ticks"} not sent yet` : ""}${online ? "" : " · offline: as last loaded, ticks are kept"}`}
+        sub={`${place?.name ?? "No location"} · crew call ${doc.call ?? "not set"} · ${countLabel(doc)}${waiting ? ` · ${waiting} ${waiting === 1 ? "tick" : "ticks"} not sent yet` : ""}${online ? "" : " · offline: as last loaded, ticks are kept"}`} onBack={over?.back}
         actions={[
           { icon: "calendar-event", label: "Shot lists", onPress: () => setSheet("lists") },
           { icon: view === "list" ? "rows" : "list", label: view === "list" ? "Show as cards" : "Show as a list", onPress: () => shotListView.set(view === "list" ? "cards" : "list") },
@@ -164,7 +164,7 @@ function ShotListApp({ active }: { active: boolean }) {
           online && { icon: "hourglass", label: "Add a block", onPress: addBlock },
           online && { icon: "plus", label: "Add shots", onPress: () => setSheet("add") },
         ]} />
-    : <Header title="Shot list" sub={project?.name} actions={[online && { icon: "plus", label: "New shot list", onPress: () => setSheet("new") }]} />;
+    : <Header title="Shot list" sub={project?.name} onBack={over?.back} actions={[online && { icon: "plus", label: "New shot list", onPress: () => setSheet("new") }]} />;
 
   const before = (i: number) => { for (let k = i - 1; k >= 0; k--) if (p?.slots[k]) return p.slots[k]!.start; return (p?.from ?? 0) - 1; };
   const firstPlanned = p ? p.slots.findIndex((x) => x) : -1;

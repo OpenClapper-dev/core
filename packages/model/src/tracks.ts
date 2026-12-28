@@ -233,13 +233,25 @@ export function placementAt(c: Clip, at: number): Placement {
 
 /** A clip on the stage: `track` counts from the back, `local` is how far into the clip it is. */
 export interface OnStage { clip: Clip; track: number; local: number; at: Placement }
-/** What is on the stage at `t`, from the back to the front. At the end (and after it) what is seen last. */
-export function stageAt(b: Pick<TracksBody, "tracks">, t: number): OnStage[] {
-  const at = clamp(t, 0, Math.max(0, lengthOf(b) - 1));
+/**
+ * What is on the stage at `t`, from the back to the front. At the end (and after it) what is seen last. `ending`: where
+ * clips meet, those that end there, at their very last moment, instead of those that begin.
+ */
+export function stageAt(b: Pick<TracksBody, "tracks">, t: number, ending = false): OnStage[] {
+  const at = clamp(t, 0, ending ? lengthOf(b) : Math.max(0, lengthOf(b) - 1));
   return b.tracks.flatMap((tr, track) => {
-    const clip = tr.hidden ? undefined : tr.clips.find((c) => at >= c.at && at < endOf(c));
+    const clip = tr.hidden ? undefined : tr.clips.find((c) => (ending ? at > c.at && at <= endOf(c) : at >= c.at && at < endOf(c)));
     return clip ? [{ clip, track, local: at - clip.at, at: placementAt(clip, at - clip.at) }] : [];
   });
+}
+/**
+ * Where one of these clips (the selected ones) ends, if the playhead stands there: its last moment is what is looked at,
+ * so the end of a push-in is seen while it is set. Null when one of them is on at `t` anyway. `near`: how far past the end still counts,
+ * for an end that lies between two steps of the playhead.
+ */
+export function endingAt(b: Pick<TracksBody, "tracks">, t: number, ids: readonly string[], near = 0): number | null {
+  const list = allClips(b).filter((c) => ids.includes(c.id));
+  return list.some((c) => t >= c.at && t < endOf(c)) ? null : list.map(endOf).find((end) => t >= end && t - end <= near) ?? null;
 }
 /** The moment that stands for it all: the start, or, where nothing is seen there yet (it fades in), the first one that shows something. */
 export function coverTime(b: Pick<TracksBody, "tracks">): number {

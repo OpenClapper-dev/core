@@ -3,8 +3,8 @@
  * however many steps it takes. One rule for the filters of every client, so "belongs to set X" finds the shots that
  * play there and everything those shots hold.
  */
-import { isElementType } from "./breakdown.ts";
-import { filesNamed, type Named } from "./properties.ts";
+import { isElementType, systemDef } from "./breakdown.ts";
+import { attachedTo, filesNamed, type Named } from "./properties.ts";
 
 /** The types a file can belong to: those of the story from the nearest up, a timeline, which holds what its clips show, and a board, which holds what is placed on it or has an area there. */
 export const OWNER_TYPES = ["shot", "scene", "set", "location", "timeline", "board"] as const;
@@ -53,4 +53,26 @@ export function belongings(defs: readonly Named[], files: Iterable<RelatedFile>)
     known.set(id, out);
     return out;
   };
+}
+
+/**
+ * The sets a shot plays in through its scene: a shot's Scene, and where that scene plays. A shot needs no Set of its own
+ * for them; one it has counts beside them. Nothing for any other file.
+ */
+export function setsThroughScene(f: RelatedFile, defs: readonly Named[], fileOf: (id: string) => RelatedFile | undefined): { set: string; scene: string }[] {
+  const scene = f.type === "shot" ? systemDef(defs, "shot.scene") : undefined, plays = systemDef(defs, "scene.set");
+  if (!scene || !plays) return [];
+  return filesNamed(scene.def, f.values?.[scene.id]).flatMap((id) => {
+    const s = fileOf(id);
+    return s && !s.deleted_at ? filesNamed(plays.def, s.values?.[plays.id]).map((set) => ({ set, scene: id })) : [];
+  });
+}
+/**
+ * The files of a type that say they belong to this one: a reference property of theirs made for its type names it (the
+ * shots of a set, the sets of a location), or, for the shots of a set, their scene plays there.
+ */
+export function pointingAt<F extends RelatedFile>(to: Pick<RelatedFile, "id" | "type">, type: string, defs: readonly Named[], files: ReadonlyMap<string, F>): F[] {
+  const by = defs.filter((d) => d.def.field === "reference" && d.def.targets?.includes(to.type) && attachedTo(d.def, type));
+  const names = (f: F) => by.some((d) => filesNamed(d.def, f.values?.[d.id]).includes(to.id)) || (to.type === "set" && setsThroughScene(f, defs, (id) => files.get(id)).some((x) => x.set === to.id));
+  return [...files.values()].filter((f) => f.type === type && !f.internal_of && !f.deleted_at && names(f));
 }

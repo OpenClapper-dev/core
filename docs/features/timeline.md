@@ -34,6 +34,7 @@ A **stage** with a shape, **tracks** over it, and on them **clips** with a start
 ### The stage
 
 - **The clips at the playhead** are objects of the drawing module: selected, moved, sized, turned, snapped, brought forward with its handles, menu and keys ([sketch](sketch.md)). A press on one selects its clip on the tracks too. What reaches over the stage's edges is seen faintly while it is edited and cut off when it plays.
+- **At the end of a selected clip** the stage shows that clip's last moment, with what was on together with it, not what begins there (`endingAt`), so the end of a push-in is seen while it is set. With nothing selected, or while it plays, it shows what begins.
 - **A picture, and whatever has a size over time, is sized around its middle** (Alt: from the opposite side), so a push-in stays where it is. A drawn object without keyframes on its size is stretched as on a sketch.
 - **Drawing** (pen, line, arrow, rectangle, ellipse, text, stencil) makes a clip at the playhead, as long as a new clip lasts, on the track in use, or on the next free one in front of it, or on a new one. Every object, a pen stroke too, is a clip of its own; for more than a mark, use a sketch. There is no eraser, and there are no groups.
 - **Forward and backward** move a clip to another track at the same time. **Lock** and **hide** are a track's.

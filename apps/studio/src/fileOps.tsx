@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
-import { MAX_FILE_NAME, fileType, placementError } from "@openclapper/model";
+import { MAX_FILE_NAME, fileType, placementError, systemDef } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
@@ -9,7 +9,8 @@ import { getOutside } from "./elsewhere";
 import { fixedGlyph, hasWindow, kindOf, lookOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
-import { labelOf } from "./props";
+import { labelOf, readerOf, setValues } from "./props";
+import { offerCues } from "./script/cues";
 
 /**
  * What a person does with files, wherever they do it (the Files app, the desktop, the bin): each
@@ -75,6 +76,16 @@ export async function newFile(root: Root, type: string, container: string | null
   try { return await store.create(root, type, { container }); } catch (e) { toastError(e); return null; }
 }
 
+/** A new shot of a scene: its Scene is set, it lies at the top level as one made in Shots does, and its window opens. */
+export async function newShotIn(scene: FileRec): Promise<void> {
+  const root = store.rootOf(scene), def = systemDef(readerOf(store.getRoot(root).files).defs, "shot.scene");
+  if (root === "home" || !def) return;
+  const shot = await newFile(root, "shot", null);
+  if (!shot) return;
+  try { await setValues(root.project, [shot.id], { [def.id]: [scene.id] }); } catch (e) { toastError(e); }
+  launch({ app: "shot", resource: { type: "shot", id: shot.id }, title: shot.name });
+}
+
 /**
  * A sketch with a photo as its base, opened at once (docs/rewrite/05-composition.md): where the photo
  * is, or next to its collection (a collection holds photos only).
@@ -88,8 +99,16 @@ export async function sketchFromPhoto(photo: FileRec, files: ReadonlyMap<string,
   } catch (e) { toastError(e); }
 }
 
+/** Renames a file. One that is named elsewhere by its words is asked about after: a character in its scripts. */
+export async function rename(f: FileRec, name: string): Promise<unknown> {
+  const done = await store.rename(f, name);
+  // Not waited for: the field the name was typed in closes now.
+  if (f.type === "character" && f.name !== name) void offerCues(f, f.name, name);
+  return done;
+}
+
 /** Rename in a dialog: only for a file that is not in sight as a row, card or icon (`useNaming` names those in place). Returns whether a name was confirmed. */
-export async function renameFile(f: FileRec, save: (f: FileRec, name: string) => Promise<unknown> = store.rename): Promise<boolean> {
+export async function renameFile(f: FileRec, save: (f: FileRec, name: string) => Promise<unknown> = rename): Promise<boolean> {
   const name = await prompt({ title: `Rename ${kindOf(f.type).label.toLowerCase()}`, label: "Name", value: f.name, confirmLabel: "Rename", check: nameCheck });
   if (!name) return false;
   if (name === f.name) return true;

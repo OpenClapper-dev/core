@@ -118,6 +118,7 @@ A **tag** says that words of the text are a prop, a vehicle, an extra. A place i
 - **A click on a tag**, or Alt + T with the caret in it, opens its card: what it stands for, another category, a file to link it to by hand (then the words do not matter), "Tag 4 more places" for the same words elsewhere, and Remove the tag. A change goes to every tag on the same words unless the tick is taken away.
 - **One over another** is not possible: a new tag takes the place of those it touches. Two side by side stay two.
 - Tagging is a step of the undo history and part of a checkpoint. New text is never tagged by itself; the card offers the places that came.
+- **A character in the action** that has no tag is offered one: a known name (of a cue, a tag, a character's file), as a whole word with a capital, has a thin dashed line, and a click on it, or Alt + T, opens a card with Tag it and Tag all of its places. In Elements a character has a button with the number of such places, which tags them all. One undo takes it back (`mentionsOf`, `packages/model/src/scriptNames.ts`).
 
 **Elements**, a panel at the left, lists what the script names by category, with how often: a click goes from place to place, a dashed icon means there is no file yet, a folder shows the file.
 
@@ -186,8 +187,12 @@ In the table `breakdowns` ([data model](../data-model.md)), beside the script an
 
 ### What the script is linked to
 
-- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), without a scene file (a star: new, or the file was deleted). Its menu shows the scene in Files and opens the set.
+- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), without a scene file (a star: new, or the file was deleted). Its menu shows the scene in Files, makes a new shot of it and opens the set.
 - **On the page**, with the caret in a heading, the scene's file and its set stand above it. A tag's card names its file.
+
+### Renaming a character
+
+A character's file renamed in Files offers to rename its cues too: those a breakdown linked to the file, whatever they say, and those written as the file was called, in every script of the project. What stands in brackets (V.O.) stays; words of the action are left alone. The change is one step of the script's undo where a window writes it, else it is saved under the script's lock; the toast's Undo takes it back either way, but for cues changed since. (`cueRenames`, `packages/model/src/scriptNames.ts`; `script/cues.ts`)
 
 ### Locking the scene numbers
 
@@ -230,5 +235,7 @@ The app brings the properties a breakdown fills, as [properties of its own](prop
 | | Omitted | Yes: cut from the script and kept |
 | | Characters, Extras, Props, Vehicles, Costumes, Make-up, Animals, Sounds, Special effects, Set dressing | Files of that type, several |
 | Shot | Scene | A scene, set by hand |
+
+**New shot**, in the menu of a scene in Files, under **Shots** in its properties and in the script's list of scenes, makes a shot with its Scene set and opens it (`newShotIn`). Scenes are called by number and name, and stand by number ([shown as](properties.md#shown-as)); a shot plays in its scene's set ([shots](shots.md#the-files-packagesmodelsrcshotts-typests)).
 
 **Belongs to**: a shot belongs to its scene, a scene to its set, and what a scene names (a prop, a character) to that scene ([filters](properties.md#filters-packagesmodelsrcfiltersts)).

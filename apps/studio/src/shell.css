@@ -130,14 +130,14 @@ body.wm-gesture { user-select: none; }
 /* Property values in lists and the properties panel (B4, propertyEditors.tsx). */
 .st-tags { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .st-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0 4px 0 6px; border: var(--border-w) solid var(--border-divider); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: var(--font-size-2xs); line-height: 18px; white-space: nowrap; cursor: pointer; }
-.st-tag:hover { border-color: var(--border-control); background: var(--wash-hover); }
+@media (hover: hover) { .st-tag:hover { border-color: var(--border-control); background: var(--wash-hover); } }
 .st-tag:active { background: var(--wash-pressed); }
 .st-tag--static { cursor: default; padding-right: 6px; }
 /* A reference: the chip opens the file, its cross takes it out of the value. */
 .st-tag--ref { padding: 0; gap: 0; cursor: default; }
 .st-tag--ref button { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 4px 0 6px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-.st-tag--ref:hover, .st-tag--ref:active { background: transparent; }
-.st-tag--ref button:hover:not(:disabled) { background: var(--wash-hover); }
+.st-tag--ref:active { background: transparent; } @media (hover: hover) { .st-tag--ref:hover { background: transparent; } }
+@media (hover: hover) { .st-tag--ref button:hover:not(:disabled) { background: var(--wash-hover); } }
 .st-tag--ref button:active:not(:disabled) { background: var(--wash-pressed); }
 .st-tag--ref .st-tag__x { padding: 0 4px; }
 .st-tag i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
@@ -164,7 +164,7 @@ body.wm-gesture { user-select: none; }
 .st-filespanel .oc-filegrid { grid-template-columns: repeat(auto-fill, minmax(116px, 1fr)); gap: var(--space-2); padding: var(--space-3); }
 .st-filespanel .oc-filecard__badge { align-items: center; }
 .st-filespanel .oc-filecard__badge > .oc-btn { background: var(--surface); }
-.st-filespanel .oc-filecard__badge > .oc-btn:hover { background: var(--surface-hover); }
+@media (hover: hover) { .st-filespanel .oc-filecard__badge > .oc-btn:hover { background: var(--surface-hover); } }
 .st-filespanel .oc-filecard__badge > .oc-btn:active { background: var(--surface-pressed); }
 /* What is selected there: the picture above the facts, or beside them where the folder tree makes the panel wide. */
 .st-pick { display: flex; flex-direction: column; gap: var(--space-4); height: 100%; padding: var(--space-4); box-sizing: border-box; overflow: auto; }
@@ -178,10 +178,10 @@ body.wm-gesture { user-select: none; }
 .st-pick__pile > b { position: absolute; right: 6px; bottom: 6px; padding: 2px var(--space-3); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); font-size: var(--font-size-sm); font-weight: var(--weight-regular); }
 .st-pick__strip { flex: none; display: flex; gap: var(--space-2); padding: 2px; overflow-x: auto; }
 .st-pick__strip > button { flex: none; width: 60px; height: 40px; padding: 0; border: 2px solid transparent; border-radius: 3px; background: none; cursor: pointer; }
-.st-pick__strip > button:hover { border-color: var(--border-control); }
+@media (hover: hover) { .st-pick__strip > button:hover { border-color: var(--border-control); } }
 .st-pick__strip > button:active { border-color: var(--text); }
 .st-pick__strip > button.is-on { border-color: var(--accent); }
-.st-pick__strip > button.is-on:hover { border-color: var(--accent-hover); }
+@media (hover: hover) { .st-pick__strip > button.is-on:hover { border-color: var(--accent-hover); } }
 .st-pick__strip > button:focus-visible { outline: 0; box-shadow: var(--ring); }
 .st-pick__strip .sh-box { width: 100%; height: 100%; border-radius: 2px; }
 .st-pick__about { flex: none; display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
@@ -226,7 +226,7 @@ body.wm-gesture { user-select: none; }
 .st-lane__head .st-note + .st-note { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* The lane of a file: a double click opens it. */
 .st-lane__head--file { user-select: none; }
-.st-lane__head--file:hover { background: var(--wash-hover); }
+@media (hover: hover) { .st-lane__head--file:hover { background: var(--wash-hover); } }
 .st-lane__head--file:active { background: var(--wash-pressed); }
 .st-lane__cards { display: grid; gap: var(--space-3); padding: var(--space-3); align-content: start; overflow: auto; }
 .st-lanes--columns .st-lane { flex: none; }
@@ -263,7 +263,7 @@ body.wm-gesture { user-select: none; }
 @container (max-width: 520px) { .st-plook { grid-template-columns: 1fr; } }
 /* A workspace in Settings › Workspaces: a row that opens its page. */
 .st-wsrow { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
-.st-wsrow:hover { background: var(--wash-hover); }
+@media (hover: hover) { .st-wsrow:hover { background: var(--wash-hover); } }
 .st-wsrow:active { background: var(--wash-pressed); }
 .st-hit { margin-left: var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .st-checks { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }

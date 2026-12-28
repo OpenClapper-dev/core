@@ -15,7 +15,7 @@
 .sk-fit.is-drop > .sk-stage { outline: calc(2px * var(--inv, 1)) solid var(--accent); }
 /* Pins, threads and labels keep their size on screen whatever the zoom. */
 .sk-pin { scale: var(--inv, 1); transform-origin: 0 100%; }
-.sk-pin:hover, .sk-pin.is-current { scale: calc(var(--inv, 1) * 1.15); }
+.sk-pin.is-current { scale: calc(var(--inv, 1) * 1.15); } @media (hover: hover) { .sk-pin:hover { scale: calc(var(--inv, 1) * 1.15); } }
 .sk-thread { scale: var(--inv, 1); transform-origin: 0 0; }
 .sk-stage { position: relative; width: min(100cqw, 100cqh * var(--aspect, 4 / 3)); aspect-ratio: var(--aspect, 4 / 3); background: var(--photo-bg, #111); touch-action: none; user-select: none; }
 .sk-surface { position: absolute; inset: 0; }
@@ -37,7 +37,7 @@
 .sk-pin { position: absolute; z-index: 6; display: grid; place-items: center; width: 24px; height: 24px; margin: -22px 0 0 2px; padding: 0; border: 2px solid #fff; border-radius: 12px 12px 12px 2px; background: var(--accent); color: var(--text-on-accent, #fff); font: 700 11px/1 var(--font-mono); box-shadow: 0 1px 4px rgba(0, 0, 0, .5); cursor: pointer; }
 .sk-pin.is-done { background: var(--text-secondary); }
 .sk-pin--list { position: static; margin: 2px 0 0; flex: none; border-color: transparent; box-shadow: none; }
-.sk-pin--list:hover { scale: 1; }
+@media (hover: hover) { .sk-pin--list:hover { scale: 1; } }
 .sk-thread { position: absolute; z-index: 7; width: 268px; margin: 6px 0 0 30px; display: grid; gap: var(--space-4); padding: var(--space-5); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised, var(--surface)); color: var(--text); box-shadow: var(--shadow-menu, 0 8px 24px rgba(0, 0, 0, .35)); font: var(--font-size-sm)/1.4 var(--font-sans); cursor: default; user-select: text; }
 .sk-thread.is-left { margin-left: -276px; }
 .sk-thread textarea { width: 100%; box-sizing: border-box; resize: none; }
@@ -49,10 +49,10 @@
 .sk-msg__who small, .sk-comments small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
 .sk-comments { list-style: none; margin: 0; padding: 0 var(--space-4); display: grid; gap: 2px; }
 .sk-comments li { display: flex; gap: var(--space-4); padding: var(--space-4); border: var(--border-w) solid transparent; border-radius: var(--radius-control); }
-.sk-comments li:hover { background: var(--wash-hover); }
+@media (hover: hover) { .sk-comments li:hover { background: var(--wash-hover); } }
 .sk-comments li:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--wash-pressed); }
 .sk-comments li.is-current { border-color: var(--selection-border); background: var(--selection); }
-.sk-comments li.is-current:hover { background: var(--selection-hover); }
+@media (hover: hover) { .sk-comments li.is-current:hover { background: var(--selection-hover); } }
 .sk-comments li.is-current:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--selection-pressed); }
 .sk-comments li.is-done p { color: var(--text-secondary); text-decoration: line-through; }
 .sk-bar--wrap { flex-wrap: wrap; }

@@ -59,7 +59,7 @@ The **Shot list** app (launcher, or a double-click on a shot list file): one win
 
 ## Tablet: the Shot list tab
 
-A tab of its own (`shotlist`; add it to the device's tabs in Settings). It opens the next dated list (today or later; else the last one). The header: date and name, location, crew call and how many are done; actions to choose another list (or make one), switch between **list and cards** (remembered on this device), edit name, date, crew call and location, add a block (at the end, its sheet opens), and add shots.
+A tab of its own (`shotlist`; add it to the device's tabs in Settings). Where it is no tab, a list opened from Files opens over Files, with a way back. It opens the next dated list (today or later; else the last one). The header: date and name, location, crew call and how many are done; actions to choose another list (or make one), switch between **list and cards** (remembered on this device), edit name, date, crew call and location, add a block (at the end, its sheet opens), and add shots.
 
 - **List:** ID pill, picture, name, Set (or what is wrong with its place), light and chips (under the name when the tablet is upright), its time and duration as one button (a tap sets the duration), the row's menu (open the shot, how long it takes, add a block after this, move to the top, remove from the list) and a large tick. Between the rows the crew call, the sun's times and the waits. A block is a lower hatched-tile row with its name, its time, its menu and its own tick; a tap opens its sheet. Reordered by dragging the handle, blocks too.
 - **Cards:** the picture across the full width with the light on it, a bar under it with handle, ID, name, Set, chips, time, menu and tick; blocks as dashed cards.

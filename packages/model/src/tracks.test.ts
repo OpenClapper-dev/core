@@ -5,7 +5,7 @@ import type { DrawObject } from "./objects.ts";
 import {
   curveOf, edgeFrom, stageTheme,
   addOver, chaptersOf, clipOf, coverTime, drawnClip, emptyTracks, fileClip, forgetInTracks, freeFor, hasClips, holdKey, insertClips, inSequence, keyTimes, lengthOf, masterError, moveClips, moveKey, pictureBox, placementAt, placeholderClip,
-  remapTracks, removeClips, removeKey, restackClip, setKey, setValue, shapeAt, splitClips, stageAt, tracksRefs, trackOf, trimClip, valueAt, type Clip, type Track, type TracksBody,
+  endingAt, remapTracks, removeClips, removeKey, restackClip, setKey, setValue, shapeAt, splitClips, stageAt, tracksRefs, trackOf, trimClip, valueAt, type Clip, type Track, type TracksBody,
 } from "./tracks.ts";
 
 const A = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b", B = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6c", P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6d";
@@ -213,4 +213,17 @@ test("a curve of straight pieces is what the keyframes say, at every moment", ()
 
 test("a stage is dark unless its own colour is light", () => {
   assert.deepEqual((["#000000", "#ffffff", "#808080", 3, 0] as const).map(stageTheme), ["dark", "light", "dark", "dark", "dark"]);
+});
+
+test("at the end of a selected clip its last moment is on the stage, and what was on with it", () => {
+  const clip = (id: string, at: number, ms: number) => fileClip(id, "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b", at, ms), b: TracksBody = { ...emptyTracks(), tracks: [{ id: "x", name: "X", clips: [setKey(setKey(clip("a", 0, 1000), "size", 0, 1), "size", 1000, 2), clip("b", 1000, 1000)] }, { id: "y", name: "Y", clips: [clip("over", 500, 500), clip("next", 1000, 300)] }] };
+  const see = (t: number, ids: string[]) => { const end = endingAt(b, t, ids, 50); return stageAt(b, end ?? t, end !== null).map((s) => s.clip.id + s.local).join(); };
+  assert.equal(see(1000, []), "b0,next0");
+  assert.equal(see(1000, ["a"]), "a1000,over500");
+  assert.equal(see(1040, ["a"]), "a1000,over500", "an end between two steps");
+  assert.equal(see(1000, ["b"]), "b0,next0");
+  assert.equal(see(1000, ["a", "b"]), "b0,next0", "one of them is on");
+  assert.equal(see(2000, ["b"]), "b1000");
+  assert.equal(see(999, ["a"]), "a999,over499");
+  assert.equal(stageAt(b, 1000, true)[0].at.size, 2);
 });

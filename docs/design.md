@@ -105,6 +105,7 @@ An editor that also stands alone in the phone app's web view (`apps/studio/src/e
 - **What brings up a panel** is still `dockShow`. Selecting something does not: with one panel at a time it is the person who changes it. A file that was asked for ("Choose the file in the Files panel") opens Files, and the choice goes back to where it was asked.
 - **The arrangement** comes from `useEditorPanels` (`panels.ts`): in the phone app one of its own, as sheets always the same at first (closed; the framing on an upright screen with its list of frames) and never kept.
 - **Sizes for a finger**: `data-touch` on `<html>` raises the heights of controls, rows and bars (`base.css`). Nothing sets a size of its own for the phone. Keys are not shown in menus there.
+- **Android's back** closes the innermost thing that is open in the page, a menu or a list before the sheet it was opened from, and only then the editor. What lies over a page registers with `useStepBack(close)` (`Floating`, `ContextMenu`, `Dialog`, the sheets and the stencil picker do); the app asks the page (`openclapperBack`, `embed.tsx`). The header's back leaves at once.
 - **`hosted`** leaves out the file's icon and name, which the app's header has. A page there has no other window: `openFile` asks the app (`elsewhere.ts`), and what it has no page for is not offered (`opensHere`).
 - **A list of draggable rows** scrolls under a finger (`touch-action: pan-y` on the Layers rows); its order is changed with the arrows.
 
@@ -149,6 +150,7 @@ What every control does when it is pointed at, focused, pressed, chosen or off (
 | Filled: primary, approve, danger | `--accent-hover` | `--accent-pressed`, `--success-pressed`, `--danger-pressed` |
 | Its colour or picture is the content (swatch, photo, map pin) | A thin line around it | The same line, thicker |
 
+- **Hover is for a pointer that hovers**: every rule with `:hover` stands in `@media (hover: hover)`, since a touch screen keeps `:hover` on what was tapped last and a tool button stayed lit. Pressed (`:active`) is the feedback there. `scripts/hover-rules.test.mjs` checks the stylesheets.
 - **Why washes**: a fixed grey is a step on one surface only. `--surface-hover` nearly equals the sunken surface and equals the bar in Sun, and is darker than a raised menu in Set. A wash is a step on all of them.
 - **Text keeps its contrast in every state** (4.5:1; the washes are tuned so that `--text-secondary` keeps it on rows and menus). Whoever changes the ground checks the text on it. The contrast card (`#/card/contrast`) holds the fixed pairs.
 - A press on a control inside a row is not a press on the row: `.row:active:not(:has(:is(button,input,a,[role=button]):active))`.
@@ -181,7 +183,8 @@ A field whose value goes to the server never sends a request per key or per poin
 
 **A file is called by the label helper, never by `f.name`** (#609, [shown as](features/properties.md#shown-as)): the project can show a type's files as a property instead of their name.
 
-- **Studio**: `labelOf(f)` (`props.ts`), and `ownNameOf(f)` for the name where the label is something else; `namesOf(f)` is what a search by name looks at. **Phone**: `useNames()` (`media/values.ts`: `label`, `own`, `line`).
+- **Studio**: `labelOf(f)` (`props.ts`), and `ownNameOf(f)` for the name where the label is something else; `namesOf(f)` is what a search by name looks at. **Phone**: `useNames()` (`media/values.ts`: `label`, `own`, `line`, `order`).
+- **A list by name** is ordered with `inNameOrder(files)` (`props.ts`), on the phone `useNames().order`: scenes stand by their number, the rest by name.
 - **The name stays reachable** wherever the label replaces it: a second, quieter line or text where there is room (`FileCard`'s `own`, `CommandPalette`'s and `Combobox`'s `also`, `FileLabel` and `OwnName` of `labels.tsx`), else the tooltip (`labelTip`).
 - **`f.name` is for** naming the file (`NameEdit`, a name field), its own window's title, sorting by name, and new files named after it.
 

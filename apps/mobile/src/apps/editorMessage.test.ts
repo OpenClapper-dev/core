@@ -8,6 +8,10 @@ test("the editor says that it is closed, or names a file to open", () => {
   assert.deepEqual(editorMessage(JSON.stringify({ open: id })), { open: id });
 });
 
+test("asked to go back it closed something of its own, or has nothing open", () => {
+  assert.deepEqual([editorMessage("stepped"), editorMessage("back")], [{ back: "stepped" }, { back: "out" }]);
+});
+
 test("anything else is left alone", () => {
   for (const x of ["", "open", "null", "{}", '{"open":5}', '{"open":"../x"}']) assert.equal(editorMessage(x), null);
 });

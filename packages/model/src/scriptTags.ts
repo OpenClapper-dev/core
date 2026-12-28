@@ -60,9 +60,11 @@ export function untagged(els: Els, text: string): { i: number; from: number; to:
   });
 }
 /** Tags all of those too. */
-export function tagAll(els: Els, text: string, as: ElementType, file: string | null = null): ScriptElement[] {
+export const tagAll = (els: Els, text: string, as: ElementType, file: string | null = null): ScriptElement[] => tagPlaces(els, untagged(els, text), as, file);
+/** Tags these places, each in an element that can be tagged, over whatever tags are there. */
+export function tagPlaces(els: Els, places: readonly { i: number; from: number; to: number }[], as: ElementType, file: string | null = null): ScriptElement[] {
   const to = new Map<number, ScriptElement>();
-  for (const p of untagged(els, text)) to.set(p.i, put(to.get(p.i) ?? els[p.i], { from: p.from, to: p.to, as, file }));
+  for (const p of places) to.set(p.i, put(to.get(p.i) ?? els[p.i], { from: p.from, to: p.to, as, file }));
   return swap(els, to);
 }
 /** Changes these tags: another category (which lets go of the file, one of the old category), another file, or null: they are removed. */

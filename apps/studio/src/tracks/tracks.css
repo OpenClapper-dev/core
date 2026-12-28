@@ -43,19 +43,19 @@
 .tk-times { flex: 1; min-width: 0; }
 .tk-chapters { position: relative; height: 20px; margin: 2px 0; }
 .tk-chapters > button { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; padding: 0 6px; box-sizing: border-box; overflow: hidden; border: 0; border-left: 3px solid var(--c); border-radius: 3px; background: color-mix(in srgb, var(--c) 26%, var(--surface)); color: var(--text); font: var(--weight-bold) var(--font-size-2xs)/1 var(--font-sans); white-space: nowrap; cursor: pointer; }
-.tk-chapters > button:hover { background: color-mix(in srgb, var(--c) 42%, var(--surface)); }
+@media (hover: hover) { .tk-chapters > button:hover { background: color-mix(in srgb, var(--c) 42%, var(--surface)); } }
 .tk-chapters > button:active { background: color-mix(in srgb, var(--c) 52%, var(--surface)); }
 .tk-row { border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface); }
 .tk-line { display: flex; height: 52px; }
 .tk-line--keys { height: 22px; border-top: var(--border-w) solid var(--border-divider); }
 .tk-head { position: sticky; left: 0; z-index: 4; flex: none; display: flex; align-items: center; gap: 2px; width: var(--tk-head, 172px); box-sizing: border-box; padding: 0 2px 0 4px; border-right: var(--border-w) solid var(--border-divider); background: var(--surface); font-size: var(--font-size-2xs); user-select: none; touch-action: none; cursor: pointer; }
-.tk-head:hover { background: var(--surface-hover); }
+@media (hover: hover) { .tk-head:hover { background: var(--surface-hover); } }
 .tk-head:active:not(:has(button:active)) { background: var(--surface-pressed); }
 .tk-head.is-current { background: var(--selection); box-shadow: inset 3px 0 0 var(--accent); }
-.tk-head.is-current:hover { background: var(--selection-hover); }
-.tk-head--key, .tk-head--key:hover, .tk-head--key:active { padding-left: 24px; background: var(--surface); color: var(--text-secondary); cursor: default; }
+@media (hover: hover) { .tk-head.is-current:hover { background: var(--selection-hover); } }
+.tk-head--key, .tk-head--key:active { padding-left: 24px; background: var(--surface); color: var(--text-secondary); cursor: default; } @media (hover: hover) { .tk-head--key:hover { background: var(--surface); color: var(--text-secondary); cursor: default; } }
 .tk-head__twist { flex: none; display: grid; place-items: center; width: 18px; height: 24px; padding: 0; border: 0; border-radius: 3px; background: none; color: var(--text-secondary); cursor: pointer; }
-.tk-head__twist:hover { background: var(--wash-hover); color: var(--text); }
+@media (hover: hover) { .tk-head__twist:hover { background: var(--wash-hover); color: var(--text); } }
 .tk-head__twist:active { background: var(--wash-pressed); }
 .tk-head__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tk-head__name:has(.oc-nameedit) { overflow: visible; }
@@ -69,11 +69,11 @@
 .tk-clip { --c: var(--app-4); position: absolute; top: 4px; bottom: 4px; box-sizing: border-box; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--c) 18%, var(--surface-sunken)); outline: var(--border-w) solid var(--border-control); outline-offset: -1px; cursor: pointer; user-select: none; touch-action: none; }
 .tk-clip--drawn { --c: var(--app-7); }
 .tk-clip--placeholder { outline-style: dashed; background: repeating-linear-gradient(135deg, var(--surface-sunken) 0 8px, var(--surface) 8px 16px); }
-.tk-clip:hover { outline-color: var(--text); }
+@media (hover: hover) { .tk-clip:hover { outline-color: var(--text); } }
 .tk-clip:active { outline-width: 2px; }
 .tk-clip.is-missing { outline-style: dashed; outline-color: var(--danger); }
 .tk-clip.is-current { outline: 2px solid var(--accent); outline-offset: -2px; z-index: 1; background: var(--selection); }
-.tk-clip.is-current:hover { outline-color: var(--accent-hover); }
+@media (hover: hover) { .tk-clip.is-current:hover { outline-color: var(--accent-hover); } }
 .tk-clip.is-hidden > .tk-clip__face { opacity: .45; }
 .tk-clip__face { position: absolute; inset: 0; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 3px; pointer-events: none; }
 .tk-clip__face > :not(img):first-child { margin-left: 6px; }
@@ -86,8 +86,8 @@
 .tk-edge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; }
 .tk-edge--start { left: 0; } .tk-edge--end { right: 0; }
 .tk-edge::after { content: ""; position: absolute; top: 28%; bottom: 28%; left: 3px; width: 2px; border-radius: 1px; background: var(--text); opacity: 0; }
-.tk-clip:hover > .tk-edge::after, .tk-clip.is-current > .tk-edge::after { opacity: .75; }
-.tk-edge:hover::after { opacity: 1; top: 12%; bottom: 12%; }
+.tk-clip.is-current > .tk-edge::after { opacity: .75; } @media (hover: hover) { .tk-clip:hover > .tk-edge::after { opacity: .75; } }
+@media (hover: hover) { .tk-edge:hover::after { opacity: 1; top: 12%; bottom: 12%; } }
 
 /* Keyframes: a diamond goes on smoothly, a square holds. */
 .tk-clip__keys { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 14px; pointer-events: none; }
@@ -96,10 +96,10 @@
 .tk-keyspan > .tk-key { bottom: 3.5px; }
 .tk-key::after { content: ""; position: absolute; inset: -4px; }
 .tk-key.is-hold { rotate: 0deg; }
-.tk-key:hover { background: var(--text); }
+@media (hover: hover) { .tk-key:hover { background: var(--text); } }
 .tk-key:active { background: var(--text-secondary); }
 .tk-key.is-current { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--surface); }
-.tk-key.is-current:hover { background: var(--accent-hover); }
+@media (hover: hover) { .tk-key.is-current:hover { background: var(--accent-hover); } }
 
 .tk-snap { position: absolute; top: 26px; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; z-index: 3; }
 .tk-snap.is-drop { width: 3px; margin-left: -1px; border-radius: 2px; }
@@ -126,8 +126,8 @@
 .tk-prop__keys .oc-btn { min-width: 0; padding-inline: 2px; }
 .tk-dia { flex: none; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--radius-control); background: none; cursor: pointer; }
 .tk-dia > i { width: 10px; height: 10px; box-sizing: border-box; rotate: 45deg; border: 1.5px solid var(--text-secondary); }
-.tk-dia:hover { background: var(--wash-hover); }
-.tk-dia:hover > i { border-color: var(--text); }
+@media (hover: hover) { .tk-dia:hover { background: var(--wash-hover); } }
+@media (hover: hover) { .tk-dia:hover > i { border-color: var(--text); } }
 .tk-dia:active { background: var(--wash-pressed); }
 .tk-dia.is-on > i { border-color: var(--accent); }
 .tk-dia.is-here > i { background: var(--accent); border-color: var(--accent); }

@@ -14,8 +14,8 @@ export interface PhoneApp {
   needsProject: boolean;
   /** The extension that brings it: a tab only while the active project has it on. */
   extension?: string;
-  /** `active`: this tab is the one in front. Apps stay mounted while another tab is in front. */
-  Screen: ComponentType<{ active: boolean }>;
+  /** `active`: this tab is the one in front. Apps stay mounted while another tab is in front. `over`: not the tab, but over another app, on this file (only the shot list does that). */
+  Screen: ComponentType<{ active: boolean; over?: { id: string; back: () => void } }>;
 }
 
 const apps = new Map<string, PhoneApp>();

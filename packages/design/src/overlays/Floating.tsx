@@ -3,6 +3,7 @@ import { createPortal } from "preact/compat";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { cx } from "../util";
 import { EDGE, floatLeft } from "./place.ts";
+import { useStepBack } from "./stepBack";
 
 /**
  * A surface that floats next to a control: the list of a select, a menu, a popover. It is rendered outside the
@@ -55,6 +56,7 @@ export function Floating({ anchor, align = "start", matchWidth, onDismiss, class
   // The one of the last render: the effect below runs once.
   const dismiss = useRef(onDismiss);
   dismiss.current = onDismiss;
+  useStepBack(onDismiss);
   useLayoutEffect(() => { measure(); }, []);
   useEffect(() => {
     measure(); // again once the surface has its real size

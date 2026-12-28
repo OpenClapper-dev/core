@@ -15,7 +15,7 @@
 .fr-frame.is-current::before { box-shadow: 0 0 0 calc(1px * var(--inv, 1)) rgba(0, 0, 0, .7), inset 0 0 0 calc(3px * var(--inv, 1)) var(--c), inset 0 0 0 calc(4px * var(--inv, 1)) rgba(0, 0, 0, .7); }
 .fr-frame.is-current { z-index: 2; }
 .fr-frame__label { position: absolute; left: 0; bottom: 100%; scale: var(--inv, 1); transform-origin: 0 100%; display: inline-flex; align-items: center; gap: 4px; max-width: 240px; padding: 1px 6px; overflow: hidden; background: #000; border-left: 8px solid var(--c); color: #fff; font: var(--weight-bold, 700) var(--font-size-2xs)/1.5 var(--font-mono); white-space: nowrap; pointer-events: auto; cursor: grab; }
-.fr-frame__label:hover { text-decoration: underline; }
+@media (hover: hover) { .fr-frame__label:hover { text-decoration: underline; } }
 .fr-frame.is-fixed > .fr-frame__label { cursor: pointer; }
 /* What the delivery aspect leaves of it. */
 .fr-frame__crop { position: absolute; box-shadow: 0 0 0 calc(1px * var(--inv, 1)) rgba(0, 0, 0, .7); outline: calc(1.5px * var(--inv, 1)) dashed var(--c); }
@@ -31,10 +31,10 @@
 .fr-compare { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(150px, 1fr); gap: 1px; overflow: auto; background: var(--border-divider); }
 .fr-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; border: 0; background: var(--surface-sunken); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .fr-pane > header { flex: none; display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); background: var(--surface); border-bottom: var(--border-w) solid var(--border-divider); }
-.fr-pane:hover > header { background: var(--surface-hover); }
+@media (hover: hover) { .fr-pane:hover > header { background: var(--surface-hover); } }
 .fr-pane:active > header { background: var(--surface-pressed); }
 .fr-pane.is-current > header { background: var(--selection); }
-.fr-pane.is-current:hover > header { background: var(--selection-hover); }
+@media (hover: hover) { .fr-pane.is-current:hover > header { background: var(--selection-hover); } }
 .fr-pane.is-current:active > header { background: var(--selection-pressed); }
 .fr-pane:focus-visible { outline: none; box-shadow: var(--ring-inset); z-index: 1; }
 .fr-pane > header strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -50,10 +50,10 @@
 .fr-row small { font-weight: 400; }
 .fr-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 .fr-chips button { min-width: calc(var(--control-h-sm) + 10px); height: var(--control-h-sm); padding: 0 6px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: var(--font-size-2xs)/1 var(--font-mono); cursor: pointer; }
-.fr-chips button:hover { border-color: var(--text); background: var(--surface-hover); }
+@media (hover: hover) { .fr-chips button:hover { border-color: var(--text); background: var(--surface-hover); } }
 .fr-chips button:active { background: var(--surface-pressed); }
 .fr-chips button.is-on { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); font-weight: 700; }
-.fr-chips button.is-on:hover { border-color: var(--accent-hover); background: var(--accent-hover); }
+@media (hover: hover) { .fr-chips button.is-on:hover { border-color: var(--accent-hover); background: var(--accent-hover); } }
 .fr-chips button.is-on:active { border-color: var(--accent-pressed); background: var(--accent-pressed); }
 /* The editor alone in the phone's web view (embed.tsx). */
 .fr-standalone { position: fixed; inset: 0; display: flex; background: var(--surface); }

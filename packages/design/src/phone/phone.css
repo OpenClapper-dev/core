@@ -54,10 +54,10 @@
 .oc-cam--landscape .oc-cam__bar--b{width:112px}
 .oc-cam__btn{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:var(--space-2);width:var(--touch);height:var(--touch);padding:0;box-sizing:border-box;border:var(--border-w-strong,2px) solid color-mix(in srgb,var(--over-paper) 55%,transparent);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--over-ink) 55%,transparent);color:var(--over-paper);font:var(--weight-bold) var(--font-size-m-sm)/1 var(--font-mono);white-space:nowrap;cursor:pointer}
 .oc-cam__btn--text{width:auto;min-width:var(--touch);height:40px;padding:0 var(--space-4)}
-.oc-cam__btn:hover{border-color:var(--over-paper)}
+@media (hover:hover){.oc-cam__btn:hover{border-color:var(--over-paper)}}
 .oc-cam__btn:active{background:color-mix(in srgb,var(--over-paper) 25%,transparent)}
 .oc-cam__btn[aria-pressed="true"]{border-color:var(--accent);background:var(--accent);color:var(--text-on-accent)}
-.oc-cam__btn[aria-pressed="true"]:hover{border-color:var(--over-paper)}
+@media (hover:hover){.oc-cam__btn[aria-pressed="true"]:hover{border-color:var(--over-paper)}}
 .oc-cam__btn[aria-pressed="true"]:active{background:var(--accent-pressed)}
 .oc-cam__btn:focus-visible{outline:var(--focus-w) solid var(--over-human);outline-offset:2px}
 .oc-cam__readout{font:var(--weight-medium) var(--font-size-m-sm)/1 var(--font-mono);font-variant-numeric:tabular-nums;white-space:nowrap}

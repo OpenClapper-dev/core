@@ -4,7 +4,6 @@ import { NameEdit, useNameClick } from "@openclapper/design";
 import type { FileRec, Root } from "./api";
 import { kindOf, opensNamed } from "./fileKinds";
 import * as ops from "./fileOps";
-import * as store from "./files";
 import { toast, toastError } from "./hosts";
 
 /**
@@ -14,7 +13,7 @@ import { toast, toastError } from "./hosts";
  * for it) is named in a dialog instead. `pane` holds the view's items, `open` opens a new sketch once Enter named it, `save` is for
  * a view that renames under an edit lock.
  */
-export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<string, FileRec>, open: (f: FileRec) => void, save: (f: FileRec, name: string) => Promise<unknown> = store.rename) {
+export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<string, FileRec>, open: (f: FileRec) => void, save: (f: FileRec, name: string) => Promise<unknown> = ops.rename) {
   const [at, setAt] = useState<{ id: string; made: boolean } | null>(null);
   /** Named with a key just now: sorted into its new place, it is brought back into sight. */
   const placed = useRef<string | null>(null);

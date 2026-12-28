@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Dragged } from "@openclapper/design";
 import { useDraw, useDrawView, type DrawMenuEntry, type Obj } from "@openclapper/draw";
 import {
-  addOver, addTrack, allClips, clipOf, coverSize, edgeFrom, emptyTracks, endOf, fileClip, freeFor, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
+  addOver, addTrack, allClips, clipOf, coverSize, edgeFrom, emptyTracks, endingAt, endOf, fileClip, freeFor, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
   type Clip, type KeyProp, type TracksBody, type TracksKind,
 } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -86,7 +86,9 @@ export function useTracksEditor(o: EditorInput) {
 
   // ---------- The stage ----------
   const paper = { w: PAPER, h: PAPER / body.stage.aspect };
-  const objects = useMemo(() => objectsAt(body, t, (c) => shownBy(c, world, body.stage.aspect).aspect), [body, t, world]);
+  /** The playhead at the end of a selected clip: the stage shows that clip's last moment, not what begins there. */
+  const ending = endingAt(body, t, picked, STEP_MS / 2);
+  const objects = useMemo(() => objectsAt(body, ending ?? t, (c) => shownBy(c, world, body.stage.aspect).aspect, ending !== null), [body, t, ending, world]);
   /** What the module works on: also what it handed over last, between two draws. */
   const live = useRef<ClipObject[]>(objects), was = useRef(objects);
   if (was.current !== objects) { was.current = objects; live.current = objects; }

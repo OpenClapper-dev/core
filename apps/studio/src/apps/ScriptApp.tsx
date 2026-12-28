@@ -3,14 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppFrame, Banner, Button, Dialog, dockShow, EmptyState, FormField, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, SearchInput, Select, Spinner, TextArea, TextInput, type DockLayout } from "@openclapper/design";
 import {
-  caret, charactersOf, findText, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, TITLE_FIELDS,
+  caret, charactersOf, findText, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
   type ElementType, type Scene, type ScriptBody, type ScriptType, type Span, type TitleField, type TitlePage,
 } from "@openclapper/model";
 import * as api from "../api";
 import type { Checkpoint, FileRec } from "../api";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
-import { binFiles, duplicateFile, openFile, openFolder, showInFiles } from "../fileOps";
+import { binFiles, duplicateFile, newShotIn, openFile, openFolder, showInFiles } from "../fileOps";
 import * as store from "../files";
 import { confirm, contextMenu, openDialog, toast, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
@@ -25,6 +25,7 @@ import { bodyOf, useScriptDoc } from "../script/doc";
 import { importScripts, SCRIPT_FILES } from "../script/importScript";
 import { Elements } from "../script/Elements";
 import { useBreakdown, useLinks } from "../script/links";
+import { writesScript, type ScriptWriter } from "../script/open";
 import { ReviewBar, ReviewBody, useReview, type Applied, type Reviewing } from "../script/Review";
 import { doneWords } from "../script/reviewText";
 import { Scenes } from "../script/Scenes";
@@ -112,6 +113,18 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   const review = useReview(f, files, last, reviewing, (a) => { setReviewing(null); setLooking(null); setApplied(a); void points.load(); });
   const editing = lock.editing && !looking && !reviewing, body = looking?.body ?? doc.body, els = body.elements, links = useLinks(els, files, last), tags = useRef<TagKeys | null>(null);
   const surface = () => (looking ? read.current : doc.surface.current);
+
+  // A change from elsewhere on the page (a character renamed) is a step here while this window writes.
+  const fromOutside = useRef<ScriptWriter>({ elements: () => [], change: async () => {} });
+  fromOutside.current = {
+    elements: () => doc.now.current.body.elements,
+    change: (fn) => {
+      const { body: { elements }, sel: { from, to } } = doc.now.current, next = fn(elements), at = (p: typeof from) => ({ i: p.i, at: Math.min(p.at, next[p.i]?.text.length ?? 0) });
+      doc.apply({ elements: next, sel: { from: at(from), to: at(to) } }, "", false); doc.settle();
+      return doc.flush();
+    },
+  };
+  useEffect(() => (lock.editing ? writesScript(f.id, { elements: () => fromOutside.current.elements(), change: (fn) => fromOutside.current.change(fn) }) : undefined), [f.id, lock.editing]);
 
   // ---------- Where the caret is ----------
   const [at, setAt] = useState<{ type: ScriptType | "" ; id: string | null; words: boolean }>({ type: "", id: null, words: false }), sel = useRef<Span | null>(null);
@@ -229,9 +242,9 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
         ...(fixed ? [{ id: "unlock", label: "Unlock the scene numbers", icon: "unlock" as const, disabled: !editing, run: () => numbers(unlockNumbers) }] : []), { separator: true as const }] : []),
         { id: "copy", label: "Duplicate", icon: "copy", run: () => void doc.flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then(close) }]}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 260, right: 300, bottom: 220 }, panels: review ? [] : [
-        { id: "scenes", title: "Scenes", icon: "scene", body: <Scenes scenes={scenes} current={current} marks={links.broken ? links.marks : undefined} onMenu={links.broken ? (s, e) => { const file = links.sceneFile(s.id), set = s.heading.place ? links.fileOf("set", s.heading.place) : null; contextMenu(e, [file && { id: "file", label: "Show the scene in Files", icon: "folder-open", run: () => showInFiles(file, links.map) }, set && { id: "set", label: `Open “${labelOf(set)}”`, icon: "home", run: () => openFile(set, links.map) }]); } : undefined} onGo={go} onMove={editing ? (a, b) => { const now = doc.now.current.body.elements, to = moveScene(now, a, b), i = to.findIndex((e) => e.id === scenes[a].id); doc.apply({ elements: to, sel: caret(Math.max(0, i), 0) }, "", false); doc.settle(); doc.surface.current?.reveal({ i, at: 0 }, true); } : undefined} /> },
+        { id: "scenes", title: "Scenes", icon: "scene", body: <Scenes scenes={scenes} current={current} marks={links.broken ? links.marks : undefined} onMenu={links.broken ? (s, e) => { const file = links.sceneFile(s.id), set = s.heading.place ? links.fileOf("set", s.heading.place) : null; contextMenu(e, [file && { id: "file", label: "Show the scene in Files", icon: "folder-open", run: () => showInFiles(file, links.map) }, file && { id: "shot", label: "New shot", icon: "slate", run: () => void newShotIn(file) }, set && { id: "set", label: `Open “${labelOf(set)}”`, icon: "home", run: () => openFile(set, links.map) }]); } : undefined} onGo={go} onMove={editing ? (a, b) => { const now = doc.now.current.body.elements, to = moveScene(now, a, b), i = to.findIndex((e) => e.id === scenes[a].id); doc.apply({ elements: to, sel: caret(Math.max(0, i), 0) }, "", false); doc.settle(); doc.surface.current?.reveal({ i, at: 0 }, true); } : undefined} /> },
         { id: "checkpoints", title: "Checkpoints", icon: "flag", body: <Checkpoints f={f} {...points} editing={lock.editing} looking={looking?.c.id ?? null} naming={naming} onNaming={setNaming} onLook={(c) => void look(c)} onBack={(c) => void back(c)} onSet={() => void checkpoint()} onBreak={(c) => void breakDown(c)} onUndo={() => { if (last) void undoBreakdown(last.id, true); }} who={(id) => (id ? nameOf(id) : "Someone")} /> },
-        { id: "elements", title: "Elements", icon: "tag", body: <Elements links={links} onGo={(p) => goPlace(p.i, p.from, p.to)} /> },
+        { id: "elements", title: "Elements", icon: "tag", body: <Elements links={links} onGo={(p) => goPlace(p.i, p.from, p.to)} onTag={editing ? (at) => { const now = doc.now.current.body.elements; doc.apply({ elements: tagPlaces(now, at.filter((m) => now[m.i] === els[m.i]), "character"), sel: doc.now.current.sel }, "", false); doc.settle(); } : undefined} /> },
         { id: "props", title: "Properties", icon: "info", body: facts },
       ] }}
       status={review ? <>The checkpoint “{checkpointLabel(review.on.c)}”, {last ? <>compared with the last breakdown, {showMoment(last.at)}</> : "never broken down before"}{review.review?.counts.conflicts ? <> · {count(review.review.counts.conflicts, "conflict")}</> : ""}</> : <>{count(scenes.length, "scene")} · about {count(size.pages, "page")} · {count(size.words, "word")}{looking ? " · a checkpoint, read-only" : lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"}</>}>

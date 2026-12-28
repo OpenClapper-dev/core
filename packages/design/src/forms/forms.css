@@ -2,10 +2,10 @@
 .oc-input>.oc-icon{color:var(--text-secondary)}
 .oc-input__el{flex:1;min-width:0;width:100%;height:100%;padding:0;border:0;outline:0;background:transparent;color:inherit;font:inherit}
 .oc-input__el::placeholder{color:var(--text-secondary);opacity:1}
-.oc-input:hover,.oc-input.is-hover{border-color:var(--text)}
+.oc-input.is-hover{border-color:var(--text)}@media (hover:hover){.oc-input:hover{border-color:var(--text)}}
 .oc-input:focus-within,.oc-input.is-focus{border-color:var(--focus);outline:0;box-shadow:var(--ring)}
 .oc-input.is-invalid{border-color:var(--danger);box-shadow:inset 0 0 0 var(--border-w) var(--danger)}
-.oc-input.is-invalid:hover{border-color:var(--text)}
+@media (hover:hover){.oc-input.is-invalid:hover{border-color:var(--text)}}
 .oc-input.is-invalid:focus-within{border-color:var(--danger);box-shadow:var(--ring)}
 .oc-input.is-invalid>.oc-input__state{color:var(--danger)}
 .oc-input.is-disabled{box-shadow:none;border-style:dashed;border-color:var(--border-control);background:transparent;color:var(--text-disabled);pointer-events:none}
@@ -13,12 +13,12 @@
 .oc-input--lg{height:var(--control-h-lg)}
 .oc-input__unit{flex:none;color:var(--text-secondary);font:var(--font-size-sm)/1 var(--font-mono)}
 .oc-input__btn{flex:none;display:grid;place-items:center;width:20px;height:20px;margin-right:calc(var(--space-2) * -1);padding:0;border:0;border-radius:var(--radius-xs);background:transparent;color:var(--text-secondary);cursor:default}
-.oc-input__btn:hover{background:var(--wash-strong-hover);color:var(--text)}
+@media (hover:hover){.oc-input__btn:hover{background:var(--wash-strong-hover);color:var(--text)}}
 .oc-input__btn:active{background:var(--wash-strong-pressed)}
 .oc-input__btn:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-input__steps{flex:none;display:flex;flex-direction:column;margin-right:calc(var(--space-2) * -1)}
 .oc-input__steps button{display:grid;place-items:center;width:16px;height:11px;padding:0;border:0;border-radius:2px;background:transparent;color:var(--text-secondary)}
-.oc-input__steps button:hover{background:var(--wash-strong-hover);color:var(--text)}
+@media (hover:hover){.oc-input__steps button:hover{background:var(--wash-strong-hover);color:var(--text)}}
 .oc-input__steps button:active{background:var(--wash-strong-pressed)}
 .oc-selectbox{position:relative;display:inline-flex;min-width:120px;vertical-align:middle}
 .oc-select{width:100%;color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans);text-align:left;cursor:default}
@@ -30,10 +30,10 @@
 .oc-combo>.oc-input>.oc-icon{cursor:default}
 .oc-textarea{display:block;width:100%;min-height:64px;padding:var(--space-3) var(--space-4);box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--field);color:var(--text);font:var(--weight-regular) var(--font-size-md)/var(--leading-body) var(--font-sans);resize:vertical}
 .oc-textarea::placeholder{color:var(--text-secondary);opacity:1}
-.oc-textarea:hover{border-color:var(--text)}
+@media (hover:hover){.oc-textarea:hover{border-color:var(--text)}}
 .oc-textarea:focus-visible,.oc-textarea.is-focus{border-color:var(--focus);outline:0;box-shadow:var(--ring)}
 .oc-textarea.is-invalid{border-color:var(--danger);box-shadow:inset 0 0 0 var(--border-w) var(--danger)}
-.oc-textarea.is-invalid:hover{border-color:var(--text)}
+@media (hover:hover){.oc-textarea.is-invalid:hover{border-color:var(--text)}}
 .oc-textarea.is-invalid:focus-visible{border-color:var(--danger);box-shadow:var(--ring)}
 .oc-textarea:disabled{border-style:dashed;border-color:var(--border-control);background:transparent;color:var(--text-disabled)}
 .oc-combo{position:relative;display:inline-flex}
@@ -45,17 +45,17 @@
 .oc-option[aria-selected="true"]{font-weight:var(--weight-bold)}
 .oc-option[aria-selected="true"] .oc-option__check{visibility:visible}
 .oc-option.is-disabled{color:var(--text-disabled);cursor:default}
-.oc-option:not(.is-disabled):hover,.oc-option.is-cursor{background:var(--wash-hover)}
+.oc-option.is-cursor{background:var(--wash-hover)}@media (hover:hover){.oc-option:not(.is-disabled):hover{background:var(--wash-hover)}}
 .oc-option:not(.is-disabled):active{background:var(--wash-pressed)}
 .oc-option--empty{padding-left:var(--space-4);color:var(--text-secondary)}
 .oc-check{position:relative;display:inline-flex;align-items:center;gap:var(--space-4);min-height:var(--row-h);color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans);cursor:default}
 .oc-check input{position:absolute;left:0;width:16px;height:16px;margin:0;opacity:0}
 .oc-check__box{flex:none;display:grid;place-items:center;width:16px;height:16px;box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-xs);background:var(--field);box-shadow:var(--shadow-xs);color:var(--text-on-accent)}
 .oc-check__box>*{visibility:hidden}
-.oc-check:hover .oc-check__box,.oc-check.is-hover .oc-check__box{border-color:var(--text)}
+.oc-check.is-hover .oc-check__box{border-color:var(--text)}@media (hover:hover){.oc-check:hover .oc-check__box{border-color:var(--text)}}
 .oc-check:active .oc-check__box{background:var(--surface-pressed)}
 .oc-check input:checked+.oc-check__box,.oc-check input[type="checkbox"]:indeterminate+.oc-check__box{border-color:var(--accent);background:var(--accent)}
-.oc-check:hover input:checked+.oc-check__box,.oc-check:hover input[type="checkbox"]:indeterminate+.oc-check__box{border-color:var(--accent-hover);background:var(--accent-hover)}
+@media (hover:hover){.oc-check:hover input:checked+.oc-check__box,.oc-check:hover input[type="checkbox"]:indeterminate+.oc-check__box{border-color:var(--accent-hover);background:var(--accent-hover)}}
 .oc-check:active input:checked+.oc-check__box,.oc-check:active input[type="checkbox"]:indeterminate+.oc-check__box{border-color:var(--accent-pressed);background:var(--accent-pressed)}
 .oc-check input:checked+.oc-check__box>*,.oc-check input[type="checkbox"]:indeterminate+.oc-check__box>*{visibility:visible}
 .oc-check input:focus-visible+.oc-check__box,.oc-check.is-focus .oc-check__box{outline:0;box-shadow:var(--ring)}
@@ -68,10 +68,10 @@
 .oc-switch input{position:absolute;left:0;width:32px;height:18px;margin:0;opacity:0}
 .oc-switch__track{flex:none;display:flex;align-items:center;width:32px;height:18px;padding:1px;box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-pill);background:var(--surface-pressed)}
 .oc-switch__knob{display:grid;place-items:center;width:14px;height:14px;border-radius:var(--radius-pill);background:var(--knob);box-shadow:0 0 0 1px var(--border-control),0 1px 2px rgba(0,0,0,.2);color:transparent;transition:translate var(--dur) var(--ease)}
-.oc-switch:hover .oc-switch__track{border-color:var(--text)}
+@media (hover:hover){.oc-switch:hover .oc-switch__track{border-color:var(--text)}}
 .oc-switch:active .oc-switch__track{background:color-mix(in srgb,var(--text) 14%,var(--surface-pressed))}
 .oc-switch input:checked+.oc-switch__track{border-color:var(--accent);background:var(--accent)}
-.oc-switch:hover input:checked+.oc-switch__track{border-color:var(--accent-hover);background:var(--accent-hover)}
+@media (hover:hover){.oc-switch:hover input:checked+.oc-switch__track{border-color:var(--accent-hover);background:var(--accent-hover)}}
 .oc-switch:active input:checked+.oc-switch__track{border-color:var(--accent-pressed);background:var(--accent-pressed)}
 .oc-switch input:checked+.oc-switch__track .oc-switch__knob{translate:14px 0;background:var(--knob);box-shadow:0 1px 2px rgba(0,0,0,.25);color:var(--accent)}
 .oc-switch input:focus-visible+.oc-switch__track,.oc-switch.is-focus .oc-switch__track{outline:0;box-shadow:var(--ring)}
@@ -82,14 +82,14 @@
 .oc-slider{appearance:none;width:100%;height:var(--control-h);margin:0;background:transparent;cursor:default}
 .oc-slider::-webkit-slider-runnable-track{height:4px;border-radius:var(--radius-pill);background:linear-gradient(to right,var(--accent) var(--oc-slider-pct,50%),var(--surface-pressed) var(--oc-slider-pct,50%));box-shadow:inset 0 0 0 1px var(--border-divider)}
 .oc-slider::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6px;box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-pill);background:var(--knob);box-shadow:0 1px 3px rgba(0,0,0,.25)}
-.oc-slider:not(:disabled):hover::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--focus-ring),0 1px 3px rgba(0,0,0,.25)}
+@media (hover:hover){.oc-slider:not(:disabled):hover::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--focus-ring),0 1px 3px rgba(0,0,0,.25)}}
 .oc-slider:focus-visible{outline:0}
 .oc-slider:focus-visible::-webkit-slider-thumb,.oc-slider.is-focus::-webkit-slider-thumb{outline:0;box-shadow:var(--ring)}
 .oc-slider:disabled::-webkit-slider-runnable-track{background:repeating-linear-gradient(to right,var(--text-disabled) 0 4px,transparent 4px 8px)}
 .oc-slider:disabled::-webkit-slider-thumb{border:var(--border-w) dashed var(--text-disabled)}
 .oc-seg{display:inline-flex;gap:2px;height:var(--control-h);padding:2px;box-sizing:border-box;border:0;border-radius:var(--radius-control);background:var(--surface-bar)}
 .oc-seg__opt{display:inline-flex;align-items:center;gap:var(--space-2);padding:0 var(--space-4);border:var(--border-w) solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--text-secondary);font:var(--weight-semibold) var(--font-size-sm)/1 var(--font-sans);white-space:nowrap;cursor:default}
-.oc-seg__opt:hover{background:var(--wash-hover);color:var(--text)}
+@media (hover:hover){.oc-seg__opt:hover{background:var(--wash-hover);color:var(--text)}}
 .oc-seg__opt:active{background:var(--wash-pressed)}
 .oc-seg__opt[aria-checked="true"]{border-color:var(--border-control);background:var(--surface);box-shadow:var(--shadow-xs);color:var(--text);font-weight:var(--weight-bold)}
 .oc-seg__opt:focus-visible{outline:0;box-shadow:var(--ring)}
@@ -97,16 +97,16 @@
 .oc-seg.is-disabled .oc-seg__opt{color:var(--text-disabled)}
 .oc-seg.is-disabled .oc-seg__opt[aria-checked="true"]{border:var(--border-w) dashed var(--text-disabled);background:transparent}
 .oc-chip{display:inline-flex;align-items:center;gap:var(--space-2);height:var(--control-h-sm);padding:0 var(--space-4);box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--surface);color:var(--text);font:var(--weight-semibold) var(--font-size-sm)/1 var(--font-sans);white-space:nowrap;cursor:default}
-button.oc-chip:hover,.oc-chip.is-hover{background:var(--surface-hover)}
+.oc-chip.is-hover{background:var(--surface-hover)}@media (hover:hover){button.oc-chip:hover{background:var(--surface-hover)}}
 button.oc-chip:active{background:var(--surface-pressed)}
 .oc-chip.is-selected{padding-left:var(--space-3);border-color:var(--accent);background:var(--accent);color:var(--text-on-accent)}
-button.oc-chip.is-selected:hover{border-color:var(--accent-hover);background:var(--accent-hover)}
+@media (hover:hover){button.oc-chip.is-selected:hover{border-color:var(--accent-hover);background:var(--accent-hover)}}
 button.oc-chip.is-selected:active{border-color:var(--accent-pressed);background:var(--accent-pressed)}
 .oc-chip:focus-visible,.oc-chip.is-focus{outline:0;box-shadow:var(--ring)}
 .oc-chip.is-selected:focus-visible{box-shadow:var(--ring-gap)}
 .oc-chip:disabled,.oc-chip.is-disabled{border-style:dashed;background:transparent;color:var(--text-disabled);pointer-events:none}
 .oc-chip__x{display:grid;place-items:center;width:16px;height:16px;margin-right:calc(var(--space-3) * -1);padding:0;border:0;border-radius:var(--radius-pill);background:transparent;color:var(--text-secondary)}
-.oc-chip__x:hover{background:var(--wash-strong-hover);color:var(--text)}
+@media (hover:hover){.oc-chip__x:hover{background:var(--wash-strong-hover);color:var(--text)}}
 .oc-chip__x:active{background:var(--wash-strong-pressed)}
 .oc-chip__x:focus-visible{outline:0;box-shadow:var(--ring)}
 /* Colour picker: saturation and brightness field, hue bar, hex value */
@@ -126,7 +126,7 @@ button.oc-chip.is-selected:active{border-color:var(--accent-pressed);background:
 .oc-swatches{display:flex;flex-wrap:wrap;gap:6px;padding:4px}
 .oc-swatches>*{position:relative;display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;color:var(--text-secondary);cursor:pointer}
 /* A colour cannot step darker without being another colour: it gets a thin ring on hover and a thicker one pressed. */
-.oc-swatches>:hover{box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--text-secondary)}
+@media (hover:hover){.oc-swatches>:hover{box-shadow:0 0 0 2px var(--surface),0 0 0 3px var(--text-secondary)}}
 .oc-swatches>:active{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text-secondary)}
 .oc-swatches>.is-on{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--text)}
 .oc-swatches>:focus-visible{outline:0;box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--focus)}
@@ -155,7 +155,7 @@ html[data-touch] .oc-swatches>*{width:30px;height:30px}
 .oc-cal{width:238px;font-size:var(--font-size-sm)}
 .oc-cal__head{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--space-2)}
 .oc-cal__title{height:var(--control-h-sm);padding:0 var(--space-4);border:0;border-radius:var(--radius-sm);background:transparent;color:var(--text);font:var(--weight-bold) var(--font-size-md)/1 var(--font-sans);cursor:default}
-.oc-cal__title:hover{background:var(--wash-hover)}
+@media (hover:hover){.oc-cal__title:hover{background:var(--wash-hover)}}
 .oc-cal__title:active{background:var(--wash-pressed)}
 .oc-cal__title:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-cal__grid>[role="row"]{display:grid;grid-template-columns:repeat(7,1fr)}
@@ -163,13 +163,13 @@ html[data-touch] .oc-swatches>*{width:30px;height:30px}
 .oc-cal__grid [role="gridcell"]{display:grid}
 /* A day, a month, an hour or a minute that can be picked. */
 .oc-cal__pick{position:relative;height:30px;padding:0;box-sizing:border-box;border:var(--border-w) solid transparent;border-radius:var(--radius-sm);background:transparent;color:var(--text);font:var(--weight-regular) var(--font-size-sm)/1 var(--font-sans);font-variant-numeric:tabular-nums;cursor:default}
-.oc-cal__pick:hover{background:var(--wash-hover)}
+@media (hover:hover){.oc-cal__pick:hover{background:var(--wash-hover)}}
 .oc-cal__pick:active{background:var(--wash-pressed)}
 .oc-cal__pick:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-cal__pick.is-out{color:var(--text-secondary)}
 .oc-cal__pick.is-today{border-color:var(--border-control);font-weight:var(--weight-bold)}
 .oc-cal__pick.is-on{background:var(--accent);color:var(--text-on-accent);font-weight:var(--weight-bold)}
-.oc-cal__pick.is-on:hover{background:var(--accent-hover)}
+@media (hover:hover){.oc-cal__pick.is-on:hover{background:var(--accent-hover)}}
 .oc-cal__pick.is-on:active{background:var(--accent-pressed)}
 /* Inside, in the accent's own text colour: a column would cut off a ring around it. */
 .oc-cal__pick.is-on:focus-visible{box-shadow:inset 0 0 0 1px var(--accent),inset 0 0 0 3px var(--text-on-accent)}

@@ -58,7 +58,7 @@ export function Combobox({ options = [], value, onChange, onCreate, placeholder,
         <Icon name="chevron-down" />
       </span>
       {open && (
-        <Floating anchor={host} matchWidth><ul className="oc-listbox" role="listbox">
+        <Floating anchor={host} matchWidth onDismiss={() => { setOpen(false); setQuery(""); }}><ul className="oc-listbox" role="listbox">
           {shown.length ? shown.map((o, i) => (
             <li key={o.value} role="option" aria-selected={o.value === value} className={cx("oc-option", i === cursor && "is-cursor")}
               onMouseDown={e => { e.preventDefault(); pick(o); }} onMouseEnter={() => setCursor(i)}>

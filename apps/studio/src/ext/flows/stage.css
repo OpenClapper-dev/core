@@ -35,13 +35,13 @@
 /* The divider between the stage and the lanes: dragged to share the room. */
 .fl-split { flex: none; height: 7px; cursor: row-resize; position: relative; background: var(--surface-sunken); border-block: var(--border-w) solid var(--border-divider); touch-action: none; }
 .fl-split::after { content: ""; position: absolute; left: 50%; top: 2px; width: 36px; height: 1px; margin-left: -18px; border-block: var(--border-w) solid var(--border-control); }
-.fl-split:hover, .fl-split.is-drag { background: var(--accent-tint); }
+.fl-split.is-drag { background: var(--accent-tint); } @media (hover: hover) { .fl-split:hover { background: var(--accent-tint); } }
 .fl-split:active { background: var(--selection-pressed); }
 /* The palette: a light track per row, dragged onto the paper. */
 .fl-pal { list-style: none; margin: 0; padding: var(--space-2); display: grid; gap: var(--space-1); }
 .fl-pal li { display: flex; align-items: center; gap: var(--space-3); min-height: 40px; padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); font-size: var(--font-size-sm); touch-action: none; }
 .fl-pal li.can-drag { cursor: grab; }
-.fl-pal li.can-drag:hover { background: var(--wash-hover); }
+@media (hover: hover) { .fl-pal li.can-drag:hover { background: var(--wash-hover); } }
 .fl-pal li.can-drag:active:not(:has(:is(button, input, a, [role=button]):active)) { background: var(--wash-pressed); }
 .fl-pal li.is-cam { opacity: .6; }
 .fl-pal__dot { flex: none; align-self: stretch; width: 4px; border-radius: 2px; background: var(--track-c, var(--text-secondary)); }
@@ -64,7 +64,7 @@
 /* The view's controls (#426): turn and zoom, over the paper's corner. */
 .fl-st__view { position: absolute; right: var(--space-3); bottom: var(--space-3); z-index: 4; display: flex; align-items: center; gap: var(--space-1); padding: 2px var(--space-2); border: var(--border-w) solid var(--border-window); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-toast); }
 .fl-st__now { min-width: 44px; height: var(--control-h-sm); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text); font: var(--weight-medium) var(--font-size-sm)/1 var(--font-mono); font-variant-numeric: tabular-nums; cursor: pointer; }
-.fl-st__now:hover:not(:disabled) { background: var(--wash-strong-hover); }
+@media (hover: hover) { .fl-st__now:hover:not(:disabled) { background: var(--wash-strong-hover); } }
 .fl-st__now:active:not(:disabled) { background: var(--wash-strong-pressed); }
 .fl-st__now:disabled { cursor: default; color: var(--text-secondary); }
 /* The paper size dialog (#426): two sides and where the drawing sits. */

@@ -1,7 +1,7 @@
 // What a script's scenes and names stand for in the project (docs/features/script.md, "What the script is linked to"): read
 // from what the last breakdown settled and from the tags linked by hand, never from the text itself.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { definitionsAmong, isBreakdownType, nameKey, namesIn, sceneMarks, systemDef, type Name, type NameType, type ProjectFile, type SceneMark, type ScriptElement } from "@openclapper/model";
+import { definitionsAmong, isBreakdownType, knownCharacters, mentionsOf, nameKey, namesIn, sceneMarks, systemDef, type Mention, type Name, type NameType, type ProjectFile, type SceneMark, type ScriptElement } from "@openclapper/model";
 import * as api from "../api";
 import type { Breakdown, FileRec } from "../api";
 import * as store from "../files";
@@ -25,7 +25,9 @@ export interface Links {
   /** Whether the script was broken down: before that nothing is new. */
   broken: boolean;
   /** Everything the script names. */
-  names: Name[]; marks: ReadonlyMap<string, SceneMark>;
+  names: Name[];
+  /** Where the action names a known character without a tag. */
+  mentions: Mention[]; marks: ReadonlyMap<string, SceneMark>;
   /** The file words stand for: the one a tag was linked to by hand, else the one a breakdown gave them. */
   fileOf: (type: NameType, text: string, linked?: string | null) => FileRec | null;
   sceneFile: (heading: string) => FileRec | null;
@@ -34,8 +36,10 @@ export function useLinks(els: readonly ScriptElement[], files: readonly FileRec[
   const map = useMemo(() => store.byId(files), [files]);
   return useMemo(() => {
     const state = b?.state ?? null, live = (id: string) => map.has(id), names = namesIn(els, live);
+    // Also what the script called a character before its file was renamed.
+    const called = Object.entries(state?.names ?? {}).flatMap(([key, l]) => (key.startsWith("character:") && !l.gone && live(l.file) ? [{ name: l.name }] : []));
     return {
-      files, map, broken: !!state, names, marks: sceneMarks(els, state, live, names),
+      files, map, broken: !!state, names, mentions: mentionsOf(els, knownCharacters(names, [...files.filter((f) => f.type === "character" && !f.internal_of).map((f) => ({ name: f.name, label: labelOf(f) })), ...called])), marks: sceneMarks(els, state, live, names),
       fileOf: (type, text, linked) => map.get(linked ?? "") ?? map.get(state?.names[nameKey(type, text)]?.file ?? "") ?? null,
       sceneFile: (id) => { const l = state?.scenes[id]; return l && !l.gone ? map.get(l.file) ?? null : null; },
     };

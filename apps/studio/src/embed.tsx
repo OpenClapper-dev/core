@@ -3,7 +3,7 @@
 // No desktop, no taskbar: the app around it has its own header, and opens the files a board leads to (`&opens=photo,shot`:
 // the types it has a page for; elsewhere.ts). The session arrives as the cookie the web route set (GET /api/web).
 import { useEffect, useState } from "preact/hooks";
-import { EmptyState, sheetsFor, Spinner, type DockSheets } from "@openclapper/design";
+import { EmptyState, sheetsFor, Spinner, stepBack, type DockSheets } from "@openclapper/design";
 import * as api from "./api";
 import { Editing as EditingBoard } from "./apps/BoardApp";
 import { Editing } from "./apps/SketchApp";
@@ -79,7 +79,7 @@ export function EmbedEditor({ kind, id, theme, opens }: { kind: CoreKind; id: st
   return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.live} me={user.me.user} sheets={sheets} />;
 }
 
-declare global { interface Window { /** For the app around the page: closes the editor, then posts "closed". */ openclapperClose?: () => void; ReactNativeWebView?: { postMessage: (data: string) => void } } }
+declare global { interface Window { /** For the app around the page: closes the editor, then posts "closed". */ openclapperClose?: () => void; /** Android's back: closes the innermost thing that is open here and posts "stepped", or posts "back" when nothing is. */ openclapperBack?: () => void; ReactNativeWebView?: { postMessage: (data: string) => void } } }
 
 /**
  * The app closes its web view without a word to the page (no `pagehide`): it asks first, the editor goes as a window
@@ -89,6 +89,7 @@ declare global { interface Window { /** For the app around the page: closes the 
 function useClosing(last: () => Promise<unknown>): boolean {
   const [closing, setClosing] = useState(false);
   useEffect(() => { window.openclapperClose = () => { (document.activeElement as HTMLElement | null)?.blur(); setTimeout(() => setClosing(true)); }; return () => { delete window.openclapperClose; }; }, []);
+  useEffect(() => { window.openclapperBack = () => window.ReactNativeWebView?.postMessage(stepBack() ? "stepped" : "back"); return () => { delete window.openclapperBack; }; }, []);
   useEffect(() => { if (closing) void last().then(() => window.ReactNativeWebView?.postMessage("closed")); }, [closing]);
   return closing;
 }
