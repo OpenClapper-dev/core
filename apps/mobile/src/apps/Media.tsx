@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { stackCollections } from "@openclapper/model";
+import { byTime, stackCollections } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { countOf } from "../browse/kinds";
 import { photosIn, takenOf } from "../browse/listing";
@@ -65,8 +65,8 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
   const search = useSearch("photos");
   useBack(picked ? () => setPicked(null) : search.open ? search.close : back, active);
   const collections = here ? [] : shelf.files.filter((f) => f.type === "collection" && shelf.photos(f.id).length > 0);
-  const photos = here ? photosIn(shelf.files, here.id) : shelf.files.filter((f) => f.type === "photo").sort((a, b) => takenOf(a).localeCompare(takenOf(b)));
-  const sketches = here || picked ? [] : shelf.files.filter((f) => f.type === "sketch").sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
+  const photos = here ? photosIn(shelf.files, here.id) : shelf.files.filter((f) => f.type === "photo").sort((a, b) => byTime(takenOf(a), takenOf(b)));
+  const sketches = here || picked ? [] : shelf.files.filter((f) => f.type === "sketch").sort((a, b) => byTime(b.updated_at ?? b.created_at, a.updated_at ?? a.created_at));
   const items = stackCollections([...collections, ...sketches, ...photos.reverse()], { photosOf: (c) => shelf.photos(c.id), matches: shelf.matches(search.q), spread: spread || !!picked });
   const list = items.filter((f) => f.type === "photo").map((f) => f.id);
   // The server names it from the project's pattern (#548): unique, whatever was renamed or deleted.

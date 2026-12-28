@@ -38,10 +38,12 @@ export function sortFiles<F extends { id: string; name: string; created_at: stri
 
 /** How many files an app's start screen lists; Files has them all. */
 export const START_FILES = 24;
+/** Two moments as the server writes them (ISO, UTC), the earlier first. Not `localeCompare`: on the tablet it took 170 ms for a thousand photos, this 2. */
+export const byTime = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 /** The files changed last first: what a start screen lists. */
 export const changedLast = <F extends { created_at: string; updated_at?: string | null }>(files: readonly F[]): F[] => {
   const changed = (f: F) => f.updated_at ?? f.created_at;
-  return [...files].sort((a, b) => changed(b).localeCompare(changed(a)));
+  return [...files].sort((a, b) => byTime(changed(b), changed(a)));
 };
 
 /** Whether a list can be grouped by this property: every file has at most one value of it, and files share values. */

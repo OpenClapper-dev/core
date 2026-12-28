@@ -1,4 +1,4 @@
-import { filesBelow, holdersOf, sortFiles, stackCollections } from "@openclapper/model";
+import { byTime, filesBelow, holdersOf, sortFiles, stackCollections } from "@openclapper/model";
 
 /**
  * What the phone's Files lists (docs/features/phone-app.md, "Files"), put together from the shared browser's rules
@@ -16,7 +16,7 @@ export const offeredBy = (type: string | null) => (f: { type: string }) => !type
 
 export const takenOf = (f: Listed) => f.photo?.taken_at ?? f.created_at;
 /** A collection's photos, the older first. */
-export const photosIn = <F extends Listed>(files: readonly F[], collection: string): F[] => files.filter((f) => f.type === "photo" && f.container === collection).sort((a, b) => takenOf(a).localeCompare(takenOf(b)));
+export const photosIn = <F extends Listed>(files: readonly F[], collection: string): F[] => files.filter((f) => f.type === "photo" && f.container === collection).sort((a, b) => byTime(takenOf(a), takenOf(b)));
 
 /**
  * The files at one place. `type`: narrowed to it, with only the folders that hold something of it. `flat`: all of the
