@@ -101,7 +101,7 @@ async function changeOne<T>(r: Root, id: string, run: () => Promise<T>): Promise
   try { return await run(); } finally { await loadFiles(r, [id]); }
 }
 
-export const create = (r: Root, type: string, more: { id?: string; name?: string; container?: string | null; body?: Record<string, unknown>; refs?: { kind: string; to: string }[] } = {}) => {
+export const create = (r: Root, type: string, more: { id?: string; name?: string; container?: string | null; body?: Record<string, unknown>; refs?: { kind: string; to: string; data?: Record<string, unknown> | null }[] } = {}) => {
   const { id = crypto.randomUUID(), ...rest } = more;
   return changeOne(r, id, () => api.createFile(r, id, { type, ...rest }));
 };

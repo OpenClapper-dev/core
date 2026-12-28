@@ -15,13 +15,12 @@ import {
   minutesNow, newBlockRow, newShotRow, openingFilter, parseClock, planDay, planEntries, rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, shownOn, slotProblem, sortedRows, SHOT_STATES, stateCounts, STATE_LABELS,
   type KeptFilter, type Light, type ListFilter, type ShotListRow, type ShotState,
 } from "@openclapper/model";
-import * as api from "../api";
 import type { FileRec } from "../api";
 import { useRemembered, type BrowserSession } from "../browser";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
 import { FILES, openFile } from "../fileOps";
-import { bin, byId, create, loadFiles, rename, useRoot } from "../files";
+import { bin, byId, create, rename, useRoot } from "../files";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { confirm, contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
@@ -45,9 +44,7 @@ async function duplicateForNext(f: FileRec): Promise<void> {
   const id = crypto.randomUUID(), { doc } = listOf(f);
   const fresh = { ...doc, date: addDays(doc.date, 1), rows: doc.rows.map((r) => ({ ...r, state: "left" as const })) };
   try {
-    await create({ project: f.project_id! }, "shotlist", { id, name: `${f.name} copy`.slice(0, 120), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown> });
-    await api.putFile(id, { refs: shotListRefs(fresh) });
-    await loadFiles({ project: f.project_id! }, [id]);
+    await create({ project: f.project_id! }, "shotlist", { id, name: `${f.name} copy`.slice(0, 120), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown>, refs: shotListRefs(fresh) });
     toast("Duplicated for the day after");
   } catch (e) { toastError(e); }
 }
