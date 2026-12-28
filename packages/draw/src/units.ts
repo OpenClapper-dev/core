@@ -28,6 +28,7 @@ export const toStore = (o: Obj, reach = REACH): DrawObject => {
   const { pts, ...rest } = o;
   const out: DrawObject = { ...rest, x: within(round(o.x, 6), -reach, reach), y: within(round(o.y, 6), -reach, reach), w: within(round(o.w, 6), 0, 2 * reach), h: within(round(o.h, 6), 0, 2 * reach), width: within(round(o.width, 3), 0, 200) };
   if (rest.size !== undefined) out.size = within(round(rest.size, 4), 0.01, TEXT_SIZE_MAX);
+  if (rest.view) out.view = rest.view.map((v) => round(v, 6)) as DrawObject["view"];
   if (pts) out.pts = pts.flatMap((q) => [round(q[0], 4), round(q[1], 4)]);
   for (const k of Object.keys(out) as (keyof DrawObject)[]) if (out[k] === undefined) delete out[k];
   return out;

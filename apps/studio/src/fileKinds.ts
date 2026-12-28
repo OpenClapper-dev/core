@@ -24,6 +24,9 @@ const LOOK: Record<string, { glyph: IconName; color: number }> = {
   naming: { glyph: "edit", color: 0 },
   // Types of later steps, named already by properties and naming patterns.
   sketch: { glyph: "brush", color: 7 },
+  // One app opens both; they share Sketch's colour, since every app colour is taken, and are told apart by the glyph.
+  composition: { glyph: "composition", color: 7 },
+  template: { glyph: "template", color: 7 },
   board: { glyph: "board", color: 13 },
   preset: { glyph: "lens", color: 8 },
   set: { glyph: "home", color: 2 },

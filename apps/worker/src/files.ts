@@ -1,5 +1,5 @@
 import {
-  BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, MAX_BULK, MAX_CONTAINER_DEPTH, MAX_FILE_NAME,
+  BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH, MAX_FILE_NAME,
   insideError, nameError, placementError, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { tellRoom } from "./live.ts";
@@ -31,7 +31,7 @@ interface FileRow {
   ph_original?: number | null; ph_preview?: number | null; ph_thumbnail?: number | null; ph_aov_h?: number | null; ph_aov_v?: number | null; ph_aov_source?: string | null; ph_device?: string | null; ph_frame?: string | null; ph_frames?: string | null; ph_taken_hidden?: number | null;
 }
 /** Everything but the body: a list never carries bodies unless asked. */
-const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board', 'progression', 'timeline') THEN coalesce((SELECT re.at FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail'), '') END AS rendered, CASE WHEN f.type = 'script' THEN (SELECT b.id FROM breakdowns b WHERE b.file_id = f.id ORDER BY b.at DESC, b.rowid DESC LIMIT 1) END AS breakdown";
+const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.internal_of, f.fixed, f.created_at, f.updated_at, f.created_by, f.deleted_at, f.deleted_with, f.lock_by, f.lock_until, f.body_version, CASE WHEN f.type IN ('sketch', 'board', 'composition', 'template', 'progression', 'timeline') THEN coalesce((SELECT re.at FROM renders re WHERE re.file_id = f.id AND re.part = 'thumbnail'), '') END AS rendered, CASE WHEN f.type = 'script' THEN (SELECT b.id FROM breakdowns b WHERE b.file_id = f.id ORDER BY b.at DESC, b.rowid DESC LIMIT 1) END AS breakdown";
 /** A photo's facts next to its file: joined into every list and single read, so Media needs one request. */
 const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden";
 const PHOTO_JOIN = "LEFT JOIN photos ph ON ph.file_id = f.id";
@@ -56,7 +56,7 @@ function toApi(f: FileRow, withBody: boolean) {
     lock: locked ? { by: f.lock_by, until: f.lock_until } : null,
     body_version: f.body_version,
     ...(withBody ? { body: parseBody(f) } : {}),
-    // A sketch, a board, a progression or a timeline: whether an editor stored its picture and thumbnail, and when they were made.
+    // A sketch, a board, a composition, a template, a progression or a timeline: whether an editor stored its picture and thumbnail, and when they were made.
     ...(f.rendered != null ? { rendered: !!f.rendered } : {}), ...(f.rendered ? { rendered_at: f.rendered } : {}),
     // A script: its last breakdown, so whoever shows it knows when there is another.
     ...(f.type === "script" ? { breakdown: f.breakdown ?? null } : {}),
@@ -197,14 +197,29 @@ async function assertRefTargets(env: Env, root: { projectId: string | null; user
 }
 
 /**
+ * No circles (#616): a composition or a template that comes to itself by what is placed in it, the template it is made
+ * from or what it swaps in is refused. Files in the recycle bin count, since they may come back.
+ */
+async function assertNoCircle(env: Env, id: string, t: FileType, refs: readonly Ref[]): Promise<void> {
+  if (!isCompositionType(t.type) || !refs.length) return;
+  const by = await env.DB.prepare(
+    `WITH RECURSIVE holds(start, id) AS (
+       SELECT value, value FROM json_each(?1)
+       UNION SELECT h.start, r.to_file FROM holds h JOIN files f ON f.id = h.id AND f.type IN ('composition', 'template') JOIN refs r ON r.from_file = h.id AND r.kind IN ('placed', 'target'))
+     SELECT h.start, f.name FROM holds h LEFT JOIN files f ON f.id = h.start WHERE h.id = ?2 LIMIT 1`,
+  ).bind(JSON.stringify([...new Set(refs.map((r) => r.to))]), id).first<{ start: string; name: string | null }>();
+  if (by) throw new HttpError(400, by.start === id ? `a ${t.label.toLowerCase()} cannot be placed in itself` : `"${by.name ?? "a file"}" holds this ${t.label.toLowerCase()}, so it cannot be used in it`);
+}
+
+/**
  * Bodies that name files (a board's placed ones, a timeline's clips) let go of those that are gone for good, or were never of this root: the
- * reference is dropped and the body says so, so a stale save goes through. One in the recycle bin stays: it may come back.
+ * reference is dropped and the body says so, so a stale save goes through. One in the recycle bin stays: it may come back. So does the photo a sketch is drawn on: its body has no other word for it.
  */
 export async function letGo(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, save: { body: Body; refs: Ref[] | null }): Promise<void> {
   if (!t.forget || !save.refs?.length) return;
   const { results } = await env.DB.prepare(`SELECT t.id FROM files t WHERE t.id IN (SELECT value FROM json_each(?1)) AND ${inRoot("t", 2)}`)
     .bind(JSON.stringify(save.refs.map((r) => r.to)), root.projectId, root.userId).all<{ id: string }>();
-  const there = new Set(results.map((r) => r.id)), gone = new Set(save.refs.map((r) => r.to).filter((id) => !there.has(id)));
+  const there = new Set(results.map((r) => r.id)), gone = new Set(save.refs.filter((r) => r.kind !== "base" && !there.has(r.to)).map((r) => r.to));
   if (gone.size) { save.body = t.forget(save.body, gone); save.refs = save.refs.filter((r) => !gone.has(r.to)); }
 }
 
@@ -492,6 +507,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (save) await letGo(env, root, t, save);
     // Some references point only at certain types (a progression shows pictures only); a missing target is accepted.
     if (save?.refs && t.refTargets) await assertRefTargets(env, root, t, save.refs);
+    if (save?.refs) await assertNoCircle(env, fid, t, save.refs);
     // An optics preset changes additively only: lenses frames use stay.
     if (t.type === "preset" && stored && save && b.body !== undefined) await assertPresetChange(env, fid, parseBody(stored) as unknown as PresetBody, save.body as unknown as PresetBody);
 

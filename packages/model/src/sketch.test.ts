@@ -4,7 +4,7 @@ import { textDrawing } from "./drawing.ts";
 import { drawObjectError, KEPT_COLOURS, keepColour } from "./objects.ts";
 import { emptySketch, paperSize, resizePaper, sketchError, sketchRefs, type SketchBody } from "./sketch.ts";
 
-const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b", Q = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6c";
+const P = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
 const obj = (more: Record<string, unknown> = {}) => ({ id: "o1", kind: "rect", name: "Box", x: 0.1, y: 0.1, w: 0.2, h: 0.2, stroke: 1, width: 2, opacity: 1, visible: true, locked: false, ...more });
 const asBody = (b: SketchBody) => b as unknown as Record<string, unknown>;
 
@@ -15,11 +15,11 @@ test("an empty sketch is valid: a transparent paper", () => {
 
 test("a sketch is drawn on a paper or on one photo, its base reference; it has no frames and holds no placed files", () => {
   const photo = { ...emptySketch(), surface: { kind: "photo" } } as SketchBody;
-  assert.equal(sketchError(asBody(photo), sketchRefs(P)), null);
-  assert.match(sketchError(asBody(photo), sketchRefs(null))!, /one base reference/);
-  assert.match(sketchError(asBody(emptySketch()), sketchRefs(P))!, /no base photo/);
-  assert.match(sketchError({ ...asBody(photo), frames: [] }, sketchRefs(P))!, /no "frames"/);
-  assert.match(sketchError({ ...asBody(emptySketch()), objects: [obj({ kind: "file", file: Q })] }, [])!, /on a board only/);
+  assert.equal(sketchError(asBody(photo), sketchRefs(P, [])), null);
+  assert.match(sketchError(asBody(photo), sketchRefs(null, []))!, /one base reference/);
+  assert.match(sketchError(asBody(emptySketch()), sketchRefs(P, []))!, /no base photo/);
+  assert.match(sketchError({ ...asBody(photo), frames: [] }, sketchRefs(P, []))!, /no "frames"/);
+  assert.match(sketchError({ ...asBody(emptySketch()), objects: [obj({ kind: "area" })] }, [])!, /on a board only/);
 });
 
 test("objects are checked: ids, kinds, groups, pens, looks", () => {

@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { checkFile, fileType } from "./index.ts";
+import { seat, type Rect } from "./composition.ts";
 import type { DrawObject } from "./objects.ts";
 import {
-  curveOf, edgeFrom, stageTheme,
+  compositionBox, compositionSize, curveOf, detachClip, edgeFrom, positionOf, stageTheme, tracksError,
   addOver, chaptersOf, clipOf, coverTime, drawnClip, emptyTracks, fileClip, forgetInTracks, freeFor, hasClips, holdKey, insertClips, inSequence, keyTimes, lengthOf, masterError, moveClips, moveKey, pictureBox, placementAt, placeholderClip,
   endingAt, remapTracks, removeClips, removeKey, restackClip, setKey, setValue, shapeAt, splitClips, stageAt, tracksRefs, trackOf, trimClip, valueAt, type Clip, type Track, type TracksBody,
 } from "./tracks.ts";
@@ -226,4 +227,27 @@ test("at the end of a selected clip its last moment is on the stage, and what wa
   assert.equal(see(2000, ["b"]), "b1000");
   assert.equal(see(999, ["a"]), "a999,over499");
   assert.equal(stageAt(b, 1000, true)[0].at.size, 2);
+});
+
+test("a composition stands by a point of its plane: it is as large as drawn, and stays when its original grows", () => {
+  const box: Rect = [0, 0, 0.192, 0.108], stage = 16 / 9, at = { x: 0.5, y: 0.5, size: 1, rot: 0 };
+  const b = compositionBox(at, box, undefined, stage);
+  assert.ok(Math.abs(b.w - 0.1) < 1e-9 && Math.abs(b.h - 0.1) < 1e-9 && Math.abs(b.x - 0.45) < 1e-9);
+  const grown = compositionBox({ ...at, rot: 40 }, [0, 0, 0.4, 0.3], [0.096, 0.054], stage), p = positionOf(grown, [0, 0, 0.4, 0.3], [0.096, 0.054], stage);
+  assert.ok(Math.abs(p[0] - 0.5) < 1e-9 && Math.abs(p[1] - 0.5) < 1e-9);
+  assert.ok(Math.abs(compositionSize(box, stage, "fit") - 10) < 1e-9);
+});
+
+test("a composition's clip taken apart: each part goes where the whole took it", () => {
+  const box: Rect = [0, 0, 0.4, 0.2], stage = 16 / 9, part = (id: string, x: number): DrawObject => ({ id, kind: "rect", name: id, x, y: 0, w: 0.1, h: 0.2, stroke: 1, width: 2, opacity: 1, visible: true, locked: false });
+  const c: Clip = { ...fileClip("c", "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a01", 500, 2000), keys: { place: [{ at: 0, v: [0.2, 0.5] }, { at: 1000, v: [0.8, 0.5] }], rot: [{ at: 0, v: 0 }, { at: 1000, v: 90 }], size: [{ at: 0, v: 1 }, { at: 1000, v: 2 }] } };
+  let n = 0;
+  const d = { objects: [part("l", 0), part("r", 0.3)], box }, out = detachClip(c, d, stage, () => `n${n++}`);
+  assert.deepEqual(out.map((x) => [x.kind, x.at, x.ms, x.name]), [["drawn", 500, 2000, "l"], ["drawn", 500, 2000, "r"]]);
+  for (const t of [0, 1000, 1500]) out.forEach((x, i) => {
+    const whole = placementAt(c, t), o = seat(d.objects[i], box, compositionBox(whole, box, undefined, stage), stage), s = shapeAt(x, placementAt(x, t));
+    for (const k of ["x", "y", "w", "h", "width"] as const) assert.ok(Math.abs(o[k] - s[k]) < 1e-6, `${k} at ${t}: ${s[k]} is not ${o[k]}`);
+  });
+  const body = { ...emptyTracks(stage), tracks: out.map((x, i) => ({ id: `t${i}`, name: `T${i}`, clips: [x] })) };
+  assert.equal(tracksError("progression", body as never, []), null);
 });

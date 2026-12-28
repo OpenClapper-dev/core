@@ -217,7 +217,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
     const { doc: b, baseId: bid } = latest.current;
     setStatus("saving");
     try {
-      seen.current = (await saveFile(file.id, { body: b, refs: sketchRefs(bid) }, holder)).updated_at;
+      seen.current = (await saveFile(file.id, { body: b, refs: sketchRefs(bid, b.objects) }, holder)).updated_at;
       const input = { page: page.current ?? document, body: b, base: baseOf(bid ? byId.get(bid) : undefined) };
       const [render, thumb] = [await renderSketch(input, 2048), await renderSketch(input, 400)];
       await api.putRender(file.id, "render", render, holder);

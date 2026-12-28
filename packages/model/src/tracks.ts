@@ -1,12 +1,14 @@
 /**
  * Things over time on a stage (docs/features/timeline.md, #611): the one model of a shot's progression and a project's
  * timeline. A stage with an aspect ratio, tracks (the first is behind, the last in front), and on each track clips with a
- * start and a length that never overlap. A clip shows a file (a photo, a sketch, in a timeline also a whole shot), one
+ * start and a length that never overlap. A clip shows a file (a photo, a sketch, a composition, in a timeline also a whole shot), one
  * drawn object kept in the clip, or, in a timeline, a placeholder. Where it stands (position, size, rotation, opacity)
  * is one value each, or keyframes. Pure: the Worker checks with it, the Studio edits and plays, the phone plays.
  */
 import type { Ref } from "./files.ts";
 import { TEXT_SIZE } from "./drawing.ts";
+import { BOARD_UNIT } from "./board.ts";
+import { seat, type Drawing, type Spot, type Rect } from "./composition.ts";
 import { drawObjectError, keptColoursError, type DrawObject } from "./objects.ts";
 import type { Colour } from "./properties.ts";
 
@@ -31,7 +33,9 @@ const LATEST = 36_000_000;
 /** How long a new clip lasts when the account does not say otherwise. */
 export const DEFAULT_CLIP_MS = 2000;
 export const STAGE_ASPECT = 16 / 9;
-/** A clip's size: 1 is a picture that fits the stage whole, or an object as it was drawn. */
+/** How wide a stage is in px of what is drawn: a composition px for px (#616). */
+export const STAGE_PX = 1920;
+/** A clip's size: 1 is a picture that fits the stage whole, or an object or a composition as it was drawn. */
 export const CLIP_SIZE = { min: 0.01, max: 50 } as const;
 /** How far from the stage's corner a clip's middle may lie, in stages. */
 const REACH = 10;
@@ -63,6 +67,8 @@ export interface Clip extends Placement {
   file?: string | null;
   /** A photo cut to one of its frames (framing.ts, `throughFrame`). */
   frame?: string;
+  /** A composition: the point of its plane that stands at the clip's position and that it turns around, so it stays where it is when its original grows. */
+  mid?: [number, number];
   /** The shot's progression it plays (absent: what the shot is shown by), and how far into it the clip starts, in ms. */
   progression?: string; from?: number;
   drawn?: Drawn;
@@ -120,7 +126,7 @@ function placeError(p: { place?: unknown[]; size?: unknown; rot?: unknown; opaci
   return "opacity" in p && !num(p.opacity, 0, 1) ? "a clip's opacity is 0 to 1" : null;
 }
 
-const CLIP_KEYS: Record<Clip["kind"], readonly string[]> = { file: ["file", "frame", "progression", "from"], drawn: ["name", "drawn"], placeholder: ["name"] };
+const CLIP_KEYS: Record<Clip["kind"], readonly string[]> = { file: ["file", "frame", "mid", "progression", "from"], drawn: ["name", "drawn"], placeholder: ["name"] };
 const ANY_KEYS = ["id", "kind", "at", "ms", "x", "y", "size", "rot", "opacity", "keys", "chapter"];
 function clipError(what: TracksKind, c: unknown, ids: Set<string>): string | null {
   if (!isObj(c)) return "a clip is an object";
@@ -140,6 +146,7 @@ function clipError(what: TracksKind, c: unknown, ids: Set<string>): string | nul
   if (c.kind === "file") {
     if (!(c.file === null || (typeof c.file === "string" && UUID.test(c.file)))) return "a clip shows a file, or none when it is gone";
     if (c.frame !== undefined && (typeof c.frame !== "string" || !LOCAL_ID.test(c.frame))) return "a photo is shown through one of its frames";
+    if (c.mid !== undefined && !(Array.isArray(c.mid) && c.mid.length === 2 && c.mid.every((v) => num(v, -4000, 4000)))) return "a composition stands by a point of its plane";
     if (c.progression !== undefined && (typeof c.progression !== "string" || !UUID.test(c.progression))) return "a shot's clip names a progression";
     if (c.from !== undefined && !int(c.from, 0, LATEST)) return "a shot's clip starts at 0 or later in its progression";
   }
@@ -297,6 +304,49 @@ export function stageTheme(c: Colour): "light" | "dark" {
 export function pictureBox(p: Pick<Placement, "x" | "y" | "size">, picture: number, stage: number): { x: number; y: number; w: number; h: number } {
   const w = Math.min(1, picture / stage) * p.size, h = Math.min(1, stage / picture) * p.size;
   return { x: p.x - w / 2, y: p.y - h / 2, w, h };
+}
+/** Where the box of a composition stands on a stage, in fractions of it: `mid`, the point of its plane at the clip's position (absent: its middle). */
+export function compositionBox(p: Omit<Placement, "opacity">, box: Rect, mid: Clip["mid"], stage: number): Spot & { rot: number } {
+  const k = (p.size * BOARD_UNIT) / STAGE_PX, [mx, my] = mid ?? middleOf(box), r = (p.rot * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r);
+  const dx = (box[0] + box[2] / 2 - mx) * k, dy = (box[1] + box[3] / 2 - my) * k, w = box[2] * k, h = box[3] * k * stage;
+  return { x: p.x + dx * cos - dy * sin - w / 2, y: p.y + (dx * sin + dy * cos) * stage - h / 2, w, h, rot: p.rot };
+}
+/** The other way round: the position of a clip whose composition's box stands there. */
+export function positionOf(at: Spot, box: Rect, mid: Clip["mid"], stage: number): [number, number] {
+  const k = at.w / box[2], [mx, my] = mid ?? middleOf(box), r = ((at.rot ?? 0) * Math.PI) / 180, cos = Math.cos(r), sin = Math.sin(r), dx = (mx - box[0] - box[2] / 2) * k, dy = (my - box[1] - box[3] / 2) * k;
+  return [at.x + at.w / 2 + dx * cos - dy * sin, at.y + at.h / 2 + (dx * sin + dy * cos) * stage];
+}
+export const middleOf = (box: Rect): [number, number] => [box[0] + box[2] / 2, box[1] + box[3] / 2];
+/** The size at which a composition fits the stage whole, or covers it. */
+export const compositionSize = (box: Rect, stage: number, how: "fit" | "fill"): number => { const w = (box[2] * BOARD_UNIT) / STAGE_PX, h = (box[3] * BOARD_UNIT * stage) / STAGE_PX; return clamp(1 / (how === "fit" ? Math.max(w, h) : Math.min(w, h)), CLIP_SIZE.min, CLIP_SIZE.max); };
+
+/** Between two keyframes of a turn, so many steps: the way of a part around the middle, in straight pieces. */
+const TURN_STEPS = 6;
+/**
+ * A composition's clip taken apart (#616): a clip for each thing drawn in it, from the back to the front, at the same time and with the same keyframes, each
+ * where it stood. What it moves, sizes and turns by the keyframes of the whole is worked out for each: a position at every keyframe, and between those of a turn.
+ */
+export function detachClip(c: Clip, d: Drawing, stage: number, newId: () => string): Clip[] {
+  const box = d.box;
+  if (!box) return [];
+  const [mx, my] = c.mid ?? middleOf(box), unit = BOARD_UNIT / STAGE_PX, whole: Spot = { x: 0, y: 0, w: box[2] * unit, h: box[3] * unit * stage };
+  const place = c.keys?.place ?? [], size = c.keys?.size ?? [], rot = c.keys?.rot ?? [], own = [...place, ...size, ...rot].map((k) => k.at), times = new Set(own);
+  rot.forEach((k, i) => { const n = rot[i + 1]; if (n && !k.hold && n.v !== k.v) for (let s = 1; s < TURN_STEPS; s++) times.add(Math.round(k.at + ((n.at - k.at) * s) / TURN_STEPS)); });
+  // What jumps at the end of a hold does so within a millisecond, also while something else goes on smoothly.
+  for (const l of [place, size, rot] as { at: number; hold?: true }[][]) l.forEach((k, i) => { if (k.hold && l[i + 1]) times.add(l[i + 1].at - 1); });
+  const at = [...times].sort((x, y) => x - y).slice(0, MAX_KEYFRAMES);
+  /** Whether everything stands still from here to the next keyframe. */
+  const still = (t: number) => ([place, size, rot] as { at: number; hold?: true }[][]).every((l) => { const k = l.filter((x) => x.at <= t).at(-1); return !k || !!k.hold || !l.some((x) => x.at > t); });
+  return d.objects.filter((o) => o.kind !== "file").map((o): Clip => {
+    const s = seat(o, box, whole, stage), dx = (o.x + o.w / 2 - mx) * unit, dy = (o.y + o.h / 2 - my) * unit;
+    const spot = (p: Placement): [number, number] => { const r = (p.rot * Math.PI) / 180, x = dx * p.size, y = dy * p.size; return [p.x + x * Math.cos(r) - y * Math.sin(r), p.y + (x * Math.sin(r) + y * Math.cos(r)) * stage]; };
+    const [x, y] = spot(c), turn = o.rot ?? 0, keys: Keyframes = {
+      ...(at.length ? { place: at.map((t) => ({ at: t, v: spot(placementAt(c, t)), ...(still(t) ? { hold: true as const } : {}) })) } : {}),
+      ...(size.length ? { size } : {}), ...(rot.length ? { rot: rot.map((k) => ({ ...k, v: k.v + turn })) } : {}),
+      ...(c.keys?.opacity ? { opacity: c.keys.opacity.map((k) => ({ ...k, v: k.v * o.opacity })) } : {}),
+    };
+    return { id: newId(), kind: "drawn", ...(o.name ? { name: o.name } : {}), at: c.at, ms: c.ms, x, y, size: c.size, rot: c.rot + turn, opacity: c.opacity * o.opacity, drawn: drawnOf(s), ...(Object.keys(keys).length ? { keys } : {}) };
+  });
 }
 /** The size at which a picture covers the whole stage. */
 export const coverSize = (picture: number, stage: number) => Math.max(picture / stage, stage / picture);

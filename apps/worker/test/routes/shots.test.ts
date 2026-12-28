@@ -65,7 +65,7 @@ describe("shots", () => {
     const text = drawnClip({ id: "text", kind: "text", name: "", x: 0, y: 0, w: 0.2, h: 0.1, stroke: 0, width: 0, text: "Dawn", opacity: 1, visible: true, locked: false }, 2300, 500);
     await put(p, tracks(fileClip("a", photo, 0, 1500), fileClip("b", c, 1500, 800), text));
     expect((await get(p)).refs.map((r) => r.to)).toEqual([photo, c]);
-    for (const type of [folder, s]) expect((await put(p, tracks(fileClip("a", type, 0, 1000)), 400)).error).toMatch(/clip of a progression is a photo or sketch, not a/);
+    for (const type of [folder, s]) expect((await put(p, tracks(fileClip("a", type, 0, 1000)), 400)).error).toMatch(/clip of a progression is a photo or sketch or composition, not a/);
     expect((await put(p, tracks(placeholderClip("a", "Insert", 0, 1000)), 400)).error).toMatch(/a timeline's/);
     expect((await put(p, tracks(fileClip("a", photo, 0, 1500), fileClip("b", c, 1000, 800)), 400)).error).toMatch(/do not overlap/);
     expect((await put(p, { ...tracks(fileClip("a", photo, 0, 1500)), refs: [] }, 400)).error).toMatch(/references are the files/);
@@ -177,7 +177,7 @@ describe("timelines", () => {
     const cut = tracks({ ...fileClip("c1", photo, 0, 2000), chapter: { title: "Arrival", color: 3 } }, placeholderClip("c2", "Insert", 2000, 1500), { ...fileClip("c3", shot, 3500, 3000), progression: played, from: 200 });
     const made = (await put(t, { type: "timeline", project_id: project, ...cut, refs: [...cut.refs, { kind: "target", to: played }] }, 201)).file;
     expect(made.refs.map((r) => [r.kind, r.to])).toEqual([["clip", photo], ["clip", shot], ["target", played]]);
-    expect((await put(t, tracks(fileClip("c1", folder, 0, 1000)), 400)).error).toMatch(/clip of a timeline is a photo or sketch or shot/);
+    expect((await put(t, tracks(fileClip("c1", folder, 0, 1000)), 400)).error).toMatch(/clip of a timeline is a photo or sketch or composition or shot/);
     await ok(putRender(u.token, t, "render", png()));
     // The lock: a timeline is edited by one window at a time.
     await ok(api(u.token, "POST", `/api/files/${t}/lock`, { holder: "wholder00001" }));

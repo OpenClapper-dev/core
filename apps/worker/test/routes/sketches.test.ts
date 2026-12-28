@@ -42,7 +42,8 @@ test("a new sketch is a transparent paper; one on a photo keeps it as its refere
   expect((await put(uuid(), { type: "sketch", project_id: project, body }, 400)).error).toMatch(/base reference/);
   expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...body, frames: [] }, refs }, 400)).error).toMatch(/no "frames"/);
   const placed = { id: "o1", kind: "file", name: "", file: photo, x: 0, y: 0, w: 1, h: 1, stroke: 0, width: 1, opacity: 1, visible: true, locked: false };
-  expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...paper, objects: [placed] } }, 400)).error).toMatch(/on a board only/);
+  expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...paper, objects: [placed] } }, 400)).error).toMatch(/compositions placed/);
+  expect((await put(uuid(), { type: "sketch", project_id: project, body: { ...paper, objects: [placed] }, refs: [{ kind: "placed", to: photo }] }, 400)).error).toMatch(/is a composition, not a photo/);
   expect((await put(uuid(), { type: "canvas", project_id: project }, 400)).error).toBeTruthy();
 });
 

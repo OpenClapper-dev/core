@@ -3,6 +3,7 @@
  * both sides run. Everything on it is in fractions of its surface; nothing here depends on a renderer.
  */
 import type { Ref } from "./files.ts";
+import { placedFiles } from "./board.ts";
 import type { Colour } from "./properties.ts";
 import { TEXT_SIZE } from "./drawing.ts";
 import { drawObjectError, keptColoursError, lookError, TEXT_SIZE_MAX, type DrawObject, type Look } from "./objects.ts";
@@ -44,7 +45,7 @@ export const emptySketch = (aspect = 16 / 9): SketchBody => ({ surface: { kind: 
 
 const MAX_OBJECTS = 5000, MAX_POINTS = 200_000, MAX_COMMENTS = 500;
 
-/** Null when a sketch's body and references are valid. A photo it is drawn on is its one "base" reference; it holds no other files. */
+/** Null when a sketch's body and references are valid. A photo it is drawn on is its one "base" reference; the only other files in it are compositions. */
 export function sketchError(b: Record<string, unknown>, refs: readonly Ref[] | null): string | null {
   for (const k of Object.keys(b)) if (!["surface", "objects", "comments", "colours"].includes(k)) return `a sketch has no "${k}"`;
   const s = b.surface;
@@ -60,7 +61,7 @@ export function sketchError(b: Record<string, unknown>, refs: readonly Ref[] | n
   if (!Array.isArray(b.objects) || b.objects.length > MAX_OBJECTS) return `at most ${MAX_OBJECTS} objects`;
   const ids = new Set<string>(), groups = new Set<string>();
   let points = 0;
-  for (const o of b.objects) { const e = drawObjectError(o, ids, groups); if (e) return e; points += ((o as DrawObject).pts?.length ?? 0) / 2; }
+  for (const o of b.objects) { const e = drawObjectError(o, ids, groups, { files: true }); if (e) return e; points += ((o as DrawObject).pts?.length ?? 0) / 2; }
   if (points > MAX_POINTS) return `at most ${MAX_POINTS} points in all`;
   for (const o of b.objects as DrawObject[]) if (o.group && !groups.has(o.group)) return "an object names a group that is not there";
   if (b.colours !== undefined) { const e = keptColoursError(b.colours); if (e) return e; }
@@ -71,12 +72,15 @@ export function sketchError(b: Record<string, unknown>, refs: readonly Ref[] | n
     if (!text(c.author, 60) || !text(c.at, 40) || !text(c.text, 5000) || typeof c.resolved !== "boolean") return "a comment has an author, a time, a text and whether it is resolved";
     if (!Array.isArray(c.replies) || c.replies.length > 200 || !c.replies.every((r) => isObj(r) && text(r.author, 60) && text(r.at, 40) && text(r.text, 5000))) return "replies have an author, a time and a text";
   }
-  if (refs && refs.length !== (s.kind === "photo" ? 1 : 0)) return s.kind === "photo" ? "a sketch on a photo keeps one base reference" : "a sketch on paper has no base photo";
-  return null;
+  if (!refs) return null;
+  if (refs.filter((r) => r.kind === "base").length !== (s.kind === "photo" ? 1 : 0)) return s.kind === "photo" ? "a sketch on a photo keeps one base reference" : "a sketch on paper has no base photo";
+  const want = sketchRefs(refs.find((r) => r.kind === "base")?.to ?? null, b.objects as DrawObject[]);
+  return refs.length !== want.length || refs.some((r, i) => r.kind !== want[i].kind || r.to !== want[i].to || r.data != null) ? "the references are the photo it is drawn on, then the compositions placed in it, each once" : null;
 }
 
-/** The references a sketch's body implies: the photo it is drawn on, if any. */
-export const sketchRefs = (base: string | null): Ref[] => (base ? [{ kind: "base", to: base }] : []);
+/** The references a sketch's body implies: the photo it is drawn on, if any, then the compositions placed in it (#616), each once. */
+export const sketchRefs = (base: string | null, objects: readonly Pick<DrawObject, "kind" | "file">[]): Ref[] =>
+  [...(base ? [{ kind: "base", to: base } as const] : []), ...placedFiles(objects).map((to): Ref => ({ kind: "placed", to }))];
 
 /**
  * A blank sketch's paper at another size in pixels (#551), as in a drawing program: its top-left corner stays, and
