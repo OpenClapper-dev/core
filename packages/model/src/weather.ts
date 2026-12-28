@@ -1,6 +1,6 @@
 /**
  * The weather forecast of one day at one place, from Open-Meteo (free, no key, CORS open, hourly, about 16 days
- * ahead). Made for the shot list (#617) and kept whatever happens to it: the Studio and the phone call it
+ * ahead). Made for the shot list (#617): the Studio and the phone call it
  * directly, so the place asked for goes to Open-Meteo (docs/self-hosting.md). Fetching and parsing are apart, so
  * the parser is tested with a stored answer and a client can keep the last forecast for offline.
  */

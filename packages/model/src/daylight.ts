@@ -1,6 +1,5 @@
 /**
- * Daylight phases for planning shooting days (copied from packages/vocab for the shot list, #617; kept whatever
- * happens to that list: the sun math is not interim). Sun position uses the standard low-precision
+ * Daylight phases for planning shooting days (copied from packages/vocab for the shot list, #617). Sun position uses the standard low-precision
  * solar formulas (about 0.01° here, far below what matters for light), no dependencies, so the
  * phone can compute it offline too.
  *
