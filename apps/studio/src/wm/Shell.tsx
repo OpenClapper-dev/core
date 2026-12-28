@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { BootClapper, Button, Desktop, Dialog, EmptyState, ProjectPicker, SignIn, Spinner } from "@openclapper/design";
+import { BootClapper, Button, Desktop, Dialog, EmptyState, ProjectPicker, SignIn, Spinner, useView } from "@openclapper/design";
 import { ApiError } from "../api";
 import { appDef, launch, extensionOn, setActiveExtensions } from "../apps/registry";
 import { NeedsExtension } from "./NeedsExtension";
@@ -10,6 +10,7 @@ import { drawLeftBehind } from "../composition/pictures";
 import { Hosts, prompt, toastError, type MenuEntry } from "../hosts";
 import { envOf, useInstance } from "../instance";
 import { bind, useKeys } from "../keys";
+import { eachPage, main } from "../pages";
 import { forgetPrefs, loadPrefs, usePrefs } from "../prefs";
 import { setProjectId, useProjectId } from "../project";
 import { clearProjects, loadProjects, saveProject, useProjects } from "../projects";
@@ -126,15 +127,15 @@ function SignedIn() {
     const first = ready === null;
     showDesktop(valid);
     // A deep link applies once, on top of the restored desktop; later the bridge keeps the URL.
-    if (first) openHash(location.hash);
+    if (first) openHash(main.location.hash);
     setReady(valid);
   }, [valid]);
   useEffect(() => (ready ? startRouteBridge() : undefined), [!!ready]);
   useStartUp(!list ? (error ? "over" : "Projects") : !valid ? "over" : ready === valid ? "clap" : "Desktop");
   useEffect(() => {
     const flush = () => desktopState.flush();
-    window.addEventListener("pagehide", flush);
-    return () => window.removeEventListener("pagehide", flush);
+    main.addEventListener("pagehide", flush);
+    return () => main.removeEventListener("pagehide", flush);
   }, []);
 
   if (!list) return <Boot>{error ? <EmptyState icon="cloud-off" title="Could not load" action={<Button onClick={() => void loadProjects()}>Try again</Button>}>{error}</EmptyState> : <Spinner />}</Boot>;
@@ -160,7 +161,7 @@ function SignedIn() {
 
 const LEFT_BEHIND_MS = 6000;
 function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean }) {
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null), view = useView();
   const windows = wm.useAllWindows();
   const activeDesk = wm.useActiveDesk();
   const split = wm.useSplit();
@@ -170,7 +171,7 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
   const prefs = usePrefs();
   const [theme] = useTheme();
   // How Highlight marks what a search found: on the root element, so menus and dialogs in the body follow it too.
-  useEffect(() => { root.current!.ownerDocument.documentElement.dataset.match = prefs.searchMark; }, [prefs.searchMark]);
+  useEffect(() => eachPage(({ view }) => { view.document.documentElement.dataset.match = prefs.searchMark; }), [prefs.searchMark]);
   const { list } = useProjects();
   // The project's extensions decide which apps are offered (set before the taskbar and the windows render).
   setActiveExtensions(list?.find((p) => p.id === projectId)?.extensions ?? []);
@@ -184,10 +185,10 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
     const el = root.current!.querySelector<HTMLElement>(".oc-desktop__area")!;
     const fit = () => wm.setViewport({ w: el.clientWidth, h: el.clientHeight });
     fit();
-    const ro = new ResizeObserver(fit);
+    const ro = new view.ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [view]);
   useEffect(() => { root.current!.querySelector<HTMLElement>(".oc-desktop__area")!.style.setProperty("--oc-split", String(split)); }, [split]);
 
   const focusedWin = () => windows.find((w) => w.id === focusedId) ?? null;

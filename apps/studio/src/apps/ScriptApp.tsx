@@ -1,7 +1,7 @@
 // The Script app (docs/features/script.md, #619): a screenplay on one flowing page. A window that edits holds the edit lock
 // (lock.ts), the others watch it as it changes. It saves by itself; checkpoints are what its writer goes back to.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppFrame, Banner, Button, Dialog, dockShow, EmptyState, FormField, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, SearchInput, Select, Spinner, TextArea, TextInput, type DockLayout } from "@openclapper/design";
+import { AppFrame, Banner, Button, Dialog, dockShow, EmptyState, FormField, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, SearchInput, Select, Spinner, TextArea, TextInput, useView, type DockLayout } from "@openclapper/design";
 import {
   caret, charactersOf, findText, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
   type ElementType, type Scene, type ScriptBody, type ScriptType, type Span, type TitleField, type TitlePage,
@@ -143,14 +143,14 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   const retype = (type: ScriptType) => () => { const s = doc.surface.current?.selection ?? sel.current; if (editing && s) { const d = setType(doc.now.current.body.elements, s, type); doc.apply(d); moved(d.sel); } };
 
   // ---------- Find ----------
-  const [q, setQ] = useState(""), [hit, setHit] = useState(0), box = useRef<HTMLSpanElement>(null), owner = useRef({});
+  const [q, setQ] = useState(""), [hit, setHit] = useState(0), box = useRef<HTMLSpanElement>(null), view = useView(), owner = useRef({});
   const hits = useMemo(() => findText(els, q), [els, q]), here = hits.length ? hits[Math.min(hit, hits.length - 1)] : null;
   useEffect(() => {
-    const view = box.current?.ownerDocument.defaultView as (Window & typeof globalThis) | null, s = surface();
-    if (!view || !s) return;
+    const s = surface();
+    if (!s) return;
     const t = view.setTimeout(() => { const rangeOf = (h: typeof here) => (h ? s.rangeOf(h.i, h.from, h.to) : null); markRanges(view, owner.current, hits.flatMap((h) => rangeOf(h) ?? []), rangeOf(here)); });
     return () => { view.clearTimeout(t); markRanges(view, owner.current, [], null); };
-  }, [hits, here, looking]);
+  }, [hits, here, looking, view]);
   const find = (d: 1 | -1, from = hit) => { if (!hits.length) return; const n = (from + d + hits.length) % hits.length; setHit(n); surface()?.reveal({ i: hits[n].i, at: hits[n].from }); };
   // The first match after what is in sight.
   const search = (v: string) => { setQ(v); const all = findText(els, v), top = surface()?.firstInSight() ?? 0, n = Math.max(0, all.findIndex((h) => h.i >= top)); setHit(n); if (all[n]) surface()?.reveal({ i: all[n].i, at: all[n].from }); };

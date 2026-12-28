@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef } from "preact/hooks";
 import { ownsKey } from "@openclapper/design";
+import { activeView, eachPage } from "./pages";
 import { GLOBAL, liveMaps, register, WindowIdContext } from "./wm/keyboard";
 import { shortcut, type ActionOf, type ScopeId } from "./shortcuts";
 
@@ -21,7 +22,7 @@ let lastG = 0;
 export const afterG = () => Date.now() - lastG < 1200;
 
 /** A dialog, palette or sheet is open: page shortcuts pause (the overlay handles its own keys). */
-export const overlayOpen = () => !!document.querySelector("[data-overlay]");
+export const overlayOpen = (page: Document = activeView().document) => !!page.querySelector("[data-overlay]");
 
 /**
  * The key as the maps name it: `e.key` with modifier prefixes. With Alt a letter is taken from the
@@ -42,7 +43,7 @@ type KeyMap = Record<string, (e: KeyboardEvent) => void | boolean>;
 
 /** Offers a key to some maps in turn; the first that handles it wins and ends it. */
 function offer(e: KeyboardEvent, maps: Iterable<KeyMap>) {
-  if (e.defaultPrevented || overlayOpen()) return;
+  if (e.defaultPrevented || overlayOpen((e.target as Node | null)?.ownerDocument ?? undefined)) return;
   const t = e.target as HTMLElement | null;
   // Enter and Space belong to the focused button or link.
   if ((e.key === "Enter" || e.key === " ") && t && (t.tagName === "BUTTON" || t.tagName === "A")) return;
@@ -59,7 +60,7 @@ function offer(e: KeyboardEvent, maps: Iterable<KeyMap>) {
     return;
   }
 }
-/** The one window keydown listener: a key goes to the focused window's maps, then the global ones (wm/keyboard.ts). */
+/** The one keydown listener of every OS window: a key goes to the focused window's maps, then the global ones (wm/keyboard.ts). */
 const onKeyDown = (e: KeyboardEvent) => offer(e, liveMaps());
 let listening = false;
 
@@ -81,7 +82,7 @@ export function useKeys(map: Record<string, (e: KeyboardEvent) => void | boolean
   const owner = useContext(WindowIdContext) ?? GLOBAL;
   useEffect(() => {
     if (!enabled) return;
-    if (!listening) { listening = true; window.addEventListener("keydown", onKeyDown); }
+    if (!listening) { listening = true; eachPage(({ view }) => { view.addEventListener("keydown", onKeyDown); return () => view.removeEventListener("keydown", onKeyDown); }); }
     return register(owner, ref);
   }, [enabled, owner]);
 }

@@ -46,7 +46,7 @@ export function Combobox({ options = [], value, onChange, onCreate, placeholder,
     const inp = e.currentTarget.querySelector("input");
     if (!inp || e.target === inp) return;
     e.preventDefault();
-    if (document.activeElement === inp) setOpen(o => !o); else inp.focus();
+    if (inp.ownerDocument.activeElement === inp) setOpen(o => !o); else inp.focus();
   };
   return (
     <span ref={host} className="oc-combo" style={style} onMouseDown={onDown}>

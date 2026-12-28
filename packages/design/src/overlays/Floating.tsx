@@ -1,6 +1,8 @@
 import { createContext, type ComponentChildren, type RefObject } from "preact";
 import { createPortal } from "preact/compat";
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useView } from "../core/view";
+import { layerOf, viewOf } from "../drag/session";
 import { cx } from "../util";
 import { EDGE, floatLeft } from "./place.ts";
 import { useStepBack } from "./stepBack";
@@ -36,12 +38,11 @@ export function Floating({ anchor, align = "start", matchWidth, onDismiss, class
   const inner = useRef(new Set<HTMLElement>());
   const tell = useRef((el: HTMLElement) => { inner.current.add(el); const off = outer?.(el); return () => { inner.current.delete(el); off?.(); }; });
   useLayoutEffect(() => (ref.current ? outer?.(ref.current) : undefined), []);
-  const root = anchor.current?.closest<HTMLElement>("[data-theme]") ?? (typeof document !== "undefined" ? document.body : null);
+  const view = useView(), root = anchor.current ? layerOf(anchor.current) : view.document.body;
   const measure = () => {
     const a = anchor.current;
     if (!a) return;
-    // The window the anchor is in, not the global one (#567).
-    const win = a.ownerDocument.defaultView ?? window;
+    const win = viewOf(a);
     const r = a.getBoundingClientRect(), gap = 2, below = win.innerHeight - r.bottom - 8, above = r.top - 8;
     const want = Math.min(ref.current?.scrollHeight ?? 220, 320);
     const up = below < want && above > below;
@@ -62,13 +63,12 @@ export function Floating({ anchor, align = "start", matchWidth, onDismiss, class
     measure(); // again once the surface has its real size
     const move = () => measure();
     const press = (e: PointerEvent) => { const t = e.target as Node; if (![ref.current, anchor.current, ...inner.current].some((el) => el?.contains(t))) dismiss.current?.(); };
-    const doc = anchor.current?.ownerDocument ?? document, win = doc.defaultView ?? window;
+    const win = view, doc = win.document;
     // Its content may grow after it opened (a list that loads, a section that unfolds): it is placed again.
-    const grown = new ResizeObserver(move); if (ref.current) grown.observe(ref.current);
+    const grown = new win.ResizeObserver(move); if (ref.current) grown.observe(ref.current);
     win.addEventListener("scroll", move, true); win.addEventListener("resize", move); doc.addEventListener("pointerdown", press, true);
     return () => { grown.disconnect(); win.removeEventListener("scroll", move, true); win.removeEventListener("resize", move); doc.removeEventListener("pointerdown", press, true); };
-  }, []);
-  if (!root) return null;
+  }, [view]);
   return createPortal(
     <Outer.Provider value={tell.current}><div ref={ref} className={cx("oc-floating", className)} style={{ ...place, visibility: place ? undefined : "hidden" }}>{children}</div></Outer.Provider>,
     root,

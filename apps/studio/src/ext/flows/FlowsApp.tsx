@@ -38,7 +38,7 @@ import { keyOf, Lanes, leadOf, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
 import { useFlowView, useFolded, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
-import { LightInspect, moveTogether, NO_SEL, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_HINTS, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
+import { clamp01, LIGHT, LightInspect, moveTogether, NO_SEL, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_HINTS, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
 import type { BrowserSession } from "../../browser";
 import { placing, widened } from "../../composition/placing";
 import { fitted, PLACES, readerIn } from "../../composition/read";
@@ -635,7 +635,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
       )}
       {run?.phase === "error" && run.flow === f.id && <div className="fl-running"><Banner tone="danger" title={run.error ?? "Not started on the device"} /></div>}
       {stageLayout.on && <>
-        <StagePane tags={view.tags} tagsSelected={view.tagsSelected} placed={placed} drop={drops.target("stage", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => void put.place(dropped(d), draw.at(e)) })} dropping={drops.over === "stage"} deviceName={(id) => devices.find((d) => d.id === id)?.name} flow={flow} stage={stage} picker={stagePicker} t={runsThis ? runAt : playhead} editing={!readonly} draw={draw} view={stageView} sel={stageSel} onSel={pickOnStage}
+        <StagePane tags={view.tags} tagsSelected={view.tagsSelected} placed={placed} drop={drops.target("stage", { accepts: (d) => dropped(d).length > 0 || (!readonly && LIGHT.in(d) !== null), onDrop: (d, e) => { const at = draw.at(e), light = LIGHT.in(d); if (light) place(light, [clamp01(at[0]), clamp01(at[1])]); else void put.place(dropped(d), at); } })} dropping={drops.over === "stage"} deviceName={(id) => devices.find((d) => d.id === id)?.name} flow={flow} stage={stage} picker={stagePicker} t={runsThis ? runAt : playhead} editing={!readonly} draw={draw} view={stageView} sel={stageSel} onSel={pickOnStage}
           marked={selTrack?.id ?? tileTrack?.id ?? pickedTrack?.id ?? null} flash={flash} height={stageLayout.h} photos={photos} onChange={changeStage} />
         <div className="fl-split" role="separator" aria-orientation="horizontal" onPointerDown={splitDrag} />
       </>}
@@ -696,7 +696,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   useEffect(() => { if (onStageSel) setPanels(dockShow(panels, "properties", false)); }, [[...stageSel.lights, "", ...stageSel.ids].join()]);
   const target: FilesTarget = { id: "stage", where: "the stage", at: "on the stage", takes: PLACES, again: true, refuse, used: (id) => stage.objects.filter((o) => o.file === id).length, add: (ids) => { showStage(); void put.place(ids, [0.5, 0.5]); } };
   const dock: DockPanel[] = [
-    { id: "place", title: "Place a light", icon: "light-fixture", actions: <small className="fl-st__count">{stage.lights.length} placed</small>, body: <PlacePalette flow={flow} stage={stage} editing={!readonly} at={draw.at} onPlace={place} onLocate={locate} /> },
+    { id: "place", title: "Place a light", icon: "light-fixture", actions: <small className="fl-st__count">{stage.lights.length} placed</small>, body: <PlacePalette flow={flow} stage={stage} editing={!readonly} onPlace={place} onLocate={locate} /> },
     { id: "files", title: "Files", icon: "folder", tall: true, body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="compositions; a template makes an instance" disabled={readonly} session={session} /> },
     { id: "layers", title: "Layers", icon: "layers", body: <PropertyList inert={readonly} className={cx(readonly && "dr-readonly")}><DrawLayers draw={draw} /></PropertyList> },
     { id: "properties", title: "Properties", icon: "info", body: chosen },

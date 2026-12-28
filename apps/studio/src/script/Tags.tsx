@@ -1,7 +1,7 @@
 // Tagging in the text (docs/features/script.md, "Tagging"): the buttons over selected words, and the card of one tag, which
 // says what it stands for and changes it. Both lie over the page and leave the text's selection alone.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Button, Checkbox, Combobox, cx, Icon, Select } from "@openclapper/design";
+import { Button, Checkbox, Combobox, cx, Icon, Select, useView } from "@openclapper/design";
 import { BREAKDOWN_LABELS, changeTags, ELEMENT_TYPES, nameKey, sameTags, tagAll, tagText, untagged, type ElementType, type ScriptElement } from "@openclapper/model";
 import { count } from "../count";
 import { kindOf } from "../fileKinds";
@@ -42,11 +42,12 @@ export function MentionCard({ x, y, words, all, onTag, onClose }: { x: number; y
 }
 /** Calls back on a press anywhere but in the box or in what floats from it. */
 function usePressOutside(box: { current: HTMLDivElement | null }, onClose: () => void) {
+  const view = useView();
   useEffect(() => {
-    const doc = box.current!.ownerDocument, press = (ev: PointerEvent) => { const el = ev.target as Element; if (!box.current?.contains(el) && !el.closest(".oc-floating")) onClose(); };
+    const doc = view.document, press = (ev: PointerEvent) => { const el = ev.target as Element; if (!box.current?.contains(el) && !el.closest(".oc-floating")) onClose(); };
     doc.addEventListener("pointerdown", press, true);
     return () => doc.removeEventListener("pointerdown", press, true);
-  }, []);
+  }, [view]);
 }
 
 /** Which tag a card is about, and where it stands on the page. */

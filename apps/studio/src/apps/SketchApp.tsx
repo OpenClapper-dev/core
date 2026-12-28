@@ -19,6 +19,7 @@ import { baseOf } from "../sketch/base";
 import { renderSketch } from "../sketch/render";
 import { loadFiles, saveFile, useRoot } from "../files";
 import { toastError } from "../hosts";
+import { anyShown, main } from "../pages";
 import { usePeople } from "../people";
 import { useProjects } from "../projects";
 import { useUser } from "../user";
@@ -204,12 +205,12 @@ export function Editing({ file, files, bin = NO_FILES, projectId, me, nameOf, ac
     // (A viewer with a live socket gets every change from it; the reading below is for "every 5 seconds" and for a dropped socket.)
     const renew = setInterval(() => { if (held.current) void take(); }, RENEW_MS);
     // A viewer reads the sketch again every few seconds, while its page is shown.
-    const look = setInterval(() => { if (!held.current && !connectedRef.current && !document.hidden) void reread(false).catch(() => {}); }, POLL_MS);
+    const look = setInterval(() => { if (!held.current && !connectedRef.current && anyShown()) void reread(false).catch(() => {}); }, POLL_MS);
     const last = () => { if (pending.current) { clearTimeout(pending.current); void save(); } };
     const gone = () => { last(); if (held.current || asking.current) api.locksLeft.leave(file.id, holder); };
-    window.addEventListener("pagehide", gone);
+    main.addEventListener("pagehide", gone);
     return () => {
-      clearInterval(renew); clearInterval(look); window.removeEventListener("pagehide", gone);
+      clearInterval(renew); clearInterval(look); main.removeEventListener("pagehide", gone);
       last();
       const asked = asking.current;
       closed.current = true;

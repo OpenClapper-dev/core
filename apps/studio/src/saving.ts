@@ -1,4 +1,5 @@
 import { useRef, useState } from "preact/hooks";
+import { main } from "./pages.ts";
 
 /**
  * Saves of one thing go out one at a time (#593; docs/design.md, "Fields that save"): two requests under way at once
@@ -37,8 +38,8 @@ export function saveInOrder<C extends object, R>(key: string, change: C, send: (
 /** Whether a save of the thing is under way: what the server says about it now may be older than what is on its way. */
 export const saveUnderWay = (key: string): boolean => lines.has(key);
 
-if (typeof window !== "undefined") {
-  window.addEventListener("pagehide", () => {
+if (main) {
+  main.addEventListener("pagehide", () => {
     leaving = true;
     for (const [key, line] of [...lines]) {
       const n = line.next;
@@ -46,7 +47,7 @@ if (typeof window !== "undefined") {
       if (n) saveInOrder(key, n.change, n.send as (c: object) => Promise<unknown>).then(n.resolve, n.reject);
     }
   });
-  window.addEventListener("pageshow", () => { leaving = false; });
+  main.addEventListener("pageshow", () => { leaving = false; });
 }
 
 /**

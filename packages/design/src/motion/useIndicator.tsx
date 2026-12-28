@@ -1,5 +1,6 @@
 import type { JSX, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useView } from "../core/view";
 
 interface Box { left: number; top: number; width: number; height: number }
 
@@ -11,7 +12,7 @@ interface Box { left: number; top: number; width: number; height: number }
 export function useIndicator<T extends HTMLElement>(selector: string, dep: unknown): [RefObject<T>, JSX.Element | null] {
   const ref = useRef<T>(null);
   const [box, setBox] = useState<Box | null>(null);
-  const first = useRef(true);
+  const first = useRef(true), view = useView();
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return undefined;
@@ -21,15 +22,15 @@ export function useIndicator<T extends HTMLElement>(selector: string, dep: unkno
       // Measured in layout pixels: a scaled ancestor (task view) must not distort the box.
       const a = el.getBoundingClientRect(), b = sel.getBoundingClientRect();
       const sx = el.offsetWidth ? a.width / el.offsetWidth : 1, sy = el.offsetHeight ? a.height / el.offsetHeight : 1;
-      const cs = getComputedStyle(el), bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
+      const cs = view.getComputedStyle(el), bl = parseFloat(cs.borderLeftWidth) || 0, bt = parseFloat(cs.borderTopWidth) || 0;
       setBox({ left: (b.left - a.left) / sx - bl + el.scrollLeft, top: (b.top - a.top) / sy - bt, width: b.width / sx, height: b.height / sy });
     };
     measure();
-    const ro = new ResizeObserver(measure);
+    const ro = new view.ResizeObserver(measure);
     ro.observe(el);
-    void document.fonts.ready.then(measure);
+    void el.ownerDocument.fonts.ready.then(measure);
     return () => ro.disconnect();
-  }, [dep, selector]);
+  }, [dep, selector, view]);
   useEffect(() => { if (box) first.current = false; }, [box]);
   const indicator = box ? <span className={`oc-ind${first.current ? " is-instant" : ""}`} aria-hidden="true" style={{ ...box }} /> : null;
   return [ref, indicator];

@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useRef } from "preact/hooks";
-import { AppIcon, AppWindow } from "@openclapper/design";
+import { AppIcon, AppWindow, useView } from "@openclapper/design";
 import { appSlate } from "../apps/registry";
 import { contextMenu, type MenuEntry } from "../hosts";
 import { requestClose } from "./closeGuards";
@@ -12,8 +12,8 @@ import * as wm from "./wm";
 import type { Win } from "./wm";
 
 /** Where a window shrinks to when minimised: its own taskbar button, else its app's pin. */
-function taskButton(win: Win): DOMRect | undefined {
-  const el = document.querySelector(`[data-task-id="${win.id}"]`) ?? document.querySelector(`[data-pin-id="app:${win.app}"]`);
+function taskButton(win: Win, page: Document): DOMRect | undefined {
+  const el = page.querySelector(`[data-task-id="${win.id}"]`) ?? page.querySelector(`[data-pin-id="app:${win.app}"]`);
   return el?.getBoundingClientRect();
 }
 
@@ -45,13 +45,13 @@ export function windowMenu(win: Win, extra: MenuEntry[] = []): MenuEntry[] {
  * of another desktop stays mounted but hidden, so its app keeps its state.
  */
 export function Window({ win, focused, away, closing, onClosed, children }: { win: Win; focused: boolean; away?: boolean; closing?: boolean; onClosed: () => void; children: ComponentChildren }) {
-  const ref = useRef<HTMLElement>(null);
+  const ref = useRef<HTMLElement>(null), view = useView();
   const { onBarPointerDown, onHandlePointerDown } = useWindowDrag(win, ref);
   const normal = win.mode === "normal";
   const b = win.bounds;
   return (
     <AppWindow frameRef={ref} title={win.title} icon={<WinIcon win={win} size={16} />} focused={focused} resizable={false}
-      state={win.mode === "snapped" ? `snap-${win.snap ?? "left"}` : win.mode} closing={closing} onClosed={onClosed} minimizeTarget={win.mode === "min" ? taskButton(win) : undefined}
+      state={win.mode === "snapped" ? `snap-${win.snap ?? "left"}` : win.mode} closing={closing} onClosed={onClosed} minimizeTarget={win.mode === "min" ? taskButton(win, view.document) : undefined}
       className={away ? "st-away" : undefined} aria-hidden={away || undefined} data-win-id={win.id}
       style={{ left: b.x, top: b.y, width: b.w, height: b.h, zIndex: win.z }}
       onFocus={() => { if (wm.getFocusedId() !== win.id) wm.focus(win.id); }}

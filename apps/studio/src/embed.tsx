@@ -14,6 +14,7 @@ import { saveFrames } from "./framing/frames";
 import { PhotoEditor } from "./framing/PhotoEditor";
 import { Hosts } from "./hosts";
 import { allUploaded } from "./media";
+import { main } from "./pages";
 import { usePeople } from "./people";
 import { loadPrefs } from "./prefs";
 import { loadProjects, useProjects } from "./projects";
@@ -50,10 +51,10 @@ export const isCoreEmbed = (kind: string): kind is CoreKind => kind === "sketch"
 
 /** How the panels show on this screen, as it is turned; and what is pressed made large enough for a finger (`data-touch`). */
 function useSmallScreen(): DockSheets | undefined {
-  const now = () => sheetsFor(window.innerWidth, window.screen);
+  const now = () => sheetsFor(main.innerWidth, main.screen);
   const [sheets, setSheets] = useState(now);
-  useEffect(() => { const read = () => setSheets(now()); window.addEventListener("resize", read); return () => window.removeEventListener("resize", read); }, []);
-  useEffect(() => { document.documentElement.dataset.touch = sheets ?? ""; }, [sheets]);
+  useEffect(() => { const read = () => setSheets(now()); main.addEventListener("resize", read); return () => main.removeEventListener("resize", read); }, []);
+  useEffect(() => { main.document.documentElement.dataset.touch = sheets ?? ""; }, [sheets]);
   return sheets;
 }
 
@@ -64,7 +65,7 @@ export function EmbedEditor({ kind, id, theme, opens }: { kind: CoreKind; id: st
   useEffect(() => { if (who) void loadPrefs(who, true); }, [who]);
   const [file, setFile] = useState<api.FileRec | null | "gone">(null);
   const sheets = useSmallScreen();
-  useEffect(() => { if (theme === "light" || theme === "dark") setTheme(theme); setOutside({ types: opens, open: (to) => window.ReactNativeWebView?.postMessage(openMessage(to)) }); void boot(); }, []);
+  useEffect(() => { if (theme === "light" || theme === "dark") setTheme(theme); setOutside({ types: opens, open: (to) => main.ReactNativeWebView?.postMessage(openMessage(to)) }); void boot(); }, []);
   useEffect(() => {
     if (user.status !== "signed-in") return;
     void api.get<{ file: api.FileRec }>(`/api/files/${id}`).then((r) => setFile(r.file), () => setFile("gone"));
@@ -91,9 +92,9 @@ declare global { interface Window { /** For the app around the page: closes the 
  */
 function useClosing(last: () => Promise<unknown>): boolean {
   const [closing, setClosing] = useState(false);
-  useEffect(() => { window.openclapperClose = () => { (document.activeElement as HTMLElement | null)?.blur(); setTimeout(() => setClosing(true)); }; return () => { delete window.openclapperClose; }; }, []);
-  useEffect(() => { window.openclapperBack = () => window.ReactNativeWebView?.postMessage(stepBack() ? "stepped" : "back"); return () => { delete window.openclapperBack; }; }, []);
-  useEffect(() => { if (closing) void last().then(() => window.ReactNativeWebView?.postMessage("closed")); }, [closing]);
+  useEffect(() => { main.openclapperClose = () => { (main.document.activeElement as HTMLElement | null)?.blur(); setTimeout(() => setClosing(true)); }; return () => { delete main.openclapperClose; }; }, []);
+  useEffect(() => { main.openclapperBack = () => main.ReactNativeWebView?.postMessage(stepBack() ? "stepped" : "back"); return () => { delete main.openclapperBack; }; }, []);
+  useEffect(() => { if (closing) void last().then(() => main.ReactNativeWebView?.postMessage("closed")); }, [closing]);
   return closing;
 }
 

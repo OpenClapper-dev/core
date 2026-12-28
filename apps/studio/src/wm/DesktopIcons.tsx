@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppIcon, Dialog, FileTile, Highlight, List, ListRow, SearchInput, dragKind, dragThing, useDropTargets, useMarquee, type Dragged } from "@openclapper/design";
+import { AppIcon, Dialog, FileTile, Highlight, List, ListRow, SearchInput, dragKind, dragThing, useDropTargets, useMarquee, useView, type Dragged } from "@openclapper/design";
 import { matchesSearch } from "@openclapper/model";
 import type { FileRec, Root } from "../api";
 import { emptyBin } from "../apps/BinView";
@@ -60,7 +60,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
   const prefs = usePrefs();
   const focused = wm.useFocusedId();
   const overlay = useOverlay();
-  const box = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLDivElement>(null), view = useView();
   const [size, setSize] = useState({ w: 1200, h: 700 });
   const [sel, setSel] = useState<string[]>([]);
   const grab = useRef<{ dx: number; dy: number; x: number; y: number } | null>(null);
@@ -69,10 +69,10 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
     const el = box.current!;
     const fit = () => setSize({ w: el.clientWidth, h: el.clientHeight });
     fit();
-    const ro = new ResizeObserver(fit);
+    const ro = new view.ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [view]);
 
   const all = files ?? [];
   const map = useMemo(() => store.byId(all), [files]);

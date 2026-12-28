@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { Avatar, Badge, Button, Dialog, FormField, PasswordInput, Select, SettingsGroup, Spinner, TextInput } from "@openclapper/design";
+import { Avatar, Badge, Button, Dialog, FormField, PasswordInput, Select, SettingsGroup, Spinner, TextInput, useView } from "@openclapper/design";
 import { changePassword, deleteMember, fetchMembers, fetchWorkspaces, putMember, putWorkspace, type Member, type Workspace, type WorkspaceRole } from "../api";
 import { confirm, openDialog, prompt, toast, toastError } from "../hosts";
 import { saveProject } from "../projects";
@@ -31,7 +31,8 @@ function PasswordDialog({ email, close }: { email: string; close: () => void }) 
   const [again, setAgain] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { document.getElementById("oc-pw-current")?.focus(); }, []);
+  const view = useView();
+  useEffect(() => { view.document.getElementById("oc-pw-current")?.focus(); }, []);
   const mismatch = again !== "" && again !== next;
   const short = next !== "" && next.length < 10;
   const ready = !!current && next.length >= 10 && next === again && !busy;

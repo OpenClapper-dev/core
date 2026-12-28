@@ -1,4 +1,5 @@
 import { appDef, launch } from "../apps/registry";
+import { main } from "../pages";
 import * as wm from "./wm";
 import type { Win } from "./wm";
 
@@ -38,11 +39,11 @@ export function startRouteBridge(): () => void {
     const key = `${f?.id ?? ""} ${want}`;
     if (key === last) return;
     last = key;
-    if (location.hash !== want && !(isDesktopHash(location.hash) && want === DESKTOP_HASH)) history.replaceState(history.state, "", want);
+    if (main.location.hash !== want && !(isDesktopHash(main.location.hash) && want === DESKTOP_HASH)) main.history.replaceState(main.history.state, "", want);
   };
-  const onHash = () => { openHash(location.hash); sync(); };
-  window.addEventListener("hashchange", onHash);
+  const onHash = () => { openHash(main.location.hash); sync(); };
+  main.addEventListener("hashchange", onHash);
   const unsub = wm.subscribe(sync);
   sync();
-  return () => { window.removeEventListener("hashchange", onHash); unsub(); };
+  return () => { main.removeEventListener("hashchange", onHash); unsub(); };
 }

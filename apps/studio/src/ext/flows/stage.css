@@ -50,7 +50,6 @@
 .fl-pal__txt small { font-size: var(--font-size-2xs); color: var(--text-secondary); }
 .fl-pal li.is-placed .fl-pal__txt small { color: var(--success); }
 .fl-mini { flex: none; width: 30px; height: 30px; border-radius: var(--radius-xs); background: var(--photo-bg); }
-.fl-ghost { position: fixed; z-index: var(--z-toast); pointer-events: none; padding: var(--space-2) var(--space-4); border: var(--border-w) solid var(--accent); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); font: var(--weight-semibold) var(--font-size-sm)/1.2 var(--font-sans); transform: translate(-50%, -130%); }
 /* The chosen widget's panel. */
 .fl-chosen__title { display: flex; align-items: center; gap: var(--space-3); margin: 0; font-size: var(--font-size-md); }
 .fl-chosen__title i { width: 10px; height: 10px; border-radius: 50%; background: var(--track-c, var(--text-secondary)); }

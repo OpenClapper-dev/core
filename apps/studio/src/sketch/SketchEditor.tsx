@@ -5,6 +5,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   Button, Checkbox, colorCss, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, PropertyLine, PropertyList, PropertySection, Segmented, Select, StatusBar, Switch, TextArea, Toolbar, ToolbarSpacer, ToolRail, cx, dockCollapse, dockShow, dockShown, useDropTargets, type DockSheets, type Dragged,
+  useView,
 } from "@openclapper/design";
 import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, lookFilter, newId, NO_LOOK, StencilPicker, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
 import { GRID_PX, paperSize, resizePaper, type Look, type SketchBody, type SketchComment as Comment } from "@openclapper/model";
@@ -92,14 +93,14 @@ export function SketchEditor(props: SketchEditorProps) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { if (props.page && root.current) props.page.current = root.current.ownerDocument; });
   /** Too narrow for what a tool draws with beside the rest of the toolbar: it gets a row of its own, always there while editing, so the paper keeps its size (as on a flow's stage). */
-  const [width, setWidth] = useState(Infinity);
+  const [width, setWidth] = useState(Infinity), win = useView();
   useEffect(() => {
-    const el = root.current, win = el?.ownerDocument.defaultView;
-    if (!el || !win) return;
+    const el = root.current;
+    if (!el) return;
     const watch = new win.ResizeObserver(() => setWidth(el.clientWidth));
     watch.observe(el);
     return () => watch.disconnect();
-  }, []);
+  }, [win]);
   const narrow = width < 1080 && sheets !== "side";
   const [redraw, setRedraw] = useState<string | null>(null);
   const [selC, setSelC] = useState<string | null>(null);

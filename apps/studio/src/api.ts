@@ -1,6 +1,7 @@
 /** Same-origin API (docs/api.md); the session cookie is sent automatically. */
 import type { BreakdownPlan, BreakdownState, EntryChange, FrameValues, PhotoFrame } from "@openclapper/model";
 import { LocksLeft, pageShown } from "./lockLeft.ts";
+import { main } from "./pages.ts";
 
 export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
@@ -44,7 +45,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 // The page is going away: only a request marked for it outlives the page, and all of them together carry at most 64 KiB.
 let away = false;
-if (typeof window !== "undefined") { window.addEventListener("pagehide", () => { away = true; }, { capture: true }); window.addEventListener("pageshow", () => { away = false; }); }
+main?.addEventListener("pagehide", () => { away = true; }, { capture: true }); main?.addEventListener("pageshow", () => { away = false; });
 /** Whether the page is going away: a save then neither waits for the one before it nor for an answer. */
 export const goingAway = () => away;
 const LAST = 60_000;
@@ -190,8 +191,8 @@ export async function takeLock(id: string, holder: string, takeOver = false): Pr
 export const releaseLock = (id: string, holder: string) =>
   fetch(`/api/files/${id}/lock?holder=${encodeURIComponent(holder)}`, { method: "DELETE", credentials: "same-origin", keepalive: true }).then(() => undefined, () => undefined);
 /** The locks this tab lets go of. */
-export const locksLeft = new LocksLeft(releaseLock, { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) }, { shown: () => pageShown(window) });
-if (typeof window !== "undefined") window.addEventListener("pageshow", (e) => { if (e.persisted) locksLeft.back(); });
+export const locksLeft = new LocksLeft(releaseLock, { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) }, { shown: () => pageShown(main) });
+main?.addEventListener("pageshow", (e) => { if (e.persisted) locksLeft.back(); });
 /** A save that holds the lock: the window's token goes along. */
 export const putFileLocked = (id: string, body: Record<string, unknown>, holder: string) => {
   const json = JSON.stringify(body);

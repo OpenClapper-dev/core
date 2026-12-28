@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { AppIcon, EnvMarker, Launcher, Taskbar as Bar, TaskbarButton, TaskbarClock, insertAt, moved, useDropTargets, type Dragged } from "@openclapper/design";
+import { AppIcon, EnvMarker, Launcher, Taskbar as Bar, TaskbarButton, TaskbarClock, insertAt, moved, useDropTargets, useView, viewOf, type Dragged } from "@openclapper/design";
 import { appDef, apps, appSlate, launch } from "../apps/registry";
 import { lookOf } from "../fileKinds";
 import * as ops from "../fileOps";
@@ -39,7 +39,7 @@ export function togglePin(projectId: string, all: Record<string, Pin[]>, pin: Pi
 }
 
 /** A menu that opens from a taskbar button, on the side away from the bar. */
-const below = (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left, right: r.right, y: r.top < innerHeight / 2 ? r.bottom + 4 : r.top - 4 }; };
+const below = (e: MouseEvent) => { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); return { x: r.left, right: r.right, y: r.top < viewOf(e.currentTarget as HTMLElement).innerHeight / 2 ? r.bottom + 4 : r.top - 4 }; };
 
 /**
  * The taskbar, on any edge: the launcher, the task view, the pins, the active desktop's windows,
@@ -132,14 +132,14 @@ export function Taskbar({ projectId }: { projectId: string }) {
     { id: "view", label: "Task view…", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
   ]);
 
-  const launcherOpen = overlay === "launcher";
+  const launcherOpen = overlay === "launcher", view = useView();
   // Esc closes the launcher wherever the focus went meanwhile (a menu opened from it takes the focus away).
   useEffect(() => {
     if (!launcherOpen) return;
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".st-menuhost")) { e.stopPropagation(); closeOverlay(); } };
-    window.addEventListener("keydown", esc, true);
-    return () => window.removeEventListener("keydown", esc, true);
-  }, [launcherOpen]);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !view.document.querySelector(".st-menuhost")) { e.stopPropagation(); closeOverlay(); } };
+    view.addEventListener("keydown", esc, true);
+    return () => view.removeEventListener("keydown", esc, true);
+  }, [launcherOpen, view]);
   const env = envOf(instance);
   const hide = new Set(prefs.taskbarHide ?? []);
   const next = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];

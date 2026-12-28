@@ -1,14 +1,16 @@
 import type { ComponentChildren, JSX, Ref } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
+import { useView } from "../core/view";
+import { viewOf } from "../drag/session";
 import { cx } from "../util";
 
 type WindowState = "normal" | "max" | "snap-left" | "snap-right" | "min";
 interface Box { left: number; top: number; width: number; height: number }
 interface Tween { phase: "from" | "to"; from: Box; to: Box }
 
-const reduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-const msVar = (el: Element | null, name: string, fb: number) => { if (!el) return fb; const v = getComputedStyle(el).getPropertyValue(name).trim(); return v ? parseFloat(v) : fb; };
+const reduced = (view: Window) => view.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const msVar = (el: Element | null, name: string, fb: number) => { if (!el) return fb; const v = viewOf(el).getComputedStyle(el).getPropertyValue(name).trim(); return v ? parseFloat(v) : fb; };
 
 /** The window frame: 28 px title bar with icon, title and controls, optional toolbar and status bar, content area. */
 export interface AppWindowProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "title" | "icon" | "onFocus" | "onClose" | "style"> {
@@ -42,7 +44,7 @@ export interface AppWindowProps extends Omit<JSX.HTMLAttributes<HTMLElement>, "t
 // Geometry changes (maximise, restore, snap) are animated with a FLIP from the old box to the new one.
 // Minimise shrinks toward minimizeTarget (a DOMRect-like box, e.g. the taskbar button) before hiding.
 export function AppWindow({ title, icon, focused, state = "normal", closing, onClosed, minimizeTarget, toolbar, statusBar, resizable = true, onFocus, onClose, onMinimize, onMaximize, onBarPointerDown, onBarDoubleClick, onBarContextMenu, frameRef, frame, children, className, style, ...rest }: AppWindowProps) {
-  const max = state === "max";
+  const max = state === "max", view = useView();
   const ref = useRef<HTMLElement>(null);
   const prevBox = useRef<Box | null>(null);
   const prevState = useRef(state);
@@ -53,7 +55,7 @@ export function AppWindow({ title, icon, focused, state = "normal", closing, onC
   useEffect(() => { const t = setTimeout(() => setOpening(false), 400); return () => clearTimeout(t); }, []);
   useEffect(() => {
     if (!closing) return undefined;
-    const t = setTimeout(() => onClosed && onClosed(), reduced() ? 0 : msVar(ref.current, "--dur-fast", 90) + 20);
+    const t = setTimeout(() => onClosed && onClosed(), reduced(view) ? 0 : msVar(ref.current, "--dur-fast", 90) + 20);
     return () => clearTimeout(t);
   }, [closing]);
   // Minimise: animate toward target, then apply the min state.
@@ -61,15 +63,15 @@ export function AppWindow({ title, icon, focused, state = "normal", closing, onC
     const el = ref.current;
     const from = prevState.current;
     prevState.current = state;
-    if (state === "min" && from !== "min" && el && !reduced()) {
+    if (state === "min" && from !== "min" && el && !reduced(view)) {
       const r = el.getBoundingClientRect();
-      const t = minimizeTarget || { left: r.left + r.width / 2, top: window.innerHeight, width: 0, height: 0 };
+      const t = minimizeTarget || { left: r.left + r.width / 2, top: view.innerHeight, width: 0, height: 0 };
       const dx = t.left + t.width / 2 - (r.left + r.width / 2), dy = t.top + t.height / 2 - (r.top + r.height / 2);
       setMinStyle({ translate: `${dx}px ${dy}px`, scale: "0.15", opacity: 0 });
       const tm = setTimeout(() => { setMinStyle(null); setShownState("min"); }, msVar(el, "--dur", 160) + 20);
       return () => clearTimeout(tm);
     }
-    if (from === "min" && state !== "min" && el && !reduced()) {
+    if (from === "min" && state !== "min" && el && !reduced(view)) {
       setShownState(state);
       return undefined;
     }
@@ -83,7 +85,7 @@ export function AppWindow({ title, icon, focused, state = "normal", closing, onC
     const box = { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight };
     const old = prevBox.current;
     prevBox.current = box;
-    if (!old || reduced() || !el.dataset.geomChange) return undefined;
+    if (!old || reduced(view) || !el.dataset.geomChange) return undefined;
     delete el.dataset.geomChange;
     if (old.left === box.left && old.top === box.top && old.width === box.width && old.height === box.height) return undefined;
     setTween({ phase: "from", from: old, to: box });

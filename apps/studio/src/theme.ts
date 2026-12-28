@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { allPages, eachPage, main } from "./pages";
 
 /**
  * Light, dark, or as the system says. The design system reads `data-theme` on the root element
@@ -12,17 +13,17 @@ export const THEME_LABEL: Record<Theme, string> = { auto: "Theme: as the system"
 const KEY = "theme";
 
 const read = (): Theme => { try { const v = localStorage.getItem(KEY); return v === "light" || v === "dark" ? v : "auto"; } catch { return "auto"; } };
-const dark = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)");
+const dark = () => main?.matchMedia("(prefers-color-scheme: dark)");
 
 let theme = read();
 const listeners = new Set<(t: Theme) => void>();
 /** Told about every change, whoever made it (prefs.ts keeps the theme with the account). */
 export function onTheme(cb: (t: Theme) => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
 
-function apply() {
-  const mq = dark();
-  document.documentElement.setAttribute("data-theme", theme === "auto" ? (mq && mq.matches ? "dark" : "light") : theme);
-}
+/** What is showing right now, whichever way it was chosen. */
+export const shownTheme = (): "light" | "dark" => { if (theme !== "auto") return theme; const mq = dark(); return mq && mq.matches ? "dark" : "light"; };
+function apply() { for (const { view } of allPages()) view.document.documentElement.setAttribute("data-theme", shownTheme()); }
+eachPage(apply);
 const mq = dark();
 if (mq) mq.addEventListener("change", () => { if (theme === "auto") apply(); });
 
@@ -33,8 +34,6 @@ export function setTheme(t: Theme) {
   apply();
   for (const cb of listeners) cb(t);
 }
-/** What is showing right now, whichever way it was chosen. */
-export const shownTheme = (): "light" | "dark" => (document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
 
 export function useTheme(): [Theme, (t: Theme) => void] {
   const [t, set] = useState(theme);

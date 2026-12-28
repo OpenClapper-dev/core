@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { viewOf } from "@openclapper/design";
+import { useView } from "@openclapper/design";
 import { useDrawView } from "@openclapper/draw";
 
 /**
@@ -19,13 +19,13 @@ export function usePhotoView({ id, width, aspect, share, pad, active, abort }: {
     bound: (v) => { const x = over(w * v.z, box.w), y = over(h * v.z, box.h); return { ...v, x: Math.min(x, Math.max(-x, v.x)), y: Math.min(y, Math.max(-y, v.y)) }; },
   });
   // The box comes and goes (Compare takes its place): it is watched while it is there.
-  const seen = useRef<Element | null>(null), stop = useRef(() => {});
+  const win = useView(), seen = useRef<Element | null>(null), seenIn = useRef(win), stop = useRef(() => {});
   useLayoutEffect(() => {
     const el = view.fit.current;
-    if (el === seen.current) return;
-    stop.current(); seen.current = el;
+    if (el === seen.current && win === seenIn.current) return;
+    stop.current(); seen.current = el; seenIn.current = win;
     if (!el) return;
-    const win = viewOf(el), read = () => setBox({ w: el.clientWidth, h: el.clientHeight, dpr: win.devicePixelRatio || 1 });
+    const read = () => setBox({ w: el.clientWidth, h: el.clientHeight, dpr: win.devicePixelRatio || 1 });
     const watch = new win.ResizeObserver(read);
     watch.observe(el); read();
     stop.current = () => { watch.disconnect(); stop.current = () => {}; };
