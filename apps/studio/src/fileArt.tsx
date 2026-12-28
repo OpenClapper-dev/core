@@ -3,6 +3,7 @@
 // bin, the desktop and the search cannot drift apart.
 import { AppIcon, Icon, type FileCardProps } from "@openclapper/design";
 import type { ComponentChildren } from "preact";
+import { isCompositionType } from "@openclapper/model";
 import { useMemo } from "preact/hooks";
 import type { FileRec } from "./api";
 import { photosOf } from "./collections";
@@ -41,7 +42,7 @@ export function useFileArt(files: readonly FileRec[] | null, map: ReadonlyMap<st
     const pictureOf = (f: FileRec, small: boolean) => {
       const thumb = thumbOf(f, all, map);
       if (!thumb) return null;
-      return coverOf(f, map) ? <CoverArt f={f} files={map} fill={small} /> : <img src={thumb} alt="" draggable={false} loading="lazy" style={isClear(f) ? { background: "var(--surface)" } : undefined} />;
+      return coverOf(f, map) ? <CoverArt f={f} files={map} fill={small} /> : <img src={thumb} alt="" draggable={false} loading="lazy" style={isClear(f) ? { background: "var(--surface)", ...(isCompositionType(f.type) && !small ? { objectFit: "contain", padding: "6%", boxSizing: "border-box" } : {}) } : undefined} />;
     };
     return {
       icon(f, size = rowArt === "picture" ? 24 : 20) {

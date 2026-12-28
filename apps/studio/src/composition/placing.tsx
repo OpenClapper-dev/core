@@ -1,0 +1,171 @@
+// Compositions placed in a drawing (docs/features/compositions.md, "Placed"): how one stands there, what one does with it, and
+// how a selection becomes one. The same on every surface of the drawing module; a board gives its places a frame.
+import { AppIcon, Button, PropertyLine, PropertySection } from "@openclapper/design";
+import { newId, toEdit, toStore, type DrawMenuEntry, type Obj, type P, type Paper } from "@openclapper/draw";
+import { BOARD_REACH, compositionRefs, detached, gathered, placedAt, REACH, templateOf, type DrawObject, type DrawnBody, type Spot } from "@openclapper/model";
+import type { FileRec } from "../api";
+import { count } from "../count";
+import { opensHere } from "../elsewhere";
+import { fileSlate } from "../fileKinds";
+import { openFile, restoreFiles } from "../fileOps";
+import * as store from "../files";
+import { prompt, toast, toastError } from "../hosts";
+import { labelOf } from "../props";
+import { DrawingArt } from "./Art";
+import { storePicture } from "./pictures";
+import { circleIn, fitted, instanceName, readerIn, type Files } from "./read";
+
+/** What a surface says about itself. */
+export interface Surface {
+  f: FileRec; projectId: string; files: Files; bin: Files;
+  /** What it is called in a sentence: "sketch". */
+  what: string;
+  paper: Paper;
+  /** Nothing is changed now. */
+  locked: boolean;
+  /** Without edges: things lie further out. */
+  endless?: boolean;
+  /** The newest objects, and a change of them as one step. */
+  now: () => readonly DrawObject[];
+  command: (fn: (os: readonly DrawObject[]) => DrawObject[]) => void;
+  undo: () => void;
+  select: (ids: string[]) => void;
+  /** Where the drawing of a placed composition stands, and the object that shows a new one there, on a surface that frames it (a board). */
+  frame?: { spot: (o: DrawObject) => Spot; around: (p: Spot) => Spot };
+}
+
+/** The kinds a composition is made of. */
+const DRAWN: readonly string[] = ["pen", "line", "arrow", "rect", "ellipse", "text", "stencil", "group"];
+const placed = (file: string, at: Spot & { view?: DrawObject["view"] }, more: Partial<DrawObject> = {}): DrawObject => ({ id: newId("f"), kind: "file", name: "", file, ...at, stroke: 0, width: 0, opacity: 1, visible: true, locked: false, ...more });
+
+/** New files from templates, so that what is placed is always a composition; the others stay as they are. */
+export async function asCompositions(ids: readonly string[], projectId: string, files: Files, container: string | null): Promise<string[]> {
+  const out: string[] = [], known = new Map(files);
+  for (const id of ids) {
+    const t = files.get(id);
+    if (t?.type !== "template") { out.push(id); continue; }
+    const made = await makeInstance(t, projectId, known, instanceName(t, known.values()), container);
+    known.set(made.id, made);
+    out.push(made.id);
+  }
+  return out;
+}
+/** A new instance of a template, with its picture. */
+export async function makeInstance(t: FileRec, projectId: string, files: Files, name: string, container: string | null): Promise<FileRec> {
+  const body = { of: t.id, values: {} }, f = await store.create({ project: projectId }, "composition", { name, container, body, refs: compositionRefs(body) as { kind: string; to: string }[] });
+  void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles({ project: projectId }, [f.id])).catch(() => {});
+  return f;
+}
+
+export function placing(s: Surface) {
+  const aspect = s.paper.w / s.paper.h, reach = s.endless ? BOARD_REACH : REACH, read = readerIn(s.files), files = s.files;
+  const fileOf = (o: Pick<Obj, "file">) => { const f = o.file ? files.get(o.file) : undefined; return f && !f.deleted_at ? f : undefined; };
+  /** On a board other files are placed too; anywhere else a placed file is a composition. */
+  const isPlaced = (o: Pick<Obj, "kind" | "file">) => o.kind === "file" && (!s.frame || (files.get(o.file ?? "") ?? s.bin.get(o.file ?? ""))?.type === "composition");
+  /** What it is called; one that is missing says where it went. */
+  const label = (o: Pick<Obj, "file">) => { const f = fileOf(o), was = o.file ? files.get(o.file) ?? s.bin.get(o.file) : undefined; return f ? labelOf(f) : was ? `${labelOf(was)} · in the recycle bin` : "Missing file"; };
+
+  const drawing = (o: Pick<Obj, "file">) => (fileOf(o) ? read.of(o.file) : null);
+  const spotOf = (o: DrawObject): Spot & { view?: DrawObject["view"] } => s.frame?.spot(o) ?? fitted([o], files, aspect)[0];
+  const round = (o: DrawObject) => toStore(toEdit(o), reach);
+
+  /** Puts compositions, and instances of templates, on top of everything around a point, side by side, at the size they were drawn. */
+  const place = async (ids: readonly string[], at: P) => {
+    if (s.locked) return;
+    const ok = ids.filter((id) => { const f = files.get(id), no = f && circleIn(f, s.f, files); if (no) toast(no, { tone: "warning" }); return f && !no; });
+    if (!ok.length) return;
+    try {
+      const made = await asCompositions(ok, s.projectId, files, s.f.container), now = store.byId(store.getRoot({ project: s.projectId }).files ?? []), fresh = readerIn(now);
+      const spots = made.map((id) => placedAt(fresh.of(id)?.box ?? null, at, s.paper.w, aspect)), gap = 24 / s.paper.w, wide = spots.reduce((a, x) => a + x.w + gap, -gap);
+      let x = at[0] - wide / 2;
+      const os = spots.map((p, i) => { const o = round(placed(made[i], { ...p, x })); x += p.w + gap; return o; });
+      s.command((was) => [...was, ...os]);
+      s.select(os.map((o) => o.id));
+    } catch (e) { toastError(e); }
+  };
+
+  /** An undo offered in a toast is of that step only: once something else changed it is the window's own Undo. */
+  const offerUndo = (text: string, back?: () => void) => {
+    const after = s.now();
+    toast(text, { action: { label: "Undo", onClick: () => { if (s.now() !== after) { toast(`The ${s.what} changed since: use its own Undo`, { tone: "info" }); return; } s.undo(); back?.(); } } });
+  };
+  /** The placed composition as plain drawings that follow nothing, in its place in the stack. */
+  const detach = (id: string) => {
+    const o = s.now().find((x) => x.id === id), d = o && drawing(o);
+    if (!o || !d?.box || s.locked) return;
+    const spot = spotOf(o), parts = detached(d, { ...spot, opacity: o.opacity, group: o.group }, aspect, label(o), newId).map(round), tops = parts.filter((x) => o.group || !x.group);
+    s.command((os) => os.flatMap((x) => (x.id === id ? parts : [x])));
+    s.select(tops.map((x) => x.id));
+    offerUndo(`“${label(o)}” detached: ${count(parts.filter((x) => x.kind !== "group").length, "drawing")}`);
+  };
+
+  /** What a selection would put into a new composition; null when something in it is no drawing (a photo on a board, an area). */
+  const gatherable = (ids: readonly string[]): DrawObject[] | null => {
+    const os = s.now().filter((o) => ids.includes(o.id) || (!!o.group && ids.includes(o.group)));
+    if (!os.some((o) => o.kind !== "group") || (os.length === 1 && os[0].kind === "file")) return null;
+    return os.every((o) => DRAWN.includes(o.kind) || (o.kind === "file" && fileOf(o)?.type === "composition")) ? os : null;
+  };
+  /** "Make a composition of it": the selection becomes a file, which stands where it stood. */
+  const make = async (ids: readonly string[]) => {
+    const os = gatherable(ids);
+    if (!os || s.locked) return;
+    const group = os.filter((o) => o.kind === "group");
+    const as = await prompt({ title: "Make a composition of it", label: "Name of the composition", value: group.length === 1 && group[0].name !== "Group" ? group[0].name : "", confirmLabel: "Make", check: (v) => (!v ? "Type a name" : v.length > 120 ? "At most 120 characters" : null) });
+    if (!as) return;
+    // Another one may have changed them meanwhile.
+    const still = gatherable(ids);
+    if (!still) return;
+    const g = gathered(still.map((o) => (o.kind === "file" ? { ...o, ...spotOf(o) } : o)), s.paper.w, aspect), body: DrawnBody = { objects: g.objects.map((o) => toStore(toEdit(o), BOARD_REACH)) };
+    try {
+      const f = await store.create({ project: s.projectId }, "composition", { name: as, container: s.f.container, body: body as unknown as Record<string, unknown>, refs: compositionRefs(body) as { kind: string; to: string }[] });
+      // Members of a group that stays: the composition is one in their place.
+      const gone = new Set(still.map((x) => x.id)), top = still[still.length - 1], inside = top.group && !gone.has(top.group) && still.every((x) => x.group === top.group) ? { group: top.group } : {};
+      const { view, ...at } = g.place, o = round(placed(f.id, s.frame ? s.frame.around(at) : { ...at, view }, inside));
+      s.command((was) => {
+        // A group without members goes too.
+        const out = was.flatMap((x) => (x.id === top.id ? [o] : gone.has(x.id) ? [] : [x])), used = new Set(out.map((x) => x.group));
+        return out.filter((x) => x.kind !== "group" || used.has(x.id));
+      });
+      s.select([o.id]);
+      void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles({ project: s.projectId }, [f.id])).catch(() => {});
+      offerUndo(`“${as}” is a composition now`, () => void store.bin({ project: s.projectId }, [f.id]).catch(toastError));
+    } catch (e) { toastError(e); }
+  };
+
+  const open = (o: Pick<Obj, "file">) => { const f = fileOf(o); if (f) openFile(f, files); };
+  const templateFile = (f: FileRec | undefined) => { const t = f && templateOf(f); return t ? files.get(t) : undefined; };
+  /** The menu's first entries for what is selected. `held`: nothing of it may be changed. */
+  const menu = (os: readonly Obj[], held: boolean): DrawMenuEntry[] => {
+    const o = os.length === 1 && os[0].kind === "file" ? os[0] : null, f = o && isPlaced(o) ? fileOf(o) : undefined, t = templateFile(f), ids = os.map((x) => x.id), can = !held && !s.locked;
+    return [
+      ...(f && opensHere(f.type) ? [{ id: "open", label: "Open", icon: "external", run: () => open(o!) } as const] : []),
+      ...(t && !t.deleted_at && opensHere(t.type) ? [{ id: "open-template", label: "Open its template", icon: "template", run: () => openFile(t, files) } as const] : []),
+      ...(can && f && drawing(o!)?.box ? [{ id: "detach", label: "Detach", icon: "scissors", run: () => detach(o!.id) } as const] : []),
+      ...(can && gatherable(ids) ? [{ id: "make", label: "Make a composition of it…", icon: "composition", run: () => void make(ids) } as const] : []),
+    ];
+  };
+
+  /** The properties of one placed composition. */
+  const section = (o: Obj) => {
+    const f = fileOf(o), t = templateFile(f), was = !f && o.file ? s.bin.get(o.file) : undefined, d = drawing(o);
+    return (
+      <PropertySection title="Placed composition" icon="composition">
+        <PropertyLine><span className="bd-of">{f && <AppIcon {...fileSlate(f)} size={20} />}<strong>{label(o)}</strong></span></PropertyLine>
+        {t && <PropertyLine label="Template">{labelOf(t)}</PropertyLine>}
+        {f && !d && <p className="dr-note">Its template is missing, so there is nothing to show.</p>}
+        {f && !s.frame && d?.box && o.view && <PropertyLine label="Shown at"><span className="oc-num">{Math.round((o.w * s.paper.w * 100) / (o.view[2] * 1000))} %</span></PropertyLine>}
+        <div className="dr-bar dr-bar--wraps">
+          {f && opensHere(f.type) && <Button size="sm" icon="external" onClick={() => open(o)}>Open</Button>}
+          {f && d?.box && <Button size="sm" variant="quiet" icon="scissors" disabled={s.locked} title="Plain drawings here, which do not follow the composition any more" onClick={() => detach(o.id)}>Detach</Button>}
+          {was && <Button size="sm" icon="undo" onClick={() => void restoreFiles({ project: s.projectId }, [was]).catch(toastError)}>Restore it</Button>}
+        </div>
+      </PropertySection>
+    );
+  };
+  /** Below the properties of a selection that can become one. */
+  const makeBar = (ids: readonly string[]) => (gatherable(ids) ? <div className="dr-bar"><Button size="sm" icon="composition" disabled={s.locked} onClick={() => void make(ids)}>Make a composition of it…</Button></div> : null);
+  const view = (o: Obj) => <DrawingArt d={drawing(o)} label={fileOf(o) ? `${label(o)} · its template is missing` : label(o)} />;
+  const icon = (o: Obj) => { const f = fileOf(o); return f ? <AppIcon {...fileSlate(f)} size={16} /> : null; };
+  return { read, isPlaced, label, drawing, place, detach, make, menu, section, makeBar, view, icon, open };
+}
+export type Placing = ReturnType<typeof placing>;

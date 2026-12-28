@@ -24,13 +24,14 @@ import { useProjects } from "../projects";
 import { useUser } from "../user";
 import { pinsOf, togglePin as togglePinIn } from "../wm/Taskbar";
 import * as wm from "../wm/wm";
+import { templateFilters } from "../composition/facts";
 import { BinView } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
-export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "boards" | "shotlists" | "timelines" | "scripts" | `all-${BreakdownType}`;
+export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "compositions" | "templates" | "boards" | "shotlists" | "timelines" | "scripts" | `all-${BreakdownType}`;
 /** The entries set to one file type. */
-const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", boards: "board", shotlists: "shotlist", timelines: "timeline", scripts: "script", ...Object.fromEntries(BREAKDOWN_TYPES.map((t) => [`all-${t}`, t])) };
+const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", compositions: "composition", templates: "template", boards: "board", shotlists: "shotlist", timelines: "timeline", scripts: "script", ...Object.fromEntries(BREAKDOWN_TYPES.map((t) => [`all-${t}`, t])) };
 /** What a type's entry lists: the folders that hold the type (the default), or everything without folders; Photos also its collections, or the photos in none. */
 type Mode = "folders" | "all" | "collections" | "loose";
 /** `folder`: a folder or a collection; `show`: a file to select in it. */
@@ -40,7 +41,7 @@ const PHOTOS = ["photo", "collection"];
 
 /** The quick-access entries of the side bar (#426): the one browser set to a type, like an OS's Pictures or Documents. */
 const QUICK: { id: Entry; label: string; icon: IconName }[] = [
-  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "boards", label: "Boards", icon: "board" }, { id: "shotlists", label: "Shot lists", icon: "list" }, { id: "timelines", label: "Timelines", icon: "timeline" }, { id: "scripts", label: "Scripts", icon: "script" },
+  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "compositions", label: "Compositions", icon: "composition" }, { id: "templates", label: "Templates", icon: "template" }, { id: "boards", label: "Boards", icon: "board" }, { id: "shotlists", label: "Shot lists", icon: "list" }, { id: "timelines", label: "Timelines", icon: "timeline" }, { id: "scripts", label: "Scripts", icon: "script" },
 ];
 /** What a script's breakdown makes, under a heading of its own once the project has a script or one of them. */
 const breakdown = (): typeof QUICK => BREAKDOWN_TYPES.map((t) => ({ id: `all-${t}`, label: kindOf(t).plural, icon: kindOf(t).glyph }));
@@ -120,7 +121,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   /** Scenes stand in the script's order until another is chosen. */
   const byNumber = only === "scene" ? systemDef(definitionsAmong(all), "scene.number")?.id : undefined;
   const b = useBrowser({
-    root, keep: entry, columns: home ? "home" : entry, offer: media ? PHOTOS : only ? [only] : null, folder: here, flat: mode !== "folders", ordered: !!openColl, filter: asked?.filter,
+    root, keep: entry, columns: home ? "home" : entry, offer: media ? PHOTOS : only ? [only] : null, folder: here, flat: mode !== "folders", ordered: !!openColl, filter: asked?.filter, ready: only === "composition" ? templateFilters(store.byId(all)) : undefined,
     own: media && (openColl || mode !== "folders") ? photoList : undefined, whole: media && mode === "collections", laneBy: lanes.by, first: media ? { view: "cards", sort: { key: "taken", dir: "desc" } } : byNumber ? { sort: { key: `p:${byNumber}`, dir: "asc" } } : undefined, onOpen: (f) => open(f),
   });
   const { chosen } = b;

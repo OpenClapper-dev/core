@@ -6,6 +6,7 @@ import { appDef, launch, extensionOn, setActiveExtensions } from "../apps/regist
 import { NeedsExtension } from "./NeedsExtension";
 import { ShortcutList } from "../apps/SettingsApp";
 import { clearFiles } from "../files";
+import { drawLeftBehind } from "../composition/pictures";
 import { Hosts, prompt, toastError, type MenuEntry } from "../hosts";
 import { envOf, useInstance } from "../instance";
 import { bind, useKeys } from "../keys";
@@ -157,6 +158,7 @@ function SignedIn() {
   return <DesktopShell projectId={valid} ready={ready === valid} />;
 }
 
+const LEFT_BEHIND_MS = 6000;
 function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean }) {
   const root = useRef<HTMLDivElement>(null);
   const windows = wm.useAllWindows();
@@ -174,6 +176,8 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
   setActiveExtensions(list?.find((p) => p.id === projectId)?.extensions ?? []);
   // A closed window fades first (the frame's own animation), then leaves the store.
   const [closing, setClosing] = useState<string[]>([]);
+  // Pictures that show a composition as it was: drawn again once the project has been open for a moment.
+  useEffect(() => { if (!ready) return; const t = setTimeout(() => drawLeftBehind(projectId), LEFT_BEHIND_MS); return () => clearTimeout(t); }, [projectId, ready]);
   useEffect(() => { setCloser((id) => setClosing((c) => (c.includes(id) ? c : [...c, id]))); return () => setCloser(wm.close); }, []);
 
   useEffect(() => {

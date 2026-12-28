@@ -95,6 +95,8 @@ export interface BrowserScope {
   parts?: (files: FileRec[]) => { id: string; label: string; icon: IconName; files: FileRec[] }[];
   /** The line of facts on a card, where the usual one says nothing (a list of one type). */
   meta?: (f: FileRec) => string;
+  /** What its files say of themselves, for a list of more than one type (Compositions); a list of one type has its type's. */
+  said?: readonly TypeFact[];
   /** More at the end of a file's name in the list, and over its picture on a card: that it is in the content, a button. */
   mark?: (f: FileRec) => ComponentChildren;
   /** What a file goes by beside its name (a shot's ID in a shot list): drawn before the name in the list and over its picture on a card; null: nothing. */
@@ -106,7 +108,7 @@ export interface BrowserScope {
 
 export type Browser = ReturnType<typeof useBrowser>;
 /** The state and the parts of one file browser; the caller puts them into `FileBrowser` and adds what one can do. */
-export function useBrowser({ root, keep, columns, offer, folder, flat, own, whole, laneBy: askedLanes, ordered, first, filter: startFilter, about, ready, visible: startCols, parts: ownParts, meta, mark, tag, session, onOpen }: BrowserScope) {
+export function useBrowser({ root, keep, columns, offer, folder, flat, own, whole, laneBy: askedLanes, ordered, first, filter: startFilter, about, ready, visible: startCols, parts: ownParts, meta, said: ownFacts, mark, tag, session, onOpen }: BrowserScope) {
   const home = root === "home";
   const { files } = store.useRoot(root);
   const all = files ?? [];
@@ -120,7 +122,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const photosOnly = !!offer?.includes("photo") && offer.every((t) => t === "photo" || t === "collection");
   const only = offer?.length === 1 ? offer[0] : null;
   /** What files of the one type listed say of themselves. */
-  const said = only ? typeFacts(only) : [];
+  const said = ownFacts ?? (only ? typeFacts(only) : []);
   const pane = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLSpanElement>(null);
   const naming = useNaming(pane, map, onOpen);
@@ -274,7 +276,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const baseCols: { key: string; label: string; sortable?: boolean; mono?: boolean; numeric?: boolean; width?: number }[] = photosOnly
     ? [nameCol, { key: "coll", label: "Collection" }, { key: "taken", label: "Taken", sortable: true, mono: true, width: 150 }, { key: "size", label: "Size", numeric: true, width: 130 }, createdCol, changedCol, ...whereCol]
     : only ? [nameCol, ...said.map((x) => ({ key: `f:${x.key}`, label: x.label, width: x.width, numeric: x.numeric, sortable: true })), createdCol, changedCol, ...whereCol]
-    : [nameCol, { key: "type", label: "Type", sortable: true, width: 150 }, ...whereCol, createdCol, changedCol];
+    : [nameCol, ...said.map((x) => ({ key: `f:${x.key}`, label: x.label, width: x.width, numeric: x.numeric, sortable: true })), { key: "type", label: "Type", sortable: true, width: 150 }, ...whereCol, createdCol, changedCol];
   const plain = propCols.map(({ def: _def, ...c }) => c);
   const defaultCols = [...baseCols.slice(0, 1 + said.length), ...(only ? plain : []), ...baseCols.slice(1 + said.length), ...(only ? [] : plain)];
   const defaultVisible = startCols ? [...startCols] : photosOnly ? ["coll", "taken", "size"] : only && said.length ? said.map((x) => `f:${x.key}`) : only ? [...propCols.filter((c) => c.def.def.attached.some((a) => a.type === only && !a.hidden)).map((c) => c.key), "created"] : ["type", "where", "created"];

@@ -1,7 +1,9 @@
 import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
-import { MAX_FILE_NAME, fileType, placementError, systemDef } from "@openclapper/model";
+import { MAX_FILE_NAME, fileType, isCompositionType, placementError, systemDef } from "@openclapper/model";
+import { drawFollowers } from "./composition/pictures";
+import { instancesOf } from "./composition/read";
 import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
@@ -115,16 +117,32 @@ export async function renameFile(f: FileRec, save: (f: FileRec, name: string) =>
   try { await save(f, name); return true; } catch (e) { toastError(e); return false; }
 }
 
-/** To the recycle bin, with Undo. Fixed folders stay. */
-export async function binFiles(root: Root, list: FileRec[]): Promise<void> {
+/** Asks before a template goes that instances are made from: without it they have no drawing. */
+async function askTemplates(root: Root, list: readonly FileRec[]): Promise<boolean> {
+  const going = new Set(list.map((f) => f.id)), files = store.getRoot(root).files ?? [];
+  const left = list.filter((f) => f.type === "template").map((t) => ({ t, by: instancesOf(t.id, files).filter((i) => !going.has(i.id)) })).filter((x) => x.by.length);
+  if (!left.length) return true;
+  const names = left.flatMap((x) => x.by.map((i) => `“${labelOf(i)}”`)), what = left.map((x) => `“${labelOf(x.t)}”`).join(", ");
+  return confirm({ title: `Delete ${what}?`, message: `${names.slice(0, 8).join(", ")}${names.length > 8 ? ` and ${names.length - 8} more` : ""} ${names.length === 1 ? "is an instance of it and shows" : "are instances of it and show"} “Missing file” until the template is restored. To keep a drawing, detach it from the template first.`, confirmLabel: "Delete", danger: true });
+}
+
+/** To the recycle bin, with Undo. Fixed folders stay. Returns whether they went. */
+export async function binFiles(root: Root, list: FileRec[]): Promise<boolean> {
   const ok = list.filter((f) => !f.fixed);
-  if (!ok.length) { if (list.length) toast(`The ${list[0].name} folder cannot be deleted`, { tone: "info" }); return; }
+  if (!ok.length) { if (list.length) toast(`The ${list[0].name} folder cannot be deleted`, { tone: "info" }); return false; }
+  if (!(await askTemplates(root, ok))) return false;
   const ids = ok.map((f) => f.id);
   try {
     await store.bin(root, ids);
-    toast(ok.length === 1 ? `“${labelOf(ok[0])}” moved to the recycle bin` : `${count(ok.length)} moved to the recycle bin`, { action: { label: "Undo", onClick: () => void store.restore(root, ids).catch(toastError) } });
-  } catch (e) { toastError(e); }
+    cameOrWent(root, ok);
+    toast(ok.length === 1 ? `“${labelOf(ok[0])}” moved to the recycle bin` : `${count(ok.length)} moved to the recycle bin`, { action: { label: "Undo", onClick: () => void restoreFiles(root, ok).catch(toastError) } });
+    return true;
+  } catch (e) { toastError(e); return false; }
 }
+/** Back from the recycle bin; the pictures of what shows a composition among them are drawn again. */
+export async function restoreFiles(root: Root, list: readonly FileRec[]): Promise<void> { await store.restore(root, list.map((f) => f.id)); cameOrWent(root, list); }
+/** The stored pictures of what shows these compositions show them no more, or again. */
+export function cameOrWent(root: Root, list: readonly FileRec[]) { if (root !== "home") for (const f of list) if (isCompositionType(f.type)) drawFollowers(root.project, f.id); }
 
 /** Why these files cannot go into that container, before asking the server: the same rules, from the shared model. */
 export function moveError(files: readonly FileRec[], list: FileRec[], container: string | null, root: Root): string | null {
