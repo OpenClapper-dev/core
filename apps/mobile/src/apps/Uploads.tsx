@@ -1,5 +1,5 @@
 import { Image } from "react-native";
-import { reach } from "../api";
+import { useCanCall } from "../api";
 import { isOfflineMode } from "../net";
 import { projects } from "../projects";
 import { discard, flush, queue, queuedName, queuedUri, retry, useQueueCounts } from "../media/queue";
@@ -17,10 +17,10 @@ function UploadsPage({ back }: { back: () => void }) {
   const { c } = useTheme();
   const q = queue.use();
   const names = projects.use();
-  const counts = useQueueCounts();
+  const counts = useQueueCounts(), online = useCanCall();
   return (
     <Screen header={<Header title="Uploads" sub={isOfflineMode() ? "Offline mode: nothing is sent" : counts.waiting ? `${counts.waiting} waiting` : "All sent"} onBack={back} />}
-      footer={counts.waiting > counts.stuck ? <Button style={{ flex: 1 }} icon="refresh" label="Send now" disabled={isOfflineMode()} onPress={() => void reach().then(flush)} /> : undefined}>
+      footer={counts.waiting > counts.stuck ? <Button style={{ flex: 1 }} icon="refresh" label={online ? "Send now" : "Sending needs a connection"} disabled={!online} onPress={() => void flush()} /> : undefined}>
       {q.map((x) => {
         const st = stateOf(x);
         const uri = queuedUri(x);
