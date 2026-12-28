@@ -1,5 +1,6 @@
 import { controlCommand, fixtureKind, modelOf, type LightCommand, type Value } from "@openclapper/ext-hardware";
 import { commandsFor, inFade, nativeStep, playedKeyframes, prerolled, sampleControls, sendsAsOne, stepChange, FLOW_TICK_MS, NATIVE_FADES, type Flow, type SequenceSample } from "./flow.ts";
+import { driven } from "./drive.ts";
 import { groupTracks } from "./groups.ts";
 
 /**
@@ -14,7 +15,7 @@ import { groupTracks } from "./groups.ts";
 export type SendLight = (device: string, cmd: LightCommand, together?: readonly string[]) => void;
 
 /**
- * Samples every assigned, unmuted track at t and sends the difference to what its light last got. A light that is
+ * Samples every track that drives a device (drive.ts) at t and sends the difference to what its light last got. A light that is
  * dark before a jump already gets the next keyframe's white or colour (`prerolled`, #426).
  * While playing with NATIVE_FADES on, a light that fades by itself gets one native fade per tile and nothing in between;
  * a light with switchable smoothing (NEEWER) jumps at keyframes and smooths inside fades. The lights of a declared
@@ -36,8 +37,10 @@ export class FlowEmitter {
 
   emit(seq: Flow, t: number, playback: boolean, send: SendLight) {
     const lights: { id: string; device: string; smooth: boolean | null; commands: LightCommand[]; change: string | null }[] = [];
-    for (const tr of seq.tracks) {
-      if (!tr.device || tr.muted) continue;
+    const on = driven(seq.tracks), ids = new Set(on.map((t) => t.id));
+    // One that drives nothing now starts afresh when it does again: its device showed something else meanwhile.
+    for (const m of [this.sent, this.fadeKeys, this.smoothSent, this.controlsSent]) for (const id of m.keys()) if (!ids.has(id)) m.delete(id);
+    for (const tr of on) {
       const model = modelOf(tr.model);
       if (model?.type === "camera") {
         // A camera track: the controls its keyframes hold, sent when they change (they jump). Recording starts and

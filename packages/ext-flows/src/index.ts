@@ -71,6 +71,7 @@ export function flowBodyOf(body: unknown, version?: number): FlowBody {
 registerFileType(FLOW);
 
 export * from "./flow.ts";
+export * from "./drive.ts";
 export * from "./player.ts";
 export * from "./protocol.ts";
 export * from "./edit.ts";

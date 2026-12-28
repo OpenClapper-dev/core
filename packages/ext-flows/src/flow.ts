@@ -63,8 +63,15 @@ export interface FlowTrack {
   model: string;
   /** The light it drives; null until assigned (an unassigned track does not play). */
   device: string | null;
-  /** Temporarily left out of playback and Live, like a muted track in an audio editor. */
+  /** Left out of playback and Live, like a muted track in an audio editor; its device is free for another track. */
   muted?: boolean;
+  /** While any track is soloed only soloed ones are driven, and the flow's other lights are dark (drive.ts). */
+  solo?: boolean;
+  /**
+   * Added to the intensity of every keyframe as it plays, in percentage points (whole, −100 to 100, never 0), clipped
+   * at 0 and 100 %. The keyframes stay as they are. Light tracks only.
+   */
+  offset?: number;
   /** One of TRACK_COLORS (#323): the label's stripe, the lane's tint, the keyframes' border. */
   color?: number;
   keyframes: Keyframe[];
@@ -118,9 +125,18 @@ export const PARAM_FIELDS: Record<LightParam, readonly (keyof Keyframe)[]> = {
 /**
  * A track's keyframes as they play (#426): where a parameter is locked, every keyframe that sets it takes the start
  * keyframe's value instead (none, when the start leaves it unset). Taking the value rather than dropping the field
- * keeps a keyframe's switch between white and colour. The stored keyframes are not changed.
+ * keeps a keyframe's switch between white and colour. The track's intensity offset is added last. The stored keyframes
+ * are not changed.
  */
-export function playedKeyframes(t: Pick<FlowTrack, "keyframes" | "locked">): Keyframe[] {
+export function playedKeyframes(t: Pick<FlowTrack, "keyframes" | "locked" | "offset">): Keyframe[] {
+  const ks = lockedKeyframes(t);
+  return t.offset ? ks.map((k) => (k.intensity === undefined ? k : { ...k, intensity: shownLevel(t, k.intensity) })) : ks;
+}
+const level = (v: number) => Math.min(1, Math.max(0, Math.round(v * 10_000) / 10_000));
+/** The intensity a track shows and sends for a keyframe's own (0..1), and the one a keyframe needs to show a level: its offset added, or taken off. */
+export const shownLevel = (t: Pick<FlowTrack, "offset">, own: number) => level(own + (t.offset ?? 0) / 100);
+export const ownLevel = (t: Pick<FlowTrack, "offset">, shown: number) => level(shown - (t.offset ?? 0) / 100);
+function lockedKeyframes(t: Pick<FlowTrack, "keyframes" | "locked">): Keyframe[] {
   if (!t.locked?.length) return t.keyframes;
   const start = t.keyframes.find((k) => k.id === START_KEYFRAME);
   if (!start) return t.keyframes;
@@ -589,6 +605,7 @@ export function parseFlowTracks(v: unknown, durationMs: number, isKind: (id: str
       }
       keyframes.push(out);
     }
+    if (t.offset != null && (!isNum(t.offset, -100, 100) || !Number.isInteger(t.offset) || camera)) return { error: `${where}.offset is whole percentage points on a light track, -100 to 100` };
     if (!keyframes.some((k) => k.id === START_KEYFRAME && k.at === 0)) return { error: `${where} has no start keyframe at 0` };
     if (t.color != null && (!Number.isInteger(t.color) || !isNum(t.color, 0, TRACK_COLORS - 1))) return { error: `${where}.color is not a track colour` };
     // Locks (#426): known light parameters, each once; a camera track has none.
@@ -599,7 +616,7 @@ export function parseFlowTracks(v: unknown, durationMs: number, isKind: (id: str
       if (t.locked.some((p) => LIGHT_SUBLOCKS.includes(p as LockParam)) && !t.locked.includes("light")) return { error: `${where}: a lock on the white's or the colour's values needs the light's lock` };
       if (t.locked.length) locked = t.locked as LockParam[];
     }
-    tracks.push({ id: t.id, name: t.name.trim(), model: t.model, device: (t.device as string | null | undefined) ?? null, ...(t.muted === true ? { muted: true } : {}), ...(t.color != null ? { color: t.color as number } : {}), keyframes, ...(locked ? { locked } : {}) });
+    tracks.push({ id: t.id, name: t.name.trim(), model: t.model, device: (t.device as string | null | undefined) ?? null, ...(t.muted === true ? { muted: true } : {}), ...(t.solo === true ? { solo: true } : {}), ...(t.offset ? { offset: t.offset as number } : {}), ...(t.color != null ? { color: t.color as number } : {}), keyframes, ...(locked ? { locked } : {}) });
   }
   return { tracks };
 }

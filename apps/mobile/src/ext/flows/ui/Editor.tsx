@@ -4,7 +4,7 @@ import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
 import { CATALOGUE, groupsGlance, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
 import {
-  addGroup, addKeyframe, addMarker, addTrack, groupDevices, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
+  addGroup, addKeyframe, addMarker, addTrack, flowClaim, ownLevel, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
 import { ApiError, authHeaders, canCall, lockFile, unlockFile } from "../../../api";
@@ -196,15 +196,13 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   };
   // Live: while stopped, the lights show the flow at the playhead and follow every edit.
   useEffect(() => { if (live && !playing && holds && !passive) player.current?.emitter.emit(seq, playhead, false, send); }, [live, playing, holds, seq, playhead, passive]);
-  // The flow holds the lights of its tracks while Live or playing here (#426, passive mode); Passive puts them to 0.
-  const devicesKey = body.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])).join(",");
-  // The declared groups (#518): the device that holds the connections makes them while the flow holds its lights.
-  const groupsKey = JSON.stringify(groupDevices(body));
+  // What the flow holds of its lights while Live or playing here (drive.ts), with its groups (#518); Passive puts them to 0.
+  const claimKey = JSON.stringify(flowClaim(body, passive));
   useEffect(() => {
     // Passive goes to the proxy from any phone; driving the lights only from the one that holds them.
-    claim(`flow:${flow.id}`, devicesKey && (passive || (holds && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive, groups: JSON.parse(groupsKey) as string[][] }] } : null);
+    claim(`flow:${flow.id}`, claimKey !== "[]" && (passive || (holds && (live || playing))) ? { flows: flowClaim(body, passive) } : null);
     if (!passive) player.current?.emitter.reset();
-  }, [holds, live, playing, passive, devicesKey, groupsKey]);
+  }, [holds, live, playing, passive, claimKey]);
   useEffect(() => () => claim(`flow:${flow.id}`, null), []);
   useEffect(() => { player.current?.emitter.reset(); }, [holds]);
 
@@ -336,8 +334,8 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           const len = m.end !== undefined ? m.end - m.at : 0, at = Math.min(b.durationMs - len, Math.max(0, t));
           return m.end !== undefined ? { ...m, at, end: at + len } : { ...m, at };
         }))}
-        onMoveKeyframe={(trackId, k, t, level) => change((b) => setKeyframe(b, trackId, { ...k, at: t, ...(level !== undefined ? { intensity: Math.round(level * 100) / 100, ...(level > 0 && k.power === false ? { power: true } : {}) } : {}) }))}
-        onRun={(trackId, runId, patch) => change((b) => setRun(b, trackId, runId, patch))}
+        onMoveKeyframe={(trackId, k, t, level) => change((b) => setKeyframe(b, trackId, { ...k, at: t, ...(level !== undefined ? { intensity: ownLevel(b.tracks.find((t) => t.id === trackId)!, level), ...(level > 0 && k.power === false ? { power: true } : {}) } : {}) }))}
+        onRun={(trackId, runId, patch) => change((b) => setRun(b, trackId, runId, patch.level === undefined ? patch : { ...patch, level: ownLevel(b.tracks.find((t) => t.id === trackId)!, patch.level) }))}
         onAddTrack={() => setSheet("track")} />
       </View>
       )}

@@ -56,6 +56,13 @@ export const setLock = (b: FlowBody, trackId: string, p: LockParam, on: boolean)
   if (!locked.length) delete n.locked;
   return n;
 });
+/** A track's Mute or Solo switched; off is stored as nothing. */
+export const setTrackFlag = (t: FlowTrack, flag: "muted" | "solo", on: boolean): FlowTrack => { const { [flag]: _was, ...rest } = t; return on ? { ...rest, [flag]: true } : rest; };
+/** A track's intensity offset in percentage points; 0 is stored as none. */
+export function setOffset(t: FlowTrack, points: number): FlowTrack {
+  const { offset: _was, ...rest } = t, v = Math.min(100, Math.max(-100, Math.round(points)));
+  return v ? { ...rest, offset: v } : rest;
+}
 /** A track removed with what belongs to it: its markers, its widget on every stage (#426), its place in a group (#518). */
 export const removeTrack = (b: FlowBody, trackId: string): FlowBody => groupsWithout({
   ...b, tracks: b.tracks.filter((t) => t.id !== trackId), markers: (b.markers ?? []).filter((m) => m.trackId !== trackId),

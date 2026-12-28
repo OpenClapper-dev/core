@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { Button, Checkbox, ConnectionMark, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
 import { groupsGlance, CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
-import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, fmtSeconds, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { ColourSwatch } from "../hardware/ColourSwatch";
 import { Draft } from "./draft";
 import { CURVE_LABELS } from "./lanes";
@@ -54,7 +54,7 @@ function Margins({ kf, durationMs, hide, onChange }: { kf: Keyframe; durationMs:
 }
 
 /** One keyframe of a light track: when, and which values it sets. */
-export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange, onDelete, onLock }: { kf: Keyframe; track: FlowTrack; durationMs: number; /** What the account leaves out (#426). */ hide?: PanelHides; onChange: (k: Keyframe) => void; onDelete: () => void; /** A track lock set or cleared (#426), from the start keyframe. */ onLock?: (p: LockParam, on: boolean) => void }) {
+export function LightKeyframe({ kf, track, readout, durationMs, hide = NO_HIDES, onChange, onDelete, onLock }: { kf: Keyframe; track: FlowTrack; /** What the track shows at the playhead, in words. */ readout: string; durationMs: number; /** What the account leaves out (#426). */ hide?: PanelHides; onChange: (k: Keyframe) => void; onDelete: () => void; /** A track lock set or cleared (#426), from the start keyframe. */ onLock?: (p: LockParam, on: boolean) => void }) {
   const kind = fixtureKind(track.model), caps = kind?.caps, m = modelOf(track.model);
   const isStart = kf.id === START_KEYFRAME;
   // The start keyframe sets the locks; on the others a locked parameter is not shown (the start's value holds).
@@ -97,6 +97,7 @@ export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange
       </Channel>}
       {shown("intensity") && <Channel label="Intensity" fixed={isStart} on={kf.intensity !== undefined} toggle={(on) => (on ? set({ intensity: 0.5 }) : drop("intensity"))} lock={lock("intensity")}>
         <Range label="Intensity" value={Math.round((kf.intensity ?? 0.5) * 100)} min={0} max={100} step={1} format={(x) => `${x} %`} onChange={(x) => set({ intensity: x / 100 })} />
+        {track.offset && kf.intensity !== undefined && <p className="fl-note">Shown and sent as {Math.round(shownLevel(track, kf.intensity) * 100)} %: the track's offset is {fmtOffset(track.offset)}.</p>}
       </Channel>}
       {/* A keyframe that turns an effect on (#426): the effect's own options are its light; the white or colour set before stays for when it stops. */}
       {!(fx && !isStart) && ((cct && (inPanel("kelvin") || inPanel("gm"))) || (caps?.hsi && inPanel("colour"))) && (
@@ -164,6 +165,7 @@ export function LightKeyframe({ kf, track, durationMs, hide = NO_HIDES, onChange
           <Select size="sm" aria-label="Dimming curve" value={kf.curve ?? "linear"} onChange={(v: string) => set({ curve: v as Curve })} options={CURVES.map((c) => ({ value: c, label: CURVE_LABELS[c] }))} />
         </Channel>
       )}
+      <p className="fl-note">At the playhead: <b className="fl-num">{readout}</b></p>
       <p className="fl-note">Values jump at the keyframe; a fade on the strip before it blends into them instead.</p>
       {!isStart && <div><Button size="sm" variant="danger" icon="trash" onClick={onDelete}>Delete keyframe</Button></div>}
     </div>
@@ -240,13 +242,18 @@ export function MarkerInspect({ m, flow, onChange, onDelete }: { m: FlowMarker; 
 /** What a track's panel does with groups (#518): put the track into one (null: out of it; "new": a new one), rename or remove its group. */
 export interface GroupActions { groups: readonly FlowGroup[]; onGroup: (id: string | null | "new") => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
 
-export function TrackInspect({ tr, custom, onChange, onRemove, onHeight, group }: { tr: FlowTrack; custom: boolean; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onRemove: () => void; onHeight: () => void; group: GroupActions }) {
+export function TrackInspect({ tr, readout, custom, onChange, onRemove, onHeight, group }: { tr: FlowTrack; /** What it shows at the playhead, in words. */ readout: string; custom: boolean; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onRemove: () => void; onHeight: () => void; group: GroupActions }) {
   const m = modelOf(tr.model);
   const mine = group.groups.find((g) => g.tracks.includes(tr.id));
   return (
     <div className="fl-inspect">
       <label className="hw-ctl"><small>Name</small><Draft value={tr.name} commit={(v) => { const name = v.trim(); if (name) onChange((t) => ({ ...t, name })); }}>{(d) => <TextInput size="sm" maxLength={60} {...d} />}</Draft></label>
       <p className="fl-note">{m ? `${m.brand} ${m.model}` : tr.model} · {tr.keyframes.length} keyframe{tr.keyframes.length === 1 ? "" : "s"}{tr.muted ? " · muted" : ""}{tr.device ? "" : " · no device: it does not play"}</p>
+      {m?.type === "light" && <div className="fl-chan">
+        <Range label="Intensity offset" value={tr.offset ?? 0} min={-100} max={100} step={1} format={fmtOffset} onChange={(v) => onChange((t) => setOffset(t, v))} />
+        <p className="fl-note">Added to every keyframe as it plays, between 0 and 100 %; the keyframes stay as they are. At the playhead: <b className="fl-num">{readout}</b></p>
+        {tr.offset && <div><Button size="sm" variant="quiet" icon="undo" onClick={() => onChange((t) => setOffset(t, 0))}>No offset</Button></div>}
+      </div>}
       {/* Groups (#518): lights in a mesh that get one message where they all change the same way. */}
       {groupable(tr) && <>
         <label className="hw-ctl"><small>Group</small>

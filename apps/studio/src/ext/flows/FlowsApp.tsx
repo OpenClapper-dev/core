@@ -11,7 +11,7 @@ import {
 } from "@openclapper/design";
 import { DrawInspector, DrawLayers, History, useDraw, useDrawView, type Steps } from "@openclapper/draw";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
-import { addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupDevices, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
+import { driven, flowClaim, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
@@ -33,7 +33,7 @@ import { claim as claimDevices, command as sendCommand, dropCommands, request as
 import { drive, driveIfFree, getDriver, letGo, sourceOf, tellDriver, useDriver } from "./driving";
 import { bodyOf } from "./facts";
 import { LightGroups, CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, SelectionInspect, TrackInspect } from "./inspect";
-import { keyOf, Lanes, markKey, markOf, splitKey } from "./lanes";
+import { keyOf, Lanes, leadOf, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
 import { useFlowView, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
@@ -187,7 +187,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   useEffect(() => {
     if (!playing) return;
     // The devices it drives are locked in Devices while it plays.
-    if (proxyRef.current && mineRef.current) setBusyDevices(source, flowRef.current.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])));
+    if (proxyRef.current && mineRef.current) setBusyDevices(source, driven(flowRef.current.tracks).map((t) => t.device));
     player.current!.play(playhead);
     return () => { player.current!.stop(); setBusyDevices(source, []); };
   }, [playing]);
@@ -198,14 +198,12 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   useEffect(() => { if (proxy) player.current?.emitter.reset(); }, [proxy, hw.state?.phone.id]);
   const tracksKey = JSON.stringify([body.tracks, body.groups]);
   useEffect(() => { if (mine && !playing && live && !runActive && proxy && !passive) player.current!.emitter.emit(flowRef.current, playhead, false, send); }, [playhead, tracksKey, live, playing, proxy, runActive, passive, mine]);
-  // The flow holds the lights of its tracks while Live or playing (passive mode, #426); Passive puts them to 0.
-  const devicesKey = body.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])).join(",");
-  // The declared groups (#518): the proxy makes them while the flow holds its lights.
-  const groupsKey = JSON.stringify(groupDevices(body));
+  // What the flow holds of its lights while Live or playing (drive.ts), with its groups (#518); Passive puts them to 0.
+  const claimKey = JSON.stringify(flowClaim(body, passive));
   useEffect(() => {
-    claimDevices(source, mine && !runActive && devicesKey && (passive || (proxy && (live || playing))) ? { flows: [{ devices: devicesKey.split(","), passive, groups: JSON.parse(groupsKey) as string[][] }] } : null);
+    claimDevices(source, mine && !runActive && claimKey !== "[]" && (passive || (proxy && (live || playing))) ? { flows: flowClaim(body, passive) } : null);
     if (!passive) player.current?.emitter.reset();
-  }, [devicesKey, groupsKey, passive, proxy, live, playing, mine, runActive]);
+  }, [claimKey, passive, proxy, live, playing, mine, runActive]);
   useEffect(() => () => claimDevices(source, null), []);
   // The mark on the window and its task: what drives now, a run on the device before anything here.
   const drives = runActive ? runsThis : mine;
@@ -235,7 +233,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   };
   const runOnPhone = async (from: number) => {
     if (!proxy || !mine) return;
-    const fading = flow.tracks.filter((t) => t.device && !t.muted && inFade(t.keyframes, from)).length;
+    const fading = driven(flow.tracks).filter((t) => inFade(t.keyframes, from)).length;
     if (from > 0 && fading) toast(`${fading} track${fading === 1 ? " starts" : "s start"} inside a fade: ${fading === 1 ? "its light jumps" : "their lights jump"} to the value there, then ${fading === 1 ? "fades" : "fade"} the rest`, { tone: "info" });
     // The phone plays exactly what was saved: save first (as the editor), else what the server has.
     const revision = lock.editing ? await flush() : f.updated_at;
@@ -448,7 +446,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
    */
   const stageRef = useRef<HTMLDivElement>(null);
   // Alt with the wheel over the tracks (#426): the timeline wider or narrower, the time under the pointer kept in place.
-  const zoomNow = useRef(zoom); zoomNow.current = zoom;
+  const zoomNow = useRef(zoom), kfSizeNow = useRef(kfSize); zoomNow.current = zoom; kfSizeNow.current = kfSize;
   useEffect(() => {
     const scroll = stageRef.current?.querySelector<HTMLElement>(".fl-scroll"); if (!scroll) return;
     const wheel = (e: WheelEvent) => {
@@ -456,12 +454,12 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
       e.preventDefault();
       const z0 = zoomNow.current, z = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z0 * Math.exp(-(e.deltaY || e.deltaX) * 0.0025) * 100) / 100));
       if (z === z0) return;
-      const ruler = scroll.querySelector<HTMLElement>(".fl-ruler");
+      const ruler = scroll.querySelector<HTMLElement>(".fl-ruler"), lead = leadOf(kfSizeNow.current);
       const r0 = ruler?.getBoundingClientRect();
       // The pointer's place in the ruler, as a share of it, stays under the pointer once the ruler is wider.
-      const frac = r0 ? (e.clientX - r0.left) / r0.width : 0;
+      const frac = r0 ? (e.clientX - r0.left - lead) / (r0.width - lead) : 0;
       setZoom(z);
-      requestAnimationFrame(() => { const r1 = ruler?.getBoundingClientRect(); if (r1) scroll.scrollLeft += r1.left + frac * r1.width - e.clientX; });
+      requestAnimationFrame(() => { const r1 = ruler?.getBoundingClientRect(); if (r1) scroll.scrollLeft += r1.left + lead + frac * (r1.width - lead) - e.clientX; });
     };
     scroll.addEventListener("wheel", wheel, { passive: false });
     return () => scroll.removeEventListener("wheel", wheel);
@@ -487,6 +485,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   };
 
   // ---------- What is chosen ----------
+  const quiet = silences(body.tracks);
   const one = sel.size === 1 && !selMarker ? splitKey([...sel][0]) : null;
   const selTrack = one ? body.tracks.find((t) => t.id === one[0]) : undefined;
   const selKf = one && selTrack ? selTrack.keyframes.find((k) => k.id === one[1]) ?? null : null;
@@ -496,6 +495,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
   const marker = selMarker ? body.markers?.find((m) => m.id === selMarker) : undefined;
   // Through the shared rule, so a new time or margin pushes the neighbours as a drag does (#426).
   const setKf = (tr: FlowTrack, _k: Keyframe) => (next: Keyframe) => change((b) => setKeyframe(b, tr.id, next));
+  const readout = (tr: FlowTrack) => widgetState(tr, runsThis ? runAt : playhead, quiet.get(tr.id) ?? null).line;
   const chosen = stageSel?.kind === "light"
     ? <LightInspect flow={flow} stage={stage} track={stageSel.track} t={runsThis ? runAt : playhead} editing={!readonly} onLight={(fn) => changeStage((s) => ({ ...s, lights: s.lights.map((l) => (l.track === stageSel.track ? fn(l) : l)) }))} onShowTrack={() => showTrack(stageSel.track)} onRemove={() => removeStageSel()} />
     : stageSel?.kind === "obj" ? <PropertyList><DrawInspector draw={draw} /></PropertyList>
@@ -503,13 +503,13 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
     ? <div className="fl-inspect"><p className="fl-note">{runsThis ? "Running on the device: locked until it stops." : "Read-only: Edit to change it."}</p></div>
     : selKf && selTrack ? (modelOf(selTrack.model)?.type === "camera"
       ? <CameraKeyframe key={selKf.id} kf={selKf} durationMs={body.durationMs} hide={hidesOf(selTrack.model)} onChange={setKf(selTrack, selKf)} onDelete={() => deleteSelected()} />
-      : <LightKeyframe key={selKf.id} kf={selKf} track={selTrack} durationMs={body.durationMs} hide={hidesOf(selTrack.model)} onChange={setKf(selTrack, selKf)} onDelete={() => deleteSelected()}
+      : <LightKeyframe key={selKf.id} readout={readout(selTrack)} kf={selKf} track={selTrack} durationMs={body.durationMs} hide={hidesOf(selTrack.model)} onChange={setKf(selTrack, selKf)} onDelete={() => deleteSelected()}
         onLock={(p, on) => change((b) => setLock(b, selTrack.id, p, on))} />)
     : tileKf && tileTrack ? <FadeInspect kf={tileKf} track={tileTrack}
       onChange={(curve) => patchTrack(tileTrack.id, (t) => ({ ...t, keyframes: t.keyframes.map((k) => { if (k.id !== tileKf.id) return k; const n = { ...k }; if (curve) n.fadeIn = curve; else { delete n.fadeIn; delete n.fadeStepped; } return n; }) }))}
       onStepped={(st) => patchTrack(tileTrack.id, (t) => ({ ...t, keyframes: t.keyframes.map((k) => { if (k.id !== tileKf.id) return k; const n = { ...k }; if (st) n.fadeStepped = true; else delete n.fadeStepped; return n; }) }))} />
     : marker ? <MarkerInspect key={marker.id} m={marker} flow={flow} onChange={(fn) => patchMarker(marker.id, fn)} onDelete={() => { change((b) => ({ ...b, markers: (b.markers ?? []).filter((m) => m.id !== marker.id) })); setSel(new Set()); }} />
-    : pickedTrack ? <TrackInspect tr={pickedTrack} custom={heights[pickedTrack.id] !== undefined} onChange={(fn) => patchTrack(pickedTrack.id, fn)} onHeight={() => setHeights((h) => { const n = { ...h }; delete n[pickedTrack.id]; return n; })}
+    : pickedTrack ? <TrackInspect tr={pickedTrack} readout={readout(pickedTrack)} custom={heights[pickedTrack.id] !== undefined} onChange={(fn) => patchTrack(pickedTrack.id, fn)} onHeight={() => setHeights((h) => { const n = { ...h }; delete n[pickedTrack.id]; return n; })}
       onRemove={() => void askRemoveTrack(pickedTrack.id)} group={groupActions(pickedTrack.id)} />
     : sel.size > 1 ? <SelectionInspect n={sel.size} offer={batchOffer(body, sel, hidesOf)} levelStep={levelStep} durationMs={body.durationMs} onChange={change} onDelete={() => deleteSelected()} />
     : (
@@ -525,7 +525,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
     );
 
   // ---------- The stage ----------
-  const lanes = (
+  const lanes = (below: preact.ComponentChildren) => (
     <Lanes flow={flow} zoom={zoom} mode={mode} kfSize={kfSize} view={view} levelStep={levelStep} axisFocus={axisFocus} trackHeight={trackHeight} heights={heights} devices={devices} proxy={proxy} liveOf={(id) => hw.state?.devices.find((d) => d.id === id)}
       playhead={runsThis ? runAt : playhead} playing={playing || runsThis} locked={readonly} sel={sel} tile={tile}
       onSeek={(t) => { if (!playing && !runsThis) setPlayhead(t); }} onAdd={addKeyframe}
@@ -555,7 +555,7 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
       onMove={(m) => change((b) => moveTracks(b, m))}
       onRenameGroup={(id, name) => change((b) => renameGroup(b, id, name))} onRemoveGroup={(id) => change((b) => removeGroup(b, id))}
       onHeight={(id, h) => setHeights((x) => ({ ...x, [id]: h }))}
-      onMarkerAdd={addMarker} onMarkerPick={(id) => pickMarker(id)} onMarkerResize={(id, edge, at) => patchMarker(id, (m) => ({ ...m, [edge]: at }))} marked={stageSel?.kind === "light" ? stageSel.track : null} />
+      onMarkerAdd={addMarker} onMarkerPick={(id) => pickMarker(id)} onMarkerResize={(id, edge, at) => patchMarker(id, (m) => ({ ...m, [edge]: at }))} marked={stageSel?.kind === "light" ? stageSel.track : null}>{below}</Lanes>
   );
   const centre = (
     <div className="fl-stage" ref={stageRef}>
@@ -570,13 +570,12 @@ function FlowEditor({ f, files, projectId, winId, active, close }: { f: FileRec;
           marked={selTrack?.id ?? tileTrack?.id ?? pickedTrack?.id ?? null} flash={flash} height={stageLayout.h} photos={photos} onChange={changeStage} />
         <div className="fl-split" role="separator" aria-orientation="horizontal" onPointerDown={splitDrag} />
       </>}
-      <div className="fl-scroll">
-        {lanes}
+      {lanes(
         <div className="fl-add" data-row="end">
           <Select size="sm" aria-label="Add a track" value="" disabled={readonly} onChange={(id: string) => id && addTrack(id)}
             options={[{ value: "", label: "Add a track…" }, ...TRACK_MODELS.map((m) => ({ value: m.id, label: `${m.brand} ${m.model}` }))]} />
-        </div>
-      </div>
+        </div>,
+      )}
     </div>
   );
 

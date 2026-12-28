@@ -6,6 +6,7 @@
 import { drawObjectError, keptColoursError, type DrawObject, type ObjKind } from "@openclapper/model";
 import { effectLight, effectName, modelOf, type EffectId } from "@openclapper/ext-hardware";
 import { playedKeyframes, runLevelAt, sampleTrack, type FlowTrack } from "./flow.ts";
+import type { Silence } from "./drive.ts";
 import { lightColour } from "./look.ts";
 
 /**
@@ -226,29 +227,31 @@ export interface WidgetState {
   colour: string | null;
   effect: { id: EffectId; name: string; family: EffectFamily } | null;
   muted: boolean;
+  /** Why the track drives nothing, or null (drive.ts). */
+  silent: Silence | null;
   /** White or colour in words ("3200 K", "colour 0°"), whatever the power; null when nothing set it. */
   tint: string | null;
-  /** One line of what it shows: "70 % · 3200 K", "100 % · colour 0° · Fire", "off", "muted". */
+  /** One line of what it shows: "70 % · 3200 K", "100 % · colour 0° · Fire", "off", "muted"; "conflict" and "dark" while its track may not drive. */
   line: string;
 }
 
 /**
  * What a light track's widget shows at `t`: sampled exactly as the player samples it (the keyframes as they play,
- * locks applied). A track without a device shows too: the stage is for prototyping before lights are assigned.
+ * locks and offset applied; `silent`: why it drives nothing). A track without a device shows too: the stage is for prototyping before lights are assigned.
  */
-export function widgetState(tr: Pick<FlowTrack, "keyframes" | "locked" | "muted">, t: number): WidgetState {
+export function widgetState(tr: Pick<FlowTrack, "keyframes" | "locked" | "muted" | "offset">, t: number, silent: Silence | null = tr.muted ? "muted" : null): WidgetState {
   const ks = playedKeyframes(tr), s = sampleTrack(ks, t);
   // A Fade in shows its shape (#426): rising, held, falling.
-  const muted = !!tr.muted, level = Math.min(1, Math.max(0, runLevelAt(ks, t) ?? s.intensity ?? 0));
-  const on = !muted && s.power !== false && level > 0.001;
+  const muted = silent === "muted", level = Math.min(1, Math.max(0, runLevelAt(ks, t) ?? s.intensity ?? 0));
+  const on = !silent && s.power !== false && level > 0.001;
   const fx = s.effect?.id ? { id: s.effect.id, name: effectName(s.effect.id), family: EFFECT_FAMILY[s.effect.id] ?? "flicker" } : null;
   const colour = lightColour(s);
   // While an effect runs, what it shows (#426): its white or colour, or "colours" where it changes them by itself.
   const fl = s.effect?.id ? effectLight(s.effect.id, s.effect.settings) : undefined;
   const tint = fl === null ? "colours" : fl ? ("kelvin" in fl ? `${Math.round(fl.kelvin / 50) * 50} K` : `colour ${Math.round(fl.h)}°`)
     : s.mode === "colour" ? `colour ${Math.round(s.hue ?? 0)}°` : s.kelvin !== undefined ? `${Math.round(s.kelvin / 50) * 50} K` : null;
-  const line = muted ? "muted" : s.power === false ? "off" : [`${Math.round(level * 100)} %`, tint, fx?.name].filter(Boolean).join(" · ");
-  return { on, level: on ? level : 0, colour, tint, effect: on ? fx : null, muted, line };
+  const line = silent ? { muted: "muted", clash: "conflict", solo: "dark" }[silent] : s.power === false ? "off" : [`${Math.round(level * 100)} %`, tint, fx?.name].filter(Boolean).join(" · ");
+  return { on, level: on ? level : 0, colour, tint, effect: on ? fx : null, muted, silent, line };
 }
 
 /** The keyframes of a family's motion: [time 0..1 of its period, opacity], linear between them. */
