@@ -1,82 +1,95 @@
-import { randomUUID } from "expo-crypto";
-import { BREAKDOWN_TYPES, definitionsAmong, type Named, type PresetBody } from "@openclapper/model";
-import { binFiles, canCall, getFile, listFiles, moveFiles, putFile, reach, type FileRec, type PhotoFacts } from "../api";
+import { useMemo, useSyncExternalStore } from "react";
+import { BREAKDOWN_TYPES, definitionsAmong, type Changes, type Named, type PresetBody } from "@openclapper/model";
+import { canCall, getFile, listFiles, reach, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
-import { currentProject } from "../projects";
-import { settings } from "../settings";
-import { persisted } from "../store";
+import { change, flush as sendChanges, make, onSettled, outbox, recordOf, remove } from "../outbox/outbox";
+import { overlaid, type Op } from "../outbox/ops";
+import { signedInUserId } from "../auth";
+import { activeProject, currentProject, projects } from "../projects";
+import { persisted, type Persisted } from "../store";
 import { onSync } from "../sync";
-import { fetchImage, fetchRenders, isCached } from "./cache";
-import { learnPaper } from "./papers";
-import { editQueued, onUploaded, queue, queuedName, queuedUri, type QueuedPhoto } from "./queue";
+import { settings } from "../settings";
+import { removeKept } from "./cache";
+import { keepOnPhone } from "./keep";
+import { onUploaded, queue, queuedName, queuedUri, type QueuedPhoto } from "./queue";
 import { stateOf, type QueueState } from "./steps";
 
 /**
- * What Media shows of a project: its photos, collections and folders from the server, kept on the
- * phone (so Media opens at once and works offline), with the photos still in the queue merged in.
+ * The files of a project as the phone keeps them (docs/features/offline.md): one copy per project, as the server had them
+ * at the last load, so every app opens at once and works offline. What is shown is that copy with the photos still in the
+ * queue in it and the changes that wait in the outbox laid over it; nothing but the server's answers is written into it.
  */
 export interface Library { projectId: string; files: FileRec[]; loaded: string }
-const store = persisted<Library | null>("library.v1", null);
+const stores = new Map<string, Persisted<Library | null>>();
+const listeners = new Set<() => void>();
+const heard = () => { for (const cb of listeners) cb(); };
+function storeOf(project: string): Persisted<Library | null> {
+  let s = stores.get(project);
+  if (!s) { s = persisted<Library | null>(`library.v2.${project}`, null, (v) => v === null || Array.isArray((v as Library).files)); s.subscribe(heard); stores.set(project, s); }
+  return s;
+}
+/** The phone's copy of a project, as the server had it; null: never loaded here. */
+export const libraryOf = (project: string): Library | null => storeOf(project).get();
+export const onLibraryChange = (cb: () => void) => { listeners.add(cb); return () => { listeners.delete(cb); }; };
+
+const NONE: readonly FileRec[] = [];
+interface Known { files: readonly FileRec[]; key: string; ops: readonly Op[]; user: string | null; project: string; all: readonly FileRec[] }
+let known: Known | null = null;
+/** The active project's files as they are shown; the same list until one of them changed. */
+function shown(): readonly FileRec[] {
+  const project = activeProject.get();
+  if (!project) return NONE;
+  const files = libraryOf(project)?.files ?? NONE, queued = queue.get().filter((x) => x.meta.project_id === project), key = queued.map((x) => x.id).join(), ops = outbox.get(), user = signedInUserId();
+  if (known?.files === files && known.key === key && known.ops === ops && known.user === user && known.project === project) return known.all;
+  const have = new Set(files.map((f) => f.id)), base = queued.length ? [...files, ...queued.filter((x) => !have.has(x.id)).map(asFile)] : files;
+  const all = overlaid(base, ops, { project_id: project }, user, recordOf);
+  known = { files, key, ops, user, project, all };
+  return all;
+}
+const watch = (cb: () => void) => { const offs = [onLibraryChange(cb), activeProject.subscribe(cb), queue.subscribe(cb), outbox.subscribe(cb)]; return () => { for (const off of offs) off(); }; };
+
+/** Every file of the active project the phone knows, photos still in the queue and what was made here too; the same list until one of them changed. */
+export const useProjectFiles = (): readonly FileRec[] => useSyncExternalStore(watch, shown);
+/** The same, outside a component. */
+export const projectFiles = shown;
+const maps = new WeakMap<readonly FileRec[], Map<string, FileRec>>();
+const mapOf = (files: readonly FileRec[]) => { let m = maps.get(files); if (!m) maps.set(files, (m = new Map(files.map((f) => [f.id, f])))); return m; };
+/** The same by id (a shot's pictures, a reference's name). */
+export const useLibraryMap = (): Map<string, FileRec> => mapOf(useProjectFiles());
+/** A file of the active project by id, as it is shown. */
+export const libraryFile = (id: string): FileRec | null => mapOf(shown()).get(id) ?? null;
 
 /** The project's optics presets, by id (a photo's frames are measured with them). */
 export function usePresets(): Map<string, PresetBody> {
-  const lib = store.use();
-  return new Map((lib?.files ?? []).filter((f) => f.type === "preset" && f.body).map((f) => [f.id, f.body as unknown as PresetBody]));
+  const files = useProjectFiles();
+  return useMemo(() => new Map(files.filter((f) => f.type === "preset" && f.body).map((f) => [f.id, f.body as unknown as PresetBody])), [files]);
 }
+/** The project's property definitions. */
+export const useDefinitions = (): Named[] => definitionsAmong(useProjectFiles());
 
-/** The project's property definitions, as Media loaded them. */
-export function useDefinitions(): Named[] {
-  const lib = store.use();
-  const project = currentProject();
-  if (!lib || lib.projectId !== project?.id) return [];
-  return definitionsAmong(lib.files);
+// When an answer about a file came in: a list that was asked for before that does not know it yet.
+const takenAt = new Map<string, number>();
+const newer = (a: FileRec, b: FileRec) => (a.updated_at ?? a.created_at) > (b.updated_at ?? b.created_at);
+/** Puts a file the server answered with into the copy of its project, unless that has a newer one. */
+export function takeFile(file: FileRec) {
+  const l = file.project_id ? libraryOf(file.project_id) : null, had = l?.files.find((f) => f.id === file.id);
+  if (!l || (had && newer(had, file))) return;
+  takenAt.set(file.id, Date.now());
+  storeOf(l.projectId).set({ ...l, files: had ? l.files.map((f) => (f === had ? { ...f, ...file, values: file.values ?? f.values } : f)) : [file, ...l.files] });
 }
-let known: { files: readonly FileRec[]; key: string; all: readonly FileRec[] } | null = null;
-const NONE: readonly FileRec[] = [];
-/** Every file of the active project the phone knows, photos still in the queue too; the same list until one of them changed. */
-export function useProjectFiles(): readonly FileRec[] {
-  const lib = store.use(), id = currentProject()?.id;
-  const files = lib && lib.projectId === id ? lib.files : NONE;
-  return withQueued(files, queue.use().filter((x) => x.meta.project_id === id));
-}
-function withQueued(files: readonly FileRec[], queued: QueuedPhoto[]): readonly FileRec[] {
-  const key = queued.map((x) => `${x.id}${x.meta.name ?? ""}${x.meta.container ?? ""}`).join();
-  if (known?.files !== files || known.key !== key) { const have = new Set(files.map((f) => f.id)); known = { files, key, all: [...files, ...queued.filter((x) => !have.has(x.id)).map(asFile)] }; }
-  return known.all;
-}
-/** Every file of the loaded library, by id (a shot's pictures, a reference's name). */
-export function useLibraryMap(): Map<string, FileRec> {
-  const lib = store.use();
-  return new Map((lib?.files ?? []).map((f) => [f.id, f]));
-}
-/** Puts a file the server answered with into the copy on the phone (a shot after its lists changed). */
-export const takeFile = (file: FileRec) => store.set((l) => (l ? { ...l, files: l.files.some((f) => f.id === file.id) ? l.files.map((f) => (f.id === file.id ? { ...f, ...file, values: file.values ?? f.values } : f)) : [file, ...l.files] } : l));
+const dropFile = (project: string, id: string) => storeOf(project).set((l) => (l && l.files.some((f) => f.id === id) ? { ...l, files: l.files.filter((f) => f.id !== id) } : l));
+onSettled((op, file) => { if (file && !file.deleted_at) takeFile(file); else if ("project_id" in op.root) dropFile(op.root.project_id, op.id); });
 
-// Files with a change of this phone on its way: what is shown of them is ahead of the server, so nothing read meanwhile replaces it.
-const held = new Map<string, number>();
-/** Says that a change of a file is on its way; the answer says that it is settled. */
-export function holdFile(id: string): () => void {
-  held.set(id, (held.get(id) ?? 0) + 1);
-  return () => { const n = held.get(id)! - 1; if (n) held.set(id, n); else held.delete(id); };
-}
 /** The types the library holds whole, which `GET /api/files/:id` can replace one by one (the others are kept without their bodies). */
-const WHOLE = ["shot", "set", "location", "progression", "shotlist", "composition", "template"];
+const WHOLE = ["shot", "set", "location", "progression", "shotlist", "composition", "template", "flow"];
 /** Reads a file again that was changed elsewhere (live.ts); one the library does not know brings the whole library. */
 export async function rereadFile(id: string): Promise<void> {
   const had = libraryFile(id);
   if (!had) return loadLibrary();
   if (!WHOLE.includes(had.type) || !canCall()) return;
-  const file = await getFile(id).catch(() => null), now = libraryFile(id);
-  // An answer from before what is here already (its own change was quicker) is dropped.
-  if (file && now && !held.has(id) && (file.updated_at ?? "") >= (now.updated_at ?? "")) takeFile(file);
+  const file = await getFile(id).catch(() => null);
+  if (file) takeFile(file);
 }
-
-/** A file of the loaded library by id (for the names of references). */
-export const libraryFile = (id: string) => store.get()?.files.find((f) => f.id === id) ?? null;
-/** Stored values of a file of the library. */
-export const storedValues = (id: string): Record<string, unknown> => store.get()?.files.find((f) => f.id === id)?.values ?? {};
-/** Applies values the server answered with to the copy on the phone. */
-export const takeValues = (id: string, values: Record<string, unknown>) => store.set((l) => (l ? { ...l, files: l.files.map((f) => (f.id === id ? { ...f, values } : f)) } : l));
 
 /** A photo as Media shows it, from the server or still on the phone. */
 export interface MediaPhoto {
@@ -88,140 +101,99 @@ export interface MediaPhoto {
 }
 export interface Holder { id: string; type: "folder" | "collection"; name: string; container: string | null; color: number | string; created: string; fixed: boolean }
 
-let loading: Promise<void> | null = null;
+const loading = new Map<string, Promise<boolean>>();
 const loadListeners = new Set<(busy: boolean) => void>();
 export const onLoading = (cb: (busy: boolean) => void) => { loadListeners.add(cb); return () => { loadListeners.delete(cb); }; };
 
-/** Loads the active project's media from the server; keeps the last copy when it cannot. */
-export function loadLibrary(): Promise<void> {
-  if (loading) return loading;
-  const project = currentProject();
-  if (!project || !canCall() || !project.synced) return Promise.resolve();
+/** Loads a project's files from the server; keeps the last copy when it cannot. Answers whether it could. */
+export function loadProject(id: string): Promise<boolean> {
+  const under = loading.get(id);
+  if (under) return under;
+  if (!canCall() || !projects.get().some((p) => p.id === id && p.synced)) return Promise.resolve(false);
   for (const cb of loadListeners) cb(true);
-  loading = (async () => {
+  const asked = Date.now();
+  const run = (async () => {
     try {
-      const root = { project_id: project.id };
+      const root = { project_id: id };
       // Everything with its property values: a composed one can read any file (#609). Folders, collections, the property definitions and what each type is shown as (naming) with their bodies.
       // Sketches without their bodies (those can be large): a sketch's page loads its own.
       // Shots, sets and locations with their lists (references) and bodies, and the progressions inside shots; sketches made inside a shot or a progression too (internal).
-      // Shot lists the same way, so a list reads offline; and compositions and templates, which a progression's stage draws from their bodies.
-      // Boards by name too: their page shows their picture. Flows and timelines without their bodies, so Files and a shot's content name them offline; a shortcut with what it opens.
+      // Shot lists and flows the same way, so they open and change offline; and compositions and templates, which a stage draws from their bodies.
+      // Boards by name too: their page shows their picture. Timelines without their bodies, so Files and a shot's content name them offline; a shortcut with what it opens.
       // So are scripts, and what their breakdown makes: that is a name and values and nothing else (#619).
       // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,sketch", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
-        listFiles(root, { type: "shot,set,location,progression,shotlist,composition,template", body: true, refs: true, values: true, internal: true }),
-        listFiles(root, { type: `flow,timeline,board,script,${BREAKDOWN_TYPES.join()}`, values: true }),
+        listFiles(root, { type: WHOLE.join(), body: true, refs: true, values: true, internal: true }),
+        listFiles(root, { type: `timeline,board,script,${BREAKDOWN_TYPES.join()}`, values: true }),
       ]);
-      const files = [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named].map((f) => (held.has(f.id) ? libraryFile(f.id) ?? f : f));
-      store.set({ projectId: project.id, files, loaded: new Date().toISOString() });
-      if (settings.get().keepProject) void keepOnPhone();
-    } catch (e) { log("warn", "media load failed", e); }
-  })().finally(() => { loading = null; for (const cb of loadListeners) cb(false); });
-  return loading;
+      const list = [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named], had = mapOf(libraryOf(id)?.files ?? NONE), got = new Set(list.map((f) => f.id));
+      // An answer that came in while the list was on its way knows better than the list.
+      const since = (f: FileRec) => (takenAt.get(f.id) ?? 0) >= asked;
+      const files = [...list.map((f) => { const h = had.get(f.id); return h && since(h) && newer(h, f) ? h : f; }), ...[...had.values()].filter((h) => !got.has(h.id) && since(h))];
+      storeOf(id).set({ projectId: id, files, loaded: new Date().toISOString() });
+      const there = new Set(files.map((f) => f.id));
+      removeKept([...had.keys()].filter((x) => !there.has(x)));
+      if (settings.get().keepProject && id === activeProject.get()) void keepOnPhone();
+      return true;
+    } catch (e) { log("warn", "project files not loaded", { project: id, error: e }); return false; }
+  })().finally(() => { loading.delete(id); if (!loading.size) for (const cb of loadListeners) cb(false); });
+  loading.set(id, run);
+  return run;
 }
+/** Loads the active project's files. */
+export async function loadLibrary(): Promise<void> { const p = currentProject(); if (p) await loadProject(p.id); }
 onSync(loadLibrary);
-/** The same when a person asks for it: the server is asked anew when it was away. */
-export const refreshLibrary = async (): Promise<void> => { if (await reach()) await loadLibrary(); };
+/** The same when a person asks for it: the server is asked anew when it was away, and what waits goes first. */
+export const refreshLibrary = async (): Promise<void> => { if (!(await reach())) return; await sendChanges(); await loadLibrary(); };
+
 // A photo whose preview reached the server is now one of the project's: reload to show its server facts.
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 onUploaded((_id, done) => {
   // Until the reload, the photo that just left the queue is shown from what the phone knows of it.
-  if (done) store.set((l) => (l && l.projectId === done.meta.project_id && !l.files.some((f) => f.id === done.id) ? { ...l, files: [...l.files, asFile(done)] } : l));
+  if (done && !libraryOf(done.meta.project_id)?.files.some((f) => f.id === done.id)) takeFile(asFile(done));
   clearTimeout(reloadTimer); reloadTimer = setTimeout(() => void loadLibrary(), 1500);
+  // The changes made to it while the server did not know it.
+  void sendChanges();
 });
 
 function asFile(q: QueuedPhoto): FileRec {
   const m = q.meta;
   return {
-    id: q.id, project_id: m.project_id, type: "photo", name: m.name ?? "Photo", container: m.container ?? null, internal_of: null, fixed: null,
-    created_at: q.added, updated_at: q.added, created_by: null, deleted_at: null, body_version: 1,
-    photo: { origin: m.origin, media_type: m.media_type ?? null, taken_at: m.taken_at ?? q.added, width: m.width, height: m.height, stored: { thumbnail: 1, preview: 1, original: 1 }, angle_of_view: null, device_id: m.device_id ?? null },
+    id: q.id, project_id: m.project_id, type: "photo", name: queuedName(q), container: m.container ?? null, internal_of: null, fixed: null,
+    created_at: q.added, updated_at: q.added, created_by: null, deleted_at: null, body_version: 1, values: {}, refs: [],
+    photo: { origin: m.origin, media_type: m.media_type ?? null, taken_at: m.taken_at ?? q.added, width: m.width, height: m.height, stored: { thumbnail: 1, preview: 1, original: 1 }, angle_of_view: null, device_id: m.device_id ?? null, readout: m.readout ?? null },
   };
 }
 
-/** The library of the active project, with queued photos merged in. */
-export function useLibrary(): { photos: MediaPhoto[]; holders: Holder[]; loaded: string | null } {
-  const lib = store.use();
-  const q = queue.use();
-  const project = currentProject();
-  const files = lib && lib.projectId === project?.id ? lib.files : [];
-  const queued = q.filter((x) => x.meta.project_id === project?.id);
-  const qIds = new Set(queued.map((x) => x.id));
-  const photos: MediaPhoto[] = [
-    ...files.filter((f) => f.type === "photo" && !qIds.has(f.id)).map((f): MediaPhoto => ({ id: f.id, name: f.name, container: f.container, taken: f.photo?.taken_at ?? f.created_at, width: f.photo?.width ?? 0, height: f.photo?.height ?? 0, photo: f.photo ?? null, queued: null })),
-    ...queued.map(fromQueue),
-  ].sort((a, b) => (a.taken ?? "").localeCompare(b.taken ?? ""));
-  const holders = files.filter((f) => f.type === "folder" || f.type === "collection").map((f): Holder => ({ id: f.id, type: f.type as Holder["type"], name: f.name, container: f.container, color: (f.body?.color as number | string | undefined) ?? 1, created: f.created_at, fixed: !!f.fixed }));
-  return { photos, holders, loaded: lib && lib.projectId === project?.id ? lib.loaded : null };
+/** The photos, folders and collections of the active project, photos still in the queue with where they stand. */
+export function useLibrary(): { photos: MediaPhoto[]; holders: Holder[] } {
+  const files = useProjectFiles(), q = queue.use();
+  return useMemo(() => {
+    const queued = new Map(q.map((x) => [x.id, x]));
+    const photos = files.filter((f) => f.type === "photo").map((f): MediaPhoto => {
+      const x = queued.get(f.id);
+      return { id: f.id, name: f.name, container: f.container, taken: f.photo?.taken_at ?? f.created_at, width: f.photo?.width ?? 0, height: f.photo?.height ?? 0, photo: x ? null : f.photo ?? null, queued: x ? { state: stateOf(x), error: x.error, uri: queuedUri(x) } : null };
+    }).sort((a, b) => (a.taken ?? "").localeCompare(b.taken ?? ""));
+    const holders = files.filter((f) => f.type === "folder" || f.type === "collection").map((f): Holder => ({ id: f.id, type: f.type as Holder["type"], name: f.name, container: f.container, color: (f.body?.color as number | string | undefined) ?? 1, created: f.created_at, fixed: !!f.fixed }));
+    return { photos, holders };
+  }, [files, q]);
 }
 
-function fromQueue(x: QueuedPhoto): MediaPhoto {
-  return { id: x.id, name: queuedName(x), container: x.meta.container ?? null, taken: x.meta.taken_at ?? x.added, width: x.meta.width, height: x.meta.height, photo: null, queued: { state: stateOf(x), error: x.error, uri: queuedUri(x) } };
+// ---------- Changing files ----------
+
+/** Changes fields of a file of the project (packages/model, fields.ts), at once and also offline. */
+export function edit(id: string, changes: Changes, o?: Parameters<typeof change>[2]) { const f = libraryFile(id); if (f) change(f, changes, o); }
+/** A file's new name, as typed; an empty one changes nothing. */
+export const rename = (id: string, name: string) => { const n = name.trim().slice(0, 120); if (n) edit(id, { name: n }); };
+/** Puts files into a collection or folder (null: the top level). */
+export const place = (ids: readonly string[], container: string | null) => { for (const id of ids) edit(id, { container }); };
+/** Makes a collection of these photos, in a random one of the eight colours; the server names it from the project's pattern (#548). */
+export function makeCollection(project: string, ids: readonly string[], container: string | null = null, name?: string): FileRec {
+  const file = make({ project_id: project }, "collection", { container, ...(name ? { name } : {}), body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
+  place(ids, file.id);
+  return file;
 }
-
-/** Whether the server knows the photo already (its first step went through). */
-const announced = (id: string) => { const x = queue.get().find((q) => q.id === id); return !x || x.step !== "meta"; };
-
-/** Applies a change to the copy on the phone at once (the server's answer replaces it at the next load). */
-function patch(ids: string[], change: Partial<FileRec>) {
-  store.set((l) => (l ? { ...l, files: l.files.map((f) => (ids.includes(f.id) ? { ...f, ...change } : f)) } : l));
-}
-
-export async function renamePhoto(id: string, name: string) {
-  const n = name.trim().slice(0, 120);
-  if (!n) return;
-  editQueued(id, { name: n });
-  patch([id], { name: n });
-  const project = currentProject();
-  if (announced(id) && project) await putFile(id, { type: "photo", project_id: project.id, name: n });
-}
-
-/** Puts photos into a collection or folder (null: the top level), on the server and in the queue. */
-export async function placePhotos(ids: string[], container: string | null) {
-  for (const id of ids) editQueued(id, { container });
-  patch(ids, { container });
-  const sent = ids.filter(announced);
-  if (sent.length) await moveFiles(sent, container);
-}
-
-/** A new collection of these photos, in a random one of the eight colours, where they are. */
-/** Makes a collection of these photos; the server names it from the project's pattern (#548). Returns its name. */
-export async function makeCollection(ids: string[], container: string | null): Promise<string> {
-  const project = currentProject();
-  if (!project) throw new Error("no project");
-  const id = randomUUID();
-  const file = await putFile(id, { type: "collection", project_id: project.id, container, body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
-  store.set((l) => (l ? { ...l, files: [file, ...l.files] } : l));
-  await placePhotos(ids, id);
-  return file.name;
-}
-
-export async function binPhoto(id: string) {
-  await binFiles([id]);
-  store.set((l) => (l ? { ...l, files: l.files.filter((f) => f.id !== id) } : l));
-}
-
-/** The body of a photo (its EXIF readout), loaded for the photo's facts. */
-export const photoFile = (id: string) => getFile(id);
-
-let keeping: Promise<void> | null = null;
-/** Downloads the thumbnails and previews of the project's photos not on the phone yet, then the pictures of its sketches, progressions, timelines and boards as they are now (Settings › Offline). */
-export function keepOnPhone(): Promise<void> {
-  if (keeping) return keeping;
-  keeping = (async () => {
-    const lib = store.get();
-    if (!lib) return;
-    for (const f of lib.files.filter((x) => x.type === "photo" && x.photo?.stored.preview)) {
-      if (!settings.get().keepProject) return;
-      try {
-        if (!isCached(f.id, "thumbnail")) await fetchImage(f.id, "thumbnail");
-        if (!isCached(f.id, "preview")) await fetchImage(f.id, "preview");
-      } catch (e) { log("warn", "keep on phone stopped", e); return; }
-    }
-    for (const f of lib.files) if (f.type === "sketch" && settings.get().keepProject) await learnPaper(f);
-    try { await fetchRenders(lib.files.filter((x) => x.rendered && !x.deleted_at), () => settings.get().keepProject); } catch (e) { log("warn", "keep on phone stopped", e); }
-  })().finally(() => { keeping = null; });
-  return keeping;
-}
+/** A photo to the recycle bin. While it was in the queue nobody else could change it, so that is not asked about. */
+export function binFile(id: string) { const f = libraryFile(id); if (f) remove(f, queue.get().some((q) => q.id === id)); }

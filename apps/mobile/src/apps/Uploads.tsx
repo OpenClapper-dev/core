@@ -4,7 +4,7 @@ import { isOfflineMode } from "../net";
 import { projects } from "../projects";
 import { settings, setSettings } from "../settings";
 import { cacheBytes } from "../media/cache";
-import { keepOnPhone } from "../media/library";
+import { keepOnPhone } from "../media/keep";
 import { discard, flush, queue, queuedName, queuedUri, retry, useQueueCounts } from "../media/queue";
 import { stateOf } from "../media/steps";
 import { Block, Button, confirm, Header, Hint, Icon, ListRow, Screen, toast, Toggle, useTheme } from "../ui";

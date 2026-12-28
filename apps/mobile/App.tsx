@@ -11,6 +11,7 @@ import { AtkinsonHyperlegibleNext_700Bold } from "@expo-google-fonts/atkinson-hy
 import { AtkinsonHyperlegibleNext_800ExtraBold } from "@expo-google-fonts/atkinson-hyperlegible-next/800ExtraBold";
 import "./src/apps";
 import "./src/extensions";
+import { ChangesHost } from "./src/apps/Changes";
 import { appOf, usableApp, type PhoneApp } from "./src/apps/registry";
 import { device } from "./src/device";
 import { usePrefs } from "./src/prefs";
@@ -151,6 +152,7 @@ function App() {
         ))}
       </View>
       <TabBar tabs={tabs} value={current.id} onChange={go} side={!portrait} pad={bar} />
+      <ChangesHost off={current.id === "camera"} />
       <ToastHost bottom={portrait ? SIZE.tabBar + bar : 16 + insets.bottom} />
       <ConfirmHost />
     </View>

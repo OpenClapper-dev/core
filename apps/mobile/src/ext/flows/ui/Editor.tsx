@@ -7,12 +7,12 @@ import {
   changeLive, liveBody, addGroup, addKeyframe, addMarker, addTrack, flowClaim, muteAll, ownLevel, setTrackFlag, silences, widgetState, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
-import { ApiError, authHeaders, canCall, lockFile, unlockFile } from "../../../api";
+import { ApiError, authHeaders, canCall, lockFile, unlockFile, useCanCall } from "../../../api";
 import { signedInUserId } from "../../../auth";
 import { editorOf } from "../../../places/editing";
 import { API_URL } from "../../../config";
 import { compositionsIn } from "../../../drawing/compositions";
-import { useProjectFiles } from "../../../media/library";
+import { rereadFile, useProjectFiles } from "../../../media/library";
 import { log } from "../../../log";
 import { useBack } from "../../../shell/back";
 import { Banner, Block, Button, Chip, Header, Hint, IconButton, Input, ListRow, makeStyles, Seg, Sheet, SheetList, Slider, confirm, toast, Toggle, type, useTheme } from "../../../ui";
@@ -23,7 +23,7 @@ import { loadRemotes, useRemotes } from "../../hardware/remotes";
 import { linkOf } from "../../hardware/ui/parts";
 import { RemoteView } from "../../hardware/ui/Remote";
 import { RemoteFile } from "../../hardware/ui/RemoteFile";
-import { loadFlows, saveFlow, usePendingOf, type LocalFlow } from "../store";
+import { keepNow, saveFlow, useUnsent, type LocalFlow } from "../store";
 import { CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, TrackInspect } from "./Inspect";
 import { Customize, usePanelHides } from "./Customize";
 import { INSPECT, inSlot, NO_PANES, paneOf, placeOf, remoteOver, remotesOf, reshare, resizeSlot, setOpen as showPane, setPlace, sharesIn, showRemotes, sizesIn, type Pane, type Panes, type Place, type Side } from "./panes";
@@ -93,7 +93,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const devices = useDevices(), names = useNames();
   const hw = useHardware();
   const hidesOf = usePanelHides();
-  const unsent = usePendingOf(flow.id);
+  const unsent = useUnsent(flow.id), online = useCanCall(), onServer = flow.updatedAt !== null;
   useBack(back, true);
 
   // ---------- The edit lock: held while online, renewed; someone else holding it makes this read-only ----------
@@ -102,7 +102,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     let stop = false;
     const holder = randomUUID();
     const take = async () => {
-      if (flow.updatedAt === null || !canCall()) { if (!stop) setLock({ state: "offline" }); return; }
+      if (!onServer || !canCall()) { if (!stop) setLock({ state: "offline" }); return; }
       try {
         const l = await lockFile(flow.id, holder);
         // Closed while it was asked for: let go again, or nobody could edit it for a minute.
@@ -113,7 +113,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       } catch (e) {
         if (stop) return;
         // Someone else edits it: watch their saves (read again with each renewal).
-        if (e instanceof ApiError && e.status === 423) { holderRef.current = null; setLock({ state: "theirs", by: editorOf((e.body as { lock?: { by?: string } } | null)?.lock?.by, signedInUserId()) }); void loadFlows(flow.projectId); }
+        if (e instanceof ApiError && e.status === 423) { holderRef.current = null; setLock({ state: "theirs", by: editorOf((e.body as { lock?: { by?: string } } | null)?.lock?.by, signedInUserId()) }); void rereadFile(flow.id); }
         else setLock({ state: "offline" });
       }
     };
@@ -122,7 +122,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     // The file's live room (#426): who edits is never stale. Freed: take it at once; saved elsewhere: read it again.
     let ws: WebSocket | null = null, retry: ReturnType<typeof setTimeout> | undefined;
     const open = () => {
-      if (stop || flow.updatedAt === null || !canCall()) return;
+      if (stop || !onServer || !canCall()) return;
       // React Native's WebSocket takes headers: the session goes as it does for every call (link.ts).
       const s = new (WebSocket as unknown as new (url: string, protocols: string[] | null, opts: { headers: Record<string, string> }) => WebSocket)(`${API_URL.replace(/^http/, "ws")}/api/files/${flow.id}/live?holder=${holder}`, null, { headers: authHeaders() });
       ws = s;
@@ -130,13 +130,14 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         let m: { type?: string; by?: string | null };
         try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; }
         if (m.type === "editor" && !m.by && !holderRef.current) void take();
-        else if (m.type === "saved" && !holderRef.current) void loadFlows(flow.projectId);
+        else if (m.type === "saved" && !holderRef.current) void rereadFile(flow.id);
       };
       s.onclose = () => { if (ws === s) ws = null; if (!stop) retry = setTimeout(open, 5000); };
     };
     open();
-    return () => { stop = true; clearInterval(h); clearTimeout(retry); ws?.close(); if (holderRef.current) void unlockFile(flow.id, holderRef.current).catch(() => undefined); };
-  }, [flow.id]);
+    return () => { stop = true; keepNow(); clearInterval(h); clearTimeout(retry); ws?.close(); if (holderRef.current) void unlockFile(flow.id, holderRef.current).catch(() => undefined); holderRef.current = null; };
+    // Again when the connection is back and once a flow made here is on the server.
+  }, [flow.id, onServer, online]);
   const locked = lock.state === "theirs" || lock.state === "asking";
   const stageOn = dv.pane === "stage";
   // The stage shown (#426): one of the flow's perspectives, kept on the device per flow (the 50 most recent).
@@ -170,11 +171,11 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     if (next === latest.current.body) return;
     latest.current = { ...latest.current, body: next };
     setKept(next);
-    saveFlow({ id: flow.id, projectId: flow.projectId, name: latest.current.name, body: next }, holderRef.current ?? undefined);
+    saveFlow({ id: flow.id, name: latest.current.name, body: next }, holderRef.current ?? undefined);
   };
   const rename = (n: string) => {
     setName(n);
-    if (n.trim()) saveFlow({ id: flow.id, projectId: flow.projectId, name: n.trim(), body: latest.current.body }, holderRef.current ?? undefined);
+    if (n.trim()) saveFlow({ id: flow.id, name: n.trim(), body: latest.current.body }, holderRef.current ?? undefined);
   };
 
   // ---------- Playing and Live on this device's own connections ----------
@@ -364,7 +365,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
       </View>
       {!stageOn && !tight && !narrow && sizes()}
       {lock.state === "theirs" && !tight && <Block><Banner kind="info" icon="lock" title="Read-only" meta={`${lock.by} editing this flow elsewhere. You can still play it.`} /></Block>}
-      {unsent?.error && <Block><Banner kind="warn" icon="warning" title="Not saved to the server" meta={`${unsent.error}. It stays on this device; change it to try again.`} /></Block>}
+      {unsent?.error && <Block><Banner kind="warn" icon="warning" title="Not saved to the server" meta={`${unsent.error}. It stays on this device; change it to try again, or see Settings › Changes.`} /></Block>}
       {!holds && !tight && <Block><Hint>Play drives the stage only until this device is the proxy.</Hint><Button kind="secondary" icon="bluetooth" label="Make this device the proxy" onPress={() => { startProxy(); }} /></Block>}
       {stageOn ? <>
         {/* A few stages as a switch, more as a list in a sheet. */}

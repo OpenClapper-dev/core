@@ -1,14 +1,13 @@
-// What the phone keeps for the shot list (docs/features/shot-list.md): marks (done, skipped, left again) until they
-// reach the server, the last forecast per list, and this device's choices.
+// What the phone keeps for the shot list (docs/features/shot-list.md): the last forecast per list and this device's
+// choices; and its changes, which go through the outbox as every file's do.
 import { useEffect, useState } from "react";
-import { fetchForecast, localDate, readShotList, shotListBody, shotListRefs, withValues, type Forecast, type KeptFilter, type ListFilter, type OpenedList, type ShotListDoc, type ShotState } from "@openclapper/model";
-import { ApiError, canCall, getFile, isRejection, putFile, setEntries, type FileRec } from "../api";
-import { holdFile, takeFile } from "../media/library";
+import { fetchForecast, listChanges, localDate, readShotList, type Forecast, type KeptFilter, type ListFilter, type OpenedList, type ShotListDoc, type ShotState } from "@openclapper/model";
+import type { FileRec } from "../api";
+import { edit } from "../media/library";
 import { log } from "../log";
 import { isOfflineMode } from "../net";
+import { outbox, waiting } from "../outbox/outbox";
 import { persisted } from "../store";
-import { onSync } from "../sync";
-import { changesOf, marked, withMark, withoutSent, type Marks, type Pending } from "./marks";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -23,102 +22,35 @@ export function keepOpened(projectId: string, day: string, id: string) {
   if (had?.day !== day || had.id !== id) openedLists.set((all) => ({ ...all, [projectId]: { day, id } }));
 }
 
-/**
- * Marks not on the server yet, per list. Never lose a mark: it is written here first and sent from here, also when the
- * connection is there, and leaves only once the server has it.
- */
-const pendingMarks = persisted<Pending>("shotlist.marks.v1", {}, isRecord);
-export const usePendingMarks = () => pendingMarks.use();
-
-/** How long a mark may be under way before the list says that it waits. */
+/** How long a change may be under way before the list says that it waits. */
 const SENDING_MS = 4000;
-const NONE: Marks = {};
+const NONE: ReadonlySet<string> = new Set();
 /**
- * A list's marks to call "not sent yet": all of them offline; with a connection only once sending takes long. Each one is
- * on its way for a moment, and a line that came and went with every tap pushed the rows from under the finger.
+ * The changes of a list to call "not sent yet", by field (packages/model, fields.ts): all of them offline; with a connection
+ * only once sending takes long. Each one is on its way for a moment, and a line that came and went with every tap pushed
+ * the rows from under the finger.
  */
-export function useWaitingMarks(listId: string, online: boolean): Marks {
-  const marks = pendingMarks.use()[listId], any = !!marks, [late, setLate] = useState(false);
+export function useWaiting(listId: string, online: boolean): ReadonlySet<string> {
+  outbox.use();
+  const fields = Object.keys(waiting(listId)), any = fields.length > 0, [late, setLate] = useState(false);
   useEffect(() => {
     setLate(false);
     if (!any || !online) return;
     const t = setTimeout(() => setLate(true), SENDING_MS);
     return () => clearTimeout(t);
   }, [any, online, listId]);
-  return marks && (!online || late) ? marks : NONE;
+  return any && (!online || late) ? new Set(fields) : NONE;
 }
 
-/** A list as stored, with the marks still on their way laid over it. */
-export function docOf(f: FileRec, pending: Pending): ShotListDoc {
-  const doc = readShotList(f.body, f.refs);
-  return { ...doc, rows: marked(doc.rows, pending[f.id]) };
-}
+/** A list's file as the clients work with it. */
+export const docOf = (f: FileRec): ShotListDoc => readShotList(f.body, f.refs);
 
-/** Marks a row (a shot or a block, by `rowKey`) as left, done or skipped: kept on the device, then sent. */
-export function mark(listId: string, key: string, state: ShotState) {
-  pendingMarks.set((all) => withMark(all, listId, key, state));
-  void flushMarks();
-}
-
-/** Drops the marks of a list the server has now. */
-const settled = (listId: string, sent: Marks) => pendingMarks.set((all) => withoutSent(all, listId, sent));
-
-// Changes go out one after the other and show at once; the server's answer counts once none is under way any more.
-let line: Promise<unknown> = Promise.resolve(), under = 0;
-
-let flushing: Promise<void> | null = null;
-/**
- * Sends the pending marks. They change the state of those rows and nothing else, so an order, a duration or a shot changed
- * elsewhere meanwhile stays; a row that is no longer in the list is passed over. Runs after a mark, and with every sync
- * (the connection back, the app to the front).
- */
-export function flushMarks(): Promise<void> {
-  if (flushing) return flushing.then(() => (Object.keys(pendingMarks.get()).length && canCall() ? flushMarks() : undefined));
-  flushing = (async () => {
-    for (const [listId, marks] of Object.entries(pendingMarks.get())) {
-      // After the changes under way: a row just added must be there to be marked.
-      await line;
-      if (!canCall()) return;
-      try {
-        const { file } = await setEntries(listId, changesOf(marks));
-        if (!under) takeFile(file);
-        settled(listId, marks);
-      } catch (e) {
-        // A list that is deleted for good takes its marks with it, one in the recycle bin keeps them until it is back; anything else waits for the next sync.
-        if (e instanceof ApiError && e.status === 404) settled(listId, marks);
-        else { log("warn", "shot list marks not sent", e); if (!isRejection(e)) return; }
-      }
-    }
-  })().finally(() => { flushing = null; });
-  return flushing;
-}
-onSync(flushMarks);
-
-/** Shows a changed list at once and sends the change after those before it. */
-function send(f: FileRec, next: ShotListDoc, name: string | undefined, run: () => Promise<FileRec>): Promise<void> {
-  if (!canCall()) return Promise.reject(new Error("Changing a shot list needs a connection"));
-  const body = shotListBody(next) as unknown as Record<string, unknown>, refs = shotListRefs(next);
-  takeFile({ ...f, ...(name !== undefined ? { name } : {}), body, refs });
-  under++;
-  const settle = holdFile(f.id);
-  const mine = line.then(run).then((file) => { if (--under === 0) takeFile(file); }, async (e: unknown) => {
-    // What was shown is not what is stored: back to that, as far as it can be read.
-    if (--under === 0) takeFile(await getFile(f.id).catch(() => f));
-    throw e;
-  }).finally(settle);
-  line = mine.catch(() => undefined);
-  return mine;
-}
-/**
- * Saves a list: its rows and their order, its day, crew call, location, and a new name when given (needs a connection, as
- * the phone's other edits). What the rows carry already is not part of it (`setMinutes`, `mark`).
- */
-export const saveList = (f: FileRec, doc: ShotListDoc, name?: string): Promise<void> => send(f, doc, name, () => putFile(f.id, {
-  type: "shotlist", project_id: f.project_id!, ...(name !== undefined ? { name } : {}), body: shotListBody(doc) as unknown as Record<string, unknown>, refs: shotListRefs(doc),
-}));
-/** Sets how long rows take (needs a connection). */
-export const setMinutes = (f: FileRec, doc: ShotListDoc, keys: string[], minutes: number | null): Promise<void> =>
-  send(f, { ...doc, rows: withValues(doc.rows, keys, { minutes }) }, undefined, () => setEntries(f.id, [{ entries: keys, values: { minutes } }]).then((r) => r.file));
+/** Marks a row (a shot or a block, by `rowKey`) as left, done or skipped. */
+export const mark = (listId: string, key: string, state: ShotState) => edit(listId, { [`entry:${key}:state`]: state });
+/** Sets how long a row takes. */
+export const setMinutes = (listId: string, key: string, minutes: number | null) => edit(listId, { [`entry:${key}:minutes`]: minutes });
+/** Changes a list: its rows and their order, its day, crew call, location, and its name when given. Only what differs is sent. */
+export const saveList = (f: FileRec, next: ShotListDoc, name?: string) => edit(f.id, { ...listChanges(docOf(f), next), ...(name ? { name } : {}) });
 
 // ---------- The forecast, kept per list for offline ----------
 

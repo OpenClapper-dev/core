@@ -11,3 +11,40 @@ A phone with Wi-Fi or mobile data may still not reach the server: a login page o
 - `canCall()` is false while the server is away, `useCanCall()` the same for a component: controls that need a connection follow it at once. Pulling a list down asks the server anew (`reach()`).
 - When the server is back, the sync runs.
 - **Offline mode** (Settings › Offline) makes no request at all, not even this one.
+
+## The outbox (`src/outbox/`)
+
+Every change of a file goes through one outbox (#630): kept on the phone first (`outbox.v1`), shown at once wherever files are listed, and sent in the order it was made, with a connection at once, without one when the server is back. It holds what a restart must not lose, so a closed app loses nothing.
+
+| File | What |
+| --- | --- |
+| `packages/model/src/fields.ts` | A file's fields: reading one, laying changes over a file, and bringing them together with what the server has now (tested) |
+| `ops.ts` | The order, what waits for what, how it lies over the files (tested) |
+| `outbox.ts` | `change`, `make`, `remove`, `sent`; the sending; the notices |
+| `words.ts` | What a change is called (tested) |
+
+**What works offline:** names, property values, the folder or collection of a photo, the content of a shot, a set or a location, everything of a shot list (order, shots, blocks, minutes, marks, day, crew call, location), flows, new files (shots, sets, locations, shot lists, flows, folders, collections), a photo to the recycle bin.
+
+**What needs a connection**, and says so on its control: the editors of sketches, boards and frames, so also a new sketch and a new board; running a flow through another device; maps and a new forecast.
+
+- **The library stays as the server had it** (`media/library.ts`, one copy per project): what waits is laid over it when it is shown. So a list read again never takes a change away, and one that is undone leaves the file as it was.
+- **Only changed fields are sent.** Before a change goes, the file is read as it is now; the fields changed here are written into it, the others stay as they are there.
+- **Order:** the changes of one file go one after the other; a change that names a file the server does not have yet (a photo moved into a folder made offline, a photo still in the upload queue) waits for that file. Nothing else waits for it.
+- **An answer that was lost** (the connection drops after the server saved) makes nothing twice: a new file is looked for before it is made again.
+- **Refused** by the server (a property that is gone): the change stays, is listed with the reason, and holds back only the later changes of the same file. **Retry** sends it again, **Undo** takes it back. A shot or a flow that someone edits is not a refusal: the change waits until they stop.
+- **Changes belong to the account** they were made with; another account signing in on this device neither sees nor sends them. What was changed before anyone signed in goes to whoever does.
+- **Photos and their images keep their own queue** ([capture](capture.md#upload-queue-srcmediaqueuets-rules-in-stepsts-tested)): it sends large files in steps and keeps them until all are stored. What is changed about a photo that waits there goes through the outbox once the server knows the photo.
+
+### Changed on both sides
+
+| What | What happens |
+| --- | --- |
+| The same field here and elsewhere | The last change to arrive counts, that is this device's. A **notice** lists the field with both contents |
+| Different fields | Both stay; no notice |
+| The order of a list, or a content | Shots and items added or removed elsewhere stay added or removed. The order is that of the side that changed it; when both did, this device's, with a notice |
+| A mark on a row that is no longer in the list | Not saved, with a notice |
+| A file that was deleted elsewhere | The change is not saved, with a notice |
+| A flow | This device's version is saved beside it as a copy ("… (from this device)"); an open flow goes on in the copy |
+| Deleted here, changed elsewhere since | The app **asks**: Delete it, or keep it. This phone's own changes do not count |
+
+The notices and questions come up as a sheet once the server answered (not over the camera), and stay under **Settings › Changes** (`src/apps/Changes.tsx`), which lists what waits, what was refused and what came of the last ones.

@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, sortFiles, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
-import { listFiles, type FileRec } from "../api";
-import { currentProject } from "../projects";
 import { useProjectFiles } from "../media/library";
 import { setValue, useNames, usePropertyReader, useValues } from "../media/values";
 import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
@@ -108,21 +106,15 @@ function TypedRow({ name, def, value, onChange }: { name: string; def: PropertyD
 /** A choice, several choices, or files to point at, in a sheet. */
 function ChoiceSheet({ name, def, value, parent, onClose, onChange }: { name: string; def: PropertyDef; value: unknown; parent: unknown; onClose: () => void; onChange: (v: unknown) => void }) {
   const { c } = useTheme();
-  const names = useNames();
-  const [files, setFiles] = useState<FileRec[] | null>(null);
-  useEffect(() => {
-    if (def.field !== "reference") return;
-    const project = currentProject();
-    if (!project) return;
-    listFiles({ project_id: project.id }, def.targets?.length ? { type: def.targets.join(",") } : {}).then((l) => setFiles(l.filter((f) => !f.fixed && !f.internal_of && !["property", "naming"].includes(f.type))), () => setFiles([]));
-  }, [def.field]);
+  const names = useNames(), all = useProjectFiles();
+  const files = def.field === "reference" ? all.filter((f) => !f.fixed && !f.internal_of && !f.deleted_at && (def.targets?.length ? def.targets.includes(f.type) : !["property", "naming"].includes(f.type))) : [];
   const list = Array.isArray(value) ? (value as string[]) : [];
   if (def.field === "reference") {
     return (
       <Sheet visible title={name} sub={def.many ? "Pick several" : "Pick one"} onClose={onClose}>
         <SheetList>
           {list.length > 0 && <ListRow icon="close" title="Clear" trailing={null} onPress={() => { onChange(null); onClose(); }} />}
-          {files === null ? <Block><Hint>Loading…</Hint></Block> : !files.length ? <Block><Hint>Nothing to pick, or no connection.</Hint></Block>
+          {!files.length ? <Block><Hint>Nothing to pick yet.</Hint></Block>
             : sortFiles(files, names.order).map((f) => <ListRow key={f.id} title={names.label(f)} meta={names.own(f)} selected={list.includes(f.id)} trailing={null}
               onPress={() => { if (def.many) onChange(list.includes(f.id) ? list.filter((x) => x !== f.id) : [...list, f.id]); else { onChange([f.id]); onClose(); } }} />)}
         </SheetList>

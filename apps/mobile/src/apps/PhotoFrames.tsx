@@ -2,8 +2,9 @@ import { useState } from "react";
 import { PixelRatio, View } from "react-native";
 import { Image } from "expo-image";
 import { describePhotoFrame, framesOf, pictureIn, TAKEN, throughFrame, type FramedPhoto, type FrameRect, type PhotoFrame, type PhotoThrough } from "@openclapper/model";
+import { useCanCall } from "../api";
 import { useLibraryMap, usePresets } from "../media/library";
-import { Block, Button, catColor, FIXED, Icon, ListRow, makeStyles, SectionLabel, Seg, useTheme } from "../ui";
+import { Block, Button, catColor, FIXED, Hint, Icon, ListRow, makeStyles, SectionLabel, Seg, useTheme } from "../ui";
 
 /**
  * A photo through its frames on the phone (docs/features/media.md, "Framing"): the shown frames of the photo, the one it
@@ -64,7 +65,7 @@ function metaOf(f: PhotoFrame, photo: FramedPhoto, presetName: (id: string) => s
 
 /** The section of a photo's page: how it is looked at, its frames to pick from, and the way to change them. */
 export function PhotoFrames({ photo, look, onEdit }: { photo: FramedPhoto; look: ReturnType<typeof usePhotoThrough>; onEdit?: () => void }) {
-  const files = useLibraryMap(), { c } = useTheme();
+  const files = useLibraryMap(), { c } = useTheme(), online = useCanCall();
   return (
     <>
       <Block><SectionLabel>Frames</SectionLabel></Block>
@@ -73,7 +74,7 @@ export function PhotoFrames({ photo, look, onEdit }: { photo: FramedPhoto; look:
         <ListRow key={f.id} title={f.name} meta={metaOf(f, photo, (id) => files.get(id)?.name)} selected={look.mode !== "full" && look.through?.frame.id === f.id} onPress={() => look.pick(f.id)}
           trailing={f.id === TAKEN ? <Icon name="camera" /> : <View style={{ width: 16, height: 16, borderRadius: 4, backgroundColor: catColor(c, f.color) }} />} />
       ))}
-      {onEdit && <Block><Button kind="secondary" icon="frame" label={look.all.length ? "Edit the frames" : "Try cameras and lenses"} onPress={onEdit} /></Block>}
+      {onEdit && <Block><Button kind="secondary" icon="frame" label={look.all.length ? "Edit the frames" : "Try cameras and lenses"} disabled={!online} onPress={onEdit} />{!online && <Hint>Framing needs a connection.</Hint>}</Block>}
     </>
   );
 }

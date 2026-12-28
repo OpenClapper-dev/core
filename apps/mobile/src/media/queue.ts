@@ -4,8 +4,9 @@ import { kv, dataDir } from "../kv";
 import { log } from "../log";
 import { onProjectRemap, projects } from "../projects";
 import { persisted } from "../store";
+import { addNotYet, isUnsent, onSettled } from "../outbox/outbox";
 import { onSync } from "../sync";
-import { cacheImage } from "./cache";
+import { cacheImage, onPhone } from "./cache";
 import { nextStep, rejected, type Step } from "./steps";
 import { addRestartCheck } from "../shell/restart";
 
@@ -50,10 +51,9 @@ export function enqueue(p: QueuedPhoto) {
   void flush();
 }
 
-/** Changes what a waiting photo will be sent with (its name or place); a photo already announced is changed through the file route. */
-export function editQueued(id: string, change: Partial<Pick<PhotoMeta, "name" | "container">>) {
-  queue.set((q) => q.map((x) => (x.id === id ? { ...x, meta: { ...x.meta, ...change } as QueuedPhoto["meta"] } : x)));
-}
+onPhone.queued = (id, size) => { const q = queue.get().find((x) => x.id === id); return q ? queuedUri(q, size) : null; };
+// A photo the server has not heard of takes no changes there: they wait in the outbox until it is announced.
+addNotYet(() => queue.get().filter((x) => nextStep(x.step) === "meta").map((x) => x.id));
 
 export function retry(id: string) {
   queue.set((q) => q.map((x) => (x.id === id ? { ...x, stuck: false, rejections: 0, error: null } : x)));
@@ -73,7 +73,7 @@ export function discard(id: string) {
 onProjectRemap((from, to) => queue.set((q) => q.map((x) => (x.meta.project_id === from ? { ...x, meta: { ...x.meta, project_id: to } } : x))));
 
 const doneListeners = new Set<(id: string, done: QueuedPhoto | null) => void>();
-/** Called when a photo's preview is on the server, and when it is done (with the entry that just left the queue). */
+/** Called when the server knows a photo, when its preview is there, and when it is done (with the entry that just left the queue). */
 export const onUploaded = (cb: (id: string, done: QueuedPhoto | null) => void) => { doneListeners.add(cb); return () => { doneListeners.delete(cb); }; };
 
 function update(id: string, change: Partial<QueuedPhoto>) {
@@ -95,7 +95,7 @@ async function send(p: QueuedPhoto): Promise<"next" | "wait"> {
         await putPhotoPart(cur.id, step, file, step === "original" ? cur.meta.media_type ?? "image/jpeg" : "image/jpeg");
       }
       update(cur.id, { step: step === "meta" ? "thumbnail" : step === "thumbnail" ? "preview" : step === "preview" ? "original" : "done", error: null });
-      if (step === "preview") for (const cb of doneListeners) cb(cur.id, null);
+      if (step === "meta" || step === "preview") for (const cb of doneListeners) cb(cur.id, null);
     } catch (e) {
       const missing = e instanceof Error && e.message.includes("is gone from the phone");
       if (!missing && !isRejection(e)) { log("warn", "upload paused", { id: cur.id, step, error: e }); return "wait"; }
@@ -128,13 +128,19 @@ export function flush(): Promise<void> {
       if (!canCall()) return;
       // A project made on the phone must be on the server before its photos (the sync creates it first).
       const ready = new Set(projects.get().filter((x) => x.synced).map((x) => x.id));
-      for (const p of queue.get().filter((x) => !x.stuck && ready.has(x.meta.project_id))) if ((await send(p)) === "wait") return;
+      for (const p of queue.get().filter((x) => !x.stuck && ready.has(x.meta.project_id))) {
+        // It goes into a folder or a collection made here: that one first, or the photo would land at the top level.
+        if (nextStep(p.step) === "meta" && p.meta.container && isUnsent(p.meta.container)) continue;
+        if ((await send(p)) === "wait") return;
+      }
     } while (again);
   })().finally(() => { running = null; });
   return running;
 }
 
 onSync(flush);
+// A folder or a collection that is there now: the photos that waited for it.
+onSettled((op) => { if (op.kind === "make") void flush(); });
 addRestartCheck(() => (running ? "a photo is being uploaded" : null));
 // Old entries of the first app's queue are not this queue's: they were tied to shots (B3 starts afresh).
 try { kv.removeItemSync("pendingUploads.v2"); } catch { /* none */ }

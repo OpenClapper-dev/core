@@ -14,9 +14,3 @@ export function lockedWhy(lock: Lock | null | undefined, me: string | null, now 
     : "Someone is editing it in the Studio. Its name and content can be changed here when they stop.";
 }
 
-/** Makes a file that must be listed somewhere; when the listing fails, the file goes again, so none is left that nothing shows. */
-export async function makeListed<T>(steps: { make: () => Promise<T>; list: () => Promise<unknown>; remove: () => Promise<unknown> }): Promise<T> {
-  const made = await steps.make();
-  try { await steps.list(); } catch (e) { await steps.remove().catch(() => undefined); throw e; }
-  return made;
-}

@@ -7,7 +7,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, test } from "vitest";
 import { addPhoto, api, folderBody, jpeg, newUser, ok, png, putImage, runCron, uuid, type User } from "./helpers.ts";
 
-interface PhotoFile { id: string; name: string; container: string | null; body: { exif: Record<string, unknown>; readout: Record<string, string> }; photo: { origin: string; taken_at: string; width: number; height: number; stored: Record<string, number | null>; angle_of_view: { horizontal: number; vertical: number; source: string } | null } }
+interface PhotoFile { id: string; name: string; container: string | null; body: { exif: Record<string, unknown>; readout: Record<string, string> }; photo: { origin: string; taken_at: string; width: number; height: number; stored: Record<string, number | null>; angle_of_view: { horizontal: number; vertical: number; source: string } | null; readout: Record<string, string> | null } }
 
 let u: User, project: string;
 beforeAll(async () => {
@@ -36,6 +36,7 @@ describe("adding a photo", () => {
     const id = uuid();
     const f = (await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${id}`, meta({ origin: "import", taken_at: "not a date", exif: {} })), 201)).file;
     expect(f.photo.angle_of_view).toBeNull();
+    expect(f.photo.readout).toEqual(f.body.readout);
     expect(Date.now() - Date.parse(f.photo.taken_at)).toBeLessThan(60_000);
   });
 

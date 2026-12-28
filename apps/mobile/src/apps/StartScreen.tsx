@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { randomUUID } from "expo-crypto";
 import { changedLast, START_FILES } from "@openclapper/model";
-import { canCall, putFile } from "../api";
+import { useCanCall } from "../api";
 import { kindOf } from "../browse/kinds";
 import { BrowseRow, Listing, useLibraryRefresh, useSearch, useShelf, viewAction } from "../browse/parts";
 import { useListView } from "../browse/views";
-import { loadLibrary, takeFile } from "../media/library";
+import { loadLibrary } from "../media/library";
+import { make as makeFile, sent } from "../outbox/outbox";
 import { useProject } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
@@ -20,7 +20,8 @@ const APP: Record<string, string> = { shot: "shots", set: "sets", location: "loc
 
 /**
  * What an app of one type opens on, as the Studio's start screens (#573, #597): its files changed last, a search
- * through all of them, New, and the way to all of them in Files. New and what follows from it need a connection.
+ * through all of them, New, and the way to all of them in Files. A new sketch or board opens in its editor, which needs
+ * a connection; anything else is made without one too.
  */
 export function StartScreen({ type, body, active }: { type: string; /** What a new file starts with. */ body?: () => Record<string, unknown>; active: boolean }) {
   const app = APP[type], kind = kindOf(type), one = kind.label.toLowerCase(), plural = kind.plural.toLowerCase();
@@ -40,17 +41,20 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   useEffect(() => { setOpen(null); setBrowsing(false); }, [project?.id]);
   useEffect(() => onOpen(app, (id) => { setBrowsing(false); setOpen(id); }), []);
   useBack(search.open ? search.close : null, active && !over);
+  const drawn = type === "sketch" || type === "board", online = useCanCall();
   const make = async () => {
-    if (!project || !canCall()) { toast(`A new ${one} needs a connection`, "danger"); return; }
-    try { const id = randomUUID(); takeFile(await putFile(id, { type, project_id: project.id, ...(body ? { body: body() } : {}) })); setMade(id); setOpen(id); }
-    catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
+    if (!project) return;
+    if (drawn && !online) { toast(`A new ${one} is drawn in its editor, which needs a connection`, "neutral"); return; }
+    const f = makeFile({ project_id: project.id }, type, body ? { body: body() } : {});
+    try { if (drawn) await sent(f.id); } catch (e) { toast(`The editor cannot open yet: ${(e as Error).message}`, "danger"); return; }
+    setMade(f.id); setOpen(f.id);
   };
   const all = shelf.files.filter((f) => f.type === type);
   const items = search.q ? changedLast(all.filter(shelf.matches(search.q))) : changedLast(all).slice(0, START_FILES);
   const close = () => { setOpen(null); setMade(null); };
   return (
     <Layers>
-      <Screen scroll={false} header={<Header title={appOf(app)!.label} sub={project?.name} actions={[search.action, viewAction(view, setView), { icon: "plus", label: `New ${one}`, onPress: () => void make() }]} />}>
+      <Screen scroll={false} header={<Header title={appOf(app)!.label} sub={project?.name} actions={[search.action, viewAction(view, setView), { icon: "plus", label: drawn && !online ? `New ${one} (needs a connection)` : `New ${one}`, onPress: () => void make() }]} />}>
         {search.field}
         <Listing items={items} shelf={shelf} view={view} query={search.q} refresh={refresh} onPress={(f) => setOpen(f.id)}
           foot={!search.q && <BrowseRow n={all.length} type={type} onPress={() => { if (!openApp("files", type)) setBrowsing(true); }} />}

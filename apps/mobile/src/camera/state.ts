@@ -1,10 +1,7 @@
-import { randomUUID } from "expo-crypto";
 import { aspectFrame, opticsFrame, photoAov } from "@openclapper/fov-math";
 import type { CaptureFrame, PresetBody } from "@openclapper/model";
-import { canCall, putFile } from "../api";
-import { loadLibrary } from "../media/library";
+import { makeCollection, rename } from "../media/library";
 import { persisted } from "../store";
-import { toast } from "../ui";
 
 /**
  * What the camera keeps between photos (docs/features/camera-layouts.md): the frame chosen per project (an optics
@@ -54,21 +51,14 @@ export function captureFact(f: FrameChoice | null, presets: ReadonlyMap<string, 
   return { kind: "preset", preset: f.preset, focal: f.focal, portrait: upright, format: p.format, multiplier: p.multiplier, squeeze: p.squeeze, delivery: p.delivery, presetName: presetNames.get(f.preset) };
 }
 
-/** Collection mode on: a new collection (named by the project's pattern) where new photos go; it needs a connection. */
-export async function startCollection(project: string, folder: string | null, name?: string): Promise<void> {
-  if (!canCall()) { toast("Collection mode needs a connection to start", "danger"); return; }
-  try {
-    const id = randomUUID();
-    const f = await putFile(id, { type: "collection", project_id: project, container: folder, ...(name ? { name } : {}), body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
-    collecting.set({ project, id, name: f.name, count: 0 });
-    void loadLibrary();
-  } catch (e) { toast(`Not made: ${(e as Error).message}`, "danger"); }
+/** Collection mode on: a new collection (named by the project's pattern) where new photos go. */
+export function startCollection(project: string, folder: string | null, name?: string) {
+  const f = makeCollection(project, [], folder, name);
+  collecting.set({ project, id: f.id, name: f.name, count: 0 });
 }
 /** Collection mode off: the collection stays as it is (renamed when the person was asked for a name at the end). */
-export async function endCollection(name?: string): Promise<void> {
+export function endCollection(name?: string) {
   const c = collecting.get();
   collecting.set(null);
-  if (c && name && name.trim() && canCall()) {
-    try { await putFile(c.id, { type: "collection", project_id: c.project, name: name.trim().slice(0, 120) }); void loadLibrary(); } catch { /* the pattern's name stays */ }
-  }
+  if (c && name?.trim()) rename(c.id, name);
 }

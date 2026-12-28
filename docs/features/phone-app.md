@@ -30,7 +30,8 @@ One app, five installs side by side, each with its own package id, storage and i
 | Preferences | `prefs.ts` | The account's `preferences` file, shared with the Studio. The phone sets theme, collection mark, lens names, asking for a collection's name; it writes back only the keys it knows (`knownPreferences`); a save merges only what was changed here into the file as it is on the server, so the Studio's keys stay. A copy per account works offline |
 | This device | `device.ts` | The `device` file of the account (below) |
 | Offline mode, keeping the project, debug log | `settings.ts` | This phone only |
-| Upload queue, Media's copy, image cache | `media/` | [Capture](capture.md#upload-queue-srcmediaqueuets-rules-in-stepsts-tested) |
+| Upload queue, the projects' files, image cache | `media/` | [Capture](capture.md#upload-queue-srcmediaqueuets-rules-in-stepsts-tested); one copy of the files per project |
+| Changes not on the server yet | `outbox/` | [Offline](offline.md#the-outbox-srcoutbox) |
 
 Everything is kept in the key-value store scoped to the server the build talks to (`src/kv.ts`).
 
@@ -74,7 +75,7 @@ The project's folders with every type in them, as the Studio's [Files](files.md)
 
 The Shot list tab has its own ([shot list](shot-list.md#phone-and-tablet)): coming and past days, or today's list on a shooting day.
 
-Shots, Sets, Locations, Sketch and Board open on the 24 files of their type changed last, the newest first (as the Studio's start screens, #573), with New (the plus; needs a connection) and a search through all of them. The last row, **Browse in Files**, says how many there are and brings up Files at that type: the tab, or, where Files is no tab on this device, Files over the app, which back closes. Media has the same last row under all its photos.
+Shots, Sets, Locations, Sketch and Board open on the 24 files of their type changed last, the newest first (as the Studio's start screens, #573), with New (the plus; also offline, but a sketch and a board open in their editor, which needs a connection) and a search through all of them. The last row, **Browse in Files**, says how many there are and brings up Files at that type: the tab, or, where Files is no tab on this device, Files over the app, which back closes. Media has the same last row under all its photos.
 
 ## Media (`src/apps/Media.tsx`, `src/media/library.ts`)
 
@@ -82,13 +83,13 @@ Shots, Sets, Locations, Sketch and Board open on the 24 files of their type chan
 - **Every photo of the project**, with its collections and sketches. Folders are browsed in Files (#597).
 - **Collections stacked or spread out** (a switch at the top, once there is a collection): a stack in its colour with the count and name, opening on its photos; spread out, each photo carries its collection's mark (Settings, Appearance: bar, bar left, dot or frame, the Studio's preference).
 - **Import** from the phone (the upload button in the header): [capture](capture.md#what-a-capture-produces-srcmediapipelinets).
-- **Select several** (long-press a photo; the header has no tick since #547): **New collection** puts them into one, named by the project's naming pattern (the server's counter, so a number is never repeated; #548), in a random one of the eight colours, at the top level of the project. Needs a connection.
+- **Select several** (long-press a photo; the header has no tick since #547): **New collection** puts them into one, named by the project's naming pattern (the server's counter, so a number is never repeated; #548), in a random one of the eight colours, at the top level of the project. Also offline; until the server has it, it is called "New collection".
 - **Stepping and full screen** (#557, `apps/PhotoViewer.tsx`): on a photo, a swipe left or right goes to the next or previous one of the list it was opened from (its order; opened from a stack, the collection's photos; opened from elsewhere, its collection's or folder's), photos only; the header says where ("3 / 12"); the ends stop, no wrap. A tap on the picture shows it alone on black: swipe there too, pinch or double-tap to zoom (zoomed in, the original is loaded over the preview; a photo still in the queue stays at its preview), tap or back to leave. Plain touch handling, no gesture library.
 - **A photo**: its preview, name (rename), facts (taken, size, lens readout, angle of view, device), where it is (folder, collection), its project properties (`apps/PhotoProperties.tsx`, below), the collection (put in, take out), the recycle bin. A photo not yet announced to the server is deleted for good instead, after asking. A stuck one shows the server's error with Retry and Delete.
 - **A photo's frames** (#612, `apps/PhotoFrames.tsx`; [framing](media.md#framing)): the shown ones, the one it was taken with first; a tap shows the photo through it, as Crop, Mask, Outline or Full. **Edit the frames** opens the Studio's framing mode in a web view (`EditorWeb`, `#/embed/photo/<id>`), which saves by itself and before it closes; it needs a connection. A photo still in the queue shows no frames: the server works out its angle of view.
 - Images come from the phone when it has them (sent from here, or the project kept on the device), else from the server (`GET /api/photos/:id/image`, cached by `expo-image`).
 
-**Properties on a photo** (`apps/PhotoProperties.tsx`, `media/values.ts`): the project's properties shown on photos, in their sections, from the catalogue Media loads with the library. Text, numbers (with unit) and positions ("latitude, longitude") are typed and saved when the field is left; a date opens a sheet with a calendar, where it can be typed too ([dates and times](../design.md#dates-and-times)); yes / no is a switch of three; a choice, several choices or a reference opens a sheet (a dependent choice offers what its parent allows, references list the files they may point at). A value shows at once and waits on the phone until the server has it (offline, or for a photo still in the queue); one the server refuses is dropped with a message.
+**Properties on a photo** (`apps/PhotoProperties.tsx`, `media/values.ts`): the project's properties shown on photos, in their sections, from the catalogue Media loads with the library. Text, numbers (with unit) and positions ("latitude, longitude") are typed and saved when the field is left; a date opens a sheet with a calendar, where it can be typed too ([dates and times](../design.md#dates-and-times)); yes / no is a switch of three; a choice, several choices or a reference opens a sheet (a dependent choice offers what its parent allows, references list the files they may point at). A value shows at once and waits on the phone until the server has it (offline, or for a photo still in the queue); one the server refuses stays under Settings › Changes with the reason.
 
 **What files are called** (#609, [shown as](properties.md#shown-as)): tiles, rows, page titles, reference values and pickers show the label the project sets for a type (`useNames`, `media/values.ts`), kept with the library, so it holds offline and follows a value that is still to be sent. The name stands under it, or before the facts in a second line; the Name field on a file's page edits the name, and lists stay sorted by it.
 
@@ -109,6 +110,7 @@ Boards in Files and in a tab one adds, each with its picture, and the Studio's e
 | This device | Name (rename), model, kind, screen, the real lenses with what they report |
 | Tabs on this device | The tabs in order (dragged by a grip; off); Settings locked; the apps not on the device to add |
 | Uploads | The queue photo by photo with its state, Retry and Delete for a stuck one, Send now |
+| Changes | What is not on the server yet, what it refused, and what was changed elsewhere too ([offline](offline.md#the-outbox-srcoutbox)) |
 | Camera | Lens names (the phone's or focal lengths); a collection's name (by the pattern, ask at start, ask at end) |
 | Appearance | Theme (like the device, Light, Dark); how a photo shows its collection (bar, bar left, dot, frame) |
 | Offline | Offline mode: no requests at all; keep the project on this device (the thumbnails and previews of its photos and the pictures of its sketches, progressions, timelines and boards, so they show and play without a connection; the photos' originals stay on the server) |
