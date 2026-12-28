@@ -87,7 +87,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     if (r.kind === "gone") return (
       <View key={r.key} style={[s.labelCell, s.inGroup, s.lost, { height: r.h }]}>
         {bracket(r.last)}
-        <Text style={[s.dim, s.devName, { textDecorationLine: "line-through" }]} numberOfLines={1}>{r.t.name}</Text>
+        <Text style={[s.dim, s.devName, { textDecorationLine: "line-through" }]} numberOfLines={1}>{r.t.name}{r.t.on ? ` · ${nameOf(r.t.on)}` : ""}</Text>
         <IconButton icon="trash" label={`Delete the keyframes of ${r.t.name}`} disabled={locked} plain onPress={() => onForget(r.t)} />
       </View>
     );

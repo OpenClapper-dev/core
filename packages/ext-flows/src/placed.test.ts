@@ -71,6 +71,8 @@ test("lights stand on the stage where the composition stands, moved, turned and 
   const nested = liveBody(flow([put("set", SET)]), read);
   assert.deepEqual(nested.tracks.map((t) => [t.from!.light, t.on]), [["s", undefined], ["p.a", CAR]], "one of a nested composition says which it is on");
   assert.equal(storedBody(adopt(nested, SET)).tracks[1].on, undefined);
+  const muted = changeLive(flow([put("set", SET)]), read, (x) => muteAll(x, SET, true)), without = reader({ [CAR]: comp([light("b")]), [SET]: { ...comp([light("s")]), body: { ...comp([light("s")]).body, objects: [put("p", CAR)] } } });
+  assert.deepEqual(liveBody(muted, without).tracks.filter((t) => t.gone).map((t) => [t.name, t.on]), [["L a", CAR]], "and so does one that is gone, while another light is still on it");
   assert.deepEqual(tracksOfLight(storedBody(adopt(nested, SET)), "a", (id) => id === SET).map((t) => t.name), ["L a"]);
   assert.equal(isLit(CAR, read), true);
   assert.equal(isLit(PLAN, reader({ [PLAN]: { type: "composition", body: { objects: [rect("r")] } } })), false);

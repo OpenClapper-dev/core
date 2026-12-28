@@ -41,6 +41,8 @@ const freshTrack = (composition: string, m: Mark): FlowTrack => {
   return { ...asLight({ id: placedTrackId(composition, m.id), name: l.name, model: l.model, device: null, keyframes: [darkStart(l.model)], from: { composition, light: m.id } }, m), fresh: true };
 };
 
+/** The nested composition a light is on, as its id says it: all but the light's own. */
+const holder = (light: string) => light.slice(0, light.lastIndexOf(".") + 1);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 /** A composition's track that holds nothing: no keyframe but the dark start, no mute, solo, offset or lock. */
 export const isBlank = (t: FlowTrack): boolean => !t.muted && !t.solo && !t.offset && !t.locked?.length && same(t.keyframes, [darkStart(t.model)]);
@@ -56,7 +58,9 @@ export function liveBody(b: FlowBody, read: Reader): FlowBody {
   const block = (id: string): FlowTrack[] => {
     const mine = new Map(b.tracks.flatMap((t) => (t.from?.composition === id ? [[t.from.light, t] as const] : []))), marks = lightMarks(read.of(id));
     const there = marks.map((m) => { const t = mine.get(m.id); mine.delete(m.id); return t ? asLight(t, m) : freshTrack(id, m); });
-    return [...there, ...[...mine.values()].filter((t) => !isBlank(t)).map((t) => ({ ...t, device: null, gone: true as const }))];
+    // One that went from a nested composition says which it was on, by the lights that are still there on it.
+    const onOf = (light: string) => marks.find((m) => holder(m.id) === holder(light))?.on;
+    return [...there, ...[...mine.values()].filter((t) => !isBlank(t)).map((t) => { const on = onOf(t.from!.light); return { ...t, device: null, gone: true as const, ...(on ? { on } : {}) }; })];
   };
   const done = new Set<string>(), tracks = b.tracks.flatMap((t) => {
     const id = t.from?.composition;
