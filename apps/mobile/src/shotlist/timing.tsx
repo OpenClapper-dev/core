@@ -2,7 +2,7 @@
 // shot's ID as a pill, the plan on the band, a budget per light, the sum of the day, the lines between the rows, and
 // the sheets for a duration, a block and the crew call. The rules are @openclapper/model's, shared with the Studio.
 import { useEffect, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Text, useWindowDimensions, View } from "react-native";
 import {
   clockOf, crossed, fmtLeft, LIGHT_LABELS, MAX_BLOCK_NAME, MAX_MINUTES, parseClock, REPEATED_VALUE, slotProblem, windowsOf,
   type Budget, type DayMinutes, type Light, type Plan, type ShotListRow, type ShotState, type Slot,
@@ -58,18 +58,20 @@ export function IdPill({ id, no, state = "left", big }: { id: { text: string; re
 export interface StripItem { key: string; start: number; end: number; label: string; light: Light | null; block: boolean; out: boolean }
 
 /** The plan under the band, on the same axis (`at`: minutes to percent), with the crew call marked. */
-export function PlanStrip({ items, at, call, slim, labels }: { items: StripItem[]; at: (min: number) => number; call: number | null; slim?: boolean; /** There is room for the shots' IDs. */ labels: boolean }) {
+export function PlanStrip({ items, at, call, slim, labels }: { items: StripItem[]; at: (min: number) => number; call: number | null; slim?: boolean; /** There is room for the shots' IDs, each where its piece is wide enough for it. */ labels: boolean }) {
   const s = useStyles();
   const { c } = useTheme();
+  const { fontScale } = useWindowDimensions(), [width, setWidth] = useState(0);
+  const fits = (x: StripItem) => ((at(x.end) - at(x.start)) / 100) * width >= x.label.length * 8.5 * fontScale + 4;
   return (
     <View style={{ marginTop: 3 }}>
-      <View style={[s.plan, slim && { height: 22 }]} accessibilityLabel="The shots and blocks on the day's time axis">
+      <View style={[s.plan, slim && { height: 22 }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)} accessibilityLabel="The shots and blocks on the day's time axis">
         {items.map((x) => {
           const col = lightColors(c, x.light);
           return (
             <View key={x.key} style={[s.piece, { left: `${at(x.start)}%`, width: `${Math.max(0.3, at(x.end) - at(x.start))}%` },
               x.block ? s.pieceBlock : { backgroundColor: col.bg }, x.out && s.pieceOut]}>
-              {labels && !x.block && <Text style={[s.pieceText, { color: x.out ? c.text : col.fg }]} numberOfLines={1}>{x.label}</Text>}
+              {labels && !x.block && fits(x) && <Text style={[s.pieceText, { color: x.out ? c.text : col.fg }]} numberOfLines={1}>{x.label}</Text>}
             </View>
           );
         })}
