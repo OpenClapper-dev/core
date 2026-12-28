@@ -5,6 +5,8 @@ import type { FileRec } from "../api";
 import { labelOf } from "../props";
 
 export type Files = ReadonlyMap<string, FileRec>;
+/** What is placed as a composition: one, or a template, which makes an instance. */
+export const PLACES: readonly string[] = ["composition", "template"];
 const readers = new WeakMap<object, Drawings>();
 /** The reader of these files. */
 export function readerIn(files: Files): Drawings {

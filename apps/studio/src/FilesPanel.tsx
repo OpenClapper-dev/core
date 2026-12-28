@@ -4,7 +4,7 @@
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
 import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
-import { belongings, editTargets, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
+import { belongings, editTargets, isCompositionType, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
@@ -80,7 +80,10 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";
   const map = useMemo(() => store.byId(files), [files]);
   const at = folder ? map.get(folder) : undefined, here = at && kindOf(at.type).holds ? at.id : null;
-  const main = targets[0], here1 = `this ${kindOf(about.type).label.toLowerCase()}`;
+  const main = targets[0];
+  /** Where a double click, Enter and the plus put a file: the first place that takes it. */
+  const mainOf = (f: FileRec) => targets.find((t) => fresh(t, [f]).length) ?? targets.find((t) => t.takes.includes(f.type)) ?? main;
+  const here1 = `this ${kindOf(about.type).label.toLowerCase()}`;
   const offer = useMemo(() => { const all = new Set(targets.flatMap((t) => t.takes)); if (all.has("photo")) all.add("collection"); return [...all]; }, [targets.map((t) => t.takes.join()).join(";")]);
 
   const ready = useMemo((): ReadyFilter[] => {
@@ -108,7 +111,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     else if (withPhotos(list, b.photosIn).some((f) => t.used(f.id))) toast(`Already ${isIn(t)}`, { tone: "info" });
   };
   /** A double click or Enter: into a folder or a collection, anything else is added. */
-  const enter = (f: FileRec) => { if (kindOf(f.type).holds) go(f.id); else add(main, [f]); };
+  const enter = (f: FileRec) => { if (kindOf(f.type).holds) go(f.id); else add(mainOf(f), [f]); };
   /** Whether everything a file stands for is in a target already; for one that counts, how often. */
   const usedOf = (t: FilesTarget, f: FileRec) => { if (f.type !== "collection") return t.used(f.id); const kids = b.photosIn(f); return !t.again && kids.length > 0 && kids.every((k) => t.used(k.id)) ? 1 : 0; };
   const usedMark = (t: FilesTarget, f: FileRec) => {
@@ -119,7 +122,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     root: { project: projectId }, keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], tag, session, onOpen: enter,
     mark: (f) => (f.type === "folder" ? null : <>
       {targets.map((t) => usedMark(t, f))}
-      {fresh(main, [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={main.act ? `${main.act}: ${labelOf(f)}` : `Add ${labelOf(f)} to ${main.where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(main, [f]); }} />}
+      {fresh(mainOf(f), [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={mainOf(f).act ? `${mainOf(f).act}: ${labelOf(f)}` : `Add ${labelOf(f)} to ${mainOf(f).where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(mainOf(f), [f]); }} />}
     </>),
   });
   const group = (f: FileRec) => (b.sel.includes(f.id) ? b.chosen : [f]).filter((x) => x.type !== "folder");
@@ -141,7 +144,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     ...bind("panel", {
       search: () => b.search.current?.querySelector("input")?.focus(),
       down: move(1), up: move(-1),
-      add: () => { if (b.chosen.length === 1) enter(b.chosen[0]); else if (b.chosen.length) add(main, b.chosen.filter((f) => f.type !== "folder")); else return false; },
+      add: () => { if (b.chosen.length === 1) enter(b.chosen[0]); else if (b.chosen.length) { const list = b.chosen.filter((f) => f.type !== "folder"); add(targets.find((t) => fresh(t, list).length) ?? main, list); } else return false; },
       parent: () => { if (here) go(map.get(here)!.container); },
       all: () => b.setSel(b.ids),
       clear: () => { if (b.sel.length || b.cur) b.clear(); else return false; },
@@ -172,7 +175,7 @@ interface Member { key: string; label: string; seen: Seen | null }
 /** The pictures a file holds, in order: a collection's photos, a photo or a sketch itself, a shot's picture. A shot shown by a progression is played instead (`playedIn`). */
 function membersOf(f: FileRec, map: ReadonlyMap<string, FileRec>, photosIn: (c: FileRec) => FileRec[]): Member[] {
   if (f.type === "collection") return photosIn(f).map((p) => ({ key: p.id, label: labelOf(p), seen: see(p.id, map) }));
-  const of = f.type === "shot" ? coverOf(f, map)?.to : f.type === "photo" || f.type === "sketch" ? f.id : null;
+  const of = f.type === "shot" ? coverOf(f, map)?.to : f.type === "photo" || f.type === "sketch" || isCompositionType(f.type) ? f.id : null;
   return of ? [{ key: "", label: labelOf(f), seen: see(of, map) }] : [];
 }
 /** The progression a shot is shown by. */

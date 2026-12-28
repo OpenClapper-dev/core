@@ -29,14 +29,13 @@ import { PropertySections } from "../propertyEditors";
 import { labelOf, readerOf } from "../props";
 import { keyFor, tip } from "../shortcuts";
 import { asCompositions, makeInstance, placing, type Placing } from "./placing";
-import { circleIn, drawingOf, fitted, instanceName, instancesOf, placesOf, sizeText, type Files } from "./read";
+import { circleIn, drawingOf, fitted, instanceName, instancesOf, PLACES, placesOf, sizeText, type Files } from "./read";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT }, ZOOM = { min: 0.02, max: 8 } as const;
 const EVERYWHERE = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
 /** What a view of the whole leaves free around it, in px of the screen: the line around the drawing and its size stand there. */
 const ROOM = 70;
-/** Files a composition holds, and those that become one as they are placed. */
-const TAKES: readonly string[] = ["composition", "template"];
+const TAKES = PLACES;
 type ToolKey = Parameters<typeof keyFor<"composition">>[1];
 const pct = (v: number) => `${v * 100}%`;
 const boxCss = (o: { x: number; y: number; w: number; h: number; rot?: number }) => ({ left: pct(o.x), top: pct(o.y), width: pct(o.w), height: pct(o.h), transform: o.rot ? `rotate(${o.rot}deg)` : undefined });

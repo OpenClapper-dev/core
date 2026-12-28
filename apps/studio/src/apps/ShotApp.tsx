@@ -32,7 +32,7 @@ import { useUser } from "../user";
 import { useEditLock, type EditLock } from "../lock";
 import type { BrowserSession } from "../browser";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
-import { picksIn, PICTURES } from "../picking";
+import { picksIn } from "../picking";
 import { useDoc } from "../shots/doc";
 import { editsContent, type ContentEditor } from "../shots/open";
 import { coverOf, progressionsOf } from "../shots/progression";
@@ -44,7 +44,7 @@ import { EditStage, StageBar, StageTools } from "../tracks/EditStage";
 import { worldOf } from "../tracks/shown";
 import { clock } from "../tracks/time";
 import { TracksBar, TracksPanel, useScale } from "../tracks/TracksPanel";
-import { startWith, useTracksEditor } from "../tracks/useEditor";
+import { forStage, startWith, TAKES, useTracksEditor } from "../tracks/useEditor";
 import { usePlaying } from "../tracks/clock";
 import { Editing } from "./SketchApp";
 import { StartScreen } from "./StartScreen";
@@ -120,7 +120,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const onStage = !!progFile && !previewing && !editing;
 
   // ---------- The progression ----------
-  const ed = useTracksEditor({ kind: "progression", file: progFile, world, doc: tracks, readonly, active: active && onStage, onOpen: open, onSketch: (x) => edit(x.id), onSelected: () => { setPreview(null); setTab("entry"); } });
+  const ed = useTracksEditor({ kind: "progression", projectId, file: progFile, world, doc: tracks, readonly, active: active && onStage, onOpen: open, onSketch: (x) => edit(x.id), onSelected: () => { setPreview(null); setTab("entry"); } });
   const scale = useScale(ed), playing = usePlaying(ed.clock), clips = allClips(tracks.body);
   const pickProgression = (id: string) => { setActive(id); setPreview(null); setTab("file"); if (editing) done(); };
 
@@ -156,7 +156,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   };
   /** A new progression inside this shot, at the end of its content, with these files one after the other; it is opened. */
   const newProgressionFile = async (ids: readonly string[] = []) => {
-    const id = crypto.randomUUID(), body: TracksBody = ids.length ? startWith(world, ids, clipMs) : emptyTracks();
+    const on = await forStage(world, ids, projectId, null), id = crypto.randomUUID(), body: TracksBody = ids.length ? startWith(on.world, on.ids, clipMs) : emptyTracks();
     let n = progs.length + 1;
     while (progs.some((p) => p.name === `Progression ${n}`)) n++;
     await api.putFileLocked(id, { type: "progression", project_id: projectId, internal_of: f.id, name: `Progression ${n}`, body, refs: tracksRefs(body) }, lock.holder);
@@ -228,7 +228,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     return shot && !readonly && x && isPicture(x) ? FILES.of([x.id], { icon: <AppIcon {...fileSlate(x)} size={20} />, name: labelOf(x) }) : null;
   });
   const drops = useDropTargets();
-  const picturesIn = (d: Dragged) => (readonly ? [] : picksIn(d, map, PICTURES));
+  const picturesIn = (d: Dragged) => (readonly ? [] : picksIn(d, map, TAKES.progression));
   const startProg = drops.target("start", { accepts: (d) => shot && picturesIn(d).length > 0, onDrop: (d) => intoProgression(picturesIn(d)) });
   // Files from the Files panel, a Files window or the desktop: into the content where they are dropped, or at its end on a stage without a progression.
   const takes = useMemo(() => contentTakes(f.type), [f.type]);
@@ -469,11 +469,11 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   );
 
   const intoContentTarget: FilesTarget = { id: "content", where: "the content", takes, used: (id) => (doc.content.includes(id) ? 1 : 0), add: (ids) => addContent(ids) };
-  const filesTargets: FilesTarget[] = [intoContentTarget, ...(shot ? [{ id: "prog", where: progFile ? progFile.name : "a new progression", takes: PICTURES, again: true, used: (id: string) => clips.filter((c) => c.file === id).length, add: intoProgression }] : [])];
+  const filesTargets: FilesTarget[] = [intoContentTarget, ...(shot ? [{ id: "prog", where: progFile ? progFile.name : "a new progression", takes: TAKES.progression, again: true, used: (id: string) => clips.filter((c) => c.file === id).length, add: intoProgression }] : [])];
   const dockPanels: DockPanel[] = [
     // Without a progression there is nothing to draw on.
     ...(shot && progFile ? [{ id: "tools", title: "Tools", icon: "brush" as const, slim: true, body: onStage ? <StageTools ed={ed} /> : null }] : []),
-    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes={shot ? "photos and sketches only" : undefined} disabled={readonly} session={filesSession} /> },
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes={shot ? "photos and sketches; compositions in a progression" : undefined} disabled={readonly} session={filesSession} /> },
     { id: "props", title: "Properties", icon: "info", body: <div className="sh-side"><div className="sh-tabs"><Segmented label="Side panel" value={entryLabel ? tab : "file"} onChange={setTab} options={[{ value: "file", label: kind.label, icon: kind.glyph }, ...(entryLabel ? [{ value: "entry", label: entryLabel, icon: onStage ? (ed.chosen.length ? "film" as const : "aspect" as const) : kindOf(tabFile!.type).glyph }] : [])]} /></div>{tab === "entry" && entryLabel ? entryTab : fileTab}</div> },
     ...(shot ? [{ id: "prog", title: "Progression", icon: "slideshow" as const, actions: progHead || undefined, body: progBody }] : []),
     { id: "content", title: "Content", icon: "files", actions: contentActions, body: <div ref={contentRef} className={cx("sh-content", drops.over === "content" && "is-drop")} {...intoContent}>{contentBody}</div> },

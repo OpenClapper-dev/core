@@ -1,9 +1,11 @@
 // A file placed on a board (#576, docs/features/board.md): what stands for it, and how it looks. It is read from the
 // project's files every time it is drawn, so it follows its file. The board's picture (render.ts) draws the same thing.
 import { colorCss, cx, Icon, type IconName } from "@openclapper/design";
-import { BOARD_REACH, BOARD_UNIT, fileLayout, pictureIn, throughFrame, type FileLayout, type FrameRect, type PhotoFrame, type PresetBody, type DrawObject, type Through } from "@openclapper/model";
+import { BOARD_REACH, BOARD_UNIT, fileLayout, pictureIn, throughFrame, type Drawing, type FileLayout, type FrameRect, type PhotoFrame, type PresetBody, type DrawObject, type Through } from "@openclapper/model";
 import { newId, toEdit, toStore, type Obj } from "@openclapper/draw";
 import type { FileRec } from "../api";
+import { DrawingArt } from "../composition/Art";
+import { readerIn } from "../composition/read";
 import { fileSlate } from "../fileKinds";
 import { imageUrl } from "../media";
 import { isClear } from "../sketch/base";
@@ -25,6 +27,8 @@ export interface Placed {
   small?: string; large?: string;
   /** Drawn on nothing: it needs a ground. */
   clear?: boolean;
+  /** A composition: drawn as it is, not by a picture; null: its template is missing. */
+  drawing?: Drawing | null;
   /** The part of the picture that is shown, where it is cut to a frame. */
   crop?: FrameRect;
   /** The frame over the whole picture. */
@@ -46,6 +50,10 @@ export function placedOf(o: Pick<Obj, "file" | "through">, { map, bin, presets }
   if (!f || f.deleted_at) {
     const was = f ?? (o.file ? bin.get(o.file) : undefined);
     return { label: was ? `${labelOf(was)} · in the recycle bin` : "Missing file", glyph: "warning", color: 0, aspect: null };
+  }
+  if (f.type === "composition") {
+    const drawing = readerIn(map).of(f.id), box = drawing?.box, slate = fileSlate(f);
+    return { file: f, label: labelOf(f), glyph: slate.glyph, color: slate.color, clear: true, drawing, aspect: box ? box[2] / box[3] : drawing ? 4 / 3 : null };
   }
   const { glyph, color } = fileSlate(f), from = pictureOf(f, map), pic = from ? map.get(from) : undefined, seen = from ? see(from, map) : null;
   const has = pic?.photo?.stored;
@@ -80,7 +88,7 @@ export function FileView({ o, p, scale, unlinked, outside }: { o: Obj; p: Placed
         <Icon name={p.glyph} size={l.letters * 1.25} /><span>{p.label}</span>{!unlinked && outside && <Icon name="link" size={l.letters * 1.15} />}
       </span>
       <span className={p.clear ? "bd-file__pic is-clear" : "bd-file__pic"}>
-        {p.small ? <img src={p.small} alt="" draggable={false} decoding="async" style={boxIn(at)} /> : <Icon name={p.file ? p.glyph : "file"} size={Math.min(l.picture.w, l.picture.h) * 0.3} />}
+        {p.drawing !== undefined ? <DrawingArt d={p.drawing} label="Its template is missing" /> : p.small ? <img src={p.small} alt="" draggable={false} decoding="async" style={boxIn(at)} /> : <Icon name={p.file ? p.glyph : "file"} size={Math.min(l.picture.w, l.picture.h) * 0.3} />}
         {/* Over the small one, which stays until it is there. */}
         {large && <img key={p.large} src={p.large} alt="" draggable={false} decoding="async" style={boxIn(at)} />}
         {/* Over a photo the frames have the colours of a dark ground, as in the framing. */}

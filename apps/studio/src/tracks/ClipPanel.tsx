@@ -59,7 +59,7 @@ function ClipSection({ ed, c, onFill }: { ed: Editor; c: Clip; onFill?: () => vo
   const field = (k: "frame" | "progression", v: string) => ed.patch(c.id, (x) => { const next = { ...x, [k]: v }; if (!v) delete next[k]; return next; });
   return (
     <PropertySection title={c.kind === "placeholder" ? "Placeholder" : "Clip"} icon={c.kind === "placeholder" ? "hourglass" : "film"}>
-      {raw && <PropertyLine><span className="tk-of" title={labelTip(raw)}><AppIcon {...fileSlate(raw)} size={20} /><strong>{s.label}</strong></span>{f && <Button size="sm" onClick={() => ed.openClip(c)}>{f.type === "sketch" ? "Edit here" : "Open"}</Button>}</PropertyLine>}
+      {raw && <PropertyLine><span className="tk-of" title={labelTip(raw)}><AppIcon {...fileSlate(raw)} size={20} /><strong>{s.label}</strong></span>{f && <Button size="sm" onClick={() => ed.openClip(c)}>{f.type === "sketch" ? "Edit here" : "Open"}</Button>}{s.drawing?.box && <Button size="sm" variant="quiet" icon="scissors" disabled={off} title="A drawn clip for each thing in it, which do not follow the composition any more" onClick={() => ed.detach(c)}>Detach</Button>}</PropertyLine>}
       {!raw && c.kind === "file" && <PropertyLine><strong>Missing file</strong></PropertyLine>}
       {c.kind === "placeholder" && <><PropertyLine><TextInput size="sm" className="dr-grow" aria-label="What is missing here" value={c.name ?? ""} maxLength={200} disabled={off} onCommit={(name) => ed.patch(c.id, (x) => ({ ...x, name }))} /></PropertyLine>{onFill && <div className="dr-bar"><Button size="sm" icon="folder" disabled={off} onClick={onFill}>Fill it…</Button></div>}</>}
       <PropertyLine label="Starts at"><NumberInput size="sm" className="dr-px" commitOnBlur disabled={off} unit="s" aria-label="Starts at" value={seconds(c.at)} min={0} max={36000} step={0.1} onChange={(v) => ed.moveTo(c, v * 1000)} /></PropertyLine>
@@ -98,6 +98,9 @@ function StageSection({ ed }: { ed: Editor }) {
   );
 }
 
+/** Drawn clips can become a composition (#616). */
+const MakeBar = ({ ed }: { ed: Editor }) => (!ed.readonly && ed.gatherable(ed.sel) ? <div className="dr-bar"><Button size="sm" icon="composition" onClick={() => void ed.makeComposition(ed.sel)}>Make a composition of it…</Button></div> : null);
+
 /** What is selected, or the stage. `children`: what the window adds for one clip (its file's facts and properties). */
 export function ClipPanel({ ed, onFill, children }: { ed: Editor; onFill?: () => void; children?: ComponentChildren }) {
   const playing = usePlaying(ed.clock), { one, chosen } = ed, off = ed.readonly || !ed.free(ed.sel).length;
@@ -106,6 +109,7 @@ export function ClipPanel({ ed, onFill, children }: { ed: Editor; onFill?: () =>
     <PropertySection title={`${count(chosen.length, "clip")} selected`} icon="film">
       <PropertyLine label="From"><span className="oc-num">{time(Math.min(...chosen.map((c) => c.at)))} to {time(Math.max(...chosen.map(endOf)))}</span></PropertyLine>
       <PropertyLine label="Each lasts"><NumberInput size="sm" className="dr-px" commitOnBlur disabled={off} unit="s" aria-label="Each lasts" placeholder="Mixed" value={chosen.every((c) => c.ms === chosen[0].ms) ? seconds(chosen[0].ms) : null} min={CLIP_MS.min / 1000} max={CLIP_MS.max / 1000} step={0.1} onChange={(v) => ed.doc.command((b) => ed.free(ed.sel, b).reduce((x, id) => trimClip(x, id, "end", clipOf(x, id)!.at + onStep(v * 1000), ed.together), b))} /></PropertyLine>
+      <MakeBar ed={ed} />
       <div className="dr-bar"><Button size="sm" variant="quiet" icon="copy" disabled={off} onClick={ed.duplicate}>Duplicate</Button><Button size="sm" variant="quiet" icon="trash" disabled={off} onClick={() => ed.remove()}>Delete</Button></div>
     </PropertySection>
   );
@@ -113,6 +117,7 @@ export function ClipPanel({ ed, onFill, children }: { ed: Editor; onFill?: () =>
     <div key={one.id} className={cx("tk-props", playing && "is-playing")} inert={playing || undefined}>
       {one.kind === "drawn" && ed.draw.one && <div inert={off || undefined}><DrawInspector draw={ed.draw} look /></div>}
       <ClipSection ed={ed} c={one} onFill={onFill} />
+      <MakeBar ed={ed} />
       <PlaceSection ed={ed} c={one} />
       {ed.kind === "timeline" && <ChapterSection ed={ed} c={one} />}
       {children}

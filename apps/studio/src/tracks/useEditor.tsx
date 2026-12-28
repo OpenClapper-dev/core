@@ -4,14 +4,19 @@
 // around it keeps the document (doc.ts), its lock and the files.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Dragged } from "@openclapper/design";
-import { useDraw, useDrawView, type DrawMenuEntry, type Obj } from "@openclapper/draw";
+import { toEdit, toStore, useDraw, useDrawView, type DrawMenuEntry, type Obj } from "@openclapper/draw";
 import {
+  BOARD_REACH, CLIP_MS, compositionBox, compositionRefs, compositionSize, detachClip, gathered, MAX_TRACKS, middleOf, positionOf, shapeAt, STAGE_PX,
   addOver, addTrack, allClips, clipOf, coverSize, edgeFrom, emptyTracks, endingAt, endOf, fileClip, freeFor, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
-  type Clip, type KeyProp, type TracksBody, type TracksKind,
+  type Clip, type DrawnBody, type DrawObject, type KeyProp, type Placement, type TracksBody, type TracksKind,
 } from "@openclapper/model";
 import type { FileRec } from "../api";
+import { asCompositions } from "../composition/placing";
+import { storePicture } from "../composition/pictures";
 import { count } from "../count";
-import { contextMenu, toast } from "../hosts";
+import { nameCheck } from "../fileOps";
+import * as store from "../files";
+import { contextMenu, prompt, toast, toastError } from "../hosts";
 import { bind, isTyping, useKeys } from "../keys";
 import { picksIn } from "../picking";
 import { setPrefs, usePrefs } from "../prefs";
@@ -19,7 +24,7 @@ import { keyFor } from "../shortcuts";
 import { useClock, useRest } from "./clock";
 import type { TracksDoc } from "./doc";
 import { applyStage, localOf, objectsAt, under, type ClipObject } from "./onStage";
-import { shownBy, type World } from "./shown";
+import { shownBy, viewOf, type World } from "./shown";
 import { onStep, STEP_MS } from "./time";
 import { ClipPicture, useImages } from "./StageView";
 
@@ -37,6 +42,7 @@ export const keyId = (k: KeyRef) => `${k.clip}|${k.prop}|${k.at}`;
 
 export interface EditorInput {
   kind: TracksKind;
+  projectId: string;
   /** The progression or timeline; none: a shot without a progression. */
   file: FileRec | undefined;
   world: World; doc: TracksDoc;
@@ -51,13 +57,21 @@ export interface EditorInput {
   /** Something was selected. */
   onSelected?: () => void;
 }
-/** What a clip shows in each. */
-export const TAKES: Record<TracksKind, readonly string[]> = { progression: ["photo", "sketch"], timeline: ["photo", "sketch", "shot"] };
+/** What a clip shows in each; a template makes an instance, which it shows. */
+export const TAKES: Record<TracksKind, readonly string[]> = { progression: ["photo", "sketch", "composition", "template"], timeline: ["photo", "sketch", "composition", "template", "shot"] };
+/** A composition's clip stands by its middle as it is now, so it stays there when the original grows. */
+const standing = (world: World, c: Clip): Clip => { const s = shownBy(c, world, 1); return s.drawing ? { ...c, mid: s.drawing.box ? middleOf(s.drawing.box) : [0, 0] } : c; };
+/** Files for the stage, with an instance made of each template among them, and the world that has those. */
+export async function forStage(world: World, ids: readonly string[], projectId: string, container: string | null): Promise<{ ids: string[]; world: World }> {
+  const made = await asCompositions(ids, projectId, world.files, container);
+  return { ids: made, world: made.some((id) => !world.files.has(id)) ? { ...world, files: new Map([...world.files, ...store.byId(store.getRoot({ project: projectId }).files ?? [])]) } : world };
+}
 
 /** Files as clips one after the other; what is put on an empty stage first gives it its shape. A shot lasts as long as what it plays. */
 export function clipsFor(world: World, b: TracksBody, ids: readonly string[], ms: number): { clips: Clip[]; body: TracksBody } {
-  const made = ids.map((f) => { const c = fileClip(newClip(), f, 0, ms), s = shownBy(c, world, b.stage.aspect); return s.plays?.ms ? { ...c, ms: Math.max(STEP_MS, s.plays.ms) } : c; });
-  const first = made[0] && shownBy(made[0], world, 0);
+  const made = ids.map((f) => { const c = standing(world, fileClip(newClip(), f, 0, ms)), s = shownBy(c, world, b.stage.aspect); return s.plays?.ms ? { ...c, ms: Math.max(STEP_MS, s.plays.ms) } : c; });
+  // A composition has no format of its own to give.
+  const one = made.find((c) => !c.mid), first = one && shownBy(one, world, 0);
   return { clips: inSequence(made), body: !hasClips(b) && first && first.aspect > 0 ? { ...b, stage: { ...b.stage, aspect: Math.min(10, Math.max(0.1, first.aspect)) } } : b };
 }
 /** A new body with these files. */
@@ -88,7 +102,7 @@ export function useTracksEditor(o: EditorInput) {
   const paper = { w: PAPER, h: PAPER / body.stage.aspect };
   /** The playhead at the end of a selected clip: the stage shows that clip's last moment, not what begins there. */
   const ending = endingAt(body, t, picked, STEP_MS / 2);
-  const objects = useMemo(() => objectsAt(body, ending ?? t, (c) => shownBy(c, world, body.stage.aspect).aspect, ending !== null), [body, t, ending, world]);
+  const objects = useMemo(() => objectsAt(body, ending ?? t, (c) => { const s = shownBy(c, world, body.stage.aspect); return { aspect: s.aspect, view: viewOf(c, s) }; }, ending !== null), [body, t, ending, world]);
   /** What the module works on: also what it handed over last, between two draws. */
   const live = useRef<ClipObject[]>(objects), was = useRef(objects);
   if (was.current !== objects) { was.current = objects; live.current = objects; }
@@ -96,11 +110,11 @@ export function useTracksEditor(o: EditorInput) {
   const own = {
     view: (x: Obj) => { const c = clipOn(x); return c && <ClipPicture c={c} s={shown(c)} local={localOf(c, t)} world={world} />; }, name: (x: Obj) => { const c = clipOn(x); return c ? shown(c).label : ""; }, icon: () => null,
     open: (x: Obj) => { const c = clipOn(x); if (c) openClip(c); },
-    menu: (objs: readonly Obj[], locked: boolean): DrawMenuEntry[] => { const c = objs.length === 1 ? clipOn(objs[0]) : null; return c ? fileEntries(c, locked) : []; },
+    menu: (objs: readonly Obj[], locked: boolean): DrawMenuEntry[] => { const c = objs.length === 1 ? clipOn(objs[0]) : null; return c ? fileEntries(c, locked) : makeEntry(objs.map((x) => x.id), locked); },
   };
   const draw = useDraw({
     objects, paper, readonly: readonly || !o.file, selection: picked, onSelect: (ids) => select(ids), steps: doc.steps, tracks: true, without: ["eraser"], own,
-    onObjects: (to) => { const from = live.current; live.current = to as ClipObject[]; doc.change((b) => applyStage(b, from, live.current, { t: clock.now, track: inUse(b), ms, moving: picked, together, newId: newTrack })); },
+    onObjects: (to) => { const from = live.current; live.current = to as ClipObject[]; doc.change((b) => applyStage(b, from, live.current, { t: clock.now, track: inUse(b), ms, moving: picked, together, newId: newTrack, viewOf: (c) => viewOf(c, shown(c)) })); },
     centred: (x) => { const c = clipOn(x); return !!c && (c.kind !== "drawn" || !!c.keys?.size); },
     colours: body.colours, onColours: (colours) => doc.change((b) => { const { colours: _c, ...rest } = b; return colours?.length ? { ...rest, colours } : rest; }),
     textSize, onTextSize: (v) => setPrefs({ textSize: v }), stencils, onStencils: (v) => setPrefs({ stencils: v }), theme: "dark", menu: contextMenu, hint: (h) => (h === "group" || h === "ungroup" ? "" : keyFor("tracks", h)), start: { stroke: "#ffffff" },
@@ -115,14 +129,69 @@ export function useTracksEditor(o: EditorInput) {
     const f = shown(c).file, no = locked || readonly;
     return [
       ...(f ? [...(f.type === "sketch" ? [{ id: "sketch", label: "Edit the sketch here", icon: "edit" as const, run: () => o.onSketch(f) }] : []), { id: "open", label: "Open in its own window", icon: "external" as const, run: () => o.onOpen(f) }] : []),
+      ...(!no && shown(c).drawing?.box ? [{ id: "detach", label: "Detach", icon: "scissors" as const, run: () => detach(c) }] : []),
+      ...(c.kind === "drawn" ? makeEntry([c.id], no) : []),
       ...(c.kind !== "drawn" && !no ? [{ id: "fit", label: "Fit the stage", icon: "frame" as const, run: () => toStage(c, "fit") }, { id: "fill", label: "Fill the stage", icon: "expand" as const, run: () => toStage(c, "fill") }] : []),
     ];
   };
   /** A picture in the middle of the stage, whole or covering it; with keyframes, at the playhead. */
-  const toStage = (c: Clip, how: "fit" | "fill") => command((b) => patchClip(b, c.id, (x) => { const at = localOf(x, clock.now); return setValue(setValue(setValue(x, "place", at, [0.5, 0.5]), "rot", at, 0), "size", at, how === "fit" ? 1 : coverSize(shown(x).aspect, b.stage.aspect)); }));
+  const toStage = (c: Clip, how: "fit" | "fill") => command((b) => patchClip(b, c.id, (x) => {
+    const view = viewOf(x, shown(x)), stage = b.stage.aspect;
+    if (view) { const now_ = localOf(x, clock.now), size = compositionSize(view, stage, how), { w, h } = compositionBox({ x: 0, y: 0, size, rot: 0 }, view, x.mid, stage); return setValue(setValue(setValue(x, "place", now_, positionOf({ x: 0.5 - w / 2, y: 0.5 - h / 2, w, h }, view, x.mid, stage)), "rot", now_, 0), "size", now_, size); }
+    const at = localOf(x, clock.now); return setValue(setValue(setValue(x, "place", at, [0.5, 0.5]), "rot", at, 0), "size", at, how === "fit" ? 1 : coverSize(shown(x).aspect, b.stage.aspect)); }));
+  // ---------- Compositions (#616) ----------
+  /** Does something with files once an instance is made of each template among them; at once where there is none. */
+  const withInstances = (ids: readonly string[], then: (ids: readonly string[], world: World) => void) => {
+    if (!ids.some((id) => world.files.get(id)?.type === "template")) { then(ids, world); return; }
+    void forStage(world, ids, o.projectId, null).then((r) => then(r.ids, r.world), toastError);
+  };
+  const offerUndo = (text: string, back?: () => void) => { const after = JSON.stringify(doc.now()); toast(text, { action: { label: "Undo", onClick: () => { if (JSON.stringify(doc.now()) !== after) { toast(`The ${what} changed since: use its own Undo`, { tone: "info" }); return; } doc.undo.run(); back?.(); } } }); };
+  /** A composition's clip as a clip for each thing drawn in it, on tracks of their own right in front of it. */
+  const detach = (c: Clip) => {
+    const s = shown(c), b = doc.now(), parts = s.drawing && free([c.id]).length ? detachClip(c, s.drawing, b.stage.aspect, newClip) : [], more = parts.length - 1;
+    if (!parts.length) return;
+    if (b.tracks.length + more > MAX_TRACKS) { toast(`Detaching “${s.label}” needs ${count(more, "more track")}, and a ${what} has at most ${MAX_TRACKS}`, { tone: "warning" }); return; }
+    command((x) => {
+      const at = trackOf(x, c.id);
+      let out: TracksBody = { ...x, tracks: x.tracks.map((t) => ({ ...t, clips: t.clips.map((k) => (k.id === c.id ? parts[0] : k)) })) };
+      parts.slice(1).forEach((p, i) => { out = insertClips(addTrack(out, at + 1 + i, newTrack()), at + 1 + i, [p], p.at, false); });
+      return out;
+    });
+    select(parts.map((p) => p.id));
+    offerUndo(`“${s.label}” detached: ${count(parts.length, "drawn clip")}`);
+  };
+  /** The clips a new composition can be made of: drawn ones and compositions, all on the stage now. */
+  const gatherable = (ids: readonly string[]): Clip[] | null => { const cs = ids.flatMap((id) => clipOf(doc.now(), id) ?? []); return cs.length && !(cs.length === 1 && cs[0].kind !== "drawn") && cs.every((c) => (c.kind === "drawn" || !!shown(c).drawing) && objects.some((x) => x.id === c.id)) && free(ids).length === ids.length ? cs : null; };
+  /**
+   * "Make a composition of it": what is selected becomes a file, and one clip shows it. A single clip keeps its time and its
+   * keyframes; several are taken as they stand at the playhead, from the first one's start to the last one's end.
+   */
+  const makeComposition = async (ids: readonly string[]) => {
+    const cs = gatherable(ids), one_ = cs?.length === 1 ? cs[0] : null, stage = doc.now().stage.aspect;
+    if (!cs || readonly) return;
+    const name = await prompt({ title: "Make a composition of it", label: "Name of the composition", value: one_?.name ?? "", confirmLabel: "Make", check: nameCheck });
+    if (!name || doc.now().stage.aspect !== stage || !gatherable(ids)) return;
+    const middle: Placement = { x: 0.5, y: 0.5, size: 1, rot: 0, opacity: 1 };
+    const os: DrawObject[] = one_ ? [shapeAt(one_, middle)] : objects.filter((x) => ids.includes(x.id)).map(({ clip: _c, locked: _l, ...x }) => { const c = clipOf(doc.now(), x.id)!, view = viewOf(c, shown(c)); return { ...x, locked: false, ...(view ? { file: c.file, view } : {}) }; });
+    const g = gathered(os, STAGE_PX, stage), body_: DrawnBody = { objects: g.objects.map((x) => toStore(toEdit(x), BOARD_REACH)) };
+    try {
+      const f = await store.create({ project: o.projectId }, "composition", { name, container: null, body: body_ as unknown as Record<string, unknown>, refs: compositionRefs(body_) as { kind: string; to: string }[] });
+      const id_ = newClip(), from = Math.min(...cs.map((c) => c.at)), end = Math.max(...cs.map(endOf)), first = body_.objects[0], base = { id: id_, kind: "file" as const, file: f.id };
+      command((b) => {
+        if (one_) return patchClip(b, one_.id, ({ drawn: _d, name: _n, ...c }) => ({ ...c, ...base, mid: [first.x + first.w / 2, first.y + first.h / 2] }));
+        const track = Math.max(...cs.map((c) => trackOf(b, c.id))), c: Clip = { ...fileClip(id_, f.id, from, Math.min(CLIP_MS.max, end - from)), x: g.place.x + g.place.w / 2, y: g.place.y + g.place.h / 2, mid: middleOf(g.place.view) };
+        return addOver(removeClips(b, ids, false), track, c, newTrack);
+      });
+      select([id_]);
+      void storePicture(f.id, new Map(world.files).set(f.id, f), document).then(() => store.loadFiles({ project: o.projectId }, [f.id])).catch(() => {});
+      offerUndo(`“${name}” is a composition now`, () => void store.bin({ project: o.projectId }, [f.id]).catch(toastError));
+    } catch (e) { toastError(e); }
+  };
+  const makeEntry = (ids: readonly string[], no: boolean): DrawMenuEntry[] => (!no && !readonly && gatherable(ids) ? [{ id: "make", label: "Make a composition of it…", icon: "composition", run: () => void makeComposition(ids) }] : []);
+
   /** Into the sequence of a track: at a time, else after what is selected on it, else at the playhead. */
-  const insertFiles = (ids: readonly string[], to?: { track: number; at: number }) => {
-    if (readonly || !ids.length) return;
+  const insertFiles = (ids: readonly string[], to?: { track: number; at: number }) => { if (!readonly && ids.length) withInstances(ids, (all, w) => insertNow(all, w, to)); };
+  const insertNow = (ids: readonly string[], world: World, to?: { track: number; at: number }) => {
     let made: Clip[] = [];
     command((b) => {
       const n = clipsFor(world, b, ids, ms), track = to?.track ?? inUse(b), after = b.tracks[track].clips.filter((c) => picked.includes(c.id)).at(-1);
@@ -132,9 +201,8 @@ export function useTracksEditor(o: EditorInput) {
     seeAt(made);
   };
   /** Onto the stage: over what is there at the playhead, on the next track that is free; the first ones make a sequence. */
-  const dropOnStage = (ids: readonly string[]) => {
-    if (readonly || !ids.length) return;
-    if (!hasClips(doc.now())) { insertFiles(ids); return; }
+  const dropOnStage = (ids: readonly string[]) => { if (!readonly && ids.length) withInstances(ids, hasClips(doc.now()) ? dropNow : insertNow); };
+  const dropNow = (ids: readonly string[], world: World) => {
     let made: Clip[] = [];
     command((b) => { made = clipsFor(world, b, ids, ms).clips; return made.reduce((x, c) => addOver(x, inUse(x), { ...c, at: clock.now }, newTrack), b); });
     seeAt(made);
@@ -143,7 +211,7 @@ export function useTracksEditor(o: EditorInput) {
   const seeAt = (made: readonly Clip[]) => { const c = made[0] && clipOf(doc.now(), made[0].id); if (!c) return; select(made.map((x) => x.id)); clock.length = lengthOf(doc.now()); if (clock.now < c.at || clock.now >= endOf(c)) clock.seek(c.at); };
   const addPlaceholder = (to?: { track: number; at: number }) => { if (readonly || kind !== "timeline") return; const c = placeholderClip(newClip(), "Placeholder", 0, ms); command((b) => { const track = to?.track ?? inUse(b), after = b.tracks[track].clips.filter((x) => picked.includes(x.id)).at(-1); return insertClips(b, track, [c], to?.at ?? (after ? endOf(after) : clock.now), together); }); seeAt([c]); };
   /** Another file in a clip, which keeps its place, its time and its keyframes. */
-  const showIn = (clip: string, file: string) => { command((b) => patchClip(b, clip, (c) => { const { name: _n, frame: _f, progression: _p, from: _x, drawn: _d, ...rest } = c; return { ...rest, kind: "file", file }; })); select([clip]); };
+  const showIn = (clip: string, file: string) => withInstances([file], ([id], world) => { command((b) => patchClip(b, clip, (c) => { const { name: _n, frame: _f, progression: _p, from: _x, drawn: _d, mid: _m, ...rest } = c; return standing(world, { ...rest, kind: "file", file: id }); })); select([clip]); });
   const remove = (ids: readonly string[] = picked) => { const gone = free(ids); if (readonly || !gone.length) return; command((b) => removeClips(b, gone, together)); setSel([]); };
   const split = () => {
     if (readonly) return;
@@ -241,7 +309,7 @@ export function useTracksEditor(o: EditorInput) {
   return {
     kind, what, file: o.file, doc, body, world, readonly, clock, t, ms, setMs: (v: number) => setPrefs({ clipHoldMs: onStep(v) }), takes, pictures,
     sel: picked, select, chosen, one, keys, selectKeys, keysAt, shown, plays, inUse, setCurrent, together, setTogether, area, view, draw, objects,
-    insertFiles, dropOnStage, addPlaceholder, showIn, remove, split, copy, paste, canPaste: !!board.clips, duplicate, patch, free, moveTo, addTrackAt, chapter, openClip, fileEntries, toStage,
+    insertFiles, dropOnStage, addPlaceholder, showIn, remove, split, copy, paste, canPaste: !!board.clips, duplicate, patch, free, moveTo, addTrackAt, chapter, openClip, fileEntries, toStage, detach, gatherable, makeComposition,
     setProp, toggleKey, setHold, removeKeys, toKey, toEdge, seek,
   };
 }

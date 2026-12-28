@@ -2,13 +2,16 @@
 // only a sketch has: the paper's size, colour and grid, the photo's look, and comments. It edits a sketch's body; the
 // Sketch app saves it, keeps its history and holds the edit lock.
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   Button, Checkbox, colorCss, EditorLayout, Icon, LockControl, NumberInput, NumberSlider, PropertyLine, PropertyList, PropertySection, Segmented, Select, StatusBar, Switch, TextArea, Toolbar, ToolbarSpacer, ToolRail, cx, dockCollapse, dockShow, dockShown, useDropTargets, type DockSheets, type Dragged,
 } from "@openclapper/design";
 import { ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, lookFilter, newId, NO_LOOK, StencilPicker, SnapButton, useDraw, useDrawView, ZoomButtons, type Draft, type From, type P, type Steps, type ToolDef, type View } from "@openclapper/draw";
 import { GRID_PX, paperSize, resizePaper, type Look, type SketchBody, type SketchComment as Comment } from "@openclapper/model";
 import "./sketch.css";
+import type { FileRec } from "../api";
+import { placing, type Placing } from "../composition/placing";
+import { fitted, type Files } from "../composition/read";
 import { contextMenu } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { useEditorPanels } from "../panels";
@@ -32,6 +35,8 @@ export interface SketchEditorProps {
   base: BasePhoto | null;
   /** The docked Files panel, where the photo underneath is chosen; and the photo a drag brings, if it brings one. */
   photos: { panel: ComponentChildren; in: (d: Dragged) => string | null };
+  /** The files around it, for the compositions placed in it (#616): those a drag brings, and told how the Files panel places some. */
+  around: { f: FileRec; projectId: string; files: Files; bin: Files; in: (d: Dragged) => string[]; add: { current: ((ids: string[]) => void) | null } };
   /** Puts a photo underneath, or takes it away; the app keeps it as the sketch's base reference. */
   onBase: (photoId: string | null) => void;
   title: ComponentChildren;
@@ -59,7 +64,7 @@ export interface SketchEditorProps {
 }
 
 export function SketchEditor(props: SketchEditorProps) {
-  const { base, photos, me, access, sheets } = props;
+  const { base, photos, around, me, access, sheets } = props;
   const locked = !access.editing;
   // The body is the app's; a change starts from the newest one, also between two draws.
   const { surface, comments, colours } = props.body;
@@ -116,8 +121,15 @@ export function SketchEditor(props: SketchEditorProps) {
     if (tool === "comment") { draw.drawFrom(e, "comment", commentAt); return true; }
     return false;
   }
+  const objects = useMemo(() => fitted(props.body.objects, around.files, aspect), [props.body.objects, around.files, aspect]);
+  const put: Placing = placing({
+    f: around.f, projectId: around.projectId, files: around.files, bin: around.bin, what: "sketch", paper, locked, now: () => now.current.objects,
+    command: (fn) => { props.steps.begin(); part("objects")((os) => fn(os)); props.steps.end(); }, undo: () => props.undo?.run(), select: setSel,
+  });
+  around.add.current = (ids) => void put.place(ids, [0.5, 0.5]);
   const draw = useDraw({
-    objects: props.body.objects, onObjects: part("objects"), steps: props.steps, paper, readonly: locked, selection: sel, onSelect,
+    own: { view: put.view, name: put.label, icon: put.icon, open: put.open, menu: put.menu },
+    objects, onObjects: part("objects"), steps: props.steps, paper, readonly: locked, selection: sel, onSelect,
     grid: surface.kind === "blank" ? surface.grid : null, onPress, tools: OWN_TOOLS, colours, onColours: part("colours"), menu: contextMenu, hint: (h) => keyFor("sketch", h),
     textSize: usePrefs().textSize, onTextSize: (textSize) => setPrefs({ textSize }), stencils: usePrefs().stencils, onStencils: (stencils) => setPrefs({ stencils }),
   });
@@ -167,7 +179,8 @@ export function SketchEditor(props: SketchEditorProps) {
   /** The Files panel to choose the photo in. */
   const pickPhoto = (label: string) => <Button size="sm" icon="image" onClick={() => setPanels(dockShow(panels, "files"))}>{label}</Button>;
   const drops = useDropTargets(), photoIn = (d: Dragged) => (locked ? null : photos.in(d));
-  const onto = drops.target("under", { accepts: (d) => !!photoIn(d), onDrop: (d) => props.onBase(photoIn(d)) });
+  const placedIn = (d: Dragged) => (locked ? [] : around.in(d));
+  const onto = drops.target("under", { accepts: (d) => !!photoIn(d) || placedIn(d).length > 0, onDrop: (d, e) => { const ids = placedIn(d); if (ids.length) void put.place(ids, draw.at(e)); else props.onBase(photoIn(d)); } });
   const [gridCell, setGridCell] = useState(surface.kind === "blank" && surface.grid ? surface.grid : 60);
   /** The view's zoom at which a paper of this size shows at `s` screen pixels per paper pixel (the stage is fitted to the view). */
   const zoomFor = (s: number, w: number, h: number) => {
@@ -251,7 +264,9 @@ export function SketchEditor(props: SketchEditorProps) {
           )}
         </PropertySection>
       )}
+      {draw.one?.kind === "file" && put.section(draw.one)}
       <DrawInspector draw={draw} />
+      {draw.marks.length > 0 && put.makeBar(draw.ids)}
   </>;
 
   // Inspector: comments.

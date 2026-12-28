@@ -16,6 +16,7 @@ A **stage** with a shape, **tracks** over it, and on them **clips** with a start
 
 | A clip | Shows |
 | --- | --- |
+| `file`, a composition | The [composition](compositions.md) as it is now, drawn live. Size 1 is as large as drawn (the stage is 1920 px wide). `mid`: the point of it that stands at the clip's position, so it stays there when the original grows |
 | `file`, a photo or a sketch | Its picture as it is now. `frame`: a photo cut to one of its frames ([framing](media.md#framing), `throughFrame`) |
 | `file`, a shot (timeline only) | The progression named in `progression` while the shot has it, else what the shot is shown by (its first progression, else its first picture). `from`: how far into the progression it starts |
 | `drawn` | One object of the [drawing module](../design.md#drawing-surfaces) (pen stroke, line, arrow, rectangle, ellipse, text, stencil), kept in the clip |
@@ -23,7 +24,7 @@ A **stage** with a shape, **tracks** over it, and on them **clips** with a start
 
 - **Where it stands**: `x`, `y` are the middle in fractions of the stage; `size` 1 is a picture that fits the stage whole (`pictureBox`), whatever its shape, or an object as it was drawn; `rot` in degrees; `opacity` 0 to 1.
 - **Keyframes** (`keys`): per property (`place`, `size`, `rot`, `opacity`) a list of `{ at, v, hold? }`, `at` in ms from the clip's start. Up to the next one a value goes **smoothly** (one fixed curve, slow at both ends: 3k² − 2k³) or **holds** and jumps. Before the first and after the last it stays. A push-in is two keyframes on size, a fade two on opacity.
-- **References**: a `clip` for every file shown, each once, from the back track to the front; then a `target` for every progression a clip names (`tracksRefs`). The Worker refuses other types than photo and sketch (and shot, in a timeline) with `400`; a file that is gone for good leaves its clip with `file: null` (`forget`); a copy names the files copied along (`remap`).
+- **References**: a `clip` for every file shown, each once, from the back track to the front; then a `target` for every progression a clip names (`tracksRefs`). The Worker refuses other types than photo, sketch and composition (and shot, in a timeline) with `400`; a file that is gone for good leaves its clip with `file: null` (`forget`); a copy names the files copied along (`remap`).
 - **Limits**: 30 tracks, 500 clips, 0.1 s to an hour a clip, 200 keyframes a property. A `chapter` (`{ title, color }`) starts with its clip and runs to the next one.
 - **The rules are pure functions** with tests, for the Worker, the Studio and the phone: `stageAt` (what is on the stage at a time, and where), `curveOf` (the same as lines over time, for the phone's animation), `edgeFrom`, `stageTheme`, `lengthOf`, `coverTime`, `insertClips`, `freeFor`, `moveClips`, `trimClip`, `splitClips`, `removeClips`, `restackClip`, `setKey`, `setValue`, `moveKey`, `holdKey`, `chaptersOf`, `tracksError`.
 
@@ -79,6 +80,7 @@ Changes save 0.6 s after the last one (the toolbar's mark). A timeline has the e
 - **A shot's clip** has a length of its own: at first that of what it plays. A longer clip keeps the last picture, a shorter one is cut; its start can be pulled into the progression, not before its beginning. When the progression changes, the clip shows it at once and keeps its length ("All 5.5 s" sets it anew); when the progression is deleted, the clip plays what the shot is shown by. A double click opens the shot in its own window.
 - **Placeholders** (H) are filled by a file dropped on them, or added from the Files panel while one is selected; they keep time, place, keyframes and chapter.
 - **Chapters** (C): a clip starts one or no longer does; title and colour in the properties. They show over the tracks and in their panel.
+- **A composition** (#616) comes from the Files panel like a photo, on both kinds of stage; a template dragged in makes an instance. It gives an empty stage no shape. A double click opens it. **Detach** makes a drawn clip of each thing in it, on tracks of their own right in front, at the same time and with the keyframes worked out for each; it is refused where the tracks would be more than 30. **Make a composition of it…** takes drawn clips and compositions that are on the stage at the playhead: a single clip keeps its time and its keyframes, several are taken as they stand there, from the first one's start to the last one's end, without their keyframes.
 - **A sketch** is edited in place by a double click ("Edit a copy instead" where it is used elsewhere too). **Draw on this photo** puts a new sketch on the photo into the clip.
 - **The address** keeps the playhead: `#/timeline/<id>?t=12.5`.
 

@@ -268,7 +268,7 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
                 {head(t, i, n)}
                 <div className={cx("tk-lane", drops.over === t.id && "is-drop")}>
                   {t.clips.map((c) => bar(c, i))}
-                  {!total && n === rows.length - 1 && <p className="tk-hint">{ed.kind === "timeline" ? "Drag photos, sketches and shots here." : "Drag photos and sketches here."}</p>}
+                  {!total && n === rows.length - 1 && <p className="tk-hint">{ed.kind === "timeline" ? "Drag photos, sketches, compositions and shots here." : "Drag photos, sketches and compositions here."}</p>}
                 </div>
               </div>
               {open.includes(t.id) && KEY_PROPS.map((p) => (

@@ -8,12 +8,14 @@ import {
 } from "@openclapper/design";
 import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
-  AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, framesOf, linkedByScene, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
+  AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, frameAround, framesOf, pictureOnBoard, linkedByScene, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
   type AreaLink, type AreaObject, type BoardBody, type DrawObject, type LinkEdit, type Through,
 } from "@openclapper/model";
 import "./board.css";
 import type { FileRec } from "../api";
 import type { BrowserSession } from "../browser";
+import { asCompositions, placing as placeCompositions } from "../composition/placing";
+import { readerIn } from "../composition/read";
 import { getOutside, opensHere } from "../elsewhere";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { fileSlate } from "../fileKinds";
@@ -43,6 +45,8 @@ const EVERYWHERE = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
 const NEW_AREA = { w: 0.8, h: 0.5 };
 /** A list in a menu is no longer than this. */
 const LISTED = 12;
+/** What a board takes: what can be placed, and a template, which makes an instance (#616). */
+const TAKES: readonly string[] = [...PLACEABLE, "template"];
 /** The placed files whose menu makes an area of them: the ones other files are gathered under. */
 const AREA_OF: readonly string[] = ["shot", "set", "location"];
 const AREA_TOOL = [{ id: "area", icon: "window", label: "Area" }] as const;
@@ -150,18 +154,20 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const open = (o: AreaObject) => { const x = map.get(fileBehind(o) ?? ""); if (x) openFile(x, map); };
   const nameOf = (o: Obj) => (o.kind === "area" ? areaLook(o, placing).label : placed(o).label);
   const fileMenu = (os: readonly Obj[], held: boolean): DrawMenuEntry[] => {
+    // What is the compositions' own; opening and showing them is as for any placed file.
+    const own = put.menu(os, held).filter((x) => !("id" in x && x.id === "open")), more: DrawMenuEntry[] = own.length ? [...own, { separator: true }] : [];
     const o = os.length === 1 ? os[0] : null, lost = held && locked ? [] : os.filter((x) => missingOf(x).length);
     const link: DrawMenuEntry[] = lost.length ? [
       { id: "relink", label: lost.length > 1 ? `Restore the links of ${lost.length} files` : "Restore link", icon: "link", run: () => restore(lost) },
       ...(held || os.some((x) => x.kind !== "file") ? [] : [{ id: "off", label: "Remove from the board", icon: "close", run: () => draw.remove(os.map((x) => x.id)) } as const]),
     ] : [];
     if (o?.kind === "area") return areaMenu(o, link);
-    if (o?.kind !== "file") return link;
+    if (o?.kind !== "file") return [...link, ...(link.length && own.length ? [{ separator: true } as const] : []), ...own];
     const free = outsideOf(o).filter((l) => { const k = l.kind === "content" ? usedInside(map.get(l.file!)!, o.file!, world) : null; return (!k || k.why === "thumbnail") && !linkedByScene(l, map.get(o.file!)!, world); });
     const p = placed(o), x = p.file, frames = x?.photo ? framesOf(x.photo).filter((t) => throughFrame(x.photo!, t, placing.presets)) : [];
     const show = (id: string, label: string, t: Through | undefined): DrawMenuEntry => ({ id, label, checked: o.through?.frame === t?.frame && o.through?.as === t?.as, run: () => setThrough(o.id, t) });
     return [
-      ...link, ...(link.length ? [{ separator: true } as const] : []),
+      ...link, ...(link.length ? [{ separator: true } as const] : []), ...more,
       ...(x && !opensHere(x.type) ? [] : [{ id: "open", label: "Open", icon: "external", disabled: !x, run: () => open(o) } as const]),
       ...(held ? [] : [{ id: "replace", label: "Replace with…", icon: "refresh", run: () => replace(o.id) } as const]),
       ...(!held && x && AREA_OF.includes(x.type) ? [{ id: "areaof", label: "Make an area of it", icon: "window", run: () => { const l = firstLink(x, placing.defs); if (l) areaOf(o.id, l); } } as const] : []),
@@ -197,6 +203,12 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     if (o.kind === "area") return <AreaView look={areaLook(o, placing)} state={states.areas.get(o.id)} bar={barOf(o.w * BOARD_UNIT, z)} unlinked={lost} onPlace={locked ? undefined : listMissing(o)} />;
     return <FileView o={o} p={placed(o)} scale={z * (page.current ? viewOf(page.current.documentElement).devicePixelRatio : 1)} unlinked={lost} outside={says(outsideOf(o), true)} />;
   };
+  /** Compositions on it: in a placed file's frame, detached and made where their drawing stands in it. */
+  const put = placeCompositions({
+    f, projectId, files: map, bin: placing.bin, what: "board", paper: PLANE, locked, endless: true, now: () => now.current.objects,
+    command: (fn) => { steps.begin(); change({ objects: fn(now.current.objects) }); steps.end(); }, undo: undo.run, select: setSel, onPlaced: (before, ids) => landed(fitted(before), ids, []),
+    frame: { spot: (o) => pictureOnBoard(o, placed(o).aspect ?? o.w / o.h), around: frameAround },
+  });
   const draw = useDraw({
     tools: AREA_TOOL, onPress: (e, _at, tool) => { if (tool !== "area") return false; draw.drawFrom(e, "area", makeArea); return true; },
     carried: carriedBy, onDropped: landed,
@@ -211,12 +223,17 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
 
   // ---------- Placing files ----------
   /** The files put on top of everything around a point (in units), in rows when there are several; selected. */
-  const place = (ids: readonly string[], at: P) => {
+  const place = (ids: readonly string[], at: P, shapes: ReadonlyMap<string, number> = new Map()) => {
     if (locked || !ids.length) return;
+    if (ids.some((id) => map.get(id)?.type === "template")) {
+      // Its instance is placed, in the shape the template has.
+      void asCompositions(ids, projectId, map, f.container).then((made) => place(made, at, new Map(made.flatMap((id, i) => { const b = readerIn(map).of(ids[i])?.box; return b ? [[id, b[2] / b[3]]] : []; }))), toastError);
+      return;
+    }
     // Several put into an area all belong in it, so they are laid out in it.
     const area = ids.length > 1 && placesIn(objects).areasOf({ id: "", kind: "file", x: at[0], y: at[1], w: 0, h: 0, visible: true })[0];
     if (area) { placeIn(area.id, ids); return; }
-    const sizes = ids.map((file) => placedSize(placed({ file }).aspect ?? 4 / 3)), gap = GAP / BOARD_UNIT;
+    const sizes = ids.map((file) => placedSize(shapes.get(file) ?? placed({ file }).aspect ?? 4 / 3)), gap = GAP / BOARD_UNIT;
     let spots = inRows(sizes, at, gap);
     // In the very middle of another object it would hide that one: a step down and to the right.
     const mid = (x: number, y: number, s: { w: number; h: number }): P => [x + s.w / 2, y + s.h / 2], others = now.current.objects.filter((o) => o.kind !== "group" && o.kind !== "area").map((o) => mid(o.x, o.y, o));
@@ -293,8 +310,8 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     ? { id: "area", where: "the area", at: "on the board", act: "Let the area stand for this", one: true, takes: boundable, again: true, used: timesOf, add: ([id]) => bindTo(naming, firstLink(map.get(id)!, placing.defs)) }
     : replacing
     ? { id: "replace", where: "the board", at: "on the board", act: "Replace with this", one: true, takes: PLACEABLE, again: true, used: timesOf, add: ([id]) => swap(replacing, id) }
-    : { id: "board", where: "the board", at: "on the board", takes: PLACEABLE, again: true, used: timesOf, add: (ids) => place(ids, middle()) };
-  const drops = useDropTargets(), dropped = (d: Dragged) => (locked ? [] : picksIn(d, map, PLACEABLE));
+    : { id: "board", where: "the board", at: "on the board", takes: TAKES, again: true, used: timesOf, add: (ids) => place(ids, middle()) };
+  const drops = useDropTargets(), dropped = (d: Dragged) => (locked ? [] : picksIn(d, map, TAKES));
   const ontoBoard = drops.target("board", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => { setAsking(null); place(dropped(d), draw.at(e)); } });
 
   const pasted = usePasted({ f, files, projectId, off: locked, active, host: view.fit, at: (e) => draw.at(e), middle, onReady: putFiles });
@@ -375,6 +392,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
           {(!x || opensHere(x.type)) && <Button size="sm" icon="external" disabled={!x} onClick={() => open(o)}>Open</Button>}
           <Button size="sm" selected={replacing === o.id} aria-pressed={replacing === o.id} onClick={() => (replacing === o.id ? setAsking(null) : replace(o.id))}>Replace with…</Button>
         </div>
+        {x?.type === "composition" && <div className="dr-bar"><Button size="sm" variant="quiet" icon="scissors" disabled={!p.drawing?.box} title="Plain drawings here, which do not follow the composition any more" onClick={() => put.detach(o.id)}>Detach</Button></div>}
         {replacing === o.id && <p className="dr-note">Choose the file in the Files panel.</p>}
         {lost.length > 0 && <div className="dr-bar"><span className="dr-grow">{says(lost, false)}</span><Button size="sm" icon="link" onClick={() => restore([o])}>Restore link</Button></div>}
         {outside && <p className="dr-note">{outside}</p>}
@@ -422,6 +440,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       {!draw.marks.length && surfaceSection}
       {!draw.marks.length && ownSection}
       <DrawInspector draw={draw} own={ofOwn} />
+      {draw.marks.length > 0 && put.makeBar(draw.ids)}
       {/* The files' own properties: saved with the files at once, no part of the board or its undo. */}
       {theirs.length > 0 && <>
         {theirs.length > 1 && <PropertySection title={count(theirs.length, "file")} icon="files"><p className="dr-note">Changes go to the files, wherever they are used.</p></PropertySection>}
@@ -431,7 +450,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   );
   // Long lists, and nothing in them depends on the view: they are left alone while it moves.
   const quiet = [objects, files, sel, asking, panels, locked];
-  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={naming ? "the area stands for the next one" : replacing ? "the next one replaces the selected file" : "photos, sketches, shots, places and breakdown only"} disabled={locked} alone={hosted} session={session} />, quiet);
+  const filesPanel = useMemo(() => <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={naming ? "the area stands for the next one" : replacing ? "the next one replaces the selected file" : "photos, sketches, compositions, shots, places and breakdown only"} disabled={locked} alone={hosted} session={session} />, quiet);
   const layers = useMemo(() => <PropertyList {...ro}><DrawLayers draw={draw} /></PropertyList>, [...quiet, draw.open]);
 
   // By finger there is no pasting and no dragging in from outside: pictures of this device are chosen.

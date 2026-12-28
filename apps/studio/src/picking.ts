@@ -3,8 +3,6 @@ import type { FileRec } from "./api";
 import { photosOf } from "./collections";
 import { FILES } from "./fileOps";
 
-/** What a progression shows and a shot gathers. */
-export const PICTURES = ["photo", "sketch"];
 
 /** Files with each collection replaced by its photos, in its order; every file once. A collection is never added itself (docs/features/shots.md). */
 export function withPhotos(list: readonly FileRec[], photosIn: (c: FileRec) => readonly FileRec[]): FileRec[] {
