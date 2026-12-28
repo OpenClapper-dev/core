@@ -2,12 +2,15 @@
 // (`@studio/ext/flows/lanes`) know neither an object's group nor solo. They are drawn with the Studio's own classes
 // (`fl-`, flows.css) and the flow model's rules for what a track plays, so a lane looks as it does today; what is new
 // has the board's prefix (`fob-`). Keyframes are shown, not edited: the board is about the tracks, not the programming.
-import { AppIcon, Badge, Button, ConnectionMark, Icon, Popover, Select, cx } from "@openclapper/design";
+import { AppIcon, Badge, Button, ConnectionMark, Icon, Popover, Select, cx, type IconName } from "@openclapper/design";
 import { fmtSeconds, graphPoints, keyframeLevel, lightColour, playedKeyframes, sampleTrack, START_KEYFRAME, TRACK_COLORS, type Keyframe } from "@openclapper/ext-flows";
 import { count, DEVICES, deviceName, MODEL_NAMES, type FlowObject, type Kept, type PTrack } from "./data";
 
 /** A flow object's icon: a file of the Flows app. */
 export const OBJECT_SLATE = { kind: "file", glyph: "light-fixture", color: 11 } as const;
+/** What the lanes and the flow's window call a thing placed whole on the stage, and its icon: a flow object here, a composition on the compositions board. */
+export interface Words { one: string; many: string; Many: string; the: string; slate: { kind: "file"; glyph: IconName; color: number } }
+export const OBJECT_WORDS: Words = { one: "flow object", many: "flow objects", Many: "Flow objects", the: "the object", slate: OBJECT_SLATE };
 export const FLOW_SLATE = { kind: "file", glyph: "bulb", color: 11 } as const;
 
 export interface LanesProps {
@@ -17,6 +20,8 @@ export interface LanesProps {
   solo: string[]; folded: string[];
   /** Tracks whose device another track of the flow drives, with that track's name. */
   waits: Map<string, string>;
+  /** What a waiting track says, from its device and the other track; and the words for what is placed. */
+  waitsSays?: (device: string, other: string) => string; words?: Words;
   /** Tracks the flow has nothing for yet: lights the object got after the flow was made. */
   fresh: string[];
   /** Mute and Solo as letters beside the name (A), or as icons in the label's column (B). */
@@ -71,7 +76,7 @@ export function LaneArt({ keyframes, durationMs, playhead, graph, ghost }: { key
 }
 
 export function Lanes(p: LanesProps) {
-  const { tracks, durationMs } = p, soloOn = p.solo.length > 0;
+  const { tracks, durationMs } = p, soloOn = p.solo.length > 0, w = p.words ?? OBJECT_WORDS;
   const pct = (t: number) => `${(t / durationMs) * 100}%`;
   const step = durationMs <= 30_000 ? 2500 : 5000;
   const seek = (e: PointerEvent) => {
@@ -100,8 +105,8 @@ export function Lanes(p: LanesProps) {
             {own
               ? <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} onChange={(id: string) => p.onTrack(tr.id, (t) => ({ ...t, device: id || null }))}
                   options={[{ value: "", label: `No ${MODEL_NAMES[tr.model].split(" ").pop()} assigned` }, ...DEVICES.filter((d) => d.model === tr.model && !taken.has(d.id)).map((d) => ({ value: d.id, label: d.name }))]} />
-              : <span className="fob-sub">{tr.device ? <><ConnectionMark tone={tr.muted ? "off" : "ok"} label={deviceName(tr.device) ?? "Device gone"} /><span>{MODEL_NAMES[tr.model]}</span></> : <><Icon name="ban" size={12} />No device: set in the object</>}</span>}
-            {waits && <span className="fob-warn"><Icon name="warning" size={12} />{deviceName(tr.device)} is driven by “{waits}”</span>}
+              : <span className="fob-sub">{tr.device ? <><ConnectionMark tone={tr.muted ? "off" : "ok"} label={deviceName(tr.device) ?? "Device gone"} /><span>{MODEL_NAMES[tr.model]}</span></> : <><Icon name="ban" size={12} />No device: set in {w.the}</>}</span>}
+            {waits && <span className="fob-warn"><Icon name="warning" size={12} />{p.waitsSays ? p.waitsSays(deviceName(tr.device) ?? "", waits) : <>{deviceName(tr.device)} is driven by “{waits}”</>}</span>}
             {fresh && !waits && <span className="fob-sub">No keyframes yet: off</span>}
           </div>
           {(p.buttons === "icons" || own) && <div className="fl-label__actions">
@@ -132,7 +137,7 @@ export function Lanes(p: LanesProps) {
         <div className="fl-label fl-group-head">
           <span className={cx("fl-bracket is-head", (folded || (!mine.length && !tail)) && "fob-bracket--alone")} aria-hidden="true" />
           <button type="button" className="fob-fold" aria-expanded={!folded} aria-label={folded ? `Show the tracks of ${o.name}` : `Fold ${o.name}`} title={folded ? "Show its tracks" : "Fold"} onClick={() => p.onFold(o.id)}><Icon name={folded ? "chevron-right" : "chevron-down"} size={14} /></button>
-          <AppIcon {...OBJECT_SLATE} size={18} />
+          <AppIcon {...w.slate} size={18} />
           <button type="button" className="fob-head__name" title="Select it on the stage" onClick={() => p.onPickObject(o.id)} onDblClick={() => p.onOpen(o.id)}>{o.name}</button>
           {p.groupMute && mine.length > 0 && (p.buttons === "letters"
             ? <span className="fob-ms"><button type="button" className={cx("fob-ms__b is-mute", muted > 0 && !all && "is-some")} aria-pressed={all ? true : muted ? "mixed" : false} aria-label={all ? `Unmute all of ${o.name}` : `Mute all of ${o.name}`} title={all ? "Unmute all its tracks" : "Mute all its tracks"} onClick={() => p.onMute(mine.map((t) => t.id), !all)}>M</button></span>
@@ -145,7 +150,7 @@ export function Lanes(p: LanesProps) {
         </div>
       </div>,
       ...(folded ? [] : mine.map((t, i) => row(t, i === mine.length - 1 && !tail))),
-      !folded && !mine.length && !tail && <div key={`e-${o.id}`} className="fl-row fob-none"><div className="fl-label in-group"><span className="fl-bracket is-last" aria-hidden="true" /><span className="fob-sub">No lights on this object</span></div><div className="fl-group-lane fob-none__lane"><Button size="sm" variant="quiet" icon="external" onClick={() => p.onOpen(o.id)}>Open the object</Button></div></div>,
+      !folded && !mine.length && !tail && <div key={`e-${o.id}`} className="fl-row fob-none"><div className="fl-label in-group"><span className="fl-bracket is-last" aria-hidden="true" /><span className="fob-sub">No lights on {w.the.replace("the", "this")}</span></div><div className="fl-group-lane fob-none__lane"><Button size="sm" variant="quiet" icon="external" onClick={() => p.onOpen(o.id)}>Open {w.the}</Button></div></div>,
       tail && p.keptAs === "line" && (
         <div key={`k-${o.id}`} className="fl-row fl-row--group fob-kept">
           <div className="fl-label in-group">
@@ -187,7 +192,7 @@ export function Lanes(p: LanesProps) {
         </div>
       </div>
       {rows}{rest}
-      {!tracks.length && !p.placed.length && <p className="fl-empty">Add a track, or drag a flow object from Files onto the stage.</p>}
+      {!tracks.length && !p.placed.length && <p className="fl-empty">Add a track, or drag a {w.one} from Files onto the stage.</p>}
     </div>
   );
 }

@@ -18,7 +18,7 @@ import {
   count, deviceName, EMPTY_KEYS, fmtLength, GARAGE, INTERVIEW, MODEL_NAMES, NIGHT, OBJECTS, placed, placedId, PROJECT_NAME, trackOf, tracksOf, VAN,
   type Doc, type FlowDef, type FlowObject, type Kept, type ObjLight, type PTrack,
 } from "./data";
-import { FLOW_SLATE, Lanes, OBJECT_SLATE } from "./lanes";
+import { FLOW_SLATE, Lanes, OBJECT_WORDS, type Words } from "./lanes";
 import { ObjectArt, ObjectPicture, placedLights } from "./parts";
 
 export interface FlowOpts {
@@ -51,6 +51,12 @@ export interface FlowOpts {
   onDrive?: () => void; playing?: boolean; other?: string;
   /** It plays from the start; the Properties panel is folded (two windows side by side). */
   plays?: boolean; slim?: boolean;
+  /** The compositions board: another flow with other things on its stage, and what they are called there. */
+  scene?: { def: FlowDef; objects: FlowObject[] }; words?: Words;
+  /** Two tracks on one device: the upper one drives (this board's first proposal), or neither does until one is muted or gets another device (decided). */
+  clash?: "upper" | "neither";
+  /** The track selected in the lanes at the start. */
+  track?: string;
 }
 
 const DEFS: Record<string, FlowDef> = { night: NIGHT, garage: GARAGE, interview: INTERVIEW, van: VAN, empty: { id: "empty", name: "Pier at dusk", durationMs: 30_000, doc: { tracks: [], drawn: [], lights: [], solo: [], kept: [] } } };
@@ -79,8 +85,8 @@ function makeObject(doc: Doc, ids: string[], also: string[], name: string): { do
 
 /** The flow and the objects a frame starts with. */
 function start(o: FlowOpts) {
-  const def = DEFS[o.flow ?? "night"];
-  let doc: Doc = { ...def.doc, solo: o.solo ?? [] }, objects = OBJECTS, fresh: string[] = [];
+  const def = o.scene?.def ?? DEFS[o.flow ?? "night"];
+  let doc: Doc = { ...def.doc, solo: o.solo ?? [] }, objects = o.scene?.objects ?? OBJECTS, fresh: string[] = [];
   if (o.muted) doc = { ...doc, tracks: doc.tracks.map((t) => (o.muted!.includes(t.id) ? { ...t, muted: true } : t)) };
   if (o.conflict) doc = { ...doc, tracks: [...doc.tracks.slice(0, 2), { id: "fill", name: "Fill", model: "aputure-mc", device: "mc-5", color: 6, keyframes: [{ id: "start", at: 0, power: true, intensity: 0.5, kelvin: 4300, gm: 0 }, { id: "k1", at: 30_000, intensity: 0.2, fadeIn: "linear" }] }, ...doc.tracks.slice(2)], lights: [...doc.lights, { track: "fill", x: 0.86, y: 0.42, rot: 180 }] };
   if (o.kept) {
@@ -104,9 +110,9 @@ function start(o: FlowOpts) {
 /** A flow's window. */
 export function FlowWindow(o: FlowOpts) {
   const first = useRef<ReturnType<typeof start>>();
-  const s0 = (first.current ??= start(o)), def = s0.def;
+  const s0 = (first.current ??= start(o)), def = s0.def, w = o.words ?? OBJECT_WORDS, The = w.the.replace("the", "The"), thisOne = w.the.replace("the", "this");
   const [doc, setDoc] = useState(s0.doc), [objects, setObjects] = useState(s0.objects), [fresh, setFresh] = useState(s0.fresh);
-  const [sel, setSel] = useState<StageSel>(s0.sel), [also, setAlso] = useState(s0.also), [pick, setPick] = useState<string | null>(null);
+  const [sel, setSel] = useState<StageSel>(s0.sel), [also, setAlso] = useState(s0.also), [pick, setPick] = useState<string | null>(o.track ?? null);
   const [folded, setFolded] = useState(o.folded ?? []), [keptOpen, setKeptOpen] = useState<string[]>(o.keptOpen ? ["car-a"] : []);
   const [playhead, setPlayhead] = useState(o.make ? 14_000 : 22_000), [playing, setPlaying] = useState(!!o.plays);
   const [tags, setTags] = useState(o.tags ?? false), [stageOn, setStageOn] = useState(o.stage ?? true);
@@ -135,7 +141,13 @@ export function FlowWindow(o: FlowOpts) {
   const placedObjects = doc.drawn.filter(light).flatMap((x) => { const ob = objectOf(x.file); return ob ? [ob] : []; });
   // A device is driven by one track: of the unmuted tracks that name it, the first in the order.
   const waits = new Map<string, string>(), holder = new Map<string, string>();
-  for (const t of doc.tracks) { if (!t.device || t.muted) continue; const by = holder.get(t.device); if (by) waits.set(t.id, by); else holder.set(t.device, t.name); }
+  /** A track by a name no other has: with its group's, since two cars both have a "Headlight left". */
+  const fullName = (t: PTrack) => (t.obj ? `${objects.find((x) => x.id === t.obj)?.name ?? ""} · ${t.name}` : t.name);
+  /** With "neither": the other track on the device. */
+  const rival = new Map<string, PTrack>();
+  if (o.clash === "neither") {
+    for (const t of doc.tracks) { if (!t.device || t.muted) continue; const other = doc.tracks.find((x) => x.id !== t.id && !x.muted && x.device === t.device); if (other) { waits.set(t.id, fullName(other)); rival.set(t.id, other); } }
+  } else for (const t of doc.tracks) { if (!t.device || t.muted) continue; const by = holder.get(t.device); if (by) waits.set(t.id, by); else holder.set(t.device, t.name); }
   const soloOn = doc.solo.length > 0, driven = (t: PTrack) => !t.muted && (!soloOn || doc.solo.includes(t.id)) && !waits.has(t.id);
   const stage: FlowStage = { id: "s1", name: "Stage 1", aspect: STAGE_ASPECT, objects: doc.drawn, lights: [...doc.lights, ...placedLights(doc.drawn, doc.tracks, objects)] };
   const flow: Flow = { id: def.id, name: def.name, durationMs: def.durationMs, loop: false, tracks: doc.tracks.map((t) => ({ ...t, muted: !driven(t) })), updatedAt: "" };
@@ -155,16 +167,16 @@ export function FlowWindow(o: FlowOpts) {
   };
   const steps = { begin: () => history.begin(), end: () => history.end(), cancel: () => show(history.cancel()) };
   const say = (text: string) => setSaid({ text });
-  const open = (id: string | null | undefined) => say(`“${objectOf(id)?.name ?? "The object"}” opens in its own window`);
+  const open = (id: string | null | undefined) => say(`“${objectOf(id)?.name ?? The}” opens in its own window`);
   const draw = useDraw({
     objects: doc.drawn, onObjects: (drawn) => change((d) => ({ ...d, drawn })), steps, paper: stagePaper(stage), unit: STAGE_UNIT, readonly: false,
     selection: sel?.kind === "obj" ? sel.ids : [], onSelect: (ids) => pickOnStage(ids.length ? { kind: "obj", ids } : null),
     grid: STAGE_CELL, lines: () => ({ xs: stage.lights.map((l) => l.x), ys: stage.lights.map((l) => l.y) }),
     theme: "dark", hint: (h) => keyFor("flows", STAGE_HINTS[h]), start: { stroke: STAGE_DRAW_COLOUR }, menu: (e, items) => setMenu({ x: e.clientX, y: e.clientY, items }),
     own: {
-      view: (x) => { const ob = objectOf(x.file); return ob ? <><ObjectArt o={ob} /><span className="fob-at__name"><AppIcon {...OBJECT_SLATE} size={14} />{ob.name}</span></> : null; },
-      name: (x) => objectOf(x.file)?.name ?? "Missing file", icon: () => <AppIcon {...OBJECT_SLATE} size={16} />, open: (x) => open(x.file),
-      menu: (objs) => (objs.length === 1 ? [{ id: "open-object", label: "Open the object", icon: "external", run: () => open(objs[0].file) }, { id: "remove-object", label: "Remove from the flow…", icon: "close", run: () => setAsk("remove") }, { separator: true }] : []),
+      view: (x) => { const ob = objectOf(x.file); return ob ? <><ObjectArt o={ob} /><span className="fob-at__name"><AppIcon {...w.slate} size={14} />{ob.name}</span></> : null; },
+      name: (x) => objectOf(x.file)?.name ?? "Missing file", icon: () => <AppIcon {...w.slate} size={16} />, open: (x) => open(x.file),
+      menu: (objs) => (objs.length === 1 ? [{ id: "open-object", label: `Open ${w.the}`, icon: "external", run: () => open(objs[0].file) }, { id: "remove-object", label: "Remove from the flow…", icon: "close", run: () => setAsk("remove") }, { separator: true }] : []),
     },
   });
   const view = useDrawView({ abort: () => draw.abort() });
@@ -214,10 +226,10 @@ export function FlowWindow(o: FlowOpts) {
     props = (
       <div className="fob-insp">
         <div className="fob-insp__art"><ObjectPicture o={chosen} /></div>
-        <strong className="fob-insp__name"><AppIcon {...OBJECT_SLATE} size={20} />{chosen.name}</strong>
+        <strong className="fob-insp__name"><AppIcon {...w.slate} size={20} />{chosen.name}</strong>
         <PropertyList>
           <PropertySection title="In this flow">
-            <PropertyRow label="Tracks" value={mine.length ? `${mine.length} · ${mine.filter((t) => !t.muted).length} driven · ${mine.filter((t) => t.muted).length} muted` : "None: the object has no lights"} />
+            <PropertyRow label="Tracks" value={mine.length ? `${mine.length} · ${mine.filter((t) => !t.muted).length} driven · ${mine.filter((t) => t.muted).length} muted` : `None: ${w.the} has no lights`} />
             <PropertyRow label="Size" value={`${(one.w * STAGE_COLS).toFixed(1)} × ${((one.h * STAGE_COLS) / STAGE_ASPECT).toFixed(1)} squares · ${size} %`} />
             <PropertyRow label="Turned" value={`${Math.round(one.rot ?? 0)}°`} />
             {o.kept === "none" && kept.length > 0 && <PropertyRow label="Kept">
@@ -226,12 +238,12 @@ export function FlowWindow(o: FlowOpts) {
           </PropertySection>
           <PropertySection title="Lights">
             {chosen.lights.map((l) => <PropertyRow key={l.id} label={<span className="fob-dot" style={{ "--track-c": `var(--cat-${l.color + 1})` }}>{l.name}</span>} value={`${deviceName(l.device) ?? "No device"} · ${MODEL_NAMES[l.model]}`} />)}
-            {!chosen.lights.length && <p className="fl-note fob-pad">No lights on this object.</p>}
+            {!chosen.lights.length && <p className="fl-note fob-pad">No lights on {thisOne}.</p>}
           </PropertySection>
         </PropertyList>
-        <p className="fl-note fob-pad">Its drawing, lights and devices are changed in the object, for every flow that uses it.</p>
+        <p className="fl-note fob-pad">Its drawing, lights and devices are changed in {w.the}, for every flow that uses it.</p>
         <div className="fob-insp__acts">
-          <Button size="sm" icon="external" onClick={() => open(chosen.id)}>Open the object</Button>
+          <Button size="sm" icon="external" onClick={() => open(chosen.id)}>Open {w.the}</Button>
           <Button size="sm" variant="quiet" icon="close" onClick={() => setAsk("remove")}>Remove from the flow…</Button>
         </div>
       </div>
@@ -258,16 +270,18 @@ export function FlowWindow(o: FlowOpts) {
         <strong className="fob-insp__name"><span className="fob-dot" style={{ "--track-c": `var(--cat-${(picked.color ?? 0) + 1})` }}>{picked.name}</span></strong>
         <PropertyList>
           <PropertySection title="Track">
-            {ob && <PropertyRow label="Of"><span className="fob-of"><AppIcon {...OBJECT_SLATE} size={16} />{ob.name}</span></PropertyRow>}
+            {ob && <PropertyRow label="Of"><span className="fob-of"><AppIcon {...w.slate} size={16} />{ob.name}</span></PropertyRow>}
             <PropertyRow label="Model" value={MODEL_NAMES[picked.model]} />
             <PropertyRow label="Device" value={deviceName(picked.device) ?? "None"} />
             <PropertyRow label="Mute"><Switch checked={!!picked.muted} onChange={(on: boolean) => mute([picked.id], on)} aria-label="Mute" /></PropertyRow>
             <PropertyRow label="Solo"><Switch checked={doc.solo.includes(picked.id)} onChange={() => solo(picked.id)} aria-label="Solo" /></PropertyRow>
           </PropertySection>
         </PropertyList>
-        {by && <Banner tone="warning" icon="warning" title={`${deviceName(picked.device)} is driven by “${by}”`} action={<Button size="sm" onClick={() => mute([doc.tracks.find((t) => t.name === by)!.id], true)}>Mute “{by}”</Button>}>A device is driven by one track of a flow. This track is not driven until the other is muted or gets another device.</Banner>}
-        {ob && <p className="fl-note fob-pad">Name, model, device and colour are the object’s.</p>}
-        {ob && <div className="fob-insp__acts"><Button size="sm" icon="external" onClick={() => open(ob.id)}>Open the object</Button></div>}
+        {by && rival.has(picked.id) && <Banner tone="warning" icon="warning" title={`Two tracks are on ${deviceName(picked.device)}`}>The other is “{by}”. Neither is driven until one is muted or gets another device.</Banner>}
+        {by && rival.has(picked.id) && <div className="fob-insp__acts"><Button size="sm" onClick={() => mute([picked.id], true)}>Mute this track</Button><Button size="sm" onClick={() => mute([rival.get(picked.id)!.id], true)}>Mute the other</Button></div>}
+        {by && !rival.has(picked.id) && <Banner tone="warning" icon="warning" title={`${deviceName(picked.device)} is driven by “${by}”`} action={<Button size="sm" onClick={() => mute([doc.tracks.find((t) => t.name === by)!.id], true)}>Mute “{by}”</Button>}>A device is driven by one track of a flow. This track is not driven until the other is muted or gets another device.</Banner>}
+        {ob && <p className="fl-note fob-pad">Name, model, device and colour are {w.the}’s.</p>}
+        {ob && <div className="fob-insp__acts"><Button size="sm" icon="external" onClick={() => open(ob.id)}>Open {w.the}</Button></div>}
       </div>
     );
   } else {
@@ -276,7 +290,7 @@ export function FlowWindow(o: FlowOpts) {
         <PropertySection title="Flow">
           <PropertyRow label="Length" value={fmtLength(def.durationMs)} />
           <PropertyRow label="Tracks" value={`${doc.tracks.length} · ${doc.tracks.filter(driven).length} driven`} />
-          <PropertyRow label="Flow objects" value={placedObjects.length ? placedObjects.map((x) => x.name).join(", ") : "None"} />
+          <PropertyRow label={w.Many} value={placedObjects.length ? placedObjects.map((x) => x.name).join(", ") : "None"} />
           <PropertyRow label="Loop"><Switch checked={false} aria-label="Loop" /></PropertyRow>
         </PropertySection>
       </PropertyList>
@@ -285,24 +299,24 @@ export function FlowWindow(o: FlowOpts) {
 
   // ── The left panels ────────────────────────────────────────────────────────────────────────────────────────────
   const on = (id: string) => doc.drawn.some((x) => light(x) && x.file === id);
-  const dragObject = (id: string) => (e: PointerEvent) => { if (!on(id)) dragThing(e, () => OBJ.of(id, { icon: <AppIcon {...OBJECT_SLATE} size={20} />, name: objectOf(id)!.name })); };
+  const dragObject = (id: string) => (e: PointerEvent) => { if (!on(id)) dragThing(e, () => OBJ.of(id, { icon: <AppIcon {...w.slate} size={20} />, name: objectOf(id)!.name })); };
   const listed = objects.filter((x) => x.name.toLowerCase().includes(fq.toLowerCase()));
   const files = (
     <FileBrowser frame={{ kind: "panel", places: false, onPlaces: () => {}, previewSize: preview, onPreviewSize: setPreview }}
-      tools={<><TextInput size="sm" className="fob-search" placeholder="Search flow objects" value={fq} onInput={(e) => setFq(e.currentTarget.value)} /></>}
-      path={{ items: [{ id: "project", label: PROJECT_NAME }, { id: "objects", label: "Flow objects" }] }}
-      inspector={null} status={<>{count(listed.length, "flow object")} · {placedObjects.length} in this flow</>}
+      tools={<><TextInput size="sm" className="fob-search" placeholder={`Search ${w.many}`} value={fq} onInput={(e) => setFq(e.currentTarget.value)} /></>}
+      path={{ items: [{ id: "project", label: PROJECT_NAME }, { id: "objects", label: w.Many }] }}
+      inspector={null} status={<>{count(listed.length, w.one)} · {placedObjects.length} in this flow</>}
       view="cards" sections={[{ id: "all", ids: listed.map((x) => x.id) }]}
       list={{ columns: [{ key: "name", label: "Name" }] }} row={(id) => ({ name: objectOf(id)!.name })}
-      card={(id) => { const ob = objectOf(id)!; return { name: ob.name, meta: on(id) ? "In this flow" : count(ob.lights.length, "light"), art: <ObjectPicture o={ob} />, picture: true, badge: <AppIcon {...OBJECT_SLATE} size={28} />, className: cx(on(id) && "fob-card--on") }; }}
-      empty={<EmptyState icon="light-fixture" title="No flow objects" />}
+      card={(id) => { const ob = objectOf(id)!; return { name: ob.name, meta: on(id) ? "In this flow" : count(ob.lights.length, "light"), art: <ObjectPicture o={ob} />, picture: true, badge: <AppIcon {...w.slate} size={28} />, className: cx(on(id) && "fob-card--on") }; }}
+      empty={<EmptyState icon="light-fixture" title={`No ${w.many}`} />}
       selected={fsel} onSelect={setFsel} cursor={fcur} onCursor={setFcur} onOpen={(id) => open(id)}
       item={(id) => ({ onPointerDown: dragObject(id) }) as JSX.HTMLAttributes<HTMLElement>} />
   );
   const placePanel = <>
     <PlacePalette flow={ownFlow} stage={stage} editing at={draw.at} onPlace={(track, at) => { changeStage((s) => placeLight(s, track, at)); setStageOn(true); setSel({ kind: "light", track }); }} onLocate={(track) => setSel({ kind: "light", track })} />
     {from === "panel" && <>
-      <h4 className="fob-palhead">Flow objects</h4>
+      <h4 className="fob-palhead">{w.Many}</h4>
       <ul className="fl-pal fob-pal">
         {objects.map((ob) => (
           <li key={ob.id} className={cx(on(ob.id) ? "is-placed" : "can-drag")} onPointerDown={dragObject(ob.id)} title={on(ob.id) ? undefined : "Drag onto the stage"}>
@@ -346,7 +360,7 @@ export function FlowWindow(o: FlowOpts) {
           <Button size="sm" variant={playing ? "secondary" : "primary"} icon={playing ? "stop" : "play"} title={drives ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: on the stage only`} onClick={() => setPlaying(!playing)}>{playing ? "Stop" : drives ? "Play" : "Play on the stage"}</Button>
         </>}
         dock={{ panels, layout, onLayoutChange: setLayout, oneSide: 620, zoneSizes: { left: from === "files" ? 380 : 300, right: 300 }, onReset: () => setLayout(panels0) }}
-        status={<>{count(doc.tracks.length, "track")} · {count(placedObjects.length, "flow object")} · {count(doc.tracks.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")}{soloOn && <> · {doc.solo.length} soloed</>}{playing && <> · playing{!drives && " on the stage"}</>}</>}>
+        status={<>{count(doc.tracks.length, "track")} · {count(placedObjects.length, w.one)} · {count(doc.tracks.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")}{soloOn && <> · {doc.solo.length} soloed</>}{playing && <> · playing{!drives && " on the stage"}</>}</>}>
         <div className="fl-stage fob-mid">
           {runs && <div className="fl-running"><Banner tone="info" icon="mobile" title={`Running on the tablet: ${other}`} action={<Button size="sm" icon="stop" onClick={() => setOwn("other")}>Stop</Button>}>Play and Live are off while the tablet runs a flow.</Banner></div>}
           {soloOn && <div className="fl-running"><Banner tone="warning" icon="focus" title="Solo is on" action={<Button size="sm" onClick={() => change((d) => ({ ...d, solo: [] }))}>Clear solo</Button>}>
@@ -361,7 +375,7 @@ export function FlowWindow(o: FlowOpts) {
           </>}
           <div className="fl-scroll">
             <Lanes tracks={doc.tracks} placed={placedObjects} durationMs={def.durationMs} playhead={playhead} onSeek={(t) => { setPlaying(false); setPlayhead(t); }}
-              solo={doc.solo} folded={folded} waits={waits} fresh={fresh} buttons={o.buttons ?? "letters"} groupMute={o.groupMute ?? true} graph={!!o.graph}
+              solo={doc.solo} folded={folded} waits={waits} words={w} waitsSays={o.clash === "neither" ? (device, other) => `${device} is also on “${other}”: neither is driven` : undefined} fresh={fresh} buttons={o.buttons ?? "letters"} groupMute={o.groupMute ?? true} graph={!!o.graph}
               kept={doc.kept} keptAs={o.kept ?? "line"} keptOpen={keptOpen} onKeptOpen={(id) => setKeptOpen((k) => (k.includes(id) ? k.filter((x) => x !== id) : [...k, id]))} onForget={(k) => setAsk({ forget: k })}
               picked={pick} marked={chosen?.id ?? null}
               onPick={(id) => { setSel(null); setAlso([]); setPick(id); }} onPickObject={(id) => { setPick(null); setStageOn(true); setSel({ kind: "obj", ids: [placedId(id)] }); }} onOpen={open}

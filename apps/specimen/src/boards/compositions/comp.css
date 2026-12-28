@@ -1,0 +1,90 @@
+/* The compositions board (#616). Prefix cmp-. The surfaces, panels and lists inside its frames are the Studio's and
+   the design system's own (bd-, sk-, dr-, fl-, oc-) and the flow-objects board's (fob-); only what is new is styled
+   here, on the design tokens. */
+.cmp-win { --photo-bg: #15171b; }
+.cmp-mid { position: relative; height: 100%; }
+
+/* A composition as a picture: its drawing in a box of its own shape; --u is one px of the drawing. */
+.cmp-art { position: relative; width: 100%; container-type: size; pointer-events: none; }
+.dr-obj--file > .cmp-art { height: 100%; }
+.cmp-art__light { position: absolute; display: grid; transform: translate(-50%, -50%); }
+.cmp-art__light > span { display: grid; }
+.cmp-art__light > .cmp-light__tag { font-size: calc(var(--u) * 11); margin-top: calc(var(--u) * 3); padding: calc(var(--u) * 1.5) calc(var(--u) * 5); border-radius: calc(var(--u) * 3); }
+.cmp-pic { display: grid; place-items: center; width: 100%; height: 100%; box-sizing: border-box; padding: 9%; overflow: hidden; container-type: size; background: var(--surface-sunken); color: var(--text-secondary); }
+.cmp-pic > .cmp-art { width: min(100cqw, 100cqh * var(--shape, 1)); }
+.oc-filecard .cmp-pic { aspect-ratio: 16 / 10; height: auto; }
+.cmp-thumb { flex: none; width: 64px; height: 44px; border-radius: var(--radius-xs); overflow: hidden; }
+.fob-insp__art > .cmp-pic { border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
+
+/* A light as a symbol: the stage's small widget on a dark disc, its name under it. No state: it is never lit here. */
+.cmp-light { position: relative; display: grid; width: 40px; height: 40px; pointer-events: none; }
+.cmp-light > .fl-mini { width: 100%; height: 100%; border-radius: 50%; background: #15171b; box-shadow: 0 0 0 1.5px #a7a9ae; }
+.cmp-light__tag { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; padding: 1px 5px; border-radius: 3px; background: rgba(8, 9, 11, .86); color: #f4f4f2; font: var(--weight-semibold) 11px/1.3 var(--font-sans); white-space: nowrap; pointer-events: none; }
+.cmp-mini { flex: none; width: 32px; height: 32px; display: grid; }
+
+/* A composition has no paper: a dashed line around what is drawn says how large it is. */
+.cmp-extent { position: absolute; pointer-events: none; outline: calc(1px * var(--inv, 1)) dashed var(--text-secondary); outline-offset: calc(6px * var(--inv, 1)); }
+.cmp-extent > small { position: absolute; left: calc(-6px * var(--inv, 1)); bottom: 100%; margin-bottom: calc(10px * var(--inv, 1)); color: var(--text-secondary); font: var(--weight-regular) calc(11px * var(--inv, 1)) / 1.2 var(--font-sans); white-space: nowrap; }
+/* In a template: the corner of an object that has something exposed. */
+.cmp-mark { position: absolute; width: calc(11px * var(--inv, 1)); height: calc(11px * var(--inv, 1)); margin: calc(-5.5px * var(--inv, 1)); transform: rotate(45deg); border: calc(2px * var(--inv, 1)) solid var(--surface); background: var(--accent); box-sizing: border-box; pointer-events: none; }
+.cmp-stageground .cmp-extent { outline-color: #c5c5c1; }
+.cmp-stageground .cmp-extent > small { color: #c5c5c1; }
+
+/* A missing composition in its place. */
+.cmp-gone { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; box-sizing: border-box; border: calc(2px * var(--inv, 1)) dashed var(--text-secondary); background: var(--surface); color: var(--text); font: var(--weight-regular) calc(13px * var(--inv, 1)) / 1.3 var(--font-sans); text-align: center; overflow: hidden; }
+.cmp-gone > small { color: var(--text-secondary); }
+
+/* Stand-ins for photos: painted, since the board has no server to ask for pictures. */
+.cmp-photo { display: block; }
+.cmp-photo--1 { background: radial-gradient(circle at 70% 38%, #ffd98a 0 3%, transparent 14%), linear-gradient(#0d1a33 0 46%, #1c2c44 46% 52%, #0a0f18 52%); }
+.cmp-photo--2 { background: radial-gradient(circle at 24% 30%, #ffe9b8 0 2%, transparent 12%), linear-gradient(115deg, transparent 0 58%, #4a4f57 58% 74%, transparent 74%), linear-gradient(#152238 0 55%, #0b1017 55%); }
+.cmp-photo--3 { background: radial-gradient(circle at 16% 22%, #ffe9b8 0 1.5%, transparent 9%), radial-gradient(circle at 84% 20%, #ffd98a 0 1.5%, transparent 9%), linear-gradient(#13203a 0 34%, #2a3038 34% 38%, #3b4048 38%); }
+.cmp-under { position: absolute; inset: 0; pointer-events: none; }
+
+/* A sketch's paper and a progression's stage, with the tracks under the stage. */
+.cmp-paperwrap { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface-sunken); }
+.cmp-paperroom { position: relative; flex: 1; min-height: 0; }
+.cmp-tracks { flex: none; display: grid; gap: 2px; padding: var(--space-3); border-top: var(--border-w) solid var(--border-divider); background: var(--surface); }
+.cmp-track { display: grid; grid-template-columns: 110px 1fr; align-items: center; height: 30px; }
+.cmp-track > b { font: var(--weight-semibold) var(--font-size-xs)/1 var(--font-sans); color: var(--text-secondary); }
+.cmp-track > span { position: relative; height: 100%; background: var(--surface-sunken); border-radius: var(--radius-xs); }
+.cmp-track i { position: absolute; top: 3px; bottom: 3px; display: flex; align-items: center; gap: var(--space-1); box-sizing: border-box; padding: 0 var(--space-2); overflow: hidden; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-xs); background: var(--surface); color: var(--text); font: var(--weight-regular) var(--font-size-2xs)/1 var(--font-sans); white-space: nowrap; }
+.cmp-track i.is-on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.cmp-track i.is-photo { color: var(--text-secondary); }
+
+/* A template's exposed properties, and the form of a composition made from it. */
+.cmp-exposed > ul, .cmp-files > ul { list-style: none; margin: 0; padding: var(--space-2); display: grid; gap: var(--space-1); }
+.cmp-exp { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-radius: var(--radius-control); cursor: pointer; }
+.cmp-exp > .oc-icon { flex: none; color: var(--text-secondary); }
+@media (hover: hover) { .cmp-exp:hover { background: var(--wash-hover); } .cmp-exp.is-selected:hover { background: var(--selection-hover); } }
+.cmp-exp.is-selected { background: var(--selection); }
+.cmp-exp__text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.cmp-exp__text > small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.cmp-chip { display: inline-flex; align-items: center; gap: var(--space-2); min-width: 0; vertical-align: middle; }
+.cmp-chip > i { flex: none; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 1px var(--border-control); }
+.cmp-chip > small { color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.cmp-chip.is-default { color: var(--text-secondary); }
+.cmp-chip.is-warn { font-weight: var(--weight-semibold); }
+.cmp-chip.is-warn > .oc-icon { color: var(--warning); }
+.cmp-form { display: grid; align-content: start; gap: var(--space-3); padding-bottom: var(--space-4); }
+.cmp-form > .oc-banner { margin: var(--space-3) var(--space-4) 0; }
+.cmp-set { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.cmp-set > :first-child { flex: 1; min-width: 0; }
+.cmp-set > .oc-switch, .cmp-set > .fl-swatches { flex: none; }
+
+/* The docked Files panel, a stand-in: compositions to place. */
+.cmp-files__path { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-3) var(--space-4) 0; color: var(--text-secondary); font-size: var(--font-size-xs); }
+.cmp-file { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2); border-radius: var(--radius-control); }
+.cmp-file.is-off > .cmp-thumb { opacity: .4; }
+.cmp-file.is-off b { color: var(--text-secondary); }
+
+/* "New from template", and three compositions of one template. */
+.cmp-from__art { height: 150px; border-radius: var(--radius-control); overflow: hidden; }
+.cmp-three { display: grid; grid-template-columns: repeat(3, 1fr); height: 100%; box-sizing: border-box; background: var(--surface); color: var(--text); overflow: auto; }
+.cmp-three > section { display: grid; align-content: start; min-width: 0; border-right: var(--border-w) solid var(--border-divider); }
+.cmp-three > section:last-child { border-right: 0; }
+.cmp-three h4 { display: flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-4) var(--space-5); font: var(--weight-bold) var(--font-size-md)/1.3 var(--font-sans); }
+.cmp-three h4 > small { margin-left: auto; color: var(--text-secondary); font: var(--weight-regular) var(--font-size-xs)/1.3 var(--font-sans); }
+.cmp-three__art { padding: var(--space-6) var(--space-7) var(--space-7); background: var(--surface-sunken); }
+.cmp-win .fob-insp__art { aspect-ratio: 16 / 6; margin-top: var(--space-3); }
+.cmp-win .fob-insp { gap: var(--space-2); }
