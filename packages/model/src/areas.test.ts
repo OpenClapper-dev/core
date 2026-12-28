@@ -246,3 +246,14 @@ test("a set's area counts the shots whose scene plays there, and does not change
   assert.deepEqual(drop(objs, "x", 3, 3, w), { edits: [], kept: [{ link: inSet("quay"), file: "by", kept: { why: "scene", by: "sc" } }], misfits: [] });
   assert.deepEqual(drop(objs, "y", 3, 3, w).edits, [{ link: inSet("quay"), file: "both", on: false }], "a Set of its own goes");
 });
+
+test("a file that takes another one's place gets its links, and the other loses them", () => {
+  const objs = [area("a", content("s1"), 0, 0), area("ok", status("ok"), 0, 0, 1.2, 1.2), put("x", "p1", 0.4, 0.4)], to = (f: string, os = objs) => planDrop(os, os.map((o) => (o.id === "x" ? { ...o, file: f } : o)), ["x"], [], W);
+  const s1 = content("s1"), w = world(...FILES.map((f) => (f.id === "p4" ? { ...f, values: { status: "ok" } } : f)));
+  assert.deepEqual(planDrop([...objs.slice(0, 2), put("x", "p4", 0.4, 0.4)], [...objs.slice(0, 2), put("x", "p5", 0.4, 0.4)], ["x"], [], w).edits, [
+    { link: s1, file: "p4", on: false }, { link: status("ok"), file: "p4", on: false }, { link: s1, file: "p5", on: true }, { link: status("ok"), file: "p5", on: true }]);
+  assert.deepEqual(to("p5", [area("a", s1, 0, 0), put("x", "p4", 0.4, 0.4), put("again", "p4", 0.7, 0.7)]).edits, [{ link: s1, file: "p5", on: true }], "it stands there a second time");
+  const used = to("p5", [area("a", s1, 0, 0), put("x", "p2", 0.4, 0.4)]);
+  assert.deepEqual([used.edits.length, used.kept], [1, [{ link: s1, file: "p2", kept: { why: "progression", by: "prog" } }]], "what the shot uses stays");
+  assert.equal(to("hall", [area("a", s1, 0, 0), put("x", "p4", 0.4, 0.4)]).misfits[0].why, "type", "one the area does not take is said, though the area is not new to the object");
+});

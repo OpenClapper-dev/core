@@ -43,6 +43,8 @@ const EVERYWHERE = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
 const NEW_AREA = { w: 0.8, h: 0.5 };
 /** A list in a menu is no longer than this. */
 const LISTED = 12;
+/** The placed files whose menu makes an area of them: the ones other files are gathered under. */
+const AREA_OF: readonly string[] = ["shot", "set", "location"];
 const AREA_TOOL = [{ id: "area", icon: "window", label: "Area" }] as const;
 type ToolKey = Parameters<typeof keyFor<"board">>[1];
 
@@ -162,6 +164,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       ...link, ...(link.length ? [{ separator: true } as const] : []),
       ...(x && !opensHere(x.type) ? [] : [{ id: "open", label: "Open", icon: "external", disabled: !x, run: () => open(o) } as const]),
       ...(held ? [] : [{ id: "replace", label: "Replace with…", icon: "refresh", run: () => replace(o.id) } as const]),
+      ...(!held && x && AREA_OF.includes(x.type) ? [{ id: "areaof", label: "Make an area of it", icon: "window", run: () => { const l = firstLink(x, placing.defs); if (l) areaOf(o.id, l); } } as const] : []),
       ...(getOutside() ? [] : [{ id: "files", label: "Show in Files", icon: "folder-open", disabled: !x, run: () => { if (x) showInFiles(x, map); } } as const]),
       ...(o.file && timesOf(o.file) > 1 ? [{ id: "next", label: "Go to the next place", icon: "arrow-right", kbd: locked ? undefined : keyFor("board", "nextPlace"), run: () => nextPlace(o) } as const] : []),
       ...(free.length && !locked ? [{ id: "unlink", label: "Remove the link", icon: "close", run: () => relink(free.map((l) => ({ link: l, file: o.file!, on: false }))) } as const] : []),
@@ -237,15 +240,27 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     setSel(os.map((o) => o.id));
     landed(before, os.map((o) => o.id), []);
   };
+  const newArea = (at: { x: number; y: number; w: number; h: number; link?: AreaLink; group?: string }): DrawObject => {
+    const names = now.current.objects.filter((o) => o.kind === "area").map((o) => o.name);
+    return toStore({ id: newId("a"), kind: "area", name: names.includes("Area") ? nextName("Area", names) : "Area", ...at, stroke: 0, width: 0, opacity: 1, visible: true, locked: false }, BOARD_REACH);
+  };
   /** An area over the box that was drawn, under what is in it; a click makes one of a usual size. */
   const makeArea = (pts: P[]) => {
     const [a, b] = [pts[0], pts[pts.length - 1]], least = AREA_LEAST / BOARD_UNIT, w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]), tiny = w < 0.02 && h < 0.02;
-    const names = now.current.objects.filter((o) => o.kind === "area").map((o) => o.name);
-    const o = toStore({ id: newId("a"), kind: "area", name: names.includes("Area") ? nextName("Area", names) : "Area", x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), ...(tiny ? NEW_AREA : { w: Math.max(w, least), h: Math.max(h, least) }), stroke: 0, width: 0, opacity: 1, visible: true, locked: false }, BOARD_REACH);
+    const o = newArea({ x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), ...(tiny ? NEW_AREA : { w: Math.max(w, least), h: Math.max(h, least) }) });
     const os = [...now.current.objects];
     os.splice(areaPlace(os, o), 0, o);
     change({ objects: os });
     draw.setTool("select"); onSelect([o.id], "surface");
+  };
+  /** A placed file as an area that stands for it, around the same middle: in the areas the file was in it still is. No drop, so no link changes. */
+  const areaOf = (id: string, link: AreaLink) => {
+    const os = [...now.current.objects], at = os.findIndex((o) => o.id === id), was = os[at], w = Math.max(NEW_AREA.w, was.w), h = Math.max(NEW_AREA.h, was.h);
+    const o = newArea({ x: was.x + (was.w - w) / 2, y: was.y + (was.h - h) / 2, w, h, link, ...(was.group ? { group: was.group } : {}) });
+    os.splice(at, 1);
+    os.splice(was.group ? at : areaPlace(os, o), 0, o);
+    steps.begin(); change({ objects: os }); steps.end();
+    onSelect([o.id], "surface");
   };
   /** The file asked for was chosen: where one panel shows at a time, what it was chosen for is back in front. */
   const answered = () => { if (sheets && asking) setPanels(dockShow(panels, "properties")); setAsking(null); };
@@ -261,7 +276,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const setThrough = (id: string, through: Through | undefined) => alter(id, (o) => { const n = { ...o, through }, a = placedOf(n, placing).aspect; return a === null ? n : fitFile(n, a); });
   /** Another file in the same place: as wide, or as high where its picture is upright and the other was not. */
   const swap = (id: string, file: string) => {
-    const before = objects.filter((o) => o.id !== id);
+    const before = objects;
     alter(id, ({ through: _was, ...o }) => {
       const s = placedSize(placed({ file }).aspect ?? 4 / 3), k = Math.max(o.w, o.h) / Math.max(s.w, s.h), w = s.w * k, h = s.h * k;
       return { ...o, file, x: o.x + (o.w - w) / 2, y: o.y + (o.h - h) / 2, w, h };

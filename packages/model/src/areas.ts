@@ -229,20 +229,18 @@ export interface DropPlan {
 /**
  * What a drop changes: `moved` were dropped (or are new), `carried` went along with an area. A file gets the links of the
  * areas it has come into and loses those of the areas it has left. One that stays in its area is left as it is, also where
- * the files say something else by now. An area that stands for a file is that file.
+ * the files say something else by now. An area that stands for a file is that file. An object that has another file now
+ * (Replace with…) took that one's place: the old file has left, the new one has come.
  */
 export function planDrop(before: readonly AreaObject[], after: readonly AreaObject[], moved: readonly string[], carried: readonly string[], world: LinkWorld): DropPlan {
   const was = placesIn(before), is = placesIn(after), had = new Map(before.map((o) => [o.id, o])), plan: DropPlan = { edits: [], kept: [], misfits: [] };
   const keysIn = (o: AreaObject, f: LinkFile, p: typeof is) => new Map(wanted(o, f, p.areasOf(o), world).map((w) => [linkKey(w.link), w.link]));
   const along = new Set(carried), all = new Set([...moved, ...carried]), done = new Set<string>();
   const edit = (link: AreaLink, file: string, on: boolean) => { const k = `${on} ${linkKey(link)} ${file}`; if (!done.has(k)) { done.add(k); plan.edits.push({ link, file, on }); } };
-  for (const o of after) {
-    if (!all.has(o.id) && !(o.group && all.has(o.group))) continue;
-    const id = fileBehind(o), f = id ? world.files.get(id) : undefined;
-    if (!f) continue;
-    const old = had.get(o.id), left = old ? keysIn(old, f, was) : new Map<string, AreaLink>(), now = keysIn(o, f, is);
+  /** A file is out of the areas these links are of; `now`: those it is still in by the same object. */
+  const leave = (f: LinkFile, o: AreaObject, left: ReadonlyMap<string, AreaLink>, now?: ReadonlyMap<string, AreaLink>) => {
     for (const [key, link] of left) {
-      if (now.has(key) || !isLinked(link, f, world)) continue;
+      if (now?.has(key) || !isLinked(link, f, world)) continue;
       const again = after.some((x) => x.id !== o.id && fileBehind(x) === f.id && keysIn(x, f, is).has(key)), scene = linkedByScene(link, f, world);
       // Its own Set goes; what follows from its scene cannot.
       if (scene && !again && linkedItself(link, f, world)) edit(link, f.id, false);
@@ -250,6 +248,15 @@ export function planDrop(before: readonly AreaObject[], after: readonly AreaObje
       if (!kept) edit(link, f.id, false);
       else if (!plan.kept.some((k) => k.file === f.id && linkKey(k.link) === key)) plan.kept.push({ link, file: f.id, kept });
     }
+  };
+  for (const o of after) {
+    if (!all.has(o.id) && !(o.group && all.has(o.group))) continue;
+    const id = fileBehind(o), f = id ? world.files.get(id) : undefined, before_ = had.get(o.id), oldId = before_ ? fileBehind(before_) : null;
+    const gone = before_ && oldId && oldId !== id ? world.files.get(oldId) : undefined, old = oldId === id ? before_ : undefined;
+    if (gone) leave(gone, o, keysIn(before_!, gone, was));
+    if (!f) continue;
+    const left = old ? keysIn(old, f, was) : new Map<string, AreaLink>(), now = keysIn(o, f, is);
+    leave(f, o, left, now);
     for (const [key, link] of now) if (!left.has(key) && !isLinked(link, f, world)) edit(link, f.id, true);
     if (now.size || along.has(o.id)) continue;
     const old_ = new Set(old ? was.areasOf(old).map((a) => a.id) : []);
