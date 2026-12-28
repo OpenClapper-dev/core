@@ -12,6 +12,8 @@
   "dependencies": {
     "@openclapper/design": "workspace:*",
     "@openclapper/draw": "workspace:*",
+    "@openclapper/ext-flows": "workspace:*",
+    "@openclapper/ext-hardware": "workspace:*",
     "@openclapper/model": "workspace:*",
     "preact": "^10.27.0"
   },

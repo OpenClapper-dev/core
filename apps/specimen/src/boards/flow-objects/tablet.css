@@ -1,0 +1,96 @@
+/* The tablet stand-ins of the flow-objects board (#616, #631). Prefix fot-. 1 px is 1 dp; `--fs` is Android's font
+   scale on the tablet (1.3): caption 13, small 15, body 17, title 20 dp times it. Touch targets 48 dp, control borders
+   2 dp. No hover: a tablet has none; pressed is the feedback. */
+.fot { --fs: 1.3; --cap: calc(13px * var(--fs)); --sm: calc(15px * var(--fs)); --bd: calc(17px * var(--fs)); --ti: calc(20px * var(--fs));
+  position: relative; display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; background: var(--surface-sunken); color: var(--text); font: var(--weight-regular) var(--bd)/1.4 var(--font-sans); }
+.fot button { font-family: inherit; cursor: pointer; }
+.fot .oc-m-tabs { flex: none; }
+.fot-grow { flex: 1; }
+.fot-hd { flex: none; display: flex; align-items: center; gap: 2px; min-height: 64px; box-sizing: border-box; padding: 0 4px; border-bottom: 2px solid var(--border-control); background: var(--surface); }
+.fot-hd__t { flex: 1; min-width: 0; padding: 6px 8px; }
+.fot-hd__t strong { display: block; font: var(--weight-bold) var(--ti)/1.3 var(--font-sans); }
+.fot-hd__t span { display: block; color: var(--text-secondary); font-size: var(--cap); line-height: 1.4; }
+.fot-ib { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--text); }
+.fot-ib:active { background: var(--surface-pressed); }
+.fot-ib.is-on { background: var(--accent); color: var(--text-on-accent); }
+.fot-ib.is-accent { color: var(--accent); }
+.fot-ib:focus-visible, .fot-ms:focus-visible, .fot-btn:focus-visible, .fot-seg button:focus-visible, .fot-label__text:focus-visible, .fot-head__fold:focus-visible { outline: 0; box-shadow: var(--ring); }
+.fot-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 60px; box-sizing: border-box; padding: 4px 12px; border-bottom: 1px solid var(--border-divider); background: var(--surface); }
+.fot-seg { display: inline-flex; border: 2px solid var(--border-control); border-radius: 12px; overflow: hidden; }
+.fot-seg button { min-height: 44px; padding: 0 14px; border: 0; background: var(--surface); color: var(--text); font: var(--weight-regular) var(--sm)/1.2 var(--font-sans); }
+.fot-seg button + button { border-left: 2px solid var(--border-control); }
+.fot-seg button.is-on { background: var(--accent-tint); font-weight: var(--weight-bold); box-shadow: inset 0 0 0 2px var(--accent); }
+.fot-seg button:active { background: var(--surface-pressed); }
+.fot-time { font: var(--weight-bold) var(--sm)/1 var(--font-mono); font-variant-numeric: tabular-nums; }
+.fot-btn { flex: none; min-height: 52px; box-sizing: border-box; padding: 0 16px; border: 2px solid var(--text); border-radius: 12px; background: var(--text); color: var(--surface); font: var(--weight-bold) var(--sm)/1.2 var(--font-sans); }
+.fot-btn:active { background: var(--text-secondary); border-color: var(--text-secondary); }
+
+/* Solo is on: one band over the lanes and the stage, with the way out. */
+.fot-solo { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 16px; border-bottom: 2px solid var(--warning); background: var(--warning-tint); color: var(--text); font-size: var(--sm); line-height: 1.35; }
+.fot-solo > span { flex: 1; min-width: 0; }
+.fot-solo b { display: block; font-size: var(--bd); }
+
+/* The lanes: a label with the name, the device and, at finger size, Mute and Solo. */
+.fot-main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--surface); }
+.fot-lanes { --kf: 22px; --lw: 288px; display: block; min-width: 0; padding: 0; user-select: none; }
+.fot-lanes.is-narrow { --lw: 196px; }
+.fot-row { display: grid; grid-template-columns: var(--lw) 1fr; min-height: 68px; border-bottom: 1px solid var(--border-divider); --track-c: var(--text-secondary); }
+.fot-ruler { min-height: 36px; position: sticky; top: 0; z-index: 5; background: var(--surface); }
+.fot-ruler .fl-tick { font-size: var(--cap); }
+.fot-label { position: relative; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 0 8px 0 0; border-right: 1px solid var(--border-divider); box-shadow: inset 5px 0 0 var(--track-c); }
+.fot-ruler > .fot-label, .fot-head > .fot-label { box-shadow: none; }
+.fot-label.in-group { margin-left: 14px; }
+.fot-label.in-group::before { content: ""; position: absolute; left: -9px; top: -1px; bottom: -1px; border-left: 3px solid var(--accent); }
+.fot-label.in-group.is-last::before { bottom: 10px; width: 8px; border-bottom: 3px solid var(--accent); border-bottom-left-radius: 5px; }
+.fot-label__text { flex: 1; min-width: 0; align-self: stretch; display: grid; align-content: center; gap: 2px; padding: 4px 4px 4px 14px; border: 0; background: none; color: var(--text); text-align: left; }
+.fot-label__text:active { background: var(--surface-pressed); }
+.fot-label__text b { overflow: hidden; font: var(--weight-bold) var(--sm)/1.25 var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.fot-label__text span { overflow: hidden; color: var(--text-secondary); font-size: var(--cap); line-height: 1.25; white-space: nowrap; text-overflow: ellipsis; }
+.fot-ms { flex: none; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 2px solid var(--border-control); border-radius: 12px; background: var(--surface); color: var(--text); font: var(--weight-bold) var(--bd)/1 var(--font-sans); }
+.fot-ms:active { background: var(--surface-pressed); }
+.fot-ms.is-mute[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--surface); }
+.fot-ms.is-mute.is-some { border: 3px dashed var(--text); }
+.fot-ms.is-solo[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
+.fot-lane { min-width: 0; }
+.fot-head { min-height: 56px; background: var(--surface-sunken); }
+.fot-head__fold { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 8px; border: 0; background: none; color: var(--text); text-align: left; }
+.fot-head__fold:active { background: var(--surface-pressed); }
+.fot-head__fold b { overflow: hidden; font: var(--weight-bold) var(--bd)/1.2 var(--font-sans); white-space: nowrap; text-overflow: ellipsis; }
+.fot-head__lane { display: flex; align-items: center; padding: 0 14px; color: var(--text-secondary); font-size: var(--sm); }
+
+/* The stage, read only, and the mini timeline under it. */
+.fot-stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fot-stage .fl-st__fit { padding: 8px; }
+.fot-mini { flex: none; position: relative; display: grid; gap: 3px; margin: 0 12px; padding: 12px 0; min-height: 48px; box-sizing: border-box; border-top: 1px solid var(--border-divider); }
+.fot-mini > span { position: relative; height: 8px; --track-c: var(--text-secondary); }
+.fot-mini i { position: absolute; top: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--track-c); }
+.fot-mini > b { position: absolute; top: 4px; bottom: 4px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--accent); }
+
+/* A remote beside the flow: under it when the tablet is upright. */
+.fot-remote { flex: none; height: 36%; display: flex; flex-direction: column; border-top: 2px solid var(--border-control); background: var(--surface); }
+.fot-remote > header { flex: none; display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 0 4px 0 16px; border-bottom: 1px solid var(--border-divider); }
+.fot-remote > header strong { font: var(--weight-bold) var(--bd)/1.2 var(--font-sans); }
+.fot-remote__cards { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 12px; overflow: auto; }
+.fot-card { display: grid; align-content: start; gap: 14px; padding: 14px 16px; border: 2px solid var(--border-control); border-radius: 12px; box-shadow: inset 5px 0 0 var(--track-c); }
+.fot-card__head b { display: block; font: var(--weight-bold) var(--bd)/1.2 var(--font-sans); }
+.fot-card__head span { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: var(--cap); }
+.fot-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--success); }
+.fot-card label { display: grid; gap: 4px; }
+.fot-card label > span { display: flex; justify-content: space-between; font-size: var(--sm); }
+.fot-card label b { font: var(--weight-bold) var(--sm)/1.4 var(--font-mono); }
+.fot-card input[type="range"] { width: 100%; height: 48px; margin: 0; accent-color: var(--accent); }
+
+/* A track's sheet. */
+.fot-sheet { display: grid; gap: 4px; padding: 0 20px 8px; font-size: var(--bd); }
+.fot-sheet__of { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; color: var(--text-secondary); font-size: var(--sm); }
+.fot-sheet dl { display: flex; gap: 12px; margin: 0; min-height: 48px; align-items: center; }
+.fot-sheet dt { color: var(--text-secondary); }
+.fot-sheet dd { margin: 0; font-weight: var(--weight-bold); }
+.fot-toggle { display: flex; align-items: center; gap: 12px; min-height: 64px; border-top: 1px solid var(--border-divider); }
+.fot-toggle > span { flex: 1; display: grid; }
+.fot-toggle small { color: var(--text-secondary); font-size: var(--cap); }
+.fot-toggle input { appearance: none; position: relative; flex: none; width: 60px; height: 34px; margin: 0; border: 2px solid var(--border-control); border-radius: 17px; background: var(--surface); cursor: pointer; }
+.fot-toggle input::before { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: var(--text-secondary); }
+.fot-toggle input:checked { border-color: var(--accent); background: var(--accent); }
+.fot-toggle input:checked::before { left: 29px; background: var(--text-on-accent); }
+.fot-toggle input:focus-visible { outline: 0; box-shadow: var(--ring); }

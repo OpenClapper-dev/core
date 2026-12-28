@@ -172,6 +172,12 @@ importers:
       '@openclapper/draw':
         specifier: workspace:*
         version: link:../../packages/draw
+      '@openclapper/ext-flows':
+        specifier: workspace:*
+        version: link:../../packages/ext-flows
+      '@openclapper/ext-hardware':
+        specifier: workspace:*
+        version: link:../../packages/ext-hardware
       '@openclapper/model':
         specifier: workspace:*
         version: link:../../packages/model
