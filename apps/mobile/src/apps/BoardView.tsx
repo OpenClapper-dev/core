@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
 import type { FileRec } from "../api";
@@ -6,7 +6,8 @@ import type { Shelf } from "../browse/parts";
 import { renderSource, useSource } from "../media/cache";
 import { libraryFile, loadLibrary } from "../media/library";
 import { Block, Button, Header, Hint, Layers, Screen, toast, useTheme } from "../ui";
-import { FilePage, hasPage, PAGES } from "./FilePage";
+import type { FilePage } from "./FilePage";
+import { hasPage, PAGES } from "./pages";
 import { EditorWeb } from "./SketchView";
 
 /**
@@ -30,9 +31,10 @@ export function BoardPage({ board, shelf, back, onEdit }: { board: FileRec; shel
 
 /**
  * The board's editor, and over it the pages of the files it leads to: a double tap or Open on a placed file asks for one
- * (`editorMessage`), and back returns to the board, which stays open below and keeps its lock.
+ * (`editorMessage`), and back returns to the board, which stays open below and keeps its lock. `Page` is
+ * handed in: a file's page opens the board, and the board opens files' pages.
  */
-export function BoardWeb({ board, shelf, active, onClose }: { board: FileRec; shelf: Shelf; active: boolean; onClose: () => void }) {
+export function BoardWeb({ Page, board, shelf, active, onClose }: { Page: ComponentType<Parameters<typeof FilePage>[0]>; board: FileRec; shelf: Shelf; active: boolean; onClose: () => void }) {
   const [over, setOver] = useState<string[]>([]);
   const open = async (id: string) => {
     // Placed a moment ago on another device: this one does not know it yet.
@@ -50,7 +52,7 @@ export function BoardWeb({ board, shelf, active, onClose }: { board: FileRec; sh
   return (
     <Layers>
       <EditorWeb type="board" id={board.id} name={shelf.names.label(board)} active={active && !pages.length} opens={PAGES.filter((t) => t !== "board")} onOpen={(id) => void open(id)} onClose={onClose} />
-      {pages.map((f, i) => <FilePage key={i} f={f} shelf={shelf} active={active && i === pages.length - 1} back={pop} go={(id) => setOver((st) => st.map((x) => (x === f.id ? id : x)))} open={next} />)}
+      {pages.map((f, i) => <Page key={i} f={f} shelf={shelf} active={active && i === pages.length - 1} back={pop} go={(id) => setOver((st) => st.map((x) => (x === f.id ? id : x)))} open={next} />)}
     </Layers>
   );
 }

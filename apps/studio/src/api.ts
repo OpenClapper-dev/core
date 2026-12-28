@@ -42,6 +42,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+// The page is going away: only a request marked for it outlives the page, and all of them together carry at most 64 KiB.
+let away = false;
+if (typeof window !== "undefined") { window.addEventListener("pagehide", () => { away = true; }, { capture: true }); window.addEventListener("pageshow", () => { away = false; }); }
+/** Whether the page is going away: a save then neither waits for the one before it nor for an answer. */
+export const goingAway = () => away;
+const LAST = 60_000;
+/** Whether a save of this size still arrives when the page goes away. */
+export const lastSaveFits = (json: string) => new TextEncoder().encode(json).byteLength <= LAST;
+const lasting = (json: string): RequestInit => (away && lastSaveFits(json) ? { keepalive: true } : {});
+
 export const get = <T>(path: string) => request<T>(path);
 export const send = <T>(method: string, path: string, body?: unknown) =>
   request<T>(path, { method, headers: body === undefined ? undefined : { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -164,7 +174,7 @@ export const fetchBreakdown = (id: string) => get<{ breakdown: Breakdown | null 
 /** Applies a reviewed plan, whole or not at all; 409 with `problems` when the project changed since. Safe to send again: the plan's id is done once. */
 export const breakDown = (id: string, checkpoint: string, plan: BreakdownPlan) => send<{ breakdown: Breakdown }>("POST", `/api/files/${id}/checkpoints/${checkpoint}/breakdown`, plan).then((x) => x.breakdown);
 export interface Problem { file: string; name: string; reason: string }
-export const undoBreakdown = (id: string, breakdown: string) => send<{ breakdown: Breakdown | null; binned: number; restored: number; changed: number; left: number }>("DELETE", `/api/files/${id}/breakdown/${breakdown}`);
+export const undoBreakdown = (id: string, breakdown: string) => send<{ breakdown: Breakdown | null; binned: number; restored: number; changed: number; left: number; kept: number }>("DELETE", `/api/files/${id}/breakdown/${breakdown}`);
 
 // ---------- Sketches and the edit lock (docs/features/sketch.md) ----------
 
@@ -181,8 +191,10 @@ export const releaseLock = (id: string, holder: string) =>
 export const locksLeft = new LocksLeft(releaseLock, { getItem: (k) => sessionStorage.getItem(k), setItem: (k, v) => sessionStorage.setItem(k, v), removeItem: (k) => sessionStorage.removeItem(k) }, { shown: () => pageShown(window) });
 if (typeof window !== "undefined") window.addEventListener("pageshow", (e) => { if (e.persisted) locksLeft.back(); });
 /** A save that holds the lock: the window's token goes along. */
-export const putFileLocked = (id: string, body: Record<string, unknown>, holder: string) =>
-  request<{ file: FileRec }>(`/api/files/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: JSON.stringify(body) }).then((x) => x.file);
+export const putFileLocked = (id: string, body: Record<string, unknown>, holder: string) => {
+  const json = JSON.stringify(body);
+  return request<{ file: FileRec }>(`/api/files/${id}`, { method: "PUT", headers: { "content-type": "application/json", "x-lock-holder": holder }, body: json, ...lasting(json) }).then((x) => x.file);
+};
 /** The render or thumbnail of a sketch or a board. */
 export const putRender = (id: string, part: "render" | "thumbnail", image: Blob, holder: string) =>
   request<{ file: FileRec }>(`/api/files/${id}/render/${part}`, { method: "PUT", headers: { "content-type": image.type || "application/octet-stream", "x-lock-holder": holder }, body: image }).then((x) => x.file);

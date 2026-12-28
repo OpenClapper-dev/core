@@ -353,7 +353,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
    * The files of one root: `project_id`, or `home=1`. Without more, every live file that is not
    * internal (`internal=1`: internal files too). `container` (an id, or `top`), `type` (comma-separated), `q` (in the name) and
    * `internal_of` narrow it; `bin=1` lists the bin's entries instead, newest first, each with how
-   * many files went along (`binned_with`); `body=1` adds the bodies, `refs=1` each file's references.
+   * many files went along (`binned_with`); `body=1` adds the bodies (but a script's, whose whole
+   * text would be in every read of a project: that one is read by itself), `refs=1` each file's references.
    * A photo comes with its facts (`photo`). `limit` (at most 2000) and `offset` page the list; `more`
    * says whether files follow.
    */
@@ -387,7 +388,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const offset = Math.max(0, Number(q.get("offset")) || 0);
     const page = limit === null || text ? "" : ` LIMIT ${limit + 1} OFFSET ${offset}`;
     const { results: all } = await env.DB.prepare(
-      `SELECT ${COLS}, ${PHOTO_COLS}${withBody ? ", f.body" : ""}${bin ? ", (SELECT count(*) FROM files x WHERE x.deleted_with = f.id AND x.deleted_at IS NOT NULL) AS binned_with" : ""}
+      `SELECT ${COLS}, ${PHOTO_COLS}${withBody ? ", CASE WHEN f.type = 'script' THEN NULL ELSE f.body END AS body" : ""}${bin ? ", (SELECT count(*) FROM files x WHERE x.deleted_with = f.id AND x.deleted_at IS NOT NULL) AS binned_with" : ""}
        FROM files f ${PHOTO_JOIN} WHERE ${where.join(" AND ")} ORDER BY ${bin ? "f.deleted_at DESC, f.id" : "f.name COLLATE NOCASE, f.id"}${page}`,
     ).bind(...binds).all<FileRow>();
     let found = all;
@@ -399,7 +400,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const more = limit !== null && found.length > limit;
     const results = more ? found.slice(0, limit) : found;
     const values = q.get("values") === "1" ? await valuesOf(env, results.map((f) => f.id)) : null;
-    const out = (f: FileRow) => (values ? { ...toApi(f, withBody), values: values.get(f.id) ?? {} } : toApi(f, withBody));
+    const out = (f: FileRow) => { const x = toApi(f, withBody && f.type !== "script"); return values ? { ...x, values: values.get(f.id) ?? {} } : x; };
     if (q.get("refs") !== "1") return json({ files: results.map(out), more });
     // One query for the references of everything listed, whatever the count.
     const refs = (await env.DB.prepare(

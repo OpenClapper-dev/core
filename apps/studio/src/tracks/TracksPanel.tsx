@@ -38,7 +38,8 @@ function Head({ clock, scale, from, scrub, follow }: { clock: Clock; scale: numb
 export function useScale(ed: Editor) {
   const pane = useRef<HTMLDivElement>(null), [scale, setScale] = useState(60);
   const put = (v: number) => setScale(clamp(v, SCALE.min, SCALE.max));
-  const fit = () => { const w = pane.current?.clientWidth; if (w) put((w - HEAD - 2 * PAD - 60) / Math.max(1, (lengthOf(ed.body) || 6000) / 1000)); };
+  // In a narrow panel the clips stay wide enough to take hold of, and the tracks scroll.
+  const fit = () => { const w = pane.current?.clientWidth; if (w) put(Math.max(260, w - HEAD - 2 * PAD - 60) / Math.max(1, (lengthOf(ed.body) || 6000) / 1000)); };
   useEffect(() => { const el = pane.current; if (el) viewOf(el).requestAnimationFrame(fit); }, [ed.file?.id]);
   return { pane, scale, put, fit };
 }
@@ -288,8 +289,9 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
 /** The panel's own row: play, the time, what is done at the playhead, how it behaves, the scale. */
 export function TracksBar({ ed, at }: { ed: Editor; at: Scale }) {
   const { clock, readonly, draw } = ed, on = usePlaying(clock), empty = !lengthOf(ed.body), [loop, setLoop] = useState(clock.loop);
+  // In a narrow place (the Files panel open beside it) the words go, so there is room for the tracks.
   return (
-    <div className="tk-bar">
+    <div className="tk-barbox"><div className="tk-bar">
       <Button size="sm" variant="quiet" icon="skip-back" label={tip("To the start", "tracks", "start")} disabled={empty} onClick={() => ed.seek(0)} />
       <Button size="sm" variant="primary" icon={on ? "pause" : "play"} label={tip(on ? "Pause" : "Play", "tracks", "play")} disabled={empty} onClick={() => clock.toggle()} />
       <Button size="sm" variant="quiet" icon="repeat" selected={loop} aria-pressed={loop} label="Loop" onClick={() => { clock.setLoop(!loop); setLoop(!loop); }} />
@@ -302,14 +304,14 @@ export function TracksBar({ ed, at }: { ed: Editor; at: Scale }) {
         <Button size="sm" variant="quiet" icon="bookmark" label={tip("Chapter", "tracks", "chapter")} selected={!!ed.one?.chapter} disabled={readonly || !ed.one} onClick={() => ed.chapter()} />
       </>}
       <span className="tk-bar__sep" />
-      <Button size="sm" variant="quiet" icon="link" selected={ed.together} aria-pressed={ed.together} title="On: clips that touch stay a sequence. Moving, pulling or deleting one takes the ones after it along" onClick={() => ed.setTogether(!ed.together)}>Keep together</Button>
-      <Button size="sm" variant="quiet" icon="crosshair" selected={draw.snap} aria-pressed={draw.snap} title={`${keyFor("tracks", "noSnap")} held: off`} onClick={() => draw.setSnap(!draw.snap)}>Snap</Button>
+      <Button size="sm" variant="quiet" icon="link" selected={ed.together} aria-pressed={ed.together} title="Keep together. On: clips that touch stay a sequence. Moving, pulling or deleting one takes the ones after it along" aria-label="Keep together" onClick={() => ed.setTogether(!ed.together)}><span className="tk-word">Keep together</span></Button>
+      <Button size="sm" variant="quiet" icon="crosshair" selected={draw.snap} aria-pressed={draw.snap} title={`Snap. ${keyFor("tracks", "noSnap")} held: off`} aria-label="Snap" onClick={() => draw.setSnap(!draw.snap)}><span className="tk-word">Snap</span></Button>
       <span className="tk-bar__grow" />
-      <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="clock" iconAfter="chevron-down">New clips {time(ed.ms)}</Button>}>
+      <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="clock" iconAfter="chevron-down" title="How long new clips last"><span className="tk-word tk-word--less">New clips</span> {time(ed.ms)}</Button>}>
         <span className="sh-bar">For your account <NumberInput size="sm" commitOnBlur aria-label="Length of new clips" value={ed.ms / 1000} unit="s" min={STEP_MS / 1000} max={CLIP_MS.max / 1000} step={0.5} style={{ width: 96 }} onChange={(v) => ed.setMs(v * 1000)} /></span>
       </Popover>
       <Button size="sm" variant="quiet" icon="arrows-horizontal" label="Fit everything into the width" onClick={at.fit} />
       <span className="tk-bar__zoom" title={tip("Zoom", "tracks", "zoom")}><Icon name="zoom-out" size={12} /><Slider aria-label="Zoom of the tracks" min={0} max={100} step={1} value={Math.round((100 * Math.log(at.scale / SCALE.min)) / Math.log(SCALE.max / SCALE.min))} onChange={(v) => at.put(SCALE.min * (SCALE.max / SCALE.min) ** (v / 100))} /><Icon name="zoom-in" size={12} /></span>
-    </div>
+    </div></div>
   );
 }

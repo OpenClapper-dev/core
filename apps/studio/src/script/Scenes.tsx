@@ -4,7 +4,7 @@ import { cx, Icon, useSort, type IconName } from "@openclapper/design";
 import { BREAKDOWN_LABELS, systemProperty, type Scene, type SceneMark } from "@openclapper/model";
 
 const LABELS = new Map(["scene.side", "scene.time"].flatMap((k) => systemProperty(k)!.def.options!.map((o) => [o.id, o.label] as const)));
-const MARKS: Record<SceneMark, [IconName, string]> = { same: ["check", "Broken down"], changed: ["edit", "Changed since it was broken down"], new: ["star", "New since the last breakdown"] };
+const MARKS: Record<SceneMark, [IconName, string]> = { same: ["check", "Broken down"], changed: ["edit", "Changed since it was broken down"], new: ["star", "No scene file: new since the last breakdown, or its file was deleted"] };
 export function Scenes({ scenes, current, marks, onGo, onMove, onMenu }: { scenes: readonly Scene[]; current: string | null; /** Where each stands since the last breakdown; none before the first. */ marks?: ReadonlyMap<string, SceneMark>; onMenu?: (s: Scene, e: MouseEvent) => void; onGo: (s: Scene) => void; /** None: the script is read only. */ onMove?: (from: number, to: number) => void }) {
   const list = useRef<HTMLOListElement>(null), sort = useSort("y", (a, b) => onMove?.(a, b));
   // The current scene stays in sight while one writes.

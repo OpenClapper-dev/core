@@ -1,4 +1,5 @@
 import type { ComponentChildren, JSX } from "preact";
+import { useEffect, useRef } from "preact/hooks";
 import { Button } from "../actions/Button";
 import { cx } from "../util";
 
@@ -13,9 +14,12 @@ export interface DialogProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "t
 }
 
 export function Dialog({ title, footer, onClose, fixed, children, className, ...rest }: DialogProps) {
+  const box = useRef<HTMLDivElement>(null);
+  // The keys are the dialog's from the start (Esc, Tab), also where no field of it takes the focus.
+  useEffect(() => { const el = box.current; if (el && !el.contains(el.ownerDocument.activeElement)) el.focus({ preventScroll: true }); }, []);
   return (
     <div className={cx("oc-scrim", fixed && "oc-scrim--fixed")} onKeyDown={(e) => { if (e.key === "Escape" && onClose) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined} className={cx("oc-dialog", className)} {...rest}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined} className={cx("oc-dialog", className)} {...rest}>
         <div className="oc-dialog__head"><span className="oc-dialog__title">{title}</span>{onClose && <Button variant="quiet" size="sm" icon="close" label="Close" onClick={onClose} />}</div>
         <div className="oc-dialog__body">{children}</div>
         {footer && <div className="oc-dialog__foot">{footer}</div>}

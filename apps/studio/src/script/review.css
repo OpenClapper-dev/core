@@ -1,6 +1,8 @@
 /* The review of a breakdown: the rows at the left, the checkpoint's text at the right. */
 .sr { flex: 1; min-height: 0; height: 100%; }
 .sr > .oc-split__pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+/* In a narrow window the text keeps its share; the rows put their choice below. */
+.sr > .oc-split__pane:first-child { max-width: calc(100% - 300px); }
 .sr-list { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; container-type: inline-size; background: var(--surface); }
 .sr-list > .oc-banner { margin: var(--space-3); }
 .sr-problems { margin: var(--space-2) 0 0; padding-left: 1.5em; }

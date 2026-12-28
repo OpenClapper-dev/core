@@ -83,11 +83,12 @@ declare global { interface Window { /** For the app around the page: closes the 
 
 /**
  * The app closes its web view without a word to the page (no `pagehide`): it asks first, the editor goes as a window
- * does, and the app is told once `last` has saved what is left.
+ * does, and the app is told once `last` has saved what is left. Android's back closes the keyboard but leaves the
+ * field: what is being typed is put in first, as a press on something else would.
  */
 function useClosing(last: () => Promise<unknown>): boolean {
   const [closing, setClosing] = useState(false);
-  useEffect(() => { window.openclapperClose = () => setClosing(true); return () => { delete window.openclapperClose; }; }, []);
+  useEffect(() => { window.openclapperClose = () => { (document.activeElement as HTMLElement | null)?.blur(); setTimeout(() => setClosing(true)); }; return () => { delete window.openclapperClose; }; }, []);
   useEffect(() => { if (closing) void last().then(() => window.ReactNativeWebView?.postMessage("closed")); }, [closing]);
   return closing;
 }

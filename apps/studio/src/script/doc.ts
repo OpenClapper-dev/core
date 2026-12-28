@@ -6,10 +6,11 @@ import type { SavedState } from "@openclapper/design";
 import { History } from "@openclapper/draw";
 import { caret, emptyScript, scriptRefs, type Edited, type ScriptBody, type Span } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { ApiError } from "../api";
+import * as api from "../api";
 import * as store from "../files";
 import { toastError } from "../hosts";
 import type { EditLock } from "../lock";
+import { keepScript } from "./rescue";
 import type { ScriptSurface } from "./surface";
 
 /** Saved this long after the last change, and while one goes on writing at least this often. */
@@ -23,8 +24,8 @@ export const bodyOf = (f: { body?: Record<string, unknown> }): ScriptBody => { c
 interface State { body: ScriptBody; sel: Span }
 export type ScriptDoc = ReturnType<typeof useScriptDoc>;
 
-export function useScriptDoc(f: FileRec, projectId: string, lockRef: { current: EditLock | null }) {
-  const [body, setBody] = useState(() => bodyOf(f)), [saved, setSaved] = useState<SavedState>("saved");
+export function useScriptDoc(f: FileRec, text: ScriptBody, projectId: string, lockRef: { current: EditLock | null }) {
+  const [body, setBody] = useState(text), [saved, setSaved] = useState<SavedState>("saved");
   const now = useRef<State>({ body, sel: caret(0, 0) }), surface = useRef<ScriptSurface | null>(null);
   const hist = useRef<History<State> | null>(null), history = (hist.current ??= new History<State>(300, 700));
   const [, tick] = useState(0);
@@ -42,7 +43,10 @@ export function useScriptDoc(f: FileRec, projectId: string, lockRef: { current: 
 
   const save = (): Promise<unknown> => {
     clearTimeout(waits.current.save); waits.current.save = undefined; waits.current.since = undefined;
-    return (under.current = under.current.then(async () => {
+    // The page goes away: nothing before it is waited for, and what is too long for that last request stays in this browser.
+    const last = api.goingAway();
+    if (last && lockRef.current?.held() && !api.lastSaveFits(JSON.stringify(now.current.body))) keepScript(localStorage, f.id, now.current.body);
+    return (under.current = (last ? Promise.resolve() : under.current).then(async () => {
       const lock = lockRef.current;
       if (!lock?.held()) return;
       const b = now.current.body;
@@ -51,7 +55,7 @@ export function useScriptDoc(f: FileRec, projectId: string, lockRef: { current: 
         await store.saveFile(f.id, { body: b, refs: scriptRefs(b) as { kind: string; to: string }[] }, lock.holder);
         setSaved(waits.current.save ? "changed" : "saved");
         void store.loadFiles({ project: projectId }, [f.id]);
-      } catch (e) { setSaved("unsaved"); if (e instanceof ApiError && e.status === 423) lock.lost(); else toastError(e); }
+      } catch (e) { setSaved("unsaved"); if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); }
     }));
   };
   const flush = (): Promise<unknown> => (waits.current.save ? save() : under.current);

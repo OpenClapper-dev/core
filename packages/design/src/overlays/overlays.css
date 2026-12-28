@@ -19,6 +19,7 @@
 .oc-scrim{position:absolute;inset:0;z-index:var(--z-modal);display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;background:var(--scrim)}
 .oc-scrim--fixed{position:fixed}
 .oc-scrim--top{align-items:start;padding-top:12%}
+.oc-dialog:focus{outline:0}
 .oc-dialog{display:flex;flex-direction:column;width:min(420px,calc(100% - 32px));max-height:calc(100% - 32px);box-sizing:border-box;border:var(--border-w) solid var(--border-window);border-radius:var(--radius-window);background:var(--surface);box-shadow:var(--shadow-window-focused);color:var(--text);font:var(--weight-regular) var(--font-size-md)/var(--leading-body) var(--font-sans)}
 .oc-dialog__head{flex:none;display:flex;align-items:center;gap:var(--space-3);padding:var(--space-6) var(--space-4) 0 var(--space-7);font-size:var(--font-size-xl);font-weight:var(--weight-bold)}
 .oc-dialog__title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

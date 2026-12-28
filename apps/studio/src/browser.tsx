@@ -117,7 +117,9 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const naming = useNaming(pane, map, onOpen);
 
   // ---- What is chosen: the look, kept per browser; the search and the filter; the selection.
-  const [sort, setSort] = useRemembered<Sort>(`${keep}.sort`, first?.sort ?? { key: "name", dir: "asc" });
+  // A property of another project's is no order here.
+  const [keptSort, setSort] = useRemembered<Sort | null>(`${keep}.sort`, null), usual = first?.sort ?? { key: "name", dir: "asc" };
+  const sort = keptSort && (!keptSort.key.startsWith("p:") || defs.some((d) => d.id === keptSort.key.slice(2))) ? keptSort : usual;
   const [keptView, setView] = useRemembered<BrowserView>(`${keep}.view`, first?.view ?? "list");
   const view = VIEWS.includes(keptView) ? keptView : first?.view ?? "list";
   const [group, setGroup] = useRemembered<string | null>(`${keep}.group`, null);

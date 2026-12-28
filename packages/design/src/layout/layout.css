@@ -174,6 +174,8 @@ button.oc-card:focus-visible{outline:0;box-shadow:var(--ring)}
 .oc-dock__pull:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 /* Every tool in sight: they share the width of the strip, and only where they would be too small to hit does it scroll. */
 .oc-dock__strip{flex:none;display:flex;background:var(--surface);border-top:var(--border-w) solid var(--border-divider);overflow:auto;scrollbar-width:none}
+/* Android's web view draws the page's own scrollbars in spite of `scrollbar-width`. */
+.oc-dock__strip::-webkit-scrollbar,.oc-dock__tabs::-webkit-scrollbar{display:none}
 .oc-dock__strip>div{flex:1;min-width:0}
 .oc-dock__strip .oc-toolrail{flex-direction:row;gap:0;width:auto;padding:var(--space-1);border:0}
 .oc-dock__strip .oc-toolrail>.oc-btn{flex:1 0 34px;width:auto;height:var(--control-h-lg)}

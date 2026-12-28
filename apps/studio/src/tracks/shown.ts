@@ -61,4 +61,6 @@ export function imagesOf(b: TracksBody, w: World): string[] {
   return [...new Set(b.tracks.flatMap((t) => (t.hidden ? [] : t.clips.flatMap((c) => { const s = shownBy(c, w, 1); return s.plays ? imagesOf(s.plays.body, w) : s.src ? [s.src] : []; }))))];
 }
 /** What the files on it look like now: another text once one of them changed. */
-export const looksOf = (b: TracksBody, w: World): string => b.tracks.flatMap((t) => t.clips.map((c) => { if (c.kind !== "file") return ""; const s = shownBy(c, w, 1); return `${s.src ?? s.none ?? ""}${s.aspect}${JSON.stringify(s.crop ?? "")}${s.plays ? `${s.plays.file.id}${s.plays.file.updated_at}` : ""}`; })).join("|");
+export const looksOf = (b: TracksBody, w: World): string => b.tracks.flatMap((t) => t.clips.map((c) => { if (c.kind !== "file") return ""; const s = shownBy(c, w, 1); return `${s.src ?? s.none ?? ""}${s.aspect}${JSON.stringify(s.crop ?? "")}${s.plays ? `${s.plays.file.id}${s.plays.file.updated_at}(${looksOf(s.plays.body, w)})` : ""}`; })).join("|");
+/** Every file that is seen on it, also in what its shots play: when one of them changed, its picture is another. */
+export const seenOn = (b: TracksBody, w: World): FileRec[] => b.tracks.flatMap((t) => t.clips.flatMap((c) => { const { file, plays } = shownBy(c, w, 1); return [...(file ? [file] : []), ...(plays ? [plays.file, ...seenOn(plays.body, w)] : [])]; }));

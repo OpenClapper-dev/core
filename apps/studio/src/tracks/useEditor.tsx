@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { Dragged } from "@openclapper/design";
 import { useDraw, useDrawView, type DrawMenuEntry, type Obj } from "@openclapper/draw";
 import {
-  addOver, addTrack, allClips, clipOf, coverSize, edgeFrom, emptyTracks, endOf, fileClip, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
+  addOver, addTrack, allClips, clipOf, coverSize, edgeFrom, emptyTracks, endOf, fileClip, freeFor, hasClips, holdKey, insertClips, inSequence, keyAt, keyTimes, KEY_PROPS, lengthOf, moveClips, patchClip, placeholderClip, removeClips, removeKey, setKey, setValue, splitClips, trackOf, valueAt,
   type Clip, type KeyProp, type TracksBody, type TracksKind,
 } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -175,7 +175,11 @@ export function useTracksEditor(o: EditorInput) {
     const list = board.clips?.filter(({ clip }) => kind === "timeline" || (clip.kind !== "placeholder" && world.files.get(clip.file ?? "")?.type !== "shot")).map((x) => { if (kind === "timeline") return x; const { chapter: _c, progression: _p, from: _f, ...clip } = x.clip; return { ...x, clip }; });
     if (!list?.length) { toast("Nothing to paste", { tone: "info" }); return; }
     let made: string[] = [];
-    command((b) => { const base = to?.track ?? inUse(b), r = pasteInto(b, list.map((x) => ({ ...x, track: x.track + base })), to?.at ?? clock.now); made = r.made; return r.body; });
+    command((b) => {
+      const at = to?.at ?? clock.now, base = to?.track ?? (list.every((x) => x.clip.kind === "drawn") ? freeFor(b, inUse(b), list, at) : inUse(b));
+      const r = pasteInto(b, list.map((x) => ({ ...x, track: x.track + base })), at);
+      made = r.made; return r.body;
+    });
     seeAt(made.flatMap((x) => clipOf(doc.now(), x) ?? []));
   };
   /** Copies right after the selected clips, on their tracks. */

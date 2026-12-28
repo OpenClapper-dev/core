@@ -54,7 +54,7 @@ A file as the API gives it:
 | `fixed` | `desktop` or `settings` for a project's fixed folders, else `null` |
 | `created_at`, `updated_at`, `created_by`, `deleted_at` | System properties; `deleted_at` is set while the file is in the recycle bin |
 | `lock` | `{ by, until }` while someone edits it, else `null`. The routes that take and release it are [below](#sketches-and-the-edit-lock-sketchests) |
-| `body_version`, `body` | The type's own document and the version of its shape. `body` is in single-file answers, and in lists only with `body=1` |
+| `body_version`, `body` | The type's own document and the version of its shape. `body` is in single-file answers, and in lists only with `body=1`; a script's (its whole text) in single-file answers only |
 | `photo` | A photo's facts, on every answer about a photo: `origin`, `media_type`, `taken_at`, `width`, `height` (upright), `stored` (bytes of `thumbnail`, `preview`, `original`; null until it arrived), `angle_of_view` (`{ horizontal, vertical, source }` or null), `device_id` |
 | `rendered` | A sketch or a board: whether its picture and thumbnail are stored, that is, whether it was ever saved in an editor (a new one that was only named was not) |
 | `rendered_at` | When that picture was made; absent before the first. A board shows other files, so its picture is out of date once one of them changed later |
@@ -141,7 +141,7 @@ A checkpoint of a script broken down ([script](features/script.md#the-breakdown)
 | --- | --- | --- |
 | GET | `/api/files/:id/breakdown` | `{ breakdown }`: the last one, `{ id, checkpoint, at, by, state }`, null before the first. `checkpoint` is null when it was deleted since |
 | POST | `/api/files/:id/checkpoints/:checkpoint/breakdown` | A `BreakdownPlan`: `{ id, after, folder, make, rename, bin, restore, values, saw, state }`. Applied in one batch, all or nothing (`201`); the same `id` again answers as before (`200`). `after` is the breakdown it was compared with, `saw` the values the review saw, `rename` has the old name: where the project is not like that any more, `409` with `problems: [{ file, name, reason }]` and nothing changed. `values` takes the app's own properties of scenes only, by their key |
-| DELETE | `/api/files/:id/breakdown/:breakdown` | Undoes the last one: `{ breakdown, binned, restored, changed, left }`, the one that is last now and how many files were moved to the recycle bin, restored, put back as before, or left because they were changed since. Another than the last: `409` |
+| DELETE | `/api/files/:id/breakdown/:breakdown` | Undoes the last one: `{ breakdown, binned, restored, changed, left, kept }`, the one that is last now and how many files were moved to the recycle bin, restored, put back as before, left because they were changed since, or kept because another file points at them by now. Another than the last: `409` |
 
 ## Photos (`photos.ts`)
 

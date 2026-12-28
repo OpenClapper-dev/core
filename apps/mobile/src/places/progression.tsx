@@ -139,13 +139,15 @@ export function ProgressionControls({ p, title, on, onShow, thumbW = 96, inset =
   );
 }
 
+/** What the frame of a small picture and the room inside it take of its width, both sides. */
+const EDGE = 8;
 /** A small picture with a label under it, to pick (`on`: picked). */
 export function PictureThumb({ id, files, w, on, label, onPress, onLongPress }: { id: string; files: ReadonlyMap<string, FileRec>; w: number; on: boolean; label: string; onPress: () => void; onLongPress?: () => void }) {
   const s = useStyles();
   const seen = useSeen(id, files);
   return (
     <Pressable onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityLabel={label} style={[s.thumb, on && s.thumbOn, { width: w }]}>
-      <Picture seen={seen} width={w - 4} height={((w - 4) * 3) / 4} />
+      <Picture seen={seen} width={w - EDGE} height={((w - EDGE) * 3) / 4} />
       <Text style={s.thumbText} numberOfLines={1}>{label}</Text>
     </Pressable>
   );

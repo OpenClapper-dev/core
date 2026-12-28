@@ -97,8 +97,9 @@
 .sh-readonly :is(.oc-btn, .oc-input, button, input, select) { border-style: dashed; border-color: var(--border-control); background: transparent; box-shadow: none; }
 
 /* The progression panel's row: which progression it is, and the tracks' bar (tracks/tracks.css). */
-.pg-head { flex-wrap: nowrap; align-items: flex-start; border-bottom: 0; padding-block: 0; }
-.pg-head > .tk-bar { flex: 1; min-width: 0; border-bottom: 0; padding-inline: 0; white-space: normal; }
+.pg-head { flex-wrap: wrap; align-items: flex-start; flex: 1; min-width: 0; border-bottom: 0; padding-block: 0; }
+.pg-head > .tk-barbox { flex: 1 1 240px; }
+.pg-head .tk-bar { padding-inline: 0; white-space: normal; }
 
 /* The content: what stands for the thumbnail, and the files that count through progressions. */
 .sh-tile__thumb { position: absolute; right: 3px; top: 3px; padding: 0 6px; border-radius: 3px; background: var(--accent); color: var(--text-on-accent); font: var(--weight-bold) 10px/16px var(--font-sans); }

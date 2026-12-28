@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { AppFrame, Banner, Button, Dialog, dockShow, EmptyState, FormField, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, SearchInput, Select, Spinner, TextArea, TextInput, type DockLayout } from "@openclapper/design";
 import {
-  caret, charactersOf, findText, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, TITLE_FIELDS,
+  caret, charactersOf, findText, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, TITLE_FIELDS,
   type ElementType, type Scene, type ScriptBody, type ScriptType, type Span, type TitleField, type TitlePage,
 } from "@openclapper/model";
 import * as api from "../api";
@@ -28,6 +28,7 @@ import { useBreakdown, useLinks } from "../script/links";
 import { ReviewBar, ReviewBody, useReview, type Applied, type Reviewing } from "../script/Review";
 import { doneWords } from "../script/reviewText";
 import { Scenes } from "../script/Scenes";
+import { takeScript } from "../script/rescue";
 import { ReadText, ScriptText, type TagKeys } from "../script/ScriptText";
 import { markRanges, type ScriptSurface } from "../script/surface";
 import { tip } from "../shortcuts";
@@ -55,7 +56,26 @@ function ScriptView({ win, projectId, setTitle, setRoute, focused, close }: AppP
   useEffect(() => { setTitle(f?.name ?? "Script"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="st-center"><Spinner /></div>;
   if (!f || f.type !== "script") return <EmptyState icon="script" title="This script is gone">It was deleted or moved to the recycle bin.</EmptyState>;
-  return <Editing key={f.id} f={f} files={files} projectId={projectId} active={focused} close={close} />;
+  return <Loaded key={f.id} f={f} files={files} projectId={projectId} active={focused} close={close} />;
+}
+
+/** A script's text; before that, what a page that went away could not save any more is saved. */
+async function load(id: string): Promise<ScriptBody> {
+  const x = await api.fetchFile(id), left = takeScript(localStorage, id, x.updated_at);
+  if (!left) return bodyOf(x);
+  // A reload: the page before may still hold the lock.
+  await api.locksLeft.free(id);
+  if (!left.late) try { return bodyOf(await api.putFile(id, { body: left.body, refs: scriptRefs(left.body) })); } catch { /* said below */ }
+  toast("What was typed last before the page closed could not be kept: the script was changed since", { tone: "warning" });
+  return bodyOf(x);
+}
+/** The project's list of files has no script's text (it would come with every read of it): it is read here, once. */
+function Loaded(p: { f: FileRec; files: FileRec[]; projectId: string; active: boolean; close: () => void }) {
+  const [text, setText] = useState<ScriptBody | null>(null), [error, setError] = useState<string | null>(null);
+  const read = () => { setError(null); load(p.f.id).then(setText, (e: unknown) => setError(e instanceof Error ? e.message : String(e))); };
+  useEffect(read, []);
+  if (error) return <EmptyState icon="cloud-off" title="Could not load the script" action={<Button onClick={read}>Try again</Button>}>{error}</EmptyState>;
+  return text ? <Editing {...p} text={text} /> : <div className="st-center"><Spinner /></div>;
 }
 
 /** The keys that tag, and as what. */
@@ -75,11 +95,11 @@ function TitleDialog({ title, onSave, close }: { title: TitlePage; onSave: (t: T
   );
 }
 
-function Editing({ f, files, projectId, active, close }: { f: FileRec; files: FileRec[]; projectId: string; active: boolean; close: () => void }) {
+function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /** What it is opened with. */ text: ScriptBody; files: FileRec[]; projectId: string; active: boolean; close: () => void }) {
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
-  const lockRef = useRef<EditLock | null>(null), doc = useScriptDoc(f, projectId, lockRef);
+  const lockRef = useRef<EditLock | null>(null), doc = useScriptDoc(f, text, projectId, lockRef);
   const lock = useEditLock(f, nameOf, doc.fresh, () => doc.flush(), { realtime: project?.live === "realtime", onRemote: (d) => doc.show(bodyOf(d)) });
   lockRef.current = lock;
   const [panels, setPanels, resetPanels] = usePanels("script", PANELS);
@@ -154,11 +174,11 @@ function Editing({ f, files, projectId, active, close }: { f: FileRec; files: Fi
     try { setReviewing({ c, body: looking?.c.id === c.id ? looking.body : bodyOf(await api.fetchCheckpoint(f.id, c.id)) }); setApplied(null); } catch (e) { toastError(e); void points.load(); }
   };
   const undoBreakdown = async (id: string, ask: boolean) => {
-    if (ask && !(await confirm({ title: "Undo the last breakdown?", message: "The files it made go to the recycle bin, the ones it moved there come back, and what it changed is as before. What was changed since stays.", confirmLabel: "Undo it" }))) return;
+    if (ask && !(await confirm({ title: "Undo the last breakdown?", message: "The files it made go to the recycle bin, the ones it moved there come back, and what it changed is as before. What was changed since stays, and so do files in use by now: a scene a shot names, with its set and characters.", confirmLabel: "Undo it" }))) return;
     try {
       const r = await api.undoBreakdown(f.id, id);
       setApplied(null);
-      const parts = [r.binned && `${count(r.binned, "file")} moved to the recycle bin`, r.restored && `${r.restored} restored`, r.changed && `${r.changed} as before`, r.left && `${r.left} kept as changed since`].filter(Boolean);
+      const parts = [r.binned && `${count(r.binned, "file")} moved to the recycle bin`, r.restored && `${r.restored} restored`, r.changed && `${r.changed} as before`, r.left && `${r.left} left as changed since`, r.kept && `${r.kept} kept, in use by now`].filter(Boolean);
       toast(`The breakdown is undone${parts.length ? `: ${parts.join(", ")}` : ""}`, { tone: "success" });
     } catch (e) { toastError(e); }
     await Promise.all([store.loadRoot({ project: projectId }), points.load()]);
@@ -205,10 +225,11 @@ function Editing({ f, files, projectId, active, close }: { f: FileRec; files: Fi
       </>}
       action={review ? <><Button size="sm" onClick={() => setReviewing(null)}>Cancel</Button><Button size="sm" variant="primary" icon="check" loading={review.busy} disabled={!review.review || review.busy} onClick={() => void review.apply()}>Apply</Button></> : lock.editing ? <Button size="sm" variant="primary" icon="flag" disabled={!editing} title={tip("Set a checkpoint", "script", "checkpoint")} onClick={() => void checkpoint()}>Set a checkpoint</Button> : undefined}
       menu={[...(lock.editing ? [{ id: "title", label: "Title page…", icon: "file-text" as const, disabled: !editing, run: titlePage },
-        scenesFixed ? { id: "unlock", label: "Unlock the scene numbers", icon: "unlock" as const, disabled: !editing, run: () => numbers(unlockNumbers) } : { id: "lock", label: "Lock the scene numbers", icon: "lock" as const, disabled: !editing || !scenes.length, run: () => numbers(lockNumbers) }, { separator: true as const }] : []),
+        ...(scenesFixed ? [] : [{ id: "lock", label: "Lock the scene numbers", icon: "lock" as const, disabled: !editing || !scenes.length, run: () => numbers(lockNumbers) }]),
+        ...(fixed ? [{ id: "unlock", label: "Unlock the scene numbers", icon: "unlock" as const, disabled: !editing, run: () => numbers(unlockNumbers) }] : []), { separator: true as const }] : []),
         { id: "copy", label: "Duplicate", icon: "copy", run: () => void doc.flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then(close) }]}
-      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 260, right: 300, bottom: 220 }, panels: review ? [] : [
-        { id: "scenes", title: "Scenes", icon: "scene", body: <Scenes scenes={scenes} current={current} marks={links.broken ? links.marks : undefined} onMenu={links.broken ? (s, e) => { const file = links.sceneFile(s.id), set = s.heading.place ? links.fileOf("set", s.heading.place) : null; contextMenu(e, [file && { id: "file", label: "Show the scene in Files", icon: "folder-open", run: () => showInFiles(file, links.map) }, set && { id: "set", label: `Open “${labelOf(set)}”`, icon: "home", run: () => openFile(set, links.map) }]); } : undefined} onGo={go} onMove={editing ? (a, b) => { const now = doc.now.current.body.elements, to = moveScene(now, a, b), i = to.findIndex((e) => e.id === scenes[a].id); doc.apply({ elements: to, sel: caret(Math.max(0, i), 0) }, "", false); doc.surface.current?.reveal({ i, at: 0 }, true); } : undefined} /> },
+      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 260, right: 300, bottom: 220 }, panels: review ? [] : [
+        { id: "scenes", title: "Scenes", icon: "scene", body: <Scenes scenes={scenes} current={current} marks={links.broken ? links.marks : undefined} onMenu={links.broken ? (s, e) => { const file = links.sceneFile(s.id), set = s.heading.place ? links.fileOf("set", s.heading.place) : null; contextMenu(e, [file && { id: "file", label: "Show the scene in Files", icon: "folder-open", run: () => showInFiles(file, links.map) }, set && { id: "set", label: `Open “${labelOf(set)}”`, icon: "home", run: () => openFile(set, links.map) }]); } : undefined} onGo={go} onMove={editing ? (a, b) => { const now = doc.now.current.body.elements, to = moveScene(now, a, b), i = to.findIndex((e) => e.id === scenes[a].id); doc.apply({ elements: to, sel: caret(Math.max(0, i), 0) }, "", false); doc.settle(); doc.surface.current?.reveal({ i, at: 0 }, true); } : undefined} /> },
         { id: "checkpoints", title: "Checkpoints", icon: "flag", body: <Checkpoints f={f} {...points} editing={lock.editing} looking={looking?.c.id ?? null} naming={naming} onNaming={setNaming} onLook={(c) => void look(c)} onBack={(c) => void back(c)} onSet={() => void checkpoint()} onBreak={(c) => void breakDown(c)} onUndo={() => { if (last) void undoBreakdown(last.id, true); }} who={(id) => (id ? nameOf(id) : "Someone")} /> },
         { id: "elements", title: "Elements", icon: "tag", body: <Elements links={links} onGo={(p) => goPlace(p.i, p.from, p.to)} /> },
         { id: "props", title: "Properties", icon: "info", body: facts },

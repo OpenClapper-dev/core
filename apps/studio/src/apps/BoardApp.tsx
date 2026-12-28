@@ -91,7 +91,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
     { realtime: project?.live === "realtime", onRemote: (d) => show(bodyOf(d)), onDraft: setRemote });
 
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); };
-  const inTurn = (fn: () => Promise<void>) => (under.current = under.current.then(fn));
+  const inTurn = (fn: () => Promise<void>) => (under.current = (api.goingAway() ? Promise.resolve() : under.current).then(fn));
   const save = () => {
     clearTimeout(waits.current.save); waits.current.save = undefined;
     return inTurn(async () => {

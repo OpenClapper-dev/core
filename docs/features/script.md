@@ -83,6 +83,10 @@ One flowing page in the usual layout, 60 characters of action to a line, in the 
 
 As a [board](board.md): one window edits at a time and holds the lock, the others watch, at once in a project set to realtime (a long script once a second). It saves by itself 1.2 s after the last key, and at least every 8 s while one goes on typing. Ctrl + S saves at once. None of that makes a version.
 
+A browser tab closed right after a key sends the last words on its way out. A request that outlives its page carries at most 64 KiB (about 15 pages); a longer script's text stays in this browser and is saved when the script is opened here again, unless it was changed since, which a toast says (`script/rescue.ts`).
+
+The text is read with the script alone: a project's list of files leaves it out.
+
 ### How the editor is built
 
 **One `contenteditable` region for the whole script, driven by our own model** (`script/surface.ts`), one `<p>` per element. An editable block per element was the alternative; in it a selection cannot reach over two blocks, so selecting, copying and deleting across paragraphs would have to be drawn and handled by hand.
@@ -166,7 +170,7 @@ The checkpoint's scenes (by their heading's id) and names (by type and words) ag
 
 ### The review (`script/Review.tsx`, `reviewText.ts`)
 
-It takes the text's place in the script's window: the rows at the left, the checkpoint's text at the right. Rows are grouped by Scenes, Sets, Characters and each category; each says what will happen with what is chosen. A click shows the place in the text. Shown are Changes, Conflicts or Everything; a group folds and has Skip all; the line above says what Apply does. A change of the project meanwhile is compared at once, the choices stay.
+It takes the text's place in the script's window: the rows at the left, the checkpoint's text at the right. Rows are grouped by Scenes, Sets, Characters and each category; each says what will happen with what is chosen. A click shows the place in the text. Shown are Changes, Conflicts or Everything; a group folds and has Skip all; the line above says what Apply does. A change of the project meanwhile is compared at once, the choices stay. In a narrow window the text keeps 300 px and each row's choice stands below it.
 
 ### Applying (`apps/worker/src/breakdowns.ts`)
 
@@ -174,7 +178,7 @@ One request with the reviewed plan, done in one D1 batch: **all of it or nothing
 
 New files go into the folder "‹script› – breakdown", made with the first breakdown; they can be moved anywhere, and later ones are still made there.
 
-**Undo**, in the line after applying and in the checkpoint's menu while it is the last one broken down: what was made goes to the recycle bin (the folder too, if nothing else is in it), what was binned comes back, names and values are as before. What a person changed since stays. A link another file has to one that was made (a shot's Scene) then points at a missing file until it is restored. The breakdown before it is the last again.
+**Undo**, in the line after applying and in the checkpoint's menu while it is the last one broken down: what was made goes to the recycle bin (the folder too, if nothing else is in it), what was binned comes back, names and values are as before. What a person changed since stays, and so does **what is in use by now**: a file it made that another one points at (a scene a shot names, a prop on a board), with what that one names in turn (its set, its characters). The next breakdown finds those by their names, in the folder they lie in. The breakdown before it is the last again.
 
 ### What is remembered, and where
 
@@ -182,12 +186,12 @@ In the table `breakdowns` ([data model](../data-model.md)), beside the script an
 
 ### What the script is linked to
 
-- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), new (a star). Its menu shows the scene in Files and opens the set.
+- **The scenes' list** shows after the first breakdown where each scene stands: broken down (a tick), changed since (a pencil: a breakdown would read something else, other words of dialogue do not count), without a scene file (a star: new, or the file was deleted). Its menu shows the scene in Files and opens the set.
 - **On the page**, with the caret in a heading, the scene's file and its set stand above it. A tag's card names its file.
 
 ### Locking the scene numbers
 
-⋯, "Lock the scene numbers", also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. "Unlock the scene numbers" counts them again.
+⋯, "Lock the scene numbers", also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. "Unlock the scene numbers", offered while any is fixed, counts them again.
 
 ## Import
 

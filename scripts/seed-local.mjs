@@ -127,7 +127,7 @@ if (COUNT > 5) {
   await file("shot:wide", "shot", "Wide, from the pier", { refs: content(6, 7, 8, 9) });
   await file("shot:close", "shot", "Close, the rope", { refs: content(10, 11) });
   for (const s of ["shot:wide", "shot:close"]) await value(s, "property:set", [uuid("set:seed")]);
-  await value("photo:12", "property:status", "approved");
+  if (COUNT > 12) await value("photo:12", "property:status", "approved");
   const area = (id, x, y, w, h, link, more = {}) => box(id, "area", "", x, y, w, h, { stroke: 0, width: 0, link, ...more });
   const areas = [
     area("quay", -0.9, -0.6, 1.72, 0.86, { kind: "file", property: uuid("property:set"), file: uuid("set:seed") }),

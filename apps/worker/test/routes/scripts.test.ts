@@ -46,6 +46,17 @@ test("a checkpoint keeps what is stored; a roll back keeps what was there before
   await ok(api(u.token, "GET", `/api/files/${s}/checkpoints/${a.id}`), 404);
 });
 
+test("a project's list has no script's text; the file has it", async () => {
+  await newProject();
+  const s = uuid(), b = uuid();
+  await put(s, { type: "script", project_id: project, ...written("one") }, 201);
+  await put(b, { type: "board", project_id: project }, 201);
+  const { files } = await ok<{ files: F[] }>(api(u.token, "GET", `/api/files?project_id=${project}&body=1&values=1&refs=1`));
+  expect(files.find((f) => f.id === s)).not.toHaveProperty("body");
+  expect(files.find((f) => f.id === b)).toHaveProperty("body");
+  expect(textOf((await ok<{ file: F }>(api(u.token, "GET", `/api/files/${s}`))).file.body)).toBe("one");
+});
+
 test("while someone edits, only their window sets a checkpoint or rolls back", async () => {
   await newProject();
   const s = uuid();

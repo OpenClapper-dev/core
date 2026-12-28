@@ -92,7 +92,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
   /** Shows the sketch as the server has it now, and who edits it; the start of an edit and each look of a viewer. */
   const reread = async (always: boolean) => {
     const f = (await api.get<{ file: FileRec }>(`/api/files/${file.id}`)).file;
-    if (!held.current) { setLockedBy(f.lock?.by ? nameOf(f.lock.by) : null); setLockUntil(f.lock?.until ?? null); }
+    if (!held.current) { setLockedBy(f.lock?.by ?? null); setLockUntil(f.lock?.until ?? null); }
     if ((always || f.updated_at !== seen.current) && f.body) {
       seen.current = f.updated_at;
       const b = f.body as unknown as SketchBody, bid = f.refs?.find((r) => r.kind === "base")?.to ?? null;
@@ -115,7 +115,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
       held.current = r.ok;
       setEditing(r.ok);
       if (r.ok && was && sock.current?.readyState === WebSocket.OPEN) sock.current.send(JSON.stringify({ type: "held" }));
-      setLockedBy(r.ok ? null : nameOf(r.lock.by));
+      setLockedBy(r.ok ? null : r.lock.by);
       setLockUntil(r.ok ? null : r.lock.until);
       // Starting to edit: from what the sketch is now, not from what a viewer last saw.
       if (r.ok && !was) { history.clear(); await reread(true); }
@@ -147,14 +147,14 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
         if (held.current) {
           if (m.type === "editor" && m.holder && m.holder !== holder) {
             if (pending.current) { clearTimeout(pending.current); pending.current = null; }
-            held.current = false; setEditing(false); setLockedBy(m.by ? nameOf(m.by) : null); setLockUntil(m.until ?? null);
+            held.current = false; setEditing(false); setLockedBy(m.by ?? null); setLockUntil(m.until ?? null);
           }
           return;
         }
         if (m.type === "doc" && m.body) { if (streaming.current) { apply(m.body, m.base ?? null); setRemoteDraft(null); } }
         else if (m.type === "draft") { if (streaming.current) setRemoteDraft(m.draft ?? null); }
         else if (m.type === "saved") void reread(false).catch(() => {});
-        else if (m.type === "editor") { setLockedBy(m.by ? nameOf(m.by) : null); setLockUntil(m.until ?? null); if (!m.by) { setRemoteDraft(null); void reread(false).catch(() => {}); } }
+        else if (m.type === "editor") { setLockedBy(m.by ?? null); setLockUntil(m.until ?? null); if (!m.by) { setRemoteDraft(null); void reread(false).catch(() => {}); } }
       };
       s.onclose = () => { if (sock.current === s) { sock.current = null; setConnected(false); } if (!done) retry = setTimeout(open, 3000); };
     };
@@ -252,7 +252,7 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
     <>
       <SketchEditor page={page} body={doc} steps={steps} base={base} photos={photos}
         onChange={change} onBase={setBase} active={active} hosted={hosted} alone={alone} sheets={sheets} title={file.name} me={me} nameOf={nameOf}
-        access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy, onEdit: () => void take(), onTakeOver: () => void take(true) }}
+        access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy && nameOf(lockedBy), onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}
         undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current)) }}
         status={status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : !editing ? (connected ? "Read-only, live" : "Read-only · updated every 5 s") : connected ? "Saved · live" : "Saved"} />
