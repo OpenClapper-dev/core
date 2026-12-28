@@ -220,7 +220,7 @@ function TabsPage({ back }: { back: () => void }) {
           {grip}
           <Icon name={a.icon} />
           <Text style={s.tabLabel}>{a.label}</Text>
-          <Pressable onPress={() => toggle(id, false)} accessibilityRole="switch" accessibilityState={{ checked: true }} accessibilityLabel={`${a.label} is a tab`} style={s.check}><Icon name="check" color={c.onAccent} /></Pressable>
+          <Pressable onPress={() => toggle(id, false)} hitSlop={8} accessibilityRole="switch" accessibilityState={{ checked: true }} accessibilityLabel={`${a.label} is a tab`} style={s.check}><Icon name="check" color={c.onAccent} /></Pressable>
         </View>
       ); }} />
       <ListRow icon="settings" title="Settings" meta="Always there: tabs are chosen here" trailing={<Icon name="lock" color={c.textDim} />} />

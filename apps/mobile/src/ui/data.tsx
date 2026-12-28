@@ -26,7 +26,8 @@ export function ListRow({ icon, art, tag, iconColor, title, query, meta, onPress
       {selected ? <Icon name="check" color={c.accent} /> : icon && !art ? <Icon name={icon} color={iconColor ?? (disabled ? c.textDisabled : c.text)} /> : null}
       {art}
       <View style={{ flex: 1, gap: 2 }}>
-        <View style={s.listHead}>{tag}<Text style={[s.listTitle, { flexShrink: 1 }, selected && s.listTitleOn, disabled && { color: c.textDisabled }, titleColor ? { color: titleColor } : null]} numberOfLines={2}><Highlight text={title} query={query} /></Text></View>
+        {/* The title takes the row's whole width: shrunk to its letters, Android rounds it a hair too narrow for some and drops the last word. */}
+        <View style={s.listHead}>{tag}<Text style={[s.listTitle, { flex: 1 }, selected && s.listTitleOn, disabled && { color: c.textDisabled }, titleColor ? { color: titleColor } : null]} numberOfLines={2}><Highlight text={title} query={query} /></Text></View>
         {!!meta && <Text style={s.listMeta} numberOfLines={2}>{meta}</Text>}
       </View>
       {trailing === undefined ? (onPress ? <Icon name="chevron-right" /> : null) : trailing}
