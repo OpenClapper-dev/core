@@ -1,8 +1,8 @@
-// INTERIM (#617): the head of a shot list on the tablet (docs/features/shot-list.md): the six sun times, the day's
-// light as a band, the forecast in one line with the Weather button (weather.tsx), and on the list's own day where the day is now. Scrolled,
-// it shrinks to the now line and the band. The rules are @openclapper/model's, shared with the Studio.
+// The head of a shot list on the phone and the tablet (docs/features/shot-list.md): folded, where the day is now and its
+// light as a band with the plan; whole, also the six sun times, the forecast in one line with the Weather button
+// (weather.tsx), the budgets and the sum. The rules are @openclapper/model's, shared with the Studio.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import {
   bandCuts, dayMinutes, DAY_TIMES, fmtLeft, fmtMin, hoursShown, localDate, minutesNow, nextTime, nowLine, type Forecast,
 } from "@openclapper/model";
@@ -31,44 +31,47 @@ export interface DayProps {
   forecast: Forecast | null;
   offline: boolean;
   portrait: boolean;
-  /** Scrolled: only the now line and the band. */
-  slim?: boolean;
+  /** Whole, or folded to the now line and the band; a tap on its first line changes it. */
+  open: boolean;
+  onToggle: () => void;
+  /** The six times stand in so many columns. */
+  cols: 2 | 3 | 6;
   /** Opens where the list's location is chosen; absent offline. */
   onChoosePlace?: () => void;
   /**
    * The list's plan (timing.tsx): the axis widened to its start and wrap, drawn under the band (`band`, given minutes
-   * to percent; `mark`: a label above it), its budgets and sum under the weather line (`after`), and in the slim bar `slimAfter`.
+   * to percent; `mark`: a label above it), its budgets and sum under the weather line (`after`), and `line`, said folded on
+   * another day than today.
    */
-  plan?: { from: number; wrap: number; mark: boolean; band: (at: (min: number) => number, slim: boolean) => ReactNode; after: ReactNode; slimAfter: ReactNode };
+  plan?: { from: number; wrap: number; mark: boolean; band: (at: (min: number) => number, slim: boolean) => ReactNode; after: ReactNode; line: string };
 }
 
 /**
  * What a list shows above its shots: the light at its location on its date and the forecast in one line, or what is
  * missing for them. The forecast's hours are in the weather sheet.
  */
-export function Day({ date, place, now, forecast, offline, portrait, slim, onChoosePlace, plan }: DayProps) {
+export function Day({ date, place, now, forecast, offline, portrait, open, onToggle, cols, onChoosePlace, plan }: DayProps) {
   const s = useStyles();
   const { c } = useTheme();
   const today = localDate(now);
   const pos = place?.position ?? null;
   const sun = useMemo(() => (pos ? dayMinutes(date, pos.lat, pos.lng) : null), [date, pos?.lat, pos?.lng]);
+  const slim = !open;
   const [wx, setWx] = useState(false);
   const fc = forecastFor(forecast, date, pos);
-  const weather = !slim && place && (
+  const weather = place && (
     <>
       <WeatherLine forecast={fc} date={date} today={today} hasPos={!!pos} offline={offline} now={now} onOpen={() => setWx(true)} />
       {wx && <WeatherSheet forecast={fc} date={date} today={today} place={place} sun={sun} now={now} offline={offline} portrait={portrait} onClose={() => setWx(false)} />}
     </>
   );
   if (!place || !pos || !sun) {
-    if (slim) return null;
     return (
       <View style={s.day}>
         {!place
           ? <Banner kind="info" icon="pin" title="No location yet" meta="For sun times and the forecast." action={onChoosePlace && <Button kind="secondary" label="Choose a location" onPress={onChoosePlace} />} />
           : <Banner kind="warn" icon="pin" title={`${place.name} has no Position`} meta="Sun times and the forecast need the location's Position: set it in Locations."
               action={onChoosePlace && <Button kind="secondary" label="Another location" onPress={onChoosePlace} />} />}
-        {weather}
       </View>
     );
   }
@@ -82,14 +85,19 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
   const next = at == null ? null : nextTime(sun, at);
   const line = at == null ? null : nowLine(sun, at);
   const bandColor = { night: FIXED.black, blue: c.accent, golden: c.warn, day: FIXED.white } as const;
-  const nowRow = line && at != null && (
+  const nowRow = (
     <View style={s.nowLine}>
-      <Icon name="clock" />
-      <Text style={s.nowAt}>Now {fmtMin(at)}</Text>
-      <View style={s.phase}><Icon name={line.phase === "Night" ? "moon" : line.phase === "Day" ? "sun" : "sun-low"} size={18} color={c.onAccent} /><Text style={s.phaseText}>{line.phase}</Text></View>
-      <Text style={s.nowText}>{line.next ? <>{line.next.label} in <Text style={s.strong}>{line.next.in}</Text>{line.sunset && <>, sunset in <Text style={s.strong}>{line.sunset}</Text></>}</> : "The day's light is over."}</Text>
+      <Icon name={line ? "clock" : "sun"} size={20} />
+      <Text style={s.nowText} numberOfLines={slim ? 1 : 3}>
+        {line && at != null ? <>
+          <Text style={s.strong}>Now {fmtMin(at)}</Text> · {line.phase}
+          {line.next ? <> · {!slim && <>{line.next.label} in <Text style={s.strong}>{line.next.in}</Text>{line.sunset ? ", " : ""}</>}{(slim || line.sunset) && <>{line.sunset ? "sunset" : line.next.label.toLowerCase()} in <Text style={s.strong}>{line.sunset ?? line.next.in}</Text></>}</> : " · The day's light is over."}
+        </> : <>Sunrise <Text style={s.strong}>{sun.sunrise == null ? "–" : fmtMin(sun.sunrise)}</Text> · sunset <Text style={s.strong}>{sun.sunset == null ? "–" : fmtMin(sun.sunset)}</Text>{plan && ` · ${plan.line}`}</>}
+      </Text>
+      <Icon name={open ? "chevron-up" : "chevron-down"} />
     </View>
   );
+  const toggle = { onPress: onToggle, accessibilityRole: "button" as const, accessibilityLabel: "The day", accessibilityState: { expanded: open } };
   const band = (
     <View style={(marked || plan?.mark) && !slim ? { marginTop: 26 } : null}>
       <View style={s.strip} accessibilityLabel="The day's light: night, blue hour, golden hour, day">
@@ -104,15 +112,15 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
       )}
     </View>
   );
-  if (slim) return <View style={[s.day, s.slim]}>{nowRow}{band}{plan?.slimAfter}</View>;
+  if (slim) return <Pressable {...toggle} style={({ pressed }) => [s.day, s.slim, pressed && { backgroundColor: c.surfaceSunken }]}>{nowRow}{band}</Pressable>;
   return (
     <View style={s.day}>
-      {nowRow}
+      <Pressable {...toggle}>{nowRow}</Pressable>
       <View style={s.times}>
         {DAY_TIMES.map((t) => {
           const m = sun[t.key], past = at != null && m != null && m <= at, isNext = next?.key === t.key;
           return (
-            <View key={t.key} style={[s.time, { width: portrait ? "32%" : "15.8%" }, isNext && s.timeNext]}>
+            <View key={t.key} style={[s.time, { width: cols === 2 ? "48.8%" : cols === 3 ? "32%" : "15.8%" }, isNext && s.timeNext]}>
               <View style={s.timeHead}><Icon name={TIME_ICON[t.key]} size={16} color={past ? c.textDisabled : isNext ? c.text : c.textDim} /><Text style={[s.timeLabel, past && { color: c.textDisabled }, isNext && { color: c.text }]} numberOfLines={1}>{t.label}</Text></View>
               <Text style={[s.timeAt, past && s.timePast]}>{m == null ? "–" : fmtMin(m)}{isNext && at != null && <Text style={s.timeIn}>{`  in ${fmtLeft(m! - at)}`}</Text>}</Text>
             </View>
@@ -136,21 +144,18 @@ export function Day({ date, place, now, forecast, offline, portrait, slim, onCho
 }
 
 const useStyles = makeStyles((c) => ({
-  day: { gap: 12, padding: 16, backgroundColor: c.surfaceSunken, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
-  slim: { gap: 8, paddingVertical: 10 },
-  nowLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
-  nowAt: { ...type("title", "bold"), ...num, color: c.text },
-  phase: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, height: 30, borderRadius: RADIUS.pill, backgroundColor: c.accent },
-  phaseText: { ...type("small", "bold"), color: c.onAccent },
-  nowText: { ...type("body"), color: c.text, flexShrink: 1 },
+  day: { gap: 10, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
+  slim: { gap: 8 },
+  nowLine: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 28 },
+  nowText: { ...type("small"), ...num, color: c.text, flex: 1, minWidth: 0 },
   strong: { fontFamily: type("body", "bold").fontFamily, color: c.text },
   times: { flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "space-between" },
   time: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: c.borderSubtle, backgroundColor: c.surface },
   timeNext: { borderWidth: 2, borderColor: c.accent, backgroundColor: c.accentTint },
   timeHead: { flexDirection: "row", alignItems: "center", gap: 4 },
   timeLabel: { ...type("caption"), color: c.textDim, flexShrink: 1 },
-  timeAt: { ...type("heading", "bold"), ...num, color: c.text },
-  timePast: { color: c.textDisabled, fontFamily: type("heading").fontFamily },
+  timeAt: { ...type("title", "bold"), ...num, color: c.text },
+  timePast: { color: c.textDisabled, fontFamily: type("title").fontFamily },
   timeIn: { ...type("small", "bold"), color: c.text },
   strip: { height: 18, overflow: "hidden", borderRadius: RADIUS.xs, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface },
   part: { position: "absolute", top: 0, bottom: 0 },

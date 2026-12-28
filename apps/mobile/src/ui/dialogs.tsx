@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Easing, Text, View } from "react-native";
 import { BORDER, makeStyles, RADIUS, type, useTheme } from "./theme";
 import { Button } from "./actions";
 import { Icon , type IconName } from "./core";
@@ -67,9 +67,17 @@ interface ToastMsg { id: number; text: string; kind: ToastKind; action?: { label
 let pushToast: ((t: ToastMsg) => void) | null = null;
 let nextId = 1;
 
-/** Opaque 52 dp toast above the bottom chrome; with an action (Undo) it stays 4 s, else 2.5 s. */
+/** Opaque 52 dp toast above the bottom chrome, 2.5 s; with an action (Undo) it stays 5 s, and a bar at its foot runs out with it. */
 export function toast(text: string, kind: ToastKind = "ok", action?: { label: string; run: () => void }) {
-  pushToast?.({ id: nextId++, text, kind, action, ms: action ? 4000 : 2500 });
+  pushToast?.({ id: nextId++, text, kind, action, ms: action ? 5000 : 2500 });
+}
+
+/** How long a toast with an action still stays: a line that runs out from right to left. */
+function TimeLeft({ ms, color }: { ms: number; color: string }) {
+  const s = useStyles();
+  const left = useRef(new Animated.Value(1)).current;
+  useEffect(() => { const a = Animated.timing(left, { toValue: 0, duration: ms, easing: Easing.linear, useNativeDriver: true }); a.start(); return () => a.stop(); }, []);
+  return <Animated.View pointerEvents="none" style={[s.toastTime, { backgroundColor: color, transform: [{ scaleX: left }] }]} />;
 }
 
 /** Extra space a screen keeps free at the bottom (its pinned bar), so the toast sits above it. */
@@ -105,6 +113,7 @@ export function ToastHost({ bottom }: { bottom: number }) {
         {t.action && (
           <Text onPress={() => { t.action?.run(); setT(null); }} style={s.toastAction} accessibilityRole="button" suppressHighlighting>{t.action.label}</Text>
         )}
+        {t.action && <TimeLeft key={t.id} ms={t.ms} color={color} />}
       </View>
     </View>
   );
@@ -114,7 +123,8 @@ const useStyles = makeStyles((c) => ({
   body: { ...type("body"), color: c.text },
   buttons: { flexDirection: "row", gap: 8 },
   toastWrap: { position: "absolute", left: 16, right: 16, alignItems: "center" },
-  toast: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, maxWidth: 520, paddingLeft: 14, paddingRight: 6, paddingVertical: 6, borderRadius: RADIUS.md, backgroundColor: c.surfaceRaised, borderWidth: BORDER.control, borderColor: c.borderStrong, elevation: 8 },
+  toast: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, maxWidth: 520, paddingLeft: 14, paddingRight: 6, paddingVertical: 6, borderRadius: RADIUS.md, backgroundColor: c.surfaceRaised, borderWidth: BORDER.control, borderColor: c.borderStrong, elevation: 8, overflow: "hidden" },
+  toastTime: { position: "absolute", left: 0, right: 0, bottom: 0, height: 4, transformOrigin: "left" },
   toastText: { ...type("small", "semibold"), color: c.text, flexShrink: 1, paddingRight: 8 },
   toastAction: { ...type("body", "heavy"), color: c.accent, minHeight: 44, lineHeight: 44, paddingHorizontal: 12 },
 }));

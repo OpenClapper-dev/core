@@ -1,4 +1,4 @@
-// INTERIM (#617): the shot list's weather on the tablet (docs/features/shot-list.md, "The weather"): the day's
+// The shot list's weather on the phone and the tablet (docs/features/shot-list.md, "The weather"): the day's
 // forecast at the list's location, all 24 hours, with what matters for the gear, and which place it is for; offline
 // the kept forecast with its age. The reading of Open-Meteo's answer is @openclapper/model's, shared with the Studio.
 import { useMemo } from "react";
@@ -40,7 +40,7 @@ export function WeatherLine({ forecast, date, today, hasPos, offline, now, onOpe
     <View style={s.line}>
       <Icon name={forecast ? weatherIcon(forecast.daily.code) : offline ? "cloud-off" : reach === "past" ? "history" : "hourglass"} />
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={[s.lineText, forecast && s.strong]} numberOfLines={2}>{text}</Text>
+        <Text style={[s.lineText, forecast && s.strong]} numberOfLines={3}>{text}</Text>
         {forecast && <Text style={[s.small, offline && s.strong]} numberOfLines={1}>{offline ? `Kept from ${clock(forecast.fetchedAt)} (${fmtAge(forecast.fetchedAt, now)} old), offline` : `Open-Meteo, fetched at ${clock(forecast.fetchedAt)}`}</Text>}
       </View>
       <Button kind="secondary" icon="umbrella" label="Weather" onPress={onOpen} />
@@ -57,17 +57,20 @@ export function WeatherSheet({ forecast, date, today, place, sun, now, offline, 
   now: Date; offline: boolean; portrait: boolean; onClose: () => void;
 }) {
   const s = useStyles();
+  const { c } = useTheme();
   const ins = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const pos = place.position, f = forecast;
   const reach = forecastReach(date, today);
   const pins = useMemo(() => (pos ? [{ id: "place", name: place.name, lat: pos.lat, lng: pos.lng }, ...(f && (Math.abs(f.grid.lat - pos.lat) > 1e-4 || Math.abs(f.grid.lng - pos.lng) > 1e-4) ? [{ id: "grid", name: "", lat: f.grid.lat, lng: f.grid.lng, ring: true }] : [])] : []),
     [pos?.lat, pos?.lng, f?.grid.lat, f?.grid.lng, place.name]);
-  const mapW = portrait ? width - 32 - ins.left - ins.right - 48 : 340;
+  // A phone gives it the whole screen, a tablet nearly.
+  const narrow = Math.min(width, height) < 600, margin = narrow ? 0 : 16, pad = narrow ? 14 : 24;
+  const mapW = portrait ? width - 2 * margin - ins.left - ins.right - 2 * pad - (narrow ? 0 : 4) : 340;
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
-      <Pressable style={[s.scrim, { paddingTop: 16 + ins.top, paddingBottom: 16 + ins.bottom, paddingLeft: 16 + ins.left, paddingRight: 16 + ins.right }]} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={s.panel} onPress={() => undefined}>
+      <Pressable style={[s.scrim, { paddingTop: margin + ins.top, paddingBottom: margin + ins.bottom, paddingLeft: margin + ins.left, paddingRight: margin + ins.right }, narrow && { backgroundColor: c.surface }]} onPress={narrow ? undefined : onClose} accessible={false}>
+        <Pressable style={[s.panel, narrow && { borderRadius: 0, borderWidth: 0 }]} onPress={() => undefined} accessible={false}>
           <View style={s.head}>
             <Icon name="umbrella" size={24} />
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -76,7 +79,7 @@ export function WeatherSheet({ forecast, date, today, place, sun, now, offline, 
             </View>
             <IconButton plain icon="close" label="Close" onPress={onClose} />
           </View>
-          <ScrollView contentContainerStyle={s.body}>
+          <ScrollView contentContainerStyle={[s.body, { padding: pad }]}>
             {!pos ? (
               <Banner kind="warn" icon="pin" title={`${place.name} has no Position`} meta="The forecast is asked for the location's Position. Set it in Locations (or in the Studio)." />
             ) : (
@@ -95,7 +98,7 @@ export function WeatherSheet({ forecast, date, today, place, sun, now, offline, 
                     {f && <Fact icon={offline ? "cloud-off" : "cloud-download"} strong={offline} text={offline ? `Kept from ${clock(f.fetchedAt)}, ${fmtAge(f.fetchedAt, now)} old: this device is offline, it is fetched again when it is online` : `Fetched at ${clock(f.fetchedAt)} by Open-Meteo`} />}
                   </View>
                 </View>
-                {f ? <Day f={f} sun={sun} at={date === today ? now.getHours() : null} portrait={portrait} />
+                {f ? <Day f={f} sun={sun} at={date === today ? now.getHours() : null} tile={narrow && portrait ? "46%" : portrait ? "30%" : "18%"} />
                   : reach === "past" ? <Banner kind="info" icon="history" title="This day has passed" meta="Forecasts cover today and the 15 days after it." />
                   : reach === "ahead" ? <Banner kind="info" icon="hourglass" title="No forecast yet" meta={`It reaches about 16 days ahead: this day's forecast can be had from ${fmtDate(forecastFrom(date), today, true)}.`} />
                   : offline ? <Banner kind="offline" title="No forecast kept for this list" meta="It is fetched when this device is online, and kept for offline." />
@@ -126,7 +129,7 @@ const COLS: [string, string, number][] = [
 ];
 const TABLE_W = COLS.reduce((a, c) => a + c[2], 0);
 
-function Day({ f, sun, at, portrait }: { f: Forecast; sun: DayMinutes | null; at: number | null; portrait: boolean }) {
+function Day({ f, sun, at, tile }: { f: Forecast; sun: DayMinutes | null; at: number | null; /** How wide a fact is at least. */ tile: `${number}%` }) {
   const s = useStyles();
   const { c } = useTheme();
   const d = f.daily, w = weatherOf(d.code);
@@ -139,7 +142,7 @@ function Day({ f, sun, at, portrait }: { f: Forecast; sun: DayMinutes | null; at
     <>
       <View style={s.tiles}>
         {tiles.map(([k, v, icon]) => (
-          <View key={k} style={[s.tile, { minWidth: portrait ? "30%" : "18%" }]}>
+          <View key={k} style={[s.tile, { minWidth: tile }]}>
             <Text style={s.small} numberOfLines={1}>{k}</Text>
             <View style={s.tileRow}>{icon && <Icon name={icon} size={20} />}<Text style={s.tileValue} numberOfLines={1}>{v}</Text></View>
           </View>
@@ -229,14 +232,14 @@ function Hour({ h, sun, at }: { h: ForecastHour; sun: DayMinutes | null; at: num
 
 const useStyles = makeStyles((c) => ({
   line: { flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingRight: 8, paddingVertical: 8, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: c.borderSubtle, backgroundColor: c.surface },
-  lineText: { ...type("body"), color: c.textDim },
+  lineText: { ...type("small"), color: c.textDim },
   strong: { fontFamily: type("body", "bold").fontFamily, color: c.text },
   small: { ...type("caption"), color: c.textDim },
   scrim: { flex: 1, padding: 16, backgroundColor: c.scrim },
   panel: { flex: 1, overflow: "hidden", borderRadius: RADIUS.lg, borderWidth: 2, borderColor: c.border, backgroundColor: c.surface },
   head: { flexDirection: "row", alignItems: "center", gap: 14, paddingLeft: 20, paddingRight: 8, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
-  title: { ...type("heading", "bold"), color: c.text },
-  body: { gap: 16, padding: 24 },
+  title: { ...type("title", "bold"), color: c.text },
+  body: { gap: 16 },
   place: { flexDirection: "row", gap: 20 },
   map: { height: 190, borderRadius: RADIUS.sm, borderWidth: 1, borderColor: c.borderSubtle, backgroundColor: c.surfaceSunken, overflow: "hidden" },
   noMap: { flex: 1, alignItems: "center", justifyContent: "center", gap: 6, padding: 12 },

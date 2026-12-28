@@ -64,13 +64,15 @@ Files and every app's start screen list files with the same parts (`parts.tsx`):
 The project's folders with every type in them, as the Studio's [Files](files.md). A tab one adds (Settings, Tabs on this device); off by default.
 
 - **What it lists** (`browse/listing.ts`, tested, on the shared rules in `packages/model/src/browse.ts`): folders and collections first, by name; photos by when they were taken, the newest first, in a collection and in Photos. Files inside another file and the project's settings are not listed. The Desktop folder is, since files lie in it.
-- **Narrowed to a type** by the chips at the top (the chosen one is scrolled into view): Photos (with their collections), Shots, Sets, Locations, Sketches, Boards. Then only the folders that hold something of the type at any depth are left. **All shots** (and so on) lists the type without folders; the last choice is remembered per type on this device.
+- **Narrowed to a type** by the chips at the top (the chosen one is scrolled into view): Photos (with their collections), Shots, Sets, Locations, Sketches, Boards, Shot lists. Then only the folders that hold something of the type at any depth are left. **All shots** (and so on) lists the type without folders; the last choice is remembered per type on this device.
 - **A search looks through everything below the open folder.**
-- **Opening:** a folder or a collection opens over the list; a photo, sketch, board, shot, set and location on its page, a scene, a character and what else a [breakdown](script.md#the-types-of-a-breakdown) makes on one with its name and properties (`PropertiesPage.tsx`), a shot list in its tab, or over Files where Shot list is no tab, a script only in the Studio (`FilePage.tsx`, the same as in their own apps), a shortcut what it points at, a shot list and a flow in their tab, if the device has it. Everything else (a timeline, a filter) says that it opens in the Studio.
+- **Opening:** a folder or a collection opens over the list; a photo, sketch, board, shot, set and location on its page, a scene, a character and what else a [breakdown](script.md#the-types-of-a-breakdown) makes on one with its name and properties (`PropertiesPage.tsx`), a [shot list](shot-list.md#phone-and-tablet) in its tab, or over Files where Shot list is no tab, a script only in the Studio (`FilePage.tsx`, the same as in their own apps), a shortcut what it points at, a shot list and a flow in their tab, if the device has it. Everything else (a timeline, a filter) says that it opens in the Studio.
 - **Import** from the phone puts the pictures into the open folder or collection.
 - No lanes, and nothing is moved, renamed or deleted here.
 
 ## Start screens (`src/apps/StartScreen.tsx`, #597)
+
+The Shot list tab has its own ([shot list](shot-list.md#phone-and-tablet)): coming and past days, or today's list on a shooting day.
 
 Shots, Sets, Locations, Sketch and Board open on the 24 files of their type changed last, the newest first (as the Studio's start screens, #573), with New (the plus; needs a connection) and a search through all of them. The last row, **Browse in Files**, says how many there are and brings up Files at that type: the tab, or, where Files is no tab on this device, Files over the app, which back closes. Media has the same last row under all its photos.
 
