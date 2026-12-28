@@ -13,7 +13,7 @@ import { useProjects } from "../projects";
 import { THEMES, THEME_LABEL, useTheme } from "../theme";
 import { signOut, useUser } from "../user";
 import { requestClose } from "./closeGuards";
-import { bringHere, canOpen, closeOsWindow, newOsWindow, reopen } from "./osWindows";
+import { askScreens, bringHere, canOpen, closeOsWindow, mayAskScreens, newOsWindow, reopen } from "./osWindows";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
 import { windowMenu, WinIcon } from "./Window";
 import { keyFor, tip } from "../shortcuts";
@@ -56,6 +56,7 @@ export function osWindowMenu(): MenuEntry[] {
       { id: "os-reopen", label: `Reopen ${count(waiting.length, "OS window")}`, icon: "restore", run: reopen } satisfies MenuEntry,
       { id: "os-here", label: "Bring their windows here", icon: "window", run: bringHere } satisfies MenuEntry,
     ] : []),
+    ...(mayAskScreens() ? [{ id: "os-screens", label: "Place them on other monitors…", icon: "desktop", run: () => void askScreens() } satisfies MenuEntry] : []),
   ];
 }
 

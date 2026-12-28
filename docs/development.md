@@ -140,6 +140,10 @@ Every page has its own link, so a page, a board, a frame or a state inside one c
 
 A query after any of them keeps state: `?theme=dark`, and whatever the board's frames keep with `useParam(name)` (`?variant=b`); a board passes its query to every frame, and a value set inside a frame goes up to the board's link. A link that matches nothing says so, with a way back.
 
+## Testing extra OS windows
+
+The Studio's extra OS windows (#567, [desktop](features/desktop.md#extra-os-windows-567)) are pop-ups: Playwright shows them as pages of the same context. It starts Chrome with the pop-up blocker off (`ignoreDefaultArgs: ["--disable-popup-blocking"]` switches it on) and tells every page that it has the focus. Several monitors: `--screen-info={0,0 1300x1000}{1300,0 1300x1000}` in headless Chrome, the permission with `Browser.setPermission` over CDP. A pointer that crosses OS windows needs a real display (Xvfb with a window manager and xdotool).
+
 ## The stencils
 
 The stencil picker's set (#553, [sketch](features/sketch.md), "Stencils") is a committed data file, `packages/draw/src/stencil-set.json`: Tabler's outline icons without its brand logos (4,855) and eight film glyphs drawn in-house, each with its name, tags and drawing as path data. Nothing imports its content: `stencilSet.ts` has only its address (`?url`), so a build writes it as a file of its own and the picker fetches it. It is not a dependency; it is written again when `TABLER_VERSION` in `packages/design/src/core/glyphs.ts` changes (a test fails until then):
