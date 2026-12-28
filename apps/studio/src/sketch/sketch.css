@@ -71,4 +71,5 @@
 .sk-edge--e { right: calc(-6px * var(--inv, 1)); top: 0; bottom: 0; width: calc(12px * var(--inv, 1)); cursor: ew-resize; }
 .sk-edge--s { bottom: calc(-6px * var(--inv, 1)); left: 0; right: 0; height: calc(12px * var(--inv, 1)); cursor: ns-resize; }
 .sk-edge--se { right: calc(-7px * var(--inv, 1)); bottom: calc(-7px * var(--inv, 1)); width: calc(14px * var(--inv, 1)); height: calc(14px * var(--inv, 1)); border: calc(2px * var(--inv, 1)) solid var(--accent); border-radius: 2px; background: var(--surface); cursor: nwse-resize; }
-.sk-edge--e:hover, .sk-edge--s:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+/* A finger leaves no pointer behind: the edge it tapped would stay lit. */
+@media (hover: hover) { .sk-edge--e:hover, .sk-edge--s:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); } }
