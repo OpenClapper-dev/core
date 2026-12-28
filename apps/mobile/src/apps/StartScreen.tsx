@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { changedLast, START_FILES } from "@openclapper/model";
-import { useCanCall } from "../api";
+import { canCall, useCanCall } from "../api";
 import { kindOf } from "../browse/kinds";
 import { BrowseRow, Listing, useLibraryRefresh, useSearch, useShelf, viewAction } from "../browse/parts";
 import { useListView } from "../browse/views";
@@ -29,6 +29,9 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   const shelf = useShelf();
   const [view, setView] = useListView(app);
   const [open, setOpen] = useState<string | null>(null);
+  /** A sketch opens in its editor, without a connection on its page with the picture; what was open stays when the connection comes or goes. */
+  const [draw, setDraw] = useState(true);
+  const show = (id: string) => { setDraw(canCall()); setOpen(id); };
   /** The file just made here: a new board opens in its editor. */
   const [made, setMade] = useState<string | null>(null);
   const [browsing, setBrowsing] = useState(false);
@@ -39,7 +42,7 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   const over = !!page || browsing;
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
   useEffect(() => { setOpen(null); setBrowsing(false); }, [project?.id]);
-  useEffect(() => onOpen(app, (id) => { setBrowsing(false); setOpen(id); }), []);
+  useEffect(() => onOpen(app, (id) => { setBrowsing(false); show(id); }), []);
   useBack(search.open ? search.close : null, active && !over);
   const drawn = type === "sketch" || type === "board", online = useCanCall();
   const make = async () => {
@@ -47,7 +50,7 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
     if (drawn && !online) { toast(`A new ${one} is drawn in its editor, which needs a connection`, "neutral"); return; }
     const f = makeFile({ project_id: project.id }, type, body ? { body: body() } : {});
     try { if (drawn) await sent(f.id); } catch (e) { toast(`The editor cannot open yet: ${(e as Error).message}`, "danger"); return; }
-    setMade(f.id); setOpen(f.id);
+    setMade(f.id); show(f.id);
   };
   const all = shelf.files.filter((f) => f.type === type);
   const items = search.q ? changedLast(all.filter(shelf.matches(search.q))) : changedLast(all).slice(0, START_FILES);
@@ -56,13 +59,13 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
     <Layers>
       <Screen scroll={false} header={<Header title={appOf(app)!.label} sub={project?.name} actions={[search.action, viewAction(view, setView), { icon: "plus", label: drawn && !online ? `New ${one} (needs a connection)` : `New ${one}`, onPress: () => void make() }]} />}>
         {search.field}
-        <Listing items={items} shelf={shelf} view={view} query={search.q} refresh={refresh} onPress={(f) => setOpen(f.id)}
+        <Listing items={items} shelf={shelf} view={view} query={search.q} refresh={refresh} onPress={(f) => show(f.id)}
           foot={!search.q && <BrowseRow n={all.length} type={type} onPress={() => { if (!openApp("files", type)) setBrowsing(true); }} />}
           empty={search.q ? <Empty icon="search" title="Nothing matches" /> : <Empty icon={kind.glyph} title={`No ${plural} yet`} body="Make one with the plus." />} />
       </Screen>
       {browsing && <FilesScreen active={active} type={type} onClose={() => setBrowsing(false)} />}
       {/* A sketch is opened to draw on it. */}
-      {page && (type === "sketch" ? <SketchWeb active={active} id={page.id} name={shelf.names.label(page)} onClose={close} />
+      {page && (type === "sketch" && draw ? <SketchWeb active={active} id={page.id} name={shelf.names.label(page)} onClose={close} />
         : <FilePage key={page.id} editing={type === "board" && made === page.id} f={page} shelf={shelf} active={active} back={close} go={setOpen} open={(f) => openApp(APP[f.type], f.id)} />)}
     </Layers>
   );
