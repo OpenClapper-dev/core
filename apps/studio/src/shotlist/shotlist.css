@@ -197,5 +197,5 @@ td.sl-wxt__hot { background: var(--warning-tint) !important; }
 .slp-mark--call .oc-icon { margin-left: 46px; color: var(--accent); }
 
 /* In a side panel the day is narrow: fewer times a row, the plan without its labels. */
-@container sl-day (max-width: 760px) { .sl-times { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container sl-day (max-width: 900px) { .sl-times { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @container sl-day (max-width: 420px) { .sl-times { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sl-wx { flex-wrap: wrap; } .sl-wx__text { flex: 1 0 calc(100% - 40px); white-space: normal; } .slp-block { font-size: 0; } }
