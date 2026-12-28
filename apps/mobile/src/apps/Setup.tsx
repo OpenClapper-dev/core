@@ -17,7 +17,7 @@ import { restartApp, restartBlockers } from "../shell/restart";
 import { startSignIn } from "../shell/signin";
 import { syncAll } from "../sync";
 import { APP_VERSION } from "../version";
-import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, Input, ListRow, makeStyles, num, PasswordInput, ReorderList, Screen, SectionLabel, Seg, Sheet, toast, Toggle, type, useTheme, type IconName } from "../ui";
+import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, Input, ListRow, makeStyles, num, PasswordInput, ReorderList, Screen, SectionLabel, Seg, Sheet, toast, Toggle, type, useDragScroll, useTheme, type IconName } from "../ui";
 import { appOf, catalogue, registerApp, usableApp } from "./registry";
 
 /**
@@ -204,7 +204,7 @@ function TabsPage({ back }: { back: () => void }) {
   const on = useExtensionsOn();
   const shown = dev.tabs.filter((t) => t !== "setup" && usableApp(t, on));
   const all = catalogue().filter((a) => !a.extension || on.includes(a.extension));
-  const [dragging, setDragging] = useState(false);
+  const drag = useDragScroll();
   // The device's own order, with apps of other builds kept where they were.
   const move = (from: number, to: number) => {
     const next = [...shown]; next.splice(to, 0, ...next.splice(from, 1));
@@ -212,9 +212,9 @@ function TabsPage({ back }: { back: () => void }) {
   };
   const toggle = (id: string, on: boolean) => setTabs(on ? [...dev.tabs.filter((t) => t !== "setup"), id] : dev.tabs.filter((t) => t !== id && t !== "setup"));
   return (
-    <Screen header={<Header title="Tabs on this device" onBack={back} />} still={dragging}>
+    <Screen header={<Header title="Tabs on this device" onBack={back} />} drag={drag}>
       <Block><Hint>Kept with the device, not the account.</Hint></Block>
-      <ReorderList items={shown} keyOf={(id) => id} enabled={shown.length > 1} onDragging={setDragging} onMove={move} render={(id, _i, grip, lifted) => { const a = appOf(id)!; return (
+      <ReorderList items={shown} keyOf={(id) => id} enabled={shown.length > 1} scroll={drag} onMove={move} render={(id, _i, grip, lifted) => { const a = appOf(id)!; return (
         <View style={[s.tabRow, lifted && { backgroundColor: c.surfaceSunken }]}>
           {grip}
           <Icon name={a.icon} />

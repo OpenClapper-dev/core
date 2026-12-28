@@ -327,7 +327,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 
 **Not on these yet**, until they are rebuilt: the Flows lanes and the list a light is dragged from onto the stage.
 
-**On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room, the scroll view is held (`Screen`'s `still`). Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
+**On the phone** a list is put in another order with `ReorderList` (`apps/mobile/src/ui/reorder.tsx`): a grip, the row lifts, the others make room. The scroll view around it gets `useDragScroll` (`Screen`'s `drag`): it is held while a row is dragged, and scrolls when the row comes near its top or bottom. Never in a list that is pulled down to refresh: Android's refresh takes a drag downwards for itself.
 
 ## Drawing surfaces
 
