@@ -30,6 +30,8 @@ export interface Surface {
   command: (fn: (os: readonly DrawObject[]) => DrawObject[]) => void;
   undo: () => void;
   select: (ids: string[]) => void;
+  /** Told once a composition stands where a selection stood, and how it was before (a board's areas take it). */
+  onPlaced?: (before: readonly DrawObject[], ids: string[]) => void;
   /** Where the drawing of a placed composition stands, and the object that shows a new one there, on a surface that frames it (a board). */
   frame?: { spot: (o: DrawObject) => Spot; around: (p: Spot) => Spot };
 }
@@ -86,8 +88,8 @@ export function placing(s: Surface) {
 
   /** An undo offered in a toast is of that step only: once something else changed it is the window's own Undo. */
   const offerUndo = (text: string, back?: () => void) => {
-    const after = s.now();
-    toast(text, { action: { label: "Undo", onClick: () => { if (s.now() !== after) { toast(`The ${s.what} changed since: use its own Undo`, { tone: "info" }); return; } s.undo(); back?.(); } } });
+    const after = JSON.stringify(s.now());
+    toast(text, { action: { label: "Undo", onClick: () => { if (JSON.stringify(s.now()) !== after) { toast(`The ${s.what} changed since: use its own Undo`, { tone: "info" }); return; } s.undo(); back?.(); } } });
   };
   /** The placed composition as plain drawings that follow nothing, in its place in the stack. */
   const detach = (id: string) => {
@@ -121,12 +123,14 @@ export function placing(s: Surface) {
       // Members of a group that stays: the composition is one in their place.
       const gone = new Set(still.map((x) => x.id)), top = still[still.length - 1], inside = top.group && !gone.has(top.group) && still.every((x) => x.group === top.group) ? { group: top.group } : {};
       const { view, ...at } = g.place, o = round(placed(f.id, s.frame ? s.frame.around(at) : { ...at, view }, inside));
+      const before = s.now();
       s.command((was) => {
         // A group without members goes too.
         const out = was.flatMap((x) => (x.id === top.id ? [o] : gone.has(x.id) ? [] : [x])), used = new Set(out.map((x) => x.group));
         return out.filter((x) => x.kind !== "group" || used.has(x.id));
       });
       s.select([o.id]);
+      s.onPlaced?.(before, [o.id]);
       void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles({ project: s.projectId }, [f.id])).catch(() => {});
       offerUndo(`“${as}” is a composition now`, () => void store.bin({ project: s.projectId }, [f.id]).catch(toastError));
     } catch (e) { toastError(e); }

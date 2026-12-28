@@ -4,11 +4,14 @@
 // editing lets the lock go and keeps the window open as a viewer; Edit takes it again when it is free.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { EmptyState, Spinner, type DockSheets, type Dragged } from "@openclapper/design";
-import { sketchRefs, type SketchBody } from "@openclapper/model";
+import { placedFiles, sketchRefs, type SketchBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { History, type Draft, type Steps } from "@openclapper/draw";
 import type { BrowserSession } from "../browser";
+import { isBehind } from "../composition/follow";
+import { registerRedraw } from "../composition/pictures";
+import { PLACES, readerIn } from "../composition/read";
 import { FilesPanel } from "../FilesPanel";
 import { picksIn } from "../picking";
 import { SketchEditor } from "../sketch/SketchEditor";
@@ -36,6 +39,15 @@ const SEND_MS = 120;
 /** Larger sketches are not sent whole: viewers read them again after each save. */
 const MAX_SEND = 1_000_000;
 
+const NO_FILES: FileRec[] = [];
+/** The longer side of the render and of the thumbnail, in px. */
+const LONG = { render: 2048, thumbnail: 400 } as const;
+// A composition placed in a sketch changed while nobody has the sketch open: its pictures are drawn anew.
+registerRedraw("sketch", async (f, files, page) => {
+  const body = f.body as unknown as SketchBody, input = { page, body, files, base: baseOf(files.get(f.refs?.find((r) => r.kind === "base")?.to ?? "")) };
+  for (const part of ["render", "thumbnail"] as const) await api.putRender(f.id, part, await renderSketch(input, LONG[part]), "");
+});
+
 /** A sketch; opened without one, the start screen of the project's sketches (#426). */
 export function SketchApp(p: AppProps) {
   return p.win.resource?.type === "sketch" ? <SketchView {...p} /> : <StartScreen winId={p.win.id} projectId={p.projectId} type="sketch" setTitle={p.setTitle} setRoute={p.setRoute} />;
@@ -43,7 +55,7 @@ export function SketchApp(p: AppProps) {
 
 function SketchView({ win, projectId, setTitle, setRoute, focused }: AppProps) {
   const id = win.resource?.type === "sketch" ? win.resource.id : null;
-  const { files } = useRoot({ project: projectId });
+  const { files, bin } = useRoot({ project: projectId });
   const file = id ? files?.find((f) => f.id === id) : undefined;
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
@@ -52,10 +64,10 @@ function SketchView({ win, projectId, setTitle, setRoute, focused }: AppProps) {
   useEffect(() => { setTitle(file ? file.name : "Sketch"); setRoute(id ?? ""); }, [file?.name, id]);
   if (!files) return <div className="st-center"><Spinner /></div>;
   if (!file || file.deleted_at) return <EmptyState icon="brush" title="This sketch is gone">It was deleted or moved to the recycle bin.</EmptyState>;
-  return <Editing key={file.id} live={project?.live} active={focused} file={file} files={files} projectId={projectId} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={(u) => (u === me?.id ? "You" : people.get(u) ?? "Someone")} />;
+  return <Editing key={file.id} live={project?.live} active={focused} file={file} files={files} bin={bin ?? []} projectId={projectId} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={(u) => (u === me?.id ? "You" : people.get(u) ?? "Someone")} />;
 }
 
-export function Editing({ file, files, projectId, me, nameOf, active, hosted, alone, sheets, live, holderRef }: { file: FileRec; files: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; /** Alone in the phone's web view; on a small screen with its panels as `sheets`. */ alone?: boolean; sheets?: DockSheets; live?: api.LiveUpdates; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
+export function Editing({ file, files, bin = NO_FILES, projectId, me, nameOf, active, hosted, alone, sheets, live, holderRef }: { file: FileRec; files: FileRec[]; /** The recycle bin, where a composition placed in it may be. */ bin?: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; /** Alone in the phone's web view; on a small screen with its panels as `sheets`. */ alone?: boolean; sheets?: DockSheets; live?: api.LiveUpdates; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
   // The window's own token for the lock: a second window of the same person is someone else.
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
   if (holderRef) holderRef.current = holder;
@@ -208,7 +220,13 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
 
   const byId = useMemo(() => new Map(files.map((f) => [f.id, f])), [files]);
   const base = baseOf(baseId ? byId.get(baseId) : undefined);
-  const filesSession = useRef<BrowserSession | null>(null);
+  const filesSession = useRef<BrowserSession | null>(null), binned = useMemo(() => new Map(bin.map((f) => [f.id, f])), [bin]);
+  const known = useRef(byId);
+  known.current = byId;
+  // A composition in it changed elsewhere: it is shown at once, and the pictures follow with a save.
+  const looks = useMemo(() => JSON.stringify(placedFiles(doc.objects).map((id) => readerIn(byId).of(id))), [doc.objects, byId]), shownAs = useRef<{ looks: string; of: unknown }>({ looks, of: doc.objects });
+  useEffect(() => { const was = shownAs.current; shownAs.current = { looks, of: doc.objects }; if (held.current && was.of === doc.objects && was.looks !== looks) schedule(); }, [looks]);
+  useEffect(() => { if (editing && placedFiles(latest.current.doc.objects).length && isBehind(file, known.current)) schedule(); }, [editing]);
 
   function save(): Promise<void> { const p = store(); saving.current = p; return p; }
   async function store() {
@@ -218,8 +236,8 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
     setStatus("saving");
     try {
       seen.current = (await saveFile(file.id, { body: b, refs: sketchRefs(bid, b.objects) }, holder)).updated_at;
-      const input = { page: page.current ?? document, body: b, base: baseOf(bid ? byId.get(bid) : undefined) };
-      const [render, thumb] = [await renderSketch(input, 2048), await renderSketch(input, 400)];
+      const input = { page: page.current ?? document, body: b, base: baseOf(bid ? known.current.get(bid) : undefined), files: known.current };
+      const [render, thumb] = [await renderSketch(input, LONG.render), await renderSketch(input, LONG.thumbnail)];
       await api.putRender(file.id, "render", render, holder);
       await api.putRender(file.id, "thumbnail", thumb, holder);
       setStatus(pending.current ? "waiting" : "saved");
@@ -243,14 +261,17 @@ export function Editing({ file, files, projectId, me, nameOf, active, hosted, al
   const steps: Steps = { begin: () => history.begin(), end: () => history.end(), cancel: () => jump(history.cancel()) };
   const setBase = (pid: string | null) => { const { doc: b } = latest.current; change(pid && b.surface.kind !== "photo" ? { ...b, surface: { kind: "photo" } } : b, pid); };
 
+  const addPlaced = useRef<((ids: string[]) => void) | null>(null);
+  const around = { f: file, projectId, files: byId, bin: binned, in: (d: Dragged) => picksIn(d, byId, PLACES), add: addPlaced };
   const photos = {
-    panel: <FilesPanel about={file} files={files} projectId={projectId} disabled={!editing} alone={alone} session={filesSession} takes="one photo only"
-      targets={[{ id: "under", where: "the sketch", act: "Put underneath", one: true, takes: ["photo"], used: (id) => (id === baseId ? 1 : 0), add: ([id]) => setBase(id) }]} />,
+    panel: <FilesPanel about={file} files={files} projectId={projectId} disabled={!editing} alone={alone} session={filesSession} takes="one photo underneath, compositions"
+      targets={[{ id: "under", where: "the sketch", act: "Put underneath", one: true, takes: ["photo"], used: (id) => (id === baseId ? 1 : 0), add: ([id]) => setBase(id) },
+        { id: "place", where: "the sketch", takes: PLACES, again: true, used: (id) => doc.objects.filter((o) => o.kind === "file" && o.file === id).length, add: (ids) => addPlaced.current?.(ids) }]} />,
     in: (d: Dragged) => { const ids = picksIn(d, byId, ["photo"]); return ids.length === 1 ? ids[0] : null; },
   };
   return (
     <>
-      <SketchEditor page={page} body={doc} steps={steps} base={base} photos={photos}
+      <SketchEditor page={page} body={doc} steps={steps} base={base} photos={photos} around={around}
         onChange={change} onBase={setBase} active={active} hosted={hosted} alone={alone} sheets={sheets} title={file.name} me={me} nameOf={nameOf}
         access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy && nameOf(lockedBy), onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}

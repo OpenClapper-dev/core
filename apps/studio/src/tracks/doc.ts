@@ -7,15 +7,22 @@ import { History, type Steps } from "@openclapper/draw";
 import { hasClips, tracksOf, tracksRefs, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
+import { isBehind } from "../composition/follow";
+import { registerRedraw } from "../composition/pictures";
 import * as store from "../files";
 import { toastError } from "../hosts";
 import type { EditLock } from "../lock";
 import { renderTracks } from "./render";
-import { looksOf, seenOn, type World } from "./shown";
+import { looksOf, seenOn, worldOf, type World } from "./shown";
 
 const SAVE_AFTER_MS = 600, PICTURE_AFTER_MS = 2000;
 /** The longer side of the picture and of its thumbnail, in px. */
 const LONG = { render: 1920, thumbnail: 400 } as const;
+
+/** Draws and stores the picture of a progression or a timeline and its thumbnail. */
+async function storeStage(id: string, page: Document, b: TracksBody, world: World, holder: string) { for (const part of ["render", "thumbnail"] as const) await api.putRender(id, part, await renderTracks(page, b, world, LONG[part]), holder); }
+// A composition on its stage changed while nobody edits it (#616): its pictures are drawn anew.
+for (const type of ["progression", "timeline"]) registerRedraw(type, async (f, files, page) => { const b = tracksOf(f.body); if (hasClips(b)) await storeStage(f.id, page, b, worldOf([...files.values()], files), ""); });
 
 export interface TracksDoc {
   body: TracksBody;
@@ -70,7 +77,7 @@ export function useTracksDoc(f: FileRec | undefined, projectId: string, world: W
     return inTurn(async () => {
       if (!id || !l?.held() || !hasClips(b)) return;
       try {
-        for (const part of ["render", "thumbnail"] as const) await api.putRender(id, part, await renderTracks(page.current ?? document, b, seen.current, LONG[part]), l.holder);
+        await storeStage(id, page.current ?? document, b, seen.current, l.holder);
         await store.loadFiles({ project: projectId }, [id]);
       } catch (e) { failed(e); }
     });
@@ -101,7 +108,7 @@ export function useTracksDoc(f: FileRec | undefined, projectId: string, world: W
     drawn.current = { id: f?.id, looks };
     if (!editing || !f || !hasClips(latest.current.body)) return;
     const newer = (at: string | null | undefined) => !!at && !!f.rendered_at && at > f.rendered_at;
-    if (!f.rendered_at || other || newer(f.updated_at) || seenOn(latest.current.body, world).some((x) => newer(x.updated_at))) soon("picture", PICTURE_AFTER_MS, picture);
+    if (!f.rendered_at || other || newer(f.updated_at) || isBehind(f, world.files) || seenOn(latest.current.body, world).some((x) => newer(x.updated_at))) soon("picture", PICTURE_AFTER_MS, picture);
   }, [editing, looks, f?.id]);
 
   return {

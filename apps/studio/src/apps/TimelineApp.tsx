@@ -92,7 +92,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   const setEditing = (id: string | null) => { if (!!id !== !!editing) setPanels(dockCollapse(panels, "tracks", !!id)); setEditingState(id); };
   const editFile = editing ? map.get(editing) : undefined, edits = !!editFile && !editFile.deleted_at;
   const open = (x: FileRec) => openFile(x, map);
-  const ed = useTracksEditor({ kind: "timeline", file: f, world, doc, readonly, active: active && !edits, start, onOpen: open, onSketch: (x) => { ed.clock.pause(); setEditing(x.id); } });
+  const ed = useTracksEditor({ kind: "timeline", projectId, file: f, world, doc, readonly, active: active && !edits, start, onOpen: open, onSketch: (x) => { ed.clock.pause(); setEditing(x.id); } });
   const scale = useScale(ed), playing = usePlaying(ed.clock), clips = allClips(doc.body);
   // The address says where the playhead is when it stands.
   useEffect(() => { if (!playing) setRoute(`${f.id}${ed.t > 0 ? `?t=${(ed.t / 1000).toFixed(1)}` : ""}`); }, [playing, ed.t, f.id]);
@@ -158,7 +158,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   );
   const dockPanels: DockPanel[] = [
     { id: "tools", title: "Tools", icon: "brush", slim: true, body: edits ? null : <StageTools ed={ed} /> },
-    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={targets} takes="photos, sketches and shots only" disabled={readonly || edits} session={session} /> },
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={targets} takes="photos, sketches, compositions and shots only" disabled={readonly || edits} session={session} /> },
     { id: "used", title: "In use", icon: "files", body: usedBody },
     { id: "chapters", title: "Chapters", icon: "bookmark", body: <ChapterList ed={ed} /> },
     { id: "props", title: "Properties", icon: "info", body: <div inert={edits || undefined}>{props}</div> },

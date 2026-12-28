@@ -2,9 +2,10 @@
 // first moment that shows something, drawn as the player shows it. Uploaded after a save, with a thumbnail, so a card, a
 // row, a board and the phone have it without building a stage.
 import { toEdit } from "@openclapper/draw";
-import { coverTime, pictureBox, pictureIn, shapeAt, stageAt, stageTheme, type TracksBody } from "@openclapper/model";
+import { coverTime, pictureIn, shapeAt, stageAt, stageTheme, type TracksBody } from "@openclapper/model";
 import { drawObject, load, paint, paintOnPhoto, wordsReady } from "../drawn";
-import { playedAt, shownBy, type World } from "./shown";
+import { drawComposition } from "../composition/render";
+import { playedAt, shownBy, spotOf, type World } from "./shown";
 
 async function drawStage(page: Document, body: TracksBody, t: number, world: World, w: number, h: number): Promise<HTMLCanvasElement> {
   const cv = page.createElement("canvas");
@@ -16,7 +17,16 @@ async function drawStage(page: Document, body: TracksBody, t: number, world: Wor
   await wordsReady(page, on.map((s) => ({ text: s.clip.drawn?.text })));
   for (const { clip: c, local, at } of on) {
     if (c.kind === "drawn") { await drawObject(g, page, toEdit(shapeAt(c, at)), { W, H, unit: W / 1000, dark }); continue; }
-    const s = shownBy(c, world, body.stage.aspect), b = pictureBox(at, s.aspect, body.stage.aspect), box = { x: b.x * W, y: b.y * H, w: b.w * W, h: b.h * H };
+    const s = shownBy(c, world, body.stage.aspect), b = spotOf(c, s, at, body.stage.aspect), box = { x: b.x * W, y: b.y * H, w: b.w * W, h: b.h * H };
+    if (s.drawing) {
+      if (at.opacity <= 0) continue;
+      g.save();
+      g.globalAlpha = at.opacity;
+      g.translate(box.x + box.w / 2, box.y + box.h / 2); g.rotate((b.rot * Math.PI) / 180);
+      await drawComposition(g, page, s.drawing, { x: -box.w / 2, y: -box.h / 2, w: box.w, h: box.h }, { dark });
+      g.restore();
+      continue;
+    }
     const img = s.none || at.opacity <= 0 ? null : s.plays ? await drawStage(page, s.plays.body, playedAt(c, s.plays, local), world, Math.min(box.w, W), Math.min(box.h, W / s.aspect)) : s.src ? await load(s.src) : null;
     if (!img) continue;
     g.save();

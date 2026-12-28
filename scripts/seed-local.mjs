@@ -8,11 +8,13 @@
 // areas (a set's, in it two shots', and one for a status; the properties Set and Status are made for them), and two scripts (one
 // written and tagged, broken down once and then rewritten, with the review of a second breakdown waiting, one read from Fountain), and three
 // shot lists: one for today with shots in every state, a block with a time and one without, one of three days ago, one of next week; a sketch and
-// a board get their picture when they are first saved in the editor. Ids come from the seed names, so a re-run adds
+// a board get their picture when they are first saved in the editor. And compositions: a floor plan, a car as a template with three
+// instances, a set that holds the plan and two of the cars, and one car on the board, in a sketch and in a progression of the shot
+// "Playback check". Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   node scripts/seed-local.mjs [count]        (default 30 photos)
 import { createHash } from "node:crypto";
-import { compare, readFountain, reviewOf } from "../packages/model/src/index.ts";
+import { boardRefs, compare, compositionRefs, drawings, fileLayout, middleOf, placedAt, placedSize, readFountain, reviewOf, sketchRefs } from "../packages/model/src/index.ts";
 
 const API = process.env.API_URL ?? "http://localhost:8787";
 // Production holds real data: this script only ever talks to a local worker.
@@ -81,6 +83,31 @@ for (let n = 0; n < COUNT; n++) {
 console.log(`\n${made} new photo(s) in "Stock demo" (the others were there already).`);
 
 const box = (id, kind, name, x, y, w, h, more = {}) => ({ id, kind, name, x, y, w, h, stroke: 1, width: 4, opacity: 1, visible: true, locked: false, ...more });
+// Compositions (#616): 1 is 1000 px, as on a board. The car is a template, seen from above with its front to the right.
+const shape = (id, kind, name, x, y, w, h, more = {}) => ({ id, kind, name, x, y, w, h, stroke: 0, width: 2, opacity: 1, visible: true, locked: false, ...more });
+const label = (id, text, x, y, w, size, more = {}) => shape(id, "text", "", x, y, w, (size * 1.75) / 1000, { text, size, width: 0, ...more });
+const drawn = new Map();
+const composition = async (id, name, body, type = "composition") => { const refs = compositionRefs(body), fid = uuid(id); await api("PUT", `/api/files/${fid}`, { type, project_id: project, name, body, refs }); drawn.set(fid, { type, body, refs }); return fid; };
+const at = (id, file, x, y, rot = 0) => { const p = placedAt(drawings(drawn).of(file).box, [x, y], 1000, 1); return shape(id, "file", "", p.x, p.y, p.w, p.h, { file, view: p.view, width: 0, ...(rot ? { rot } : {}) }); };
+const barShort = await composition("composition:bar-short", "Light bar, short", { objects: [shape("bar", "rect", "Bar", 0, 0, 0.022, 0.1, { fill: "#2c2f36" }), shape("a", "rect", "Lamp", 0.004, 0.008, 0.014, 0.036, { fill: 5, width: 1 }), shape("b", "rect", "Lamp", 0.004, 0.056, 0.014, 0.036, { fill: 8, width: 1 })] });
+const barLong = await composition("composition:bar-long", "Light bar, long", { objects: [shape("bar", "rect", "Bar", 0, 0, 0.026, 0.15, { fill: "#2c2f36" }), ...[0, 1, 2, 3].map((i) => shape(`l${i}`, "rect", "Lamp", 0.005, 0.008 + i * 0.0345, 0.016, 0.03, { fill: i % 2 ? 8 : 5, width: 1 }))] });
+const plan = await composition("composition:plan", "Harbour office, floor plan", { objects: [
+  shape("room", "rect", "Walls", -0.5, -0.3, 1, 0.6, { width: 8 }), shape("wall", "line", "Wall", 0.1, -0.3, 0.001, 0.36, { pts: [0, 0, 0, 1], width: 8 }), shape("door", "line", "Door", 0.1, 0.06, 0.09, 0.1, { pts: [0, 0, 1, 1], width: 3 }),
+  shape("desk", "rect", "Desk", -0.4, -0.2, 0.22, 0.1, { stroke: 2, fill: "#d9c7a3" }), shape("chair", "ellipse", "Chair", -0.33, -0.07, 0.08, 0.08, { stroke: 2 }), shape("table", "ellipse", "Table", 0.24, -0.12, 0.16, 0.16, { stroke: 3 }),
+  label("office", "Office", -0.44, 0.16, 0.15, 36), label("store", "Store", 0.2, 0.16, 0.13, 36),
+] });
+const car = await composition("template:car", "Car", {
+  objects: [
+    shape("body", "rect", "Body", 0, 0.01, 0.36, 0.15, { fill: 1, width: 3 }), shape("screen", "rect", "Windscreen", 0.235, 0.028, 0.04, 0.114, { fill: "#9fc4e8", width: 1.5 }), shape("rear", "rect", "Rear window", 0.062, 0.034, 0.03, 0.102, { fill: "#9fc4e8", width: 1.5 }),
+    shape("mirror-l", "line", "Mirror", 0.25, -0.008, 0.02, 0.018, { pts: [0, 1, 1, 0], width: 3 }), shape("mirror-r", "line", "Mirror", 0.25, 0.16, 0.02, 0.018, { pts: [0, 0, 1, 1], width: 3 }),
+    shape("sign", "rect", "Taxi sign", 0.196, 0.052, 0.022, 0.066, { fill: 2, width: 1.5 }), label("number", "1", 0.105, 0.043, 0.055, 48, { stroke: "#ffffff" }), at("lamps", barShort, 0.17, 0.085),
+  ],
+  exposed: [{ id: "number", name: "Number", object: "number", what: "text" }, { id: "paint", name: "Paint", object: "body", what: "colour" }, { id: "sign", name: "Taxi sign", object: "sign", what: "shown" }, { id: "lamps", name: "Light bar", object: "lamps", what: "swap" }],
+}, "template");
+const cars = [];
+for (const [n, values] of [[1, { sign: { shown: false } }], [2, { number: { text: "2" }, paint: { colour: 5 }, sign: { shown: false }, lamps: { file: barLong } }], [3, { number: { text: "3" }, paint: { colour: "#3f7d58" } }]]) cars.push(await composition(`composition:car-${n}`, `Car ${n}`, { of: car, values }));
+await composition("composition:set", "Pier 4 at night", { objects: [at("plan", plan, 0, 0), shape("kerb", "line", "Kerb", -0.6, 0.42, 1.3, 0.001, { pts: [0, 0, 1, 0], width: 6, stroke: 2 }), at("car1", cars[0], -0.3, 0.6), at("car2", cars[1], 0.3, 0.6, -12), label("note", "Cars arrive from the left", -0.58, 0.74, 0.44, 32)] });
+
 const paper = { surface: { kind: "blank", aspect: 16 / 9, color: null }, comments: [] }, onPhoto = { surface: { kind: "photo" }, comments: [] };
 const photo = (n) => uuid(`photo:${n}`), file = (id, type, name, more = {}) => api("PUT", `/api/files/${uuid(id)}`, { type, project_id: project, name, ...more });
 await file("sketch:plan", "sketch", "Floor plan", { body: { ...paper, objects: [box("room", "rect", "Room", 0.2, 0.2, 0.6, 0.6), box("table", "ellipse", "Table", 0.42, 0.42, 0.16, 0.18, { stroke: 3 }), box("cam", "text", "Camera", 0.25, 0.7, 0.1, 0.06, { text: "Camera", width: 1 })] } });
@@ -115,8 +142,22 @@ if (COUNT > 5) {
     placed("marks", uuid("sketch:marks"), 0.6, -0.1, 0.32),
     box("arrow", "arrow", "Arrow", 0.44, -0.33, 0.14, 0.001, { pts: [0, 0, 1, 0], stroke: 2 }),
   ];
+  const one = drawings(drawn).of(cars[0]).box, size = placedSize(one[2] / one[3]);
+  objects.push(placed("car", cars[0], 0.96, -0.1, size.w, { h: fileLayout(size.w, one[2] / one[3]).h }));
   const placedRefs = (list) => [...new Set(list.flatMap((o) => (o.file ? [o.file] : [])))].map((to) => ({ kind: "placed", to }));
-  await file("board:seed", "board", "Quay board", { body: { surface: { color: null, grid: 50 }, objects }, refs: placedRefs(objects) });
+  await file("board:seed", "board", "Quay board", { body: { surface: { color: null, grid: 50 }, objects }, refs: boardRefs({ objects }) });
+
+  // The same car in a sketch, and moving across the stage of a shot's progression.
+  const there = placedAt(one, [0.4, 0.6], 1920, 16 / 9), inSketch = [box("lane", "line", "Lane", 0.1, 0.75, 0.8, 0.001, { pts: [0, 0, 1, 0], stroke: 2 }), box("car", "file", "", there.x, there.y, there.w, there.h, { file: cars[0], view: there.view, width: 0 })];
+  await file("sketch:arrival", "sketch", "Arrival, blocking", { body: { ...paper, objects: inSketch }, refs: sketchRefs(null, inSketch) });
+  const { files: shots } = await (await fetch(`${API}/api/files?project_id=${project}&type=shot&refs=1`, { headers: auth })).json(), check = shots.find((f) => f.name === "Playback check"), shot = check?.id ?? uuid("shot:playback"), drive = uuid("progression:drive");
+  if (!check) await file("shot:playback", "shot", "Playback check");
+  await file("progression:drive", "progression", "Car across the stage", { internal_of: shot, body: { stage: { aspect: 16 / 9, color: "#000000" }, tracks: [
+    { id: "t1", name: "Plan", clips: [{ id: "a", kind: "file", file: photo(4), at: 0, ms: 5000, x: 0.5, y: 0.5, size: 1, rot: 0, opacity: 0.6 }] },
+    { id: "t2", name: "Car", clips: [{ id: "b", kind: "file", file: cars[0], mid: middleOf(one), at: 0, ms: 5000, x: 0.15, y: 0.7, size: 1.4, rot: 0, opacity: 1, keys: { place: [{ at: 500, v: [0.15, 0.7] }, { at: 4000, v: [0.8, 0.45] }], rot: [{ at: 500, v: 0 }, { at: 4000, v: -30 }] } }] },
+  ] }, refs: [photo(4), cars[0]].map((to) => ({ kind: "clip", to })) });
+  const holds = check?.refs.map((r) => r.to) ?? [];
+  if (!holds.includes(drive)) await api("PUT", `/api/files/${shot}`, { refs: [...holds, drive].map((to) => ({ kind: "content", to })) });
 
   // Areas: the set's holds the areas of two shots, and those hold photos of their content. One photo of the first shot is
   // not placed, one in the second is not linked, one is linked but lies outside.

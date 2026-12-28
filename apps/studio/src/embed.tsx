@@ -111,7 +111,7 @@ function EmbeddedBoard({ file, projectId, sheets }: { file: api.FileRec; project
 }
 
 function Embedded({ file, projectId, workspaceId, live, me, sheets }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.LiveUpdates | undefined; me: api.Me["user"]; sheets: DockSheets | undefined }) {
-  const { files } = useRoot({ project: projectId });
+  const { files, bin } = useRoot({ project: projectId });
   const people = usePeople(workspaceId);
   const current = files?.find((f) => f.id === file.id) ?? null;
   // The last change is saved and the lock let go (lockLeft.ts) before the app hears that it is closed.
@@ -119,7 +119,7 @@ function Embedded({ file, projectId, workspaceId, live, me, sheets }: { file: ap
   if (!files || !current || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   return (
     <div className="sk-standalone">
-      <Editing live={live} file={current} files={files} projectId={projectId} active hosted alone sheets={sheets} me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
+      <Editing live={live} file={current} files={files} bin={bin ?? []} projectId={projectId} active hosted alone sheets={sheets} me={{ id: me.id, name: me.name ?? me.email }} nameOf={(u) => (u === me.id ? "You" : people.get(u) ?? "Someone")} />
       <Hosts />
     </div>
   );

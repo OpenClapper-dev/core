@@ -5,10 +5,11 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo } from "preact/hooks";
 import { Button, colorCss, cx, EmptyState, Icon } from "@openclapper/design";
 import { ObjectView, toEdit } from "@openclapper/draw";
-import { hasClips, lengthOf, pictureBox, pictureIn, shapeAt, stageAt, stageTheme, type Clip, type TracksBody } from "@openclapper/model";
+import { hasClips, lengthOf, pictureIn, shapeAt, stageAt, stageTheme, type Clip, type TracksBody } from "@openclapper/model";
 import { load } from "../drawn";
 import { useClock, useNow, usePlaying, type Clock } from "./clock";
-import { imagesOf, playedAt, shownBy, type Shown, type World } from "./shown";
+import { DrawingArt } from "../composition/Art";
+import { imagesOf, playedAt, shownBy, spotOf, type Shown, type World } from "./shown";
 import { clock as time } from "./time";
 import "./tracks.css";
 
@@ -19,6 +20,7 @@ const NONE = { placeholder: ["hourglass", "Something is still missing here"], mi
 export function ClipPicture({ c, s, local, world, small }: { c: Clip; s: Shown; local: number; world: World; small?: boolean }) {
   if (s.none) { const [icon, says] = NONE[s.none]; return <span className={cx("tk-none", s.none === "missing" && "is-missing")}>{!small && <span><Icon name={icon} size={20} /><strong>{s.label}</strong><small>{says}</small></span>}</span>; }
   if (s.plays) return <StageView body={s.plays.body} t={playedAt(c, s.plays, local)} world={world} fill />;
+  if (s.drawing) return <DrawingArt d={s.drawing} label={s.label} />;
   if (!s.src) return <span className="tk-none"><Icon name="image" size={20} /></span>;
   const at = s.crop ? pictureIn(s.crop) : { x: 0, y: 0, w: 1, h: 1 };
   return <span className="tk-cut"><img src={s.src} alt="" draggable={false} decoding="sync" style={{ left: pct(at.x), top: pct(at.y), width: pct(at.w), height: pct(at.h) }} /></span>;
@@ -31,8 +33,8 @@ export function StageView({ body, t, world, fill, small, children }: { body: Tra
     <span className={cx("tk-stage", fill && "is-filling")} data-theme={stageTheme(color)} style={{ "--a": aspect, background: colorCss(color) }}>
       {stageAt(body, t).map(({ clip: c, local, at }) => {
         if (c.kind === "drawn") return <ObjectView key={c.id} o={toEdit(shapeAt(c, at))} vh={1000 / aspect} />;
-        const s = shownBy(c, world, aspect), b = pictureBox(at, s.aspect, aspect);
-        return <span key={c.id} className="tk-clippic" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h), opacity: at.opacity, transform: at.rot ? `rotate(${at.rot}deg)` : undefined }}><ClipPicture c={c} s={s} local={local} world={world} small={small} /></span>;
+        const s = shownBy(c, world, aspect), b = spotOf(c, s, at, aspect);
+        return <span key={c.id} className="tk-clippic" style={{ left: pct(b.x), top: pct(b.y), width: pct(b.w), height: pct(b.h), opacity: at.opacity, transform: b.rot ? `rotate(${b.rot}deg)` : undefined }}><ClipPicture c={c} s={s} local={local} world={world} small={small} /></span>;
       })}
       {children}
     </span>

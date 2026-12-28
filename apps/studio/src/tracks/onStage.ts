@@ -2,7 +2,7 @@
 // turn, and what it did to them as changes of the clips. A property with keyframes gets one at the playhead. Pure.
 import { toEdit, toStore } from "@openclapper/draw/units";
 import {
-  addOver, clipOf, CLIP_SIZE, drawnClip, drawnOf, endOf, keysOf, patchClip, pictureBox, placementAt, removeClips, restackClip, setValue, shapeAt, stageAt, trackOf, valueAt, type Clip, type DrawObject, type TracksBody,
+  addOver, clipOf, CLIP_SIZE, compositionBox, drawnClip, drawnOf, endOf, keysOf, patchClip, pictureBox, placementAt, positionOf, removeClips, restackClip, setValue, shapeAt, stageAt, trackOf, valueAt, type Clip, type DrawObject, type Rect, type TracksBody,
 } from "@openclapper/model";
 
 /** An object that stands for a clip. `clip` also stays with a copy the module makes, and says what it is a copy of. */
@@ -12,13 +12,16 @@ export type ClipObject = DrawObject & { clip?: string };
 export const localOf = (c: Clip, t: number) => Math.min(c.ms, Math.max(0, t - c.at));
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** The clips on the stage at `t`, back to front. `aspectOf`: the shape of what a clip shows; `ending`: as `stageAt` has it. */
-export function objectsAt(b: TracksBody, t: number, aspectOf: (c: Clip) => number, ending = false): ClipObject[] {
+/** What a clip shows, as far as it decides its box: its shape, or for a composition the part of its plane. */
+export interface Shape { aspect: number; view?: Rect }
+/** The clips on the stage at `t`, back to front. `shapeOf`: what a clip shows; `ending`: as `stageAt` has it. */
+export function objectsAt(b: TracksBody, t: number, shapeOf: (c: Clip) => Shape, ending = false): ClipObject[] {
   return stageAt(b, t, ending).map(({ clip: c, track }) => {
     const at = placementAt(c, localOf(c, t)), locked = !!b.tracks[track].locked;
     // What has a size over time is only scaled: its own width and height stay.
     if (c.kind === "drawn") return { ...toStore(toEdit({ ...shapeAt(c, at), locked, ...(keysOf(c, "size").length ? { keepRatio: true } : {}) })), clip: c.id };
-    return { ...toStore({ id: c.id, kind: "file", name: "", ...pictureBox(at, aspectOf(c), b.stage.aspect), stroke: 0, width: 0, opacity: at.opacity, rot: at.rot, visible: true, locked }), clip: c.id };
+    const s = shapeOf(c), box = s.view ? compositionBox(at, s.view, c.mid, b.stage.aspect) : { ...pictureBox(at, s.aspect, b.stage.aspect), rot: at.rot };
+    return { ...toStore({ id: c.id, kind: "file", name: "", ...box, stroke: 0, width: 0, opacity: at.opacity, visible: true, locked }), clip: c.id };
   });
 }
 
@@ -30,10 +33,10 @@ const shifted = (c: Clip, dx: number, dy: number): Clip => ({ ...c, x: c.x + dx,
 /** The angle nearest to `was` that looks like `to`: turning past a full circle goes on. */
 const turnedTo = (was: number, to: number) => { const d = (((to - was) % 360) + 540) % 360 - 180; return Math.round((was + d) * 10) / 10; };
 
-/** One clip after the module changed its object, `at` ms into it. */
-function reshaped(c: Clip, was: ClipObject, now: ClipObject, at: number): Clip {
+/** One clip after the module changed its object, `at` ms into it. `view`: what it shows of a composition, which stands by a point of its own (`mid`), not by the middle of its box. */
+function reshaped(c: Clip, was: ClipObject, now: ClipObject, at: number, stage: number, view?: Rect): Clip {
   let out = c;
-  const [x0, y0] = middle(was), [x1, y1] = middle(now), moved = !near(x0, x1) || !near(y0, y1), size = valueAt(c, "size", at);
+  const point = (o: ClipObject) => (view ? positionOf(o, view, c.mid, stage) : middle(o)), [x0, y0] = point(was), [x1, y1] = point(now), moved = !near(x0, x1) || !near(y0, y1), size = valueAt(c, "size", at);
   const scaled = (f: number) => { out = setValue(out, "size", at, clamp(Math.round(size * f * 1e6) / 1e6, CLIP_SIZE.min, CLIP_SIZE.max)); };
   if (!near(was.rot ?? 0, now.rot ?? 0)) out = setValue(out, "rot", at, turnedTo(valueAt(c, "rot", at), now.rot ?? 0));
   if (!near(was.opacity, now.opacity)) out = setValue(out, "opacity", at, now.opacity);
@@ -64,16 +67,18 @@ export interface StageContext {
   moving: readonly string[];
   together: boolean;
   newId: () => string;
+  /** What a clip shows of a composition. */
+  viewOf?: (c: Clip) => Rect | undefined;
 }
 /** The body after the module turned the objects `was` into `now`: clips changed, gone, new, brought forward or sent back. */
-export function applyStage(b: TracksBody, was: readonly ClipObject[], now: readonly ClipObject[], { t, track, ms, moving, together, newId }: StageContext): TracksBody {
+export function applyStage(b: TracksBody, was: readonly ClipObject[], now: readonly ClipObject[], { t, track, ms, moving, together, newId, viewOf }: StageContext): TracksBody {
   const before = new Map(was.map((o) => [o.id, o])), after = new Set(now.map((o) => o.id)), gone = was.filter((o) => !after.has(o.id)).map((o) => o.id);
   let out = gone.length ? removeClips(b, gone, together) : b;
   for (const o of now) {
     const had = before.get(o.id);
     if (had) {
       if (had.locked !== o.locked) out = { ...out, tracks: out.tracks.map((x, i) => { if (i !== trackOf(out, o.id)) return x; const { locked: _l, ...rest } = x; return o.locked ? { ...rest, locked: true as const } : rest; }) };
-      if (!same(had, o)) out = patchClip(out, o.id, (c) => reshaped(c, had, o, localOf(c, t)));
+      if (!same(had, o)) out = patchClip(out, o.id, (c) => reshaped(c, had, o, localOf(c, t), b.stage.aspect, viewOf?.(c)));
       continue;
     }
     const from = o.clip ? clipOf(b, o.clip) : undefined, first = from && was.find((x) => x.id === from.id);

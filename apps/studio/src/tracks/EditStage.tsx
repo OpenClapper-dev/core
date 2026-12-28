@@ -22,7 +22,7 @@ export function EditStage({ ed }: { ed: Editor }) {
           <DrawOverlay draw={draw} zoom={view.view.z} className="tk-surface" />
           {playing && <span className="sh-box tk-running" onPointerDown={(e) => { if (e.button === 0) { e.stopPropagation(); clock.pause(); } }}><PlayedStage body={body} world={world} clock={clock} /></span>}
         </div>
-        {empty && !draw.draft && !draw.typing && draw.pointing && <div className="tk-empty" data-theme={stageTheme(color)}><EmptyState icon={ed.kind === "timeline" ? "timeline" : "slideshow"} title={ed.kind === "timeline" ? "An empty timeline" : "An empty progression"}>{ed.readonly ? "" : ed.kind === "timeline" ? "Drag photos, sketches and shots here from the Files panel, or draw." : "Drag photos and sketches here, or draw."}</EmptyState></div>}
+        {empty && !draw.draft && !draw.typing && draw.pointing && <div className="tk-empty" data-theme={stageTheme(color)}><EmptyState icon={ed.kind === "timeline" ? "timeline" : "slideshow"} title={ed.kind === "timeline" ? "An empty timeline" : "An empty progression"}>{ed.readonly ? "" : ed.kind === "timeline" ? "Drag photos, sketches, compositions and shots here from the Files panel, or draw." : "Drag photos, sketches and compositions here, or draw."}</EmptyState></div>}
       </div>
       <StencilPicker draw={draw} />
     </div>

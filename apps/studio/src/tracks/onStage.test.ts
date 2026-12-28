@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clipOf, drawnClip, emptyTracks, fileClip, setKey, trackOf, valueAt, type Clip, type DrawObject, type TracksBody } from "@openclapper/model";
+import { clipOf, compositionBox, drawnClip, emptyTracks, fileClip, setKey, trackOf, valueAt, type Clip, type DrawObject, type Rect, type TracksBody } from "@openclapper/model";
 import { applyStage, objectsAt, under, type ClipObject } from "./onStage.ts";
 
 const A = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
@@ -8,7 +8,7 @@ const body = (...tracks: Clip[][]): TracksBody => ({ ...emptyTracks(2), tracks: 
 const rect: DrawObject = { id: "r", kind: "rect", name: "Box", x: 0.2, y: 0.2, w: 0.2, h: 0.4, stroke: 1, width: 4, opacity: 1, visible: true, locked: false };
 let n = 0;
 const at = (t: number, more = {}) => ({ t, track: 0, ms: 2000, moving: [], together: true, newId: () => `n${++n}`, ...more });
-const see = (b: TracksBody, t = 0) => objectsAt(b, t, () => 1);
+const see = (b: TracksBody, t = 0) => objectsAt(b, t, () => ({ aspect: 1 }));
 /** What the module would hand over after changing one object. */
 const change = (b: TracksBody, id: string, c: Partial<ClipObject>, t = 0) => { const was = see(b, t); return applyStage(b, was, was.map((o) => (o.id === id ? { ...o, ...c } : o)), at(t)); };
 
@@ -64,4 +64,16 @@ test("what is under the playhead leaves out locked and hidden tracks, and edges"
   const b = body([fileClip("a", A, 0, 2000), fileClip("b", A, 2000, 2000)], [fileClip("c", A, 0, 4000)]);
   assert.deepEqual([under(b, 1000), under(b, 2000), under(b, 1000, ["a"])], [["a", "c"], ["c"], ["a"]]);
   assert.deepEqual(under({ ...b, tracks: [{ ...b.tracks[0], locked: true }, b.tracks[1]] }, 1000), ["c"]);
+});
+
+test("a composition stands by a point of its own: moved, sized and turned around a box that grew since", () => {
+  // Placed when its box was 200 × 100 px around (0.1, 0.05); it has grown to the right since.
+  const view: Rect = [0, 0, 0.4, 0.1], c: Clip = { ...fileClip("a", A, 0, 2000), mid: [0.1, 0.05] }, b = body([c]), stage = b.stage.aspect;
+  const seen = (x: TracksBody) => objectsAt(x, 0, () => ({ aspect: 1, view })), was = seen(b), ctx = at(0, { viewOf: () => view });
+  assert.ok(was[0].x + was[0].w / 2 > 0.5, "the box reaches further right than its point");
+  assert.equal(applyStage(b, was, was.map((o) => ({ ...o })), ctx), b);
+  const moved = clipOf(applyStage(b, was, was.map((o) => ({ ...o, x: o.x + 0.1 })), ctx), "a")!;
+  assert.ok(Math.abs(moved.x - 0.6) < 1e-5 && moved.size === 1);
+  const to = { ...compositionBox({ x: 0.3, y: 0.4, size: 2, rot: 90 }, view, c.mid, stage) }, turned = clipOf(applyStage(b, was, was.map((o) => ({ ...o, ...to })), ctx), "a")!;
+  assert.ok(Math.abs(turned.x - 0.3) < 1e-4 && Math.abs(turned.y - 0.4) < 1e-4 && Math.abs(turned.size - 2) < 1e-3 && turned.rot === 90);
 });
