@@ -173,6 +173,7 @@ if (COUNT > 13) {
     for (const r of rows) { if (Array.isArray(r)) at++; else { const [label, min] = r.split("|"); blocks.push({ id: `b${blocks.length}`, name: label, at, ...(min ? { minutes: Number(min) } : {}) }); } }
     await file(id, "shotlist", name, { body: { date: local(days), call, blocks }, refs: [...rows.filter(Array.isArray).map((r) => ({ kind: "item", to: uuid(r[0]) })), { kind: "target", to: uuid("location:seed") }] });
     // What the entries carry goes by a route of its own; a save of the list keeps what they have.
+    if (blocks.length) await api("POST", `/api/files/${uuid(id)}/entries`, { changes: blocks.map((b) => ({ entries: [`block:${b.id}`], values: { state: "left", minutes: b.minutes ?? null } })) });
     await api("POST", `/api/files/${uuid(id)}/entries`, { changes: rows.filter(Array.isArray).map(([sid, minutes, state]) => ({ entries: [uuid(sid)], values: { minutes: minutes ?? null, state: state ?? "left" } })) });
   };
   await list("shotlist:today", "Harbour day 1", 0, day.map((r) => (Array.isArray(r) ? [r[0], r[6], r[7]] : r)), "07:45");

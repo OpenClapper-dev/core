@@ -99,6 +99,8 @@ export function thumbOf(f: FileRec, files: readonly FileRec[], map: ReadonlyMap<
   if (f.type === "board") return f.rendered && (f.body as { objects?: unknown[] } | undefined)?.objects?.length ? renderUrl(f, "thumbnail") : null;
   // A progression or a timeline: the stage at its start, once it was drawn; until then the first picture on it.
   if (f.type === "progression" || f.type === "timeline") return small(see(f.id, map)).src ?? null;
+  // A shot list: the first of its shots that has a picture.
+  if (f.type === "shotlist") { for (const r of f.refs ?? []) { const shot = r.kind === "item" ? map.get(r.to) : undefined, pic = shot && thumbOf(shot, files, map); if (pic) return pic; } return null; }
   // A shot, a set or a location: its cover's own thumbnail (cards draw it whole, CoverArt).
   const c = coverOf(f, map);
   const to = c ? map.get(c.to) : undefined;

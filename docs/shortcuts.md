@@ -55,7 +55,21 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Right-click | Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin |
 | Right-click / Shift + F10 | On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit |
 
-## Files panel in a shot, set, location, timeline, sketch or board (after a click in it)
+## Shot list
+
+| Keys | What |
+| --- | --- |
+| J / ↓ | Next row |
+| K / ↑ | Previous row |
+| ↵ | Open the selected shot (a block: rename it) |
+| F2 | Rename the selected block in place |
+| Del | Remove the selected rows from the list |
+| Ctrl + A | Select every row shown (Ctrl + click selects one more, Shift + click a range) |
+| Esc | Clear the selection |
+| Alt + ↑ ↓ | On a row's grip: move the row |
+| Right-click | On a row: state, light, add a block, clear the duration, remove; on the header row: sort, columns |
+
+## Files panel in a shot, set, location, timeline, sketch, board or shot list (after a click in it)
 
 | Keys | What |
 | --- | --- |

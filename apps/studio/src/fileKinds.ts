@@ -30,6 +30,7 @@ const LOOK: Record<string, { glyph: IconName; color: number }> = {
   location: { glyph: "location", color: 3 },
   timeline: { glyph: "timeline", color: 6 },
   progression: { glyph: "slideshow", color: 10 },
+  shotlist: { glyph: "list", color: 11 },
 };
 /** The Script app's colour: what a script's breakdown makes has it too, told apart by the glyph. */
 const SCRIPT = 14;
@@ -37,6 +38,19 @@ const BREAKDOWN_GLYPH: Record<BreakdownType, IconName> = { scene: "scene", chara
 Object.assign(LOOK, { script: { glyph: "script", color: SCRIPT } }, Object.fromEntries(Object.entries(BREAKDOWN_GLYPH).map(([t, glyph]) => [t, { glyph, color: SCRIPT }])));
 /** How an extension's file type looks (from its extensions.ts entry). */
 export function registerFileLook(type: string, look: { glyph: IconName; color: number }) { LOOK[type] = look; }
+/** Something a type's files say of themselves, read from their bodies: a column in lists of that type, a line of its properties. */
+export interface TypeFact {
+  key: string; label: string; width?: number; numeric?: boolean;
+  text: (f: FileRec, files: ReadonlyMap<string, FileRec>) => string;
+  /** More of it where there is room (the properties). */
+  more?: (f: FileRec) => string;
+  /** A search looks at it. */
+  found?: boolean;
+  sort: (f: FileRec) => string | number | null;
+}
+const FACTS: Record<string, readonly TypeFact[]> = {};
+export function registerTypeFacts(type: string, facts: readonly TypeFact[]) { FACTS[type] = facts; }
+export const typeFacts = (type: string): readonly TypeFact[] => FACTS[type] ?? [];
 /** Labels of types later steps register, so a property can be attached to them before they exist. */
 const LATER: Record<string, [string, string]> = { timeline: ["Timeline", "Timelines"] };
 
@@ -55,7 +69,7 @@ export interface Makeable {
   /** Enter, once a new one is named, opens it: a sketch is made to be drawn on, a board to be filled. */
   opens?: true;
 }
-const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "board", opens: true }, { type: "timeline" }, { type: "script", opens: true }, ...BREAKDOWN_TYPES.map((type) => ({ type }))];
+const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "board", opens: true }, { type: "shotlist", opens: true }, { type: "timeline" }, { type: "script", opens: true }, ...BREAKDOWN_TYPES.map((type) => ({ type }))];
 /** An extension's type offered under New (from its extensions.ts entry). */
 export function registerMakeable(m: Makeable) { MAKEABLE.push(m); }
 /** What can be made in a container (null: the top level): the one list behind every New button and menu (#586), by the server's own rules of place. */

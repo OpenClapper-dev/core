@@ -9,7 +9,7 @@ import { day, type Browser } from "./browser";
 import { targetsLine } from "./bulk";
 import { addToCollection, groupInto } from "./collections";
 import { count } from "./count";
-import { fileSlate, hasWindow, kindOf } from "./fileKinds";
+import { fileSlate, hasWindow, kindOf, typeFacts } from "./fileKinds";
 import * as ops from "./fileOps";
 import * as store from "./files";
 import { toastError } from "./hosts";
@@ -87,7 +87,8 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
       <PropertyList>
         {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : hasWindow(f.type) && (
           <PropertySection title={k.label} icon="info">
-            <PropertyRow label={k.holds ? "Holds" : f.type === "shortcut" ? "Opens" : "Kind"} value={facts} />
+            {typeFacts(f.type).length ? typeFacts(f.type).map((x) => <PropertyRow key={x.key} label={x.label} value={x.text(f, map) + (x.more?.(f) ?? "")} />)
+              : <PropertyRow label={k.holds ? "Holds" : f.type === "shortcut" ? "Opens" : "Kind"} value={facts} />}
           </PropertySection>
         )}
         {props}

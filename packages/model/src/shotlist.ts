@@ -368,7 +368,8 @@ export interface Plan { slots: (Slot | null)[]; from: number; wrap: number; budg
  */
 export function planDay(entries: readonly PlanEntry[], sun: DayMinutes, call: number | null, now: number | null): Plan {
   const gone = (e: PlanEntry) => e.state === "skipped" || (now != null && e.state === "done");
-  const first = entries.find((e) => !gone(e));
+  // A block without a time is a heading: the day starts with what comes after it.
+  const first = entries.find((e) => !gone(e) && !(e.block && e.minutes == null));
   const firstWin = first?.light && !first.block ? windowsOf(sun, first.light)[0] : undefined;
   const from = Math.max(call ?? firstWin?.[0] ?? sun.sunrise ?? 480, now ?? -Infinity);
   let t = from;
@@ -391,15 +392,17 @@ export function planDay(entries: readonly PlanEntry[], sun: DayMinutes, call: nu
   });
   const rows = entries.map((e, i) => ({ e, i, s: slots[i] })).filter((x): x is { e: PlanEntry; i: number; s: Slot } => x.s != null);
   const sum = (xs: typeof rows) => xs.reduce((n, x) => n + (x.e.minutes ?? 0), 0);
+  // What is done was done: only what is left can be out of its light.
+  const late = (x: (typeof rows)[number]) => x.s.state !== "ok" && x.e.state === "left";
   const budgets: Budget[] = [...LIGHTS, null].flatMap((light) => {
     const mine = rows.filter((x) => !x.e.block && x.e.light === light);
     if (!mine.length) return [];
     const planned = sum(mine);
     const between = light ? sum(rows.filter((x) => x.i > mine[0].i && x.i < mine.at(-1)!.i && !mine.includes(x))) : 0;
     const capacity = light ? windowsOf(sun, light).reduce((n, w) => n + Math.max(0, w[1] - Math.max(w[0], from)), 0) : null;
-    return [{ light, shots: mine.length, planned, between, capacity, over: capacity == null ? 0 : Math.max(0, planned + between - capacity), out: mine.filter((x) => x.s.state !== "ok").length, unset: mine.filter((x) => x.e.minutes == null).length }];
+    return [{ light, shots: mine.length, planned, between, capacity, over: capacity == null ? 0 : Math.max(0, planned + between - capacity), out: mine.filter(late).length, unset: mine.filter((x) => x.e.minutes == null).length }];
   });
-  return { slots, from, wrap: rows.at(-1)?.s.end ?? from, budgets, total: sum(rows), blocks: sum(rows.filter((x) => x.e.block)), out: rows.filter((x) => x.s.state !== "ok").length, unset: rows.filter((x) => !x.e.block && x.e.minutes == null).length };
+  return { slots, from, wrap: rows.at(-1)?.s.end ?? from, budgets, total: sum(rows), blocks: sum(rows.filter((x) => x.e.block)), out: rows.filter(late).length, unset: rows.filter((x) => !x.e.block && x.e.minutes == null).length };
 }
 
 

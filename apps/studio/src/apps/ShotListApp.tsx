@@ -1,319 +1,362 @@
-// INTERIM (#617): the Shot list app (docs/features/shot-list.md): the project's shot lists by date at the left, the
-// open one beside it: name, date and location in the bar, the day's light and forecast, the shots in shooting order
-// (added, dragged, removed, ticked). A stopgap until the timeline rethink (#611); its layout is redone with the
-// harmonised file browsing (#597).
+// The Shot list app (docs/features/shot-list.md): a window per shooting day, and without one the start screen of the
+// project's lists, coming and past. A list's window has its rows in shooting order in the middle (shots, blocks, the
+// times the day passes), Files to drag shots from, Properties for what is selected, and the day as a panel.
 import "../shots/shots.css";
 import "../shotlist/shotlist.css";
 import type { ComponentChildren } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { createPortal } from "preact/compat";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  Badge, Button, Checkbox, DateInput, Dialog, DropdownMenu, EmptyState, Highlight, Icon, NumberInput, SearchInput, Select, SidebarNav, StatusBar, TextInput, TimeInput, BrowserLayout, Toolbar, ToolbarSpacer, cx, moved, useSort, type IconName,
+  AppFrame, Banner, Button, Checkbox, cx, DateInput, dockShow, dockShown, DropdownMenu, EmptyState, Icon, insertAt, layerOf, moved, NameEdit, NumberInput, Segmented, Select, Spinner, Table, TimeInput, useDropTargets,
+  type DockPanel, type HeaderMenuAt, type IconName, type TableColumn,
 } from "@openclapper/design";
 import {
-  addDays, clockOf, crossed, dayMinutes, fmtAhead, fmtDate, fmtLeft, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, localDate, matchesSearch, MAX_BLOCK_NAME, MAX_MINUTES, minutesNow, newBlockId,
-  parseClock, planDay, planEntries, readShotList, rowKey, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem,
-  type DayMinutes, type Light, type Plan, type PropertyReader, type ShotChip, type ShotListDoc, type ShotListRow,
+  addDays, clockOf, comingAndPast, crossed, dayMinutes, FILTER_LABELS, fmtAhead, fmtDate, fmtLeft, fmtMin, idProperty, isHeadingRow, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, LIST_FILTERS, localDate, MAX_BLOCK_NAME, MAX_MINUTES,
+  minutesNow, newBlockRow, newShotRow, openingFilter, parseClock, planDay, planEntries, rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, shownOn, slotProblem, sortedRows, SHOT_STATES, stateCounts, STATE_LABELS,
+  type KeptFilter, type Light, type ListFilter, type ShotListRow, type ShotState,
 } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
+import { useRemembered, type BrowserSession } from "../browser";
+import { count } from "../count";
+import { fileSlate } from "../fileKinds";
+import { FILES, openFile } from "../fileOps";
 import { bin, byId, create, loadFiles, rename, useRoot } from "../files";
-import { useList } from "../shotlist/useList";
-import { confirm, toast, toastError } from "../hosts";
+import { FilesPanel, type FilesTarget } from "../FilesPanel";
+import { confirm, contextMenu, toast, toastError, type MenuEntry } from "../hosts";
+import { bind, useKeys } from "../keys";
+import { usePanels } from "../panels";
 import { positionOf } from "../places/map";
+import { setPrefs, usePrefs } from "../prefs";
 import { labelOf, ownNameOf, readerOf, setValues, type Definition } from "../props";
+import { keyFor } from "../shortcuts";
 import { CoverArt } from "../shots/Cover";
 import { coverOf } from "../shots/progression";
-import { registerFileLook } from "../fileKinds";
-import { Day, useNow } from "../shotlist/day";
-import { BLOCK_NAMES, Budgets, IdPill, LIGHT_ICON, LightTag, lightLabel, PlanStrip, span, Summary, type StripItem } from "../shotlist/plan";
+import { DayPanel, useNow } from "../shotlist/day";
+import { listLine, listOf } from "../shotlist/facts";
+import { RowProperties } from "../shotlist/properties";
+import { IdPill, LIGHT_ICON, LightTag, lightLabel, span, type StripItem } from "../shotlist/plan";
+import { useList } from "../shotlist/useList";
+import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
 
-registerFileLook("shotlist", { glyph: "list", color: 11 });
+/** Copies a list for the day after: its rows with their durations, everything left again. */
+async function duplicateForNext(f: FileRec): Promise<void> {
+  const id = crypto.randomUUID(), { doc } = listOf(f);
+  const fresh = { ...doc, date: addDays(doc.date, 1), rows: doc.rows.map((r) => ({ ...r, state: "left" as const })) };
+  try {
+    await create({ project: f.project_id! }, "shotlist", { id, name: `${f.name} copy`.slice(0, 120), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown> });
+    await api.putFile(id, { refs: shotListRefs(fresh) });
+    await loadFiles({ project: f.project_id! }, [id]);
+    toast("Duplicated for the day after");
+  } catch (e) { toastError(e); }
+}
 
-interface Ctx { files: Map<string, FileRec>; defs: readonly Definition[]; read: PropertyReader<Definition> }
-const live = (ctx: Ctx, id: string | null) => { const f = id ? ctx.files.get(id) : undefined; return f && !f.deleted_at ? f : undefined; };
-
-export function ShotListApp({ win, projectId, setTitle, setRoute, open }: AppProps) {
-  const root = { project: projectId };
-  const { files } = useRoot(root);
-  const now = useNow();
-  const today = localDate(now);
-  const ctx = useMemo<Ctx>(() => ({ files: byId(files ?? []), defs: readerOf(files).defs, read: readerOf(files) }), [files]);
-  const lists = (files ?? []).filter((f) => f.type === "shotlist" && !f.deleted_at).map((f) => ({ f, date: readShotList(f.body, f.refs).date })).sort((a, b) => a.date.localeCompare(b.date) || a.f.name.localeCompare(b.f.name));
-  const asked = win.resource?.type === "shotlist" ? win.resource.id : null;
-  const [cur, setCur] = useState<string | null>(asked);
-  useEffect(() => { if (asked) setCur(asked); }, [asked, win.stateSeq]);
-  // Opened without a list: the next dated one, else the last one.
-  const shown = lists.find((l) => l.f.id === cur)?.f ?? lists.find((l) => l.date >= today)?.f ?? lists.at(-1)?.f ?? null;
-  useEffect(() => { setTitle(shown ? `Shot list · ${shown.name}` : "Shot list"); setRoute(shown?.id ?? ""); }, [shown?.id, shown?.name]);
-
-  const make = async () => {
-    const id = crypto.randomUUID();
-    try { await create(root, "shotlist", { id, body: { date: today } }); setCur(id); } catch (e) { toastError(e); }
-  };
-  const item = (l: (typeof lists)[number]) => ({ id: l.f.id, label: `${fmtDate(l.date, today)} · ${l.f.name}`, icon: "calendar-event" as IconName, count: (l.f.refs ?? []).filter((r) => r.kind === "item").length });
-
-  if (files && !lists.length) {
-    return (
-      <div className="sl-win">
-        <EmptyState icon="list" title="No shot list yet" action={<Button variant="primary" icon="plus" onClick={() => void make()}>New shot list</Button>}>
-          One shooting day: its shots in order, with the day's light and forecast.
-        </EmptyState>
-      </div>
-    );
-  }
+export function ShotListApp(p: AppProps) {
+  const id = p.win.resource?.type === "shotlist" ? p.win.resource.id : null;
+  if (id) return <ListFile key={id} {...p} id={id} />;
   return (
-    <div className="sl-win">
-      {shown
-        ? <ListView key={shown.id} f={shown} ctx={ctx} now={now} open={open} onGone={() => setCur(null)}
-            sidebar={<div className="sl-side">
-              <SidebarNav value={shown.id} onChange={setCur} sections={[
-                { label: "Coming", items: lists.filter((l) => l.date >= today).map(item) },
-                { label: "Past", items: lists.filter((l) => l.date < today).reverse().map(item) },
-              ].filter((s) => s.items.length)} />
-              <div className="sl-side__foot"><Button icon="plus" onClick={() => void make()}>New shot list</Button></div>
-            </div>} />
-        : <EmptyState icon="list" title="Loading the shot lists" />}
-    </div>
+    <StartScreen winId={p.win.id} projectId={p.projectId} type="shotlist" setTitle={p.setTitle} setRoute={p.setRoute}
+      listed={{
+        meta: listLine,
+        parts: (files) => {
+          const { coming, past } = comingAndPast(files.map((f) => ({ f, date: listOf(f).doc.date })), localDate()), of = (l: typeof coming) => l.map((x) => x.f);
+          return [{ id: "coming", label: "Coming", icon: "calendar-event", files: of(coming) }, { id: "past", label: "Past", icon: "history", files: of(past) }];
+        },
+      }}
+      more={(f) => [{ id: "next", label: "Duplicate for the day after", icon: "copy", run: () => void duplicateForNext(f) }]} />
   );
 }
 
-/**
- * One list. What it shows is the stored file, or the change being saved until the store has it again, so a drag or
- * a tick shows at once. A save sends the whole list, body and references: the last one wins (docs/features/shot-list.md).
- */
-function ListView({ f, ctx, now, open, onGone, sidebar }: { f: FileRec; ctx: Ctx; now: Date; open: AppProps["open"]; onGone: () => void; sidebar: ComponentChildren }) {
-  const today = localDate(now);
-  const { doc, save, set } = useList(f);  const [adding, setAdding] = useState(false);
-  const missing = new Set((f.refs ?? []).filter((r) => r.missing).map((r) => r.to));
+function ListFile({ id, ...p }: AppProps & { id: string }) {
+  const { files } = useRoot({ project: p.projectId });
+  const f = files?.find((x) => x.id === id);
+  useEffect(() => { p.setTitle(f ? f.name : "Shot list"); p.setRoute(id); }, [f?.name, id]);
+  if (!files) return <div className="st-center"><Spinner /></div>;
+  if (!f || f.deleted_at) return <EmptyState icon="list" title="This shot list is gone">It was deleted or moved to the recycle bin.</EmptyState>;
+  return <ListWindow {...p} f={f} files={files} />;
+}
 
-  const setRows = (rows: ShotListRow[]) => void save({ rows });
-  const location = live(ctx, doc.location);
-  const locations = [...ctx.files.values()].filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-  const pos = location ? positionOf(location, ctx.defs) : null;
-  const place = location ? { name: labelOf(location), position: pos } : null;
-  const shots = shotRows(doc.rows);
-  const done = shots.filter((e) => e.state === "done").length;
-  const duplicate = async () => {
-    const id = crypto.randomUUID();
-    const fresh = { ...doc, date: addDays(doc.date, 1), rows: doc.rows.map((r) => ({ ...r, state: "left" as const })) };
-    try {
-      await create({ project: f.project_id! }, "shotlist", { id, name: `${f.name} copy`.slice(0, 120), body: shotListBody(fresh) as unknown as Record<string, unknown> });
-      await api.putFile(id, { refs: shotListRefs(fresh) });
-      await loadFiles({ project: f.project_id! }, [id]);
-      toast("Duplicated for the day after");
-    } catch (e) { toastError(e); }
+type SortBy = { key: string; dir: "asc" | "desc" };
+/** How a sorted view says its two directions; a property's are from A to Z. */
+const SAYS: Record<string, [string, string, string]> = {
+  place: ["the shooting order", "first to last", "last to first"], time: ["time", "earliest first", "latest first"], name: ["name", "A to Z", "Z to A"], code: ["ID", "A to Z", "Z to A"],
+  light: ["light", "dawn to night", "night to dawn"], minutes: ["minutes", "shortest first", "longest first"], state: ["state", "left first", "skipped first"],
+};
+const STATE_ICON: Record<ShotState, IconName> = { left: "circle", done: "check", skipped: "skip-forward" };
+/** Property columns until the person picks others, and what the columns are kept under. */
+const FIRST_PROPS = 2, COLUMNS = "shotlist";
+/** A click on a control in a row is the control's, not the row's. */
+const own = (e: Event) => e.stopPropagation();
+
+function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRec; files: FileRec[] }) {
+  const map = useMemo(() => byId(files), [files]), read = readerOf(files), defs = read.defs;
+  const { doc, save, set } = useList(f);
+  const now = useNow(), today = localDate(now), rows = doc.rows;
+  const live = (id: string | null) => { const x = id ? map.get(id) : undefined; return x && !x.deleted_at ? x : undefined; };
+  const shotOf = (r: ShotListRow) => (r.kind === "shot" ? live(r.shot) : undefined);
+
+  // ---- The day: the rows in their light, from the crew call, or on the list's own day what is left from now.
+  const location = live(doc.location), pos = location ? positionOf(location, defs) : null;
+  const sun = useMemo(() => (pos ? dayMinutes(doc.date, pos.lat, pos.lng) : null), [doc.date, pos?.lat, pos?.lng]);
+  const lightDef = lightProperty(defs), idDef = idProperty(defs);
+  const lightOf = (r: ShotListRow): Light | null => (r.kind === "shot" ? shotLight(live(r.shot), read) : null);
+  const callMin = doc.call ? parseClock(doc.call) : null, nowMin = doc.date === today ? minutesNow(now) : null;
+  const plan = sun ? planDay(planEntries(rows, (shot) => shotLight(live(shot), read)), sun, callMin, nowMin) : null;
+  const at = new Map(rows.map((r, i) => [rowKey(r), i])), rowOf = (key: string) => rows[at.get(key)!];
+  const slotOf = (key: string) => plan?.slots[at.get(key)!] ?? null;
+  /** What is wrong with the place of a row that is still to do. */
+  const problemOf = (r: ShotListRow) => { const s = r.state === "left" ? slotOf(rowKey(r)) : null; return s && slotProblem(lightOf(r), s); };
+  const places = new Map(shotRows(rows).map((r, i) => [r.shot, i + 1]));
+  /** What a shot is called where there is little room: its ID, else its number. */
+  const short = (r: ShotListRow) => (r.kind === "shot" ? shotId(live(r.shot), read)?.text ?? `#${places.get(r.shot)}` : r.name);
+
+  // ---- What is listed: the filter, a sorted view.
+  const n = stateCounts(rows);
+  const [kept, setKept] = useRemembered<KeptFilter | null>(`shotlist.filter.${f.id}`, null), filter = openingFilter(doc.date, today, kept ?? undefined);
+  const [sorted, setSorted] = useState<SortBy | null>(null);
+  const valueOf = (r: ShotListRow, key: string): number | string | null => {
+    const x = shotOf(r);
+    switch (key) {
+      case "place": return at.get(rowKey(r))!;
+      case "time": return slotOf(rowKey(r))?.start ?? null;
+      case "minutes": return r.minutes;
+      case "state": return SHOT_STATES.indexOf(r.state);
+      case "name": return r.kind === "block" ? r.name : x ? labelOf(x) : null;
+      case "code": return shotId(x, read)?.text ?? null;
+      case "light": { const l = lightOf(r); return l && LIGHTS.indexOf(l); }
+    }
+    const d = defs.find((y) => `p:${y.id}` === key);
+    return d && x ? read.sort(x, d) : null;
   };
+  const passing = rowsShown(rows, filter), shown = sorted ? sortedRows(passing, (r) => valueOf(r, sorted.key), sorted.dir) : passing;
+  const order = shown.map(rowKey), whole = filter === "all";
+
+  // ---- The selection.
+  const [sel, setSel] = useState<string[]>([]), [cur, setCur] = useState<string | null>(null);
+  useEffect(() => { const there = new Set(order); if (sel.some((k) => !there.has(k))) setSel(sel.filter((k) => there.has(k))); if (cur && !there.has(cur)) setCur(null); }, [order.join()]);
+  const chosen = rows.filter((r) => sel.includes(rowKey(r)));
+  const only = (key: string) => { setSel([key]); setCur(key); };
+  /** Shows rows just added, whatever was filtered or sorted. */
+  const show = (keys: string[], fits: boolean) => { setSorted(null); if (!fits) pickFilter("all"); setSel(keys); setCur(keys[0] ?? null); };
+  const pickFilter = (to: ListFilter) => setKept({ filter: to, on: today });
+
+  // ---- Changes.
+  /** Back to the rows as they were, with what they carry now; rows added since stay, at the end. */
+  const restore = (was: ShotListRow[]) => void save((d) => { const cur = new Map(d.rows.map((r) => [rowKey(r), r])), had = new Set(was.map(rowKey)); return { rows: [...was.map((r) => cur.get(rowKey(r)) ?? r), ...d.rows.filter((r) => !had.has(rowKey(r)))] }; });
+  const undoable = (next: ShotListRow[], said: string) => { const was = rows; void save({ rows: next }); toast(said, { tone: "success", action: { label: "Undo", onClick: () => restore(was) } }); };
+  const setState = (keys: string[], state: ShotState) => {
+    const was = rows.filter((r) => keys.includes(rowKey(r)));
+    void set(keys, { state });
+    // Under a filter the rows are gone from sight at once: the way back is in the toast.
+    if (!whole) toast(`${was.length === 1 ? short(was[0]) : count(was.length, "row")}: ${STATE_LABELS[state].toLowerCase()}`, { tone: "success", action: { label: "Undo", onClick: () => { for (const s of SHOT_STATES) { const k = was.filter((r) => r.state === s).map(rowKey); if (k.length) void set(k, { state: s }); } } } });
+  };
+  const setMinutes = (keys: string[], minutes: number | null) => void set(keys, { minutes });
+  const setLight = (keys: string[], l: Light | null) => { const ids = keys.filter((k) => live(k)); if (lightDef && ids.length) void setValues(projectId, ids, { [lightDef.id]: l }).catch(toastError); };
+  const [naming, setNaming] = useState<string | null>(null);
+  const nameBlock = (key: string, name: string) => save((d) => ({ rows: d.rows.map((r) => (rowKey(r) === key && r.kind === "block" ? { ...r, name } : r)) }));
+  /** A block after a row, or at the end; its name opens for editing. */
+  const addBlock = (after?: string) => {
+    const b = newBlockRow(), i = after === undefined ? rows.length : at.get(after)! + 1;
+    void save({ rows: [...rows.slice(0, i), b, ...rows.slice(i)] });
+    show([rowKey(b)], filter === "left" || whole);
+    setNaming(rowKey(b));
+  };
+  const has = (id: string) => rows.some((r) => r.kind === "shot" && r.shot === id);
+  const addShots = (ids: string[], i = rows.length) => {
+    const fresh = ids.filter((id) => !has(id) && live(id)?.type === "shot").map(newShotRow);
+    if (!fresh.length) return;
+    void save({ rows: [...rows.slice(0, i), ...fresh, ...rows.slice(i)] });
+    show(fresh.map(rowKey), filter === "left" || whole);
+  };
+  const removeRows = (keys: string[]) => undoable(rows.filter((r) => !keys.includes(rowKey(r))), `${count(keys.length, "row")} removed from the list`);
+  const makeOrder = () => { undoable(shown, "The order was changed"); setSorted(null); };
+  const openShot = (id: string) => { const x = live(id); if (x) openFile(x, map); };
+  const enter = (key: string) => { const r = rowOf(key); if (r.kind === "shot") openShot(r.shot); else setNaming(key); };
   const remove = async () => {
     if (!(await confirm({ title: `Move “${f.name}” to the recycle bin?`, message: "Its shots stay in the project; the list can be restored from the recycle bin for 30 days.", confirmLabel: "Move to the recycle bin", danger: true }))) return;
-    try { await bin({ project: f.project_id! }, [f.id]); onGone(); } catch (e) { toastError(e); }
+    try { await bin({ project: projectId }, [f.id]); close(); } catch (e) { toastError(e); }
   };
-  const openShot = (id: string) => open({ app: "shot", resource: { type: "shot", id } });
-  const addBlock = (id: string) => { const b = BLOCK_NAMES.find((x) => x[0] === id); setRows([...doc.rows, { kind: "block", id: newBlockId(), name: b?.[0] ?? "Block", minutes: null, state: "left" }]); };
 
-  // The plan: the rows from the crew call (or, on the list's own day, what is left from now) in their light.
-  const sun = useMemo(() => (pos ? dayMinutes(doc.date, pos.lat, pos.lng) : null), [doc.date, pos?.lat, pos?.lng]);
-  const lightDef = lightProperty(ctx.defs);
-  const lightOf = (shot: string) => shotLight(live(ctx, shot), ctx.read);
-  const callMin = doc.call ? parseClock(doc.call) : null;
-  const nowMin = doc.date === today ? minutesNow(now) : null;
-  const p = sun ? planDay(planEntries(doc.rows, lightOf), sun, callMin, nowMin) : null;
-  const names = rowNames(doc.rows, ctx), labels = names.map((x) => x.id?.text ?? (x.no ? `#${x.no}` : ""));
-  const planHead = p && sun ? {
-    from: p.from, wrap: p.wrap, mark: nowMin == null && callMin != null,
-    band: (pct: (m: number) => string) => <PlanStrip pct={pct} call={nowMin == null ? callMin : null} items={doc.rows.flatMap((r, i): StripItem[] => {
-      const s = p.slots[i];
-      if (!s) return [];
-      return [{ key: rowKey(r), start: s.start, end: s.end, label: labels[i], block: r.kind === "block", light: r.kind === "shot" ? lightOf(r.shot) : null, out: s.state !== "ok",
-        title: `${r.kind === "block" ? r.name : `${labels[i]} · ${live(ctx, r.shot) ? labelOf(live(ctx, r.shot)!) : "A shot that is gone"}`} · ${clockOf(s.start)}–${clockOf(s.end)}` }];
-    })} />,
-    after: <><Budgets p={p} sun={sun} /><Summary p={p} call={callMin} live={nowMin != null} noLight={!lightDef} /></>,
-  } : undefined;
+  // ---- Columns: what an entry carries stands in its place, the shots' own properties are picked in the header row's menu.
+  const prefs = usePrefs(), setup = prefs.columns[COLUMNS] ?? {};
+  const offered = defs.filter((d) => shownOn(d.def, "shot") && d !== lightDef && d !== idDef && d.def.field !== "long");
+  const usual = offered.filter((d) => ["choice", "yesno", "number"].includes(d.def.field)).slice(0, FIRST_PROPS).map((d) => `p:${d.id}`);
+  const picked = setup.visible ?? usual, propCols = offered.filter((d) => picked.includes(`p:${d.id}`));
+  const setVisible = (visible: string[] | undefined) => setPrefs({ columns: { ...prefs.columns, [COLUMNS]: { ...setup, visible } } });
+  const [panels, setPanels, resetPanels] = usePanels("shotlist", { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props"] }, bottom: { tabs: ["day"] } });
+  const filesOpen = dockShown(panels, "files");
+  const columns: TableColumn[] = [
+    { key: "place", label: "#", numeric: true, sortable: true, width: 48 },
+    ...(idDef ? [{ key: "code", label: "ID", sortable: true, width: 92 }] : []),
+    { key: "time", label: "Time", sortable: true, width: 108 },
+    { key: "name", label: "Name", sortable: true },
+    ...(lightDef ? [{ key: "light", label: "Light", sortable: true, width: 138 }] : []),
+    { key: "minutes", label: "Min", sortable: true, width: 108 },
+    { key: "state", label: "State", sortable: true, width: 106 },
+    // Beside the open Files panel the list keeps its own columns only.
+    ...(filesOpen ? [] : propCols.map((d) => ({ key: `p:${d.id}`, label: d.name, sortable: true, width: 104, numeric: d.def.field === "number" }))),
+  ];
+  /** What the columns need: the grip, theirs, and some for the name. */
+  const tableWidth = 28 + 190 + columns.reduce((w, c) => w + ((c.width as number | undefined) ?? 0), 0);
+  const sortBy = (to: SortBy) => setSorted(sorted?.key === to.key && sorted.dir === "desc" ? null : to);
+  const headerMenu = (p: HeaderMenuAt, key: string | null) => contextMenu(p, [
+    !!key && { id: "asc", label: "Sort ascending", icon: "arrow-up", checked: sorted?.key === key && sorted.dir === "asc" ? true : undefined, run: () => setSorted({ key, dir: "asc" }) },
+    !!key && { id: "desc", label: "Sort descending", icon: "arrow-down", checked: sorted?.key === key && sorted.dir === "desc" ? true : undefined, run: () => setSorted({ key, dir: "desc" }) },
+    !!sorted && { id: "none", label: "Back to the shooting order", icon: "list", run: () => setSorted(null) },
+    { heading: "Properties of the shots" },
+    ...offered.map((d): MenuEntry => ({ id: d.id, label: d.name, checked: picked.includes(`p:${d.id}`), run: () => setVisible(offered.map((x) => `p:${x.id}`).filter((k) => (k === `p:${d.id}` ? !picked.includes(k) : picked.includes(k)))) })),
+    { separator: true },
+    { id: "reset", label: "Reset columns", icon: "refresh", run: () => setVisible(undefined) },
+  ]);
 
-  return (
-    <>
-      <BrowserLayout sidebarWidth={248} sidebarMax={360} style={{ height: "100%" }}
-        toolbar={<Toolbar>
-          <TextInput className="sl-name" aria-label="Name" maxLength={120} value={f.name} required onCommit={(to) => rename(f, to).catch(toastError)} />
-          <DateInput aria-label="Date" value={doc.date} required onCommit={(date) => save({ date })} />
-          <span className="slp-crew">Crew call
-            <TimeInput aria-label="Crew call" value={doc.call} onCommit={(call) => save({ call })} />
-          </span>
-          <Icon name="pin" />
-          <Select aria-label="Location" style={{ width: 220 }} value={doc.location ?? ""} onChange={(v) => void save({ location: v || null })}
-            options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, ctx.defs) ? labelOf(l) : `${labelOf(l)} (no Position)` })),
-              ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
-          <ToolbarSpacer />
-          <DropdownMenu icon="hourglass" label="Add block" align="end" onSelect={addBlock}
-            items={[...BLOCK_NAMES.map(([n]) => ({ id: n, label: n, icon: "hourglass" as IconName })), { separator: true as const }, { id: "other", label: "Another block", icon: "plus" as IconName }]} />
-          <Button variant="primary" icon="plus" onClick={() => setAdding(true)}>Add shots</Button>
-          <DropdownMenu icon="more" variant="quiet" align="end" onSelect={(id) => void (id === "dup" ? duplicate() : id === "bin" ? remove() : undefined)}
-            items={[{ id: "dup", label: "Duplicate for the day after", icon: "copy" }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash" }]} />
-        </Toolbar>}
-        sidebar={sidebar}
-        statusBar={<StatusBar>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {shots.length ? `${shots.length} shots · ${done} of ${shots.length} done` : "No shots"} · crew call {doc.call ?? "not set"}{p && <> · {span(p.total)} planned, wrap {clockOf(p.wrap)}{p.out > 0 && <strong> · {p.out} out of the light</strong>}</>}</StatusBar>}>
-        <div className="st-scroll">
-          <Day date={doc.date} place={place} now={now} plan={planHead} onOpenPlace={location ? () => open({ app: "location", resource: { type: "location", id: location.id } }) : undefined} />
-          {doc.rows.length
-            ? <Rows doc={doc} ctx={ctx} missing={missing} names={names} p={p} sun={sun} callMin={callMin} live={nowMin != null} lightOf={lightOf} lightDef={lightDef?.id ?? null} onRows={setRows} onValues={(key, v) => void set([key], v)} onOpenShot={openShot} />
-            : <EmptyState icon="film" title="No shots in this list" action={<Button icon="plus" onClick={() => setAdding(true)}>Add shots</Button>}>Add the shots of this day, then drag them into the order they are shot.</EmptyState>}
-        </div>
-      </BrowserLayout>
-      {adding && <Picker title={`Add shots to ${fmtDate(doc.date, today)} · ${f.name}`} ctx={ctx} have={shots.map((e) => e.shot)} onClose={() => setAdding(false)}
-        onAdd={(ids) => { setAdding(false); setRows([...doc.rows, ...ids.map((shot): ShotListRow => ({ kind: "shot", shot, state: "left", minutes: null }))]); }} />}
-    </>
-  );
-}
-
-/** The shot's picture: its cover, or the shot's glyph. */
-const Thumb = ({ f, ctx }: { f: FileRec | undefined; ctx: Ctx }) => (
-  <span className="sl-thumb">{f && coverOf(f, ctx.files) ? <CoverArt f={f} files={ctx.files} /> : <Icon name={f ? "film" : "warning"} size={14} />}</span>
-);
-/** The shot's filled short properties: a choice or a number with its name, a yes/no as a tick or a cross. */
-const Chips = ({ chips }: { chips: ShotChip[] }) => (
-  <span className="sl-props">{chips.map((p) => ("yes" in p ? <Badge key={p.name} icon={p.yes ? "check" : "close"}>{p.name}</Badge> : <Badge key={p.name}><span className="sl-props__name">{p.name}</span> {p.value}</Badge>))}</span>
-);
-/** What names a row: a shot's ID (null: none) and its running number; a block has neither (0). */
-interface RowName { id: ReturnType<typeof shotId>; no: number }
-function rowNames(rows: readonly ShotListRow[], ctx: Ctx): RowName[] {
-  let n = 0;
-  return rows.map((r) => (r.kind === "shot" ? { id: shotId(live(ctx, r.shot), ctx.read), no: ++n } : { id: null, no: 0 }));
-}
-
-/** A duration typed in minutes, saved when it is left. */
-const Minutes = ({ value, onSet }: { value: number | null; onSet: (m: number) => void }) => (
-  <span data-nodrag><NumberInput className="slp-min" size="sm" unit="min" step={5} min={0} max={MAX_MINUTES} commitOnBlur aria-label="Duration" placeholder="–" value={value} onChange={(m) => { const r = Math.round(m); if (r !== value) onSet(r); }} /></span>
-);
-/** A block's name, saved when it is left. */
-const BlockName = ({ value, onSet }: { value: string; onSet: (n: string) => void }) => (
-  <TextInput size="sm" className="slp-pause__name" aria-label="Name of the block" value={value} required maxLength={MAX_BLOCK_NAME} onCommit={(n) => onSet(n)} />
-);
-
-interface RowsProps {
-  doc: ShotListDoc; ctx: Ctx; missing: ReadonlySet<string>; names: RowName[]; p: Plan | null; sun: DayMinutes | null; callMin: number | null; live: boolean;
-  lightOf: (shot: string) => Light | null; lightDef: string | null; onRows: (rows: ShotListRow[]) => void; onValues: (key: string, v: { minutes?: number | null; state?: "left" | "done" }) => void; onOpenShot: (id: string) => void;
-}
-
-/**
- * The list in shooting order as an agenda: shots and blocks, dragged by the handle (or Alt with the arrows on it),
- * ticked, removed; between them the crew call, the sun's times the day passes and the waits.
- */
-function Rows({ doc, ctx, missing, names, p, sun, callMin, live: isLive, lightOf, lightDef, onRows, onValues, onOpenShot }: RowsProps) {
-  const rows = doc.rows;
-  const sort = useSort("y", (from, to) => onRows(moved(rows, from, to)));
-  const patch = (i: number, c: { state?: "left" | "done"; minutes?: number | null }) => onValues(rowKey(rows[i]), c);
-  const nameBlock = (i: number, name: string) => onRows(rows.map((x, k) => (k === i ? ({ ...x, name } as ShotListRow) : x)));
-  const setLight = (shot: string, l: Light | null) => { if (lightDef) void setValues(live(ctx, shot)!.project_id!, [shot], { [lightDef]: l }).catch(toastError); };
-  /** The start of the row planned before this one. */
-  const before = (i: number) => { for (let k = i - 1; k >= 0; k--) if (p?.slots[k]) return p.slots[k]!.start; return (p?.from ?? 0) - 1; };
-  const firstPlanned = p ? p.slots.findIndex((s) => s) : -1;
-
-  const row = (i: number, ghost = false) => {
-    const r = rows[i], s = p?.slots[i] ?? null;
-    const grip = <span className="sl-row__grip" aria-label="Drag to reorder" tabIndex={ghost ? undefined : 0} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i)}><Icon name="grip" /></span>;
-    const when = <span className="slp-when">{s ? <><b>{clockOf(s.start)}</b><small>–{clockOf(s.end)}</small></> : p ? <small>{r.state}</small> : null}</span>;
-    const tick = <span data-nodrag><Checkbox checked={r.state === "done"} onChange={(v) => patch(i, { state: v ? "done" : "left" })} aria-label="Done" /></span>;
-    const shotAlive = r.kind === "shot" && !missing.has(r.shot) && !!live(ctx, r.shot);
-    const light = r.kind === "shot" ? lightOf(r.shot) : null;
-    const lightItems = lightDef && shotAlive ? [{ heading: "Light" }, ...LIGHTS.map((l) => ({ id: `light:${l}`, label: `${LIGHT_LABELS[l]}: ${LIGHT_SPANS[l]}`, icon: LIGHT_ICON[l], checked: light === l })), { id: "light:", label: "No value: any time", icon: LIGHT_ICON.any, checked: light == null }, { separator: true as const }] : [];
-    const pick = (id: string) => {
-      if (id.startsWith("light:") && r.kind === "shot") setLight(r.shot, (id.slice(6) || null) as Light | null);
-      if (id === "after") onRows([...rows.slice(0, i + 1), { kind: "block", id: newBlockId(), name: "Pause", minutes: null, state: "left" }, ...rows.slice(i + 1)]);
-      if (id === "clear") patch(i, { minutes: null });
-      if (id === "remove") onRows(rows.filter((_, k) => k !== i));
-    };
-    const menu = (
-      <span data-nodrag><DropdownMenu icon="more" variant="quiet" size="sm" align="end" onSelect={pick}
-        items={[...lightItems, { id: "after", label: "Add a block after this", icon: "hourglass" as IconName },
-          ...(r.minutes != null ? [{ id: "clear", label: "Clear the duration", icon: "close" as IconName }] : []),
-          { separator: true as const }, { id: "remove", label: r.kind === "block" ? "Delete the block" : "Remove from the list", icon: "close" as IconName }]} /></span>
-    );
-    if (r.kind === "block") {
-      return (
-        <>
-          {grip}<span className="sl-row__no slp-no" />{when}
-          <span className="slp-pause__tile"><Icon name="hourglass" size={14} /></span>
-          <span className="sl-row__main" data-nodrag><BlockName value={r.name} onSet={(n) => nameBlock(i, n)} /></span>
-          <Badge icon="hourglass">Block</Badge>
-          <Minutes value={r.minutes} onSet={(m) => patch(i, { minutes: m })} />{tick}{menu}
-        </>
-      );
-    }
-    const shot = missing.has(r.shot) ? undefined : live(ctx, r.shot);
-    const facts = shotFacts(shot, ctx.read), own = shot && ownNameOf(shot);
-    const prob = s && slotProblem(light, s);
+  // ---- The rows.
+  const nameOf = (r: Extract<ShotListRow, { kind: "block" }>) => (naming === rowKey(r)
+    ? <NameEdit name={r.name} aria-label="Name of the block" check={(v) => (v.length > MAX_BLOCK_NAME ? `At most ${MAX_BLOCK_NAME} characters` : null)} onSave={(to) => nameBlock(rowKey(r), to)} onDone={() => setNaming((k) => (k === rowKey(r) ? null : k))} />
+    : <strong title={r.name}>{r.name || "Block"}</strong>);
+  const nameCell = (r: ShotListRow): ComponentChildren => {
+    if (r.kind === "block") return <span className="sl-name"><span className="sl-tile"><Icon name="hourglass" size={12} /></span>{nameOf(r)}</span>;
+    const x = shotOf(r), prob = problemOf(r), set = shotFacts(x, read).set, second = [x && ownNameOf(x), set].filter(Boolean).join(" · ");
     return (
-      <>
-        {grip}
-        <span className="sl-row__no slp-no"><IdPill {...names[i]} /></span>
-        {when}
-        <Thumb f={shot} ctx={ctx} />
-        <span className="sl-row__main">
-          <span className="sl-row__name">{shot ? labelOf(shot) : "A shot that is gone (in the recycle bin or deleted)"}</span>
-          {prob ? <span className="slp-prob"><Icon name="warning" size={12} />{prob}</span> : <span className="sl-row__set">{own && <span>{own} ·</span>}{facts.set ? <><Icon name="building" size={12} />{facts.set}</> : shot ? "No set" : ""}</span>}
-        </span>
-        {lightDef && shotAlive && <span data-nodrag><DropdownMenu className="slp-pick" variant="quiet" size="sm" label={<LightTag light={light} bare />} onSelect={pick} items={lightItems.slice(1, -1)} /></span>}
-        <Chips chips={facts.chips} />
-        <Minutes value={r.minutes} onSet={(m) => patch(i, { minutes: m })} />
-        {tick}{menu}
-      </>
+      <span className="sl-name">
+        <span className="sl-thumb">{x && coverOf(x, map) ? <CoverArt f={x} files={map} fill /> : <Icon name={x ? "slate" : "warning"} size={12} />}</span>
+        <strong title={x ? labelOf(x) : undefined}>{x ? labelOf(x) : "A shot that is gone"}</strong>
+        {prob ? <span className="slp-prob" title={prob}><Icon name="warning" size={12} />{prob}</span> : second && <span className="sl-second">{second}</span>}
+      </span>
     );
   };
-  const marks = (i: number) => {
-    const r = rows[i], s = p?.slots[i];
-    if (!s || !sun) return null;
-    return <>
-      {i === firstPlanned && !isLive && callMin != null && <div className="slp-mark slp-mark--call"><Icon name="clock" size={14} /><b>Crew call {clockOf(callMin)}</b></div>}
-      {crossed(sun, before(i), s.start).map((c) => <div key={c.key} className="slp-mark"><b>{c.label} {clockOf(c.at)}</b></div>)}
-      {r.kind === "shot" && s.wait > 0 && s.window && <div className="slp-mark slp-mark--wait"><Icon name="hourglass" size={14} />Waits {fmtLeft(s.wait)} for {lightLabel(lightOf(r.shot)).toLowerCase()} ({clockOf(s.window[0])})</div>}
-    </>;
+  const lightItems = (cur: Light | null | undefined) => [...LIGHTS.map((l) => ({ id: l as string, label: `${LIGHT_LABELS[l]}: ${LIGHT_SPANS[l]}`, icon: LIGHT_ICON[l], checked: cur === l })), { id: "", label: "No value: any time", icon: LIGHT_ICON.any, checked: cur === null }];
+  const propCell = (d: Definition, x: FileRec | undefined) => {
+    const v = x && read.value(x, d);
+    if (!x || v === undefined) return <span className="st-note">–</span>;
+    return d.def.field === "yesno" ? <Icon name={v ? "check" : "close"} label={v ? "Yes" : "No"} size={14} /> : read.text(x, d);
   };
-  const cls = (i: number) => { const r = rows[i], s = p?.slots[i]; return cx("sl-row", r.kind === "block" && "slp-pause", r.state !== "left" && "is-done", r.kind === "shot" && missing.has(r.shot) && "is-missing", r.kind === "shot" && s && slotProblem(lightOf(r.shot), s) && "is-out"); };
-  return (
-    <div className="sl-rows">
-      {rows.map((r, i) => (
-        <div key={rowKey(r)} data-sort style={sort.style(i)}>
-          {marks(i)}
-          <div className={cls(i)}
-            onDblClick={(ev) => { if (r.kind === "shot" && !(ev.target as HTMLElement).closest("[data-nodrag], button, input, .sl-row__grip") && live(ctx, r.shot)) onOpenShot(r.shot); }}>
-            {row(i)}
-          </div>
-        </div>
-      ))}
-      {sort.ghost((from) => <div className="sl-rows"><div className={cx(cls(from), "sl-row--ghost")}>{row(from, true)}</div></div>)}
-    </div>
-  );
-}
+  const cells = (r: ShotListRow): Record<string, ComponentChildren> => {
+    const key = rowKey(r), s = slotOf(key), x = shotOf(r), light = lightOf(r);
+    return {
+      place: r.kind === "shot" ? places.get(r.shot) : null,
+      code: r.kind === "shot" ? <IdPill id={shotId(x, read)} no={places.get(r.shot)!} /> : null,
+      time: s ? <span className="slp-when"><b>{clockOf(s.start)}</b>{s.end > s.start && <small>–{clockOf(s.end)}</small>}</span> : <span className="st-note">–</span>,
+      name: nameCell(r),
+      light: x && <span onClick={own} onDblClick={own}><DropdownMenu className="slp-pick" variant="quiet" size="sm" label={<LightTag light={light} bare />} items={lightItems(light)} onSelect={(l) => setLight([key], (l || null) as Light | null)} /></span>,
+      minutes: <span onClick={own} onDblClick={own}><NumberInput className="sl-min" size="sm" unit="min" step={5} min={0} max={MAX_MINUTES} commitOnBlur aria-label="Minutes" placeholder="–" value={r.minutes} onChange={(m) => setMinutes([key], Math.round(m))} onClear={() => setMinutes([key], null)} /></span>,
+      state: <span onClick={own} onDblClick={own}>{r.kind === "block" ? <Checkbox checked={r.state === "done"} aria-label="Done" onChange={(v) => setState([key], v ? "done" : "left")} />
+        : <Segmented className={cx("sl-state", `sl-state--${r.state}`)} label="State" value={r.state} onChange={(v) => setState([key], v as ShotState)} options={SHOT_STATES.map((v) => ({ value: v, icon: STATE_ICON[v], title: STATE_LABELS[v] }))} />}</span>,
+      ...Object.fromEntries(propCols.map((d) => [`p:${d.id}`, r.kind === "shot" ? propCell(d, x) : null])),
+    };
+  };
+  const firstLeft = nowMin == null || !plan ? null : rows.find((r, i) => plan.slots[i] && !isHeadingRow(r)) ?? null, firstPlanned = plan ? rows.find((_, i) => plan.slots[i]) : undefined;
+  /** The lines above a row: now, the crew call, the times the day passes since the row before, and its wait. */
+  const above = (key: string): ComponentChildren => {
+    const s = slotOf(key), r = rowOf(key);
+    if (sorted || !s || !sun || !plan) return null;
+    let before = plan.from - 1;
+    for (let k = at.get(key)! - 1; k >= 0; k--) if (plan.slots[k]) { before = plan.slots[k]!.start; break; }
+    const lines = [
+      r === firstLeft && <div key="now" className="slp-mark slp-mark--call"><Icon name="clock" size={14} /><b>Now {fmtMin(nowMin!)}</b></div>,
+      nowMin == null && r === firstPlanned && callMin != null && <div key="call" className="slp-mark slp-mark--call"><Icon name="clock" size={14} /><b>Crew call {clockOf(callMin)}</b></div>,
+      ...crossed(sun, before, s.start).map((c) => <div key={c.key} className="slp-mark"><b>{c.label} {clockOf(c.at)}</b></div>),
+      r.kind === "shot" && s.wait > 0 && s.window && <div key="wait" className="slp-mark slp-mark--wait"><Icon name="hourglass" size={14} />Waits {fmtLeft(s.wait)} for {lightLabel(lightOf(r)).toLowerCase()} ({clockOf(s.window[0])})</div>,
+    ].filter(Boolean);
+    return lines.length ? lines : null;
+  };
+  const rowClass = (r: ShotListRow) => cx("sl-row", `is-${r.state}`, r.kind === "block" && "is-block", isHeadingRow(r) && "is-heading", r.kind === "shot" && !shotOf(r) && "is-missing", problemOf(r) && "is-out");
+  const menu = (key: string, e: MouseEvent) => {
+    const keys = sel.includes(key) ? sel : [key];
+    if (!sel.includes(key)) only(key);
+    const list = rows.filter((r) => keys.includes(rowKey(r))), one = list.length === 1 ? list[0] : null, shots = shotRows(list).map((r) => r.shot).filter((id) => live(id)), blocks = list.some((r) => r.kind === "block");
+    const state = list.every((r) => r.state === list[0].state) ? list[0].state : null, light = shots.length && list.every((r) => lightOf(r) === lightOf(list[0])) ? lightOf(list[0]) : undefined;
+    contextMenu(e, [
+      one?.kind === "shot" && shots.length > 0 && { id: "open", label: "Open the shot", icon: "external", kbd: keyFor("shotlist", "open"), run: () => openShot(one.shot) },
+      one?.kind === "block" && { id: "name", label: "Rename", icon: "edit", kbd: keyFor("shotlist", "rename"), run: () => setNaming(key) },
+      { heading: "State" },
+      ...SHOT_STATES.filter((s) => s !== "skipped" || !blocks).map((s): MenuEntry => ({ id: s, label: STATE_LABELS[s], icon: STATE_ICON[s], checked: state === s ? true : undefined, run: () => setState(keys, s) })),
+      ...(lightDef && shots.length && !blocks ? [{ heading: "Light" }, ...lightItems(light).map((l): MenuEntry => ({ ...l, id: `light-${l.id}`, run: () => setLight(shots, (l.id || null) as Light | null) }))] : []),
+      { separator: true },
+      one && { id: "after", label: "Add a block after this", icon: "hourglass", run: () => addBlock(key) },
+      list.some((r) => r.minutes != null) && { id: "clear", label: "Clear the duration", icon: "close", run: () => setMinutes(keys, null) },
+      { id: "remove", label: one?.kind === "block" ? "Delete the block" : "Remove from the list", icon: "close", kbd: keyFor("shotlist", "remove"), run: () => removeRows(keys) },
+    ]);
+  };
 
-/** Adding shots: the project's shots; those already in the list are shown and not offered. */
-function Picker({ title, ctx, have, onAdd, onClose }: { title: string; ctx: Ctx; have: string[]; onAdd: (ids: string[]) => void; onClose: () => void }) {
-  const [q, setQ] = useState("");
-  const [picked, setPicked] = useState<string[]>([]);
-  const all = [...ctx.files.values()].filter((f) => f.type === "shot" && !f.deleted_at && !f.internal_of).map((f) => ({ f, facts: shotFacts(f, ctx.read), id: shotId(f, ctx.read) }))
-    .filter((x) => matchesSearch(q, [labelOf(x.f), x.f.name, x.facts.set ?? "", x.id?.text ?? ""]))
-    .sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
-  // Those that can be added first; the ones already in the list after them.
-  const shots = [...all.filter((x) => !have.includes(x.f.id)), ...all.filter((x) => have.includes(x.f.id))];
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
-  const n = picked.length;
+  // ---- Shots come from the docked Files panel.
+  const session = useRef<BrowserSession | null>(null), drops = useDropTargets();
+  const [gap, setGap] = useState<{ line: { left: number; top: number; width: number; height: number }; layer: Element } | null>(null);
+  const target: FilesTarget = { id: "list", where: "this list", takes: ["shot"], used: (id) => (has(id) ? 1 : 0), add: (ids) => addShots(ids) };
+  const showFiles = () => setPanels(dockShow(panels, "files"));
+  const rowEls = (el: Element) => [...el.querySelectorAll("tbody[data-sort]")];
+  const free = whole && !sorted;
+
+  // ---- The day's panel.
+  const strip: StripItem[] = !plan ? [] : rows.flatMap((r, i): StripItem[] => {
+    const s = plan.slots[i];
+    return s ? [{ key: rowKey(r), start: s.start, end: s.end, label: r.kind === "shot" ? short(r) : "", block: r.kind === "block", light: lightOf(r), out: s.state !== "ok", title: `${short(r)}${shotOf(r) ? ` · ${labelOf(shotOf(r)!)}` : ""} · ${clockOf(s.start)}–${clockOf(s.end)}` }] : [];
+  });
+  const day = <DayPanel date={doc.date} now={now} place={location ? { name: labelOf(location), position: pos } : null} onOpenPlace={location && (() => open({ app: "location", resource: { type: "location", id: location.id } }))}
+    plan={plan} strip={strip} call={callMin} noLight={!lightDef} />;
+
+  const dockPanels: DockPanel[] = [
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="shots only" columns={["lists"]} session={session} /> },
+    { id: "props", title: "Properties", icon: "info", body: <RowProperties chosen={chosen} n={n} doc={doc} plan={plan} place={location ? labelOf(location) : null} files={files} map={map} projectId={projectId} short={short} problem={problemOf}
+      onMinutes={setMinutes} onState={setState} onName={nameBlock} onOpen={openShot} onRemove={removeRows} onBlockAfter={addBlock} /> },
+    { id: "day", title: "Day", icon: "sun", body: day },
+  ];
+  const step = (d: 1 | -1) => () => { const i = cur ? order.indexOf(cur) : d > 0 ? -1 : order.length; if (order.length) only(order[Math.min(order.length - 1, Math.max(0, i + d))]); };
+  useKeys(bind("shotlist", {
+    down: step(1), up: step(-1),
+    open: () => { if (sel.length === 1) enter(sel[0]); else return false; },
+    rename: () => { if (chosen.length === 1 && chosen[0].kind === "block") setNaming(sel[0]); else return false; },
+    remove: () => { if (sel.length) removeRows(sel); else return false; },
+    all: () => setSel(order),
+    clear: () => { if (sel.length || cur) { setSel([]); setCur(null); } else return false; },
+  }));
+
+  const locations = files.filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const says = sorted && (SAYS[sorted.key] ?? [columns.find((c) => c.key === sorted.key)?.label ?? "a property", "A to Z", "Z to A"]);
+  const empty = !rows.length
+    ? <EmptyState icon="slate" title="No shots in this list" action={<Button size="sm" icon="plus" onClick={showFiles}>Add shots</Button>}>Drag shots here from Files.</EmptyState>
+    : filter === "left" ? <EmptyState icon="check" title="Nothing left" action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>}>{n.done} done · {n.skipped} skipped</EmptyState>
+    : <EmptyState icon="filter" title={`No shot is ${FILTER_LABELS[filter].toLowerCase()}`} action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>} />;
   return (
-    <Dialog className="sl-picker" title={title} onClose={onClose}
-      footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={!n} onClick={() => onAdd(picked)}>{n === 0 ? "Add shots" : n === 1 ? "Add 1 shot" : `Add ${n} shots`}</Button></>}>
-      <SearchInput value={q} onChange={setQ} placeholder="Search shots, sets and IDs" />
-      <div className="sl-picks">
-        {!shots.length && <EmptyState icon="slate" title={q ? "No shot matches" : "No shots in this project yet"} />}
-        {shots.map(({ f, facts, id }) => {
-          const taken = have.includes(f.id), own = ownNameOf(f);
-          return (
-            <label key={f.id} className={cx("sl-pick", taken && "is-taken")}>
-              <Checkbox checked={taken || picked.includes(f.id)} disabled={taken} onChange={() => toggle(f.id)} />
-              <Thumb f={f} ctx={ctx} />
-              <span className="sl-row__main"><span className="sl-row__name"><Highlight text={labelOf(f)} query={q} /></span><span className="sl-row__set">{own && <><Highlight text={own} query={q} /> · </>}{id && <><Highlight text={id.text} query={q} /> · </>}{facts.set ? <Highlight text={facts.set} query={q} /> : "No set"}</span></span>
-              {taken ? <span className="sl-pick__taken">In this list</span> : <Chips chips={facts.chips} />}
-            </label>
-          );
-        })}
+    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={(to) => rename(f, to).catch(toastError)}
+      tools={<>
+        <DateInput size="sm" aria-label="Date" value={doc.date} required onCommit={(date) => save({ date: date! })} />
+        <span className="slp-crew">Crew call<TimeInput size="sm" aria-label="Crew call" value={doc.call} onCommit={(call) => save({ call })} /></span>
+        <Select size="sm" aria-label="Location" style={{ width: 200 }} value={doc.location ?? ""} onChange={(v) => void save({ location: v || null })}
+          options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, defs) ? labelOf(l) : `${labelOf(l)} (no Position)` })), ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
+      </>}
+      action={<Button size="sm" variant="primary" icon="plus" onClick={showFiles}>Add shots</Button>}
+      menu={[{ id: "block", label: "Add a block", icon: "hourglass", run: () => addBlock(sel.length === 1 ? sel[0] : undefined) }, { separator: true }, { id: "dup", label: "Duplicate for the day after", icon: "copy", run: () => void duplicateForNext(f) }, { separator: true }, { id: "bin", label: "Move to the recycle bin…", icon: "trash", danger: true, run: () => void remove() }]}
+      second={<>
+        <Segmented label="Shots shown" value={filter} onChange={(v) => pickFilter(v as ListFilter)} options={LIST_FILTERS.map((x) => ({ value: x, label: `${FILTER_LABELS[x]} ${n[x]}` }))} />
+        <span style={{ flex: 1 }} />
+        {plan && <span className="sl-sum">{span(plan.total)} planned · wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong> · {plan.out} out of the light</strong>}</span>}
+      </>}
+      dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
+      status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>} · crew call {doc.call ?? "not set"}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
+      <div className="sl-mid">
+        {sorted && says && (
+          <Banner tone="info" icon="sort" className="sl-sorted" title={`Sorted by ${says[0]}, ${says[sorted.dir === "asc" ? 1 : 2]}`}
+            action={<>{whole ? <Button size="sm" variant="primary" onClick={makeOrder}>Make this the order</Button> : <Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>}<Button size="sm" variant="quiet" onClick={() => setSorted(null)}>Back to the shooting order</Button></>}>
+            The times are those of the shooting order.{!whole && " It can become the order while all rows are shown."}
+          </Banner>
+        )}
+        <div className={cx("sl-pane", drops.over === "list" && "is-drop")} {...drops.target("list", {
+          accepts: (d) => !!FILES.in(d)?.some((id) => map.get(id)?.type === "shot" && !has(id)),
+          // Where rows are hidden or sorted there is no gap to point at: the shots go to the end.
+          onOver: (_d, e, el) => setGap(e && free && rows.length ? { line: insertAt(el, rowEls(el), e, "y").line, layer: layerOf(el) } : null),
+          onDrop: (d, e, el) => { setGap(null); addShots(FILES.in(d)!, free && rows.length ? insertAt(el, rowEls(el), e, "y").index : rows.length); },
+        })}>
+          {shown.length ? (
+            <Table className="sl-table" style={{ minWidth: tableWidth }} selectable columns={columns} rows={shown.map((r) => ({ ...cells(r), id: rowKey(r) }))}
+              sort={sorted ?? undefined} onSort={sortBy} onHeaderMenu={headerMenu} selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={enter}
+              order={{ onMove: (from, to) => void save({ rows: moved(rows, from, to) }), off: sorted ? "Sorted: the rows move in the shooting order only" : whole ? undefined : "Show all to move rows" }}
+              above={above} across={(key) => { const r = rowOf(key); return isHeadingRow(r) && r.kind === "block" ? { from: "place", to: lightDef ? "light" : "name", body: <span className="sl-heading">{nameOf(r)}</span> } : null; }}
+              rowProps={(key) => ({ className: rowClass(rowOf(key)), onContextMenu: (e: MouseEvent) => menu(key, e) })} />
+          ) : empty}
+        </div>
       </div>
-    </Dialog>
+      {gap && createPortal(<i className="oc-drop-line" style={gap.line} />, gap.layer)}
+    </AppFrame>
   );
 }

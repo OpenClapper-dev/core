@@ -42,7 +42,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 - **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph.
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
-**A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, or a collection (its first photo); a folder never has one.
+**A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, a shot list (its first shot with one), or a collection (its first photo); a folder never has one.
 
 | Where | With a picture | "Icon only" |
 | --- | --- | --- |
@@ -87,7 +87,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 - **A second bar** (`second`) under the toolbar is for a transport or for filters.
 - **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes, a shooting day) are a panel at the bottom. The person moves any of them: to the left, the right, above or below the middle, beside another panel or into its tabs.
 - **The status bar** (`status`) is in every window: a count, the selection, facts about what is open.
-- **Two wide sides** (`dock.oneSide`): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some.
+- **Two wide sides** (`dock.oneSide`; a number is the width the middle needs): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some.
 - **Where the panels sit** is kept with the account under the app's id: `usePanels(app, initial, variant?)` (`apps/studio/src/panels.ts`) hands `dock` its layout, setter and reset. `Dock` itself is controlled and keeps nothing.
 
 | Case | Use |
@@ -95,7 +95,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
 | Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
-| Shot list, Sketch, Flows | Not on the frame yet: they move when they are rebuilt. `BrowserLayout` and `EditorLayout` exist for the first two only (and the recycle bin inside Files); nothing new uses them |
+| Sketch, Flows | Not on the frame yet: they move when they are rebuilt. `EditorLayout` exists for the sketch and `BrowserLayout` for the recycle bin inside Files; nothing new uses them |
 
 ### On a small screen
 
@@ -116,7 +116,7 @@ An editor that also stands alone in the phone app's web view (`apps/studio/src/e
 | `frame` | For | Folders | What is selected |
 | --- | --- | --- | --- |
 | `window` | The Files app, the start screens (no folders, no path) | A panel the person arranges, on `AppFrame` | The Properties panel, always there |
-| `panel` | Docked in another window: `FilesPanel` in Shot, Set, Location, Timeline, Board and Sketch (#568) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
+| `panel` | Docked in another window: `FilesPanel` in Shot, Set, Location, Timeline, Board, Sketch and Shot list (#568) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
 
 - **It draws and selects, nothing else.** Files are ids to it; the caller hands in the rows' cells, the cards and what each may do (`item`: dragging, a menu). Another view (lanes, a map) takes the place of the list through `other` and gets the same cards.
 - **In the Studio `useBrowser`** (`browser.tsx`) fills it: what lies in a folder or below it, narrowed to the types on offer (`offer`), search, the Filter menu, groups, columns, icons and labels, and the choices kept under `keep`. The rules behind it are pure and in `packages/model` (`browse.ts`, `relations.ts`, `filters.ts`).
@@ -190,7 +190,7 @@ A field whose value goes to the server never sends a request per key or per poin
 
 ## Columns
 
-**Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". The file browser is the one list with optional columns so far.
+**Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". A type's own facts (a shot list's date, location and counts: `registerTypeFacts`) are columns where only that type is listed. A shot list's rows have the same menu for the properties of its shots.
 
 **A list in an order of its own** (a day's shots, #633) is a `Table` with `order`: a grip leads every row, dragged or moved with Alt and an arrow on it. `above` puts a line between two rows across all columns, `across` a heading in place of a row's cells. Sorted by a column, such a list is a view: `order.off` says why the grips are off, and the app offers to make the view the order.
 
@@ -254,7 +254,7 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 
 | Say | For | Not |
 | --- | --- | --- |
-| selected, Select all | What is marked to act on ("choose" stays for picking a value) | chosen, ticked ("tick" only for a shot list's done box) |
+| selected, Select all | What is marked to act on ("choose" stays for picking a value) | chosen, ticked ("mark" for a shot list's done and skipped) |
 | recycle bin | Where deleted files wait | bin, trash |
 | Delete | The thing itself goes (to the recycle bin, or for good) | discard, throw away |
 | Remove | It leaves this place and still exists | take out, give up |
@@ -276,6 +276,8 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | breakdown, break down | Taking a checkpoint apart into files; what comes of it | analysis, extraction, sync |
 | tag | Words of a script marked as a prop, a vehicle and so on; to do that | highlight, annotation, mark |
 | review | The list of what a breakdown would change, before it is applied | diff, preview |
+| left, done, skipped | Where a shot of a shot list stands; both clients, as words and as the three marks | pending, open, ticked, omitted |
+| block | What stands between the shots of a shot list: a stretch of time with a name, or without minutes a heading | pause, break, divider |
 | conflict | Something the script owns on a scene that was changed by hand in the project | mismatch, override |
 | omitted | A scene cut from the script whose file is kept | removed, archived |
 | character(s), extra(s), prop(s), vehicle(s), costume(s), make-up, animal(s), sound(s), special effect(s), set dressing | What a scene needs, each a file type. Make-up and set dressing have no plural | element (that is a paragraph), asset |

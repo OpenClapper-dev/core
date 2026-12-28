@@ -2,14 +2,14 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { Button, Chip, EmptyState, FileBrowser, Spinner } from "@openclapper/design";
 import { changedLast, START_FILES } from "@openclapper/model";
-import { day, useBrowser } from "../browser";
+import { day, useBrowser, type BrowserScope } from "../browser";
 import { FileInspector } from "../FileInspector";
 import { count } from "../count";
 import type { FileRec, Root } from "../api";
 import { kindOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
-import { contextMenu } from "../hosts";
+import { contextMenu, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
 import { useProjects } from "../projects";
@@ -27,11 +27,15 @@ const changed = (f: FileRec) => f.updated_at ?? f.created_at;
  * into that file's window; one that is open elsewhere comes to the front instead. A search looks through every file of
  * the type.
  */
-export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCreate = true, action }: {
+export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCreate = true, action, listed, more }: {
   winId: string; projectId: string; type: string; setTitle: (t: string) => void; setRoute: (r: string) => void;
   canCreate?: boolean;
   /** A button of the app's own beside New (the master timeline in Timeline). */
   action?: ComponentChildren;
+  /** Another list than the files changed last: every file of the type in groups of the app's own, with its own line on a card (Shot list: coming and past days). */
+  listed?: Required<Pick<BrowserScope, "parts" | "meta">>;
+  /** What the app adds to the menu of one file. */
+  more?: (f: FileRec) => MenuEntry[];
 }) {
   const root: Root = { project: projectId }, kind = kindOf(type), app = appFor(type)?.id ?? "", entry = entryOf(type), plural = kind.plural.toLowerCase();
   const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";
@@ -41,8 +45,8 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCre
   const mine = changedLast((files ?? []).filter((f) => f.type === type && !f.internal_of));
   const open = (f: FileRec) => { wm.setResource(winId, { type: f.type, id: f.id }); };
   const b = useBrowser({
-    root, keep: `start-${type}`, columns: `start-${type}`, offer: [type], folder: null, ordered: true, own: (narrowed) => (narrowed ? mine : mine.slice(0, START_FILES)),
-    first: { view: "cards" }, meta: (f) => day(changed(f)), onOpen: open,
+    root, keep: `start-${type}`, columns: `start-${type}`, offer: [type], folder: null, ordered: true, own: (narrowed) => (narrowed || listed ? mine : mine.slice(0, START_FILES)),
+    first: { view: "cards" }, meta: (f) => day(changed(f)), ...listed, onOpen: open,
   });
   useEffect(() => { setTitle(kind.label); setRoute(""); }, [type]);
   const { chosen } = b;
@@ -63,6 +67,7 @@ export function StartScreen({ winId, projectId, type, setTitle, setRoute, canCre
       one && { id: "window", label: "Open in a new window", icon: "window", run: () => ops.openFile(f, b.map) },
       one && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("start", "rename"), run: () => b.naming.rename(f) },
       one && { id: "copy", label: "Duplicate", icon: "copy", run: () => void ops.duplicateFile(f) },
+      ...(one && more ? more(f) : []),
       one && { separator: true },
       { id: "move", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, b.all, list, project) },
       { separator: true },
