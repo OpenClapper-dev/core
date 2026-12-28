@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { randomUUID } from "expo-crypto";
 import { AppState, ScrollView, View } from "react-native";
-import { comingAndPast, fmtAhead, fmtDate, listOfDay, localDate, matchesSearch, showDate, shotRows, stateCounts, type ShotListDoc } from "@openclapper/model";
+import { comingAndPast, fmtAhead, fmtDate, lastLocation, listOfDay, localDate, matchesSearch, showDate, shotRows, stateCounts, type ShotListDoc } from "@openclapper/model";
 import { canCall, putFile, type FileRec } from "../api";
 import { BrowseRow, useLibraryRefresh, useSearch } from "../browse/parts";
 import { loadLibrary, takeFile, useLibraryMap } from "../media/library";
@@ -91,7 +91,7 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
           {!found.length && (search.q ? <Empty icon="search" title="Nothing matches" /> : <Empty icon="list" title="No shot lists yet" body="One shooting day: its shots in order, with the day's light and forecast.">{add}</Empty>)}
           {!search.q && <BrowseRow n={lists.length} type="shotlist" onPress={() => { if (!openApp("files", "shotlist")) setBrowsing(true); }} />}
         </ScrollView>
-        {making && <EditSheet title="New shot list" start={{ name: "", date: today, location: coming[0]?.doc.location ?? past[0]?.doc.location ?? null, call: null }} files={files} defs={defs} done="Create" onClose={() => setMaking(false)} onDone={(h) => void make(h)} />}
+        {making && <EditSheet title="New shot list" start={{ name: "", date: today, location: lastLocation([...files.values()].filter((f) => f.project_id === project?.id)), call: null }} files={files} defs={defs} done="Create" onClose={() => setMaking(false)} onDone={(h) => void make(h)} />}
       </Screen>
       {browsing && <FilesScreen active={active && !cur} type="shotlist" onClose={() => setBrowsing(false)} />}
       {cur && <ListScreen key={cur.f.id} f={cur.f} active={active} back={() => show(null)} onOpened={show} />}

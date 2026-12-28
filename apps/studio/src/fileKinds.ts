@@ -51,6 +51,11 @@ export interface TypeFact {
 const FACTS: Record<string, readonly TypeFact[]> = {};
 export function registerTypeFacts(type: string, facts: readonly TypeFact[]) { FACTS[type] = facts; }
 export const typeFacts = (type: string): readonly TypeFact[] => FACTS[type] ?? [];
+/** What a new file of a type has from the start, read from the files there are: a shot list its location. */
+export type Start = (files: readonly FileRec[]) => { refs?: { kind: string; to: string }[] };
+const STARTS: Record<string, Start> = {};
+export function registerStart(type: string, start: Start) { STARTS[type] = start; }
+export const startOf = (type: string): Start | undefined => STARTS[type];
 /** Labels of types later steps register, so a property can be attached to them before they exist. */
 const LATER: Record<string, [string, string]> = { timeline: ["Timeline", "Timelines"] };
 
@@ -66,10 +71,10 @@ export interface Makeable {
   type: string;
   /** Offered only while the project has this extension on. */
   extension?: string;
-  /** Enter, once a new one is named, opens it: a sketch is made to be drawn on, a board to be filled. */
-  opens?: true;
+  /** "named": Enter, once a new one is named, opens it: a sketch is made to be drawn on, a board to be filled. "made": it opens at once and is named in its window, where its day is set too (a shot list). */
+  opens?: "named" | "made";
 }
-const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: true }, { type: "board", opens: true }, { type: "shotlist", opens: true }, { type: "timeline" }, { type: "script", opens: true }, ...BREAKDOWN_TYPES.map((type) => ({ type }))];
+const MAKEABLE: Makeable[] = [{ type: "folder" }, { type: "shot" }, { type: "set" }, { type: "location" }, { type: "sketch", opens: "named" }, { type: "board", opens: "named" }, { type: "shotlist", opens: "made" }, { type: "timeline" }, { type: "script", opens: "named" }, ...BREAKDOWN_TYPES.map((type) => ({ type }))];
 /** An extension's type offered under New (from its extensions.ts entry). */
 export function registerMakeable(m: Makeable) { MAKEABLE.push(m); }
 /** What can be made in a container (null: the top level): the one list behind every New button and menu (#586), by the server's own rules of place. */
@@ -84,7 +89,8 @@ export function inParts<M extends { type: string }, E>(list: readonly M[], entry
 }
 /** Whether a file has a window of its own; one that has none is looked at in Files, by its properties. */
 export const hasWindow = (type: string): boolean => !isBreakdownType(type);
-export const opensNamed = (type: string): boolean => !!MAKEABLE.find((m) => m.type === type)?.opens;
+/** When a new file of a type opens by itself; undefined: not. */
+export const opensWhen = (type: string): Makeable["opens"] => MAKEABLE.find((m) => m.type === type)?.opens;
 
 /** What a shortcut opens: an app, a file of the same root, or nothing any more. */
 export type Target = { app: string } | { file: FileRec } | null;

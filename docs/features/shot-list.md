@@ -69,6 +69,8 @@ The Studio fetches again after an hour and keeps answers per tab. The tablet kee
 
 A shot list is a file like the others: made with New in Files or on the start screen, renamed, moved, duplicated, found in Files under **Shot lists** (quick access) with its date, location and how many shots are in it, done and skipped as columns.
 
+**A new list** opens at once, in the start screen's window or, made in Files, in one of its own: today, named by the pattern, at the location of the list made last (the newest one with a location that is still there, `lastLocation`; the phone's form for a new list starts with the same). Name, date, crew call and location are set in its bar.
+
 - **The app's start screen** has all lists, the **coming** ones first (today's on top), then the **past** ones, the latest first; New shot list, a search (names, dates, locations) and Browse in Files. The right-click menu adds "Duplicate for the day after".
 - **A window per list** (`apps/ShotListApp.tsx`), on the window frame: the name, the date, the crew call and the location as tools, each saved when its field is left; **Add shots** opens the Files panel; in ⋯ "Add a block", "Duplicate for the day after" (its rows with their durations, everything left again) and the recycle bin. The second bar holds the filter, what is planned, the wrap and how many shots are out of their light.
 

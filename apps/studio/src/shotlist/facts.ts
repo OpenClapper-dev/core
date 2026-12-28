@@ -1,8 +1,8 @@
 // What a shot list says of itself wherever files are listed: its day, where, and how far it is. Columns in Files and on the
 // start screen, the first section of its properties.
-import { FILTER_LABELS, fmtAhead, fmtDate, localDate, readShotList, showDate, stateCounts } from "@openclapper/model";
+import { FILTER_LABELS, fmtAhead, fmtDate, lastLocation, localDate, readShotList, showDate, stateCounts } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { registerFileLook, registerTypeFacts } from "../fileKinds";
+import { registerFileLook, registerStart, registerTypeFacts } from "../fileKinds";
 import { labelOf } from "../props";
 
 const docs = new WeakMap<FileRec, ReturnType<typeof read>>();
@@ -17,6 +17,7 @@ export const listLine = (f: FileRec): string => {
 };
 
 registerFileLook("shotlist", { glyph: "list", color: 11 });
+registerStart("shotlist", (files) => { const at = lastLocation(files); return at ? { refs: [{ kind: "target", to: at }] } : {}; });
 registerTypeFacts("shotlist", [
   { key: "date", label: "Date", width: 150, found: true, text: (f) => showDate(listOf(f).doc.date), more: (f) => ` (${fmtAhead(listOf(f).doc.date, localDate())})`, sort: (f) => listOf(f).doc.date },
   { key: "place", label: "Location", width: 170, found: true, text: (f, files) => { const id = listOf(f).doc.location, at = id ? files.get(id) : undefined; return at ? labelOf(at) : id ? "Missing file" : "–"; }, sort: (f) => listOf(f).doc.location },
