@@ -1,5 +1,5 @@
-import { useEffect } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { modelOf, offCommands, offSwitches, onCommands, switchesOn, pickCommands, pickValue, remoteControl, remoteControls, switchKey, switchLabel, toolCommands, toolLabel, toolValue, type FixtureLive, type RemoteItem, type RemotePane, type RemoteSwitch } from "@openclapper/ext-hardware";
 import { persisted } from "../../../store";
 import { Button, Hint, makeStyles, Seg, Toggle, type } from "../../../ui";
@@ -41,11 +41,16 @@ export function RemoteView({ remote, side, source = "remote", held = true, hint 
   );
 }
 
+/** The least a control of half the width needs, in dp at the normal letter size. */
+const HALF_MIN = 180;
+
 /** What each off button switched off that was on (by remote, pane and label), while it is pressed: kept on the device. */
 const offKept = persisted<Record<string, RemoteSwitch[]>>("hardware.remoteOff.v1", {}, (v) => typeof v === "object" && v !== null && !Array.isArray(v));
 
 function Pane({ pane, remoteId, d, live, proxy, grow }: { pane: RemotePane; remoteId: string; d: HardwareDevice | undefined; live: FixtureLive | undefined; proxy: boolean; grow: boolean }) {
   const s = useStyles();
+  // Two halves share a row where each has room for its words; in a narrow slot beside a flow every control takes the row.
+  const { fontScale } = useWindowDimensions(), [room, setRoom] = useState(0), half = room && room < 2 * HALF_MIN * fontScale ? s.whole : s.half;
   const held = useHeld();
   offKept.use();
   const m = d ? modelOf(d.body.model) : undefined;
@@ -60,13 +65,13 @@ function Pane({ pane, remoteId, d, live, proxy, grow }: { pane: RemotePane; remo
         if (kept) { for (const c of onCommands(m, live, kept)) command(d.id, c); offKept.set((all) => { const { [key]: _was, ...rest } = all; void _was; return rest; }); }
         else { const on = switchesOn(m, live, members); for (const c of offCommands(m, live, members)) command(d.id, c); offKept.set((all) => ({ ...all, [key]: on })); }
       };
-      return <View key={`off:${it.label}`} style={it.half ? s.half : s.whole}><Button kind={kept ? "primary" : "secondary"} icon={kept ? "eye-off" : "eye"} label={kept ? `${it.label} · on` : it.label} disabled={!ready} onPress={press} /></View>;
+      return <View key={`off:${it.label}`} style={it.half ? half : s.whole}><Button kind={kept ? "primary" : "secondary"} icon={kept ? "eye-off" : "eye"} label={kept ? `${it.label} · on` : it.label} disabled={!ready} onPress={press} /></View>;
     }
     if ("pick" in it) {
       // Switches that exclude each other: one button each and Off.
       const key = `pick:${it.pick.map(switchKey).join(",")}`, v = Number(held.get(key, pickValue(m, live, it.pick)));
       return (
-        <View key={key} style={[it.half ? s.half : s.whole, s.pick]}>
+        <View key={key} style={[it.half ? half : s.whole, s.pick]}>
           {!!it.label && <Text style={s.pickLabel}>{it.label}</Text>}
           <Seg block accessibilityLabel={it.label ?? "One of"} value={String(v)} disabled={!ready} onChange={(x) => { const i = Number(x); held.set(key, i); for (const c of pickCommands(m, live, it.pick, i)) command(d.id, c); }}
             options={[{ id: "-1", label: "Off" }, ...it.pick.map((sw, i) => ({ id: String(i), label: switchLabel(m, sw) }))]} />
@@ -76,17 +81,17 @@ function Pane({ pane, remoteId, d, live, proxy, grow }: { pane: RemotePane; remo
     if ("tool" in it) {
       // The camera does not report its tools: unknown until switched from here.
       const v = held.get(`tool:${it.tool}`, toolValue(live, it));
-      return <View key={`t:${it.tool}`} style={it.half ? s.half : s.whole}><Toggle label={toolLabel(it)} meta={v === undefined ? "Unknown until switched from here" : undefined} value={!!v} disabled={!ready}
+      return <View key={`t:${it.tool}`} style={it.half ? half : s.whole}><Toggle label={toolLabel(it)} meta={v === undefined ? "Unknown until switched from here" : undefined} value={!!v} disabled={!ready}
         onChange={(on) => { held.set(`tool:${it.tool}`, on); for (const c of toolCommands(live, it, on)) command(d.id, c); }} /></View>;
     }
     const c = remoteControls(m).find((x) => x.id === it.control);
-    return c ? <View key={c.id} style={it.half ? s.half : s.whole}><ControlView m={m} c={remoteControl(c, it)} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></View> : null;
+    return c ? <View key={c.id} style={it.half ? half : s.whole}><ControlView m={m} c={remoteControl(c, it)} live={live} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} /></View> : null;
   };
   return (
     <View style={[s.pane, grow && s.grow]}>
       <View style={s.head}><Text style={s.name} numberOfLines={1}>{pane.title ?? d.name}</Text><LinkMark tone={link.tone} label={link.label} /></View>
       {/* Each control the whole width, or half so two share a row (#426). */}
-      <View style={s.grid}>{pane.items.map(row)}</View>
+      <View style={s.grid} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>{pane.items.map(row)}</View>
       {!pane.items.length && <Hint>No controls picked yet.</Hint>}
     </View>
   );
