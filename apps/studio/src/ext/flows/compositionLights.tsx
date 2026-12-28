@@ -158,7 +158,7 @@ function useLights(ctx: PartContext): PartView {
     ) : null,
     form: inst && kept.lights.length ? (
       <PropertySection title="Lights" icon="light-fixture">
-        {kept.lights.map((l) => <div key={l.id} className={cx("cp-row", sel === l.id && "is-current")} onPointerDown={() => setSel(l.id)}><PropertyLine label={l.name}><DeviceSelect l={l} value={set[l.id] ?? null} devices={devices} others={others} disabled={locked} onChange={(id) => setDevice(l, id)} /></PropertyLine></div>)}
+        {kept.lights.map((l) => <div key={l.id} className={cx("cp-row", sel === l.id && "is-current")} onPointerDown={() => setSel(l.id)}><PropertyRow label={l.name}><DeviceSelect l={l} value={set[l.id] ?? null} devices={devices} others={others} disabled={locked} onChange={(id) => setDevice(l, id)} /></PropertyRow></div>)}
       </PropertySection>
     ) : undefined,
     remove: () => { if (!light || !editing) return false; void remove(light.id); return true; },

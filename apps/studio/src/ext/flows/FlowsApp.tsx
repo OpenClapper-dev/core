@@ -374,7 +374,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   const askForget = async (id: string) => {
     const t = now().tracks.find((x) => x.id === id && x.gone);
     if (!t || readonly) return;
-    if (!(await confirm({ danger: true, title: `Delete the keyframes of “${t.name}”?`, message: "Its light is not on the composition any more. Put back later, it comes without programming. Undo brings them back.", confirmLabel: "Delete" }))) return;
+    if (!(await confirm({ danger: true, title: "Delete its keyframes?", message: `“${t.name}” is not on the composition${t.on ? ` “${labelOf(map.get(t.on)!)}”` : ""} any more. Put back later, it comes without programming. Undo brings them back.`, confirmLabel: "Delete" }))) return;
     change((b) => ({ ...b, tracks: b.tracks.filter((x) => x.id !== id) }));
   };
   const askRemoveTrack = async (id: string) => {
