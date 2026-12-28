@@ -1,5 +1,5 @@
 import { toast } from "../hosts";
-import { activePage, addPage, allPages, main, onActivePage, pageOf, removePage, setActivePage, type PageView } from "../pages";
+import { activePage, addPage, allPages, main, onActivePage, pageOf, raise, removePage, setActivePage, type PageView } from "../pages";
 import { evacuate } from "./places";
 import * as wm from "./wm";
 
@@ -22,6 +22,9 @@ const listeners = new Set<() => void>();
 const tell = () => { for (const cb of listeners) cb(); };
 /** Told when an OS window is there to be drawn into, or gone. */
 export function onOsWindows(cb: () => void): () => void { listeners.add(cb); return () => { listeners.delete(cb); }; }
+
+/** Which surface each window stood on when the store last changed. */
+let stood: ReadonlyMap<string, string> = new Map();
 
 const DEFAULT = { w: 1100, h: 760 };
 /** How long a page may stay away before its window counts as gone: a reload is quicker. */
@@ -156,10 +159,13 @@ export function startOsWindows(): () => void {
     // Two directions: the person turns to an OS window (above), or the Studio brings one of its windows to the front.
     wm.subscribe(() => {
       follow();
-      const front = wm.getFront(), p = pageOf(front);
-      if (front === activePage() || !p) return;
-      p.view.focus();
-      setActivePage(front);
+      const was = stood, from = activePage(), front = wm.getFront(), id = wm.getFocusedId();
+      stood = new Map(wm.getAllWindows().map((w) => [w.id, w.surface]));
+      if (front === from) return;
+      // The main window cannot be brought to the front from another one: said there, or what was asked for seems not to come.
+      const w = front === wm.MAIN && id && was.get(id) === wm.MAIN ? wm.getAllWindows().find((x) => x.id === id) : undefined;
+      if (w) toast(`“${w.title}” is in the main window`);
+      raise(front);
     }),
   ];
   return () => {

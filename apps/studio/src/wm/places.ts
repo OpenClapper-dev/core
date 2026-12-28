@@ -31,12 +31,14 @@ export function scrollBack(id: string) {
   for (const [el, top, left] of was) { el.scrollTop = top; el.scrollLeft = left; }
 }
 
-const areaOf = (w: Win) => (wm.isShown(w.surface) && w.desk === wm.getActiveDesk() ? areas.get(w.surface) : undefined) ?? areas.get(wm.MAIN);
+/** Where the windows of a surface are drawn, while its OS window is there. */
+export const areaOf = (surface: string) => areas.get(surface);
+const homeOf = (w: Win) => (wm.isShown(w.surface) && w.desk === wm.getActiveDesk() ? areas.get(w.surface) : undefined) ?? areas.get(wm.MAIN);
 /** The box of a window, put where it belongs now. */
 export function placed(w: Win): HTMLElement {
   let box = boxes.get(w.id);
   if (!box) { box = main.document.createElement("div"); box.className = "st-winbox"; boxes.set(w.id, box); }
-  const area = areaOf(w);
+  const area = homeOf(w);
   if (area) put(box, area);
   return box;
 }
