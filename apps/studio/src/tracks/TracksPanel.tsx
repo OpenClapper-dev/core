@@ -105,7 +105,7 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
     const more = e.shiftKey || e.ctrlKey || e.metaKey, had = sel.includes(c.id), next = had && !more ? sel : clickSelect(body.tracks[row].clips.map((x) => x.id), sel, anchor.current, c.id, e);
     ed.select(next); if (!e.shiftKey) anchor.current = c.id;
     // To see and change what was clicked, the playhead has to be in it.
-    const tap = () => { if (had && !more && sel.length > 1) ed.select([c.id]); if (!more && !clock.playing && (clock.now < c.at || clock.now >= endOf(c))) ed.seek(c.at); };
+    const tap = () => { if (had && !more && sel.length > 1) ed.select([c.id]); if (!more && !clock.playing && (clock.now < c.at || clock.now > endOf(c))) ed.seek(c.at); };
     const ids = ed.free(next);
     if (readonly || !ids.includes(c.id)) { startDrag(e, { start: () => false, move: () => {}, tap }); return; }
     const from = doc.now(), hold = holds(from, ids), copying = e.altKey, names = new Map(ids.map((x) => [x, newClip()]));
