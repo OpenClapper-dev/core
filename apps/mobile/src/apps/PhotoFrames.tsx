@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { View } from "react-native";
+import { PixelRatio, View } from "react-native";
 import { Image } from "expo-image";
 import { describePhotoFrame, framesOf, pictureIn, TAKEN, throughFrame, type FramedPhoto, type FrameRect, type PhotoFrame, type PhotoThrough } from "@openclapper/model";
 import { useLibraryMap, usePresets } from "../media/library";
@@ -36,14 +36,16 @@ export function FramedPicture({ src, aspect, through, mode }: { src: { uri: stri
   const crop = mode === "crop", k = crop ? 1 : 1 / Math.max(1, through.outer.w, through.outer.h);
   const pic = crop ? pictureIn(through.crop) : { x: (1 - k) / 2, y: (1 - k) / 2, w: k, h: k }, shape = crop ? through.aspect : aspect;
   const w = Math.min(room.w, room.h * shape), r = through.crop;
-  const dim = [{ x: 0, y: 0, w: 1, h: r.y }, { x: 0, y: r.y + r.h, w: 1, h: 1 - r.y - r.h }, { x: 0, y: r.y, w: r.x, h: r.h }, { x: r.x + r.w, y: r.y, w: 1 - r.x - r.w, h: r.h }];
+  // Everything around the frame is one view's border: four views beside each other leave a line of the picture where their edges are rounded.
+  const pw = w * k, ph = (w / shape) * k, px = (v: number) => PixelRatio.roundToNearestPixel(Math.max(0, v));
+  const around = { borderTopWidth: px(r.y * ph), borderBottomWidth: px((1 - r.y - r.h) * ph), borderLeftWidth: px(r.x * pw), borderRightWidth: px((1 - r.x - r.w) * pw) };
   return (
     <View style={s.fill} onLayout={(e) => setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {w > 0 && (
         <View style={{ width: w, height: w / shape, overflow: "hidden", backgroundColor: FIXED.photoBg }}>
           <View style={[{ position: "absolute" }, pct(pic)]}>
             <Image source={src} contentFit="cover" cachePolicy="disk" style={{ width: "100%", height: "100%" }} />
-            {mode === "mask" && dim.filter((d) => d.w > 0 && d.h > 0).map((d, i) => <View key={i} style={[s.dim, pct(d)]} />)}
+            {mode === "mask" && <View style={[s.dim, around]} />}
             {!crop && <View style={[s.frame, { borderColor: through.frame.color === 0 ? FIXED.white : catColor(c, through.frame.color) }, pct(r)]} />}
           </View>
         </View>
@@ -78,6 +80,6 @@ export function PhotoFrames({ photo, look, onEdit }: { photo: FramedPhoto; look:
 
 const useStyles = makeStyles(() => ({
   fill: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" },
-  dim: { position: "absolute", backgroundColor: FIXED.mask },
+  dim: { position: "absolute", left: 0, top: 0, right: 0, bottom: 0, borderColor: FIXED.mask },
   frame: { position: "absolute", borderWidth: 2 },
 }));
