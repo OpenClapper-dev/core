@@ -1,5 +1,6 @@
 import { modelOf } from "@openclapper/ext-hardware";
 import { commandsFor, FLOW_TICK_MS, FLOW_TRACKS_MAX, playedKeyframes, prerolled, sendsAsOne, stepChange, type FlowTrack } from "./flow.ts";
+import { driven } from "./drive.ts";
 import type { FlowBody } from "./index.ts";
 
 /**
@@ -30,12 +31,13 @@ export const groupOf = (b: Pick<FlowBody, "groups">, trackId: string): FlowGroup
 export const groupTracks = (b: Pick<FlowBody, "tracks">, g: FlowGroup): FlowTrack[] => b.tracks.filter((t) => g.tracks.includes(t.id) && groupable(t));
 
 /**
- * The lights each group reaches with one message when the flow plays: the devices of its assigned, unmuted tracks,
+ * The lights each group reaches with one message when the flow plays: the devices of its tracks that drive one (drive.ts),
  * where that is two or more. The device that holds the connections subscribes exactly these (the hub's `prepare`).
  */
 export function groupDevices(b: Pick<FlowBody, "tracks" | "groups">): string[][] {
+  const on = new Set(driven(b.tracks).map((t) => t.id));
   return (b.groups ?? []).flatMap((g) => {
-    const devices = [...new Set(groupTracks(b, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))].sort();
+    const devices = [...new Set(groupTracks(b, g).flatMap((t) => (t.device && on.has(t.id) ? [t.device] : [])))].sort();
     return devices.length >= 2 ? [devices] : [];
   });
 }

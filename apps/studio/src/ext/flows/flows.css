@@ -2,7 +2,7 @@
    gaps between them (fade tiles), the intensity graph. Track colours are the categorical ones. */
 .fl-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .fl-time { font: var(--weight-medium) var(--font-size-sm)/1 var(--font-mono); color: var(--text-secondary); }
-.fl-scroll { flex: 1; min-height: 0; overflow: auto; }
+.fl-scroll { position: relative; flex: 1; min-height: 0; overflow: auto; }
 /* Who drives the lights: this flow (filled) or another one. */
 .fl-drive { display: inline-flex; align-items: center; gap: var(--space-2); padding: 2px var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-pill); color: var(--text-secondary); font: var(--weight-semibold) var(--font-size-xs)/1.4 var(--font-sans); white-space: nowrap; }
 .fl-drive > i { width: 8px; height: 8px; box-sizing: border-box; border: var(--border-w-strong) solid var(--text-secondary); border-radius: 50%; }
@@ -52,6 +52,23 @@
 .fl-lanes.is-insert .fl-lane { cursor: crosshair; }
 .fl-lane.is-unassigned { opacity: .6; }
 .fl-lane.is-muted { opacity: .35; background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--border-divider) 6px 7px); }
+/* Driven by nothing while another track is soloed: pale. In conflict: hatched in the warning colour. */
+.fl-lane.is-solo { opacity: .35; }
+.fl-lane.is-clash { background-image: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--warning) 45%, transparent) 6px 8px); }
+.fl-label.is-solo { box-shadow: inset 4px 0 0 var(--track-c), inset -3px 0 0 var(--accent); }
+.fl-clash { display: flex; align-items: flex-start; gap: var(--space-1); padding: 1px 4px; border-left: 3px solid var(--warning); color: var(--text); font-size: var(--font-size-2xs); line-height: 1.3; }
+.fl-offset { flex: none; padding: 1px 3px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-xs); color: var(--text); font: var(--font-size-2xs)/1.1 var(--font-mono); white-space: nowrap; }
+/* Mute and Solo: filled when on, never by colour alone. */
+.fl-ms { flex: none; display: inline-flex; gap: 2px; }
+.fl-ms__b { display: grid; place-items: center; width: 24px; height: 22px; padding: 0; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: var(--weight-bold) var(--font-size-2xs)/1 var(--font-sans); cursor: pointer; }
+.fl-ms__b:disabled { cursor: default; opacity: .6; }
+@media (hover: hover) { .fl-ms__b:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--text); } }
+.fl-ms__b:active:not(:disabled) { background: var(--surface-pressed); }
+.fl-ms__b:focus-visible { outline: 0; box-shadow: var(--ring); }
+.fl-ms__b.is-mute[aria-pressed="true"] { border-color: var(--text); background: var(--text); color: var(--surface); }
+.fl-ms__b.is-mute[aria-pressed="mixed"] { border: 2px dashed var(--text); }
+.fl-ms__b.is-solo[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
+@media (hover: hover) { .fl-ms__b.is-solo[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent-hover); } .fl-ms__b.is-mute[aria-pressed="true"]:hover:not(:disabled) { background: var(--text-secondary); } }
 .fl-kf { position: absolute; top: calc(50% - 2px); width: var(--kf); height: var(--kf); margin: calc(var(--kf) / -2) 0 0 calc(var(--kf) / -2); transform: rotate(45deg); border: var(--border-w-strong) solid var(--track-c); background: var(--surface); cursor: grab; padding: 0; z-index: 2; touch-action: none; }
 @media (hover: hover) { .fl-kf:hover { box-shadow: 0 0 0 1px var(--surface), 0 0 0 2px var(--text); } }
 .fl-kf:active { box-shadow: 0 0 0 1px var(--surface), 0 0 0 3px var(--text); }
@@ -79,8 +96,7 @@
 .fl-gap.is-fade.is-stepped { border-style: dashed; }
 .fl-gap.is-selected { outline: var(--border-w-strong) solid var(--accent); }
 .fl-gap__label { font-size: var(--font-size-2xs); color: var(--accent); white-space: nowrap; }
-.fl-box { position: fixed; border: var(--border-w) solid var(--accent); background: var(--accent-tint); opacity: .5; pointer-events: none; z-index: 10; }
-.fl-graph { position: absolute; left: 0; width: 100%; top: var(--g-top); height: var(--g-h); overflow: visible; pointer-events: none; }
+.fl-graph { position: absolute; left: var(--lead); width: calc(100% - var(--lead)); top: var(--g-top); height: var(--g-h); overflow: visible; pointer-events: none; }
 .fl-graph polyline { fill: none; stroke: var(--track-c); stroke-width: 2; }
 .fl-marks { height: 24px; border-bottom: var(--border-w) dashed var(--border-divider); }
 .fl-lane__marks { position: absolute; left: 0; right: 0; top: 0; height: 14px; z-index: 3; }

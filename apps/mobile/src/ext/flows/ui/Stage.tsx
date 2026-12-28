@@ -4,8 +4,8 @@ import { Image } from "expo-image";
 import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop, Text as SvgText } from "react-native-svg";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
-  beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
-  type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart,
+  beamOpacity, beamPath, ceilingShape, drawnLayers, effectOpacity, emptyStage, fmtClock, fmtSeconds, glowRadius, isCeiling, poolRadius, silences, START_KEYFRAME, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, stageScale, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
+  type FlowBody, type FlowStage, type FlowTrack, type StageLight, type WidgetPart, type WidgetState,
 } from "@openclapper/ext-flows";
 import { Shapes, Stencil, type Ink } from "../../../drawing/Drawing";
 import { imageSource } from "../../../media/cache";
@@ -32,7 +32,7 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
   const w = Math.max(0, Math.min(room.w / (cs + sn / stage.aspect), room.h / (sn + cs / stage.aspect))), h = w / stage.aspect;
   const bw = w * cs + h * sn, bh = w * sn + h * cs;
   const placed = stage.lights.map((l) => ({ l, tr: body.tracks.find((x) => x.id === l.track) })).filter((x): x is { l: StageLight; tr: FlowTrack } => !!x.tr);
-  const states = placed.map(({ tr }) => widgetState(tr, t));
+  const quiet = silences(body.tracks), states = placed.map(({ tr }) => widgetState(tr, t, quiet.get(tr.id) ?? null));
   const now = useClock(states.some((x) => x.effect));
   const pick = placed.find((x) => x.tr.id === chosen);
   const onRoom = (e: LayoutChangeEvent) => setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height });
@@ -104,7 +104,7 @@ export function StageView({ body, stage: shown, t, tags = true, deviceName, turn
         </View>
         </Pressable>
       )}
-      {pick && <Card tr={pick.tr} l={pick.l} t={t} onShowTrack={() => onShowTrack(pick.tr.id)} onClose={() => setChosen(null)} />}
+      {pick && <Card st={states[placed.indexOf(pick)]} tr={pick.tr} l={pick.l} t={t} onShowTrack={() => onShowTrack(pick.tr.id)} onClose={() => setChosen(null)} />}
     </View>
   );
 }
@@ -131,11 +131,11 @@ function useClock(on: boolean): number {
 }
 
 /** A tapped widget's state at the playhead (read only). */
-function Card({ tr, l, t, onShowTrack, onClose }: { tr: FlowTrack; l: StageLight; t: number; onShowTrack: () => void; onClose: () => void }) {
+function Card({ st, tr, l, t, onShowTrack, onClose }: { st: WidgetState; tr: FlowTrack; l: StageLight; t: number; onShowTrack: () => void; onClose: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
-  const st = widgetState(tr, t), m = modelOf(tr.model);
-  const rows: [string, string][] = [["Power", st.muted ? "Muted" : st.line === "off" ? "Off" : "On"], ["Intensity", `${Math.round(st.level * 100)} %`], ["Light", st.tint ?? "Not set"], ["Effect", st.effect ? `${st.effect.name} (${st.effect.family})` : "None"]];
+  const m = modelOf(tr.model);
+  const rows: [string, string][] = [["Power", st.silent ? { muted: "Muted", clash: "Not driven: another track has its device", solo: "Dark: other tracks are soloed" }[st.silent] : st.line === "off" ? "Off" : "On"], ["Intensity", `${Math.round(st.level * 100)} %`], ["Light", st.tint ?? "Not set"], ["Effect", st.effect ? `${st.effect.name} (${st.effect.family})` : "None"]];
   return (
     <View style={s.card}>
       <View style={s.cardHead}>

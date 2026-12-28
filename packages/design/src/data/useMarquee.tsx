@@ -9,20 +9,29 @@ const OWN = "button, input, textarea, select, a, label, [contenteditable], [role
  * Selecting with a rectangle, as in an OS file manager: a press on the empty part of a pane clears the
  * selection (Ctrl/⌘ keeps it), dragging draws a rectangle and selects every item it touches (Esc gives back what was selected). Items are
  * the elements matching `items`, each naming its id in `attr`. Put `onPointerDown` on the scrolling
- * pane (positioned, so the rectangle lies in it) and render `band` inside it. Near its edges the pane scrolls.
+ * pane (positioned, so the rectangle lies in it) and render `band` inside it. The rectangle is held to what the pane
+ * shows, not to the screen: near the pane's edges, and by the wheel, it scrolls and the rectangle goes on from where it began.
  */
-export function useMarquee({ items, attr, selected, onSelect }: { items: string; attr: string; selected: readonly string[]; onSelect: (ids: string[]) => void }) {
+export function useMarquee({ items, attr, selected, onSelect, skip, keeps, tap }: {
+  items: string; attr: string; selected: readonly string[]; onSelect: (ids: string[]) => void;
+  /** More of the pane where a press is not the rectangle's (a column of labels). */
+  skip?: string;
+  /** A press that adds to the selection, besides Ctrl/⌘. */
+  keeps?: (e: PointerEvent) => boolean;
+  /** Released where it was pressed. */
+  tap?: (e: PointerEvent) => void;
+}) {
   const [band, setBand] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const latest = useRef(selected);
   latest.current = selected;
   const onPointerDown = (e: JSX.TargetedPointerEvent<HTMLElement>) => {
     const t = e.target as Element;
-    if (e.button !== 0 || t.closest(items) || t.closest(OWN)) return;
+    if (e.button !== 0 || t.closest(items) || t.closest(OWN) || (skip && t.closest(skip))) return;
     const pane = e.currentTarget;
     // Held inside the pane, so the rectangle never makes it longer.
     const at = (x: number, y: number) => { const r = pane.getBoundingClientRect(); return { x: Math.min(Math.max(x, r.left), r.right) - r.left + pane.scrollLeft, y: Math.min(Math.max(y, r.top), r.bottom) - r.top + pane.scrollTop }; };
     const from = at(e.clientX, e.clientY), was = [...latest.current];
-    const keep = e.ctrlKey || e.metaKey ? was : [];
+    const keep = e.ctrlKey || e.metaKey || keeps?.(e) ? was : [];
     if (!keep.length && was.length) onSelect([]);
     let last = e as PointerEvent, stopScroll = () => {};
     const hit = () => {
@@ -43,10 +52,12 @@ export function useMarquee({ items, attr, selected, onSelect }: { items: string;
           const r = pane.getBoundingClientRect(), y = edgeSpeed(last.clientY, r.top, r.bottom), x = edgeSpeed(last.clientX, r.left, r.right);
           return [...(y && scrollerOf(pane, "y") === pane ? [{ el: pane, x: 0, y }] : []), ...(x && scrollerOf(pane, "x") === pane ? [{ el: pane, x, y: 0 }] : [])];
         }, hit);
+        pane.addEventListener("scroll", hit);
       },
       move: (m) => { last = m; hit(); },
       cancel: () => onSelect(was),
-      end: () => { stopScroll(); setBand(null); },
+      end: () => { stopScroll(); pane.removeEventListener("scroll", hit); setBand(null); },
+      tap,
     });
   };
   return { onPointerDown, band: band && <div className="oc-marquee" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} /> };

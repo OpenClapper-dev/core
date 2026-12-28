@@ -36,6 +36,9 @@ export function heldColour(l: HeldLight): string {
   return hsiCss(l.h, l.s);
 }
 
+/** An intensity offset in words: "+10 %". */
+export const fmtOffset = (points: number) => `${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points)} %`;
+
 /** The level the graph shows at t: off counts as 0. */
 const levelAt = (ks: readonly Keyframe[], t: number) => { const s = sampleTrack(ks, t); return s.power === false ? 0 : runLevelAt(ks, t) ?? s.intensity ?? 0; };
 /** The level a keyframe sits at in the graph. */

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { flowBodyOf, FLOWS_CHANNEL, FlowPlayer, groupDevices, parseFlowRequest, RUN_REPORT_MS, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
+import { flowBodyOf, flowClaim, FLOWS_CHANNEL, FlowPlayer, groupDevices, parseFlowRequest, RUN_REPORT_MS, type Flow, type FlowRequest, type RunState } from "@openclapper/ext-flows";
 import { getFile } from "../../api";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
@@ -40,7 +40,7 @@ const report = () => { sendLink({ ch: FLOWS_CHANNEL, ...runState() }); changed()
 function set(patch: Partial<RunState>) {
   state = { ...state, ...patch };
   // While it runs, the flow holds its lights (#426, passive mode).
-  claim("run", state.phase === "playing" && flow ? { flows: [{ devices: flow.tracks.flatMap((t) => (t.device && !t.muted ? [t.device] : [])), passive: false, groups: groupDevices(flow) }] } : null);
+  claim("run", state.phase === "playing" && flow ? { flows: flowClaim(flow, false) } : null);
   if (state.phase === "playing" && !reportTimer) reportTimer = setInterval(report, RUN_REPORT_MS);
   if (state.phase !== "playing" && reportTimer) { clearInterval(reportTimer); reportTimer = null; }
   report();

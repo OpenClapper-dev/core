@@ -9,7 +9,7 @@ import { angleTo, DrawObjects, DrawOptions, DrawOverlay, inSteps, norm, PhotoGri
 import type { ComponentChildren } from "preact";
 import { modelOf } from "@openclapper/ext-hardware";
 import {
-  BEAM_MAX, BEAM_MIN, beamAngleOf, beamOpacity, beamPath, ceilingShape, STAGE_COLS, STAGE_SIDE_MAX, STAGE_SIDE_MIN, stageScale, stageSize, effectOpacity, fmtClock, glowRadius, isCeiling, poolRadius, setMount, STAGE_INK, STAGE_TRACK_COLOURS, STAGE_W, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
+  BEAM_MAX, BEAM_MIN, beamAngleOf, beamOpacity, beamPath, ceilingShape, STAGE_COLS, STAGE_SIDE_MAX, STAGE_SIDE_MIN, stageScale, stageSize, effectOpacity, fmtClock, glowRadius, isCeiling, poolRadius, setMount, silences, STAGE_INK, type Silence, STAGE_TRACK_COLOURS, STAGE_W, tagAt, tagDevice, tagLayout, tagWidth, widgetShape, widgetState,
   type Flow, type FlowStage, type FlowTrack, type StageLight, type StageMount, type WidgetPart,
 } from "@openclapper/ext-flows";
 import "./stage.css";
@@ -69,7 +69,7 @@ function Widgets({ tags, deviceName, flow, stage, t, sel, marked, flash, editing
   // On a larger paper the units run further, so the widgets keep their size in squares.
   const k = stageScale(stage), W = STAGE_W * k, H = W / stage.aspect;
   const placed = stage.lights.map((l) => ({ l, tr: flow.tracks.find((x) => x.id === l.track) })).filter((x): x is { l: StageLight; tr: FlowTrack } => !!x.tr);
-  const states = placed.map(({ tr }) => widgetState(tr, t));
+  const quiet = silences(flow.tracks), states = placed.map(({ tr }) => widgetState(tr, t, quiet.get(tr.id) ?? null));
   const now = useFrames(states.some((s) => s.effect));
   const at = (l: StageLight) => [l.x * W, l.y * H] as const;
   const ring = sel?.kind === "light" ? sel.track : marked;
@@ -265,6 +265,8 @@ export function PlacePalette({ flow, stage, editing, at, onPlace, onLocate }: { 
   );
 }
 
+/** Why a light on the stage is dark, in Properties. */
+const SILENT: Record<Silence, string> = { muted: "Muted", clash: "Not driven: another track has its device", solo: "Dark: other tracks are soloed" };
 const MOUNTS: { value: StageMount; label: string; title: string }[] = [
   { value: "aimed", label: "Aimed", title: "On a stand or a wall, pointing across the floor" },
   { value: "ceiling", label: "Top-down", title: "Pointing straight down (from a ceiling, a boom or a stand): a pool of light" },
@@ -274,7 +276,7 @@ const MOUNTS: { value: StageMount; label: string; title: string }[] = [
 export function LightInspect({ flow, stage, track, t, editing, onLight, onShowTrack, onRemove }: { flow: Flow; stage: FlowStage; track: string; t: number; editing: boolean; onLight: (fn: (l: StageLight) => StageLight) => void; onShowTrack: () => void; onRemove: () => void }) {
   const tr = flow.tracks.find((x) => x.id === track), l = stage.lights.find((x) => x.track === track);
   if (!tr || !l) return null;
-  const s = widgetState(tr, t), m = modelOf(tr.model), ceiling = isCeiling(l);
+  const s = widgetState(tr, t, silences(flow.tracks).get(tr.id) ?? null), m = modelOf(tr.model), ceiling = isCeiling(l);
   const turn = (rot: number) => onLight((x) => ({ ...x, rot }));
   return (
     <div className="fl-inspect" style={tr.color !== undefined ? { "--track-c": `var(--cat-${tr.color + 1})` } : undefined}>
@@ -293,7 +295,7 @@ export function LightInspect({ flow, stage, track, t, editing, onLight, onShowTr
       </dl>
       <small className="fl-note">At the playhead, {fmtClock(t)}</small>
       <dl className="fl-kv">
-        <dt>Power</dt><dd>{s.muted ? "Muted" : s.line === "off" ? "Off" : "On"}</dd>
+        <dt>Power</dt><dd>{s.silent ? SILENT[s.silent] : s.line === "off" ? "Off" : "On"}</dd>
         <dt>Intensity</dt><dd>{Math.round(s.level * 100)} %</dd>
         <dt>Light</dt><dd><span className="fl-kv__sw" style={{ background: s.colour ?? "transparent" }} />{s.tint ?? "Not set"}</dd>
         <dt>Effect</dt><dd>{s.effect ? `${s.effect.name} (on the stage: ${s.effect.family})` : "None"}</dd>
