@@ -1,6 +1,6 @@
 # Infrastructure
 
-Everything runs on one Cloudflare account per instance; nothing else is needed. The tracked `wrangler.jsonc` files are for local development and name no account, database or Access application: each deployment's settings are GitHub variables and secrets (per instance, a GitHub environment), the Deploy server workflow exports them, and `scripts/deploy-config.mjs` writes the deploy configs from the environment alone, never from a file ([self-hosting](self-hosting.md)). The reference instances' identifiers live in the deployment repository's environments and notes, not here.
+Everything runs on one Cloudflare account per installation; nothing else is needed. The tracked `wrangler.jsonc` files are for local development and name no account, database or Access application: each deployment's settings are GitHub variables and secrets (per installation, a GitHub environment), the Deploy server workflow exports them, and `scripts/deploy-config.mjs` writes the deploy configs from the environment alone, never from a file ([self-hosting](self-hosting.md)). The reference installations' identifiers live in the deployment repository's environments and notes, not here.
 
 | Resource | Details |
 | --- | --- |
@@ -11,7 +11,7 @@ Everything runs on one Cloudflare account per instance; nothing else is needed. 
 | Durable Object `PreviewRoom` (SQLite-backed) | Binding `PREVIEW`, migration tag `v1` (applied by `wrangler deploy`). One room per user for the live layout preview; holds websockets, no data. |
 | Cloudflare Access | The admin plane's sign-in. |
 | Android signing key | Per deployment, made once with `scripts/keystore.sh` (into a folder outside the checkout); in the deployment's GitHub secrets and a backup, never in git or a checkout. The staging app (`org.openclapper.staging`) uses the same key. Builds need no other service; the only build-time setting is `EXPO_PUBLIC_API_URL` ([self-hosting](self-hosting.md#the-phone)) |
-| OpenStreetMap tiles | Maps in the Studio (Leaflet, `places/map.tsx`; allowed in the Studio's CSP `img-src`, the only outside origin it loads from, #559) and the phone (Leaflet in a WebView, loaded from unpkg). Straight from `tile.openstreetmap.org` under its [usage policy](https://operations.osmfoundation.org/policies/tiles/): attribution and a valid Referer. The Studio's page policy is `same-origin`, so the tile layers send the origin themselves; the phone's map page takes the instance's origin as its base URL (issue #281) |
+| OpenStreetMap tiles | Maps in the Studio (Leaflet, `places/map.tsx`; allowed in the Studio's CSP `img-src`, the only outside origin it loads from, #559) and the phone (Leaflet in a WebView, loaded from unpkg). Straight from `tile.openstreetmap.org` under its [usage policy](https://operations.osmfoundation.org/policies/tiles/): attribution and a valid Referer. The Studio's page policy is `same-origin`, so the tile layers send the origin themselves; the phone's map page takes the installation's origin as its base URL (issue #281) |
 
 ## Auth
 

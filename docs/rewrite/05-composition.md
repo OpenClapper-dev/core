@@ -8,9 +8,9 @@ One tool and one file type for everything drawn or arranged: a sketch, a floor p
 
 | Fact | Where |
 | --- | --- |
-| **Layers** belong to a shot and are drawn over its steps: drawing layers (shapes) and adjustment layers (a look). Each has a position in the stack (below zero = under the photo), a range of steps it shows on, opacity, visibility, lock | `docs/features/composition.md`, `packages/vocab/src/layers.ts` |
+| **Layers** belong to a shot and are drawn over its steps: drawing layers (shapes) and adjustment layers (a look). Each has a position in the stack (below zero = under the photo), a range of steps it shows on, opacity, visibility, lock | `docs/features/composition.md` (at tag `v0.24.0`), `packages/vocab/src/layers.ts` |
 | A layer lives in one of two spaces: **frame** (fractions of the frame a step is shown with, so a mark follows a zoom or pan) or **photo** (fractions of one photo) | same |
-| **Sketches** also belong to a shot: a drawing on a blank canvas of 16:9, 4:3, 1:1 or 3:4, with a free-text kind (floor plan, lighting diagram, blocking, storyboard) | `docs/features/compose.md` |
+| **Sketches** also belong to a shot: a drawing on a blank canvas of 16:9, 4:3, 1:1 or 3:4, with a free-text kind (floor plan, lighting diagram, blocking, storyboard) | `docs/features/compose.md` (at tag `v0.24.0`) |
 | Layers and sketches share one drawing model: path, line, arrow, rectangle, ellipse, text, 67 stencils, an eraser mask per shape, ten fixed colours; coordinates and stroke widths are fractions of the canvas | `packages/vocab/src/compose.ts` |
 | A **look** is exposure, contrast, saturation, black and white, tint, vignette, softness; CSS filters in the Studio, the same filter on a canvas when rendered | `compose.ts` (`lookFilter`) |
 | The phone never draws. For every step with layers the Studio flattens photo and layers into a **bake** in the background (the "bakery"), tracked by a hash and marked stale when a layer, step or framing changes; sketches upload a rendered PNG on save | `composition.md` (Bakes), `apps/studio/src/compose/baker.ts`, `render.ts` |

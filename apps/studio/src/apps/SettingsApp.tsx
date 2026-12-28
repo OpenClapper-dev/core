@@ -113,7 +113,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
           <dl className="st-keys">
             <div><dt>Version</dt><dd>{__OPENCLAPPER_VERSION__}</dd></div>
             <div><dt>Build</dt><dd>{__OPENCLAPPER_COMMIT__}</dd></div>
-            <div><dt>Instance</dt><dd>{instance || "production"}</dd></div>
+            <div><dt>Installation</dt><dd>{instance || "production"}</dd></div>
           </dl>
         </SettingsGroup>
       )}

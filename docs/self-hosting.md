@@ -1,8 +1,8 @@
 # Self-hosting
 
-OpenClapper runs entirely on your own Cloudflare account: one Worker serves the API and the Studio, a second one the admin plane, D1 holds the data, R2 the photos. Nothing calls home, and nothing is shared between instances. You pay Cloudflare for what you use: storage for the photos is what costs, compute stays small (one setting matters on the free plan, see [the free plan](#the-free-plan)).
+OpenClapper runs entirely on your own Cloudflare account: one Worker serves the API and the Studio, a second one the admin plane, D1 holds the data, R2 the photos. Nothing calls home, and nothing is shared between installations. You pay Cloudflare for what you use: storage for the photos is what costs, compute stays small (one setting matters on the free plan, see [the free plan](#the-free-plan)).
 
-OpenClapper is open source under the [Apache License 2.0](../LICENSE): you may run instances for yourself, your crew, your company or anyone else, and offer them as a service. Keep the licence and the [NOTICE](../NOTICE) with your copy. If you offer an instance to others, give it a name of your own: the licence does not cover the project's name.
+OpenClapper is open source under the [Apache License 2.0](../LICENSE): you may run installations for yourself, your crew, your company or anyone else, and offer them as a service. Keep the licence and the [NOTICE](../NOTICE) with your copy. If you offer an installation to others, give it a name of your own: the licence does not cover the project's name.
 
 ## What you need
 
@@ -40,13 +40,13 @@ Every setting is a GitHub variable or secret: your copy of the repository → Se
 | `CLOUDFLARE_API_TOKEN` | secret | Required: the token of step 1. |
 | `CLOUDFLARE_ACCOUNT_ID` | secret | Required: your account id. |
 | `D1_DATABASE_NAME`, `R2_BUCKET` | variable | Default `openclapper-db`, `openclapper-media`. |
-| `D1_DATABASE_ID` | variable | Optional: pins the database, which must then be the one of that name; without it the database is found by name. Worth setting for production; leave it out for an instance that Clone instance replaces (a recreated database has a new id). |
+| `D1_DATABASE_ID` | variable | Optional: pins the database, which must then be the one of that name; without it the database is found by name. Worth setting for production; leave it out for an installation that Clone instance replaces (a recreated database has a new id). |
 | `D1_LOCATION` | variable | Optional: a location hint (`weur`, `enam`…) for a database that Bootstrap instance or Clone instance creates. |
 | `APP_WORKER_NAME`, `ADMIN_WORKER_NAME` | variable | Default `openclapper-api`, `openclapper-admin`; they become `<name>.<your-subdomain>.workers.dev`. |
 | `APP_DOMAIN`, `ADMIN_DOMAIN` | variable | Optional custom domains, e.g. `app.example.com` and `admin.example.com`. The zone must be in the same Cloudflare account; the deploy attaches them, and the workers.dev addresses keep working beside them. Universal SSL covers the zone and its first-level subdomains, so `staging-admin.example.com` works and `staging.admin.example.com` does not. |
 | `APP_URL` | variable | The app's address, which the phone builds talk to: `https://<APP_DOMAIN>` or the workers.dev address ([the phone](#the-phone)). |
 | `ACCESS_TEAM_DOMAIN`, `ADMIN_ACCESS_AUD` | variable | Later, step 4. |
-| `INSTANCE_LABEL` | variable | Optional: a name such as `staging` for an instance that is not production ([a second instance](#a-second-instance-staging)). Empty for production. |
+| `INSTANCE_LABEL` | variable | Optional: a name such as `staging` for an installation that is not production ([a second installation](#a-second-installation-staging)). Empty for production. |
 | `PBKDF2_ITERATIONS` | variable | Optional, [the free plan](#the-free-plan). |
 | `AUTH_PROVIDER` | variable | Optional, [your own sign-in](#your-own-sign-in). |
 | `CF_ANALYTICS_TOKEN` | secret | Optional, step 6. |
@@ -62,11 +62,11 @@ Every setting is a GitHub variable or secret: your copy of the repository → Se
      4. deploys the app Worker;
      5. deploys the admin plane (locked until step 4).
 
-  Deploy server never creates a database or a bucket. With a mistyped name it would otherwise bind the Workers to a new, empty one and report success; now it fails and says which name it did not find. After deleting a database or bucket on purpose (to start an instance over), run Bootstrap instance again.
+  Deploy server never creates a database or a bucket. With a mistyped name it would otherwise bind the Workers to a new, empty one and report success; now it fails and says which name it did not find. After deleting a database or bucket on purpose (to start an installation over), run Bootstrap instance again.
 - **Your machine**: not part of this repository's setup. If you deploy without GitHub, export the same names as in the table yourself (`pnpm install` first), then run the steps of the workflow:
 
   ```sh
-  node scripts/bootstrap-instance.mjs          # once: creates D1 and R2 when missing
+  node scripts/bootstrap-installation.mjs          # once: creates D1 and R2 when missing
   pnpm -C apps/worker migrate:remote
   pnpm -C apps/worker run deploy
   pnpm -C apps/admin run deploy
@@ -102,15 +102,15 @@ The admin plane's Monitoring tab works without any setup ([monitoring](features/
 
 The token is read-only; to rotate it, make a new one and run Deploy server again.
 
-## A second instance (staging)
+## A second installation (staging)
 
-A second instance (a staging copy to try a release on, say) is the same setup again with other names: its own Workers, D1 database, R2 bucket, domains and Access application, in the same Cloudflare account or another. Nothing is shared with the first one.
+A second installation (a staging copy to try a release on, say) is the same setup again with other names: its own Workers, D1 database, R2 bucket, domains and Access application, in the same Cloudflare account or another. Nothing is shared with the first one.
 
-- Make one **GitHub environment** per instance (Settings → Environments: `production`, `staging`) and give each the variables and secrets of step 2 under the same names; an environment's values win over the repository's, so shared ones (the API token, the signing key) can stay repository secrets. Environments in a private repository need a paid GitHub plan; in a public one they are free.
+- Make one **GitHub environment** per installation (Settings → Environments: `production`, `staging`) and give each the variables and secrets of step 2 under the same names; an environment's values win over the repository's, so shared ones (the API token, the signing key) can stay repository secrets. Environments in a private repository need a paid GitHub plan; in a public one they are free.
 - Give the second one `INSTANCE_LABEL=staging`: the Studio puts it in front of the tab title and shows it as a badge in the taskbar and on sign-in, the admin board in its header. Production has no label and shows nothing.
 - Run Bootstrap instance (once), Deploy server and Build phone app with the `environment` input set. To try another version than the one the run starts from (a branch), set `ref`.
 - A deployment repository that holds this one as a submodule calls the workflows with `path`, `environment` and `ref` (`secrets: inherit`). The job names the environment itself, since GitHub does not hand environment secrets from a caller to a reusable workflow. With `ref`, the workflow's steps come from the ref in the caller's `uses:` line and the code from `ref`, checked out in full instead of the submodule: a staging caller tracks `@main` for both.
-- **Copy one instance into another** (staging ← production, to try a migration or a refactor on real data): the **Clone instance** workflow, run in the target's environment with `confirm` set to the target's database name. It replaces the target completely: the R2 bucket is synced with deletion (compared by checksum, custom metadata kept), then the D1 database is deleted, created again by name and filled with the source's export (reordered so every table exists before its rows and every row after the rows it references; an optional reference in a cycle or to its own table is set afterwards, since a remote import does not run in one transaction). Sessions are not copied, so everyone signs in again there; accounts, password hashes and all data are production's. The source is only read. Deploy the target right after: it applies newer migrations on top, and until then its Workers point at the deleted database. The target's environment needs:
+- **Copy one installation into another** (staging ← production, to try a migration or a refactor on real data): the **Clone instance** workflow, run in the target's environment with `confirm` set to the target's database name. It replaces the target completely: the R2 bucket is synced with deletion (compared by checksum, custom metadata kept), then the D1 database is deleted, created again by name and filled with the source's export (reordered so every table exists before its rows and every row after the rows it references; an optional reference in a cycle or to its own table is set afterwards, since a remote import does not run in one transaction). Sessions are not copied, so everyone signs in again there; accounts, password hashes and all data are production's. The source is only read. Deploy the target right after: it applies newer migrations on top, and until then its Workers point at the deleted database. The target's environment needs:
   - `SOURCE_D1_DATABASE_NAME`, `SOURCE_R2_BUCKET` (variables), and no `D1_DATABASE_ID` (the recreated database has a new id; the deploy finds it by name); optionally `D1_LOCATION` (`weur`…, the source's location).
   - Two R2 API tokens (R2 → Manage API tokens), as secrets: `SOURCE_R2_ACCESS_KEY_ID` / `SOURCE_R2_SECRET_ACCESS_KEY` with **Object Read only** on the source bucket, `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` with Object Read & Write on the target bucket. The deploy token can still edit every D1 database of the account (Cloudflare cannot limit a token to one database): the script's refusal when source and target are the same is the guard there.
 
@@ -127,7 +127,7 @@ Once:
 2. **Back up both files** (a password manager or an encrypted drive). Lose them and nobody can update the app without uninstalling it, which deletes whatever is still queued on the phones. The GitHub secrets and the backup are the key's home: nothing reads it from a checkout.
 3. Add the repository variable `APP_URL`: your app's address, `https://<APP_DOMAIN>` or `https://<APP_WORKER_NAME>.<your-subdomain>.workers.dev`.
 
-Then Actions → **Build phone app** → Run workflow (`variant: release`, the default; `staging` builds "OpenClapper Staging", `org.openclapper.staging` with the clay icon and the same key, which installs next to the production app, for a [second instance](#a-second-instance-staging); `dev` builds the development client for the phone dev loop instead: with the key "OpenClapper Dev" (`org.openclapper.dev`) for Google Play, without one the debug-signed "OpenClapper Dev Local", [development](development.md)). The build runs on GitHub's runner. It compiles only for `arm64-v8a`, which every current Android phone runs; for older 32-bit phones set the variable `ANDROID_ABIS=arm64-v8a,armeabi-v7a` (each architecture adds build time, disk and APK size). The job first deletes preinstalled tools it does not use, since a standard runner has only about 14 GB free. The APK is the run's artifact and is **deleted after 3 days** (`retention-days`: GitHub removes it, nothing to clean up). Download it, open it on the phone and allow installs from that source. Every signed run (release, staging, and dev with the key) also makes the App Bundle for [Google Play](#play-store). A private repository on GitHub's Free plan has 500 MB of artifact storage; one APK is about 80 MB, a bundle about as much.
+Then Actions → **Build phone app** → Run workflow (`variant: release`, the default; `staging` builds "OpenClapper Staging", `org.openclapper.staging` with the clay icon and the same key, which installs next to the production app, for a [second installation](#a-second-installation-staging); `dev` builds the development client for the phone dev loop instead: with the key "OpenClapper Dev" (`org.openclapper.dev`) for Google Play, without one the debug-signed "OpenClapper Dev Local", [development](development.md)). The build runs on GitHub's runner. It compiles only for `arm64-v8a`, which every current Android phone runs; for older 32-bit phones set the variable `ANDROID_ABIS=arm64-v8a,armeabi-v7a` (each architecture adds build time, disk and APK size). The job first deletes preinstalled tools it does not use, since a standard runner has only about 14 GB free. The APK is the run's artifact and is **deleted after 3 days** (`retention-days`: GitHub removes it, nothing to clean up). Download it, open it on the phone and allow installs from that source. Every signed run (release, staging, and dev with the key) also makes the App Bundle for [Google Play](#play-store). A private repository on GitHub's Free plan has 500 MB of artifact storage; one APK is about 80 MB, a bundle about as much.
 
 Without GitHub, a release build is your own setup: export the key's four values (with `ANDROID_KEYSTORE` as the path to the `.jks`) and `EXPO_PUBLIC_API_URL`, then run the workflow's build step. `make apk-local` is no release: it builds "OpenClapper Local", debug-signed, for trying the app ([development](development.md#apk-builds)).
 
@@ -151,7 +151,7 @@ The Workers free plan allows 10 ms of CPU per request. Checking a password with 
 
 ## Outside services the clients call
 
-Besides your instance, the clients load from two outside services, straight from the browser or the phone (not through your Worker): the map tiles from OpenStreetMap (`tile.openstreetmap.org`, the Studio's Locations map, a location's form on the phone and the shot list's weather dialog), and the weather forecast from Open-Meteo (`api.open-meteo.com`, the shot list, [shot list](features/shot-list.md)). A forecast request carries the Position of the shot list's location and its date; the weather dialog's map loads the tiles around it. Both are named in the Studio's Content-Security-Policy (`apps/studio/public/_headers`).
+Besides your installation, the clients load from two outside services, straight from the browser or the phone (not through your Worker): the map tiles from OpenStreetMap (`tile.openstreetmap.org`, the Studio's Locations map, a location's form on the phone and the shot list's weather dialog), and the weather forecast from Open-Meteo (`api.open-meteo.com`, the shot list, [shot list](features/shot-list.md)). A forecast request carries the Position of the shot list's location and its date; the weather dialog's map loads the tiles around it. Both are named in the Studio's Content-Security-Policy (`apps/studio/public/_headers`).
 
 ## Your own sign-in
 

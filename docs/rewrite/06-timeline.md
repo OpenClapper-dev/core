@@ -14,7 +14,7 @@ A rough cut out of pictures: clips in order, each held for a time, played back t
 | A timeline can lock one view mode for all clips | `timelines.lock_mode` |
 | A **sequence block** keeps a multi-photo shot's clips together, moves as one and can split one total length across its clips, evenly or weighted to the edges | `timeline.md` (Sequence blocks), `timelines.groups` |
 | A **placeholder** clip has no photo: a title, a hold time and notes for a shot that does not exist yet; with a sketch it is a sketch clip | `timeline.md` |
-| A range of clips can be turned into one shot's steps, merging shots and deleting emptied ones; a clip can be extracted as a shot of its own | `timeline.md` (Range), `docs/features/composition.md` |
+| A range of clips can be turned into one shot's steps, merging shots and deleting emptied ones; a clip can be extracted as a shot of its own | `timeline.md` (Range), `docs/features/composition.md` (at tag `v0.24.0`) |
 | The timeline is also where shots are reviewed: a shot browser beside the cut with approve and archive | `timeline.md` (Shot browser), `docs/features/review-and-tagging.md` |
 | One window for all cuts, because a second window would overwrite the first one's autosave; saving replaces the whole timeline | `timeline.md` (Using it), `docs/known-issues.md` |
 | Studio only; the phone does not read timelines. About 1,650 lines | `apps/studio/src/Timeline*.tsx` |

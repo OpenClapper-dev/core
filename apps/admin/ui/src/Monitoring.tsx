@@ -131,7 +131,7 @@ export function Cloudflare({ overlay, marks }: { overlay: CfOverlay | { configur
         {r2 && (
           <div className="adm-scroll">
             <Table columns={[{ key: "name", label: "Bucket" }, { key: "bytes", label: "Storage", numeric: true }, { key: "meta", label: "Metadata", numeric: true }, { key: "objects", label: "Objects", numeric: true }]}
-              rows={r2.buckets.map((b) => ({ id: b.name, name: <span><strong>{b.name}</strong>{b.app && <span className="adm-meta"> this instance</span>}</span>, bytes: bytes(b.bytes), meta: bytes(b.metadata_bytes), objects: num(b.objects) }))} />
+              rows={r2.buckets.map((b) => ({ id: b.name, name: <span><strong>{b.name}</strong>{b.app && <span className="adm-meta"> this installation</span>}</span>, bytes: bytes(b.bytes), meta: bytes(b.metadata_bytes), objects: num(b.objects) }))} />
           </div>
         )}
       </div>

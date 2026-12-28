@@ -1,6 +1,6 @@
 # Admin plane
 
-Issue [#116](https://github.com/OpenClapper-dev/core/issues/116), epic [#107](https://github.com/OpenClapper-dev/core/issues/107). User management for an instance, on its own hostname. Its operators are **not** app users: they sign in through a separate Cloudflare Access application, which brings whatever its policy asks (email PIN, SSO, 2FA). Nothing in the app can reach it.
+Issue [#116](https://github.com/OpenClapper-dev/core/issues/116), epic [#107](https://github.com/OpenClapper-dev/core/issues/107). User management for an installation, on its own hostname. Its operators are **not** app users: they sign in through a separate Cloudflare Access application, which brings whatever its policy asks (email PIN, SSO, 2FA). Nothing in the app can reach it.
 
 ## Pieces
 
@@ -17,7 +17,7 @@ Issue [#116](https://github.com/OpenClapper-dev/core/issues/116), epic [#107](ht
 
 ## The board
 
-The header shows the operator and the board's version with its commit. On an instance that is not production (`INSTANCE_LABEL`, e.g. `staging`) a badge after the brand names it, and the tab title starts with it ([self-hosting](../self-hosting.md#a-second-instance-staging)). Locally (the dev bypass, on the Vite server or the admin Worker on :8788) it is `development`, with the development icon.
+The header shows the operator and the board's version with its commit. On an installation that is not production (`INSTANCE_LABEL`, e.g. `staging`) a badge after the brand names it, and the tab title starts with it ([self-hosting](../self-hosting.md#a-second-installation-staging)). Locally (the dev bypass, on the Vite server or the admin Worker on :8788) it is `development`, with the development icon.
 
 - **Totals**:
   - accounts (active in 30 days, blocked);
@@ -43,7 +43,7 @@ Every change an operator makes (account created, changed, blocked or unblocked, 
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/whoami` | `{ email, version, commit, instance }`: the operator, what runs, and on which instance (`instance` is the deployment's `INSTANCE_LABEL`, `development` under the local bypass, `""` for production) |
+| GET | `/api/whoami` | `{ email, version, commit, instance }`: the operator, what runs, and on which installation (`instance` is the deployment's `INSTANCE_LABEL`, `development` under the local bypass, `""` for production) |
 | GET | `/api/overview` | `{ users, blocked, active_30d, workspaces, projects, shots, photos, bytes, unsized }` |
 | GET | `/api/users` | Every account with status, sessions, last seen, workspaces (never a password hash) |
 | POST | `/api/users` | `{ email, name? }` → `{ user, password }` (201); `409` for a taken email |
