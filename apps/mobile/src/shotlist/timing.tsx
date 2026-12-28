@@ -1,11 +1,11 @@
-// INTERIM (#617): the timing of a shot list on the tablet (docs/features/shot-list.md, "Timing"): a light as a tag, a
+// The timing of a shot list on the phone and the tablet (docs/features/shot-list.md, "Timing"): a light as a tag, a
 // shot's ID as a pill, the plan on the band, a budget per light, the sum of the day, the lines between the rows, and
 // the sheets for a duration, a block and the crew call. The rules are @openclapper/model's, shared with the Studio.
 import { useEffect, useState, type ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import {
   clockOf, crossed, fmtLeft, LIGHT_LABELS, MAX_BLOCK_NAME, MAX_MINUTES, parseClock, REPEATED_VALUE, slotProblem, windowsOf,
-  type Budget, type DayMinutes, type Light, type Plan, type ShotListRow, type Slot,
+  type Budget, type DayMinutes, type Light, type Plan, type ShotListRow, type ShotState, type Slot,
 } from "@openclapper/model";
 import { Button, FIXED, Icon, IconButton, Input, makeStyles, num, RADIUS, Sheet, TimeField, type, useTheme, type IconName, type Palette } from "../ui";
 
@@ -17,16 +17,18 @@ export const lightColors = (c: Palette, l: Light | null): { bg: string; fg: stri
 /** A span of minutes; nothing planned reads "0 min". */
 export const span = (m: number) => (m <= 0 ? "0 min" : fmtLeft(m));
 const spans = (ws: readonly (readonly [number, number])[]) => ws.map((w) => `${clockOf(w[0])}–${clockOf(w[1])}`).join(", ");
-/** The blocks offered by name, with a usual duration; any other name can be typed. */
-export const BLOCK_NAMES: [string, number][] = [["Pause", 15], ["Lens switch", 15], ["Meal", 30], ["Company move", 30], ["Rework the scene", 30]];
+/** A duration as a row says it; none: "– min". */
+export const mins = (m: number | null) => (m == null ? "– min" : `${m} min`);
+/** Names a block often has; any other can be typed. */
+export const BLOCK_NAMES = ["Pause", "Lens switch", "Meal", "Company move", "Rework the scene"];
 const PRESETS = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
-/** The light a shot needs: the band's colour as a key, an icon and the word. */
-export function LightTag({ light }: { light: Light | null }) {
+/** The light a shot needs: the band's colour as a key, an icon and the word; `bare`: without a pill around it, in a line of facts. */
+export function LightTag({ light, bare }: { light: Light | null; bare?: boolean }) {
   const s = useStyles();
   const { c } = useTheme();
   return (
-    <View style={s.tag}>
+    <View style={bare ? s.tagBare : s.tag}>
       <View style={[s.key, { backgroundColor: lightColors(c, light).bg }]} />
       <Icon name={LIGHT_ICON[light ?? "any"]} size={16} />
       <Text style={s.tagText}>{lightLabel(light)}</Text>
@@ -40,14 +42,14 @@ export function LightTag({ light }: { light: Light | null }) {
  * mounted while its value changes, and Android keeps a removed border style and a removed label (React Native 0.86):
  * both are set in every state.
  */
-export function IdPill({ id, no, done, big }: { id: { text: string; repeated: boolean } | null; no: number; done?: boolean; big?: boolean }) {
+export function IdPill({ id, no, state = "left", big }: { id: { text: string; repeated: boolean } | null; no: number; state?: ShotState; big?: boolean }) {
   const s = useStyles();
   const { c } = useTheme();
   const plain = id == null, text = id?.text ?? `#${no}`;
   return (
-    <View style={[s.pill, big && s.pillBig, plain && s.pillPlain]}>
+    <View style={[s.pill, big && s.pillBig, (plain || state === "skipped") && s.pillPlain, state === "done" && { backgroundColor: "transparent" }]}>
       {id?.repeated && <Icon name="warning" size={16} color={c.warnInk} />}
-      <Text style={[s.pillText, big && s.pillTextBig, (plain || done) && s.pillTextDim]} numberOfLines={1} accessibilityLabel={id?.repeated ? `${text}. ${REPEATED_VALUE}` : text}>{text}</Text>
+      <Text style={[s.pillText, big && s.pillTextBig, (plain || state !== "left") && s.pillTextDim]} numberOfLines={1} accessibilityLabel={id?.repeated ? `${text}. ${REPEATED_VALUE}` : text}>{text}</Text>
     </View>
   );
 }
@@ -56,7 +58,7 @@ export function IdPill({ id, no, done, big }: { id: { text: string; repeated: bo
 export interface StripItem { key: string; start: number; end: number; label: string; light: Light | null; block: boolean; out: boolean }
 
 /** The plan under the band, on the same axis (`at`: minutes to percent), with the crew call marked. */
-export function PlanStrip({ items, at, call, slim }: { items: StripItem[]; at: (min: number) => number; call: number | null; slim?: boolean }) {
+export function PlanStrip({ items, at, call, slim, labels }: { items: StripItem[]; at: (min: number) => number; call: number | null; slim?: boolean; /** There is room for the shots' IDs. */ labels: boolean }) {
   const s = useStyles();
   const { c } = useTheme();
   return (
@@ -67,7 +69,7 @@ export function PlanStrip({ items, at, call, slim }: { items: StripItem[]; at: (
           return (
             <View key={x.key} style={[s.piece, { left: `${at(x.start)}%`, width: `${Math.max(0.3, at(x.end) - at(x.start))}%` },
               x.block ? s.pieceBlock : { backgroundColor: col.bg }, x.out && s.pieceOut]}>
-              {!x.block && <Text style={[s.pieceText, { color: x.out ? c.text : col.fg }]} numberOfLines={1}>{x.label}</Text>}
+              {labels && !x.block && <Text style={[s.pieceText, { color: x.out ? c.text : col.fg }]} numberOfLines={1}>{x.label}</Text>}
             </View>
           );
         })}
@@ -119,10 +121,10 @@ function BudgetCard({ b, sun, from, width }: { b: Budget; sun: DayMinutes; from:
   );
 }
 
-/** The budgets of the lights the list's shots need: two or three a row in landscape, one upright. */
-export function Budgets({ p, sun, portrait }: { p: Plan; sun: DayMinutes; portrait: boolean }) {
+/** The budgets of the lights the list's shots need: so many a row. */
+export function Budgets({ p, sun, cols }: { p: Plan; sun: DayMinutes; cols: 1 | 2 | 3 }) {
   if (!p.budgets.length) return null;
-  const width = portrait ? "100%" : p.budgets.length === 2 ? "49.4%" : "32.6%";
+  const width = cols === 1 ? "100%" : cols === 2 ? "49%" : "32.4%";
   return <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{p.budgets.map((b) => <BudgetCard key={b.light ?? "any"} b={b} sun={sun} from={p.from} width={width} />)}</View>;
 }
 
@@ -144,38 +146,28 @@ export function Summary({ p, call, live, noLight, problems }: { p: Plan; call: n
   );
 }
 
-/** The lines the agenda draws above a row: the crew call, the sun's times passed since the row before, the wait. */
-export function Marks({ first, call, sun, after, slot, light }: { first: boolean; call: number | null; sun: DayMinutes; after: number; slot: Slot; light: Light | null | undefined }) {
+/** The lines above a row: now or the crew call before the first one planned, the sun's times passed since the row before, the wait. */
+export function Marks({ now, call, sun, after, slot, light }: { now: number | null; call: number | null; sun: DayMinutes; after: number; slot: Slot; light: Light | null | undefined }) {
   const s = useStyles();
   const { c } = useTheme();
   return (
     <>
-      {first && call != null && <View style={[s.mark, s.markCall]}><Icon name="clock" size={16} color={c.accent} /><Text style={s.markStrong}>Crew call {clockOf(call)}</Text><View style={s.markRule} /></View>}
+      {now != null && <View style={[s.mark, s.markCall]}><Icon name="clock" size={16} color={c.accent} /><Text style={s.markStrong}>Now {clockOf(now)}</Text><View style={s.markRule} /></View>}
+      {call != null && <View style={[s.mark, s.markCall]}><Icon name="clock" size={16} color={c.accent} /><Text style={s.markStrong}>Crew call {clockOf(call)}</Text><View style={s.markRule} /></View>}
       {crossed(sun, after, slot.start).map((x) => <View key={x.key} style={s.mark}><View style={[s.markRule, { flex: 0, width: 40 }]} /><Text style={s.markStrong}>{x.label} {clockOf(x.at)}</Text><View style={s.markRule} /></View>)}
-      {light !== undefined && slot.wait > 0 && slot.window && <View style={[s.mark, { paddingLeft: 64 }]}><Icon name="hourglass" size={16} color={c.textDim} /><Text style={s.markWait}>Waits {fmtLeft(slot.wait)} for {lightLabel(light).toLowerCase()} ({clockOf(slot.window[0])})</Text></View>}
+      {light !== undefined && slot.wait > 0 && slot.window && <View style={s.mark}><Icon name="hourglass" size={16} color={c.textDim} /><Text style={s.markWait}>Waits {fmtLeft(slot.wait)} for {lightLabel(light).toLowerCase()} ({clockOf(slot.window[0])})</Text></View>}
     </>
   );
 }
 
-/** A row's time and its duration, as one button: a tap sets the duration (a block: opens it). */
-export function When({ slot, minutes, out, live, onPress }: { slot: Slot | null | undefined; minutes: number | null; out?: boolean; live: boolean; onPress?: () => void }) {
-  const s = useStyles();
-  const { c } = useTheme();
-  return (
-    <Pressable style={({ pressed }) => [s.when, out && { borderColor: c.danger, borderWidth: 2 }, pressed && { backgroundColor: c.surfaceSunken }]} accessibilityRole="button" accessibilityLabel={`Duration: ${minutes == null ? "not set" : fmtLeft(minutes)}`} onPress={onPress} disabled={!onPress} hitSlop={4}>
-      {slot ? <Text style={s.whenAt}>{clockOf(slot.start)}<Text style={s.whenTo}>–{clockOf(slot.end)}</Text></Text> : <Text style={s.whenTo}>{live ? "done" : "–"}</Text>}
-      <View style={s.whenMin}><Icon name="hourglass" size={14} color={c.textDim} /><Text style={s.dim}>{minutes == null ? "Set" : fmtLeft(minutes)}</Text></View>
-    </Pressable>
-  );
-}
-
 /** What the plan says of a row: for a shot its light and window, when it is planned, and what is wrong. */
-export function PlanLine({ row, slot, light, sun, live }: { row: ShotListRow; slot: Slot | null | undefined; light: Light | null; sun: DayMinutes | null; live: boolean }) {
+export function PlanLine({ row, slot, light, sun }: { row: ShotListRow; slot: Slot | null | undefined; light: Light | null; sun: DayMinutes | null }) {
   const s = useStyles();
   const { c } = useTheme();
-  const prob = row.kind === "shot" && slot ? slotProblem(light, slot) : null;
-  const planned = slot ? <Text style={s.lineText}>Planned <Text style={s.strong}>{clockOf(slot.start)}–{clockOf(slot.end)}</Text></Text> : <Text style={s.lineText}>{live ? "Done" : sun ? "" : "No times: the list's location has no Position"}</Text>;
-  if (row.kind === "block") return <View style={s.line}>{planned}<Text style={[s.lineText, s.dim]}>Everything after it moves with its duration.</Text></View>;
+  const prob = row.kind === "shot" && row.state === "left" && slot ? slotProblem(light, slot) : null;
+  const says = row.state === "skipped" ? "Skipped: takes no time in the day" : row.state === "done" ? "Done" : sun ? "" : "No times: the list's location has no Position";
+  const planned = slot ? <Text style={s.lineText}>Planned <Text style={s.strong}>{clockOf(slot.start)}{slot.end > slot.start ? `–${clockOf(slot.end)}` : ""}</Text></Text> : <Text style={s.lineText}>{says}</Text>;
+  if (row.kind === "block") return row.minutes == null ? <Text style={[s.lineText, s.dim]}>Without a duration it is a heading and takes no time.</Text> : <View style={s.line}>{planned}</View>;
   return (
     <View style={s.line}>
       <LightTag light={light} />
@@ -199,11 +191,11 @@ export function Stepper({ value, onSet }: { value: number | null; onSet: (m: num
 }
 
 /**
- * A tap on a row's time: how long a shot takes, or a block's name and duration (ticked and removed here too). Each
- * change is saved at once and needs a connection; a block's tick works offline as a shot's does.
+ * A tap on a row's time: how long a shot takes, or a block's name and duration (marked and deleted here too). Each
+ * change is saved at once and needs a connection; a block's mark works offline as a shot's does.
  */
-export function DurSheet({ row, title, fresh, online, planLine, onPatch, onTick, onRemove, onClose }: {
-  row: ShotListRow; title: string; fresh?: boolean; online: boolean; planLine: ReactNode;
+export function DurSheet({ row, title, online, planLine, onPatch, onTick, onRemove, onClose }: {
+  row: ShotListRow; title: string; online: boolean; planLine: ReactNode;
   onPatch: (c: { minutes?: number | null; name?: string }) => void; onTick: () => void; onRemove: () => void; onClose: () => void;
 }) {
   const s = useStyles();
@@ -215,19 +207,17 @@ export function DurSheet({ row, title, fresh, online, planLine, onPatch, onTick,
       {row.kind === "block" && (
         <>
           <Input value={name} onChangeText={setName} onEndEditing={() => commitName()} editable={online} placeholder="Name of the block" maxLength={MAX_BLOCK_NAME} />
-          <View style={s.presets}>{BLOCK_NAMES.map(([n]) => <Button key={n} kind={row.name === n ? "primary" : "secondary"} label={n} disabled={!online} onPress={() => { setName(n); onPatch({ name: n }); }} style={s.preset} />)}</View>
+          <View style={s.presets}>{BLOCK_NAMES.map((n) => <Button key={n} kind={row.name === n ? "primary" : "secondary"} label={n} disabled={!online} onPress={() => { setName(n); onPatch({ name: n }); }} style={s.preset} />)}</View>
         </>
       )}
       <View style={s.presets}>{PRESETS.map((m) => <Button key={m} kind={row.minutes === m ? "primary" : "secondary"} label={fmtLeft(m)} disabled={!online} onPress={() => onPatch({ minutes: m })} style={s.preset} />)}</View>
       {online && <Stepper value={row.minutes} onSet={(m) => onPatch({ minutes: m })} />}
       {planLine}
-      {!online && <Text style={s.dim}>Durations and blocks change with a connection; the tick works offline.</Text>}
-      {fresh && <Text style={[s.dim, { textAlign: "center" }]}>Added at the end of the list; drag it to its place.</Text>}
-      <View style={s.sheetActions}>
-        {row.kind === "block"
-          ? <><Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.state === "done" ? "secondary" : "primary"} icon="check" label={row.state === "done" ? "Done: undo" : "Mark as done"} onPress={onTick} style={{ flex: 1 }} /></>
-          : <Button kind="secondary" label="No duration" disabled={!online || row.minutes == null} onPress={() => { onPatch({ minutes: null }); onClose(); }} style={{ flex: 1 }} />}
-      </View>
+      {!online && <Text style={s.dim}>Changing a duration needs a connection; the marks work offline.</Text>}
+      <Button kind="secondary" label="No duration" disabled={!online || row.minutes == null} onPress={() => onPatch({ minutes: null })} />
+      {row.kind === "block" && <View style={s.sheetActions}>
+        <Button kind="secondary" icon="trash" label="Delete" disabled={!online} onPress={() => { onClose(); onRemove(); }} style={{ flex: 1 }} /><Button kind={row.state === "done" ? "secondary" : "primary"} icon="check" label={row.state === "done" ? "Done: undo" : "Done"} onPress={onTick} style={{ flex: 1 }} />
+      </View>}
     </Sheet>
   );
 }
@@ -241,9 +231,9 @@ export function CrewCall({ value, onChange, sun }: { value: string | null; onCha
   return (
     <>
       <Text style={s.label}>Crew call</Text>
-      <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
         <IconButton icon="minus" label="A quarter of an hour earlier" disabled={m == null} onPress={() => set((m ?? 0) - 15)} />
-        <TimeField title="Crew call" value={value} clearable onPick={onChange} />
+        <View style={s.grow}><TimeField title="Crew call" value={value} clearable onPick={onChange} /></View>
         <IconButton icon="plus" label="A quarter of an hour later" disabled={m == null} onPress={() => set((m ?? 0) + 15)} />
         <Button kind="secondary" label="No crew call" disabled={value == null} onPress={() => onChange(null)} />
       </View>
@@ -254,6 +244,9 @@ export function CrewCall({ value, onChange, sun }: { value: string | null; onCha
 
 const useStyles = makeStyles((c) => ({
   tag: { flexDirection: "row", alignItems: "center", gap: 6, height: 30, paddingHorizontal: 10, borderRadius: RADIUS.pill, borderWidth: 1.5, borderColor: c.border, alignSelf: "flex-start" },
+  tagBare: { flexDirection: "row", alignItems: "center", gap: 5, flexShrink: 0 },
+  /** Not narrower than what it shows: where the row has no room the last control goes below. */
+  grow: { flexDirection: "row", flexGrow: 1, flexBasis: 150 },
   key: { width: 12, height: 12, borderRadius: RADIUS.xs, borderWidth: 1, borderColor: c.border },
   tagText: { ...type("small", "semibold"), color: c.text },
   pill: { alignSelf: "center", minWidth: 44, maxWidth: 76, paddingHorizontal: 6, paddingVertical: 3, borderRadius: RADIUS.sm, borderWidth: 1, borderStyle: "solid", borderColor: c.border, backgroundColor: c.surfaceSunken, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
@@ -285,15 +278,11 @@ const useStyles = makeStyles((c) => ({
   sum: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, columnGap: 18 },
   sumItem: { flexDirection: "row", alignItems: "center", gap: 6 },
   sumText: { ...type("small"), color: c.textDim },
-  mark: { flexDirection: "row", alignItems: "center", gap: 10, height: 34, paddingHorizontal: 16, backgroundColor: c.surfaceSunken, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
-  markCall: { backgroundColor: c.accentTint, paddingLeft: 64 },
+  mark: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 32, paddingVertical: 3, paddingHorizontal: 14, backgroundColor: c.bg, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
+  markCall: { backgroundColor: c.accentTint },
   markRule: { flex: 1, height: 1, backgroundColor: c.border },
   markStrong: { ...type("small", "bold"), ...num, color: c.text },
-  markWait: { ...type("small"), fontStyle: "italic", color: c.textDim },
-  when: { minWidth: 172, height: 56, paddingHorizontal: 12, borderRadius: RADIUS.sm, borderWidth: 1.5, borderColor: c.border, backgroundColor: c.surface, alignItems: "flex-end", justifyContent: "center", gap: 2 },
-  whenAt: { ...type("title", "bold"), ...num, color: c.text },
-  whenTo: { ...type("small"), ...num, color: c.textDim },
-  whenMin: { flexDirection: "row", alignItems: "center", gap: 4 },
+  markWait: { ...type("small"), fontStyle: "italic", color: c.textDim, flexShrink: 1 },
   line: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 },
   lineText: { ...type("small"), ...num, color: c.text },
   prob: { flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1 },
@@ -301,7 +290,7 @@ const useStyles = makeStyles((c) => ({
   stepper: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 16 },
   stepValue: { ...type("heading", "bold"), ...num, minWidth: 150, textAlign: "center", color: c.text },
   presets: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  preset: { minWidth: 120, flexGrow: 1 },
+  preset: { minWidth: 96, flexGrow: 1 },
   sheetActions: { flexDirection: "row", gap: 8, marginTop: 8 },
   label: { ...type("small", "semibold"), color: c.textDim, marginBottom: 6, marginTop: 12 },
   hint: { ...type("small"), color: c.textDim, marginTop: 4 },

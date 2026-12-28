@@ -5,7 +5,6 @@ import "./Media";
 import "./Sketches";
 import "./Boards";
 import "./Places";
-// INTERIM (#617): the shot list.
 import "./ShotList";
 import "./Setup";
 import "./Uploads";

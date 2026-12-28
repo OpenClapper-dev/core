@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
-import { holdsText, localDate, matchesSearch, matchingValue, setsThroughScene, showDate } from "@openclapper/model";
+import { holdsText, localDate, matchesSearch, matchingValue, readShotList, setsThroughScene, showDate } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { imageSource, renderSource, useSource } from "../media/cache";
 import { onLoading, useProjectFiles, loadLibrary } from "../media/library";
@@ -44,6 +44,7 @@ export function useShelf() {
   const facts = (f: FileRec, typed = false): string => {
     if (f.type === "folder") return joined(holds(f.id).replace(/(\d) /g, "$1\u00a0").split(" · "));
     if (f.type === "collection") return countOf(photos(f.id).length, "photo");
+    if (f.type === "shotlist") return joined([typed && kindOf(f.type).label, showDate(readShotList(f.body, f.refs).date)]);
     const day = (iso: string) => showDate(localDate(new Date(iso)));
     const up = uploads.get(f.id);
     // What it belongs to next: a shot its set (its own, else its scene's), a set its locations.
