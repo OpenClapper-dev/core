@@ -6,7 +6,7 @@ import { ApiError, binFiles, canCall, getFile, purgeFiles, putFile, type FileRec
 import { signedInUserId } from "../auth";
 import { kindOf } from "../browse/kinds";
 import { log } from "../log";
-import { loadLibrary, takeFile, useDefinitions } from "../media/library";
+import { loadLibrary, refreshLibrary, takeFile, useDefinitions } from "../media/library";
 import { useNames } from "../media/values";
 import { coverOf, live } from "../places/cover";
 import { lockedWhy, makeListed } from "../places/editing";
@@ -123,7 +123,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   const pointing = kind === "shot" ? [] : pointingAt(f, kind === "set" ? "shot" : "set", defs, files);
   const thumbW = 96;
   return (
-    <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} onRefresh={loadLibrary}>
+    <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} onRefresh={refreshLibrary}>
       <View style={{ alignItems: "center", paddingTop: 8 }}>
         {onStage ? <ProgressionPicture p={play} width={width - 16} height={stageH} /> : shown ? <Picture seen={seen} width={width - 16} height={stageH} />
           : <View style={[s.none, { width: width - 16, height: stageH / 2 }]}><Icon name={k.glyph} size={36} color={FIXED.white} /></View>}

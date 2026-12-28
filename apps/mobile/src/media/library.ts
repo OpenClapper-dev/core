@@ -1,6 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { BREAKDOWN_TYPES, definitionsAmong, type Named, type PresetBody } from "@openclapper/model";
-import { binFiles, canCall, getFile, listFiles, moveFiles, putFile, type FileRec, type PhotoFacts } from "../api";
+import { binFiles, canCall, getFile, listFiles, moveFiles, putFile, reach, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
 import { currentProject } from "../projects";
 import { settings } from "../settings";
@@ -122,6 +122,8 @@ export function loadLibrary(): Promise<void> {
   return loading;
 }
 onSync(loadLibrary);
+/** The same when a person asks for it: the server is asked anew when it was away. */
+export const refreshLibrary = async (): Promise<void> => { if (await reach()) await loadLibrary(); };
 // A photo whose preview reached the server is now one of the project's: reload to show its server facts.
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 onUploaded((_id, done) => {

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { PROVISION_STAGE_LABELS, controlGroups, formatValue, modelName, modelOf, stateValue, type FixtureLive } from "@openclapper/ext-hardware";
-import { canCall } from "../../../api";
+import { useCanCall } from "../../../api";
 import { Banner, Block, Button, confirm, Header, Hint, Input, ListRow, Row, Screen, SectionLabel, Sheet, SheetList, toast } from "../../../ui";
 import { usePrefs } from "../../../prefs";
 import { removeDevice, renameDevice, setPower, useDevices, type HardwareDevice } from "../library";
@@ -30,7 +30,7 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
   const held = useHeld();
   const [name, setName] = useState<string | null>(null);
   const [power, setPowerOpen] = useState(false);
-  const online = canCall();
+  const online = useCanCall();
   const charge = chargeOf(d, all, live);
   const batteries = all.filter((x) => modelOf(x.body.model)?.powers);
   const powers = all.filter((x) => x.body.poweredBy === d.id);

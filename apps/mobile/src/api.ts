@@ -1,8 +1,10 @@
+import { useSyncExternalStore } from "react";
 import { File, UploadType } from "expo-file-system";
-import { getSession, getToken, setSession } from "./auth";
+import { getSession, getToken, onAuthChange, setSession } from "./auth";
 import { API_URL, isConfigured } from "./config";
 import { log } from "./log";
-import { isOfflineMode, markOnline } from "./net";
+import { checkServer, isOfflineMode, isOnline, markOnline, onOnlineChange } from "./net";
+import { isWebPage as isPage } from "./reach";
 import type { CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
 
 /**
@@ -22,14 +24,21 @@ export function authHeaders(extra: Record<string, string> = {}): Record<string, 
   return token ? { Authorization: `Bearer ${token}`, ...extra } : { ...extra };
 }
 
-/** A web page instead of the API: a Wi-Fi login page, or a login proxy in front of the server. Neither means the session is gone. */
-function isWebPage(res: Response): boolean {
-  return res.redirected || (res.headers.get("content-type") ?? "").includes("text/html") || (!!res.url && !res.url.startsWith(API_URL));
-}
+const isWebPage = (res: Response) => isPage({ redirected: res.redirected, url: res.url, type: res.headers.get("content-type") }, API_URL);
 const WEB_PAGE = "the server answered with a web page (a Wi-Fi login?)";
 
-/** Whether a request can be made at all: configured, signed in, not in offline mode. */
-export const canCall = () => isConfigured && !isOfflineMode() && !!getToken();
+/** Whether a request may be made at all: configured, signed in, not in offline mode. */
+const mayCall = () => isConfigured && !isOfflineMode() && !!getToken();
+/** Whether the server can be asked now: a request may be made, and it answered the last time (net.ts keeps asking). */
+export const canCall = () => mayCall() && isOnline();
+/** The same, asking the server first where it did not answer the last time: for what a person starts, like pulling down to load again. */
+export const reach = async (): Promise<boolean> => mayCall() && (isOnline() || (await checkServer()));
+const onReachChange = (cb: () => void) => { const net = onOnlineChange(cb), auth = onAuthChange(cb); return () => { net(); auth(); }; };
+/** `canCall` for a component: a control that needs a connection follows it. */
+export const useCanCall = (): boolean => useSyncExternalStore(onReachChange, canCall);
+
+/** How long a request may go unanswered before the server is asked whether it is there. */
+const WATCH_MS = 10_000;
 
 /** One request; `body` is sent as JSON. */
 export async function call<T>(path: string, init: { method?: string; body?: unknown; headers?: Record<string, string> } = {}): Promise<T> {
@@ -39,22 +48,24 @@ export async function call<T>(path: string, init: { method?: string; body?: unkn
   const started = Date.now();
   const method = init.method ?? "GET";
   const headers = authHeaders({ ...(init.body === undefined ? {} : { "content-type": "application/json" }), ...init.headers });
-  let res: Response;
+  let res: Response, text: string;
+  // On a dead network a request can hang for minutes: one that takes long goes on only while the server answers a question beside it.
+  const stop = new AbortController(), watch = setInterval(() => void checkServer().then((there) => { if (!there) stop.abort(); }), WATCH_MS);
   try {
-    res = await fetch(`${API_URL}${path}`, { method, headers, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    res = await fetch(`${API_URL}${path}`, { method, headers, signal: stop.signal, body: init.body === undefined ? undefined : JSON.stringify(init.body) });
+    text = await res.text();
   } catch (err) {
     log("warn", "api network error", { method, path, ms: Date.now() - started, error: err });
     markOnline(false);
     throw err;
-  }
-  markOnline(true);
+  } finally { clearInterval(watch); }
+  markOnline(!isWebPage(res));
   log(res.ok ? "debug" : "warn", "api", { method, path, status: res.status, ms: Date.now() - started });
-  if (res.status === 401) {
+  if (res.status === 401 && !isWebPage(res)) {
     setSession(null);
     throw new ApiError(401, "session expired, please sign in again");
   }
   if (isWebPage(res)) throw new ApiError(0, WEB_PAGE);
-  const text = await res.text();
   let body: unknown = null;
   try { body = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
   if (!res.ok) throw new ApiError(res.status, (body as { error?: string } | null)?.error ?? `the server answered with an error (${res.status})`, body);
@@ -74,6 +85,7 @@ export async function signIn(email: string, password: string): Promise<void> {
   const body = (await res.json().catch(() => null)) as { token?: string; user?: { id: string; email: string }; error?: string } | null;
   if (!res.ok || !body?.token || !body.user) throw new ApiError(res.status, body?.error ?? `the server answered with an error (${res.status})`, body);
   log("info", "signed in", { email: body.user.email });
+  markOnline(true);
   setSession({ token: body.token, email: body.user.email, userId: body.user.id });
 }
 

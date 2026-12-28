@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { RunState } from "@openclapper/ext-flows";
-import { canCall } from "../../../api";
+import { reach, useCanCall } from "../../../api";
 import { useProject } from "../../../projects";
 import { onOpen } from "../../../shell/nav";
 import { Banner, Block, Button, Empty, Header, Hint, ListRow, Screen, toast } from "../../../ui";
@@ -21,7 +21,7 @@ export function FlowsApp({ active }: { active: boolean }) {
   const flows = useFlows(project?.id);
   const [open, setOpen] = useState<string | null>(null);
   const run = useRun();
-  const { state } = useHardware();
+  const { state } = useHardware(), online = useCanCall();
   useEffect(() => { if (active && project) void loadFlows(project.id); }, [active, project?.id]);
   // Another tab asks for a flow (the Shot list's shot sheet): it opens once the device has it.
   useEffect(() => onOpen("flows", setOpen), []);
@@ -30,20 +30,20 @@ export function FlowsApp({ active }: { active: boolean }) {
   if (current) return <FlowEditor key={current.id} flow={current} back={() => { setOpen(null); if (project) void loadFlows(project.id); }} />;
   const make = () => { if (project) setOpen(newFlow(project.id, flows.length)); };
   return (
-    <Screen header={<Header title="Flows" sub={project?.name} actions={[{ icon: "plus", label: "New flow", onPress: make }]} />} onRefresh={async () => { if (project) await loadFlows(project.id); }}>
+    <Screen header={<Header title="Flows" sub={project?.name} actions={[{ icon: "plus", label: "New flow", onPress: make }]} />} onRefresh={async () => { if (project && (await reach())) await loadFlows(project.id); }}>
       <RunBanner run={run} />
       {!flows.length ? <Block><Empty icon="timeline" title="No flows yet" body="Tracks of lights and cameras, keyframes on them, played from this device or the Studio." /><Button icon="plus" label="New flow" onPress={make} /></Block>
-        : flows.map((f) => <FlowRow key={f.id} f={f} proxy={!!state?.proxy} run={run} onOpen={() => setOpen(f.id)} />)}
-      {!canCall() && flows.length > 0 && <Block><Hint>Offline: the flows as this device last had them. Changes are kept here and saved when the server answers.</Hint></Block>}
+        : flows.map((f) => <FlowRow key={f.id} f={f} proxy={!!state?.proxy} online={online} run={run} onOpen={() => setOpen(f.id)} />)}
+      {!online && flows.length > 0 && <Block><Hint>Offline: the flows as this device last had them. Changes are kept here and saved when the server answers.</Hint></Block>}
     </Screen>
   );
 }
 
-function FlowRow({ f, proxy, run, onOpen }: { f: LocalFlow; proxy: boolean; run: RunState | null; onOpen: () => void }) {
+function FlowRow({ f, proxy, online, run, onOpen }: { f: LocalFlow; proxy: boolean; online: boolean; run: RunState | null; onOpen: () => void }) {
   const busy = run?.phase === "playing" || run?.phase === "loading";
   const meta = `${secs(f.body.durationMs)} · ${f.body.tracks.length} track${f.body.tracks.length === 1 ? "" : "s"}${f.body.loop ? " · loops" : ""}${hasUnsent(f.id) ? " · not saved yet" : ""}`;
   // Run on the proxy: it fetches exactly the saved version, so only a flow the server has as it is here.
-  const canRun = proxy && !busy && canCall() && f.updatedAt !== null && !hasUnsent(f.id);
+  const canRun = proxy && !busy && online && f.updatedAt !== null && !hasUnsent(f.id);
   return <ListRow icon="timeline" title={f.name} meta={meta} onPress={onOpen}
     trailing={canRun ? <Button kind="ghost" icon="play" label="Run" onPress={() => { request({ type: "run", flow: f.id, revision: f.updatedAt!, fromMs: 0 }); toast(`Running ${f.name} on the proxy`, "neutral"); }} /> : undefined} />;
 }
