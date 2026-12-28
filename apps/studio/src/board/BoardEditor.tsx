@@ -8,7 +8,7 @@ import {
 } from "@openclapper/design";
 import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
-  AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, framesOf, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
+  AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, framesOf, linkedByScene, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
   type AreaLink, type AreaObject, type BoardBody, type DrawObject, type LinkEdit, type Through,
 } from "@openclapper/model";
 import "./board.css";
@@ -155,7 +155,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     ] : [];
     if (o?.kind === "area") return areaMenu(o, link);
     if (o?.kind !== "file") return link;
-    const free = outsideOf(o).filter((l) => { const k = l.kind === "content" ? usedInside(map.get(l.file!)!, o.file!, world) : null; return !k || k.why === "thumbnail"; });
+    const free = outsideOf(o).filter((l) => { const k = l.kind === "content" ? usedInside(map.get(l.file!)!, o.file!, world) : null; return (!k || k.why === "thumbnail") && !linkedByScene(l, map.get(o.file!)!, world); });
     const p = placed(o), x = p.file, frames = x?.photo ? framesOf(x.photo).filter((t) => throughFrame(x.photo!, t, placing.presets)) : [];
     const show = (id: string, label: string, t: Through | undefined): DrawMenuEntry => ({ id, label, checked: o.through?.frame === t?.frame && o.through?.as === t?.as, run: () => setThrough(o.id, t) });
     return [

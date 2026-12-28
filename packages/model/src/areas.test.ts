@@ -228,3 +228,21 @@ test("a copy's area stands for the copy; a file gone for good leaves the area wi
   assert.deepEqual(link(left), { kind: "content", file: null });
   assert.equal(boardError(left, []), null);
 });
+
+test("a set's area counts the shots whose scene plays there, and does not change them", () => {
+  const sys = (id: string, type: string, target: string): Named => ({ ...def(id, { field: "reference", targets: [target], system: id }, type) });
+  const w: LinkWorld = { defs: [...DEFS, def("second", { field: "reference", targets: ["set"] }, "shot"), sys("shot.scene", "shot", "scene"), sys("scene.set", "scene", "set")], files: new Map([
+    file("quay", "set"), file("hall", "set"), file("sc", "scene", { values: { "scene.set": ["quay"] } }),
+    file("by", "shot", { values: { "shot.scene": ["sc"] } }), file("both", "shot", { values: { "shot.scene": ["sc"], set: ["quay"] } }),
+  ].map((f) => [f.id, f])) };
+  const by = w.files.get("by")!, plays: AreaLink = { kind: "file", property: "scene.set", file: "quay" };
+  assert.ok(isLinked(inSet("quay"), by, w));
+  assert.ok(isLinked(plays, by, w) && !misfitOf(plays, by, w), "an area for Plays in, which a shot does not carry");
+  assert.ok(!isLinked({ kind: "file", property: "second", file: "quay" }, by, w), "another property that names sets is not about where it plays");
+  const objs = [area("a", inSet("quay"), 0, 0), put("x", "by", 0.1, 0.4), put("y", "both", 0.6, 0.4)];
+  assert.deepEqual(boardLinks(objs, w).areas.get("a"), { problem: null, unlinked: [], linked: 2, notPlaced: [] });
+  assert.deepEqual(boardLinks([objs[0]], w).areas.get("a")!.notPlaced, ["by", "both"]);
+  assert.deepEqual(planDrop([objs[0]], objs, ["x"], [], w), { edits: [], kept: [], misfits: [] }, "dropped in: it plays there already");
+  assert.deepEqual(drop(objs, "x", 3, 3, w), { edits: [], kept: [{ link: inSet("quay"), file: "by", kept: { why: "scene", by: "sc" } }], misfits: [] });
+  assert.deepEqual(drop(objs, "y", 3, 3, w).edits, [{ link: inSet("quay"), file: "both", on: false }], "a Set of its own goes");
+});

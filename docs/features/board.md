@@ -49,6 +49,8 @@ An **area** is a region with a title bar (tool F: drawn as a box, or a click for
 - **An area is an ordinary object**: moved by its title bar, or from anywhere in it once selected; resized, locked, ordered, grouped, copied. Below the bar a press goes through to what lies in it. Moving or copying it takes along what lies in it (also what is locked, when it moves); resizing and rotating do not. A new one goes under what it is drawn around.
 - **In** is the middle of the object, a group as one. Anything but a file must be smaller than the area too, so a backdrop does not lie in it. A hidden area does nothing.
 
+- **A shot counts for its scene's set**: in an area that stands for a set by its Set (or Plays in), a shot whose [scene plays there](shots.md#the-files-packagesmodelsrcshotts-typests) is linked without a Set of its own. Dropping it in changes nothing; dragged out it stays linked, and the toast names the scene. Only a Set of its own is taken away.
+
 **A drop** (a drag that is let go, a file placed, replaced or pasted) changes the files at once:
 
 - Every area the object lands in counts, and an area that stands for a file is that file: a shot's area dropped into a set's sets the shot's Set. Of two areas for one property with one value the inner one counts. Several files dropped together into an area are laid out in it, and it grows downwards for them.

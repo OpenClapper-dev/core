@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { emptySketch, hasClips } from "@openclapper/model";
+import { emptySketch, hasClips, pointingAt } from "@openclapper/model";
 import { ApiError, binFiles, canCall, getFile, purgeFiles, putFile, type FileRec } from "../api";
 import { signedInUserId } from "../auth";
 import { kindOf } from "../browse/kinds";
@@ -119,9 +119,8 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
 
   if (editing) return <SketchWeb active={active} id={editing} name={files.has(editing) ? names.label(files.get(editing)!) : "Sketch"} onClose={() => { setEditing(null); void loadLibrary(); }} />;
   const stageH = Math.min(height * 0.42, (width * 3) / 4);
-  // Who points here: the shots of a set, the sets of a location (their reference properties).
-  const refDefs = defs.filter((d) => d.def.field === "reference" && (d.def.targets ?? []).includes(kind));
-  const pointing = kind === "shot" ? [] : [...files.values()].filter((x) => x.type === (kind === "set" ? "shot" : "set") && !x.internal_of && refDefs.some((d) => { const v = x.values?.[d.id]; return (Array.isArray(v) ? v : [v]).includes(f.id); }));
+  // Who points here: the shots of a set (their scene's set too), the sets of a location.
+  const pointing = kind === "shot" ? [] : pointingAt(f, kind === "set" ? "shot" : "set", defs, files);
   const thumbW = 96;
   return (
     <Screen header={<Header title={names.label(f)} sub={names.line(f, k.label)} onBack={back} />} onRefresh={loadLibrary}>

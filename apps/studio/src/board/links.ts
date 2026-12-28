@@ -44,7 +44,8 @@ function said(c: LinkChanges, projectId: string): string[] {
 function keptText({ link, file, kept }: DropPlan["kept"][number], files: ReadonlyMap<string, FileRec>): string {
   const f = quoted(files.get(file)), owner = link.kind === "value" ? undefined : files.get(link.file ?? "");
   if (kept.why === "place") return `${f} stands in the area a second time, so it stays linked`;
-  const why: Record<Exclude<Kept["why"], "place">, string> = { progression: "is shown by", sketch: "lies under the sketch", thumbnail: "is its thumbnail", internal: "was made inside it" };
+  if (kept.why === "scene") return `${f} still plays in ${quoted(owner)}: its scene ${quoted(files.get(kept.by))} does`;
+  const why: Record<Exclude<Kept["why"], "place" | "scene">, string> = { progression: "is shown by", sketch: "lies under the sketch", thumbnail: "is its thumbnail", internal: "was made inside it" };
   return `${f} stays in the content of ${quoted(owner)}: it ${why[kept.why]}${"by" in kept ? ` ${quoted(files.get(kept.by))}` : ""}`;
 }
 
