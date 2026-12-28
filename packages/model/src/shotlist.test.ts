@@ -187,6 +187,8 @@ test("the plan leaves a skipped shot out on any day: its time is free", () => {
   assert.deepEqual(p.slots.map((s) => s && [s.start, s.end]), [[540, 600], null, [600, 630]]);
   assert.equal(p.total, 90);
   assert.equal(p.budgets[0].shots, 2);
+  // A heading first does not start the day either.
+  assert.equal(planDay([{ block: true, light: null, minutes: null, state: "left" }, { light: "dawn", minutes: 10, state: "left" }], SUN, null, null).from, 475);
   // First in the list and skipped: the day starts with the first one that is not.
   assert.equal(planDay([{ light: "night", minutes: 60, state: "skipped" }, { light: "day", minutes: 60, state: "left" }], SUN, null, null).from, 515);
 });

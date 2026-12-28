@@ -1,4 +1,4 @@
-// INTERIM (#617): the shot list's weather in the Studio (docs/features/shot-list.md, "The weather"): the day's
+// The shot list's weather in the Studio (docs/features/shot-list.md, "The weather"): the day's
 // forecast at the list's location, all 24 hours, with what matters for the gear, and which place it is for. The
 // reading of Open-Meteo's answer is @openclapper/model's (weather.ts), shared with the tablet.
 import { Banner, Button, Dialog, Icon, cx, type IconName } from "@openclapper/design";
@@ -21,15 +21,15 @@ const n0 = (v: number | null, unit = "") => (v == null ? "–" : `${Math.round(v
 const mm = (v: number | null) => (v == null ? "–" : v < 0.05 ? "0" : v.toFixed(1));
 const km = (m: number | null) => (m == null ? "–" : m >= 10_000 ? `${Math.round(m / 1000)}` : (m / 1000).toFixed(1));
 
-/** The head's weather line: the day in one line and the button that opens the dialog. */
-export function WeatherLine({ fc, date, today, hasPos, onOpen }: { fc: Fc | null; date: string; today: string; hasPos: boolean; onOpen: () => void }) {
+/** The day's weather in one line, with the button that opens the dialog; `short`: the words alone. */
+export function WeatherLine({ fc, date, today, short, onOpen }: { fc: Fc | null; date: string; today: string; short?: boolean; onOpen?: () => void }) {
   const f = fc?.state === "ok" ? fc.f : null;
-  const text = !hasPos ? "No forecast: the location has no Position."
-    : f ? forecastSummary(f)
+  const text = f ? forecastSummary(f)
     : fc?.state === "past" ? "This day has passed: no forecast."
     : fc?.state === "ahead" ? `No forecast yet: it starts on ${fmtDate(forecastFrom(date), today, true)}.`
     : fc?.state === "error" ? "The forecast could not be fetched (Open-Meteo did not answer)."
     : "Fetching the forecast…";
+  if (short) return <>{text}</>;
   return (
     <div className="sl-wx">
       <Icon name={f ? weatherIcon(f.daily.code) : fc?.state === "error" ? "cloud-off" : fc?.state === "past" ? "history" : "hourglass"} size={18} />

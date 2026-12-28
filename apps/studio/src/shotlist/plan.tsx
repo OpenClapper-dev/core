@@ -1,4 +1,4 @@
-// INTERIM (#617): the timing of a shot list in the Studio (docs/features/shot-list.md, "Timing"): a light as a tag,
+// The timing of a shot list in the Studio (docs/features/shot-list.md, "Timing"): a light as a tag,
 // a shot's ID as a pill, the plan on the band's axis, a budget per light and the sum of the day. The rules (the plan,
 // the windows, the IDs) are @openclapper/model's, shared with the tablet.
 import type { ComponentChildren } from "preact";
@@ -10,8 +10,8 @@ export const lightLabel = (l: Light | null) => (l ? LIGHT_LABELS[l] : "Any time"
 /** A span of minutes; nothing planned reads "0 min". */
 export const span = (m: number) => (m <= 0 ? "0 min" : fmtLeft(m));
 export const spans = (ws: readonly (readonly [number, number])[]) => ws.map((w) => `${clockOf(w[0])}–${clockOf(w[1])}`).join(", ");
-/** The blocks offered by name, with a usual duration to pick; a new one starts without. */
-export const BLOCK_NAMES: [string, number][] = [["Pause", 15], ["Lens switch", 15], ["Meal", 30], ["Company move", 30], ["Rework the scene", 30]];
+/** Names a block often has; any other can be typed. */
+export const BLOCK_NAMES = ["Pause", "Lens switch", "Meal", "Company move", "Rework the scene"];
 
 /** The light a shot needs as every row, card and budget names it: the band's colour, an icon and the word. */
 export const LightTag = ({ light, bare }: { light: Light | null; bare?: boolean }) => {

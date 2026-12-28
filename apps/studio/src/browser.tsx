@@ -6,12 +6,12 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  CollectionTag, colorCss, DropdownMenu, Highlight, Icon, SearchInput, Segmented, shownIds, UploadBadge,
+  Badge, CollectionTag, colorCss, DropdownMenu, Highlight, Icon, SearchInput, Segmented, shownIds, UploadBadge,
   type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
 } from "@openclapper/design";
 import {
-  attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections,
-  type FilterBody, type FilterGroup, type SortKey,
+  attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections, STATE_LABELS,
+  type FilterBody, type FilterGroup, type ShotState, type SortKey,
 } from "@openclapper/model";
 import type { FileRec, Root } from "./api";
 import { appDef } from "./apps/registry";
@@ -19,7 +19,7 @@ import { collectionOf, photosOf, tintOf } from "./collections";
 import { Repeated } from "./composed";
 import { count } from "./count";
 import { useFileArt } from "./fileArt";
-import { kindOf, lookOf, targetOf } from "./fileKinds";
+import { kindOf, lookOf, targetOf, typeFacts, type TypeFact } from "./fileKinds";
 import { folderNodes } from "./fileOps";
 import * as store from "./files";
 import { filterFields, ruleCount } from "./FilterBuilder";
@@ -51,6 +51,9 @@ export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, 
 const byName = (a: FileRec, b: FileRec) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
 /** The collection among what a search reads of a photo, beside the ids of its properties. */
 const COLLECTION = "collection";
+/** A shot's state in a shot list, from what its entry carries there. */
+const stateIn = (data: Readonly<Record<string, unknown>>): ShotState => (data.state === "done" || data.state === "skipped" ? data.state : "left");
+const STATE_ICONS: Record<ShotState, IconName> = { left: "circle", done: "check", skipped: "skip-forward" };
 const NO_FILTER: FilterGroup = { match: "all", rules: [] };
 /** A filter that is ready to pick, above the saved ones ("In this shot"). */
 export interface ReadyFilter { id: string; label: string; /** What it stands for here: the set's name. */ sub?: string; icon: IconName; group: FilterGroup }
@@ -88,6 +91,8 @@ export interface BrowserScope {
   ready?: readonly ReadyFilter[];
   /** The columns shown until the person picks others, beside the name. */
   visible?: readonly string[];
+  /** The files in groups of the caller's own, in their order, in place of a property's (a start screen's "Coming" and "Past"). They fold. */
+  parts?: (files: FileRec[]) => { id: string; label: string; icon: IconName; files: FileRec[] }[];
   /** The line of facts on a card, where the usual one says nothing (a list of one type). */
   meta?: (f: FileRec) => string;
   /** More at the end of a file's name in the list, and over its picture on a card: that it is in the content, a button. */
@@ -99,7 +104,7 @@ export interface BrowserScope {
 
 export type Browser = ReturnType<typeof useBrowser>;
 /** The state and the parts of one file browser; the caller puts them into `FileBrowser` and adds what one can do. */
-export function useBrowser({ root, keep, columns, offer, folder, flat, own, whole, laneBy: askedLanes, ordered, first, filter: startFilter, about, ready, visible: startCols, meta, mark, session, onOpen }: BrowserScope) {
+export function useBrowser({ root, keep, columns, offer, folder, flat, own, whole, laneBy: askedLanes, ordered, first, filter: startFilter, about, ready, visible: startCols, parts: ownParts, meta, mark, session, onOpen }: BrowserScope) {
   const home = root === "home";
   const { files } = store.useRoot(root);
   const all = files ?? [];
@@ -112,6 +117,8 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const read = readerOf(files), defs = read.defs;
   const photosOnly = !!offer?.includes("photo") && offer.every((t) => t === "photo" || t === "collection");
   const only = offer?.length === 1 ? offer[0] : null;
+  /** What files of the one type listed say of themselves. */
+  const said = only ? typeFacts(only) : [];
   const pane = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLSpanElement>(null);
   const naming = useNaming(pane, map, onOpen);
@@ -178,7 +185,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   /** The collection a photo is in, where the list is not that collection's own. */
   const collectionBeside = (f: FileRec) => (f.container === folder ? undefined : collectionOf(f, map));
   /** What search reads of a file: its name, its property values as text, and the collection it is in. */
-  const texts = (f: FileRec) => { const c = collectionBeside(f); return [f.name, ...read.texts(f).map((v) => v.text), ...(c ? [labelOf(c)] : [])]; };
+  const texts = (f: FileRec) => { const c = collectionBeside(f); return [f.name, ...read.texts(f).map((v) => v.text), ...(c ? [labelOf(c)] : []), ...said.filter((x) => x.found).map((x) => x.text(f, map))]; };
   const matches = (f: FileRec) => evaluate(rules, {
     name: f.name, type: f.type, created_at: f.created_at, updated_at: f.updated_at ?? f.created_at, container: f.container, taken: f.photo?.taken_at ?? null, aov: f.photo?.angle_of_view?.horizontal ?? null,
     valueOf: (id) => { const d = defs.find((x) => x.id === id); return d && read.value(f, d); }, belongsTo: () => belongsTo(f.id), entriesOf: () => entriesOf(f.id),
@@ -216,7 +223,8 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     if (ordered) return out;
     const takenOf = (f: FileRec) => f.photo?.taken_at ?? f.created_at;
     const by = sort.key.startsWith("p:") ? defs.find((d) => d.id === sort.key.slice(2)) : undefined;
-    const key = (f: FileRec): SortKey | null => (by ? read.sort(f, by) : sort.key === "type" ? kindOf(f.type).label : sort.key === "created" ? f.created_at : sort.key === "changed" ? f.updated_at ?? f.created_at
+    const fact = said.find((x) => `f:${x.key}` === sort.key);
+    const key = (f: FileRec): SortKey | null => (fact ? fact.sort(f) : by ? read.sort(f, by) : sort.key === "type" ? kindOf(f.type).label : sort.key === "created" ? f.created_at : sort.key === "changed" ? f.updated_at ?? f.created_at
       // A collection is as old as its newest photo, so it sits among them by time.
       : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosIn(f).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : home ? f.name : read.nameOrder(f));
     // Folders first, whatever the order: a folder is where one goes, not what one looks for.
@@ -227,6 +235,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   // ---- Groups: by a property some of what is listed carries, in the list and on cards.
   const groupBy = askedGroup && items.some((f) => f.type !== "folder" && attachedTo(askedGroup.def, standsFor(f, askedGroup).type)) ? askedGroup : undefined;
   const sections = useMemo((): BrowserSection[] => {
+    if (ownParts) return ownParts(items).filter((p) => p.files.length).map((p) => ({ id: p.id, head: { label: p.label, icon: p.icon }, ids: p.files.map((f) => f.id), folded: folds.includes(`own:${p.id}`) && !p.files.some((f) => f.id === naming.id) }));
     if (!groupBy) return [{ id: "all", ids: items.map((f) => f.id) }];
     const folders = items.filter((f) => f.type === "folder"), target = groupBy.def.targets?.length === 1 ? kindOf(groupBy.def.targets[0]).glyph : undefined;
     const made: BrowserSection[] = [
@@ -240,7 +249,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     return made.map((s) => ({ ...s, folded: folds.includes(`${groupBy.id}:${s.id}`) && !s.ids.includes(naming.id ?? "") }));
   }, [items, groupBy, folds, naming.id]);
   const fold = (id: string) => {
-    const key = `${groupBy!.id}:${id}`, folding = !folds.includes(key);
+    const key = `${ownParts ? "own" : groupBy!.id}:${id}`, folding = !folds.includes(key);
     setFolds(folding ? [...folds, key] : folds.filter((x) => x !== key));
     // What is out of sight is not selected: an action would reach files nobody sees.
     if (folding) { const gone = sections.find((s) => s.id === id)?.ids ?? []; setSel(sel.filter((x) => !gone.includes(x))); if (cur && gone.includes(cur)) setCur(null); }
@@ -258,15 +267,15 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   // ---- Columns (#426): every column this kind of list can show, the ones shown, their order and widths, kept with the
   // account per kind. Properties are columns too; a list of one type starts with its own.
   const propCols = (offer ? defs.filter((d) => offer.some((t) => (t !== "collection" || !photosOnly) && attachedTo(d.def, t))) : defs).map((d) => ({ key: `p:${d.id}`, label: d.name, sortable: true, def: d }));
-  const nameCol = { key: "name", label: "Name", sortable: true, width: 280 }, createdCol = { key: "created", label: "Created", sortable: true, mono: true, width: 150 }, changedCol = { key: "changed", label: "Changed", sortable: true, mono: true, width: 150 };
-  const whereCol = deep || flat ? [{ key: "where", label: "In" }] : [];
+  const nameCol = { key: "name", label: "Name", sortable: true, width: startCols?.length ? 220 : 280 }, createdCol = { key: "created", label: "Created", sortable: true, mono: true, width: 150 }, changedCol = { key: "changed", label: "Changed", sortable: true, mono: true, width: 150 };
+  const whereCol = [...(only === "shot" ? [{ key: "lists", label: "In a shot list", width: 200 }] : []), ...(deep || flat ? [{ key: "where", label: "In" }] : [])];
   const baseCols: { key: string; label: string; sortable?: boolean; mono?: boolean; numeric?: boolean; width?: number }[] = photosOnly
     ? [nameCol, { key: "coll", label: "Collection" }, { key: "taken", label: "Taken", sortable: true, mono: true, width: 150 }, { key: "size", label: "Size", numeric: true, width: 130 }, createdCol, changedCol, ...whereCol]
-    : only ? [nameCol, createdCol, changedCol, ...whereCol]
+    : only ? [nameCol, ...said.map((x) => ({ key: `f:${x.key}`, label: x.label, width: x.width, numeric: x.numeric, sortable: true })), createdCol, changedCol, ...whereCol]
     : [nameCol, { key: "type", label: "Type", sortable: true, width: 150 }, ...whereCol, createdCol, changedCol];
   const plain = propCols.map(({ def: _def, ...c }) => c);
-  const defaultCols = [...baseCols.slice(0, 1), ...(only ? plain : []), ...baseCols.slice(1), ...(only ? [] : plain)];
-  const defaultVisible = startCols ? [...startCols] : photosOnly ? ["coll", "taken", "size"] : only ? [...propCols.filter((c) => c.def.def.attached.some((a) => a.type === only && !a.hidden)).map((c) => c.key), "created"] : ["type", "where", "created"];
+  const defaultCols = [...baseCols.slice(0, 1 + said.length), ...(only ? plain : []), ...baseCols.slice(1 + said.length), ...(only ? [] : plain)];
+  const defaultVisible = startCols ? [...startCols] : photosOnly ? ["coll", "taken", "size"] : only && said.length ? said.map((x) => `f:${x.key}`) : only ? [...propCols.filter((c) => c.def.def.attached.some((a) => a.type === only && !a.hidden)).map((c) => c.key), "created"] : ["type", "where", "created"];
   const setup = prefs.columns[columns] ?? {};
   // The user's order first; a column it does not name (a new property) keeps its default place after them.
   const rank = (key: string, i: number) => { const at = setup.order?.indexOf(key) ?? -1; return at >= 0 ? at : 10_000 + i; };
@@ -311,7 +320,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   // A search that matched in a property says so where the property is not shown: a row without its column, a card.
   const hiddenMatch = (f: FileRec, inSight: (id: string) => boolean) => {
     if (!q) return null;
-    const c = collectionBeside(f), values = [...read.texts(f), ...(c ? [{ id: COLLECTION, label: "Collection", text: labelOf(c) }] : [])], seen = [f.name, labelOf(f), ...values.filter((v) => inSight(v.id)).map((v) => v.text)].join("\n");
+    const c = collectionBeside(f), values = [...read.texts(f), ...(c ? [{ id: COLLECTION, label: "Collection", text: labelOf(c) }] : []), ...said.filter((x) => x.found).map((x) => ({ id: `f:${x.key}`, label: x.label, text: x.text(f, map) }))], seen = [f.name, labelOf(f), ...values.filter((v) => inSight(v.id)).map((v) => v.text)].join("\n");
     const v = matchingValue(q, seen, values.filter((x) => !inSight(x.id)));
     return v && <>{v.label}: <Highlight text={v.text} query={q} /></>;
   };
@@ -324,7 +333,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     };
   };
   const nameCell = (f: FileRec) => {
-    const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(id === COLLECTION ? "coll" : `p:${id}`)), c = shown.has("coll") ? undefined : collectionBeside(f);
+    const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(id === COLLECTION ? "coll" : id.startsWith("f:") ? id : `p:${id}`)), c = shown.has("coll") ? undefined : collectionBeside(f);
     return <span className="st-name">{art.icon(f)}{c && <i role="img" className="st-dot" style={{ background: tintOf(c) }} title={`In the collection “${labelOf(c)}”`} aria-label={`In the collection “${labelOf(c)}”`} />}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}{mark && <span className="st-name__mark">{mark(f)}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
@@ -335,9 +344,19 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     return read.repeated(f, d) ? <span className="st-inline">{text}<Repeated /></span> : text;
   };
   const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosIn(f).length, "photo") : <Highlight text={labelOf(c)} query={q} />}</CollectionTag> : <span className="st-note">–</span>; };
+  /** The shot lists a shot is in, with its state there; the one the window is about is told by its mark. */
+  const listsCell = (f: FileRec) => {
+    const at = entriesOf(f.id).filter((e) => e.list !== about && map.has(e.list));
+    return at.length ? <span className="st-tags">{at.map((e) => {
+      const s = stateIn(e.data), name = labelOf(map.get(e.list)!), badge = <Badge icon={STATE_ICONS[s]} tone={s === "done" ? "success" : "neutral"}>{STATE_LABELS[s]}</Badge>;
+      return <span key={e.list} className="st-inlist" title={`${STATE_LABELS[s]} in “${name}”`}>{badge}{name}</span>;
+    })}</span> : <span className="st-note">–</span>;
+  };
+  const factCell = (x: TypeFact, f: FileRec) => (x.found ? <Highlight text={x.text(f, map)} query={q} /> : x.text(f, map));
   const row = (f: FileRec): Record<string, ComponentChildren> => ({
     ...Object.fromEntries(columnDefs.map((d) => [`p:${d.id}`, valueCell(d, f)])),
-    name: nameCell(f), type: kindOf(f.type).label, where: where(f), created: day(f.created_at), changed: day(f.updated_at ?? f.created_at), coll: collCell(f),
+    ...Object.fromEntries(said.map((x) => [`f:${x.key}`, factCell(x, f)])),
+    name: nameCell(f), type: kindOf(f.type).label, where: where(f), created: day(f.created_at), changed: day(f.updated_at ?? f.created_at), coll: collCell(f), lists: only === "shot" ? listsCell(f) : null,
     taken: f.photo ? day(f.photo.taken_at) : "", size: f.photo ? `${f.photo.width} × ${f.photo.height}` : "",
   });
 

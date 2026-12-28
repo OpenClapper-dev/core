@@ -287,3 +287,6 @@ body.wm-gesture { user-select: none; }
 .st-import__list .is-failed .st-import__state { color: var(--danger); }
 .st-import__refused { padding: var(--space-4); border: var(--border-w) dashed var(--border-control); border-radius: var(--radius-card); font-size: var(--font-size-sm); }
 .st-import__refused ul { margin: var(--space-2) 0 0; padding-left: var(--space-6); }
+/* A shot's state in another shot list (the browser's column). */
+.st-tags:has(> .st-inlist) { flex-wrap: nowrap; }
+.st-inlist { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-2xs); }

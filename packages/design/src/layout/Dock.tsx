@@ -93,9 +93,10 @@ export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "chi
   zoneSizes?: Partial<Record<DockZone, number>>;
   /**
    * For a window whose side panels are wide: while it is too narrow for both of them, only the one opened last is open,
-   * the other folds to its rail. The layout keeps both, so they are back once there is room.
+   * the other folds to its rail. The layout keeps both, so they are back once there is room. A number: the width in px the
+   * middle needs (a table with fixed columns), else a little.
    */
-  oneSide?: boolean;
+  oneSide?: boolean | number;
   /**
    * On a small screen (`sheetsFor`): no panel stands at a side. The slim ones are a strip, the others a row of buttons that
    * open one panel at a time as a sheet, and the middle keeps the rest. Which one is open is the layout's: `dockShow`.
@@ -131,7 +132,7 @@ function DockTabs({ tabs, active, byId, slim, folded, rail, out, onOrder, onOpen
   );
 }
 
-/** The width the middle keeps between two open sides, in px; with less, one of them folds (`oneSide`). */
+/** The width the middle keeps between two open sides, in px, unless the window says (`oneSide`). */
 const MIDDLE = 200;
 /** The width of an element, followed as it changes; 0 until it is measured. */
 function useWidth(ref: RefObject<HTMLElement>, on: boolean): number {
@@ -184,7 +185,7 @@ function Sheets({ panels, layout, onLayoutChange, sheets, root }: Pick<DockProps
 
 export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, sheets, children, className, ...rest }: DockProps) {
   const root = useRef<HTMLDivElement>(null);
-  const width = useWidth(root, oneSide);
+  const width = useWidth(root, !!oneSide);
   /** How wide each side was when it was last open. */
   const wide = useRef({ left: zoneSizes?.left ?? 260, right: zoneSizes?.right ?? 320 });
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -194,7 +195,7 @@ export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes,
   const isOpen = (z: DockZone) => groupsOf(kept(z)).some((g) => !g.collapsed && !slimOf(g));
   const folded = (n: DockNode | null | undefined) => mapGroups(n, (g) => (slimOf(g) ? g : { ...g, collapsed: true }));
   /** The side that is folded for want of room, though the layout has it open. */
-  const shut: DockSide | null = oneSide && width > 0 && isOpen("left") && isOpen("right") && wide.current.left + wide.current.right + MIDDLE > width ? (layout.front === "right" ? "left" : "right") : null;
+  const shut: DockSide | null = oneSide && width > 0 && isOpen("left") && isOpen("right") && wide.current.left + wide.current.right + (typeof oneSide === "number" ? oneSide : MIDDLE) > width ? (layout.front === "right" ? "left" : "right") : null;
   const shown = (z: DockZone) => (z === shut ? folded(kept(z)) : kept(z));
   useLayoutEffect(() => {
     if (!oneSide) return;

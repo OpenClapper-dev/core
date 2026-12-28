@@ -28,9 +28,9 @@ import { BinView } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
-export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "boards" | "timelines" | "scripts" | `all-${BreakdownType}`;
+export type Entry = "files" | "media" | "shots" | "sets" | "locations" | "sketches" | "boards" | "shotlists" | "timelines" | "scripts" | `all-${BreakdownType}`;
 /** The entries set to one file type. */
-const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", boards: "board", timelines: "timeline", scripts: "script", ...Object.fromEntries(BREAKDOWN_TYPES.map((t) => [`all-${t}`, t])) };
+const TYPED: Partial<Record<Entry, string>> = { shots: "shot", sets: "set", locations: "location", sketches: "sketch", boards: "board", shotlists: "shotlist", timelines: "timeline", scripts: "script", ...Object.fromEntries(BREAKDOWN_TYPES.map((t) => [`all-${t}`, t])) };
 /** What a type's entry lists: the folders that hold the type (the default), or everything without folders; Photos also its collections, or the photos in none. */
 type Mode = "folders" | "all" | "collections" | "loose";
 /** `folder`: a folder or a collection; `show`: a file to select in it. */
@@ -40,7 +40,7 @@ const PHOTOS = ["photo", "collection"];
 
 /** The quick-access entries of the side bar (#426): the one browser set to a type, like an OS's Pictures or Documents. */
 const QUICK: { id: Entry; label: string; icon: IconName }[] = [
-  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "boards", label: "Boards", icon: "board" }, { id: "timelines", label: "Timelines", icon: "timeline" }, { id: "scripts", label: "Scripts", icon: "script" },
+  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "boards", label: "Boards", icon: "board" }, { id: "shotlists", label: "Shot lists", icon: "list" }, { id: "timelines", label: "Timelines", icon: "timeline" }, { id: "scripts", label: "Scripts", icon: "script" },
 ];
 /** What a script's breakdown makes, under a heading of its own once the project has a script or one of them. */
 const breakdown = (): typeof QUICK => BREAKDOWN_TYPES.map((t) => ({ id: `all-${t}`, label: kindOf(t).plural, icon: kindOf(t).glyph }));

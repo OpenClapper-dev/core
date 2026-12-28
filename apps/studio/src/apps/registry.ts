@@ -14,7 +14,6 @@ import { LayoutsApp, layoutsFromRoute } from "./LayoutsApp";
 import { DevicesApp } from "./DevicesApp";
 import { PresetsApp } from "./PresetsApp";
 import { SettingsApp } from "./SettingsApp";
-// INTERIM (#617): the shot list.
 import { ShotListApp } from "./ShotListApp";
 
 /**
@@ -84,8 +83,7 @@ const APPS: AppDef[] = [
     fromRoute: (rest) => ({ resource: rest ? { type: "script", id: rest } : null }), about: "Write a screenplay: scenes, action, dialogue" },
   { id: "presets", name: "Optics presets", glyph: "lens", color: 8, tier: "standard", singleton: true, opens: ["preset"], defaultSize: { w: 1000, h: 640 }, minSize: { w: 560, h: 380 }, component: PresetsApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "preset", id: rest } : null }), about: "Cameras with their lenses, for frames on photos" },
-  // INTERIM (#617): one window for all shot lists; redone with the file browsing (#597).
-  { id: "shotlist", name: "Shot list", glyph: "list", color: 11, tier: "standard", singleton: true, opens: ["shotlist"], defaultSize: { w: 1240, h: 820 }, minSize: { w: 760, h: 480 }, component: ShotListApp,
+  { id: "shotlist", name: "Shot list", glyph: "list", color: 11, tier: "standard", singleton: false, opens: ["shotlist"], defaultSize: { w: 1360, h: 860 }, minSize: { w: 720, h: 480 }, component: ShotListApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "shotlist", id: rest } : null }), about: "Shooting days: their shots in order, the light and the forecast" },
   { id: "bin", name: "Recycle bin", glyph: "trash", color: 12, tier: "core", singleton: true, defaultSize: { w: 900, h: 560 }, minSize: { w: 520, h: 320 }, component: BinApp, about: "What was deleted, for 30 days" },
   { id: "settings", name: "Settings", glyph: "settings", color: 0, tier: "core", singleton: true, opens: ["settings", "preferences", "property", "naming"], defaultSize: { w: 900, h: 640 }, minSize: { w: 480, h: 360 }, component: SettingsApp,

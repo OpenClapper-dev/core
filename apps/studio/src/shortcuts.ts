@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "board" | "script" | "start" | "tracks" | "shot" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "flows";
 
 export interface Scope {
   label: string;
@@ -25,7 +25,8 @@ export const SCOPES: Record<ScopeId, Scope> = {
   global: { label: "Everywhere", with: [] },
   wm: { label: "Windows (always live, like Everywhere)", with: [] },
   files: { label: "Files", with: [] },
-  panel: { label: "Files panel in a shot, set, location, timeline, sketch or board (after a click in it)", with: [] },
+  shotlist: { label: "Shot list", with: [] },
+  panel: { label: "Files panel in a shot, set, location, timeline, sketch, board or shot list (after a click in it)", with: [] },
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
   photo: { label: "Photo", with: ["framing"] },
@@ -282,6 +283,17 @@ export const SHORTCUTS = [
   { scope: "panel", action: "all", keys: ["Mod+a"], label: "Select everything listed" },
   { scope: "panel", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
   { scope: "panel", action: "drag", keys: ["Drag"], info: true, label: "Onto the content, the progression, the timeline or the stage: add there" },
+
+  // ---- A shot list's window (docs/features/shot-list.md)
+  { scope: "shotlist", action: "down", keys: ["j", "ArrowDown"], label: "Next row" },
+  { scope: "shotlist", action: "up", keys: ["k", "ArrowUp"], label: "Previous row" },
+  { scope: "shotlist", action: "open", keys: ["Enter"], label: "Open the selected shot (a block: rename it)" },
+  { scope: "shotlist", action: "rename", keys: ["F2"], label: "Rename the selected block in place" },
+  { scope: "shotlist", action: "remove", keys: ["Delete"], label: "Remove the selected rows from the list" },
+  { scope: "shotlist", action: "all", keys: ["Mod+a"], label: "Select every row shown (Ctrl + click selects one more, Shift + click a range)" },
+  { scope: "shotlist", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
+  { scope: "shotlist", action: "move", keys: ["Alt+ArrowUp", "Alt+ArrowDown"], display: "Alt+↑ ↓", info: true, label: "On a row's grip: move the row" },
+  { scope: "shotlist", action: "menu", keys: ["Right-click"], info: true, label: "On a row: state, light, add a block, clear the duration, remove; on the header row: sort, columns" },
 
   // ---- The editor of a timeline and of a shot's progression (docs/features/timeline.md)
   { scope: "tracks", action: "play", keys: [" "], display: "Space", label: "Play or pause" },
