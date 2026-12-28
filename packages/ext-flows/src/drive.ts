@@ -2,7 +2,7 @@
 // one rule for the player, the claims, the stage and both editors.
 import { modelOf, type HardwareClaim } from "@openclapper/ext-hardware";
 import type { FlowTrack } from "./flow.ts";
-import { groupDevices } from "./groups.ts";
+import { groupTracks } from "./groups.ts";
 import type { FlowBody } from "./index.ts";
 
 type Tracks = readonly Pick<FlowTrack, "id" | "device" | "muted" | "solo" | "model" | "gone">[];
@@ -30,6 +30,18 @@ export function driven<T extends Tracks[number]>(tracks: readonly T[]): (T & { d
   return tracks.filter((t): t is T & { device: string } => !!t.device && !no.has(t.id));
 }
 const devicesOf = (tracks: Tracks) => [...new Set(tracks.flatMap((t) => (t.device ? [t.device] : [])))];
+
+/**
+ * The lights each group reaches with one message when the flow plays: the devices of its tracks that drive one (`driven`),
+ * where that is two or more. The device that holds the connections subscribes exactly these (the hub's `prepare`).
+ */
+export function groupDevices(b: Pick<FlowBody, "tracks" | "groups">): string[][] {
+  const on = new Set(driven(b.tracks).map((t) => t.id));
+  return (b.groups ?? []).flatMap((g) => {
+    const devices = [...new Set(groupTracks(b, g).flatMap((t) => (t.device && on.has(t.id) ? [t.device] : [])))].sort();
+    return devices.length >= 2 ? [devices] : [];
+  });
+}
 
 /**
  * What a flow holds of its devices. Driving: the devices of the tracks that drive, and while a track is soloed the

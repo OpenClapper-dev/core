@@ -1,6 +1,5 @@
 import { modelOf } from "@openclapper/ext-hardware";
 import { commandsFor, FLOW_TICK_MS, FLOW_TRACKS_MAX, playedKeyframes, prerolled, sendsAsOne, stepChange, type FlowTrack } from "./flow.ts";
-import { driven } from "./drive.ts";
 import type { FlowBody } from "./index.ts";
 
 /**
@@ -8,7 +7,7 @@ import type { FlowBody } from "./index.ts";
  * holds the connections reaches with one message. Lights in a Bluetooth mesh (the Aputure MC) share one connection,
  * one write per 0.12 s; a message to a group address reaches every light subscribed to it at the same moment. The
  * groups are declared here, by the person who knows which lights belong together, instead of guessed on the phone:
- * the phone makes exactly these (`groupDevices`), and a group's lights get one message only where all of them change
+ * the phone makes exactly these (`groupDevices` in drive.ts), and a group's lights get one message only where all of them change
  * in the same way (`sendsAsOne`). Tracks stay separate, each with its own keyframes.
  */
 export interface FlowGroup {
@@ -29,18 +28,6 @@ export const groupOf = (b: Pick<FlowBody, "groups">, trackId: string): FlowGroup
 
 /** A group's tracks as they stand in the flow, in the flow's order (ids of removed tracks left out). */
 export const groupTracks = (b: Pick<FlowBody, "tracks">, g: FlowGroup): FlowTrack[] => b.tracks.filter((t) => g.tracks.includes(t.id) && groupable(t));
-
-/**
- * The lights each group reaches with one message when the flow plays: the devices of its tracks that drive one (drive.ts),
- * where that is two or more. The device that holds the connections subscribes exactly these (the hub's `prepare`).
- */
-export function groupDevices(b: Pick<FlowBody, "tracks" | "groups">): string[][] {
-  const on = new Set(driven(b.tracks).map((t) => t.id));
-  return (b.groups ?? []).flatMap((g) => {
-    const devices = [...new Set(groupTracks(b, g).flatMap((t) => (t.device && on.has(t.id) ? [t.device] : [])))].sort();
-    return devices.length >= 2 ? [devices] : [];
-  });
-}
 
 /**
  * Where a group's lights go out as one message (#518), for the editors to mark: at a keyframe time of its tracks, every
