@@ -6,7 +6,7 @@ import { useMemo, useState } from "preact/hooks";
 import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
 import { belongings, editTargets, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
-import { useBrowser, useRemembered, type Browser, type BrowserSession, type ReadyFilter } from "./browser";
+import { useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
 import { count } from "./count";
 import { kindOf } from "./fileKinds";
@@ -51,7 +51,7 @@ const isOwner = (type: string): type is OwnerType => type in ICON;
 const isIn = (t: FilesTarget) => t.at ?? `in ${t.where}`, isInUp = (t: FilesTarget) => { const s = isIn(t); return s[0].toUpperCase() + s.slice(1); };
 const addTo = (t: FilesTarget) => t.act ?? `Add to ${t.where}`;
 
-export function FilesPanel({ about, files, projectId, targets, takes, disabled, alone, columns, session }: {
+export function FilesPanel({ about, files, projectId, targets, takes, disabled, alone, columns, tag, session }: {
   /** The file the window is about. */
   about: FileRec & { type: string };
   files: FileRec[];
@@ -64,6 +64,8 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   disabled?: boolean;
   /** The columns beside the name until the person picks others ("lists": the shot lists a shot is in). */
   columns?: readonly string[];
+  /** What a file goes by in this window beside its name: a shot's ID in a shot list. */
+  tag?: BrowserScope["tag"];
   /** The window is the whole page (the phone's web view): there is no other one to open a file in. */
   alone?: boolean;
   /** The window keeps what is searched, filtered and selected while the panel is folded. */
@@ -110,7 +112,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     return !n ? null : t.again ? <Badge key={t.id} count title={`${n} × ${isIn(t)}`}>{n}×</Badge> : <span key={t.id} className="st-used" role="img" aria-label={isInUp(t)} title={isInUp(t)}><Icon name="check" size={12} /></span>;
   };
   const b = useBrowser({
-    root: { project: projectId }, keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], session, onOpen: enter,
+    root: { project: projectId }, keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], tag, session, onOpen: enter,
     mark: (f) => (f.type === "folder" ? null : <>
       {targets.map((t) => usedMark(t, f))}
       {fresh(main, [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={main.act ? `${main.act}: ${labelOf(f)}` : `Add ${labelOf(f)} to ${main.where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(main, [f]); }} />}

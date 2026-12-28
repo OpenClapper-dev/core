@@ -2,7 +2,7 @@
 // a shot's ID as a pill, the plan on the band's axis, a budget per light and the sum of the day. The rules (the plan,
 // the windows, the IDs) are @openclapper/model's, shared with the tablet.
 import type { ComponentChildren } from "preact";
-import { Badge, Icon, cx, type IconName } from "@openclapper/design";
+import { Badge, Highlight, Icon, cx, type IconName } from "@openclapper/design";
 import { clockOf, fmtLeft, LIGHT_LABELS, REPEATED_VALUE, windowsOf, type Budget, type DayMinutes, type Light, type Plan } from "@openclapper/model";
 
 export const LIGHT_ICON: Record<Light | "any", IconName> = { dawn: "sunrise", golden: "sun-low", day: "sun", dusk: "sunset", night: "moon", any: "bulb" };
@@ -19,9 +19,9 @@ export const LightTag = ({ light, bare }: { light: Light | null; bare?: boolean 
   return bare ? <span className="slp-light">{inner}</span> : <Badge className="slp-light">{inner}</Badge>;
 };
 
-/** What names a shot in the list: its ID as a pill, or its running number ("#9") in the same shape, dimmer. */
-export const IdPill = ({ id, no }: { id: { text: string; repeated: boolean } | null; no: number }) => (
-  <span className={cx("slp-id", !id && "slp-id--plain")} title={id?.repeated ? `${id.text}. ${REPEATED_VALUE}` : id?.text}>{id?.repeated && <Icon name="warning" size={12} label={REPEATED_VALUE} />}{id?.text ?? `#${no}`}</span>
+/** What names a shot in the list: its ID as a pill, or its running number ("#9") in the same shape, dimmer. `query`: what a search is for, marked in it. */
+export const IdPill = ({ id, no, query = "" }: { id: { text: string; repeated: boolean } | null; no?: number; query?: string }) => (
+  <span className={cx("slp-id", !id && "slp-id--plain")} title={id?.repeated ? `${id.text}. ${REPEATED_VALUE}` : id?.text}>{id?.repeated && <Icon name="warning" size={12} label={REPEATED_VALUE} />}{id ? <Highlight text={id.text} query={query} /> : `#${no}`}</span>
 );
 
 /** What a light has left: over its budget, shots pushed out of it by the order, or what is spare. */

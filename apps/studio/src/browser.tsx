@@ -97,6 +97,8 @@ export interface BrowserScope {
   meta?: (f: FileRec) => string;
   /** More at the end of a file's name in the list, and over its picture on a card: that it is in the content, a button. */
   mark?: (f: FileRec) => ComponentChildren;
+  /** What a file goes by beside its name (a shot's ID in a shot list): drawn before the name in the list and over its picture on a card; null: nothing. */
+  tag?: (f: FileRec) => { text: string; body: (query: string) => ComponentChildren } | null;
   /** Kept by the caller: starts from it and leaves its state there. */
   session?: { current: BrowserSession | null };
   onOpen: (f: FileRec) => void;
@@ -104,7 +106,7 @@ export interface BrowserScope {
 
 export type Browser = ReturnType<typeof useBrowser>;
 /** The state and the parts of one file browser; the caller puts them into `FileBrowser` and adds what one can do. */
-export function useBrowser({ root, keep, columns, offer, folder, flat, own, whole, laneBy: askedLanes, ordered, first, filter: startFilter, about, ready, visible: startCols, parts: ownParts, meta, mark, session, onOpen }: BrowserScope) {
+export function useBrowser({ root, keep, columns, offer, folder, flat, own, whole, laneBy: askedLanes, ordered, first, filter: startFilter, about, ready, visible: startCols, parts: ownParts, meta, mark, tag, session, onOpen }: BrowserScope) {
   const home = root === "home";
   const { files } = store.useRoot(root);
   const all = files ?? [];
@@ -267,7 +269,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   // ---- Columns (#426): every column this kind of list can show, the ones shown, their order and widths, kept with the
   // account per kind. Properties are columns too; a list of one type starts with its own.
   const propCols = (offer ? defs.filter((d) => offer.some((t) => (t !== "collection" || !photosOnly) && attachedTo(d.def, t))) : defs).map((d) => ({ key: `p:${d.id}`, label: d.name, sortable: true, def: d }));
-  const nameCol = { key: "name", label: "Name", sortable: true, width: startCols?.length ? 220 : 280 }, createdCol = { key: "created", label: "Created", sortable: true, mono: true, width: 150 }, changedCol = { key: "changed", label: "Changed", sortable: true, mono: true, width: 150 };
+  const nameCol = { key: "name", label: "Name", sortable: true, width: startCols?.length && !tag ? 220 : 280 }, createdCol = { key: "created", label: "Created", sortable: true, mono: true, width: 150 }, changedCol = { key: "changed", label: "Changed", sortable: true, mono: true, width: 150 };
   const whereCol = [...(only === "shot" ? [{ key: "lists", label: "In a shot list", width: 200 }] : []), ...(deep || flat ? [{ key: "where", label: "In" }] : [])];
   const baseCols: { key: string; label: string; sortable?: boolean; mono?: boolean; numeric?: boolean; width?: number }[] = photosOnly
     ? [nameCol, { key: "coll", label: "Collection" }, { key: "taken", label: "Taken", sortable: true, mono: true, width: 150 }, { key: "size", label: "Size", numeric: true, width: 130 }, createdCol, changedCol, ...whereCol]
@@ -320,21 +322,21 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   // A search that matched in a property says so where the property is not shown: a row without its column, a card.
   const hiddenMatch = (f: FileRec, inSight: (id: string) => boolean) => {
     if (!q) return null;
-    const c = collectionBeside(f), values = [...read.texts(f), ...(c ? [{ id: COLLECTION, label: "Collection", text: labelOf(c) }] : []), ...said.filter((x) => x.found).map((x) => ({ id: `f:${x.key}`, label: x.label, text: x.text(f, map) }))], seen = [f.name, labelOf(f), ...values.filter((v) => inSight(v.id)).map((v) => v.text)].join("\n");
+    const c = collectionBeside(f), values = [...read.texts(f), ...(c ? [{ id: COLLECTION, label: "Collection", text: labelOf(c) }] : []), ...said.filter((x) => x.found).map((x) => ({ id: `f:${x.key}`, label: x.label, text: x.text(f, map) }))], seen = [f.name, labelOf(f), tag?.(f)?.text ?? "", ...values.filter((v) => inSight(v.id)).map((v) => v.text)].join("\n");
     const v = matchingValue(q, seen, values.filter((x) => !inSight(x.id)));
     return v && <>{v.label}: <Highlight text={v.text} query={q} /></>;
   };
   const card = (f: FileRec): ReturnType<FileBrowserProps["card"]> => {
-    const coll = f.type === "collection" ? f : collectionOf(f, map), drawn = art.card(f), more = mark?.(f);
+    const coll = f.type === "collection" ? f : collectionOf(f, map), drawn = art.card(f), more = mark?.(f), own = tag?.(f)?.body(q);
     return {
-      name: labelOf(f), own: ownNameOf(f), query: q, meta: hiddenMatch(f, () => false) ?? (meta ? meta(f) : facts(f)), ...drawn, ...(more ? { badge: <>{drawn.badge}{more}</> } : {}),
+      name: labelOf(f), own: ownNameOf(f), query: q, meta: hiddenMatch(f, () => false) ?? (meta ? meta(f) : facts(f)), ...drawn, ...(more || own ? { badge: <>{drawn.badge}{own}{more}</> } : {}),
       tint: coll && !(inCollection && f.type === "photo") ? tintOf(coll) : undefined, mark: prefs.collectionMark, upload: uploadOf(f),
       title: f.type === "photo" && coll ? `In the collection “${labelOf(coll)}”` : undefined, nameEdit: naming.edit(f),
     };
   };
   const nameCell = (f: FileRec) => {
     const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(id === COLLECTION ? "coll" : id.startsWith("f:") ? id : `p:${id}`)), c = shown.has("coll") ? undefined : collectionBeside(f);
-    return <span className="st-name">{art.icon(f)}{c && <i role="img" className="st-dot" style={{ background: tintOf(c) }} title={`In the collection “${labelOf(c)}”`} aria-label={`In the collection “${labelOf(c)}”`} />}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}{mark && <span className="st-name__mark">{mark(f)}</span>}</span>;
+    return <span className="st-name">{art.icon(f)}{tag?.(f)?.body(q)}{c && <i role="img" className="st-dot" style={{ background: tintOf(c) }} title={`In the collection “${labelOf(c)}”`} aria-label={`In the collection “${labelOf(c)}”`} />}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}{mark && <span className="st-name__mark">{mark(f)}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
     const v = read.value(f, d);

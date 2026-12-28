@@ -178,6 +178,8 @@ td.sl-wxt__hot { background: var(--warning-tint) !important; }
 .slp-id { display: inline-block; min-width: 3ch; max-width: 100%; box-sizing: border-box; overflow: hidden; padding: 3px var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-sm); background: var(--surface-sunken); color: var(--text); font: var(--weight-bold) var(--font-size-sm)/1.2 var(--font-mono); font-variant-numeric: tabular-nums; text-align: center; white-space: nowrap; text-overflow: ellipsis; vertical-align: middle; }
 .slp-id--plain { border-style: dashed; background: transparent; color: var(--text-secondary); font-weight: var(--weight-regular); }
 .slp-id .oc-icon { margin-right: 3px; color: var(--warning); vertical-align: -1px; }
+/* Before a shot's name in the Files panel: the name gives way first, a long ID is cut. */
+.st-name > .slp-id { flex: none; max-width: 92px; }
 .sl-row:is(.is-done, .is-skipped) .slp-id { color: var(--text-secondary); font-weight: var(--weight-regular); }
 
 /* When a row is, what is wrong with it; between the rows now, the crew call, the sun's times and the waits. */

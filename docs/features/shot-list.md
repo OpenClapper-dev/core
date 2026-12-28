@@ -55,6 +55,8 @@ The Studio fetches again after an hour and keeps answers per tab. The tablet kee
 
 **What a shot is called.** By its label ([shown as](properties.md#shown-as)), in the rows, the plan's tooltips, the shot's sheet and when adding shots; its name then stands before the Set. The Set is the shot's own, else the one its scene plays in ([shots](shots.md)). Shots shown as their ID say it twice, in the pill and as the title: a long ID is cut in the pill.
 
+**Where shots are added** (the Studio's Files panel, the phone's Add shots) the ID stands as the same pill before the name, on the Studio's cards over the picture; the search finds by it and marks what it found in it. A shot without an ID has no pill there (it has no running number yet), nor has one whose ID is what it is called.
+
 **The ID.** Rows, cards, the plan and the shot's sheet show a shot's ID: a composed property shown on shots ([properties](properties.md#definitions-packagesmodelsrcpropertiests)), the first that should be unique, else the first in the catalogue (`idProperty`). A pill: thin outline, sunken, bold tabular digits (monospaced in the Studio; the UI font on the tablet, since Android's monospace has no bold face); a row that is done or skipped dims it, and an amber warning mark says "Another file has the same value" (`REPEATED_VALUE`, the words of both clients, also on the property itself). Without an ID (no such property, or no value) the running number "#9" in the same shape, dashed and muted.
 
 ## The filter and the order

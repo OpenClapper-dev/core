@@ -281,6 +281,8 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   const session = useRef<BrowserSession | null>(null), drops = useDropTargets();
   const [gap, setGap] = useState<{ line: { left: number; top: number; width: number; height: number }; layer: Element } | null>(null);
   const target: FilesTarget = { id: "list", where: "this list", takes: ["shot"], used: (id) => (has(id) ? 1 : 0), add: (ids) => addShots(ids) };
+  /** A shot's ID where shots are added; not where it is what the shot is called anyway. */
+  const idOf = (x: FileRec) => { const id = x.type === "shot" ? shotId(x, read) : null; return id && (id.repeated || id.text !== labelOf(x)) ? { text: id.text, body: (query: string) => <IdPill id={id} query={query} /> } : null; };
   const showFiles = () => setPanels(dockShow(panels, "files"));
   const rowEls = (el: Element) => [...el.querySelectorAll("tbody[data-sort]")];
   const free = whole && !sorted;
@@ -294,7 +296,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     plan={plan} strip={strip} call={callMin} noLight={!lightDef} />;
 
   const dockPanels: DockPanel[] = [
-    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="shots only" columns={["lists"]} session={session} /> },
+    { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="shots only" columns={["lists"]} tag={idOf} session={session} /> },
     { id: "props", title: "Properties", icon: "info", body: <RowProperties chosen={chosen} n={n} doc={doc} plan={plan} place={location ? labelOf(location) : null} files={files} map={map} projectId={projectId} short={short} problem={problemOf}
       onMinutes={setMinutes} onState={setState} onName={nameBlock} onOpen={openShot} onRemove={removeRows} onBlockAfter={addBlock} /> },
     { id: "day", title: "Day", icon: "sun", body: day },

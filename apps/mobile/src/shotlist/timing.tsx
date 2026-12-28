@@ -7,7 +7,7 @@ import {
   clockOf, crossed, fmtLeft, LIGHT_LABELS, MAX_BLOCK_NAME, MAX_MINUTES, parseClock, REPEATED_VALUE, slotProblem, windowsOf,
   type Budget, type DayMinutes, type Light, type Plan, type ShotListRow, type ShotState, type Slot,
 } from "@openclapper/model";
-import { Button, FIXED, Icon, IconButton, Input, makeStyles, num, RADIUS, Sheet, TimeField, type, useTheme, type IconName, type Palette } from "../ui";
+import { Button, FIXED, Highlight, Icon, IconButton, Input, makeStyles, num, RADIUS, Sheet, TimeField, type, useTheme, type IconName, type Palette } from "../ui";
 
 export const LIGHT_ICON: Record<Light | "any", IconName> = { dawn: "sunrise", golden: "sun-low", day: "sun", dusk: "sunset", night: "moon", any: "bulb" };
 export const lightLabel = (l: Light | null) => (l ? LIGHT_LABELS[l] : "Any time");
@@ -42,14 +42,14 @@ export function LightTag({ light, bare }: { light: Light | null; bare?: boolean 
  * mounted while its value changes, and Android keeps a removed border style and a removed label (React Native 0.86):
  * both are set in every state.
  */
-export function IdPill({ id, no, state = "left", big }: { id: { text: string; repeated: boolean } | null; no: number; state?: ShotState; big?: boolean }) {
+export function IdPill({ id, no, state = "left", big, query }: { id: { text: string; repeated: boolean } | null; no?: number; /** What a search is for, marked in it. */ query?: string; state?: ShotState; big?: boolean }) {
   const s = useStyles();
   const { c } = useTheme();
   const plain = id == null, text = id?.text ?? `#${no}`;
   return (
     <View style={[s.pill, big && s.pillBig, (plain || state === "skipped") && s.pillPlain, state === "done" && { backgroundColor: "transparent" }]}>
       {id?.repeated && <Icon name="warning" size={16} color={c.warnInk} />}
-      <Text style={[s.pillText, big && s.pillTextBig, (plain || state !== "left") && s.pillTextDim]} numberOfLines={1} accessibilityLabel={id?.repeated ? `${text}. ${REPEATED_VALUE}` : text}>{text}</Text>
+      <Text style={[s.pillText, big && s.pillTextBig, (plain || state !== "left") && s.pillTextDim]} numberOfLines={1} accessibilityLabel={id?.repeated ? `${text}. ${REPEATED_VALUE}` : text}><Highlight text={text} query={query} /></Text>
     </View>
   );
 }
