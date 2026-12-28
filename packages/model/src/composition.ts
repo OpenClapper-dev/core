@@ -52,7 +52,7 @@ export type CompositionHost = "composition" | "instance" | "template";
 /** What an extension puts on a composition, at a point of its plane and turned: a light. `data` is the extension's own. */
 export interface PartMark { id: string; x: number; y: number; rot?: number; data: unknown }
 /** One as it is read from a composition: its `id` with the placed compositions it lies in before it ("f1.l2"), how large it is there, and whether a placed one hides it. */
-export interface Mark extends PartMark { rot: number; part: string; k: number; bare: boolean }
+export interface Mark extends PartMark { rot: number; part: string; k: number; bare: boolean; /** The composition it is on, by its file, when that is one placed in the one that is read. */ on?: string }
 /** How marks are drawn: the letters' size in the composition's units (absent: as on a board), and how far the place is turned, so that names stay upright. */
 export interface Marking { letters?: number; turn?: number }
 /** How the marks of a composition are drawn where it is placed: their names as large as on any other place of the surface (`letters`: a share of its width), upright. Null: hidden there. `view`: the part of its plane in the place. */
@@ -331,7 +331,7 @@ export function drawings(files: Files, shown: readonly string[] = on): Drawings 
       if (!box) continue;
       const at = seated(o, box, 1);
       for (const x of d.objects) out.push({ ...seat(x, box, at, 1), id: `${o.id}.${x.id}`, opacity: x.opacity * o.opacity });
-      for (const m of d.marks) marks.push({ ...seatMark(m, box, at, 1), id: `${o.id}.${m.id}`, bare: m.bare || !!o.bare });
+      for (const m of d.marks) marks.push({ ...seatMark(m, box, at, 1), id: `${o.id}.${m.id}`, bare: m.bare || !!o.bare, on: m.on ?? o.file! });
       if (out.length > MOST) return null;
     }
     return { objects: out, box: boxOfDrawn(out), marks };

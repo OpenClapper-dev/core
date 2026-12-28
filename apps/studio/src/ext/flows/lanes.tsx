@@ -407,6 +407,9 @@ function MuteSolo({ tr, locked, onTrack }: { tr: FlowTrack; locked: boolean; onT
   );
 }
 
+/** The composition a track's light is on: the placed one, or one nested in it. */
+const placeOf = (t: FlowTrack) => t.on ?? t.from?.composition;
+
 /** Where a track stands (#426): " · on the stage" with one stage, " · on 2 of 3 stages" with several. */
 function onStages(flow: Flow, track: string): string {
   const all = flow.stages ?? [], n = all.filter((s) => s.lights.some((l) => l.track === track)).length;
@@ -479,11 +482,11 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
             {tr.offset && <span className="fl-offset" title="Intensity offset: added to every keyframe as it plays">{fmtOffset(tr.offset)}</span>}
             <MuteSolo tr={tr} locked={p.locked} onTrack={(fn) => p.onTrack(tr.id, fn)} />
           </div>
-          <button type="button" className="fl-label__kind" title="Open the track's panel" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
+          <button type="button" className="fl-label__kind" title="Open the track's panel" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{tr.on ? ` · ${p.nameOf(tr.on)}` : ""}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
           {tr.from ? <span className="fl-label__device">{tr.device ? dev?.name ?? "Device gone" : <><Icon name="ban" size={12} />No device: set in the composition</>}</span> : <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} disabled={p.locked}
             onChange={(id: string) => p.onTrack(tr.id, (t) => ({ ...t, device: id || null }))}
             options={[{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options]} />}
-          {p.clash && <span className="fl-clash" title="Mute one of them, or give one another device"><Icon name="warning" size={12} />{dev?.name ?? "Its device"} is also on {p.clash.map((t) => `“${t.name}”${t.from && t.from.composition !== tr.from?.composition ? ` of “${p.nameOf(t.from.composition)}”` : ""}`).join(", ")}: not driven</span>}
+          {p.clash && <span className="fl-clash" title="Mute one of them, or give one another device"><Icon name="warning" size={12} />{dev?.name ?? "Its device"} is also on {p.clash.map((t) => `“${t.name}”${t.from && placeOf(t) !== placeOf(tr) ? ` of “${p.nameOf(placeOf(t)!)}”` : ""}`).join(", ")}: not driven</span>}
           {link && power && <span className="fl-label__state">
             <ConnectionMark tone={link.tone} label={link.label} />
             {power.kind === "battery" && <span className="fl-label__power" title={`${power.from ? `Runs on ${power.from}` : "Its own battery"}${power.plugged ? ", on external power" : ""}${power.charge === undefined ? ": charge not known yet" : ""}`}>

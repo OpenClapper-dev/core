@@ -87,6 +87,8 @@ export interface FlowTrack {
   from?: { composition: string; light: string };
   /** Live only, never stored: its light came and the flow has done nothing with it yet; or its light is not there. */
   fresh?: true; gone?: true;
+  /** Live only: the composition its light is on, when that is one nested in the placed one. */
+  on?: string;
 }
 
 /**
@@ -632,7 +634,7 @@ export function parseFlowTracks(v: unknown, durationMs: number, isKind: (id: str
       if (tracks.some((x) => x.from?.composition === s.composition && x.from?.light === s.light)) return { error: `${where}: a composition's light has one track` };
       from = { composition: s.composition, light: s.light };
     }
-    if (t.fresh !== undefined || t.gone !== undefined) return { error: `${where}: what a track is live is not stored` };
+    if (t.fresh !== undefined || t.gone !== undefined || t.on !== undefined) return { error: `${where}: what a track is live is not stored` };
     tracks.push({ id: t.id, name: t.name.trim(), model: t.model, device: (t.device as string | null | undefined) ?? null, ...(t.muted === true ? { muted: true } : {}), ...(t.solo === true ? { solo: true } : {}), ...(t.offset ? { offset: t.offset as number } : {}), ...(t.color != null ? { color: t.color as number } : {}), keyframes, ...(locked ? { locked } : {}), ...(from ? { from } : {}) });
   }
   return { tracks };
