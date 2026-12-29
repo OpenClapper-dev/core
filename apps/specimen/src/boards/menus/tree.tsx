@@ -115,7 +115,7 @@ export function MenuBar({ menus, folded, open: first, focus, keys, button, as, f
   const tops: TopMenu[] = flat ? [{ id: "all", label: "Menu", entries: flat }] : folded ? [{ id: "all", label: "Menu", entries: menus.map((m) => ({ id: m.id, label: m.label, sub: m.entries })) }] : menus;
   const start = first && folded && !flat ? ["all", ...first] : first;
   const [open, setOpen] = useState<string[] | null>(start ?? null), [cursor, setCursor] = useState<string | null>(null), [ring, setRing] = useState<string | null>(focus ?? null);
-  const host = useRef<HTMLDivElement>(null), alone = useRef(false);
+  const host = useRef<HTMLDivElement>(null), alone = useRef(false), keys_ = useRef<(e: KeyboardEvent) => void>(() => {});
   const top = open ? tops.find((m) => m.id === open[0]) : undefined;
   const close = () => { setOpen(null); setCursor(null); };
   const show = (id: string, withKeys: boolean) => { const m = tops.find((x) => x.id === id)!; setOpen([id]); setRing(id); setCursor(withKeys ? usable(m.entries)[0]?.id ?? null : null); };
@@ -128,6 +128,8 @@ export function MenuBar({ menus, folded, open: first, focus, keys, button, as, f
     const down = (e: PointerEvent) => { if (!inside(e.target)) { close(); setRing(null); } };
     // Alt alone, pressed and let go, as in every desktop program: with another key it is that key's (Alt + 1 in the Script).
     const keydown = (e: KeyboardEvent) => {
+      // An open menu has the keys wherever the focus is: the entry that was clicked may be gone by now.
+      if (!inside(e.target)) keys_.current(e);
       if (flat) return;
       alone.current = e.key === "Alt" && !e.repeat;
       if (e.key === "F10" && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); if (inside(page.activeElement)) { close(); (page.activeElement as HTMLElement).blur(); setRing(null); } else focusTop(tops[0].id); }
@@ -156,6 +158,7 @@ export function MenuBar({ menus, folded, open: first, focus, keys, button, as, f
     else own = false;
     if (own) { e.preventDefault(); e.stopPropagation(); }
   };
+  keys_.current = (e) => { if (open) onKey(e); };
   return (
     <div ref={host} role={flat ? undefined : "menubar"} className={cx("mn-menubar", folded && "mn-menubar--folded")} onKeyDown={onKey} onPointerDown={(e) => e.stopPropagation()}>
       {/* The board takes Esc for itself unless something lies over the frame (FramePage looks for this class). */}
