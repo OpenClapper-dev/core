@@ -313,7 +313,7 @@ The card "Overlays" of the specimen app (`#/card/overlays`) shows one with subme
 **Finding in a text** (#709) is the other kind: the text stays as it is and one goes from match to match, as in a browser's find bar (the Script app's Find).
 
 - **One field**: `FindInput` of `@openclapper/design`: the field, "2 of 5" beside it ("No match"), then the previous and the next match (`chevron-up`, `chevron-down`). Enter and Shift + Enter in the field do the same, F3 and Shift + F3 (or Ctrl + G) also from the text; the tooltips take their keys from the shortcut table. After the last match comes the first.
-- **Every match has the look chosen for matched text**, the same as in a list, without the bold: the lines must not move. **The current one keeps that look and gets a box**, 2 px in `--text`, so it is told by its shape and not by another colour.
+- **Every match has the look chosen for matched text**, the same as in a list, without the bold: the lines must not move. **The current one keeps that look and gets a box**, 2 px in `--text`, so it is told by its shape and not by another colour. Marks and box take the colours of the ground the text stands on, not the window's theme (a script's white paper in the dark theme): the box lies inside the element that carries the paper's `data-theme`.
 - **The current match stays where it is** while the matches change. Each further letter searches from the place the search began at (what was in sight), not from where the last letter scrolled to; when the text changes, the box stays on its match, or goes to the next one when that is gone (`hitAt` in `packages/model`). Esc leaves the field with the match selected in the text.
 
 ## Text

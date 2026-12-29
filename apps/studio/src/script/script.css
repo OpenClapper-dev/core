@@ -4,7 +4,7 @@
 .sc-app__text { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sc-app__text[hidden] { display: none; }
 .sc-pane { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; background: var(--surface-sunken); container-type: inline-size; }
-.sc-page { box-sizing: border-box; width: min(100%, 85ch); min-height: 100%; margin: 0 auto; padding: 6em 10ch 40vh 15ch; background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: 15px; line-height: 1.35; }
+.sc-page { position: relative; box-sizing: border-box; width: min(100%, 85ch); min-height: 100%; margin: 0 auto; padding: 6em 10ch 40vh 15ch; background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: 15px; line-height: 1.35; }
 .sc-title { margin: 0 0 6em; text-align: center; }
 .sc-title h1 { margin: 2em 0 1.5em; font: inherit; font-weight: 700; text-transform: uppercase; }
 .sc-title p { margin: 0 0 1em; white-space: pre-wrap; }
@@ -45,7 +45,7 @@
   .sc-p--scene::before { left: -8ch; }
   .sc-p.is-aside::before { display: none; }
 }
-/* What Find found, in the look chosen for matched text (`.oc-match`); a highlight cannot be bold, and a script's lines must not move. The current one has a box around it (`outlineRange`). */
+/* What Find found, in the look chosen for matched text (`.oc-match`); a highlight cannot be bold, and a script's lines must not move. The current one has a box around it (`outlineRange`). Both stand in the page and take the paper's colours, not the window's. */
 ::highlight(sc-match) { background-color: var(--accent-tint); color: var(--text); text-decoration: underline 1px var(--accent); }
 [data-match="amber"] ::highlight(sc-match) { background-color: var(--match); color: var(--match-text); text-decoration: none; }
 .sc-at { position: absolute; z-index: 1; box-sizing: border-box; border: 2px solid var(--text); border-radius: 3px; pointer-events: none; }

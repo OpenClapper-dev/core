@@ -259,26 +259,26 @@ export function markRanges(view: Window & typeof globalThis, owner: object, all:
   const off = at && outlineRange(at);
   return () => { off?.(); mark(view, owner, "sc-match", []); };
 }
-/** A box around a range, one per line it runs over: a highlight can have a ground and a line under it, but no edge. It lies beside the text and follows it when the page gets another width. */
+/** A box around a range, one per line it runs over: a highlight can have a ground and a line under it, but no edge. It lies beside the text, on the page and not on the pane, so it takes the paper's colours (white paper in a dark theme), and follows the text when the page gets another width. */
 function outlineRange(at: Range): (() => void) | null {
-  const pane = at.startContainer.parentElement?.closest<HTMLElement>(".sc-pane");
-  if (!pane) return null;
+  const page = at.startContainer.parentElement?.closest<HTMLElement>(".sc-page");
+  if (!page) return null;
   let boxes: HTMLElement[] = [];
   const clear = () => { for (const b of boxes) b.remove(); boxes = []; };
   const draw = () => {
     clear();
-    const p = pane.getBoundingClientRect();
+    const p = page.getBoundingClientRect();
     boxes = [...at.getClientRects()].filter((r) => r.width > 0).map((r) => {
-      const b = pane.ownerDocument.createElement("i");
+      const b = page.ownerDocument.createElement("i");
       b.className = "sc-at"; b.setAttribute("aria-hidden", "true");
-      Object.assign(b.style, { left: `${r.left - p.left + pane.scrollLeft - 3}px`, top: `${r.top - p.top + pane.scrollTop - 2}px`, width: `${r.width + 6}px`, height: `${r.height + 4}px` });
+      Object.assign(b.style, { left: `${r.left - p.left - 3}px`, top: `${r.top - p.top - 2}px`, width: `${r.width + 6}px`, height: `${r.height + 4}px` });
       return b;
     });
-    pane.append(...boxes);
+    page.append(...boxes);
   };
   draw();
-  const sized = new (viewOf(pane).ResizeObserver)(draw);
-  sized.observe(pane);
+  const sized = new (viewOf(page).ResizeObserver)(draw);
+  sized.observe(page);
   return () => { sized.disconnect(); clear(); };
 }
 /** Marks every tag of the elements a surface shows, by category; without elements it takes the window's marks away. */
