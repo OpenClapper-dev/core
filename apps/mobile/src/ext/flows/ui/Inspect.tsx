@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, hsiCss, modelOf, optionShown, type Control, type Curve, type EffectId, type Value } from "@openclapper/ext-hardware";
-import { FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, setTrackFlag, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
-import { Button, catColor, Chip, Hint, HueSatField, Input, makeStyles, Seg, Slider, Toggle, type, useTheme } from "../../../ui";
+import { clashes, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, setTrackFlag, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { Banner, Button, catColor, Chip, Hint, HueSatField, Input, makeStyles, Seg, Slider, Toggle, type, useTheme } from "../../../ui";
 import type { HardwareDevice } from "../../hardware/library";
 
 /**
@@ -264,9 +264,10 @@ export function TrackInspect({ t, called, tracks, readout, devices, onChange, on
   const { c } = useTheme();
   const m = modelOf(t.model);
   const fits = devices.filter((d) => d.body.model === t.model);
-  const mine = group.groups.find((g) => g.tracks.includes(t.id));
+  const mine = group.groups.find((g) => g.tracks.includes(t.id)), other = clashes(tracks).get(t.id)?.[0];
   return (
     <View style={s.wrap}>
+      {other && <Banner kind="warn" title={`${devices.find((d) => d.id === t.device)?.name ?? "Its device"} is also on ${called(other)}`} meta="Neither track drives it until one is muted or gets another device." />}
       {t.from ? <Text style={s.label}>{called(t)}</Text> : <Part label="Name"><Input value={t.name} maxLength={60} onChangeText={(name) => onChange((x) => ({ ...x, name }))} /></Part>}
       <Text style={s.note}>{m ? `${m.brand} ${m.model}` : t.model}</Text>
       {t.from ? <Hint>A light of a composition: its name, colour and device are set there, in the Studio.</Hint> : <Part label="Drives">
