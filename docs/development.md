@@ -85,6 +85,28 @@ Worker tests (unit and route tests, see [testing](testing.md)): `pnpm -C apps/wo
 
 Agents can click through the Studio with the Playwright MCP: headless Chrome against `localhost:5173` (`pnpm dev` running). It is set up per machine, not in the repo: `claude mcp add playwright -- npx -y @playwright/mcp@latest --headless --isolated`, then `npx playwright install --with-deps chrome`. Snapshots land in `.playwright-mcp/` (gitignored). The phone app cannot be driven this way.
 
+## Export of a project
+
+`scripts/export-project.mjs` reads one project of an installation into a local folder: the source the maintained seed (#709) is made from. It only reads: apart from the sign-in it sends GET requests, and refuses anything else before it leaves (tested, `export-project.test.mjs`).
+
+```sh
+read -rs EXPORT_PASSWORD && export EXPORT_PASSWORD      # typed, not shown, not in the shell's history
+EXPORT_URL=https://staging.example.org EXPORT_EMAIL=you@example.org node scripts/export-project.mjs "Name of the project" [folder]
+```
+
+It signs in with an account that can see the project (viewer is enough), as the phone does. Address, e-mail and password come from the environment and are neither written nor printed. The folder is `seed-export/` when none is named (gitignored). **What it holds is private** (people, places, the photos' EXIF with their position) and this repository is public: nothing of it is committed as it is.
+
+| In the folder | What |
+| --- | --- |
+| `project.json` | The project (description, extensions, master timeline, picture), the server's release, how many files of each type, and `missing`: images that could not be fetched |
+| `files.json` | Every live file, internal ones and the Settings folder with the property definitions included: `type`, `body`, `refs`, `values` by property id, `container`, `internal_of`, and `path`, the names on the way to it; a photo's facts in `photo`; `images`, where its pictures are |
+| `photos/<id>/` | `thumbnail`, `preview`, `original`, as far as the server has them |
+| `renders/<id>/` | A drawing's stored picture and thumbnail |
+
+A second run fetches only what is not here yet, except the drawings' pictures. The recycle bin, checkpoints of scripts, devices and the account's home are left out. The session the sign-in makes is not ended (that would be a write); it runs out by itself.
+
+It is written for release v0.24.0, whose model is older (canvases, progressions, timelines and shot lists in their old shapes): the bodies are exported as they are, nothing is converted. It was tried on that release's Worker and on today's.
+
 ## The specimen app
 
 `make specimen` (`apps/specimen`, <http://localhost:5175>, no Worker needed) is two things:
