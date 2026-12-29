@@ -183,3 +183,7 @@ All MCs of a mesh network are reached through one Bluetooth connection, which ta
 ## Alt goes to a window's menus: not tried in Chrome on Windows (#709)
 
 Alt, pressed and let go alone, puts the keyboard on the focused window's first menu. The page takes both the press and the release (`preventDefault`), and that works in headless Chrome on Linux. Chrome on Windows also uses Alt alone, for its own menu button; whether it leaves the key to the page is to be tried there. F10 does the same and is the way out if it does not. A press of Alt that goes on with a drag, a click, the wheel or another key is never taken as one alone.
+
+## Alt and Ctrl in a drag: tried in headless Chrome on Linux only (#709)
+
+An earlier check found that Alt pressed during a drag did nothing. It was the code, not the browser: a clip on a track read Alt at the press only. Both keys are now read all through a drag of files and of clips; headless Chrome on Linux reports them with every move, and a press while the pointer rests is heard as a key. On a drawing surface (sketch, board, composition, stage) Alt still has to be held when the drag starts for a copy. Not tried: Chrome on Windows and macOS, and a Linux desktop whose window manager takes Alt with the mouse for itself; there the drag is begun first and Alt pressed after. In an extra OS window the keys are heard by the window the drag began in.

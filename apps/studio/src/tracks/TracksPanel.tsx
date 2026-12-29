@@ -94,7 +94,7 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
         doc.steps.begin(); clock.pause();
         stop = autoScroll(viewOf(p), () => { const r = p.getBoundingClientRect(), x = edgeSpeed(last.clientX, r.left + HEAD, r.right), y = edgeSpeed(last.clientY, r.top + 40, r.bottom); return x || y ? [{ el: p, x, y }] : []; }, go);
       },
-      move: (m) => { last = m; go(); },
+      move: (m) => { last = m; go(); }, keys: (m) => { last = m; go(); },
       drop: () => doc.steps.end(), cancel: () => doc.steps.cancel(), end: () => { stop(); setLine(null); },
     });
   };
@@ -108,14 +108,17 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
     const tap = () => { if (had && !more && sel.length > 1) ed.select([c.id]); if (!more && !clock.playing && (clock.now < c.at || clock.now > endOf(c))) ed.seek(c.at); };
     const ids = ed.free(next);
     if (readonly || !ids.includes(c.id)) { startDrag(e, { start: () => false, move: () => {}, tap }); return; }
-    const from = doc.now(), hold = holds(from, ids), copying = e.altKey, names = new Map(ids.map((x) => [x, newClip()]));
+    const from = doc.now(), hold = holds(from, ids), names = new Map(ids.map((x) => [x, newClip()]));
+    let was = false;
     drag(e, {
       tap,
       move: (by, m) => {
         const start = held(c.at + by, hold, m), end = held(endOf(c) + by, hold, m), dt = start.on || !end.on ? start.ms - c.at : end.ms - endOf(c), up = trackAt(m.clientY) - row;
         setLine(start.on ? { at: start.ms } : end.on ? { at: end.ms } : null);
+        // Alt copies, also when it is pressed on the way.
+        const copying = m.altKey;
         doc.change(() => (copying ? copied(from, names, dt, up) : moveClips(from, ids, dt, up, ed.together)));
-        if (copying) ed.select([...names.values()]);
+        if (copying !== was) { was = copying; ed.select(copying ? [...names.values()] : ids); }
       },
     });
   };
@@ -198,7 +201,7 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
     return { at: over && ed.together ? (ms < over.at + over.ms / 2 ? over.at : endOf(over)) : ms, into: null };
   };
   const onto = (t: Track, i: number): DropTarget => ({
-    accepts: (d) => !t.locked && ed.pictures(d).length > 0,
+    takes: (d, _mode, e) => { const n = t.locked ? 0 : ed.pictures(d).length; return !n ? null : spot(i, n, e).into ? "Fill the placeholder" : `Place on ${t.name}`; },
     onOver: (d, e) => setLine(e ? { at: spot(i, ed.pictures(d).length, e).at, track: t.id } : null),
     onDrop: (d, e) => { const ids = ed.pictures(d), to = spot(i, ids.length, e); setLine(null); if (to.into) ed.showIn(to.into, ids[0]); else ed.insertFiles(ids, { track: i, at: to.at }); },
   });

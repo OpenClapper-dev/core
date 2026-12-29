@@ -1,3 +1,5 @@
+import { likeEvent } from "./across.ts";
+
 /**
  * One drag with the pointer, from the press to its end. Every drag of the design system and the Studio runs on this, so
  * the rules hold everywhere (docs/design.md, "Drag and drop"): it starts after a few pixels, Esc or a lost pointer
@@ -8,6 +10,8 @@ export interface DragSession {
   /** The pointer has moved far enough. `false`: there is nothing to drag, forget the press. */
   start?: (e: PointerEvent) => boolean | void;
   move: (e: PointerEvent) => void;
+  /** Ctrl, Alt or Shift was pressed or let go while the pointer rests: the last move, with the keys as they are now. Without it the keys are read with the next move. */
+  keys?: (e: PointerEvent) => void;
   /** Released where it is. Not called when the drag was cancelled. */
   drop?: (e: PointerEvent) => void;
   /** Released before it was a drag: a click where it was pressed. */
@@ -28,6 +32,8 @@ export const DRAG_SLOP = 5;
 /** Inside something that is dragged, these keep the press for themselves. */
 const OWN = "input, textarea, select, [contenteditable], [data-nodrag], .oc-menu-host";
 
+const MODIFIER = new Set(["Control", "Alt", "Meta", "Shift"]);
+
 /** Whether a press may start a drag of the element: the main button, and not on a control that needs the press itself. */
 export const mayDrag = (e: PointerEvent) => e.button === 0 && !(e.target as Element).closest(OWN);
 
@@ -43,7 +49,7 @@ export const setDragCursor = (el: Element, cursor: DragCursor) => { el.ownerDocu
 export function startDrag(e: PointerEvent, s: DragSession): () => void {
   const el = e.currentTarget as Element, win = viewOf(el), root = el.ownerDocument.documentElement;
   const { pointerId, clientX: sx, clientY: sy } = e;
-  let on = false, over = false, asked = false;
+  let on = false, over = false, asked = false, last = e;
   /** A long press opened a menu meanwhile: the finger that is still down neither drags nor clicks what is under it. */
   const menu = () => asked && !!root.querySelector(".oc-menu");
   const ask = () => { asked = true; };
@@ -51,7 +57,7 @@ export function startDrag(e: PointerEvent, s: DragSession): () => void {
   const finish = () => {
     if (over) return;
     over = true;
-    win.removeEventListener("pointermove", move); win.removeEventListener("keydown", key, true); win.removeEventListener("contextmenu", ask, true);
+    win.removeEventListener("pointermove", move); win.removeEventListener("keydown", key, true); win.removeEventListener("keyup", held, true); win.removeEventListener("contextmenu", ask, true);
     if (on) delete root.dataset.ocDrag;
   };
   const cancel = () => { if (over) return; finish(); if (on) { s.cancel?.(); s.end?.(); } };
@@ -65,9 +71,18 @@ export function startDrag(e: PointerEvent, s: DragSession): () => void {
       on = true;
       root.dataset.ocDrag = s.cursor ?? "grabbing";
     }
+    last = m;
     s.move(m);
   };
-  const key = (k: KeyboardEvent) => { if (on && k.key === "Escape") { stopEvent(k); cancel(); } };
+  const key = (k: KeyboardEvent) => { if (on && k.key === "Escape") { stopEvent(k); cancel(); } else held(k); };
+  const held = (k: KeyboardEvent) => {
+    if (!on || !s.keys || !MODIFIER.has(k.key)) return;
+    // Alt alone would take Chrome to its own menu.
+    k.preventDefault();
+    if (k.repeat) return;
+    last = likeEvent(win, last, { ctrlKey: k.ctrlKey, altKey: k.altKey, metaKey: k.metaKey, shiftKey: k.shiftKey });
+    s.keys(last);
+  };
   // Kept until the button is up, also after Esc: that release is not a click either.
   const up = (u: PointerEvent) => {
     if (u.pointerId !== pointerId) return;
@@ -86,7 +101,7 @@ export function startDrag(e: PointerEvent, s: DragSession): () => void {
     win.removeEventListener("selectstart", stopEvent, true); win.removeEventListener("dragstart", stopEvent, true);
   };
   win.addEventListener("pointermove", move); win.addEventListener("pointerup", up); win.addEventListener("pointercancel", lost);
-  win.addEventListener("keydown", key, true); win.addEventListener("contextmenu", ask, true);
+  win.addEventListener("keydown", key, true); win.addEventListener("keyup", held, true); win.addEventListener("contextmenu", ask, true);
   win.addEventListener("selectstart", stopEvent, true); win.addEventListener("dragstart", stopEvent, true);
   return () => { if (over) return; finish(); if (on) s.end?.(); };
 }

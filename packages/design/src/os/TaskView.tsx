@@ -66,7 +66,7 @@ export function TaskView({ desks = [], current, aspect = 0.57, onDesk, onWindow,
   };
   // A desktop takes the windows it does not have yet.
   const dropProps = (id: string) => onMoveWindow ? drops.target(id, {
-    accepts: (d) => { const w = WINDOW.in(d); return w !== null && !desks.find((x) => x.id === id)?.windows.some((x) => x.id === w); },
+    takes: (d) => { const w = WINDOW.in(d), desk = desks.find((x) => x.id === id); return w !== null && desk && !desk.windows.some((x) => x.id === w) ? `Move to ${desk.label}` : null; },
     // The card goes away with its window: the keys stay with the task view.
     onDrop: (d) => { const w = WINDOW.in(d); if (!w) return; onMoveWindow(w, id); root.current?.focus({ preventScroll: true }); },
   }) : {};

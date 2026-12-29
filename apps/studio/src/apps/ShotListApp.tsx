@@ -365,7 +365,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
           </Banner>
         )}
         <div className={cx("sl-pane", drops.over === "list" && "is-drop")} {...drops.target("list", {
-          accepts: (d) => !!FILES.in(d)?.some((id) => map.get(id)?.type === "shot" && !has(id)),
+          takes: (d) => (FILES.in(d)?.some((id) => map.get(id)?.type === "shot" && !has(id)) ? "Add to the shot list" : null),
           // Where rows are hidden or sorted there is no gap to point at: the shots go to the end.
           onOver: (_d, e, el) => setGap(e && free && rows.length ? { line: insertAt(el, rowEls(el), e, "y").line, layer: layerOf(el) } : null),
           onDrop: (d, e, el) => { setGap(null); addShots(FILES.in(d)!, free && rows.length ? insertAt(el, rowEls(el), e, "y").index : rows.length); },

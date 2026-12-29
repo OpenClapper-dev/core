@@ -31,7 +31,7 @@ function Onto() {
   const files = SHOTS.slice(0, 4).filter((f) => !where[f]);
   const folder = (name: string, locked = false) => (
     <FileCard key={name} name={name} meta={locked ? "Takes nothing" : `${Object.values(where).filter((x) => x === name).length} shots`} art={<AppIcon kind="file" glyph={locked ? "lock" : "folder"} color={locked ? 12 : 5} size={36} />} dropTarget={drops.over === name}
-      {...drops.target(name, { accepts: (d) => !locked && SHOT.in(d) !== null, onDrop: (d) => { setWhere((w) => ({ ...w, ...Object.fromEntries(SHOT.in(d)!.map((id) => [id, name])) })); setSel([]); } })} />
+      {...drops.target(name, { takes: (d, mode) => (locked || !SHOT.in(d) ? null : `${{ move: "Move to", copy: "Copy to", link: "Link in" }[mode]} ${name}`), onDrop: (d) => { setWhere((w) => ({ ...w, ...Object.fromEntries(SHOT.in(d)!.map((id) => [id, name])) })); setSel([]); } })} />
   );
   const gap = (host: HTMLElement, e: PointerEvent) => insertAt(host, [...host.querySelectorAll(".sd-item")], e, "x");
   const thing = (f: string): Dragged => { const ids = sel.includes(f) ? sel : [f]; return SHOT.of(ids, { icon: ids.length > 1 ? <Icon name="files" /> : <AppIcon kind="file" glyph="slate" color={1} size={20} />, name: ids.length > 1 ? `${ids.length} files` : f, count: ids.length }); };
@@ -43,7 +43,7 @@ function Onto() {
           onClick={(e) => setSel((s) => (e.ctrlKey || e.metaKey ? (s.includes(f) ? s.filter((x) => x !== f) : [...s, f]) : [f]))} onPointerDown={(e) => dragThing(e, () => thing(f))} />)}
       </div>
       <div className={cx("sd-lane", drops.over === "lane" && "is-drop")} {...drops.target("lane", {
-        accepts: (d) => SHOT.in(d) !== null,
+        takes: (d) => (SHOT.in(d) ? "Add to the lane" : null),
         onOver: (_, e, host) => setLine(e && { at: gap(host, e).line, layer: layerOf(host) }),
         onDrop: (d, e, host) => { const at = gap(host, e).index; setLane((l) => [...l.slice(0, at), ...SHOT.in(d)!, ...l.slice(at)]); },
       })}>{lane.map((x, i) => <span key={`${x}${i}`} className="sd-item">{x}</span>)}</div>
@@ -63,7 +63,7 @@ function Demo() {
       <Sorted axis="grid" start={SHOTS} className="sd-grid" />
       <L>useSort · in a list that scrolls: near an edge it scrolls by itself, the wheel works too</L>
       <Sorted axis="y" start={LAYERS} className="sd-col sd-col--scroll" />
-      <L>dragThing, useDropTargets · onto a folder, or into a lane where a line marks the gap · Ctrl-click for several</L>
+      <L>dragThing, useDropTargets · onto a folder, or into a lane where a line marks the gap · the label says what a drop does, Ctrl and Alt change it (the demo moves all the same) · Ctrl-click for several</L>
       <Onto />
     </div>
   );

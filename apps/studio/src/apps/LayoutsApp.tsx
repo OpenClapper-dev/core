@@ -131,7 +131,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const barTarget = (where: "view" | "list", bar: string, axis: "x" | "y") => {
     const place = (d: Dragged, e: PointerEvent, host: HTMLElement) => insertAt(host, [...host.querySelectorAll<HTMLElement>("[data-ctl]")].filter((k) => k.dataset.ctl !== CONTROL.in(d)), e, axis);
     return drops.target(`${where}:${bar}`, {
-      accepts: (d) => !locked && CONTROL.in(d) !== null,
+      takes: (d) => (!locked && CONTROL.in(d) !== null ? `Move to ${latest.current[key].bars.find((b) => b.id === bar)?.name || "the bar"}` : null),
       onOver: (d, e, host) => setLine(e && { at: place(d, e, host).line, layer: layerOf(host) }),
       onDrop: (d, e, host) => {
         const ctl = CONTROL.in(d)!, { index } = place(d, e, host), all = latest.current[key].bars, it = all.flatMap((b) => b.items).find((i) => i.control === ctl);

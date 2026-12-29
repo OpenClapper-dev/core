@@ -403,12 +403,21 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 | Kind | Looks like | Use |
 | --- | --- | --- |
 | **Another order** | The item lifts, tilts and follows the pointer, the others make room, the release drops it in | `useSort("y" \| "x" \| "grid", onMove)`: a column, a row, items that wrap (#572). It scrolls the list near its edges and stays right while the list scrolls (#584). Always put `keys(i)` on what can be focused: Alt with an arrow moves the item, in a grid in all four directions |
-| **Onto a target** | A small card follows the pointer: icon and name, "12 files" for several. A target that takes it lights up (`is-drop`, `dropTarget`); in a lane or a list a line marks the gap. One that does not take it shows nothing | `dragKind` names what is dragged, `dragThing` starts it, `useDropTargets` makes the targets, `insertAt` finds the gap and its line, in a row, a column or items that wrap (`oc-drop-line`). Files in the Studio: `dragFiles` and `FILES` (`apps/studio/src/fileOps.tsx`) |
+| **Onto a target** | A small card follows the pointer: icon and name, "12 files" for several, and under it the label. A target that takes it lights up (`is-drop`, `dropTarget`); in a lane or a list a line marks the gap | `dragKind` names what is dragged, `dragThing` starts it, `useDropTargets` makes the targets, `insertAt` finds the gap and its line, in a row, a column or items that wrap (`oc-drop-line`). Files in the Studio: `dragFiles` and `FILES` (`apps/studio/src/fileOps.tsx`) |
 | **Both**: a list's item that can also go onto a target | The lifted item; over a target the small card | `useSort` with `ontoTargets(…)` as its `out` |
 | **A border** | The border itself, live | `useGrip` (a panel, a split), `dragBorder` (anything else with a border) |
 | **A rectangle** | The rectangle; what it touches is selected live | `useMarquee` |
 | **Along time** on tracks: a clip, its edge, a keyframe | The thing itself; a line marks what holds it, the others make room live | `startDrag` with `autoScroll` (`tracks/TracksPanel.tsx`): every move works out the whole body from the one the drag began with |
 | **Moving freely** on a surface, **scrubbing** a value | The thing itself | On a drawing surface `draw.drag` of the drawing module ([below](#drawing-surfaces)); elsewhere each its own for now |
+
+**A drag says what a drop does** (#709). Under whatever follows the pointer, a card or a lifted item, hangs a dark label (`DragLabel`): what a drop **here** does with the keys as they are.
+
+- **The keys: plain moves, Ctrl copies, Alt makes a link** (a shortcut). They are read all through the drag (`modeOf`, `DragSession.keys`): pressing or letting go of one changes the drop and the label at once, also while the pointer rests. A place that can do one thing only does that with any key, and says that.
+- **A target has one function for both**: `takes(thing, mode, e, el)` gives the sentence, or null when it does not take the thing, or not that way. So there is no place that takes something without saying what happens, and none that says something it does not do. Null asks what lies around it.
+- **The sentence** is a verb and the place, without quotes and full stop: "Move to Harbour", "Copy to Harbour", "Link in Harbour", "Link on Desktop", "Add to Rooftops" (a collection, a shot list, a shot's content), "Place on the stage", "Pin to the taskbar", "Move to the recycle bin". In an ordered list it is "Move here", or "Stays here" where a drop would change nothing. A panel: "Move beside Properties", "Move into the tabs of Files", "Detach".
+- **"Not here"** with the ban sign, where nothing takes it.
+- It is made by the utilities and drawn in the window the pointer is over. At the lower and the right edge card and label go to the pointer's other side, so they are read over the taskbar too.
+- **No label** where no card follows the pointer, because the thing itself shows what happens: a border, a rectangle, a clip on its track, moving on a drawing surface (there Alt drags a copy and Ctrl switches the snapping off), scrubbing, a window by its title bar.
 
 **Always**, and given by `startDrag`, on which all of them run (a drag with rules of its own starts there too, with `useLift` for the lifted item):
 - It starts after 5 px, so a click stays a click; a border at once.

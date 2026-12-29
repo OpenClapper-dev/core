@@ -53,6 +53,8 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Esc | Clear the selection |
 | Ctrl + click / Middle-click | On a Quick access entry, a folder or a collection: open it in a new window |
 | Drag | Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import |
+| Ctrl + drag | Copy to where it is dropped (also pressed on the way) |
+| Alt + drag | Make a shortcut where it is dropped (also pressed on the way) |
 | Right-click | Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin |
 | Right-click / Shift + F10 | On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit |
 
@@ -98,6 +100,8 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | ↓ | Select the icon below |
 | Click / Drag | Ctrl + click toggles, Shift + click adds; drag on the empty desktop to select with a rubber band |
 | Drag | Move the selected icons, each to a free cell · onto a folder icon: into that folder · onto the recycle bin: delete |
+| Ctrl + drag | Copy to where it is dropped |
+| Alt + drag | Make a shortcut where it is dropped |
 | Right-click | On an icon: open, rename, show in Files, recycle bin · on the desktop: new folder, new shortcut, arrange |
 
 ## Recycle bin

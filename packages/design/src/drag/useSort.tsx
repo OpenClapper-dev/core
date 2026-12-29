@@ -1,16 +1,18 @@
-import type { ComponentChildren, JSX } from "preact";
+import { Fragment, type ComponentChildren, type JSX } from "preact";
 import { createPortal } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { autoScroll, edgeSpeed, layerOf, mayDrag, scrollerOf, startDrag, viewOf } from "./session";
 import { across } from "./across";
+import { hangAt, MOVES, STAYS, underAt } from "./says";
+import { DragLabel } from "./things";
 import { dropIndex, keyIndex, shiftOf, unscrolled, type Box, type ListAt, type Point, type SortAxis } from "./order";
 
 export { moved, type SortAxis } from "./order";
 
 /** Where a dragged item can go besides its own list (`useSort`'s `out`; `ontoTargets` makes one for the drop targets). */
 export interface SortOut {
-  /** The pointer moved: whether it is over something that takes the item, so the list keeps its order. */
-  over: (from: number, e: PointerEvent) => boolean;
+  /** The pointer moved: what a drop there does, or null where the item has left the list and nothing takes it; the list keeps its order. undefined: the item is still the list's. */
+  over: (from: number, e: PointerEvent) => string | null | undefined;
   /** Released: whether it was taken. */
   drop: (from: number, e: PointerEvent) => boolean;
   /** What follows the pointer while it is over such a thing, in place of the lifted item, which would hide the mark under it. */
@@ -26,9 +28,20 @@ export interface SortOut {
  */
 export function useLift() {
   const [up, setUp] = useState<{ w: number; h: number; layer: Element } | null>(null);
-  const box = useRef<HTMLDivElement | null>(null), from = useRef<Element | null>(null), at = useRef<Point>({ x: 0, y: 0 }), grip = useRef<Point>({ x: 0, y: 0 });
-  // A card hangs beside the pointer, the item is held where it was gripped.
-  const put = () => { const el = box.current, by = el?.dataset.card ? { x: 0, y: 0 } : grip.current; if (el) { el.style.left = `${at.current.x - by.x}px`; el.style.top = `${at.current.y - by.y}px`; } };
+  const box = useRef<HTMLDivElement | null>(null), label = useRef<HTMLDivElement | null>(null), from = useRef<Element | null>(null), at = useRef<Point>({ x: 0, y: 0 }), grip = useRef<Point>({ x: 0, y: 0 });
+  // A card hangs beside the pointer with its label, the item is held where it was gripped and has the label under it.
+  const put = () => {
+    const el = box.current, says = label.current;
+    if (!el) return;
+    const view = viewOf(el), page = { w: view.innerWidth, h: view.innerHeight }, p = at.current;
+    const set = (x: HTMLElement, to: Point) => { x.style.left = `${to.x}px`; x.style.top = `${to.y}px`; };
+    if (el.dataset.card) { set(el, hangAt(p, { w: el.offsetWidth, h: el.offsetHeight }, page)); return; }
+    const to = { x: p.x - grip.current.x, y: p.y - grip.current.y };
+    set(el, to);
+    if (says) set(says, underAt(p, { left: to.x, top: to.y, width: el.offsetWidth, height: el.offsetHeight }, { w: says.offsetWidth, h: says.offsetHeight }, page));
+  };
+  // The label's words have changed, and with them its size.
+  useLayoutEffect(put);
   return {
     /** Lifts `el`, gripped where the press `e` was. */
     lift: (el: Element, press: Point) => { const r = el.getBoundingClientRect(); grip.current = { x: press.x - r.left, y: press.y - r.top }; at.current = press; from.current = el; setUp({ w: r.width, h: r.height, layer: layerOf(el) }); },
@@ -39,11 +52,10 @@ export function useLift() {
       setUp((was) => (was && was.layer !== layer ? { ...was, layer } : was));
     },
     land: () => setUp(null),
-    /** Rendered once by the list; draws the lifted item, or a small card in its place. */
-    ghost: (children: () => ComponentChildren, card?: ComponentChildren) => {
-      const ref = (el: HTMLDivElement | null) => { box.current = el; put(); };
-      return up && createPortal(card ? <div key="card" ref={ref} data-card="1" className="oc-dragcard-at">{card}</div> : <div key="item" ref={ref} className="oc-sort-ghost" style={{ width: up.w, height: up.h }}>{children()}</div>, up.layer);
-    },
+    /** Rendered once by the list; draws the lifted item, or a small card in its place, and under it what a drop does (null: nothing takes it here). */
+    ghost: (children: () => ComponentChildren, says: string | null, card?: ComponentChildren) => up && createPortal(card
+      ? <div key="card" ref={box} data-card="1" className="oc-dragcard-at">{card}<DragLabel says={says} /></div>
+      : <Fragment key="item"><div ref={box} className="oc-sort-ghost" style={{ width: up.w, height: up.h }}>{children()}</div><div ref={label} className="oc-dragcard-at"><DragLabel says={says} /></div></Fragment>, up.layer),
   };
 }
 
@@ -66,7 +78,7 @@ export function useLift() {
 export function useSort(axis: SortAxis, onMove: (from: number, to: number) => void, out?: SortOut) {
   const latest = useRef({ onMove, out });
   latest.current = { onMove, out };
-  const [drag, setDrag] = useState<{ from: number; to: number; away: boolean; boxes: Box[] } | null>(null);
+  const [drag, setDrag] = useState<{ from: number; to: number; /** What a drop outside the list does; undefined: it is in the list. */ away: string | null | undefined; boxes: Box[] } | null>(null);
   const lift = useLift();
   const stop = useRef<(() => void) | null>(null);
   useEffect(() => () => stop.current?.(), []);
@@ -76,11 +88,11 @@ export function useSort(axis: SortAxis, onMove: (from: number, to: number) => vo
     const item = (e.currentTarget.closest("[data-sort]") ?? e.currentTarget) as HTMLElement, list = item.parentElement!;
     const press = { x: e.clientX, y: e.clientY };
     const standing = (): ListAt => { const r = list.getBoundingClientRect(); return { x: r.left, y: r.top, scrollLeft: list.scrollLeft, scrollTop: list.scrollTop }; };
-    let boxes: Box[] = [], then: ListAt, last: PointerEvent = e, to = from, away = false, unscroll = () => {};
+    let boxes: Box[] = [], then: ListAt, last: PointerEvent = e, to = from, away: string | null | undefined, unscroll = () => {};
     const place = () => {
       const was = away;
-      away = latest.current.out?.over(from, last) ?? false;
-      const next = away ? from : dropIndex(boxes, from, unscrolled({ x: last.clientX, y: last.clientY }, then, standing()), axis);
+      away = latest.current.out?.over(from, last);
+      const next = away !== undefined ? from : dropIndex(boxes, from, unscrolled({ x: last.clientX, y: last.clientY }, then, standing()), axis);
       if (next !== to || away !== was) { to = next; setDrag({ from, to, away, boxes }); }
     };
     stop.current = startDrag(e, {
@@ -90,7 +102,7 @@ export function useSort(axis: SortAxis, onMove: (from: number, to: number) => vo
         lift.lift(item, press); setDrag({ from, to, away, boxes });
         const el = scrollerOf(list, axis === "x" ? "x" : "y");
         if (el) unscroll = autoScroll(viewOf(list), () => {
-          if (away) return [];
+          if (away !== undefined) return [];
           const r = el.getBoundingClientRect(), x = axis === "x", p = x ? last.clientX : last.clientY, by = edgeSpeed(p, x ? r.left : r.top, x ? r.right : r.bottom);
           // Only towards where it is dragged: an item picked up near an edge does not run off at once.
           return !by || (p - (x ? press.x : press.y)) * by <= 0 ? [] : [{ el, x: x ? by : 0, y: x ? 0 : by }];
@@ -101,6 +113,7 @@ export function useSort(axis: SortAxis, onMove: (from: number, to: number) => vo
         unscroll = () => { end(); doc.removeEventListener("scroll", place, true); };
       },
       move: (m) => { last = m; lift.move(m); place(); },
+      keys: (m) => { last = m; place(); },
       drop: (u) => { if (latest.current.out?.drop(from, u)) return; if (to !== from) latest.current.onMove(from, to); },
       end: () => { stop.current = null; unscroll(); latest.current.out?.end?.(); lift.land(); setDrag(null); },
     });
@@ -112,7 +125,7 @@ export function useSort(axis: SortAxis, onMove: (from: number, to: number) => vo
     const by = shiftOf(drag.boxes, drag.from, drag.to, i, axis);
     return { transform: `translate(${by.x}px, ${by.y}px)`, transition: "transform var(--dur) var(--ease)" };
   };
-  const ghost = (children: (from: number) => ComponentChildren) => drag && lift.ghost(() => children(drag.from), drag.away && out?.card?.(drag.from));
+  const ghost = (children: (from: number) => ComponentChildren) => drag && lift.ghost(() => children(drag.from), drag.away !== undefined ? drag.away : drag.to === drag.from ? STAYS : MOVES, drag.away !== undefined && out?.card?.(drag.from));
   /** Alt + an arrow moves item `i` one place; focus follows it. */
   const keys = (i: number) => (e: JSX.TargetedKeyboardEvent<HTMLElement>) => {
     const along = axis === "y" ? /^Arrow(Up|Down)$/ : axis === "x" ? /^Arrow(Left|Right)$/ : /^Arrow/;

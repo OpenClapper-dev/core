@@ -383,7 +383,7 @@ function Editor({ file, adds, devices, list, dock, count, onGone }: EditorProps)
                 {drag?.pane === p.id && lift.ghost(() => {
                   const it = p.items[drag.from], c = it && "control" in it && m ? remoteControls(m).find((x) => x.id === it.control) : null;
                   return it && <div className="hw-ritem"><span className="hw-ritem__grip"><Icon name="grip" size={14} /></span><span className="hw-ritem__name">{"off" in it ? it.label : "pick" in it ? it.label ?? (m ? it.pick.map((x) => switchLabel(m, x)).join(" / ") : "Group") : "tool" in it ? toolLabel(it) : c?.label ?? it.control}</span></div>;
-                })}
+                }, !drag.drop ? null : drag.drop.kind === "side" ? "Put beside it" : "Move here")}
               </div>
               {m && (
                 <div className="hw-row">

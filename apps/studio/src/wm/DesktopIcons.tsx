@@ -128,28 +128,29 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
     ops.dragFiles(e, map, () => { if (sel.includes(id)) return chosen; setSel([id]); return [map.get(id)!]; }, done);
   };
   const filesOf = (d: Dragged) => (ops.FILES.in(d) ?? []).map((id) => map.get(id)).filter((f): f is FileRec => !!f);
+  /** Icons of the desktop dragged on it: they get another place. */
+  const own = (d: Dragged) => !!grab.current && filesOf(d).length > 0 && filesOf(d).every((f) => cells.has(f.id));
   const desk = drops.target("desk", {
-    accepts: (d) => BIN_ICON.in(d) !== null || (!!desktop && filesOf(d).length > 0),
-    onDrop: (d, e) => {
+    takes: (d, mode) => (BIN_ICON.in(d) || (mode === "move" && own(d)) ? "Move here" : desktop ? ops.dropSays(root, map, filesOf(d), desktop.id, mode, "") : null),
+    onDrop: (d, e, _el, mode) => {
       const p = here(e), g = grab.current;
       if (BIN_ICON.in(d)) { place([[BIN, cellAt(grid, p.x - (g?.dx ?? CELL.w / 2), p.y - (g?.dy ?? CELL.h / 2))]]); return; }
       const dragged = filesOf(d);
-      if (g && dragged.every((f) => cells.has(f.id))) {
+      if (g && mode === "move" && own(d)) {
         // Icons of the desktop: each goes to the free cell nearest to its own drop spot.
         const dx = p.x - g.x, dy = p.y - g.y;
         place(dragged.map((f) => { const s = cellSpot(grid, cells.get(f.id)!); return [f.id, cellAt(grid, s.x + dx, s.y + dy)]; }));
         return;
       }
-      // Files from elsewhere move into the Desktop folder; their icons land around the drop point.
+      // Files from elsewhere go into the Desktop folder, copies and shortcuts are made there; their icons land around the drop point.
       const want = cellAt(grid, p.x - CELL.w / 2, p.y - CELL.h / 3);
-      void ops.moveFiles(root, all, dragged, desktop!.id).then((ok) => { if (ok) place(dragged.map((f) => [f.id, want])); });
+      void ops.dropFiles(root, map, dragged, desktop!.id, mode).then((ids) => { if (ids.length) place(ids.map((id) => [id, want])); });
     },
   });
   const dropInto = (target: FileRec | typeof BIN) => {
-    const taken = (d: Dragged) => filesOf(d).filter((f) => target === BIN || f.id !== target.id);
     return drops.target(target === BIN ? BIN : target.id, {
-      accepts: (d) => taken(d).length > 0,
-      onDrop: (d) => { if (target === BIN) remove(taken(d)); else void ops.moveFiles(root, all, taken(d), target.id).then((ok) => ok && setSel([])); },
+      takes: (d, mode) => (target !== BIN ? ops.dropSays(root, map, filesOf(d), target.id, mode, "") : filesOf(d).some((f) => !f.fixed) ? "Move to the recycle bin" : null),
+      onDrop: (d, _e, _el, mode) => { if (target === BIN) remove(filesOf(d)); else void ops.dropFiles(root, map, filesOf(d), target.id, mode).then((ids) => { if (ids.length && mode === "move") setSel([]); }); },
     });
   };
 

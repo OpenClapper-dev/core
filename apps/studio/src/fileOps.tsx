@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
-import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, fixedGlyph, type TreeNodeData } from "@openclapper/design";
+import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, fixedGlyph, type DropMode, type TreeNodeData } from "@openclapper/design";
 import { MAX_FILE_NAME, fileType, isCompositionType, placementError, systemDef } from "@openclapper/model";
 import { drawFollowers } from "./composition/pictures";
 import { instancesOf } from "./composition/read";
@@ -147,10 +147,11 @@ export function cameOrWent(root: Root, list: readonly FileRec[]) { if (root !== 
 /** Why these files cannot go into that container, before asking the server: the same rules, from the shared model. */
 export function moveError(files: readonly FileRec[], list: FileRec[], container: string | null, root: Root): string | null {
   const m = store.byId(files);
-  const into = container ? m.get(container) : null;
+  const into = container ? m.get(container) : null, above = new Set<string>();
+  for (let c = container; c && !above.has(c); c = m.get(c)?.container ?? null) above.add(c);
   for (const f of list) {
     if (f.fixed) return `The ${f.name} folder cannot be moved`;
-    if (container && store.subtree(files, f.id).has(container)) return "A folder cannot go inside itself";
+    if (above.has(f.id)) return "A folder cannot go inside itself";
     const t = fileType(f.type);
     const wrong = t && placementError(t, into ? { type: into.type, fixed: into.fixed } : null, root === "home" ? "home" : "project");
     if (wrong) return wrong[0].toUpperCase() + wrong.slice(1);
@@ -173,6 +174,46 @@ export async function moveFiles(root: Root, files: readonly FileRec[], list: Fil
     });
     return true;
   } catch (e) { toastError(e); return false; }
+}
+
+/** The files a drop on a container (null: the top level) takes, by what the keys make of it: a move, a copy, a shortcut there. */
+function droppable(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, mode: DropMode): FileRec[] {
+  const mine = list.filter((f) => !f.internal_of && f.id !== container), into = container ? files.get(container) : null;
+  if (!mine.length || (container && !into)) return [];
+  if (mode === "link") {
+    const t = fileType("shortcut");
+    return t && !placementError(t, into ? { type: into.type, fixed: into.fixed } : null, root === "home" ? "home" : "project") ? mine.filter((f) => targetOf(f, files)) : [];
+  }
+  const to = mode === "move" ? mine.filter((f) => f.container !== container) : mine;
+  return moveError([...files.values()], to, container, root) ? [] : to;
+}
+/** What dropping files on a container does, for the drag's label; null: it takes none of them, or not this way. One rule for Files, its tree and path, and the desktop. */
+export function dropSays(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, mode: DropMode, rootLabel: string): string | null {
+  if (!droppable(root, files, list, container, mode).length) return null;
+  const into = container ? files.get(container) : null, where = into ? labelOf(into) : rootLabel;
+  if (mode === "link") return `Link ${into?.fixed === "desktop" ? "on" : "in"} ${where}`;
+  return mode === "copy" ? `Copy to ${where}` : `${into?.type === "collection" ? "Add" : "Move"} to ${where}`;
+}
+/** Drops files on a container, as `dropSays` said. Returns the ids of what stands there now for it, in the files' order; none when nothing did. */
+export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, mode: DropMode): Promise<string[]> {
+  const all = [...files.values()], taken = droppable(root, files, list, container, mode), made: FileRec[] = [];
+  if (!taken.length) return [];
+  if (mode === "move") return (await moveFiles(root, all, taken, container)) ? taken.map((f) => f.id) : [];
+  const had = new Set(files.keys());
+  // One after the other: each copy's name is chosen beside the ones made before it.
+  for (const f of taken) {
+    if (mode === "copy") { try { made.push(await store.duplicate(f, { container })); } catch (e) { toastError(e); break; } continue; }
+    const t = targetOf(f, files), s = t && (await makeShortcut(root, all, t, container));
+    if (s) made.push(s);
+  }
+  const own = made.filter((f) => !had.has(f.id));
+  if (own.length) {
+    const into = container ? files.get(container) : null, where = into ? `“${labelOf(into)}”` : "the top level", what = taken.length === 1 ? `“${labelOf(taken[0])}”` : count(own.length);
+    toast(mode === "copy" ? `${what} copied to ${where}` : `${own.length === 1 ? "Shortcut" : "Shortcuts"} to ${what} made ${into?.fixed === "desktop" ? "on" : "in"} ${where}`, {
+      action: { label: "Undo", onClick: () => void store.bin(root, own.map((f) => f.id)).catch(toastError) },
+    });
+  }
+  return made.map((f) => f.id);
 }
 
 /** Makes an internal file a file of the project, after asking. Returns whether it is one now. */
