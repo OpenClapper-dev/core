@@ -13,10 +13,12 @@ export interface FrameProps extends Omit<AppFrameProps, "toolbar"> {
 }
 const keep = (app: string, c: BarChoice) => { const { [app]: _was, ...others } = getPrefs().toolbars; setPrefs({ toolbars: Object.keys(c).length ? { ...others, [app]: c } : others }); };
 
-export function Frame({ app, bar = [], ...frame }: FrameProps) {
+/** An app's bar as the account has it, for what draws a frame itself (`FileBrowser`). */
+export function useBar(app: string, first: readonly string[]): NonNullable<AppFrameProps["toolbar"]> {
   const key = useContext(WindowBarContext) ? app : `${app}-phone`, { toolbars } = usePrefs();
-  return <AppFrame checkName={nameCheck} {...frame} toolbar={{ first: bar, choice: toolbars[key] ?? {}, onChange: (c) => keep(key, c) }} />;
+  return { first, choice: toolbars[key] ?? {}, onChange: (c) => keep(key, c) };
 }
+export function Frame({ app, bar = [], ...frame }: FrameProps) { return <AppFrame checkName={nameCheck} {...frame} toolbar={useBar(app, bar)} />; }
 
 /** The end of every file's File menu, always in this order: Rename, Duplicate, `more`, Move to the recycle bin. */
 export const fileCommands = ({ duplicate, bin, more = [] }: { duplicate?: () => void; bin?: () => void; more?: CommandEntry[] }): CommandEntry[] => [

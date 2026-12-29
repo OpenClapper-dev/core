@@ -1,5 +1,5 @@
 // The file browser (docs/design.md, "The file browser"): as a window of its own, and docked in another one.
-import { AppIcon, Button, FileBrowser, moved, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Tree, type BrowserSection, type DockLayout, type FileBrowserProps, type IconName, type TreeNodeData } from "@openclapper/design";
+import { BAR_GAP, AppIcon, Button, FileBrowser, moved, PropertyList, PropertyRow, PropertySection, SearchInput, Segmented, Tree, type BrowserSection, type DockLayout, type FileBrowserProps, type IconName, type TreeNodeData } from "@openclapper/design";
 import { matchesSearch } from "@openclapper/model";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
@@ -65,7 +65,7 @@ function Window() {
   return (
     <div style={{ ...box, height: 420 }}>
       <FileBrowser {...props} inspector={one ? <About x={one} /> : <p style={{ padding: 12, margin: 0, color: "var(--text-secondary)" }}>Nothing selected</p>}
-        frame={{ kind: "window", slate: { kind: "app", glyph: "folder", color: 5 }, name: "Files", action: <Button size="sm" variant="primary" icon="plus" label="New" />,
+        frame={{ kind: "window", slate: { kind: "app", glyph: "folder", color: 5 }, name: "Files", menus: [{ id: "file", label: "File", entries: [{ id: "new", label: "New folder", icon: "plus", button: { text: "New", primary: true } }] }], toolbar: { first: [BAR_GAP, "new"], choice: {}, onChange: () => {} }, search: props.tools,
           dock: { layout, onLayoutChange: setLayout, onReset: () => setLayout(PANELS) }, panels: { places: { id: "places", title: "Folders", icon: "folder" }, inspector: { id: "info" } } }} />
     </div>
   );

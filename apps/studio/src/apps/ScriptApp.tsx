@@ -31,7 +31,7 @@ import { ReviewBar, ReviewBody, useReview, type Applied, type Reviewing } from "
 import { doneWords } from "../script/reviewText";
 import { Scenes } from "../script/Scenes";
 import { takeScript } from "../script/rescue";
-import { ReadText, ScriptText, type TagKeys } from "../script/ScriptText";
+import { ReadText, ScriptText, usePaper, type TagKeys } from "../script/ScriptText";
 import { markRanges, type ScriptSurface } from "../script/surface";
 import { keyFor, tip } from "../shortcuts";
 import { useUser } from "../user";
@@ -47,9 +47,8 @@ export function ScriptApp(p: AppProps) {
   const picker = useRef<HTMLInputElement>(null);
   if (p.win.resource?.type === "script") return <ScriptView {...p} />;
   const open = (f: FileRec) => wm.setResource(p.win.id, { type: "script", id: f.id });
-  const action = <><Button size="sm" icon="upload" title="A Fountain or plain text file" onClick={() => picker.current?.click()}>Import…</Button>
-    <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts({ project: p.projectId }, files, null, open); }} /></>;
-  return <StartScreen winId={p.win.id} projectId={p.projectId} type="script" action={action} setTitle={p.setTitle} setRoute={p.setRoute} />;
+  const field = <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts({ project: p.projectId }, files, null, open); }} />;
+  return <StartScreen winId={p.win.id} projectId={p.projectId} type="script" adds={[{ id: "import", label: "Import a Fountain or text file…", icon: "upload", button: { text: "Import…" }, run: () => picker.current?.click() }]} setTitle={p.setTitle} setRoute={p.setRoute}>{field}</StartScreen>;
 }
 
 function ScriptView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
@@ -208,6 +207,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   const numbers = (to: typeof lockNumbers) => { doc.apply({ elements: to(doc.now.current.body.elements), sel: doc.now.current.sel }, "", false); doc.settle(); };
   const titlePage = () => openDialog((shut) => <TitleDialog title={doc.now.current.body.title ?? {}} close={shut} onSave={(t) => { const { title: _, ...rest } = doc.now.current.body; doc.change(Object.keys(t).length ? { title: t, ...rest } : rest); }} />);
 
+  const [paper, setPaper] = usePaper();
   const toFind = () => { const i = box.current?.querySelector("input"); i?.focus(); i?.select(); };
   const only = (fn: () => unknown) => () => { if (!editing) return false; void fn(); };
   useKeys(bind("script", {
@@ -244,6 +244,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       { id: "find-prev", label: "Previous match", kbd: key("findPrev"), disabled: away || !hits.length, run: () => find(-1) },
     ] },
     { id: "view", label: "View", entries: [
+      { id: "paper", label: "Paper", icon: "file", value: paper, pick: setPaper, options: [{ value: "white", label: "White always" }, { value: "theme", label: "Follow the theme" }] }, "-",
       { id: "scene-prev", label: "To the scene before", icon: "arrow-up", kbd: key("prevScene"), disabled: away || !scenes.length, run: () => step(-1) },
       { id: "scene-next", label: "To the next scene", icon: "arrow-down", kbd: key("nextScene"), disabled: away || !scenes.length, run: () => step(1) },
     ] },
@@ -264,7 +265,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       bar={review ? [] : ["undo", "redo", "element", BAR_GAP, "checkpoint"]}
       search={review ? undefined : <span ref={box} className="sc-find"><FindInput value={q} onChange={search} count={hits.length} at={n} onStep={find} onLeave={leaveFind}
         tips={{ find: tip("Find", "script", "find"), prev: tip("Previous match", "script", "findPrev"), next: tip("Next match", "script", "findNext") }} /></span>}
-      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 260, right: 300, bottom: 220 }, panels: review ? [] : [
+      dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zones: review ? [] : undefined, zoneSizes: { left: 260, right: 300, bottom: 220 }, panels: [
         { id: "scenes", title: "Scenes", icon: "scene", body: <Scenes scenes={scenes} current={current} marks={links.broken ? links.marks : undefined} onMenu={links.broken ? (s, e) => { const file = links.sceneFile(s.id), set = s.heading.place ? links.fileOf("set", s.heading.place) : null; contextMenu(e, [file && { id: "file", label: "Show the scene in Files", icon: "folder-open", run: () => showInFiles(file, links.map) }, file && { id: "shot", label: "New shot", icon: "slate", run: () => void newShotIn(file) }, set && { id: "set", label: `Open “${labelOf(set)}”`, icon: "home", run: () => openFile(set, links.map) }]); } : undefined} onGo={go} onMove={editing ? (a, b) => { const now = doc.now.current.body.elements, to = moveScene(now, a, b), i = to.findIndex((e) => e.id === scenes[a].id); doc.apply({ elements: to, sel: caret(Math.max(0, i), 0) }, "", false); doc.settle(); doc.surface.current?.reveal({ i, at: 0 }, true); } : undefined} /> },
         { id: "checkpoints", title: "Checkpoints", icon: "flag", body: <Checkpoints f={f} {...points} editing={lock.editing} looking={looking?.c.id ?? null} naming={naming} onNaming={setNaming} onLook={(c) => void look(c)} onBack={(c) => void back(c)} onSet={() => void checkpoint()} onBreak={(c) => void breakDown(c)} onUndo={() => { if (last) void undoBreakdown(last.id, true); }} who={(id) => (id ? nameOf(id) : "Someone")} /> },
         { id: "elements", title: "Elements", icon: "tag", body: <Elements links={links} onGo={(p) => goPlace(p.i, p.from, p.to)} onTag={editing ? (at) => { const now = doc.now.current.body.elements; doc.apply({ elements: tagPlaces(now, at.filter((m) => now[m.i] === els[m.i]), "character"), sel: doc.now.current.sel }, "", false); doc.settle(); } : undefined} /> },

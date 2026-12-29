@@ -2,23 +2,24 @@
 // lenses and aspect ratios are tried on it as frames that stay on the photo. The app gives it the photo and the way
 // to the next one; the phone's web view mounts it alone (embed.tsx).
 import { useEffect, useRef, useState } from "preact/hooks";
-import { OldFrame, Button, colorCss, cx, DropdownMenu, dockShow, EmptyState, PropertyList, SavedMark, Segmented, ToolbarSpacer, type DockSheets, type FrameMenuItem } from "@openclapper/design";
+import { BAR_GAP, colorCss, commandsOf, cx, dockShow, EmptyState, PropertyList, SavedMark, Segmented, type Command, type CommandMenu, type DockSheets, type MenuEntry } from "@openclapper/design";
 import { newId } from "@openclapper/draw";
 import { focalsOf, framesOf, keepOnPhoto, photoAspect, TAKEN, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
-import { sketchFromPhoto } from "../fileOps";
+import { binFiles, duplicateFile, sketchFromPhoto } from "../fileOps";
 import * as store from "../files";
-import { toastError } from "../hosts";
+import { fileCommands, Frame, historyCommands } from "../Frame";
 import { bind, useKeys } from "../keys";
 import { imageUrl } from "../media";
 import { download } from "../pages";
 import { presetsIn } from "../optics";
 import { useEditorPanels, usePanels } from "../panels";
+import { useAppView } from "../prefs";
 import { PhotoFactsSections } from "../photoParts";
 import { PresetFlow, type draftOf } from "../PresetFlow";
-import { tip } from "../shortcuts";
+import { keyFor, tip } from "../shortcuts";
 import { centreAll, changed, copyOf, newFrame, type Photo } from "./edit";
 import { usePhotoFrames } from "./frames";
 import { addMenu, FrameProperties, frameMenu, FramesPanel, type FrameActs } from "./FramesPanel";
@@ -70,7 +71,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
   const photo: Photo = { width: p.width, height: p.height, angle_of_view: p.angle_of_view, frame: p.frame, frames: doc.frames, taken_hidden: doc.takenHidden };
   const frames = framesOf(photo), presets = presetsIn(files), bodies = new Map<string, PresetBody>(presets.map((x) => [x.id, x.body]));
   const [sel, setSel] = useState<string | null>(null);
-  const [mode, setMode] = useState<ViewMode>("outline");
+  const [mode, setMode] = useAppView<ViewMode>("photo", "frames", "outline");
   const [compare, setCompare] = useState(false);
   const [drawing, setDrawing] = useState(false);
   const [naming, setNaming] = useState<string | null>(null);
@@ -143,37 +144,36 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
   const facts = <div className="st-info"><PropertyList>{cur ? <FrameProperties key={cur.id} photo={photo} f={cur} presets={presets} acts={acts} draft={draft} /> : <PhotoFactsSections f={f} map={map} frames={framing ? null : { list: frames, open: () => onFraming(true) }} />}</PropertyList></div>;
   const panes = look.all, cols = Math.ceil(Math.sqrt(panes.length));
   const covers = cur && look.all.find((t) => t.frame.id === cur.id);
+  const off = !framing, taken = cur?.id === TAKEN, key = (a: Parameters<typeof keyFor<"framing">>[1]) => keyFor("framing", a), eye = (a: Parameters<typeof keyFor<"photo">>[1]) => keyFor("photo", a), blind = !src || comparing;
+  const addable = addMenu(photo, presets).map((e): MenuEntry => ("id" in e && e.id ? { ...e, items: undefined, run: () => acts.add(e.id) } : (e as MenuEntry)));
+  const sketch: Command = { id: "make-sketch", label: "Make a sketch", icon: "brush", button: { text: true }, run: () => void sketchFromPhoto(f, map) };
+  const menus: CommandMenu[] = [
+    ...(hosted ? [] : [{ id: "file", label: "File", entries: [sketch, { id: "original", label: "Download the original", icon: "download", disabled: !p.stored.original, run: saveOriginal }, ...fileCommands({ duplicate: () => void duplicateFile(f), bin: () => void binFiles({ project: projectId }, [f]) })] } satisfies CommandMenu]),
+    { id: "edit", label: "Edit", entries: historyCommands({ can: draft.canUndo, run: () => draft.undo() }, { can: draft.canRedo, run: () => draft.redo() }, { undo: key("undo"), redo: key("redo") }, off) },
+    { id: "view", label: "View", entries: [
+      !hosted && { id: "mode", label: "Mode", inline: true, value: framing ? "framing" : "photo", pick: (v) => onFraming(v === "framing"), options: [{ value: "photo", label: "Photo" }, { value: "framing", label: "Framing", kbd: eye("framing") }] }, "-",
+      { id: "zoom-in", label: "Zoom in", icon: "plus", kbd: eye("zoomIn"), disabled: blind, run: view.zoomIn }, { id: "zoom-out", label: "Zoom out", icon: "minus", kbd: eye("zoomOut"), disabled: blind, run: view.zoomOut },
+      { id: "zoom-fit", label: "Fit the photo", icon: "collapse", kbd: eye("fit"), disabled: blind, run: view.reset, button: { draw: () => (blind ? null : <button type="button" className="dr-zoomer__now" title={tip("Fit the photo", "photo", "fit")} onClick={view.reset}>{Math.round(view.scale * 100)} %</button>) } },
+      { id: "zoom-full", label: "100 %", icon: "expand", kbd: eye("full"), disabled: blind, button: { text: "1:1" }, run: () => void view.full() }, "-",
+      { id: "shown", label: "Frames shown as", icon: "frame", disabled: off || comparing, value: mode, pick: (v) => { setMode(v as ViewMode); setDrawing(false); }, options: MODES, button: { draw: () => <Segmented label="Frames shown as" disabled={off || comparing} value={mode} onChange={(v) => { setMode(v as ViewMode); setDrawing(false); }} options={MODES} /> } },
+      { id: "compare", label: "Compare", icon: "columns", kbd: key("compare"), checked: compare, disabled: off || (!compare && look.all.length < 2), button: { text: true }, run: () => setCompare(!compare) },
+      ...(list ? ["-" as const, { id: "prev", label: "Previous photo", icon: "chevron-left" as const, kbd: eye("prev"), disabled: list.at <= 0, run: () => list.step(-1) }, { id: "next", label: "Next photo", icon: "chevron-right" as const, kbd: eye("next"), disabled: list.at < 0 || list.at >= list.count - 1, run: () => list.step(1) }] : []),
+    ] },
+    { id: "frame", label: "Frame", entries: [
+      { id: "frame-new", label: "New frame", icon: "plus", disabled: off, button: { text: "Frame" }, items: commandsOf(addable) }, "-",
+      { id: "frame-rename", label: "Rename", icon: "edit", kbd: key("rename"), disabled: off || !cur || taken, run: () => { if (cur) rename(cur.id); } },
+      { id: "frame-duplicate", label: "Duplicate", icon: "copy", kbd: key("duplicate"), disabled: off || !cur, run: () => { if (cur) acts.duplicate(cur.id); } },
+      { id: "frame-link", label: "Link their centres", icon: "link", checked: linked, disabled: off || !frames.length, run: () => link(!linked) }, "-",
+      { id: "frame-remove", label: "Delete", icon: "trash", danger: true, kbd: key("remove"), disabled: off || !cur || taken, run: () => { if (cur) acts.remove(cur.id); } },
+    ] },
+  ];
+  const zooms = hosted ? ["zoom-fit"] : ["zoom-out", "zoom-fit", "zoom-in", "zoom-full"], frameBar = framing ? ["undo", "redo", "frame-new"] : [];
   return (
     <>
-      <OldFrame hosted={hosted} slate={fileSlate(f)} name={f.name} file={f.id} onRename={hosted ? undefined : (to) => store.rename(f, to).catch(toastError)}
+      <Frame app="photo" slate={fileSlate(f)} name={f.name} onRename={(to) => store.rename(f, to)} menus={menus}
         saved={framing || draft.state !== "saved" ? <SavedMark state={draft.state} /> : undefined}
-        tools={(
-          <>
-            {list && <><Button size="sm" variant="quiet" icon="chevron-left" label={tip("Previous photo", "photo", "prev")} disabled={list.at <= 0} onClick={() => list.step(-1)} />
-              <Button size="sm" variant="quiet" icon="chevron-right" label={tip("Next photo", "photo", "next")} disabled={list.at < 0 || list.at >= list.count - 1} onClick={() => list.step(1)} /></>}
-            {src && !comparing && hosted && <Button size="sm" variant="quiet" icon="zoom-out" aria-label="Fit the photo" title="Fit the photo" onClick={view.reset}><span className="oc-num">{Math.round(view.scale * 100)} %</span></Button>}
-            {src && !comparing && !hosted && <span className="dr-zoomer">
-              <Button size="sm" variant="quiet" icon="minus" label={tip("Zoom out", "photo", "zoomOut")} onClick={view.zoomOut} />
-              <button type="button" className="dr-zoomer__now" title={tip("Fit the photo", "photo", "fit")} onClick={view.reset}>{Math.round(view.scale * 100)} %</button>
-              <Button size="sm" variant="quiet" icon="plus" label={tip("Zoom in", "photo", "zoomIn")} onClick={view.zoomIn} />
-              <Button size="sm" variant="quiet" title={tip("100 %", "photo", "full")} onClick={() => view.full()}>1:1</Button>
-            </span>}
-          </>
-        )}
-        views={hosted ? undefined : <Segmented label="Mode" value={framing ? "framing" : "photo"} onChange={(v) => onFraming(v === "framing")} options={[{ value: "photo", label: "Photo", icon: "image" }, { value: "framing", label: "Framing", icon: "frame", title: tip("Framing", "photo", "framing") }]} />}
-        action={hosted || framing ? undefined : <Button size="sm" icon="brush" onClick={() => void sketchFromPhoto(f, map)}>Make a sketch</Button>}
-        menu={hosted ? [] : [...(framing ? [{ id: "sketch", label: "Make a sketch", icon: "brush", run: () => void sketchFromPhoto(f, map) } as FrameMenuItem] : []), { id: "download", label: "Download the original", icon: "download", disabled: !p.stored.original, run: saveOriginal }]}
-        second={framing ? (
-          <>
-            <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "framing", "undo")} disabled={!draft.canUndo} onClick={() => draft.undo()} />
-            <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "framing", "redo")} disabled={!draft.canRedo} onClick={() => draft.redo()} />
-            <DropdownMenu size="sm" icon="plus" label="Frame" items={addMenu(photo, presets)} onSelect={acts.add} />
-            {drawing && <span className="oc-meta">Drag a rectangle on the photo</span>}
-            <ToolbarSpacer />
-            <Button size="sm" variant="quiet" icon="columns" selected={compare} aria-pressed={compare} title={tip("Compare", "framing", "compare")} disabled={!compare && look.all.length < 2} onClick={() => setCompare(!compare)}>Compare</Button>
-            {!comparing && <Segmented label="View mode" value={mode} onChange={(v) => { setMode(v as ViewMode); setDrawing(false); }} options={MODES} />}
-          </>
-        ) : undefined}
+        bar={[...(list ? ["prev", "next"] : []), ...zooms, ...frameBar, BAR_GAP, ...(framing ? ["compare", "shown"] : []), "mode", ...(framing ? [] : ["make-sketch"])]}
+        options={drawing ? <span className="oc-meta">Drag a rectangle on the photo</span> : undefined}
         dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, sheets, zoneSizes: { right: framing ? 340 : 300, bottom: 300 }, panels: [
           ...(framing ? [{ id: "frames", title: "Frames", icon: "frame" as const, body: <PropertyList><FramesPanel photo={photo} draft={draft} frames={frames} presets={presets} sel={sel} naming={naming} acts={acts} linked={linked} onLinked={link} /></PropertyList> }] : []),
           { id: "facts", title: "Properties", icon: "info", body: facts },
@@ -195,7 +195,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
               drawn: (r) => add(newFrame(newId("f"), doc.frames.length, { kind: "rect", w: Math.max(0.01, r.w), h: Math.max(0.01, r.h), cx: r.x + r.w / 2, cy: r.y + r.h / 2 })),
             } : null} />
           )}
-      </OldFrame>
+      </Frame>
       {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} onCreated={flow.done} onClose={() => setFlow(null)} />}
     </>
   );

@@ -1,4 +1,3 @@
-import { useState } from "preact/hooks";
 import { Button, Chip, List, ListRow, Popover, type IconName } from "@openclapper/design";
 import type { FilterField, FilterGroup } from "@openclapper/model";
 import type { FileRec } from "./api";
@@ -22,7 +21,9 @@ export interface FilterState {
  * The Filter button of a file browser and, beside it, the filter in force as a chip to remove (#574). The button opens
  * the filters that are ready to pick, the saved ones, the file types and the rules; the list behind follows as they change.
  */
-export function FilterMenu({ filter, fields, types, ready = [], filters, matching, onGroup, onTypes, onPick, onReady, onClear, onSave }: {
+export function FilterMenu({ filter, fields, types, ready = [], filters, matching, onGroup, onTypes, onPick, onReady, onClear, onSave, open, onOpen: setOpen }: {
+  /** Whether it is open: View › Filter… opens it too. */
+  open: boolean; onOpen: (open: boolean) => void;
   filter: FilterState;
   fields: FilterField[];
   /** The types that can be picked, where the list holds several. */
@@ -41,7 +42,6 @@ export function FilterMenu({ filter, fields, types, ready = [], filters, matchin
   /** Saves to the filter file it came from, else as a new one; absent where no filter can be kept (the account home). */
   onSave?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
   const { group, saved, changed } = filter, rules = ruleCount(group), on = rules > 0 || filter.types.length > 0 || !!saved;
   // Picked from the menu or built the same by hand: it has the ready one's name as long as its rules are those.
   const as = saved || filter.types.length ? undefined : ready.find((r) => JSON.stringify(r.group) === JSON.stringify(group));

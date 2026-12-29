@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BREAKDOWN_TYPES, definitionsAmong, isBreakdownType, systemDef, type BreakdownType } from "@openclapper/model";
-import { dockShow, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Places, runEntry, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { BAR_GAP, commandsOf, dockShow, Button, Chip, EmptyState, FileBrowser, Places, Segmented, type Command, type CommandEntry, type CommandMenu, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { remember, remembered, useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
@@ -10,6 +10,7 @@ import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, 
 import { hasWindow, kindOf, makeableIn, newEntries, newSubmenu, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
+import { useBar } from "../Frame";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { keyFor } from "../shortcuts";
@@ -26,7 +27,7 @@ import { useUser } from "../user";
 import { pinsOf, togglePin as togglePinIn } from "../wm/Taskbar";
 import * as wm from "../wm/wm";
 import { templateFilters } from "../composition/facts";
-import { useBin } from "./BinView";
+import { BIN_BAR, useBin } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
@@ -140,9 +141,10 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const path = store.pathOf(all, here);
   const modeLabel = mode === "collections" ? "Collections" : mode === "loose" ? "Not in a collection" : `All ${plural.toLowerCase()}`;
 
+  const place = inBin ? "Files · Recycle bin" : `${plural} · ${b.saved ? labelOf(b.saved) : here ? labelOf(map.get(here)!) : mode === "folders" || mode === "all" ? rootLabel : modeLabel}`;
+  const bar = useBar("files", ["filter", BAR_GAP, "collections", "view", "import", "new", ...(only ? [`new-${only}`] : [])]), binToolbar = useBar("bin", BIN_BAR);
   useEffect(() => {
-    const place = here ? labelOf(map.get(here)!) : mode === "folders" || mode === "all" ? rootLabel : modeLabel;
-    setTitle(inBin ? "Files · Recycle bin" : `${plural} · ${b.saved ? labelOf(b.saved) : place}`);
+    setTitle(place);
     const name = media ? "photos" : typed ? entry : home ? "home" : "";
     setRoute(inBin ? "bin" : b.saved && !typed ? `filter/${b.saved.id}` : [name, here].filter(Boolean).join("/"));
   }, [entry, mode, nav, home, here, rootLabel, here && map.get(here)?.name, b.saved?.name]);
@@ -379,26 +381,68 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
     ...(mode === "folders" ? path : openColl ? [openColl] : []).map((f) => ({ id: f.id, label: labelOf(f) })),
   ];
   const crumbTo = (id: string) => (id === "root" ? null : id);
-  // The bin has its own list, toolbar and status bar, in the same window.
-  const { status: binStatus, tools: binTools, ...binBar } = trash.frame;
+  // ---- The window's menus: what the right-click menus offer, for what is selected.
+  const one = chosen.length === 1 ? chosen[0] : null, none = !chosen.length, photos = photosIn(chosen), is = (...types: string[]) => !!one && types.includes(one.type), pinned = !!one && pins.some((p) => "file" in p && p.file === one.id);
+  const key = (a: Parameters<typeof keyFor<"files">>[1]) => keyFor("files", a);
+  const single = only ? makeable.map((m): Command => ({ id: `new-${m.type}`, label: `New ${kindOf(m.type).label.toLowerCase()}`, icon: "plus", button: { text: true, primary: true }, run: () => void make(m.type) })) : [];
+  const places: CommandEntry[] = [
+    { id: "parent", label: "Up to the folder above", icon: "arrow-up", kbd: key("parent"), disabled: inBin || !here, run: () => { if (here) go({ folder: mode === "folders" ? map.get(here)?.container ?? null : null }); } },
+    { id: "search", label: "Search", icon: "search", kbd: key("search"), button: false, disabled: inBin, run: () => b.search.current?.querySelector("input")?.focus() },
+    { id: "quick", label: "Quick access", items: [{ id: "go-files", label: "Folders", icon: "folder", button: false, run: () => enter("files") }, ...QUICK.map((q): Command => ({ id: `go-${q.id}`, label: q.label, icon: q.icon, button: false, run: () => enter(q.id) }))] },
+    broken && { id: "go-breakdown", label: "Breakdown", items: breakdown().map((q) => ({ id: `go-${q.id}`, label: q.label, icon: q.icon, button: false, run: () => enter(q.id) })) },
+    { id: "go-bin", label: "Recycle bin", icon: "trash", button: false, disabled: inBin, run: goBin },
+  ];
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      ...(only ? single : [{ id: "new", label: "New", icon: "plus", disabled: !news.length, button: { text: true, primary: true }, items: commandsOf(news) } satisfies Command]),
+      (!only || only === "script") && { id: "import", label: media ? "Import photos…" : only ? "Import a script…" : "Import photos or a script…", icon: "upload", disabled: home, button: { text: "Import" }, run: () => picker.current?.click() }, "-",
+      { id: "open", label: "Open", icon: "external", kbd: key("open"), disabled: !one, run: () => { if (one) open(one); } },
+      { id: "open-window", label: "Open in a new window", icon: "window", kbd: key("newWindow"), disabled: !one || !kindOf(one.type).holds, run: () => { if (one) windowOf.place(one.id, one.home); } },
+      { id: "from", label: "Make from it", disabled: !one, items: [
+        { id: "make-sketch", label: "Sketch", icon: "brush", disabled: !is("photo") || home, run: () => { if (one) void ops.sketchFromPhoto(one, map); } },
+        { id: "make-frames", label: "Framing", icon: "frame", disabled: !is("photo") || home, run: () => { if (one) ops.openFraming(one); } },
+        { id: "make-shot", label: "Shot of the scene", icon: "slate", disabled: !is("scene") || home, run: () => { if (one) void ops.newShotIn(one); } },
+        { id: "make-folder", label: "Folder inside", icon: "folder-plus", disabled: !is("folder") || !one || !makeableIn(one, home).some((m) => m.type === "folder"), run: () => { if (one) void newInside(one); } },
+        { id: "make-shortcut", label: "Shortcut on the desktop", icon: "shortcut", disabled: home || !desktop || !one || is("shortcut"), run: () => { if (one && desktop) void ops.makeShortcut(root, all, { file: one }, desktop.id); } },
+      ] }, "-",
+      { id: "file-rename", label: "Rename", icon: "edit", kbd: key("rename"), disabled: !one || !!one.fixed, run: () => { if (one) b.naming.rename(one); } },
+      { id: "duplicate", label: "Duplicate", icon: "copy", disabled: !one || !!one.fixed, run: () => { if (one) void ops.duplicateFile(one); } },
+      { id: "move", label: "Move", disabled: none, items: [
+        { id: "move-to", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, all, chosen, rootLabel) },
+        { id: "move-top", label: "To the top level", icon: "arrow-up", disabled: chosen.every((x) => x.container === null), run: () => void ops.moveFiles(root, all, chosen, null) },
+        { id: "move-desktop", label: "To the desktop", icon: "desktop", disabled: home || !desktop || chosen.every((x) => x.container === desktop.id), run: () => { if (desktop) void ops.moveFiles(root, all, chosen, desktop.id); } },
+      ] },
+      { id: "pin", label: "Pinned to the taskbar", icon: "pin", checked: pinned, disabled: home || !one, run: () => { if (one) togglePin(one); } },
+      { id: "original", label: "Download the original", icon: "download", disabled: !is("photo") || !one?.photo?.stored.original, run: () => { if (one) download(imageUrl(one.id, "original"), one.name); } }, "-",
+      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: key("remove"), disabled: none || chosen.every((x) => !!x.fixed), run: () => { void ops.binFiles(root, chosen); b.clear(); } },
+    ] },
+    { id: "edit", label: "Edit", entries: [
+      { id: "all", label: "Select everything listed", icon: "check", kbd: key("all"), disabled: !b.ids.length, run: () => b.setSel(b.ids) }, { id: "none", label: "Clear the selection", kbd: key("clear"), disabled: none, run: b.clear }, "-",
+      { id: "collect", label: "Group into a collection…", icon: "layers", disabled: home || !photos.length, run: () => void groupInto(root, all, photos).then(b.clear) },
+      { id: "add-to", label: "Add to collection…", icon: "plus", disabled: home || !photos.length, run: () => addToCollection(root, all, photos) },
+      { id: "take-out", label: "Remove from the collection", icon: "arrow-up", disabled: home || !photos.some((x) => collectionOf(x, map)), run: () => void takeOut(root, all, photos).then(b.clear) },
+      { id: "ungroup", label: "Ungroup", disabled: !is("collection"), run: () => { if (one) void ungroup(root, all, one); } },
+    ] },
+    { id: "view", label: "View", entries: [
+      ...b.viewCommands({ lanes: !home, map: mapped }),
+      b.view === "lanes" && !home && { id: "lanes", label: "Lanes", items: [
+        { id: "lanes-by", label: "By", inline: true, button: false, value: b.laneBy?.id ?? null, pick: (by) => setLanes({ ...lanes, by }), options: b.laneDefs.map((d) => ({ value: d.id, label: d.name })) }, "-",
+        { id: "lanes-dir", label: "Lanes", inline: true, button: false, value: lanes.dir, pick: (dir) => setLanes({ ...lanes, dir: dir as LanesLayout["dir"] }), options: [{ value: "columns", label: "Side by side" }, { value: "rows", label: "Stacked" }] }, "-",
+        { id: "lanes-empty", label: "Hide empty lanes", checked: !!lanes.hideEmpty, run: () => setLanes({ ...lanes, hideEmpty: !lanes.hideEmpty }) },
+      ] }, "-", ...places,
+    ] },
+  ];
+  // The bin has its own list, menus and status bar, in the same window; from it one can go on to any place.
+  const { status: binStatus, search: binSearch, menus: binMenus, ...binBar } = trash.frame;
   return (
-    <FileBrowser {...b.listing} places={sidebar} inspector={inBin ? trash.inspector : <FileInspector b={b} root={root} projectId={projectId} rootLabel={rootLabel} title={here ? labelOf(byId(here)) : mode === "folders" ? rootLabel : modeLabel} open={open} />} tools={inBin ? binTools : b.tools} instead={inBin ? trash.list : undefined} other={other} empty={empty} item={item}
+    <FileBrowser {...b.listing} places={sidebar} inspector={inBin ? trash.inspector : <FileInspector b={b} root={root} projectId={projectId} rootLabel={rootLabel} title={here ? labelOf(byId(here)) : mode === "folders" ? rootLabel : modeLabel} open={open} />} instead={inBin ? trash.list : undefined} other={other} empty={empty} item={item}
       frame={{
-        kind: "window", slate: appSlate("files"), name: plural, ...(inBin ? binBar : { action: (
-          <>
-            {!home && (!only || only === "script") && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" aria-label={media ? "Import photos" : only ? "Import a script" : "Import photos or a script"} onClick={() => picker.current?.click()}><span className="st-wide">Import</span></Button>}
-            {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {kindOf(m.type).label.toLowerCase()}</Button>)
-              : news.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={news} onSelect={(id) => { runEntry(news, id); }} />}
-            <input ref={picker} type="file" accept={media ? IMAGE_TYPES : only === "script" ? SCRIPT_FILES : `${IMAGE_TYPES},${SCRIPT_FILES}`} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
-          </>
-        ) }),
+        kind: "window", slate: appSlate("files"), name: place, ...(inBin ? { ...binBar, menus: [...binMenus, { id: "view", label: "View", entries: places }], toolbar: binToolbar, search: binSearch } : { menus, toolbar: bar, search: <>
+          {b.windowSearch(bar)}
+          <input ref={picker} type="file" accept={media ? IMAGE_TYPES : only === "script" ? SCRIPT_FILES : `${IMAGE_TYPES},${SCRIPT_FILES}`} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
+        </> }),
         dock: { layout: panels, onLayoutChange: setPanels, onReset: resetPanels }, panels: { places: { id: "nav", title: "Folders", icon: "folder" }, inspector: { id: "info" } },
       }}
-      views={!inBin && <>
-        {b.groupMenu}
-        {b.collectionSwitch}
-        {b.viewSwitch({ lanes: !home, map: mapped })}
-      </>}
       path={{
         items: crumbs, onNavigate: (id) => { go({ folder: crumbTo(id) }); },
         itemProps: (id) => (mode === "folders" ? { ...dropTarget(`crumb-${id}`, crumbTo(id)), className: on(`crumb-${id}`) ? "is-drop" : undefined } : undefined),

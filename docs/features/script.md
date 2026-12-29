@@ -71,6 +71,8 @@ One flowing page in the usual layout, 60 characters of action to a line, in the 
 
 **Scenes**, the panel at the left, lists the headings with number, place, INT/EXT and time; the one with the caret is marked. A click goes there. Dragging one (or Alt with an arrow) moves the scene: its heading with everything up to the next.
 
+**The paper** is white in both themes (View › Paper › White always; the page then takes the light theme's colours, its tags and matches included), or follows the theme. The choice is kept with the account and holds for a checkpoint and a breakdown's review too (#709).
+
 **The title page** is written in a dialog (File › Title page…) and stands above the text.
 
 **Properties** shows the counts, the characters with how often they speak, and the script's properties.

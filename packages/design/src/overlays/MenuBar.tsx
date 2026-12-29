@@ -5,7 +5,7 @@ import type { IconName } from "../core/glyphs";
 import { useView } from "../core/view";
 import { cx } from "../util";
 import { Floating } from "./Floating";
-import { entryOf, keepCaret, Menu, runEntry, staysOpen, type MenuEntry } from "./Menu";
+import { entryOf, Menu, runEntry, staysOpen, type MenuEntry } from "./Menu";
 import { useMenuKeys } from "./menuKeys";
 import { stepBack, useStepBack } from "./stepBack";
 
@@ -97,7 +97,8 @@ export function MenuBar({ menus, folded, active = true, ruler }: MenuBarProps) {
     e.preventDefault(); e.stopPropagation();
   };
   return (
-    <div ref={host} role="menubar" className="oc-menubar" onKeyDown={onKey} onMouseDown={keepCaret}>
+    // The mouse leaves the keyboard where it is: closed again, the next key is the window's, not the row's.
+    <div ref={host} role="menubar" className="oc-menubar" onKeyDown={onKey} onMouseDown={(e) => e.preventDefault()}>
       {tops.map((m) => (
         <button key={m.id} type="button" data-top={m.id} role="menuitem" aria-haspopup="menu" aria-expanded={open?.id === m.id} aria-label={folded ? m.label : undefined} title={folded ? m.label : undefined}
           className={cx("oc-menubar__top", folded && "oc-menubar__top--icon")} tabIndex={(at && tops.some((x) => x.id === at) ? at : first) === m.id ? 0 : -1}

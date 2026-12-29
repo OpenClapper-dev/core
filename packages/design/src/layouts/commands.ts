@@ -70,6 +70,9 @@ export function menuEntries(entries: readonly CommandEntry[]): MenuEntry[] {
   }));
 }
 
+/** Entries of a context menu as commands: a window's menu offers the same. */
+export const commandsOf = (entries: readonly MenuEntry[]): CommandEntry[] => entries.map((e): CommandEntry => (e.separator ? "-" : e.heading != null ? { heading: e.heading } : e.items ? { ...e, items: commandsOf(e.items) } : e));
+
 /** Every command that can be a button, those in submenus too, in the order of the menus. */
 export function toolsOf(menus: readonly CommandMenu[]): Tool[] {
   const out: Tool[] = [], seen = new Set<string>();

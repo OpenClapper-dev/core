@@ -54,13 +54,12 @@ export function timelineFromRoute(rest: string) {
 
 /**
  * A timeline, or the project's master timeline (the order of its timelines, #426: one app); opened
- * without one, the start screen of the project's timelines, with the master in its toolbar.
+ * without one, the start screen of the project's timelines, with the master in its File menu.
  */
 export function TimelineApp(p: AppProps) {
   if (p.resource?.type === "master") return <MasterApp {...p} />;
   if (p.resource) return <TimelineView {...p} />;
-  const master = <Button size="sm" variant="quiet" icon="film" title="The order of the project's timelines" onClick={() => wm.setResource(p.win.id, MASTER)}>Master timeline</Button>;
-  return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" action={master} setTitle={p.setTitle} setRoute={p.setRoute} />;
+  return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" adds={[{ id: "master", label: "Open the master timeline", icon: "film", button: { text: "Master timeline" }, run: () => { wm.setResource(p.win.id, MASTER); } }]} setTitle={p.setTitle} setRoute={p.setRoute} />;
 }
 /** The master timeline as a window's resource: one per project, so one id stands for it. */
 export const MASTER = { type: "master", id: "master" } as const;

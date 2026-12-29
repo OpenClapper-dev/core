@@ -6,8 +6,8 @@ import "../hardware/hardware.css";
 import "./flows.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  OldFrame, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Slider, Spinner, Switch, ToolbarSpacer,
-  cx, dockShow, useDropTargets, type Dragged, type DockLayout, type DockPanel, type SavedState,
+  BAR_GAP, Banner, Button, Dialog, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Select, Spinner, Switch,
+  cx, dockShow, useDropTargets, type Command, type CommandMenu, type Dragged, type IconName, type DockLayout, type DockPanel, type SavedState,
 } from "@openclapper/design";
 import { DrawInspector, DrawLayers, freeOf, History, newId as newDrawId, toEdit, toStore, useDraw, useDrawView, type Steps } from "@openclapper/draw";
 import { detached, roomOf, seated } from "@openclapper/model";
@@ -20,6 +20,7 @@ import { StartScreen } from "../../apps/StartScreen";
 import { fileSlate } from "../../fileKinds";
 import { binFiles, duplicateFile, openFile } from "../../fileOps";
 import * as store from "../../files";
+import { fileCommands, Frame, historyCommands } from "../../Frame";
 import { confirm, contextMenu, openDialog, prompt, toast, toastError } from "../../hosts";
 import { bind, useKeys } from "../../keys";
 import { keyFor, tip } from "../../shortcuts";
@@ -36,7 +37,7 @@ import { bodyOf } from "./facts";
 import { LightGroups, CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, SelectionInspect, TrackInspect } from "./inspect";
 import { keyOf, Lanes, leadOf, markKey, markOf, splitKey } from "./lanes";
 import { requestRun, useRun } from "./run";
-import { useFlowView, useFolded, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
+import { useFlowView, useFolded, useKeyframeSize, useAxisFocus, useLevelStep, useStageLayout, useTrackHeight, useZoom, HEIGHT_MAX, HEIGHT_MIN, VIEW_LABELS, ZOOM_MAX, ZOOM_MIN, type FlowView } from "./view";
 import { Customize, usePanelHides } from "./customize";
 import { clamp01, LIGHT, LightInspect, moveTogether, NO_SEL, PaperDialog, PlacePalette, placeLight, STAGE_CELL, STAGE_HINTS, STAGE_UNIT, StagePane, stagePaper, type StagePhoto, type StageSel } from "./stage";
 import type { BrowserSession } from "../../browser";
@@ -68,12 +69,21 @@ function FlowView({ win, projectId, setTitle, setRoute, focused, close }: AppPro
 }
 
 const compositionSlate = fileSlate({ type: "composition" } as FileRec);
-const PANELS: DockLayout = { left: { tabs: ["files", "place", "layers"], collapsed: true }, right: { dir: "col", kids: [{ tabs: ["properties"] }, { tabs: ["view"] }] } };
+const PANELS: DockLayout = { left: { tabs: ["files", "place", "layers"], collapsed: true }, right: { tabs: ["properties"] } };
 
 /**
  * One flow: the document under the edit lock (saved a moment after each change), the player shared with the device,
  * Live (the devices follow the playhead and every edit while stopped), running on the device, and the editing.
  */
+/** The groups the lights move through at once (#518), as the devices report them while it is open. `body`: the flow as it is now. */
+function GroupsDialog({ body, nameOf, close }: { body: () => FlowBody; nameOf: (device: string) => string | undefined; close: () => void }) {
+  const hw = useHardware(), b = body(), proxy = !!hw.state;
+  return <Dialog fixed title="Light groups" onClose={close}>
+    <LightGroups groups={groupsGlance(hw.state?.groups, (b.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(b, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), nameOf)} proxy={proxy} on={hw.state?.groupsOn !== false}
+      onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
+  </Dialog>;
+}
+
 function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; winId: string; active: boolean; close: () => void }) {
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
@@ -478,6 +488,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     setSel(new Set());
   };
   const toggleStage = () => setStageLayout({ ...stageLayout, on: !stageLayout.on });
+  const selectAll = () => select([...body.tracks.filter((t) => !t.gone).flatMap((t) => t.keyframes.map((k) => keyOf(t.id, k.id))), ...(body.markers ?? []).map((m) => markKey(m.id))]);
   useKeys(bind("flows", {
     stageToggle: () => toggleStage(),
     play: () => play(),
@@ -493,7 +504,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     stageDuplicate: onStage(draw.keys.duplicate), stageGroup: onStage(draw.keys.group), stageUngroup: onStage(draw.keys.ungroup), stageType: onStage(draw.keys.type),
     stageFront: onStage(draw.keys.front), stageForward: onStage(draw.keys.forward), stageBackward: onStage(draw.keys.backward), stageBack: onStage(draw.keys.back),
     stageZoomIn: onStage(stageView.zoomIn), stageZoomOut: onStage(stageView.zoomOut), stageFit: onStage(stageView.reset),
-    all: () => select([...body.tracks.filter((t) => !t.gone).flatMap((t) => t.keyframes.map((k) => keyOf(t.id, k.id))), ...(body.markers ?? []).map((m) => markKey(m.id))]),
+    all: () => selectAll(),
     clear: () => { if (!sel.size && !tile && !trackPick && !onStageSel && draw.tool === "select") return false; draw.setTool("select"); setSel(new Set()); setTile(null); setTrackPick(null); setStageSel(NO_SEL); },
   }), active);
 
@@ -648,49 +659,6 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     </div>
   );
 
-  // How the tracks are shown (#426): a dock panel of its own, so it can stand at a side (stacked) or below (in a row)
-  // instead of taking the width of the bar; the bar keeps only editing and playing.
-  const viewPanel = (
-    <div className="fl-view">
-      <div className="fl-view__row">
-        <Popover trigger={<Button size="sm" variant="quiet" icon="eye" iconAfter="chevron-down">View</Button>}>
-          <div className="fl-menu">
-            {(Object.keys(VIEW_LABELS) as (keyof FlowView)[]).map((k) => <Switch key={k} checked={view[k]} disabled={k === "tagsSelected" && !view.tags} onChange={(on: boolean) => setView({ ...view, [k]: on })}>{VIEW_LABELS[k]}</Switch>)}
-            <label className="hw-ctl"><small>Keyframes</small><Segmented label="Keyframe size" value={kfSize} onChange={(v: string) => setKfSize(v as "s" | "m" | "l")} options={[{ value: "s", label: "S" }, { value: "m", label: "M" }, { value: "l", label: "L" }]} /></label>
-          </div>
-        </Popover>
-        {/* What the account shows (#426): a light model's parameters, a keyframe panel's fields; kept with the account. */}
-        <Popover maxWidth={460} trigger={<Button size="sm" variant="quiet" icon="sliders" iconAfter="chevron-down">Customize</Button>}>
-          <Customize models={[...new Set(body.tracks.map((t) => t.model))]} />
-        </Popover>
-      </div>
-      {/* Size (#426): two grouped boxes, each a slider and its Fit. */}
-      <div className="fl-size" role="group" aria-label="Timeline width">
-        <Button size="sm" variant="quiet" icon="minus" label="Narrower" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(Math.max(ZOOM_MIN, Math.round((zoom / 1.25) * 4) / 4))} />
-        <label className="hw-ctl hw-ctl--range"><small>Width<b>{zoom === 1 ? "fit" : `${zoom.toFixed(1)}×`}</b></small><Slider value={zoom} min={ZOOM_MIN} max={ZOOM_MAX} step={0.25} onChange={(v: number) => setZoom(v)} aria-label="Timeline width" /></label>
-        <Button size="sm" variant="quiet" icon="plus" label={`Wider (${keyFor("flows", "zoomWheel")} over the tracks)`} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(Math.min(ZOOM_MAX, Math.round(zoom * 1.25 * 4) / 4))} />
-        <Button size="sm" variant="quiet" disabled={zoom === 1} onClick={() => setZoom(1)}>Fit width</Button>
-      </div>
-      <div className="fl-size" role="group" aria-label="Track height">
-        <Button size="sm" variant="quiet" icon="minus" label="Lower tracks" disabled={trackHeight <= 40} onClick={() => { setHeights({}); setTrackHeight(Math.max(40, trackHeight - 8)); }} />
-        <label className="hw-ctl hw-ctl--range"><small>Height<b>{trackHeight} px</b></small><Slider value={trackHeight} min={40} max={240} step={4} onChange={(v: number) => { setHeights({}); setTrackHeight(v); }} aria-label="Track height" /></label>
-        <Button size="sm" variant="quiet" icon="plus" label="Taller tracks" disabled={trackHeight >= 240} onClick={() => { setHeights({}); setTrackHeight(Math.min(240, trackHeight + 8)); }} />
-        <Button size="sm" variant="quiet" onClick={fitHeight}>Fit height</Button>
-      </div>
-      {/* The intensity snap of a drag, where it is seen (#426; it was in the View popover, where nobody found it). */}
-      <div className="fl-size" role="group" aria-label="Intensity snap while dragging" title="An intensity drag stops on this grid">
-        <small className="fl-size__label">Snap</small>
-        <Segmented label="Intensity snap while dragging" value={String(levelStep)} onChange={(v: string) => setLevelStep(Number(v) as LevelStep)} options={LEVEL_STEPS.map((n) => ({ value: String(n), label: `${n} %` }))} />
-      </div>
-      {/* A keyframe drag kept to one axis (#426), as the two buttons on the device do. */}
-      <div className="fl-size" role="group" aria-label="Keep a keyframe drag to one axis" title="A keyframe drag changes only this; none selected: time and intensity">
-        <small className="fl-size__label">Drag</small>
-        <Button size="sm" variant={axisFocus === "time" ? "secondary" : "quiet"} selected={axisFocus === "time"} icon="arrows-horizontal" onClick={() => setAxisFocus(axisFocus === "time" ? null : "time")}>Time</Button>
-        <Button size="sm" variant={axisFocus === "level" ? "secondary" : "quiet"} selected={axisFocus === "level"} icon="arrows-vertical" onClick={() => setAxisFocus(axisFocus === "level" ? null : "level")}>Intensity</Button>
-      </div>
-    </div>
-  );
-
   const [panels, setPanels, resetPanels] = usePanels("flow", PANELS);
   // What is chosen on the stage shows its panel.
   useEffect(() => { if (onStageSel) setPanels(dockShow(panels, "properties", false)); }, [[...stageSel.lights, "", ...stageSel.ids].join()]);
@@ -700,48 +668,76 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     { id: "files", title: "Files", icon: "folder", tall: true, body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="compositions; a template makes an instance" disabled={readonly} session={session} /> },
     { id: "layers", title: "Layers", icon: "layers", body: <PropertyList inert={readonly} className={cx(readonly && "dr-readonly")}><DrawLayers draw={draw} /></PropertyList> },
     { id: "properties", title: "Properties", icon: "info", body: chosen },
-    { id: "view", title: "View", icon: "eye", fit: true, body: viewPanel },
   ];
   /** Live and Passive belong to the flow that drives, and to nothing while the device runs one. */
   const off = !mine || runActive;
+  const key = (a: Parameters<typeof keyFor<"flows">>[1]) => keyFor("flows", a), stops = playing || runsThis, noRun = !proxy || off, hint = (h: keyof typeof STAGE_HINTS) => key(STAGE_HINTS[h]);
+  const drawing = stageLayout.on && !readonly, wide = (z: number) => setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z))), tall = (h: number) => { setHeights({}); setTrackHeight(Math.min(HEIGHT_MAX, Math.max(HEIGHT_MIN, h))); };
+  const onDrawing = (id: "front" | "forward" | "backward" | "back" | "duplicate" | "group" | "ungroup", label: string, icon: IconName | undefined, run: () => void): Command => ({ id: `stage-${id}`, label, icon, kbd: hint(id), disabled: !drawing || !draw.can(id), run });
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: fileCommands({ duplicate: () => void flush().then(() => duplicateFile(f)), bin: () => void flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close(); }) }) },
+    { id: "edit", label: "Edit", entries: [
+      ...historyCommands({ can: history.canUndo, run: () => undo() }, { can: history.canRedo, run: () => redo() }, { undo: key("undo"), redo: key("redo") }, readonly), "-",
+      { id: "all", label: "Select every keyframe and marker", kbd: key("all"), run: selectAll },
+      { id: "remove", label: "Delete", icon: "trash", danger: true, kbd: key("remove"), disabled: readonly || (!sel.size && !onStageSel), run: () => void (onStageSel ? removeStageSel() : deleteSelected()) }, "-",
+      { id: "marker", label: "Marker at the playhead", icon: "bookmark", kbd: key("marker"), disabled: readonly, run: () => addMarker(playhead) },
+      { id: "marker-range", label: "Range marker: in, then out", kbd: key("markerRange"), disabled: readonly, run: markRange },
+      { id: "add-track", label: "Add a track", icon: "plus", disabled: readonly, items: TRACK_MODELS.map((m) => ({ id: `add-${m.id}`, label: `${m.brand} ${m.model}`, run: () => addTrack(m.id) })) }, "-",
+      { id: "click", label: "A click on a lane", value: mode, pick: (v) => setMode(v as "select" | "insert"), options: [{ value: "select", icon: "cursor", label: "Selects", kbd: key("selectMode") }, { value: "insert", icon: "plus", label: "Adds a keyframe", kbd: key("insertMode") }] },
+      { id: "drawing", label: "On the stage", disabled: !drawing, items: [
+        { id: "tool", label: "Tool", button: false, value: draw.tool, pick: (t) => draw.setTool(t as Parameters<typeof draw.setTool>[0]), options: draw.tools.map((t) => ({ value: t.id, label: t.label.split(":")[0] })) },
+        { id: "stage-snap", label: "Snap", icon: "crosshair", checked: draw.snap, run: () => draw.setSnap(!draw.snap) }, "-",
+        onDrawing("duplicate", "Duplicate", "copy", () => void draw.duplicate()), onDrawing("group", "Group", "group", () => void draw.group()), onDrawing("ungroup", "Ungroup", undefined, () => void draw.ungroup()), "-",
+        onDrawing("front", "Bring to front", undefined, () => draw.order("front")), onDrawing("forward", "Bring forward", "arrow-up", () => draw.order("forward")), onDrawing("backward", "Send backward", "arrow-down", () => draw.order("backward")), onDrawing("back", "Send to back", undefined, () => draw.order("back")),
+      ] },
+      { id: "stages", label: "Stage", disabled: readonly, items: [
+        { id: "stage-new", label: full ? `New stage (at most ${STAGES_MAX})` : "New stage", icon: "plus", disabled: full, run: newStage }, { id: "stage-rename", label: "Rename…", icon: "edit", button: false, run: stageOps.rename },
+        { id: "stage-copy", label: "Duplicate the stage", icon: "copy", disabled: full, run: duplicateStage }, { id: "stage-paper", label: "Paper size…", icon: "maximize", run: stageOps.paper }, "-",
+        { id: "stage-remove", label: "Delete…", icon: "trash", danger: true, button: false, run: stageOps.delete },
+      ] },
+    ] },
+    { id: "view", label: "View", entries: [
+      { id: "stage", label: "Stage", icon: "frame", kbd: key("stageToggle"), checked: stageLayout.on, run: toggleStage },
+      stages.length > 1 && { id: "stage-shown", label: "Which stage", disabled: !stageLayout.on, value: stage.id, pick: pickStage, options: stages.map((s) => ({ value: s.id, label: s.name })) },
+      { id: "stage-grid", label: "Grid on the stage", icon: "grid", checked: stage.grid !== false, disabled: !drawing, run: stageOps.grid },
+      { id: "stage-zoom", label: "Zoom the stage", disabled: !stageLayout.on, items: [{ id: "stage-in", label: "In", icon: "plus", kbd: key("stageZoomIn"), button: false, run: stageView.zoomIn }, { id: "stage-out", label: "Out", icon: "minus", kbd: key("stageZoomOut"), button: false, run: stageView.zoomOut }, { id: "stage-fit", label: "Fit the stage", icon: "collapse", kbd: key("stageFit"), run: stageView.reset }] }, "-",
+      ...(Object.keys(VIEW_LABELS) as (keyof FlowView)[]).map((k): Command => ({ id: `show-${k}`, label: VIEW_LABELS[k], checked: view[k], disabled: k === "tagsSelected" && !view.tags, run: () => setView({ ...view, [k]: !view[k] }) })), "-",
+      { id: "keyframes", label: "Keyframes", button: false, value: kfSize, pick: (x) => setKfSize(x as "s" | "m" | "l"), options: [{ value: "s", label: "Small" }, { value: "m", label: "Medium" }, { value: "l", label: "Large" }] },
+      { id: "tracks", label: "Tracks", items: [
+        { id: "wider", label: "Wider", icon: "zoom-in", disabled: zoom >= ZOOM_MAX, run: () => wide(Math.round(zoom * 1.25 * 4) / 4) }, { id: "narrower", label: "Narrower", icon: "zoom-out", disabled: zoom <= ZOOM_MIN, run: () => wide(Math.round((zoom / 1.25) * 4) / 4) }, { id: "fit-width", label: "Fit the width", icon: "arrows-horizontal", disabled: zoom === 1, run: () => setZoom(1) }, "-",
+        { id: "taller", label: "Taller", icon: "plus", button: false, disabled: trackHeight >= HEIGHT_MAX, run: () => tall(trackHeight + 8) }, { id: "lower", label: "Lower", icon: "minus", button: false, disabled: trackHeight <= HEIGHT_MIN, run: () => tall(trackHeight - 8) }, { id: "fit-height", label: "Fit the height", icon: "arrows-vertical", run: fitHeight },
+      ] },
+      { id: "step", label: "Intensity snaps to", button: false, value: String(levelStep), pick: (x) => setLevelStep(Number(x) as LevelStep), options: LEVEL_STEPS.map((n) => ({ value: String(n), label: `${n} %` })) },
+      { id: "axis", label: "A drag changes", value: axisFocus ?? "both", pick: (x) => setAxisFocus(x === "both" ? null : (x as "time" | "level")), options: [{ value: "both", label: "Both" }, { value: "time", label: "Time" }, { value: "level", label: "Intensity" }] },
+      { id: "customize", label: "Customize the lanes…", icon: "sliders", run: () => openDialog((shut) => <Dialog fixed title="Customize the lanes" onClose={shut}><Customize models={[...new Set(body.tracks.map((t) => t.model))]} /></Dialog>) },
+    ] },
+    { id: "lights", label: "Lights", entries: [
+      { id: "live", label: "Live", icon: "wifi", checked: live && !off, disabled: off, button: { draw: () => <Switch checked={live && !off} disabled={off} onChange={setLive}>Live</Switch> }, run: () => setLive(!live) },
+      { id: "passive", label: "Passive: this flow's lights at 0", icon: "moon", checked: passive, disabled: off, run: () => setPassive(!passive) },
+      { id: "drive", label: "Drive from here", icon: "bulb", disabled: mine || runActive, button: { draw: () => (mine ? null : <Button size="sm" disabled={runActive} title={runActive ? "The device runs a flow: stop it first" : "Live, Play, Passive and Run on device go to this flow"} onClick={() => void driveFromHere()}>Drive from here</Button>) }, run: () => void driveFromHere() }, "-",
+      { id: "reconnect", label: "Reconnect all devices", icon: "refresh", disabled: !proxy, run: () => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); } },
+      { id: "light-groups", label: "Light groups…", icon: "group", run: () => openDialog((shut) => <GroupsDialog body={() => liveBody(latest.current, readNow())} nameOf={(id) => devices.find((d) => d.id === id)?.name} close={shut} />) },
+    ] },
+    { id: "playback", label: "Playback", entries: [
+      { id: "play", label: stops ? "Stop" : "Play from the playhead", icon: stops ? "stop" : "play", kbd: key("play"), run: play, button: { draw: () => <><span className="fl-time">{fmtClock(runsThis ? runAt : playhead)} / {fmtSeconds(flow.durationMs)}</span><Button size="sm" variant={stops ? "secondary" : "primary"} icon={stops ? "stop" : "play"} title={playing ? `${tip("Stop and go back", "flows", "play")}; ${key("stopHere")} stops here` : proxy && !off ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: on the stage only, no light is driven`} onClick={play}>{stops ? "Stop" : "Play"}</Button></> } },
+      { id: "stop-here", label: "Stop here", kbd: key("stopHere"), disabled: !playing, run: () => setPlaying(false) },
+      { id: "to-start", label: "To the start", icon: "skip-back", disabled: runsThis, run: () => { setPlaying(false); setPlayhead(0); } },
+      { id: "loop", label: "Loop", icon: "repeat", checked: !!body.loop, disabled: readonly, run: () => change((b) => ({ ...b, loop: !b.loop })) }, "-",
+      { id: "run", label: "Run on device", icon: "mobile", disabled: noRun, button: { text: true }, run: () => void runOnPhone(0) },
+      { id: "run-here", label: "Run on the device from the playhead", icon: "skip-forward", disabled: noRun, run: () => void runOnPhone(playhead) },
+    ] },
+  ];
   return (
-    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
+    <Frame app="flows" slate={fileSlate(f)} name={f.name} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined} menus={menus}
       lock={<LockControl what="flow" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
-      saved={<SavedMark state={status} />}
-      tools={<>
-        <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "flows", "undo")} disabled={readonly || !history.canUndo} onClick={() => undo()} />
-        <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "flows", "redo")} disabled={readonly || !history.canRedo} onClick={() => redo()} />
-      </>}
-      views={<>
-        <span className={cx("fl-drive", drives && "is-on")}><i />{drives ? (runActive ? "Runs on the device" : "Drives the lights") : runActive ? `“${run?.name ?? "A flow"}” runs on the device` : driver ? `“${driver.name}” drives the lights` : "Nothing drives the lights"}</span>
-        {!mine && <Button size="sm" disabled={runActive} title={runActive ? "The device runs a flow: stop it first" : "Live, Play, Passive and Run on device go to this flow"} onClick={() => void driveFromHere()}>Drive from here</Button>}
-        <span className={cx("lay-pill", proxy ? "is-preview" : "is-none")}><i />{proxy ? `Proxy: ${hw.state!.phone.name || "a device"}` : "No proxy"}</span>
-        <Button size="sm" variant={stageLayout.on ? "secondary" : "quiet"} selected={stageLayout.on} icon="frame" label={tip(stageLayout.on ? "Hide the stage" : "Show the stage", "flows", "stageToggle")} onClick={toggleStage} />
-      </>}
-      menu={[
-        { id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, { separator: true },
-        { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, disabled: !lock.editing, run: () => void flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close(); }) },
-      ]}
-      second={<>
-        <Segmented label="Click on a lane" value={mode} onChange={(v: string) => setMode(v as "select" | "insert")} options={[{ value: "select", icon: "cursor", title: `${tip("Select", "flows", "selectMode")}: clicks select, never add` }, { value: "insert", icon: "plus", title: `${tip("Insert", "flows", "insertMode")}: a click on a lane adds a keyframe; ${keyFor("flows", "add")} adds in Select too` }]} />
-        <Switch checked={live && !off} disabled={off} onChange={setLive}>Live</Switch>
-        <Button size="sm" variant={passive ? "secondary" : "quiet"} selected={passive} disabled={off} icon="moon" label={passive ? "Passive: this flow's lights are at 0. Click to let the flow drive them again" : "Passive: put this flow's lights to 0 (Keep on or not)"} onClick={() => setPassive(!passive)} />
-        {/* The connections from here (#514): Reconnect all as in Devices, and the groups the lights move through at once. */}
-        <Button size="sm" variant="quiet" icon="refresh" disabled={!proxy} label="Reconnect all devices" onClick={() => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
-        <Popover align="end" trigger={<Button size="sm" variant="quiet" icon="group" label="Light groups" />}>
-          <LightGroups groups={groupsGlance(hw.state?.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name)} proxy={proxy} on={hw.state?.groupsOn !== false}
-            onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
-        </Popover>
-        <ToolbarSpacer />
-        <span className="fl-time">{fmtClock(runsThis ? runAt : playhead)} / {fmtSeconds(flow.durationMs)}</span>
-        <Button size="sm" variant="quiet" icon="skip-back" label="To the start" disabled={runsThis} onClick={() => { setPlaying(false); setPlayhead(0); }} />
-        <Button size="sm" variant="secondary" icon="mobile" disabled={!proxy || off} title="Run on the device from the start: it plays on its own, as on set" onClick={() => void runOnPhone(0)}>Run on device</Button>
-        <Button size="sm" variant="quiet" icon="skip-forward" label="Run on the device from the playhead" disabled={!proxy || off} onClick={() => void runOnPhone(playhead)} />
-        <Button size="sm" variant={playing || runsThis ? "secondary" : "primary"} icon={playing || runsThis ? "stop" : "play"} title={playing ? `${tip("Stop and go back", "flows", "play")}; ${keyFor("flows", "stopHere")} stops here` : proxy && !off ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: on the stage only, no light is driven`} onClick={play}>{runsThis || playing ? "Stop" : "Play"}</Button>
-      </>}
+      saved={lock.editing ? <SavedMark state={status} /> : undefined}
+      bar={["undo", "redo", "click", "live", "passive", "drive", BAR_GAP, "stage", "to-start", "run", "play"]}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 440, right: 340, bottom: 280 }, panels: dock }}
-      status={<>{count(there.length, "track")} · {count(there.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""}{lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"}</>}>
+      status={<>
+        <strong className={cx("fl-drive", drives && "is-on")}><i />{drives ? (runActive ? "Runs on the device" : "Drives the lights") : runActive ? `“${run?.name ?? "A flow"}” runs on the device` : driver ? `“${driver.name}” drives the lights` : "Nothing drives the lights"}</strong>
+        <span>{proxy ? `Proxy: ${hw.state!.phone.name || "a device"}` : "No proxy"}</span>
+        <span>{count(there.length, "track")} · {count(there.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""}{lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"}</span></>}>
       {centre}
-    </OldFrame>
+    </Frame>
   );
 }
