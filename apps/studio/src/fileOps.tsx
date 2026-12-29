@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
-import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type TreeNodeData } from "@openclapper/design";
+import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, fixedGlyph, type TreeNodeData } from "@openclapper/design";
 import { MAX_FILE_NAME, fileType, isCompositionType, placementError, systemDef } from "@openclapper/model";
 import { drawFollowers } from "./composition/pictures";
 import { instancesOf } from "./composition/read";
@@ -8,7 +8,7 @@ import * as api from "./api";
 import type { FileRec, Root } from "./api";
 import { appDef, appFor, launch } from "./apps/registry";
 import { getOutside } from "./elsewhere";
-import { fixedGlyph, hasWindow, kindOf, lookOf, startOf, targetOf } from "./fileKinds";
+import { hasWindow, kindOf, lookOf, startOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
 import { labelOf, readerOf, setValues } from "./props";

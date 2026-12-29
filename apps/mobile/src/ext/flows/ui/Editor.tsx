@@ -304,7 +304,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     </View>
   );
   const remotesButton = (
-    <IconButton icon="sliders" label={anyRemote ? "Hide the remotes" : known.length ? "Show the remotes" : "Open a remote"} on={anyRemote}
+    <IconButton icon="device-remote" label={anyRemote ? "Hide the remotes" : known.length ? "Show the remotes" : "Open a remote"} on={anyRemote}
       onPress={() => { if (!known.length) onRemoteSheet(); else if (!anyRemote && known.every((x) => x.at === "over")) setPanes((x) => showPane(x, known[0].id, true)); else setPanes((x) => showRemotes(x, !anyRemote)); }} />
   );
   return (
@@ -321,7 +321,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         <View style={[s.barRow, upright && s.spread, narrow && s.wrapping]}>
           {/* Track or Stage (#426): the stage is read only here; it is drawn and lights are placed in the Studio. */}
           <Seg icons={narrow} accessibilityLabel="View" value={stageOn ? "stage" : "track"} onChange={(v) => setDv({ pane: v as "track" | "stage" })}
-            options={[{ id: "track", icon: "timeline", label: "Track" }, { id: "stage", icon: "frame", label: "Stage" }]} />
+            options={[{ id: "track", icon: "keyframes", label: "Track" }, { id: "stage", icon: "frame", label: "Stage" }]} />
           {!stageOn && <>
           {/* Modes (#426): Select moves, Insert adds, Edit opens what is tapped; only Edit opens a sheet. */}
           <Seg icons={narrow} accessibilityLabel="Mode" value={mode} onChange={setMode} disabled={locked}
@@ -449,7 +449,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
         <View style={s.form}>
           {(tight || narrow) && !stageOn && sizes(true)}
           {(Object.keys(VIEW_LABELS) as (keyof FlowView)[]).map((k) => <Toggle key={k} label={VIEW_LABELS[k]} meta={k === "graph" ? "Drag a keyframe up or down to set its intensity" : undefined} value={view[k]} disabled={k === "tagsSelected" && !view.tags} onChange={(on) => setDv({ view: { ...view, [k]: on } })} />)}
-          <Button kind="secondary" icon="sliders" label="Remotes and keyframes: where they show" onPress={onRemoteSheet} />
+          <Button kind="secondary" icon="device-remote" label="Remotes and keyframes: where they show" onPress={onRemoteSheet} />
           <Text style={s.label}>Keyframes</Text>
           <Seg accessibilityLabel="Keyframe size" block value={dv.kfSize} onChange={(v) => setDv({ kfSize: v })} options={[{ id: "s", label: "Small · pen" }, { id: "m", label: "Medium" }, { id: "l", label: "Large · finger" }]} />
           <Text style={s.label}>Intensity snap while dragging</Text>

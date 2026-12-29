@@ -1,3 +1,4 @@
+import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
 import { emptySketch } from "@openclapper/model";
 import { StartScreen } from "./StartScreen";
 import { registerApp } from "./registry";
@@ -8,4 +9,4 @@ import { registerApp } from "./registry";
  */
 const empty = () => emptySketch() as unknown as Record<string, unknown>;
 const Sketches = ({ active }: { active: boolean }) => <StartScreen type="sketch" body={empty} active={active} />;
-registerApp({ id: "sketch", label: "Sketch", icon: "brush", needsProject: true, Screen: Sketches });
+registerApp({ id: "sketch", label: "Sketch", icon: TYPE_GLYPHS.sketch, needsProject: true, Screen: Sketches });

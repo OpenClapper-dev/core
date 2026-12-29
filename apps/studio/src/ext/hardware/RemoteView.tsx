@@ -57,6 +57,6 @@ function Pane({ pane, devices, ctx }: { pane: RemotePane; devices: FileRec[]; ct
 }
 
 export function RemoteView({ body, devices, ctx }: { body: RemoteBody; devices: FileRec[]; ctx: HardwareCtx }) {
-  if (!body.panes.length) return <EmptyState icon="sliders" title="Nothing on it yet">Add a pane, pick its device and its controls.</EmptyState>;
+  if (!body.panes.length) return <EmptyState icon="device-remote" title="Nothing on it yet">Add a pane, pick its device and its controls.</EmptyState>;
   return <div className="hw-remote">{body.panes.map((p) => <Pane key={p.id} pane={p} devices={devices} ctx={ctx} />)}</div>;
 }

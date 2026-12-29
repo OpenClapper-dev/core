@@ -1,3 +1,4 @@
+import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { FileRec } from "../api";
@@ -108,4 +109,4 @@ function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf
   );
 }
 
-registerApp({ id: "files", label: "Files", icon: "folder", needsProject: true, Screen: FilesScreen });
+registerApp({ id: "files", label: "Files", icon: TYPE_GLYPHS.folder, needsProject: true, Screen: FilesScreen });

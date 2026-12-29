@@ -1,5 +1,6 @@
 // The Shot list tab (docs/features/shot-list.md, "Phone and tablet"): on a shooting day it opens on that day's list, else on
 // the project's lists, coming and past. A list opened from Files where this is no tab stands over Files (`over`).
+import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
 import { useEffect, useState } from "react";
 import { AppState, ScrollView, View } from "react-native";
 import { comingAndPast, fmtAhead, fmtDate, lastLocation, listOfDay, localDate, matchesSearch, showDate, shotRows, stateCounts, type ShotListDoc } from "@openclapper/model";
@@ -92,4 +93,4 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
   );
 }
 
-registerApp({ id: "shotlist", label: "Shot list", icon: "list", needsProject: true, Screen: ShotListApp });
+registerApp({ id: "shotlist", label: "Shot list", icon: TYPE_GLYPHS.shotlist, needsProject: true, Screen: ShotListApp });

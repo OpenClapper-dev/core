@@ -1,3 +1,4 @@
+import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
 import { useEffect, useRef, useState } from "react";
 import { byTime, stackCollections } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -85,10 +86,10 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
     <Screen scroll={false}
       header={<Header title={title} sub={sub} onBack={picked ? () => setPicked(null) : back}
         actions={[search.action, viewAction(view, setView), !picked && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id ?? null); } }]} />}
-      footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="layers" label="New collection" disabled={!picked.length} onPress={make} /></> : undefined}>
+      footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="collection" label="New collection" disabled={!picked.length} onPress={make} /></> : undefined}>
       {search.field}
       <Listing items={items} shelf={shelf} view={view} cards={PHOTO_CARDS} query={search.q} typed where={!here} picked={picked} refresh={refresh}
-        head={!picked && collections.length > 0 && <Block style={{ paddingVertical: 8 }}><Seg block options={[{ id: "stacked", label: "Collections stacked", icon: "layers" }, { id: "spread", label: "Spread out", icon: "image" }]} value={spread ? "spread" : "stacked"} onChange={(v) => spreadOut.set(v === "spread")} accessibilityLabel="Collections stacked or spread out" /></Block>}
+        head={!picked && collections.length > 0 && <Block style={{ paddingVertical: 8 }}><Seg block options={[{ id: "stacked", label: "Collections stacked", icon: "collection" }, { id: "spread", label: "Spread out", icon: "image" }]} value={spread ? "spread" : "stacked"} onChange={(v) => spreadOut.set(v === "spread")} accessibilityLabel="Collections stacked or spread out" /></Block>}
         foot={!here && !picked && !search.q && <BrowseRow n={photos.length} type="photo" onPress={browse} />}
         onPress={press} // Always there: a card whose long press were taken away while it is held would count the release as a tap and unselect itself.
         onLongPress={(f) => { if (!picked && f.type === "photo") setPicked([f.id]); }}
@@ -97,4 +98,4 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
   );
 }
 
-registerApp({ id: "media", label: "Media", icon: "image", needsProject: true, Screen: Media });
+registerApp({ id: "media", label: "Media", icon: TYPE_GLYPHS.photo, needsProject: true, Screen: Media });

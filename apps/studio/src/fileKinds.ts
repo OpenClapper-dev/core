@@ -1,46 +1,23 @@
-import type { IconName, MenuEntry, Slate } from "@openclapper/design";
-import { fileType, isBreakdownType, placementError, BREAKDOWN_TYPES, type BreakdownType } from "@openclapper/model";
+import { fixedGlyph, typeGlyph, type IconName, type MenuEntry, type Slate } from "@openclapper/design";
+import { fileType, isBreakdownType, placementError, BREAKDOWN_TYPES } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { appDef, appSlate, extensionOn } from "./apps/registry";
 
-
 /**
- * How each file type looks in the Studio: its glyph and its colour (the app icon colours: 0 light grey, 1 to 8 categorical, 9 to 13 the extra ones).
+ * The colour of each file type in the Studio (the app icon colours: 0 light grey, 1 to 8 categorical, 9 to 13 the extra ones).
  * A type has the colour of the app that opens it (#536, docs/design.md "Icons"); one that no app of its own opens (a collection, a filter, a progression) has its own.
- * Names come from the shared model; a type without an entry here still shows, as a plain file.
+ * Its glyph is the shared one of both clients (`TYPE_GLYPHS`), its name the shared model's; a type without an entry still shows, as a plain file.
  */
-const LOOK: Record<string, { glyph: IconName; color: number }> = {
-  folder: { glyph: "folder", color: 5 },
-  shortcut: { glyph: "shortcut", color: 0 },
-  preferences: { glyph: "settings", color: 0 },
-  settings: { glyph: "settings", color: 0 },
-  device: { glyph: "mobile", color: 9 },
-  layout: { glyph: "camera-layout", color: 10 },
-  photo: { glyph: "image", color: 4 },
-  collection: { glyph: "layers", color: 4 },
-  shot: { glyph: "slate", color: 1 },
-  filter: { glyph: "filter", color: 8 },
-  property: { glyph: "tag", color: 0 },
-  naming: { glyph: "edit", color: 0 },
-  // Types of later steps, named already by properties and naming patterns.
-  sketch: { glyph: "brush", color: 7 },
-  // One app opens both; they share Sketch's colour, since every app colour is taken, and are told apart by the glyph.
-  composition: { glyph: "composition", color: 7 },
-  template: { glyph: "template", color: 7 },
-  board: { glyph: "board", color: 13 },
-  preset: { glyph: "lens", color: 8 },
-  set: { glyph: "home", color: 2 },
-  location: { glyph: "location", color: 3 },
-  timeline: { glyph: "timeline", color: 6 },
-  progression: { glyph: "slideshow", color: 10 },
-  shotlist: { glyph: "list", color: 11 },
+const COLOR: Record<string, number> = {
+  folder: 5, shortcut: 0, preferences: 0, settings: 0, device: 9, layout: 10, photo: 4, collection: 4, shot: 1, filter: 8, property: 0, naming: 0,
+  // One app opens composition and template; they share Sketch's colour, since every app colour is taken, and are told apart by the glyph.
+  sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, timeline: 6, progression: 10, shotlist: 11,
 };
 /** The Script app's colour: what a script's breakdown makes has it too, told apart by the glyph. */
 const SCRIPT = 14;
-const BREAKDOWN_GLYPH: Record<BreakdownType, IconName> = { scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair" };
-Object.assign(LOOK, { script: { glyph: "script", color: SCRIPT } }, Object.fromEntries(Object.entries(BREAKDOWN_GLYPH).map(([t, glyph]) => [t, { glyph, color: SCRIPT }])));
-/** How an extension's file type looks (from its extensions.ts entry). */
-export function registerFileLook(type: string, look: { glyph: IconName; color: number }) { LOOK[type] = look; }
+for (const type of ["script", ...BREAKDOWN_TYPES]) COLOR[type] = SCRIPT;
+/** The colour of an extension's file type (from its extensions.ts entry). */
+export function registerFileColor(type: string, color: number) { COLOR[type] = color; }
 /** Something a type's files say of themselves, read from their bodies: a column in lists of that type, a line of its properties. */
 export interface TypeFact {
   key: string; label: string; width?: number; numeric?: boolean;
@@ -66,7 +43,7 @@ export interface Kind { label: string; plural: string; glyph: IconName; color: n
 
 export function kindOf(type: string): Kind {
   const t = fileType(type);
-  return { label: t?.label ?? LATER[type]?.[0] ?? type, plural: t?.plural ?? LATER[type]?.[1] ?? type, holds: !!t?.holds, ...(LOOK[type] ?? { glyph: "file" as IconName, color: 0 }) };
+  return { label: t?.label ?? LATER[type]?.[0] ?? type, plural: t?.plural ?? LATER[type]?.[1] ?? type, holds: !!t?.holds, glyph: typeGlyph(type), color: COLOR[type] ?? 0 };
 }
 
 /** A type a person makes with New. */
@@ -111,16 +88,12 @@ export function targetOf(f: FileRec, files: ReadonlyMap<string, FileRec>): Targe
 }
 
 const PAGE_GLYPH: Record<string, IconName> = { general: "slate", properties: "tag", naming: "edit", customizations: "sliders", extensions: "extension", appearance: "palette", account: "user", shortcuts: "keyboard" };
-/** The fixed folders' own glyphs: a first-class folder like an OS's Desktop, not a padlock; in the system's grey, not a folder's blue (#426). */
-const FIXED_GLYPH: Record<string, IconName> = { desktop: "desktop", settings: "settings" };
-export const fixedGlyph = (fixed: string): IconName => FIXED_GLYPH[fixed] ?? "folder";
 
 /** A file's icon: plain, in its type's glyph and colour; a fixed folder and a settings page have glyphs of their own. A collection has its type's colour like any file: its own is a dot beside it (#709). */
 export function fileSlate(f: FileRec): Slate {
   if (f.fixed && f.type === "folder") return { kind: "file", glyph: fixedGlyph(f.fixed), color: 0 };
   const { glyph, color } = kindOf(f.type);
   if (f.type === "settings") return { kind: "file", glyph: PAGE_GLYPH[(f.body as { page?: string } | undefined)?.page ?? ""] ?? glyph, color };
-
   return { kind: "file", glyph, color };
 }
 

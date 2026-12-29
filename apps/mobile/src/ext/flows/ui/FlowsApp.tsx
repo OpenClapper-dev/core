@@ -36,7 +36,7 @@ export function FlowsApp({ active }: { active: boolean }) {
   return (
     <Screen header={<Header title="Flows" sub={project?.name} actions={[{ icon: "plus", label: "New flow", onPress: make }]} />} onRefresh={refreshLibrary}>
       <RunBanner run={run} />
-      {!flows.length ? <Block><Empty icon="timeline" title="No flows yet" body="Tracks of lights and cameras, keyframes on them, played from this device or the Studio." /><Button icon="plus" label="New flow" onPress={make} /></Block>
+      {!flows.length ? <Block><Empty icon="keyframes" title="No flows yet" body="Tracks of lights and cameras, keyframes on them, played from this device or the Studio." /><Button icon="plus" label="New flow" onPress={make} /></Block>
         : flows.map((f) => <FlowRow key={f.id} f={f} proxy={running ? "here" : state?.proxy ? "there" : null} run={run} onOpen={() => setOpen(f.id)} />)}
     </Screen>
   );
@@ -50,7 +50,7 @@ function FlowRow({ f, proxy, run, onOpen }: { f: LocalFlow; /** Which device hol
     if (proxy === "here") runHere(f.id); else request({ type: "run", flow: f.id, revision: f.updatedAt!, fromMs: 0 });
     toast(`Running ${f.name}${proxy === "here" ? "" : " on the proxy"}`, "neutral");
   };
-  return <ListRow icon="timeline" title={f.name} meta={meta} onPress={onOpen}
+  return <ListRow icon="keyframes" title={f.name} meta={meta} onPress={onOpen}
     trailing={!proxy || busy ? undefined : proxy === "there" && !online ? <Button kind="ghost" icon="cloud-off" label="Run needs a connection" disabled onPress={go} />
       : proxy === "here" || (f.updatedAt !== null && !unsent) ? <Button kind="ghost" icon="play" label="Run" onPress={go} /> : undefined} />;
 }

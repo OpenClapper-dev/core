@@ -6,13 +6,14 @@ import { L } from "../../kit";
 const LABELS: Partial<Record<IconName, string>> = {
   "framing": "Frame lines, framing guide", "sensor-size": "Sensor size, crop", "focal-reducer": "Focal reducer, adapter",
   "light-fixture": "Light fixture on stand", "camera-layout": "Camera layout, control bars", "slate": "Slate, take",
-  "zebra": "Zebra, overexposure", "anamorphic": "Anamorphic desqueeze",
+  "zebra": "Zebra, overexposure", "tracks": "Timeline: clips on two tracks", "keyframes": "Flow: keyframes and their curve", "collection": "Collection: photos one behind the other",
+  "anamorphic": "Anamorphic desqueeze",
 };
 const CUSTOM = (Object.keys(GLYPHS) as IconName[]).filter((n) => GLYPHS[n][0] === "custom");
 const TABLER: [IconName, string][] = [
   ["thirds", "Rule of thirds"], ["aspect", "Aspect ratio"], ["crop-wide", "16:9 crop"], ["exposure", "Exposure"],
   ["histogram", "Histogram"], ["focus-assist", "Focus assist"], ["color-temp", "Colour temperature"], ["camera-settings", "Camera settings"],
-  ["practical", "Practical light"], ["lens", "Lens, focal length"], ["film", "Shot, clip"], ["drone", "Drone"],
+  ["practical", "Practical light"], ["lens", "Lens, focal length"], ["scene", "Scene"], ["drone", "Drone"],
 ];
 
 const gridStyle = { display: "grid", gridTemplateColumns: "repeat(3,minmax(0,1fr))", gap: "2px 16px" };

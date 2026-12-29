@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BREAKDOWN_TYPES, definitionsAmong, isBreakdownType, systemDef, type BreakdownType } from "@openclapper/model";
-import { BAR_GAP, commandsOf, dockShow, Button, Chip, EmptyState, FileBrowser, Places, Segmented, type Command, type CommandEntry, type CommandMenu, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { BAR_GAP, commandsOf, dockShow, Button, Chip, EmptyState, FileBrowser, Places, Segmented, type Command, type CommandEntry, type CommandMenu, SidebarNav, Tree, TYPE_GLYPHS, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { remember, remembered, useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
@@ -43,7 +43,7 @@ const PHOTOS = ["photo", "collection"];
 
 /** The quick-access entries of the side bar (#426): the one browser set to a type, like an OS's Pictures or Documents. */
 const QUICK: { id: Entry; label: string; icon: IconName }[] = [
-  { id: "media", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }, { id: "sets", label: "Sets", icon: "home" }, { id: "locations", label: "Locations", icon: "location" }, { id: "sketches", label: "Sketches", icon: "brush" }, { id: "compositions", label: "Compositions", icon: "composition" }, { id: "templates", label: "Templates", icon: "template" }, { id: "boards", label: "Boards", icon: "board" }, { id: "shotlists", label: "Shot lists", icon: "list" }, { id: "timelines", label: "Timelines", icon: "timeline" }, { id: "scripts", label: "Scripts", icon: "script" },
+  { id: "media", label: "Photos", icon: TYPE_GLYPHS.photo }, { id: "shots", label: "Shots", icon: TYPE_GLYPHS.shot }, { id: "sets", label: "Sets", icon: TYPE_GLYPHS.set }, { id: "locations", label: "Locations", icon: TYPE_GLYPHS.location }, { id: "sketches", label: "Sketches", icon: TYPE_GLYPHS.sketch }, { id: "compositions", label: "Compositions", icon: TYPE_GLYPHS.composition }, { id: "templates", label: "Templates", icon: TYPE_GLYPHS.template }, { id: "boards", label: "Boards", icon: TYPE_GLYPHS.board }, { id: "shotlists", label: "Shot lists", icon: TYPE_GLYPHS.shotlist }, { id: "timelines", label: "Timelines", icon: TYPE_GLYPHS.timeline }, { id: "scripts", label: "Scripts", icon: TYPE_GLYPHS.script },
 ];
 /** What a script's breakdown makes, under a heading of its own once the project has a script or one of them. */
 const breakdown = (): typeof QUICK => BREAKDOWN_TYPES.map((t) => ({ id: `all-${t}`, label: kindOf(t).plural, icon: kindOf(t).glyph }));
@@ -239,7 +239,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
     if (home || !photos.length) return [];
     return [
       { separator: true },
-      { id: "group", label: photos.length > 1 ? `Group ${photos.length} into a collection…` : "New collection with it…", icon: "layers", run: () => void groupInto(root, all, photos).then(b.clear) },
+      { id: "group", label: photos.length > 1 ? `Group ${photos.length} into a collection…` : "New collection with it…", icon: "collection", run: () => void groupInto(root, all, photos).then(b.clear) },
       { id: "addto", label: "Add to collection…", icon: "plus", run: () => addToCollection(root, all, photos) },
       photos.some((f) => collectionOf(f, map)) && { id: "out", label: "Remove from the collection", icon: "arrow-up", run: () => void takeOut(root, all, photos).then(b.clear) },
     ];
@@ -260,7 +260,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       !many && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("files", "rename"), disabled: !!f.fixed, run: () => b.naming.rename(f) },
       !many && { id: "copy", label: "Duplicate", icon: "copy", disabled: !!f.fixed, run: () => void ops.duplicateFile(f) },
       !many && f.type === "folder" && makeableIn(f, home).some((m) => m.type === "folder") && { id: "newin", label: "New folder inside", icon: "folder-plus", run: () => void newInside(f) },
-      !many && f.type === "collection" && { id: "ungroup", label: "Ungroup", icon: "layers", run: () => void ungroup(root, all, f) },
+      !many && f.type === "collection" && { id: "ungroup", label: "Ungroup", icon: "collection", run: () => void ungroup(root, all, f) },
       ...collectionEntries(list),
       { separator: true },
       { id: "move", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, all, list, rootLabel) },
@@ -352,8 +352,8 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       {quick}
       {projectTree}
       {typed ? <SidebarNav value={openColl ? `coll:${openColl.id}` : mode} onChange={goMode} itemProps={(id) => (id.startsWith("coll:") ? sidePlace(() => goMode(id), () => windowOf.place(id.slice(5))) : undefined)} sections={[
-        { items: [allNav, ...(media ? [{ id: "collections", label: "Collections", icon: "layers" as const, count: collections.length }, { id: "loose", label: "Not in a collection", icon: "file" as const }] : [])] },
-        ...(media && collections.length ? [{ label: "Collections", items: collections.map((c) => ({ id: `coll:${c.id}`, label: labelOf(c), icon: "layers" as const, count: photosOf(c, all).length })) }] : []),
+        { items: [allNav, ...(media ? [{ id: "collections", label: "Collections", icon: "collection" as const, count: collections.length }, { id: "loose", label: "Not in a collection", icon: "file" as const }] : [])] },
+        ...(media && collections.length ? [{ label: "Collections", items: collections.map((c) => ({ id: `coll:${c.id}`, label: labelOf(c), icon: "collection" as const, count: photosOf(c, all).length })) }] : []),
       ]} /> : tree("home", homeLabel, "home", true)}
       {(!typed || filterNav.length > 0) && <SidebarNav value={inBin ? "bin" : filterAt} onChange={(id) => (id === "bin" ? goBin() : pickFilter(id))}
         sections={[...filterNav, ...(typed ? [] : [{ items: [{ id: "bin", label: "Recycle bin", icon: "trash" as const, count: bin?.length || undefined }] }])]} />}
@@ -418,7 +418,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
     ] },
     { id: "edit", label: "Edit", entries: [
       { id: "all", label: "Select everything listed", icon: "check", kbd: key("all"), disabled: !b.ids.length, run: () => b.setSel(b.ids) }, { id: "none", label: "Clear the selection", kbd: key("clear"), disabled: none, run: b.clear }, "-",
-      { id: "collect", label: "Group into a collection…", icon: "layers", disabled: home || !photos.length, run: () => void groupInto(root, all, photos).then(b.clear) },
+      { id: "collect", label: "Group into a collection…", icon: "collection", disabled: home || !photos.length, run: () => void groupInto(root, all, photos).then(b.clear) },
       { id: "add-to", label: "Add to collection…", icon: "plus", disabled: home || !photos.length, run: () => addToCollection(root, all, photos) },
       { id: "take-out", label: "Remove from the collection", icon: "arrow-up", disabled: home || !photos.some((x) => collectionOf(x, map)), run: () => void takeOut(root, all, photos).then(b.clear) },
       { id: "ungroup", label: "Ungroup", disabled: !is("collection"), run: () => { if (one) void ungroup(root, all, one); } },

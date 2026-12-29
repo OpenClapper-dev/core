@@ -201,7 +201,7 @@ function Card({ right, st, name, tr, l, t, onShowTrack, onClose }: { right: bool
           <View style={s.kvValue}>{k === "Light" && st.colour && <View style={[s.swatch, { backgroundColor: st.colour }]} />}<Text style={s.value}>{v}</Text></View>
         </View>
       ))}
-      <Button kind="secondary" icon="timeline" label="Show track" onPress={onShowTrack} />
+      <Button kind="secondary" icon="keyframes" label="Show track" onPress={onShowTrack} />
     </View>
   );
 }

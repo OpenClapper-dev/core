@@ -37,7 +37,7 @@ export function Checkpoints({ f, list, load, editing, looking, naming, onNaming,
   if (!list) return <div className="st-center"><Spinner /></div>;
   if (!list.length) return <EmptyState icon="flag" title="No checkpoints yet" action={editing ? <Button size="sm" variant="primary" icon="flag" onClick={onSet}>Set a checkpoint</Button> : undefined}>A checkpoint keeps the script as it is now, to go back to, and to break down.</EmptyState>;
   const menu = (c: Checkpoint, e: MouseEvent) => contextMenu(e, [
-    { id: "break", label: "Break down…", icon: "slate", run: () => onBreak(c) },
+    { id: "break", label: "Break down…", icon: "files", run: () => onBreak(c) },
     c.last && { id: "undo", label: "Undo its breakdown…", icon: "undo", run: onUndo },
     { separator: true },
     { id: "look", label: "Look at it", icon: "eye", run: () => onLook(c) },
@@ -56,7 +56,7 @@ export function Checkpoints({ f, list, load, editing, looking, naming, onNaming,
             {naming === c.id ? <NameEdit name={checkpointLabel(c)} aria-label="Name of the checkpoint" check={(v) => (v.length > MAX_FILE_NAME ? `At most ${MAX_FILE_NAME} characters` : null)} onSave={(name) => api.putCheckpoint(f.id, c.id, name).then(load)} onLost={toastError} onDone={() => onNaming(null)} />
               : <strong className={c.auto ? "is-auto" : undefined}>{c.auto ? "Before a roll back" : checkpointLabel(c)}</strong>}
             <small>{c.name || c.auto ? `${showMoment(c.created_at)} · ` : ""}{who(c.created_by)}</small>
-            {c.broken_down && <span title={showMoment(c.broken_down)}><Badge tone={c.last ? "accent" : "neutral"} icon="slate">{c.last ? "Broken down last" : "Broken down"}</Badge></span>}
+            {c.broken_down && <span title={showMoment(c.broken_down)}><Badge tone={c.last ? "accent" : "neutral"} icon="files">{c.last ? "Broken down last" : "Broken down"}</Badge></span>}
           </span>
           {n === 0 && naming !== c.id && !c.last && <Button size="sm" onClick={(e) => { e.stopPropagation(); onBreak(c); }}>Break down</Button>}
           <Button size="sm" variant="quiet" icon="more" label={`More for ${checkpointLabel(c)}`} onClick={(e) => { e.stopPropagation(); menu(c, e); }} />

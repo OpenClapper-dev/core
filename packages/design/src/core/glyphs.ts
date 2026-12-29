@@ -10,6 +10,12 @@ export const GLYPHS = {
   // A composition: shapes that make one piece; a template: the one piece its instances are made from.
   "composition": ["custom", "<path d=\"M10 14h-5a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1h8a1 1 0 0 1 1 1v5\"/> <path d=\"M10 15a5 5 0 1 0 10 0a5 5 0 1 0 -10 0\"/>"],
   "template": ["custom", "<path d=\"M9 6l3 3l3 -3l-3 -3z\"/> <path d=\"M3 12l3 3l3 -3l-3 -3z\"/> <path d=\"M15 12l3 3l3 -3l-3 -3z\"/> <path d=\"M9 18l3 3l3 -3l-3 -3z\"/>"],
+  // A timeline: clips on two tracks. A flow: two keyframes and the curve between them. A collection: photos one behind the other.
+  "tracks": ["custom", "<path d=\"M4 5h9a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-9a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1z\"/><path d=\"M9 13h11a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1z\"/><path d=\"M15 13v6\"/>"],
+  "keyframes": ["custom", "<path d=\"M5 15l2 2l-2 2l-2 -2z\"/><path d=\"M19 5l2 2l-2 2l-2 -2z\"/><path d=\"M7 17c5.5 0 4.5 -10 10 -10\"/>"],
+  "collection": ["custom", "<path d=\"M11 12h.01\"/><path d=\"M3 10a3 3 0 0 1 3 -3h8a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-8a3 3 0 0 1 -3 -3z\"/><path d=\"M3 18l3.5 -3.5c.9 -.9 2.1 -.9 3 0l5.3 5.3\"/><path d=\"M7 3h11a3 3 0 0 1 3 3v11\"/>"],
+  "device-remote": ["device-remote", "<path d=\"M10 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0\"/><path d=\"M7 5a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -14\"/><path d=\"M12 3v2\"/><path d=\"M10 15v.01\"/><path d=\"M10 18v.01\"/><path d=\"M14 18v.01\"/><path d=\"M14 15v.01\"/>"],
+  "sparkles": ["sparkles", "<path d=\"M16 18a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m0 -12a2 2 0 0 1 2 2a2 2 0 0 1 2 -2a2 2 0 0 1 -2 -2a2 2 0 0 1 -2 2m-7 12a6 6 0 0 1 6 -6a6 6 0 0 1 -6 -6a6 6 0 0 1 -6 6a6 6 0 0 1 6 6\"/>"],
   "pencil": ["pencil", "<path d=\"M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4\"/> <path d=\"M13.5 6.5l4 4\"/>"],
   "eraser": ["eraser", "<path d=\"M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3\"/> <path d=\"M18 13.3l-6.3 -6.3\"/>"],
   "line-tool": ["custom", "<path d=\"M6 18l12 -12\"/> <path d=\"M4 20a1.5 1.5 0 1 0 3 -3a1.5 1.5 0 0 0 -3 3\"/> <path d=\"M17 7a1.5 1.5 0 1 0 3 -3a1.5 1.5 0 0 0 -3 3\"/>"],
@@ -97,7 +103,7 @@ export const GLYPHS = {
   "window": ["app-window", "<path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-10\"/> <path d=\"M6 8h.01\"/> <path d=\"M9 8h.01\"/>"],
   "maximize": ["square", "<path d=\"M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14\"/>"],
   "restore": ["box-multiple", "<path d=\"M7 5a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -10\"/> <path d=\"M17 17v2a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2h2\"/>"],
-  // The task view (virtual desktops): its own glyph, "layers" is the collection's.
+  // The task view (virtual desktops): its own glyph, "layers" is the Layers panel's.
   "task-view": ["versions", "<path d=\"M10 7a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2l0 -10\"/> <path d=\"M7 7l0 10\"/> <path d=\"M4 8l0 8\"/>"],
   "apps": ["apps", "<path d=\"M4 5a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4\"/> <path d=\"M4 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4\"/> <path d=\"M14 15a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1l0 -4\"/> <path d=\"M14 7l6 0\"/> <path d=\"M17 4l0 6\"/>"],
   "sidebar": ["layout-sidebar", "<path d=\"M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12\"/> <path d=\"M9 4l0 16\"/>"],
@@ -236,6 +242,23 @@ export const GLYPHS = {
 
 /** Every glyph name a component may ask for. */
 export type IconName = keyof typeof GLYPHS;
+
+/**
+ * The glyph of every file type, extensions' included, and so of the app that opens it: the one table both clients read, so
+ * a thing looks the same on each (docs/design.md, "Icons"). A type that is not in it shows as the plain `file`.
+ */
+export const TYPE_GLYPHS = {
+  folder: "folder", shortcut: "shortcut", photo: "image", collection: "collection", filter: "filter",
+  shot: "slate", progression: "slideshow", set: "home", location: "location", timeline: "tracks", shotlist: "list",
+  sketch: "brush", composition: "composition", template: "template", board: "board",
+  script: "script", scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair",
+  preset: "lens", layout: "camera-layout", device: "mobile", property: "tag", naming: "edit", settings: "settings", preferences: "settings",
+  flow: "keyframes", remote: "device-remote",
+} as const satisfies Record<string, IconName>;
+export const typeGlyph = (type: string): IconName => (TYPE_GLYPHS as Record<string, IconName>)[type] ?? "file";
+/** The fixed folders' own glyphs: a first-class folder like an OS's Desktop, not a padlock (#426). */
+const FIXED_GLYPHS: Record<string, IconName> = { desktop: "desktop", settings: "settings" };
+export const fixedGlyph = (fixed: string): IconName => FIXED_GLYPHS[fixed] ?? "folder";
 
 /** A glyph's drawing as path data on the 24 grid: what is stroked, and what is filled (left out when nothing is). */
 export function glyphPaths(markup: string): { path: string; solid?: string } {

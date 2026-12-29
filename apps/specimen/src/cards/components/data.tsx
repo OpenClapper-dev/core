@@ -25,7 +25,7 @@ function Media() {
     <>
       <L>file cards · a collection is a stack: move the pointer across it to scrub · so does what runs over time, by time · its photos carry its colour · marks: {(["bar", "barleft", "dot", "frame"] as CollectionMark[]).map((m) => <button key={m} type="button" className="oc-btn oc-btn--sm oc-btn--quiet" aria-pressed={m === mark} onClick={() => setMark(m)}>{m}</button>)}</L>
       <FileGrid style={{ marginBottom: 12, padding: 0 }}>
-        <FileCard name="Morning walk" meta="4 photos" art={<img src={srcs[0]} alt="" />} picture stack={{ srcs, count: 4 }} tint={tint} mark={mark} badge={<AppIcon kind="file" glyph="layers" color={4} size={28} />} />
+        <FileCard name="Morning walk" meta="4 photos" art={<img src={srcs[0]} alt="" />} picture stack={{ srcs, count: 4 }} tint={tint} mark={mark} badge={<AppIcon kind="file" glyph="collection" color={4} size={28} />} />
         <FileCard name="Shot 07" meta="Runs over time" art={<img src={srcs[0]} alt="" />} picture badge={<AppIcon kind="file" glyph="slate" color={1} size={28} />} scrub={{ at: (k) => <img src={srcs[Math.min(3, Math.floor(k * 4))]} alt="" />, says: (k) => `${(k * 6).toFixed(1)} s` }} />
         <FileCard name="IMG_0142" meta="Morning walk" art={<img src={srcs[1]} alt="" />} picture tint={tint} mark={mark} />
         <FileCard name="IMG_0143" meta="Preview sent" art={<img src={srcs[2]} alt="" />} picture upload="preview" />

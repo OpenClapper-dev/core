@@ -46,7 +46,7 @@ export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
               {!home && targets.collections.length > 0 && <span className="st-note">{targetsLine(targets)}</span>}
             </header>
             <div className="st-info__acts">
-              {!home && photos.length > 0 && <Button size="sm" icon="layers" onClick={() => void groupInto(root, all, photos).then(b.clear)}>Group into a collection…</Button>}
+              {!home && photos.length > 0 && <Button size="sm" icon="collection" onClick={() => void groupInto(root, all, photos).then(b.clear)}>Group into a collection…</Button>}
               {!home && photos.length > 0 && <Button size="sm" icon="plus" onClick={() => addToCollection(root, all, photos)}>Add to collection…</Button>}
               <Button size="sm" icon="folder" onClick={() => ops.moveFilesTo(root, all, chosen, rootLabel)}>Move to…</Button>
               <Button size="sm" variant="danger" icon="trash" onClick={() => { void ops.binFiles(root, chosen); b.clear(); }}>To the recycle bin</Button>

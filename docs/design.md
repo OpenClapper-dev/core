@@ -39,7 +39,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 
 - **Striped = an app.** The launcher, taskbar pins and tasks, the task view, apps found by a search, a shortcut to an app, the title bar of a window while no file is open (a start screen). Three stripes from 24 px, two wider ones below.
 - **Plain = a file.** List rows, cards, reference chips, desktop files, files found by a search, crumbs and content lists, lists of file types, the title bar of a window with a file open, a file pinned to the taskbar.
-- **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (filter, progression) has its own colour, a collection the photo's; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
+- **Colour = the app.** A file type has the colour of the app that opens it (`COLOR` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (filter, progression) has its own colour, a collection the photo's; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
 **A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, a shot list (its first shot with one), or a collection (its first photo); a folder never has one.
@@ -64,6 +64,28 @@ Special cases:
 | Project, property, naming pattern, settings page, preferences | Files |
 | Fixed folder (Desktop, Settings) | A file in the system's grey, with its own glyph |
 | Extension that is off, broken shortcut | The dashed outline (`off`) |
+
+### Glyphs
+
+Decided in #709. The glyphs are `packages/design/src/core/glyphs.ts`: Tabler's outline set under our names, and those drawn in-house (source `custom`). The card "Film glyphs" shows the latter.
+
+- **One glyph per concept, on every client.** An app and the file type it opens share theirs. `TYPE_GLYPHS` in `glyphs.ts` is the one table of the file types, extensions' included: the Studio (`kindOf`, the app registry) and the phone (`kindOf`, its app registry) both read it, and neither has a table of its own. A type without an entry shows the plain `file`.
+- **One concept per glyph.** A glyph that stands for an app or a file type stands for nothing else: not for a panel, a button or a setting. When two things want the same picture, the app or type keeps it and the other takes another; two types never share one (settings pages and preferences, both "settings", do). The same thing in another place is the same concept: Make a sketch has the sketch's brush, the Tracks panel and a clip the timeline's tracks. Known exceptions, left as they are: the shot list and the List view (`list`), the shot and the project (`slate`), and the close pairs `brush` (drawing tools), `tag` (a script's tags), `edit` (Rename).
+- **The relation between types is the slate's colour, nothing in the glyph**: a template and a composition share theirs, and so do a collection and a photo. Each has a glyph of its own.
+- **When to draw our own.** First look in Tabler. Draw when it has no picture of the thing, or when its picture means something else here (the line chart for a timeline). Never to make an icon prettier.
+- **How:** the 24 grid, a 2 px stroke, round caps and joins, no fill, 2 px clear at the edges, corners of rectangles 2 px, strokes at least 2 px apart. Plain paths, no masks, no transforms: both clients draw the same markup. It must read at 16 px, and at 12 px inside a 24 px slate, before it goes in. A new glyph gets its place on the "Film glyphs" card, and its SVG in `packages/design/assets/icons/film/`.
+- **A double meaning is found, not waited for:** before a glyph is given to a new thing, search both clients for its name. What it already stands for decides.
+
+| Glyph | Stands for | No longer |
+| --- | --- | --- |
+| `tracks` (ours) | The timeline: app, file, master timeline, Tracks panel, clips | |
+| `keyframes` (ours) | A flow: app and file | |
+| `collection` (ours) | A collection, and grouping into one | |
+| `bulb` | A light: "any light" of a shot list, Drive from here | Flows, Edit with AI… |
+| `layers` | The Layers panel | Collections |
+| `sliders` | Customize and options | Remotes: `device-remote` |
+| `slate` | The shot, and the project | Break down…: `files`, since it makes files |
+| `sparkles` | Edit with AI… | |
 
 `kind: "app" | "file"` is required on `AppIcon` and in `AppFrame`'s `slate`, with no default, so every use says which it is. In the Studio a listed file comes from `useFileArt` (above); elsewhere take the whole icon from `appSlate(id)`, `fileSlate(file)` or, where a shortcut may show, `lookOf(file, files).slate`. The phone app and the admin board use no slates, only plain glyphs.
 

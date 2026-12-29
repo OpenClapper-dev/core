@@ -62,7 +62,7 @@ export function PropertiesPage({ projectId, files, defs }: { projectId: string; 
           <div className="pc-listhead">
             <Select size="sm" value={scope} onChange={setScope} aria-label="Narrow to a file type" options={[{ value: "all", label: "All file types" }, ...PROPERTY_TYPES.map((t) => ({ value: t, label: `On ${kindOf(t).plural.toLowerCase()}` }))]} />
             <span style={{ flex: 1 }} />
-            <Button size="sm" icon="bulb" onClick={() => setAi(true)}>Edit with AI…</Button>
+            <Button size="sm" icon="sparkles" onClick={() => setAi(true)}>Edit with AI…</Button>
             <Button size="sm" variant="primary" icon="plus" onClick={() => void add()}>New property</Button>
           </div>
           {scope !== "all" && (

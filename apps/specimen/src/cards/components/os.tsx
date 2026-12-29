@@ -21,7 +21,7 @@ function Demo() {
       </div>
       <L>taskbar · active, running, minimised, system area</L>
       <div style={{ position: "relative", height: "var(--taskbar-h)", marginBottom: 10 }}>
-        <Taskbar style={{ position: "absolute" }} tasks={[{ id: "f", title: "Files", icon: ai("folder", 5), state: "active" }, { id: "i", title: "Inspector", icon: ai("lens", 6), state: "running" }, { id: "t", title: "Timeline", icon: ai("film", 8), state: "minimized" }]}>
+        <Taskbar style={{ position: "absolute" }} tasks={[{ id: "f", title: "Files", icon: ai("folder", 5), state: "active" }, { id: "i", title: "Inspector", icon: ai("lens", 6), state: "running" }, { id: "t", title: "Timeline", icon: ai("tracks", 8), state: "minimized" }]}>
           <EnvMarker env="staging" /><TaskbarClock>14:32</TaskbarClock>
         </Taskbar>
       </div>
@@ -45,12 +45,12 @@ function Demo() {
           <L>environment</L>
           <div className="r"><EnvMarker /><EnvMarker env="staging" /><EnvMarker env="development" /></div>
           <L>a collection: the photo's colour, its own is a dot beside it · an extension that is off</L>
-          <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="file" glyph="layers" color={4} size={s} />)}<AppIcon kind="app" glyph="sun" size={32} off /></div>
+          <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="file" glyph="collection" color={4} size={s} />)}<AppIcon kind="app" glyph="sun" size={32} off /></div>
           <L>app icon colours 0 to 12</L>
           <div className="r">{Array.from({ length: 14 }, (_, i) => <AppIcon key={i} kind="app" glyph="camera" color={i} size={32} label={`colour ${i}`} />)}</div>
         </div>
         <div style={{ position: "relative" }}>
-          <Launcher style={{ position: "static", width: "100%" }} apps={[{ id: "f", label: "Files", glyph: "folder", color: 5 }, { id: "c", label: "Camera", glyph: "camera", color: 1 }, { id: "m", label: "Map", glyph: "map", color: 3 }, { id: "t", label: "Timeline", glyph: "film", color: 8 }, { id: "s", label: "Settings", glyph: "sliders" }]} extensions={[{ id: "l", label: "Lights", glyph: "sun", color: 2 }, { id: "x", label: "Flows", glyph: "layers", enabled: false }]} />
+          <Launcher style={{ position: "static", width: "100%" }} apps={[{ id: "f", label: "Files", glyph: "folder", color: 5 }, { id: "c", label: "Camera", glyph: "camera", color: 1 }, { id: "m", label: "Map", glyph: "map", color: 3 }, { id: "t", label: "Timeline", glyph: "tracks", color: 8 }, { id: "s", label: "Settings", glyph: "sliders" }]} extensions={[{ id: "l", label: "Lights", glyph: "sun", color: 2 }, { id: "x", label: "Flows", glyph: "keyframes", enabled: false }]} />
         </div>
       </div>
       <L>snap grip · between two snapped windows (hover it)</L>
@@ -62,7 +62,7 @@ function Demo() {
       <L>task view · desktops as tiles, the windows of the one under the pointer as cards</L>
       <div style={{ position: "relative", height: 260, marginBottom: 10, overflow: "hidden" }}>
         <TaskView current="d1" onDesk={() => {}} onWindow={() => {}} onAdd={() => {}}
-          desks={[{ id: "d1", label: "Prep", windows: [{ id: "f", title: "Files", icon: ai("folder", 5), box: { x: 0.05, y: 0.08, w: 0.55, h: 0.6 } }, { id: "i", title: "Inspector", icon: ai("lens", 6), box: { x: 0.64, y: 0.08, w: 0.3, h: 0.8 } }] }, { id: "d2", label: "Edit", windows: [{ id: "t", title: "Timeline", icon: ai("film", 8) }] }]} />
+          desks={[{ id: "d1", label: "Prep", windows: [{ id: "f", title: "Files", icon: ai("folder", 5), box: { x: 0.05, y: 0.08, w: 0.55, h: 0.6 } }, { id: "i", title: "Inspector", icon: ai("lens", 6), box: { x: 0.64, y: 0.08, w: 0.3, h: 0.8 } }] }, { id: "d2", label: "Edit", windows: [{ id: "t", title: "Timeline", icon: ai("tracks", 8) }] }]} />
       </div>
       <L>boot screens · sign in, then the project picker</L>
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>

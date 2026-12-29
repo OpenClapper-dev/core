@@ -59,7 +59,7 @@ export function timelineFromRoute(rest: string) {
 export function TimelineApp(p: AppProps) {
   if (p.resource?.type === "master") return <MasterApp {...p} />;
   if (p.resource) return <TimelineView {...p} />;
-  return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" adds={[{ id: "master", label: "Open the master timeline", icon: "film", button: { text: "Master timeline" }, run: () => { wm.setResource(p.win.id, MASTER); } }]} setTitle={p.setTitle} setRoute={p.setRoute} />;
+  return <StartScreen winId={p.win.id} projectId={p.projectId} type="timeline" adds={[{ id: "master", label: "Open the master timeline", icon: "tracks", button: { text: "Master timeline" }, run: () => { wm.setResource(p.win.id, MASTER); } }]} setTitle={p.setTitle} setRoute={p.setRoute} />;
 }
 /** The master timeline as a window's resource: one per project, so one id stands for it. */
 export const MASTER = { type: "master", id: "master" } as const;
@@ -71,7 +71,7 @@ function TimelineView({ win, resource, projectId, setTitle, setRoute, focused, c
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Timeline"); }, [f?.name]);
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
-  if (!f || f.type !== "timeline") return <div className="oc-app"><EmptyState icon="timeline" title="This timeline is gone">It was deleted or moved to the recycle bin.</EmptyState></div>;
+  if (!f || f.type !== "timeline") return <div className="oc-app"><EmptyState icon="tracks" title="This timeline is gone">It was deleted or moved to the recycle bin.</EmptyState></div>;
   return <Timeline key={f.id} f={f} files={files} bin={bin ?? []} projectId={projectId} active={focused} start={(win.state as { t?: number } | undefined)?.t ?? 0} setRoute={setRoute} close={close} />;
 }
 
@@ -169,13 +169,13 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
     { id: "used", title: "In use", icon: "files", body: usedBody },
     { id: "chapters", title: "Chapters", icon: "bookmark", body: <ChapterList ed={ed} /> },
     { id: "props", title: "Properties", icon: "info", body: <div inert={edits || undefined}>{props}</div> },
-    { id: "tracks", title: "Tracks", icon: "film", actions: <TracksBar ed={ed} at={scale} />, body: <TracksPanel ed={ed} at={scale} /> },
+    { id: "tracks", title: "Tracks", icon: "tracks", actions: <TracksBar ed={ed} at={scale} />, body: <TracksPanel ed={ed} at={scale} /> },
   ];
   const master = project?.master ?? [], chapters = chaptersOf(doc.body);
   const tk = useTracksMenus(ed, scale, edits), inMaster = master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master";
   const menus: CommandMenu[] = [
     { id: "file", label: "File", entries: [
-      { id: "master", label: "Open the master timeline", icon: "film", button: { text: inMaster }, run: () => { launch({ app: "timeline", resource: MASTER, title: "Master timeline" }); } },
+      { id: "master", label: "Open the master timeline", icon: "tracks", button: { text: inMaster }, run: () => { launch({ app: "timeline", resource: MASTER, title: "Master timeline" }); } },
       ...fileCommands({ duplicate: () => void doc.flush().then(() => duplicateFile(f)), bin: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close?.(); }) }),
     ] },
     { id: "edit", label: "Edit", entries: tk.edit },
