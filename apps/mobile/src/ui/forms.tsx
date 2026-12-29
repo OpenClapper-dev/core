@@ -1,6 +1,6 @@
-/** Form controls from the design system: chips, input, switch, toggle row, checkbox. */
-import { useMemo, useRef, useState, type ReactNode } from "react";
-import { PanResponder, Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
+/** Form controls from the design system: chips, input, name, switch, toggle row, checkbox. */
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Keyboard, PanResponder, Pressable, Text, TextInput, View, type TextInputProps } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { IconButton } from "./actions";
 import { Icon , type IconName } from "./core";
@@ -48,6 +48,33 @@ export function Input(props: TextInputProps) {
       onBlur={(e) => { setFocused(false); props.onBlur?.(e); }}
       style={[s.input, focused && s.inputFocused, props.style]} />
   );
+}
+
+/**
+ * Saves what was typed however the field is left: Enter, another field, the keyboard put away, or its page closed. A page
+ * that goes takes the field with it before Android says that editing ended, and what was typed was lost. Returned for
+ * `onEndEditing`; `save` does nothing when nothing was typed.
+ */
+export function useSaveOnLeave(save: () => void): () => void {
+  const now = useRef(save);
+  now.current = save;
+  useEffect(() => {
+    const h = Keyboard.addListener("keyboardDidHide", () => now.current());
+    return () => { h.remove(); now.current(); };
+  }, []);
+  return useCallback(() => now.current(), []);
+}
+
+/** The name of something: saved once it is left (`useSaveOnLeave`); an empty one goes back to what it was. Give it the file's id as `key` where the page goes from one file to the next. */
+export function NameField({ name, onRename, ...props }: Omit<TextInputProps, "value" | "onChangeText" | "onEndEditing"> & { name: string; onRename: (name: string) => void }) {
+  const [text, setText] = useState(name), asked = useRef<string | null>(null);
+  useEffect(() => { setText(name); asked.current = null; }, [name]);
+  const save = useSaveOnLeave(() => {
+    const to = text.trim();
+    if (!to) setText(name);
+    else if (to !== name && to !== asked.current) { asked.current = to; onRename(to); }
+  });
+  return <Input returnKeyType="done" maxLength={120} accessibilityLabel="Name" {...props} value={text} onChangeText={setText} onEndEditing={save} />;
 }
 
 /**

@@ -16,6 +16,8 @@ export type Pick = { kind: "kf" | "fade"; track: string; id: string } | { kind: 
 export const RULER_H = 32, MARKS_H = 28;
 /** The labels' width: on a tablet with Mute and Solo beside the name, on a phone without (they are in the track's sheet). */
 const WIDE = 560, LABEL_WIDE = 288, LABEL_NARROW = 124, LETTERS = 108;
+/** How high a lane is that has room for a name of two lines and its device under it, at a letter size of 1. */
+const TWO_LINES = 60;
 /** Keyframe sizes (#426): small for a pen, large for a finger. */
 export const DOT_SIZES: Record<KeyframeSize, number> = { s: 22, m: 30, l: 40 };
 /** The strip between two keyframes (the fade): thick enough to see and to tap with a finger. */
@@ -97,25 +99,24 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     const charge = g?.power.kind === "battery" ? g.power.charge : undefined, batCol = charge === undefined ? c.textDim : charge <= 15 ? c.danger : charge <= 30 ? c.warn : c.ok;
     // On a phone the letters are signs only: they are switched in the track's sheet.
     const signs = wide ? "" : [t.muted && "M", t.solo && "S"].filter(Boolean).join(" ");
-    // Beside the name where there is room; on a phone under it, in place of the battery, so the name is not cut short.
-    const offset = t.offset ? <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text> : null;
+    // On a phone the name has two lines where the lane is high enough, and what is said of the track follows it as words:
+    // boxes beside a name left "Hea…" of both headlights.
+    const after = [t.fresh && "New", signs, t.offset && fmtOffset(t.offset)].filter(Boolean).join(" ");
     return (
       <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightColor: c.accent }]}>
         {r.bracket && bracket(r.bracket.last)}
         <Pressable onPress={() => onPick({ kind: "track", id: t.id })} accessibilityRole="button" accessibilityLabel={`${t.name}: open the track`} style={({ pressed }) => [s.labelText, pressed && { backgroundColor: c.surfaceSunken }]}>
           <View style={s.devRow}>
-            <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={1}>{t.name}</Text>
-            {t.fresh && <Text style={s.new}>New</Text>}
-            {!!signs && <Text style={s.new}>{signs}</Text>}
-            {wide && offset}
+            <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={wide || r.h < TWO_LINES * fontScale ? 1 : 2}>{t.name}{!wide && !!after && <Text style={s.after}>{` ${after}`}</Text>}</Text>
+            {wide && t.fresh && <Text style={s.new}>New</Text>}
+            {wide && !!t.offset && <Text style={[s.dim, s.devNum]}>{fmtOffset(t.offset)}</Text>}
           </View>
-          {other ? <View style={s.devRow}><Icon name="warning" size={14} color={c.warn} /><Text style={[s.dim, s.devName, { color: c.text }]} numberOfLines={wide ? 2 : 1}>{`${deviceName(t.device)} is also on ${other.name}${other.on && other.on !== t.on ? ` (${nameOf(other.on)})` : ""}`}</Text></View>
+          {other ? <View style={s.devRow}><Icon name="warning" size={14} color={c.warn} /><Text style={[s.dim, s.devName, { color: c.text }]} numberOfLines={wide ? 2 : 1}>{!wide ? `${deviceName(t.device)} · conflict` : `${deviceName(t.device)} is also on ${other.name}${other.on && other.on !== t.on ? ` (${nameOf(other.on)})` : ""}`}</Text></View>
           : (
             <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
               {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
               <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.on ? `${nameOf(t.on)} · ` : ""}{t.from && !t.device ? (wide && !t.on ? "No device: set in the composition" : "No device") : `${no === "muted" && wide ? "Muted · " : ""}${deviceName(t.device)}`}</Text>
-              {!wide && offset}
-              {g?.power.kind === "battery" && (wide || (charge !== undefined && !offset)) && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
+              {g?.power.kind === "battery" && (wide || charge !== undefined) && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
               {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
             </View>
           )}
@@ -395,6 +396,7 @@ const useStyles = makeStyles((c) => ({
   letter: { borderStyle: "solid", width: 48, height: 48, alignItems: "center", justifyContent: "center", borderWidth: 2, borderRadius: 12 },
   noLetter: { width: 48 },
   letterText: { ...type("body", "bold") },
+  after: { ...type("caption", "semibold"), color: c.accent },
   new: { ...type("caption", "semibold"), color: c.text, paddingHorizontal: 5, borderWidth: 1, borderColor: c.accent, borderRadius: 4 },
   head: { flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 0, paddingRight: 11, backgroundColor: c.surfaceSunken },
   headFold: { flex: 1, minWidth: 0, alignSelf: "stretch", flexDirection: "row", alignItems: "center", gap: 6, paddingLeft: 6 },

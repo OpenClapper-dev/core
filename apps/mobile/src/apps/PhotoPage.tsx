@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { TextInput, useWindowDimensions, View } from "react-native";
+import { useState } from "react";
+import { useWindowDimensions, View } from "react-native";
 import { photoAspect, showMoment } from "@openclapper/model";
 import { authHeaders, imageUrl } from "../api";
 import { UPLOAD_STATE } from "../browse/uploads";
@@ -8,7 +8,7 @@ import { imageSource } from "../media/cache";
 import { binFile, place as putInto, rename, type Holder, type MediaPhoto } from "../media/library";
 import { discard, queue, queuedUri, retry } from "../media/queue";
 import { useNames } from "../media/values";
-import { Banner, Block, Button, catColor, confirm, FieldRow, FIXED, Header, Hint, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Sheet, toast, type, useTheme } from "../ui";
+import { Banner, Block, Button, catColor, confirm, FieldRow, FIXED, Header, Hint, ListRow, makeStyles, NameField, Screen, SectionLabel, Sheet, toast, useTheme } from "../ui";
 import { FramedPicture, PhotoFrames, usePhotoThrough } from "./PhotoFrames";
 import { PhotoProperties } from "./PhotoProperties";
 import { FullPhoto, SwipePhoto } from "./PhotoViewer";
@@ -22,12 +22,10 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
   const { width, height } = useWindowDimensions();
   const dev = device.use(), names = useNames();
   const q = queue.use().find((x) => x.id === p.id) ?? null;
-  const [name, setName] = useState(p.name);
   const readout = q ? q.meta.readout : p.photo?.readout;
   const [sheet, setSheet] = useState(false);
   const [full, setFull] = useState(false);
   const look = usePhotoThrough(p.photo);
-  useEffect(() => setName(p.name), [p.name]);
   // Previous and next in the list it was opened from (#557); the ends stop.
   const at = list.indexOf(p.id);
   const prev = at > 0 ? () => go(list[at - 1]) : undefined;
@@ -59,7 +57,7 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
         action={<View style={{ flexDirection: "row", gap: 8 }}><Button kind="secondary" label="Retry" onPress={() => retry(p.id)} /><Button kind="danger" label="Delete" onPress={() => void confirm({ title: "Delete this photo?", body: "It is deleted from this device for good.", confirmLabel: "Delete", danger: true, icon: "trash" }).then((ok) => { if (ok === true) { discard(p.id); back(); } })} /></View>} /></Block>}
       <Block>
         <SectionLabel>Name</SectionLabel>
-        <TextInput value={name} onChangeText={setName} onEndEditing={() => rename(p.id, name)} style={s.input} returnKeyType="done" />
+        <NameField key={p.id} name={p.name} onRename={(n) => rename(p.id, n)} />
       </Block>
       {p.photo && <PhotoFrames photo={p.photo} look={look} onEdit={p.queued ? undefined : onFrames} />}
       <Block><SectionLabel>Photo facts</SectionLabel></Block>
@@ -87,7 +85,6 @@ function CollRow({ c: coll, onPress }: { c: Holder; onPress: () => void }) {
   return <ListRow title={names.label(coll)} meta={names.own(coll)} trailing={<View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: catColor(c, coll.color) }} />} onPress={onPress} />;
 }
 
-const useStyles = makeStyles((c) => ({
+const useStyles = makeStyles(() => ({
   pic: { backgroundColor: FIXED.photoBg },
-  input: { ...type("body"), minHeight: 52, backgroundColor: c.surface, color: c.text, borderWidth: 2, borderColor: c.border, borderRadius: RADIUS.sm, paddingHorizontal: 14 },
 }));

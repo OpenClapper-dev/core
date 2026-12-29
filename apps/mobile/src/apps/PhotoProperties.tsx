@@ -3,7 +3,7 @@ import { Text, TextInput, View } from "react-native";
 import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, sortFiles, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
 import { useProjectFiles } from "../media/library";
 import { setValue, useNames, usePropertyReader, useValues } from "../media/values";
-import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useTheme } from "../ui";
+import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useSaveOnLeave, useTheme } from "../ui";
 
 /**
  * A photo's project properties on the phone (docs/features/properties.md): the same catalogue as in
@@ -27,7 +27,7 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
           {defs.filter((d) => (d.def.section ?? "") === s).map((d) => (
             // A composed value is read, not typed: it follows its parts.
             d.def.field === "composed" ? <FieldRow key={d.id} label={`${d.name} · composed from ${[...new Set(patternParts(d.def.pattern).map((p) => partName(p, read.defs)))].join(", ") || "nothing yet"}`} value={file && read.text(file, d)} placeholder="No value"
-              warning={file && read.repeated(file, d) ? REPEATED_VALUE : null} trailing={<Icon name="stencil" />} /> : <Row key={d.id} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
+              warning={file && read.repeated(file, d) ? REPEATED_VALUE : null} trailing={<Icon name="stencil" />} /> : <Row key={`${fileId} ${d.id}`} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
               onOpen={() => setOpen(d.id)} onChange={(v) => setValue(fileId, d.id, v)} />
           ))}
         </View>
@@ -91,7 +91,7 @@ function TypedRow({ name, def, value, onChange }: { name: string; def: PropertyD
   };
   const next = parse(text);
   const wrong = next !== null && valueError(def, next);
-  const commit = () => { if (wrong) return; if (JSON.stringify(next) !== JSON.stringify(value ?? null)) onChange(next); };
+  const commit = useSaveOnLeave(() => { if (!wrong && JSON.stringify(next) !== JSON.stringify(value ?? null)) onChange(next); });
   return (
     <Block style={{ paddingVertical: 8 }}>
       <Text style={s.label}>{name}{def.unit ? ` (${def.unit})` : ""}</Text>
