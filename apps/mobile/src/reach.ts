@@ -11,5 +11,7 @@ export function isPing(a: Answer & { ok: boolean; body: unknown }, api: string):
 
 /** How long the server may have been silent before it is asked again while everything seems fine. */
 export const QUIET_MS = 45_000;
-/** Whether to ask now: always while it could not be reached, else once nothing was heard for a while. */
-export const askNow = (online: boolean, heardAt: number, now: number): boolean => !online || now - heardAt >= QUIET_MS;
+/** How long it may go without being asked although it answers other requests: only the question tells that it is on another release now. */
+export const RELEASE_MS = 60_000;
+/** Whether to ask now: always while it could not be reached, else once nothing was heard, or it was not asked, for a while. */
+export const askNow = (online: boolean, heardAt: number, askedAt: number, now: number): boolean => !online || now - heardAt >= QUIET_MS || now - askedAt >= RELEASE_MS;

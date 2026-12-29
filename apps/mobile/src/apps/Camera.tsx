@@ -16,6 +16,8 @@ import { queue, queuedUri, useQueueCounts } from "../media/queue";
 import { usePrefs } from "../prefs";
 import { useExtensionsOn, useProject } from "../projects";
 import { cameraControlView } from "../camera/controls";
+import { isBlocked } from "../net";
+import { holdScreen } from "../shell/hold";
 import { openApp } from "../shell/nav";
 import { persisted } from "../store";
 import { allLayouts, chooseLayout, useLayout } from "../camera/layouts";
@@ -101,9 +103,10 @@ function Camera({ active }: { active: boolean }) {
   const scale = box && (container || (tg.fit && placed.has("fit"))) && fw > 0 && fh > 0 ? Math.min(viewBox.w / fw, viewBox.h / fh) : 1;
   const ref = placed.has("reference") && tg.reference && view ? opticsFrame({ format: [36, 24], multiplier: 1, squeeze: 1, delivery: null, focal: tg.reference, portrait: !landscape }, view) : null;
 
+  // Taken is kept: the version guard's gate waits until the photo is in the queue.
+  const shoot = () => { if (ready && !busy && project && !preview && !isBlocked()) void holdScreen(() => take(project.id)); };
   /** One photo: the camera's JPEG is in hand within a moment; making the preview and queuing runs on behind. */
-  async function shoot() {
-    if (!ready || busy || !project || preview) return;
+  async function take(projectId: string) {
     setBusy(true);
     setFlash(true); setTimeout(() => setFlash(false), 120);
     const t0 = Date.now();
@@ -115,7 +118,7 @@ function Camera({ active }: { active: boolean }) {
       setBusy(false);
       const names = new Map([...presets.keys()].map((id) => [id, libraryFile(id)?.name ?? ""]));
       const fact = box && frame ? captureFact(frame, presets, names, tg.upright, picAspect) : null;
-      await addCapture(project.id, bytes, size, lens, { container: mode?.id ?? folder, frame: fact as Record<string, unknown> | null });
+      await addCapture(projectId, bytes, size, lens, { container: mode?.id ?? folder, frame: fact as Record<string, unknown> | null });
       if (mode) collecting.set({ ...mode, count: mode.count + 1 });
     } catch (e) {
       log("error", "capture failed", e);
@@ -169,7 +172,7 @@ function Camera({ active }: { active: boolean }) {
     if (!c || (c.extension && !extensionsOn.includes(c.extension))) return null;
     if (c.kind === "readout") { const r = readout(i.control); return r ? <Text key={i.control} style={[s.tag, r.warn && s.tagWarn]} numberOfLines={1}>{r.text}</Text> : null; }
     if (c.kind === "shutter") return (
-      <Pressable key="shutter" accessibilityRole="button" accessibilityLabel="Take a photo" disabled={!ready || busy || preview} onPress={() => void shoot()}
+      <Pressable key="shutter" accessibilityRole="button" accessibilityLabel="Take a photo" disabled={!ready || busy || preview} onPress={shoot}
         style={({ pressed }) => [s.shutter, { width: sizes.shutter, height: sizes.shutter, borderRadius: sizes.shutter / 2 }, pressed && { transform: [{ scale: 0.94 }] }, (!ready || busy) && { opacity: 0.6 }]}><View style={[s.shutterInner, { width: sizes.shutter - 16, height: sizes.shutter - 16, borderRadius: (sizes.shutter - 16) / 2 }]} /></Pressable>
     );
     if (i.control === "lenses") {

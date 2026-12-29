@@ -12,6 +12,25 @@ A phone with Wi-Fi or mobile data may still not reach the server: a login page o
 - When the server is back, the sync runs.
 - **Offline mode** (Settings › Offline) makes no request at all, not even this one.
 
+## The same release (`src/release.ts`, `src/net.ts`, `src/shell/VersionGate.tsx`, #709)
+
+The app works only with a server on **exactly its own version**: what one of them writes the other may not understand. The question above answers it, since `GET /api/ping` names the server's version; the app's is `Constants.expoConfig.version` (`APP_RELEASE`), both from the root `package.json`. The rules are tested (`release.test.ts`).
+
+- **No request goes out before the server has said its version** (`wire`): at the start, and again whenever it was away, since it may have been updated meanwhile. While it answers it is asked once a minute as well, so an update during work is seen within a minute, and at once when the phone link drops.
+- **On another version** the gate stands in place of the whole app, before the sign-in: both versions, **Update** (Google Play, the page of this build's own package id) and **Check again**. The camera is off, nothing is read, sent or fetched, sockets close, the proxy lets go of its devices and a flow that plays from here stops. A photo that is being taken is kept first (`holdScreen`).
+- **What waits stays as it is**: the outbox and the upload queue are not touched, nothing counts as refused, and it is sent once both are the same. The gate says how much waits.
+- **It ends** when the server answers with the app's version (asked every 15 s with the app in front, and by Check again), or when the app is updated to the version the server had.
+
+| Case | What happens |
+| --- | --- |
+| The server cannot be reached | Its version is not known: the app works offline as always |
+| Another version was seen, then the server cannot be reached, or the app is restarted | The gate stays (`release.other.v1`) until an answer with the app's version |
+| Offline mode | Nothing is asked, so nothing is found out; leaving it asks first. With the gate up, Check again asks all the same |
+| The app is updated past the server | The gate stays: the server is the older one and has to be updated |
+| A server that names no version | Counts as another version ("unknown") |
+| A development build with the local Worker | Both run from one checkout, so they match; after a new version restart both |
+| Two builds of the same version from different commits (staging) | Count as the same: only the version is compared |
+
 ## Make available offline (`src/media/available.ts`, the page `src/apps/Offline.tsx`)
 
 Settings › Offline lists every project of the account with a button, the open one first (#634). **Nothing is fetched ahead unless it is pressed.** One press fetches:

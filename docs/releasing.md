@@ -39,6 +39,8 @@ The release carries no APK. An APK is built for one server and signed with its d
 
 ## After a release, per deployment
 
+**The server and the phone app go out together.** The app works only with a server on exactly its own version (#709, [offline](features/offline.md#the-same-release-srcreleasets-srcnetts-srcshellversiongatetsx-709)): from the moment the server is deployed every phone and tablet with the older app is locked until it is updated, and an app that was updated first is locked until the server is. Nothing that waits on a device is lost, but nobody can take a photo meanwhile. So release between shooting days, have the app ready (built, and on Google Play's track) before the server is deployed, and update the devices right after.
+
 1. Move the deployment to the tag. With this repository as a submodule: `scripts/bump.sh v0.2.0`, then commit and push. In a fork: merge the tag.
 2. Run **Deploy server**. It applies new migrations before the new code goes live.
 3. Run **Build phone app** and install the APK on the phones.

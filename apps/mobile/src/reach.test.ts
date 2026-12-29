@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askNow, isPing, isWebPage, QUIET_MS } from "./reach.ts";
+import { askNow, isPing, isWebPage, QUIET_MS, RELEASE_MS } from "./reach.ts";
 
 const api = "https://oc.example";
 const json = { type: "application/json", url: `${api}/api/ping` };
@@ -22,7 +22,13 @@ test("a Wi-Fi login page is not the server, however it comes", () => {
 });
 
 test("the server is asked while it is away, and after a silence", () => {
-  assert.equal(askNow(false, 1000, 1001), true);
-  assert.equal(askNow(true, 1000, 1000 + QUIET_MS - 1), false);
-  assert.equal(askNow(true, 1000, 1000 + QUIET_MS), true);
+  assert.equal(askNow(false, 1000, 1000, 1001), true);
+  assert.equal(askNow(true, 1000, 1000, 1000 + QUIET_MS - 1), false);
+  assert.equal(askNow(true, 1000, 1000, 1000 + QUIET_MS), true);
+});
+
+test("a server that keeps answering is asked all the same, for its release", () => {
+  const now = 1_000_000;
+  assert.equal(askNow(true, now - 1, now - RELEASE_MS + 1, now), false);
+  assert.equal(askNow(true, now - 1, now - RELEASE_MS, now), true);
 });

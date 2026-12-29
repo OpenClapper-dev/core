@@ -291,6 +291,7 @@ Every text on screen has one of five jobs (#538). One that has none goes.
 | Files | The Files app | file browser |
 | is gone / Missing file | In a sentence / as the name in its place | no longer exists |
 | drives | What a flow or a hand does to a light. **Drive from here**: another flow does from now on | holds |
+| release | The version the server and the app are built from: "not on the same release" | incompatible, mismatch, out of date |
 | device link | The live connection to phones and tablets | phone link |
 | card | A picture with its name in a grid | tile |
 | installation | A copy of OpenClapper on someone's server ("the server" is the machine that answers) | instance (which is made from a template) |
