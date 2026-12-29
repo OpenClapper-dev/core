@@ -94,7 +94,7 @@ export const inBar = (id: string, first: readonly string[], choice: BarChoice): 
  */
 export function barOf(tools: readonly Tool[], first: readonly string[], choice: BarChoice): { left: Tool[]; right: Tool[] } {
   const on = new Map(tools.filter((t) => inBar(t.command.id, first, choice)).map((t) => [t.command.id, t]));
-  const cut = first.includes(BAR_GAP) ? first.indexOf(BAR_GAP) : first.length, own = (ids: readonly string[]) => ids.flatMap((id) => on.get(id) ?? []);
+  const cut = first.includes(BAR_GAP) ? first.indexOf(BAR_GAP) : first.length, own = (ids: readonly string[]) => [...new Set(ids)].flatMap((id) => on.get(id) ?? []);
   return { left: [...own(first.slice(0, cut)), ...tools.filter((t) => on.has(t.command.id) && !first.includes(t.command.id))], right: own(first.slice(cut + 1)) };
 }
 /** The choice with one button set or taken away; what is as the app has it is not kept. */
