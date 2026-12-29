@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ScrollView, Text, TextInput, useWindowDimensions, View } from "react-native";
+import { ScrollView, Text, useWindowDimensions, View } from "react-native";
 import { emptySketch, hasClips, pointingAt } from "@openclapper/model";
 import { canCall, getFile, useCanCall, type FileRec } from "../api";
 import { signedInUserId } from "../auth";
@@ -14,7 +14,7 @@ import { Picture, useSeen } from "../places/picture";
 import { PlaceMap } from "../places/PlaceMap";
 import { PictureThumb, ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
 import { useBack } from "../shell/back";
-import { Banner, Block, Button, FIXED, Header, Hint, Icon, ListRow, makeStyles, RADIUS, Screen, SectionLabel, Sheet, SheetList, toast, type, useTheme } from "../ui";
+import { Banner, Block, Button, FIXED, Header, Hint, Icon, ListRow, makeStyles, NameField, Screen, SectionLabel, Sheet, SheetList, toast, type, useTheme } from "../ui";
 import { SketchWeb } from "./SketchView";
 import { PhotoProperties } from "./PhotoProperties";
 
@@ -73,8 +73,6 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
   const [adding, setAdding] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [name, setName] = useState(f.name);
-  useEffect(() => setName(f.name), [f.name]);
   useBack(editing ? null : back, active);
   const { lock } = useShotLock(f, active), online = useCanCall();
   const locked = lockedWhy(lock, signedInUserId());
@@ -109,7 +107,7 @@ export function PlaceForm({ f, files, active, back, open }: { f: FileRec; files:
       {locked && <Block style={{ paddingTop: 12 }}><Banner kind="info" icon="lock" title={`This ${k.label.toLowerCase()} is being edited`} meta={locked} /></Block>}
       <Block style={{ paddingTop: 12 }}>
         <Text style={s.label}>Name</Text>
-        <TextInput value={name} onChangeText={setName} onEndEditing={() => { if (name.trim()) rename(f.id, name); else setName(f.name); }} editable={!locked} returnKeyType="done" maxLength={120} style={[s.input, { color: c.text }]} />
+        <NameField key={f.id} name={f.name} onRename={(n) => rename(f.id, n)} editable={!locked} />
       </Block>
       <Block style={{ paddingTop: 12 }}><SectionLabel>{`Content · ${content.length}`}</SectionLabel></Block>
       {content.length ? (
@@ -166,5 +164,4 @@ const useStyles = makeStyles((c) => ({
   none: { alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg },
   caption: { ...type("small"), color: c.textDim, marginTop: 4, paddingHorizontal: 16 },
   label: { ...type("small", "semibold"), fontSize: 14, color: c.textDim, marginBottom: 6 },
-  input: { ...type("body"), minHeight: 48, backgroundColor: c.surface, borderWidth: 2, borderColor: c.border, borderRadius: RADIUS.sm, paddingHorizontal: 14 },
 }));

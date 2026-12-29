@@ -168,6 +168,7 @@ A field whose value goes to the server never sends a request per key or per poin
 - **What is dragged** is saved once, when it is let go. `ColorChooser` and `ColorPicker` tell every colour on the way through `onInput` (show it, never save it) and the chosen one through `onChange`. A `Slider` calls `onChange` with every move: fine for a view or for a document held in the window, not for a request.
 - **Saves of one thing go out one after the other**, the newest replacing the one that waits, and nothing read meanwhile replaces what is being edited. In the Studio (`apps/studio/src/saving.ts`, `files.ts`): every change of a file goes through `saveFile` (or `rename`, `saveBody`, `changeBody`), anything else through `saveInOrder`; `usePending` shows a change at once and holds it until its saves have settled.
 - **A document held in the window** (a sketch, a timeline, a flow, a layout, a remote) changes with every key and move and is saved a moment after the last one. Its fields need none of the above; its saves go through `saveFile` too.
+- **On the phone** a name is a `NameField`, any other field saves with `useSaveOnLeave` (`apps/mobile/src/ui/forms.tsx`): once editing ends, the keyboard is put away, or the page with the field is closed. `onEndEditing` alone is not enough: a page that closes takes its field with it before Android says that editing ended, and what was typed is lost.
 - **`onChange` is not "on commit".** `preact/compat` is in the bundle and turns `onChange` on text inputs into `onInput` for the whole app: it runs with every key.
 
 ## Naming

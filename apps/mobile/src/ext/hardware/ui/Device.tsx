@@ -3,7 +3,7 @@ import { View } from "react-native";
 import { useKeepAwake } from "expo-keep-awake";
 import { PROVISION_STAGE_LABELS, controlGroups, formatValue, modelName, modelOf, stateValue, type FixtureLive } from "@openclapper/ext-hardware";
 import { useCanCall } from "../../../api";
-import { Banner, Block, Button, confirm, Header, Hint, Input, ListRow, Row, Screen, SectionLabel, Sheet, SheetList, toast } from "../../../ui";
+import { Banner, Block, Button, confirm, Header, Hint, ListRow, NameField, Row, Screen, SectionLabel, Sheet, SheetList, toast } from "../../../ui";
 import { usePrefs } from "../../../prefs";
 import { removeDevice, renameDevice, setPower, useDevices, type HardwareDevice } from "../library";
 import { command, request, useHardware } from "../proxy";
@@ -28,7 +28,6 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
   const link = linkOf(d, l, !!state?.proxy);
   const ready = l?.link === "ready";
   const held = useHeld();
-  const [name, setName] = useState<string | null>(null);
   const [power, setPowerOpen] = useState(false);
   const online = useCanCall();
   const charge = chargeOf(d, all, live);
@@ -39,7 +38,6 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
 
   /** Said only while the server does not have it: with a connection the screen shows it. */
   const later = (what: string) => { if (savedLater()) toast(`${what}${savedLater()}`, "neutral"); };
-  const rename = () => { const to = name?.trim(); setName(null); if (to && to !== d.name) { renameDevice(d, to); later(`Renamed to ${to}`); } };
   const remove = async () => {
     const mesh = m.transport === "mesh" && d.body.mesh;
     if (!(await confirm({ title: `Delete “${d.name}”?`, body: mesh ? "It goes to the recycle bin. The light keeps your network keys until it is reset on the light itself." : "It goes to the recycle bin.", confirmLabel: "Delete", danger: true }))) return;
@@ -103,7 +101,7 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
 
       <Block>
         <SectionLabel>Device</SectionLabel>
-        <Row label="Name"><Input value={name ?? d.name} onChangeText={setName} onEndEditing={rename} onSubmitEditing={rename} maxLength={120} /></Row>
+        <Row label="Name"><NameField key={d.id} name={d.name} onRename={(to) => { renameDevice(d, to); later(`Renamed to ${to}`); }} /></Row>
         <Button kind="secondary" icon={d.body.asleep ? "sun" : "moon"} label={d.body.asleep ? "Wake" : "Sleep"} onPress={() => toggleSleep(d)} />
         <Hint>An asleep device gets no connection attempts until it is woken. It takes effect at once, also offline.</Hint>
         <Button kind="danger" icon="trash" label="Delete" onPress={() => void remove()} />
