@@ -1,14 +1,16 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { OldFrame, Button, EmptyState, Highlight, PropertyList, PropertyRow, PropertySection, SearchInput, Table, type OldFrameProps } from "@openclapper/design";
+import { BAR_GAP, EmptyState, Highlight, PropertyList, PropertyRow, PropertySection, SearchInput, Table, type AppFrameProps, type CommandMenu } from "@openclapper/design";
 import { binDaysLeft, matchesSearch } from "@openclapper/model";
 import type { FileRec, Root } from "../api";
 import { useFileArt } from "../fileArt";
 import { kindOf } from "../fileKinds";
 import { cameOrWent } from "../fileOps";
+import { Frame } from "../Frame";
 import * as store from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { count } from "../count";
 import { bind, useKeys } from "../keys";
+import { keyFor } from "../shortcuts";
 import { appSlate } from "./registry";
 
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -22,11 +24,13 @@ export async function emptyBin(root: Root, n: number) {
 /** A root's recycle bin in a window of its own. */
 export function BinView({ root }: { root: Root }) {
   const { frame, list } = useBin(root, true);
-  return <OldFrame {...frame}>{list}</OldFrame>;
+  return <Frame app="bin" bar={BIN_BAR} {...frame}>{list}</Frame>;
 }
 
-/** What an app's frame shows for the bin: its bar and its status line. */
-type BinFrame = Required<Pick<OldFrameProps, "slate" | "name" | "tools" | "action" | "menu" | "status">>;
+/** The button a bin starts with. */
+export const BIN_BAR = [BAR_GAP, "restore"];
+/** What an app's frame shows for the bin: its menus, its search and its status line. */
+type BinFrame = Required<Pick<AppFrameProps, "slate" | "name" | "search" | "status">> & { menus: CommandMenu[] };
 /**
  * What is in a root's recycle bin, newest first: where each entry was, when it was deleted and how
  * long it stays. Restoring puts an entry back where it was, with everything that went along, and
@@ -73,11 +77,14 @@ export function useBin(root: Root, shown: boolean): { frame: BinFrame; list: pre
     restart: () => { setQ(""); setSel([]); setCur(null); },
     frame: {
       slate: appSlate("bin"), name: "Recycle bin",
-      tools: <span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>,
-      action: <Button size="sm" icon="history" disabled={!chosen.length} onClick={() => void restore(chosen)}>Restore</Button>,
-      menu: [
-        { id: "purge", label: "Delete permanently…", icon: "trash", danger: true, disabled: !chosen.length, run: () => void purge(chosen) },
-        { id: "empty", label: "Empty the recycle bin…", icon: "trash", danger: true, disabled: !(bin ?? []).length, run: () => void emptyBin(root, (bin ?? []).length) },
+      search: <span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>,
+      menus: [
+        { id: "file", label: "File", entries: [
+          { id: "restore", label: "Restore", icon: "history", kbd: keyFor("bin", "restore"), disabled: !chosen.length, button: { text: true }, run: () => void restore(chosen) }, "-",
+          { id: "purge", label: "Delete permanently…", icon: "trash", kbd: keyFor("bin", "purge"), danger: true, disabled: !chosen.length, run: () => void purge(chosen) },
+          { id: "empty", label: "Empty the recycle bin…", danger: true, disabled: !(bin ?? []).length, run: () => void emptyBin(root, (bin ?? []).length) },
+        ] },
+        { id: "edit", label: "Edit", entries: [{ id: "all", label: "Select everything listed", icon: "check", kbd: keyFor("bin", "all"), disabled: !entries.length, run: () => setSel(entries.map((f) => f.id)) }] },
       ],
       status: <>{count(entries.length, "entry", "entries")}{chosen.length > 0 && <> · <strong>{chosen.length} selected</strong></>}</>,
     },

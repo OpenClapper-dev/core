@@ -42,12 +42,14 @@ export interface AppFrameProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, 
   search?: ComponentChildren;
   /** What the tool in hand draws with: always in the bar too, after the buttons at the left. */
   options?: ComponentChildren;
+  /** What `options` are, for View › Toolbar. */
+  optionsLabel?: string;
   /** A second bar under the first: a review, the tool's options on a small screen. */
   second?: ComponentChildren;
   /** Panels around the middle (see Dock); `onReset` puts them back to the app's own arrangement. */
   dock?: Omit<DockProps, "children"> & { onReset: () => void };
-  /** The status bar: counts and the selection. */
-  status: ComponentChildren;
+  /** The status bar: counts and the selection. A form of settings has none. */
+  status?: ComponentChildren;
   /** The middle: what the panels are about. */
   children?: ComponentChildren;
 }
@@ -92,7 +94,7 @@ function TitleBar({ bar, slate, name, naming, onName, onRename, checkName, menus
   );
 }
 
-export function AppFrame({ slate, name, onRename, checkName, lock, saved, menus, toolbar, search, options, second, dock, status, children, className, ...rest }: AppFrameProps) {
+export function AppFrame({ slate, name, onRename, checkName, lock, saved, menus, toolbar, search, options, optionsLabel = "The tool's options", second, dock, status, children, className, ...rest }: AppFrameProps) {
   const around = useContext(WindowBarContext), bar = around?.inner ? null : around, outside = useContext(PanelsOutContext), [naming, setNaming] = useState(false);
   useLayoutEffect(() => bar?.take(), []);
   const inside = useMemo(() => around && { ...around, inner: true }, [around]);
@@ -102,7 +104,7 @@ export function AppFrame({ slate, name, onRename, checkName, lock, saved, menus,
   const toggle = (id: string) => { const { layout, onLayoutChange } = dock!; onLayoutChange(dockHidden(layout, id) ? dockShow(layout, id) : dockHide(layout, id)); };
   const all = windowMenus(menus, {
     rename: bar && { run: () => setNaming(true), disabled: !onRename }, close: bar?.close,
-    toolbar: toolbar && { ...toolbar, always: [search != null && "The search", options != null && "The tool's options", saved != null && "The saved state", lock != null && "The lock"].filter((x) => x !== false) },
+    toolbar: toolbar && { ...toolbar, always: [search != null && "The search", options != null && optionsLabel, saved != null && "The saved state", lock != null && "The lock"].filter((x) => x !== false) },
     panels: dock?.panels.length ? { list: dock.panels.map((p) => ({ id: p.id, title: p.title.replace(/ · .*$/, ""), shown: !dockHidden(dock.layout, p.id) })), toggle, reset } : undefined,
   });
   const shown: BarMenu[] = all.map((m) => ({ id: m.id, label: m.label, items: menuEntries(m.entries) }));
@@ -124,7 +126,7 @@ export function AppFrame({ slate, name, onRename, checkName, lock, saved, menus,
       </Toolbar>}
       {second && !flat && <Toolbar className="oc-toolbar--wraps" onMouseDown={keepCaret}>{second}</Toolbar>}
       {dock ? <Dock {...(panels as Omit<DockProps, "children">)}>{middle}</Dock> : middle}
-      <StatusBar>{status}</StatusBar>
+      {status != null && <StatusBar>{status}</StatusBar>}
     </div>
   );
 }

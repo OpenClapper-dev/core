@@ -7,8 +7,8 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  OldFrame, Banner, Button, Checkbox, cx, DateInput, dockShow, dockShown, DropdownMenu, EmptyState, Icon, insertAt, layerOf, moved, NameEdit, NumberInput, Segmented, Select, Spinner, Table, TimeInput, useDropTargets,
-  type DockPanel, type HeaderMenuAt, type IconName, type TableColumn,
+  BAR_GAP, Banner, Button, Checkbox, cx, DateInput, dockShow, dockShown, DropdownMenu, EmptyState, Icon, insertAt, layerOf, moved, NameEdit, NumberInput, Segmented, Select, Spinner, Table, TimeInput, useDropTargets,
+  type Command, type CommandMenu, type DockPanel, type HeaderMenuAt, type IconName, type TableColumn,
 } from "@openclapper/design";
 import {
   addDays, clockOf, comingAndPast, crossed, dayMinutes, FILTER_LABELS, fmtAhead, fmtDate, fmtLeft, fmtMin, idProperty, isHeadingRow, LIGHT_LABELS, LIGHT_SPANS, LIGHTS, lightProperty, LIST_FILTERS, localDate, MAX_BLOCK_NAME, MAX_MINUTES,
@@ -24,6 +24,7 @@ import { bin, byId, copyNameOf, create, rename, useRoot } from "../files";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { confirm, contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
+import { fileCommands, Frame } from "../Frame";
 import { usePanels } from "../panels";
 import { positionOf } from "../places/map";
 import { setPrefs, usePrefs } from "../prefs";
@@ -200,12 +201,13 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   /** What the columns need: the grip, theirs, and some for the name. */
   const tableWidth = 28 + 190 + columns.reduce((w, c) => w + ((c.width as number | undefined) ?? 0), 0);
   const sortBy = (to: SortBy) => setSorted(sorted?.key === to.key && sorted.dir === "desc" ? null : to);
+  const toggleProp = (d: Definition) => setVisible(offered.map((x) => `p:${x.id}`).filter((k) => (k === `p:${d.id}` ? !picked.includes(k) : picked.includes(k))));
   const headerMenu = (p: HeaderMenuAt, key: string | null) => contextMenu(p, [
     !!key && { id: "asc", label: "Sort ascending", icon: "arrow-up", checked: sorted?.key === key && sorted.dir === "asc" ? true : undefined, run: () => setSorted({ key, dir: "asc" }) },
     !!key && { id: "desc", label: "Sort descending", icon: "arrow-down", checked: sorted?.key === key && sorted.dir === "desc" ? true : undefined, run: () => setSorted({ key, dir: "desc" }) },
     !!sorted && { id: "none", label: "Back to the shooting order", icon: "list", run: () => setSorted(null) },
     { heading: "Properties of the shots" },
-    ...offered.map((d): MenuEntry => ({ id: d.id, label: d.name, checked: picked.includes(`p:${d.id}`), run: () => setVisible(offered.map((x) => `p:${x.id}`).filter((k) => (k === `p:${d.id}` ? !picked.includes(k) : picked.includes(k)))) })),
+    ...offered.map((d): MenuEntry => ({ id: d.id, label: d.name, checked: picked.includes(`p:${d.id}`), run: () => toggleProp(d) })),
     { separator: true },
     { id: "reset", label: "Reset columns", icon: "refresh", run: () => setVisible(undefined) },
   ]);
@@ -319,23 +321,42 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     ? <EmptyState icon="slate" title="No shots in this list" action={<Button size="sm" icon="plus" onClick={showFiles}>Add shots</Button>}>Drag shots here from Files.</EmptyState>
     : filter === "left" ? <EmptyState icon="check" title="Nothing left" action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>}>{n.done} done · {n.skipped} skipped</EmptyState>
     : <EmptyState icon="filter" title={`No shot is ${FILTER_LABELS[filter].toLowerCase()}`} action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>} />;
+  const alone = chosen.length === 1 ? chosen[0] : null, none = !chosen.length, keysOf = () => chosen.map(rowKey), hold = chosen.some((r) => r.kind === "block"), lit = shotRows(chosen).map((r) => r.shot).filter((id) => live(id));
+  const sameState = !none && chosen.every((r) => r.state === chosen[0].state) ? chosen[0].state : null, sameLight = !none && !hold && chosen.every((r) => lightOf(r) === lightOf(chosen[0])) ? lightOf(chosen[0]) ?? "" : null;
+  const key = (a: Parameters<typeof keyFor<"shotlist">>[1]) => keyFor("shotlist", a), counts = LIST_FILTERS.map((x) => ({ value: x, label: `${FILTER_LABELS[x]} ${n[x]}` }));
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      { id: "add-shots", label: "Add shots", icon: "plus", button: { text: true, primary: true }, run: showFiles },
+      ...fileCommands({ more: [{ id: "next-day", label: "Duplicate for the day after", icon: "copy", run: () => void duplicateForNext(f) }], bin: () => void remove() }),
+    ] },
+    { id: "edit", label: "Edit", entries: [
+      { id: "all", label: "Select every row shown", kbd: key("all"), disabled: !order.length, run: () => setSel(order) },
+      { id: "enter", label: alone?.kind === "block" ? "Rename the block" : "Open the shot", icon: alone?.kind === "block" ? "edit" : "external", kbd: key("open"), disabled: !alone, run: () => { if (alone) enter(rowKey(alone)); } }, "-",
+      { id: "block", label: "Add a block", icon: "hourglass", run: () => addBlock(alone ? rowKey(alone) : undefined) },
+      { id: "state", label: "State", button: false, disabled: none, value: sameState, pick: (s) => setState(keysOf(), s as ShotState), options: SHOT_STATES.map((s) => ({ value: s, label: STATE_LABELS[s], disabled: s === "skipped" && hold })) },
+      lightDef && { id: "light", label: "Light", button: false, disabled: hold || !lit.length, value: sameLight, pick: (x) => setLight(lit, (x || null) as Light | null), options: lightItems(null).map((x) => ({ value: x.id, label: x.label })) },
+      { id: "no-minutes", label: "Clear the duration", disabled: !chosen.some((r) => r.minutes != null), run: () => setMinutes(keysOf(), null) }, "-",
+      { id: "remove", label: "Remove from the list", icon: "close", kbd: key("remove"), disabled: none, run: () => removeRows(keysOf()) },
+    ] },
+    { id: "view", label: "View", entries: [
+      { id: "shown", label: "Shots shown", inline: true, value: filter, pick: (x) => pickFilter(x as ListFilter), options: counts, button: { draw: () => <Segmented label="Shots shown" value={filter} onChange={(x) => pickFilter(x as ListFilter)} options={counts} /> } }, "-",
+      { id: "sort", label: "Sort by", items: [
+        { id: "sort-by", label: "Sort by", inline: true, button: false, value: sorted?.key ?? "", pick: (x) => setSorted(x ? { key: x, dir: sorted?.dir ?? "asc" } : null), options: [{ value: "", label: "The shooting order" }, ...columns.filter((c) => c.sortable && c.key !== "place").map((c) => ({ value: c.key, label: String(c.label) }))] }, "-",
+        { id: "sort-dir", label: "Direction", inline: true, button: false, disabled: !sorted, value: sorted?.dir ?? null, pick: (dir) => { if (sorted) setSorted({ key: sorted.key, dir: dir as SortBy["dir"] }); }, options: [{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }] },
+      ] },
+      { id: "columns", label: "Columns", disabled: !offered.length, items: [...offered.map((d): Command => ({ id: `column-${d.id}`, label: d.name, checked: picked.includes(`p:${d.id}`), button: false, run: () => toggleProp(d) })), "-", { id: "columns-reset", label: "Reset columns", icon: "refresh", button: false, run: () => setVisible(undefined) }] },
+    ] },
+  ];
   return (
-    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={(to) => rename(f, to).catch(toastError)}
-      tools={<>
+    <Frame app="shotlist" slate={fileSlate(f)} name={f.name} onRename={(to) => rename(f, to)} menus={menus} bar={["shown", BAR_GAP, "add-shots"]} optionsLabel="The day: date, crew call, location"
+      options={<>
         <DateInput size="sm" aria-label="Date" value={doc.date} required onCommit={(date) => save({ date: date! })} />
         <span className="slp-crew">Crew call<TimeInput size="sm" aria-label="Crew call" value={doc.call} onCommit={(call) => save({ call })} /></span>
         <Select size="sm" aria-label="Location" style={{ width: 200 }} value={doc.location ?? ""} onChange={(v) => void save({ location: v || null })}
           options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, defs) ? labelOf(l) : `${labelOf(l)} (no Position)` })), ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
       </>}
-      action={<Button size="sm" variant="primary" icon="plus" onClick={showFiles}>Add shots</Button>}
-      menu={[{ id: "block", label: "Add a block", icon: "hourglass", run: () => addBlock(sel.length === 1 ? sel[0] : undefined) }, { separator: true }, { id: "dup", label: "Duplicate for the day after", icon: "copy", run: () => void duplicateForNext(f) }, { separator: true }, { id: "bin", label: "Move to the recycle bin…", icon: "trash", danger: true, run: () => void remove() }]}
-      second={<>
-        <Segmented label="Shots shown" value={filter} onChange={(v) => pickFilter(v as ListFilter)} options={LIST_FILTERS.map((x) => ({ value: x, label: `${FILTER_LABELS[x]} ${n[x]}` }))} />
-        <span style={{ flex: 1 }} />
-        {plan && <span className="sl-sum">{span(plan.total)} planned · wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong> · {plan.out} out of the light</strong>}</span>}
-      </>}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, onSqueezed: setSqueezed, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
-      status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>} · crew call {doc.call ?? "not set"}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
+      status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>} · crew call {doc.call ?? "not set"}{plan && <> · {span(plan.total)} planned, wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong>, {plan.out} out of the light</strong>}</>}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
       <div className="sl-mid">
         {sorted && says && (
           <Banner tone="info" icon="sort" className="sl-sorted" title={`Sorted by ${says[0]}, ${says[sorted.dir === "asc" ? 1 : 2]}`}
@@ -359,6 +380,6 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
         </div>
       </div>
       {gap && createPortal(<i className="oc-drop-line" style={gap.line} />, gap.layer)}
-    </OldFrame>
+    </Frame>
   );
 }

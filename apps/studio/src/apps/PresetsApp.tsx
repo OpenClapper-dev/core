@@ -2,7 +2,7 @@
 // new one with the create flow, and what may change on one: the name, more lenses, archiving. What
 // shapes the picture never changes; Duplicate opens the create flow with a preset's values.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { OldFrame, Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, cx } from "@openclapper/design";
+import { BAR_GAP, RENAME, type CommandMenu, Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, cx } from "@openclapper/design";
 import { opticsView } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
 import { appSlate } from "./registry";
@@ -10,7 +10,9 @@ import { fileSlate } from "../fileKinds";
 import { bin, copyNameOf, rename, saveBody, useRoot } from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn, usedFocals, type Preset } from "../optics";
+import { Frame } from "../Frame";
 import { usePanels } from "../panels";
+import { useAppView } from "../prefs";
 import { usePending } from "../saving";
 import { draftOf, PresetFlow } from "../PresetFlow";
 import type { AppProps } from "./registry";
@@ -25,7 +27,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
   const asked = win.resource?.type === "preset" ? win.resource.id : null;
   const [cur, setCur] = useState<string | null>(asked);
   useEffect(() => { if (asked) setCur(asked); }, [asked, win.stateSeq]);
-  const [showArchived, setShowArchived] = useState(false);
+  const [showArchived, setShowArchived] = useAppView("presets", "archived", false);
   const [flow, setFlow] = useState<{ start?: ReturnType<typeof draftOf>; title?: string } | null>(null);
   const shown = presets.filter((p) => showArchived || !p.body.archived);
   const one = presets.find((p) => p.id === cur) ?? null;
@@ -39,15 +41,22 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
   };
   const archived = presets.filter((p) => p.body.archived).length;
 
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      { id: "new", label: "New preset", icon: "plus", button: { text: true, primary: true }, run: () => setFlow({}) }, "-",
+      { id: RENAME, label: "Rename", icon: "edit" },
+      { id: "duplicate", label: "Duplicate as a new preset…", icon: "copy", disabled: !one, run: () => { if (one) setFlow({ start: draftOf(copyNameOf(one.file), one.body), title: "Duplicate as a new preset" }); } },
+      { id: "archive", label: "Archived", icon: "archive", checked: !!one?.body.archived, disabled: !one, run: () => { if (one) void saveBody(one.file, { ...one.body, archived: !one.body.archived }).catch(toastError); } }, "-",
+      { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, disabled: !one || !!usedHere?.size, run: () => { if (one) void remove(one); } },
+    ] },
+    { id: "view", label: "View", entries: [
+      { id: "all", label: "All presets", icon: "list", disabled: !one, run: () => setCur(null) },
+      { id: "archived", label: "Archived too", checked: showArchived, button: { draw: () => <Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch> }, run: () => setShowArchived(!showArchived) },
+    ] },
+  ];
   return (
-    <OldFrame slate={one ? fileSlate(one.file) : appSlate("presets")} name={one?.name ?? "Optics presets"} file={one?.id} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
+    <Frame app="presets" slate={one ? fileSlate(one.file) : appSlate("presets")} name={one?.name ?? "Optics presets"} onRename={one ? (to) => rename(one.file, to) : undefined} menus={menus} bar={["archived", BAR_GAP, "new"]}
       lock={one?.body.archived ? <Badge icon="archive">Archived</Badge> : undefined}
-      tools={<Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch>}
-      action={<Button size="sm" variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}
-      menu={one ? [
-        { id: "dup", label: "Duplicate as a new preset…", icon: "copy", run: () => setFlow({ start: draftOf(copyNameOf(one.file), one.body), title: "Duplicate as a new preset" }) },
-        { id: "delete", label: usedHere?.size ? "Delete… (frames use it)" : "Delete…", icon: "trash", danger: true, disabled: !!usedHere?.size, run: () => void remove(one) },
-      ] : []}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 220 }, panels: [{ id: "list", title: "Presets", icon: "lens", body: (
         <SidebarNav value={cur ?? "all"} onChange={(id) => setCur(id === "all" ? null : id)} sections={[{ items: [{ id: "all", label: "All presets", icon: "list" }] }, ...(shown.length ? [{ label: "Presets", items: shown.map((p) => ({ id: p.id, label: p.name, icon: "lens" as const })) }] : [])]} />
       ) }] }}
@@ -63,11 +72,11 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
           )}
       </div>
       {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} title={flow.title} onCreated={(id) => { setCur(id); toast("Preset created"); }} onClose={() => setFlow(null)} />}
-    </OldFrame>
+    </Frame>
   );
 }
 
-/** One preset: what it is (fixed), its lenses (add; remove only what no frame uses), archive. Its name is in the toolbar, Duplicate and Delete in ⋯. */
+/** One preset: what it is (fixed), its lenses (add; remove only what no frame uses), archive. Its name is in the title bar, the rest in File. */
 function PresetPage({ p, used }: { p: Preset; used: Set<number> }) {
   const [own, setOwn] = useState<number | null>(null);
   const [b, edit] = usePending(p.body);

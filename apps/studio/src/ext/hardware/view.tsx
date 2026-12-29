@@ -5,6 +5,7 @@ import "./hardware.css";
 import { useEffect, useState } from "preact/hooks";
 import {
   Banner, BatteryBar, Button, ConnectionMark, DeviceBadge, DeviceCard, Dialog, DropdownMenu, EmptyState, Highlight, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
+  type Command, type CommandMenu,
 } from "@openclapper/design";
 import {
   CATALOGUE, PROVISION_STAGE_LABELS, TYPE_LABELS, controlGroups, formatValue, groupDevices, modelName, modelOf, reconnectScope, stateValue, CCU_PARAMS,
@@ -12,7 +13,7 @@ import {
 } from "@openclapper/ext-hardware";
 import { ApiError, putFile, send, type FileRec } from "../../api";
 import * as store from "../../files";
-import { confirm, toast, toastError } from "../../hosts";
+import { confirm, openDialog, toast, toastError } from "../../hosts";
 import type { DeviceCells, DeviceFilter, DeviceSection } from "../../devices";
 import { usePrefs } from "../../prefs";
 import { ControlView, useHeld } from "./Controls";
@@ -244,27 +245,31 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
 }
 
 /** The toolbar's parts: which phone holds the connections, Reconnect all, Add a device. */
-export function Toolbar({ files, ctx }: { files: FileRec[]; ctx: HardwareCtx }) {
-  const [adding, setAdding] = useState(false);
-  const s = ctx.state;
-  return (
-    <>
-      {/* Which device holds the connections (#426): one, picked from the connected phones and tablets; it takes them, the other lets go. */}
-      <span className={cx("lay-pick", s ? "is-preview" : ctx.link.phones.length ? "is-connected" : "is-none")} title="The proxy: the phone or tablet that holds the Bluetooth connections. Pick another to hand them over; the app has to be open there."><i />
-        <Select size="sm" aria-label="Proxy" value={s?.phone.id ?? ""}
-          onChange={(v: string) => { request({ type: "proxy.ask", phone: v || null }); toast(v ? "Asked the device to be the proxy" : "Asked the proxy to switch off", { tone: "info" }); }}
-          options={[{ value: "", label: s ? "Switch the proxy off" : ctx.link.phones.length ? "No proxy · pick a device" : "No proxy · no device connected" },
-            ...ctx.link.phones.filter((x): x is { id: string; name: string } => !!x.id).map((x) => ({ value: x.id, label: `${x.id === s?.phone.id ? "Proxy:" : "Switch to"} ${x.name || "a device"}` }))]} />
-      </span>
-      <Button size="sm" variant="quiet" icon="refresh" disabled={!s} title="Drops every connection and connects again, one by one; the lights keep their state" onClick={() => { request({ type: "reconnect" }); toast("Reconnecting, one device at a time", { tone: "info" }); }}>Reconnect all</Button>
-      <Button size="sm" variant="secondary" icon="plus" onClick={() => setAdding(true)}>Add a device</Button>
-      {adding && <AddDevice files={files} ctx={ctx} onClose={() => setAdding(false)} />}
-    </>
+/** The commands of the Devices window: Add a device, and the menu Connections. */
+export function commands(files: FileRec[], ctx: HardwareCtx): { file: Command[]; menu: CommandMenu; bar: string[] } {
+  const s = ctx.state, phones = ctx.link.phones.filter((x): x is { id: string; name: string } => !!x.id);
+  const pick = (v: string) => { request({ type: "proxy.ask", phone: v || null }); toast(v ? "Asked the device to be the proxy" : "Asked the proxy to switch off", { tone: "info" }); };
+  // Which device holds the connections (#426): one, picked from the connected phones and tablets; it takes them, the other lets go.
+  const picker = (
+    <span className={cx("lay-pick", s ? "is-preview" : ctx.link.phones.length ? "is-connected" : "is-none")} title="The proxy: the phone or tablet that holds the Bluetooth connections. Pick another to hand them over; the app has to be open there."><i />
+      <Select size="sm" aria-label="Proxy" value={s?.phone.id ?? ""} onChange={pick}
+        options={[{ value: "", label: s ? "Switch the proxy off" : ctx.link.phones.length ? "No proxy · pick a device" : "No proxy · no device connected" },
+          ...phones.map((x) => ({ value: x.id, label: `${x.id === s?.phone.id ? "Proxy:" : "Switch to"} ${x.name || "a device"}` }))]} />
+    </span>
   );
+  return {
+    file: [{ id: "add-device", label: "Add a device…", icon: "plus", button: { text: true }, run: () => openDialog((close) => <AddDevice files={files} onClose={close} />) }],
+    menu: { id: "connections", label: "Connections", entries: [
+      { id: "proxy", label: "Proxy", disabled: !s && !phones.length, value: s?.phone.id ?? "", pick, options: [{ value: "", label: "None" }, ...phones.map((x) => ({ value: x.id, label: x.name || "A device" }))], button: { draw: () => picker } },
+      { id: "reconnect", label: "Reconnect all", icon: "refresh", disabled: !s, button: { text: true }, run: () => { request({ type: "reconnect" }); toast("Reconnecting, one device at a time", { tone: "info" }); } },
+    ] },
+    bar: ["proxy", "add-device"],
+  };
 }
 
 /** Add a device (U6): the proxy phone scans; the list shows what it found beside the catalogue; pick, confirm the model, name it. */
-function AddDevice({ ctx, onClose }: { files: FileRec[]; ctx: HardwareCtx; onClose: () => void }) {
+function AddDevice({ onClose }: { files: FileRec[]; onClose: () => void }) {
+  const ctx = useHardware();
   const [picked, setPicked] = useState<ScannedDevice | null>(null);
   const [model, setModel] = useState<Model | null>(null);
   const [name, setName] = useState("");

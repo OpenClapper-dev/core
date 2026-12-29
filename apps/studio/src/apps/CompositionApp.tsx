@@ -3,7 +3,7 @@
 // every change a moment after it was made, keeps the history, and draws the picture once the drawing rests; then the
 // pictures of everything that shows it (composition/pictures.ts).
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { DropdownMenu, EmptyState, Spinner, type SavedState } from "@openclapper/design";
+import { EmptyState, Spinner, type SavedState } from "@openclapper/design";
 import { History, type Draft, type Steps } from "@openclapper/draw";
 import { compositionRefs, emptyComposition, emptyTemplate, isInstance, splitParts, type CompositionBody, type DrawnBody, type TemplateBody } from "@openclapper/model";
 import * as api from "../api";
@@ -52,7 +52,7 @@ function Start({ win, projectId, setTitle, setRoute }: AppProps) {
 
   return (
     <StartScreen winId={win.id} projectId={projectId} type="composition" also={["template"]} setTitle={setTitle} setRoute={setRoute}
-      action={templates.length > 0 && <DropdownMenu size="sm" variant="secondary" icon="template" label="New from template" align="end" items={templates.map((t) => ({ id: t.id, label: labelOf(t), icon: "template" as const }))} onSelect={(id) => from(map.get(id)!)} />}
+      adds={templates.length ? [{ id: "from-template", label: "New from template", icon: "template", button: { text: true }, items: templates.map((t) => ({ id: t.id, label: labelOf(t), icon: "template", run: () => from(t) })) }] : []}
       listed={{
         meta: (f) => cardLine(f, map), said: BOTH, visible: ["f:template", "f:instances", "f:exposed", "changed"],
         parts: (list) => [{ id: "compositions", label: "Compositions", icon: "composition", files: list.filter((f) => f.type === "composition") }, { id: "templates", label: "Templates", icon: "template", files: list.filter((f) => f.type === "template") }],

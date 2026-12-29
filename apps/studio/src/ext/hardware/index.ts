@@ -5,9 +5,9 @@ import { registerApp } from "../../apps/registry";
 import { registerDeviceView, registerPhoneTab } from "../../devices";
 import { registerFileLook } from "../../fileKinds";
 import { RemotesApp } from "./RemotesApp";
-import { Card, Toolbar, arrange, cells, setAsleep, useContext } from "./view";
+import { Card, arrange, commands, cells, setAsleep, useContext } from "./view";
 
-registerDeviceView({ extension: "hardware", kinds: HARDWARE_TYPES, useContext, Card, cells, arrange, setAsleep, Toolbar });
+registerDeviceView({ extension: "hardware", kinds: HARDWARE_TYPES, useContext, Card, cells, arrange, setAsleep, commands });
 registerPhoneTab({ id: "hardware", label: "Hardware", icon: "light-fixture", extension: "hardware" });
 registerPhoneTab({ id: "remotes", label: "Remotes", icon: "sliders", extension: "hardware" });
 // Remotes (#426): a remote control built from chosen controls of the account's devices; a file of the account home.

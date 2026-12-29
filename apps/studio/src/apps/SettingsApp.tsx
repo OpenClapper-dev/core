@@ -1,14 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
-import { Checkbox, FormField, Kbd, Segmented, SettingsGroup, SettingsLayout, Switch } from "@openclapper/design";
+import { Checkbox, FormField, Kbd, Segmented, SettingsGroup, SettingsLayout, Switch, type Command, type IconName } from "@openclapper/design";
 import { useInstance } from "../instance";
 import { setPrefs, usePrefs, usePrefsState, type Edge, type TaskbarItem } from "../prefs";
 import { SCOPES, keysLabel, shortcutsOf, type ScopeId } from "../shortcuts";
 import { THEMES, useTheme, type Theme } from "../theme";
 import * as store from "../files";
+import { Frame } from "../Frame";
 import { useProjects } from "../projects";
 import { AccountPage, useWorkspaceList, WorkspacePage, WorkspacesPage } from "./AccountPage";
 import { PROJECT_TABS, ProjectPage, type ProjectTab } from "./ProjectApp";
-import type { AppProps } from "./registry";
+import { appSlate, type AppProps } from "./registry";
 import type { ResourceRef } from "../wm/wm";
 
 const TABS = ["appearance", "account", "shortcuts", "about", "workspaces", ...PROJECT_TABS] as const;
@@ -68,14 +69,16 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const prefs = usePrefs();
   const saved = usePrefsState();
   const instance = useInstance();
-  return (
-    <SettingsLayout value={tab} onChange={(id) => setTab(id as Tab)} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
-      sections={[
+  const sections: { label: string; items: { id: string; label: string; icon: IconName }[] }[] = [
         { label: "You", items: [{ id: "appearance", label: "Appearance", icon: "palette" }, { id: "account", label: "Account", icon: "user" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "about", label: "About", icon: "info" }] },
         { label: "Workspaces", items: [{ id: "workspaces", label: "All workspaces", icon: "users" }, ...(wsList.list ?? []).map((w) => ({ id: `ws:${w.id}`, label: w.name, icon: (w.personal ? "user" : "users") as "user" | "users" }))] },
         { label: "This project", items: [{ id: "general", label: "General", icon: "slate" }, { id: "properties", label: "Properties", icon: "tag" }, { id: "naming", label: "Naming patterns", icon: "edit" }, { id: "extensions", label: "Extensions", icon: "extension" }, { id: "customizations", label: "Customizations", icon: "sliders" }] },
         { label: "All projects", items: [{ id: "projects", label: "Projects", icon: "files" }] },
-      ]}>
+      ];
+  const pages = sections.map((x): Command => (x.items.length === 1 ? { id: `page-${x.items[0].id}`, label: x.items[0].label, button: false, run: () => setTab(x.items[0].id as Tab) } : { id: `pages-${x.label}`, label: x.label, button: false, value: tab, pick: (t) => setTab(t as Tab), options: x.items.map((i) => ({ value: i.id, label: i.label })) }));
+  return (
+    <Frame app="settings" slate={appSlate("settings")} name={`Settings · ${titleOf(tab)}`} menus={[{ id: "view", label: "View", entries: pages }]}><SettingsLayout value={tab} onChange={(id) => setTab(id as Tab)} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
+      sections={sections}>
       {(PROJECT_TABS as readonly string[]).includes(tab) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} />}
       {tab === "appearance" && (
         <>
@@ -117,6 +120,6 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
           </dl>
         </SettingsGroup>
       )}
-    </SettingsLayout>
+    </SettingsLayout></Frame>
   );
 }

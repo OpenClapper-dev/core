@@ -101,7 +101,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 - **A check mark** stands where an icon would. Setting one keeps the menu open. **One of several** (`options`) has the same mark and closes the menu.
 - **What deletes** is the last of its group, in the danger colour.
 - **When to nest.** A list has about twelve entries at most; more go behind a submenu named by a noun (New ›, Order ›, Element ›). One of several with more than three choices is a submenu named after what is chosen; two or three may stand in the list between lines (`inline`). Two steps in at most, and never a submenu with a single entry.
-- **What View sets is kept** with the account, per app: `useAppView(app, setting, first)` (`prefs.ts`).
+- **What View sets is kept** with the account, per app: `useAppView(app, setting, first)` (`prefs.ts`). How the file browser lists each kind of file stays with the browser, as its columns stay with the account.
 - **Rename** turns the title into a field. A click on the name does nothing: the title bar is what the window is dragged by, and a double click maximises it.
 - **Keys**: Alt (pressed and let go alone) or F10 goes to the first menu and back; ← and → along the row, ↓ or Enter opens, a letter jumps, → goes into a submenu, ← and Esc one step back.
 

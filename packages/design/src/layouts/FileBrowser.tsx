@@ -11,7 +11,7 @@ import { StatusBar } from "../layout/StatusBar";
 import { useGrip } from "../layout/useGrip";
 import { Breadcrumb, type BreadcrumbProps } from "../navigation/Breadcrumb";
 import { cx } from "../util";
-import { OldFrame, type OldFrameProps } from "./OldFrame";
+import { AppFrame, type AppFrameProps } from "./AppFrame";
 
 /** Files that stand together in a FileBrowser: a group with its heading, or everything listed as one section without one. */
 export interface BrowserSection {
@@ -26,9 +26,9 @@ export interface BrowserSection {
 export const shownIds = (sections: readonly BrowserSection[]): string[] => sections.flatMap((s) => (s.folded ? [] : s.ids));
 
 /** A window of its own: an app frame, its panels arranged by the person (the inspector is one, the folders another where there are `places`). */
-export interface BrowserWindowFrame extends Pick<OldFrameProps, "slate" | "name" | "action" | "menu"> {
+export interface BrowserWindowFrame extends Pick<AppFrameProps, "slate" | "name" | "menus" | "toolbar" | "search"> {
   kind: "window";
-  dock: Pick<NonNullable<OldFrameProps["dock"]>, "layout" | "onLayoutChange" | "onReset">;
+  dock: Pick<NonNullable<AppFrameProps["dock"]>, "layout" | "onLayoutChange" | "onReset">;
   /** The ids of the panels in `dock.layout`, and the folders' title. */
   panels: { places?: { id: string; title: string; icon: IconName }; inspector: { id: string } };
 }
@@ -54,9 +54,9 @@ export interface BrowserScroll { list: number; places: number }
  */
 export interface FileBrowserProps {
   frame: BrowserWindowFrame | BrowserPanelFrame;
-  /** Search and filter. */
+  /** Docked: search and filter. A window has them in its frame. */
   tools?: ComponentChildren;
-  /** How the files are shown: grouping, list or cards. */
+  /** Docked: how the files are shown: grouping, list or cards. */
   views?: ComponentChildren;
   /** Where one can go: the folder tree, and what else leads somewhere. Absent where there is one list only (a start screen). */
   places?: ComponentChildren;
@@ -147,14 +147,14 @@ function Listing(p: FileBrowserProps) {
 }
 
 export function FileBrowser(p: FileBrowserProps) {
-  const { frame, tools, views, places, inspector, status } = p;
+  const { frame, places, inspector, status } = p;
   if (frame.kind === "panel") return <DockedBrowser {...p} frame={frame} />;
   const { layout, onLayoutChange, onReset } = frame.dock, at = frame.panels;
   return (
-    <OldFrame className="oc-browserwindow" slate={frame.slate} name={frame.name} tools={tools} views={views} action={frame.action} menu={frame.menu} status={status}
+    <AppFrame className="oc-browserwindow" slate={frame.slate} name={frame.name} menus={frame.menus} toolbar={frame.toolbar} search={frame.search} status={status}
       dock={{ layout, onLayoutChange, onReset, zoneSizes: { left: 220, right: 300, bottom: 220 }, panels: [...(at.places ? [{ ...at.places, body: places }] : []), { ...at.inspector, title: "Properties", icon: "info", body: inspector }] }}>
       {p.instead ?? <Listing {...p} />}
-    </OldFrame>
+    </AppFrame>
   );
 }
 

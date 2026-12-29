@@ -7,8 +7,9 @@ import "../layouts/layouts.css";
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  OldFrame, Banner, Badge, Button, CameraButton, Checkbox, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Shutter, Spinner, Switch, TextInput,
+  BAR_GAP, Banner, Badge, Button, CameraButton, Checkbox, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Shutter, Spinner, Switch, TextInput,
   cx, dragKind, dragThing, insertAt, layerOf, useDropTargets, type DockPanel, type Dragged, type IconName,
+  type CommandMenu,
 } from "@openclapper/design";
 import {
   BLACKOUT_TINTS, BUILTIN_LAYOUTS, CONTROLS, FRAME_COLOURS, FRAME_WIDTHS, REFERENCE_STEPS, copyLayout, isBuiltinLayout, layoutError, unplaced,
@@ -19,7 +20,9 @@ import type { FileRec } from "../api";
 import { kindOf } from "../fileKinds";
 import * as store from "../files";
 import { confirm, contextMenu, toastError } from "../hosts";
+import { fileCommands, Frame } from "../Frame";
 import { usePanels } from "../panels";
+import { useAppView } from "../prefs";
 import { sendLink, usePhoneLink } from "../phoneLink";
 import { activeExtensions, extensionOn, type AppProps } from "./registry";
 
@@ -34,15 +37,8 @@ const SAMPLE_FOCALS = ["24", "35", "50", "85"];
 const sideways = (e: Edge) => e === "left" || e === "right";
 interface DeviceBody { lenses?: { id: string; name: string; focal35: number | null; main?: boolean }[]; camera?: { portrait: { w: number; h: number }; landscape: { w: number; h: number } } | null; screen?: { portrait: { w: number; h: number }; landscape: { w: number; h: number } } | null; layout?: string }
 
-/**
- * How the preview is looked at (orientation, as which device, with which preset, the grid): kept while the Studio
- * is open, across layouts and closing the editor (#426), not saved; previewing only, never part of a layout.
- */
-const kept = { land: false, asDevice: "", withPreset: "", grid: false };
-function useKept<K extends keyof typeof kept>(k: K): [(typeof kept)[K], (v: (typeof kept)[K]) => void] {
-  const [v, setV] = useState(kept[k]);
-  return [v, (next) => { kept[k] = next; setV(next); }];
-}
+/** How the preview is looked at (orientation, as which device, with which preset, the grid): kept with the account; previewing only, never part of a layout. */
+const useKept = <T extends string | boolean>(k: string, first: T) => useAppView("layouts", k, first);
 
 export function LayoutsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const { files } = store.useRoot("home");
@@ -62,7 +58,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const locked = !!builtin;
   const [body, setBody] = useState<LayoutBody>(() => (builtin ? copyLayout(builtin.body) : (file!.body as unknown as LayoutBody)));
   const name = builtin?.name ?? file!.name;
-  const [land, setLand] = useKept("land");
+  const [land, setLand] = useKept("land", false);
   const [status, setStatus] = useState<"saved" | "waiting" | "invalid">("saved");
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
   const latest = useRef(body);
@@ -100,9 +96,9 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const phone = phones.find((x) => x.id === target) ?? null;
   // For previewing only, never part of the layout (#426): which device's camera and lenses, which optics preset's
   // focal lengths, and the grid that outlines every bar (also on the device's live preview).
-  const [asDevice, setAsDevice] = useKept("asDevice");
-  const [withPreset, setWithPreset] = useKept("withPreset");
-  const [grid, setGrid] = useKept("grid");
+  const [asDevice, setAsDevice] = useKept<string>("asDevice", "");
+  const [withPreset, setWithPreset] = useKept<string>("withPreset", "");
+  const [grid, setGrid] = useKept("grid", false);
   const preview = () => sendLink({ ch: "layout", type: "preview", layout: latest.current, orientation: key, device: body.device, grid, target });
   useEffect(() => { if (!link.previewing && previewing) setPreviewing(false); }, [link.previewing]);
   useEffect(() => { if (previewing && !wrong) preview(); }, [previewing, body, key, grid, target]);
@@ -301,34 +297,36 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
     ) },
   ];
   const nameOf = (x: { name: string }) => x.name || "A device";
+  const ownDevice = previewing && phone?.id ? `${phone.name || "The device"} (live)` : body.device ? devices.find((d) => d.id === body.device)?.name ?? "Its device" : "A usual phone";
+  const showOn = (to: string) => { if (!to) { sendLink({ ch: "layout", type: "stop" }); setPreviewing(false); setTarget(null); } else { setTarget(to); setPreviewing(true); } };
+  const as = [{ value: "", label: ownDevice }, ...devices.filter((d) => d.id !== body.device).map((d) => ({ value: d.id, label: d.name }))], withs = [{ value: "", label: "Sample focal lengths" }, ...presets.map((p) => ({ value: p.id, label: p.name }))];
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      { id: "reset", label: "Reset to the Viewfinder", icon: "undo", disabled: locked, run: () => change({ ...copyLayout(BUILTIN_LAYOUTS.viewfinder.body), device: body.device }) },
+      ...fileCommands({ duplicate: () => void duplicate(body, name), bin: locked ? undefined : () => void remove() }),
+    ] },
+    { id: "edit", label: "Edit", entries: EDGES.map(([e, x]) => ({ id: `bar-${e}`, label: `Add a bar at the ${x.toLowerCase()}`, disabled: locked, run: () => addBar(e) })) },
+    { id: "view", label: "View", entries: [
+      { id: "turned", label: "Orientation", inline: true, value: key, pick: (v) => setLand(v === "landscape"), options: [{ value: "portrait", label: "Portrait" }, { value: "landscape", label: "Landscape" }] }, "-",
+      { id: "as", label: "Preview as", value: asDevice, pick: setAsDevice, options: as, button: { draw: () => <Select size="sm" aria-label="Preview as a device" value={asDevice} onChange={setAsDevice} title="For the preview only; not saved with the layout" options={as.map((o) => ({ ...o, label: `As ${o.value ? o.label : o.label.charAt(0).toLowerCase() + o.label.slice(1)}` }))} /> } },
+      { id: "with", label: "Preview with", value: withPreset, pick: setWithPreset, options: withs, button: { draw: () => <Select size="sm" aria-label="Preview with an optics preset" value={withPreset} onChange={setWithPreset} title="For the preview only; not saved with the layout" options={withs.map((o) => (o.value ? { ...o, label: `With ${o.label}` } : o))} /> } },
+      { id: "grid", label: "Grid", icon: "grid", checked: grid, button: { text: true }, run: () => setGrid(!grid) }, "-",
+      { id: "live", label: "Live on a device", disabled: pillState === "none" || !!wrong, value: previewing && phone ? phone.id : "", pick: showOn, options: [{ value: "", label: "Off" }, ...phones.map((x) => ({ value: x.id, label: nameOf(x) }))], button: { draw: () => livePicker } },
+    ] },
+  ];
+  /* The live preview's device (#426): one, picked from the connected phones and tablets; off ends it. */
+  const livePicker = (
+    <span className={cx("lay-pick", `is-${pillState}`)} title={pillState === "none" ? "Open the app on a phone or tablet signed in to this account" : "Show this layout live on the device picked while you change it"}><i />
+      <Select size="sm" aria-label="Live preview on a device" disabled={pillState === "none" || !!wrong} value={previewing && phone ? phone.id : ""} onChange={showOn}
+        options={[{ value: "", label: pillState === "none" ? (link.open ? "No device connected" : "Device link offline") : previewing ? "Stop the preview" : `Not previewing · ${phones.length} connected` },
+          ...phones.map((x) => ({ value: x.id, label: `${previewing && x.id === target ? "Previewing on" : "Preview on"} ${nameOf(x)}` }))]} />
+    </span>
+  );
   return (
-    <OldFrame slate={{ kind: "file", ...kindOf("layout") }} name={name} onRename={file ? (to) => store.rename(file, to).catch(toastError) : undefined}
+    <Frame app="layouts" slate={{ kind: "file", ...kindOf("layout") }} name={name} onRename={file ? (to) => store.rename(file, to) : undefined} menus={menus}
       lock={locked ? <Badge icon="lock">Built in, read-only</Badge> : undefined}
       saved={locked ? undefined : <SavedMark state={status === "invalid" ? "unsaved" : status === "waiting" ? "changed" : "saved"} />}
-      tools={(
-        <>
-          <Select size="sm" aria-label="Preview as a device" value={asDevice} onChange={setAsDevice} title="For the preview only; not saved with the layout"
-            options={[{ value: "", label: previewing && phone?.id ? `As ${phone.name || "the device"} (live)` : body.device ? `As ${devices.find((d) => d.id === body.device)?.name ?? "its device"}` : "As a usual phone" }, ...devices.filter((d) => d.id !== body.device).map((d) => ({ value: d.id, label: `As ${d.name}` }))]} />
-          <Select size="sm" aria-label="Preview with an optics preset" value={withPreset} onChange={setWithPreset} title="For the preview only; not saved with the layout"
-            options={[{ value: "", label: "Sample focal lengths" }, ...presets.map((p) => ({ value: p.id, label: `With ${p.name}` }))]} />
-          <Button size="sm" variant="quiet" icon="grid" selected={grid} onClick={() => setGrid(!grid)} title="Outline every bar, here and on the device's live preview">Grid</Button>
-        </>
-      )}
-      views={<Segmented label="Orientation" value={key} onChange={(v) => setLand(v === "landscape")} options={[{ value: "portrait", label: "Portrait" }, { value: "landscape", label: "Landscape" }]} title="The arrangement edited and previewed; a device showing the live preview turns to it" />}
-      action={(
-        /* The live preview's device (#426): one, picked from the connected phones and tablets; off ends it. */
-        <span className={cx("lay-pick", `is-${pillState}`)} title={pillState === "none" ? "Open the app on a phone or tablet signed in to this account" : "Show this layout live on the device picked while you change it"}><i />
-          <Select size="sm" aria-label="Live preview on a device" disabled={pillState === "none" || !!wrong} value={previewing && phone ? phone.id : ""}
-            onChange={(v: string) => { if (!v) { sendLink({ ch: "layout", type: "stop" }); setPreviewing(false); setTarget(null); } else { setTarget(v); setPreviewing(true); } }}
-            options={[{ value: "", label: pillState === "none" ? (link.open ? "No device connected" : "Device link offline") : previewing ? "Stop the preview" : `Not previewing · ${phones.length} connected` },
-              ...phones.map((x) => ({ value: x.id, label: `${previewing && x.id === target ? "Previewing on" : "Preview on"} ${nameOf(x)}` }))]} />
-        </span>
-      )}
-      menu={[
-        { id: "dup", label: "Duplicate", icon: "copy", run: () => void duplicate(body, name) },
-        { id: "reset", label: "Reset to the Viewfinder", icon: "undo", disabled: locked, run: () => change({ ...copyLayout(BUILTIN_LAYOUTS.viewfinder.body), device: body.device }) },
-        { id: "delete", label: "Delete…", icon: "trash", danger: true, disabled: locked, run: () => void remove() },
-      ]}
+      bar={["as", "with", "grid", BAR_GAP, "turned", "live"]}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 240, right: 420 } }}
       status={<>{bars.length} bar{bars.length === 1 ? "" : "s"} · {placed.length} control{placed.length === 1 ? "" : "s"} · drawn for {dev?.name ?? "a usual phone"} ({w} × {h})</>}>
         <div className="lay-stage">
@@ -338,7 +336,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
           {(!locked || pillState === "preview") && <p className="lay-note">{!locked && "Drag a control in the picture to move it."} {pillState === "preview" ? "The phone shows this layout as you change it; nothing is saved on the phone." : ""}</p>}
         </div>
       {line && createPortal(<i className="oc-drop-line" style={line.at} />, line.layer)}
-    </OldFrame>
+    </Frame>
   );
 }
 

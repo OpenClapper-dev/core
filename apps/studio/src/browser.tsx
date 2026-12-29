@@ -6,7 +6,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  Badge, CollectionTag, colorCss, DropdownMenu, Highlight, Icon, SearchInput, Segmented, shownIds, UploadBadge,
+  Badge, inBar, type BarChoice, type CommandEntry, CollectionTag, colorCss, DropdownMenu, Highlight, Icon, SearchInput, Segmented, shownIds, UploadBadge,
   type BrowserScroll, type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
 } from "@openclapper/design";
 import {
@@ -375,13 +375,12 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const filters = useMemo(() => (home ? [] : visible.filter((f) => f.type === "filter").sort(byName)), [visible]);
   const here = folder ? map.get(folder) : undefined;
   const searchBox = <span ref={search} className="st-search"><SearchInput size="sm" value={q} onChange={setQ} placeholder={here ? `Search in ${labelOf(here)}` : home ? "Names" : "Names and properties"} style={{ width: "100%" }} /></span>;
-  const tools = (
-    <>
-      {searchBox}
-      <FilterMenu filter={{ group: rules, types, saved, changed, savable: saved ? changed : filtering || types.length > 0 || q !== "" }} fields={fields} types={pickable} ready={ready} filters={filters} matching={items.length}
+  const [filterOpen, setFilterOpen] = useState(false);
+  const filterMenu = (
+      <FilterMenu open={filterOpen} onOpen={setFilterOpen} filter={{ group: rules, types, saved, changed, savable: saved ? changed : filtering || types.length > 0 || q !== "" }} fields={fields} types={pickable} ready={ready} filters={filters} matching={items.length}
         onGroup={setRules} onTypes={setTypes} onPick={openFilter} onReady={(r) => { setFilterFile(null); setQ(""); setTypes([]); setRules(r.group); clear(); }} onClear={clearFilter} onSave={home ? undefined : () => void saveFilter()} />
-    </>
   );
+  const tools = <>{searchBox}{filterMenu}</>;
   const groupMenu = groupDefs.length > 0 && (view === "list" || view === "cards") && (
     <DropdownMenu size="sm" variant={groupBy ? "secondary" : "quiet"} icon="rows" label={<span>Group{groupBy && <span className="st-wide">: {groupBy.name}</span>}</span>} align="end"
       items={[{ heading: "Group by" }, { id: "", label: "None", checked: !groupBy }, ...groupDefs.map((d) => ({ id: d.id, label: d.name, checked: d.id === groupBy?.id }))]} onSelect={(id) => setGroup(id || null)} />
@@ -397,13 +396,33 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const collectionSwitch = hasCollections && view !== "map" && (
     <Segmented label="Collections" value={keptSpread ? "spread" : "stack"} onChange={(v) => { setSpread(v === "spread"); clear(); }} options={[{ value: "stack", icon: "layers", title: "Collections as one card" }, { value: "spread", icon: "image", title: "Collections spread out" }]} />
   );
+  /** The View menu of a window that lists files: how they are shown, in which order, and what is left out. The same is in the docked panel's own bar. */
+  const viewCommands = (more: { lanes?: boolean; map?: boolean } = {}): CommandEntry[] => {
+    const sorts = allCols.filter((c) => c.sortable);
+    return [
+      { id: "view", label: "View", inline: true, value: view === "map" && !more.map ? "list" : view, pick: (v) => setView(v as BrowserView), options: [
+        { value: "list", icon: "list", label: "List" }, { value: "cards", icon: "grid", label: "Cards" },
+        ...(more.lanes ? [{ value: "lanes", icon: "columns" as const, label: "Lanes by a property" }] : []), ...(more.map ? [{ value: "map", icon: "pin" as const, label: "Map" }] : []),
+      ] }, "-",
+      { id: "sort", label: "Sort by", disabled: ordered || view === "map" || view === "lanes", items: [
+        { id: "sort-by", label: "Sort by", inline: true, button: false, value: sort.key, pick: (key) => setSort({ key, dir: sort.dir }), options: sorts.map((c) => ({ value: c.key, label: c.label })) }, "-",
+        { id: "sort-dir", label: "Direction", inline: true, button: false, value: sort.dir, pick: (dir) => setSort({ key: sort.key, dir: dir as Sort["dir"] }), options: [{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }] },
+      ] },
+      groupDefs.length > 0 && { id: "group", label: "Group by", icon: "rows", disabled: view !== "list" && view !== "cards", value: groupBy?.id ?? "", pick: (id) => setGroup(id || null), options: [{ value: "", label: "Nothing" }, ...groupDefs.map((d) => ({ value: d.id, label: d.name }))], button: { draw: () => groupMenu || null } },
+      hasCollections && { id: "collections", label: "Collections", disabled: view === "map", value: keptSpread ? "spread" : "stack", pick: (v) => { setSpread(v === "spread"); clear(); }, options: [{ value: "stack", icon: "layers", label: "As one card" }, { value: "spread", icon: "image", label: "Spread out" }] },
+      view === "list" && allCols.length > 1 && { id: "columns", label: "Columns", items: [...allCols.filter((c) => c.key !== "name").map((c): CommandEntry => ({ id: `column-${c.key}`, label: c.label, checked: shown.has(c.key), button: false, run: () => toggleColumn(c.key) })), "-", { id: "columns-reset", label: "Reset columns", icon: "refresh", button: false, run: () => { const { [columns]: _was, ...others } = prefs.columns; setPrefs({ columns: others }); } }] },
+      { id: "filter", label: "Filter…", icon: "filter", run: () => setFilterOpen(true), button: { draw: () => filterMenu } },
+    ];
+  };
+  /** The search of such a window. The filter is beside it while it is open or in force and has no button in the bar. */
+  const windowSearch = (bar: { first: readonly string[]; choice: BarChoice }) => <>{searchBox}{!inBar("filter", bar.first, bar.choice) && (filterOpen || filtering || types.length > 0 || !!saved) && filterMenu}</>;
   const tree: TreeNodeData[] = useMemo(() => folderNodes(offer ? places : all, null), [files, places]);
 
   return {
     files, all, map, art, defs, naming, pane, search,
     q, setQ, narrowed, deep, restart, clearFilter, openFilter, saved, filters, sort, view, setView,
     items, sections, ids, fold, sel, setSel, cur, setCur, selectOnly, clear, chosen,
-    facts, where, tools, searchBox, groupMenu, collectionSwitch, viewSwitch,
+    facts, where, tools, searchBox, groupMenu, collectionSwitch, viewSwitch, viewCommands, windowSearch,
     /** The property the lanes are by (null: none can make them), those that can, and the types a property has to be on to count. */
     laneBy, laneDefs, listedTypes, standsFor, photosIn,
     /** The folders as tree nodes, without the root's own. */

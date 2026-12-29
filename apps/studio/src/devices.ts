@@ -2,7 +2,7 @@
 // core draws phones and tablets; an extension that brings device kinds registers how its devices show (a card,
 // table cells, toolbar parts) and which of its apps a phone can show as a tab. Nothing here imports an extension.
 import type { ComponentChildren, ComponentType } from "preact";
-import type { IconName } from "@openclapper/design";
+import type { Command, CommandMenu, IconName } from "@openclapper/design";
 import type { FileRec } from "./api";
 
 /** What a table row shows of a device. */
@@ -26,8 +26,8 @@ export interface DeviceView<Ctx = unknown> {
   arrange(devices: FileRec[], all: FileRec[], ctx: Ctx, filter: DeviceFilter): DeviceSection[];
   /** Puts devices to sleep or wakes them: Sleep all / Wake all on a group's heading (#520). */
   setAsleep?(devices: FileRec[], asleep: boolean): Promise<void>;
-  /** Parts of the toolbar (the proxy pill, Add a device). */
-  Toolbar?: ComponentType<{ files: FileRec[]; ctx: Ctx }>;
+  /** What the window can do with its devices: more for File (Add a device), and a menu of its own (the connections). `bar`: which of it are buttons from the start. */
+  commands?(files: FileRec[], ctx: Ctx): { file: Command[]; menu: CommandMenu; bar: string[] };
 }
 
 const views: DeviceView[] = [];

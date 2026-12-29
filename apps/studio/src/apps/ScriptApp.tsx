@@ -47,9 +47,8 @@ export function ScriptApp(p: AppProps) {
   const picker = useRef<HTMLInputElement>(null);
   if (p.win.resource?.type === "script") return <ScriptView {...p} />;
   const open = (f: FileRec) => wm.setResource(p.win.id, { type: "script", id: f.id });
-  const action = <><Button size="sm" icon="upload" title="A Fountain or plain text file" onClick={() => picker.current?.click()}>Import…</Button>
-    <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts({ project: p.projectId }, files, null, open); }} /></>;
-  return <StartScreen winId={p.win.id} projectId={p.projectId} type="script" action={action} setTitle={p.setTitle} setRoute={p.setRoute} />;
+  const field = <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts({ project: p.projectId }, files, null, open); }} />;
+  return <StartScreen winId={p.win.id} projectId={p.projectId} type="script" adds={[{ id: "import", label: "Import a Fountain or text file…", icon: "upload", button: { text: "Import…" }, run: () => picker.current?.click() }]} setTitle={p.setTitle} setRoute={p.setRoute}>{field}</StartScreen>;
 }
 
 function ScriptView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {

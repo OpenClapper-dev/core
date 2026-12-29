@@ -9,12 +9,14 @@
 import "../layouts/layouts.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  OldFrame, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
+  BAR_GAP, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, cx, moved, useSort, type CommandMenu, type IconName,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef, matchesSearch } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { deviceViews, phoneTabs, type DeviceFilter, type DeviceSection, type DeviceView } from "../devices";
 import * as store from "../files";
+import { Frame } from "../Frame";
+import { useAppView } from "../prefs";
 import { usePending } from "../saving";
 import { confirm, toast, toastError } from "../hosts";
 import { sendLink, usePhoneLink } from "../phoneLink";
@@ -26,7 +28,7 @@ interface DeviceBody { kind: "phone" | "tablet"; make: string; model: string; le
 /** Phones and tablets are one group with one colour, as each hardware type has one. */
 const PHONE_COLOR = 6;
 const isPhone = (f: FileRec) => { const k = (f.body as { kind?: unknown } | undefined)?.kind; return k === "phone" || k === "tablet"; };
-// How the list shows is kept in this browser, as the file browser keeps its view.
+// Which groups are folded is kept in this browser.
 const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
 const remember = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
 /** A group of the list with the view that draws its devices (none: the core's phones and tablets). */
@@ -35,9 +37,8 @@ type Section = DeviceSection & { view: { v: DeviceView; ctx: unknown } | null };
 export function DevicesApp({ setTitle }: AppProps) {
   const { files } = store.useRoot("home");
   const link = usePhoneLink();
-  const [view, setViewState] = useState<string>(() => remembered("devices.view", "cards"));
-  const setView = (v: string) => { setViewState(v); remember("devices.view", v); };
-  // The groups folded away, kept in this browser like the view.
+  const [view, setView] = useAppView<string>("devices", "view", "cards");
+  // The groups folded away, kept in this browser.
   const [folded, setFoldedState] = useState<string[]>(() => remembered("devices.folded", []));
   const fold = (key: string) => setFoldedState((f) => { const next = f.includes(key) ? f.filter((x) => x !== key) : [...f, key]; remember("devices.folded", next); return next; });
   const [asked, setFilter] = useState<DeviceFilter>({});
@@ -103,24 +104,32 @@ export function DevicesApp({ setTitle }: AppProps) {
     return <C key={d.id} d={d} all={all} ctx={x.ctx} query={filter.query} />;
   };
   const columns = [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }];
+  const adds = shown.flatMap((x) => (x.on && x.v.commands ? [x.v.commands(all, x.ctx)] : [])), link_ = filter.link ?? "all", sleep = filter.sleep ?? "all";
+  const groups = <Segmented label="Show" value={filter.group ?? "all"} onChange={(v) => setFilter((f) => ({ ...f, group: v === "all" ? undefined : v }))}
+    options={[{ value: "all", label: "All" }, ...tabs.map((t) => ({ value: t.key, label: t.label, art: t.icon && t.color != null && <DeviceBadge icon={t.icon} color={t.color} size={16} /> }))]} />;
+  const chips = (
+    <span className="st-inline">
+      <Chip selected={filter.link === "connected"} onToggle={() => pick("link", "connected")}>Connected</Chip><Chip selected={filter.link === "not"} onToggle={() => pick("link", "not")}>Not connected</Chip>
+      <Chip selected={filter.sleep === "awake"} onToggle={() => pick("sleep", "awake")}>Awake</Chip><Chip selected={filter.sleep === "asleep"} onToggle={() => pick("sleep", "asleep")}>Asleep</Chip>
+    </span>
+  );
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: adds.flatMap((x) => x.file) },
+    { id: "view", label: "View", entries: [
+      { id: "view", label: "View", inline: true, value: view, pick: setView, options: [{ value: "cards", icon: "grid", label: "Cards" }, { value: "table", icon: "list", label: "Table" }] }, "-",
+      tabs.length > 1 && { id: "group", label: "Show", value: filter.group ?? "all", pick: (g) => setFilter((f) => ({ ...f, group: g === "all" ? undefined : g })), options: [{ value: "all", label: "All" }, ...tabs.map((t) => ({ value: t.key, label: t.label }))], button: { draw: () => groups } },
+      { id: "filters", label: "Only", disabled: !devices.length, button: { draw: () => chips }, items: [
+        { id: "only-link", label: "Connection", inline: true, value: link_, pick: (x) => setFilter((f) => ({ ...f, link: x === "all" ? undefined : (x as DeviceFilter["link"]) })), options: [{ value: "all", label: "Connected or not" }, { value: "connected", label: "Connected" }, { value: "not", label: "Not connected" }] }, "-",
+        { id: "only-sleep", label: "Sleep", inline: true, value: sleep, pick: (x) => setFilter((f) => ({ ...f, sleep: x === "all" ? undefined : (x as DeviceFilter["sleep"]) })), options: [{ value: "all", label: "Awake or asleep" }, { value: "awake", label: "Awake" }, { value: "asleep", label: "Asleep" }] },
+      ] },
+      { id: "clear", label: "Clear the search and filters", icon: "close", disabled: !filtering, run: () => setFilter({}) },
+    ] },
+    ...adds.map((x) => x.menu),
+  ];
   return (
-    <OldFrame slate={appSlate("devices")} name="Devices"
-      tools={shown.filter((x) => x.on && x.v.Toolbar).map((x, i) => { const T = x.v.Toolbar!; return <T key={i} files={all} ctx={x.ctx} />; })}
-      views={<Segmented label="View" value={view} onChange={setView} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "table", icon: "list", title: "Table" }]} />}
-      menu={[{ id: "clear", label: "Clear the search and filters", icon: "close", disabled: !filtering, run: () => setFilter({}) }]}
-      status={<>{filtering ? `${visible.length} of ${devices.length} devices` : `${devices.length} device${devices.length === 1 ? "" : "s"}`} · <span title="The device link: which of your phones and tablets have the app open now">{!link.open ? "device link offline" : `${link.phones.length || "no"} phone${link.phones.length === 1 ? "" : "s"} or tablet${link.phones.length === 1 ? "" : "s"} connected now`}</span></>}
-      second={devices.length > 0 && (
-        <>
-          <SearchInput size="sm" value={filter.query ?? ""} onChange={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Names" style={{ width: 190 }} />
-          <Chip selected={filter.link === "connected"} onToggle={() => pick("link", "connected")}>Connected</Chip>
-          <Chip selected={filter.link === "not"} onToggle={() => pick("link", "not")}>Not connected</Chip>
-          <Chip selected={filter.sleep === "awake"} onToggle={() => pick("sleep", "awake")}>Awake</Chip>
-          <Chip selected={filter.sleep === "asleep"} onToggle={() => pick("sleep", "asleep")}>Asleep</Chip>
-          <ToolbarSpacer />
-          {tabs.length > 1 && <Segmented label="Show" value={filter.group ?? "all"} onChange={(v) => setFilter((f) => ({ ...f, group: v === "all" ? undefined : v }))}
-            options={[{ value: "all", label: "All" }, ...tabs.map((t) => ({ value: t.key, label: t.label, art: t.icon && t.color != null && <DeviceBadge icon={t.icon} color={t.color} size={16} /> }))]} />}
-        </>
-      )}>
+    <Frame app="devices" slate={appSlate("devices")} name="Devices" menus={menus} bar={["group", "filters", BAR_GAP, "view", ...adds.flatMap((x) => x.bar)]}
+      search={devices.length > 0 ? <SearchInput size="sm" value={filter.query ?? ""} onChange={(q) => setFilter((f) => ({ ...f, query: q }))} placeholder="Names" style={{ width: 190 }} /> : undefined}
+      status={<>{filtering ? `${visible.length} of ${devices.length} devices` : `${devices.length} device${devices.length === 1 ? "" : "s"}`} · <span title="The device link: which of your phones and tablets have the app open now">{!link.open ? "device link offline" : `${link.phones.length || "no"} phone${link.phones.length === 1 ? "" : "s"} or tablet${link.phones.length === 1 ? "" : "s"} connected now`}</span></>}>
       <div className="dev-body">
         {hidden.length > 0 && <p className="dev-hidden">{hidden.map((x) => `${x.devices.length} device${x.devices.length === 1 ? "" : "s"} need${x.devices.length === 1 ? "s" : ""} the ${extensionDef(x.v.extension)?.name ?? x.v.extension} extension, which this project has off.`).join(" ")}</p>}
         {!devices.length ? <EmptyState icon="mobile" title="No devices yet">Sign in to the app on a phone or tablet and it appears here.</EmptyState>
@@ -136,7 +145,7 @@ export function DevicesApp({ setTitle }: AppProps) {
             </section>
           ))}
       </div>
-    </OldFrame>
+    </Frame>
   );
 }
 
