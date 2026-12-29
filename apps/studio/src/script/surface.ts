@@ -236,7 +236,7 @@ export class ScriptSurface {
 /** Per page: an OS window has its own set of highlights. */
 const pages = new WeakMap<Window, Map<string, Map<object, Range[]>>>();
 /** Tags lie under what a search found, and both under the place that is looked at. */
-const OVER: Record<string, number> = { "sc-match": 1, "sc-match-at": 2, "sc-place": 1 };
+const OVER: Record<string, number> = { "sc-match": 1, "sc-place": 1 };
 /** Marks ranges under a name (`::highlight(name)`) for one window (`owner`); the browser keeps one set per name for the page. */
 export function mark(view: Window & typeof globalThis, owner: object, name: string, ranges: Range[]) {
   let marked = pages.get(view);
@@ -253,7 +253,34 @@ export function mark(view: Window & typeof globalThis, owner: object, name: stri
   for (const list of of.values()) for (const r of list) h.add(r);
   css.highlights.set(name, h);
 }
-export function markRanges(view: Window & typeof globalThis, owner: object, all: Range[], at: Range | null) { mark(view, owner, "sc-match", all); mark(view, owner, "sc-match-at", at ? [at] : []); }
+/** Marks what a search found, and puts a box around the current one. Answers with what takes both away. */
+export function markRanges(view: Window & typeof globalThis, owner: object, all: Range[], at: Range | null): () => void {
+  mark(view, owner, "sc-match", all);
+  const off = at && outlineRange(at);
+  return () => { off?.(); mark(view, owner, "sc-match", []); };
+}
+/** A box around a range, one per line it runs over: a highlight can have a ground and a line under it, but no edge. It lies beside the text and follows it when the page gets another width. */
+function outlineRange(at: Range): (() => void) | null {
+  const pane = at.startContainer.parentElement?.closest<HTMLElement>(".sc-pane");
+  if (!pane) return null;
+  let boxes: HTMLElement[] = [];
+  const clear = () => { for (const b of boxes) b.remove(); boxes = []; };
+  const draw = () => {
+    clear();
+    const p = pane.getBoundingClientRect();
+    boxes = [...at.getClientRects()].filter((r) => r.width > 0).map((r) => {
+      const b = pane.ownerDocument.createElement("i");
+      b.className = "sc-at"; b.setAttribute("aria-hidden", "true");
+      Object.assign(b.style, { left: `${r.left - p.left + pane.scrollLeft - 3}px`, top: `${r.top - p.top + pane.scrollTop - 2}px`, width: `${r.width + 6}px`, height: `${r.height + 4}px` });
+      return b;
+    });
+    pane.append(...boxes);
+  };
+  draw();
+  const sized = new (viewOf(pane).ResizeObserver)(draw);
+  sized.observe(pane);
+  return () => { sized.disconnect(); clear(); };
+}
 /** Marks every tag of the elements a surface shows, by category; without elements it takes the window's marks away. */
 export function markTags(view: Window & typeof globalThis, owner: object, s: ScriptSurface | null, els: Els) {
   const by = new Map<ElementType, Range[]>(ELEMENT_TYPES.map((t) => [t, []]));

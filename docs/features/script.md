@@ -66,7 +66,7 @@ One flowing page in the usual layout, 60 characters of action to a line, in the 
 - **The type** is also chosen in the toolbar, or with Alt + 1 to 0, for every paragraph the selection touches ([shortcuts](../shortcuts.md)).
 - **What is offered at the caret**: on a cue the script's characters, the one who spoke before the last first; on a heading INT and EXT, then the places used so far, then the times of day. Once something is typed the first is marked: Enter takes it (and goes on, after a character or a time), Tab takes it and stays, the arrows go through them, Esc closes them for that line. A new name that begins like a known one needs Esc before Enter.
 - **Copy, cut and paste** work across elements and between scripts. Plain text from elsewhere is read as a screenplay ([import](#import)); one line goes in as text.
-- **Find** (Ctrl + F) marks every match, case and accents aside; Enter and Shift + Enter go through them, Esc goes back into the text with the match selected.
+- **Find** (Ctrl + F) marks every match, case and accents aside, in the colour chosen in Settings for matched text; the current one has a box around it. Enter and Shift + Enter, the two buttons beside the count, or F3 and Shift + F3 go through them, Esc goes back into the text with the match selected ([design](../design.md#search)).
 - **Undo** goes back 300 steps; keys typed without a pause are one. The spell check is the browser's.
 
 **Scenes**, the panel at the left, lists the headings with number, place, INT/EXT and time; the one with the caret is marked. A click goes there. Dragging one (or Alt with an arrow) moves the scene: its heading with everything up to the next.

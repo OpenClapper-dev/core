@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { caret, copy, cutOut, enter, enterSame, findText, joinAt, landing, moveScene, offerAt, plainText, replace, setType, tab, take, type, type Edited, type Span } from "./scriptEdit.ts";
+import { caret, copy, cutOut, enter, enterSame, findText, hitAt, joinAt, landing, moveScene, offerAt, plainText, replace, setType, tab, take, type, type Edited, type Span } from "./scriptEdit.ts";
 import type { ScriptElement, ScriptType } from "./script.ts";
 
 const el = (id: string, type: ScriptType, text: string, more: Partial<ScriptElement> = {}): ScriptElement => ({ id, type, text, ...more });
@@ -120,6 +120,15 @@ test("what can be written next: characters, places and times of the script", () 
   const at = [...els.slice(0, 5), el("f", "scene", "EXT. ha")], d = take(at, 5, offerAt(at, { i: 5, at: 7 })!, "HALL - ");
   assert.deepEqual([d.elements[5].text, d.sel], ["EXT. HALL - ", caret(5, 12)]);
   assert.equal(offer("action", "A"), null);
+});
+
+test("the current match stays with its place while the matches change", () => {
+  const hits = [{ i: 1, from: 0 }, { i: 1, from: 40 }, { i: 4, from: 7 }];
+  assert.equal(hitAt(hits, { i: 1, at: 40 }), 1);
+  assert.equal(hitAt(hits, { i: 1, at: 33 }), 1, "text before it was typed or taken away: the nearest");
+  assert.equal(hitAt(hits, { i: 2, at: 0 }), 2, "it is gone: the next one");
+  assert.equal(hitAt(hits, { i: 9, at: 0 }), 0, "nothing after it: from the top");
+  assert.equal(hitAt([], { i: 1, at: 0 }), -1);
 });
 
 test("find, plain text, the type of several paragraphs", () => {

@@ -302,6 +302,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Alt + ↑ | To the scene before |
 | Alt + ↓ | To the next scene |
 | Ctrl + F | Find in the script |
+| ↵ / Shift + ↵ | In the Find field: the next match, the one before |
 | F3 / Ctrl + G | Next match |
 | Shift + F3 | Previous match |
 | Ctrl + S | Save now (it saves by itself a moment after the last key) |

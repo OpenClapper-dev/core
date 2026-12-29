@@ -298,6 +298,7 @@ export const SHORTCUTS = [
   { scope: "script", action: "prevScene", keys: ["Alt+ArrowUp"], label: "To the scene before" },
   { scope: "script", action: "nextScene", keys: ["Alt+ArrowDown"], label: "To the next scene" },
   { scope: "script", action: "find", keys: ["Mod+f"], label: "Find in the script" },
+  { scope: "script", action: "findStep", keys: ["Enter", "Shift+Enter"], info: true, label: "In the Find field: the next match, the one before" },
   { scope: "script", action: "findNext", keys: ["F3", "Mod+g"], label: "Next match" },
   { scope: "script", action: "findPrev", keys: ["Shift+F3", "Mod+G"], display: "Shift+F3", label: "Previous match" },
   { scope: "script", action: "save", keys: ["Mod+s"], label: "Save now (it saves by itself a moment after the last key)" },

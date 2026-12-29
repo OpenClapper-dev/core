@@ -1,10 +1,10 @@
 // The Script app (docs/features/script.md, #619): a screenplay on one flowing page. A window that edits holds the edit lock
 // (lock.ts), the others watch it as it changes. It saves by itself; checkpoints are what its writer goes back to.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppFrame, Banner, Button, Dialog, dockShow, EmptyState, FormField, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, SearchInput, Select, Spinner, TextArea, TextInput, useView, type DockLayout } from "@openclapper/design";
+import { AppFrame, Banner, Button, Dialog, dockShow, EmptyState, FindInput, FormField, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Select, Spinner, TextArea, TextInput, useView, type DockLayout } from "@openclapper/design";
 import {
-  caret, charactersOf, findText, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
-  type ElementType, type Scene, type ScriptBody, type ScriptType, type Span, type TitleField, type TitlePage,
+  caret, charactersOf, findText, hitAt, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
+  type ElementType, type Pos, type Scene, type ScriptBody, type ScriptType, type Span, type TitleField, type TitlePage,
 } from "@openclapper/model";
 import * as api from "../api";
 import type { Checkpoint, FileRec } from "../api";
@@ -143,17 +143,24 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   const retype = (type: ScriptType) => () => { const s = doc.surface.current?.selection ?? sel.current; if (editing && s) { const d = setType(doc.now.current.body.elements, s, type); doc.apply(d); moved(d.sel); } };
 
   // ---------- Find ----------
-  const [q, setQ] = useState(""), [hit, setHit] = useState(0), box = useRef<HTMLSpanElement>(null), view = useView(), owner = useRef({});
-  const hits = useMemo(() => findText(els, q), [els, q]), here = hits.length ? hits[Math.min(hit, hits.length - 1)] : null;
+  const [q, setQ] = useState(""), [, seen] = useState(0), box = useRef<HTMLSpanElement>(null), view = useView(), owner = useRef({});
+  // `from`: where the search starts while its words are typed; `hit`: the current match, by its element, since the text around it may change.
+  const from = useRef<Pos>({ i: 0, at: 0 }), hit = useRef<Pos & { id?: string }>({ i: 0, at: 0 });
+  const hits = useMemo(() => findText(els, q), [els, q]);
+  const placeOf = (h: typeof hit.current): Pos => { const i = els[h.i]?.id === h.id ? h.i : els.findIndex((e) => e.id === h.id); return i < 0 ? h : { i, at: h.at }; };
+  const n = hitAt(hits, placeOf(hit.current)), here = hits[n] ?? null;
+  const goHit = (all: typeof hits, k: number) => { const h = all[k]; hit.current = { i: h.i, at: h.from, id: els[h.i]?.id }; seen((x) => x + 1); surface()?.reveal({ i: h.i, at: h.from }); };
   useEffect(() => {
+    if (here) hit.current = { i: here.i, at: here.from, id: els[here.i]?.id };
     const s = surface();
     if (!s) return;
-    const t = view.setTimeout(() => { const rangeOf = (h: typeof here) => (h ? s.rangeOf(h.i, h.from, h.to) : null); markRanges(view, owner.current, hits.flatMap((h) => rangeOf(h) ?? []), rangeOf(here)); });
-    return () => { view.clearTimeout(t); markRanges(view, owner.current, [], null); };
+    let off: (() => void) | undefined;
+    const t = view.setTimeout(() => { const rangeOf = (h: typeof here) => (h ? s.rangeOf(h.i, h.from, h.to) : null); off = markRanges(view, owner.current, hits.flatMap((h) => rangeOf(h) ?? []), rangeOf(here)); });
+    return () => { view.clearTimeout(t); off?.(); };
   }, [hits, here, looking, view]);
-  const find = (d: 1 | -1, from = hit) => { if (!hits.length) return; const n = (from + d + hits.length) % hits.length; setHit(n); surface()?.reveal({ i: hits[n].i, at: hits[n].from }); };
-  // The first match after what is in sight.
-  const search = (v: string) => { setQ(v); const all = findText(els, v), top = surface()?.firstInSight() ?? 0, n = Math.max(0, all.findIndex((h) => h.i >= top)); setHit(n); if (all[n]) surface()?.reveal({ i: all[n].i, at: all[n].from }); };
+  const find = (d: 1 | -1) => { if (!hits.length) return; goHit(hits, (n + d + hits.length) % hits.length); from.current = { ...hit.current }; };
+  // From what is in sight when the search began, whatever each further letter scrolled to.
+  const search = (v: string) => { if (!q) from.current = { i: surface()?.firstInSight() ?? 0, at: 0 }; setQ(v); const all = findText(els, v), k = hitAt(all, from.current); if (k >= 0) goHit(all, k); };
   const leaveFind = () => { const h = here; setQ(""); const s = surface(); if (h && s) s.select({ from: { i: h.i, at: h.from }, to: { i: h.i, at: h.to } }); else s?.select(doc.now.current.sel); };
 
   // ---------- Checkpoints ----------
@@ -233,8 +240,8 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
           {/* The caret stays in the text while the type is picked. */}
           <span className="sc-type" onMouseDown={(e) => e.preventDefault()}><Select size="sm" aria-label="Element" value={at.type} disabled={!editing || !at.id} onChange={(t) => t && retype(t as ScriptType)()} options={[...(at.type ? [] : [{ value: "", label: at.id ? "Several" : "Element", disabled: true }]), ...SCRIPT_ELEMENTS.map((t) => ({ value: t, label: SCRIPT_LABELS[t] }))]} /></span>
         </>}
-        <span ref={box} className="sc-find"><SearchInput size="sm" value={q} placeholder="Find" onChange={search} title={tip("Find", "script", "find")} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); find(e.shiftKey ? -1 : 1); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); leaveFind(); } }} />
-          {q && <span className="sc-find__n oc-num" role="status">{hits.length ? `${Math.min(hit, hits.length - 1) + 1} of ${hits.length}` : "No match"}</span>}</span>
+        <span ref={box} className="sc-find"><FindInput value={q} onChange={search} count={hits.length} at={n} onStep={find} onLeave={leaveFind}
+          tips={{ find: tip("Find", "script", "find"), prev: tip("Previous match", "script", "findPrev"), next: tip("Next match", "script", "findNext") }} /></span>
       </>}
       action={review ? <><Button size="sm" onClick={() => setReviewing(null)}>Cancel</Button><Button size="sm" variant="primary" icon="check" loading={review.busy} disabled={!review.review || review.busy} onClick={() => void review.apply()}>Apply</Button></> : lock.editing ? <Button size="sm" variant="primary" icon="flag" disabled={!editing} title={tip("Set a checkpoint", "script", "checkpoint")} onClick={() => void checkpoint()}>Set a checkpoint</Button> : undefined}
       menu={[...(lock.editing ? [{ id: "title", label: "Title page…", icon: "file-text" as const, disabled: !editing, run: titlePage },

@@ -49,7 +49,8 @@ function offer(e: KeyboardEvent, maps: Iterable<KeyMap>) {
   if ((e.key === "Enter" || e.key === " ") && t && (t.tagName === "BUTTON" || t.tagName === "A")) return;
   const mod = e.metaKey || e.ctrlKey;
   const name = keyName(e);
-  const typing = !mod && !e.altKey && isTyping(e) && e.key !== "Escape";
+  // F3 (the next match) writes nothing: it works from the text it searches and from the field.
+  const typing = !mod && !e.altKey && isTyping(e) && e.key !== "Escape" && e.key !== "F3";
   if (name === "g" && !typing) lastG = Date.now();
   if (typing || (inText(e) && TEXT_KEYS.has(name))) return;
   for (const map of maps) {
