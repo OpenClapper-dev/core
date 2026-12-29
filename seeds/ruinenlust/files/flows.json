@@ -1,0 +1,256 @@
+[
+  {
+    "key": "flow:main-relight", "name": "Main relight orange car",
+    "body": {
+      "durationMs": 25000, "loop": false, "markers": [],
+      "tracks": [
+        {
+          "id": "front-left", "name": "Front Left", "model": "aputure-mc", "color": 0, "locked": ["light","kelvin"],
+          "keyframes": [
+            { "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 },
+            { "at": 4000, "intensity": 1 },
+            { "at": 4500, "intensity": 1, "effect": { "id": "faulty_bulb", "settings": { "frequency": 5, "speed": 5, "color": { "h": 0, "s": 1 } } } }
+          ]
+        },
+        {
+          "id": "front-right", "name": "Front Right", "model": "aputure-mc", "color": 1, "locked": ["light","kelvin"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 4000, "intensity": 1 }]
+        },
+        {
+          "id": "back-left", "name": "Back Left", "model": "aputure-mc", "color": 2, "locked": ["light","hue","sat"],
+          "keyframes": [
+            { "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 },
+            { "at": 8000, "intensity": 1 },
+            { "at": 8500, "intensity": 1, "effect": { "id": "faulty_bulb", "settings": { "frequency": 5, "speed": 5, "color": { "h": 0, "s": 1 } } } }
+          ]
+        },
+        {
+          "id": "back-right", "name": "Back Right", "model": "aputure-mc", "color": 3, "locked": ["light","hue","sat"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 8000, "intensity": 1 }]
+        },
+        {
+          "id": "center", "name": "Center", "model": "aputure-mc", "color": 4, "locked": ["light","sat","hue"],
+          "keyframes": [
+            { "at": 0, "power": true, "intensity": 0, "hue": 124, "sat": 0.95 },
+            { "at": 12000, "intensity": 1, "effect": { "id": "fade_in", "settings": { "color": { "kelvin": 5600 }, "fadeIn": 8, "choice": 0, "fadeOut": 0, "hold": 0 } } }
+          ]
+        },
+        { "id": "key-moon", "name": "Key (Moon)", "model": "neewer-fs300b", "color": 5, "keyframes": [{ "at": 0, "power": true, "intensity": 0.1, "kelvin": 6500, "gm": 0 }] }
+      ],
+      "groups": [
+        { "id": "front", "name": "Front", "tracks": ["front-left", "front-right"] },
+        { "id": "back", "name": "Back", "tracks": ["back-left", "back-right"] }
+      ],
+      "stages": [
+        {
+          "id": "s1", "name": "Stage 1", "aspect": 1.2333, "cols": 37,
+          "lights": [
+            { "track": "front-left", "x": 0.3117, "y": 0.4397, "rot": 180 },
+            { "track": "front-right", "x": 0.3117, "y": 0.5499, "rot": 180 },
+            { "track": "back-left", "x": 0.6883, "y": 0.4397, "rot": 0 },
+            { "track": "back-right", "x": 0.6883, "y": 0.5499, "rot": 0 },
+            { "track": "center", "x": 0.5, "y": 0.5, "rot": 0, "mount": "ceiling" },
+            { "track": "key-moon", "x": 0.5, "y": 0.97, "rot": 270, "angle": 170 }
+          ],
+          "objects": [
+            { "kind": "rect", "x": 0.3226, "y": 0.3965, "w": 0.3548, "h": 0.2071, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.3117, "y": 0.4126, "w": 0.0109, "h": 0.0542, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.3117, "y": 0.5228, "w": 0.0109, "h": 0.0542, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.3734, "y": 0.6036, "w": 0.0522, "h": 0.0337, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.5651, "y": 0.6036, "w": 0.0522, "h": 0.0337, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.5651, "y": 0.3628, "w": 0.0522, "h": 0.0337, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.3734, "y": 0.3628, "w": 0.0522, "h": 0.0337, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.6774, "y": 0.4126, "w": 0.0109, "h": 0.0542, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.6774, "y": 0.5228, "w": 0.0109, "h": 0.0542, "stroke": "#ececea", "width": 3 },
+            { "kind": "text", "x": 0.1739, "y": 0.4809, "w": 0.1486, "stroke": "#ececea", "size": 17.771, "text": "Front" },
+            { "kind": "text", "x": 0.7858, "y": 0.4668, "w": 0.1486, "stroke": "#ececea", "size": 17.771, "text": "Back" },
+            { "kind": "text", "x": 0.174, "y": 0.2713, "w": 0.1486, "stroke": "#ececea", "size": 17.771, "text": "Left" },
+            { "kind": "rect", "x": 0.2743, "y": 0.1891, "w": 0.4515, "h": 0.0188, "stroke": "#8c8c8e", "width": 3 },
+            { "kind": "text", "x": 0.174, "y": 0.6826, "w": 0.1486, "stroke": "#ececea", "size": 17.771, "text": "Right" },
+            { "kind": "stencil", "x": 0.4792, "y": 0.8805, "w": 0.0417, "h": 0.0543, "stroke": "#ececea", "width": 3, "icon": "video" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "key": "flow:secondary-relight", "name": "Secondary relight",
+    "body": {
+      "durationMs": 20000, "loop": false, "markers": [],
+      "tracks": [
+        {
+          "id": "orange-back-left", "name": "Orange Back Left", "model": "aputure-mc", "color": 0,
+          "keyframes": [
+            { "at": 0, "power": true, "intensity": 1, "hue": 0, "sat": 1, "effect": { "id": "faulty_bulb", "settings": { "frequency": 5, "speed": 5, "color": { "h": 0, "s": 1 } } } },
+            { "at": 2000, "intensity": 0.2, "effect": { "id": "faulty_bulb", "settings": { "frequency": 5, "speed": 5, "color": { "h": 0, "s": 1 } } } },
+            { "at": 4000, "intensity": 0.1, "effect": { "id": "faulty_bulb", "settings": { "frequency": 5, "speed": 5, "color": { "h": 0, "s": 1 } } } },
+            { "at": 5500, "intensity": 0 }
+          ]
+        },
+        {
+          "id": "orange-back-right", "name": "Orange Back Right", "model": "aputure-mc", "color": 0,
+          "keyframes": [
+            { "at": 0, "power": true, "intensity": 1, "hue": 0, "sat": 1 },
+            { "at": 5000, "intensity": 0, "fadeIn": "linear" }
+          ]
+        },
+        {
+          "id": "blue-front-right", "name": "Blue Front Right", "model": "aputure-mc", "color": 4, "locked": ["light","kelvin"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 8000, "intensity": 1 }]
+        },
+        {
+          "id": "blue-front-left", "name": "Blue Front Left", "model": "aputure-mc", "color": 4, "locked": ["light","kelvin"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 8000, "intensity": 1 }]
+        },
+        {
+          "id": "blue-back-left", "name": "Blue Back Left", "model": "aputure-mc", "color": 4, "locked": ["light","sat","hue"],
+          "keyframes": [
+            { "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 },
+            { "at": 10000, "intensity": 1 },
+            { "at": 10500, "intensity": 1, "effect": { "id": "faulty_bulb", "settings": { "frequency": 5, "speed": 5, "color": { "h": 0, "s": 1 } } } }
+          ]
+        },
+        {
+          "id": "blue-back-right", "name": "Blue Back Right", "model": "aputure-mc", "color": 4, "locked": ["light","hue","sat"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 10000, "intensity": 1 }]
+        },
+        {
+          "id": "yellow-front-left", "name": "Yellow Front Left", "model": "aputure-mc", "color": 1, "locked": ["light","kelvin"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 12000, "intensity": 1 }]
+        },
+        {
+          "id": "yellow-front-right", "name": "Yellow Front Right", "model": "aputure-mc", "color": 1, "locked": ["light","kelvin"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 12000, "intensity": 1 }]
+        },
+        {
+          "id": "yellow-back-left", "name": "Yellow Back Left", "model": "aputure-mc", "color": 1, "locked": ["light","hue","sat"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 14000, "intensity": 1 }]
+        },
+        {
+          "id": "yellow-back-right", "name": "Yellow Back Right", "model": "aputure-mc", "color": 1, "locked": ["light","sat","hue"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 14000, "intensity": 1 }]
+        },
+        {
+          "id": "key-moon", "name": "Key Moon", "model": "neewer-fs300b", "color": 3, "locked": ["light","kelvin","intensity"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0.1, "kelvin": 6500, "gm": 0 }]
+        },
+        {
+          "id": "key-second", "name": "Key Second", "model": "neewer-fs230b", "color": 3,
+          "keyframes": [
+            { "at": 0, "power": true, "intensity": 0.05, "kelvin": 6500, "gm": 0 },
+            { "at": 17000, "intensity": 0 },
+            { "at": 20000, "intensity": 1, "fadeIn": "linear" }
+          ]
+        }
+      ],
+      "groups": [
+        { "id": "blue-front", "name": "Blue Front", "tracks": ["blue-front-right", "blue-front-left"] },
+        { "id": "blue-back", "name": "Blue Back", "tracks": ["blue-back-left", "blue-back-right"] },
+        { "id": "yellow-front", "name": "Yellow Front", "tracks": ["yellow-front-left", "yellow-front-right"] },
+        { "id": "yellow-back", "name": "Yellow Back", "tracks": ["yellow-back-left", "yellow-back-right"] }
+      ],
+      "stages": [
+        {
+          "id": "s1", "name": "Stage 1", "aspect": 1.3333, "cols": 40,
+          "lights": [
+            { "track": "orange-back-left", "x": 0.3545, "y": 0.5435, "rot": 0, "angle": 10 },
+            { "track": "orange-back-right", "x": 0.3545, "y": 0.598, "rot": 0, "angle": 10 },
+            { "track": "blue-back-left", "x": 0.4043, "y": 0.2621, "rot": 180 },
+            { "track": "blue-back-right", "x": 0.4043, "y": 0.3198, "rot": 180 },
+            { "track": "blue-front-right", "x": 0.5665, "y": 0.326, "rot": 0 },
+            { "track": "blue-front-left", "x": 0.5665, "y": 0.2621, "rot": 0 },
+            { "track": "yellow-back-left", "x": 0.87, "y": 0.2615, "rot": 0 },
+            { "track": "yellow-back-right", "x": 0.87, "y": 0.3198, "rot": 0 },
+            { "track": "yellow-front-left", "x": 0.7129, "y": 0.2553, "rot": 180 },
+            { "track": "yellow-front-right", "x": 0.7129, "y": 0.3198, "rot": 180 },
+            { "track": "key-moon", "x": 0.445, "y": 0.884, "rot": 270, "angle": 170 },
+            { "track": "key-second", "x": 0.8623, "y": 0.8548, "rot": 240, "angle": 170 }
+          ],
+          "objects": [
+            { "kind": "rect", "x": 0.0593, "y": 0.0833, "w": 0.8815, "h": 0.0619, "stroke": "#ececea", "width": 3 },
+            { "kind": "rect", "x": 0.1824, "y": 0.5198, "w": 0.1721, "h": 0.1076, "stroke": "#ff5a4f", "width": 3 },
+            { "kind": "rect", "x": 0.4079, "y": 0.2462, "w": 0.1545, "h": 0.091, "stroke": "#4fd1e0", "width": 3, "rot": 0.6 },
+            { "kind": "rect", "x": 0.7129, "y": 0.2462, "w": 0.1516, "h": 0.089, "stroke": "#f2b33d", "width": 3, "rot": 0.6 },
+            { "kind": "stencil", "x": 0.2573, "y": 0.7016, "w": 0.0375, "h": 0.05, "stroke": "#ececea", "width": 3, "icon": "light-fixture" },
+            { "kind": "arrow", "x": 0.2948, "y": 0.4011, "w": 0.1502, "h": 0.2806, "stroke": "#ececea", "width": 3, "pts": [0, 1, 1, 0] },
+            { "kind": "arrow", "x": 0.4399, "y": 0.289, "w": 0.0906, "h": 0.0017, "stroke": "#ececea", "width": 3, "pts": [0, 0, 1, 1] },
+            { "kind": "arrow", "x": 0.7526, "y": 0.2864, "w": 0.0907, "h": 0.0026, "stroke": "#ececea", "width": 3, "pts": [1, 1, 0, 0] },
+            { "kind": "text", "x": 0.0593, "y": 0.1596, "w": 0.0572, "stroke": "#ececea", "size": 87.867, "text": "L" },
+            { "kind": "text", "x": 0.0593, "y": 0.7461, "w": 0.0572, "stroke": "#ececea", "size": 87.867, "text": "R" }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "key": "flow:end-sequence", "name": "End Sequence",
+    "body": {
+      "durationMs": 30000, "loop": false, "markers": [],
+      "tracks": [
+        {
+          "id": "left", "name": "Left", "model": "aputure-mc", "color": 0, "locked": ["light","intensity","kelvin"],
+          "keyframes": [
+            {
+              "at": 0, "power": true, "intensity": 0.67,
+              "effect": { "id": "faulty_bulb", "settings": { "frequency": 3, "speed": 3, "color": { "kelvin": 3200 } } },
+              "kelvin": 3200, "gm": 0
+            },
+            { "at": 3000, "intensity": 0.3, "kelvin": 3200, "gm": 0 }
+          ]
+        },
+        {
+          "id": "right", "name": "Right", "model": "aputure-mc", "color": 0, "locked": ["light","intensity","kelvin"],
+          "keyframes": [{ "at": 0, "power": true, "intensity": 1, "kelvin": 3200, "gm": 0 }, { "at": 3000, "intensity": 0.3 }]
+        },
+        { "id": "key-car", "name": "Key car", "model": "neewer-fs300b", "color": 3, "keyframes": [{ "at": 0, "power": true, "intensity": 0.2, "kelvin": 6500, "gm": 0 }] },
+        {
+          "id": "key-bounce-wall", "name": "Key bounce wall", "model": "neewer-fs230b", "color": 2, "muted": true,
+          "keyframes": [{ "at": 0, "power": true, "intensity": 0.2, "kelvin": 6500, "gm": 0 }]
+        }
+      ],
+      "stages": [
+        {
+          "id": "s1", "name": "Stage 1", "aspect": 1, "cols": 30,
+          "lights": [
+            { "track": "key-car", "x": 0.2964, "y": 0.8646, "rot": 255, "angle": 170 },
+            { "track": "key-bounce-wall", "x": 0.6851, "y": 0.3734, "rot": 0, "angle": 170 },
+            { "track": "left", "x": 0.3946, "y": 0.4762, "rot": 195 },
+            { "track": "right", "x": 0.3806, "y": 0.5349, "rot": 195 }
+          ],
+          "objects": [
+            { "kind": "rect", "x": 0.2964, "y": 0.2488, "w": 0.6506, "h": 0.0491, "stroke": "#8c8c8e", "width": 3 },
+            { "kind": "rect", "x": 0.3854, "y": 0.4862, "w": 0.1859, "h": 0.0847, "stroke": "#f2b33d", "width": 3, "rot": 11.6 },
+            { "kind": "rect", "x": 0.8042, "y": 0.3344, "w": 0.1428, "h": 0.078, "stroke": "#4fd1e0", "width": 3 },
+            { "kind": "stencil", "x": 0.45, "y": 0.6447, "w": 0.05, "h": 0.05, "stroke": "#ececea", "width": 3, "icon": "light-fixture" },
+            { "kind": "arrow", "x": 0.3183, "y": 0.5508, "w": 0.1091, "h": 0.0939, "stroke": "#ececea", "width": 3, "pts": [1, 1, 0, 0] },
+            { "kind": "arrow", "x": 0.5224, "y": 0.3344, "w": 0.2573, "h": 0.0239, "stroke": "#ececea", "width": 3, "pts": [1, 1, 0, 0] },
+            { "kind": "rect", "x": 0.2319, "y": 0.4514, "w": 0.0249, "h": 0.0697, "stroke": "#ececea", "width": 3, "rot": 42 }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "key": "flow:cars-wake-up", "name": "The cars wake up",
+    "body": {
+      "durationMs": 26000, "loop": false,
+      "markers": [{ "id": "orange", "at": 2000, "name": "Orange" }, { "id": "blue", "at": 8000, "name": "Blue" }, { "id": "yellow", "at": 14000, "end": 20000, "name": "Yellow, all three on" }],
+      "tracks": [
+        { "id": "moon", "name": "Moon", "model": "neewer-fs300b", "color": 5, "keyframes": [{ "at": 0, "power": true, "intensity": 0.1, "kelvin": 6500, "gm": 0 }] },
+        { "id": "orange-hl", "name": "Headlight left", "model": "aputure-mc", "color": 1, "from": { "composition": "@composition:lot", "light": "orange.hl" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 1000, "intensity": 0 }, { "at": 2000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "orange-hr", "name": "Headlight right", "model": "aputure-mc", "color": 1, "from": { "composition": "@composition:lot", "light": "orange.hr" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 1500, "intensity": 0 }, { "at": 2500, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "orange-tl", "name": "Tail left", "model": "aputure-mc", "color": 7, "from": { "composition": "@composition:lot", "light": "orange.tl" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 3000, "intensity": 0 }, { "at": 4000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "orange-tr", "name": "Tail right", "model": "aputure-mc", "color": 7, "from": { "composition": "@composition:lot", "light": "orange.tr" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 3000, "intensity": 0 }, { "at": 4000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "blue-hl", "name": "Headlight left", "model": "aputure-mc", "color": 1, "from": { "composition": "@composition:lot", "light": "blue.hl" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 7000, "intensity": 0 }, { "at": 8000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "blue-hr", "name": "Headlight right", "model": "aputure-mc", "color": 1, "from": { "composition": "@composition:lot", "light": "blue.hr" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 7500, "intensity": 0 }, { "at": 8500, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "blue-tl", "name": "Tail left", "model": "aputure-mc", "color": 7, "from": { "composition": "@composition:lot", "light": "blue.tl" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 9000, "intensity": 0 }, { "at": 10000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "blue-tr", "name": "Tail right", "model": "aputure-mc", "color": 7, "from": { "composition": "@composition:lot", "light": "blue.tr" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 9000, "intensity": 0 }, { "at": 10000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "yellow-hl", "name": "Headlight left", "model": "aputure-mc", "color": 1, "from": { "composition": "@composition:lot", "light": "yellow.hl" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 13000, "intensity": 0 }, { "at": 14000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "yellow-hr", "name": "Headlight right", "model": "aputure-mc", "color": 1, "from": { "composition": "@composition:lot", "light": "yellow.hr" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "kelvin": 3200, "gm": 0 }, { "at": 13500, "intensity": 0 }, { "at": 14500, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "yellow-tl", "name": "Tail left", "model": "aputure-mc", "color": 7, "from": { "composition": "@composition:lot", "light": "yellow.tl" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 15000, "intensity": 0 }, { "at": 16000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] },
+        { "id": "yellow-tr", "name": "Tail right", "model": "aputure-mc", "color": 7, "from": { "composition": "@composition:lot", "light": "yellow.tr" }, "keyframes": [{ "at": 0, "power": true, "intensity": 0, "hue": 0, "sat": 1 }, { "at": 15000, "intensity": 0 }, { "at": 16000, "intensity": 1, "fadeIn": "linear" }, { "at": 22000, "intensity": 1 }, { "at": 25000, "intensity": 0, "fadeIn": "s" }] }
+      ],
+      "stages": [{ "id": "lot", "name": "The lot", "aspect": 1.7777777777777777, "cols": 50, "lights": [{ "track": "moon", "x": 0.93, "y": 0.85, "rot": 215, "angle": 170 }], "objects": [{ "id": "lot", "kind": "file", "file": "@composition:lot", "at": [0.47, 0.45] }] }]
+    }
+  }
+]

@@ -1,0 +1,51 @@
+[
+  {
+    "key": "composition:birch", "name": "Birch trunk", "in": "folder:cars",
+    "objects": [
+      { "kind": "rect", "name": "Trunk", "x": 0, "y": 0, "w": 0.34, "h": 0.026, "fill": "#e8e4da", "stroke": "#5a544a", "width": 2 },
+      { "kind": "line", "name": "Bark", "x": 0.05, "y": 0.004, "w": 0.012, "h": 0.016, "pts": [0, 0, 1, 1], "stroke": "#5a544a" },
+      { "kind": "line", "name": "Bark", "x": 0.16, "y": 0.006, "w": 0.014, "h": 0.014, "pts": [0, 1, 1, 0], "stroke": "#5a544a" },
+      { "kind": "line", "name": "Bark", "x": 0.27, "y": 0.004, "w": 0.01, "h": 0.017, "pts": [0, 0, 1, 1], "stroke": "#5a544a" }
+    ]
+  },
+  {
+    "key": "template:wreck", "name": "Wreck", "in": "folder:cars",
+    "objects": [
+      { "id": "body", "kind": "rect", "name": "Body", "x": 0, "y": 0, "w": 0.4, "h": 0.16, "fill": "#8c8c8e", "stroke": "#3a2c22" },
+      { "id": "bonnet", "kind": "line", "name": "Bonnet", "x": 0.29, "y": 0.012, "w": 0.001, "h": 0.136, "pts": [0, 0, 0, 1], "stroke": "#3a2c22" },
+      { "id": "inside", "kind": "rect", "name": "Open inside", "x": 0.09, "y": 0.022, "w": 0.17, "h": 0.116, "fill": "#2c2f36", "stroke": "#3a2c22", "width": 2 },
+      { "id": "roof", "kind": "rect", "name": "Roof", "x": 0.1, "y": 0.018, "w": 0.13, "h": 0.124, "fill": "#a86a3c", "stroke": "#3a2c22", "width": 2, "rot": 4 },
+      { "id": "rust-1", "kind": "ellipse", "name": "Rust", "x": 0.31, "y": 0.03, "w": 0.05, "h": 0.034, "fill": "#7a4526", "stroke": "#7a4526", "width": 1 },
+      { "id": "rust-2", "kind": "ellipse", "name": "Rust", "x": 0.02, "y": 0.1, "w": 0.044, "h": 0.036, "fill": "#7a4526", "stroke": "#7a4526", "width": 1 },
+      { "id": "number", "kind": "text", "name": "Number", "text": "1", "x": 0.315, "y": 0.07, "size": 44, "stroke": "#ffffff" }
+    ],
+    "exposed": [
+      { "id": "number", "name": "Number", "object": "number", "what": "text" },
+      { "id": "paint", "name": "Paint", "object": "body", "what": "colour" },
+      { "id": "roof", "name": "Roof", "object": "roof", "what": "shown" }
+    ],
+    "lights": [
+      { "id": "hl", "name": "Headlight left", "model": "aputure-mc", "color": 1, "x": 0.4, "y": 0.035, "rot": 0 },
+      { "id": "hr", "name": "Headlight right", "model": "aputure-mc", "color": 1, "x": 0.4, "y": 0.125, "rot": 0 },
+      { "id": "tl", "name": "Tail left", "model": "aputure-mc", "color": 7, "x": 0, "y": 0.035, "rot": 180 },
+      { "id": "tr", "name": "Tail right", "model": "aputure-mc", "color": 7, "x": 0, "y": 0.125, "rot": 180 }
+    ]
+  },
+  { "key": "composition:yellow-car", "name": "Yellow car", "in": "folder:cars", "of": "@template:wreck", "set": { "number": { "text": "1" }, "paint": { "colour": "#d9a441" }, "roof": { "shown": false } } },
+  { "key": "composition:blue-car", "name": "Blue car", "in": "folder:cars", "of": "@template:wreck", "set": { "number": { "text": "2" }, "paint": { "colour": "#4f7f9c" }, "roof": { "shown": false } } },
+  { "key": "composition:orange-car", "name": "Orange car", "in": "folder:cars", "of": "@template:wreck", "set": { "number": { "text": "3" }, "paint": { "colour": "#d9743a" } } },
+  {
+    "key": "composition:lot", "name": "The lot, from above", "in": "folder:cars",
+    "objects": [
+      { "kind": "rect", "name": "Wall", "x": 0, "y": 0, "w": 1.5, "h": 0.12, "fill": "#444444", "stroke": "#444444" },
+      { "kind": "text", "text": "Wall", "x": 0.03, "y": 0.02, "size": 36, "stroke": "#ffffff" },
+      { "kind": "ellipse", "name": "Tree", "x": 0.86, "y": 0.4, "w": 0.09, "h": 0.09, "fill": "#8c5329", "stroke": "#5f410a" },
+      { "kind": "ellipse", "name": "Tree", "x": 1.38, "y": 0.46, "w": 0.08, "h": 0.08, "fill": "#8c5329", "stroke": "#5f410a" },
+      { "kind": "ellipse", "name": "Tree", "x": 0.1, "y": 0.44, "w": 0.07, "h": 0.07, "fill": "#8c5329", "stroke": "#5f410a" },
+      { "id": "yellow", "kind": "file", "file": "@composition:yellow-car", "at": [1.24, 0.24] },
+      { "id": "blue", "kind": "file", "file": "@composition:blue-car", "at": [0.7, 0.25], "rot": 3 },
+      { "id": "orange", "kind": "file", "file": "@composition:orange-car", "at": [0.42, 0.62] },
+      { "id": "birch", "kind": "file", "file": "@composition:birch", "at": [1.32, 0.72], "rot": 24 }
+    ]
+  }
+]

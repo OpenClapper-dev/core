@@ -1,0 +1,26 @@
+{
+  "key": "ruinenlust",
+  "name": "Ruinenlust",
+  "description": "Three wrecks along a wall in a wood, by day and by night.",
+  "extensions": ["hardware", "flows"],
+  "live": "gradual",
+  "picture": "photo:orange-side",
+  "master": ["timeline:first-cut"],
+  "script": {
+    "key": "script:ruinenlust",
+    "name": "Ruinenlust",
+    "fountain": "script.fountain",
+    "checkpoint": "First draft",
+    "tags": {
+      "extra": ["surveyors"],
+      "prop": ["torch", "car key", "field recorder", "logbook"],
+      "vehicle": ["yellow car", "blue car", "orange car"],
+      "costume": ["raincoat"],
+      "makeup": ["soot"],
+      "animal": ["jay"],
+      "sound": ["engine that is not there", "static"],
+      "effect": ["fog", "headlights"],
+      "dressing": ["birch trunk", "enamel bowl"]
+    }
+  }
+}

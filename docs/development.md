@@ -70,7 +70,9 @@ The Vite dev servers watch their shared packages' folders as a whole (the Studio
 
 Local D1 and R2 state lives in `apps/worker/.wrangler/state` (delete it to start fresh, then `make init`). Local data is separate from production: say which one you mean. A checkout from before the rewrite's schema baseline (step B0, #372) holds the first app's database, on which the new baseline fails: delete that folder once and run `make init`.
 
-Demo data (also compositions with lights and two flows, "Quay night" with a set on its stage and "Rooftop, dusk"; the lights name the account's own Aputure MCs, if it has any; two scripts: "The quay", broken down once and rewritten since, with the review of a second breakdown to open, and one read from Fountain): `pnpm dev:seed [count]` (Worker running) adds 30 photos by default to a project "Stock demo", with stock pictures from picsum.photos in three sizes, stated EXIF (so each has an angle of view), three collections, a folder "Scouting archive" with 72 folders in it (so the folder trees scroll), an optics preset, and on the photos "taken" with the camera the frame it was taken with. Ids come from the seed, so a re-run adds nothing twice. It signs in as `dev@localhost` (or `SEED_EMAIL` / `SEED_PASSWORD`) and refuses any API other than localhost. Then two sketches (one on paper, one on a photo), a shot with an internal sketch and a progression, and a timeline; and a set, a location, a board with files placed on it and one with areas (a set's holding two shots', and one for the status Approved; the properties Set and Status are made for them). And compositions: a floor plan, two light bars, the template "Car" with three instances, the set "Pier 4 at night" that holds the plan and two cars; "Car 1" also stands on "Quay board", in the sketch "Arrival, blocking" and in the progression "Car across the stage" of the shot "Playback check". A sketch and a board get their picture when they are first saved in the editor; compositions, and what shows some, when the project is opened in the Studio. And three shot lists, dated from the day it runs: "Harbour day 1" today (shots left, done and skipped, a block with a time and two without), one of three days ago, one of next week, with the properties Light, INT / EXT, Lens, Shot no., ID and Position they show; a re-run puts them back to that.
+Demo data: `pnpm dev:seed` (Worker running) builds the project "Ruinenlust", the root seed, which has something for every part of the app ([below](#the-seed-ruinenlust)).
+
+A second, throwaway project for checks that need more or other files (72 folders, so the trees scroll; pictures at 4000 px, also upright; a breakdown with a second one waiting for its review; its pictures come from the network) is "Stock demo" (`scripts/seed-stock.mjs`; also compositions with lights and two flows, "Quay night" with a set on its stage and "Rooftop, dusk"; the lights name the account's own Aputure MCs, if it has any; two scripts: "The quay", broken down once and rewritten since, with the review of a second breakdown to open, and one read from Fountain): `pnpm dev:seed:stock [count]` (Worker running) adds 30 photos by default, with stock pictures from picsum.photos in three sizes, stated EXIF (so each has an angle of view), three collections, a folder "Scouting archive" with 72 folders in it (so the folder trees scroll), an optics preset, and on the photos "taken" with the camera the frame it was taken with. Ids come from the seed, so a re-run adds nothing twice. It signs in as `dev@localhost` (or `SEED_EMAIL` / `SEED_PASSWORD`) and refuses any API other than localhost. Then two sketches (one on paper, one on a photo), a shot with an internal sketch and a progression, and a timeline; and a set, a location, a board with files placed on it and one with areas (a set's holding two shots', and one for the status Approved; the properties Set and Status are made for them). And compositions: a floor plan, two light bars, the template "Car" with three instances, the set "Pier 4 at night" that holds the plan and two cars; "Car 1" also stands on "Quay board", in the sketch "Arrival, blocking" and in the progression "Car across the stage" of the shot "Playback check". A sketch and a board get their picture when they are first saved in the editor; compositions, and what shows some, when the project is opened in the Studio. And three shot lists, dated from the day it runs: "Harbour day 1" today (shots left, done and skipped, a block with a time and two without), one of three days ago, one of next week, with the properties Light, INT / EXT, Lens, Shot no., ID and Position they show; a re-run puts them back to that.
 
 API smoke tests with `curl` against `localhost:8787` sign in first, as everywhere (`dev@localhost` / `openclapper-local-dev`, from `make init`):
 
@@ -84,6 +86,62 @@ More accounts: `node scripts/user.mjs --email you@example.com` (password from `O
 Worker tests (unit and route tests, see [testing](testing.md)): `pnpm -C apps/worker test`.
 
 Agents can click through the Studio with the Playwright MCP: headless Chrome against `localhost:5173` (`pnpm dev` running). It is set up per machine, not in the repo: `claude mcp add playwright -- npx -y @playwright/mcp@latest --headless --isolated`, then `npx playwright install --with-deps chrome`. Snapshots land in `.playwright-mcp/` (gitignored). The phone app cannot be driven this way.
+
+## The seed Ruinenlust
+
+```sh
+pnpm dev:seed                                    # into the Worker on :8787 (make all or pnpm dev:worker, after make init)
+API_URL=http://localhost:9000 pnpm dev:seed      # into another Worker of this machine; anything but localhost is refused
+```
+
+The project comes from a real one (#709), rebuilt in today's model: its photos, sets, shots, collections, flows, sketches, shot list and preset. The script with its breakdown, the cars as compositions, the fourth flow and the second board are invented, and so is the location's position: it is not where the pictures were taken. Files of people and devices are not in it, no light names a device.
+
+**Running it again** adds nothing twice, since every id follows from a key in the data. It puts the seed's files back to the data, shot lists to today, and leaves alone what somebody added, what is in the recycle bin or open in an editor (both are named at the end), the images of a photo that is there already, and a script that was broken down. After a larger change start with an empty local database (delete `apps/worker/.wrangler/state`, `make init`).
+
+**The pictures** (45, `seeds/ruinenlust/photos`) are kept in Git LFS. Install [git-lfs](https://git-lfs.com), then once per checkout:
+
+```sh
+git lfs install --local && git lfs pull
+```
+
+**Pending (#709): the pictures are not committed yet**, so there is nothing to pull; until then they lie, ignored by git, in the owner's checkout.
+
+Without them the seed says so and writes nothing. Nothing else reads them: lint, tests and builds do without, and CI does not fetch them (`actions/checkout` skips LFS unless told otherwise). Only one JPEG per photo is stored, 1280 px; the seed makes the preview and the thumbnail with `sharp`, and the pictures of the sketches (`scripts/seed/draw.mjs`). Those of compositions, boards, progressions and the timeline are made by the Studio, when the project or the file is opened.
+
+### Changing it
+
+| In `seeds/ruinenlust` | What |
+| --- | --- |
+| `project.json` | The project, its picture and master timeline; the script's file and the words tagged in it, by category |
+| `photos.json` | The photos: name, place, time of day, values, frames. `photo:<name>` is `photos/<name>.jpg` |
+| `script.fountain` | The script. Its first breakdown makes the scenes, characters, props … |
+| `files/*.json` | Everything else, a list per file; which file an entry is in means nothing |
+
+An entry is a file of the project: `key` (`<type>:<slug>`, it gives the id, so a new key is a new file), `name`, and where needed `in` (the folder or collection; `desktop`, `settings`), `inside` (the file it is internal to), `content` (keys, in order) and `values` by property. `"@<key>"` anywhere stands for that file; what the breakdown makes has keys too (`@scene:5`, by its number; `@character:inka`, `@prop:car-key`). Then what its type holds:
+
+| Type | Fields |
+| --- | --- |
+| `sketch` | `paper` (`aspect`, `color`; or `photo`, `look`), `objects` |
+| `composition`, `template` | `objects`, `lights`, a template's `exposed`; an instance `of` and `set` instead. One comes after those placed in it |
+| `board` | `surface`, `objects`; places in thousands of px |
+| `progression`, `timeline` | `stage`, `tracks` from the back to the front, their `clips` |
+| `shotlist` | `date` (`@today`, `@today+7`), `call`, `location`, `rows`: `[shot, minutes, state]` or `{ block, minutes, state }` |
+| `shortcut` | `to` or `app` |
+| others, `flow` too | `body`, as the app stores it |
+
+What can be worked out is left out (`scripts/seed/data.mjs`): references, ids, line styles, the size of a text, a stencil's drawing (`icon` names it), where a clip starts (after the one before it) and how long it lasts (2 s), the height of a file on a board, the box of a placed composition (`at` is its middle). An object that something else names (a template's `exposed`, a light's composition) gets an `id`.
+
+`node --test scripts/seed-data.test.mjs` checks all of it with the model's rules and names the entry that is wrong; no server is needed.
+
+**A new photo.** The repository is public and a push cannot be taken back, so look at the picture first: no people (also no finger at the edge), number plates, house numbers, signs, documents, screens. Then:
+
+```sh
+node scripts/seed/pictures.mjs add ~/picture.jpg wall-corner   # 1280 px, encoded anew without any metadata
+node scripts/seed/pictures.mjs check                           # nothing but the picture is left in any of them
+git lfs ls-files                                               # after git add: the new one is listed, so it is a pointer in git
+```
+
+and an entry `photo:wall-corner` in `photos.json`. No real position, name or device goes into the data.
 
 ## Export of a project
 

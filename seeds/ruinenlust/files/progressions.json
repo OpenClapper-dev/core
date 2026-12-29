@@ -1,0 +1,56 @@
+[
+  {
+    "key": "progression:pan-top-front", "name": "Over the lot", "inside": "shot:pan-top-front", "stage": { "aspect": 1.7777777777777777, "color": "#1c211c" },
+    "tracks": [
+      { "name": "Plan", "clips": [{ "file": "@composition:lot", "ms": 5000, "keys": { "size": [{ "at": 500, "v": 1 }, { "at": 4000, "v": 1.9 }], "place": [{ "at": 500, "v": [0.5, 0.5] }, { "at": 4000, "v": [0.1, 0.55] }] } }] },
+      { "name": "Words", "clips": [{ "at": 500, "ms": 3000, "drawn": { "kind": "text", "text": "From deep to lower beginning", "size": 28 }, "name": "Note", "x": 0.25, "y": 0.92 }] }
+    ]
+  },
+  {
+    "key": "progression:log-focus", "name": "Progression 1", "inside": "shot:log-focus", "stage": { "aspect": 1.7777777777777777 },
+    "tracks": [{ "clips": [{ "file": "@sketch:log-focus-a", "ms": 1000, "size": 1.439 }, { "file": "@sketch:log-focus-b", "ms": 1000, "size": 1.439 }] }]
+  },
+  {
+    "key": "progression:zoom-yellow", "name": "Progression 1", "inside": "shot:zoom-yellow", "stage": { "aspect": 1.7777777777777777 },
+    "tracks": [{ "clips": [{ "file": "@photo:front-far-car", "ms": 4000, "size": 1.439, "keys": { "size": [{ "at": 0, "v": 1.439 }, { "at": 4000, "v": 2.798 }] } }] }]
+  },
+  {
+    "key": "progression:yellow-to-blue", "name": "Progression 1", "inside": "shot:yellow-to-blue", "stage": { "aspect": 1.3333333333333333 },
+    "tracks": [{ "clips": [
+      { "file": "@photo:yellow-to-blue-1", "ms": 1000 }, { "file": "@photo:yellow-to-blue-2", "ms": 1000 }, { "file": "@photo:yellow-to-blue-3", "ms": 1000 },
+      { "file": "@photo:yellow-to-blue-4", "ms": 1000 }, { "file": "@photo:yellow-to-blue-5", "ms": 1000 }
+    ] }]
+  },
+  {
+    "key": "progression:blue-zoom", "name": "Zoom from log to side", "inside": "shot:blue-zoom", "stage": { "aspect": 1.7777777777777777 },
+    "tracks": [{ "clips": [
+      { "file": "@sketch:blue-zoom-a", "size": 1.439 }, { "file": "@sketch:blue-zoom-b", "size": 1.439 },
+      { "file": "@photo:blue-side", "ms": 4000, "size": 1.439, "keys": { "size": [{ "at": 0, "v": 1.439 }, { "at": 4000, "v": 2.798 }] } }
+    ] }]
+  },
+  {
+    "key": "progression:blue-interior", "name": "Progression 1", "inside": "shot:blue-interior", "stage": { "aspect": 1.3333333333333333 },
+    "tracks": [{ "clips": [{ "file": "@photo:blue-interior-start" }, { "file": "@photo:blue-interior-end" }] }]
+  },
+  {
+    "key": "progression:blue-to-orange", "name": "Progression 1", "inside": "shot:blue-to-orange", "stage": { "aspect": 1.3333333333333333 },
+    "tracks": [{ "clips": [{ "file": "@photo:pan-to-orange-1" }, { "file": "@photo:pan-to-orange-2" }, { "file": "@photo:pan-to-orange-3" }] }]
+  },
+  {
+    "key": "progression:main-relight", "name": "Day into night", "inside": "shot:main-relight", "stage": { "aspect": 1.3333333333333333 },
+    "tracks": [
+      { "name": "Day", "clips": [{ "file": "@photo:orange-side", "ms": 4000 }] },
+      { "name": "Night", "clips": [{ "file": "@sketch:main-relight", "at": 1500, "ms": 4500, "keys": { "opacity": [{ "at": 0, "v": 0 }, { "at": 2000, "v": 1 }] } }] }
+    ]
+  },
+  {
+    "key": "progression:end-matchcut", "name": "Into the door", "inside": "shot:end-matchcut", "stage": { "aspect": 1.3333333333333333 },
+    "tracks": [
+      { "name": "Orange car", "clips": [{ "file": "@sketch:end-matchcut", "ms": 5000 }] },
+      { "name": "Door", "clips": [{
+        "file": "@photo:green-door", "ms": 5000, "x": 0.4487, "y": 0.3737, "size": 0.115,
+        "keys": { "size": [{ "at": 1500, "v": 0.115 }, { "at": 4000, "v": 1 }], "place": [{ "at": 1500, "v": [0.4487, 0.3737] }, { "at": 4000, "v": [0.5, 0.5] }] }
+      }] }
+    ]
+  }
+]

@@ -12,7 +12,8 @@
     "dev:init": "bash scripts/dev-init.sh",
     "dev:worker": "node scripts/ports.mjs need worker && pnpm -C apps/worker dev",
     "dev:studio": "node scripts/ports.mjs need studio && pnpm -C apps/studio dev",
-    "dev:seed": "node scripts/seed-local.mjs",
+    "dev:seed": "node scripts/seed.mjs",
+    "dev:seed:stock": "node scripts/seed-stock.mjs",
     "dev:mobile": "bash scripts/mobile.sh",
     "wrangler": "wrangler",
     "dev:admin": "node scripts/ports.mjs need admin admin-worker && pnpm -C apps/admin dev",
@@ -26,6 +27,7 @@
   "devDependencies": {
     "@types/node": "^22.20.1",
     "oxlint": "^1.88.0",
+    "sharp": "0.35.5",
     "typescript": "^7.0.2",
     "wrangler": "4.150.0"
   }

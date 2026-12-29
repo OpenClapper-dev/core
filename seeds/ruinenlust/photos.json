@@ -1,0 +1,78 @@
+{
+  "date": "2026-10-10",
+  "camera": { "make": "Google", "model": "Pixel 9", "focal": 6.9, "focal35": 25 },
+  "photos": [
+    { "key": "photo:front-path", "name": "Path to the clearing", "in": "folder:front", "taken": "10:17:12", "values": { "property:set": ["@set:front"] } },
+    { "key": "photo:front-sheet", "name": "Path with a metal sheet", "in": "folder:front", "taken": "10:19:04", "values": { "property:set": ["@set:front"] } },
+    { "key": "photo:front-fallen-tree", "name": "Fallen tree", "in": "folder:front", "taken": "10:19:26", "values": { "property:set": ["@set:front"] } },
+    { "key": "photo:front-trunk", "name": "Trunk before the wall", "in": "folder:front", "taken": "10:20:22", "values": { "property:set": ["@set:front"] } },
+    { "key": "photo:front-log", "name": "Log at the wall", "in": "folder:front", "taken": "10:21:01", "values": { "property:set": ["@set:front"] } },
+    {
+      "key": "photo:front-far-car", "name": "Yellow car, far", "in": "folder:front", "taken": "10:22:26",
+      "values": { "property:set": ["@set:front"] },
+      "frames": [
+        { "id": "f18", "name": "18 mm", "kind": "preset", "preset": "@preset:p6k", "focal": 18, "color": 1 },
+        { "id": "f35", "name": "35 mm", "kind": "preset", "preset": "@preset:p6k", "focal": 35, "color": 2 }
+      ]
+    },
+    { "key": "photo:yellow-back", "name": "Yellow back", "in": "folder:yellow-car", "taken": "10:23:21", "values": { "property:set": ["@set:yellow-car"] } },
+    { "key": "photo:yellow-above", "name": "Yellow from above", "in": "folder:yellow-car", "taken": "10:24:05", "values": { "property:set": ["@set:yellow-car"] } },
+    { "key": "photo:yellow-back-diagonal", "name": "Yellow diagonal back", "in": "folder:yellow-car", "taken": "10:24:50", "values": { "property:set": ["@set:yellow-car"] } },
+    { "key": "photo:yellow-rear-frame", "name": "Rear frame", "in": "folder:yellow-car", "taken": "10:26:21", "values": { "property:set": ["@set:yellow-car"] } },
+    { "key": "photo:yellow-seat", "name": "The seat", "in": "folder:yellow-car", "taken": "10:26:35", "values": { "property:set": ["@set:yellow-car"] } },
+    { "key": "photo:yellow-dashboard", "name": "Dashboard", "in": "folder:yellow-car", "taken": "10:27:25", "values": { "property:set": ["@set:yellow-car"] } },
+    { "key": "photo:yellow-front-flare", "name": "Yellow front, flare", "in": "folder:yellow-car", "taken": "10:28:46", "values": { "property:set": ["@set:yellow-car"] } },
+    { "key": "photo:yellow-front", "name": "Yellow front", "in": "folder:yellow-car", "taken": "10:29:09", "values": { "property:set": ["@set:yellow-car"] } },
+    {
+      "key": "photo:yellow-front-leaves", "name": "Yellow front through leaves", "in": "folder:yellow-car", "taken": "10:29:19",
+      "values": { "property:set": ["@set:yellow-car"] }
+    },
+    {
+      "key": "photo:yellow-front-diagonal", "name": "side diagonal front yellow car", "in": "folder:yellow-car", "taken": "11:13:34",
+      "values": { "property:set": ["@set:yellow-car"] }
+    },
+    {
+      "key": "photo:blue-front", "name": "Blue front", "in": "folder:blue-car", "taken": "10:29:52",
+      "values": { "property:set": ["@set:blue-car"] },
+      "frames": [{ "id": "f25", "name": "25 mm", "kind": "preset", "preset": "@preset:p6k", "focal": 25, "color": 1 }]
+    },
+    { "key": "photo:blue-front-diagonal", "name": "Blue diagonal front", "in": "folder:blue-car", "taken": "10:30:42", "values": { "property:set": ["@set:blue-car"] } },
+    {
+      "key": "photo:blue-side", "name": "side blue", "in": "folder:blue-car", "taken": "10:31:44",
+      "values": { "property:set": ["@set:blue-car"] },
+      "frames": [
+        { "id": "f18", "name": "18 mm", "kind": "preset", "preset": "@preset:p6k", "focal": 18, "color": 1 },
+        { "id": "f35", "name": "35 mm", "kind": "preset", "preset": "@preset:p6k", "focal": 35, "color": 2 }
+      ]
+    },
+    { "key": "photo:blue-side-wide", "name": "Blue side, wide", "in": "folder:blue-car", "taken": "10:48:17", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:blue-interior-start", "name": "Start", "in": "collection:pan-interior", "taken": "10:32:18", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:blue-interior-end", "name": "End", "in": "collection:pan-interior", "taken": "10:32:07", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:blue-underbody", "name": "03", "in": "collection:blue-to-orange", "taken": "10:33:55", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:orange-from-blue", "name": "04", "in": "collection:blue-to-orange", "taken": "10:34:34", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:orange-inside", "name": "Orange, open side", "in": "folder:orange-car", "taken": "10:35:36", "values": { "property:set": ["@set:orange-car"] } },
+    { "key": "photo:orange-dashboard", "name": "Orange dashboard", "in": "folder:orange-car", "taken": "10:36:04", "values": { "property:set": ["@set:orange-car"] } },
+    { "key": "photo:orange-through-front", "name": "Through the front", "in": "folder:orange-car", "taken": "10:36:23", "values": { "property:set": ["@set:orange-car"] } },
+    { "key": "photo:orange-back", "name": "Orange back", "in": "folder:orange-car", "taken": "10:37:22", "values": { "property:set": ["@set:orange-car"] } },
+    { "key": "photo:orange-back-nettles", "name": "Orange back, nettles", "in": "folder:orange-car", "taken": "10:37:53", "values": { "property:set": ["@set:orange-car"] } },
+    { "key": "photo:orange-side", "name": "Orange side", "in": "folder:orange-car", "taken": "10:38:29", "values": { "property:set": ["@set:orange-car"] } },
+    { "key": "photo:orange-fender", "name": "Orange fender", "in": "folder:orange-car", "taken": "10:40:38", "values": { "property:set": ["@set:orange-car"] } },
+    {
+      "key": "photo:yellow-to-blue-1", "name": "01", "in": "collection:yellow-to-blue", "taken": "11:03:18",
+      "frames": [{ "id": "f18", "name": "18 mm", "kind": "preset", "preset": "@preset:p6k", "focal": 18, "color": 1 }]
+    },
+    { "key": "photo:yellow-to-blue-2", "name": "02", "in": "collection:yellow-to-blue", "taken": "11:03:23" },
+    { "key": "photo:yellow-to-blue-3", "name": "03", "in": "collection:yellow-to-blue", "taken": "11:03:26" },
+    { "key": "photo:yellow-to-blue-4", "name": "04", "in": "collection:yellow-to-blue", "taken": "11:03:30" },
+    { "key": "photo:yellow-to-blue-5", "name": "05", "in": "collection:yellow-to-blue", "taken": "11:03:34" },
+    { "key": "photo:back-wall-end", "name": "End of the wall", "in": "folder:back", "taken": "11:05:00" },
+    { "key": "photo:over-wall-1", "name": "01", "in": "collection:over-the-wall", "taken": "11:05:55", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:over-wall-2", "name": "02", "in": "collection:over-the-wall", "taken": "11:05:59", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:over-wall-3", "name": "03", "in": "collection:over-the-wall", "taken": "11:06:03", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:over-wall-4", "name": "04", "in": "collection:over-the-wall", "taken": "11:06:08", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:pan-to-orange-1", "name": "01", "in": "collection:pan-to-orange", "taken": "11:06:21", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:pan-to-orange-2", "name": "02", "in": "collection:pan-to-orange", "taken": "11:06:26", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:pan-to-orange-3", "name": "03", "in": "collection:pan-to-orange", "taken": "11:06:32", "values": { "property:set": ["@set:blue-car"] } },
+    { "key": "photo:green-door", "name": "green door matchcut", "taken": "11:31:41" }
+  ]
+}
