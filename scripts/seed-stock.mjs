@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// The second seed, for checks: a throwaway project beside the root seed (scripts/seed.mjs, "Ruinenlust").
 // Fills the LOCAL worker with demo photos: stock pictures from picsum.photos (Unsplash, free to use),
 // a project "Stock demo", some of them in collections. The three images of each photo are the same
 // picture at 400, 2048 and 4000 px, as a client would make them; EXIF is stated as the camera would
@@ -14,34 +15,22 @@
 // they stay without a device), Car 1 and Car 2 one of them both. Two flows: "Quay night" with that set on its stage, lights of its
 // own, one of them soloed, one muted, one with an intensity offset, and "Rooftop, dusk". Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
-//   node scripts/seed-local.mjs [count]        (default 30 photos)
-import { createHash } from "node:crypto";
+//   pnpm dev:seed:stock [count]        (default 30 photos)
 import { flowRefs } from "../packages/ext-flows/src/index.ts";
 import { boardRefs, compare, compositionRefs, drawings, fileLayout, middleOf, placedAt, placedSize, readFountain, reviewOf, sketchRefs } from "../packages/model/src/index.ts";
+import { localApi, SeedError, signIn, uuid } from "./seed/client.mjs";
 
-const API = process.env.API_URL ?? "http://localhost:8787";
-// Production holds real data: this script only ever talks to a local worker.
-if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(API)) { console.error(`Refusing ${API}: local worker only.`); process.exit(1); }
+const fail = (e) => { if (!(e instanceof SeedError)) throw e; console.error(e.message); process.exit(1); };
+let API, go;
+try { API = localApi(); go = await signIn(API); } catch (e) { fail(e); }
 const COUNT = Number(process.argv[2] ?? 30);
-const EMAIL = process.env.SEED_EMAIL ?? "dev@localhost", PASSWORD = process.env.SEED_PASSWORD ?? "openclapper-local-dev";
-
-/** A stable UUID (version 5 layout) for a name. */
-function uuid(name) {
-  const h = createHash("sha1").update(`openclapper-seed:${name}`).digest("hex");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
 // Small seeded PRNG so every run makes the same choices.
 let state = 1234567;
 const rnd = () => ((state = (state * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
 const pick = (list) => list[Math.floor(rnd() * list.length)];
 
-const login = await fetch(`${API}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: EMAIL, password: PASSWORD, client: "mobile" }) });
-if (!login.ok) { console.error(`Sign-in as ${EMAIL} failed (${login.status}). Run make init, or set SEED_EMAIL and SEED_PASSWORD.`); process.exit(1); }
-const { token } = await login.json();
-const auth = { Authorization: `Bearer ${token}` };
-
 async function api(method, path, body) {
-  const res = await fetch(API + path, { method, headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const res = await go(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok && res.status !== 409) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
   return res.json();
 }
@@ -79,7 +68,7 @@ for (let n = 0; n < COUNT; n++) {
   const cam = pick(CAMERAS), focal = pick(cam.f);
   const when = new Date(Date.UTC(2026, 10, 1 + Math.floor(n / 6), 7 + (n % 6) * 2, n * 7 % 60));
   const container = n % 8 === 0 ? units[(n * 5) % units.length] : n % 4 === 0 ? null : collections[n % collections.length].id;
-  const res = await fetch(`${API}/api/photos/${id}`, { method: "PUT", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({
+  const res = await go(`/api/photos/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({
     project_id: project, origin: n % 3 ? "import" : "capture", media_type: "image/jpeg", width: w, height: h, name: `IMG_${String(1000 + n)}`, container,
     taken_at: when.toISOString(), exif: { Make: cam.make, Model: cam.model, FocalLength: focal, FocalLengthIn35mmFilm: Math.round(focal * cam.crop) }, readout: { make: cam.make, model: cam.model },
     ...(n % 3 ? {} : { frame: { kind: "preset", preset, presetName: "Super 35 primes", focal: 50, portrait: upright, format: [24.89, 18.66], multiplier: 1, squeeze: 1, delivery: 2.39 } }),
@@ -88,7 +77,7 @@ for (let n = 0; n < COUNT; n++) {
   if (res.status === 201) made++;
   for (const [part, edge] of [["thumbnail", 400], ["preview", 2048], ["original", 4000]]) {
     const k = edge / Math.max(w, h);
-    const up = await fetch(`${API}/api/photos/${id}/${part}`, { method: "PUT", headers: { ...auth, "content-type": "application/octet-stream" }, body: await image(seed, Math.round(w * k), Math.round(h * k)) });
+    const up = await go(`/api/photos/${id}/${part}`, { method: "PUT", headers: { "content-type": "application/octet-stream" }, body: await image(seed, Math.round(w * k), Math.round(h * k)) });
     if (!up.ok) throw new Error(`photo ${n} ${part}: ${up.status} ${await up.text()}`);
   }
   process.stdout.write(".");
@@ -110,7 +99,7 @@ const plan = await composition("composition:plan", "Harbour office, floor plan",
   label("office", "Office", -0.44, 0.16, 0.15, 36), label("store", "Store", 0.2, 0.16, 0.13, 36),
 ] });
 // Its lights (the Flows extension): slots in the template, a device each in the instances. The devices are the account's own.
-const mcs = (await (await fetch(`${API}/api/files?home=1&type=device&body=1`, { headers: auth })).json()).files.filter((f) => f.body?.model === "aputure-mc").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => f.id);
+const mcs = (await (await go(`/api/files?home=1&type=device&body=1`)).json()).files.filter((f) => f.body?.model === "aputure-mc").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => f.id);
 const mc = (n) => mcs[n - 1] ?? null, CAR_LIGHTS = [["hl", "Headlight left", 1, 0.36, 0.04, 0], ["hr", "Headlight right", 1, 0.36, 0.13, 0], ["tail", "Tail", 7, 0, 0.085, 180]];
 const car = await composition("template:car", "Car", {
   ext: { flows: { lights: CAR_LIGHTS.map(([id, name, color, x, y, rot]) => ({ id, name, model: "aputure-mc", color, x, y, rot })) } },
@@ -190,7 +179,7 @@ if (COUNT > 5) {
   // The same car in a sketch, and moving across the stage of a shot's progression.
   const there = placedAt(one, [0.4, 0.6], 1920, 16 / 9), inSketch = [box("lane", "line", "Lane", 0.1, 0.75, 0.8, 0.001, { pts: [0, 0, 1, 0], stroke: 2 }), box("car", "file", "", there.x, there.y, there.w, there.h, { file: cars[0], view: there.view, width: 0 })];
   await file("sketch:arrival", "sketch", "Arrival, blocking", { body: { ...paper, objects: inSketch }, refs: sketchRefs(null, inSketch) });
-  const { files: shots } = await (await fetch(`${API}/api/files?project_id=${project}&type=shot&refs=1`, { headers: auth })).json(), check = shots.find((f) => f.name === "Playback check"), shot = check?.id ?? uuid("shot:playback"), drive = uuid("progression:drive");
+  const { files: shots } = await (await go(`/api/files?project_id=${project}&type=shot&refs=1`)).json(), check = shots.find((f) => f.name === "Playback check"), shot = check?.id ?? uuid("shot:playback"), drive = uuid("progression:drive");
   if (!check) await file("shot:playback", "shot", "Playback check");
   await file("progression:drive", "progression", "Car across the stage", { internal_of: shot, body: { stage: { aspect: 16 / 9, color: "#000000" }, tracks: [
     { id: "t1", name: "Plan", clips: [{ id: "a", kind: "file", file: photo(4), at: 0, ms: 5000, x: 0.5, y: 0.5, size: 1, rot: 0, opacity: 0.6 }] },
@@ -201,7 +190,7 @@ if (COUNT > 5) {
 
   // Areas: the set's holds the areas of two shots, and those hold photos of their content. One photo of the first shot is
   // not placed, one in the second is not linked, one is linked but lies outside.
-  const { files: settings } = await (await fetch(`${API}/api/files?project_id=${project}&type=folder`, { headers: auth })).json(), into = settings.find((f) => f.fixed === "settings").id;
+  const { files: settings } = await (await go(`/api/files?project_id=${project}&type=folder`)).json(), into = settings.find((f) => f.fixed === "settings").id;
   const property = (id, name, order, body) => file(id, "property", name, { container: into, body: { ...body, order } });
   await property("property:set", "Set", 0, { field: "reference", targets: ["set"], many: false, section: "Script", attached: [{ type: "shot" }] });
   await property("property:status", "Status", 1, { field: "choice", options: [{ id: "approved", label: "Approved", color: 3 }, { id: "archived", label: "Archived", color: 1 }], attached: [{ type: "photo" }, { type: "shot" }] });
@@ -224,7 +213,7 @@ if (COUNT > 5) {
 
 // ---------- Shot lists (#633) ----------
 if (COUNT > 13) {
-  const { files: folders } = await (await fetch(`${API}/api/files?project_id=${project}&type=folder`, { headers: auth })).json(), settings = folders.find((f) => f.fixed === "settings").id;
+  const { files: folders } = await (await go(`/api/files?project_id=${project}&type=folder`)).json(), settings = folders.find((f) => f.fixed === "settings").id;
   const property = (id, name, order, body) => file(id, "property", name, { container: settings, body: { ...body, order } }), onShots = { attached: [{ type: "shot" }] };
   await property("property:light", "Light", 2, { field: "light", ...onShots });
   await property("property:intext", "INT / EXT", 3, { field: "choice", options: [{ id: "int", label: "INT", color: 2 }, { id: "ext", label: "EXT", color: 5 }], ...onShots });
@@ -275,7 +264,7 @@ const quay = numbered("script:quay:2", [
   ["scene", "INT. OLD BREWERY - HALL - NIGHT"], ["action", "The crate is empty. The rope hangs from a beam.", ["rope", "prop"]], ["character", "Anna"], ["dialogue", "Ben?"],
 ].map(written));
 const SCRIPT = uuid("script:quay"), script = (elements) => file("script:quay", "script", "The quay", { body: { title: { title: "The quay", credit: "Written by", author: "Dev" }, elements }, refs: [] }), point = (id, name) => api("PUT", `/api/files/${SCRIPT}/checkpoints/${uuid(id)}`, { name });
-const fetched = async (path) => (await fetch(API + path, { headers: auth })).json(), broken = async () => (await fetched(`/api/files/${SCRIPT}/breakdown`)).breakdown;
+const fetched = async (path) => (await go(path)).json(), broken = async () => (await fetched(`/api/files/${SCRIPT}/breakdown`)).breakdown;
 const brokenBefore = await broken().catch(() => null);
 // Broken down once already (by an earlier run, or by hand): the script is left as it is.
 if (!brokenBefore) { await script(quay); await point("checkpoint:tagged", "First draft"); }
@@ -317,7 +306,7 @@ await file("scene:quay-dawn", "scene", "Quay, dawn");
 await file("scene:brewery", "scene", "Brewery");
 await file("character:anna", "character", "Anna");
 await file("prop:rope", "prop", "Rope");
-const own = new Map((await (await fetch(`${API}/api/files?project_id=${project}&type=property&body=1`, { headers: auth })).json()).files.map((f) => [f.body.system, f.id]));
+const own = new Map((await (await go(`/api/files?project_id=${project}&type=property&body=1`)).json()).files.map((f) => [f.body.system, f.id]));
 const values = (id, v) => api("PUT", `/api/files/${uuid(id)}/properties`, { values: Object.fromEntries(Object.entries(v).map(([k, x]) => [own.get(k), x])) });
 if (!brokenBefore) {
 const cast = { "scene.script": [uuid("script:quay")], "scene.character": [uuid("character:anna")] };

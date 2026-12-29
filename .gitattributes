@@ -6,3 +6,6 @@ Makefile eol=lf
 *.yml eol=lf
 *.yaml eol=lf
 *.mjs eol=lf
+
+# The pictures of the root seed are kept in Git LFS (docs/development.md, "The seed Ruinenlust").
+seeds/ruinenlust/photos/*.jpg filter=lfs diff=lfs merge=lfs -text

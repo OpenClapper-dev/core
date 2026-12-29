@@ -1,0 +1,26 @@
+[
+  { "key": "folder:scouting", "name": "Scouting" },
+  { "key": "folder:front", "name": "front", "in": "folder:scouting" },
+  { "key": "folder:yellow-car", "name": "yellow car", "in": "folder:scouting" },
+  { "key": "folder:blue-car", "name": "blue car", "in": "folder:scouting" },
+  { "key": "folder:orange-car", "name": "orange car", "in": "folder:scouting" },
+  { "key": "folder:back", "name": "back", "in": "folder:scouting" },
+  { "key": "folder:cars", "name": "Cars, from above" },
+
+  { "key": "collection:selects", "name": "Selects", "body": { "color": 2, "order": "time" } },
+  { "key": "collection:yellow-to-blue", "name": "Yellow to blue", "in": "folder:yellow-car", "body": { "color": 6, "order": "time" } },
+  { "key": "collection:blue-to-orange", "name": "Blue to orange", "in": "folder:blue-car", "body": { "color": 2, "order": "time", "manual": ["@photo:orange-from-blue", "@photo:blue-underbody"] } },
+  { "key": "collection:over-the-wall", "name": "Over the wall", "in": "folder:blue-car", "body": { "color": 7, "order": "time" } },
+  { "key": "collection:pan-interior", "name": "Pan interior", "in": "folder:blue-car", "body": { "color": 5, "order": "time" } },
+  { "key": "collection:pan-to-orange", "name": "pan to orange", "in": "folder:blue-car", "body": { "color": 8, "order": "time" } },
+
+  { "key": "location:main", "name": "Main", "content": ["sketch:topview"], "values": { "property:position": { "lat": 50.7, "lng": 10.75 } } },
+
+  {
+    "key": "set:front", "name": "Front", "values": { "property:locations": ["@location:main"] },
+    "content": ["photo:front-fallen-tree", "photo:front-sheet", "photo:front-trunk", "photo:front-path", "photo:front-log"]
+  },
+  { "key": "set:yellow-car", "name": "Yellow Car", "values": { "property:locations": ["@location:main"] }, "content": ["photo:yellow-back"] },
+  { "key": "set:blue-car", "name": "Blue Car", "values": { "property:locations": ["@location:main"] }, "content": ["photo:blue-side"] },
+  { "key": "set:orange-car", "name": "Orange Car", "values": { "property:locations": ["@location:main"] }, "content": ["photo:orange-side"] }
+]

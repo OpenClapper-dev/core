@@ -1,0 +1,78 @@
+[
+  {
+    "key": "shot:pan-top-front", "name": "Pan from top front to center log", "content": ["sketch:top-front-plan", "progression:pan-top-front"],
+    "values": { "property:scene-no": 1, "property:shot-no": "A", "property:set": ["@set:front"], "property:light": "day", "shot.scene": ["@scene:1"] }
+  },
+  {
+    "key": "shot:log-focus", "name": "Log focus change to yellow car", "content": ["progression:log-focus", "photo:front-log", "sketch:log-focus-b", "sketch:log-focus-a"],
+    "values": { "property:scene-no": 1, "property:shot-no": "B", "property:set": ["@set:front"], "property:light": "day", "shot.scene": ["@scene:1"] }
+  },
+  {
+    "key": "shot:zoom-yellow", "name": "Zoom to yellow car", "content": ["progression:zoom-yellow", "photo:front-far-car"],
+    "values": { "property:scene-no": 1, "property:shot-no": "C", "property:set": ["@set:front"], "property:light": "day", "shot.scene": ["@scene:1"] }
+  },
+  {
+    "key": "shot:yellow-back", "name": "Yellow car back", "content": ["photo:yellow-back"],
+    "values": { "property:scene-no": 2, "property:shot-no": "A", "property:set": ["@set:yellow-car"], "property:light": "day", "shot.scene": ["@scene:2"] }
+  },
+  {
+    "key": "shot:yellow-side", "name": "Side of yellow car", "content": ["sketch:yellow-side", "photo:yellow-back-diagonal", "photo:yellow-front-diagonal"],
+    "values": { "property:scene-no": 2, "property:shot-no": "B", "property:set": ["@set:yellow-car"], "property:light": "day", "shot.scene": ["@scene:2"] }
+  },
+  {
+    "key": "shot:yellow-to-blue", "name": "Front yellow pan to back blue car", "content": ["progression:yellow-to-blue", "photo:yellow-to-blue-1", "photo:yellow-to-blue-2", "photo:yellow-to-blue-3", "photo:yellow-to-blue-4", "photo:yellow-to-blue-5"],
+    "values": { "property:scene-no": 2, "property:shot-no": "C", "property:set": ["@set:yellow-car"], "property:light": "day", "shot.scene": ["@scene:2"] }
+  },
+  {
+    "key": "shot:blue-front", "name": "Front CU blue car", "content": ["photo:blue-front"],
+    "values": { "property:scene-no": 3, "property:shot-no": "A", "property:set": ["@set:blue-car"], "property:light": "day", "shot.scene": ["@scene:3"] }
+  },
+  {
+    "key": "shot:blue-zoom", "name": "Blue car side zoom log to car", "content": ["progression:blue-zoom", "photo:blue-side", "sketch:blue-zoom-b", "sketch:blue-zoom-a"],
+    "values": { "property:scene-no": 3, "property:shot-no": "B", "property:set": ["@set:blue-car"], "property:light": "day", "shot.scene": ["@scene:3"] }
+  },
+  {
+    "key": "shot:blue-interior", "name": "Interior blue car pan", "content": ["progression:blue-interior", "photo:blue-interior-start", "photo:blue-interior-end"],
+    "values": { "property:scene-no": 3, "property:shot-no": "C", "property:set": ["@set:blue-car"], "property:light": "day", "shot.scene": ["@scene:3"] }
+  },
+  {
+    "key": "shot:blue-to-orange", "name": "Top blue car pan to orange", "content": ["progression:blue-to-orange", "photo:pan-to-orange-1", "photo:pan-to-orange-2", "photo:pan-to-orange-3"],
+    "values": { "property:scene-no": 3, "property:shot-no": "D", "property:set": ["@set:blue-car"], "property:light": "day", "shot.scene": ["@scene:3"] }
+  },
+  {
+    "key": "shot:side-demolished-ws", "name": "Side demolished WS", "content": ["sketch:side-demolished"],
+    "values": { "property:scene-no": 4, "property:shot-no": "A", "property:set": ["@set:orange-car"], "property:light": "day", "shot.scene": ["@scene:4"] }
+  },
+  {
+    "key": "shot:side-demolished-cu", "name": "Side demolished CU", "content": ["photo:orange-inside"],
+    "values": { "property:scene-no": 4, "property:shot-no": "B", "property:set": ["@set:orange-car"], "property:light": "day", "shot.scene": ["@scene:4"] }
+  },
+  {
+    "key": "shot:orange-front", "name": "Orange car front CU", "content": ["sketch:orange-front"],
+    "values": { "property:scene-no": 4, "property:shot-no": "C", "property:set": ["@set:orange-car"], "property:light": "day", "shot.scene": ["@scene:4"] }
+  },
+  {
+    "key": "shot:orange-back", "name": "Orange car back CU", "content": ["photo:orange-through-front"],
+    "values": { "property:scene-no": 4, "property:shot-no": "D", "property:set": ["@set:orange-car"], "property:light": "day", "shot.scene": ["@scene:4"] }
+  },
+  {
+    "key": "shot:side-functional", "name": "Side functional WS", "content": ["photo:orange-side"],
+    "values": { "property:scene-no": 4, "property:shot-no": "E", "property:set": ["@set:orange-car"], "property:light": "day", "shot.scene": ["@scene:4"] }
+  },
+  {
+    "key": "shot:side-dusk", "name": "Side functional WS jump to dusk", "content": ["sketch:side-dusk", "photo:orange-side"],
+    "values": { "property:scene-no": 5, "property:shot-no": "A", "property:set": ["@set:orange-car"], "property:light": "dusk", "shot.scene": ["@scene:5"] }
+  },
+  {
+    "key": "shot:main-relight", "name": "Main relight sequence", "content": ["progression:main-relight", "sketch:main-relight", "photo:orange-side", "flow:main-relight"],
+    "values": { "property:scene-no": 6, "property:shot-no": "A", "property:set": ["@set:orange-car"], "property:light": "night", "shot.scene": ["@scene:6"] }
+  },
+  {
+    "key": "shot:secondary-relight", "name": "Secondary relight sequence", "content": ["sketch:secondary-relight", "flow:secondary-relight", "flow:cars-wake-up"],
+    "values": { "property:scene-no": 7, "property:shot-no": "A", "property:set": ["@set:orange-car"], "property:light": "night", "shot.scene": ["@scene:7"] }
+  },
+  {
+    "key": "shot:end-matchcut", "name": "End sequence matchcut to door", "content": ["progression:end-matchcut", "sketch:end-matchcut", "photo:orange-fender", "photo:green-door", "flow:end-sequence"],
+    "values": { "property:scene-no": 8, "property:shot-no": "A", "property:set": ["@set:orange-car"], "property:light": "night", "shot.scene": ["@scene:8"] }
+  }
+]

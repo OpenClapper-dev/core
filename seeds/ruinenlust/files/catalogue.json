@@ -1,0 +1,21 @@
+[
+  { "key": "property:locations", "name": "Locations", "in": "settings", "body": { "field": "reference", "targets": ["location"], "many": true, "section": "Places", "attached": [{ "type": "set" }], "order": 0 } },
+  { "key": "property:position", "name": "Position", "in": "settings", "body": { "field": "position", "section": "Places", "attached": [{ "type": "location" }], "order": 1 } },
+  { "key": "property:set", "name": "Set", "in": "settings", "body": { "field": "reference", "targets": ["set"], "many": false, "attached": [{ "type": "shot" }, { "type": "photo" }], "order": 2 } },
+  { "key": "property:scene-no", "name": "Scene no.", "in": "settings", "body": { "field": "number", "attached": [{ "type": "shot" }], "order": 3 } },
+  { "key": "property:shot-no", "name": "Shot no.", "in": "settings", "body": { "field": "text", "attached": [{ "type": "shot" }], "order": 4 } },
+  {
+    "key": "property:id", "name": "ID", "in": "settings",
+    "body": { "field": "composed", "pattern": [{ "property": "@property:scene-no" }, ".", { "property": "@property:shot-no" }], "unique": true, "attached": [{ "type": "shot" }], "order": 5 }
+  },
+  { "key": "property:light", "name": "Light", "in": "settings", "body": { "field": "light", "attached": [{ "type": "shot" }], "order": 6 } },
+
+  { "key": "preset:p6k", "name": "P6K Sigma 18-35", "body": { "format": [23.1, 12.99], "formatName": null, "multiplier": 1, "squeeze": 1, "delivery": 1.7777777777777777, "lenses": { "kind": "zoom", "from": 18, "to": 35 }, "archived": false } },
+
+  { "key": "filter:after-dark", "name": "Shots after dark", "body": { "match": "all", "types": ["shot"], "rules": [{ "field": "p:@property:light", "op": "in", "value": ["dusk", "night"] }] } },
+
+  { "key": "shortcut:script", "name": "Ruinenlust, script", "in": "desktop", "to": "@script:ruinenlust" },
+  { "key": "shortcut:timeline", "name": "First cut", "in": "desktop", "to": "@timeline:first-cut" },
+  { "key": "shortcut:exploration", "name": "Exploration", "in": "desktop", "to": "@board:exploration" },
+  { "key": "shortcut:shooting", "name": "Shooting", "in": "desktop", "to": "@shotlist:shooting" }
+]

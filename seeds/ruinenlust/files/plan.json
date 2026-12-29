@@ -1,0 +1,64 @@
+[
+  {
+    "key": "timeline:first-cut", "name": "First cut", "stage": { "aspect": 1.7777777777777777 },
+    "tracks": [
+      { "name": "Shots", "clips": [
+        { "file": "@shot:pan-top-front", "ms": 5000, "chapter": { "title": "Front", "color": 3 } },
+        { "file": "@shot:log-focus" },
+        { "file": "@shot:zoom-yellow", "ms": 4000 },
+        { "file": "@shot:yellow-back", "chapter": { "title": "Yellow car", "color": 2 } },
+        { "file": "@shot:yellow-side" },
+        { "file": "@shot:yellow-to-blue", "ms": 5000 },
+        { "file": "@shot:blue-front", "chapter": { "title": "Blue car", "color": 6 } },
+        { "file": "@shot:blue-zoom", "ms": 8000 },
+        { "file": "@shot:blue-interior", "ms": 4000 },
+        { "file": "@shot:blue-to-orange", "ms": 6000 },
+        { "name": "Insert: the key in the lock" },
+        { "file": "@shot:side-demolished-ws", "chapter": { "title": "Orange car", "color": 1 } },
+        { "file": "@shot:side-demolished-cu" },
+        { "file": "@shot:orange-back" },
+        { "file": "@shot:orange-front" },
+        { "file": "@shot:side-functional" },
+        { "file": "@shot:side-dusk", "chapter": { "title": "Night", "color": 7 } },
+        { "file": "@shot:main-relight", "ms": 6000 },
+        { "file": "@shot:secondary-relight" },
+        { "file": "@shot:end-matchcut", "ms": 5000 }
+      ] },
+      { "name": "Titles", "clips": [
+        { "name": "Title", "at": 500, "ms": 3000, "drawn": { "kind": "text", "text": "Ruinenlust", "size": 70 }, "keys": { "opacity": [{ "at": 0, "v": 0 }, { "at": 700, "v": 1 }, { "at": 2300, "v": 1 }, { "at": 3000, "v": 0 }] } }
+      ] }
+    ]
+  },
+  {
+    "key": "shotlist:shooting", "name": "Shooting", "date": "@today", "call": "12:00", "location": "@location:main",
+    "rows": [
+      ["@shot:pan-top-front", 10, "done"],
+      ["@shot:log-focus", 10, "done"],
+      ["@shot:zoom-yellow", 10, "done"],
+      { "block": "Yellow car", "state": "done" },
+      ["@shot:yellow-back", 10, "done"],
+      ["@shot:yellow-side", 10, "skipped"],
+      ["@shot:yellow-to-blue", 10, "done"],
+      { "block": "Blue car" },
+      ["@shot:blue-front", 10, "done"],
+      ["@shot:blue-zoom", 10],
+      ["@shot:blue-interior", 10],
+      ["@shot:blue-to-orange", 10],
+      { "block": "Orange car" },
+      ["@shot:side-demolished-ws", 10],
+      ["@shot:side-demolished-cu", 10],
+      ["@shot:orange-front", 10],
+      ["@shot:orange-back", 10],
+      ["@shot:side-functional", 10],
+      { "block": "Pause", "minutes": 15 },
+      ["@shot:side-dusk", 10],
+      ["@shot:main-relight", 30],
+      ["@shot:secondary-relight", 30],
+      ["@shot:end-matchcut", 30]
+    ]
+  },
+  {
+    "key": "shotlist:pickups", "name": "Pickups", "date": "@today+7", "call": "10:30", "location": "@location:main", "notes": "What was skipped, and the door again.",
+    "rows": [["@shot:yellow-side", 15], { "block": "Walk to the door", "minutes": 20 }, ["@shot:end-matchcut", 30]]
+  }
+]
