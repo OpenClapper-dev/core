@@ -56,7 +56,7 @@ export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void 
         {m.type === "camera" && !ready && <Hint>First connection: the camera shows a 6-digit PIN in its Bluetooth menu; type it into the pairing dialog on the proxy. Bluetooth must be on in the camera's Setup menu.</Hint>}
       </Block>
 
-      {m.feeds.map((f) => <Block key={f.id}><SectionLabel>{f.label}</SectionLabel><PictureHost /></Block>)}
+      {m.feeds.map((f) => <Block key={f.id}><SectionLabel>{f.label}</SectionLabel>{d.body.asleep ? <Hint>Asleep: wake it to see its picture.</Hint> : <PictureHost />}</Block>)}
 
       {m.transport === "mesh" && (
         <Block>

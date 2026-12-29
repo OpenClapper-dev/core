@@ -34,7 +34,7 @@ A piece of hardware is a **device file of the account home** (hardware follows i
 | `address` | Its Bluetooth address; null for the transmitter |
 | `mesh` | `{ network, unicast, elements }` once paired into the phone's mesh (Aputure), else null |
 | `poweredBy` | The battery a COB light runs on; null: a socket |
-| `asleep` | The phone does not connect to it until woken |
+| `asleep` | The phone does not connect to it until woken; a transmitter's page shows no picture meanwhile |
 
 The general file route renames a device and puts it to sleep; it keeps the kind, model, address, mesh place and battery as stored (`guarded`), which only the extension's routes set, because they keep rules across devices: one battery powers one light, one unicast address per network. A battery that is binned leaves its light pointing at it; the light shows as on a socket.
 
