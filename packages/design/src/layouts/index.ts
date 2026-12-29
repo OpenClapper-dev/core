@@ -1,4 +1,6 @@
 export * from "./AppFrame";
+export * from "./OldFrame";
+export * from "./commands.ts";
 export * from "./BrowserLayout";
 export * from "./FileBrowser";
 export * from "./EditorLayout";

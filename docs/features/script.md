@@ -63,7 +63,7 @@ One flowing page in the usual layout, 60 characters of action to a line, in the 
 - **Enter in the middle** splits: the rest of an action or a speech stays that, the rest of a cue is dialogue, of a heading action. **Shift + Enter** starts another paragraph of the same type.
 - **Tab in the middle of a speech** puts a parenthetical there, the rest is said after it. **Shift + Tab** goes the types backwards.
 - **By itself**: `INT.`, `EXT.`, `I/E`, `INNEN.`, `AUSSEN.` at the start of an action line make it a scene heading (without the full stop only in capitals); a line of action in capitals that ends in `TO:`, and FADE IN, FADE OUT and their like, become a transition on Enter.
-- **The type** is also chosen in the toolbar, or with Alt + 1 to 0, for every paragraph the selection touches ([shortcuts](../shortcuts.md)).
+- **The type** is also chosen in the bar and in Format › Element, or with Alt + 1 to 0, for every paragraph the selection touches ([shortcuts](../shortcuts.md)).
 - **What is offered at the caret**: on a cue the script's characters, the one who spoke before the last first; on a heading INT and EXT, then the places used so far, then the times of day. Once something is typed the first is marked: Enter takes it (and goes on, after a character or a time), Tab takes it and stays, the arrows go through them, Esc closes them for that line. A new name that begins like a known one needs Esc before Enter.
 - **Copy, cut and paste** work across elements and between scripts. Plain text from elsewhere is read as a screenplay ([import](#import)); one line goes in as text.
 - **Find** (Ctrl + F) marks every match, case and accents aside, in the colour chosen in Settings for matched text; the current one has a box around it. Enter and Shift + Enter, the two buttons beside the count, or F3 and Shift + F3 go through them, Esc goes back into the text with the match selected ([design](../design.md#search)).
@@ -71,7 +71,7 @@ One flowing page in the usual layout, 60 characters of action to a line, in the 
 
 **Scenes**, the panel at the left, lists the headings with number, place, INT/EXT and time; the one with the caret is marked. A click goes there. Dragging one (or Alt with an arrow) moves the scene: its heading with everything up to the next.
 
-**The title page** is written in a dialog (⋯, Title page) and stands above the text.
+**The title page** is written in a dialog (File › Title page…) and stands above the text.
 
 **Properties** shows the counts, the characters with how often they speak, and the script's properties.
 
@@ -196,7 +196,7 @@ A character's file renamed in Files offers to rename its cues too: those a break
 
 ### Locking the scene numbers
 
-⋯, "Lock the scene numbers", also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. "Unlock the scene numbers", offered while any is fixed, counts them again.
+Format › Lock the scene numbers, also offered after a breakdown, writes each counted number into its heading: a scene put between 12 and 13 is then 12A, and no other changes. The entry is ticked while every scene has its number fixed; choosing it then counts them again.
 
 ## Import
 

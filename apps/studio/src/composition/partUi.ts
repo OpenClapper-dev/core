@@ -1,7 +1,7 @@
 // What an extension adds to the window of a composition, a template and an instance (docs/features/compositions.md, "What
 // extensions add"): the core knows only that there is a part, its data under its id, and where it may show itself.
 import type { ComponentChildren } from "preact";
-import type { DockPanel } from "@openclapper/design";
+import type { Command, DockPanel } from "@openclapper/design";
 import type { Draw } from "@openclapper/draw";
 import type { CompositionHost, CompositionParts, Mark } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -24,8 +24,8 @@ export interface PartContext {
 export interface PartView {
   /** Over the drawn objects, in the surface. */
   over: ComponentChildren;
-  /** In the bar over the drawing. */
-  tools?: ComponentChildren;
+  /** What it puts on the drawing: in the menu Draw, and a button of the bar. */
+  adds?: Command;
   panel?: DockPanel;
   /** The properties of what is selected of it; null: nothing is. */
   properties: ComponentChildren;

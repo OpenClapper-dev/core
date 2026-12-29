@@ -4,10 +4,10 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Button, Checkbox, colorCss, cx, dockShow, DropdownMenu, EmptyState, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type DockSheets, type Dragged, type FrameMenuItem, type SavedState,
+  AppIcon, Button, Checkbox, colorCss, cx, dockShow, DropdownMenu, EmptyState, BAR_GAP, LockControl, NumberInput, PropertyLine, PropertyList, PropertySection, SavedMark, Segmented, Select, Switch, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf, type DockSheets, type Dragged, type CommandMenu, type SavedState,
   useView,
 } from "@openclapper/design";
-import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
+import { boundsOf, cellsAt, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, inRows, newId, nextName, SnapButton, StencilPicker, seenIn, toEdit, toStore, useDraw, useDrawView, viewOn, type Draft, type DrawMenuEntry, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
   AREA_LEAST, areaPlace, areaProperties, BOARD_GRID, BOARD_REACH, BOARD_UNIT, boardLinks, carriedBy, describePhotoFrame, fileBehind, fileTypes, firstLink, fitFile, frameAround, framesOf, pictureOnBoard, linkedByScene, linkKey, linksFor, placedSize, PLACEABLE, placesIn, planDrop, roomIn, throughFrame, usedInside,
   type AreaLink, type AreaObject, type BoardBody, type DrawObject, type LinkEdit, type Through,
@@ -18,6 +18,8 @@ import type { FileRec } from "../api";
 import type { BrowserSession } from "../browser";
 import { asCompositions, placing as placeCompositions } from "../composition/placing";
 import { readerIn } from "../composition/read";
+import { drawBar, drawEdit, drawTools, drawZoom } from "../drawCommands";
+import { fileCommands, Frame } from "../Frame";
 import { getOutside, opensHere } from "../elsewhere";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { fileSlate } from "../fileKinds";
@@ -68,7 +70,8 @@ export interface BoardEditorProps {
   access: { editing: true; onStop: () => void } | { editing: false; by: string | null; onEdit: () => void; onTakeOver?: () => void };
   undo: { can: boolean; run: () => void }; redo: { can: boolean; run: () => void };
   onRename?: (to: string) => Promise<unknown>;
-  menu: FrameMenuItem[];
+  /** Duplicate and Move to the recycle bin. */
+  file: { duplicate: () => void; bin?: () => void };
   saved: SavedState;
   /** The stroke or box being drawn, as it grows, handed on for viewers; and the editor's, for a viewer. */
   onDraft: (d: Draft | null) => void; remoteDraft: Draft | null;
@@ -82,7 +85,7 @@ export interface BoardEditorProps {
   hosted?: boolean; sheets?: DockSheets;
 }
 
-export function BoardEditor({ f, files, projectId, body, onChange, steps: history, links, placing, access, undo, redo, onRename, menu, saved, onDraft, remoteDraft, status, page, rest: pictures, active, hosted, sheets }: BoardEditorProps) {
+export function BoardEditor({ f, files, projectId, body, onChange, steps: history, links, placing, access, undo, redo, onRename, file, saved, onDraft, remoteDraft, status, page, rest: pictures, active, hosted, sheets }: BoardEditorProps) {
   const locked = !access.editing, { map } = placing, { surface } = body;
   const now = useRef(body);
   now.current = body;
@@ -331,13 +334,14 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const nextPlace = (o: Obj) => { const all = objects.filter((x) => x.kind === "file" && x.file === o.file), n = all[(all.findIndex((x) => x.id === o.id) + 1) % all.length]; if (!locked) setSel([n.id]); view.setView({ z, x: -(n.x + n.w / 2) * BOARD_UNIT * z, y: -(n.y + n.h / 2) * BOARD_UNIT * z }); };
 
   // ---------- Keys ----------
+  const manyPlaces = draw.one?.kind === "file" && !!draw.one.file && timesOf(draw.one.file) > 1;
   useKeys(bind("board", {
     undo: draw.key(() => undo.run()), redo: draw.key(() => redo.run()),
     select: draw.keys.select, scale: draw.keys.scale, nudge: draw.keys.nudge, nudgeMore: draw.keys.nudge, pen: draw.keys.pen, eraser: draw.keys.eraser, line: draw.keys.line, arrow: draw.keys.arrow, rect: draw.keys.rect, ellipse: draw.keys.ellipse, text: draw.keys.text, stencil: draw.keys.stencil,
     remove: draw.keys.remove, duplicate: draw.keys.duplicate, group: draw.keys.group, ungroup: draw.keys.ungroup, type: draw.keys.type,
     front: draw.keys.front, forward: draw.keys.forward, backward: draw.keys.backward, back: draw.keys.back,
     area: draw.key(() => setTool("area")),
-    nextPlace: draw.key(() => { const o = draw.one; if (o?.kind !== "file" || !o.file || timesOf(o.file) < 2) return false; nextPlace(o); }),
+    nextPlace: draw.key(() => { if (!manyPlaces) return false; nextPlace(draw.one!); }),
     clear: (e) => { if (asking) { setAsking(null); return; } return draw.keys.clear(e); },
     zoomIn: view.zoomIn, zoomOut: view.zoomOut, fit: view.reset, full: () => view.zoomTo(1), toSelection,
   }), active);
@@ -458,25 +462,26 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
 
   // By finger there is no pasting and no dragging in from outside: pictures of this device are chosen.
   const chooser = useRef<HTMLInputElement>(null);
-  const fromDevice = hosted && <>
-    <Button size="sm" variant="quiet" icon="image" label="Add pictures from this device" onClick={() => chooser.current?.click()} />
-    <input ref={chooser} type="file" accept="image/*" multiple hidden onChange={(e) => { const el = e.currentTarget; pasted.add([...(el.files ?? [])]); el.value = ""; }} />
-  </>;
+  const fromDevice = hosted && <input ref={chooser} type="file" accept="image/*" multiple hidden onChange={(e) => { const el = e.currentTarget; pasted.add([...(el.files ?? [])]); el.value = ""; }} />;
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [hosted && { id: "image", label: "Add pictures from this device…", icon: "image", disabled: locked, run: () => chooser.current?.click() }, ...fileCommands(file)] },
+    drawEdit("board", draw, locked ? undefined : undo, locked ? undefined : redo),
+    { id: "view", label: "View", entries: [
+      ...drawZoom("board", view, "Show everything", true),
+      { id: "to-selection", label: "Show the selected objects", icon: "crosshair", kbd: keyFor("board", "toSelection"), disabled: !draw.ids.length, run: () => void toSelection() }, "-",
+      { id: "next-place", label: "Go to the file's next place", icon: "arrow-right", kbd: keyFor("board", "nextPlace"), disabled: !manyPlaces, run: () => nextPlace(draw.one!) },
+    ] },
+    drawTools("board", draw, setTool),
+  ];
 
   const n = objs.filter((o) => o.kind === "file").length, areas = objs.filter((o) => o.kind === "area").length, drawn = objs.filter((o) => o.kind !== "group").length - n - areas;
   return (
-    <AppFrame hosted={hosted} slate={fileSlate(f)} name={f.name} file={f.id} onRename={onRename} menu={menu}
+    <Frame app="board" slate={fileSlate(f)} name={f.name} onRename={onRename} menus={menus}
       lock={<LockControl what="board" {...access} />} saved={!(hosted && locked) && <SavedMark state={saved} />}
-      tools={<>
-        {/* Who only watches in the phone app needs the room to read who edits. */}
-        {!(hosted && locked) && <>
-          <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "board", "undo")} disabled={locked || !undo.can} onClick={undo.run} />
-          <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "board", "redo")} disabled={locked || !redo.can} onClick={redo.run} />
-          {fromDevice}
-        </>}
-        <ZoomButtons view={view} fingers={hosted} labels={{ out: tip("Zoom out", "board", "zoomOut"), fit: tip("Show everything", "board", "fit"), in: tip("Zoom in", "board", "zoomIn") }} />
-      </>}
-      second={locked ? undefined : <><DrawOptions draw={draw} /><ToolbarSpacer /><SnapButton draw={draw} /></>}
+      // Who only watches in the phone app needs the room to read who edits.
+      bar={hosted && locked ? ["zoom-fit"] : drawBar(hosted, hosted ? ["image"] : [BAR_GAP, "snap"])}
+      options={locked || hosted ? undefined : <DrawOptions draw={draw} />}
+      second={locked || !hosted ? undefined : <><DrawOptions draw={draw} /><ToolbarSpacer /><SnapButton draw={draw} /></>}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, sheets, zoneSizes: { left: 440, right: 320 }, panels: [
         { id: "tools", title: "Tools", icon: "brush", slim: true, body: <div {...ro}><ToolRail value={tool} onChange={setTool} tools={[move, scaleTool, { separator: true }, ...rest.slice(0, 6), { separator: true }, ...rest.slice(6)]} /></div> },
         { id: "files", title: "Files", icon: "folder", tall: true, body: filesPanel },
@@ -495,7 +500,8 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
         </div>
         {!objs.length && !draw.draft && <div className="bd-empty"><EmptyState icon="board" title="An empty board">{locked ? "" : hosted ? "Add files from the Files panel, or draw." : "Drag files here from the Files panel, paste an image, or draw."}</EmptyState></div>}
         <StencilPicker draw={draw} />
+        {fromDevice}
       </div>
-    </AppFrame>
+    </Frame>
   );
 }

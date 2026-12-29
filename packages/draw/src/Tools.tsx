@@ -62,6 +62,9 @@ export function ZoomButtons({ view, labels, fingers }: { view: DrawView; labels:
   return <span className="dr-zoomer"><Button size="sm" variant="quiet" icon="minus" label={labels.out} onClick={view.zoomOut} /><button type="button" className="dr-zoomer__now" title={labels.fit} onClick={view.reset}>{Math.round(view.view.z * 100)} %</button><Button size="sm" variant="quiet" icon="plus" label={labels.in} onClick={view.zoomIn} /></span>;
 }
 
+/** The zoom as it is now; pressed, all of it shows. */
+export const ZoomNow = ({ view, title }: { view: DrawView; title: string }) => <button type="button" className="dr-zoomer__now" title={title} onClick={view.reset}>{Math.round(view.view.z * 100)} %</button>;
+
 export interface PickPhoto { id: string; label: string; title?: string; thumb: string }
 /** Photos to pick one from: what is placed, or lies under the drawing. */
 export function PhotoGrid({ photos, value, onPick }: { photos: readonly PickPhoto[]; value?: string | null; onPick: (id: string) => void }) {

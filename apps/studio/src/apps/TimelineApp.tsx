@@ -5,7 +5,7 @@ import { sketchOn } from "../sketch/base";
 import "../shots/shots.css";
 import "../timeline/timeline.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppFrame, AppIcon, Badge, Banner, Button, cx, dockCollapse, dockShow, EmptyState, Icon, LockControl, PropertyList, PropertySection, SavedMark, Spinner, type DockLayout, type DockPanel } from "@openclapper/design";
+import { OldFrame, AppIcon, Badge, Banner, Button, cx, dockCollapse, dockShow, EmptyState, Icon, LockControl, PropertyList, PropertySection, SavedMark, Spinner, type DockLayout, type DockPanel } from "@openclapper/design";
 import { allClips, chaptersOf, lengthOf, type Clip, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
@@ -166,7 +166,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   ];
   const master = project?.master ?? [], chapters = chaptersOf(doc.body);
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.holder).catch(toastError)}
+    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.holder).catch(toastError)}
       lock={<LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await doc.flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
       saved={readonly ? undefined : <SavedMark state={doc.saved} />}
       tools={edits ? undefined : <StageBar ed={ed} />}
@@ -187,6 +187,6 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
           <Editing key={editFile!.id} file={editFile!} files={files} projectId={projectId} active={active} hosted live={project?.live} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
         </div>
       ) : <EditStage ed={ed} />}
-    </AppFrame>
+    </OldFrame>
   );
 }

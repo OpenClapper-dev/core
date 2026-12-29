@@ -5,7 +5,7 @@ import "../shots/shots.css";
 import "../timeline/timeline.css";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Button, EmptyState, Icon, moved, Playhead, PropertyList, PropertyRow, PropertySection, Slider, Spinner, TimeRuler, cx, useSort, useTimeScrub, type DockPanel,
+  OldFrame, AppIcon, Button, EmptyState, Icon, moved, Playhead, PropertyList, PropertyRow, PropertySection, Slider, Spinner, TimeRuler, cx, useSort, useTimeScrub, type DockPanel,
 } from "@openclapper/design";
 import { allClips, hasClips, lengthOf, tracksOf, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
@@ -144,11 +144,11 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
     { id: "strip", title: "Master", icon: "film", actions: bar, body: strip },
   ];
   return (
-    <AppFrame slate={appSlate("timeline")} name="Master timeline" dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 300, right: 300, bottom: 260 } }}
+    <OldFrame slate={appSlate("timeline")} name="Master timeline" dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 300, right: 300, bottom: 260 } }}
       status={<>{count(reels.length, "timeline")} · {time(total)}{playing && <> · playing</>}</>}>
       <div className={cx("sh-stage", !reels.length && "is-empty")}>
         {!reels.length ? <EmptyState icon="film" title="The master timeline is empty">Add timelines from the Timelines panel: they play one after the other.</EmptyState> : <Running reels={reels} clock={clock} world={world} />}
       </div>
-    </AppFrame>
+    </OldFrame>
   );
 }

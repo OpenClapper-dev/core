@@ -16,6 +16,7 @@ import { makeInstance } from "../composition/placing";
 import { drawingOf, instanceName } from "../composition/read";
 import { binFiles, duplicateFile, nameCheck } from "../fileOps";
 import * as store from "../files";
+import { fileCommands } from "../Frame";
 import { prompt, toast, toastError } from "../hosts";
 import { useEditLock } from "../lock";
 import { usePeople } from "../people";
@@ -155,11 +156,10 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
     <CompositionEditor key={`${isInstance(body) ? "instance" : "drawn"} ${extensions.join()}`} extensions={extensions} f={f} files={files} map={map} bin={gone} projectId={projectId} body={body} onChange={change} steps={steps} active={active} page={page}
       access={lock.editing ? { editing: true, onStop: () => void lock.stop(async () => { await flush(); }) } : { editing: false, by: lock.by, onEdit: () => void lock.edit(), onTakeOver: () => void lock.takeOver() }}
       undo={{ can: history.canUndo, run: undo }} redo={{ can: history.canRedo, run: redo }}
-      onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
-      menu={[
-        ...(!isTemplate && !isInstance(body) ? [{ id: "template", label: "Make a template of it…", icon: "template", disabled: !lock.editing, run: () => void makeTemplate() } as const, { separator: true } as const] : []),
-        { id: "copy", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, { separator: true },
-        { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void flush().then(() => binFiles(root, [f])).then((gone) => { if (gone) close?.(); }) },
+      onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined}
+      file={[
+        !isTemplate && !isInstance(body) && { id: "template", label: "Make a template of it…", icon: "template", disabled: !lock.editing, run: () => void makeTemplate() },
+        ...fileCommands({ duplicate: () => void flush().then(() => duplicateFile(f)), bin: () => void flush().then(() => binFiles(root, [f])).then((gone) => { if (gone) close?.(); }) }),
       ]}
       saved={saved} onDraft={lock.sendDraft} remoteDraft={lock.editing ? null : remote}
       status={lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"} />

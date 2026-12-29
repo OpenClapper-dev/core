@@ -9,7 +9,7 @@
 import "../layouts/layouts.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  AppFrame, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
+  OldFrame, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, ToolbarSpacer, cx, moved, useSort, type IconName,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef, matchesSearch } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -104,7 +104,7 @@ export function DevicesApp({ setTitle }: AppProps) {
   };
   const columns = [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }];
   return (
-    <AppFrame slate={appSlate("devices")} name="Devices"
+    <OldFrame slate={appSlate("devices")} name="Devices"
       tools={shown.filter((x) => x.on && x.v.Toolbar).map((x, i) => { const T = x.v.Toolbar!; return <T key={i} files={all} ctx={x.ctx} />; })}
       views={<Segmented label="View" value={view} onChange={setView} options={[{ value: "cards", icon: "grid", title: "Cards" }, { value: "table", icon: "list", title: "Table" }]} />}
       menu={[{ id: "clear", label: "Clear the search and filters", icon: "close", disabled: !filtering, run: () => setFilter({}) }]}
@@ -136,7 +136,7 @@ export function DevicesApp({ setTitle }: AppProps) {
             </section>
           ))}
       </div>
-    </AppFrame>
+    </OldFrame>
   );
 }
 

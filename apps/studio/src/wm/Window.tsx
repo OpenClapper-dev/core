@@ -1,7 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { AppIcon, AppWindow, useView, ViewContext } from "@openclapper/design";
+import { AppIcon, AppWindow, useView, ViewContext, type Slate } from "@openclapper/design";
 import { appSlate } from "../apps/registry";
 import { contextMenu, type MenuEntry } from "../hosts";
 import { requestClose } from "./closeGuards";
@@ -21,7 +21,7 @@ function taskButton(win: Win, page: Document): DOMRect | undefined {
 }
 
 /** A window's icon with its mark. */
-export const WinIcon = ({ win, size }: { win: Win; size: number }) => <span className="st-winicon"><AppIcon {...appSlate(win.app)} size={size} />{win.mark && <i role="img" aria-label={win.mark} title={win.mark} />}</span>;
+export const WinIcon = ({ win, size, slate }: { win: Win; size: number; /** What it shows, when that is not the app. */ slate?: Slate }) => <span className="st-winicon"><AppIcon {...slate ?? appSlate(win.app)} size={size} />{win.mark && <i role="img" aria-label={win.mark} title={win.mark} />}</span>;
 
 /** A window's actions (title bar and taskbar right-click): sizes, snapping, desktops, close. */
 export function windowMenu(win: Win, extra: MenuEntry[] = []): MenuEntry[] {
@@ -70,13 +70,13 @@ function Frame({ win, focused, away, closing, onClosed, children }: WindowProps)
   const normal = win.mode === "normal";
   const b = win.bounds;
   return (
-    <AppWindow frameRef={ref} title={win.title} icon={<WinIcon win={win} size={16} />} focused={focused} resizable={false}
+    <AppWindow frameRef={ref} title={win.title} icon={<WinIcon win={win} size={16} />} drawIcon={(slate) => <WinIcon win={win} size={16} slate={slate} />} closeKey={keyFor("wm", "close")} focused={focused} resizable={false}
       state={win.mode === "snapped" ? `snap-${win.snap ?? "left"}` : win.mode} closing={closing} onClosed={onClosed} minimizeTarget={win.mode === "min" ? taskButton(win, view.document) : undefined}
       className={away ? "st-away" : undefined} aria-hidden={away || undefined} data-win-id={win.id}
       style={{ left: b.x, top: b.y, width: b.w, height: b.h, zIndex: win.z }}
       onFocus={() => { if (wm.getFocusedId() !== win.id) wm.focus(win.id); }}
       onClose={() => void requestClose(win.id)} onMinimize={() => wm.minimize(win.id)} onMaximize={() => wm.toggleMax(win.id)}
-      onBarPointerDown={onBarPointerDown} onBarContextMenu={(e) => { if (!(e.target as HTMLElement).closest("button")) contextMenu(e, windowMenu(win)); }}
+      onBarPointerDown={onBarPointerDown} onBarContextMenu={(e) => { if (!(e.target as HTMLElement).closest("button, input")) contextMenu(e, windowMenu(win)); }}
       frame={<>
         {/* A snapped window keeps its inner edge, and it moves the split: the window beside follows. */}
         {win.mode === "snapped" && <div className={`st-handle st-handle--${win.snap === "left" ? "e" : "w"}`} onPointerDown={startSplitDrag(win.surface)} onDblClick={() => wm.setSplit(wm.SPLIT_DEFAULT, win.surface)} />}

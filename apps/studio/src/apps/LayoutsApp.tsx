@@ -7,7 +7,7 @@ import "../layouts/layouts.css";
 import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, Banner, Badge, Button, CameraButton, Checkbox, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Shutter, Spinner, Switch, TextInput,
+  OldFrame, Banner, Badge, Button, CameraButton, Checkbox, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Shutter, Spinner, Switch, TextInput,
   cx, dragKind, dragThing, insertAt, layerOf, useDropTargets, type DockPanel, type Dragged, type IconName,
 } from "@openclapper/design";
 import {
@@ -302,7 +302,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   ];
   const nameOf = (x: { name: string }) => x.name || "A device";
   return (
-    <AppFrame slate={{ kind: "file", ...kindOf("layout") }} name={name} onRename={file ? (to) => store.rename(file, to).catch(toastError) : undefined}
+    <OldFrame slate={{ kind: "file", ...kindOf("layout") }} name={name} onRename={file ? (to) => store.rename(file, to).catch(toastError) : undefined}
       lock={locked ? <Badge icon="lock">Built in, read-only</Badge> : undefined}
       saved={locked ? undefined : <SavedMark state={status === "invalid" ? "unsaved" : status === "waiting" ? "changed" : "saved"} />}
       tools={(
@@ -338,7 +338,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
           {(!locked || pillState === "preview") && <p className="lay-note">{!locked && "Drag a control in the picture to move it."} {pillState === "preview" ? "The phone shows this layout as you change it; nothing is saved on the phone." : ""}</p>}
         </div>
       {line && createPortal(<i className="oc-drop-line" style={line.at} />, line.layer)}
-    </AppFrame>
+    </OldFrame>
   );
 }
 

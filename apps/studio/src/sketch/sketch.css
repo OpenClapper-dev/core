@@ -3,11 +3,6 @@
 .sk--hosted { position: relative; inset: auto; flex: 1; min-height: 0; min-width: 0; }
 .sk-work { position: relative; flex: 1; min-height: 0; display: flex; }
 .sk-editor { flex: 1; min-height: 0; min-width: 0; }
-.sk-title { flex: 0 1 auto; line-height: 1.4; min-width: 5em; padding: 0 var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-editor > .oc-toolbar > :not(.sk-title, .dr-toolopts) { flex-shrink: 0; }
-/* What a tool draws with, in a row of its own in a narrow window. */
-.sk-opts { background: var(--surface-sunken); }
-.sk-opts > .dr-toolopts { margin: 0; border: 0; padding-left: var(--space-3); }
 .sk-photoname { flex: 1; min-width: 0; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The stage: the photo or the paper, fitted into the view. */

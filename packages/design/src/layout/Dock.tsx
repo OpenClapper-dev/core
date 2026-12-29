@@ -20,7 +20,7 @@ export interface DockGroup { tabs: string[]; active?: string; collapsed?: boolea
 export interface DockSplit { dir: "row" | "col"; kids: DockNode[]; sizes?: number[] }
 export type DockNode = DockGroup | DockSplit;
 /** Where every panel of a window sits: left and right of the middle, above and below it. */
-export type DockLayout = Partial<Record<DockZone, DockNode | null>> & { /** The side opened last: the one that stays open where there is room for one only (`oneSide`). */ front?: DockSide };
+export type DockLayout = Partial<Record<DockZone, DockNode | null>> & { /** The side opened last: the one that stays open where there is room for one only (`oneSide`). */ front?: DockSide; /** The panels that are hidden: nothing of them shows, and their places are kept for when they are back. */ hidden?: string[] };
 export type DockSide = "left" | "right";
 export interface DockPanel { id: string; title: string; icon?: IconName; /** The panel's own controls: a row inside the panel, under the head. The head carries only the tabs and the collapse button. */ actions?: ComponentChildren; body: ComponentChildren; /** Needs little room (a strip of tools): its place is only as big as its content, a rail at a side or beside another panel, a bar above or below one. */ slim?: boolean; /** A few settings: as big as its content along its split until its border is dragged (a double-click on the border returns it to its content), but otherwise a whole panel (name, collapse); the others share the rest. */ fit?: boolean; /** A list to look through: as a sheet (`sheets`) it opens taller. */ tall?: boolean }
 type Side = "left" | "right" | "top" | "bottom" | "center";
@@ -50,7 +50,7 @@ const put = (n: DockNode, target: string, id: string, side: Side): DockNode => {
   return { ...n, kids: n.kids.map((k) => put(k, target, id, side)) };
 };
 const mapGroups = (n: DockNode | null | undefined, fn: (g: DockGroup) => DockGroup): DockNode | null => (!n ? null : isGroup(n) ? fn(n) : { ...n, kids: n.kids.map((k) => mapGroups(k, fn)!) });
-const each = (l: DockLayout, fn: (n: DockNode | null | undefined) => DockNode | null): DockLayout => ({ left: fn(l.left), right: fn(l.right), top: fn(l.top), bottom: fn(l.bottom), ...(l.front ? { front: l.front } : {}) });
+const each = (l: DockLayout, fn: (n: DockNode | null | undefined) => DockNode | null): DockLayout => ({ left: fn(l.left), right: fn(l.right), top: fn(l.top), bottom: fn(l.bottom), ...(l.front ? { front: l.front } : {}), ...(l.hidden?.length ? { hidden: l.hidden } : {}) });
 /** The side a panel stands at, if it stands at one. */
 const sideOf = (l: DockLayout, id: string): DockSide | undefined => (["left", "right"] as const).find((z) => l[z] && holds(l[z], id));
 const fronted = (l: DockLayout, id: string): DockLayout => { const front = sideOf(l, id); return front ? { ...l, front } : l; };
@@ -66,9 +66,10 @@ export function dockMove(l: DockLayout, id: string, to: Target): DockLayout {
 }
 /** Which panel a layout was made to show: one that is detached has no place in it, and its window comes to the front instead. */
 const asked = new WeakMap<DockLayout, string>();
-/** The layout with a panel brought to the front of its tabs, and its place opened unless `open` is false. */
+/** The layout with a panel brought to the front of its tabs, and its place opened unless `open` is false. One that was hidden is back. */
 export const dockShow = (l: DockLayout, id: string, open = true): DockLayout => {
   const out = each(l, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, active: id, collapsed: open ? false : g.collapsed } : g)));
+  if (out.hidden) out.hidden = out.hidden.filter((x) => x !== id);
   if (!open) return out;
   const shown = fronted(out, id);
   asked.set(shown, id);
@@ -76,8 +77,11 @@ export const dockShow = (l: DockLayout, id: string, open = true): DockLayout => 
 };
 /** The layout with the place of a panel collapsed or opened. */
 export const dockCollapse = (l: DockLayout, id: string, collapsed: boolean): DockLayout => each(l, (n) => mapGroups(n, (g) => (g.tabs.includes(id) ? { ...g, collapsed } : g)));
+/** The layout with a panel hidden: gone from the window, wherever it stands. `dockShow` brings it back. */
+export const dockHide = (l: DockLayout, id: string): DockLayout => ({ ...l, hidden: [...(l.hidden ?? []).filter((x) => x !== id), id] });
+export const dockHidden = (l: DockLayout, id: string): boolean => !!l.hidden?.includes(id);
 /** Whether a panel can be seen right now: in front of its tabs, in a place that is open. */
-export const dockShown = (l: DockLayout, id: string) => ZONES.some((z) => groupsOf(l[z]).some((g) => !g.collapsed && (g.active && g.tabs.includes(g.active) ? g.active : g.tabs[0]) === id));
+export const dockShown = (l: DockLayout, id: string) => !dockHidden(l, id) && ZONES.some((z) => groupsOf(l[z]).some((g) => { if (g.collapsed) return false; const tabs = g.tabs.filter((t) => !dockHidden(l, t)); return (g.active && tabs.includes(g.active) ? g.active : tabs[0]) === id; }));
 
 /** The layout with one of these panels open and the others folded, or all of them folded (null). */
 const dockOnly = (l: DockLayout, among: readonly DockPanel[], id: string | null): DockLayout => { const shut = among.reduce((x, p) => dockCollapse(x, p.id, true), l); return id === null ? shut : dockShow(shut, id); };
@@ -226,8 +230,8 @@ function Sheets({ panels, layout, onLayoutChange, sheets, root }: Pick<DockProps
   );
 }
 
-export function Dock({ panels, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, onSqueezed, sheets, children, className, ...rest }: DockProps) {
-  const root = useRef<HTMLDivElement>(null);
+export function Dock({ panels: all, layout, onLayoutChange, zones = ZONES, zoneSizes, oneSide = false, onSqueezed, sheets, children, className, ...rest }: DockProps) {
+  const root = useRef<HTMLDivElement>(null), panels = all.filter((p) => !dockHidden(layout, p.id));
   const width = useWidth(root, !!oneSide);
   /** How wide each side was when it was last open. */
   const wide = useRef({ left: zoneSizes?.left ?? 260, right: zoneSizes?.right ?? 320 });

@@ -6,7 +6,7 @@ import "../hardware/hardware.css";
 import "./flows.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Slider, Spinner, Switch, ToolbarSpacer,
+  OldFrame, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, NumberInput, Popover, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Slider, Spinner, Switch, ToolbarSpacer,
   cx, dockShow, useDropTargets, type Dragged, type DockLayout, type DockPanel, type SavedState,
 } from "@openclapper/design";
 import { DrawInspector, DrawLayers, freeOf, History, newId as newDrawId, toEdit, toStore, useDraw, useDrawView, type Steps } from "@openclapper/draw";
@@ -705,7 +705,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   /** Live and Passive belong to the flow that drives, and to nothing while the device runs one. */
   const off = !mine || runActive;
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
+    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
       lock={<LockControl what="flow" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
       saved={<SavedMark state={status} />}
       tools={<>
@@ -742,6 +742,6 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 440, right: 340, bottom: 280 }, panels: dock }}
       status={<>{count(there.length, "track")} · {count(there.reduce((n, t) => n + t.keyframes.length, 0), "keyframe")} · {count((body.markers ?? []).length, "marker")}{body.loop ? " · loops" : ""}{playing ? " · playing" : ""}{lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"}</>}>
       {centre}
-    </AppFrame>
+    </OldFrame>
   );
 }

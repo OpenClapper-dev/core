@@ -4,11 +4,11 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Badge, Button, colorCss, cx, dockShow, EmptyState, Icon, LockControl, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Switch, TextArea, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf,
-  type DockLayout, type DockPanel, type Dragged, type FrameMenuItem, type IconName, type SavedState,
+  AppIcon, BAR_GAP, Badge, Button, colorCss, cx, dockShow, EmptyState, Icon, LockControl, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Switch, TextArea, TextInput, ToolRail, useDropTargets, viewOf,
+  type DockLayout, type DockPanel, type Dragged, type CommandEntry, type CommandMenu, type IconName, type SavedState,
   useView,
 } from "@openclapper/design";
-import { boxOf, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, fitText, measureIn, newId, SnapButton, StencilPicker, seenIn, toEdit, toPx, underPoint, useDraw, useDrawView, viewOn, ZoomButtons, type Draft, type From, type Obj, type P, type Steps } from "@openclapper/draw";
+import { boxOf, ColourButton, DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, fitText, measureIn, newId, StencilPicker, seenIn, toEdit, toPx, underPoint, useDraw, useDrawView, viewOn, type Draft, type From, type Obj, type P, type Steps } from "@openclapper/draw";
 import {
   BOARD_REACH, BOARD_UNIT, colourOf, emptyTemplate, EXPOSED_NAME, exposable, isInstance, leaveParts, ownObjects, TEXT_SIZE,
   type CompositionBody, type CompositionParts, type DrawnBody, type DrawObject, type Exposed, type Exposes, type InstanceBody, type InstanceValue, type TemplateBody,
@@ -18,9 +18,11 @@ import "./composition.css";
 import type { FileRec } from "../api";
 import type { BrowserSession } from "../browser";
 import { count } from "../count";
+import { drawBar, drawEdit, drawTools, drawZoom } from "../drawCommands";
 import { fileSlate, kindOf } from "../fileKinds";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { openFile, restoreFiles } from "../fileOps";
+import { Frame, historyCommands } from "../Frame";
 import { confirm, contextMenu, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
@@ -28,7 +30,7 @@ import { picksIn } from "../picking";
 import { setPrefs, usePrefs } from "../prefs";
 import { PropertySections } from "../propertyEditors";
 import { labelOf, readerOf } from "../props";
-import { keyFor, tip } from "../shortcuts";
+import { keyFor } from "../shortcuts";
 import { asCompositions, makeInstance, placing, type Placing } from "./placing";
 import { partUis, withPart } from "./partUi";
 import { circleIn, drawingOf, fitted, instanceName, instancesOf, PLACES, placesOf, sizeText, type Files } from "./read";
@@ -54,7 +56,8 @@ export interface CompositionEditorProps {
   access: { editing: true; onStop: () => void } | { editing: false; by: string | null; onEdit: () => void; onTakeOver?: () => void };
   undo: { can: boolean; run: () => void }; redo: { can: boolean; run: () => void };
   onRename?: (to: string) => Promise<unknown>;
-  menu: FrameMenuItem[];
+  /** Its File menu. */
+  file: CommandEntry[];
   saved: SavedState;
   onDraft: (d: Draft | null) => void; remoteDraft: Draft | null;
   status: ComponentChildren;
@@ -318,15 +321,18 @@ export function CompositionEditor(props: CompositionEditorProps) {
   ];
   const box = whole?.box, current = inst && exposed.find((e) => e.id === row), marked = current && objs.find((o) => o.id === current.object), drawn = objs.filter((o) => o.kind !== "group" && o.kind !== "file").length, nested = objs.filter((o) => o.kind === "file").length;
   const gone = inst && !own;
+  const tools = drawTools("composition", draw, setTool), taken = added.some((a) => a.properties);
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [isTemplate && { id: "new-instance", label: "New instance", icon: "plus", run: () => void newInstance_() }, ...props.file] },
+    inst ? { id: "edit", label: "Edit", entries: historyCommands(locked ? undefined : undo, locked ? undefined : redo, { undo: keyFor("composition", "undo"), redo: keyFor("composition", "redo") }) } : drawEdit("composition", draw, locked ? undefined : undo, locked ? undefined : redo, [], { can: !locked && taken, run: () => void added.some((a) => a.remove()) }),
+    { id: "view", label: "View", entries: [...drawZoom("composition", view, "Show everything", true), { id: "to-selection", label: "Show the selected objects", icon: "crosshair", kbd: keyFor("composition", "toSelection"), disabled: !draw.ids.length, run: () => void toSelection() }] },
+    ...(inst ? [] : [{ ...tools, entries: [...tools.entries, "-" as const, ...added.map((a) => a.adds)] }]),
+  ];
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={props.onRename} menu={props.menu}
+    <Frame app="composition" slate={fileSlate(f)} name={f.name} onRename={props.onRename} menus={menus}
       lock={<>{inst && <Badge icon="template">Instance of “{template ? labelOf(template) : "Missing file"}”</Badge>}<LockControl what={what} {...access} /></>} saved={<SavedMark state={props.saved} />}
-      tools={<>
-        <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "composition", "undo")} disabled={locked || !undo.can} onClick={undo.run} />
-        <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "composition", "redo")} disabled={locked || !redo.can} onClick={redo.run} />
-        <ZoomButtons view={view} labels={{ out: tip("Zoom out", "composition", "zoomOut"), fit: tip("Show everything", "composition", "fit"), in: tip("Zoom in", "composition", "zoomIn") }} />
-      </>}
-      second={locked || inst ? undefined : <>{added.map((a) => a.tools)}<DrawOptions draw={draw} /><ToolbarSpacer /><SnapButton draw={draw} /></>}
+      bar={drawBar(false, inst ? [] : [...added.flatMap((a) => a.adds?.id ?? []), BAR_GAP, "snap"])}
+      options={locked || inst ? undefined : <DrawOptions draw={draw} />}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 440, right: 340 }, panels: dock }}
       status={<>{count(drawn, "drawn object")}{nested > 0 && <> · {count(nested, "composition")}</>}{added.map((a) => a.status && <> · {a.status}</>)} · {sizeText(whole)}{isTemplate && <> · {count(instances.length, "instance")}</>}{draw.ids.length > 0 && <> · <strong>{draw.ids.length} selected</strong></>}{props.status}</>}>
       {gone ? (
@@ -345,7 +351,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
           <StencilPicker draw={draw} />
         </div>
       )}
-    </AppFrame>
+    </Frame>
   );
 }
 

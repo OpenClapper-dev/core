@@ -52,3 +52,14 @@
 .oc-browser__inspector{flex:1;min-height:0;overflow:auto;animation:oc-browser-settle .3s}
 /* A click that was meant for the list the preview has just covered does nothing. */
 @keyframes oc-browser-settle{0%,99%{pointer-events:none}}
+/* What a window's frame draws into its title bar (AppFrame): slate, name, the menus, room to drag the window by, the saved state and the lock. */
+.oc-titlebar{flex:1;display:flex;align-items:center;gap:var(--space-2);min-width:0;align-self:stretch}
+.oc-titlebar__name{flex:0 1 auto;min-width:24px;max-width:220px;margin:0 var(--space-3) 0 var(--space-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--font-size-sm);font-weight:var(--weight-regular)}
+.oc-window.is-focused .oc-titlebar__name{font-weight:var(--weight-bold)}
+.oc-titlebar__edit{flex:0 1 200px;min-width:96px;margin:0 var(--space-2);font-size:var(--font-size-sm)}
+.oc-titlebar__grip{flex:1;min-width:var(--space-3);align-self:stretch}
+.oc-titlebar__marks{flex:0 0 auto;display:flex;align-items:center;gap:var(--space-2);min-width:0}
+.oc-titlebar__marks .oc-lock{padding-inline:var(--space-2)}
+/* Too little room for words beside the lock's button. */
+@container oc-window (max-width:460px){.oc-titlebar .oc-lock__word,.oc-titlebar .oc-lock>span{display:none}}
+.oc-toolbar--wraps{height:auto;min-height:var(--toolbar-h);flex-wrap:wrap;row-gap:var(--space-1);padding-block:var(--space-1)}

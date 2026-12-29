@@ -7,4 +7,5 @@ export * from "./Launcher";
 export * from "./ProjectPicker";
 export * from "./SignIn";
 export * from "./TaskView";
+export * from "./windowBar";
 export * from "./Taskbar";
