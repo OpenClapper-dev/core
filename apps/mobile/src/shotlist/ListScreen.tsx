@@ -11,7 +11,7 @@ import { useCanCall, type FileRec } from "../api";
 import { useLibraryMap } from "../media/library";
 import { usePropertyReader } from "../media/values";
 import { isOfflineMode } from "../net";
-import { make } from "../outbox/outbox";
+import { isUnsent, make } from "../outbox/outbox";
 import { positionOf } from "../places/position";
 import { useBack } from "../shell/back";
 import { Button, Empty, Header, Icon, ListRow, makeStyles, num, RADIUS, ReorderList, Screen, Sheet, SheetList, toast, type, useDragScroll, useTheme } from "../ui";
@@ -140,7 +140,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
       {arrange ? <Header offline={false} title="Arrange" sub={f.name} onBack={() => setArranging(false)} actions={[{ icon: "check", label: "Done", onPress: () => setArranging(false) }]} />
         : <Header offline={false} title={f.name} sub={`${fmtDate(doc.date, today)} · ${place?.name ?? "No location"}`} onBack={back}
             actions={[{ icon: view === "list" ? "grid" : "list", label: view === "list" ? "Show as cards" : "Show as a list", onPress: () => shotListView.set(view === "list" ? "cards" : "list") }, { icon: "more-vertical", label: "More", onPress: () => setSheet("menu") }]} />}
-      {(!online || unsent > 0) && <View style={s.offline} accessibilityLiveRegion="polite"><Icon name="cloud-off" size={20} /><Text style={s.offlineText}>{[!online && (isOfflineMode() ? "Offline mode" : "Offline"), unsent > 0 && `${unsent} ${unsent === 1 ? "change" : "changes"} not sent yet`].filter(Boolean).join(" · ")}</Text></View>}
+      {(!online || unsent > 0) && <View style={s.offline} accessibilityLiveRegion="polite"><Icon name="cloud-off" size={20} /><Text style={s.offlineText}>{[!online && (isOfflineMode() ? "Offline mode" : "Offline"), !online && isUnsent(f.id) ? "This list is not sent yet" : unsent > 0 && `${unsent} ${unsent === 1 ? "change" : "changes"} not sent yet`].filter(Boolean).join(" · ")}</Text></View>}
     </>}>
       {head && folded && <>{day}{bar}</>}
       <ScrollView {...drag.props} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} stickyHeaderIndices={head && !folded ? [1] : undefined} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>

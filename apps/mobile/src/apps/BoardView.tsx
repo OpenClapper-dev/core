@@ -17,7 +17,7 @@ import { EditorWeb } from "./SketchView";
 export function BoardPage({ board, shelf, back, onEdit }: { board: FileRec; shelf: Shelf; back: () => void; onEdit: () => void }) {
   const { c } = useTheme();
   const { width, height } = useWindowDimensions(), online = useCanCall();
-  const { source, away, onError } = useSource(board.rendered ? renderSource(board, "render") : null), w = width - 32, h = height * 0.62;
+  const { source, away, onError } = useSource(board.rendered ? renderSource(board, "render") : null), w = width - 32, h = height * (online ? 0.62 : 0.52);
   return (
     <Screen header={<Header title={shelf.names.label(board)} sub={shelf.names.line(board, "Board")} onBack={back} actions={[online && { icon: "edit", label: "Edit the board", onPress: onEdit }]} />}>
       {board.rendered && !away

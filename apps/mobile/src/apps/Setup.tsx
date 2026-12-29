@@ -273,8 +273,8 @@ function CameraPage({ back }: { back: () => void }) {
         <>
           <Block>
             <SectionLabel>{`The frame of “${layout.name}”`}</SectionLabel>
-            <View style={{ flexDirection: "row", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
-              {FRAME_COLOURS.map(([n, col]) => <Pressable key={col} accessibilityRole="button" accessibilityLabel={`Frame colour ${n}`} onPress={() => edit({ look: { frameColor: col } })}
+            <View style={{ flexDirection: "row", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
+              {FRAME_COLOURS.map(([n, col]) => <Pressable key={col} hitSlop={6} accessibilityRole="button" accessibilityLabel={`Frame colour ${n}`} onPress={() => edit({ look: { frameColor: col } })}
                 style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: col, borderWidth: look.frameColor.toLowerCase() === col ? 4 : 2, borderColor: look.frameColor.toLowerCase() === col ? c.accent : c.border }} />)}
             </View>
             <Seg block options={FRAME_WIDTHS.map((w) => ({ id: String(w), label: `${w}` }))} value={String(look.frameWidth)} onChange={(v) => edit({ look: { frameWidth: Number(v) } })} accessibilityLabel="Frame width" />
