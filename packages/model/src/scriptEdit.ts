@@ -280,6 +280,16 @@ export function findText(els: Els, query: string): { i: number; from: number; to
   return out;
 }
 
+/**
+ * Which of the places found is the current one, given where it was before the query or the text changed: the nearest in
+ * the same element, else the first after it, else the first of all. -1 without any.
+ */
+export function hitAt(hits: readonly { i: number; from: number }[], was: Pos): number {
+  let near = -1;
+  hits.forEach((h, n) => { if (h.i === was.i && (near < 0 || Math.abs(h.from - was.at) < Math.abs(hits[near].from - was.at))) near = n; });
+  return near >= 0 ? near : hits.length ? Math.max(0, hits.findIndex((h) => h.i > was.i)) : -1;
+}
+
 // ---------- Scene numbers ----------
 
 /** Writes each scene's counted number into its heading, so it stays whatever comes between (a new scene is then 12A). */

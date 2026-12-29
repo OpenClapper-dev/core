@@ -3,7 +3,7 @@
 .sc-app > .oc-banner { flex: none; margin: var(--space-3); }
 .sc-app__text { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sc-app__text[hidden] { display: none; }
-.sc-pane { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; background: var(--surface-sunken); container-type: inline-size; }
+.sc-pane { position: relative; flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; background: var(--surface-sunken); container-type: inline-size; }
 .sc-page { box-sizing: border-box; width: min(100%, 85ch); min-height: 100%; margin: 0 auto; padding: 6em 10ch 40vh 15ch; background: var(--surface); color: var(--text); font-family: var(--font-mono); font-size: 15px; line-height: 1.35; }
 .sc-title { margin: 0 0 6em; text-align: center; }
 .sc-title h1 { margin: 2em 0 1.5em; font: inherit; font-weight: 700; text-transform: uppercase; }
@@ -45,8 +45,10 @@
   .sc-p--scene::before { left: -8ch; }
   .sc-p.is-aside::before { display: none; }
 }
-::highlight(sc-match) { background-color: var(--match); color: var(--match-text); }
-::highlight(sc-match-at) { background-color: var(--accent); color: var(--text-on-accent); }
+/* What Find found, in the look chosen for matched text (`.oc-match`); a highlight cannot be bold, and a script's lines must not move. The current one has a box around it (`outlineRange`). */
+::highlight(sc-match) { background-color: var(--accent-tint); color: var(--text); text-decoration: underline 1px var(--accent); }
+[data-match="amber"] ::highlight(sc-match) { background-color: var(--match); color: var(--match-text); text-decoration: none; }
+.sc-at { position: absolute; z-index: 1; box-sizing: border-box; border: 2px solid var(--text); border-radius: 3px; pointer-events: none; }
 
 /* What is offered at the caret. */
 .sc-offers { position: absolute; z-index: 5; min-width: 18ch; max-width: 60ch; margin: 0; padding: var(--space-2); list-style: none; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-menu); font-size: 14px; }
@@ -58,8 +60,7 @@
 
 /* The toolbar's own. */
 .sc-type { display: inline-flex; width: 148px; } .sc-type > * { width: 100%; }
-.sc-find { flex: 0 1 auto; min-width: 72px; display: inline-flex; align-items: center; gap: var(--space-3); } .sc-find > .oc-input { flex: 0 1 170px; min-width: 0; }
-.sc-find__n { font-size: var(--font-size-2xs); color: var(--text-secondary); white-space: nowrap; }
+.sc-find { flex: 0 1 auto; min-width: 72px; display: inline-flex; }
 
 /* The scenes and the checkpoints. */
 .sc-none { padding: var(--space-4); }

@@ -236,6 +236,12 @@ A field whose value goes to the server never sends a request per key or per poin
 - In the Studio the look is `data-match` on the root element, set by the shell; on the phone it is in the theme (`useTheme().searchMark`).
 - Text in a field that can be edited in place (a phone's name on its card in Devices) cannot be marked.
 
+**Finding in a text** (#709) is the other kind: the text stays as it is and one goes from match to match, as in a browser's find bar (the Script app's Find).
+
+- **One field**: `FindInput` of `@openclapper/design`: the field, "2 of 5" beside it ("No match"), then the previous and the next match (`chevron-up`, `chevron-down`). Enter and Shift + Enter in the field do the same, F3 and Shift + F3 (or Ctrl + G) also from the text; the tooltips take their keys from the shortcut table. After the last match comes the first.
+- **Every match has the look chosen for matched text**, the same as in a list, without the bold: the lines must not move. **The current one keeps that look and gets a box**, 2 px in `--text`, so it is told by its shape and not by another colour.
+- **The current match stays where it is** while the matches change. Each further letter searches from the place the search began at (what was in sight), not from where the last letter scrolled to; when the text changes, the box stays on its match, or goes to the next one when that is gone (`hitAt` in `packages/model`). Esc leaves the field with the match selected in the text.
+
 ## Text
 
 Every text on screen has one of five jobs (#538). One that has none goes.

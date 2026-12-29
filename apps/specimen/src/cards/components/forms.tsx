@@ -1,10 +1,20 @@
 // Port of components/forms/forms.card.html.
-import { Checkbox, Chip, ColorChooser, colorCss, Combobox, NumberInput, NumberSlider, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
+import { Checkbox, Chip, ColorChooser, colorCss, Combobox, FindInput, NumberInput, NumberSlider, PasswordInput, Radio, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
 const OPTS = [{ value: "ff", label: "Full frame" }, { value: "s35", label: "Super 35" }, { value: "mft", label: "Four Thirds" }];
 
+/** Finding in a text, with matches and without. */
+function Finds() {
+  const [f, setF] = useState("anna"), [at, setAt] = useState(1), [none, setNone] = useState("zebra");
+  return (
+    <>
+      <L>find in a text · which match, the one before and after (Enter, Shift + Enter)</L>
+      <div className="r"><FindInput value={f} onChange={setF} count={5} at={at} onStep={(d) => setAt((x) => (x + d + 5) % 5)} /><FindInput value={none} onChange={setNone} count={0} at={-1} onStep={() => {}} /></div>
+    </>
+  );
+}
 /** Fields that save (docs/design.md): the line below counts what an app would have sent. */
 function Saves() {
   const [doc, setDoc] = useState<{ name: string; mm: number; colour: number | string }>({ name: "Scene 4", mm: 35, colour: "#4f6bd8" });
@@ -35,6 +45,7 @@ function Demo() {
       <div className="r"><TextInput placeholder="Name" style={w} /><TextInput defaultValue="Focus" className="is-focus" style={w} /><TextInput defaultValue="Scene 4/" invalid style={w} /><TextInput defaultValue="Disabled" disabled style={w} /></div>
       <L>number with unit · password · search</L>
       <div className="r"><NumberInput value={n} onChange={setN} unit="mm" min={1} style={{ width: 96 }} /><NumberInput mixed commitOnBlur value={null} unit="mm" onChange={() => {}} onClear={() => {}} style={{ width: 110 }} /><PasswordInput defaultValue="secret12" style={w} /><SearchInput value={q} onChange={setQ} kbd="Ctrl + F" style={{ width: 184 }} /></div>
+      <Finds />
       <L>select · combobox (cursor outline, chosen check)</L>
       <div className="r" style={{ alignItems: "flex-start", marginBottom: 116 }}><Select options={OPTS} value={o} onChange={setO} style={w} /><Combobox options={OPTS} value={o} onChange={setO} defaultOpen style={{ width: 150 }} /></div>
       <L>checkbox · radio · switch</L>

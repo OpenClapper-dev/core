@@ -20,4 +20,5 @@ export * from "./NameEdit";
 export * from "./useNameClick";
 export * from "./ColorPicker";
 export * from "./ColorChooser";
+export * from "./FindInput";
 export * from "./HueSatField";
