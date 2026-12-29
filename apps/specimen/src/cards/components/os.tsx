@@ -19,9 +19,9 @@ function Demo() {
           toolbar={<Toolbar><Button variant="quiet" size="sm" icon="chevron-left" label="Back" /><ToolbarSpacer /><Button size="sm" variant="primary" icon="plus">Import</Button></Toolbar>}
           statusBar={<StatusBar>24 items</StatusBar>} />
       </div>
-      <L>taskbar · active, running, minimised, system area</L>
+      <L>taskbar · pinned apps, pinned files apart with the shortcut's arrow, windows (active, running, minimised), system area</L>
       <div style={{ position: "relative", height: "var(--taskbar-h)", marginBottom: 10 }}>
-        <Taskbar style={{ position: "absolute" }} tasks={[{ id: "f", title: "Files", icon: ai("folder", 5), state: "active" }, { id: "i", title: "Inspector", icon: ai("lens", 6), state: "running" }, { id: "t", title: "Timeline", icon: ai("tracks", 8), state: "minimized" }]}>
+        <Taskbar style={{ position: "absolute" }} pinned={[{ id: "pf", title: "Files", icon: <AppIcon kind="app" glyph="folder" color={5} size={20} /> }]} files={[{ id: "f1", title: "Harbour", icon: <AppIcon kind="file" glyph="folder" color={5} size={20} /> }, { id: "f2", title: "First cut", icon: <AppIcon kind="file" glyph="tracks" color={6} size={20} /> }]} tasks={[{ id: "f", title: "Files", icon: ai("folder", 5), state: "active" }, { id: "i", title: "Inspector", icon: ai("lens", 6), state: "running" }, { id: "t", title: "Timeline", icon: ai("tracks", 8), state: "minimized" }]}>
           <EnvMarker env="staging" /><TaskbarClock>14:32</TaskbarClock>
         </Taskbar>
       </div>

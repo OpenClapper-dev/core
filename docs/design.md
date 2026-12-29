@@ -59,6 +59,7 @@ Special cases:
 | Thing | Icon |
 | --- | --- |
 | Recycle bin | An app, on the desktop too |
+| Link to a file: a shortcut, a file pinned to the taskbar | The icon of what it opens, with the `shortcut` arrow at its lower left. Pinned files stand apart from the pinned apps |
 | Master timeline | The Timeline app's own icon: a view of that app |
 | Collection | A file in the photo's colour, like any other (#709). The colour the person gave it is a **dot**: beside its name in a list (its own row and its photos'), in the Collection column where that shows, and on cards the mark chosen in Settings, Appearance (a bar, a dot, a frame) |
 | Project, property, naming pattern, settings page, preferences | Files |

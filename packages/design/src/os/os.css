@@ -95,6 +95,8 @@
 .oc-taskbar__clock{padding:0 var(--space-4);font:var(--weight-medium) var(--font-size-sm)/1 var(--font-mono);font-variant-numeric:tabular-nums}
 .oc-task{position:relative;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:var(--space-3);min-width:32px;max-width:180px;height:calc(var(--taskbar-h) - 8px);padding:0 var(--space-4);box-sizing:border-box;border:0;border-radius:var(--radius-control);background:transparent;color:inherit;font:var(--weight-medium) var(--font-size-sm)/1 var(--font-sans);white-space:nowrap;cursor:default}
 .oc-task--icon{width:32px;padding:0}
+.oc-task__link{position:relative;display:inline-flex}
+.oc-task__cue{position:absolute;left:-3px;bottom:-3px;display:grid;place-items:center;width:10px;height:10px;box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:2px;background:var(--surface);color:var(--text)}
 .oc-task--lifted{background:var(--surface-raised);color:var(--text)}
 .oc-task.is-drop-before{box-shadow:inset 2px 0 0 var(--accent)}
 .oc-task.is-drop-after{box-shadow:inset -2px 0 0 var(--accent)}

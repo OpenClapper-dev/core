@@ -9,8 +9,10 @@ export interface TaskbarProps extends JSX.HTMLAttributes<HTMLDivElement> {
   edge?: "bottom" | "top" | "left" | "right";
   launcherOpen?: boolean;
   onLauncher?: () => void;
-  /** Pinned apps, folders and files. A pin whose app has windows shows it: running, active, and how many. */
+  /** Pinned apps. A pin whose app has windows shows it: running, active, and how many. */
   pinned?: { id: string; title: string; icon: ComponentChildren; state?: "active" | "running"; count?: number }[];
+  /** Pinned files and folders: a group of their own after the apps, each with the arrow the desktop's shortcuts have, since a pin is a link to the file (#709). */
+  files?: { id: string; title: string; icon: ComponentChildren }[];
   tasks?: { id: string; title: string; icon: ComponentChildren; state?: "active" | "running" | "minimized" }[];
   onTask?: (id: string, e: JSX.TargetedMouseEvent<HTMLButtonElement>) => void;
   /** Right-click on a pin or a window's button. */
@@ -21,21 +23,26 @@ export interface TaskbarProps extends JSX.HTMLAttributes<HTMLDivElement> {
   align?: "start" | "center";
   /** Spread on the group of pins and window buttons: a shell's drop target for files to pin. */
   groupProps?: JSX.HTMLAttributes<HTMLDivElement>;
-  /** Pins are put in another order by dragging them, or with Alt and the arrows along the bar. */
+  /** Pinned apps are put in another order by dragging them, or with Alt and the arrows along the bar. */
   onPinMove?: (from: number, to: number) => void;
-  /** Window buttons likewise, among themselves. */
+  /** Pinned files and window buttons likewise, each among themselves. */
+  onFileMove?: (from: number, to: number) => void;
   onTaskMove?: (from: number, to: number) => void;
-  /** Where a file dragged onto the bar would be pinned: a line before that pin (its index; the length for the end). */
+  /** Where a file dragged onto the bar would be pinned: a line before that pinned file (its index; the length for the end). */
   pinAt?: number | null;
   /** System area: project, search, theme, clock, environment. */
   children?: ComponentChildren;
 }
 
-export function Taskbar({ edge = "bottom", launcherOpen, onLauncher, pinned = [], tasks = [], onTask, onTaskMenu, leading, align = "start", groupProps, onPinMove, onTaskMove, pinAt, children, className, ...rest }: TaskbarProps) {
+export function Taskbar({ edge = "bottom", launcherOpen, onLauncher, pinned = [], files = [], tasks = [], onTask, onTaskMenu, leading, align = "start", groupProps, onPinMove, onFileMove, onTaskMove, pinAt, children, className, ...rest }: TaskbarProps) {
   const axis = edge === "left" || edge === "right" ? "y" : "x";
-  const pins = useSort(axis, (from, to) => onPinMove?.(from, to)), wins = useSort(axis, (from, to) => onTaskMove?.(from, to));
+  const pins = useSort(axis, (from, to) => onPinMove?.(from, to)), links = useSort(axis, (from, to) => onFileMove?.(from, to)), wins = useSort(axis, (from, to) => onTaskMove?.(from, to));
   const sorts = (sort: ReturnType<typeof useSort>, name: string, i: number, on: unknown) => (on ? { "data-sort": name, style: sort.style(i), onPointerDown: sort.start(i), onKeyDown: sort.keys(i) } : {});
   const pinBody = (t: (typeof pinned)[number]) => <>{t.icon}{t.count != null && t.count > 1 && <span className="oc-task__count">{t.count}</span>}</>;
+  const fileBody = (t: (typeof files)[number]) => <span className="oc-task__link">{t.icon}<span className="oc-task__cue"><Icon name="shortcut" size={8} stroke={3} /></span></span>;
+  const click = (id: string) => ({ onClick: (e: JSX.TargetedMouseEvent<HTMLButtonElement>) => onTask?.(id, e), onContextMenu: onTaskMenu && ((e: JSX.TargetedMouseEvent<HTMLButtonElement>) => { e.preventDefault(); onTaskMenu(id, e); }) });
+  /** The line where a file would be pinned: before a pinned file, after the last one, or after the apps while no file is pinned. */
+  const mark = (list: { id: string }[], i: number, own: boolean) => (own && pinAt === i ? "is-drop-before" : pinAt != null && i === list.length - 1 && (own ? pinAt === list.length : !files.length) && "is-drop-after");
   const taskBody = (t: (typeof tasks)[number]) => <>{t.icon}<span className="oc-task__label">{t.title}</span></>;
   return (
     <div role="toolbar" aria-label="Taskbar" aria-orientation={edge === "left" || edge === "right" ? "vertical" : "horizontal"} className={cx("oc-taskbar", `oc-taskbar--${edge}`, align === "center" && "oc-taskbar--center", className)} {...rest}>
@@ -45,18 +52,22 @@ export function Taskbar({ edge = "bottom", launcherOpen, onLauncher, pinned = []
       <span className="oc-taskbar__sep" />
       <div className="oc-taskbar__group" {...groupProps}>
         {pinned.map((t, i) => (
-          <button key={t.id} type="button" data-pin-id={t.id} {...sorts(pins, "pin", i, onPinMove)} className={cx("oc-task", "oc-task--icon", t.state === "active" && "is-active", t.state === "running" && "is-running", pinAt === i ? "is-drop-before" : pinAt === pinned.length && i === pinned.length - 1 && "is-drop-after")} aria-label={t.title} title={t.title}
-            onClick={(e) => onTask && onTask(t.id, e)} onContextMenu={onTaskMenu && ((e) => { e.preventDefault(); onTaskMenu(t.id, e); })}>
+          <button key={t.id} type="button" data-pin-id={t.id} {...sorts(pins, "pin", i, onPinMove)} className={cx("oc-task", "oc-task--icon", t.state === "active" && "is-active", t.state === "running" && "is-running", mark(pinned, i, false))} aria-label={t.title} title={t.title} {...click(t.id)}>
             {pinBody(t)}
           </button>
         ))}
-        {pinned.length > 0 && tasks.length > 0 && <span className="oc-taskbar__sep" />}
+        {pinned.length > 0 && files.length > 0 && <span className="oc-taskbar__sep" />}
+        {files.map((t, i) => (
+          <button key={t.id} type="button" data-link-id={t.id} {...sorts(links, "link", i, onFileMove)} className={cx("oc-task", "oc-task--icon", mark(files, i, true))} aria-label={t.title} title={t.title} {...click(t.id)}>{fileBody(t)}</button>
+        ))}
+        {pinned.length + files.length > 0 && tasks.length > 0 && <span className="oc-taskbar__sep" />}
         {tasks.map((t, i) => (
-          <button key={t.id} type="button" data-task-id={t.id} {...sorts(wins, "task", i, onTaskMove)} title={t.title} className={cx("oc-task", t.state === "active" && "is-active", t.state === "running" && "is-running", t.state === "minimized" && "is-minimized")} aria-pressed={t.state === "active"} onClick={(e) => onTask && onTask(t.id, e)} onContextMenu={onTaskMenu && ((e) => { e.preventDefault(); onTaskMenu(t.id, e); })}>
+          <button key={t.id} type="button" data-task-id={t.id} {...sorts(wins, "task", i, onTaskMove)} title={t.title} className={cx("oc-task", t.state === "active" && "is-active", t.state === "running" && "is-running", t.state === "minimized" && "is-minimized")} aria-pressed={t.state === "active"} {...click(t.id)}>
             {taskBody(t)}
           </button>
         ))}
         {pins.ghost((i) => <span className="oc-task oc-task--icon oc-task--lifted">{pinBody(pinned[i])}</span>)}
+        {links.ghost((i) => <span className="oc-task oc-task--icon oc-task--lifted">{fileBody(files[i])}</span>)}
         {wins.ghost((i) => <span className="oc-task oc-task--lifted">{taskBody(tasks[i])}</span>)}
       </div>
       <span className="oc-taskbar__spacer" />
