@@ -17,5 +17,3 @@ references/
 # Deploy configs, generated from the environment by scripts/deploy-config.mjs (docs/self-hosting.md).
 wrangler.deploy.jsonc
 
-# The pictures of the root seed, until they are committed through Git LFS (#709): remove these two lines then.
-/seeds/ruinenlust/photos/*.jpg

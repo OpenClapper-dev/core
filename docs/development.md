@@ -104,8 +104,6 @@ The project comes from a real one (#709), rebuilt in today's model: its photos, 
 git lfs install --local && git lfs pull
 ```
 
-**Pending (#709): the pictures are not committed yet**, so there is nothing to pull; until then they lie, ignored by git, in the owner's checkout.
-
 Without them the seed says so and writes nothing. Nothing else reads them: lint, tests and builds do without, and CI does not fetch them (`actions/checkout` skips LFS unless told otherwise). Only one JPEG per photo is stored, 1280 px; the seed makes the preview and the thumbnail with `sharp`, and the pictures of the sketches (`scripts/seed/draw.mjs`). Those of compositions, boards, progressions and the timeline are made by the Studio, when the project or the file is opened.
 
 ### Changing it
