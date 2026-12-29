@@ -89,7 +89,7 @@ export function Lanes({ projectId, items, files, map, by, from, standsFor, photo
           const chosen = l.files.filter((f) => selected.includes(f.id)).length, target = l.target;
           return (
             <section key={l.id} className={cx("st-lane", drops.over === `lane:${l.id}` && "is-drop")}
-              {...drops.target(`lane:${l.id}`, { accepts: (d) => forLane(l, d).length > 0, onDrop: (d) => drop(l, d) })}>
+              {...drops.target(`lane:${l.id}`, { takes: (d) => (forLane(l, d).length ? `Move to ${target ? labelOf(target) : l.label}` : null), onDrop: (d) => drop(l, d) })}>
               <header className={cx("st-lane__head", target && "st-lane__head--file")} onDblClick={target && (() => onOpen(target))}>
                 {target ? icon(target, 20) : def.field === "choice" && <i style={{ background: colorCss(l.color ?? 0) }} />}
                 <strong>{target ? <FileLabel f={target} /> : l.label}</strong><span className="st-note">{l.files.length}</span>{chosen > 0 && <span className="st-note">· {chosen} selected</span>}

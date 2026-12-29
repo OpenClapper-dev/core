@@ -220,7 +220,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
     if (!o || !base) return null;
     const single = (d: Dragged) => { const ids = locked ? [] : picksIn(d, map, TAKES); return ids.length === 1 ? ids[0] : null; };
     return (
-      <div key={e.id} data-row={e.id} className={cx("cp-row", row === e.id && "is-current", drops.over === e.id && "is-drop")} onFocusCapture={() => setRow(e.id)} onPointerDown={() => setRow(e.id)} {...(e.what === "swap" ? drops.target(e.id, { accepts: (d) => !!single(d), onDrop: (d) => void swapIn(e, single(d)!) }) : {})}>
+      <div key={e.id} data-row={e.id} className={cx("cp-row", row === e.id && "is-current", drops.over === e.id && "is-drop")} onFocusCapture={() => setRow(e.id)} onPointerDown={() => setRow(e.id)} {...(e.what === "swap" ? drops.target(e.id, { takes: (d) => (single(d) ? `Use for ${e.name}` : null), onDrop: (d) => void swapIn(e, single(d)!) }) : {})}>
         <PropertyRow label={e.name}>
           <span className="cp-value" inert={locked || undefined}>
             {e.what === "text" && (base.lines || (base.text ?? "").includes("\n") ? <TextArea rows={2} aria-label={e.name} maxLength={5000} value={o.text ?? ""} onCommit={(v) => setValue(e, textValue(base, v))} /> : <TextInput size="sm" aria-label={e.name} maxLength={500} value={o.text ?? ""} onCommit={(v) => setValue(e, textValue(base, v))} />)}
@@ -268,7 +268,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
     ? { id: "swap", where: `“${asked.name}”`, act: `Use for “${asked.name}”`, one: true, takes: TAKES, again: true, refuse, used: usedIn, add: ([id]) => void swapIn(asked, id) }
     : { id: what, where: `the ${what}`, takes: TAKES, again: true, refuse, used: usedIn, add: (ids) => void put.place(ids, middle()) };
   const dropped = (d: Dragged) => (locked || inst ? [] : picksIn(d, map, TAKES));
-  const onto = drops.target("surface", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => void put.place(dropped(d), draw.at(e)) });
+  const onto = drops.target("surface", { takes: (d) => (dropped(d).some((id) => !refuse(map.get(id)!)) ? `Place in the ${what}` : null), onDrop: (d, e) => void put.place(dropped(d), draw.at(e)) });
   const filesPanel = <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes={asked ? `the next one is used for “${asked.name}”` : "compositions; a template makes an instance"} disabled={locked || (!!inst && !asked)} session={session} />;
 
   // ---------- Where it is used, its instances ----------

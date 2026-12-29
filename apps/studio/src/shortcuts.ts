@@ -100,6 +100,8 @@ export const SHORTCUTS = [
   { scope: "files", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
   { scope: "files", action: "newWindow", keys: ["Mod+Click", "Middle-click"], info: true, label: "On a Quick access entry, a folder or a collection: open it in a new window" },
   { scope: "files", action: "drag", keys: ["Drag"], info: true, label: "Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import" },
+  { scope: "files", action: "copyDrag", keys: ["Mod+Drag"], info: true, label: "Copy to where it is dropped (also pressed on the way)" },
+  { scope: "files", action: "linkDrag", keys: ["Alt+Drag"], info: true, label: "Make a shortcut where it is dropped (also pressed on the way)" },
   { scope: "files", action: "menu", keys: ["Right-click"], info: true, label: "Open, rename, duplicate, collections (group, add to, remove from, ungroup), move, shortcut on the desktop, pin, recycle bin" },
   { scope: "files", action: "headerMenu", keys: ["Right-click", "Shift+F10"], info: true, label: "On the header row of the list (Shift + F10: on a focused header): show and hide columns, sort, size to fit" },
 
@@ -115,6 +117,8 @@ export const SHORTCUTS = [
   { scope: "desktop", action: "down", keys: ["ArrowDown"], label: "Select the icon below" },
   { scope: "desktop", action: "select", keys: ["Click", "Drag"], info: true, label: "Ctrl + click toggles, Shift + click adds; drag on the empty desktop to select with a rubber band" },
   { scope: "desktop", action: "drag", keys: ["Drag"], info: true, label: "Move the selected icons, each to a free cell · onto a folder icon: into that folder · onto the recycle bin: delete" },
+  { scope: "desktop", action: "copyDrag", keys: ["Mod+Drag"], info: true, label: "Copy to where it is dropped" },
+  { scope: "desktop", action: "linkDrag", keys: ["Alt+Drag"], info: true, label: "Make a shortcut where it is dropped" },
   { scope: "desktop", action: "menu", keys: ["Right-click"], info: true, label: "On an icon: open, rename, show in Files, recycle bin · on the desktop: new folder, new shortcut, arrange" },
 
   // ---- Recycle bin

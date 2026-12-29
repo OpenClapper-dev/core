@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BREAKDOWN_TYPES, definitionsAmong, isBreakdownType, systemDef, type BreakdownType } from "@openclapper/model";
-import { BAR_GAP, commandsOf, dockShow, Button, Chip, EmptyState, FileBrowser, Places, Segmented, type Command, type CommandEntry, type CommandMenu, SidebarNav, Tree, TYPE_GLYPHS, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { BAR_GAP, commandsOf, dockShow, Button, Chip, EmptyState, FileBrowser, Places, Segmented, type Command, type CommandEntry, type CommandMenu, SidebarNav, Tree, TYPE_GLYPHS, moved, useDropTargets, type Dragged, type DropMode, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { remember, remembered, useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
@@ -288,9 +288,12 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const on = (key: string) => dropOn === key || drops.over === key;
   const dropTarget = (key: string, container: string | null, toHome = home) => {
     // Nothing crosses between a project and an account home, and what this window lists is not dropped into its own list.
-    const taken = (d: Dragged) => (toHome !== home ? [] : (ops.FILES.in(d) ?? []).filter((id) => id !== container && !(key === "here" && b.items.some((f) => f.id === id))).map((id) => map.get(id)).filter((f): f is FileRec => !!f && f.container !== container));
+    const taken = (d: Dragged, mode: DropMode) => (toHome !== home ? [] : (ops.FILES.in(d) ?? []).filter((id) => !(mode === "move" && key === "here" && b.items.some((f) => f.id === id))).map((id) => map.get(id)).filter((f): f is FileRec => !!f));
     return {
-      ...drops.target(key, { accepts: (d) => taken(d).length > 0, onDrop: (d) => void ops.moveFiles(root, all, taken(d), container).then((ok) => ok && b.clear()) }),
+      ...drops.target(key, {
+        takes: (d, mode) => ops.dropSays(root, map, taken(d, mode), container, mode, rootLabel),
+        onDrop: (d, _e, _el, mode) => void ops.dropFiles(root, map, taken(d, mode), container, mode).then((there) => { if (there.length && mode === "move") b.clear(); }),
+      }),
       onDragOver: (e: DragEvent) => { if (!fromComputer(e) || toHome) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = "copy"; if (dropOn !== key) setDropOn(key); },
       onDragLeave: (e: DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropOn((d) => (d === key ? null : d)); },
       onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setDropOn(null); if (fromComputer(e) && !toHome) importAll(e.dataTransfer!.files, container); },

@@ -1,9 +1,11 @@
 import { render, type ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
+import { Icon } from "../core/Icon";
 import { cx } from "../util";
 import { autoScroll, edgeSpeed, layerOf, mayDrag, scrollerOf, setDragCursor, startDrag, viewOf } from "./session";
 import { across, arrived, type Over } from "./across";
 import { gridGap, type SortAxis } from "./order";
+import { hangAt, modeOf, NOWHERE, type DropMode } from "./says";
 import type { SortOut } from "./useSort";
 
 /** What follows the pointer: a small card with an icon and a name ("Shot 012", "12 files"), drawn as a pile when it stands for several. */
@@ -11,6 +13,9 @@ export interface DragCardProps { icon?: ComponentChildren; name: string; count?:
 export function DragCard({ icon, name, count = 1 }: DragCardProps) {
   return <div className={cx("oc-dragcard", count > 1 && "is-many")}>{icon}<span>{name}</span></div>;
 }
+
+/** The label of a drag, under what follows the pointer: what a drop here does, in the glossary's words ("Move to Harbour"). null: nothing here takes it. */
+export const DragLabel = ({ says }: { says: string | null }) => <span className={cx("oc-dragsays", !says && "is-no")}>{!says && <Icon name="ban" size={12} />}{says ?? NOWHERE}</span>;
 
 /** Something dragged onto targets: what it is, and the card that follows the pointer. Made by a kind (`dragKind`). */
 export interface Dragged { kind: string; data: unknown; card: DragCardProps }
@@ -25,11 +30,14 @@ export const dragKind = <T,>(kind: string) => ({
 
 /** One place that takes things. */
 export interface DropTarget {
-  /** Whether it takes this one. A target that does not shows nothing, and what lies around it is asked instead. */
-  accepts: (d: Dragged) => boolean;
+  /**
+   * What a drop here does with the keys as they are, for the drag's label: "Move to Harbour", "Copy to Harbour" (docs/design.md, "Drag and drop").
+   * null: it does not take this one, or not this way. Then it shows nothing, and what lies around it is asked instead.
+   */
+  takes: (d: Dragged, mode: DropMode, e: PointerEvent, el: HTMLElement) => string | null;
   /** The pointer moves over it: for a target that marks where the thing would go in (a line in a lane). `null`: it left. */
   onOver?: (d: Dragged, e: PointerEvent | null, el: HTMLElement) => void;
-  onDrop: (d: Dragged, e: PointerEvent, el: HTMLElement) => void;
+  onDrop: (d: Dragged, e: PointerEvent, el: HTMLElement, mode: DropMode) => void;
 }
 
 const targets = new Map<string, DropTarget>();
@@ -55,10 +63,10 @@ export function useDropTargets() {
 }
 
 /** The target under the pointer that takes the thing: the innermost first, then what lies around it. */
-function under(d: Dragged, { view, e }: Over): { id: string; t: DropTarget; el: HTMLElement } | null {
+function under(d: Dragged, { view, e }: Over): { id: string; t: DropTarget; el: HTMLElement; says: string } | null {
   for (let el = view.document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>("[data-drop]"); el; el = el.parentElement?.closest<HTMLElement>("[data-drop]")) {
-    const id = el.dataset.drop!, t = targets.get(id);
-    if (t?.accepts(d)) return { id, t, el };
+    const id = el.dataset.drop!, t = targets.get(id), says = t?.takes(d, modeOf(e), e, el);
+    if (t && says) return { id, t, el, says };
   }
   return null;
 }
@@ -74,8 +82,9 @@ function carry(from: Element, d: Dragged) {
     if (next && e) next.t.onOver?.(d, e, next.el);
   };
   return {
-    move: (m: PointerEvent) => { const over = across(home, m); to(under(d, over), over.e); return !!at; },
-    drop: (u: PointerEvent) => { const over = across(home, u), hit = under(d, over); to(null, null); if (hit && over.view !== home) arrived(over.view); hit?.t.onDrop(d, over.e, hit.el); return !!hit; },
+    /** What a drop there does; null: nothing takes it. */
+    move: (m: PointerEvent): string | null => { const over = across(home, m); to(under(d, over), over.e); return at?.says ?? null; },
+    drop: (u: PointerEvent) => { const over = across(home, u), hit = under(d, over); to(null, null); if (hit && over.view !== home) arrived(over.view); hit?.t.onDrop(d, over.e, hit.el, modeOf(over.e)); return !!hit; },
     leave: () => to(null, null),
   };
 }
@@ -83,22 +92,28 @@ function carry(from: Element, d: Dragged) {
 /**
  * Starts dragging a thing onto targets, from the `onPointerDown` of what stands for it. `what` is asked once the drag
  * begins (null: nothing to drag). It goes on in another OS window (`across`): the card is drawn there, and what lies there
- * takes it. The browser's own drag and drop is only for files coming in from the computer.
+ * takes it. Under it hangs the label with what a drop does, which follows the keys too (`modeOf`). The browser's own drag and drop is only for files coming in from the computer.
  */
 export function dragThing(e: PointerEvent, what: () => Dragged | null, onEnd?: () => void) {
   if (!mayDrag(e)) return;
   const el = e.currentTarget as Element, doc = el.ownerDocument, home = viewOf(el);
-  let ride: ReturnType<typeof carry> | null = null, card: HTMLElement | null = null, last: PointerEvent = e, at: Over = { view: home, e }, stopScroll = () => {};
-  const follow = () => { if (ride) setDragCursor(doc.documentElement, ride.move(last) ? "grabbing" : "no"); };
+  let ride: ReturnType<typeof carry> | null = null, thing: Dragged | null = null, card: HTMLElement | null = null, last: PointerEvent = e, at: Over = { view: home, e }, stopScroll = () => {}, said: string | null | undefined;
+  const follow = () => {
+    if (!ride || !card) return;
+    const says = ride.move(last);
+    setDragCursor(doc.documentElement, says ? "grabbing" : "no");
+    if (says !== said) { said = says; render(<><DragCard {...thing!.card} /><DragLabel says={says} /></>, card); }
+    const to = hangAt({ x: at.e.clientX, y: at.e.clientY }, { w: card.offsetWidth, h: card.offsetHeight }, { w: at.view.innerWidth, h: at.view.innerHeight });
+    card.style.left = `${to.x}px`; card.style.top = `${to.y}px`;
+  };
   startDrag(e, {
     start: () => {
-      const d = what();
+      const d = thing = what();
       if (!d) return false;
       ride = carry(el, d);
       card = doc.createElement("div");
       card.className = "oc-dragcard-at";
       layerOf(el).append(card);
-      render(<DragCard {...d.card} />, card);
       stopScroll = autoScroll(home, () => {
         const last = at.e, on = at.view.document.elementFromPoint(last.clientX, last.clientY);
         return (["x", "y"] as const).flatMap((axis) => {
@@ -111,8 +126,9 @@ export function dragThing(e: PointerEvent, what: () => Dragged | null, onEnd?: (
     move: (m) => {
       const to = across(home, m);
       if (to.view !== at.view) (to.view === home ? layerOf(el) : to.view.document.body).append(card!);
-      last = m; at = to; card!.style.left = `${to.e.clientX}px`; card!.style.top = `${to.e.clientY}px`; follow();
+      last = m; at = to; follow();
     },
+    keys: (m) => { last = m; at = across(home, m); follow(); },
     drop: (u) => { ride!.drop(u); },
     cancel: () => ride!.leave(),
     end: () => { stopScroll(); if (card) { render(null, card); card.remove(); } onEnd?.(); },
@@ -123,7 +139,7 @@ export function dragThing(e: PointerEvent, what: () => Dragged | null, onEnd?: (
 export function ontoTargets(from: () => Element | null, what: (i: number) => Dragged | null): SortOut {
   let ride: ReturnType<typeof carry> | null = null;
   const of = (i: number) => { const el = from(), d = ride || !el ? null : what(i); if (el && d) ride = carry(el, d); return ride; };
-  return { over: (i, e) => of(i)?.move(e) ?? false, drop: (i, e) => of(i)?.drop(e) ?? false, card: (i) => { const d = what(i); return d && <DragCard {...d.card} />; }, end: () => { ride?.leave(); ride = null; } };
+  return { over: (i, e) => of(i)?.move(e) ?? undefined, drop: (i, e) => of(i)?.drop(e) ?? false, card: (i) => { const d = what(i); return d && <DragCard {...d.card} />; }, end: () => { ride?.leave(); ride = null; } };
 }
 
 /** Where a thing goes into a line of items: before the first one whose middle the pointer has not passed, and the box of the line that marks the gap. "grid": items that wrap, in the pointer's row. */

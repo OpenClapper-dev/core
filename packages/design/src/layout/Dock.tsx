@@ -154,7 +154,7 @@ export interface DockProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "chi
 }
 
 /** Where a dragged panel would go outside its own row of tabs, and the box that shows it. */
-interface Drag { id: string; to: Target | null; box: [number, number, number, number] | null; layer: Element; /** Outside its window: it becomes a window of its own. */ out?: boolean }
+interface Drag { id: string; to: Target | null; box: [number, number, number, number] | null; layer: Element; /** Outside its window: it becomes a window of its own. */ out?: boolean; /** It is a detached panel's window that is dragged over its dock: it has no label that says what a drop does. */ aimed?: boolean }
 
 /**
  * The tabs of one place. Within their row they are reordered like any list (`useSort`); a tab dragged out of the row is
@@ -292,10 +292,19 @@ export function Dock({ panels: all, layout, onLayoutChange, zones = ZONES, zoneS
     const side: Side = onHead || (x > 0.25 && x < 0.75 && y > 0.25 && y < 0.75) ? "center" : ([["left", x], ["right", 1 - x], ["top", y], ["bottom", 1 - y]] as [Side, number][]).sort((p, q) => p[1] - q[1])[0][0];
     return { to: { panel: other, side }, box: side === "center" ? [r.left, r.top, r.width, r.height] : side === "left" ? [r.left, r.top, r.width / 2, r.height] : side === "right" ? [r.left + r.width / 2, r.top, r.width / 2, r.height] : side === "top" ? [r.left, r.top, r.width, r.height / 2] : [r.left, r.top + r.height / 2, r.width, r.height / 2] };
   };
+  /** What a drop there does, for the drag's label; null: nothing. */
+  const saysOf = ({ to, out }: Pick<Drag, "to" | "out">): string | null => {
+    if (out) return "Detach";
+    if (!to) return null;
+    if ("zone" in to) return `Move to the ${to.zone}`;
+    if ("tab" in to) return "Move here";
+    const by = byId.get(to.panel)?.title ?? "";
+    return to.side === "center" ? `Move into the tabs of ${by}` : to.side === "top" ? `Move above ${by}` : to.side === "bottom" ? `Move below ${by}` : `Move beside ${by}`;
+  };
   const leave = (id: string) => ({
     over: (_: number, m: PointerEvent) => { const at = targetAt(id, m); setDragCursor(root.current!, at && !at.to && !at.out ? "no" : "grabbing"); const box = at?.box ?? null;
       // The panels are drawn again only when the place changes, not for every pixel.
-      setDrag((d) => (d?.id === id && String(d.box) === String(box) && d.out === at?.out ? d : { id, to: at?.to ?? null, box, layer: layerOf(root.current!), out: at?.out })); return !!at; },
+      setDrag((d) => (d?.id === id && String(d.box) === String(box) && d.out === at?.out ? d : { id, to: at?.to ?? null, box, layer: layerOf(root.current!), out: at?.out })); return at ? saysOf(at) : undefined; },
     drop: (_: number, m: PointerEvent) => { const at = targetAt(id, m); if (at?.out) detach(id, across(viewOf(root.current!), m)); else if (at?.to) onLayoutChange(dockMove(layout, id, at.to)); return !!at; },
     end: () => setDrag(null),
   });
@@ -310,7 +319,7 @@ export function Dock({ panels: all, layout, onLayoutChange, zones = ZONES, zoneS
   latest.current = {
     aim: (id, over) => {
       const here = over && over.view === viewOf(root.current!) ? targetAt(id, over.e) : null;
-      setDrag((d) => (!over || over.view !== viewOf(root.current!) ? null : d?.id === id && String(d.box) === String(here?.box ?? null) ? d : { id, to: here?.to ?? null, box: here?.box ?? null, layer: layerOf(root.current!) }));
+      setDrag((d) => (!over || over.view !== viewOf(root.current!) ? null : d?.id === id && String(d.box) === String(here?.box ?? null) ? d : { id, to: here?.to ?? null, box: here?.box ?? null, layer: layerOf(root.current!), aimed: true }));
       return !!here?.to;
     },
     land: (id, over) => { const at = over.view === viewOf(root.current!) ? targetAt(id, over.e) : null; setDrag(null); if (at?.to) onLayoutChange(dockMove(layout, id, at.to)); return !!at?.to; },
@@ -394,7 +403,7 @@ export function Dock({ panels: all, layout, onLayoutChange, zones = ZONES, zoneS
         </ViewContext.Provider>, at.el);
       })}
       {drag && !drag.out && (["left", "right"] as DockZone[]).map(edge)}
-      {drag && createPortal(<>{drag.box && <div className="oc-dock__drop" style={{ left: drag.box[0], top: drag.box[1], width: drag.box[2], height: drag.box[3] }}>{drag.to && "side" in drag.to && drag.to.side === "center" && <span>As a tab</span>}</div>}</>, drag.layer)}
+      {drag && createPortal(<>{drag.box && <div className="oc-dock__drop" style={{ left: drag.box[0], top: drag.box[1], width: drag.box[2], height: drag.box[3] }}>{drag.aimed && drag.to && "side" in drag.to && drag.to.side === "center" && <span>As a tab</span>}</div>}</>, drag.layer)}
     </div>
   );
 }

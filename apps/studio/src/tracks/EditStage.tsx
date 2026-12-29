@@ -13,7 +13,7 @@ export function EditStage({ ed }: { ed: Editor }) {
   const { draw, view, body, clock, world } = ed, playing = usePlaying(clock), { aspect, color } = body.stage, drops = useDropTargets(), empty = !hasClips(body);
   // Its picture is drawn in the document the stage stands in.
   useEffect(() => { ed.doc.page.current = view.fit.current?.ownerDocument ?? null; });
-  const onto = drops.target("stage", { accepts: (d) => ed.pictures(d).length > 0, onDrop: (d) => ed.dropOnStage(ed.pictures(d)) });
+  const onto = drops.target("stage", { takes: (d) => (ed.pictures(d).length ? "Place on the stage" : null), onDrop: (d) => ed.dropOnStage(ed.pictures(d)) });
   return (
     <div className="tk-work" onPointerDownCapture={() => { ed.area.current = "stage"; }}>
       <div ref={view.fit} className={cx("tk-fit dr-view", drops.over === "stage" && "is-drop")} style={{ "--aspect": aspect }} {...view.props} {...onto}>

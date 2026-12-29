@@ -127,7 +127,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   const upright = prefs.taskbarEdge === "left" || prefs.taskbarEdge === "right";
   const indexAt = (bar: HTMLElement, e: PointerEvent) => insertAt(bar, [...bar.querySelectorAll("[data-link-id]")], e, upright ? "y" : "x").index;
   const pinTarget = drops.target("pins", {
-    accepts: (d) => newPins(d).length > 0,
+    takes: (d) => (newPins(d).length ? "Pin to the taskbar" : null),
     onOver: (_, e, bar) => setPinAt(e && indexAt(bar, e)),
     onDrop: (d, e, bar) => { const order = [...filePins]; order.splice(indexAt(bar, e), 0, ...newPins(d).map((id) => ({ file: id }))); setPins(projectId, prefs.pins, [...appPins, ...order]); },
   });

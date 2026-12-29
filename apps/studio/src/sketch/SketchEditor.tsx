@@ -177,7 +177,7 @@ export function SketchEditor(props: SketchEditorProps) {
   const pickPhoto = (label: string) => <Button size="sm" icon="image" onClick={() => setPanels(dockShow(panels, "files"))}>{label}</Button>;
   const drops = useDropTargets(), photoIn = (d: Dragged) => (locked ? null : photos.in(d));
   const placedIn = (d: Dragged) => (locked ? [] : around.in(d));
-  const onto = drops.target("under", { accepts: (d) => !!photoIn(d) || placedIn(d).length > 0, onDrop: (d, e) => { const ids = placedIn(d); if (ids.length) void put.place(ids, draw.at(e)); else props.onBase(photoIn(d)); } });
+  const onto = drops.target("under", { takes: (d) => (placedIn(d).length ? "Place in the sketch" : photoIn(d) ? "Put underneath" : null), onDrop: (d, e) => { const ids = placedIn(d); if (ids.length) void put.place(ids, draw.at(e)); else props.onBase(photoIn(d)); } });
   const [gridCell, setGridCell] = useState(surface.kind === "blank" && surface.grid ? surface.grid : 60);
   /** The view's zoom at which a paper of this size shows at `s` screen pixels per paper pixel (the stage is fitted to the view). */
   const zoomFor = (s: number, w: number, h: number) => {

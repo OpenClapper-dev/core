@@ -317,7 +317,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
     ? { id: "replace", where: "the board", at: "on the board", act: "Replace with this", one: true, takes: PLACEABLE, again: true, used: timesOf, add: ([id]) => swap(replacing, id) }
     : { id: "board", where: "the board", at: "on the board", takes: TAKES, again: true, used: timesOf, add: (ids) => place(ids, middle()) };
   const drops = useDropTargets(), dropped = (d: Dragged) => (locked ? [] : picksIn(d, map, TAKES));
-  const ontoBoard = drops.target("board", { accepts: (d) => dropped(d).length > 0, onDrop: (d, e) => { setAsking(null); place(dropped(d), draw.at(e)); } });
+  const ontoBoard = drops.target("board", { takes: (d) => (dropped(d).length ? "Place on the board" : null), onDrop: (d, e) => { setAsking(null); place(dropped(d), draw.at(e)); } });
 
   const pasted = usePasted({ f, files, projectId, off: locked, active, host: view.fit, at: (e) => draw.at(e), middle, onReady: putFiles });
   pictures.current = pasted.rest;

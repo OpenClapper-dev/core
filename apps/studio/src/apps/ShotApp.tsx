@@ -238,14 +238,14 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   });
   const drops = useDropTargets();
   const picturesIn = (d: Dragged) => (readonly ? [] : picksIn(d, map, TAKES.progression));
-  const startProg = drops.target("start", { accepts: (d) => shot && picturesIn(d).length > 0, onDrop: (d) => intoProgression(picturesIn(d)) });
+  const startProg = drops.target("start", { takes: (d) => (shot && picturesIn(d).length ? "Start a progression" : null), onDrop: (d) => intoProgression(picturesIn(d)) });
   // Files from the Files panel, a Files window or the desktop: into the content where they are dropped, or at its end on a stage without a progression.
   const takes = useMemo(() => contentTakes(f.type), [f.type]);
   const newIn = (d: Dragged) => (readonly ? [] : picksIn(d, map, takes).filter((id) => id !== f.id && !doc.content.includes(id)));
   const [gapLine, setGapLine] = useState<{ at: JSX.CSSProperties; layer: Element } | null>(null);
   const gapAt = (el: HTMLElement, e: PointerEvent) => insertAt(el, [...el.querySelectorAll("[data-sort]")], e, lines === "list" ? "y" : "grid");
   const intoContent = drops.target("content", {
-    accepts: (d) => newIn(d).length > 0,
+    takes: (d) => (newIn(d).length ? "Add to the content" : null),
     onOver: (_d, e, el) => {
       if (!e || !doc.content.length) { setGapLine(null); return; }
       // A tile that is half scrolled out has its line only where the list is seen.
@@ -254,7 +254,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     },
     onDrop: (d, e, el) => { addContent(newIn(d), gapAt(el, e).index); setGapLine(null); },
   });
-  const ontoStage = drops.target("stage", { accepts: (d) => newIn(d).length > 0, onDrop: (d) => addContent(newIn(d)) });
+  const ontoStage = drops.target("stage", { takes: (d) => (newIn(d).length ? "Add to the content" : null), onDrop: (d) => addContent(newIn(d)) });
   const sortC = useSort("grid", (a, b) => change({ content: moved(doc.content, a, b) }), toTrack);
   const sortL = useSort("y", (a, b) => change({ content: moved(doc.content, a, b) }), toTrack);
 

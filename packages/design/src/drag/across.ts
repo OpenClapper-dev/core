@@ -54,6 +54,9 @@ const arrivals = new Set<(view: View) => void>();
 export function onArrival(cb: (view: View) => void): () => void { arrivals.add(cb); return () => { arrivals.delete(cb); }; }
 export function arrived(view: View) { for (const cb of arrivals) cb(view); }
 
+/** A pointer event once more, as one of `view`, with something of it changed. */
+export const likeEvent = (view: View, e: PointerEvent, but: PointerEventInit): PointerEvent => new view.PointerEvent(e.type, { clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, button: e.button, buttons: e.buttons, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true, ...but });
+
 /** Where a drag's pointer is: the window, and the event in that window's own px. */
 export interface Over { view: View; e: PointerEvent }
 /**
@@ -66,7 +69,7 @@ export function across(from: View, e: PointerEvent): Over {
   for (const [view, page] of [...pages].sort((a, b) => b[1].used - a[1].used)) {
     if (view === from || view.closed || view.document.hidden) continue;
     const at = inPage(point, pageAt(view, page.known), view);
-    if (at) return { view, e: new view.PointerEvent(e.type, { clientX: at.x, clientY: at.y, screenX: e.screenX, screenY: e.screenY, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, button: e.button, buttons: e.buttons, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, bubbles: true }) };
+    if (at) return { view, e: likeEvent(view, e, { clientX: at.x, clientY: at.y }) };
   }
   return { view: from, e };
 }
