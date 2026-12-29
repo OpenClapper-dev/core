@@ -9,15 +9,17 @@ import type { JSX } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  OldFrame, AppIcon, Badge, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Spinner,
-  cx, dockCollapse, dockShow, insertAt, layerOf, moved, ontoTargets, useDropTargets, useSort, type DockLayout, type DockPanel, type Dragged,
+  AppIcon, BAR_GAP, Badge, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Spinner,
+  cx, menuEntries, runEntry, dockCollapse, dockShow, insertAt, layerOf, moved, ontoTargets, useDropTargets, useSort, type Command, type CommandEntry, type CommandMenu, type DockLayout, type DockPanel, type Dragged,
 } from "@openclapper/design";
+import { DrawOptions } from "@openclapper/draw";
 import { allClips, contentTakes, emptyTracks, lengthOf, PICTURE_TYPES, pointingAt, systemDef, tracksOf, tracksRefs, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import { fileSlate, kindOf } from "../fileKinds";
 import { duplicateFile, FILES, openFile, releaseFile as release } from "../fileOps";
 import * as store from "../files";
+import { fileCommands, Frame } from "../Frame";
 import { confirm, contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { useNaming } from "../naming";
@@ -40,7 +42,9 @@ import { Pic } from "../shots/Pic";
 import { see } from "../shots/picture";
 import { ClipPanel } from "../tracks/ClipPanel";
 import { useTracksDoc } from "../tracks/doc";
-import { EditStage, StageBar, StageTools } from "../tracks/EditStage";
+import { useTracksMenus } from "../tracks/commands";
+import { EditStage, StageTools } from "../tracks/EditStage";
+import { Source, StageSplit, useStageMode } from "../tracks/Source";
 import { worldOf } from "../tracks/shown";
 import { clock } from "../tracks/time";
 import { TracksBar, TracksPanel, useScale } from "../tracks/TracksPanel";
@@ -49,7 +53,7 @@ import { usePlaying } from "../tracks/clock";
 import { Editing } from "./SketchApp";
 import { StartScreen } from "./StartScreen";
 import { count } from "../count";
-import { usePrefs } from "../prefs";
+import { useAppView, usePrefs } from "../prefs";
 import type { AppProps } from "./registry";
 import { FileLabel } from "../labels";
 
@@ -106,23 +110,28 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const ro = readonly ? { inert: true, className: "sh-readonly" } : {};
 
   const [tab, setTab] = useState("file");
-  /** A content entry looked at instead of the progression. */
+  /** The content entry looked at in Source. */
   const [preview, setPreview] = useState<string | null>(null);
   const filesSession = useRef<BrowserSession | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
-  const [lines, setLines] = useState("cards");
+  const [lines, setLines] = useAppView<string>("shot", "content", "cards");
+  /** What was chosen last, for the panel beside: the item looked at, or something of the progression. */
+  const [about, setAbout] = useState<"item" | "clip">("clip");
   const [uses, setUses] = useState<FileUse[]>([]);
   useEffect(() => { void api.fetchUses(f.id).then(setUses, () => setUses([])); }, [f.id, f.updated_at]);
   const [panels, setPanels, resetPanels] = usePanels(f.type, shot ? PANELS : PLACE_PANELS);
   const open = (x: FileRec) => openFile(x, map);
   const previewing = preview != null && doc.content.includes(preview) ? preview : null;
-  /** The progression is on the stage: nothing else is looked at or edited there. */
-  const onStage = !!progFile && !previewing && !editing;
+  /** Without a progression there is only what is looked at. */
+  const { mode, setMode, command: stageCommand } = useStageMode("shot", "Progression", !progFile || !!editing);
+  /** The progression is on the stage, alone or beside what is looked at. */
+  const onStage = !!progFile && mode !== "source" && !editing;
+  const itemFirst = !!previewing && (about === "item" || !onStage);
 
   // ---------- The progression ----------
-  const ed = useTracksEditor({ kind: "progression", projectId, file: progFile, world, doc: tracks, readonly, active: active && onStage, onOpen: open, onSketch: (x) => edit(x.id), onSelected: () => { setPreview(null); setTab("entry"); } });
+  const ed = useTracksEditor({ kind: "progression", projectId, file: progFile, world, doc: tracks, readonly, active: active && onStage, onOpen: open, onSketch: (x) => edit(x.id), onSelected: () => { setAbout("clip"); setTab("entry"); } });
   const scale = useScale(ed), playing = usePlaying(ed.clock), clips = allClips(tracks.body);
-  const pickProgression = (id: string) => { setActive(id); setPreview(null); setTab("file"); if (editing) done(); };
+  const pickProgression = (id: string) => { setActive(id); setAbout("clip"); if (mode === "source") setMode("both"); setTab("file"); if (editing) done(); };
 
   // ---------- What the stage shows ----------
   const shown = previewing ?? (!progFile && doc.content.length ? doc.content[0] : null);
@@ -166,7 +175,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     return id;
   };
   /** Files into the progression; without one they start one. */
-  const intoProgression = (ids: string[]) => { setPreview(null); if (progFile) ed.insertFiles(ids); else void newProgressionFile(ids).catch(toastError); };
+  const intoProgression = (ids: string[]) => { if (progFile) ed.insertFiles(ids); else void newProgressionFile(ids).catch(toastError); };
   /** Files into the content at a place, each once. */
   const addContent = (files: string[], at = doc.content.length) => {
     const ids = [...new Set(files)].filter((x) => !doc.content.includes(x));
@@ -201,7 +210,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   useKeys(bind("shot", {
     rename: () => {
       const at = contentRef.current, id = at?.ownerDocument.activeElement?.closest<HTMLElement>("[data-file-id]");
-      const x = map.get((id && at!.contains(id) ? id.dataset.fileId : previewing) ?? "");
+      const x = map.get((id && at!.contains(id) ? id.dataset.fileId : itemFirst ? previewing : null) ?? "");
       if (named(x)) naming.rename(x); else return false;
     },
   }), active);
@@ -251,29 +260,24 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
 
   // ---------- The stage ----------
   const editFile = editing ? map.get(editing) : undefined;
-  const stage = !seen ? (
-    <EmptyState icon={kind.glyph} title={shot ? "A shot with a name only" : `Nothing gathered for this ${kind.label.toLowerCase()} yet`}
+  const add = shot && !readonly && !!progFile ? (id: string) => ed.insertFiles([id]) : undefined;
+  const acts = entry && <>
+    <Button size="sm" variant="quiet" icon="external" title={`Open in ${kindOf(entry.type).label}`} onClick={() => open(entry)}>Open</Button>
+    {entry.type === "sketch" ? <Button size="sm" variant="quiet" icon="edit" onClick={() => edit(entry.id)}>Edit here</Button>
+      : entry.type === "photo" && !readonly && <Button size="sm" variant="quiet" icon="brush" title="Makes a sketch on this photo" onClick={() => void newSketch(entry, previewing ? doc.content.indexOf(previewing) : undefined)}>Draw on this photo</Button>}
+  </>;
+  /** Where there is no picture to look at: nothing gathered yet, or a file that is gone. */
+  const instead = !seen ? (progFile ? undefined : (
+    <div className="sh-stage is-empty"><EmptyState icon={kind.glyph} title={shot ? "A shot with a name only" : `Nothing gathered for this ${kind.label.toLowerCase()} yet`}
       action={<span className="sh-bar"><Button icon="plus" onClick={showFiles}>Add files</Button><Button icon="brush" onClick={() => void newSketch()}>Draw a sketch</Button></span>}>
       {shot ? "Add photos or sketches when there are pictures for it." : "Add photos, floor plans and other files that belong to it."}
-    </EmptyState>
-  ) : seen.missing ? (
-    <EmptyState icon="warning" title={seen.file ? `“${labelOf(seen.file)}” is in the recycle bin` : "This file is gone"}
+    </EmptyState></div>
+  )) : seen.missing ? (
+    <div className="sh-stage is-empty"><EmptyState icon="warning" title={seen.file ? `“${labelOf(seen.file)}” is in the recycle bin` : "This file is gone"}
       action={<span className="sh-bar">{seen.file && <Button icon="history" onClick={() => void store.restore({ project: projectId }, [seen.file!.id]).then(() => toast(`Restored “${labelOf(seen.file!)}”, also everywhere else it was used`, { tone: "info" }), toastError)}>Restore it</Button>}
-        {previewing && <Button variant="quiet" icon="close" onClick={() => removeEntry(doc.content.indexOf(previewing))}>Remove the item</Button>}</span>} />
-  ) : (
-    <>
-      <div className="sh-box" onDblClick={() => entry && (entry.type === "sketch" ? edit(entry.id) : open(entry))}><Pic seen={seen} /></div>
-      <span className="sh-caption">
-        <AppIcon {...fileSlate(entry!)} size={20} />{labelOf(entry!)}{entry!.internal_of && <Badge icon="lock">internal</Badge>}
-      </span>
-      <span className="sh-stageacts">
-        {previewing && progFile && <Button size="sm" icon="slideshow" onClick={() => setPreview(null)}>Back to {progFile.name}</Button>}
-        <Button size="sm" variant="quiet" icon="external" title={`Open in ${kindOf(entry!.type).label}`} onClick={() => open(entry!)}>Open</Button>
-        {entry!.type === "sketch" ? <Button size="sm" icon="edit" onClick={() => edit(entry!.id)}>Edit here</Button>
-          : entry!.type === "photo" && !readonly && <Button size="sm" icon="brush" title="Makes a sketch on this photo" onClick={() => void newSketch(entry!, previewing ? doc.content.indexOf(previewing) : undefined)}>Draw on this photo</Button>}
-      </span>
-    </>
-  );
+        {previewing && <Button variant="quiet" icon="close" onClick={() => removeEntry(doc.content.indexOf(previewing))}>Remove the item</Button>}</span>} /></div>
+  ) : undefined;
+  const source = <Source key={shown ?? ""} x={entry} files={files} map={map} into={progFile?.name ?? ""} add={entry && (isPicture(entry) || entry.type === "collection") ? add : undefined} acts={acts} instead={instead} onOpen={(x) => (x.type === "sketch" ? edit(x.id) : open(x))} />;
 
   // ---------- Side panel: the file of this window ----------
   const defs = readerOf(files).defs;
@@ -321,9 +325,9 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   );
 
   // ---------- Side panel: the selected clips, or the entry looked at ----------
-  const clipFile = !previewing && onStage && ed.one?.file ? map.get(ed.one.file) : undefined, tabFile = previewing ? entry : clipFile && !clipFile.deleted_at ? clipFile : null;
+  const clipFile = !itemFirst && onStage && ed.one?.file ? map.get(ed.one.file) : undefined, tabFile = itemFirst ? entry : clipFile && !clipFile.deleted_at ? clipFile : null;
   const facts = (x: FileRec) => <>{x.type === "photo" && <PhotoFactsSections f={x} map={map} />}<PropertySections projectId={projectId} targets={[x]} defs={defs} files={files} /></>;
-  const entryTab = onStage ? <PropertyList><ClipPanel ed={ed}>{tabFile && facts(tabFile)}</ClipPanel></PropertyList> : !tabFile ? <EmptyState icon="info" title="Nothing selected">Click a clip or an item of the content.</EmptyState> : (
+  const entryTab = onStage && !itemFirst ? <PropertyList><ClipPanel ed={ed}>{tabFile && facts(tabFile)}</ClipPanel></PropertyList> : !tabFile ? <EmptyState icon="info" title="Nothing selected">Click a clip or an item of the content.</EmptyState> : (
     <>
       <header className="sh-head">
         <span className="sh-head__art sh-box"><Pic seen={seen!} /></span>
@@ -334,16 +338,19 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
       <PropertyList key={tabFile.id}>{facts(tabFile)}</PropertyList>
     </>
   );
-  const entryLabel = onStage ? (ed.chosen.length > 1 ? count(ed.chosen.length, "clip") : ed.chosen.length ? "Clip" : "Stage") : tabFile && labelOf(tabFile);
+  const entryLabel = onStage && !itemFirst ? (ed.chosen.length > 1 ? count(ed.chosen.length, "clip") : ed.chosen.length ? "Clip" : "Stage") : tabFile && labelOf(tabFile);
 
   // ---------- The progression panel ----------
+  const progressionCommands = (p: FileRec): CommandEntry[] => [
+    { id: "progression-rename", label: "Rename", icon: "edit", disabled: readonly, button: false, run: () => { setPanels(dockShow(panels, "content")); naming.rename(p); } },
+    { id: "progression-thumb", label: "Use as thumbnail", icon: "image", disabled: readonly || cover?.to === p.id || !clips.length, run: () => toTop(p.id) },
+    { id: "progression-copy", label: "Duplicate", icon: "copy", disabled: readonly, button: false, run: () => void duplicateProgression(p) }, "-",
+    { id: "progression-remove", label: "Delete…", icon: "trash", danger: true, disabled: readonly, button: false, run: () => void removeProgression(p) },
+  ];
+  const progMenu = progFile ? menuEntries([{ heading: "Progressions of this shot" }, { id: "go", label: "Progression", inline: true, value: progFile.id, pick: pickProgression, options: progs.map((x) => ({ value: x.id, label: x.name })) }, "-", { id: "new", label: "New progression", icon: "plus", disabled: readonly, run: () => void newProgressionFile().catch(toastError) }, ...progressionCommands(progFile)]) : [];
   const progHead = progFile && (
     <div className="sh-row pg-head">
-      <DropdownMenu size="sm" variant="secondary" icon="slideshow" label={progFile.name} items={[
-        { heading: "Progressions of this shot" }, ...progs.map((x) => ({ id: `go:${x.id}`, label: x.name, checked: x.id === progFile.id })), { separator: true as const },
-        { id: "new", label: "New progression", icon: "plus" as const, disabled: readonly }, { id: "rename", label: "Rename", icon: "edit" as const, disabled: readonly },
-        { id: "thumb", label: "Use as thumbnail", icon: "image" as const, disabled: readonly || cover?.to === progFile.id || !clips.length }, { id: "dup", label: "Duplicate", icon: "copy" as const, disabled: readonly }, { id: "del", label: "Delete…", icon: "trash" as const, danger: true, disabled: readonly },
-      ]} onSelect={(a) => (a.startsWith("go:") ? pickProgression(a.slice(3)) : a === "new" ? void newProgressionFile().catch(toastError) : a === "rename" ? naming.rename(progFile) : a === "thumb" ? toTop(progFile.id) : a === "dup" ? void duplicateProgression(progFile) : void removeProgression(progFile))} />
+      <DropdownMenu size="sm" variant="secondary" icon="slideshow" label={progFile.name} items={progMenu} onSelect={(id) => runEntry(progMenu, id)} />
       <TracksBar ed={ed} at={scale} />
     </div>
   );
@@ -400,7 +407,8 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     ed.clock.pause();
     const x = map.get(id);
     if (x?.type === "progression" && !x.deleted_at) { pickProgression(id); return; }
-    setPreview(id); setTab("entry");
+    setPreview(id); setAbout("item"); setTab("entry");
+    if (progFile && mode === "programme") setMode("both");
     if (editing) { if (x?.type === "sketch") setEditing(id); else done(); }
   };
   const openEntry = (id: string) => { const x = map.get(id); if (x && !x.deleted_at) { if (x.type === "progression") pickProgression(id); else if (x.type === "sketch") edit(id); else open(x); } };
@@ -429,7 +437,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
         onContextMenu={(e) => { e.preventDefault(); if (!readonly) contextMenu(e, [{ id: "list", label: "List it in the content", icon: "plus", run: () => change((c) => ({ content: [...c.content, id] })) }, named(x) && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("shot", "rename"), run: () => naming.rename(x) }]); }}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button>; })}</div>
     </details>
   );
-  const isCur = (id: string) => (map.get(id)?.type === "progression" ? id === progFile?.id : previewing === id);
+  const isCur = (id: string) => (map.get(id)?.type === "progression" ? id === progFile?.id : previewing === id && (!progFile || mode !== "programme"));
   const contentBody = !doc.content.length && !through.length ? <p className="sh-note">Nothing yet. Add photos, sketches or progressions.</p> : lines === "list" ? (
     <>
       <ul className="sh-lines">
@@ -474,17 +482,34 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     // Without a progression there is nothing to draw on.
     ...(shot && progFile ? [{ id: "tools", title: "Tools", icon: "brush" as const, slim: true, body: onStage ? <StageTools ed={ed} /> : null }] : []),
     { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={filesTargets} takes={shot ? "photos and sketches; compositions in a progression" : undefined} disabled={readonly} session={filesSession} /> },
-    { id: "props", title: "Properties", icon: "info", body: <div className="sh-side"><div className="sh-tabs"><Segmented label="Side panel" value={entryLabel ? tab : "file"} onChange={setTab} options={[{ value: "file", label: kind.label, icon: kind.glyph }, ...(entryLabel ? [{ value: "entry", label: entryLabel, icon: onStage ? (ed.chosen.length ? "film" as const : "aspect" as const) : kindOf(tabFile!.type).glyph }] : [])]} /></div>{tab === "entry" && entryLabel ? entryTab : fileTab}</div> },
+    { id: "props", title: "Properties", icon: "info", body: <div className="sh-side"><div className="sh-tabs"><Segmented label="Side panel" value={entryLabel ? tab : "file"} onChange={setTab} options={[{ value: "file", label: kind.label, icon: kind.glyph }, ...(entryLabel ? [{ value: "entry", label: entryLabel, icon: onStage && !itemFirst ? (ed.chosen.length ? "film" as const : "aspect" as const) : kindOf(tabFile!.type).glyph }] : [])]} /></div>{tab === "entry" && entryLabel ? entryTab : fileTab}</div> },
     ...(shot ? [{ id: "prog", title: "Progression", icon: "slideshow" as const, actions: progHead || undefined, body: progBody }] : []),
     { id: "content", title: "Content", icon: "files", actions: contentActions, body: <div ref={contentRef} className={cx("sh-content", drops.over === "content" && "is-drop")} {...intoContent}>{contentBody}</div> },
   ];
 
+  const tk = useTracksMenus(ed, scale, !onStage);
+  const view: Command = { id: "content-as", label: "Content as", inline: true, value: lines, pick: setLines, options: [{ value: "cards", icon: "grid", label: "Content as cards" }, { value: "list", icon: "list", label: "Content as rows" }] };
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      { id: "add-files", label: "Add files", icon: "plus", disabled: readonly, button: { text: true }, run: showFiles },
+      { id: "new-sketch", label: "New sketch", icon: "brush", disabled: readonly, button: { text: true }, run: () => void newSketch() },
+      shot && { id: "new-progression", label: "New progression", icon: "slideshow", disabled: readonly, run: () => void newProgressionFile().catch(toastError) },
+      shot && { id: "progression", label: "Progression", disabled: !progFile, items: [
+        progs.length > 1 && { id: "progression-now", label: "Which", inline: true, button: false, value: progFile?.id, pick: pickProgression, options: progs.map((x) => ({ value: x.id, label: x.name })) }, "-",
+        ...(progFile ? progressionCommands(progFile) : []),
+      ] },
+      ...fileCommands({ duplicate: () => void flush().then(() => duplicateFile(f)), bin: () => void binIt() }),
+    ] },
+    ...(shot ? [{ id: "edit", label: "Edit", entries: tk.edit }] : []),
+    { id: "view", label: "View", entries: [...(shot ? [stageCommand, "-" as const, ...tk.zoom, "-" as const] : []), view] },
+    ...(shot ? [tk.clip, tk.playback] : []),
+  ];
   return (
-    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined).catch(toastError)}
+    <Frame app={f.type} slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined)} menus={menus}
       lock={shot ? <LockControl what="shot" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} /> : undefined}
       saved={shot && progFile && lock.editing ? <SavedMark state={tracks.saved} /> : undefined}
-      tools={onStage ? <StageBar ed={ed} /> : undefined}
-      menu={[{ id: "dup", label: "Duplicate", icon: "copy", run: () => void flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin…", icon: "trash", danger: true, run: () => void binIt() }]}
+      bar={shot ? ["undo", "redo", "stage-zoom-out", "stage-fit", "stage-zoom-in", BAR_GAP, "stage"] : ["add-files", "new-sketch"]}
+      options={onStage && !readonly ? <DrawOptions draw={ed.draw} /> : undefined}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zones: editing ? ["bottom"] : undefined, oneSide: true, zoneSizes: { left: 540, right: 340, bottom: shot ? 300 : 220 } }}
       status={<>{doc.content.length} in the content{through.length > 0 && <>, {through.length} more through progressions</>}{progFile && <> · {progFile.name}: {count(clips.length, "clip")}, {clock(lengthOf(tracks.body))}{ed.sel.length > 0 && <>, <strong>{ed.sel.length} selected</strong></>}</>}{internal.length > 0 && <> · {count(internal.length, "internal file")}</>}{playing && <> · playing</>}{editing && <> · editing <strong>{editFile && labelOf(editFile)}</strong> in place</>}{readonly && <> · read-only{lock.live ? ", live" : ", read again every 5 s"}</>}</>}>
       {editing && editFile ? (
@@ -498,9 +523,11 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
           </div>
           <Editing key={editFile.id} holderRef={sketchHolder} file={editFile} files={files} projectId={projectId} active={active} hosted live={project?.live} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
         </div>
-      ) : onStage ? <EditStage ed={ed} /> : <div className={cx("sh-stage", (!seen || seen.missing) && "is-empty", drops.over === "stage" && "is-drop")} {...ontoStage}>{stage}</div>}
+      ) : (
+        <StageSplit mode={progFile ? mode : "source"} name={progFile?.name ?? ""} source={<div className={cx("sh-stage", "sh-stage--source", drops.over === "stage" && "is-drop")} {...ontoStage}>{source}</div>}><EditStage ed={ed} /></StageSplit>
+      )}
       {gapLine && createPortal(<i className="oc-drop-line" style={gapLine.at} />, gapLine.layer)}
-    </OldFrame>
+    </Frame>
   );
 }
 

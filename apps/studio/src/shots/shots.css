@@ -114,3 +114,5 @@
 .sh-stage.is-empty .sh-bar { flex-wrap: wrap; justify-content: center; }
 .sh-stage.is-drop::after { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 3px var(--accent); pointer-events: none; }
 .sh-noprog.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--marquee); }
+/* Around Source: what is dropped on it goes into the content. */
+.sh-stage--source { display: flex; flex-direction: column; }

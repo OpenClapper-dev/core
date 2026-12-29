@@ -43,15 +43,28 @@ A **stage** with a shape, **tracks** over it, and on them **clips** with a start
 - **Colours** read as on a dark ground in both themes, unless the stage's own colour is a light one (`stageTheme`).
 - The stage zooms with Ctrl + wheel and pans with the wheel or the middle button; Space plays.
 
+### Source and programme (#709, `tracks/Source.tsx`)
+
+View › Stage, also a switch in the bar, says what the stage shows: **Source** (an item looked at), **Master** (in a shot: **Progression**), or **Both** beside each other with a grip between. The choice is kept with the account, for timelines and for shots.
+
+- **A click on an item** of the list shows it in Source: "In use" in a timeline, Content in a shot. With only the programme on the stage it switches to Both. The docked Files panel keeps its own preview and does not feed Source.
+- **A collection, and a shot with a progression**, have a strip of what they hold; ← and → step through it once something in Source was clicked.
+- **Add**, or a drag of the picture, puts it into the programme: a photo of a collection by itself, a shot always whole.
+- In "In use" the number at the row's end goes to the next clip that shows the file.
+
+### The menus
+
+`useTracksMenus` (`tracks/commands.tsx`) has what a timeline and a progression share: Edit, the zoom, and the menus **Clip** and **Playback**. The transport over the tracks belongs to its panel and stays as it is.
+
 ### The tracks
 
 - **One row per track, the front one on top.** Its head: the name (double click or its menu renames), hide, lock, a menu (new tracks, delete); dragged up or down it changes the order. The track in use is marked. The arrow at its left opens a row of keyframes per property.
 - **A clip** is dragged in time and to other tracks (Alt: a copy), its edges are pulled. It is held by the playhead and by other clips' starts and ends (**Snap**; Ctrl held: off); everything else falls on tenths of a second.
-- **Keep together** (on to start with): clips that touch are a sequence. A clip that leaves it closes the gap, one put into it makes room, a longer or shorter one takes along what follows, and the border between two clips moves both. **What lies over a clip goes with it**: a clip on a track further in front that starts over the third photo is still over it when one before gets longer, leaves or comes in (`carried`). It belongs to the clip under its start, on the nearest changed track behind; where two would overlap then, the later one waits. Nothing behind a changed track moves, a locked track stays, and pulling a clip's start carries nothing. Switched off, nothing moves but the clip, which goes where there is room.
+- **Keep together** (on to start with, kept with the account): clips that touch are a sequence. A clip that leaves it closes the gap, one put into it makes room, a longer or shorter one takes along what follows, and the border between two clips moves both. **What lies over a clip goes with it**: a clip on a track further in front that starts over the third photo is still over it when one before gets longer, leaves or comes in (`carried`). It belongs to the clip under its start, on the nearest changed track behind; where two would overlap then, the later one waits. Nothing behind a changed track moves, a locked track stays, and pulling a clip's start carries nothing. Switched off, nothing moves but the clip, which goes where there is room.
 - **Split** (B) cuts the selected clips at the playhead, or all that are under it; both halves keep their keyframes, so nothing changes to look at.
 - **Several**: Shift adds a range, Ctrl one more, a box drawn from an empty place takes what it touches, Ctrl + A all. Cut, copy and paste (at the playhead, on the track in use; also from one window into another; drawn clips go over what is there, on the next track with room, unless "Paste here" names one), Ctrl + D duplicates after them.
 - **The playhead** scrubs on the ruler, steps with ← → (0.1 s, Shift 1 s), goes to the next start or end with ↑ ↓ and to the next keyframe with `,` and `.`. After a press on the stage the arrows move what is selected there instead, and Ctrl + D lays a copy over it.
-- **New clips** last what the account says ("New clips 2.0 s", preference `clipHoldMs`); a shot lasts as long as what it plays. The tracks zoom with the slider or Ctrl + wheel. In a narrow panel (with the Files panel open beside it) the bar keeps its icons and drops the words.
+- **New clips** last what the account says ("New clips 2.0 s", preference `clipHoldMs`; also Clip › Length of new clips); a shot lasts as long as what it plays. The tracks zoom with the slider or Ctrl + wheel. In a narrow panel (with the Files panel open beside it) the bar keeps its icons and drops the words.
 - **Files** come from the docked [Files panel](files.md#the-docked-files-panel-appsstudiosrcfilespaneltsx-568), a Files window or the desktop: dropped on a track they go where the line shows; "Add to …" puts them after the selected clip, else at the playhead. A collection brings its photos.
 
 ### Keyframes
@@ -72,7 +85,7 @@ Nothing selected: the stage's shape and colour. A clip: its file, start and leng
 
 ### Saving, the lock, watching
 
-Changes save 0.6 s after the last one (the toolbar's mark). A timeline has the edit lock and a live room of its own; a progression is saved under its shot's lock and reaches the shot's watchers with each save. Undo and redo: 100 steps, a drag is one; each progression has its own while the window is open.
+Changes save 0.6 s after the last one (the mark in the title bar). A timeline has the edit lock and a live room of its own; a progression is saved under its shot's lock and reaches the shot's watchers with each save. Undo and redo: 100 steps, a drag is one; each progression has its own while the window is open.
 
 ## The Timeline window (`apps/studio/src/apps/TimelineApp.tsx`)
 
@@ -86,4 +99,4 @@ Changes save 0.6 s after the last one (the toolbar's mark). A timeline has the e
 
 ## The master timeline (`apps/studio/src/apps/MasterApp.tsx`, `projects.master`, route `#/timeline/master`)
 
-Every project has one: an ordered list of its timelines (`PUT /api/projects/:id` with `master`, each once), played end to end, each on its own stage. It opens from the Timeline app's start screen and from a timeline's toolbar, which says its place. The strip shows each timeline as pictures of its stage; the Timelines panel has those in the master in order (drag, remove) and those outside it (**Add**, **New timeline**). Only membership and order are set here; there is no edit lock: of two people changing the order at once, the last one wins. A timeline that is gone is skipped.
+Every project has one: an ordered list of its timelines (`PUT /api/projects/:id` with `master`, each once), played end to end, each on its own stage. It opens from the Timeline app's start screen and from a timeline's File menu; its button in the bar says the place. The strip shows each timeline as pictures of its stage; the Timelines panel has those in the master in order (drag, remove) and those outside it (**Add**, **New timeline**). Only membership and order are set here; there is no edit lock: of two people changing the order at once, the last one wins. A timeline that is gone is skipped.

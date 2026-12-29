@@ -7,4 +7,5 @@ export { sheetsFor, type DockSheets } from "./sheets";
 export * from "./SplitView";
 export * from "./StatusBar";
 export * from "./ToolRail";
+export { useGrip } from "./useGrip";
 export * from "./Toolbar";

@@ -19,7 +19,7 @@ import * as store from "../files";
 import { contextMenu, prompt, toast, toastError } from "../hosts";
 import { bind, isTyping, useKeys } from "../keys";
 import { picksIn } from "../picking";
-import { setPrefs, usePrefs } from "../prefs";
+import { setPrefs, useAppView, usePrefs } from "../prefs";
 import { keyFor } from "../shortcuts";
 import { useClock, useRest } from "./clock";
 import type { TracksDoc } from "./doc";
@@ -83,7 +83,7 @@ export function useTracksEditor(o: EditorInput) {
   const clock = useClock(lengthOf(body), o.start), t = useRest(clock);
   const [sel, setSel] = useState<string[]>([]), [keySel, setKeySel] = useState<KeyRef[]>([]), [current, setCurrent] = useState<string | null>(null);
   /** Clips that touch are a sequence: what is done to one moves the others along. */
-  const [together, setTogether] = useState(true);
+  const [together, setTogether] = useAppView("tracks", "together", true), [loop, putLoop] = useState(clock.loop), setLoop = (on: boolean) => { clock.setLoop(on); putLoop(on); };
   /** Whether the stage or the tracks were used last: the arrows are theirs. */
   const area = useRef<"stage" | "tracks">("tracks");
   useImages(body, world);
@@ -309,7 +309,7 @@ export function useTracksEditor(o: EditorInput) {
   const pictures = (d: Dragged) => (readonly ? [] : picksIn(d, world.files, takes));
   return {
     kind, what, file: o.file, doc, body, world, readonly, clock, t, ms, setMs: (v: number) => setPrefs({ clipHoldMs: onStep(v) }), takes, pictures,
-    sel: picked, select, chosen, one, keys, selectKeys, keysAt, shown, plays, inUse, setCurrent, together, setTogether, area, view, draw, objects,
+    sel: picked, select, chosen, one, keys, selectKeys, keysAt, shown, plays, inUse, setCurrent, together, setTogether, loop, setLoop, area, view, draw, objects,
     insertFiles, dropOnStage, addPlaceholder, showIn, remove, split, copy, paste, canPaste: !!board.clips, duplicate, patch, free, moveTo, addTrackAt, chapter, openClip, fileEntries, toStage, detach, gatherable, makeComposition,
     setProp, toggleKey, setHold, removeKeys, toKey, toEdge, seek,
   };
