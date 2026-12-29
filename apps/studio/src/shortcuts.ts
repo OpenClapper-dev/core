@@ -78,6 +78,7 @@ export const SHORTCUTS = [
   { scope: "wm", action: "snapLeft", keys: ["Mod+Alt+ArrowLeft"], label: "Snap the window to the left half" },
   { scope: "wm", action: "snapRight", keys: ["Mod+Alt+ArrowRight"], label: "Snap the window to the right half" },
   { scope: "wm", action: "desktop", keys: ["Mod+Alt+d"], label: "Show the desktop (again: bring the windows back)" },
+  { scope: "wm", action: "menus", keys: ["Alt", "F10"], info: true, label: "To the window's menus, and back (Alt: pressed and let go alone); arrows, a letter, Enter and Esc from there" },
   // ---- Desktops (virtual desktops)
   { scope: "wm", action: "taskView", keys: ["Mod+Alt+v"], label: "Task view: every desktop and its windows" },
   { scope: "wm", action: "deskNext", keys: ["Mod+Alt+Shift+ArrowRight"], label: "Next desktop" },

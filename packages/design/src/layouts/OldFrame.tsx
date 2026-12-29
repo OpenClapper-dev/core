@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
-import { useContext } from "preact/hooks";
+import { useContext, useMemo } from "preact/hooks";
 import { AppIcon, type Slate } from "../os/AppIcon";
+import { WindowBarContext } from "../os/windowBar";
 
 import { TextInput } from "../forms/TextInput";
 import { Dock, PanelsOutContext, type DockProps } from "../layout/Dock";
@@ -65,7 +66,8 @@ export function OldFrame({ slate, name, file, onRename, lock, saved, tools, view
   const pick = (id: string) => { if (id === RESET) reset(); else runEntry(menu, id); };
   // On a screen held sideways height is what is short: the second bar goes into the first.
   const flat = dock?.sheets === "side";
-  const middle = <div className="oc-app__main">{children}</div>;
+  const bar = useContext(WindowBarContext), inside = useMemo(() => bar && { ...bar, inner: true }, [bar]);
+  const middle = <div className="oc-app__main"><WindowBarContext.Provider value={inside}>{children}</WindowBarContext.Provider></div>;
   return (
     <div className={cx("oc-app", className)} {...rest}>
       <Toolbar>

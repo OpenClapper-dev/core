@@ -76,7 +76,7 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
       {/* Customizations (#426): how this project behaves for everyone in it; user policies join here later. */}
       {tab === "customizations" && current && (
         <>
-          <SettingsGroup title="Sketches while someone edits them">
+          <SettingsGroup title="Files while someone edits them">
             <Segmented label="Live updates" value={current.live ?? "realtime"} onChange={(v) => void setLive(current, v as "realtime" | "gradual").catch(toastError)}
               options={[{ value: "realtime", label: "Realtime" }, { value: "gradual", label: "Every 5 seconds" }]} />
             <p className="st-note">{(current.live ?? "realtime") === "realtime"

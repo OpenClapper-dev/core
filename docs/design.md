@@ -37,8 +37,8 @@ Switching:
 
 The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow one rule, at every size. The cards "OS chrome" and "Data" of the specimen app show it.
 
-- **Striped = an app.** The launcher, taskbar pins and tasks, a window's title bar, the task view, apps found by a search, a shortcut to an app, the title of an app's start screen, a window's toolbar while no file is open. Three stripes from 24 px, two wider ones below.
-- **Plain = a file.** List rows, cards, reference chips, desktop files, files found by a search, crumbs and content lists, lists of file types, a window's toolbar with a file open, a file pinned to the taskbar.
+- **Striped = an app.** The launcher, taskbar pins and tasks, the task view, apps found by a search, a shortcut to an app, the title bar of a window while no file is open (a start screen). Three stripes from 24 px, two wider ones below.
+- **Plain = a file.** List rows, cards, reference chips, desktop files, files found by a search, crumbs and content lists, lists of file types, the title bar of a window with a file open, a file pinned to the taskbar.
 - **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (filter, progression) has its own colour, a collection the photo's; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
@@ -69,45 +69,81 @@ Special cases:
 
 ## Windows
 
-Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design` (#540): a toolbar, panels around the middle, a status bar. An app fills its slots and never writes `oc-app`, a `Toolbar` or a `StatusBar` itself. The card "Window frame" of the specimen app (`#/card/window-frame`) shows it.
+Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design` (#540, #709), used through `Frame` (`apps/studio/src/Frame.tsx`), which keeps the bar's buttons with the account. In the window's **title bar** stand the slate (the open file's plain one, the app's striped one while none is open), the name, the menus, and at the end the saved state and the lock. Below it is the **bar** with the buttons the person chose, then the panels around the middle, then the status bar. An app fills the slots and never writes `oc-app`, a `Toolbar` or a `StatusBar` itself. The card "Window frame" of the specimen app (`#/card/window-frame`) shows it.
 
-**The toolbar's places**, always in this order; a place an app has nothing for is left out, never used for something else:
+**An app says once what its window can do**: `menus`, a list of commands by menu (`Command`, `packages/design/src/layouts/commands.ts`): id, label, icon, key, whether it is off or set, what it does. The frame makes the menus, the bar's buttons, View › Toolbar and Panels from it. No app builds a menu bar or a button of the bar by hand.
 
 | Slot | Holds |
 | --- | --- |
-| `slate` | The open file's icon (`fileSlate(file)`), or the app's while no file is open (`appSlate(id)`), never a plain glyph; see "Icons" |
-| `name`, `onRename` | The file's name, a field wherever it can be renamed (blur and Enter save, Esc restores); else the app's name as a title |
-| `lock` | `LockControl`: who edits, Edit, Stop editing, Take over; for a file that is never edited, a badge saying so |
-| `saved` | `SavedMark`: Saved, Changed, Saving…, Not saved, for a file that saves by itself |
-| `tools` | The app's tools, a search |
-| `views` | How the content is shown (cards or table, portrait or landscape) |
-| `action` | The one main action |
-| `menu` | ⋯, always there. The frame adds "Reset panels" when the window has panels. Duplicate and Delete live here, never as toolbar buttons |
+| `slate`, `name` | The open file's icon and name (`fileSlate(file)`), else the app's (`appSlate(id)`) |
+| `onRename` | Saves another name. Without it File › Rename is off |
+| `lock`, `saved` | `LockControl`, or a badge that says why a file is never edited; `SavedMark`: Saved, Changed, Saving…, Not saved |
+| `menus` | Everything the window can do |
+| `bar` | The ids of the commands that are buttons from the start, in their order, `BAR_GAP` before those at the right |
+| `search`, `options` | What is always in the bar: the search; what the tool in hand draws with |
+| `second` | A second bar for a state of the window (a script's review), or for a tool's options on a small screen |
 
-- **A second bar** (`second`) under the toolbar is for a transport or for filters.
+### Menus
+
+**Everything a window can do is in a menu**: every action, every way to show its content, every setting that belongs to this app alone. The bar, a panel's own row and a right-click menu are shorter ways to the same commands, never the only one. What applies to every list of files in every app (rows and cards, type and collection marks, the colour of found text) stays in Settings, as does the taskbar.
+
+| Menu | Holds |
+| --- | --- |
+| File | The file as a whole: New, Import, what is made of it, then `fileCommands`: Rename, Duplicate, Move to the recycle bin. **Close window** is always its last entry; the frame adds it |
+| Edit | Undo and Redo first (`historyCommands`). Then what is done to the content, its own Duplicate and Delete included, and how a click edits (Snap, the tool where the app has no menu for it) |
+| View | How it is shown, never what is in the file: modes, zoom, what is drawn, *Stage*, *Paper*; and **moving through what is open**: the next photo, the scene before, the folder above. There is no Go menu. **Toolbar** is its last entry; the frame adds it |
+| The app's own | At most two, named by a noun after what their commands act on: Clip, Playback, Frame, Format, Lights, Draw. Never after the app |
+| Panels | Always last, made by the frame: one entry per panel with a check mark, then **Reset panels** |
+
+- **Always this order.** A menu an app never fills is left out. One whose entries are all off right now stays, with them off, so the row does not jump.
+- **Off, not gone**, when an entry applies at other times (nothing selected, not editing). Gone only when it can never apply in this window.
+- **An entry** is named as a button would be ([Text](#text)): a verb or a noun, "…" when a dialog asks for more. Its icon is its button's; its key comes from the shortcut table (`keyFor`).
+- **A check mark** stands where an icon would. Setting one keeps the menu open. **One of several** (`options`) has the same mark and closes the menu.
+- **What deletes** is the last of its group, in the danger colour.
+- **When to nest.** A list has about twelve entries at most; more go behind a submenu named by a noun (New ›, Order ›, Element ›). One of several with more than three choices is a submenu named after what is chosen; two or three may stand in the list between lines (`inline`). Two steps in at most, and never a submenu with a single entry.
+- **What View sets is kept** with the account, per app: `useAppView(app, setting, first)` (`prefs.ts`).
+- **Rename** turns the title into a field. A click on the name does nothing: the title bar is what the window is dragged by, and a double click maximises it.
+- **Keys**: Alt (pressed and let go alone) or F10 goes to the first menu and back; ← and → along the row, ↓ or Enter opens, a letter jumps, → goes into a submenu, ← and Esc one step back.
+
+### The bar
+
+- **View › Toolbar** lists what can be a button (a command with an icon or with `options`, unless it says `button: false`), under the menu it comes from; more than ten are one step further in, by menu. What is ticked stands in the bar in the app's order, what the person added after it. Left of the gap is what edits, right of it how it is shown and the one main action.
+- Each app has its own first choice, few buttons. The person's is kept with the account under the app's id (in the phone app apart, `<app>-phone`); only what differs is kept. **Reset the toolbar** brings the app's back.
+- **A bar with nothing in it is not drawn**, and one too full for its window wraps. There is no ⋯.
+- **A panel's own row** (the transport of Tracks) belongs to the panel and is not chosen; its commands are in the menus too.
+
+### Where there is no such title bar
+
+- **A narrow window**: the menus fold into one button after the name, each a submenu, as soon as the row no longer fits beside the name and the lock.
+- **A detached panel's window** has no menus: its commands are its window's.
+- **An editor in the phone app** has no window: the menu button is the first thing in its bar, and its menu shows one list at a time (`DrillMenu`).
+- **An editor inside another window's middle** (a sketch edited in a shot) has a bar of its own with a menu button; the title bar stays the outer window's.
+
+### Panels
+
 - **Panels** (`dock`): a list of the app's files is a panel at the left, not a fixed sidebar; what is chosen is a panel at the right, always titled **Properties** with the `info` glyph; things over time (lanes, a shooting day) are a panel at the bottom. The person moves any of them: to the left, the right, above or below the middle, beside another panel or into its tabs.
 - **The status bar** (`status`) is in every window: a count, the selection, facts about what is open.
 - **Two wide sides** (`dock.oneSide`; a number is the width the middle needs): a window with the docked Files panel has too little room for both of its sides when it is narrow. Only the one opened last is then open, the other folds to its rail and comes back when there is room; the middle always keeps some. `onSqueezed` tells which panels are folded that way.
+- **A panel can be hidden** (Panels): nothing of it shows then, no rail and no tab, detached or not. Its place is kept (`DockLayout.hidden`), and `dockShow` brings it back, so a button that opens a panel always works. Reset panels shows all of them.
 - **Where the panels sit** is kept with the account under the app's id: `usePanels(app, initial, variant?)` (`apps/studio/src/panels.ts`) hands `dock` its layout, setter and reset. `Dock` itself is controlled and keeps nothing.
 - **Detached panels** (#567): the button in a panel's head, or dragging it out of its window, gives it a window of its own ("Files – First cut"). An app does nothing for it: `Dock` still draws the panel, only elsewhere (`PanelsOutContext`, given by the Studio's window manager; without it, as in the phone app, nothing is detached). The layout keeps the panel's place. `dockShow(layout, id)` brings a detached panel's window to the front, so a button that opens a panel works in both cases. What a panel shows is made anew when it is detached or docked, so what must stay is kept outside it (the docked Files panel's `session`). A dock inside another one's middle (a sketch edited in a shot) has panels of its own.
 
 | Case | Use |
 | --- | --- |
-| An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
-| A form of settings | `SettingsLayout`: no toolbar, no status bar |
+| An app window | `Frame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
+| A form of settings | `SettingsLayout` in `Frame` |
 | Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
-| Sketch | Not on the frame yet: it moves when it is rebuilt. `EditorLayout` exists for the sketch; nothing new uses it, nor `BrowserLayout` |
 
 ### On a small screen
 
 An editor that also stands alone in the phone app's web view (`apps/studio/src/embed.tsx`: the sketch, the board, a photo's framing) keeps its parts and changes their shape:
 
-- **Panels are sheets** (`dock.sheets`, for `AppFrame` and `EditorLayout`) on a page narrower than 900 px (`sheetsFor`): the middle has the whole width, the slim panel (the tools) is a strip with every tool in sight, the others are buttons that open **one panel at a time**. On an upright screen the sheet opens below the middle and is pulled by its head (a list, `tall`, opens taller; pulled down it closes); on one held sideways it opens beside it and the second bar goes into the first. The middle gives way, so what was in the centre of the view stays there. It goes by the screen's shape, not the page's, so the keyboard moves nothing.
+- **Panels are sheets** (`dock.sheets`) on a page narrower than 900 px (`sheetsFor`): the middle has the whole width, the slim panel (the tools) is a strip with every tool in sight, the others are buttons that open **one panel at a time**. On an upright screen the sheet opens below the middle and is pulled by its head (a list, `tall`, opens taller; pulled down it closes); on one held sideways it opens beside it and the second bar goes into the first. The middle gives way, so what was in the centre of the view stays there. It goes by the screen's shape, not the page's, so the keyboard moves nothing.
 - **What brings up a panel** is still `dockShow`. Selecting something does not: with one panel at a time it is the person who changes it. A file that was asked for ("Choose the file in the Files panel") opens Files, and the choice goes back to where it was asked.
 - **The arrangement** comes from `useEditorPanels` (`panels.ts`): in the phone app one of its own, as sheets always the same at first (closed; the framing on an upright screen with its list of frames) and never kept.
-- **Sizes for a finger**: `data-touch` on `<html>` raises the heights of controls, rows and bars (`base.css`). Nothing sets a size of its own for the phone. Keys are not shown in menus there.
+- **Sizes for a finger**: `data-touch` on `<html>` raises the heights of controls, rows and bars (`base.css`). Nothing sets a size of its own for the phone. Keys are not shown in the menus of a bar there.
 - **Android's back** closes the innermost thing that is open in the page, a menu or a list before the sheet it was opened from, and only then the editor. What lies over a page registers with `useStepBack(close)` (`Floating`, `ContextMenu`, `Dialog`, the sheets and the stencil picker do); the app asks the page (`openclapperBack`, `embed.tsx`). The header's back leaves at once.
-- **`hosted`** leaves out the file's icon and name, which the app's header has. A page there has no other window: `openFile` asks the app (`elsewhere.ts`), and what it has no page for is not offered (`opensHere`).
+- **There is no title bar**: the app's header names the file, the menus are behind the bar's first button. A page there has no other window: `openFile` asks the app (`elsewhere.ts`), and what it has no page for is not offered (`opensHere`).
 - **A list of draggable rows** scrolls under a finger (`touch-action: pan-y` on the Layers rows); its order is changed with the arrows.
 
 ### The file browser
@@ -201,7 +237,7 @@ A field whose value goes to the server never sends a request per key or per poin
 
 ## Menus
 
-A menu is a `DropdownMenu` (a button's), or `contextMenu` of the Studio (`hosts.tsx`: at the pointer or a point). Its entries are `MenuEntry` of `@openclapper/design` everywhere, also in a frame's ⋯: a label, an icon, its key, `run`, or `items` for a submenu (#709). An `id` is its own in the whole menu.
+A menu is a `DropdownMenu` (a button's), or `contextMenu` of the Studio (`hosts.tsx`: at the pointer or a point). Its entries are `MenuEntry` of `@openclapper/design` everywhere, also what a frame makes of an app's commands: a label, an icon, its key, `run`, or `items` for a submenu (#709). An `id` is its own in the whole menu.
 
 - **When it is nested**: a menu longer than about a dozen entries groups some of them into submenus, named by a noun or a command that goes on in them: New ›, Breakdown ›, Move to ›. What belongs together goes together; a rest that is only long is no group. A shorter menu stays flat.
 - **Two steps in at most**: New › Breakdown › Scene.

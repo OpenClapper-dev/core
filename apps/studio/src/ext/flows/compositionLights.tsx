@@ -2,7 +2,7 @@
 // light is moved and turned on the drawing, no more; it names the device it drives. In a template it is a slot that each
 // instance fills in its form. The devices are the account's.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { Button, cx, DropdownMenu, EmptyState, PropertyLine, PropertyRow, PropertySection, Segmented, Select, Slider, TextInput } from "@openclapper/design";
+import { Button, cx, EmptyState, PropertyLine, PropertyRow, PropertySection, Segmented, Select, Slider, TextInput } from "@openclapper/design";
 import { angleTo, inSteps, newId, norm, ObjectView, toEdit, toPx } from "@openclapper/draw";
 import { CATALOGUE, compareNames, modelOf } from "@openclapper/ext-hardware";
 import { BEAM_MAX, BEAM_MIN, beamAngleOf, COMP_LIGHTS_MAX, devicesOf, isBlank, isCeiling, keptLights, LIGHTS_PART, lightsOf, programmed, round, tracksOfLight, TRACK_COLORS, widgetShape, type CompLight, type LightData, type StageMount } from "@openclapper/ext-flows";
@@ -136,7 +136,7 @@ function useLights(ctx: PartContext): PartView {
   const beam = light ? light.angle ?? beamAngleOf(widgetShape(light.model)) : 0;
   return {
     over,
-    tools: editing ? <DropdownMenu size="sm" variant="secondary" icon="light-fixture" label="Add a light" items={LIGHTS.map((m) => ({ id: m.id, label: `${m.brand} ${m.model}` }))} onSelect={add} /> : undefined,
+    adds: inst ? undefined : { id: "add-light", label: "Add a light", icon: "light-fixture", disabled: !editing, button: { text: true }, items: LIGHTS.map((m) => ({ id: `add-light-${m.id}`, label: `${m.brand} ${m.model}`, run: () => add(m.id) })) },
     panel: {
       id: "lights", title: `Lights · ${kept.lights.length}`, icon: "light-fixture",
       body: rows.length || removed ? <>{rows.length > 0 && <ul className="cp-list">{rows}</ul>}{removed}</> : <EmptyState icon="light-fixture" title="No lights">{inst ? "The template has none." : "Add a light above: in a flow each one is a track."}</EmptyState>,

@@ -465,7 +465,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
   const fromDevice = hosted && <input ref={chooser} type="file" accept="image/*" multiple hidden onChange={(e) => { const el = e.currentTarget; pasted.add([...(el.files ?? [])]); el.value = ""; }} />;
   const menus: CommandMenu[] = [
     { id: "file", label: "File", entries: [hosted && { id: "image", label: "Add pictures from this device…", icon: "image", disabled: locked, run: () => chooser.current?.click() }, ...fileCommands(file)] },
-    drawEdit("board", draw, undo, redo),
+    drawEdit("board", draw, locked ? undefined : undo, locked ? undefined : redo),
     { id: "view", label: "View", entries: [
       ...drawZoom("board", view, "Show everything", true),
       { id: "to-selection", label: "Show the selected objects", icon: "crosshair", kbd: keyFor("board", "toSelection"), disabled: !draw.ids.length, run: () => void toSelection() }, "-",

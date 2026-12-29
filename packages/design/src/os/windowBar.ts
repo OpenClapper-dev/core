@@ -10,6 +10,8 @@ export interface WindowBar {
   el: HTMLElement | null;
   /** The window has the focus: Alt and F10 are for its menus. */
   active: boolean;
+  /** This frame stands inside another one (a sketch edited in a shot's window): the title bar is the outer one's, and its menus are behind a button of its own bar. */
+  inner?: boolean;
   /** The icon as the window manager draws it, with its mark. */
   icon: (slate: Slate) => ComponentChildren;
   /** Closes the window, with its key. */

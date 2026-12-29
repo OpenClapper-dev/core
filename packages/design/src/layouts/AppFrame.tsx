@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import { createPortal } from "preact/compat";
-import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { type Slate } from "../os/AppIcon";
 import { WindowBarContext, type WindowBar } from "../os/windowBar";
 
@@ -93,8 +93,9 @@ function TitleBar({ bar, slate, name, naming, onName, onRename, checkName, menus
 }
 
 export function AppFrame({ slate, name, onRename, checkName, lock, saved, menus, toolbar, search, options, second, dock, status, children, className, ...rest }: AppFrameProps) {
-  const bar = useContext(WindowBarContext), outside = useContext(PanelsOutContext), [naming, setNaming] = useState(false);
+  const around = useContext(WindowBarContext), bar = around?.inner ? null : around, outside = useContext(PanelsOutContext), [naming, setNaming] = useState(false);
   useLayoutEffect(() => bar?.take(), []);
+  const inside = useMemo(() => around && { ...around, inner: true }, [around]);
   const { onReset, ...panels } = dock ?? {};
   // Those that are detached are the app's own again too.
   const reset = () => { onReset?.(); for (const id of outside?.out.keys() ?? []) outside!.dock(id); };
@@ -102,18 +103,18 @@ export function AppFrame({ slate, name, onRename, checkName, lock, saved, menus,
   const all = windowMenus(menus, {
     rename: bar && { run: () => setNaming(true), disabled: !onRename }, close: bar?.close,
     toolbar: toolbar && { ...toolbar, always: [search != null && "The search", options != null && "The tool's options", saved != null && "The saved state", lock != null && "The lock"].filter((x) => x !== false) },
-    panels: dock?.panels.length ? { list: dock.panels.map((p) => ({ id: p.id, title: p.title, shown: !dockHidden(dock.layout, p.id) })), toggle, reset } : undefined,
+    panels: dock?.panels.length ? { list: dock.panels.map((p) => ({ id: p.id, title: p.title.replace(/ · .*$/, ""), shown: !dockHidden(dock.layout, p.id) })), toggle, reset } : undefined,
   });
   const shown: BarMenu[] = all.map((m) => ({ id: m.id, label: m.label, items: menuEntries(m.entries) }));
   const { left, right } = toolbar ? barOf(toolsOf(all), toolbar.first, toolbar.choice) : { left: [], right: [] };
   // On a screen held sideways height is what is short: the second bar goes into the first.
   const flat = dock?.sheets === "side" ? second : null, filled = left.length + right.length > 0 || search != null || options != null || flat != null;
-  const middle = <div className="oc-app__main">{children}</div>;
+  const middle = <div className="oc-app__main"><WindowBarContext.Provider value={inside}>{children}</WindowBarContext.Provider></div>;
   return (
     <div className={cx("oc-app", className)} {...rest}>
       {bar?.el && createPortal(<TitleBar bar={bar} slate={slate} name={name} naming={naming} onName={() => setNaming(false)} onRename={onRename} checkName={checkName} menus={shown} saved={saved} lock={lock} />, bar.el)}
       {(filled || !bar) && <Toolbar className="oc-toolbar--wraps" onMouseDown={keepCaret}>
-        {!bar && <><DrillMenu menus={shown} />{lock}{saved}</>}
+        {!bar && <>{around ? <MenuBar menus={shown} folded active={false} /> : <DrillMenu menus={shown} />}{lock}{saved}</>}
         <Tools list={left} />
         {search}
         {options}

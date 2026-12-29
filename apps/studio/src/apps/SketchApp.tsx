@@ -17,11 +17,13 @@ import { picksIn } from "../picking";
 import { SketchEditor } from "../sketch/SketchEditor";
 import { baseOf } from "../sketch/base";
 import { renderSketch } from "../sketch/render";
-import { loadFiles, saveFile, useRoot } from "../files";
+import { binFiles, duplicateFile } from "../fileOps";
+import { loadFiles, rename, saveFile, useRoot } from "../files";
+import { fileCommands } from "../Frame";
 import { toastError } from "../hosts";
 import { anyShown, main } from "../pages";
 import { usePeople } from "../people";
-import { useProjects } from "../projects";
+import { setLive, useProjects } from "../projects";
 import { useUser } from "../user";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
@@ -54,7 +56,7 @@ export function SketchApp(p: AppProps) {
   return p.win.resource?.type === "sketch" ? <SketchView {...p} /> : <StartScreen winId={p.win.id} projectId={p.projectId} type="sketch" setTitle={p.setTitle} setRoute={p.setRoute} />;
 }
 
-function SketchView({ win, projectId, setTitle, setRoute, focused }: AppProps) {
+function SketchView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
   const id = win.resource?.type === "sketch" ? win.resource.id : null;
   const { files, bin } = useRoot({ project: projectId });
   const file = id ? files?.find((f) => f.id === id) : undefined;
@@ -65,10 +67,10 @@ function SketchView({ win, projectId, setTitle, setRoute, focused }: AppProps) {
   useEffect(() => { setTitle(file ? file.name : "Sketch"); setRoute(id ?? ""); }, [file?.name, id]);
   if (!files) return <div className="st-center"><Spinner /></div>;
   if (!file || file.deleted_at) return <EmptyState icon="brush" title="This sketch is gone">It was deleted or moved to the recycle bin.</EmptyState>;
-  return <Editing key={file.id} live={project?.live} active={focused} file={file} files={files} bin={bin ?? []} projectId={projectId} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={(u) => (u === me?.id ? "You" : people.get(u) ?? "Someone")} />;
+  return <Editing key={file.id} live={project?.live} active={focused} file={file} files={files} bin={bin ?? []} close={close} projectId={projectId} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={(u) => (u === me?.id ? "You" : people.get(u) ?? "Someone")} />;
 }
 
-export function Editing({ file, files, bin = NO_FILES, projectId, me, nameOf, active, hosted, alone, sheets, live, holderRef }: { file: FileRec; files: FileRec[]; /** The recycle bin, where a composition placed in it may be. */ bin?: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; /** Alone in the phone's web view; on a small screen with its panels as `sheets`. */ alone?: boolean; sheets?: DockSheets; live?: api.LiveUpdates; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
+export function Editing({ file, files, bin = NO_FILES, projectId, me, nameOf, active, hosted, alone, sheets, live, holderRef, close }: { /** Closes its window, where it has one of its own: its File menu names, copies and deletes the sketch. */ close?: () => void; file: FileRec; files: FileRec[]; /** The recycle bin, where a composition placed in it may be. */ bin?: FileRec[]; projectId: string; me: { id: string; name: string }; nameOf: (u: string) => string; active: boolean; hosted?: boolean; /** Alone in the phone's web view; on a small screen with its panels as `sheets`. */ alone?: boolean; sheets?: DockSheets; live?: api.LiveUpdates; /** Told the lock's token, for what the host saves on this sketch meanwhile (its name). */ holderRef?: { current: string | null } }) {
   // The window's own token for the lock: a second window of the same person is someone else.
   const holder = useMemo(() => `w${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`, []);
   if (holderRef) holderRef.current = holder;
@@ -252,6 +254,8 @@ export function Editing({ file, files, bin = NO_FILES, projectId, me, nameOf, ac
   }
   const schedule = () => { setStatus("waiting"); if (pending.current) clearTimeout(pending.current); pending.current = setTimeout(() => void save(), SAVE_AFTER_MS); };
 
+  /** What waits is saved now. */
+  const flush = async () => { if (pending.current) { clearTimeout(pending.current); await save(); } else await saving.current; };
   const show = (to: Doc) => { apply(to.doc, to.baseId); tick((n) => n + 1); schedule(); send({ doc: true }); };
   const change = (b: SketchBody, baseId = latest.current.baseId) => {
     if (!held.current) return;
@@ -270,14 +274,18 @@ export function Editing({ file, files, bin = NO_FILES, projectId, me, nameOf, ac
         { id: "place", where: "the sketch", takes: PLACES, again: true, used: (id) => doc.objects.filter((o) => o.kind === "file" && o.file === id).length, add: (ids) => addPlaced.current?.(ids) }]} />,
     in: (d: Dragged) => { const ids = picksIn(d, byId, ["photo"]); return ids.length === 1 ? ids[0] : null; },
   };
+  const project = useProjects().list?.find((p) => p.id === projectId);
+  // The project's, so the same for everyone in it and for every file that is watched; set here, where it shows most.
+  const more = project ? [{ id: "live", label: "Live updates in this project", button: false, value: project.live ?? "realtime", pick: (v: string) => void setLive(project, v as "realtime" | "gradual").catch(toastError), options: [{ value: "realtime", label: "Realtime" }, { value: "gradual", label: "Every 5 seconds" }] }] : [];
   return (
     <>
       <SketchEditor page={page} body={doc} steps={steps} base={base} photos={photos} around={around}
-        onChange={change} onBase={setBase} active={active} hosted={hosted} alone={alone} sheets={sheets} title={file.name} me={me} nameOf={nameOf}
+        onChange={change} onBase={setBase} active={active} hosted={hosted} alone={alone} sheets={sheets} me={me} nameOf={nameOf}
         access={editing ? { editing: true, onStop: () => void stop() } : { editing: false, by: lockedBy && nameOf(lockedBy), onEdit: () => void take(), onTakeOver: () => void take(true) }}
         onDraft={(d) => send({ draft: d })} remoteDraft={editing ? null : remoteDraft}
         undo={{ can: history.canUndo, run: () => jump(history.undo(latest.current)) }} redo={{ can: history.canRedo, run: () => jump(history.redo(latest.current)) }}
-        status={status === "saving" ? "Saving…" : status === "waiting" ? "Changed" : status === "failed" ? <strong>Not saved</strong> : !editing ? (connected ? "Read-only, live" : "Read-only · updated every 5 s") : connected ? "Saved · live" : "Saved"} />
+        saved={status === "waiting" ? "changed" : status === "failed" ? "unsaved" : status} status={!editing && (connected ? "read-only, live" : "read-only, read again every 5 s")}
+        onRename={editing ? (to) => rename(file, to, holder) : undefined} file={close && fileCommands({ duplicate: () => void flush().then(() => duplicateFile(file)), bin: () => void flush().then(() => binFiles({ project: projectId }, [file])).then((gone) => { if (gone) close(); }) })} more={more} />
     </>
   );
 }

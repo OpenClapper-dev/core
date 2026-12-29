@@ -120,6 +120,9 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
     && Object.entries(l).every(([zone, n]) => (zone === "front" ? oneOf(n, ["left", "right"]) : zone === "hidden" ? Array.isArray(n) && n.length <= 40 && n.every((p) => typeof p === "string" && p.length <= 40) : oneOf(zone, ["left", "right", "top", "bottom"]) && (n === null || dockNode(n))))),
   // The buttons of the apps' bars (#709): by the app's id, what a person set or took away, by the command's id.
   toolbars: (v) => isRecord(v) && Object.keys(v).length <= 60 && Object.entries(v).every(([app, c]) => APP_ID.test(app) && isRecord(c) && Object.keys(c).length <= 200 && Object.entries(c).every(([id, on]) => /^[A-Za-z0-9._-]{1,60}$/.test(id) && typeof on === "boolean")),
+  // How an app shows its content (#709), set in its View menu: by the app's id, then by the setting.
+  views: (v) => isRecord(v) && Object.keys(v).length <= 60 && Object.entries(v).every(([app, s]) => APP_ID.test(app) && isRecord(s) && Object.keys(s).length <= 60
+    && Object.entries(s).every(([k, x]) => /^[A-Za-z0-9._-]{1,40}$/.test(k) && (typeof x === "boolean" || (typeof x === "number" && Number.isFinite(x)) || (typeof x === "string" && x.length <= 80)))),
   // The taskbar's pins per project: apps by id, files by id.
   pins: (v) => isRecord(v) && Object.entries(v).every(([project, list]) => UUID.test(project) && Array.isArray(list) && list.length <= 60
     && list.every((p) => isRecord(p) && Object.keys(p).length === 1 && (typeof p.app === "string" ? APP_ID.test(p.app) : typeof p.file === "string" && UUID.test(p.file)))),

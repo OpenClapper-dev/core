@@ -29,6 +29,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + Alt + ← | Snap the window to the left half |
 | Ctrl + Alt + → | Snap the window to the right half |
 | Ctrl + Alt + D | Show the desktop (again: bring the windows back) |
+| Alt / F10 | To the window's menus, and back (Alt: pressed and let go alone); arrows, a letter, Enter and Esc from there |
 | Ctrl + Alt + V | Task view: every desktop and its windows |
 | Ctrl + Alt + Shift + → | Next desktop |
 | Ctrl + Alt + Shift + ← | Previous desktop |
