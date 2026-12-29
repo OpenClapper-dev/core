@@ -5,7 +5,7 @@ import { L, Pair } from "../../kit";
 
 const SIZES = [16, 20, 24, 32, 48];
 /** Apps, and what each opens: the same glyph and colour, striped and plain. */
-const KINDS: [string, string, IconName, number][] = [["Files", "Folder", "folder", 5], ["Shot", "Shot 012", "slate", 1], ["Sketch", "Sketch 019", "brush", 7], ["Timeline", "Day 1", "timeline", 6], ["Settings", "Naming", "settings", 0], ["Recycle bin", "", "trash", 12]];
+const KINDS: [string, string, IconName, number][] = [["Files", "Folder", "folder", 5], ["Shot", "Shot 012", "slate", 1], ["Sketch", "Sketch 019", "brush", 7], ["Timeline", "Day 1", "tracks", 6], ["Settings", "Naming", "settings", 0], ["Recycle bin", "", "trash", 12]];
 
 const ai = (g: IconName, c: number, s?: number) => <AppIcon kind="app" glyph={g} color={c} size={s || 16} />;
 
