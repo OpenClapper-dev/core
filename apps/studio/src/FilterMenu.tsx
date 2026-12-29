@@ -53,7 +53,7 @@ export function FilterMenu({ filter, fields, types, ready = [], filters, matchin
   const toggle = (type: string) => onTypes(filter.types.includes(type) ? filter.types.filter((t) => t !== type) : [...filter.types, type]);
   return (
     <>
-      <Popover open={open} onOpenChange={setOpen} maxWidth={620} trigger={<Button size="sm" variant={on ? "secondary" : "quiet"} icon="filter" selected={open || undefined} aria-label="Filter" aria-haspopup="dialog" aria-expanded={open}><span className="st-wide">Filter</span></Button>}>
+      <Popover open={open} onOpenChange={setOpen} maxWidth={620} trigger={<Button size="sm" variant={on ? "secondary" : "quiet"} icon="filter" aria-label="Filter" aria-haspopup="dialog" aria-expanded={open}><span className="st-wide">Filter</span></Button>}>
         <div className="st-fmenu">
           {ready.length > 0 && <List>{ready.map((r) => row(r.id, r.icon, r.label, r === as, () => onReady(r), r.sub))}</List>}
           {filters.length > 0 && <>
