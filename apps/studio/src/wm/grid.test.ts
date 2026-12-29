@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cellAt, cellKey, cellSpot, layOut, nearestFreeCell, type Grid } from "./grid.ts";
+import { cellAt, cellKey, cellSpot, inColumns, layOut, nearestFreeCell, type Grid } from "./grid.ts";
 
 const g: Grid = { w: 96, h: 100, pad: 12, cols: 5, rows: 4 };
 
@@ -24,9 +24,14 @@ test("nearest free cell: the wanted one, else the closest, else a new column", (
 });
 
 test("laying out: saved cells hold, the rest fill in without overlap", () => {
-  const cells = layOut(["a", "b", "c", "bin"], { a: { c: 1, r: 1 }, b: { c: 1, r: 1 }, c: { c: 9, r: 9 } }, g, (id) => (id === "bin" ? { c: 4, r: 3 } : undefined));
+  const cells = layOut(["bin", "a", "b", "c", "d"], { a: { c: 1, r: 1 }, b: { c: 1, r: 1 }, c: { c: 9, r: 9 } }, g);
   assert.deepEqual(cells.get("a"), { c: 1, r: 1 });
   assert.notDeepEqual(cells.get("b"), { c: 1, r: 1 });
   assert.deepEqual(cells.get("c"), { c: 4, r: 3 }, "an off-screen cell comes back to the nearest one on screen");
-  assert.equal(new Set([...cells.values()].map(cellKey)).size, 4);
+  assert.deepEqual(cells.get("bin"), { c: 0, r: 0 }, "one without a place takes the first free cell from the top left");
+  assert.equal(new Set([...cells.values()].map(cellKey)).size, 5);
+});
+
+test("arranging: down the columns from the top left", () => {
+  assert.deepEqual(inColumns(["bin", "a", "b"], 2), { bin: { c: 0, r: 0 }, a: { c: 0, r: 1 }, b: { c: 1, r: 0 } });
 });

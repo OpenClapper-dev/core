@@ -10,7 +10,7 @@
 // shot lists: one for today with shots in every state, a block with a time and one without, one of three days ago, one of next week; a sketch and
 // a board get their picture when they are first saved in the editor. And compositions: a floor plan, a car as a template with three
 // instances, a set that holds the plan and two of the cars, and one car on the board, in a sketch and in a progression of the shot
-// "Playback check". The car carries three lights, slots in the template; the instances name the account's own Aputure MCs (none:
+// "Playback check". A folder "Scouting archive" with 24 days of two units each and a sketch per day, so the folder trees scroll. The car carries three lights, slots in the template; the instances name the account's own Aputure MCs (none:
 // they stay without a device), Car 1 and Car 2 one of them both. Two flows: "Quay night" with that set on its stage, lights of its
 // own, one of them soloed, one muted, one with an intensity offset, and "Rooftop, dusk". Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
@@ -56,6 +56,16 @@ await api("PUT", `/api/projects/${project}`, { name: "Stock demo", extensions: [
 const collections = ["Harbour at dawn", "Old brewery", "Rooftops"].map((name, i) => ({ id: uuid(`collection:${name}`), name, color: i * 3 + 1 }));
 for (const c of collections) await api("PUT", `/api/files/${c.id}`, { type: "collection", project_id: project, name: c.name, body: { color: c.color, order: "time" } });
 
+// Enough folders for the trees in Files and in the docked Files panel to scroll: a scouting archive by day, each with its two units.
+const archive = uuid("folder:archive"), DAYS = 24;
+const units = [];
+await api("PUT", `/api/files/${archive}`, { type: "folder", project_id: project, name: "Scouting archive" });
+for (let d = 1; d <= DAYS; d++) {
+  const day = uuid(`folder:day-${d}`);
+  await api("PUT", `/api/files/${day}`, { type: "folder", project_id: project, name: `Day ${String(d).padStart(2, "0")}`, container: archive });
+  for (const u of ["A", "B"]) { const id = uuid(`folder:day-${d}-${u}`); units.push(id); await api("PUT", `/api/files/${id}`, { type: "folder", project_id: project, name: `Unit ${u}`, container: day }); }
+}
+
 const preset = uuid("preset:s35");
 await api("PUT", `/api/files/${preset}`, { type: "preset", project_id: project, name: "Super 35 primes", body: { format: [24.89, 18.66], formatName: "Super 35, 4-perf", multiplier: 1, squeeze: 1, delivery: 2.39, lenses: { kind: "primes", primes: [18, 25, 35, 50, 85] }, archived: false } });
 
@@ -68,7 +78,7 @@ for (let n = 0; n < COUNT; n++) {
   const [w, h] = upright ? [3000, 4000] : [4000, 3000];
   const cam = pick(CAMERAS), focal = pick(cam.f);
   const when = new Date(Date.UTC(2026, 10, 1 + Math.floor(n / 6), 7 + (n % 6) * 2, n * 7 % 60));
-  const container = n % 4 === 0 ? null : collections[n % collections.length].id;
+  const container = n % 8 === 0 ? units[(n * 5) % units.length] : n % 4 === 0 ? null : collections[n % collections.length].id;
   const res = await fetch(`${API}/api/photos/${id}`, { method: "PUT", headers: { ...auth, "content-type": "application/json" }, body: JSON.stringify({
     project_id: project, origin: n % 3 ? "import" : "capture", media_type: "image/jpeg", width: w, height: h, name: `IMG_${String(1000 + n)}`, container,
     taken_at: when.toISOString(), exif: { Make: cam.make, Model: cam.model, FocalLength: focal, FocalLengthIn35mmFilm: Math.round(focal * cam.crop) }, readout: { make: cam.make, model: cam.model },
@@ -138,6 +148,8 @@ await flow("flow:roof", "Rooftop, dusk", {
 
 const paper = { surface: { kind: "blank", aspect: 16 / 9, color: null }, comments: [] }, onPhoto = { surface: { kind: "photo" }, comments: [] };
 const photo = (n) => uuid(`photo:${n}`), file = (id, type, name, more = {}) => api("PUT", `/api/files/${uuid(id)}`, { type, project_id: project, name, ...more });
+// Each day of the archive has a sketch: a panel that takes some types shows only the folders that hold one.
+for (let d = 1; d <= DAYS; d++) await file(`sketch:day-${d}`, "sketch", `Way there, day ${d}`, { container: units[2 * d - 1], body: { ...paper, objects: [box("way", "arrow", "Way", 0.2, 0.6, 0.5, 0.1, { pts: [0, 0, 1, 1], stroke: 2 })] } });
 await file("sketch:plan", "sketch", "Floor plan", { body: { ...paper, objects: [box("room", "rect", "Room", 0.2, 0.2, 0.6, 0.6), box("table", "ellipse", "Table", 0.42, 0.42, 0.16, 0.18, { stroke: 3 }), box("cam", "text", "Camera", 0.25, 0.7, 0.1, 0.06, { text: "Camera", width: 1 })] } });
 if (COUNT > 1) {
   await file("sketch:marks", "sketch", "Marks on the quay", { body: { ...onPhoto, objects: [box("mark", "ellipse", "Mark", 0.4, 0.5, 0.2, 0.2, { stroke: 1 })] }, refs: [{ kind: "base", to: photo(0) }] });

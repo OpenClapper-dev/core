@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { AppFrame, Button, EmptyState, Highlight, SearchInput, Table } from "@openclapper/design";
+import { AppFrame, Button, EmptyState, Highlight, PropertyList, PropertyRow, PropertySection, SearchInput, Table, type AppFrameProps } from "@openclapper/design";
 import { binDaysLeft, matchesSearch } from "@openclapper/model";
-import type { Root } from "../api";
+import type { FileRec, Root } from "../api";
 import { useFileArt } from "../fileArt";
 import { kindOf } from "../fileKinds";
 import { cameOrWent } from "../fileOps";
@@ -19,12 +19,21 @@ export async function emptyBin(root: Root, n: number) {
   try { await store.emptyBin(root); toast("The recycle bin is empty"); } catch (e) { toastError(e); }
 }
 
+/** A root's recycle bin in a window of its own. */
+export function BinView({ root }: { root: Root }) {
+  const { frame, list } = useBin(root, true);
+  return <AppFrame {...frame}>{list}</AppFrame>;
+}
+
+/** What an app's frame shows for the bin: its bar and its status line. */
+type BinFrame = Required<Pick<AppFrameProps, "slate" | "name" | "tools" | "action" | "menu" | "status">>;
 /**
  * What is in a root's recycle bin, newest first: where each entry was, when it was deleted and how
  * long it stays. Restoring puts an entry back where it was, with everything that went along, and
- * back everywhere it was used. Shown in the Recycle bin app and inside Files.
+ * back everywhere it was used. In parts, since Files shows it among its own panels: what goes into the
+ * frame, the list, what is selected, and a fresh start. `shown`: the keys are the bin's.
  */
-export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
+export function useBin(root: Root, shown: boolean): { frame: BinFrame; list: preact.ComponentChildren; inspector: preact.ComponentChildren; restart: () => void } {
   const { files, bin } = store.useRoot(root);
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<string[]>([]);
@@ -55,35 +64,50 @@ export function BinView({ root, keys = true }: { root: Root; keys?: boolean }) {
     all: () => setSel(entries.map((f) => f.id)),
     restore: () => void restore(chosen),
     purge: () => void purge(chosen),
-  }), keys);
+  }), shown);
 
-  return (
-    <AppFrame slate={appSlate("bin")} name="Recycle bin"
-      tools={<span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>}
-      action={<Button size="sm" icon="history" disabled={!chosen.length} onClick={() => void restore(chosen)}>Restore</Button>}
-      menu={[
+  const wasIn = (f: FileRec) => (f.internal_of ? "Inside another file" : f.container ? live.get(f.container)?.name ?? "A folder that is gone" : "Top level");
+  const stays = (f: FileRec) => { const days = binDaysLeft(f.deleted_at!); return days === 0 ? "due" : `${days} d`; };
+  const one = chosen.length === 1 ? entries.find((f) => f.id === chosen[0]) : undefined;
+  return {
+    restart: () => { setQ(""); setSel([]); setCur(null); },
+    frame: {
+      slate: appSlate("bin"), name: "Recycle bin",
+      tools: <span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>,
+      action: <Button size="sm" icon="history" disabled={!chosen.length} onClick={() => void restore(chosen)}>Restore</Button>,
+      menu: [
         { id: "purge", label: "Delete permanently…", icon: "trash", danger: true, disabled: !chosen.length, run: () => void purge(chosen) },
         { id: "empty", label: "Empty the recycle bin…", icon: "trash", danger: true, disabled: !(bin ?? []).length, run: () => void emptyBin(root, (bin ?? []).length) },
-      ]}
-      status={<>{count(entries.length, "entry", "entries")}{chosen.length > 0 && <> · <strong>{chosen.length} selected</strong></>}</>}>
+      ],
+      status: <>{count(entries.length, "entry", "entries")}{chosen.length > 0 && <> · <strong>{chosen.length} selected</strong></>}</>,
+    },
+    inspector: one ? (
+      <PropertyList>
+        <PropertySection title={one.name} icon={kindOf(one.type).glyph}>
+          <PropertyRow label="Type" value={kindOf(one.type).label} />
+          <PropertyRow label="Was in" value={wasIn(one)} overflow="truncate" />
+          <PropertyRow label="Deleted" value={when(one.deleted_at!)} />
+          <PropertyRow label="Stays" value={stays(one)} />
+        </PropertySection>
+      </PropertyList>
+    ) : <EmptyState icon="trash" title={chosen.length ? `${chosen.length} selected` : "Recycle bin"}>{chosen.length ? "" : count(entries.length, "entry", "entries")}</EmptyState>,
+    list: (
       <div className="st-scroll">
         {!bin ? null : !entries.length ? <EmptyState icon={q ? "search" : "trash"} title={q ? `Nothing matches “${q}”` : "The recycle bin is empty"}>{q ? "" : "What is deleted stays here for 30 days."}</EmptyState> : (
           <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => void restore([id])}
             columns={[{ key: "name", label: "Name" }, { key: "type", label: "Type" }, { key: "was", label: "Was in" }, { key: "when", label: "Deleted", mono: true }, { key: "left", label: "Stays", numeric: true }]}
             rows={entries.map((f) => {
-              const k = kindOf(f.type);
-              const days = binDaysLeft(f.deleted_at!);
               return {
                 id: f.id,
                 name: <span className="st-name">{art.icon(f)}<Highlight text={f.name} query={q} />{!!f.binned_with && <span className="st-note"> · with {count(f.binned_with, "file")}</span>}</span>,
-                type: k.label,
-                was: f.internal_of ? "Inside another file" : f.container ? live.get(f.container)?.name ?? "A folder that is gone" : "Top level",
+                type: kindOf(f.type).label,
+                was: wasIn(f),
                 when: when(f.deleted_at!),
-                left: days === 0 ? "due" : `${days} d`,
+                left: stays(f),
               };
             })} />
         )}
       </div>
-    </AppFrame>
-  );
+    ),
+  };
 }

@@ -10,7 +10,7 @@ export interface Slate {
   kind: "app" | "file";
   glyph: IconName;
   color: number;
-  /** A stick colour of the file's own, any CSS colour (a collection's); wins over `color`. */
+  /** A stick colour of its own, any CSS colour; wins over `color`. No file has one: a collection's colour is a dot beside its icon (#709). */
   stick?: string;
 }
 

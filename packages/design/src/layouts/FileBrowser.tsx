@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX, Ref } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Button } from "../actions/Button";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
@@ -42,7 +42,10 @@ export interface BrowserPanelFrame {
   previewSize: number;
   /** Called with every move of the border. */
   onPreviewSize: (px: number) => void;
+  /** How far the list and the folders are scrolled, kept by the caller: a docked panel is gone while it is folded, and stands where it was once it is back. */
+  scroll?: BrowserScroll;
 }
+export interface BrowserScroll { list: number; places: number }
 
 /**
  * The one way files are listed and picked (#574): folders, the path, a list or cards, groups that fold, a selection like
@@ -77,6 +80,8 @@ export interface FileBrowserProps {
   card: (id: string) => Omit<FileCardProps, "selected" | "onOpen">;
   /** Another view in place of list and cards (lanes, a map): it gets the cards, which select and open as they do in the grid. */
   other?: (card: (id: string) => JSX.Element) => ComponentChildren;
+  /** In a window: something else in the middle, in place of the path and the files (the recycle bin). The panels around it stay as they are. */
+  instead?: ComponentChildren;
   /** In place of an empty list. */
   empty?: ComponentChildren;
 
@@ -148,7 +153,7 @@ export function FileBrowser(p: FileBrowserProps) {
   return (
     <AppFrame className="oc-browserwindow" slate={frame.slate} name={frame.name} tools={tools} views={views} action={frame.action} menu={frame.menu} status={status}
       dock={{ layout, onLayoutChange, onReset, zoneSizes: { left: 220, right: 300, bottom: 220 }, panels: [...(at.places ? [{ ...at.places, body: places }] : []), { ...at.inspector, title: "Properties", icon: "info", body: inspector }] }}>
-      <Listing {...p} />
+      {p.instead ?? <Listing {...p} />}
     </AppFrame>
   );
 }
@@ -166,7 +171,10 @@ function DockedBrowser(p: FileBrowserProps & { frame: BrowserPanelFrame }) {
   }, [wanted]);
   // The file that was selected may lie where the preview is now.
   useEffect(() => { if (open && p.cursor) [...ref.current?.parentElement?.querySelectorAll("[data-file-id]") ?? []].find((el) => el.getAttribute("data-file-id") === p.cursor)?.scrollIntoView({ block: "nearest" }); }, [open]);
-  const { previewSize, onPreviewSize } = p.frame;
+  const { previewSize, onPreviewSize, scroll } = p.frame, top = useRef<HTMLDivElement>(null);
+  const boxes = () => (["list", "places"] as const).map((k) => [k, top.current?.querySelector(k === "list" ? ".oc-browser__pane" : ".oc-browser__places")] as const);
+  useLayoutEffect(() => { if (scroll) for (const [k, el] of boxes()) if (el) el.scrollTop = scroll[k]; }, [p.frame.places]);
+  const onScroll = (e: Event) => { if (scroll) for (const [k, el] of boxes()) if (el === e.target) scroll[k] = el!.scrollTop; };
   // The list keeps room for its path line and a few rows.
   const [most, setMost] = useState(560);
   const grip = useGrip(ref, previewSize, onPreviewSize, { min: 140, max: most, vertical: true, fromEnd: true });
@@ -174,7 +182,7 @@ function DockedBrowser(p: FileBrowserProps & { frame: BrowserPanelFrame }) {
   return (
     <div className="oc-browser oc-browser--panel">
       <div className="oc-browser__bar">{p.tools}<span className="oc-browser__end">{p.views}</span></div>
-      <div className="oc-browser__top">
+      <div ref={top} className="oc-browser__top" onScrollCapture={onScroll}>
         {p.frame.places && <div className="oc-browser__places">{p.places}</div>}
         <Listing {...p} />
       </div>

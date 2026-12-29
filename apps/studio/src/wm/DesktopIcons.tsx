@@ -12,7 +12,7 @@ import { contextMenu, openDialog, toast, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { useNaming } from "../naming";
 import { setPrefs, usePrefs } from "../prefs";
-import { cellAt, cellKey, cellSpot, layOut, nearestFreeCell, type Cell, type Grid } from "./grid";
+import { cellAt, cellKey, cellSpot, inColumns, layOut, nearestFreeCell, type Cell, type Grid } from "./grid";
 import { useOverlay } from "./overlays";
 import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
@@ -83,8 +83,9 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
   const grid: Grid = { w: CELL.w, h: CELL.h, pad: PAD, cols: Math.max(1, Math.floor((size.w - PAD) / CELL.w)), rows: Math.max(1, Math.floor((size.h - PAD) / CELL.h)) };
   const saved = prefs.icons[projectId] ?? {};
   const showBin = prefs.binOnDesktop;
-  const ids = [...icons.map((f) => f.id), ...(showBin ? [BIN] : [])];
-  const cells = useMemo(() => layOut(ids, saved, grid, (id) => (id === BIN ? { c: grid.cols - 1, r: grid.rows - 1 } : undefined)), [ids.join(), JSON.stringify(saved), grid.cols, grid.rows]);
+  // The bin first: without a place of its own it takes the top left cell (#709).
+  const ids = [...(showBin ? [BIN] : []), ...icons.map((f) => f.id)];
+  const cells = useMemo(() => layOut(ids, saved, grid), [ids.join(), JSON.stringify(saved), grid.cols, grid.rows]);
   const save = (next: Record<string, Cell>) => setPrefs({ icons: { ...prefs.icons, [projectId]: { ...Object.fromEntries(cells), ...next } } });
   const chosen = sel.map((id) => map.get(id)).filter((f): f is FileRec => !!f && icons.includes(f));
   useEffect(() => { setSel((s) => s.filter((id) => ids.includes(id))); }, [ids.join()]);
@@ -106,10 +107,7 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
   const arrange = () => {
     const rank = (f: FileRec) => { const t = targetOf(f, map); return t && "app" in t ? 0 : kindOf(f.type).holds || (t && "file" in t && kindOf(t.file.type).holds) ? 1 : 2; };
     const order = [...icons].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })).map((f) => f.id);
-    const next: Record<string, Cell> = {};
-    order.forEach((id, i) => { next[id] = { c: Math.floor(i / grid.rows), r: i % grid.rows }; });
-    if (showBin) next[BIN] = { c: grid.cols - 1, r: grid.rows - 1 };
-    setPrefs({ icons: { ...prefs.icons, [projectId]: next } });
+    setPrefs({ icons: { ...prefs.icons, [projectId]: inColumns([...(showBin ? [BIN] : []), ...order], grid.rows) } });
   };
 
   // ---- Selecting: click, Ctrl-click, Shift-click, and a rubber band on the empty desktop.

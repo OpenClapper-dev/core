@@ -3,7 +3,7 @@
 // takes; a click selects a file and shows it large below, a double click, Enter, the plus or a drag adds it.
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
-import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, PropertyList, Tree } from "@openclapper/design";
+import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, Places, PropertyList, Tree } from "@openclapper/design";
 import { belongings, editTargets, isCompositionType, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
@@ -160,8 +160,8 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     // Focusable by a press, so its keys are its own and not the window's.
     <div className="st-filespanel" tabIndex={-1} onKeyDown={keys}>
       <FileBrowser {...b.listing} item={item} empty={empty} tools={b.tools} views={<>{b.groupMenu}{b.collectionSwitch}{b.viewSwitch()}</>}
-        frame={{ kind: "panel", places: tree, onPlaces: setTree, previewSize: size, onPreviewSize: setSize }}
-        places={<Tree nodes={[{ id: "root", label: project, icon: "slate", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} />}
+        frame={{ kind: "panel", places: tree, onPlaces: setTree, previewSize: size, onPreviewSize: setSize, scroll: session.current!.scroll }}
+        places={<Places><Tree nodes={[{ id: "root", label: project, icon: "slate", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} /></Places>}
         path={{ items: [{ id: "root", label: project }, ...path.map((f) => ({ id: f.id, label: labelOf(f) }))], onNavigate: (id) => go(id === "root" ? null : id) }}
         inspector={shown.length ? <Preview key={shown.map((f) => f.id).join()} b={b} shown={shown} wide={tree || !!alone} projectId={projectId} targets={targets} disabled={disabled} alone={alone} fresh={fresh} used={usedOf} add={add} /> : null}
         status={<>{count(b.items.length, "file")}{b.scope}{takes && <> · {takes}</>}{b.sel.length > 1 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />

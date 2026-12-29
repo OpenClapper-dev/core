@@ -34,7 +34,7 @@ export interface TreeProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onS
   selected?: string;
   onSelect?: (id: string) => void;
   defaultExpanded?: string[];
-  /** Nodes that are open whatever the user did: the path to what is shown. */
+  /** Nodes that are open whatever the user did: the path to what is shown. They stay open once the path is another one, so a click on a row below them does not move it. */
   expanded?: string[];
   /** More for one row's element: dropping onto it, its context menu, a class. */
   rowProps?: RowProps;
@@ -42,7 +42,8 @@ export interface TreeProps extends Omit<JSX.HTMLAttributes<HTMLDivElement>, "onS
 
 export function Tree({ nodes = [], selected, onSelect, defaultExpanded = [], expanded: forced = [], rowProps, className, ...rest }: TreeProps) {
   const [own, setExpanded] = useState(defaultExpanded);
-  const expanded = forced.length ? [...new Set([...own, ...forced])] : own;
+  const more = forced.filter((id) => !own.includes(id)), expanded = more.length ? [...own, ...more] : own;
+  if (more.length) setExpanded(expanded);
   const toggle = (id: string) => setExpanded(x => x.includes(id) ? x.filter(i => i !== id) : x.concat(id));
   return <div role="tree" className={cx("oc-tree", className)} {...rest}>{nodes.map(n => <TreeNode key={n.id} node={n} depth={0} expanded={expanded} toggle={toggle} selected={selected} onSelect={onSelect} rowProps={rowProps} />)}</div>;
 }
