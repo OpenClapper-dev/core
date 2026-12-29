@@ -142,6 +142,7 @@ What every control does when it is pointed at, focused, pressed, chosen or off (
 | **Keyboard focus** | A ring of at least 3:1 against what surrounds it (against the control's own ground when it is drawn inside) | `--ring`; `--ring-inset` where a container would cut it off (rows, breadcrumbs); `--ring-gap` around something filled with the accent. What has no rule of its own gets an outline in `--focus` from `base.css`. Over photos and maps `--over-human`, with black beside it on a light ground |
 | **Pressed** | One step further than hover, at least 1.1:1 against it. Not for text fields, slider tracks and links | The table below |
 | **Selected** | Stay recognisably selected while hovered and pressed: it steps within its own colour, never to the grey of the others | `--selection-hover`, `--selection-pressed`; filled with the accent: `--accent-hover`, `--accent-pressed` |
+| **Open**: its menu or popover shows | Stay readable and marked for as long as it shows, without getting wider | A `Button` with `aria-haspopup` and `aria-expanded` does it by itself, never with `selected`: the ground of a selected one; filled with the accent it stays filled, in `--accent-pressed` |
 | **Disabled** | Not react at all | `pointer-events: none`, or `:not(:disabled)` on the rule |
 
 | The control at rest | Hover | Pressed |

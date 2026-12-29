@@ -15,6 +15,16 @@
 .oc-btn--danger{border-color:var(--danger);color:var(--danger)}
 .oc-btn--danger.is-hover{background:var(--danger-tint)}@media (hover:hover){.oc-btn--danger:hover{background:var(--danger-tint)}}
 .oc-btn--danger:active,.oc-btn--danger.is-pressed{background:var(--danger);color:var(--surface)}
+/* Open: its menu or popover shows (aria-haspopup with aria-expanded). The ground of a selected one, without the bold that would change its width; what is filled stays filled, or its text would stand on a pale tint. */
+.oc-btn[aria-haspopup][aria-expanded="true"]{border-color:var(--selection-border);background:var(--selection)}
+@media (hover:hover){.oc-btn[aria-haspopup][aria-expanded="true"]:hover{background:var(--selection-hover)}}
+.oc-btn[aria-haspopup][aria-expanded="true"]:active{background:var(--selection-pressed)}
+.oc-btn--primary:is(.is-selected,[aria-haspopup][aria-expanded="true"]){border-color:var(--accent-pressed);background:var(--accent-pressed)}
+@media (hover:hover){.oc-btn--primary:is(.is-selected,[aria-haspopup][aria-expanded="true"]):hover{border-color:var(--accent-hover);background:var(--accent-hover)}}
+.oc-btn--primary:is(.is-selected,[aria-haspopup][aria-expanded="true"]):active{border-color:var(--accent);background:var(--accent)}
+.oc-btn--danger:is(.is-selected,[aria-haspopup][aria-expanded="true"]){border-color:var(--danger);background:var(--danger-tint)}
+@media (hover:hover){.oc-btn--danger:is(.is-selected,[aria-haspopup][aria-expanded="true"]):hover{border-color:var(--danger-pressed);background:var(--danger-pressed);color:var(--surface)}}
+.oc-btn--danger:is(.is-selected,[aria-haspopup][aria-expanded="true"]):active{background:var(--danger);color:var(--surface)}
 .oc-btn--sm{height:var(--control-h-sm);padding:0 var(--space-4);gap:var(--space-2);font-size:var(--font-size-sm)}
 .oc-btn--lg{height:var(--control-h-lg);padding:0 var(--space-5);font-size:var(--font-size-lg)}
 .oc-btn--icon{width:var(--control-h);padding:0}.oc-btn--icon.oc-btn--sm{width:var(--control-h-sm)}.oc-btn--icon.oc-btn--lg{width:var(--control-h-lg)}
