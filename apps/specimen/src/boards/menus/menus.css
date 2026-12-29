@@ -1,0 +1,149 @@
+/* The board "Menus per app" (#709). Prefix mn-: every board's CSS loads on every page. */
+
+/* A frame's page, and the window that fills it. */
+.mn-page { position: relative; width: 100%; height: 100%; background: var(--bg-desktop); }
+.mn-win.oc-window { position: absolute; inset: 0; min-width: 0; border-radius: 0; border-width: 0; }
+.mn-page--desk .mn-win.oc-window { border-width: var(--border-w); border-radius: var(--radius-window); }
+
+/* The title bar: slate, name, the menus, a stretch to drag the window by, the saved state and the lock, the window's buttons. */
+.mn-bar { position: relative; z-index: 2; gap: var(--space-2); overflow: visible; }
+.mn-win.oc-window { overflow: visible; }
+.mn-win > .oc-window__content { overflow: hidden; }
+.mn-name { flex: 0 1 auto; min-width: 24px; max-width: 220px; margin: 0 var(--space-3) 0 var(--space-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); font-weight: var(--weight-bold); }
+.mn-rename { flex: 0 1 200px; min-width: 96px; margin: 0 var(--space-2); }
+.mn-grow { flex: 1; min-width: var(--space-5); align-self: stretch; }
+.mn-marks { flex: none; display: flex; align-items: center; gap: var(--space-3); margin-right: var(--space-3); }
+
+/* The row of menus. An entry is a quiet button of the bar's height; open, it stays pressed. */
+.mn-menubar { flex: none; display: flex; align-items: center; }
+.mn-top-host { position: relative; display: inline-flex; }
+.mn-top { display: inline-flex; align-items: center; gap: var(--space-2); height: var(--control-h-sm); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: var(--weight-regular) var(--font-size-sm)/1 var(--font-sans); white-space: nowrap; cursor: default; }
+.mn-top--icon { width: var(--control-h-sm); justify-content: center; padding: 0; }
+@media (hover: hover) { .mn-top:hover { background: var(--wash-strong-hover); } }
+.mn-top:active, .mn-top.is-open { background: var(--wash-strong-pressed); }
+.mn-top:focus-visible { outline: 0; box-shadow: var(--ring-inset); }
+
+/* The menu under its entry, and a submenu beside its item; `--end` and `--left` when the page ends there. */
+.mn-top-host > .mn-menu { position: absolute; top: calc(100% + 2px); left: 0; z-index: var(--z-menu); }
+.mn-top-host > .mn-menu--end { left: auto; right: 0; }
+.mn-menu { min-width: 200px; }
+.mn-at { position: relative; display: flex; flex-direction: column; }
+.mn-menu--sub { position: absolute; top: calc(-1 * var(--space-2) - var(--border-w)); left: calc(100% + 1px); z-index: 1; }
+.mn-menu--sub.mn-menu--left { left: auto; right: calc(100% + 1px); }
+.mn-menu .oc-menu__item:disabled .oc-kbd { opacity: 0.6; }
+
+/* The bar below: only tools. It wraps when the window is too narrow for what is ticked. */
+.mn-tools.oc-toolbar { height: auto; min-height: var(--toolbar-h); flex-wrap: wrap; row-gap: var(--space-1); padding-block: var(--space-1); }
+.mn-tool { display: inline-flex; align-items: center; }
+.mn-last { margin-left: auto; font-family: var(--font-mono); }
+
+/* Menus laid open, side by side. */
+.mn-sheet { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: flex-start; gap: var(--space-6); height: 100%; box-sizing: border-box; padding: var(--space-6); overflow: auto; background: var(--surface-sunken); color: var(--text); }
+.mn-sheet__col { flex: none; display: grid; gap: var(--space-3); justify-items: start; }
+.mn-sheet__col > strong { font-size: var(--font-size-lg); }
+.mn-sheet__sub { display: grid; gap: var(--space-2); justify-items: start; margin-left: var(--space-5); }
+.mn-sheet__sub > span { color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono); }
+.mn-sheet .mn-menu { position: static; }
+
+/* Stand-ins for what the windows hold. */
+.mn-fill { padding: var(--space-5); color: var(--text-secondary); }
+.mn-pad { padding: var(--space-5); }
+.mn-list { margin: 0; padding: var(--space-2); }
+.mn-photo { flex: 1; display: grid; place-items: center; min-height: 0; padding: var(--space-6); background: var(--photo-bg); }
+.mn-photo__box { position: relative; height: 100%; max-width: 100%; aspect-ratio: 4 / 3; }
+.mn-photo__pic { display: block; width: 100%; height: 100%; }
+.mn-frame { position: absolute; border: 2px solid var(--over-human); font-style: normal; }
+.mn-frame > b { position: absolute; left: 0; bottom: 100%; padding: 2px 6px; background: var(--over-human); color: var(--app-body); font: var(--weight-bold) var(--font-size-2xs)/1.4 var(--font-mono); white-space: nowrap; }
+.mn-frame--b { border-style: dashed; }
+.mn-frame--mask { box-shadow: 0 0 0 999px color-mix(in srgb, var(--photo-bg) 60%, transparent); }
+.mn-frame--crop, .mn-frame--full { box-shadow: 0 0 0 999px var(--photo-bg); }
+.mn-photo__box { overflow: hidden; }
+.mn-stages { flex: 1; display: flex; gap: var(--space-5); min-height: 0; padding: var(--space-5); background: var(--surface-sunken); }
+.mn-stages > figure { flex: 1; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin: 0; }
+.mn-stages figcaption { color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono); }
+.mn-viewer { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--photo-bg); }
+.mn-viewer > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mn-viewer__title { position: absolute; inset: auto 0 12%; text-align: center; color: var(--app-glyph); font: var(--weight-bold) 20px/1 var(--font-sans); letter-spacing: 0.2em; }
+.mn-tracks { position: relative; display: grid; gap: 4px; padding: var(--space-4); }
+.mn-track { position: relative; height: 26px; background: var(--surface-sunken); border-radius: var(--radius-xs); }
+.mn-clip { position: absolute; top: 2px; bottom: 2px; display: flex; align-items: center; padding: 0 var(--space-3); box-sizing: border-box; overflow: hidden; border-radius: var(--radius-xs); background: var(--c); color: var(--app-body); font: normal var(--weight-medium) var(--font-size-2xs)/1 var(--font-sans); white-space: nowrap; }
+.mn-clip--hole { background: transparent; border: var(--border-w) dashed var(--border-control); color: var(--text-secondary); }
+.mn-playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--accent); }
+.mn-desk { flex: 1; min-height: 0; overflow: auto; padding: var(--space-6); background: var(--surface-sunken); }
+.mn-paper { max-width: 520px; margin: 0 auto; padding: 40px 48px; background: var(--surface); color: var(--text); border: var(--border-w) solid var(--border-divider); font: 13px/1.5 var(--font-mono); }
+.mn-el { margin: 0 0 12px; }
+.mn-el--scene { font-weight: var(--weight-bold); }
+.mn-el--character { margin: 0 0 0 38%; }
+.mn-el--dialogue { margin: 0 18% 12px 20%; }
+.mn-el--transition { text-align: right; }
+.mn-flow { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.mn-flow__stage { position: relative; flex: 1; min-height: 120px; background: var(--photo-bg); }
+.mn-flow__stage > span { position: absolute; width: 22px; height: 22px; border-radius: 50%; background: var(--c); box-shadow: 0 0 34px 12px var(--c); }
+.mn-lanes { flex: none; display: grid; gap: 2px; padding: var(--space-3); }
+.mn-lane { display: flex; align-items: center; gap: var(--space-3); height: 32px; }
+.mn-lane__name { flex: none; display: flex; align-items: center; gap: var(--space-3); width: 130px; font-size: var(--font-size-sm); }
+.mn-lane__run { position: relative; flex: 1; align-self: stretch; background: var(--surface-sunken); border-radius: var(--radius-xs); color: var(--text-secondary); }
+.mn-lane__run.is-filled { background: color-mix(in srgb, var(--c) 22%, var(--surface-sunken)); }
+.mn-lane__run > svg { position: absolute; inset: 4px 0; width: 100%; height: calc(100% - 8px); }
+.mn-lane__run > i { position: absolute; top: 50%; width: 9px; height: 9px; translate: -50% -50%; rotate: 45deg; background: var(--text); }
+
+/* A desktop with several windows, for those that are not a plain app window. */
+.mn-desk-area { position: relative; width: 100%; height: 100%; overflow: hidden; background: var(--bg-desktop); }
+.mn-desk-area > .mn-win.oc-window, .mn-desk-area > .oc-window { border-width: var(--border-w); border-radius: var(--radius-window); }
+.mn-desk-area > .mn-win.oc-window { inset: auto; }
+.mn-oslabel { position: absolute; left: var(--space-5); top: var(--space-4); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-sm)/1 var(--font-mono); }
+
+/* The phone's editor: its bar starts with the one menu button; the menu goes one step in at a time. */
+.mn-drill { min-width: 240px; }
+.mn-drill__back { font-weight: var(--weight-bold); }
+
+/* The keys, and the guideline: a page of text. */
+.mn-doc { height: 100%; box-sizing: border-box; padding: var(--space-7) var(--space-8); overflow: auto; background: var(--surface); color: var(--text); font: var(--font-size-md)/1.55 var(--font-sans); }
+.mn-doc h3 { margin: 0 0 var(--space-4); font: var(--weight-bold) var(--font-size-xl)/1.2 var(--font-sans); }
+.mn-doc h4 { margin: var(--space-6) 0 var(--space-3); font: var(--weight-bold) var(--font-size-lg)/1.2 var(--font-sans); }
+.mn-doc p, .mn-doc ul { margin: 0 0 var(--space-4); max-width: 76ch; }
+.mn-doc ul { padding-left: 1.2em; }
+.mn-doc li { margin-bottom: var(--space-2); }
+.mn-doc table { border-collapse: collapse; margin: 0 0 var(--space-5); }
+.mn-doc th, .mn-doc td { padding: var(--space-3) var(--space-5) var(--space-3) 0; border-bottom: var(--border-w) solid var(--border-divider); text-align: left; vertical-align: top; }
+.mn-doc th { color: var(--text-secondary); font-weight: var(--weight-medium); white-space: nowrap; }
+.mn-doc code { font: 0.92em var(--font-mono); }
+.mn-doc--two { columns: 2; column-gap: var(--space-8); }
+.mn-doc--two h4, .mn-doc--two table { break-inside: avoid; }
+
+/* The drag label. */
+.mn-drag { position: relative; display: grid; grid-template-columns: 1fr 250px; height: 100%; background: var(--surface); color: var(--text); }
+.mn-drag__scene { position: relative; display: grid; grid-template: 1fr 1fr auto / 1fr 1fr 1fr; gap: var(--space-4); padding: var(--space-5); background: var(--bg-desktop); cursor: grabbing; }
+.mn-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface); font-size: var(--font-size-sm); text-align: center; }
+.mn-drop.is-over { border-color: var(--accent); background: var(--selection); }
+.mn-drop.is-no { cursor: not-allowed; }
+.mn-drop--bar { grid-column: 1 / -1; flex-direction: row; height: 40px; }
+.mn-drag__side { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); overflow: auto; border-left: var(--border-w) solid var(--border-divider); }
+.mn-drag__side p { margin: 0; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.mn-carry { position: absolute; z-index: 5; display: grid; gap: var(--space-1); justify-items: start; translate: 14px 12px; pointer-events: none; }
+.mn-carry--still { position: static; translate: none; }
+.mn-says { display: inline-flex; align-items: center; gap: var(--space-2); padding: 3px var(--space-3); border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font: var(--weight-bold) var(--font-size-2xs)/1.3 var(--font-sans); white-space: nowrap; }
+.mn-says.is-no { background: var(--surface-raised); color: var(--text-secondary); box-shadow: inset 0 0 0 var(--border-w) var(--border-control); }
+.mn-carry--in .oc-dragcard { flex-direction: column; align-items: flex-start; gap: var(--space-1); max-width: 260px; }
+.mn-carry--in .mn-carry__what { display: inline-flex; align-items: center; gap: var(--space-3); }
+.mn-carry--in .mn-says { margin: 0 calc(-1 * var(--space-2)) calc(-1 * var(--space-1)); }
+
+/* The taskbar with pinned files apart from the apps. */
+.mn-bars { display: grid; gap: var(--space-6); align-content: center; height: 100%; box-sizing: border-box; padding: var(--space-6); background: var(--bg-desktop); color: var(--text); }
+.mn-bars > div { display: grid; gap: var(--space-3); }
+.mn-bars p { margin: 0; font-size: var(--font-size-sm); color: var(--text); }
+.mn-bars .oc-taskbar { position: relative; }
+.mn-pin { position: relative; display: inline-flex; }
+/* The line between the apps and the files: before the first file's button. */
+.mn-pin--first::before { content: ""; position: absolute; left: -9px; top: 2px; width: var(--border-w); height: 16px; background: var(--border-window); }
+.oc-task:has(.mn-pin--first) { margin-left: var(--space-4); }
+.mn-pin__cue { position: absolute; left: -3px; bottom: -3px; display: grid; place-items: center; width: 10px; height: 10px; box-sizing: border-box; border: var(--border-w) solid var(--border-control); border-radius: 2px; background: var(--surface); color: var(--text); }
+.mn-pin__cue--round { left: auto; right: -4px; width: 11px; height: 11px; border-radius: 50%; }
+.mn-pin--tray { padding: 3px; margin: -3px; border-radius: var(--radius-sm); }
+.oc-task:has(.mn-pin--tray) { background: var(--surface-sunken); border-radius: 0; margin: 0; }
+.oc-task:has(.mn-pin--tray.mn-pin--first) { margin-left: var(--space-4); border-radius: var(--radius-control) 0 0 var(--radius-control); }
+.oc-task:has(.mn-pin--tray.mn-pin--last) { border-radius: 0 var(--radius-control) var(--radius-control) 0; }
+.oc-task:has(.mn-pin--tray.mn-pin--first.mn-pin--last) { border-radius: var(--radius-control); }
+
+/* The editor fills the phone's page. */
+.mn-host { display: flex; flex-direction: column; height: 100%; }
