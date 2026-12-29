@@ -1,4 +1,4 @@
-import type { IconName, Slate } from "@openclapper/design";
+import type { IconName, MenuEntry, Slate } from "@openclapper/design";
 import { fileType, isBreakdownType, placementError, BREAKDOWN_TYPES, type BreakdownType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { appDef, appSlate, extensionOn } from "./apps/registry";
@@ -85,11 +85,15 @@ export const makeableIn = (container: FileRec | null, home: boolean): Makeable[]
   const t = fileType(m.type);
   return !!t && extensionOn(m.extension) && !placementError(t, container && { type: container.type, fixed: container.fixed }, home ? "home" : "project");
 });
-/** A New menu's entries with what a script's breakdown makes under a heading of its own, so the long list reads in two parts. */
-export function inParts<M extends { type: string }, E>(list: readonly M[], entry: (m: M) => E): (E | { heading: string })[] {
+/** What a New menu holds: the types one makes, those of a script's breakdown one step further in, so the list stays short (docs/design.md, "Menus"). `folderKey`: the key that makes a folder there. */
+export function newEntries(list: readonly Makeable[], make: (type: string) => void, folderKey?: string): MenuEntry[] {
+  const entry = ({ type }: Makeable): MenuEntry => { const k = kindOf(type), folder = type === "folder"; return { id: `new-${type}`, label: k.label, icon: folder ? "folder-plus" : k.glyph, kbd: folder ? folderKey : undefined, run: () => make(type) }; };
   const own = list.filter((m) => !isBreakdownType(m.type)), made = list.filter((m) => isBreakdownType(m.type));
-  return [...own.map(entry), ...(made.length && own.length ? [{ heading: "Breakdown" }] : []), ...made.map(entry)];
+  return [...own.map(entry), ...(own.length && made.length > 1 ? [{ id: "new-breakdown", label: "Breakdown", icon: "script" as const, items: made.map(entry) }] : made.map(entry))];
 }
+/** The same in a context menu: "New ›", or "New shot" where there is one type only. */
+export const newSubmenu = (entries: MenuEntry[]): MenuEntry[] => (entries.length > 1 ? [{ id: "new", label: "New", icon: "plus", items: entries }]
+  : entries.map((e) => (e.separator || e.heading != null ? e : { ...e, label: `New ${e.label.toLowerCase()}` })));
 /** Whether a file has a window of its own; one that has none is looked at in Files, by its properties. */
 export const hasWindow = (type: string): boolean => !isBreakdownType(type);
 /** When a new file of a type opens by itself; undefined: not. */

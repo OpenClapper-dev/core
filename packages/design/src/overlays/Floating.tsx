@@ -28,13 +28,13 @@ export interface FloatingProps {
 }
 
 /** How a surface tells the ones it was opened from that it is there: it lies elsewhere in the page, so they cannot see it is theirs. The answer takes it back. */
-const Outer = createContext<((el: HTMLElement) => () => void) | null>(null);
+export const FloatOwner = createContext<((el: HTMLElement) => () => void) | null>(null);
 
 interface Place { left: number; top?: number; bottom?: number; minWidth?: number; maxWidth: number; maxHeight: number }
 export function Floating({ anchor, align = "start", matchWidth, onDismiss, className, children }: FloatingProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
-  const outer = useContext(Outer);
+  const outer = useContext(FloatOwner);
   const inner = useRef(new Set<HTMLElement>());
   const tell = useRef((el: HTMLElement) => { inner.current.add(el); const off = outer?.(el); return () => { inner.current.delete(el); off?.(); }; });
   useLayoutEffect(() => (ref.current ? outer?.(ref.current) : undefined), []);
@@ -70,7 +70,7 @@ export function Floating({ anchor, align = "start", matchWidth, onDismiss, class
     return () => { grown.disconnect(); win.removeEventListener("scroll", move, true); win.removeEventListener("resize", move); doc.removeEventListener("pointerdown", press, true); };
   }, [view]);
   return createPortal(
-    <Outer.Provider value={tell.current}><div ref={ref} className={cx("oc-floating", className)} style={{ ...place, visibility: place ? undefined : "hidden" }}>{children}</div></Outer.Provider>,
+    <FloatOwner.Provider value={tell.current}><div ref={ref} className={cx("oc-floating", className)} style={{ ...place, visibility: place ? undefined : "hidden" }}>{children}</div></FloatOwner.Provider>,
     root,
   );
 }

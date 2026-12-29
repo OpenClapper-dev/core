@@ -5,7 +5,7 @@ import type { FileRec, Root } from "../api";
 import { emptyBin } from "../apps/BinView";
 import { apps, appSlate, launch } from "../apps/registry";
 import { useFileArt } from "../fileArt";
-import { kindOf, lookOf, targetOf } from "../fileKinds";
+import { kindOf, lookOf, makeableIn, newEntries, newSubmenu, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, openDialog, toast, type MenuEntry } from "../hosts";
@@ -175,9 +175,12 @@ export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shel
     if (e.target !== e.currentTarget) return;
     const p = here(e);
     const want = cellAt(grid, p.x - CELL.w / 2, p.y - CELL.h / 3);
+    const make = (type: string) => void naming.make(root, type, desktop!.id).then((f) => { if (f) { place([[f.id, want]]); setSel([f.id]); } });
+    const shortcut: MenuEntry = { id: "shortcut", label: "Shortcut…", icon: "shortcut", run: () => openDialog((close) => <ShortcutPicker files={all} close={close} onPick={(t) => void ops.makeShortcut(root, all, t, desktop!.id).then((f) => f && place([[f.id, want]]))} />) };
+    // As in Files, with the shortcut after the folder.
+    const [folder, ...types] = desktop ? newEntries(makeableIn(desktop, false), make) : [];
     contextMenu(e, [
-      { id: "folder", label: "New folder", icon: "folder-plus", disabled: !desktop, run: () => void naming.make(root, "folder", desktop!.id).then((f) => { if (f) { place([[f.id, want]]); setSel([f.id]); } }) },
-      { id: "shortcut", label: "New shortcut…", icon: "shortcut", disabled: !desktop, run: () => openDialog((close) => <ShortcutPicker files={all} close={close} onPick={(t) => void ops.makeShortcut(root, all, t, desktop!.id).then((f) => f && place([[f.id, want]]))} />) },
+      ...newSubmenu(folder ? [folder, shortcut, ...types] : []),
       { id: "arrange", label: "Arrange icons", icon: "grid", disabled: !icons.length, run: arrange },
       { id: "open", label: "Open the Desktop folder", icon: "folder-open", disabled: !desktop, run: () => ops.openFolder(desktop!.id) },
       { separator: true },

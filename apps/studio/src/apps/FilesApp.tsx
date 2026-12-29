@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BREAKDOWN_TYPES, definitionsAmong, isBreakdownType, systemDef, type BreakdownType } from "@openclapper/model";
-import { dockShow, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Places, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { dockShow, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Places, runEntry, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { remember, remembered, useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
 import { addStarter, labelOf } from "../props";
 import type { FileRec, Root } from "../api";
 import { addToCollection, collectionOf, groupInto, photosOf, setOrder, takeOut, ungroup } from "../collections";
-import { hasWindow, inParts, kindOf, makeableIn, targetOf } from "../fileKinds";
+import { hasWindow, kindOf, makeableIn, newEntries, newSubmenu, targetOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
 import { contextMenu, toast, toastError, type MenuEntry } from "../hosts";
@@ -193,10 +193,10 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
     ]),
   });
   // ---- New: what can be made here, offered alike by the New button and the right-click on empty space (#586).
-  const makeable = media ? [] : makeableIn(here ? map.get(here)! : null, home).filter((m) => !only || m.type === only)
-    .map((m) => { const k = kindOf(m.type); return { ...m, label: k.label, icon: m.type === "folder" ? "folder-plus" as const : k.glyph, kbd: m.type === "folder" ? keyFor("files", "newFolder") : undefined }; });
+  const makeable = media ? [] : makeableIn(here ? map.get(here)! : null, home).filter((m) => !only || m.type === only);
   /** Makes one and names it in place. */
   const make = async (type: string, container = here) => { const f = await b.naming.make(root, type, container); if (f) b.selectOnly(f.id); };
+  const news = newEntries(makeable, (type) => void make(type), keyFor("files", "newFolder"));
   const newInside = async (f: FileRec) => {
     if (go({ folder: f.id })) { await make("folder", f.id); return; }
     // Another window shows that folder: the new one is not in sight here.
@@ -274,7 +274,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
     if ((e.target as HTMLElement).closest("tr, .oc-filecard, .oc-browser__fold")) return;
     contextMenu(e, [
       !home && { id: "import", label: media ? "Import photos…" : "Import photos or a script…", icon: "upload", run: () => picker.current?.click() },
-      ...inParts(makeable, (m): MenuEntry => ({ id: `new-${m.type}`, label: `New ${m.label.toLowerCase()}`, icon: m.icon, kbd: m.kbd, run: () => void make(m.type) })),
+      ...newSubmenu(news),
       { separator: true },
       { id: "all", label: "Select everything listed", icon: "check", kbd: keyFor("files", "all"), disabled: !b.ids.length, run: () => b.setSel(b.ids) },
     ]);
@@ -387,8 +387,8 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
         kind: "window", slate: appSlate("files"), name: plural, ...(inBin ? binBar : { action: (
           <>
             {!home && (!only || only === "script") && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" aria-label={media ? "Import photos" : only ? "Import a script" : "Import photos or a script"} onClick={() => picker.current?.click()}><span className="st-wide">Import</span></Button>}
-            {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {m.label.toLowerCase()}</Button>)
-              : makeable.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={inParts(makeable, (m) => ({ id: m.type, label: m.label, icon: m.icon, kbd: m.kbd }))} onSelect={(type) => void make(type)} />}
+            {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {kindOf(m.type).label.toLowerCase()}</Button>)
+              : news.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={news} onSelect={(id) => { runEntry(news, id); }} />}
             <input ref={picker} type="file" accept={media ? IMAGE_TYPES : only === "script" ? SCRIPT_FILES : `${IMAGE_TYPES},${SCRIPT_FILES}`} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
           </>
         ) }),
