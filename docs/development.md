@@ -147,7 +147,7 @@ export default defineBoard({
 - **Real code**: frames import `@openclapper/design`, and Studio parts through the alias `@studio/…` (`apps/studio/src`). Only parts that need neither the Studio's store nor a server run there: most Studio parts reach the store, the API client or `instance.ts` (which asks the server for its build on import) through `fileKinds.ts` or `shots/picture.ts`; what cannot run without them is rebuilt in the prototype. Check with a build (`pnpm -C apps/specimen build`) that `/api/` calls did not come along.
 - **When it is decided**, the board is removed, or what it settled becomes a design-system component with its card.
 
-One board at the moment, for #709 and removed once it is settled (the board `menus` is built and gone; its two frames that are not built yet, the label of a drag and the pinned files of the taskbar, are in the history up to #720). `icons` (<http://localhost:5175/#/board/icons>): every app's and file type's glyph on both clients, the proposed changes, derived types as their parent with a cue, all of it at real sizes, the collection's slate and the proposed guideline. Its parts are in `src/boards/icons/`: `glyphs.ts` holds the proposed glyphs, which a frame adds to the set of its own page only (`useGlyphs`); `src/boards/fixtures/looks.ts` is today's glyph per app and type on both clients, copied from their tables. To add another, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
+No board at the moment: `menus` and `icons` (#709) are built and gone, and what they settled is in [design](design.md). To add one, create `apps/specimen/src/boards/<id>.tsx` as above; it appears in the navigation by itself.
 
 ### Links
 
