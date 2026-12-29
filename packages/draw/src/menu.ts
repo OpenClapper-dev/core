@@ -1,12 +1,13 @@
 // The right-click menu of the drawing module (#583): its entries for what is selected. Pure; the surface shows them in
 // its own menu host. What the keys do is decided by the same `can`, so an entry that is off has no key that works.
-import type { MenuItemData } from "@openclapper/design";
+import type { MenuEntry, MenuItem } from "@openclapper/design";
 import { lockOf } from "./locks.ts";
 import { canReorder, type Order } from "./stack.ts";
 import type { Obj } from "./units.ts";
 
 /** An entry of the menu, or a line between two. */
-export type DrawMenuEntry = (Extract<MenuItemData, { id: string }> & { run: () => void }) | { separator: true };
+export type DrawMenuEntry = MenuEntry;
+type More = Partial<Omit<MenuItem, "items">>;
 /** What the menu does and has a key for. */
 export type MenuKey = Order | "duplicate" | "group" | "ungroup" | "remove";
 /** What the menu does. */
@@ -36,9 +37,9 @@ export const orderLabel = (how: Order) => ORDERS.find(([o]) => o === how)![1];
 /** The entries for the selection: for locked objects only the way out. `keys`: what the key of a command is called. `tracks`: each object is a clip on a track (`DrawSurface`): no groups, and locking and hiding are the track's. */
 export function menuFor(objs: readonly Obj[], ids: readonly string[], keys: (what: MenuKey) => string, run: (what: MenuAction) => void, tracks = false, once?: Once): DrawMenuEntry[] {
   const free = freeOf(objs, ids), held = objs.filter((o) => ids.includes(o.id) && lockOf(objs, o));
-  const entry = (id: MenuAction, label: string, more: Partial<Extract<MenuItemData, { id: string }>> = {}): DrawMenuEntry => ({ id, label, ...more, run: () => run(id) });
+  const entry = (id: MenuAction, label: string, more: More = {}): DrawMenuEntry => ({ id, label, ...more, run: () => run(id) });
   if (!free.length) return held.length ? [entry("unlock", tracks ? "Unlock the track" : held.every((o) => lockOf(objs, o) !== o.id) ? "Unlock the group" : "Unlock", { icon: "unlock" })] : [];
-  const command = (id: MenuKey, label: string, more: Partial<Extract<MenuItemData, { id: string }>> = {}) => entry(id, label, { kbd: keys(id), disabled: !can(objs, ids, id, once), ...more });
+  const command = (id: MenuKey, label: string, more: More = {}) => entry(id, label, { kbd: keys(id), disabled: !can(objs, ids, id, once), ...more });
   const hidden = free.every((o) => !o.visible);
   return [
     ...ORDERS.map(([how, label]) => command(how, label)),

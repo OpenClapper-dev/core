@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
-import { Button, Confirm, ContextMenu, Dialog, FormField, TextInput, Toast, useView, viewOf, type MenuItemData } from "@openclapper/design";
+import { Button, Confirm, ContextMenu, Dialog, FormField, runEntry, TextInput, Toast, useView, viewOf, type MenuEntry } from "@openclapper/design";
 import { activePage, onActivePage, onPages, pageOf } from "./pages";
 import { MAIN } from "./wm/wm";
 
@@ -15,8 +15,8 @@ interface ToastItem { id: number; page: string; text: string; tone?: Tone; actio
 interface ConfirmAsk { kind: "confirm"; page: string; title: string; message?: string; confirmLabel?: string; danger?: boolean; done: (ok: boolean) => void }
 interface PromptAsk { kind: "prompt"; page: string; title: string; label: string; value: string; confirmLabel: string; check?: (v: string) => string | null; done: (v: string | null) => void }
 
-/** A menu entry with what it does; separators and headings as in the design system's menu. */
-export type MenuEntry = (Extract<MenuItemData, { id: string }> & { run: () => void }) | Exclude<MenuItemData, { id: string }>;
+/** A menu entry with what it does, or with a submenu (`items`). */
+export type { MenuEntry };
 /** `right`: where a menu opened from a button ends when it has to open leftwards (the button's right edge). */
 interface OpenMenu { page: string; x: number; y: number; right?: number; /** Opened with a key: the menu takes the focus. */ keyboard?: boolean; items: MenuEntry[] }
 
@@ -118,7 +118,7 @@ function MenuHost({ m }: { m: OpenMenu }) {
   }, [m]);
   return (
     <div ref={box} className="st-menuhost" data-overlay>
-      <ContextMenu x={pos.x} y={pos.y} keyboard={m.keyboard} items={m.items} onClose={closeMenu} onSelect={(id) => { const it = m.items.find((i) => "id" in i && i.id === id) as { run?: () => void } | undefined; closeMenu(); it?.run?.(); }} />
+      <ContextMenu x={pos.x} y={pos.y} keyboard={m.keyboard} items={m.items} onClose={closeMenu} onSelect={(id) => { closeMenu(); runEntry(m.items, id); }} />
     </div>
   );
 }

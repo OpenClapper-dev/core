@@ -180,7 +180,7 @@ A field whose value goes to the server never sends a request per key or per poin
 - **One editor**: `NameEdit` of `@openclapper/design` (`forms/NameEdit.tsx`, on `useCommit`), in a `Table` cell, or as `nameEdit` of `FileCard` and `FileTile`. The whole name is selected. Enter, Tab and a click outside save; Esc and a blank name leave it as it was; what is wrong with a name (`check`, or the server's answer) stands under the field, which stays open.
 - **One hook in the Studio**: `useNaming` (`apps/studio/src/naming.tsx`) makes a file and opens its name (`make`), renames (`rename`; `save` passes an edit lock along, as the shot's content does for the files made inside it), and falls back to the dialog for a file the view does not show as a row, card or icon (a pin on the map).
 - **Click, pause, click** on the name of the only selected file renames too (`useNameClick`; the name's element carries `data-filename`).
-- **What can be made** is one list, `makeableIn` (`fileKinds.ts`), for every New button and menu; a type joins it with `registerMakeable` (#586).
+- **What can be made** is one list, `makeableIn` (`fileKinds.ts`), for every New button and menu ("Menus"); a type joins it with `registerMakeable` (#586).
 - The card "Naming in place" of the specimen app (`#/card/naming`) shows it.
 
 ## A file's label
@@ -197,6 +197,20 @@ A field whose value goes to the server never sends a request per key or per poin
 **Optional columns are picked from the header row's menu, never with a button in the toolbar** (#582): `Table`'s `onHeaderMenu` is called on a right-click anywhere on the header row, and with Shift + F10 or the menu key on a focused header. The view opens its menu there with `contextMenu`: for the column under the pointer Sort ascending, Sort descending (only if it sorts) and Size to fit (`fit`), then every column as a checkable entry (the one that cannot be hidden is disabled) and "Reset columns". A type's own facts (a shot list's date, location and counts: `registerTypeFacts`) are columns where only that type is listed. A shot list's rows have the same menu for the properties of its shots.
 
 **A list in an order of its own** (a day's shots, #633) is a `Table` with `order`: a grip leads every row, dragged or moved with Alt and an arrow on it. `above` puts a line between two rows across all columns, `across` a heading in place of a row's cells. Sorted by a column, such a list is a view: `order.off` says why the grips are off, and the app offers to make the view the order.
+
+## Menus
+
+A menu is a `DropdownMenu` (a button's), or `contextMenu` of the Studio (`hosts.tsx`: at the pointer or a point). Its entries are `MenuEntry` of `@openclapper/design` everywhere, also in a frame's ⋯: a label, an icon, its key, `run`, or `items` for a submenu (#709). An `id` is its own in the whole menu.
+
+- **When it is nested**: a menu longer than about a dozen entries groups some of them into submenus, named by a noun or a command that goes on in them: New ›, Breakdown ›, Move to ›. What belongs together goes together; a rest that is only long is no group. A shorter menu stays flat.
+- **Two steps in at most**: New › Breakdown › Scene.
+- **Never in a submenu**: the main thing one does with what was clicked (Open), what deletes, an entry standing alone (a submenu holds two or more), and what has to be seen to be known: why something is off, a state that needs attention.
+- **An entry with a submenu does nothing itself**, and has no key.
+- **How it opens**: beside its entry after the pointer has rested there for a moment (150 ms), at once with a click, → or Enter; to the other side where the page ends. On the way into it the pointer may cross other entries.
+- **Keys**, the same in every menu, wherever the focus was when it opened: ↑ ↓ go round, Home, End, a letter goes to the next entry that starts with it, → and Enter go in, ← and Esc one step back, Tab closes. A button's menu also opens with ↓. When the menu closes the focus is back where it was.
+- **What can be made** comes from one list: `newEntries` for a New button, `newSubmenu` for "New ›" in a context menu (`fileKinds.ts`).
+
+The card "Overlays" of the specimen app (`#/card/overlays`) shows one with submenus.
 
 ## Dates and times
 
@@ -404,7 +418,7 @@ Epic [#156](https://github.com/OpenClapper-dev/core/issues/156). Web only (the p
 **Rules**:
 - Menus, popovers, context menus and Select/Combobox lists enter but never exit: native desktops close menus at once, and an exit would keep stale handlers and `[data-overlay]` (which pauses shortcuts) alive.
 - Select, Combobox and Popover lists hang below their anchor unless the list does not fit there and there is more room above (`useDropDirection` in `hooks.ts`, #196); either way they are capped to the room on that side and scroll. Room is measured inside the nearest ancestor that clips vertically (a window, a panel), else the window. A list that opened upward slides up out of its anchor with its own animation (`f-drop-up`).
-- **A floating surface keeps itself on the screen** (`Floating`, used by Select, Combobox, DropdownMenu and Popover; the placement rule is `floatLeft` in `overlays/place.ts`): it opens upward when there is no room below, and sideways it lines up with the wanted edge of its anchor (`align`, a preference) when that fits, with the other edge when only that fits, and is pushed in from the screen's edge when neither does. One opened from inside another (a select or a date picker in a popover) belongs to it: a press in it leaves the outer one open, and Esc closes the innermost. It is placed again when its content grows. So a caller never sets `align` to keep a menu on the screen; a new floating thing is built on `Floating`, not positioned by hand. The context menu (`hosts.tsx`) flips the same way at the pointer.
+- **A floating surface keeps itself on the screen** (`Floating`, used by Select, Combobox, DropdownMenu and Popover; the placement rule is `floatLeft` in `overlays/place.ts`): it opens upward when there is no room below, and sideways it lines up with the wanted edge of its anchor (`align`, a preference) when that fits, with the other edge when only that fits, and is pushed in from the screen's edge when neither does. One opened from inside another (a select or a date picker in a popover) belongs to it: a press in it leaves the outer one open, and Esc closes the innermost. It is placed again when its content grows. So a caller never sets `align` to keep a menu on the screen; a new floating thing is built on `Floating`, not positioned by hand. The context menu (`hosts.tsx`) flips the same way at the pointer, a submenu beside its entry (`floatBeside`).
 - Use the `translate` and `scale` properties, not `transform`, where code measures the element (`getBoundingClientRect`) or writes `transform` itself.
 - **Never moves**: focus rings, the press `translateY(1px)`, text, photos, frames and masks (their geometry is measured), anything a gesture writes per frame (window drag and resize, the split grip, icon drag, the panel grip), scroll positions, the list cursor `is-hi`. While a window gesture runs, `body.wm-gesture` switches transitions off.
 - **Reduced motion** (`prefers-reduced-motion: reduce`): the duration tokens are zeroed, not `transition: none`, so meaningful keyframes (spinner, skeleton) keep running. JS-driven motion asks `reducedMotion()`; `withViewTransition` then just runs the change.

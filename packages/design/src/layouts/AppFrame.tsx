@@ -1,19 +1,17 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useContext } from "preact/hooks";
 import { AppIcon, type Slate } from "../os/AppIcon";
-import type { IconName } from "../core/glyphs";
+
 import { TextInput } from "../forms/TextInput";
 import { Dock, PanelsOutContext, type DockProps } from "../layout/Dock";
 import { StatusBar } from "../layout/StatusBar";
 import { Toolbar, ToolbarSpacer } from "../layout/Toolbar";
 import { DropdownMenu } from "../overlays/DropdownMenu";
-import type { MenuItemData } from "../overlays/Menu";
+import { runEntry, type MenuEntry, type MenuItemData } from "../overlays/Menu";
 import { cx } from "../util";
 
-/** An entry of the frame's ⋯ menu: it runs its own action. */
-export type FrameMenuItem =
-  | { separator: true }
-  | { id: string; label: string; icon?: IconName; danger?: boolean; disabled?: boolean; run: () => void };
+/** An entry of the frame's ⋯ menu: any menu entry, it runs its own action. */
+export type FrameMenuItem = MenuEntry;
 
 /**
  * The frame of every app window: toolbar, panels around the middle, status bar. The toolbar's places are fixed, so
@@ -60,11 +58,11 @@ export function AppFrame({ slate, name, file, onRename, lock, saved, tools, view
   const items: MenuItemData[] = [
     ...(arranged ? [{ id: RESET, label: "Reset panels", icon: "refresh" as const }] : []),
     ...(arranged && menu.length ? [{ separator: true as const }] : []),
-    ...menu.map((m): MenuItemData => { if ("separator" in m) return m; const { run: _run, ...item } = m; return item; }),
+    ...menu,
   ];
   // Those that are detached are the app's own again too.
   const outside = useContext(PanelsOutContext), reset = () => { onReset?.(); for (const id of outside?.out.keys() ?? []) outside!.dock(id); };
-  const pick = (id: string) => { if (id === RESET) reset(); else for (const m of menu) if (!("separator" in m) && m.id === id) m.run(); };
+  const pick = (id: string) => { if (id === RESET) reset(); else runEntry(menu, id); };
   // On a screen held sideways height is what is short: the second bar goes into the first.
   const flat = dock?.sheets === "side";
   const middle = <div className="oc-app__main">{children}</div>;

@@ -1,6 +1,6 @@
 // The drawing module (docs/design.md, "Drawing surfaces"): a surface with nothing of its own, so this is what every one has.
 import { useRef, useState } from "preact/hooks";
-import { Button, ContextMenu, GLYPHS, glyphPaths, PropertyList, ToolRail } from "@openclapper/design";
+import { Button, ContextMenu, GLYPHS, glyphPaths, PropertyList, runEntry, ToolRail } from "@openclapper/design";
 import { DrawInspector, DrawLayers, DrawObjects, DrawOptions, DrawOverlay, emptyGroup, History, SnapButton, StencilPicker, toStore, useDraw, useDrawView, ZoomButtons, type DrawHint, type DrawMenuEntry, type Obj } from "@openclapper/draw";
 import type { DrawObject } from "@openclapper/model";
 import { L, Pair } from "../../kit";
@@ -52,7 +52,7 @@ function Demo() {
         </div>
       </div>
       <PropertyList inert={readonly} className={readonly ? "dr-readonly" : undefined}><DrawInspector draw={draw} /><DrawLayers draw={draw} /></PropertyList>
-      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} onSelect={(id) => { setMenu(null); menu.items.forEach((i) => { if ("id" in i && i.id === id) i.run(); }); }} style={{ position: "fixed", left: menu.x, top: menu.y }} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} onSelect={(id) => { setMenu(null); runEntry(menu.items, id); }} style={{ position: "fixed", left: menu.x, top: menu.y }} />}
     </div>
   );
 }
