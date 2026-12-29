@@ -84,7 +84,9 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   const fileMap = store.byId(files ?? []);
   // A pin whose app this build does not have, or whose file is gone, is not shown (it comes back with it).
   const pins = pinsOf(projectId, prefs.pins).filter((p) => ("app" in p ? appDef(p.app) : !files || fileMap.has(p.file)));
-  const pinned = (app: string) => pins.some((p) => "app" in p && p.app === app);
+  // Two groups in the bar (#709): the apps, then the files.
+  const appPins = pins.filter((p) => "app" in p), filePins = pins.filter((p) => "file" in p);
+  const pinned = (app: string) => appPins.some((p) => p.app === app);
   // Only a single-window app's pin is also its window's button; per-file apps' windows stand on their own.
   const absorbs = (app: string) => pinned(app) && !!appDef(app)?.singleton;
   const winsOf = (p: Pin) => ("app" in p && absorbs(p.app) ? windows.filter((w) => w.app === p.app && !w.panel) : []);
@@ -121,13 +123,13 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   // Files dragged here from Files or the desktop are pinned at that place.
   const drops = useDropTargets();
   const [pinAt, setPinAt] = useState<number | null>(null);
-  const newPins = (d: Dragged) => (ops.FILES.in(d) ?? []).filter((id) => fileMap.has(id) && !pins.some((p) => "file" in p && p.file === id));
+  const newPins = (d: Dragged) => (ops.FILES.in(d) ?? []).filter((id) => fileMap.has(id) && !filePins.some((p) => p.file === id));
   const upright = prefs.taskbarEdge === "left" || prefs.taskbarEdge === "right";
-  const indexAt = (bar: HTMLElement, e: PointerEvent) => insertAt(bar, [...bar.querySelectorAll("[data-pin-id]")], e, upright ? "y" : "x").index;
+  const indexAt = (bar: HTMLElement, e: PointerEvent) => insertAt(bar, [...bar.querySelectorAll("[data-link-id]")], e, upright ? "y" : "x").index;
   const pinTarget = drops.target("pins", {
     accepts: (d) => newPins(d).length > 0,
     onOver: (_, e, bar) => setPinAt(e && indexAt(bar, e)),
-    onDrop: (d, e, bar) => { const order = [...pins]; order.splice(indexAt(bar, e), 0, ...newPins(d).map((id): Pin => ({ file: id }))); setPins(projectId, prefs.pins, order); },
+    onDrop: (d, e, bar) => { const order = [...filePins]; order.splice(indexAt(bar, e), 0, ...newPins(d).map((id) => ({ file: id }))); setPins(projectId, prefs.pins, [...appPins, ...order]); },
   });
 
   const projects = list ?? [];
@@ -170,15 +172,14 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
       <Bar edge={prefs.taskbarEdge} align={prefs.taskbarAlign} launcherOpen={launcherOpen} onLauncher={() => openOverlay(launcherOpen ? null : "launcher")}
         leading={<TaskbarButton icon="task-view" label={`${tip("Task view", "wm", "taskView")} · ${desks.find((d) => d.id === active)?.name ?? ""}`} active={overlay === "taskview"} count={desks.length > 1 ? desks.findIndex((d) => d.id === active) + 1 : undefined}
           onClick={() => openOverlay(overlay === "taskview" ? null : "taskview")} onContextMenu={deskMenu} />}
-        onPinMove={(from, to) => setPins(projectId, prefs.pins, moved(pins, from, to))} onTaskMove={(from, to) => wm.reorder(running[from].id, moved(running, from, to)[to + 1]?.id ?? null)}
+        onPinMove={(from, to) => setPins(projectId, prefs.pins, [...moved(appPins, from, to), ...filePins])} onFileMove={(from, to) => setPins(projectId, prefs.pins, [...appPins, ...moved(filePins, from, to)])}
+        onTaskMove={(from, to) => wm.reorder(running[from].id, moved(running, from, to)[to + 1]?.id ?? null)}
         pinAt={pinAt} groupProps={pinTarget} onTask={onTask} onTaskMenu={onTaskMenu}
-        pinned={pins.map((p) => {
-          const def = "app" in p ? appDef(p.app) : undefined;
-          const file = "file" in p ? fileMap.get(p.file) : undefined;
-          const slate = file ? lookOf(file, fileMap).slate : appSlate("app" in p ? p.app : "");
+        pinned={appPins.map((p) => {
           const wins = winsOf(p);
-          return { id: pinId(p), title: wins.length > 1 ? `${def?.name} · ${wins.length} windows` : wins[0]?.title ?? def?.name ?? (file && labelOf(file)) ?? "", icon: <AppIcon {...slate} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
+          return { id: pinId(p), title: wins.length > 1 ? `${appDef(p.app)?.name} · ${wins.length} windows` : wins[0]?.title ?? appDef(p.app)?.name ?? "", icon: <AppIcon {...appSlate(p.app)} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
         })}
+        files={filePins.flatMap((p) => { const f = fileMap.get(p.file); return f ? [{ id: pinId(p), title: labelOf(f), icon: <AppIcon {...lookOf(f, fileMap).slate} size={20} /> }] : []; })}
         tasks={running.map((w) => ({ id: w.id, title: w.title, icon: <WinIcon win={w} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
         {extra && <TaskbarButton icon="window" label={`${wm.surfaceName(surface)}: closing it sends its windows to the main window`} onClick={(e) => contextMenu(below(e), osWindowMenu().slice(1))}>{wm.surfaceName(surface)}</TaskbarButton>}
         {!extra && canOpen && waiting.length > 0 && <>
