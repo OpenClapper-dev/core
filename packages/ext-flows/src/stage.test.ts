@@ -89,7 +89,8 @@ test("the stage shown, a new stage's name, a copy", () => {
   assert.equal(stageOf([], "a"), null);
   assert.equal(nextStageName([a, b]), "Stage 3");
   assert.equal(nextStageName([a, { ...b, name: "Stage 3" }]), "Stage 4");
-  const c = copyStage(b, "c");
+  const c = copyStage(b, "c", [b]);
+  assert.equal(copyStage(b, "d", [b, c]).name, "Plan copy 2");
   assert.deepEqual(c, { ...b, id: "c", name: "Plan copy" });
   assert.notEqual(c.lights, b.lights);
 });

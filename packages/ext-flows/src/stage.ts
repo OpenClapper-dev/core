@@ -3,7 +3,7 @@
 // perspectives on the same tracks (a floor plan, a photo of the set, one light from another side). Part of the
 // flow's body, not files of their own. Everything both editors draw comes from here, so the Studio and the phone show the same: what a widget shows
 // (sampled exactly as the player samples), its shape per fixture model, its beam, and the motion of an effect.
-import { drawObjectError, keptColoursError, type DrawObject, type ObjKind } from "@openclapper/model";
+import { COPY, copyName, drawObjectError, keptColoursError, type DrawObject, type ObjKind } from "@openclapper/model";
 import { effectLight, effectName, modelOf, type EffectId } from "@openclapper/ext-hardware";
 import { playedKeyframes, runLevelAt, sampleTrack, type FlowTrack } from "./flow.ts";
 import type { Silence } from "./drive.ts";
@@ -187,8 +187,8 @@ export function nextStageName(stages: readonly Pick<FlowStage, "name">[]): strin
   while (taken.has(`Stage ${n}`)) n++;
   return `Stage ${n}`;
 }
-/** A copy of a stage (its drawing, underlay and placements) under a new id, named after it. */
-export const copyStage = (s: FlowStage, id: string): FlowStage => ({ ...(JSON.parse(JSON.stringify(s)) as FlowStage), id, name: `${s.name} copy`.slice(0, STAGE_NAME_MAX) });
+/** A copy of a stage (its drawing, underlay and placements) under a new id, named after it as none of the flow's stages is. */
+export const copyStage = (s: FlowStage, id: string, stages: readonly Pick<FlowStage, "name">[]): FlowStage => ({ ...(JSON.parse(JSON.stringify(s)) as FlowStage), id, name: copyName(s.name, stages.map((x) => x.name), COPY, STAGE_NAME_MAX) });
 
 /**
  * A body of flow version 1 (one optional `stage`) brought to version 2 (`stages`, #426): the stage becomes the first

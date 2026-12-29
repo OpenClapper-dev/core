@@ -3,6 +3,7 @@
  * must agree on about files. It replaces `@openclapper/vocab` step by step; the two never mix.
  */
 export * from "./files.ts";
+export * from "./copies.ts";
 export * from "./entries.ts";
 export * from "./types.ts";
 export * from "./holds.ts";

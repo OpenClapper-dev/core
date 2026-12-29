@@ -114,7 +114,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const duplicate = async (from: LayoutBody, fromName: string) => {
     try {
       const nid = crypto.randomUUID();
-      await store.create("home", "layout", { id: nid, name: `${fromName}, copy`.slice(0, 120), body: copyLayout(from) as unknown as Record<string, unknown> });
+      await store.create("home", "layout", { id: nid, name: store.copyNameOf({ type: "layout", name: fromName, project_id: null }), body: copyLayout(from) as unknown as Record<string, unknown> });
       onPick(nid);
     } catch (e) { toastError(e); }
   };

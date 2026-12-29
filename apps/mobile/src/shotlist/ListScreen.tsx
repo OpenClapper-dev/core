@@ -4,11 +4,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
 import {
-  addDays, crossed, dayMinutes, FILTER_LABELS, fmtDate, LIST_FILTERS, lightProperty, localDate, minutesNow, newBlockRow, newShotRow, openingFilter, parseClock, planDay, planEntries, clockOf, isHeadingRow,
-  rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, slotProblem, stateCounts, type ListFilter, type ShotListDoc, type ShotListRow, type ShotState,
+  addDays, copyName, crossed, dayMinutes, FILTER_LABELS, fmtDate, LIST_FILTERS, lightProperty, localDate, minutesNow, newBlockRow, newShotRow, openingFilter, parseClock, planDay, planEntries, clockOf, isHeadingRow,
+  rowKey, rowsShown, shotFacts, shotId, shotLight, shotListBody, shotListRefs, shotRows, siblingNames, slotProblem, stateCounts, type ListFilter, type ShotListDoc, type ShotListRow, type ShotState,
 } from "@openclapper/model";
 import { useCanCall, type FileRec } from "../api";
-import { useLibraryMap } from "../media/library";
+import { projectFiles, useLibraryMap } from "../media/library";
 import { usePropertyReader } from "../media/values";
 import { isOfflineMode } from "../net";
 import { isUnsent, make } from "../outbox/outbox";
@@ -79,7 +79,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   };
   const duplicate = () => {
     const fresh = { ...doc, date: addDays(doc.date, 1), rows: rows.map((r) => ({ ...r, state: "left" as const })) };
-    const copy = make({ project_id: f.project_id! }, "shotlist", { name: `${f.name} copy`.slice(0, 120), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown>, refs: shotListRefs(fresh) });
+    const copy = make({ project_id: f.project_id! }, "shotlist", { name: copyName(f.name, siblingNames(projectFiles(), f)), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown>, refs: shotListRefs(fresh) });
     toast("Duplicated for the day after"); onOpened(copy.id);
   };
 

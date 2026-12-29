@@ -1,4 +1,4 @@
-import { BUILTIN_LAYOUTS, isBuiltinLayout, layoutError, type LayoutBody } from "@openclapper/model";
+import { BUILTIN_LAYOUTS, copyName, isBuiltinLayout, layoutError, type LayoutBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { device, setDeviceLayout } from "../device";
 import { previewLayout } from "../link";
@@ -48,4 +48,4 @@ export function editLayout(id: string, patch: { look?: Partial<LayoutBody["look"
 }
 
 /** A copy of a layout to change (a built-in one cannot be), used on this device at once. */
-export const copyLayoutToChange = (from: PhoneLayout) => chooseLayout(make({ home: true }, "layout", { name: `${from.name}, copy`.slice(0, 120), body: from.body as unknown as Record<string, unknown> }).id);
+export const copyLayoutToChange = (from: PhoneLayout) => chooseLayout(make({ home: true }, "layout", { name: copyName(from.name, allLayouts().map((l) => l.name)), body: from.body as unknown as Record<string, unknown> }).id);

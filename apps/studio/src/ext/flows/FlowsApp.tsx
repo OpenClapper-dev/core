@@ -397,7 +397,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   // The stage picker and its menu (#426): perspectives on the same tracks; the shown one is this browser's.
   const pickStage = (id: string) => { setStageSel(NO_SEL); showStageId(id); };
   const newStage = () => { const id = newId(); changeStages((l) => [...l, emptyStage(id, nextStageName(l))]); pickStage(id); };
-  const duplicateStage = () => { const id = newId(); changeStages((l) => { const i = l.findIndex((s) => s.id === stage.id); return [...l.slice(0, i + 1), copyStage(l[i] ?? stage, id), ...l.slice(i + 1)]; }); pickStage(id); };
+  const duplicateStage = () => { const id = newId(); changeStages((l) => { const i = l.findIndex((s) => s.id === stage.id); return [...l.slice(0, i + 1), copyStage(l[i] ?? stage, id, l), ...l.slice(i + 1)]; }); pickStage(id); };
   const renameStage = async () => {
     const name = await prompt({ title: "Rename the stage", label: "Name", value: stage.name, confirmLabel: "Rename", check: (v) => (!v.trim() ? "A stage needs a name" : v.trim().length > STAGE_NAME_MAX ? `At most ${STAGE_NAME_MAX} characters` : null) });
     if (name?.trim() && name.trim() !== stage.name) changeStages((l) => l.map((s) => (s.id === stage.id ? { ...s, name: name.trim() } : s)));

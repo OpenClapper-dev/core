@@ -330,6 +330,19 @@ describe("copies", () => {
     expect((await names()).filter((x) => x === "Set copy")).toHaveLength(1);
   });
 
+  test("a copy without a name gets one its siblings do not have (#707)", async () => {
+    await newProject();
+    const a = await folder("A"), n = await note("Plan"), copy = async (id: string, more = {}) => ((await post(`/api/files/${id}/duplicate`, { id: uuid(), ...more }, 201)) as unknown as { file: FileOut }).file;
+    const first = await copy(n);
+    expect([first.name, (await copy(n)).name, (await copy(first.id)).name]).toEqual(["Plan copy", "Plan copy 2", "Plan copy 3"]);
+    // Every file of the type counts, wherever it lies, and any file in the same place; what is in the bin does not.
+    expect((await copy(n, { container: a })).name).toBe("Plan copy 4");
+    await folder("plan COPY 5");
+    expect((await copy(n)).name).toBe("Plan copy 6");
+    await post("/api/files/bin", { ids: [first.id] });
+    expect((await copy(n)).name).toBe("Plan copy");
+  });
+
   test("a copy can be named and placed; an internal file's copy stays with its parent", async () => {
     await newProject();
     const a = await folder("A"), n = await note("N"), internal = uuid(), second = uuid();

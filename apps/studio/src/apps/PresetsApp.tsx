@@ -7,7 +7,7 @@ import { opticsView } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
 import { appSlate } from "./registry";
 import { fileSlate } from "../fileKinds";
-import { bin, rename, saveBody, useRoot } from "../files";
+import { bin, copyNameOf, rename, saveBody, useRoot } from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn, usedFocals, type Preset } from "../optics";
 import { usePanels } from "../panels";
@@ -45,7 +45,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
       tools={<Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch>}
       action={<Button size="sm" variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}
       menu={one ? [
-        { id: "dup", label: "Duplicate as a new preset…", icon: "copy", run: () => setFlow({ start: draftOf(`${one.name} copy`, one.body), title: "Duplicate as a new preset" }) },
+        { id: "dup", label: "Duplicate as a new preset…", icon: "copy", run: () => setFlow({ start: draftOf(copyNameOf(one.file), one.body), title: "Duplicate as a new preset" }) },
         { id: "delete", label: usedHere?.size ? "Delete… (frames use it)" : "Delete…", icon: "trash", danger: true, disabled: !!usedHere?.size, run: () => void remove(one) },
       ] : []}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 220 }, panels: [{ id: "list", title: "Presets", icon: "lens", body: (
