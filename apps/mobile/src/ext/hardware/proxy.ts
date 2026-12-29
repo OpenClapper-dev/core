@@ -8,6 +8,7 @@ import { device } from "../../device";
 import { onChannel, onLinkOpen, sendLink } from "../../link";
 import { log } from "../../log";
 import { flush } from "../../outbox/outbox";
+import { onBlocked } from "../../net";
 import { addRestartCheck } from "../../shell/restart";
 import { toast } from "../../ui";
 import { adapterState, scan } from "./ble/link";
@@ -362,6 +363,9 @@ export function stopProxy() {
   log("info", "proxy off");
   sendNow(); // tells the others: proxy off
 }
+
+// Nothing works with a server on another release (net.ts): the connections are let go, and a flow that plays here ends.
+onBlocked(stopProxy);
 
 /** Asks whichever phone is the proxy for its state (a screen just opened). */
 export const hello = () => { if (!running) sendLink({ ch: HARDWARE_CHANNEL, type: "hello" }); };

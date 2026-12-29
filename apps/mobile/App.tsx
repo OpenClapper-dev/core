@@ -20,9 +20,12 @@ import { useExtensionsOn, useProject } from "./src/projects";
 import { apply as applySettings, settings } from "./src/settings";
 import { handleBack } from "./src/shell/back";
 import { LoginForm, ProjectGate, SignInGate } from "./src/shell/Gates";
+import { useHeld } from "./src/shell/hold";
+import { VersionGate } from "./src/shell/VersionGate";
 import { initialLogin, login as loginState, skipped } from "./src/shell/signin";
 import { setTabOpener } from "./src/shell/nav";
 import { startSync } from "./src/sync";
+import { useOtherRelease } from "./src/net";
 import { previewLayout, startLink } from "./src/link";
 import * as ScreenOrientation from "expo-screen-orientation";
 import { log } from "./src/log";
@@ -42,9 +45,9 @@ export default function Root() {
   const ready = fontsLoaded || !!fontError;
   // The start-up clapper (#523) over the app while it starts, once: not when it opens on the sign-in gate, and gone
   // at once if the gate comes up meanwhile (a screen that needs the person shows as it is).
-  const login = loginState.use();
-  const [starting, setStarting] = useState(() => loginState.get() === null);
-  useEffect(() => { if (login !== null) setStarting(false); }, [login]);
+  const login = loginState.use(), other = useOtherRelease(), gated = login !== null || !!other;
+  const [starting, setStarting] = useState(!gated);
+  useEffect(() => { if (gated) setStarting(false); }, [gated]);
   return (
     <SafeAreaProvider>
       <ThemeProvider choice={prefs.theme} searchMark={prefs.searchMark}>
@@ -87,6 +90,8 @@ function App() {
   // Apps stay mounted once opened, so their state survives a switch of tabs.
   const [opened, setOpened] = useState<string[]>([tab]);
   const login = loginState.use();
+  // The server is on another release: its gate stands in place of everything, once a photo that is being taken is kept.
+  const other = useOtherRelease(), held = useHeld(), blocked = !!other && !held;
   const project = useProject();
   const os = useColorScheme();
   const prefs = usePrefs();
@@ -103,7 +108,7 @@ function App() {
   // front; else the app turns as the device is held.
   const preview = previewLayout.use();
   const cameraOrientation = settings.use().cameraOrientation ?? "auto";
-  const lockTo = preview ? preview.orientation : current.id === "camera" && cameraOrientation !== "auto" ? cameraOrientation : null;
+  const lockTo = blocked ? null : preview ? preview.orientation : current.id === "camera" && cameraOrientation !== "auto" ? cameraOrientation : null;
   useEffect(() => {
     const p = lockTo === "landscape" ? ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE)
       : lockTo === "portrait" ? ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP)
@@ -114,6 +119,7 @@ function App() {
   // Android back: a screen that can go back takes it; then the first tab; then out of the app.
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (blocked) return false;
       if (login === "form") { loginState.set("gate"); return true; }
       if (login === "formFromApp") { loginState.set(null); return true; }
       if (login) return false;
@@ -122,14 +128,14 @@ function App() {
       return false;
     });
     return () => sub.remove();
-  }, [login, current.id, tabs]);
+  }, [blocked, login, current.id, tabs]);
 
   const bg = PALETTES[themeName];
-  if (login === "gate" || login === "form" || login === "formFromApp") {
+  if (blocked || login === "gate" || login === "form" || login === "formFromApp") {
     return (
       <View style={{ flex: 1, backgroundColor: bg.bg, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
         <StatusBar style={themeName === "dark" ? "light" : "dark"} />
-        {login === "gate"
+        {blocked ? <VersionGate other={other!} /> : login === "gate"
           ? <SignInGate onSignIn={() => loginState.set("form")} onSkip={() => { skipped.set(true); loginState.set(null); }} />
           : <LoginForm onDone={() => loginState.set(null)} onCancel={() => loginState.set(login === "form" ? "gate" : null)} />}
         <ToastHost bottom={SIZE.edgePad + 64} />

@@ -3,7 +3,7 @@ import { File, UploadType } from "expo-file-system";
 import { getSession, getToken, onAuthChange, setSession } from "./auth";
 import { API_URL, isConfigured } from "./config";
 import { log } from "./log";
-import { checkServer, isOfflineMode, isOnline, isCut, markOnline, onCut, onOnlineChange, wire } from "./net";
+import { checkServer, isBlocked, isOfflineMode, isOnline, isCut, markOnline, onCut, onOnlineChange, wire } from "./net";
 import { pictureVersion, type Drawn } from "./media/renders";
 import { isWebPage as isPage } from "./reach";
 import type { CaptureFrame, EntryChange, PhotoFrame } from "@openclapper/model";
@@ -28,8 +28,8 @@ export function authHeaders(extra: Record<string, string> = {}): Record<string, 
 const isWebPage = (res: Response) => isPage({ redirected: res.redirected, url: res.url, type: res.headers.get("content-type") }, API_URL);
 const WEB_PAGE = "the server answered with a web page (a Wi-Fi login?)";
 
-/** Whether a request may be made at all: configured, signed in, not in offline mode. */
-const mayCall = () => isConfigured && !isOfflineMode() && !!getToken();
+/** Whether a request may be made at all: configured, signed in, not in offline mode, the server on the app's release. */
+const mayCall = () => isConfigured && !isOfflineMode() && !isBlocked() && !!getToken();
 /** Whether the server can be asked now: a request may be made, and it answered the last time (net.ts keeps asking). */
 export const canCall = () => mayCall() && isOnline();
 /** The same, asking the server first where it did not answer the last time: for what a person starts, like pulling down to load again. */
