@@ -5,6 +5,7 @@ export * from "./ContextMenu";
 export * from "./Dialog";
 export * from "./DropdownMenu";
 export * from "./Menu";
+export * from "./MenuBar";
 export * from "./Popover";
 export * from "./Toast";
 export * from "./Floating";

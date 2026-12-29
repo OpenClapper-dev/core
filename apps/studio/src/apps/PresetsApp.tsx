@@ -2,7 +2,7 @@
 // new one with the create flow, and what may change on one: the name, more lenses, archiving. What
 // shapes the picture never changes; Duplicate opens the create flow with a preset's values.
 import { useEffect, useMemo, useState } from "preact/hooks";
-import { AppFrame, Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, cx } from "@openclapper/design";
+import { OldFrame, Badge, Button, EmptyState, FormField, Icon, NumberInput, SidebarNav, Switch, Table, cx } from "@openclapper/design";
 import { opticsView } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
 import { appSlate } from "./registry";
@@ -40,7 +40,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
   const archived = presets.filter((p) => p.body.archived).length;
 
   return (
-    <AppFrame slate={one ? fileSlate(one.file) : appSlate("presets")} name={one?.name ?? "Optics presets"} file={one?.id} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
+    <OldFrame slate={one ? fileSlate(one.file) : appSlate("presets")} name={one?.name ?? "Optics presets"} file={one?.id} onRename={one ? (to) => rename(one.file, to).catch(toastError) : undefined}
       lock={one?.body.archived ? <Badge icon="archive">Archived</Badge> : undefined}
       tools={<Switch checked={showArchived} onChange={setShowArchived}>Archived too</Switch>}
       action={<Button size="sm" variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}
@@ -63,7 +63,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
           )}
       </div>
       {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} title={flow.title} onCreated={(id) => { setCur(id); toast("Preset created"); }} onClose={() => setFlow(null)} />}
-    </AppFrame>
+    </OldFrame>
   );
 }
 

@@ -1,10 +1,10 @@
 // The frame every app window is built on (docs/design.md, "Windows"), with the two marks that have a fixed place in it.
 import { useState } from "preact/hooks";
-import { AppFrame, Button, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, SearchInput, Segmented, SidebarNav, ToolRail, type DockLayout } from "@openclapper/design";
+import { AppFrame, AppWindow, BAR_GAP, LockControl, PropertyList, PropertyRow, PropertySection, RENAME, SavedMark, SearchInput, SidebarNav, ToolRail, type BarChoice, type CommandMenu, type DockLayout } from "@openclapper/design";
 import { L, Pair } from "../../kit";
 
 const PANELS: DockLayout = { left: { tabs: ["list"] }, right: { tabs: ["props"] } };
-const box = { display: "flex", border: "1px solid var(--border-window)", borderRadius: 6, overflow: "hidden", marginBottom: 12 };
+const box = { position: "relative" as const, display: "flex", border: "1px solid var(--border-window)", borderRadius: 6, overflow: "hidden", marginBottom: 12 };
 const fill = { padding: 12, color: "var(--text-secondary)" };
 
 function Demo() {
@@ -14,32 +14,38 @@ function Demo() {
   const [editing, setEditing] = useState(false);
   const [view, setView] = useState("a");
   const [q, setQ] = useState("");
+  const [choice, setChoice] = useState<BarChoice>({}), [marks, setMarks] = useState(true);
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [{ id: "new", label: "New", icon: "plus", items: [{ id: "new-shot", label: "Shot", icon: "slate" }, { id: "new-set", label: "Set", icon: "home" }] }, "-", { id: RENAME, label: "Rename", icon: "edit" }, { id: "copy", label: "Duplicate", icon: "copy" }, "-", { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true }] },
+    { id: "edit", label: "Edit", entries: [{ id: "undo", label: "Undo", icon: "undo", kbd: "Ctrl + Z", disabled: true }] },
+    { id: "view", label: "View", entries: [{ id: "view", label: "Shown as", inline: true, value: view, pick: setView, options: [{ value: "a", label: "Cards", icon: "grid" }, { value: "b", label: "List", icon: "list" }] }, "-", { id: "marks", label: "Marks", icon: "flag", checked: marks, run: () => setMarks(!marks) }] },
+    { id: "clip", label: "Clip", entries: [{ id: "add", label: "Add a clip", icon: "plus", button: { text: "Add", primary: true } }] },
+  ];
   return (
     <div>
-      <L>window frame · slate, name, lock, saved, tools · views, main action, ⋯ · a second bar · panels · status bar</L>
-      <div style={{ ...box, height: 280 }}>
-        <AppFrame slate={{ kind: "file", glyph: "slate", color: 1 }} name={name} onRename={editing ? setName : undefined}
-          lock={<LockControl what="shot" editing={editing} by={null} onEdit={() => setEditing(true)} onStop={() => setEditing(false)} />}
-          saved={editing && <SavedMark state="saved" />}
-          views={<Segmented label="View" value={view} onChange={setView} options={[{ value: "a", icon: "grid", title: "Cards" }, { value: "b", icon: "list", title: "Table" }]} />}
-          action={<Button size="sm" variant="primary" icon="plus" label="Add" />}
-          menu={[{ id: "dup", label: "Duplicate", icon: "copy", run: () => {} }, { id: "delete", label: "Delete…", icon: "trash", danger: true, run: () => {} }]}
-          second={<SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 140 }} />}
-          dock={{ layout, onLayoutChange: setLayout, onReset: () => setLayout(PANELS), zoneSizes: { left: 110, right: 160 }, panels: [
-            { id: "list", title: "Files", icon: "folder", body: <SidebarNav value="a" sections={[{ items: [{ id: "a", label: "Hall, night" }, { id: "b", label: "Yard" }] }]} /> },
-            { id: "props", title: "Properties", icon: "info", body: <PropertyList><PropertySection title="Shot" icon="slate"><PropertyRow label="Takes" value="4" numeric /></PropertySection></PropertyList> },
-          ] }}
-          status={<>12 files · <strong>1 selected</strong></>}>
-          <div style={fill}>What the window is about</div>
-        </AppFrame>
+      <L>window frame · in the title bar the slate, the name, the menus, saved and lock · below it the bar with the chosen buttons (View › Toolbar) · panels one can hide (Panels) · status bar</L>
+      <div style={{ ...box, height: 320 }}>
+        <AppWindow title="Shot" focused resizable={false} onClose={() => {}} onMinimize={() => {}} onMaximize={() => {}} closeKey="Ctrl + Alt + W" style={{ inset: 0, minWidth: 0 }}>
+          <AppFrame slate={{ kind: "file", glyph: "slate", color: 1 }} name={name} onRename={editing ? setName : undefined} menus={menus} toolbar={{ first: ["add", BAR_GAP, "view"], choice, onChange: setChoice }}
+            lock={<LockControl what="shot" editing={editing} by={null} onEdit={() => setEditing(true)} onStop={() => setEditing(false)} />}
+            saved={editing && <SavedMark state="saved" />}
+            search={<SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 140 }} />}
+            dock={{ layout, onLayoutChange: setLayout, onReset: () => setLayout(PANELS), zoneSizes: { left: 110, right: 160 }, panels: [
+              { id: "list", title: "Files", icon: "folder", body: <SidebarNav value="a" sections={[{ items: [{ id: "a", label: "Hall, night" }, { id: "b", label: "Yard" }] }]} /> },
+              { id: "props", title: "Properties", icon: "info", body: <PropertyList><PropertySection title="Shot" icon="slate"><PropertyRow label="Takes" value="4" numeric /></PropertySection></PropertyList> },
+            ] }}
+            status={<>12 files · <strong>1 selected</strong></>}>
+            <div style={fill}>What the window is about</div>
+          </AppFrame>
+        </AppWindow>
       </div>
-      <L>no panels, a fixed name · ⋯ holds the window's own entries</L>
-      <div style={{ ...box, height: 110 }}>
-        <AppFrame slate={{ kind: "app", glyph: "trash", color: 12 }} name="Recycle bin" action={<Button size="sm" icon="history" disabled>Restore</Button>} menu={[{ id: "empty", label: "Empty the bin…", icon: "trash", danger: true, run: () => {} }]} status="0 files"><div style={fill}>The list</div></AppFrame>
+      <L>too narrow for the row: one menu button · no button chosen: no bar</L>
+      <div style={{ ...box, height: 130, width: 340 }}>
+        <AppWindow title="Shot" focused resizable={false} onClose={() => {}} style={{ inset: 0, minWidth: 0 }}><AppFrame slate={{ kind: "app", glyph: "slate", color: 1 }} name="Shot" menus={menus} toolbar={{ first: [], choice: {}, onChange: () => {} }} status="0 files"><div style={fill}>The list</div></AppFrame></AppWindow>
       </div>
-      <L>on a small screen, hosted in the phone app · tools as a strip, one panel at a time as a sheet that is pulled by its head</L>
+      <L>on a small screen, in the phone app, where there is no title bar · the menus behind the bar's first button, one list at a time · tools as a strip, one panel at a time as a sheet that is pulled by its head</L>
       <div style={{ ...box, width: 390, height: 460 }}>
-        <AppFrame hosted slate={{ kind: "file", glyph: "board", color: 13 }} name="Board" lock={<LockControl what="board" editing />} saved={<SavedMark state="saved" />}
+        <AppFrame slate={{ kind: "file", glyph: "board", color: 13 }} name="Board" lock={<LockControl what="board" editing />} saved={<SavedMark state="saved" />} menus={menus} toolbar={{ first: ["add"], choice: {}, onChange: () => {} }}
           dock={{ sheets: "below", layout: small, onLayoutChange: setSmall, onReset: () => {}, panels: [
             { id: "tools", title: "Tools", slim: true, body: <ToolRail value="select" tools={[{ id: "select", icon: "cursor", label: "Move" }, { id: "pen", icon: "pencil", label: "Pen" }, { id: "text", icon: "text", label: "Text" }]} /> },
             { id: "files", title: "Files", icon: "folder", tall: true, body: <div style={fill}>A list</div> },

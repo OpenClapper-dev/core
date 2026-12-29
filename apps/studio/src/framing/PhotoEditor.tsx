@@ -2,7 +2,7 @@
 // lenses and aspect ratios are tried on it as frames that stay on the photo. The app gives it the photo and the way
 // to the next one; the phone's web view mounts it alone (embed.tsx).
 import { useEffect, useRef, useState } from "preact/hooks";
-import { AppFrame, Button, colorCss, cx, DropdownMenu, dockShow, EmptyState, PropertyList, SavedMark, Segmented, ToolbarSpacer, type DockSheets, type FrameMenuItem } from "@openclapper/design";
+import { OldFrame, Button, colorCss, cx, DropdownMenu, dockShow, EmptyState, PropertyList, SavedMark, Segmented, ToolbarSpacer, type DockSheets, type FrameMenuItem } from "@openclapper/design";
 import { newId } from "@openclapper/draw";
 import { focalsOf, framesOf, keepOnPhoto, photoAspect, TAKEN, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -145,7 +145,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
   const covers = cur && look.all.find((t) => t.frame.id === cur.id);
   return (
     <>
-      <AppFrame hosted={hosted} slate={fileSlate(f)} name={f.name} file={f.id} onRename={hosted ? undefined : (to) => store.rename(f, to).catch(toastError)}
+      <OldFrame hosted={hosted} slate={fileSlate(f)} name={f.name} file={f.id} onRename={hosted ? undefined : (to) => store.rename(f, to).catch(toastError)}
         saved={framing || draft.state !== "saved" ? <SavedMark state={draft.state} /> : undefined}
         tools={(
           <>
@@ -195,7 +195,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
               drawn: (r) => add(newFrame(newId("f"), doc.frames.length, { kind: "rect", w: Math.max(0.01, r.w), h: Math.max(0.01, r.h), cx: r.x + r.w / 2, cy: r.y + r.h / 2 })),
             } : null} />
           )}
-      </AppFrame>
+      </OldFrame>
       {flow && <PresetFlow projectId={projectId} files={files} start={flow.start} onCreated={flow.done} onClose={() => setFlow(null)} />}
     </>
   );

@@ -4,7 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Badge, Button, colorCss, cx, dockShow, EmptyState, Icon, LockControl, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Switch, TextArea, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf,
+  OldFrame, AppIcon, Badge, Button, colorCss, cx, dockShow, EmptyState, Icon, LockControl, PropertyLine, PropertyList, PropertyRow, PropertySection, SavedMark, Switch, TextArea, TextInput, ToolbarSpacer, ToolRail, useDropTargets, viewOf,
   type DockLayout, type DockPanel, type Dragged, type FrameMenuItem, type IconName, type SavedState,
   useView,
 } from "@openclapper/design";
@@ -319,7 +319,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
   const box = whole?.box, current = inst && exposed.find((e) => e.id === row), marked = current && objs.find((o) => o.id === current.object), drawn = objs.filter((o) => o.kind !== "group" && o.kind !== "file").length, nested = objs.filter((o) => o.kind === "file").length;
   const gone = inst && !own;
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={props.onRename} menu={props.menu}
+    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={props.onRename} menu={props.menu}
       lock={<>{inst && <Badge icon="template">Instance of “{template ? labelOf(template) : "Missing file"}”</Badge>}<LockControl what={what} {...access} /></>} saved={<SavedMark state={props.saved} />}
       tools={<>
         <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "composition", "undo")} disabled={locked || !undo.can} onClick={undo.run} />
@@ -345,7 +345,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
           <StencilPicker draw={draw} />
         </div>
       )}
-    </AppFrame>
+    </OldFrame>
   );
 }
 

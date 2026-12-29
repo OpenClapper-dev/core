@@ -72,3 +72,14 @@
 .oc-floating>.oc-listbox{width:100%}
 /* A submenu lies over the menu it belongs to, also over a context menu, which is above everything. */
 .oc-floating--sub{z-index:calc(var(--z-toast) + 2);max-width:calc(100vw - 8px);max-height:calc(100vh - 8px)}
+/* A window's row of menus (MenuBar): each a quiet word of the title bar's height; open, it stays pressed. The ruler is the same row laid out unseen. */
+.oc-menubar{position:relative;flex:none;display:flex;align-items:center}
+.oc-menubar__top{flex:none;display:inline-flex;align-items:center;justify-content:center;height:var(--control-h-sm);padding:0 var(--space-3);box-sizing:border-box;border:0;border-radius:var(--radius-sm);background:transparent;color:inherit;font:var(--weight-regular) var(--font-size-sm)/1 var(--font-sans);white-space:nowrap;cursor:default}
+.oc-menubar__top--icon{width:var(--control-h-sm);padding:0}
+@media (hover:hover){.oc-menubar__top:hover{background:var(--wash-strong-hover)}}
+.oc-menubar__top:active,.oc-menubar__top[aria-expanded="true"]{background:var(--wash-strong-pressed)}
+.oc-menubar__top:focus-visible{outline:0;box-shadow:var(--ring-inset)}
+.oc-menubar__ruler{position:absolute;left:0;top:0;height:0;display:flex;overflow:hidden;visibility:hidden;pointer-events:none}
+/* One list at a time (DrillMenu): the group's name goes back. */
+.oc-menu--drill{min-width:240px}
+.oc-menu--drill>.oc-menu__item:has(+.oc-menu__sep):first-child .oc-menu__label{font-weight:var(--weight-bold)}

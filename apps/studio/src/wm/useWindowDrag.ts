@@ -53,7 +53,7 @@ function visit(el: HTMLElement, size: { w: number; h: number }, surface: string)
 export function useWindowDrag(win: Win, rootRef: RefObject<HTMLElement>) {
   const onBarPointerDown = (e: PointerEvent) => {
     const el = rootRef.current;
-    if (e.button !== 0 || !el || (e.target as HTMLElement).closest("button")) return;
+    if (e.button !== 0 || !el || (e.target as HTMLElement).closest("button, input")) return;
     const bar = e.currentTarget as HTMLElement, view = viewOf(el);
     const start = { x: e.clientX, y: e.clientY };
     // base is the geometry the deltas apply to; for a maxed/snapped window it is fixed on the

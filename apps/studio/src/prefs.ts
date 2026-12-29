@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { DockLayout } from "@openclapper/design";
+import type { BarChoice, DockLayout } from "@openclapper/design";
 import { knownPreferences, TEXT_SIZE } from "@openclapper/model";
 import { get, putFile, type FileRec } from "./api";
 import { saveInOrder } from "./saving";
@@ -48,6 +48,8 @@ export interface Prefs {
   columns: Record<string, ColumnSetup>;
   /** Where the panels of an app's windows sit, by the app's id (panels.ts); an app without an entry has its own arrangement. */
   panels: Record<string, DockLayout>;
+  /** The buttons of an app's bar a person set or took away, by the app's id (Frame.tsx); the others are as the app has them. */
+  toolbars: Record<string, BarChoice>;
   /** A light's parameters hidden per catalogue model (#426): in flows and on device cards, here and on the phone. */
   lightParamsHidden: Record<string, string[]>;
   /** What every flow keyframe's panel leaves out (#426): its time, margins, parameters. */
@@ -56,7 +58,7 @@ export interface Prefs {
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project" | "windows";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
+export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };

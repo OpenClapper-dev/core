@@ -9,7 +9,7 @@ import type { JSX } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, AppIcon, Badge, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Spinner,
+  OldFrame, AppIcon, Badge, Banner, Button, DropdownMenu, EmptyState, Icon, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Spinner,
   cx, dockCollapse, dockShow, insertAt, layerOf, moved, ontoTargets, useDropTargets, useSort, type DockLayout, type DockPanel, type Dragged,
 } from "@openclapper/design";
 import { allClips, contentTakes, emptyTracks, lengthOf, PICTURE_TYPES, pointingAt, systemDef, tracksOf, tracksRefs, type TracksBody } from "@openclapper/model";
@@ -480,7 +480,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   ];
 
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined).catch(toastError)}
+    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined).catch(toastError)}
       lock={shot ? <LockControl what="shot" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} /> : undefined}
       saved={shot && progFile && lock.editing ? <SavedMark state={tracks.saved} /> : undefined}
       tools={onStage ? <StageBar ed={ed} /> : undefined}
@@ -500,7 +500,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
         </div>
       ) : onStage ? <EditStage ed={ed} /> : <div className={cx("sh-stage", (!seen || seen.missing) && "is-empty", drops.over === "stage" && "is-drop")} {...ontoStage}>{stage}</div>}
       {gapLine && createPortal(<i className="oc-drop-line" style={gapLine.at} />, gapLine.layer)}
-    </AppFrame>
+    </OldFrame>
   );
 }
 

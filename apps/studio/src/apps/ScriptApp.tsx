@@ -1,17 +1,18 @@
 // The Script app (docs/features/script.md, #619): a screenplay on one flowing page. A window that edits holds the edit lock
 // (lock.ts), the others watch it as it changes. It saves by itself; checkpoints are what its writer goes back to.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { AppFrame, Banner, Button, Dialog, dockShow, EmptyState, FindInput, FormField, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Select, Spinner, TextArea, TextInput, useView, type DockLayout } from "@openclapper/design";
+import { Banner, Button, Dialog, dockShow, EmptyState, FindInput, FormField, BAR_GAP, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Select, Spinner, TextArea, TextInput, ToolbarSpacer, useView, type CommandMenu, type DockLayout } from "@openclapper/design";
 import {
-  caret, charactersOf, findText, hitAt, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
+  BREAKDOWN_LABELS, caret, charactersOf, findText, hitAt, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
   type ElementType, type Pos, type Scene, type ScriptBody, type ScriptType, type Span, type TitleField, type TitlePage,
 } from "@openclapper/model";
 import * as api from "../api";
 import type { Checkpoint, FileRec } from "../api";
 import { count } from "../count";
-import { fileSlate } from "../fileKinds";
+import { fileSlate, kindOf } from "../fileKinds";
 import { binFiles, duplicateFile, newShotIn, openFile, openFolder, showInFiles } from "../fileOps";
 import * as store from "../files";
+import { fileCommands, Frame, historyCommands } from "../Frame";
 import { confirm, contextMenu, openDialog, toast, toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { useEditLock, type EditLock } from "../lock";
@@ -32,7 +33,7 @@ import { Scenes } from "../script/Scenes";
 import { takeScript } from "../script/rescue";
 import { ReadText, ScriptText, type TagKeys } from "../script/ScriptText";
 import { markRanges, type ScriptSurface } from "../script/surface";
-import { tip } from "../shortcuts";
+import { keyFor, tip } from "../shortcuts";
 import { useUser } from "../user";
 import * as wm from "../wm/wm";
 import { StartScreen } from "./StartScreen";
@@ -207,13 +208,14 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   const numbers = (to: typeof lockNumbers) => { doc.apply({ elements: to(doc.now.current.body.elements), sel: doc.now.current.sel }, "", false); doc.settle(); };
   const titlePage = () => openDialog((shut) => <TitleDialog title={doc.now.current.body.title ?? {}} close={shut} onSave={(t) => { const { title: _, ...rest } = doc.now.current.body; doc.change(Object.keys(t).length ? { title: t, ...rest } : rest); }} />);
 
+  const toFind = () => { const i = box.current?.querySelector("input"); i?.focus(); i?.select(); };
   const only = (fn: () => unknown) => () => { if (!editing) return false; void fn(); };
   useKeys(bind("script", {
     toScene: only(retype("scene")), toAction: only(retype("action")), toCharacter: only(retype("character")), toParenthetical: only(retype("parenthetical")), toDialogue: only(retype("dialogue")), toTransition: only(retype("transition")),
     toShot: only(retype("shot")), toSection: only(retype("section")), toSynopsis: only(retype("synopsis")), toNote: only(retype("note")),
     ...Object.fromEntries(TAGS.map(([action, as]) => [action, only(() => tags.current?.tag(as))])), tagOpen: () => { if (looking || reviewing) return false; tags.current?.open(); },
     prevScene: () => step(-1), nextScene: () => step(1),
-    find: () => { const i = box.current?.querySelector("input"); i?.focus(); i?.select(); }, findNext: () => find(1), findPrev: () => find(-1),
+    find: toFind, findNext: () => find(1), findPrev: () => find(-1),
     save: () => { void doc.flush(); }, checkpoint: only(checkpoint), undo: only(doc.undo.run), redo: only(doc.redo.run),
   }), active);
 
@@ -227,27 +229,41 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       <PropertySections projectId={projectId} targets={[f]} defs={readerOf(files).defs as Parameters<typeof PropertySections>[0]["defs"]} files={files} />
     </PropertyList>
   );
+  const key = (a: Parameters<typeof keyFor<"script">>[1]) => keyFor("script", a), off = !editing, away = !!review;
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      { id: "checkpoint", label: "Set a checkpoint", icon: "flag", kbd: key("checkpoint"), disabled: off, button: { text: true, primary: true }, run: () => void checkpoint() },
+      { id: "save", label: "Save now", icon: "save", kbd: key("save"), disabled: off, run: () => void doc.flush() }, "-",
+      { id: "title-page", label: "Title page…", icon: "file-text", disabled: off, run: titlePage },
+      ...fileCommands({ duplicate: () => void doc.flush().then(() => duplicateFile(f)), bin: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close(); }) }),
+    ] },
+    { id: "edit", label: "Edit", entries: [
+      ...historyCommands(doc.undo, doc.redo, { undo: key("undo"), redo: key("redo") }, off), "-",
+      { id: "find", label: "Find", icon: "search", kbd: key("find"), disabled: away, button: false, run: toFind },
+      { id: "find-next", label: "Next match", kbd: key("findNext"), disabled: away || !hits.length, run: () => find(1) },
+      { id: "find-prev", label: "Previous match", kbd: key("findPrev"), disabled: away || !hits.length, run: () => find(-1) },
+    ] },
+    { id: "view", label: "View", entries: [
+      { id: "scene-prev", label: "To the scene before", icon: "arrow-up", kbd: key("prevScene"), disabled: away || !scenes.length, run: () => step(-1) },
+      { id: "scene-next", label: "To the next scene", icon: "arrow-down", kbd: key("nextScene"), disabled: away || !scenes.length, run: () => step(1) },
+    ] },
+    { id: "format", label: "Format", entries: [
+      { id: "element", label: "Element", icon: "text", disabled: off || !at.id, value: at.type || null, pick: (t) => retype(t as ScriptType)(), options: SCRIPT_ELEMENTS.map((t) => ({ value: t, label: SCRIPT_LABELS[t], kbd: key(`to${t[0].toUpperCase()}${t.slice(1)}` as "toScene") })),
+        button: { draw: () => <span className="sc-type"><Select size="sm" aria-label="Element" value={at.type} disabled={off || !at.id} onChange={(t) => t && retype(t as ScriptType)()} options={[...(at.type ? [] : [{ value: "", label: at.id ? "Several" : "Element", disabled: true }]), ...SCRIPT_ELEMENTS.map((t) => ({ value: t, label: SCRIPT_LABELS[t] }))]} /></span> } },
+      { id: "tag", label: "Tag as", icon: "tag", disabled: off, items: TAGS.map(([action, as]) => ({ id: `tag-${as}`, label: BREAKDOWN_LABELS[as][0], icon: kindOf(as).glyph, kbd: key(action), run: () => tags.current?.tag(as) })) },
+      { id: "tag-open", label: "What the tag stands for", kbd: key("tagOpen"), disabled: away || !!looking, run: () => tags.current?.open() }, "-",
+      { id: "numbers", label: "Lock the scene numbers", icon: "lock", checked: scenesFixed, disabled: off || !scenes.length, run: () => numbers(scenesFixed ? unlockNumbers : lockNumbers) },
+    ] },
+  ];
   const goPlace = (i: number, from: number, to: number) => { const s = surface(); if (!s) return; s.select({ from: { i, at: from }, to: { i, at: to } }, { focus: !looking && lock.editing, scroll: false }); s.reveal({ i, at: from }, true); };
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder).catch(toastError) : undefined}
+    <Frame app="script" slate={fileSlate(f)} name={f.name} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined} menus={menus}
       lock={<LockControl what="script" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await doc.flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
       saved={lock.editing ? <SavedMark state={doc.saved} /> : undefined}
-      second={review ? <ReviewBar r={review} /> : undefined}
-      tools={review ? undefined : <>
-        {lock.editing && <>
-          <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "script", "undo")} disabled={!editing || !doc.undo.can} onClick={doc.undo.run} />
-          <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "script", "redo")} disabled={!editing || !doc.redo.can} onClick={doc.redo.run} />
-          {/* The caret stays in the text while the type is picked. */}
-          <span className="sc-type" onMouseDown={(e) => e.preventDefault()}><Select size="sm" aria-label="Element" value={at.type} disabled={!editing || !at.id} onChange={(t) => t && retype(t as ScriptType)()} options={[...(at.type ? [] : [{ value: "", label: at.id ? "Several" : "Element", disabled: true }]), ...SCRIPT_ELEMENTS.map((t) => ({ value: t, label: SCRIPT_LABELS[t] }))]} /></span>
-        </>}
-        <span ref={box} className="sc-find"><FindInput value={q} onChange={search} count={hits.length} at={n} onStep={find} onLeave={leaveFind}
-          tips={{ find: tip("Find", "script", "find"), prev: tip("Previous match", "script", "findPrev"), next: tip("Next match", "script", "findNext") }} /></span>
-      </>}
-      action={review ? <><Button size="sm" onClick={() => setReviewing(null)}>Cancel</Button><Button size="sm" variant="primary" icon="check" loading={review.busy} disabled={!review.review || review.busy} onClick={() => void review.apply()}>Apply</Button></> : lock.editing ? <Button size="sm" variant="primary" icon="flag" disabled={!editing} title={tip("Set a checkpoint", "script", "checkpoint")} onClick={() => void checkpoint()}>Set a checkpoint</Button> : undefined}
-      menu={[...(lock.editing ? [{ id: "title", label: "Title page…", icon: "file-text" as const, disabled: !editing, run: titlePage },
-        ...(scenesFixed ? [] : [{ id: "lock", label: "Lock the scene numbers", icon: "lock" as const, disabled: !editing || !scenes.length, run: () => numbers(lockNumbers) }]),
-        ...(fixed ? [{ id: "unlock", label: "Unlock the scene numbers", icon: "unlock" as const, disabled: !editing, run: () => numbers(unlockNumbers) }] : []), { separator: true as const }] : []),
-        { id: "copy", label: "Duplicate", icon: "copy", run: () => void doc.flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then(close) }]}
+      second={review ? <><ReviewBar r={review} /><ToolbarSpacer /><Button size="sm" onClick={() => setReviewing(null)}>Cancel</Button><Button size="sm" variant="primary" icon="check" loading={review.busy} disabled={!review.review || review.busy} onClick={() => void review.apply()}>Apply</Button></> : undefined}
+      bar={review ? [] : ["undo", "redo", "element", BAR_GAP, "checkpoint"]}
+      search={review ? undefined : <span ref={box} className="sc-find"><FindInput value={q} onChange={search} count={hits.length} at={n} onStep={find} onLeave={leaveFind}
+        tips={{ find: tip("Find", "script", "find"), prev: tip("Previous match", "script", "findPrev"), next: tip("Next match", "script", "findNext") }} /></span>}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 260, right: 300, bottom: 220 }, panels: review ? [] : [
         { id: "scenes", title: "Scenes", icon: "scene", body: <Scenes scenes={scenes} current={current} marks={links.broken ? links.marks : undefined} onMenu={links.broken ? (s, e) => { const file = links.sceneFile(s.id), set = s.heading.place ? links.fileOf("set", s.heading.place) : null; contextMenu(e, [file && { id: "file", label: "Show the scene in Files", icon: "folder-open", run: () => showInFiles(file, links.map) }, file && { id: "shot", label: "New shot", icon: "slate", run: () => void newShotIn(file) }, set && { id: "set", label: `Open “${labelOf(set)}”`, icon: "home", run: () => openFile(set, links.map) }]); } : undefined} onGo={go} onMove={editing ? (a, b) => { const now = doc.now.current.body.elements, to = moveScene(now, a, b), i = to.findIndex((e) => e.id === scenes[a].id); doc.apply({ elements: to, sel: caret(Math.max(0, i), 0) }, "", false); doc.settle(); doc.surface.current?.reveal({ i, at: 0 }, true); } : undefined} /> },
         { id: "checkpoints", title: "Checkpoints", icon: "flag", body: <Checkpoints f={f} {...points} editing={lock.editing} looking={looking?.c.id ?? null} naming={naming} onNaming={setNaming} onLook={(c) => void look(c)} onBack={(c) => void back(c)} onSet={() => void checkpoint()} onBreak={(c) => void breakDown(c)} onUndo={() => { if (last) void undoBreakdown(last.id, true); }} who={(id) => (id ? nameOf(id) : "Someone")} /> },
@@ -267,6 +283,6 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
         {/* Kept, out of sight, while a checkpoint is looked at: the caret and what is typed stay. */}
         <div className="sc-app__text" hidden={!!looking || !!review}><ScriptText id={f.id} doc={doc} editing={lock.editing} links={links} current={looking ? null : at.id} keys={tags} onTitle={titlePage} onCaret={moved} /></div>
       </div>
-    </AppFrame>
+    </Frame>
   );
 }

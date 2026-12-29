@@ -3,7 +3,7 @@
 // bar, the dock, the status bar and every control are the design system's. `Today` is the same app on today's frame.
 import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
-import { AppFrame, AppIcon, AppWindow, Dock, Icon, LockControl, SavedMark, SearchInput, StatusBar, TextInput, Toolbar, ToolbarSpacer, cx, type DockLayout, type Slate } from "@openclapper/design";
+import { OldFrame, AppIcon, AppWindow, Dock, Icon, LockControl, SavedMark, SearchInput, StatusBar, TextInput, Toolbar, ToolbarSpacer, cx, type DockLayout, type Slate } from "@openclapper/design";
 import { APPS, newEntries, type AppMenu, type Ctx, type State } from "./apps";
 import { DrillMenu, MenuBar, MenuSheet, type Entry, type Item, type TopMenu } from "./tree";
 
@@ -134,14 +134,14 @@ export function Today({ app: id }: { app: string }) {
   return (
     <div className="mn-page">
       <AppWindow title={app.file?.name ?? app.name} icon={<AppIcon kind="app" glyph={app.glyph} color={app.color} size={16} />} focused resizable={false} onMinimize={() => {}} onMaximize={() => {}} onClose={() => {}} style={{ inset: 0, width: "auto", height: "auto" }}>
-        <AppFrame slate={app.file ? { kind: "file", glyph: app.file.glyph, color: app.color } : { kind: "app", glyph: app.glyph, color: app.color }} name={app.file?.name ?? app.name} onRename={app.file ? () => {} : undefined}
+        <OldFrame slate={app.file ? { kind: "file", glyph: app.file.glyph, color: app.color } : { kind: "app", glyph: app.glyph, color: app.color }} name={app.file?.name ?? app.name} onRename={app.file ? () => {} : undefined}
           lock={app.lock && <LockControl what={app.lock} editing={editing} by={null} onEdit={() => setEditing(true)} onStop={() => setEditing(false)} />} saved={app.saved && <SavedMark state="saved" />}
           tools={<>{tools(false)}{app.search && <SearchInput size="sm" value="" placeholder={app.search} style={{ width: 150 }} />}</>} views={tools(true)}
           menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => {} }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => {} }]}
           dock={{ layout, onLayoutChange: setLayout, onReset: () => setLayout(app.layout), zoneSizes: app.zoneSizes, panels: app.panels.map((p) => ({ id: p.id, title: p.title, icon: p.icon, slim: p.slim, body: p.body(c) })) }}
           status={app.status(c)}>
           {app.middle(c)}
-        </AppFrame>
+        </OldFrame>
       </AppWindow>
     </div>
   );
@@ -155,11 +155,11 @@ export function Hosted(o: WinOpts & { menuOpen?: string[] }) {
   const { app, c, tops, ticked, hidden, layout, setLayout } = useWindow(o);
   const small = (end: boolean) => app.tools.filter((t) => ticked.has(t.id) && !!t.end === end).map((t) => <span key={t.id} className="mn-tool">{t.draw(c)}</span>);
   return (
-    <div className="mn-host"><AppFrame hosted slate={{ kind: "file", glyph: app.glyph, color: app.color }} name={app.name}
+    <div className="mn-host"><OldFrame hosted slate={{ kind: "file", glyph: app.glyph, color: app.color }} name={app.name}
       tools={<><DrillMenu menus={tops} open={o.menuOpen} />{app.saved && <SavedMark state="saved" />}{small(false)}</>} views={small(true)}
       dock={{ sheets: "below", layout, onLayoutChange: setLayout, onReset: () => setLayout(app.layout), panels: app.panels.filter((p) => !hidden.has(p.id)).map((p) => ({ id: p.id, title: p.title, icon: p.icon, slim: p.slim, body: p.body(c) })) }}
       status={app.status(c)}>
       {app.middle(c)}
-    </AppFrame></div>
+    </OldFrame></div>
   );
 }

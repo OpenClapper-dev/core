@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { AppFrame, Button, EmptyState, Highlight, PropertyList, PropertyRow, PropertySection, SearchInput, Table, type AppFrameProps } from "@openclapper/design";
+import { OldFrame, Button, EmptyState, Highlight, PropertyList, PropertyRow, PropertySection, SearchInput, Table, type OldFrameProps } from "@openclapper/design";
 import { binDaysLeft, matchesSearch } from "@openclapper/model";
 import type { FileRec, Root } from "../api";
 import { useFileArt } from "../fileArt";
@@ -22,11 +22,11 @@ export async function emptyBin(root: Root, n: number) {
 /** A root's recycle bin in a window of its own. */
 export function BinView({ root }: { root: Root }) {
   const { frame, list } = useBin(root, true);
-  return <AppFrame {...frame}>{list}</AppFrame>;
+  return <OldFrame {...frame}>{list}</OldFrame>;
 }
 
 /** What an app's frame shows for the bin: its bar and its status line. */
-type BinFrame = Required<Pick<AppFrameProps, "slate" | "name" | "tools" | "action" | "menu" | "status">>;
+type BinFrame = Required<Pick<OldFrameProps, "slate" | "name" | "tools" | "action" | "menu" | "status">>;
 /**
  * What is in a root's recycle bin, newest first: where each entry was, when it was deleted and how
  * long it stays. Restoring puts an entry back where it was, with everything that went along, and

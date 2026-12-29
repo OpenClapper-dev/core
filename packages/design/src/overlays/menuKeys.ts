@@ -21,10 +21,12 @@ function innermost(menu: HTMLElement): HTMLElement {
  * a list, → and Enter go into a submenu, ← and Esc one step back, Tab closes. They work wherever the focus is while the
  * menu is open; the first of them brings it into the menu, and it goes back when the menu closes, unless the chosen
  * entry put it somewhere of its own (a name to edit). `keys`: opened with a key, so the focus is in it at once.
+ * `beside`: it is one of a row of menus: ← and → that go nowhere in it go to the menu before (-1) or after (1), and a
+ * key it has no use for reaches nothing under it.
  */
-export function useMenuKeys(root: RefObject<HTMLElement>, onClose: (() => void) | undefined, keys?: boolean) {
-  const close = useRef(onClose);
-  close.current = onClose;
+export function useMenuKeys(root: RefObject<HTMLElement>, onClose: (() => void) | undefined, keys?: boolean, beside?: (d: 1 | -1) => void) {
+  const close = useRef(onClose), side = useRef(beside);
+  close.current = onClose; side.current = beside;
   useEffect(() => {
     const menu = root.current!, doc = menu.ownerDocument, before = doc.activeElement as HTMLElement | null;
     const within = () => { const f = doc.activeElement; return menu.contains(f) || isInSubmenu(f); };
@@ -40,6 +42,7 @@ export function useMenuKeys(root: RefObject<HTMLElement>, onClose: (() => void) 
       else if (e.key === "Tab") close.current?.();
       else if (e.key === "ArrowLeft" && isInSubmenu(at)) stepBack();
       else if (e.key === "ArrowRight" && item?.hasAttribute("aria-haspopup")) item.click();
+      else if (side.current) { if (e.key === "ArrowLeft" || e.key === "ArrowRight") side.current(e.key === "ArrowLeft" ? -1 : 1); else if (inside && (e.key === "Enter" || e.key === " ")) return; }
       // Its own, though they do nothing here: they must not reach what lies under the menu.
       else if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault(); e.stopPropagation();

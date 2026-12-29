@@ -11,7 +11,7 @@ import { StatusBar } from "../layout/StatusBar";
 import { useGrip } from "../layout/useGrip";
 import { Breadcrumb, type BreadcrumbProps } from "../navigation/Breadcrumb";
 import { cx } from "../util";
-import { AppFrame, type AppFrameProps } from "./AppFrame";
+import { OldFrame, type OldFrameProps } from "./OldFrame";
 
 /** Files that stand together in a FileBrowser: a group with its heading, or everything listed as one section without one. */
 export interface BrowserSection {
@@ -26,9 +26,9 @@ export interface BrowserSection {
 export const shownIds = (sections: readonly BrowserSection[]): string[] => sections.flatMap((s) => (s.folded ? [] : s.ids));
 
 /** A window of its own: an app frame, its panels arranged by the person (the inspector is one, the folders another where there are `places`). */
-export interface BrowserWindowFrame extends Pick<AppFrameProps, "slate" | "name" | "action" | "menu"> {
+export interface BrowserWindowFrame extends Pick<OldFrameProps, "slate" | "name" | "action" | "menu"> {
   kind: "window";
-  dock: Pick<NonNullable<AppFrameProps["dock"]>, "layout" | "onLayoutChange" | "onReset">;
+  dock: Pick<NonNullable<OldFrameProps["dock"]>, "layout" | "onLayoutChange" | "onReset">;
   /** The ids of the panels in `dock.layout`, and the folders' title. */
   panels: { places?: { id: string; title: string; icon: IconName }; inspector: { id: string } };
 }
@@ -151,10 +151,10 @@ export function FileBrowser(p: FileBrowserProps) {
   if (frame.kind === "panel") return <DockedBrowser {...p} frame={frame} />;
   const { layout, onLayoutChange, onReset } = frame.dock, at = frame.panels;
   return (
-    <AppFrame className="oc-browserwindow" slate={frame.slate} name={frame.name} tools={tools} views={views} action={frame.action} menu={frame.menu} status={status}
+    <OldFrame className="oc-browserwindow" slate={frame.slate} name={frame.name} tools={tools} views={views} action={frame.action} menu={frame.menu} status={status}
       dock={{ layout, onLayoutChange, onReset, zoneSizes: { left: 220, right: 300, bottom: 220 }, panels: [...(at.places ? [{ ...at.places, body: places }] : []), { ...at.inspector, title: "Properties", icon: "info", body: inspector }] }}>
       {p.instead ?? <Listing {...p} />}
-    </AppFrame>
+    </OldFrame>
   );
 }
 

@@ -7,7 +7,7 @@ import type { ComponentChildren } from "preact";
 import { createPortal } from "preact/compat";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
-  AppFrame, Banner, Button, Checkbox, cx, DateInput, dockShow, dockShown, DropdownMenu, EmptyState, Icon, insertAt, layerOf, moved, NameEdit, NumberInput, Segmented, Select, Spinner, Table, TimeInput, useDropTargets,
+  OldFrame, Banner, Button, Checkbox, cx, DateInput, dockShow, dockShown, DropdownMenu, EmptyState, Icon, insertAt, layerOf, moved, NameEdit, NumberInput, Segmented, Select, Spinner, Table, TimeInput, useDropTargets,
   type DockPanel, type HeaderMenuAt, type IconName, type TableColumn,
 } from "@openclapper/design";
 import {
@@ -320,7 +320,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     : filter === "left" ? <EmptyState icon="check" title="Nothing left" action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>}>{n.done} done · {n.skipped} skipped</EmptyState>
     : <EmptyState icon="filter" title={`No shot is ${FILTER_LABELS[filter].toLowerCase()}`} action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>} />;
   return (
-    <AppFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={(to) => rename(f, to).catch(toastError)}
+    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={(to) => rename(f, to).catch(toastError)}
       tools={<>
         <DateInput size="sm" aria-label="Date" value={doc.date} required onCommit={(date) => save({ date: date! })} />
         <span className="slp-crew">Crew call<TimeInput size="sm" aria-label="Crew call" value={doc.call} onCommit={(call) => save({ call })} /></span>
@@ -359,6 +359,6 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
         </div>
       </div>
       {gap && createPortal(<i className="oc-drop-line" style={gap.line} />, gap.layer)}
-    </AppFrame>
+    </OldFrame>
   );
 }
