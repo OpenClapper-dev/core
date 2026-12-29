@@ -58,7 +58,7 @@ function ClipSection({ ed, c, onFill }: { ed: Editor; c: Clip; onFill?: () => vo
   const setMs = (v: number) => ed.doc.change((b) => trimClip(b, c.id, "end", c.at + onStep(v * 1000), ed.together));
   const field = (k: "frame" | "progression", v: string) => ed.patch(c.id, (x) => { const next = { ...x, [k]: v }; if (!v) delete next[k]; return next; });
   return (
-    <PropertySection title={c.kind === "placeholder" ? "Placeholder" : "Clip"} icon={c.kind === "placeholder" ? "hourglass" : "film"}>
+    <PropertySection title={c.kind === "placeholder" ? "Placeholder" : "Clip"} icon={c.kind === "placeholder" ? "hourglass" : "tracks"}>
       {raw && <PropertyLine><span className="tk-of" title={labelTip(raw)}><AppIcon {...fileSlate(raw)} size={20} /><strong>{s.label}</strong></span>{f && <Button size="sm" onClick={() => ed.openClip(c)}>{f.type === "sketch" ? "Edit here" : "Open"}</Button>}{s.drawing && roomOf(s.drawing) && <Button size="sm" variant="quiet" icon="scissors" disabled={off} title="A drawn clip for each thing in it, which do not follow the composition any more" onClick={() => ed.detach(c)}>Detach</Button>}</PropertyLine>}
       {s.drawing && s.drawing.marks.length > 0 && <PropertyLine label={[...new Set(s.drawing.marks.map((m) => partLabel(m.part)))].join(", ")}><Switch checked={!c.bare} disabled={off} aria-label="Shown with its lights" onChange={(on) => ed.patch(c.id, ({ bare: _was, ...x }) => (on ? x : { ...x, bare: true }))} /></PropertyLine>}
       {!raw && c.kind === "file" && <PropertyLine><strong>Missing file</strong></PropertyLine>}
@@ -107,7 +107,7 @@ export function ClipPanel({ ed, onFill, children }: { ed: Editor; onFill?: () =>
   const playing = usePlaying(ed.clock), { one, chosen } = ed, off = ed.readonly || !ed.free(ed.sel).length;
   if (!chosen.length) return <StageSection ed={ed} />;
   if (!one) return (
-    <PropertySection title={`${count(chosen.length, "clip")} selected`} icon="film">
+    <PropertySection title={`${count(chosen.length, "clip")} selected`} icon="tracks">
       <PropertyLine label="From"><span className="oc-num">{time(Math.min(...chosen.map((c) => c.at)))} to {time(Math.max(...chosen.map(endOf)))}</span></PropertyLine>
       <PropertyLine label="Each lasts"><NumberInput size="sm" className="dr-px" commitOnBlur disabled={off} unit="s" aria-label="Each lasts" placeholder="Mixed" value={chosen.every((c) => c.ms === chosen[0].ms) ? seconds(chosen[0].ms) : null} min={CLIP_MS.min / 1000} max={CLIP_MS.max / 1000} step={0.1} onChange={(v) => ed.doc.command((b) => ed.free(ed.sel, b).reduce((x, id) => trimClip(x, id, "end", clipOf(x, id)!.at + onStep(v * 1000), ed.together), b))} /></PropertyLine>
       <MakeBar ed={ed} />

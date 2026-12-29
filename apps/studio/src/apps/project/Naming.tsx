@@ -70,7 +70,7 @@ export function NamingPage({ projectId, patterns, defs }: { projectId: string; p
   return (
     <div className="pc-page pc-page--wide">
       <p className="pc-lead">A new file is named by its type's pattern. Files that exist keep their names. “Shown as” sets what cards, lists and references call the files of a type: their name, or a text or composed property on them. A file where it is empty shows its name.</p>
-      <div className="pc-tokens">Tokens, click to insert: {TOKENS.map((t) => <button type="button" key={t} title={NAME_TOKENS[t].label} className="pc-token" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(t)}>{`{${t}}`}</button>)}<span>· device and focal only on photos</span><span style={{ flex: 1 }} /><Button size="sm" icon="bulb" onClick={() => setAi(true)}>Edit with AI…</Button></div>
+      <div className="pc-tokens">Tokens, click to insert: {TOKENS.map((t) => <button type="button" key={t} title={NAME_TOKENS[t].label} className="pc-token" onMouseDown={(e) => e.preventDefault()} onClick={() => insert(t)}>{`{${t}}`}</button>)}<span>· device and focal only on photos</span><span style={{ flex: 1 }} /><Button size="sm" icon="sparkles" onClick={() => setAi(true)}>Edit with AI…</Button></div>
       <div className="pc-names">
         <div className="pc-names__head"><span>File type</span><span>Pattern</span><span>Digits</span><span>A file would be named</span><span>Shown as</span></div>
         {NAMED_TYPES.map((t) => <Row key={t} projectId={projectId} type={t} stored={stored[t]} onFocus={() => setEditing(t)} put={put}><ShownAsSelect projectId={projectId} type={t} stored={shownAs[t] ?? ""} defs={defs} shownAs={shownAs} /></Row>)}

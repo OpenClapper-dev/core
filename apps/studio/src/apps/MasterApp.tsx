@@ -82,7 +82,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
     <div className="tl-scroll" onWheel={(e) => { if (e.ctrlKey) { e.preventDefault(); setScale((s) => Math.min(160, Math.max(1, s * (e.deltaY < 0 ? 1.15 : 1 / 1.15)))); } }}>
       <div className="tl-lanes" style={{ width: px(total) }}>
         <TimeRuler scale={scale} seconds={total / 1000} scrub={scrub} />
-        <div className="tl-chapters">{reels.map((r, i) => <button type="button" key={r.file.id} style={{ left: px(r.start), width: px(r.len), "--c": `var(--cat-${COLOURS[i % 8]})` }} onClick={() => pick(r)}><Icon name="timeline" size={10} />{labelOf(r.file)}</button>)}</div>
+        <div className="tl-chapters">{reels.map((r, i) => <button type="button" key={r.file.id} style={{ left: px(r.start), width: px(r.len), "--c": `var(--cat-${COLOURS[i % 8]})` }} onClick={() => pick(r)}><Icon name="tracks" size={10} />{labelOf(r.file)}</button>)}</div>
         <div className="tl-track">
           {reels.map((r, i) => (
             <div key={r.file.id} data-sort role="button" tabIndex={0} className={cx("tl-clip", sel === r.file.id && "is-current")} style={{ width: Math.max(24, px(r.len)), ...sort.style(i) }} title={labelTip(r.file)} onPointerDown={sort.start(i)} onKeyDown={sort.keys(i)} onClick={() => pick(r)} onDblClick={() => open(r.file)}>
@@ -130,7 +130,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
   );
   const info = !chosen ? <EmptyState icon="info" title="Nothing selected">Click a timeline in the strip.</EmptyState> : (
     <PropertyList>
-      <PropertySection title="Timeline" icon="timeline">
+      <PropertySection title="Timeline" icon="tracks">
         <PropertyRow label="Name" value={chosen.file.name} />
         <PropertyRow label="Clips" value={String(allClips(chosen.body).length)} numeric />
         <PropertyRow label="Lasts" value={time(chosen.len)} numeric />
@@ -140,9 +140,9 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
     </PropertyList>
   );
   const dockPanels: DockPanel[] = [
-    { id: "timelines", title: "Timelines", icon: "timeline", body: timelinesBody },
+    { id: "timelines", title: "Timelines", icon: "tracks", body: timelinesBody },
     { id: "info", title: "Properties", icon: "info", body: info },
-    { id: "strip", title: "Master", icon: "film", actions: bar, body: strip },
+    { id: "strip", title: "Master", icon: "tracks", actions: bar, body: strip },
   ];
   const none = !total, fixed = !chosen;
   const menus: CommandMenu[] = [
@@ -164,7 +164,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
     <Frame app="timeline-master" menus={menus} slate={appSlate("timeline")} name="Master timeline" dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 300, right: 300, bottom: 260 } }}
       status={<>{count(reels.length, "timeline")} · {time(total)}{playing && <> · playing</>}</>}>
       <div className={cx("sh-stage", !reels.length && "is-empty")}>
-        {!reels.length ? <EmptyState icon="film" title="The master timeline is empty">Add timelines from the Timelines panel: they play one after the other.</EmptyState> : <Running reels={reels} clock={clock} world={world} />}
+        {!reels.length ? <EmptyState icon="tracks" title="The master timeline is empty">Add timelines from the Timelines panel: they play one after the other.</EmptyState> : <Running reels={reels} clock={clock} world={world} />}
       </div>
     </Frame>
   );

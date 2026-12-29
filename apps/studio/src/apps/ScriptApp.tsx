@@ -279,7 +279,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
           {last?.id === applied.id && <Button size="sm" icon="undo" onClick={() => void undoBreakdown(applied.id, false)}>Undo</Button>}
         </>}>Broken down: {doneWords(applied.counts)}{applied.counts.skipped ? `, ${applied.counts.skipped} left for later` : ""}</Banner>}
         {review && <ReviewBody r={review} label={checkpointLabel(review.on.c)} />}
-        {looking && !review && <Banner tone="info" action={<><Button size="sm" variant="primary" icon="slate" onClick={() => void breakDown(looking.c)}>Break down…</Button>{lock.editing && <Button size="sm" icon="history" onClick={() => void back(looking.c)}>Roll back to it</Button>}<Button size="sm" onClick={() => setLooking(null)}>Back to the script</Button></>}>The checkpoint “{checkpointLabel(looking.c)}”</Banner>}
+        {looking && !review && <Banner tone="info" action={<><Button size="sm" variant="primary" icon="files" onClick={() => void breakDown(looking.c)}>Break down…</Button>{lock.editing && <Button size="sm" icon="history" onClick={() => void back(looking.c)}>Roll back to it</Button>}<Button size="sm" onClick={() => setLooking(null)}>Back to the script</Button></>}>The checkpoint “{checkpointLabel(looking.c)}”</Banner>}
         {looking && !review && <ReadText key={looking.c.id} body={looking.body} surface={read} />}
         {/* Kept, out of sight, while a checkpoint is looked at: the caret and what is typed stay. */}
         <div className="sc-app__text" hidden={!!looking || !!review}><ScriptText id={f.id} doc={doc} editing={lock.editing} links={links} current={looking ? null : at.id} keys={tags} onTitle={titlePage} onCaret={moved} /></div>

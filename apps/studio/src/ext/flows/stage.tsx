@@ -314,7 +314,7 @@ export function LightInspect({ flow, stage, track, t, editing, onLight, onShowTr
         <dt>Effect</dt><dd>{s.effect ? `${s.effect.name} (on the stage: ${s.effect.family})` : "None"}</dd>
       </dl>
       <div className="hw-row">
-        <Button size="sm" variant="quiet" icon="timeline" onClick={onShowTrack}>Show track</Button>
+        <Button size="sm" variant="quiet" icon="keyframes" onClick={onShowTrack}>Show track</Button>
         {editing && <Button size="sm" variant="quiet" icon="close" onClick={onRemove}>Remove from this stage</Button>}
       </div>
     </div>

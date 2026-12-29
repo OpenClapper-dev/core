@@ -98,7 +98,7 @@ export function RemotesApp({ active }: { active: boolean }) {
       shown.length > 1 && { icon: ARRANGEMENTS[at].icon, label: `Arranged ${ARRANGEMENTS[at].label.toLowerCase()}: change to ${next.label.toLowerCase()}`, onPress: () => tabView.set((x) => ({ ...x, arrange: next.id })) },
       { icon: "plus", label: "Add or remove a remote", onPress: () => open() },
     ]} />}>
-      {!shown.length && <Block><Empty icon="sliders" title="No remote here yet" body={remotes.length ? "Up to four of your remotes at once, side by side, stacked or as a grid." : "A remote is made in the Studio (Remotes) from the controls of your devices; up to four show here at once."} /><Button icon="plus" label="Add a remote" onPress={() => open()} /></Block>}
+      {!shown.length && <Block><Empty icon="device-remote" title="No remote here yet" body={remotes.length ? "Up to four of your remotes at once, side by side, stacked or as a grid." : "A remote is made in the Studio (Remotes) from the controls of your devices; up to four show here at once."} /><Button icon="plus" label="Add a remote" onPress={() => open()} /></Block>}
       {shown.length > 0 && !state?.proxy && <Block style={s.note}><Hint>No proxy: the controls answer once a phone or tablet is the proxy (Hardware).</Hint></Block>}
       {shown.length > 0 && (
         <View style={[s.room, across && s.across]} onLayout={(e) => { room.current = e.nativeEvent.layout; }}>
@@ -128,7 +128,7 @@ export function RemotesApp({ active }: { active: boolean }) {
           </Block>
         )}
         <SheetList flushTop={false}>
-          {remotes.map((x) => <ListRow key={x.id} icon="sliders" title={x.name} meta={status(x)} selected={swapping ? x.id === swapping.id : ids.includes(x.id)} disabled={!swapping && full && !ids.includes(x.id)} onPress={() => take(x.id)} />)}
+          {remotes.map((x) => <ListRow key={x.id} icon="device-remote" title={x.name} meta={status(x)} selected={swapping ? x.id === swapping.id : ids.includes(x.id)} disabled={!swapping && full && !ids.includes(x.id)} onPress={() => take(x.id)} />)}
         </SheetList>
         {!remotes.length && <Hint>No remotes yet: make one in the Studio (Remotes), from the controls of your devices, or import one below.</Hint>}
         <RemoteFile remote={swapping ?? (shown.length === 1 ? shown[0] : null)} imported={(r) => { if (swapping) setIds(ids.map((x) => (x === swapping.id ? r.id : x))); else if (!full) setIds([...ids, r.id]); setSheet(null); }} />

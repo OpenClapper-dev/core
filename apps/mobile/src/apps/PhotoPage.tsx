@@ -48,7 +48,7 @@ export function PhotoPage({ photo: p, holders, back, list, go, onFrames }: { pho
   const place = (container: string | null) => { setSheet(false); putInto([p.id], container); };
   return (
     <Screen header={<Header title={names.label(p)} sub={[place_, names.own(p), p.queued ? UPLOAD_STATE[p.queued.state] : when(p.taken)].filter(Boolean).join(" · ") || undefined} onBack={back} actions={[{ icon: "trash", label: "Move to the recycle bin", onPress: () => void bin() }]} />}
-      footer={<Button style={{ flex: 1 }} kind="secondary" icon="layers" label={coll ? `Collection: ${names.label(coll)}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
+      footer={<Button style={{ flex: 1 }} kind="secondary" icon="collection" label={coll ? `Collection: ${names.label(coll)}` : "Add to a collection"} onPress={() => setSheet(true)} />}>
       <SwipePhoto key={p.id} preview={preview} onPrev={prev} onNext={next} onTap={() => setFull(true)} style={[s.pic, { height: Math.min(height * 0.5, width * 0.9) }]}>
         {look.through && look.mode !== "full" && p.photo ? <FramedPicture src={preview} aspect={photoAspect(p.photo)} through={look.through} mode={look.mode} /> : null}
       </SwipePhoto>

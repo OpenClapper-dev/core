@@ -394,7 +394,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   );
   /** Collections as one card or as their photos, where some are listed. */
   const collectionSwitch = hasCollections && view !== "map" && (
-    <Segmented label="Collections" value={keptSpread ? "spread" : "stack"} onChange={(v) => { setSpread(v === "spread"); clear(); }} options={[{ value: "stack", icon: "layers", title: "Collections as one card" }, { value: "spread", icon: "image", title: "Collections spread out" }]} />
+    <Segmented label="Collections" value={keptSpread ? "spread" : "stack"} onChange={(v) => { setSpread(v === "spread"); clear(); }} options={[{ value: "stack", icon: "collection", title: "Collections as one card" }, { value: "spread", icon: "image", title: "Collections spread out" }]} />
   );
   /** The View menu of a window that lists files: how they are shown, in which order, and what is left out. The same is in the docked panel's own bar. */
   const viewCommands = (more: { lanes?: boolean; map?: boolean } = {}): CommandEntry[] => {
@@ -409,7 +409,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
         { id: "sort-dir", label: "Direction", inline: true, button: false, value: sort.dir, pick: (dir) => setSort({ key: sort.key, dir: dir as Sort["dir"] }), options: [{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }] },
       ] },
       groupDefs.length > 0 && { id: "group", label: "Group by", icon: "rows", disabled: view !== "list" && view !== "cards", value: groupBy?.id ?? "", pick: (id) => setGroup(id || null), options: [{ value: "", label: "Nothing" }, ...groupDefs.map((d) => ({ value: d.id, label: d.name }))], button: { draw: () => groupMenu || null } },
-      hasCollections && { id: "collections", label: "Collections", disabled: view === "map", value: keptSpread ? "spread" : "stack", pick: (v) => { setSpread(v === "spread"); clear(); }, options: [{ value: "stack", icon: "layers", label: "As one card" }, { value: "spread", icon: "image", label: "Spread out" }] },
+      hasCollections && { id: "collections", label: "Collections", disabled: view === "map", value: keptSpread ? "spread" : "stack", pick: (v) => { setSpread(v === "spread"); clear(); }, options: [{ value: "stack", icon: "collection", label: "As one card" }, { value: "spread", icon: "image", label: "Spread out" }] },
       view === "list" && allCols.length > 1 && { id: "columns", label: "Columns", items: [...allCols.filter((c) => c.key !== "name").map((c): CommandEntry => ({ id: `column-${c.key}`, label: c.label, checked: shown.has(c.key), button: false, run: () => toggleColumn(c.key) })), "-", { id: "columns-reset", label: "Reset columns", icon: "refresh", button: false, run: () => { const { [columns]: _was, ...others } = prefs.columns; setPrefs({ columns: others }); } }] },
       { id: "filter", label: "Filter…", icon: "filter", run: () => setFilterOpen(true), button: { draw: () => filterMenu } },
     ];

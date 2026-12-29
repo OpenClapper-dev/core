@@ -52,7 +52,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
     } catch (e) { toastError(e); }
   };
   const list: DockPanel = {
-    id: "list", title: "Remotes", icon: "sliders",
+    id: "list", title: "Remotes", icon: "device-remote",
     actions: (
       <div className="hw-row">
         <Button size="sm" variant="quiet" icon="plus" onClick={() => void create()}>New remote</Button>
@@ -61,7 +61,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
     ),
     body: (
       <>
-        <List>{remotes.map((r) => <ListRow key={r.id} icon="sliders" selected={r.id === file?.id} onClick={() => setCur(r.id)} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{r.name}</ListRow>)}</List>
+        <List>{remotes.map((r) => <ListRow key={r.id} icon="device-remote" selected={r.id === file?.id} onClick={() => setCur(r.id)} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{r.name}</ListRow>)}</List>
         <p className="hw-note hw-remotes__about">Build a remote from your devices' controls. Open it on the tablet beside a flow.</p>
       </>
     ),
@@ -74,7 +74,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
       {file ? <Editor key={file.id} file={file} devices={devices} list={list} adds={adds} dock={dock} count={count} onGone={() => setCur(null)} />
         : (
           <Frame app="remotes" menus={[{ id: "file", label: "File", entries: adds }]} slate={appSlate("remotes")} name="Remotes" dock={{ ...dock, zoneSizes: ZONES, panels: [list] }} status={count}>
-            <div className="hw-remotes__none"><EmptyState icon="sliders" title="No remote yet"><Button variant="primary" icon="plus" onClick={() => void create()}>New remote</Button></EmptyState></div>
+            <div className="hw-remotes__none"><EmptyState icon="device-remote" title="No remote yet"><Button variant="primary" icon="plus" onClick={() => void create()}>New remote</Button></EmptyState></div>
           </Frame>
         )}
       {importing && <ImportDialog devices={devices} onImport={(n, b) => void imported(n, b)} onClose={() => setImporting(false)} />}
@@ -253,7 +253,7 @@ function Editor({ file, adds, devices, list, dock, count, onGone }: EditorProps)
       ) }] }}
       status={<>{count} · here: {body.panes.length} pane{body.panes.length === 1 ? "" : "s"}, {controls} control{controls === 1 ? "" : "s"}</>}>
       <div className="hw-remotes__panes">
-        {!body.panes.length && <EmptyState icon="sliders" title="No panes yet">A pane is one device with the controls you pick for it. Add one, then pick its device.</EmptyState>}
+        {!body.panes.length && <EmptyState icon="device-remote" title="No panes yet">A pane is one device with the controls you pick for it. Add one, then pick its device.</EmptyState>}
         {body.panes.map((p, pi) => {
           const d = devices.find((x) => x.id === p.device), m = d ? modelOf(bodyOf(d).model) : undefined;
           // What is on the pane already, alone or in a group: each control and tool once.

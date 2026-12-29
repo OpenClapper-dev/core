@@ -1,3 +1,4 @@
+import { fixedGlyph } from "@openclapper/design/glyphs";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
@@ -86,7 +87,7 @@ function PlaceArt({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: 
   return cover ? <Picture seen={seen} width={w} height={h} /> : <Glyph f={f} w={w} h={h} />;
 }
 /** The Desktop is no folder of one's own: it has its glyph, as in the Studio. */
-const glyphOf = (f: FileRec) => (f.fixed === "desktop" ? "desktop" : kindOf(f.type).glyph);
+const glyphOf = (f: FileRec) => (f.fixed ? fixedGlyph(f.fixed) : kindOf(f.type).glyph);
 /** Without a picture: the type's glyph, on a card in its upper part, clear of the name. */
 function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
   const s = useStyles();

@@ -1,3 +1,4 @@
+import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
 import { useEffect, useState, type ComponentType, type ReactElement } from "react";
 import { BLACKOUT_TINTS, FRAME_COLOURS, FRAME_WIDTHS, REFERENCE_STEPS } from "@openclapper/model";
 import { allLayouts, chooseLayout, copyLayoutToChange, editLayout, useLayout, useOwnLayouts } from "../camera/layouts";
@@ -80,7 +81,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
   const extraMetas = extraRows.map((r) => ({ r, meta: r.useMeta() }));
   const tabCount = dev.tabs.filter((t) => appOf(t)).length + (dev.tabs.includes("setup") ? 0 : 1);
   const rows: { id: string; icon: IconName; label: string; meta: string; open?: () => void }[] = [
-    { id: "project", icon: "film", label: "Project", meta: project?.name ?? "None selected" },
+    { id: "project", icon: "slate", label: "Project", meta: project?.name ?? "None selected" },
     { id: "account", icon: "user", label: "Account", meta: email ?? "Not signed in" },
     { id: "device", icon: "mobile", label: "This device", meta: dev.file?.name ?? reportedModel() },
     { id: "tabs", icon: "apps", label: "Tabs on this device", meta: `${tabCount} tabs` },
@@ -377,4 +378,4 @@ const useStyles = makeStyles((c) => ({
   check: { width: 40, height: 40, borderRadius: 8, backgroundColor: c.accent, alignItems: "center", justifyContent: "center", marginLeft: 4 },
 }));
 
-registerApp({ id: "setup", label: "Settings", icon: "settings", needsProject: false, Screen: Setup });
+registerApp({ id: "setup", label: "Settings", icon: TYPE_GLYPHS.settings, needsProject: false, Screen: Setup });

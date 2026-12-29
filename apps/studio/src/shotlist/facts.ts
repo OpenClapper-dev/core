@@ -2,7 +2,7 @@
 // start screen, the first section of its properties.
 import { FILTER_LABELS, fmtAhead, fmtDate, lastLocation, localDate, readShotList, showDate, stateCounts } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { registerFileLook, registerStart, registerTypeFacts } from "../fileKinds";
+import { registerStart, registerTypeFacts } from "../fileKinds";
 import { labelOf } from "../props";
 
 const docs = new WeakMap<FileRec, ReturnType<typeof read>>();
@@ -16,7 +16,6 @@ export const listLine = (f: FileRec): string => {
   return fmtDate(date, today) + (["today", "tomorrow", "yesterday"].includes(ahead) ? `, ${ahead}` : "");
 };
 
-registerFileLook("shotlist", { glyph: "list", color: 11 });
 registerStart("shotlist", (files) => { const at = lastLocation(files); return at ? { refs: [{ kind: "target", to: at }] } : {}; });
 registerTypeFacts("shotlist", [
   { key: "date", label: "Date", width: 150, found: true, text: (f) => showDate(listOf(f).doc.date), more: (f) => ` (${fmtAhead(listOf(f).doc.date, localDate())})`, sort: (f) => listOf(f).doc.date },

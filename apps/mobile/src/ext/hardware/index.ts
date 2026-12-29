@@ -2,6 +2,7 @@
  * The Hardware extension on the phone (docs/features/hardware.md): its app, its camera control, its sync task and its
  * channel on the phone link. Imported only by src/extensions.ts.
  */
+import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
 import { registerApp } from "../../apps/registry";
 import { registerCameraControlView } from "../../camera/controls";
 import { log } from "../../log";
@@ -17,7 +18,7 @@ import { RemotesApp } from "./ui/RemotesApp";
 registerCameraControlView("hardware", { Sheet: HardwareSheet });
 registerApp({ id: "hardware", label: "Hardware", icon: "light-fixture", needsProject: false, extension: "hardware", Screen: HardwareApp });
 // The remotes as a tab of their own (#603): up to four at once, arranged; no project needed, they are the account's.
-registerApp({ id: "remotes", label: "Remotes", icon: "sliders", needsProject: false, extension: "hardware", Screen: RemotesApp });
+registerApp({ id: "remotes", label: "Remotes", icon: TYPE_GLYPHS.remote, needsProject: false, extension: "hardware", Screen: RemotesApp });
 
 // Beside the uploads, after them (08-extensions.md): networks first (a light names its network), then the
 // devices. It never delays or fails a photo upload.

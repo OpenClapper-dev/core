@@ -3,7 +3,7 @@
 // takes; a click selects a file and shows it large below, a double click, Enter, the plus or a drag adds it.
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
-import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, Places, PropertyList, Tree } from "@openclapper/design";
+import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, Places, PropertyList, Tree, TYPE_GLYPHS } from "@openclapper/design";
 import { belongings, editTargets, isCompositionType, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
@@ -48,7 +48,7 @@ export interface FilesTarget {
 }
 
 const OWN_WINDOW: readonly OwnerType[] = ["shot", "set", "location"];
-const ICON = { shot: "slate", scene: "scene", set: "home", location: "location", timeline: "timeline", board: "board" } as const;
+const { shot, scene, set, location, timeline, board } = TYPE_GLYPHS, ICON = { shot, scene, set, location, timeline, board };
 const isOwner = (type: string): type is OwnerType => type in ICON;
 const isIn = (t: FilesTarget) => t.at ?? `in ${t.where}`, isInUp = (t: FilesTarget) => { const s = isIn(t); return s[0].toUpperCase() + s.slice(1); };
 const addTo = (t: FilesTarget) => t.act ?? `Add to ${t.where}`;

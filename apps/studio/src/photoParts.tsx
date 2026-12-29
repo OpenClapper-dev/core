@@ -74,7 +74,7 @@ export function CollectionSections({ c, files }: { c: FileRec; files: readonly F
   const [color, change] = usePending(b.color);
   return (
     <>
-      <PropertySection title="Collection" icon="layers">
+      <PropertySection title="Collection" icon="collection">
         <PropertyRow label="Photos" value={String(photosOf(c, files).length)} numeric />
         <PropertyRow label="Order"><Segmented label="Order" value={b.order} onChange={(v) => void setOrder(c, files, v as "time" | "manual")} options={[{ value: "time", label: "By time" }, { value: "manual", label: "By hand" }]} /></PropertyRow>
       </PropertySection>

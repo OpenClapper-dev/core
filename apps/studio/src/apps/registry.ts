@@ -1,5 +1,5 @@
 import type { ComponentType } from "preact";
-import type { IconName, Slate } from "@openclapper/design";
+import { TYPE_GLYPHS, type IconName, type Slate } from "@openclapper/design";
 import { showCompositionParts } from "@openclapper/model";
 import * as wm from "../wm/wm";
 import type { ResourceRef, Size, Win } from "../wm/wm";
@@ -40,6 +40,7 @@ export interface AppProps {
 export interface AppDef {
   id: string;
   name: string;
+  /** That of the file type it opens (`TYPE_GLYPHS`), the same on the phone. */
   glyph: IconName;
   /** The clapstick colour of its icon: 0 light grey, 1 to 8 categorical, 9 green, 10 cyan, 11 violet, 12 dark grey, 13 yellow, 14 tan; every app its own (#426). */
   color: number;
@@ -62,35 +63,35 @@ export interface AppDef {
 }
 
 const APPS: AppDef[] = [
-  { id: "photo", name: "Photo", glyph: "image", color: 4, tier: "core", singleton: false, opens: ["photo"], defaultSize: { w: 1100, h: 760 }, minSize: { w: 480, h: 360 }, component: PhotoApp,
+  { id: "photo", name: "Photo", glyph: TYPE_GLYPHS.photo, color: 4, tier: "core", singleton: false, opens: ["photo"], defaultSize: { w: 1100, h: 760 }, minSize: { w: 480, h: 360 }, component: PhotoApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "photo", id: rest } : null }), about: "One photo with its facts" },
-  { id: "files", name: "Files", glyph: "folder", color: 5, tier: "core", singleton: false, multi: true, opens: ["folder", "collection", "filter"], defaultSize: { w: 1040, h: 660 }, minSize: { w: 560, h: 360 }, component: FilesApp,
+  { id: "files", name: "Files", glyph: TYPE_GLYPHS.folder, color: 5, tier: "core", singleton: false, multi: true, opens: ["folder", "collection", "filter"], defaultSize: { w: 1040, h: 660 }, minSize: { w: 560, h: 360 }, component: FilesApp,
     fromRoute: filesFromRoute, about: "Folders of the project and of your home; photos, shots, sets and locations" },
-  { id: "shot", name: "Shot", glyph: "slate", color: 1, tier: "core", singleton: false, opens: ["shot"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: ShotApp,
+  { id: "shot", name: "Shot", glyph: TYPE_GLYPHS.shot, color: 1, tier: "core", singleton: false, opens: ["shot"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: ShotApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "shot", id: rest } : null }), about: "A shot: its properties, content and progression" },
-  { id: "set", name: "Set", glyph: "home", color: 2, tier: "core", singleton: false, opens: ["set"], defaultSize: { w: 1100, h: 720 }, minSize: { w: 640, h: 420 }, component: ShotApp,
+  { id: "set", name: "Set", glyph: TYPE_GLYPHS.set, color: 2, tier: "core", singleton: false, opens: ["set"], defaultSize: { w: 1100, h: 720 }, minSize: { w: 640, h: 420 }, component: ShotApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "set", id: rest } : null }), about: "A set: the place in the story, with what describes it" },
-  { id: "location", name: "Location", glyph: "location", color: 3, tier: "core", singleton: false, opens: ["location"], defaultSize: { w: 1100, h: 720 }, minSize: { w: 640, h: 420 }, component: ShotApp,
+  { id: "location", name: "Location", glyph: TYPE_GLYPHS.location, color: 3, tier: "core", singleton: false, opens: ["location"], defaultSize: { w: 1100, h: 720 }, minSize: { w: 640, h: 420 }, component: ShotApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "location", id: rest } : null }), about: "A location: the real place, with what was gathered there" },
-  { id: "timeline", name: "Timeline", glyph: "timeline", color: 6, tier: "standard", singleton: false, opens: ["timeline"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 760, h: 500 }, component: TimelineApp,
+  { id: "timeline", name: "Timeline", glyph: TYPE_GLYPHS.timeline, color: 6, tier: "standard", singleton: false, opens: ["timeline"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 760, h: 500 }, component: TimelineApp,
     fromRoute: timelineFromRoute, about: "Clips with hold times, played back" },
-  { id: "layouts", name: "Camera layouts", glyph: "camera-layout", color: 10, tier: "core", singleton: true, opens: ["layout"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 760, h: 520 }, component: LayoutsApp,
+  { id: "layouts", name: "Camera layouts", glyph: TYPE_GLYPHS.layout, color: 10, tier: "core", singleton: true, opens: ["layout"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 760, h: 520 }, component: LayoutsApp,
     fromRoute: layoutsFromRoute, about: "Which controls the phone's camera shows, and where" },
-  { id: "devices", name: "Devices", glyph: "mobile", color: 9, tier: "core", singleton: true, opens: ["device"], defaultSize: { w: 1040, h: 720 }, minSize: { w: 600, h: 400 }, component: DevicesApp, about: "Your phones and tablets: their tabs and camera layout" },
-  { id: "sketch", name: "Sketch", glyph: "brush", color: 7, tier: "core", singleton: false, opens: ["sketch"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: SketchApp,
+  { id: "devices", name: "Devices", glyph: TYPE_GLYPHS.device, color: 9, tier: "core", singleton: true, opens: ["device"], defaultSize: { w: 1040, h: 720 }, minSize: { w: 600, h: 400 }, component: DevicesApp, about: "Your phones and tablets: their tabs and camera layout" },
+  { id: "sketch", name: "Sketch", glyph: TYPE_GLYPHS.sketch, color: 7, tier: "core", singleton: false, opens: ["sketch"], defaultSize: { w: 1280, h: 820 }, minSize: { w: 720, h: 480 }, component: SketchApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "sketch", id: rest } : null }), about: "Draw on a paper or on a photo" },
-  { id: "composition", name: "Compositions", glyph: "composition", color: 7, tier: "core", singleton: false, opens: ["composition", "template"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 720, h: 480 }, component: CompositionApp,
+  { id: "composition", name: "Compositions", glyph: TYPE_GLYPHS.composition, color: 7, tier: "core", singleton: false, opens: ["composition", "template"], defaultSize: { w: 1320, h: 840 }, minSize: { w: 720, h: 480 }, component: CompositionApp,
     fromRoute: compositionFromRoute, about: "Drawings made once and placed in many files, and templates several of them come from" },
-  { id: "board", name: "Board", glyph: "board", color: 13, tier: "core", singleton: false, opens: ["board"], defaultSize: { w: 1400, h: 860 }, minSize: { w: 720, h: 480 }, component: BoardApp,
+  { id: "board", name: "Board", glyph: TYPE_GLYPHS.board, color: 13, tier: "core", singleton: false, opens: ["board"], defaultSize: { w: 1400, h: 860 }, minSize: { w: 720, h: 480 }, component: BoardApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "board", id: rest } : null }), about: "Files laid out on an endless surface, with drawings between them" },
-  { id: "script", name: "Script", glyph: "script", color: 14, tier: "core", singleton: false, opens: ["script"], defaultSize: { w: 1400, h: 880 }, minSize: { w: 640, h: 420 }, component: ScriptApp,
+  { id: "script", name: "Script", glyph: TYPE_GLYPHS.script, color: 14, tier: "core", singleton: false, opens: ["script"], defaultSize: { w: 1400, h: 880 }, minSize: { w: 640, h: 420 }, component: ScriptApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "script", id: rest } : null }), about: "Write a screenplay: scenes, action, dialogue" },
-  { id: "presets", name: "Optics presets", glyph: "lens", color: 8, tier: "standard", singleton: true, opens: ["preset"], defaultSize: { w: 1000, h: 640 }, minSize: { w: 560, h: 380 }, component: PresetsApp,
+  { id: "presets", name: "Optics presets", glyph: TYPE_GLYPHS.preset, color: 8, tier: "standard", singleton: true, opens: ["preset"], defaultSize: { w: 1000, h: 640 }, minSize: { w: 560, h: 380 }, component: PresetsApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "preset", id: rest } : null }), about: "Cameras with their lenses, for frames on photos" },
-  { id: "shotlist", name: "Shot list", glyph: "list", color: 11, tier: "standard", singleton: false, opens: ["shotlist"], defaultSize: { w: 1360, h: 860 }, minSize: { w: 720, h: 480 }, component: ShotListApp,
+  { id: "shotlist", name: "Shot list", glyph: TYPE_GLYPHS.shotlist, color: 11, tier: "standard", singleton: false, opens: ["shotlist"], defaultSize: { w: 1360, h: 860 }, minSize: { w: 720, h: 480 }, component: ShotListApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "shotlist", id: rest } : null }), about: "Shooting days: their shots in order, the light and the forecast" },
   { id: "bin", name: "Recycle bin", glyph: "trash", color: 12, tier: "core", singleton: true, defaultSize: { w: 900, h: 560 }, minSize: { w: 520, h: 320 }, component: BinApp, about: "What was deleted, for 30 days" },
-  { id: "settings", name: "Settings", glyph: "settings", color: 0, tier: "core", singleton: true, opens: ["settings", "preferences", "property", "naming"], defaultSize: { w: 900, h: 640 }, minSize: { w: 480, h: 360 }, component: SettingsApp,
+  { id: "settings", name: "Settings", glyph: TYPE_GLYPHS.settings, color: 0, tier: "core", singleton: true, opens: ["settings", "preferences", "property", "naming"], defaultSize: { w: 900, h: 640 }, minSize: { w: 480, h: 360 }, component: SettingsApp,
     fromRoute: (rest) => ({ state: { tab: rest } }), about: "Yours, the project's and all projects: appearance, account, shortcuts, properties, naming, extensions" },
 ];
 

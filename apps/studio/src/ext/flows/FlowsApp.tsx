@@ -64,7 +64,7 @@ function FlowView({ win, projectId, setTitle, setRoute, focused, close }: AppPro
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Flow"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
-  if (!f || f.type !== "flow") return <div className="oc-app"><EmptyState icon="timeline" title="This flow is gone">It was deleted or moved to the recycle bin.</EmptyState></div>;
+  if (!f || f.type !== "flow") return <div className="oc-app"><EmptyState icon="keyframes" title="This flow is gone">It was deleted or moved to the recycle bin.</EmptyState></div>;
   return <FlowEditor key={f.id} f={f} files={files} bin={bin ?? []} projectId={projectId} winId={win.id} active={focused} close={close} />;
 }
 
@@ -591,7 +591,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     : sel.size > 1 ? <SelectionInspect n={sel.size} offer={batchOffer(body, sel, hidesOf)} levelStep={levelStep} durationMs={body.durationMs} onChange={change} onDelete={() => deleteSelected()} />
     : (
       <PropertyList>
-        <PropertySection title="Flow" icon="timeline">
+        <PropertySection title="Flow" icon="keyframes">
           {/* Taken on Enter or on leaving the field, never while typing: a shorter length cuts what lies past it, and "20" typed over "30" passes through 2 seconds. */}
           <PropertyLine label="Length (s)"><NumberInput size="sm" commitOnBlur value={body.durationMs / 1000} step={1} min={1} max={FLOW_MAX_MS / 1000} disabled={readonly} onChange={setLength} /></PropertyLine>
           <PropertyLine label="Loop"><Switch checked={body.loop} disabled={readonly} aria-label="Loop" onChange={(on: boolean) => change((b) => ({ ...b, loop: on }))} /></PropertyLine>
