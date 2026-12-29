@@ -23,7 +23,7 @@ function Demo() {
   ];
   return (
     <div>
-      <L>window frame · in the title bar the slate, the name, the menus, saved and lock · below it the bar with the chosen buttons (View › Toolbar) · panels one can hide (Panels) · status bar</L>
+      <L>window frame · in the title bar the slate, the name, the menus, saved and lock · below it the bar with the chosen buttons (View › Toolbar) · panels one can hide (Panels) · status bar · too narrow here for the row of menus beside the lock: they are behind one button</L>
       <div style={{ ...box, height: 320 }}>
         <AppWindow title="Shot" focused resizable={false} onClose={() => {}} onMinimize={() => {}} onMaximize={() => {}} closeKey="Ctrl + Alt + W" style={{ inset: 0, minWidth: 0 }}>
           <AppFrame slate={{ kind: "file", glyph: "slate", color: 1 }} name={name} onRename={editing ? setName : undefined} menus={menus} toolbar={{ first: ["add", BAR_GAP, "view"], choice, onChange: setChoice }}
@@ -39,7 +39,7 @@ function Demo() {
           </AppFrame>
         </AppWindow>
       </div>
-      <L>too narrow for the row: one menu button · no button chosen: no bar</L>
+      <L>the row of menus · no button chosen: no bar</L>
       <div style={{ ...box, height: 130, width: 340 }}>
         <AppWindow title="Shot" focused resizable={false} onClose={() => {}} style={{ inset: 0, minWidth: 0 }}><AppFrame slate={{ kind: "app", glyph: "slate", color: 1 }} name="Shot" menus={menus} toolbar={{ first: [], choice: {}, onChange: () => {} }} status="0 files"><div style={fill}>The list</div></AppFrame></AppWindow>
       </div>
