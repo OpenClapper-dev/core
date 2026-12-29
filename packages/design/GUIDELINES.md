@@ -7,7 +7,7 @@ Short rules for building on the system. Values live in `tokens/tokens.json`; com
 2. **Atoms.** One control, one job: Button, TextInput, Checkbox.
 3. **Composites.** Atoms assembled into generic parts: Toolbar, Table, PropertyList, Menu.
 4. **OS chrome.** Window, taskbar, launcher, desktop, file tiles, task view, boot screens.
-5. **App layouts.** `AppFrame`, the frame of every app window; `SettingsLayout` for a form. An app fills the slots. (`EditorLayout` serves the shot list and the sketch until those are rebuilt.)
+5. **App layouts.** `AppFrame`, the frame of every app window; `SettingsLayout` for a form. An app fills the slots.
 
 Each layer depends only on those above it. If a part only makes sense for one app, it stays in that app.
 
