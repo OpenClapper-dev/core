@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BREAKDOWN_TYPES, definitionsAmong, isBreakdownType, systemDef, type BreakdownType } from "@openclapper/model";
-import { BrowserLayout, dockShow, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
+import { dockShow, Button, Chip, DropdownMenu, EmptyState, FileBrowser, Places, Segmented, SidebarNav, Tree, moved, useDropTargets, type Dragged, type IconName } from "@openclapper/design";
 import { FileInspector } from "../FileInspector";
 import { remember, remembered, useBrowser, useRemembered } from "../browser";
 import { Lanes, LANES_DEFAULT, NoLanes, type LanesLayout } from "../Lanes";
@@ -26,7 +26,7 @@ import { useUser } from "../user";
 import { pinsOf, togglePin as togglePinIn } from "../wm/Taskbar";
 import * as wm from "../wm/wm";
 import { templateFilters } from "../composition/facts";
-import { BinView } from "./BinView";
+import { useBin } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
 
 /** Which of the browser's entries this window is (docs/rewrite/09-shells.md): all files, or narrowed to a type. */
@@ -61,36 +61,31 @@ export function filesFromRoute(rest: string): { state: Launch } {
   return { state: { folder: a || null } };
 }
 
-/**
- * The Files app: one browser, which a window shows as a folder or as one of the quick-access entries.
- * Switching the entry starts the browser afresh for it (its own sort, view and panels).
- */
-export function FilesApp(p: AppProps) {
-  const asked = p.win.state as Launch | undefined;
-  const [at, setAt] = useState<{ entry: Entry; launch: Launch | undefined }>({ entry: asked?.entry ?? "files", launch: asked });
-  useEffect(() => { if (p.win.stateSeq && asked) setAt({ entry: asked.entry ?? "files", launch: asked }); }, [p.win.stateSeq]);
-  return <Browser key={at.entry} {...p} entry={at.entry} start={at.launch} onEntry={(entry) => setAt({ entry, launch: { entry } })} />;
-}
+/** How a type's entry lists its files: as last chosen. What a breakdown makes lies in one folder: it is listed at once. */
+const usualMode = (e: Entry): Mode => { const only = TYPED[e]; return e === "files" ? "folders" : remembered<Mode>(`${e}.mode`, only && isBreakdownType(only) ? "all" : "folders"); };
 
 /**
- * The file browser (docs/rewrite/ux-1-files.md) in its entries: **Files**, the folder trees of a project and of the
- * account home; **Photos**, **Shots** and so on, the project narrowed to a type. The list itself, its search, filters
- * and groups are `useBrowser`'s; here is what this app does with files: open, name, move, import, delete them, and
- * where its window stands.
+ * The Files app: one file browser (docs/rewrite/ux-1-files.md) in its entries: **Files**, the folder trees of a project
+ * and of the account home; **Photos**, **Shots** and so on, the project narrowed to a type. Each has its own sort, view
+ * and columns; the window, its panels and the list of places stay the same whichever is shown (#709). The list itself,
+ * its search, filters and groups are `useBrowser`'s; here is what this app does with files: open, name, move, import,
+ * delete them, and where its window stands.
  */
-function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEntry }: AppProps & { entry: Entry; start: Launch | undefined; onEntry: (e: Entry) => void }) {
+export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
+  const asked = win.state as Launch | undefined;
+  const [entry, setEntry] = useState<Entry>(asked?.entry ?? "files");
   const media = entry === "media", typed = entry !== "files";
   const only = TYPED[entry] ?? null;
   const plural = media ? "Photos" : only ? kindOf(only).plural : "Files";
   const [home, setHome] = useState(!typed && !!asked?.home);
   const [folder, setFolder] = useState<string | null>(asked?.folder ?? null);
   const [nav, setNav] = useState<"all" | "bin">(asked?.bin ? "bin" : "all");
-  // A folder asked for is shown among the folders, whatever was used last. What a breakdown makes lies in one folder: it is listed at once.
-  const [mode, setModeState] = useState<Mode>(() => (!typed || asked?.folder ? "folders" : remembered<Mode>(`${entry}.mode`, only && isBreakdownType(only) ? "all" : "folders")));
+  // A folder asked for is shown among the folders, whatever was used last.
+  const [mode, setModeState] = useState<Mode>(() => (asked?.folder ? "folders" : usualMode(entry)));
   const setMode = (m: Mode) => { setModeState(m); if (m === "folders" || m === "all") remember(`${entry}.mode`, m); };
 
   const root: Root = home ? "home" : { project: projectId };
-  const { files, bin, error } = store.useRoot(root);
+  const { files, bin, error } = store.useRoot(root), inBin = nav === "bin", trash = useBin(root, inBin);
   const uploads = useUploads();
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
@@ -109,7 +104,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
 
   const [lanes, setLanes] = useRemembered<LanesLayout>(`${entry}.lanes`, LANES_DEFAULT);
   const [dropOn, setDropOn] = useState<string | null>(null);
-  const [panels, setPanels, resetPanels] = usePanels("files", { left: { tabs: ["nav"] }, right: { tabs: ["info"] } }, typed ? entry : undefined);
+  const [panels, setPanels, resetPanels] = usePanels("files", { left: { tabs: ["nav"] }, right: { tabs: ["info"] } });
   const picker = useRef<HTMLInputElement>(null);
   const collections = all.filter((f) => f.type === "collection" && !f.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 
@@ -126,15 +121,16 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     own: media && (openColl || mode !== "folders") ? photoList : undefined, whole: media && mode === "collections", laneBy: lanes.by, first: media ? { view: "cards", sort: { key: "taken", dir: "desc" } } : byNumber ? { sort: { key: `p:${byNumber}`, dir: "asc" } } : undefined, onOpen: (f) => open(f),
   });
   const { chosen } = b;
-  useEffect(() => {
-    const again = win.state as Launch | undefined;
-    if (!again || !win.stateSeq || (again.entry ?? "files") !== entry) return;
-    setHome(!typed && !!again.home); setFolder(again.folder ?? null); setNav(again.bin ? "bin" : "all");
-    if (typed && again.folder) setModeState("folders");
-    b.openFilter(again.filter ?? null);
-    b.clear();
-    if (again.show) b.selectOnly(again.show);
-  }, [win.stateSeq]);
+  /** Shows one of the entries, from its start or at a place in it. */
+  const arrive = (to: Launch) => {
+    const e = to.entry ?? "files";
+    setEntry(e); setHome(e === "files" && !!to.home); setFolder(to.folder ?? null); setModeState(to.folder ? "folders" : usualMode(e));
+    b.restart(to.filter);
+    if (to.bin) trash.restart();
+    setNav(to.bin ? "bin" : "all");
+    if (to.show) b.selectOnly(to.show);
+  };
+  useEffect(() => { if (win.stateSeq && win.state) arrive(win.state as Launch); }, [win.stateSeq]);
   // A file asked for is selected once the files are there.
   const toShow = useRef(asked?.show);
   useEffect(() => { if (files && toShow.current) { b.selectOnly(toShow.current); toShow.current = undefined; } }, [files]);
@@ -146,9 +142,9 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
 
   useEffect(() => {
     const place = here ? labelOf(map.get(here)!) : mode === "folders" || mode === "all" ? rootLabel : modeLabel;
-    setTitle(nav === "bin" ? "Files · Recycle bin" : `${plural} · ${b.saved ? labelOf(b.saved) : place}`);
+    setTitle(inBin ? "Files · Recycle bin" : `${plural} · ${b.saved ? labelOf(b.saved) : place}`);
     const name = media ? "photos" : typed ? entry : home ? "home" : "";
-    setRoute(nav === "bin" ? "bin" : b.saved && !typed ? `filter/${b.saved.id}` : [name, here].filter(Boolean).join("/"));
+    setRoute(inBin ? "bin" : b.saved && !typed ? `filter/${b.saved.id}` : [name, here].filter(Boolean).join("/"));
   }, [entry, mode, nav, home, here, rootLabel, here && map.get(here)?.name, b.saved?.name]);
 
   // ---- Going somewhere.
@@ -322,20 +318,22 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     newFolder: () => { if (makeable.some((m) => m.type === "folder")) void make("folder"); else return false; },
     all: () => b.setSel(b.ids),
     clear: () => { if (b.sel.length || b.cur) b.clear(); else return false; },
-  }), nav === "all");
+  }), !inBin);
 
-  // ---- Sidebar.
+  // ---- The places. A click on one must not move it (#709): the order is the same on every entry, with what is always
+  // there on top, and only what stands below a place may change with a click on it (`Places` keeps the scroll).
   const filterNav = b.filters.length ? [{ label: "Filters", items: b.filters.map((f) => ({ id: `filter:${f.id}`, label: labelOf(f), icon: "filter" as const })) }] : [];
   const filterAt = b.saved ? `filter:${b.saved.id}` : undefined;
   const pickFilter = (id: string) => { showFilter(id.slice(7)); setNav("all"); };
   const broken = (only && isBreakdownType(only)) || (store.getRoot({ project: projectId }).files ?? []).some((f) => f.type === "script" || isBreakdownType(f.type));
-  const quick = <SidebarNav value={typed ? entry : undefined} onChange={(id) => onEntry(id as Entry)} itemProps={(id) => sidePlace(() => onEntry(id as Entry), () => windowOf.entry(id))} sections={[{ label: "Quick access", items: [...(typed ? [{ id: "files", label: "Folders", icon: "folder" as const }] : []), ...QUICK] }, ...(broken ? [{ label: "Breakdown", items: breakdown() }] : [])]} />;
-  /** A folder tree with its root; one of them is this window's (`inHome` is where the window stands). */
+  const enter = (id: string) => arrive({ entry: id as Entry });
+  const quick = <SidebarNav value={inBin ? undefined : entry} onChange={enter} itemProps={(id) => sidePlace(() => enter(id), () => windowOf.entry(id))} sections={[{ label: "Quick access", items: [{ id: "files", label: "Folders", icon: "folder" }, ...QUICK] }, ...(broken ? [{ label: "Breakdown", items: breakdown() }] : [])]} />;
+  /** A folder tree with its root; one of them is this window's (`inHome` is where the window stands), the other keeps its folders in sight. */
   const tree = (top: string, label: string, icon: IconName, inHome: boolean) => {
     const mine = inHome === home, to = (id: string) => (id === top ? null : id);
     return (
-      <Tree nodes={[{ id: top, label, icon, children: mine ? b.tree : [] }]} defaultExpanded={mine ? [top] : []} expanded={mine ? [top, ...path.map((f) => f.id)] : []}
-        selected={nav === "all" && mine && mode === "folders" ? here ?? top : undefined} onSelect={(id) => go({ home: inHome, folder: to(id), ...(typed ? { mode: "folders" as const } : {}) })}
+      <Tree nodes={[{ id: top, label, icon, children: mine ? b.tree : ops.folderNodes(store.getRoot(inHome ? "home" : { project: projectId }).files ?? [], null) }]} defaultExpanded={mine ? [top] : []} expanded={mine ? [top, ...path.map((f) => f.id)] : []}
+        selected={!inBin && mine && mode === "folders" ? here ?? top : undefined} onSelect={(id) => go({ home: inHome, folder: to(id), ...(typed ? { mode: "folders" as const } : {}) })}
         rowProps={(id) => ({
           ...sidePlace(() => go({ home: inHome, folder: to(id), ...(typed ? { mode: "folders" as const } : {}) }), () => windowOf.place(to(id), inHome)),
           ...(mine ? { ...dropTarget(`tree-${id}`, to(id)), className: on(`tree-${id}`) ? "is-drop" : undefined } : {}),
@@ -346,28 +344,19 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
   const total = all.filter((f) => f.type === (media ? "photo" : only) && !f.internal_of).length;
   const goMode = (id: string) => { if (id.startsWith("coll:")) go({ folder: id.slice(5) }); else go({ folder: null, mode: id as Mode }); };
   const allNav = { id: "all", label: `All ${plural.toLowerCase()}`, icon: media ? "image" as const : only ? kindOf(only).glyph : "file" as const, count: total };
-  const sidebar = typed ? (
-    <div className="st-side">
+  const goBin = () => { trash.restart(); setNav("bin"); b.clear(); };
+  const sidebar = (
+    <Places className="st-side">
       {quick}
       {projectTree}
-      <SidebarNav value={openColl ? `coll:${openColl.id}` : mode} onChange={goMode} itemProps={(id) => (id.startsWith("coll:") ? sidePlace(() => goMode(id), () => windowOf.place(id.slice(5))) : undefined)} sections={[
+      {typed ? <SidebarNav value={openColl ? `coll:${openColl.id}` : mode} onChange={goMode} itemProps={(id) => (id.startsWith("coll:") ? sidePlace(() => goMode(id), () => windowOf.place(id.slice(5))) : undefined)} sections={[
         { items: [allNav, ...(media ? [{ id: "collections", label: "Collections", icon: "layers" as const, count: collections.length }, { id: "loose", label: "Not in a collection", icon: "file" as const }] : [])] },
         ...(media && collections.length ? [{ label: "Collections", items: collections.map((c) => ({ id: `coll:${c.id}`, label: labelOf(c), icon: "layers" as const, count: photosOf(c, all).length })) }] : []),
-      ]} />
-      {filterNav.length > 0 && <SidebarNav value={filterAt} onChange={pickFilter} sections={filterNav} />}
-    </div>
-  ) : (
-    <div className="st-side">
-      {projectTree}
-      {tree("home", homeLabel, "home", true)}
-      <SidebarNav value={nav === "bin" ? "bin" : filterAt} onChange={(id) => { if (id === "bin") { setNav("bin"); b.clear(); } else pickFilter(id); }}
-        sections={[...filterNav, { items: [{ id: "bin", label: "Recycle bin", icon: "trash", count: bin?.length || undefined }] }]} />
-      {quick}
-    </div>
+      ]} /> : tree("home", homeLabel, "home", true)}
+      {(!typed || filterNav.length > 0) && <SidebarNav value={inBin ? "bin" : filterAt} onChange={(id) => (id === "bin" ? goBin() : pickFilter(id))}
+        sections={[...filterNav, ...(typed ? [] : [{ items: [{ id: "bin", label: "Recycle bin", icon: "trash" as const, count: bin?.length || undefined }] }])]} />}
+    </Places>
   );
-  const placesPanel = { id: "nav", title: media ? "Media" : "Folders", icon: media ? "image" as const : "folder" as const };
-  // The bin has its own list, toolbar and status bar.
-  if (nav === "bin") return <BrowserLayout dock={{ layout: panels, onLayoutChange: setPanels, zoneSizes: { left: 220, right: 300, bottom: 220 }, panels: [{ ...placesPanel, body: sidebar }] }}><BinView root={root} /></BrowserLayout>;
 
   // The map is offered where it can show something: Locations always, elsewhere once a file here has a position.
   const mapped = !home && (entry === "locations" || b.items.some((f) => positionOf(f, b.defs)));
@@ -390,21 +379,22 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
     ...(mode === "folders" ? path : openColl ? [openColl] : []).map((f) => ({ id: f.id, label: labelOf(f) })),
   ];
   const crumbTo = (id: string) => (id === "root" ? null : id);
+  // The bin has its own list, toolbar and status bar, in the same window.
+  const { status: binStatus, tools: binTools, ...binBar } = trash.frame;
   return (
-    <FileBrowser {...b.listing} places={sidebar} inspector={<FileInspector b={b} root={root} projectId={projectId} rootLabel={rootLabel} title={here ? labelOf(byId(here)) : mode === "folders" ? rootLabel : modeLabel} open={open} />} tools={b.tools} other={other} empty={empty} item={item}
+    <FileBrowser {...b.listing} places={sidebar} inspector={inBin ? trash.inspector : <FileInspector b={b} root={root} projectId={projectId} rootLabel={rootLabel} title={here ? labelOf(byId(here)) : mode === "folders" ? rootLabel : modeLabel} open={open} />} tools={inBin ? binTools : b.tools} instead={inBin ? trash.list : undefined} other={other} empty={empty} item={item}
       frame={{
-        kind: "window", slate: appSlate("files"), name: plural,
-        action: (
+        kind: "window", slate: appSlate("files"), name: plural, ...(inBin ? binBar : { action: (
           <>
             {!home && (!only || only === "script") && <Button size="sm" variant={media ? "primary" : "secondary"} icon="upload" aria-label={media ? "Import photos" : only ? "Import a script" : "Import photos or a script"} onClick={() => picker.current?.click()}><span className="st-wide">Import</span></Button>}
             {only ? makeable.map((m) => <Button key={m.type} size="sm" variant="primary" icon="plus" onClick={() => void make(m.type)}>New {m.label.toLowerCase()}</Button>)
               : makeable.length > 0 && <DropdownMenu size="sm" variant="primary" icon="plus" label="New" align="end" items={inParts(makeable, (m) => ({ id: m.type, label: m.label, icon: m.icon, kbd: m.kbd }))} onSelect={(type) => void make(type)} />}
             <input ref={picker} type="file" accept={media ? IMAGE_TYPES : only === "script" ? SCRIPT_FILES : `${IMAGE_TYPES},${SCRIPT_FILES}`} multiple hidden onChange={(e) => { const t = e.currentTarget; if (t.files?.length) importAll(t.files); t.value = ""; }} />
           </>
-        ),
-        dock: { layout: panels, onLayoutChange: setPanels, onReset: resetPanels }, panels: { places: placesPanel, inspector: { id: "info" } },
+        ) }),
+        dock: { layout: panels, onLayoutChange: setPanels, onReset: resetPanels }, panels: { places: { id: "nav", title: "Folders", icon: "folder" }, inspector: { id: "info" } },
       }}
-      views={<>
+      views={!inBin && <>
         {b.groupMenu}
         {b.collectionSwitch}
         {b.viewSwitch({ lanes: !home, map: mapped })}
@@ -416,7 +406,7 @@ function Browser({ win, projectId, setTitle, setRoute, entry, start: asked, onEn
       pathEnd={typed && <Segmented label="Listed" value={mode} onChange={(m) => go({ folder: null, mode: m as Mode })} options={[{ value: "folders", label: "Folders" }, { value: "all", label: allNav.label }]} />}
       onReorder={handOrder ? (from, to) => void setOrder(openColl!, all, "manual", moved(b.ids, from, to)) : undefined}
       pane={{ ...dropTarget("here", here), className: on("here") ? "is-drop" : undefined, onContextMenu: emptyMenu }}
-      status={<>
+      status={inBin ? binStatus : <>
         {count(b.items.length, "file")}{b.scope}{b.sel.length > 0 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}
         {waiting.length > 0 && <> · {count(waiting.length - stuck.length, "upload")} running</>}
         {stuck.length > 0 && <> · <strong>{stuck.length} stuck</strong> ({stuck[0].error}) <Chip icon="refresh" onToggle={retryUploads}>Try again</Chip> <Chip icon="close" onToggle={() => dropStuck()}>Remove</Chip></>}

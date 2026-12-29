@@ -24,8 +24,8 @@ On the phone: [Files](phone-app.md#files-srcappsfilestsx-597), a tab one adds.
 
 The list is the one file browser (#574, [design](../design.md#the-file-browser)): `FileBrowser` of the design system draws it, `useBrowser` (`browser.tsx`) gives it the project's files, and this app adds what one does with them.
 
-- **Panels** (the design system's `Dock`: move, resize, collapse, stack as tabs; "Reset panels" in the ⋯ menu; kept with the account per place):
-  - **Folders:** the project's folder tree, the account home's tree, the saved filters, the recycle bin with its count, and Quick access. The open folder's path stays expanded.
+- **Panels** (the design system's `Dock`: move, resize, collapse, stack as tabs; "Reset panels" in the ⋯ menu; kept with the account, one arrangement for the whole app):
+  - **Folders** (#709): Quick access and Breakdown on top, then the project's folder tree, the account home's tree, the saved filters and the recycle bin with its count; on an entry of Quick access its lists (All photos, Collections, …) stand in place of the home and the bin. A click on any of them moves neither the panel's scroll nor the row that was clicked. The open folder's path is expanded, and what was opened stays open.
   - **Properties:** nothing selected: the folder and its count. One file: its icon, its name (editable in place), its type, Open, what it holds or opens, where it is, created, created by, changed, and **Used in** (the files that point at it). Several selected: Move to…, To the recycle bin, and the properties they share; which files a change goes to when collections are among them is said there ([properties](properties.md#in-the-studio-the-file-browser-appsstudiosrcappsfilesapptsx)).
 - **Toolbar:** search, the Filter button and beside it the filter in force as a chip to remove, Group, collections as one card or spread out, List · Cards · Lanes (and a map where files have positions), Import, New. **Above the list:** the path, each part a link and a drop target.
 - **Quick access** (#574): Photos, Shots, Sets, Locations, Sketches, Compositions, Templates, Boards, Shot lists, Timelines and Scripts are the project narrowed to a type; under **Breakdown** so are the eleven types a [script's breakdown](script.md#the-types-of-a-breakdown) makes, once the project has a script or one of them. They show **folders**: the tree and the list have only the folders that hold something of the type at any depth, collections counting as photos. **All shots** (and so on; the switch at the end of the path line, and in the side bar) lists them without folders. What a breakdown makes lies in one folder, so those eleven start with the list, and Scenes in the order of their numbers. The last choice is remembered per entry. What is made or imported goes into the open folder. Lanes and the map show no folders, so there they look through everything below the open one.
@@ -62,6 +62,8 @@ The Files browser itself, docked in a window that gathers files: a [shot, a set,
 
 **For code:** a window hands the panel its places as `FilesTarget`s (what it takes, how often a file is in it, whether it takes one again, what adding does); the first is what a double click adds to. What a drag brings, from the panel, a Files window or the desktop, is read with `picksIn` (`picking.ts`).
 
+- **Its scroll** and what is selected, searched and filtered are the same when the panel was folded and is opened again.
+
 ## Recycle bin (`apps/BinView.tsx`, `apps/BinApp.tsx`, route `#/bin`)
 
 - **Every delete bins** and says so in a toast with **Undo**. A folder goes with its contents, a file with its internal files; the recycle bin shows one entry with how many went along.
@@ -74,12 +76,12 @@ The Files browser itself, docked in a window that gathers files: a [shot, a set,
 ## Desktop icons (`wm/DesktopIcons.tsx`, `wm/grid.ts`)
 
 - The icons are the files of the project's **Desktop folder**: real files and folders, and shortcuts (marked with an arrow) to apps and to files elsewhere, plus the recycle bin.
-- **Places are a preference of the account,** per project (`prefs.ts`): each icon has a whole cell of a grid; nothing lands on another icon. A new icon takes the free cell nearest to where it was asked for (`nearestFreeCell`, tested); an icon whose saved cell is off the screen comes back to the nearest one on it.
+- **Places are a preference of the account,** per project (`prefs.ts`): each icon has a whole cell of a grid; nothing lands on another icon. A new icon takes the free cell nearest to where it was asked for (`nearestFreeCell`, tested); an icon whose saved cell is off the screen comes back to the nearest one on it. The recycle bin starts in the top left cell (#709), or in the free one nearest to it.
 - **Select:** click, Ctrl + click toggles, Shift + click adds; drag on the empty desktop draws a rubber band (Esc gives the selection back). Hover gives an icon a soft background, a selected icon a stronger one (as on Windows' desktop); no outline. `Ctrl + A` all, `Esc` none, arrow keys go to the nearest icon in that direction (while the desktop has the focus).
 - **Drag** (as in Files: a small card, Esc cancels) moves the selection, each icon to the free cell nearest its own drop spot. Onto a **folder icon:** into that folder. Onto the **recycle bin:** deleted. Onto the **taskbar:** pinned. Files dragged in from the Files app move into the Desktop folder and land around the drop point.
 - **Open:** double-click or `Enter`. **F2**, or a second click on the name after a pause, renames under the icon; **Delete** bins.
 - **Right-click an icon:** Open · Rename · Show in Files (or what a shortcut points at) · Move to the recycle bin; with several selected: Open all, bin.
-- **Right-click the desktop:** New folder (a real folder in the Desktop folder, where you clicked, named under its icon) · New shortcut… (search apps, folders and files) · Arrange icons (apps, then folders, then files, by name, in columns) · Open the Desktop folder, then the shell's entries.
+- **Right-click the desktop:** New folder (a real folder in the Desktop folder, where you clicked, named under its icon) · New shortcut… (search apps, folders and files) · Arrange icons (the recycle bin, then apps, folders and files, by name, in columns from the top left) · Open the Desktop folder, then the shell's entries.
 
 ## Changed from the first app
 

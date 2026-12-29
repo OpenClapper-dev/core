@@ -44,8 +44,8 @@ function Demo() {
           <FileTile kind="folder" view="list" name="Scouting" meta="24 items" /><FileTile kind="image" view="list" name="Ref_04.jpg" meta="4.2 MB" selected />
           <L>environment</L>
           <div className="r"><EnvMarker /><EnvMarker env="staging" /><EnvMarker env="development" /></div>
-          <L>a file with a colour of its own (a collection) · an extension that is off</L>
-          <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="file" glyph="layers" stick="#ff7a00" size={s} />)}<AppIcon kind="app" glyph="sun" size={32} off /></div>
+          <L>a collection: the photo's colour, its own is a dot beside it · an extension that is off</L>
+          <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="file" glyph="layers" color={4} size={s} />)}<AppIcon kind="app" glyph="sun" size={32} off /></div>
           <L>app icon colours 0 to 12</L>
           <div className="r">{Array.from({ length: 14 }, (_, i) => <AppIcon key={i} kind="app" glyph="camera" color={i} size={32} label={`colour ${i}`} />)}</div>
         </div>

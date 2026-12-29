@@ -7,7 +7,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   Badge, CollectionTag, colorCss, DropdownMenu, Highlight, Icon, SearchInput, Segmented, shownIds, UploadBadge,
-  type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
+  type BrowserScroll, type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
 } from "@openclapper/design";
 import {
   attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, groupFiles, holdersOf, holdsText, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections, STATE_LABELS, templateOf,
@@ -42,10 +42,12 @@ const HIDDEN_TYPES = ["property", "naming", "preferences"];
 
 export const remembered = <T,>(key: string, fallback: T): T => { try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; } };
 export const remember = (key: string, v: unknown) => { try { localStorage.setItem(key, JSON.stringify(v)); } catch { /* private mode */ } };
-/** A state kept in this browser under a key. */
+/** A state kept in this browser under a key; under another key it is what was kept there. */
 export function useRemembered<T>(key: string, fallback: T): [T, (v: T) => void] {
-  const [v, set] = useState<T>(() => remembered(key, fallback));
-  return [v, (to) => { set(to); remember(key, to); }];
+  const [at, set] = useState(() => ({ key, v: remembered(key, fallback) }));
+  const now = at.key === key ? at : { key, v: remembered(key, fallback) };
+  if (now !== at) set(now);
+  return [now.v, (v) => { set({ key, v }); remember(key, v); }];
 }
 export const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 const byName = (a: FileRec, b: FileRec) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
@@ -58,7 +60,7 @@ const NO_FILTER: FilterGroup = { match: "all", rules: [] };
 /** A filter that is ready to pick, above the saved ones ("In this shot"). */
 export interface ReadyFilter { id: string; label: string; /** What it stands for here: the set's name. */ sub?: string; icon: IconName; group: FilterGroup }
 /** What a browser has selected, searched and filtered, for whoever shows it again later (a docked panel is gone while it is folded). */
-export interface BrowserSession { q: string; filterFile: string | null; rules: FilterGroup; types: string[]; sel: string[]; cur: string | null }
+export interface BrowserSession { q: string; filterFile: string | null; rules: FilterGroup; types: string[]; sel: string[]; cur: string | null; scroll: BrowserScroll }
 /** Whether a filter asks for what belongs to this file. */
 const asksFor = (g: FilterGroup, id: string): boolean => g.rules.some((r) => (isGroup(r) ? asksFor(r, id) : !!ownerOf(r.field) && Array.isArray(r.value) && r.value.includes(id)));
 
@@ -145,7 +147,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   // The selection (what the inspector shows and actions act on) and its anchor: the file last clicked or reached with the keys.
   const [cur, setCur] = useState<string | null>(was?.cur ?? null);
   const [sel, setSel] = useState<string[]>(was?.sel ?? []);
-  if (session) session.current = { q, filterFile, rules, types, sel, cur };
+  if (session) session.current = { q, filterFile, rules, types, sel, cur, scroll: was?.scroll ?? { list: 0, places: 0 } };
   const clear = () => { setSel([]); setCur(null); };
   /** One file selected and the anchor on it (the keys, a right-click outside the selection). */
   const selectOnly = (id: string) => { setSel([id]); setCur(id); };
@@ -153,6 +155,8 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
   const saved = filterFile ? map.get(filterFile) ?? null : null;
   useEffect(() => { if (saved) { const b = saved.body as unknown as FilterBody; setRules({ match: b.match, rules: b.rules }); setTypes(b.types ?? []); setQ(b.q ?? ""); } }, [saved?.id, saved?.updated_at]);
   useEffect(() => { if (files && filterFile && !saved) setFilterFile(null); }, [files, filterFile, saved]);
+  /** The start of another list in the same window: nothing searched, folded or selected, no filter but this one. */
+  const restart = (filter: string | null = null) => { setQ(""); setRules(NO_FILTER); setTypes([]); setFolds([]); setFilterFile(filter); clear(); };
   const clearFilter = () => { if (saved) setQ(""); setRules(NO_FILTER); setTypes([]); setFilterFile(null); };
   const openFilter = (id: string | null) => { if (id === null) { clearFilter(); return; } setQ(""); setTypes([]); setFilterFile(id); clear(); };
   /** The filter as a file's body. */
@@ -337,8 +341,8 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
     };
   };
   const nameCell = (f: FileRec) => {
-    const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(id === COLLECTION ? "coll" : id.startsWith("f:") ? id : `p:${id}`)), c = shown.has("coll") ? undefined : collectionBeside(f);
-    return <span className="st-name">{art.icon(f)}{tag?.(f)?.body(q)}{c && <i role="img" className="st-dot" style={{ background: tintOf(c) }} title={`In the collection “${labelOf(c)}”`} aria-label={`In the collection “${labelOf(c)}”`} />}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}{mark && <span className="st-name__mark">{mark(f)}</span>}</span>;
+    const up = uploadOf(f), hit = hiddenMatch(f, (id) => shown.has(id === COLLECTION ? "coll" : id.startsWith("f:") ? id : `p:${id}`)), c = shown.has("coll") ? undefined : f.type === "collection" ? f : collectionBeside(f), says = c && (c === f ? "The collection’s colour" : `In the collection “${labelOf(c)}”`);
+    return <span className="st-name">{art.icon(f)}{tag?.(f)?.body(q)}{c && <i role="img" className="st-dot" style={{ background: tintOf(c) }} title={says} aria-label={says} />}{naming.edit(f) ?? <span data-filename><FileLabel f={f} query={q} /></span>}{lookOf(f, map).shortcut && <Icon name="shortcut" size={12} label="Shortcut" />}{up && <UploadBadge state={up} />}{hit && <span className="st-note st-hit">· {hit}</span>}{mark && <span className="st-name__mark">{mark(f)}</span>}</span>;
   };
   const valueCell = (d: Definition, f: FileRec) => {
     const v = read.value(f, d);
@@ -397,7 +401,7 @@ export function useBrowser({ root, keep, columns, offer, folder, flat, own, whol
 
   return {
     files, all, map, art, defs, naming, pane, search,
-    q, setQ, narrowed, deep, clearFilter, openFilter, saved, filters, sort, view, setView,
+    q, setQ, narrowed, deep, restart, clearFilter, openFilter, saved, filters, sort, view, setView,
     items, sections, ids, fold, sel, setSel, cur, setCur, selectOnly, clear, chosen,
     facts, where, tools, searchBox, groupMenu, collectionSwitch, viewSwitch,
     /** The property the lanes are by (null: none can make them), those that can, and the types a property has to be on to count. */

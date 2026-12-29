@@ -39,7 +39,7 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 
 - **Striped = an app.** The launcher, taskbar pins and tasks, a window's title bar, the task view, apps found by a search, a shortcut to an app, the title of an app's start screen, a window's toolbar while no file is open. Three stripes from 24 px, two wider ones below.
 - **Plain = a file.** List rows, cards, reference chips, desktop files, files found by a search, crumbs and content lists, lists of file types, a window's toolbar with a file open, a file pinned to the taskbar.
-- **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (collection, filter, progression) has its own colour; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
+- **Colour = the app.** A file type has the colour of the app that opens it (`LOOK` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (filter, progression) has its own colour, a collection the photo's; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
 **A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, a shot list (its first shot with one), or a collection (its first photo); a folder never has one.
@@ -60,7 +60,7 @@ Special cases:
 | --- | --- |
 | Recycle bin | An app, on the desktop too |
 | Master timeline | The Timeline app's own icon: a view of that app |
-| Collection | A file whose stick is the collection's colour (`stick` for a colour of one's own) |
+| Collection | A file in the photo's colour, like any other (#709). The colour the person gave it is a **dot**: beside its name in a list (its own row and its photos'), in the Collection column where that shows, and on cards the mark chosen in Settings, Appearance (a bar, a dot, a frame) |
 | Project, property, naming pattern, settings page, preferences | Files |
 | Fixed folder (Desktop, Settings) | A file in the system's grey, with its own glyph |
 | Extension that is off, broken shortcut | The dashed outline (`off`) |
@@ -96,7 +96,7 @@ Every app window of the Studio is one frame, `AppFrame` of `@openclapper/design`
 | An app window | `AppFrame` with `dock`; without it when there is nothing to put beside the middle (Devices, Recycle bin) |
 | A form of settings | `SettingsLayout`: no toolbar, no status bar |
 | Files and whatever else lists files | `FileBrowser` ([below](#the-file-browser)), which builds on the frame |
-| Sketch | Not on the frame yet: it moves when it is rebuilt. `EditorLayout` exists for the sketch and `BrowserLayout` for the recycle bin inside Files; nothing new uses them |
+| Sketch | Not on the frame yet: it moves when it is rebuilt. `EditorLayout` exists for the sketch; nothing new uses it, nor `BrowserLayout` |
 
 ### On a small screen
 
@@ -119,6 +119,7 @@ An editor that also stands alone in the phone app's web view (`apps/studio/src/e
 | `window` | The Files app, the start screens (no folders, no path) | A panel the person arranges, on `AppFrame` | The Properties panel, always there |
 | `panel` | Docked in another window: `FilesPanel` in Shot, Set, Location, Timeline, Board, Sketch and Shot list (#568) | Beside the list, folded away by the button in the path line | Large below both, under a border to drag, only while something is selected |
 
+- **A place that is clicked stays where it is** (#709). What stands above it does not change with the click: the places have one order on every entry, what is always there on top (Quick access, Breakdown, then the trees, then the filters and the recycle bin), and a branch of the tree that was opened stays open. What stands below may get shorter: `Places` around the trees and lists keeps the scroll. So whoever shows something else in the same window changes what the window shows and never builds the window anew, and `instead` puts something without files (the recycle bin) in the middle. A docked panel comes back with its scroll (`frame.scroll`).
 - **It draws and selects, nothing else.** Files are ids to it; the caller hands in the rows' cells, the cards and what each may do (`item`: dragging, a menu). Another view (lanes, a map) takes the place of the list through `other` and gets the same cards.
 - **In the Studio `useBrowser`** (`browser.tsx`) fills it: what lies in a folder or below it, narrowed to the types on offer (`offer`), search, the Filter menu, groups, columns, icons and labels, and the choices kept under `keep`. The rules behind it are pure and in `packages/model` (`browse.ts`, `relations.ts`, `filters.ts`).
 - **In the docked panel the preview waits a moment** after the first click (350 ms): it covers the lower part of the list, where the second click of a double click may still be on its way.

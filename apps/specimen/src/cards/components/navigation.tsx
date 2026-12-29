@@ -1,7 +1,20 @@
 // Port of components/navigation/navigation.card.html.
-import { Breadcrumb, LoadMore, Pagination, SidebarNav, TabBar, Tree } from "@openclapper/design";
+import { Breadcrumb, LoadMore, Pagination, Places, SidebarNav, TabBar, Tree } from "@openclapper/design";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
+
+/** Three short lists over a tree that is long in one of them only. */
+function PlacesDemo() {
+  const [at, setAt] = useState("long");
+  return (
+    <div style={{ width: 200, height: 130, overflow: "auto", border: "1px solid var(--border-divider)" }}>
+      <Places>
+        <SidebarNav value={at} onChange={setAt} sections={[{ items: [{ id: "long", label: "Folders", icon: "folder" }, { id: "photos", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }] }]} />
+        <Tree defaultExpanded={["r"]} nodes={[{ id: "r", label: "Night pier", icon: "slate", children: Array.from({ length: at === "long" ? 12 : 1 }, (_, i) => ({ id: `d${i}`, label: `Day ${i + 1}`, icon: "folder" as const })) }]} />
+      </Places>
+    </div>
+  );
+}
 
 function Demo() {
   const [t, setT] = useState("a");
@@ -19,6 +32,8 @@ function Demo() {
           <Breadcrumb items={[{ id: "p", label: "Harbour film" }, { id: "s", label: "Scouting" }, { id: "d", label: "Day 2" }]} />
           <L>tree</L>
           <Tree selected={sel} onSelect={setSel} defaultExpanded={["s"]} nodes={[{ id: "s", label: "Scouting", icon: "folder", children: [{ id: "d1", label: "Day 1", icon: "folder", children: [{ id: "x", label: "x", icon: "image" }] }, { id: "d2", label: "Day 2", icon: "folder" }, { id: "n", label: "Notes.md", icon: "file" }] }]} />
+          <L>places · a scrolling column: what is clicked stays under the pointer, also when less follows below it</L>
+          <PlacesDemo />
           <L>pagination · load more</L>
           <div className="r" style={{ justifyContent: "space-between", minWidth: 0 }}><Pagination page={p} pageCount={12} onChange={setP} /><LoadMore shown={50} total={312} /></div>
         </div>

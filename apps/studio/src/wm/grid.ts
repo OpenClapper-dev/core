@@ -28,9 +28,9 @@ export function nearestFreeCell(taken: ReadonlySet<string>, want: Cell, cols: nu
 
 /**
  * Every icon in a cell of its own: the saved cell where it is free and on screen, else the free
- * cell nearest to where it wants to be (`want`, default the top left). Earlier ids win a clash.
+ * cell nearest to the top left. Earlier ids win a clash.
  */
-export function layOut(ids: readonly string[], saved: Readonly<Record<string, Cell>>, g: Grid, want: (id: string) => Cell | undefined = () => undefined): Map<string, Cell> {
+export function layOut(ids: readonly string[], saved: Readonly<Record<string, Cell>>, g: Grid): Map<string, Cell> {
   const out = new Map<string, Cell>();
   const taken = new Set<string>();
   const inside = (c: Cell) => c.c < g.cols && c.r < g.rows;
@@ -40,9 +40,12 @@ export function layOut(ids: readonly string[], saved: Readonly<Record<string, Ce
     if (s && inside(s) && !taken.has(cellKey(s))) { out.set(id, s); taken.add(cellKey(s)); } else later.push(id);
   }
   for (const id of later) {
-    const c = nearestFreeCell(taken, saved[id] ?? want(id) ?? { c: 0, r: 0 }, g.cols, g.rows);
+    const c = nearestFreeCell(taken, saved[id] ?? { c: 0, r: 0 }, g.cols, g.rows);
     out.set(id, c);
     taken.add(cellKey(c));
   }
   return out;
 }
+
+/** "Arrange icons": in this order down the columns, from the top left. */
+export const inColumns = (ids: readonly string[], rows: number): Record<string, Cell> => Object.fromEntries(ids.map((id, i) => [id, { c: Math.floor(i / rows), r: i % rows }]));

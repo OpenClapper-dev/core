@@ -2,7 +2,7 @@ import type { IconName, Slate } from "@openclapper/design";
 import { fileType, isBreakdownType, placementError, BREAKDOWN_TYPES, type BreakdownType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { appDef, appSlate, extensionOn } from "./apps/registry";
-import { bodyOf } from "./collections";
+
 
 /**
  * How each file type looks in the Studio: its glyph and its colour (the app icon colours: 0 light grey, 1 to 8 categorical, 9 to 13 the extra ones).
@@ -111,12 +111,12 @@ const PAGE_GLYPH: Record<string, IconName> = { general: "slate", properties: "ta
 const FIXED_GLYPH: Record<string, IconName> = { desktop: "desktop", settings: "settings" };
 export const fixedGlyph = (fixed: string): IconName => FIXED_GLYPH[fixed] ?? "folder";
 
-/** A file's icon: plain, in its type's glyph and colour; a fixed folder and a settings page have glyphs of their own, a collection its own colour. */
+/** A file's icon: plain, in its type's glyph and colour; a fixed folder and a settings page have glyphs of their own. A collection has its type's colour like any file: its own is a dot beside it (#709). */
 export function fileSlate(f: FileRec): Slate {
   if (f.fixed && f.type === "folder") return { kind: "file", glyph: fixedGlyph(f.fixed), color: 0 };
   const { glyph, color } = kindOf(f.type);
   if (f.type === "settings") return { kind: "file", glyph: PAGE_GLYPH[(f.body as { page?: string } | undefined)?.page ?? ""] ?? glyph, color };
-  if (f.type === "collection") { const own = bodyOf(f).color; return typeof own === "string" ? { kind: "file", glyph, color, stick: own } : { kind: "file", glyph, color: own }; }
+
   return { kind: "file", glyph, color };
 }
 
