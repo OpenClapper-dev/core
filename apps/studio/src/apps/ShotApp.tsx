@@ -209,11 +209,11 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     try {
       await tracks.flush();
       const id = crypto.randomUUID();
-      await api.duplicateFile(p.id, { id, name: `${p.name} (copy)` });
+      const copy = await api.duplicateFile(p.id, { id });
       change((x) => ({ content: [...x.content, id] }));
       await store.loadRoot({ project: projectId });
       pickProgression(id);
-      toast(`“${p.name} (copy)” added`, { tone: "info" });
+      toast(`“${copy.name}” added`, { tone: "info" });
     } catch (e) { toastError(e); }
   };
   const binIt = async () => {

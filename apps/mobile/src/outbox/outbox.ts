@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { fieldOf, fileType, isListField, mergeFields, sameContent, withFields, entryOf, type Changes, type Doc, type EntryChange, type Overwritten } from "@openclapper/model";
+import { copyName, DEVICE_COPY, fieldOf, fileType, isListField, mergeFields, sameContent, siblingNames, withFields, entryOf, type Changes, type Doc, type EntryChange, type Overwritten } from "@openclapper/model";
 import { ApiError, binFiles, canCall, getFile, isRejection, listFiles, moveFiles, putFile, putLockedFile, putValues, setEntries, type FileRec } from "../api";
 import { signedInUserId } from "../auth";
 import { kv } from "../kv";
@@ -169,7 +169,9 @@ async function sendCopy(op: Edit, now: FileRec | null) {
   // The copy's id is kept first, so an answer that is lost makes no second one.
   const copy = op.copy ?? randomUUID(), doc = op.fields.doc.to as Doc;
   if (!op.copy) store.set((ops) => ops.map((o) => (o.n === op.n ? { ...op, copy } : o)), true);
-  const name = `${(op.fields.name?.to as string | undefined) ?? now?.name ?? op.name} (from this device)`.slice(0, 120);
+  // Its name differs from every other's as the server has them now: a second conflict of the same file makes a second copy (#707).
+  const others = (await listFiles(op.root)).filter((f) => f.id !== copy);
+  const name = copyName((op.fields.name?.to as string | undefined) ?? now?.name ?? op.name, siblingNames(others, { type: op.type }), DEVICE_COPY);
   const file = await putFile(copy, { type: op.type, ...rootBody(op), name, body: doc.body, refs: doc.refs });
   take(op, { values: {}, ...file });
   if (now) take(op, now); else take(op, null);

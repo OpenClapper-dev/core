@@ -1,6 +1,6 @@
 import {
-  BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH, MAX_FILE_NAME,
-  insideError, nameError, placementError, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
+  BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, copyName, copyStem, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
+  insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
@@ -41,6 +41,14 @@ const rootOf = (f: FileRow): Root => ({ kind: f.home_of ? "home" : "project", pr
 const sameRoot = (a: Root, b: Root) => a.projectId === b.projectId && a.userId === b.userId;
 /** SQL: the row is of the root bound at ?n and ?n+1 (`IS` also matches the NULL of the other kind). */
 const inRoot = (alias: string, n: number) => `${alias}.project_id IS ?${n} AND ${alias}.home_of IS ?${n + 1}`;
+
+/** The names a copy of a file must differ from, in the place it goes to: those that begin like it are read, the shared rule says which of them count. */
+async function namesBeside(env: Env, f: FileRow, container: string | null): Promise<string[]> {
+  const root = rootOf(f), stem = copyStem(f.name).slice(0, 100);
+  const { results } = await env.DB.prepare(`SELECT f.name, f.type, f.container, f.internal_of FROM files f WHERE ${inRoot("f", 1)} AND f.deleted_at IS NULL AND substr(f.name, 1, ?4) = ?3 COLLATE NOCASE`)
+    .bind(root.projectId, root.userId, stem, stem.length).all<{ name: string; type: string; container: string | null; internal_of: string | null }>();
+  return siblingNames(results, { type: f.type, container, internal_of: f.internal_of });
+}
 
 /** The most files one page of a list holds. */
 const MAX_PAGE = 2000;
@@ -668,12 +676,11 @@ export function registerFileRoutes(r: Router<Ctx>) {
     await assertNoSystem(env, [src.id], "copied");
     const wrongName = b.name === undefined ? null : nameError(b.name);
     if (wrongName) throw new HttpError(400, wrongName);
-    const tail = " copy";
-    const name = b.name === undefined ? `${src.name.slice(0, MAX_FILE_NAME - tail.length)}${tail}` : (b.name as string).trim();
     const container = b.container === undefined ? src.container : b.container === null ? null : assertUuid(b.container, "container");
     if (src.internal_of && container) throw new HttpError(400, "an internal file sits in no container");
     const t = typeOf(src.type);
     if (container !== src.container) await assertPlace(env, rootOf(src), container, [{ id: src.id, type: t }]);
+    const name = b.name === undefined ? copyName(src.name, await namesBeside(env, src, container)) : (b.name as string).trim();
 
     const tree = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type FROM files f WHERE f.id IN (SELECT id FROM down)`).bind(list([src.id])).all<{ id: string; type: string }>()).results;
     if (tree.length > MAX_BULK) throw new HttpError(400, `at most ${MAX_BULK} files in one copy; this one has ${tree.length}`);

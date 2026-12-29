@@ -73,7 +73,7 @@ Some files go another way than the file route (`addSender`): a device is added a
 | The order of a list, or a content | Shots and items added or removed elsewhere stay added or removed. The order is that of the side that changed it; when both did, this device's, with a notice |
 | A mark on a row that is no longer in the list | Not saved, with a notice |
 | A file that was deleted elsewhere | The change is not saved, with a notice |
-| A flow | This device's version is saved beside it as a copy ("… (from this device)"); an open flow goes on in the copy |
+| A flow | This device's version is saved beside it as a copy ("… (from this device)", the next one "… (from this device) 2"); an open flow goes on in the copy |
 | Deleted here, changed elsewhere since | The app **asks**: Delete it, or keep it. This phone's own changes do not count |
 
 The notices and questions come up as a sheet once the server answered (not over the camera), and stay under **Settings › Changes** (`src/apps/Changes.tsx`), which lists what waits, what was refused and what came of the last ones.

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { copyName, siblingNames } from "@openclapper/model";
 import * as api from "./api.ts";
 import type { FileRec, Root } from "./api.ts";
 import { saveInOrder } from "./saving.ts";
@@ -129,6 +130,8 @@ export const bin = (r: Root, ids: string[]) => change(r, () => api.binFiles(ids)
 export const restore = (r: Root, ids: string[]) => change(r, () => api.restoreFiles(ids));
 export const purge = (r: Root, ids: string[]) => change(r, () => api.purgeFiles(ids));
 export const emptyBin = (r: Root) => change(r, () => api.emptyBin(r));
+/** The name of a copy that a client makes itself, by the rule the server's Duplicate follows (#707). */
+export const copyNameOf = (f: Pick<FileRec, "type" | "name" | "project_id"> & { container?: string | null }): string => copyName(f.name, siblingNames(getRoot(rootOf(f)).files ?? [], f));
 export const duplicate = (f: FileRec, more: { name?: string; container?: string | null } = {}) => change(rootOf(f), () => api.duplicateFile(f.id, { id: crypto.randomUUID(), ...more }));
 
 // ---------- Live: a root on screen reads itself again when its files changed elsewhere (#426) ----------
