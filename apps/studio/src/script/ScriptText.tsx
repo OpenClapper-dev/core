@@ -11,6 +11,7 @@ import { openFile, showInFiles } from "../fileOps";
 import { toast } from "../hosts";
 import { labelOf } from "../props";
 import type { ScriptDoc } from "./doc";
+import { useAppView } from "../prefs";
 import type { Links } from "./links";
 import { mark, markTags, ScriptSurface, type SurfaceEvents } from "./surface";
 import { MentionCard, TagBar, TagCard, type OpenTag } from "./Tags";
@@ -59,9 +60,13 @@ export function ReadText({ body, surface, place }: { body: ScriptBody; surface: 
   }, [place, body, view]);
   return <Page title={body.title}><div ref={box} className="sc-text" tabIndex={0} role="document" aria-label="The checkpoint’s text" /></Page>;
 }
-const Page = ({ title, onTitle, children }: { title?: TitlePage; onTitle?: () => void; children: preact.ComponentChildren }) => (
-  <div className="sc-pane"><div className="sc-page">{title && Object.keys(title).length > 0 && <Title title={title} onEdit={onTitle} />}{children}</div></div>
-);
+/** What the page looks like (#709), View › Paper: white always, or as the theme has it. For the text, a checkpoint and a review alike. */
+export const usePaper = () => useAppView<string>("script", "paper", "white");
+function Page({ title, onTitle, children }: { title?: TitlePage; onTitle?: () => void; children: preact.ComponentChildren }) {
+  const [paper] = usePaper();
+  // White is the light theme's page: tags, matches and cards on it take that theme's colours too.
+  return <div className="sc-pane"><div className="sc-page" data-theme={paper === "white" ? "light" : undefined}>{title && Object.keys(title).length > 0 && <Title title={title} onEdit={onTitle} />}{children}</div></div>;
+}
 
 /** What the window's keys ask of the text. */
 export interface TagKeys { tag: (as: ElementType) => void; open: () => void }
