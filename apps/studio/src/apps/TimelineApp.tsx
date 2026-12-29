@@ -5,7 +5,8 @@ import { sketchOn } from "../sketch/base";
 import "../shots/shots.css";
 import "../timeline/timeline.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { OldFrame, AppIcon, Badge, Banner, Button, cx, dockCollapse, dockShow, EmptyState, Icon, LockControl, PropertyList, PropertySection, SavedMark, Spinner, type DockLayout, type DockPanel } from "@openclapper/design";
+import { BAR_GAP, AppIcon, Badge, Banner, Button, cx, dockCollapse, dockShow, EmptyState, Icon, LockControl, PropertyList, PropertySection, SavedMark, Spinner, type CommandMenu, type DockLayout, type DockPanel } from "@openclapper/design";
+import { DrawOptions } from "@openclapper/draw";
 import { allClips, chaptersOf, lengthOf, type Clip, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
@@ -15,6 +16,7 @@ import { useFileArt } from "../fileArt";
 import { fileSlate, kindOf } from "../fileKinds";
 import { binFiles, duplicateFile, openFile } from "../fileOps";
 import * as store from "../files";
+import { fileCommands, Frame } from "../Frame";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { toast, toastError } from "../hosts";
 import { OwnName } from "../labels";
@@ -28,8 +30,10 @@ import { PropertySections } from "../propertyEditors";
 import { ChapterList, ClipPanel } from "../tracks/ClipPanel";
 import { usePlaying } from "../tracks/clock";
 import { useTracksDoc } from "../tracks/doc";
-import { EditStage, StageBar, StageTools } from "../tracks/EditStage";
+import { useTracksMenus } from "../tracks/commands";
+import { EditStage, StageTools } from "../tracks/EditStage";
 import { worldOf } from "../tracks/shown";
+import { Source, StageSplit, useStageMode } from "../tracks/Source";
 import { clock } from "../tracks/time";
 import { TracksBar, TracksPanel, useScale } from "../tracks/TracksPanel";
 import { useTracksEditor } from "../tracks/useEditor";
@@ -97,6 +101,10 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   // The address says where the playhead is when it stands.
   useEffect(() => { if (!playing) setRoute(`${f.id}${ed.t > 0 ? `?t=${(ed.t / 1000).toFixed(1)}` : ""}`); }, [playing, ed.t, f.id]);
 
+  /** The item looked at in Source. */
+  const [look, setLook] = useState<string | null>(null), looked = look ? map.get(look) : undefined;
+  const { mode, setMode, command: stage } = useStageMode("timeline", "Master", edits);
+  const lookAt = (id: string) => { setLook(id); if (mode === "programme") setMode("both"); };
   const session = useRef<BrowserSession | null>(null);
   const file = ed.one?.file ? map.get(ed.one.file) : undefined, live = file && !file.deleted_at ? file : null, asked = editFile ?? live;
   const [uses, setUses] = useState<FileUse[]>([]);
@@ -133,10 +141,10 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   const usedBody = (
     <ul className="tl-files">
       {used.map(({ id, x, n }) => (
-        <li key={id} className={cx("tl-file", (!x || x.deleted_at) && "is-missing")} onClick={() => nextUse((c) => c.file === id)} title="Go to its next clip">
+        <li key={id} className={cx("tl-file", (!x || x.deleted_at) && "is-missing", look === id && mode !== "programme" && "is-on")} onClick={() => lookAt(id)} title="Look at it in Source">
           {x && !x.deleted_at ? art.icon(x, 24) : <Icon name="warning" size={24} />}
           <span className="sh-pickrow__name">{x ? labelOf(x) : "Missing file"}<small>{x && <OwnName f={x} sep=" · " />}{x?.deleted_at ? "In the recycle bin" : x ? kindOf(x.type).label : ""}</small></span>
-          <Badge>{n}×</Badge>
+          <Button size="sm" variant="quiet" iconAfter="arrow-right" title="Go to its next clip" onClick={(e) => { e.stopPropagation(); nextUse((c) => c.file === id); }}>{n}×</Button>
         </li>
       ))}
       {holes.length > 0 && <li className="tl-file" onClick={() => nextUse((c) => c.kind === "placeholder")}><Icon name="hourglass" size={24} /><span className="sh-pickrow__name">Placeholders</span><Badge>{holes.length}×</Badge></li>}
@@ -165,13 +173,22 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
     { id: "tracks", title: "Tracks", icon: "film", actions: <TracksBar ed={ed} at={scale} />, body: <TracksPanel ed={ed} at={scale} /> },
   ];
   const master = project?.master ?? [], chapters = chaptersOf(doc.body);
+  const tk = useTracksMenus(ed, scale, edits), inMaster = master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master";
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      { id: "master", label: "Open the master timeline", icon: "film", button: { text: inMaster }, run: () => { launch({ app: "timeline", resource: MASTER, title: "Master timeline" }); } },
+      ...fileCommands({ duplicate: () => void doc.flush().then(() => duplicateFile(f)), bin: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close?.(); }) }),
+    ] },
+    { id: "edit", label: "Edit", entries: tk.edit },
+    { id: "view", label: "View", entries: [stage, "-", ...tk.zoom] },
+    tk.clip, tk.playback,
+  ];
   return (
-    <OldFrame slate={fileSlate(f)} name={f.name} file={f.id} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.holder).catch(toastError)}
+    <Frame app="timeline" slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.holder)} menus={menus}
       lock={<LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await doc.flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
       saved={readonly ? undefined : <SavedMark state={doc.saved} />}
-      tools={edits ? undefined : <StageBar ed={ed} />}
-      views={<Button size="sm" variant="quiet" icon="film" title="The order of the project's timelines" onClick={() => launch({ app: "timeline", resource: MASTER, title: "Master timeline" })}>{master.includes(f.id) ? `No. ${master.indexOf(f.id) + 1} in the master` : "Not in the master"}</Button>}
-      menu={[{ id: "copy", label: "Duplicate", icon: "copy", run: () => void doc.flush().then(() => duplicateFile(f)) }, { separator: true }, { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, run: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then(close) }]}
+      bar={["undo", "redo", "stage-zoom-out", "stage-fit", "stage-zoom-in", BAR_GAP, "stage", "master"]}
+      options={edits || readonly || mode === "source" ? undefined : <DrawOptions draw={ed.draw} />}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zones: edits ? ["bottom"] : undefined, oneSide: true, zoneSizes: { left: 540, right: 340, bottom: 320 } }}
       status={<>{count(clips.length, "clip")} · {count(doc.body.tracks.length, "track")} · {clock(lengthOf(doc.body))}{chapters.length > 0 && <> · {count(chapters.length, "chapter")}</>}{holes.length > 0 && <> · {count(holes.length, "placeholder")}</>}{ed.sel.length > 0 && <> · <strong>{ed.sel.length} selected</strong></>}{playing && <> · playing</>}{edits && <> · editing <strong>{labelOf(editFile!)}</strong></>}{readonly && <> · read-only{lock.live ? ", live" : ", read again every 5 s"}</>}</>}>
       {edits ? (
@@ -186,7 +203,8 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
           </div>
           <Editing key={editFile!.id} file={editFile!} files={files} projectId={projectId} active={active} hosted live={project?.live} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
         </div>
-      ) : <EditStage ed={ed} />}
-    </OldFrame>
+      ) : <StageSplit mode={mode} name="Master" source={<Source key={look ?? ""} x={looked && !looked.deleted_at ? looked : null} files={files} map={map} into="the timeline" onOpen={open} add={readonly || !looked || !ed.takes.includes(looked.type) && looked.type !== "collection" ? undefined : (id) => ed.insertFiles([id])}
+        acts={looked && !looked.deleted_at && <Button size="sm" variant="quiet" icon="external" title={`Open in ${kindOf(looked.type).label}`} onClick={() => open(looked)}>Open</Button>} />}><EditStage ed={ed} /></StageSplit>}
+    </Frame>
   );
 }

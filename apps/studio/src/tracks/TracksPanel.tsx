@@ -288,13 +288,13 @@ export function TracksPanel({ ed, at }: { ed: Editor; at: Scale }) {
 
 /** The panel's own row: play, the time, what is done at the playhead, how it behaves, the scale. */
 export function TracksBar({ ed, at }: { ed: Editor; at: Scale }) {
-  const { clock, readonly, draw } = ed, on = usePlaying(clock), empty = !lengthOf(ed.body), [loop, setLoop] = useState(clock.loop);
+  const { clock, readonly, draw } = ed, on = usePlaying(clock), empty = !lengthOf(ed.body), { loop } = ed;
   // In a narrow place (the Files panel open beside it) the words go, so there is room for the tracks.
   return (
     <div className="tk-barbox"><div className="tk-bar">
       <Button size="sm" variant="quiet" icon="skip-back" label={tip("To the start", "tracks", "start")} disabled={empty} onClick={() => ed.seek(0)} />
       <Button size="sm" variant="primary" icon={on ? "pause" : "play"} label={tip(on ? "Pause" : "Play", "tracks", "play")} disabled={empty} onClick={() => clock.toggle()} />
-      <Button size="sm" variant="quiet" icon="repeat" selected={loop} aria-pressed={loop} label="Loop" onClick={() => { clock.setLoop(!loop); setLoop(!loop); }} />
+      <Button size="sm" variant="quiet" icon="repeat" selected={loop} aria-pressed={loop} label="Loop" onClick={() => ed.setLoop(!loop)} />
       <PlayedTime clock={clock} />
       <span className="tk-bar__sep" />
       <Button size="sm" variant="quiet" icon="scissors" label={tip("Split at the playhead", "tracks", "split")} disabled={readonly || empty} onClick={ed.split} />

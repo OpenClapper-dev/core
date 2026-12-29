@@ -5,7 +5,7 @@ import "../shots/shots.css";
 import "../timeline/timeline.css";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import {
-  OldFrame, AppIcon, Button, EmptyState, Icon, moved, Playhead, PropertyList, PropertyRow, PropertySection, Slider, Spinner, TimeRuler, cx, useSort, useTimeScrub, type DockPanel,
+  AppIcon, Button, EmptyState, Icon, moved, Playhead, PropertyList, PropertyRow, PropertySection, Slider, Spinner, TimeRuler, cx, useSort, useTimeScrub, type CommandMenu, type DockPanel,
 } from "@openclapper/design";
 import { allClips, hasClips, lengthOf, tracksOf, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
@@ -14,13 +14,14 @@ import { count } from "../count";
 import { fileSlate } from "../fileKinds";
 import { openFile } from "../fileOps";
 import * as store from "../files";
+import { Frame } from "../Frame";
 import { toastError } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { OwnName } from "../labels";
 import { usePanels } from "../panels";
 import { setMaster, useProjects } from "../projects";
 import { labelOf, labelTip } from "../props";
-import { tip } from "../shortcuts";
+import { keyFor, tip } from "../shortcuts";
 import { useClock, useNow, usePlaying, useRest, type Clock } from "../tracks/clock";
 import { worldOf, type World } from "../tracks/shown";
 import { PlayedTime, StageView, useImages } from "../tracks/StageView";
@@ -143,12 +144,28 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
     { id: "info", title: "Properties", icon: "info", body: info },
     { id: "strip", title: "Master", icon: "film", actions: bar, body: strip },
   ];
+  const none = !total, fixed = !chosen;
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [
+      { id: "new", label: "New timeline", icon: "plus", run: () => void newTimeline() },
+      { id: "open", label: "Open the timeline", icon: "external", disabled: fixed, run: () => { if (chosen) open(chosen.file); } },
+      { id: "remove", label: "Remove from the master", icon: "close", disabled: fixed, run: () => save(order.filter((x) => x !== chosen?.file.id)) },
+    ] },
+    { id: "view", label: "View", entries: [
+      { id: "wider", label: "Wider tracks", icon: "zoom-in", disabled: none, run: () => setScale((s) => Math.min(160, s * 1.25)) }, { id: "narrower", label: "Narrower tracks", icon: "zoom-out", disabled: none, run: () => setScale((s) => Math.max(1, s / 1.25)) },
+    ] },
+    { id: "playback", label: "Playback", entries: [
+      { id: "play", label: playing ? "Pause" : "Play", icon: playing ? "pause" : "play", kbd: keyFor("tracks", "play"), disabled: none, run: () => clock.toggle() },
+      { id: "to-start", label: "To the start", icon: "skip-back", kbd: keyFor("tracks", "start"), disabled: none, run: () => seek(0) }, { id: "to-end", label: "To the end", icon: "skip-forward", kbd: keyFor("tracks", "end"), disabled: none, run: () => seek(total) }, "-",
+      { id: "prev", label: "Previous timeline", icon: "chevron-left", disabled: ci <= 0, run: () => pick(reels[ci - 1]) }, { id: "next", label: "Next timeline", icon: "chevron-right", disabled: ci < 0 || ci >= reels.length - 1, run: () => pick(reels[ci + 1]) },
+    ] },
+  ];
   return (
-    <OldFrame slate={appSlate("timeline")} name="Master timeline" dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 300, right: 300, bottom: 260 } }}
+    <Frame app="timeline-master" menus={menus} slate={appSlate("timeline")} name="Master timeline" dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 300, right: 300, bottom: 260 } }}
       status={<>{count(reels.length, "timeline")} · {time(total)}{playing && <> · playing</>}</>}>
       <div className={cx("sh-stage", !reels.length && "is-empty")}>
         {!reels.length ? <EmptyState icon="film" title="The master timeline is empty">Add timelines from the Timelines panel: they play one after the other.</EmptyState> : <Running reels={reels} clock={clock} world={world} />}
       </div>
-    </OldFrame>
+    </Frame>
   );
 }

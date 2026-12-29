@@ -1,10 +1,10 @@
 // The stage while it is edited (docs/features/timeline.md, "The stage"): the clips at the playhead under the drawing
 // module's handles, its tools, and the player over them while it runs.
 import { useEffect } from "preact/hooks";
-import { Button, colorCss, cx, EmptyState, ToolRail, useDropTargets } from "@openclapper/design";
-import { DrawObjects, DrawOptions, DrawOverlay, StencilPicker, ZoomButtons } from "@openclapper/draw";
+import { colorCss, cx, EmptyState, ToolRail, useDropTargets } from "@openclapper/design";
+import { DrawObjects, DrawOverlay, StencilPicker } from "@openclapper/draw";
 import { hasClips, stageTheme } from "@openclapper/model";
-import { keyFor, tip } from "../shortcuts";
+import { keyFor } from "../shortcuts";
 import { usePlaying } from "./clock";
 import { PlayedStage } from "./StageView";
 import type { Editor } from "./useEditor";
@@ -33,14 +33,4 @@ export function EditStage({ ed }: { ed: Editor }) {
 export function StageTools({ ed }: { ed: Editor }) {
   const { draw } = ed, [move, scale, ...rest] = draw.tools.map((t) => ({ ...t, kbd: keyFor("tracks", t.id as "select") }));
   return <div {...(draw.readonly ? { inert: true, className: "dr-readonly" } : {})}><ToolRail value={draw.tool} onChange={(x) => { ed.clock.pause(); draw.setTool(x); }} tools={[move, scale, { separator: true }, ...rest]} /></div>;
-}
-/** For the window's toolbar: undo and redo, how the stage is seen, and what the tool in hand draws with. */
-export function StageBar({ ed }: { ed: Editor }) {
-  const { doc, readonly, view } = ed;
-  return <>
-    <Button size="sm" variant="quiet" icon="undo" label={tip("Undo", "tracks", "undo")} disabled={readonly || !doc.undo.can} onClick={doc.undo.run} />
-    <Button size="sm" variant="quiet" icon="redo" label={tip("Redo", "tracks", "redo")} disabled={readonly || !doc.redo.can} onClick={doc.redo.run} />
-    <ZoomButtons view={view} labels={{ out: "Zoom the stage out", fit: "Fit the stage", in: "Zoom the stage in" }} />
-    <DrawOptions draw={ed.draw} />
-  </>;
 }
