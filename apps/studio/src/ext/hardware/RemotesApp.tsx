@@ -357,7 +357,7 @@ function Editor({ file, adds, devices, list, dock, count, onGone }: EditorProps)
                           <Select size="sm" aria-label="Add a switch to the group" value="" disabled={it.pick.length >= REMOTE_PICK_MAX || !switches.length} onChange={(v: string) => { if (v) group(v, i); }}
                             options={[{ value: "", label: "Add…" }, ...switches.map((x) => ({ value: x.key, label: x.label }))]} />
                         </span>
-                      ) : <span className="hw-ritem__name">{"tool" in it ? toolLabel(it) : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>}
+                      ) : <span className="hw-ritem__name">{"tool" in it ? REMOTE_TOOLS.find((t) => t.id === it.tool)!.label : c ? <>{c.label}<small>{c.group}</small></> : <em>{it.control} (not on this device)</em>}</span>}
                       {"tool" in it && OUTPUTS.map((o) => (
                         <Checkbox key={o.id} checked={it.outputs.includes(o.id)} disabled={it.outputs.length === 1 && it.outputs.includes(o.id)}
                           onChange={() => patch(p.id, (x) => ({ ...x, items: x.items.map((y, k) => (k === i && "tool" in y ? { ...y, outputs: (y.outputs.includes(o.id) ? y.outputs.filter((z) => z !== o.id) : OUTPUTS.map((z) => z.id).filter((z) => z === o.id || y.outputs.includes(z))) as RemoteOutputId[] } : y)) }))}>{o.label}</Checkbox>

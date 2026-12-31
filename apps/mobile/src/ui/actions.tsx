@@ -9,9 +9,9 @@ export type ButtonKind = "primary" | "approve" | "archive" | "secondary" | "ghos
 
 /**
  * primary = accent, approve = green, archive = neutral grey, secondary/ghost = outlined,
- * danger = red outline, dangerSolid = red fill (inside a confirmation only). Disabled is dashed.
+ * danger = red outline, dangerSolid = red fill (inside a confirmation, and Record while it runs). Disabled is dashed.
  */
-export function Button({ label, onPress, kind = "primary", disabled, icon, busy, style, big }: { label: string; onPress: () => void; kind?: ButtonKind; disabled?: boolean; icon?: IconName; busy?: boolean; style?: StyleProp<ViewStyle>; /** Fills its container's height (landscape action columns). */ big?: boolean }) {
+export function Button({ label, onPress, kind = "primary", disabled, icon, busy, style, big, on }: { label: string; /** A toggle, on or off (undefined: a plain button): `ToggleButton` below. */ on?: boolean; onPress: () => void; kind?: ButtonKind; disabled?: boolean; icon?: IconName; busy?: boolean; style?: StyleProp<ViewStyle>; /** Fills its container's height (landscape action columns). */ big?: boolean }) {
   const s = useStyles();
   const { c } = useTheme();
   const outline = { bg: "transparent", pressed: c.surfaceSunken, border: c.border, fg: c.text };
@@ -27,12 +27,20 @@ export function Button({ label, onPress, kind = "primary", disabled, icon, busy,
   const l = look[kind];
   const fg = disabled ? c.textDisabled : l.fg;
   return (
-    <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+    <Pressable onPress={onPress} disabled={disabled || busy} accessibilityRole={on === undefined ? "button" : "togglebutton"} accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, busy: !!busy, ...(on === undefined ? {} : { checked: on }) }}
       style={({ pressed }) => [s.btn, big && s.btnBig, { backgroundColor: pressed ? l.pressed : l.bg, borderColor: l.border }, pressed && { transform: [{ translateY: 1 }] }, disabled && s.btnDisabled, style]}>
       {busy ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={big ? 30 : 22} color={fg} /> : null}
       <Text style={[s.btnText, big && s.btnTextBig, { color: fg }]} numberOfLines={big ? 2 : 1}>{label}</Text>
     </Pressable>
   );
+}
+
+/**
+ * Something that is on or off, as a button (the design system's ToggleButton): on is filled and ticked, so it reads
+ * without colour and also while disabled. `tone="record"`: red while on, for what runs a recording.
+ */
+export function ToggleButton({ on, onChange, tone = "accent", icon, ...rest }: { label: string; on: boolean; onChange: (on: boolean) => void; tone?: "accent" | "record"; icon?: IconName; disabled?: boolean; style?: StyleProp<ViewStyle> }) {
+  return <Button {...rest} on={on} kind={!on ? "secondary" : tone === "record" ? "dangerSolid" : "primary"} icon={icon ?? (on ? "check" : undefined)} onPress={() => onChange(!on)} />;
 }
 
 /** Square icon-only button (48 dp, 2 dp border) with an accessible name; `on` makes it a toggle shown filled while on. */

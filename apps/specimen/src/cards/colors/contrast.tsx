@@ -10,7 +10,7 @@ const PAIRS: [string, string, number][] = [
   ["border-control", "surface", 3], ["border-control", "surface-sunken", 3], ["border-control", "field", 3],
   ["focus", "surface", 3], ["selection-border", "selection", 3], ["border-window-focused", "bg-desktop", 3],
   ["text", "surface-pressed", 7], ["text", "selection-hover", 7], ["text", "selection-pressed", 7], ["text-secondary", "selection-pressed", 4.5],
-  ["text-on-accent", "accent-hover", 4.5], ["text-on-accent", "accent-pressed", 4.5], ["text-inverse", "success-pressed", 4.5], ["text-inverse", "danger-pressed", 4.5],
+  ["text-on-accent", "accent-hover", 4.5], ["text-on-accent", "accent-pressed", 4.5], ["text-inverse", "success-pressed", 4.5], ["text-inverse", "danger", 4.5], ["text-inverse", "danger-pressed", 4.5],
   // What a search found (Highlight): its text, and the line that marks it on a selected row in every state.
   ["text", "accent-tint", 7], ["accent", "accent-tint", 3], ["accent", "selection-hover", 3], ["accent", "selection-pressed", 3], ["match-text", "match", 7],
   ["border-window", "bg-desktop", 0], ["border-divider", "surface", 0],

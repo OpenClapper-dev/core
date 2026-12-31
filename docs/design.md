@@ -212,6 +212,7 @@ What every control does when it is pointed at, focused, pressed, chosen or off (
 | Filled: primary, approve, danger | `--accent-hover` | `--accent-pressed`, `--success-pressed`, `--danger-pressed` |
 | Its colour or picture is the content (swatch, photo, map pin) | A thin line around it | The same line, thicker |
 
+- **A toggle button** (`ToggleButton`, on the phone too) is something that is on or off with a large target, as on a remote: on is filled with the accent, bold and ticked, so it reads without its colour and while disabled. `tone="record"` is red while on, only for what runs a recording. A setting in a form stays a `Switch`.
 - **Hover is for a pointer that hovers**: every rule with `:hover` stands in `@media (hover: hover)`, since a touch screen keeps `:hover` on what was tapped last and a tool button stayed lit. Pressed (`:active`) is the feedback there. `scripts/hover-rules.test.mjs` checks the stylesheets.
 - **Why washes**: a fixed grey is a step on one surface only. `--surface-hover` nearly equals the sunken surface and equals the bar in Sun, and is darker than a raised menu in Set. A wash is a step on all of them.
 - **Text keeps its contrast in every state** (4.5:1; the washes are tuned so that `--text-secondary` keeps it on rows and menus). Whoever changes the ground checks the text on it. The contrast card (`#/card/contrast`) holds the fixed pairs.

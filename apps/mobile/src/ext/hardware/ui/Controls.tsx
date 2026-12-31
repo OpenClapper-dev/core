@@ -4,7 +4,7 @@ import {
   OUTPUT_ROWS, OUTPUTS, REPORT_HOLD_MS, controlCommand, controlValue, effectCommand, effectOptions, effectsOf, formatValue, hsiCss, optionShown, outputBits, outputCommand,
   type Control, type EffectId, type EffectSettings, type FixtureLive, type LightCommand, type Model, type Value,
 } from "@openclapper/ext-hardware";
-import { Button, Chip, ChipRow, Hint, HueSatField, Input, ListRow, makeStyles, Row, Seg, Sheet, SheetList, Slider, Toggle, type, useTheme, type IconName } from "../../../ui";
+import { Button, Chip, ChipRow, Hint, HueSatField, Input, ListRow, makeStyles, Row, Seg, Sheet, SheetList, Slider, ToggleButton, type, useTheme, type IconName } from "../../../ui";
 
 /**
  * The controls of a device as its catalogue model declares them (docs/features/hardware.md), in the phone's touch
@@ -25,7 +25,7 @@ export function ControlView({ m, c, live, send, held, disabled }: { m: Model; c:
   const value = held.get(c.id, controlValue(m, c, live));
   const set = (v: Value) => { held.set(c.id, v); const cmd = controlCommand(m, c, v, live); if (cmd) send(cmd); };
   switch (c.kind) {
-    case "switch": return <Toggle label={c.label} meta={c.hint} value={!!value} disabled={disabled} onChange={set} />;
+    case "switch": return <View><ToggleButton label={c.label} tone={c.tone} on={!!value} disabled={disabled} onChange={set} />{c.hint ? <Hint>{c.hint}</Hint> : null}</View>;
     case "range": return <View><Slider label={c.label} value={Number(value ?? c.min)} min={c.min} max={c.max} step={c.step} format={(v) => formatValue(c.format, v)} disabled={disabled} onChange={set} />{c.hint ? <Hint>{c.hint}</Hint> : null}</View>;
     case "choice": return <Choice label={c.label} options={c.options} display={c.display} value={value === undefined ? null : Number(value)} disabled={disabled} onChange={set} />;
     case "number": return <NumberRow label={c.label} unit={c.unit} min={c.min} max={c.max} value={Number(value ?? c.min)} disabled={disabled} onChange={set} hint={c.hint} />;

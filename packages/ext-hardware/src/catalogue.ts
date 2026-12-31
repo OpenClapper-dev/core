@@ -35,7 +35,8 @@ interface Base {
   hint?: string;
 }
 export type Control =
-  | Base & { kind: "switch" }
+  /** `tone`: "record" is red while on. */
+  | Base & { kind: "switch"; tone?: "record" }
   | Base & { kind: "range"; min: number; max: number; step: number; format: Format }
   | Base & { kind: "choice"; options: readonly { value: number; label: string }[]; display: "select" | "segmented" }
   | Base & { kind: "number"; min: number; max: number; unit?: string }
@@ -139,7 +140,7 @@ const CC_PARTS = ([["lift", "Lift", 0, -2, 2, 0], ["gamma", "Gamma", 1, -4, 4, 0
   })));
 
 export const CAMERA_CONTROLS: readonly CamControl[] = [
-  cam({ id: "record", label: "Record", group: "Camera", kind: "switch", ccu: ccu(10, 1, I8, [0, 0, 0, 0, 0], { index: 0, on: [2, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] }) }),
+  cam({ id: "record", label: "Record", group: "Camera", kind: "switch", tone: "record", ccu: ccu(10, 1, I8, [0, 0, 0, 0, 0], { index: 0, on: [2, 0, 0, 0, 0], off: [0, 0, 0, 0, 0] }) }),
   cam({ id: "iso", label: "ISO", group: "Exposure", kind: "choice", display: "select", options: ISO.map((v) => ({ value: v, label: String(v) })), ccu: ccu(1, 14, I32, [800]) }),
   cam({ id: "angle", label: "Shutter angle", group: "Exposure", kind: "choice", display: "select", options: ANGLES.map((v) => ({ value: v, label: `${v}°` })), ccu: ccu(1, 11, I32, [18000], { scale: 100 }) }),
   cam({ id: "speed", label: "Shutter speed", group: "Exposure", kind: "number", min: 1, max: 10000, unit: "1/x", hint: "The camera uses angle or speed as set in its menu.", ccu: ccu(1, 12, I32, [50]) }),
