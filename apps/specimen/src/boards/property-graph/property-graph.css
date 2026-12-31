@@ -1,0 +1,109 @@
+/* The properties graph board (#731). Everything on the tokens; hover in @media (hover: hover) (docs/design.md, "States"). */
+.pg-desk { position: absolute; inset: 0; background: var(--bg-desktop); color: var(--text); }
+.pg-main { flex: 1 0 240px; min-width: 0; display: flex; flex-direction: column; }
+.pg-head { flex: none; margin: 0; padding: var(--space-4) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
+.pg-list { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5) var(--space-6); container-type: inline-size; }
+.pg-edit { height: 100%; box-sizing: border-box; overflow: auto; }
+.pg-types { max-height: 172px; overflow: auto; padding: 2px; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-control); }
+.pg-lone { position: absolute; inset: 0; display: flex; background: var(--surface); color: var(--text); }
+
+/* The ground: pans, zooms, holds the world. */
+.pg-ground { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--surface-sunken); cursor: grab; user-select: none; touch-action: none; font: var(--weight-regular) var(--font-size-sm)/1.3 var(--font-sans); }
+.pg-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.pg-lines, .pg-over { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.pg-over { width: 1px; height: 1px; }
+
+/* Edges. A reference is a full line; "depends on" is dashed, "made from" dotted, both in the secondary colour. */
+.pg-edge { color: var(--text-secondary); cursor: pointer; pointer-events: stroke; }
+.pg-edge__line { fill: none; stroke: currentColor; stroke-width: 1.5; pointer-events: none; }
+.pg-edge__hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.pg-edge--ref { color: var(--text); }
+.pg-edge--ref .pg-edge__line { opacity: .62; }
+.pg-edge--dep .pg-edge__line { stroke-dasharray: 5 4; }
+.pg-edge--made .pg-edge__line { stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.pg-edge.is-hidden .pg-edge__line { opacity: .3; }
+.pg-edge.is-hover .pg-edge__line { opacity: 1; stroke-width: 2; }
+.pg-edge.is-current { color: var(--accent); }
+.pg-edge.is-current .pg-edge__line { opacity: 1; stroke-width: 2; }
+.pg-band { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
+
+.pg-label { position: absolute; translate: -50% -50%; display: inline-flex; align-items: center; gap: 3px; margin: 0; padding: 1px 6px; border: var(--border-w) solid transparent; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--text); font: var(--weight-medium) var(--font-size-2xs)/1.4 var(--font-sans); white-space: nowrap; cursor: pointer; }
+.pg-label--start { translate: 0 -50%; }
+.pg-label--end { translate: -100% -50%; }
+.pg-label--dep, .pg-label--made { color: var(--text-secondary); font-weight: var(--weight-regular); font-style: italic; }
+@media (hover: hover) { .pg-label:hover { background: var(--surface-hover); border-color: var(--border-control); } }
+.pg-label.is-hover { background: var(--surface-hover); border-color: var(--border-control); }
+.pg-label:active { background: var(--surface-pressed); }
+.pg-label.is-current { background: var(--selection); border-color: var(--selection-border); color: var(--text); }
+@media (hover: hover) { .pg-label.is-current:hover { background: var(--selection-hover); } }
+.pg-label.is-current:active { background: var(--selection-pressed); }
+
+/* Where a lighter edge starts or ends: always there, so a property that follows another shows it before it is selected. */
+.pg-foot { position: absolute; translate: -50% -50%; width: 7px; height: 7px; box-sizing: border-box; border: 1.5px solid var(--text-secondary); border-radius: 50%; background: var(--surface); pointer-events: none; }
+/* The end of a selected reference: dragged onto another type. */
+.pg-grip { position: absolute; translate: -50% -50%; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); cursor: grab; }
+@media (hover: hover) { .pg-grip:hover { background: var(--accent); } }
+.pg-grip.is-hover, .pg-grip:active { background: var(--accent); }
+
+/* A node: a file type and the properties on it. */
+.pg-node { position: absolute; box-sizing: border-box; border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 0 0 var(--border-w) var(--border-control), var(--shadow-xs); cursor: default; }
+.pg-node--bare { box-shadow: 0 0 0 var(--border-w) var(--border-divider); }
+.pg-node--any { background: transparent; box-shadow: none; outline: var(--border-w) dashed var(--border-control); }
+.pg-node.is-drop { background: var(--marquee); outline: var(--border-w-strong) dashed var(--accent); outline-offset: 1px; }
+.pg-node__head { position: relative; display: flex; align-items: center; gap: var(--space-3); height: 36px; box-sizing: border-box; padding: 0 var(--space-2) 0 var(--space-3); border-radius: var(--radius-card); font-weight: var(--weight-bold); cursor: grab; }
+.pg-node__head:focus-visible, .pg-node__head.is-focus { outline: 0; box-shadow: var(--ring); }
+.pg-node__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-node__head .oc-btn { opacity: .55; }
+@media (hover: hover) { .pg-node__head:hover .oc-btn { opacity: 1; } }
+.pg-node__head:focus-within .oc-btn, .pg-node__head.is-hover .oc-btn, .pg-node__head .oc-btn[aria-expanded="true"] { opacity: 1; }
+/* The port a reference is drawn from: on the edge of the head, there when the head is pointed at or has the keyboard. */
+.pg-port { position: absolute; right: -7px; top: 50%; translate: 0 -50%; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); opacity: 0; cursor: crosshair; }
+@media (hover: hover) { .pg-node__head:hover .pg-port { opacity: 1; } .pg-port:hover { background: var(--accent); } }
+.pg-node__head:focus-within .pg-port, .pg-node__head.is-hover .pg-port, .pg-port.is-hover { opacity: 1; }
+.pg-port.is-hover, .pg-port:active { background: var(--accent); }
+.pg-node__rows { position: relative; }
+.pg-node__sec { display: flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 var(--space-3); color: var(--text-secondary); font: var(--weight-medium) 10px/1 var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
+.pg-node__more { display: block; width: 100%; height: 22px; margin: 0; padding: 0 var(--space-3); border: 0; background: transparent; color: var(--text-secondary); font: var(--font-size-2xs)/1 var(--font-sans); text-align: left; cursor: pointer; }
+@media (hover: hover) { .pg-node__more:hover { color: var(--text); text-decoration: underline; } }
+
+.pg-row { position: relative; display: flex; align-items: center; gap: var(--space-3); height: 26px; box-sizing: border-box; margin: 0 2px; padding: 0 var(--space-3); border: var(--border-w) solid transparent; border-radius: var(--radius-sm); background: var(--surface); color: var(--text); cursor: pointer; }
+.pg-row > .oc-icon { flex: none; color: var(--text-secondary); }
+.pg-row__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-row__type { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.pg-row__edit { flex: 1; min-width: 0; height: 20px; margin: 0 -4px; padding: 0 3px; border: var(--border-w) solid var(--focus); border-radius: var(--radius-xs); background: var(--field, var(--surface)); color: var(--text); font: inherit; outline: 0; box-shadow: var(--ring); }
+@media (hover: hover) { .pg-row:hover { background: var(--wash-hover); } }
+.pg-row.is-hover { background: var(--wash-hover); }
+.pg-row:active:not(:has(input:active)) { background: var(--wash-pressed); }
+.pg-row.is-current { border-color: var(--selection-border); background: var(--selection); }
+@media (hover: hover) { .pg-row.is-current:hover { background: var(--selection-hover); } }
+.pg-row.is-current:active { background: var(--selection-pressed); }
+.pg-row.is-hidden .pg-row__name { color: var(--text-secondary); text-decoration: line-through; text-decoration-color: var(--border-control); }
+.pg-row.is-lit { border-color: var(--border-control); border-style: dashed; }
+.pg-row:focus-visible, .pg-row.is-focus { outline: 0; box-shadow: var(--ring-inset); }
+.pg-row--lifted { margin: 0; border-color: var(--border-control); background: var(--surface-raised); }
+.pg-row--still { rotate: 1.5deg; box-shadow: var(--shadow-window-focused); opacity: .92; }
+
+/* A drag drawn without a pointer, and menus laid open. */
+.pg-carry { position: absolute; z-index: 3; display: grid; gap: var(--space-2); justify-items: start; pointer-events: none; }
+.pg-pointer { position: absolute; z-index: 4; pointer-events: none; }
+.pg-pointer path { fill: var(--text); stroke: var(--surface); stroke-width: 1.2; stroke-linejoin: round; }
+.pg-menus { position: absolute; z-index: 3; display: flex; align-items: flex-start; gap: 2px; pointer-events: none; }
+.pg-carry--left { translate: calc(-100% - 24px) 0; justify-items: end; }
+.pg-zoom { position: absolute; right: var(--space-4); bottom: var(--space-4); display: flex; align-items: center; gap: 2px; padding: 2px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-xs); cursor: default; }
+.pg-legend { position: absolute; left: var(--space-4); bottom: var(--space-4); display: flex; align-items: center; gap: var(--space-3); padding: 3px var(--space-4); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: 0 0 0 var(--border-w) var(--border-divider); color: var(--text-secondary); font: var(--font-size-2xs)/1.6 var(--font-sans); pointer-events: none; }
+.pg-legend svg { color: var(--text-secondary); }
+.pg-legend svg + svg, .pg-legend svg:not(:first-child) { margin-left: var(--space-4); }
+.pg-legend__dep { stroke-dasharray: 5 4; }
+.pg-legend__made { stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.pg-zoom__now { min-width: 44px; color: var(--text-secondary); font: var(--font-size-2xs)/1 var(--font-mono); text-align: center; }
+
+/* The two tables. */
+.pg-doc { position: absolute; inset: 0; overflow: auto; box-sizing: border-box; padding: var(--space-6) var(--space-7); background: var(--surface); color: var(--text); font: var(--font-size-sm)/1.45 var(--font-sans); }
+.pg-doc h3 { margin: 0 0 var(--space-4); font: var(--weight-bold) var(--font-size-lg)/1.3 var(--font-sans); }
+.pg-doc table { width: 100%; border-collapse: collapse; }
+.pg-doc th, .pg-doc td { padding: 6px var(--space-4) 6px 0; border-bottom: var(--border-w) solid var(--border-divider); text-align: left; vertical-align: top; }
+.pg-doc thead th { color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1.4 var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
+.pg-doc tbody th { font-weight: var(--weight-bold); white-space: nowrap; }
+.pg-doc td em { color: var(--text-secondary); font-style: normal; }
+.pg-doc p { margin: var(--space-5) 0 0; color: var(--text-secondary); max-width: 90ch; }
+.pg-says { display: inline-block; padding: 1px var(--space-3); border-radius: var(--radius-sm); background: var(--text); color: var(--surface); font: var(--weight-bold) var(--font-size-2xs)/1.5 var(--font-sans); white-space: nowrap; }
