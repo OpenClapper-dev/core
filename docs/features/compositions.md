@@ -39,16 +39,17 @@ With the **Flows** extension on, a composition and a template carry lights (#616
 
 | Kept under `ext.flows` | What |
 | --- | --- |
-| A composition | `{ lights, removed? }`: each `{ id, name, model, color?, x, y, rot, mount?, angle?, device? }` on the composition's plane; `removed`: lights taken away that flows still have keyframes for |
+| A composition | `{ lights, removed?, groups? }`: each light `{ id, name, model, color?, x, y, rot, mount?, angle?, device? }` on the composition's plane; `removed`: lights taken away that flows still have keyframes for; `groups`: `{ id, name, lights }`, named light groups by the lights' ids |
 | A template | the same without devices: its lights are slots, without a default |
 | An instance | `{ devices }`: a device by the id of the template's light |
 
 - **In the window** (`apps/studio/src/ext/flows/compositionLights.tsx`): **Add a light** puts one in the middle of what is seen; it is moved and turned on the drawing, and that is all: no handles to size it, no groups, no copy. The panel **Lights** lists them, Properties has the selected one. An instance's form has a device for each light.
 - **A device another composition names** is still offered, with that composition's name beside it. Two on one device are a conflict only inside a flow, which can pick another device for itself ([flows](flows.md#compositions-in-a-flow-packagesext-flowssrcplacedts), #709): the composition's device is the default there.
 - **A light that flows have keyframes for** names them before it is removed. Afterwards it is listed under "Removed, kept by flows" with **Put back**, which brings its programming back in every flow, and **Delete for good**, after which it cannot be put back; the flows keep its keyframes until they are deleted there.
-- **A nested composition keeps its own devices**, also inside a template, and a swap brings the other one's.
+- **Light groups** (#709): lights that a flow sends as one message where they change alike, by the rules of a [flow's own groups](flows.md) (`parseGroups`, checked on save): only lights in a mesh (today the Aputure MC), each in one group, a name of 1 to 40 characters, at most 32. Declared in the properties of a light: **Group** with No group, the groups and **New group**, then its name and **Delete the group**; the panel Lights says which group a light is in. A template's groups hold for every instance, each its own; an instance names them in its form and does not change them. A group goes with its last light; a removed light that flows keep finds its group again when it is put back. In a flow: [Compositions in a flow](flows.md#compositions-in-a-flow-packagesext-flowssrcplacedts).
+- **A nested composition keeps its own devices and light groups**, also inside a template, and a swap brings the other one's.
 - **Anywhere but in a flow** (a sketch, a board, a stage of clips, another composition, their stored pictures, the phone) lights are symbols with name tags, without any live state. The symbols are as large as the composition is placed; the names keep one size there and stand upright, also while a clip turns and grows as it plays. A switch in the properties of the placed composition hides them (`bare` on the object or the clip).
-- **Detach** leaves the symbols that show as plain drawings; in another composition the lights become that one's own, with their devices. **Make a template of it** moves the lights to the template and the devices to the first instance. A copy keeps the devices.
+- **Detach** leaves the symbols that show as plain drawings; in another composition the lights become that one's own, with their devices and groups. **Make a template of it** moves the lights and their groups to the template and the devices to the first instance; **Detach from the template** brings them back together. A copy keeps the devices.
 - Devices are files of the account, not of the project: a composition names them by id, without a reference, as a flow's track does. One that is gone says "Device gone".
 
 ## Pictures

@@ -1,19 +1,27 @@
 // Lights on a composition (docs/features/compositions.md, "Lights"; #616): what the Flows extension keeps with one. A light
 // is moved and turned on the drawing and names the device it drives; a template's lights are slots, and each instance
-// sets the devices. In a flow every light of a placed composition is a track (placed.ts); anywhere else it is a symbol.
+// sets the devices. Mesh lights can be in named groups (#709), which a flow sends as one message as it does its own
+// (groups.ts). In a flow every light of a placed composition is a track (placed.ts); anywhere else it is a symbol.
 import { BOARD_UNIT, MARK_LETTERS, registerCompositionPart, TEXT_PAD, textHeight, type CompositionHost, type DrawObject, type Mark, type Marking, type PartMark } from "@openclapper/model";
 import { modelOf } from "@openclapper/ext-hardware";
 import { TRACK_COLORS } from "./flow.ts";
+import { FLOW_GROUPS_MAX, GROUP_NAME_MAX, isMeshLight, nextGroupName, parseGroups } from "./groups.ts";
 import { BEAM_MAX, BEAM_MIN, isCeiling, STAGE_INK, STAGE_MOUNTS, widgetShape, ceilingShape, type StageMount, type WidgetPart } from "./stage.ts";
 
 /** A light on a composition: where it stands on its plane (its units), how it is turned, hung and how wide its beam is drawn, as a stage's light. */
 export interface CompLight { id: string; name: string; model: string; color?: number; x: number; y: number; rot: number; mount?: StageMount; angle?: number; /** What it drives; never in a template. */ device?: string | null }
-/** What a composition or a template keeps: its lights, and those taken away that flows still have keyframes for, to be put back. */
-export interface CompLights { lights: CompLight[]; removed?: CompLight[] }
+/** A named group of a composition's mesh lights, by their ids; one that was removed keeps its place in it until it is deleted for good. */
+export interface CompGroup { id: string; name: string; lights: string[] }
+/** What a composition or a template keeps: its lights, those taken away that flows still have keyframes for, to be put back, and their groups. */
+export interface CompLights { lights: CompLight[]; removed?: CompLight[]; groups?: CompGroup[] }
 /** What an instance keeps: the device of each of its template's lights, by the light's id. */
 export interface LightDevices { devices: Record<string, string> }
-/** What a light says where it is read (a mark's `data`): the light with its device, and whether the device is set in an instance. */
-export type LightData = CompLight & { device: string | null };
+/** What a light says where it is read (a mark's `data`): the light with its device, and the group it is in. */
+export type LightData = CompLight & { device: string | null; group?: { id: string; name: string } };
+/** The nested composition a light is on, as its id says it: all but the light's own. */
+export const holder = (light: string): string => light.slice(0, light.lastIndexOf(".") + 1);
+/** The group a light is in, by a key that is the same for its lights only: each placed composition has its own. */
+export const groupKey = (m: Pick<Mark, "id" | "data">): string | null => { const g = (m.data as LightData).group; return g ? `${holder(m.id)}${g.id}` : null; };
 
 export const LIGHTS_PART = "flows";
 export const COMP_LIGHTS_MAX = 64;
@@ -24,11 +32,26 @@ const KEYS = ["id", "name", "model", "color", "x", "y", "rot", "mount", "angle",
 
 export const lightsOf = (data: unknown): CompLights => (isObj(data) && Array.isArray(data.lights) ? (data as unknown as CompLights) : { lights: [] });
 export const devicesOf = (data: unknown): Record<string, string> => (isObj(data) && isObj(data.devices) ? (data.devices as Record<string, string>) : {});
-/** Kept as nothing once there is nothing in it. */
+/** Kept as nothing once there is nothing in it; a group holds only lights that are kept, and goes with its last one. */
 export const keptLights = (d: CompLights): CompLights | undefined => {
-  const { removed, ...rest } = d;
-  return rest.lights.length || removed?.length ? { ...rest, ...(removed?.length ? { removed } : {}) } : undefined;
+  const { removed, groups: was, ...rest } = d, ids = new Set([...rest.lights, ...(removed ?? [])].map((l) => l.id));
+  const groups = was?.map((g) => (g.lights.every((id) => ids.has(id)) ? g : { ...g, lights: g.lights.filter((id) => ids.has(id)) })).filter((g) => g.lights.length);
+  return rest.lights.length || removed?.length ? { ...rest, ...(removed?.length ? { removed } : {}), ...(groups?.length ? { groups } : {}) } : undefined;
 };
+const out = (groups: readonly CompGroup[] | undefined, light: string): CompGroup[] => (groups ?? []).map((g) => (g.lights.includes(light) ? { ...g, lights: g.lights.filter((x) => x !== light) } : g)).filter((g) => g.lights.length);
+/** A light put into a group of its composition (null: into none); only a mesh light. */
+export function setLightGroup(d: CompLights, light: string, group: string | null): CompLights {
+  if (group !== null && (!isMeshLight(d.lights.find((l) => l.id === light)?.model ?? "") || !d.groups?.some((g) => g.id === group))) return d;
+  // Its own group loses it only when it goes to another one, so one of a single light is not gone before it is back in.
+  if (group !== null && d.groups!.find((g) => g.id === group)!.lights.includes(light)) return d;
+  return { ...d, groups: out(d.groups, light).map((g) => (g.id === group ? { ...g, lights: [...g.lights, light] } : g)) };
+}
+/** A new group with a light in it, named "Group N". */
+export const addLightGroup = (d: CompLights, id: string, light: string): CompLights =>
+  (d.groups?.length ?? 0) >= FLOW_GROUPS_MAX || !isMeshLight(d.lights.find((l) => l.id === light)?.model ?? "") ? d : { ...d, groups: [...out(d.groups, light), { id, name: nextGroupName(d), lights: [light] }] };
+export const renameLightGroup = (d: CompLights, id: string, name: string): CompLights => { const n = name.trim().slice(0, GROUP_NAME_MAX); return n ? { ...d, groups: d.groups?.map((g) => (g.id === id ? { ...g, name: n } : g)) } : d; };
+/** A group deleted; its lights stay. */
+export const removeLightGroup = (d: CompLights, id: string): CompLights => ({ ...d, groups: d.groups?.filter((g) => g.id !== id) });
 
 function lightError(l: unknown, at: CompositionHost, ids: Set<string>): string | null {
   if (!isObj(l) || Object.keys(l).some((k) => !KEYS.includes(k))) return `a light is { ${KEYS.join(", ")} }`;
@@ -49,13 +72,16 @@ export function compositionLightsError(data: unknown, at: CompositionHost): stri
     if (!isObj(data) || Object.keys(data).some((k) => k !== "devices") || !isObj(data.devices) || Object.keys(data.devices).length > 2 * COMP_LIGHTS_MAX) return "an instance sets the devices of its template's lights, by their ids";
     return Object.entries(data.devices).every(([k, v]) => ID.test(k) && isDevice(v)) ? null : "an instance sets the devices of its template's lights, by their ids";
   }
-  if (!isObj(data) || Object.keys(data).some((k) => k !== "lights" && k !== "removed")) return "Flows keeps a composition's lights, and those it removed";
+  if (!isObj(data) || Object.keys(data).some((k) => k !== "lights" && k !== "removed" && k !== "groups")) return "Flows keeps a composition's lights, those it removed, and their groups";
   const ids = new Set<string>();
   for (const list of [data.lights, data.removed ?? []]) {
     if (!Array.isArray(list) || list.length > COMP_LIGHTS_MAX) return `at most ${COMP_LIGHTS_MAX} lights`;
     for (const l of list) { const e = lightError(l, at, ids); if (e) return e; }
   }
-  return null;
+  const all = [...(data.lights as CompLight[]), ...((data.removed as CompLight[] | undefined) ?? [])];
+  const g = parseGroups(data.groups, "lights", (id) => { const l = all.find((x) => x.id === id); return !l ? "a light that is not in the composition" : isMeshLight(l.model) ? null : "only lights in a mesh (Aputure MC) can be grouped"; });
+  if ("error" in g) return g.error;
+  return g.groups.every((x) => ID.test(x.id) && x.members.length) ? null : "a group has an id of letters, digits, - or _ and at least one light";
 }
 
 // ---------- The symbol ----------
@@ -92,20 +118,28 @@ export function lightSymbol(m: Mark, { letters = MARK_LETTERS, turn = 0 }: Marki
 
 // ---------- Moving between composition, template and instance ----------
 
-const mark = (l: CompLight, device: string | null): PartMark => ({ id: l.id, x: l.x, y: l.y, rot: l.rot, data: { ...l, device } satisfies LightData });
+const marksOf = (d: CompLights, deviceOf: (l: CompLight) => string | null | undefined): PartMark[] => d.lights.map((l) => {
+  const g = d.groups?.find((x) => x.lights.includes(l.id));
+  return { id: l.id, x: l.x, y: l.y, rot: l.rot, data: { ...l, device: deviceOf(l) ?? null, ...(g ? { group: { id: g.id, name: g.name } } : {}) } satisfies LightData };
+});
 const slot = ({ device: _d, ...l }: CompLight): CompLight => l;
 registerCompositionPart({
   id: LIGHTS_PART, label: "Lights", check: compositionLightsError,
-  marks: (own, base) => (base === undefined ? lightsOf(own).lights.map((l) => mark(l, l.device ?? null)) : lightsOf(base).lights.map((l) => mark(l, devicesOf(own)[l.id] ?? null))),
+  marks: (own, base) => { const set = devicesOf(own); return base === undefined ? marksOf(lightsOf(own), (l) => l.device) : marksOf(lightsOf(base), (l) => set[l.id]); },
   symbol: lightSymbol,
-  leave: (own, base) => { const set = devicesOf(own), t = lightsOf(base), full = (l: CompLight) => ({ ...l, device: set[l.id] ?? null }); return keptLights({ lights: t.lights.map(full), removed: t.removed?.map(full) }); },
+  leave: (own, base) => { const set = devicesOf(own), t = lightsOf(base), full = (l: CompLight) => ({ ...l, device: set[l.id] ?? null }); return keptLights({ ...t, lights: t.lights.map(full), removed: t.removed?.map(full) }); },
   split: (data) => {
-    const { lights, removed = [] } = lightsOf(data), set = Object.fromEntries([...lights, ...removed].flatMap((l) => (l.device ? [[l.id, l.device]] : [])));
-    return [keptLights({ lights: lights.map(slot), removed: removed.map(slot) }), Object.keys(set).length ? { devices: set } : undefined];
+    const { lights, removed = [], groups } = lightsOf(data), set = Object.fromEntries([...lights, ...removed].flatMap((l) => (l.device ? [[l.id, l.device]] : [])));
+    return [keptLights({ lights: lights.map(slot), removed: removed.map(slot), groups }), Object.keys(set).length ? { devices: set } : undefined];
   },
   take: (data, marks, newId) => {
-    const was = lightsOf(data), more = marks.map((m): CompLight => ({ ...(m.data as LightData), id: newId("l"), x: round(m.x), y: round(m.y), rot: Math.round(m.rot ?? 0) % 360 }));
-    return { ...was, lights: [...was.lights, ...more].slice(0, COMP_LIGHTS_MAX) };
+    const was = lightsOf(data), room = marks.slice(0, Math.max(0, COMP_LIGHTS_MAX - was.lights.length)), groups = new Map<string, CompGroup>();
+    const more = room.map((m): CompLight => {
+      const { group, ...l } = m.data as LightData, id = newId("l"), key = groupKey(m as Mark);
+      if (group && key) { const g = groups.get(key); if (g) g.lights.push(id); else groups.set(key, { id: newId("g"), name: group.name, lights: [id] }); }
+      return { ...l, id, x: round(m.x), y: round(m.y), rot: Math.round(m.rot ?? 0) % 360 };
+    });
+    return keptLights({ ...was, lights: [...was.lights, ...more], groups: [...(was.groups ?? []), ...groups.values()].slice(0, FLOW_GROUPS_MAX) }) ?? { lights: [] };
   },
 });
 export const round = (v: number) => Math.round(v * 1e6) / 1e6;

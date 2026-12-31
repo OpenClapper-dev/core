@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawings, showCompositionParts, type CompositionFile, type DrawObject } from "@openclapper/model";
 import {
-  addKeyframe, adopt, changeLive, detachPlaced, driven, emptyStage, FLOW, flowError, flowRefs, handOver, isLit, lightsForComposition, liveBody, moveTracks, mutedOf, muteAll, ownDevice, placedLights, setTrackDevice, silences, storedBody, tracksOfLight,
+  addGroup, addKeyframe, adopt, changeLive, flowClaim, FlowEmitter, groupDevices, groupLinks, groupPlace, groupsForComposition, keepGroupsTogether, removeGroup, renameGroup, setTrackGroup, detachPlaced, driven, emptyStage, FLOW, flowError, flowRefs, handOver, isLit, lightsForComposition, liveBody, moveTracks, mutedOf, muteAll, ownDevice, placedLights, setTrackDevice, silences, storedBody, tracksOfLight,
   type CompLight, type FlowBody, type FlowTrack, type Reader,
 } from "./index.ts";
 
@@ -131,6 +131,57 @@ test("a flow picks another device for a composition's light: kept in the flow, t
   const own = changeLive(b, read, (x) => detachPlaced(x, CAR, read, () => []));
   assert.deepEqual(own.tracks.map((t) => [t.name, t.device]), [["L a", D1], ["L b", D2], ["L c", null]]);
   assert.equal(flowError(own as never, flowRefs(own)), null);
+});
+
+test("a composition's light groups in a flow: each placed one its own, sent as one with the devices as they are in the flow, never changed there (#709)", () => {
+  const grouped = (lights: CompLight[], ids: string[]): CompositionFile => ({ type: "composition", body: { objects: [rect("body")], ext: { flows: { lights, groups: [{ id: "g", name: "Head", lights: ids }] } } } });
+  const D3 = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const read = reader({ [CAR]: grouped([light("a", { device: D1 }), light("t", { device: null }), light("b", { device: D2 })], ["a", "b"]), [SET]: comp([], [rect("floor"), put("p", CAR, { y: 0 }), put("q", CAR, { y: 0.5 })]) });
+  const b = changeLive(flow([put("car", CAR)], [own("x"), own("y")]), read, (x) => addGroup(adopt(x, CAR), "own", ["x", "y"], "Mine")), live = liveBody(b, read);
+  assert.deepEqual(b.groups, [{ id: "own", name: "Mine", tracks: ["x", "y"] }], "only the flow's own is stored");
+  assert.deepEqual(names(live), ["x", "y", "L a", "L b", "L t"], "a group's tracks stand side by side");
+  const g = live.groups![1], [a, bb] = live.tracks.slice(2);
+  assert.deepEqual([g.name, g.from, g.tracks, groupPlace(live, g)], ["Head", CAR, [a.id, bb.id], CAR]);
+  assert.equal(liveBody(live, read).groups!.length, 2, "read live twice, it is there once");
+  assert.equal(flowError(b as never, flowRefs(b)), null);
+  assert.match(flowError({ ...b, groups: live.groups } as never, flowRefs(b))!, /groups\[1\] is/);
+  // Its lights go out as one, by the devices the flow has them on.
+  const bright = (l: FlowBody) => ({ ...l, tracks: l.tracks.map((t) => (t.from ? { ...t, keyframes: [...t.keyframes, { id: "k", at: 1000, intensity: 0.7 }] } : t)) });
+  const keyed = changeLive(b, read, (x) => bright({ ...x, tracks: x.tracks.map((t) => (t.id === bb.id ? setTrackDevice(t, D3) : t)) })), now = liveBody(keyed, read);
+  assert.deepEqual(groupDevices(now), [[D1, D3]]);
+  assert.deepEqual(flowClaim(now, false)![0].groups, [[D1, D3]]);
+  assert.ok(groupLinks(now).some((l) => l.group === g.id && l.at === 1000));
+  const sent: string[][] = [], e = new FlowEmitter(), playing = { id: "f", name: "F", updatedAt: "", ...now };
+  e.emit(playing, 0, true, () => {});
+  e.emit(playing, 1000, true, (d, _c, together) => sent.push([d, ...(together ?? [])]));
+  assert.ok(sent.length > 0 && sent.every((x) => x.includes(D1) && x.includes(D3)), JSON.stringify(sent));
+  assert.deepEqual(groupDevices(liveBody(changeLive(keyed, read, (x) => ({ ...x, tracks: x.tracks.map((t) => (t.id === a.id ? { ...t, muted: true as const } : t)) })), read)), [], "one light is no group");
+  // The flow cannot change it, nor put its own tracks into it.
+  for (const same of [setTrackGroup(live, "x", g.id), setTrackGroup(live, a.id, "own"), addGroup(live, "n", [a.id]), moveTracks(live, { kind: "track", id: a.id, before: null }), moveTracks(live, { kind: "group", id: g.id, before: null })]) assert.equal(same, live);
+  for (const same of [renameGroup(live, g.id, "Z"), removeGroup(live, g.id)]) assert.deepEqual(same.groups, live.groups);
+  assert.deepEqual(names(moveTracks(live, { kind: "group", id: "own", before: bb.id })).slice(0, 2), ["x", "y"], "dropped among them: before the composition");
+  // Two cars on a set: a group each.
+  const two = liveBody(flow([put("set", SET)]), read);
+  assert.deepEqual([two.groups!.length, new Set(two.groups!.map((x) => x.id)).size, groupPlace(two, two.groups![0])], [2, 2, CAR]);
+  assert.deepEqual(keepGroupsTogether(two.tracks, two.groups).map((t) => t.id), two.tracks.map((t) => t.id));
+  // Detached, it is the flow's own; the composition placed again brings another one, with tracks of their own.
+  const off = changeLive(keyed, read, (x) => detachPlaced(x, CAR, read, () => []));
+  assert.deepEqual(off.groups!.map((x) => [x.name, x.from]), [["Mine", undefined], ["Head", undefined]]);
+  assert.equal(flowError(off as never, flowRefs(off)), null);
+  const again = liveBody({ ...off, stages: [{ ...off.stages![0], objects: [put("car", CAR)] }] }, read);
+  assert.deepEqual([again.groups!.length, new Set(again.groups!.map((x) => x.id)).size, new Set(again.tracks.map((t) => t.id)).size], [3, 3, 8]);
+});
+
+test("made a composition of, a light group goes along with two or more of its tracks", () => {
+  const b: FlowBody = { ...flow([rect("r")], [own("x"), own("y"), own("z"), own("w")]), groups: [{ id: "g", name: "G", tracks: ["x", "y", "w"] }, { id: "h", name: "H", tracks: ["z"] }] };
+  b.stages![0].lights = ["x", "y", "z"].map((track) => ({ track, x: 0.5, y: 0.5, rot: 0 }));
+  let n = 0;
+  const lights = lightsForComposition(b, b.stages![0], ["x", "y", "z"], (p) => p, () => `l${n++}`), groups = groupsForComposition(b, lights, () => "g1");
+  assert.deepEqual(groups, [{ id: "g1", name: "G", lights: ["l0", "l1"] }]);
+  const stored = storedBody({ ...handOver(b, CAR, lights), stages: [{ ...b.stages![0], lights: [], objects: [put("car", CAR)] }] });
+  assert.deepEqual(stored.groups, [{ id: "g", name: "G", tracks: ["w"] }]);
+  const live = liveBody(stored, reader({ [CAR]: { type: "composition", body: { objects: [rect("r")], ext: { flows: { lights: [...lights.values()], groups } } } } }));
+  assert.deepEqual(live.groups!.map((g) => [g.name, g.tracks]), [["G", ["w"]], ["G", ["x", "y"]]]);
 });
 
 test("what is stored is checked: one track per light, no place of its own; a copy and what is gone for good follow", () => {

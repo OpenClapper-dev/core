@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { Button, Checkbox, ConnectionMark, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
 import { groupsGlance, CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
-import { batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { isMeshLight, batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { ColourSwatch } from "../hardware/ColourSwatch";
 import { Draft } from "./draft";
 import { CURVE_LABELS } from "./lanes";
@@ -240,7 +240,7 @@ export function MarkerInspect({ m, flow, onChange, onDelete }: { m: FlowMarker; 
 
 /** One track: its name, type, colour and height; remove it. */
 /** What a track's panel does with groups (#518): put the track into one (null: out of it; "new": a new one), rename or remove its group. */
-export interface GroupActions { groups: readonly FlowGroup[]; onGroup: (id: string | null | "new") => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
+export interface GroupActions { groups: readonly FlowGroup[]; /** The group its composition has it in (#709), which only the composition changes. */ theirs?: string; onGroup: (id: string | null | "new") => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
 
 export function TrackInspect({ tr, readout, custom, onChange, onRemove, onHeight, group }: { tr: FlowTrack; /** What it shows at the playhead, in words. */ readout: string; custom: boolean; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onRemove: () => void; onHeight: () => void; group: GroupActions }) {
   const m = modelOf(tr.model);
@@ -264,6 +264,7 @@ export function TrackInspect({ tr, readout, custom, onChange, onRemove, onHeight
         <p className="fl-note">Lights of a group change at the same moment where they change the same way.</p>
         {mine && <div><Button size="sm" variant="quiet" icon="trash" onClick={() => group.onRemoveGroup(mine.id)}>Delete the group</Button></div>}
       </>}
+      {tr.from && isMeshLight(tr.model) && <p className="fl-note">{group.theirs ? <>Group <strong>{group.theirs}</strong></> : "No group"}, set in the composition. Lights of a group change at the same moment where they change the same way.</p>}
       {custom && <div><Button size="sm" variant="secondary" onClick={onHeight}>Back to the common height</Button></div>}
       {!tr.from && <div><Button size="sm" variant="danger" icon="trash" onClick={onRemove}>Delete the track</Button></div>}
     </div>
@@ -391,8 +392,11 @@ export function LightGroups({ groups, proxy, on, onSwitch }: { groups: ReturnTyp
       <p className="fl-note">Lights of a group change at the same moment where they change the same way.</p>
       <Switch checked={on} disabled={!proxy} onChange={onSwitch}>Move lights together through groups</Switch>
       {proxy && !on && <p className="fl-note">Off: lights change one after the other, about 0.12 s apart. Switching reconnects the devices.</p>}
-      {!groups.length && <p className="fl-note">No groups yet. Click a light track's label, then Group › New group.</p>}
-      {!proxy ? <p className="fl-note">No proxy now: the groups are made on the lights once a device is the proxy.</p>
+      {!groups.length && <p className="fl-note">No groups yet. Click a light track's label, then Group › New group; a composition's lights are grouped in its own window.</p>}
+      {!proxy ? <>
+        {groups.map((g, i) => <div key={i} className="fl-groups__one"><small><strong>{g.name}</strong> · {g.lights.length < 2 ? "needs two assigned lights" : g.lights.map((x) => x.name).join(", ")}</small></div>)}
+        <p className="fl-note">No proxy now: the groups are made on the lights once a device is the proxy.</p>
+      </>
         : !on || !groups.length ? null
         : groups.map((g, i) => (
           <div key={i} className="fl-groups__one">
