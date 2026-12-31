@@ -19,7 +19,7 @@ import { Picture } from "./Picture";
  */
 export function DeviceScreen({ d, back }: { d: HardwareDevice; back: () => void }) {
   const m = modelOf(d.body.model)!;
-  // What the account hides of this model (#426, Flows → Customize).
+  // What the account hides of this model (#426, Hardware settings › Light parameters).
   const hidden = usePrefs().lightParamsHidden?.[m.id];
   const all = useDevices();
   const { state, provision } = useHardware();

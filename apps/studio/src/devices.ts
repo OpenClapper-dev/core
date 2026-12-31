@@ -26,8 +26,8 @@ export interface DeviceView<Ctx = unknown> {
   arrange(devices: FileRec[], all: FileRec[], ctx: Ctx, filter: DeviceFilter): DeviceSection[];
   /** Puts devices to sleep or wakes them: Sleep all / Wake all on a group's heading (#520). */
   setAsleep?(devices: FileRec[], asleep: boolean): Promise<void>;
-  /** What the window can do with its devices: more for File (Add a device), and a menu of its own (the connections). `bar`: which of it are buttons from the start. */
-  commands?(files: FileRec[], ctx: Ctx): { file: Command[]; menu: CommandMenu; bar: string[] };
+  /** What the window can do with its devices: more for File (Add a device) and for View (what shows of them), and a menu of its own (the connections). `bar`: which of it are buttons from the start. */
+  commands?(files: FileRec[], ctx: Ctx): { file: Command[]; view?: Command[]; menu: CommandMenu; bar: string[] };
 }
 
 const views: DeviceView[] = [];

@@ -17,6 +17,7 @@ import { confirm, openDialog, toast, toastError } from "../../hosts";
 import type { DeviceCells, DeviceFilter, DeviceSection } from "../../devices";
 import { usePrefs } from "../../prefs";
 import { ControlView, useHeld } from "./Controls";
+import { openLightParams } from "./lightParams";
 import { claim, command, isBusy, request, useHardware, type HardwareCtx } from "./link";
 
 export const TYPE_LOOK: Record<HardwareType, { icon: IconName; color: number }> = { light: { icon: "light-fixture", color: 3 }, battery: { icon: "battery", color: 4 }, camera: { icon: "video", color: 1 }, transmitter: { icon: "antenna", color: 8 } };
@@ -107,7 +108,7 @@ export function Card({ d, all, ctx, query }: { d: FileRec; all: FileRec[]; ctx: 
   const [open, setOpen] = useState(false);
   const l = liveOf(ctx, d.id), link = linkOf(d, ctx), ch = chargeOf(d, all, ctx);
   const held = useHeld();
-  // What the account hides of this model (#426, Flows → Customize).
+  // What the account hides of this model (#426, View › Light parameters…).
   const hidden = usePrefs().lightParamsHidden?.[m.id];
   const first = controlGroups(m, "everywhere", hidden)[0];
   const quick = first?.controls.filter((c) => c.kind !== "outputs" && c.kind !== "effect").slice(0, m.type === "camera" ? 2 : 5) ?? [];
@@ -245,8 +246,8 @@ function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: Hard
 }
 
 /** The toolbar's parts: which phone holds the connections, Reconnect all, Add a device. */
-/** The commands of the Devices window: Add a device, and the menu Connections. */
-export function commands(files: FileRec[], ctx: HardwareCtx): { file: Command[]; menu: CommandMenu; bar: string[] } {
+/** The commands of the Devices window: Add a device, what shows of a light, and the menu Connections. */
+export function commands(files: FileRec[], ctx: HardwareCtx): { file: Command[]; view: Command[]; menu: CommandMenu; bar: string[] } {
   const s = ctx.state, phones = ctx.link.phones.filter((x): x is { id: string; name: string } => !!x.id);
   const pick = (v: string) => { request({ type: "proxy.ask", phone: v || null }); toast(v ? "Asked the device to be the proxy" : "Asked the proxy to switch off", { tone: "info" }); };
   // Which device holds the connections (#426): one, picked from the connected phones and tablets; it takes them, the other lets go.
@@ -259,6 +260,7 @@ export function commands(files: FileRec[], ctx: HardwareCtx): { file: Command[];
   );
   return {
     file: [{ id: "add-device", label: "Add a device…", icon: "plus", button: { text: true }, run: () => openDialog((close) => <AddDevice files={files} onClose={close} />) }],
+    view: [{ id: "light-parameters", label: "Light parameters…", icon: "sliders", run: () => openLightParams(files.map((f) => String(bodyOf(f).model))) }],
     menu: { id: "connections", label: "Connections", entries: [
       { id: "proxy", label: "Proxy", disabled: !s && !phones.length, value: s?.phone.id ?? "", pick, options: [{ value: "", label: "None" }, ...phones.map((x) => ({ value: x.id, label: x.name || "A device" }))], button: { draw: () => picker } },
       { id: "reconnect", label: "Reconnect all", icon: "refresh", disabled: !s, button: { text: true }, run: () => { request({ type: "reconnect" }); toast("Reconnecting, one device at a time", { tone: "info" }); } },

@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { checkFile, extensionsError, fileType, PREFERENCES } from "@openclapper/model";
-import type { LightCommand } from "@openclapper/ext-hardware";
-import { FlowEmitter, emptyFlow, flowError, KEYFRAME_FIELDS, LIGHT_PARAMS, modelParams, parseFlowRequest, revisionOf, sampleControls, START_KEYFRAME, startKeyframe, type Flow, type FlowTrack } from "./index.ts";
+import { LIGHT_PARAMS, modelParams, type LightCommand } from "@openclapper/ext-hardware";
+import { FlowEmitter, emptyFlow, flowError, KEYFRAME_FIELDS, parseFlowRequest, revisionOf, sampleControls, START_KEYFRAME, startKeyframe, type Flow, type FlowTrack } from "./index.ts";
 
 test("the account's preferences take every parameter and panel field the editors can hide (#426)", () => {
   assert.equal(PREFERENCES.check({ lightParamsHidden: { "aputure-mc": [...LIGHT_PARAMS] }, keyframeFieldsHidden: [...KEYFRAME_FIELDS, ...LIGHT_PARAMS] }, []), null);

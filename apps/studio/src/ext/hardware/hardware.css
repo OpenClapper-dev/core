@@ -53,6 +53,12 @@
 .hw-pick__now { display: flex; align-items: center; gap: var(--space-2); margin: 0; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 .hw-pick__now > i { width: 20px; height: 20px; border-radius: var(--radius-xs); box-shadow: inset 0 0 0 1px var(--border-control); }
 .hw-pick__now > span { color: var(--text-secondary); }
+/* What shows, as ticks in a dialog (Light parameters, Flows' Customize): as wide as the dialog, in one column or two, as fits. */
+.hw-params { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); }
+.hw-params > .hw-note { margin: 0; }
+.hw-params > .hw-note > .oc-btn { vertical-align: middle; }
+.hw-params section { display: grid; gap: var(--space-2); color: var(--text); }
+.hw-params__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: 0 var(--space-4); }
 /* Keep on (#426, passive mode): the switch and what it means now. */
 .hw-keep { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 /* Remotes (#426): the panes being edited in the middle, the list and the remote itself, live, in panels. */

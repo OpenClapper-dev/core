@@ -21,6 +21,7 @@ export * from "./lighting.ts";
 export * from "./lightProxy.ts";
 export * from "./cameraControl.ts";
 export * from "./catalogue.ts";
+export * from "./lightParams.ts";
 export * from "./device.ts";
 export * from "./protocol.ts";
 export * from "./effects.ts";

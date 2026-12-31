@@ -1,4 +1,4 @@
-import { CAMERA_CONTROLS, FADE_MAX_MS, effectSettingsOf, holdEffect, modelOf, type Curve, type LightHold, type EffectId, type EffectSettings, type LightCommand, type Value } from "@openclapper/ext-hardware";
+import { CAMERA_CONTROLS, FADE_MAX_MS, effectSettingsOf, holdEffect, modelOf, type Curve, type LightHold, type LightParam, type EffectId, type EffectSettings, type LightCommand, type Value } from "@openclapper/ext-hardware";
 import type { FlowGroup } from "./groups.ts";
 import type { FlowStage } from "./stage.ts";
 
@@ -95,14 +95,6 @@ export interface FlowTrack {
 }
 
 /**
- * A light keyframe's parameters, by the ids of the catalogue's light controls (ext-hardware lightControls), so a
- * lock or a hidden parameter means the same in a flow and on a device card. Colour is hue and saturation as one.
- */
-export const LIGHT_PARAMS = ["power", "intensity", "kelvin", "gm", "colour", "effect", "curve"] as const;
-export type LightParam = (typeof LIGHT_PARAMS)[number];
-/** The parameters a light model has: the catalogue controls it declares. */
-export const modelParams = (modelId: string): LightParam[] => LIGHT_PARAMS.filter((p) => modelOf(modelId)?.controls.some((c) => c.id === p));
-/**
  * What can be locked on a light track's start keyframe (#426). The light is a hierarchy: `light` locks white or colour;
  * under it `kelvin` and `gm` (a white's) or `hue` and `sat` (a colour's), each on its own, lock the value too.
  */
@@ -125,10 +117,7 @@ export type KeyframeField = (typeof KEYFRAME_FIELDS)[number] | LightParam;
 export interface PanelHides { params: readonly LightParam[]; fields: readonly KeyframeField[] }
 export const NO_HIDES: PanelHides = { params: [], fields: [] };
 
-/** How the editors name them. */
-export const PARAM_LABELS: Record<LightParam, string> = {
-  power: "Power", intensity: "Intensity", kelvin: "Colour temperature", gm: "Green / magenta", colour: "Colour", effect: "Effect", curve: "Dimming curve",
-};
+
 /** The keyframe fields each parameter is stored in. */
 export const PARAM_FIELDS: Record<LightParam, readonly (keyof Keyframe)[]> = {
   power: ["power"], intensity: ["intensity"], kelvin: ["kelvin"], gm: ["gm"], colour: ["hue", "sat"], effect: ["effect"], curve: ["curve"],

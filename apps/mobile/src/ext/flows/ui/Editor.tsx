@@ -24,6 +24,7 @@ import { RemoteView } from "../../hardware/ui/Remote";
 import { RemoteFile } from "../../hardware/ui/RemoteFile";
 import { keepNow, saveFlow, useUnsent, type LocalFlow } from "../store";
 import { CameraKeyframe, FadeInspect, LightKeyframe, MarkerInspect, TrackInspect } from "./Inspect";
+import { LightParams } from "../../hardware/ui/LightParams";
 import { Customize, usePanelHides } from "./Customize";
 import { INSPECT, inSlot, NO_PANES, paneOf, placeOf, remoteOver, remotesOf, reshare, resizeSlot, setOpen as showPane, setPlace, sharesIn, showRemotes, sizesIn, type Pane, type Panes, type Place, type Side } from "./panes";
 import { NO_ZOOM } from "./zoom";
@@ -88,7 +89,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
   const [playhead, setPlayhead] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [live, setLive] = useState(true);
-  const [sheet, setSheet] = useState<"flow" | "track" | "view" | "customize" | "stages" | "remote" | "groups" | null>(null);
+  const [sheet, setSheet] = useState<"flow" | "track" | "view" | "customize" | "params" | "stages" | "remote" | "groups" | null>(null);
   const [lock, setLock] = useState<Lock>({ state: "asking" });
   const devices = useDevices(), names = useNames();
   const hw = useHardware();
@@ -455,12 +456,15 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           <Seg accessibilityLabel="Keyframe size" block value={dv.kfSize} onChange={(v) => setDv({ kfSize: v })} options={[{ id: "s", label: "Small · pen" }, { id: "m", label: "Medium" }, { id: "l", label: "Large · finger" }]} />
           <Text style={s.label}>Intensity snap while dragging</Text>
           <Seg accessibilityLabel="Intensity snap while dragging" block value={String(dv.levelStep ?? 1)} onChange={(v) => setDv({ levelStep: Number(v) as LevelStep })} options={LEVEL_STEPS.map((n) => ({ id: String(n), label: `${n} %` }))} />
-          {/* What the account shows of keyframes and lights (#426): with the account, so the Studio follows. */}
-          <Button kind="secondary" icon="sliders" label="Customize keyframes and lights" onPress={() => setSheet("customize")} />
+          {/* What the account shows of a keyframe (#426): with the account, so the Studio follows. */}
+          <Button kind="secondary" icon="sliders" label="Customize the keyframe sheet" onPress={() => setSheet("customize")} />
         </View>
       </Sheet>
-      <Sheet visible={sheet === "customize"} title="Customize" onClose={() => setSheet(null)} height={0.8} keep="flows.customize">
-        <Customize models={[...new Set(body.tracks.map((t) => t.model))]} />
+      <Sheet visible={sheet === "customize"} title="Customize the keyframe sheet" onClose={() => setSheet(null)} height={0.8} keep="flows.customize">
+        <Customize onLightParams={() => setSheet("params")} />
+      </Sheet>
+      <Sheet visible={sheet === "params"} title="Light parameters" onClose={() => setSheet(null)} height={0.8} keep="flows.params">
+        <LightParams first={body.tracks.map((t) => t.model)} />
       </Sheet>
       <Sheet visible={sheet === "flow"} title="Flow" onClose={() => setSheet(null)}>
         <View style={s.form}>
