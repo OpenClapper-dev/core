@@ -15,6 +15,7 @@ import { AddDevice } from "./AddDevice";
 import { ControlView, useHeld } from "./Controls";
 import { DeviceScreen } from "./Device";
 import { Keys } from "./Keys";
+import { LightParams } from "./LightParams";
 import { BatteryBar, KeepOn, LinkMark, ReconnectButton, SleepButton, TypeTag, chargeOf, linkOf, savedLater } from "./parts";
 
 /** How the list shows, kept on this device. */
@@ -34,7 +35,7 @@ function sleepGroup(g: DeviceGroup<HardwareDevice>, asleep: boolean) {
  * Hardware on the phone and tablet (docs/features/hardware.md, U6 "On the device"): the account's lights, batteries,
  * cameras and transmitters as a table (a tap opens a device) or as cards with their controls; the proxy switch
  * (this phone holds the connections, for itself, the Studio and other phones); adding a device; Reconnect all; the
- * the hardware settings (the mesh keys as a file).
+ * hardware settings (what shows of a light, the mesh keys as a file).
  */
 export function HardwareApp({ active }: { active: boolean }) {
   const devices = useDevices();
@@ -48,7 +49,9 @@ export function HardwareApp({ active }: { active: boolean }) {
   // Where the search field stands in the list: the block it is in, and its place there.
   const searchAt = useRef(0), blockY = useRef(0), fieldY = useRef(0);
   const placed = () => { searchAt.current = blockY.current + Math.max(0, fieldY.current - 8); };
-  useBack(page ? () => setPage(null) : null, active);
+  // The light parameters are a page of the hardware settings: back goes there.
+  const back = () => setPage(page === "params" ? "keys" : null);
+  useBack(page ? back : null, active);
   useEffect(() => { void syncDevices(); hello(); }, []);
   // In front, every light answers its controls; elsewhere a light nothing else holds goes passive (#426).
   useEffect(() => { claim("hardware", active ? { hand: true } : null); return () => claim("hardware", null); }, [active]);
@@ -68,7 +71,8 @@ export function HardwareApp({ active }: { active: boolean }) {
     ? <TableRow key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onPress={() => setPage(d.id)} />
     : <Card key={d.id} query={filter.query} d={d} all={devices} live={live} proxy={!!state?.proxy} onOpen={() => setPage(d.id)} />);
   if (page === "add") return <AddDevice back={() => setPage(null)} opened={(id) => setPage(id)} />;
-  if (page === "keys") return <Keys back={() => setPage(null)} />;
+  if (page === "keys") return <Keys back={back} openParams={() => setPage("params")} />;
+  if (page === "params") return <Screen header={<Header title="Light parameters" onBack={back} />}><Block><LightParams first={devices.map((d) => d.body.model)} /></Block></Screen>;
   if (open) return <DeviceScreen d={open} back={() => setPage(null)} />;
 
   return (

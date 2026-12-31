@@ -123,6 +123,7 @@ export function DevicesApp({ setTitle }: AppProps) {
         { id: "only-sleep", label: "Sleep", inline: true, value: sleep, pick: (x) => setFilter((f) => ({ ...f, sleep: x === "all" ? undefined : (x as DeviceFilter["sleep"]) })), options: [{ value: "all", label: "Awake or asleep" }, { value: "awake", label: "Awake" }, { value: "asleep", label: "Asleep" }] },
       ] },
       { id: "clear", label: "Clear the search and filters", icon: "close", disabled: !filtering, run: () => setFilter({}) },
+      ...(adds.some((x) => x.view?.length) ? ["-" as const, ...adds.flatMap((x) => x.view ?? [])] : []),
     ] },
     ...adds.map((x) => x.menu),
   ];

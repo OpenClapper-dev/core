@@ -1,9 +1,9 @@
 // Editing several keyframes at once (docs/features/flows.md, "In the Studio", #426): what a selection can set together
 // and the edits that set it, as pure functions on the body. The rule is the smallest common set: a value is offered
 // only where every selected keyframe could take it in its own panel, and within the capabilities all their lights share.
-import { fixtureKind, type Curve, type EffectId, type LightHold } from "@openclapper/ext-hardware";
+import { fixtureKind, type Curve, type EffectId, type LightHold, type LightParam } from "@openclapper/ext-hardware";
 import { moveKeyframes, snap, SNAP_MS } from "./edit.ts";
-import { heldLight, LOCK_LABELS, playedKeyframes, sampleTrack, START_KEYFRAME, type FlowTrack, type Keyframe, type LightParam, type LockParam, type PanelHides } from "./flow.ts";
+import { heldLight, LOCK_LABELS, playedKeyframes, sampleTrack, START_KEYFRAME, type FlowTrack, type Keyframe, type LockParam, type PanelHides } from "./flow.ts";
 import type { FlowBody } from "./index.ts";
 
 /** A selected keyframe: its track and its id. */

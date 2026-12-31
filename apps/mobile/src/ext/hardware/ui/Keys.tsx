@@ -7,19 +7,23 @@ import { exportKeyFile, importKeyFile, parseKeyFile } from "../keyFile";
 import { reconnectAll } from "../proxy";
 import { getMeshNetworks, hasKeys, heldElsewhere, syncMeshNetworks, type MeshNetwork } from "../meshNetworks";
 import { log } from "../../../log";
-import { Block, Button, confirm, ErrorText, Header, Hint, Input, Screen, SectionLabel, toast } from "../../../ui";
+import { Block, Button, confirm, ErrorText, Header, Hint, Input, ListRow, Screen, SectionLabel, toast } from "../../../ui";
 
 /**
- * Hardware › Settings (docs/features/hardware.md): where each mesh network's keys are, and moving them to another
+ * Hardware › Settings (docs/features/hardware.md): the way to the light parameters, where each mesh network's keys are, and moving them to another
  * installation as a file (#516). The passphrase backup on the server is gone (#546).
  */
-export function Keys({ back }: { back: () => void }) {
+export function Keys({ back, openParams }: { back: () => void; openParams: () => void }) {
   const [, setTick] = useState(0);
   const refresh = () => setTick((t) => t + 1);
   useEffect(() => { void syncMeshNetworks().then(refresh); }, []);
   const networks = getMeshNetworks();
   return (
-    <Screen header={<Header title="Hardware settings" sub="Aputure lights' mesh keys" onBack={back} />}>
+    <Screen header={<Header title="Hardware settings" onBack={back} />}>
+      <Block>
+        <SectionLabel>Lights</SectionLabel>
+        <ListRow icon="sliders" title="Light parameters" meta="What shows of each light model, on its cards and in flows" onPress={openParams} />
+      </Block>
       <Block>
         <SectionLabel>Mesh networks</SectionLabel>
         {networks.length === 0 ? <Hint>No mesh network yet: it is made when the first Aputure light is paired.</Hint> : networks.map((n) => <Hint key={n.id}>{`${n.name}: ${where(n)}`}</Hint>)}

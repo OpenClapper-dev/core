@@ -2,8 +2,8 @@
 // fade tile, a marker, a track, or several things at once. The panel keeps its width whatever it shows.
 import type { ComponentChildren } from "preact";
 import { Button, Checkbox, ConnectionMark, Icon, NumberInput, Segmented, Select, Slider, Switch, TextInput } from "@openclapper/design";
-import { groupsGlance, CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
-import { isMeshLight, batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { LIGHT_PARAMS, type LightParam, groupsGlance, CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, modelOf, optionShown, type Control, type Curve, type EffectId, type EffectSettings, type Value } from "@openclapper/ext-hardware";
+import { isMeshLight, batchEffect, batchFade, batchLight, batchSet, batchTime, batchUnset, shiftIntensity, type BatchOffer, type FlowBody, type KeyRef, type LightMode, type Shared, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, shownLevel, heldLight, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, type Flow, type FlowMarker, type FlowTrack, type Keyframe, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { ColourSwatch } from "../hardware/ColourSwatch";
 import { Draft } from "./draft";
 import { CURVE_LABELS } from "./lanes";

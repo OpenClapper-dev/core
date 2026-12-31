@@ -9,7 +9,7 @@ export interface Look { defs: readonly Named[]; nameOf: (id: string) => string |
 
 const BODY: Record<string, string> = {
   asleep: "Sleep", keepOn: "Keep on", poweredBy: "Runs on", tabs: "Tabs", layout: "Camera layout", look: "Look", options: "Options", color: "Colour",
-  theme: "Theme", collectionMark: "Collection mark", searchMark: "Matched text in a search", lensNames: "Lens names", askCollectionName: "A collection's name", lightParamsHidden: "Hidden light controls", keyframeFieldsHidden: "Hidden keyframe fields",
+  theme: "Theme", collectionMark: "Collection mark", searchMark: "Matched text in a search", lensNames: "Lens names", askCollectionName: "A collection's name", lightParamsHidden: "Light parameters", keyframeFieldsHidden: "Hidden keyframe fields",
 };
 const rowName = (row: string, l: Look) => (row.startsWith("block:") ? "a block" : `“${l.nameOf(row) ?? "Missing file"}”`);
 

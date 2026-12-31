@@ -712,7 +712,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
       ] },
       { id: "step", label: "Intensity snaps to", button: false, value: String(levelStep), pick: (x) => setLevelStep(Number(x) as LevelStep), options: LEVEL_STEPS.map((n) => ({ value: String(n), label: `${n} %` })) },
       { id: "axis", label: "A drag changes", value: axisFocus ?? "both", pick: (x) => setAxisFocus(x === "both" ? null : (x as "time" | "level")), options: [{ value: "both", label: "Both" }, { value: "time", label: "Time" }, { value: "level", label: "Intensity" }] },
-      { id: "customize", label: "Customize the lanes…", icon: "sliders", run: () => openDialog((shut) => <Dialog fixed title="Customize the lanes" onClose={shut}><Customize models={[...new Set(body.tracks.map((t) => t.model))]} /></Dialog>) },
+      { id: "customize", label: "Customize the keyframe panel…", icon: "sliders", run: () => openDialog((shut) => <Dialog fixed title="Customize the keyframe panel" onClose={shut}><Customize models={[...new Set(body.tracks.map((t) => t.model))]} /></Dialog>) },
     ] },
     { id: "lights", label: "Lights", entries: [
       { id: "live", label: "Live", icon: "wifi", checked: live && !off, disabled: off, button: { draw: () => <Switch checked={live && !off} disabled={off} onChange={setLive}>Live</Switch> }, run: () => setLive(!live) },

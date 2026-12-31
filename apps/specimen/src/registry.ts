@@ -78,7 +78,7 @@ export const CARDS: Card[] = [
   { id: "brand-mark", group: "Brand", name: "Mark", subtitle: "Slate corner, refined · Light and Dark grounds", Component: C23 },
   { id: "brand-sizes", group: "Brand", name: "Icon sizes", subtitle: "512 to 16 px; glyph drops below 48 px; maskable and Android adaptive", Component: C24 },
   { id: "brand-social", group: "Brand", name: "Social preview", subtitle: "1200 × 630 · favicons at real size", Component: C25 },
-  { id: "actions", group: "Components", name: "Actions", subtitle: "Button (secondary, primary, quiet, danger; icon; icon-only) and link", Component: C26 },
+  { id: "actions", group: "Components", name: "Actions", subtitle: "Button (secondary, primary, quiet, danger; icon; icon-only), toggle button and link", Component: C26 },
   { id: "charts", group: "Components", name: "Charts", subtitle: "Bar (grouped, stacked), area, line, donut · hover for tooltips", Component: C27 },
   { id: "core", group: "Components", name: "Core", subtitle: "Icon, badge, keyboard hint, avatar, divider, highlight", Component: C28 },
   { id: "data", group: "Components", name: "Data", subtitle: "List and rows, table (sortable, selectable), thumbnail tile, empty state, map pin and control", Component: C29 },
