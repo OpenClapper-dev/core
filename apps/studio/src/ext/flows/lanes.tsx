@@ -510,7 +510,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
           </div>
           <button type="button" className="fl-label__kind" title="Open the track's panel" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{tr.on ? ` · ${p.nameOf(tr.on)}` : ""}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
           <Select size="sm" aria-label={`Device for ${tr.name}`} value={(tr.from ? own : tr.device) ?? ""} disabled={p.locked} onChange={(id: string) => p.onTrack(tr.id, (t) => setTrackDevice(t, id || null))} options={listed} />
-          {own && <span className="fl-label__device" title={`This flow has its own device for it. The composition has ${baseName ?? "none"}.`}><span>Only here</span><Button size="sm" variant="quiet" icon="undo" disabled={p.locked} onClick={() => p.onTrack(tr.id, (t) => setTrackDevice(t, null))}>As the composition</Button></span>}
+          {own && <span className="fl-label__device" title={`This flow has its own device for it. The composition has ${baseName ?? "none"}.`}><span>Only here</span><Button size="sm" variant="quiet" disabled={p.locked} onClick={() => p.onTrack(tr.id, (t) => setTrackDevice(t, null))}>As the composition</Button></span>}
           {p.clash && <span className="fl-clash" title="Mute one of them, or give one another device"><Icon name="warning" size={12} />{dev?.name ?? "Its device"} is also on {p.clash.map((t) => `“${t.name}”${t.from && placeOf(t) !== placeOf(tr) ? ` of “${p.nameOf(placeOf(t)!)}”` : ""}`).join(", ")}: not driven</span>}
           {link && power && <span className="fl-label__state">
             <ConnectionMark tone={link.tone} label={link.label} />
