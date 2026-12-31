@@ -2,7 +2,7 @@
 // the same list in its touch form. A value set here shows at once and wins over the device's reports for
 // REPORT_HOLD_MS, so a slider does not jump back while the device catches up.
 import { useRef, useState } from "preact/hooks";
-import { Button, Chip, NumberInput, Segmented, Select, Slider, Switch, cx, type IconName } from "@openclapper/design";
+import { Button, Chip, NumberInput, Segmented, Select, Slider, Switch, ToggleButton, cx, type IconName } from "@openclapper/design";
 import {
   OUTPUT_ROWS, OUTPUTS, REPORT_HOLD_MS, controlCommand, controlValue, effectCommand, effectOptions, effectsOf, formatValue, optionShown, outputBits, outputCommand,
   type Control, type EffectId, type EffectSettings, type FixtureLive, type LightCommand, type Model, type Value,
@@ -23,7 +23,7 @@ export function ControlView({ m, c, live, send, held, disabled }: { m: Model; c:
   const value = held.get(c.id, controlValue(m, c, live));
   const set = (v: Value) => { held.set(c.id, v); const cmd = controlCommand(m, c, v, live); if (cmd) send(cmd); };
   switch (c.kind) {
-    case "switch": return <div className="hw-ctl hw-ctl--switch" title={c.hint}><Switch checked={!!value} disabled={disabled} onChange={set}>{c.label}</Switch></div>;
+    case "switch": return <div className="hw-ctl hw-ctl--switch" title={c.hint}><ToggleButton size="sm" tone={c.tone} on={!!value} disabled={disabled} onChange={set}>{c.label}</ToggleButton></div>;
     case "range": return <Range label={c.label} hint={c.hint} value={Number(value ?? c.min)} min={c.min} max={c.max} step={c.step} format={(v) => formatValue(c.format, v)} disabled={disabled} onChange={set} />;
     case "choice": return <Choice label={c.label} options={c.options} display={c.display} value={value === undefined ? null : Number(value)} disabled={disabled} onChange={set} />;
     case "number": return <label className="hw-ctl" title={c.hint}><small>{c.unit ? `${c.label} (${c.unit})` : c.label}</small><NumberInput size="sm" commitOnBlur value={Number(value ?? c.min)} min={c.min} max={c.max} disabled={disabled} onChange={(v: number) => { if (Number.isFinite(v) && v >= c.min && v <= c.max) set(Math.round(v)); }} /></label>;

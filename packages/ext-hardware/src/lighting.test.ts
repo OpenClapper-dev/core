@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { FIXTURE_KINDS, fixtureKind, hsiCss, isBleAddress } from "./lighting.ts";
+import type { RemoteItem } from "./remote.ts";
 
 test("kind ids are unique and stable", () => {
   const ids = FIXTURE_KINDS.map((k) => k.id);
@@ -120,6 +121,28 @@ test("a remote: panes of chosen controls, checked for shape; a tool is one switc
   assert.deepEqual(cmds.map((c) => c.message.data), [[0x5, 1], [0x5, 2]]);
   // A device on an open remote is held by hand, others stay passive.
   assert.deepEqual([...holdModes([{ id: dev }, { id: "22222222-2222-4222-8222-222222222222" }], [{ hand: false, flows: [], hands: [dev] }]).values()], ["hand", "passive"]);
+});
+
+test("a tool names its outputs on a remote only where the remote has it for others too", async () => {
+  const { splitTools, switchLabel, toolLabel } = await import("./remote.ts");
+  const { modelOf } = await import("./catalogue.ts");
+  const cam = modelOf("bmd-pocket-6k")!, one = "11111111-1111-4111-8111-111111111111", two = "22222222-2222-4222-8222-222222222222";
+  const on = (tool: "false-colour" | "zebra", ...outputs: ("lcd" | "hdmi")[]) => ({ tool, outputs });
+  const pane = (id: string, device: string | null, ...items: RemoteItem[]) => ({ id, device, items });
+  const label = (panes: ReturnType<typeof pane>[], it: ReturnType<typeof on>) => toolLabel(it, splitTools(panes, one));
+  const hdmi = on("false-colour", "hdmi"), lcd = on("false-colour", "lcd");
+  assert.equal(label([pane("a", one, hdmi, on("zebra", "hdmi"))], hdmi), "False colour");
+  // Different tools on different outputs are told apart by their names.
+  assert.equal(label([pane("a", one, hdmi, on("zebra", "lcd"))], hdmi), "False colour");
+  // The same tool for the other output, on another pane of the same camera, alone or in a group; not an off button's.
+  assert.equal(label([pane("a", one, hdmi), pane("b", one, lcd)], hdmi), "False colour · HDMI");
+  assert.equal(label([pane("a", one, hdmi), pane("b", one, { pick: [lcd] })], lcd), "False colour · LCD");
+  assert.equal(label([pane("a", one, hdmi, { off: [lcd], label: "Clean feed" })], hdmi), "False colour");
+  // The same choice twice, another camera, no device.
+  assert.equal(label([pane("a", one, hdmi), pane("b", one, hdmi)], hdmi), "False colour");
+  assert.equal(label([pane("a", one, hdmi), pane("b", two, lcd)], hdmi), "False colour");
+  assert.equal(splitTools([pane("a", null, hdmi), pane("b", null, lcd)], null).size, 0);
+  assert.equal(switchLabel(cam, hdmi, splitTools([pane("a", one, hdmi)], one)), "False colour");
 });
 
 test("a remote's group of switches: one on at a time, bits of one parameter in one message", async () => {

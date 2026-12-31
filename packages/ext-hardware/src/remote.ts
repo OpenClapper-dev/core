@@ -166,10 +166,27 @@ export function remoteControl(c: Control, it: Extract<RemoteItem, { control: str
   const options = c.options.filter((o) => it.only!.includes(o.value));
   return options.length ? { ...c, options, display: options.length <= 4 ? "segmented" : "select" } : c;
 }
-/** A tool's label on a pane: "False colour · HDMI", or without outputs when it switches them all. */
-export function toolLabel(it: Extract<RemoteItem, { tool: string }>): string {
+/**
+ * The tools a remote has for several choices of outputs of one device (false colour for the LCD on one pane, for HDMI
+ * on another): only these need their outputs in their label (#709), any other is told by its name.
+ */
+export function splitTools(panes: readonly RemotePane[], device: string | null): ReadonlySet<RemoteToolId> {
+  const seen = new Map<RemoteToolId, Set<string>>();
+  for (const p of panes) {
+    if (!device || p.device !== device) continue;
+    for (const sw of p.items.flatMap((it): (RemoteItem | RemoteSwitch)[] => ("pick" in it ? it.pick : "off" in it ? [] : [it]))) {
+      if ("tool" in sw) seen.set(sw.tool, (seen.get(sw.tool) ?? new Set()).add([...sw.outputs].sort().join()));
+    }
+  }
+  return new Set([...seen].filter(([, outputs]) => outputs.size > 1).map(([tool]) => tool));
+}
+/**
+ * A tool's label: "False colour · HDMI", or without outputs when it switches them all. On a remote in use (`split`,
+ * from `splitTools`) the outputs are named only where the remote has the tool for others too.
+ */
+export function toolLabel(it: Extract<RemoteItem, { tool: string }>, split?: ReadonlySet<RemoteToolId>): string {
   const t = REMOTE_TOOLS.find((x) => x.id === it.tool)!;
-  return it.outputs.length === OUTPUTS.length ? t.label : `${t.label} · ${it.outputs.map((o) => OUTPUTS.find((x) => x.id === o)!.label).join(" + ")}`;
+  return it.outputs.length === OUTPUTS.length || (split && !split.has(it.tool)) ? t.label : `${t.label} · ${it.outputs.map((o) => OUTPUTS.find((x) => x.id === o)!.label).join(" + ")}`;
 }
 /** A tool's switch: on when it is on every output picked; unknown (the camera does not report these) until set from here. */
 export function toolValue(live: FixtureLive | undefined, it: Extract<RemoteItem, { tool: string }>): boolean | undefined {
@@ -223,9 +240,9 @@ export function paneWithDevice(p: RemotePane, device: string | null, m: Model | 
 
 /** The switches a pane can group from a model: its switch controls. (Its tools come with their outputs.) */
 export const remoteSwitches = (m: Model) => remoteControls(m).filter((c) => c.kind === "switch");
-/** A switch's label in a group. */
-export function switchLabel(m: Model, sw: RemoteSwitch): string {
-  return "tool" in sw ? toolLabel(sw) : m.controls.find((c) => c.id === sw.control)?.label ?? sw.control;
+/** A switch's label in a group; `split` as for `toolLabel`. */
+export function switchLabel(m: Model, sw: RemoteSwitch, split?: ReadonlySet<RemoteToolId>): string {
+  return "tool" in sw ? toolLabel(sw, split) : m.controls.find((c) => c.id === sw.control)?.label ?? sw.control;
 }
 /** Whether a switch is on (undefined: a tool not set from here yet). */
 function switchOn(m: Model, live: FixtureLive | undefined, sw: RemoteSwitch): boolean | undefined {

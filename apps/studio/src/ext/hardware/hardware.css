@@ -97,7 +97,7 @@
 @media (hover: hover) { .hw-rpick__one > button:hover { background: var(--wash-strong-hover); color: var(--text); } }
 .hw-rpick__one > button:active { background: var(--wash-strong-pressed); }
 .hw-rpick > small { color: var(--text-secondary); }
-.hw-rcell > .oc-btn { width: 100%; }
+.hw-rcell > .oc-btn, .hw-rcell .hw-ctl--switch > .oc-btn { width: 100%; }
 .hw-rpane--edit .hw-row { flex-wrap: wrap; }
 .hw-rpick__one.is-group { border-color: var(--accent); background: var(--accent-tint); font-weight: var(--weight-medium); }
 /* Import a remote (#522): paste or a file, then a device per pane. */
