@@ -4,7 +4,7 @@ import { persisted } from "../../../store";
 import { randomUUID } from "expo-crypto";
 import { CATALOGUE, groupsGlance, linkGlance, modelOf, powerGlance } from "@openclapper/ext-hardware";
 import {
-  changeLive, liveBody, addGroup, addKeyframe, addMarker, addTrack, flowClaim, muteAll, ownLevel, setTrackFlag, silences, widgetState, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
+  groupPlace, ownGroups, changeLive, liveBody, addGroup, addKeyframe, addMarker, addTrack, flowClaim, muteAll, ownLevel, setTrackFlag, silences, widgetState, groupTracks, removeGroup, renameGroup, setTrackGroup, fmtClock, fmtSeconds, FlowPlayer, LEVEL_STEPS, patchMarker, patchTrack, removeKeys, removeTrack, setDuration, setKeyframe, setLock as lockParam, setRun,
   DEFAULT_VIEW, stageOf, START_KEYFRAME, VIEW_LABELS, type Flow, type FlowBody, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type LevelStep,
 } from "@openclapper/ext-flows";
 import { ApiError, canCall, lockFile, socket, unlockFile, useCanCall } from "../../../api";
@@ -242,7 +242,7 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
     : kf && track && pick?.kind === "fade" ? <FadeInspect kf={kf} track={track} onChange={(curve) => { const n = { ...kf }; if (curve) n.fadeIn = curve; else delete n.fadeIn; setKf(n); }} onStepped={(st) => setKf({ ...kf, fadeStepped: st || undefined })} />
     : marker ? <MarkerInspect m={marker} durationMs={body.durationMs} onChange={(fn) => change((b) => patchMarker(b, marker.id, fn))} onDelete={() => { change((b) => removeKeys(b, new Set([`@m/${marker.id}`]))); unpick(); }} />
     : track && pick?.kind === "track" ? <TrackInspect t={track} called={called} tracks={body.tracks} readout={readout(track)} devices={devices} onChange={(fn) => change((b) => patchTrack(b, track.id, fn))} onDelete={() => { change((b) => removeTrack(b, track.id)); unpick(); }}
-        group={{ groups: body.groups ?? [], onGroup: (id) => change((b) => (id === "new" ? addGroup(b, randomUUID(), [track.id]) : setTrackGroup(b, track.id, id))), onRename: (id, name) => change((b) => renameGroup(b, id, name)), onRemoveGroup: (id) => change((b) => removeGroup(b, id)) }} />
+        group={{ groups: ownGroups(body), theirs: body.groups?.find((g) => g.from && g.tracks.includes(track.id))?.name, onGroup: (id) => change((b) => (id === "new" ? addGroup(b, randomUUID(), [track.id]) : setTrackGroup(b, track.id, id))), onRename: (id, name) => change((b) => renameGroup(b, id, name)), onRemoveGroup: (id) => change((b) => removeGroup(b, id)) }} />
     : null;
   /** What the flow keeps of a light that is gone, deleted for good. */
   const forget = async (t: FlowTrack) => { if (await confirm({ title: `Delete the keyframes of “${called(t)}”?`, body: "Its light is not on the composition any more. Put back later, it comes without programming.", confirmLabel: "Delete", danger: true })) change((b) => ({ ...b, tracks: b.tracks.filter((x) => x.id !== t.id) })); };
@@ -428,13 +428,14 @@ export function FlowEditor({ flow, back }: { flow: LocalFlow; back: () => void }
           <Button kind="secondary" icon="refresh" label="Reconnect all" disabled={!hw.state} onPress={() => { if (proxyRunning()) reconnectAll(); else request({ type: "reconnect" }); toast("Reconnecting, one device at a time"); }} />
           <Toggle label="Move lights together through groups" meta={hw.state?.groupsOn === false ? "Off: lights change one after the other" : "Switching reconnects the devices"} value={hw.state?.groupsOn !== false} disabled={!hw.state}
             onChange={(on) => { request({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
-          {!hw.state ? <Hint>No proxy now.</Hint> : hw.state.groupsOn === false ? null : (() => {
-            const gs = groupsGlance(hw.state.groups, (body.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name);
-            if (!gs.length) return <Hint>No groups yet. Put light tracks into a group in a track's sheet.</Hint>;
+          {!hw.state && <Hint>No proxy now.</Hint>}
+          {hw.state?.groupsOn === false ? null : (() => {
+            const gs = groupsGlance(hw.state?.groups, (body.groups ?? []).map((g) => ({ name: g.from ? `${g.name} · ${fileName(groupPlace(body, g)!)}` : g.name, devices: [...new Set(groupTracks(body, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), (id) => devices.find((d) => d.id === id)?.name);
+            if (!gs.length) return <Hint>No groups yet. Put light tracks into a group in a track's sheet; a composition's lights are grouped in its window in the Studio.</Hint>;
             return gs.map((g, i) => (
               <SheetList key={i}>
-                <ListRow icon="group" title={g.name} meta={g.lights.length < 2 ? "Needs two assigned lights" : !g.made ? "Not made yet: Live, Play or Run makes it" : g.all ? `All listening · ${g.address}` : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening · ${g.address}`} />
-                {g.lights.map((x) => <ListRow key={x.id} icon={x.listening ? "check" : "hourglass"} title={x.name} meta={x.listening ? undefined : "Not confirmed: changes on its own"} />)}
+                <ListRow icon="group" title={g.name} meta={g.lights.length < 2 ? "Needs two assigned lights" : !hw.state ? g.lights.map((x) => x.name).join(", ") : !g.made ? "Not made yet: Live, Play or Run makes it" : g.all ? `All listening · ${g.address}` : `${g.lights.filter((x) => x.listening).length} of ${g.lights.length} listening · ${g.address}`} />
+                {hw.state && g.lights.map((x) => <ListRow key={x.id} icon={x.listening ? "check" : "hourglass"} title={x.name} meta={x.listening ? undefined : "Not confirmed: changes on its own"} />)}
               </SheetList>
             ));
           })()}

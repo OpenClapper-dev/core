@@ -29,7 +29,8 @@
       { "id": "hr", "name": "Headlight right", "model": "aputure-mc", "color": 1, "x": 0.4, "y": 0.125, "rot": 0 },
       { "id": "tl", "name": "Tail left", "model": "aputure-mc", "color": 7, "x": 0, "y": 0.035, "rot": 180 },
       { "id": "tr", "name": "Tail right", "model": "aputure-mc", "color": 7, "x": 0, "y": 0.125, "rot": 180 }
-    ]
+    ],
+    "groups": [{ "id": "head", "name": "Headlights", "lights": ["hl", "hr"] }]
   },
   { "key": "composition:yellow-car", "name": "Yellow car", "in": "folder:cars", "of": "@template:wreck", "set": { "number": { "text": "1" }, "paint": { "colour": "#d9a441" }, "roof": { "shown": false } } },
   { "key": "composition:blue-car", "name": "Blue car", "in": "folder:cars", "of": "@template:wreck", "set": { "number": { "text": "2" }, "paint": { "colour": "#4f7f9c" }, "roof": { "shown": false } } },

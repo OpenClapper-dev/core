@@ -6,7 +6,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { AppIcon, Badge, BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx, useMarquee, useView, type Slate } from "@openclapper/design";
 import { compareNames, effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
-import { ownDevice, setTrackDevice, clashes, effectRuns, fmtOffset, fmtSeconds, ownLevel, setTrackFlag, silences, groupLinks, moveTracks, mutedOf, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep, type Silence } from "@openclapper/ext-flows";
+import { groupPlace, ownDevice, setTrackDevice, clashes, effectRuns, fmtOffset, fmtSeconds, ownLevel, setTrackFlag, silences, groupLinks, moveTracks, mutedOf, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep, type Silence } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
@@ -147,7 +147,9 @@ export function Lanes(p: LanesProps) {
     // The blocks as they stand: a group (its head and tracks) or a track in no group.
     const blocks: { key: string; first: string | null; top: number; bottom: number }[] = [];
     for (const el of els) {
-      const id = el.dataset.slide!, g = id.startsWith("g-") ? id.slice(2) : flow.groups?.find((x) => x.tracks.includes(id))?.id;
+      const id = el.dataset.slide!;
+      if (id.startsWith("n-")) continue;
+      const g = id.startsWith("g-") ? id.slice(2) : flow.groups?.find((x) => x.tracks.includes(id))?.id;
       // A composition's head stands for its tracks: something is dropped before the first of them.
       const comp = id.startsWith("c:") ? id.slice(2) : flow.tracks.find((t) => t.id === id)?.from?.composition;
       if (comp) { const last = blocks[blocks.length - 1], bottom = posOf(el) + el.offsetHeight; if (last?.key === `c:${comp}`) last.bottom = bottom; else blocks.push({ key: `c:${comp}`, first: flow.tracks.find((t) => t.from?.composition === comp)?.id ?? null, top: posOf(el), bottom }); continue; }
@@ -270,7 +272,12 @@ export function Lanes(p: LanesProps) {
           const all = tracks.filter((t) => t.from?.composition === comp), mine = all.filter((t) => !t.gone), lost = all.filter((t) => t.gone), shut = p.folded.includes(comp);
           return [
             <CompositionHead key={`c:${comp}`} {...p} id={comp} tracks={mine} shut={shut} alone={shut || (!mine.length && !lost.length)} pos={pos} />,
-            ...(shut ? [] : mine.map((t, k) => <TrackRow key={t.id} {...p} tr={t} pos={pos} len={len} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={{ first: k === 0, last: k === mine.length - 1 && !lost.length, links: [] }} dragged={false} quiet={quiet.get(t.id) ?? null} clash={clash.get(t.id)} />)),
+            ...(shut ? [] : mine.flatMap((t, k) => {
+              // A light group of the composition (#709): a head and a bracket of its own within the composition's.
+              const g = flow.groups?.find((x) => x.from === comp && x.tracks.includes(t.id)), at = g ? links.filter((l) => l.group === g.id).map((l) => l.at) : [], ends = !!g && !g.tracks.includes(mine[k + 1]?.id);
+              const row = <TrackRow key={t.id} {...p} tr={t} pos={pos} len={len} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={{ last: k === mine.length - 1 && !lost.length, links: at, ...(g ? { inner: { last: ends } } : {}) }} dragged={false} quiet={quiet.get(t.id) ?? null} clash={clash.get(t.id)} />;
+              return g && !g.tracks.includes(mine[k - 1]?.id) ? [<PlacedGroupHead key={`g-${g.id}`} g={g} place={groupPlace(flow, g)} comp={comp} nameOf={p.nameOf} links={at} pos={pos} />, row] : [row];
+            })),
             !shut && lost.length > 0 && <Lost key={`lost:${comp}`} {...p} tracks={lost} pos={pos} len={len} />,
           ];
         }
@@ -280,7 +287,7 @@ export function Lanes(p: LanesProps) {
         const inG = (t?: FlowTrack) => !!t && !!g && g.tracks.includes(t.id);
         const first = !!g && !inG(tracks[i - 1]), last = !!g && !inG(tracks[i + 1]);
         const at = g ? links.filter((l) => l.group === g.id).map((l) => l.at) : [];
-        const row = <TrackRow key={tr.id} {...p} tr={tr} pos={pos} len={len} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={g ? { first, last, links: at } : null} dragged={moving?.kind === "track" ? moving.id === tr.id : !!g && moving?.id === g.id} quiet={quiet.get(tr.id) ?? null} clash={clash.get(tr.id)} onGrip={(e) => pressGrip(e, { kind: "track", id: tr.id })} />;
+        const row = <TrackRow key={tr.id} {...p} tr={tr} pos={pos} len={len} pressKf={pressKf} timeAt={timeAt} gesture={gesture} group={g ? { last, links: at } : null} dragged={moving?.kind === "track" ? moving.id === tr.id : !!g && moving?.id === g.id} quiet={quiet.get(tr.id) ?? null} clash={clash.get(tr.id)} onGrip={(e) => pressGrip(e, { kind: "track", id: tr.id })} />;
         return first ? [<GroupHead key={`g-${g!.id}`} {...p} g={g!} links={at} pos={pos} len={len} dragged={moving?.kind === "group" && moving.id === g!.id} onGrip={(e) => pressGrip(e, { kind: "group", id: g!.id })} />, row] : row;
       })}
       {flow.tracks.length === 0 && <p className="fl-empty">Add a track: pick the type of light or camera it is for, then assign a device to it.</p>}
@@ -346,6 +353,20 @@ function GroupHead(p: LanesProps & { g: FlowGroup; links: number[]; pos: (t: num
       <div className="fl-group-lane">
         {p.links.map((t) => <span key={t} className="fl-link-head" style={{ left: p.pos(t) }} title={`${fmtSeconds(t)}: the group's lights change together`} />)}
       </div>
+    </div>
+  );
+}
+
+/** The head of a light group a composition declares (#709), under the composition's own head: read only, with the composition it is on when that is a nested one. */
+function PlacedGroupHead({ g, place, comp, nameOf, links, pos }: { g: FlowGroup; place: string | null; comp: string; nameOf: (id: string) => string; links: number[]; pos: (t: number) => string }) {
+  return (
+    <div className="fl-row fl-row--group" data-slide={`n-${g.id}`}>
+      <div className="fl-label fl-group-head is-inner" title="Set in the composition. Lights of a group change at the same moment where they change the same way.">
+        <span className="fl-bracket" aria-hidden="true" /><span className="fl-bracket is-inner is-head" aria-hidden="true" />
+        <Icon name="group" size={14} />
+        <span className="fl-group-head__name"><b>{g.name}</b>{place && place !== comp ? ` · ${nameOf(place)}` : ""}</span>
+      </div>
+      <div className="fl-group-lane">{links.map((t) => <span key={t} className="fl-link-head" style={{ left: pos(t) }} title={`${fmtSeconds(t)}: the group's lights change together`} />)}</div>
     </div>
   );
 }
@@ -416,7 +437,7 @@ function onStages(flow: Flow, track: string): string {
   return !n ? "" : all.length === 1 ? " · on the stage" : ` · on ${n} of ${all.length} stages`;
 }
 
-function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; len: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { first: boolean; last: boolean; links: number[] } | null; /** It is being dragged by its grip (alone, or with its group). */ dragged: boolean; /** Why it drives nothing now, and the tracks it is in conflict with. */ quiet: Silence | null; clash?: FlowTrack[]; /** Absent: it is not moved by itself. */ onGrip?: (e: PointerEvent) => void }) {
+function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; len: (t: number) => string; pressKf: (e: PointerEvent, key: string) => void; timeAt: (x: number) => number; gesture: Gesture; /** Its place in a group (#518), with where the group goes out as one. */ group: { last: boolean; links: number[]; /** In a composition's group, within the composition's bracket: the last one of it. */ inner?: { last: boolean } } | null; /** It is being dragged by its grip (alone, or with its group). */ dragged: boolean; /** Why it drives nothing now, and the tracks it is in conflict with. */ quiet: Silence | null; clash?: FlowTrack[]; /** Absent: it is not moved by itself. */ onGrip?: (e: PointerEvent) => void }) {
   const { tr, flow, pos, len } = p;
   const model = modelOf(tr.model);
   const camera = model?.type === "camera";
@@ -475,9 +496,10 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
   return (
     <div className={cx("fl-row", p.dragged && "is-dragged")} data-row={tr.id} data-slide={tr.id} style={{ minHeight: `${height}px`, ...(tr.color !== undefined ? { "--track-c": `var(--cat-${tr.color + 1})` } : {}) }}>
       {/* A click on the label off its controls opens the track's panel (its group, height, removal). */}
-      <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked", tr.solo && "is-solo", p.group && "in-group")}
+      <div className={cx("fl-label", tr.color !== undefined && "has-colour", p.marked === tr.id && "is-marked", tr.solo && "is-solo", p.group && "in-group", p.group?.inner && "is-inner")}
         onClick={(e) => { if (!(e.target as Element).closest("button, input, select, a, .oc-select, .oc-popover, .fl-label__grip, .fl-resize")) p.onPickTrack(tr.id); }}>
         {p.group && <span className={cx("fl-bracket", p.group.last && "is-last")} aria-hidden="true" />}
+        {p.group?.inner && <span className={cx("fl-bracket is-inner", p.group.inner.last && "is-last")} aria-hidden="true" />}
         {p.onGrip && <span className="fl-label__grip" onPointerDown={p.onGrip} title={p.group ? "Drag to reorder within the group" : "Drag to reorder the tracks"}><Icon name="grip" size={14} /></span>}
         <div className="fl-label__text">
           <div className="fl-label__top">
@@ -512,7 +534,7 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
         <span className="fl-resize" onPointerDown={resize} title="Drag to make this track taller or lower" />
       </div>
       <div className={cx("fl-lane", !tr.device && "is-unassigned", p.quiet && `is-${p.quiet}`)} data-track={tr.id} onPointerLeave={() => setHover(null)}>
-        {p.group?.links.map((t) => <span key={`link-${t}`} className={cx("fl-link", p.group!.last && "is-last")} style={{ left: pos(t) }} />)}
+        {p.group?.links.map((t) => <span key={`link-${t}`} className={cx("fl-link", (p.group!.inner ?? p.group!).last && "is-last")} style={{ left: pos(t) }} />)}
         {global.map((m) => <span key={m.id} className={m.end !== undefined ? "fl-mband" : "fl-mline"} style={{ left: pos(m.at), ...(m.end !== undefined ? { width: len(m.end - m.at) } : {}) }} />)}
         <MarkStrip {...p} markers={(flow.markers ?? []).filter((m) => m.trackId === tr.id)} trackId={tr.id} pos={pos} len={len} timeAt={p.timeAt} gesture={p.gesture} pressKf={p.pressKf} />
         {/* Margins (#426): a band before and after a keyframe that has one; a neighbour inside it is pushed. */}

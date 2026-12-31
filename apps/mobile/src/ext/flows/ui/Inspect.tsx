@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, hsiCss, modelOf, optionShown, type Control, type Curve, type EffectId, type Value } from "@openclapper/ext-hardware";
-import { ownDevice, setTrackDevice, clashes, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, setTrackFlag, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { isMeshLight, ownDevice, setTrackDevice, clashes, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, setTrackFlag, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { Banner, Button, catColor, Chip, Hint, HueSatField, Input, makeStyles, Seg, Slider, Toggle, type, useTheme } from "../../../ui";
 import type { HardwareDevice } from "../../hardware/library";
 
@@ -257,7 +257,7 @@ function GroupName({ name, onRename }: { name: string; onRename: (name: string) 
 }
 
 /** What a track's sheet does with groups (#518): put the track into one (null: out of it; "new": a new one), rename or remove its group. */
-export interface GroupActions { groups: readonly FlowGroup[]; onGroup: (id: string | null) => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
+export interface GroupActions { groups: readonly FlowGroup[]; /** The group its composition has it in (#709), which only the composition changes. */ theirs?: string; onGroup: (id: string | null) => void; onRename: (id: string, name: string) => void; onRemoveGroup: (id: string) => void }
 
 export function TrackInspect({ t, called, tracks, readout, devices, onChange, onDelete, group }: { t: FlowTrack; /** A track by name, with the nested composition its light is on. */ called: (t: FlowTrack) => string; /** The flow's tracks: a device another unmuted one has is not offered. */ tracks: readonly FlowTrack[]; /** What the track shows at the playhead, in words. */ readout: string; devices: HardwareDevice[]; onChange: (fn: (t: FlowTrack) => FlowTrack) => void; onDelete: () => void; group: GroupActions }) {
   const s = useStyles();
@@ -293,6 +293,7 @@ export function TrackInspect({ t, called, tracks, readout, devices, onChange, on
         <Hint>Lights of a group change at the same moment where they change the same way.</Hint>
         {mine && <Button kind="secondary" icon="trash" label="Delete the group" onPress={() => group.onRemoveGroup(mine.id)} />}
       </Part>}
+      {t.from && isMeshLight(t.model) && <Part label="Group"><Text style={s.label}>{group.theirs ?? "No group"}</Text><Hint>Set in the composition, in the Studio. Lights of a group change at the same moment where they change the same way.</Hint></Part>}
       {!t.from && <Part label="Colour">
         <View style={s.chips}>{Array.from({ length: TRACK_COLORS }, (_, i) => <Chip key={i} label={String(i + 1)} swatch={catColor(c, i + 1)} selected={(t.color ?? 0) === i} onPress={() => onChange((x) => ({ ...x, color: i }))} />)}</View>
       </Part>}

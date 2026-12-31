@@ -102,7 +102,7 @@ const plan = await composition("composition:plan", "Harbour office, floor plan",
 const mcs = (await (await go(`/api/files?home=1&type=device&body=1`)).json()).files.filter((f) => f.body?.model === "aputure-mc").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((f) => f.id);
 const mc = (n) => mcs[n - 1] ?? null, CAR_LIGHTS = [["hl", "Headlight left", 1, 0.36, 0.04, 0], ["hr", "Headlight right", 1, 0.36, 0.13, 0], ["tail", "Tail", 7, 0, 0.085, 180]];
 const car = await composition("template:car", "Car", {
-  ext: { flows: { lights: CAR_LIGHTS.map(([id, name, color, x, y, rot]) => ({ id, name, model: "aputure-mc", color, x, y, rot })) } },
+  ext: { flows: { lights: CAR_LIGHTS.map(([id, name, color, x, y, rot]) => ({ id, name, model: "aputure-mc", color, x, y, rot })), groups: [{ id: "head", name: "Headlights", lights: ["hl", "hr"] }] } },
   objects: [
     shape("body", "rect", "Body", 0, 0.01, 0.36, 0.15, { fill: 1, width: 3 }), shape("screen", "rect", "Windscreen", 0.235, 0.028, 0.04, 0.114, { fill: "#9fc4e8", width: 1.5 }), shape("rear", "rect", "Rear window", 0.062, 0.034, 0.03, 0.102, { fill: "#9fc4e8", width: 1.5 }),
     shape("mirror-l", "line", "Mirror", 0.25, -0.008, 0.02, 0.018, { pts: [0, 1, 1, 0], width: 3 }), shape("mirror-r", "line", "Mirror", 0.25, 0.16, 0.02, 0.018, { pts: [0, 0, 1, 1], width: 3 }),

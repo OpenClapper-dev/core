@@ -60,10 +60,10 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
   const rows = laneRows(body, { folded, opened, h: Math.max(laneHeight, wide ? 56 : 48) });
   const links = groupLinks(body), linksOf = (g: FlowGroup | null) => (g ? links.filter((l) => l.group === g.id).map((l) => l.at) : []);
   const quiet = silences(body.tracks), clash = clashes(body.tracks);
-  const bracket = (last: boolean) => <View pointerEvents="none" style={[s.bracket, { borderColor: c.accent }, last && s.bracketLast]} />;
+  const bracket = (last: boolean, inner = false) => <View pointerEvents="none" style={[s.bracket, inner && s.bracketInner, { borderColor: c.accent }, last && s.bracketLast]} />;
 
   const label = (r: Row) => {
-    if (r.kind === "group") return <GroupHead key={r.key} g={r.g} />;
+    if (r.kind === "group") return <GroupHead key={r.key} g={r.g} inner={!!r.inner} place={r.inner?.place ? nameOf(r.inner.place) : null} />;
     if (r.kind === "composition") {
       const muted = mutedOf(r.tracks), name = nameOf(r.id);
       return (
@@ -103,8 +103,9 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     // boxes beside a name left "Hea…" of both headlights.
     const after = [t.fresh && "New", signs, t.offset && fmtOffset(t.offset)].filter(Boolean).join(" ");
     return (
-      <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, on && s.labelOn, t.solo && { borderRightColor: c.accent }]}>
+      <View key={r.key} style={[s.labelCell, s.trackLabel, { height: r.h, borderLeftColor: catColor(c, (t.color ?? 0) + 1) }, r.bracket && s.inGroup, r.inner && s.inInner, on && s.labelOn, t.solo && { borderRightColor: c.accent }]}>
         {r.bracket && bracket(r.bracket.last)}
+        {r.inner && bracket(r.inner.last, true)}
         <Pressable onPress={() => onPick({ kind: "track", id: t.id })} accessibilityRole="button" accessibilityLabel={`${t.name}: open the track`} style={({ pressed }) => [s.labelText, pressed && { backgroundColor: c.surfaceSunken }]}>
           <View style={s.devRow}>
             <Text style={[s.name, { flexShrink: 1 }]} numberOfLines={wide || r.h < TWO_LINES * fontScale ? 1 : 2}>{t.name}{!wide && !!after && <Text style={s.after}>{` ${after}`}</Text>}</Text>
@@ -142,7 +143,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
     }
     if (r.kind === "lost") return <View key={r.key} style={[s.groupLane, { height: r.h }]} />;
     if (r.kind === "gone") return <View key={r.key} style={[s.groupLane, s.goneLane, { height: r.h }]}>{r.t.keyframes.map((k) => <View key={k.id} pointerEvents="none" style={[s.dot, s.goneDot, { width: 18, height: 18, borderRadius: 9, left: x(k.at) - 9, top: r.h / 2 - 9 }]} />)}</View>;
-    return <Lane key={r.key} links={r.g ? { at: linksOf(r.g), last: !!r.bracket?.last } : null} t={r.t} silent={quiet.get(r.t.id) ?? null} x={x} at={at} width={width} h={r.h} dot={dot} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(r.t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(r.t.id, kf, time, level)} onRun={(id, patch) => onRun(r.t.id, id, patch)} />;
+    return <Lane key={r.key} links={r.g ? { at: linksOf(r.g), last: !!(r.inner ?? r.bracket)?.last } : null} t={r.t} silent={quiet.get(r.t.id) ?? null} x={x} at={at} width={width} h={r.h} dot={dot} view={view} levelStep={levelStep} axisFocus={axisFocus} duration={body.durationMs} insert={insert} drags={drags} pick={pick} onPick={onPick} onAdd={(time) => onAddKeyframe(r.t.id, time)} onMove={(kf, time, level) => onMoveKeyframe(r.t.id, kf, time, level)} onRun={(id, patch) => onRun(r.t.id, id, patch)} />;
   };
 
   return (
@@ -187,15 +188,16 @@ function Letter({ is, label, on, some, disabled, onPress }: { is: "M" | "S"; lab
   );
 }
 
-/** A group's head (#518) in the labels: the top of its bracket and its name. */
-function GroupHead({ g }: { g: FlowGroup }) {
+/** A group's head (#518) in the labels: the top of its bracket and its name; a composition's (#709) within the composition's bracket, with the nested composition it is on. */
+function GroupHead({ g, inner, place }: { g: FlowGroup; inner: boolean; place: string | null }) {
   const s = useStyles();
   const { c } = useTheme();
   return (
-    <View style={[s.labelCell, s.groupHead, { height: GROUP_H }]} accessibilityLabel={`Group ${g.name}`}>
-      <View pointerEvents="none" style={[s.bracket, s.bracketHead, { borderColor: c.accent }]} />
+    <View style={[s.labelCell, s.groupHead, inner && s.inInner, { height: GROUP_H }]} accessibilityLabel={`Group ${g.name}${place ? ` of ${place}` : ""}`}>
+      {inner && <View pointerEvents="none" style={[s.bracket, { borderColor: c.accent }]} />}
+      <View pointerEvents="none" style={[s.bracket, inner && s.bracketInner, s.bracketHead, { borderColor: c.accent }]} />
       <Icon name="group" size={12} color={c.accent} />
-      <Text style={s.groupName} numberOfLines={1}>{g.name}</Text>
+      <Text style={s.groupName} numberOfLines={1}>{g.name}{place ? ` · ${place}` : ""}</Text>
     </View>
   );
 }
@@ -410,10 +412,12 @@ const useStyles = makeStyles((c) => ({
   goneDot: { borderStyle: "dashed", borderColor: c.textDim },
   clash: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, borderWidth: 2, borderStyle: "dashed", borderColor: c.warn },
   inGroup: { paddingLeft: 18 },
+  inInner: { paddingLeft: 26 },
   groupHead: { flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 18 },
   groupName: { ...type("caption", "semibold"), color: c.text, flex: 1, minWidth: 0 },
   // The bracket beside a group's labels: its top at the head, its foot at the last track.
   bracket: { position: "absolute", left: 6, top: -1, bottom: -1, width: 6, borderLeftWidth: 2 },
+  bracketInner: { left: 14 },
   bracketHead: { top: GROUP_H / 2, borderTopWidth: 2, borderTopLeftRadius: 3 },
   bracketLast: { bottom: 6, borderBottomWidth: 2, borderBottomLeftRadius: 3 },
   groupLane: { borderBottomWidth: 1, borderBottomColor: c.borderSubtle },

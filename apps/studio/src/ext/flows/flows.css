@@ -207,6 +207,11 @@
 .fl-bracket { position: absolute; left: 10px; top: -1px; bottom: -1px; width: 6px; border-left: var(--border-w-strong) solid var(--accent); pointer-events: none; }
 .fl-bracket.is-head { top: 50%; border-top: var(--border-w-strong) solid var(--accent); border-top-left-radius: 3px; }
 .fl-bracket.is-last { bottom: 6px; border-bottom: var(--border-w-strong) solid var(--accent); border-bottom-left-radius: 3px; }
+/* A composition's group: its bracket stands within the composition's. */
+.fl-bracket.is-inner { left: 20px; }
+.fl-label.is-inner { padding-left: calc(var(--space-4) + 20px); }
+.fl-group-head.is-inner { padding-left: calc(var(--space-4) + 22px); }
+.fl-group-head__name { min-width: 0; overflow: hidden; color: var(--text); font-size: var(--font-size-xs); white-space: nowrap; text-overflow: ellipsis; }
 .fl-link { position: absolute; top: -1px; bottom: -1px; width: 0; margin-left: -1px; border-left: var(--border-w-strong) solid var(--accent); pointer-events: none; z-index: 0; }
 .fl-link.is-last { bottom: 6px; }
 .fl-link-head { position: absolute; bottom: -1px; height: 50%; width: 0; margin-left: -1px; border-left: var(--border-w-strong) solid var(--accent); }

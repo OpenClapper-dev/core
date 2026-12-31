@@ -12,7 +12,7 @@ import {
 import { DrawInspector, DrawLayers, freeOf, History, newId as newDrawId, toEdit, toStore, useDraw, useDrawView, type Steps } from "@openclapper/draw";
 import { detached, roomOf, seated } from "@openclapper/model";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
-import { adopt, changeLive, detachPlaced, driven, flowClaim, flowRefs, FLOW_TRACKS_MAX, handOver, isLit, LIGHTS_PART, lightsForComposition, liveBody, muteAll, placedIn, placedLights, programmed, tracksFrom, type CompLight, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, revisionOf, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
+import { groupPlace, groupsForComposition, ownGroups, type CompGroup, adopt, changeLive, detachPlaced, driven, flowClaim, flowRefs, FLOW_TRACKS_MAX, handOver, isLit, LIGHTS_PART, lightsForComposition, liveBody, muteAll, placedIn, placedLights, programmed, tracksFrom, type CompLight, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, revisionOf, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
 import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
@@ -76,10 +76,10 @@ const PANELS: DockLayout = { left: { tabs: ["files", "place", "layers"], collaps
  * Live (the devices follow the playhead and every edit while stopped), running on the device, and the editing.
  */
 /** The groups the lights move through at once (#518), as the devices report them while it is open. `body`: the flow as it is now. */
-function GroupsDialog({ body, nameOf, close }: { body: () => FlowBody; nameOf: (device: string) => string | undefined; close: () => void }) {
+function GroupsDialog({ body, nameOf, fileName, close }: { body: () => FlowBody; nameOf: (device: string) => string | undefined; /** What a composition is called. */ fileName: (id: string) => string; close: () => void }) {
   const hw = useHardware(), b = body(), proxy = !!hw.state;
   return <Dialog fixed title="Light groups" onClose={close}>
-    <LightGroups groups={groupsGlance(hw.state?.groups, (b.groups ?? []).map((g) => ({ name: g.name, devices: [...new Set(groupTracks(b, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), nameOf)} proxy={proxy} on={hw.state?.groupsOn !== false}
+    <LightGroups groups={groupsGlance(hw.state?.groups, (b.groups ?? []).map((g) => ({ name: g.from ? `${g.name} · ${fileName(groupPlace(b, g)!)}` : g.name, devices: [...new Set(groupTracks(b, g).flatMap((t) => (t.device && !t.muted ? [t.device] : [])))] })), nameOf)} proxy={proxy} on={hw.state?.groupsOn !== false}
       onSwitch={(on) => { askProxy({ type: "groups", on }); toast(on ? "Groups on: reconnecting" : "Groups off: reconnecting"); }} />
   </Dialog>;
 }
@@ -308,6 +308,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   const objects = useMemo(() => fitted(stage.objects, map, stage.aspect), [stage, map]), placed = useMemo(() => placedLights(stage, body.tracks, read), [stage, body.tracks, read]);
   /** Compositions on this stage (composition/placing.tsx): placed, taken apart, made of a selection. */
   const making = useRef<ReadonlyMap<string, CompLight>>(new Map());
+  const fileName = (id: string) => { const x = map.get(id) ?? gone.get(id); return x ? labelOf(x) : "Missing file"; };
   const litHere = (id: string) => isLit(id, readNow()) && stageOf(now().stages, stage.id)?.objects.some((o) => o.file === id);
   const refuse = (x: FileRec) => litHere(x.id) ? `“${labelOf(x)}” stands on this stage already: one with lights stands there once`
     : x.type === "composition" && !placedIn(body.stages).includes(x.id) && body.tracks.length + (read.of(x.id)?.marks.length ?? 0) > FLOW_TRACKS_MAX ? `“${labelOf(x)}” would bring the flow over ${FLOW_TRACKS_MAX} tracks` : null;
@@ -328,7 +329,8 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
       toast(`“${name}” detached: its lights are the flow's own${kept_ ? `; what was kept of ${count(kept_, "removed light")} went` : ""}`, { action: { label: "Undo", onClick: () => { if (JSON.stringify(latest.current) === after) undo(); else toast("The flow changed since: use its own Undo", { tone: "info" }); } } });
       return true;
     },
-    extra: { count: stageSel.lights.length, parts: (toPlane) => { making.current = lightsForComposition(now(), stage, stageSel.lights, toPlane, newDrawId); return making.current.size ? { [LIGHTS_PART]: { lights: [...making.current.values()] } } : undefined; } },
+    extra: { count: stageSel.lights.length, parts: (toPlane) => { making.current = lightsForComposition(now(), stage, stageSel.lights, toPlane, newDrawId);       const groups: CompGroup[] = groupsForComposition(now(), making.current, newDrawId);
+      return making.current.size ? { [LIGHTS_PART]: { lights: [...making.current.values()], ...(groups.length ? { groups } : {}) } } : undefined; } },
     onPlaced: () => { making.current = new Map(); },
   });
   const draw = useDraw({
@@ -398,7 +400,8 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   const removeTrackAll = (id: string) => change((b) => groupsWithout({ ...b, tracks: b.tracks.filter((t) => t.id !== id), markers: (b.markers ?? []).map((m) => (m.trackId === id ? { id: m.id, at: m.at, name: m.name, ...(m.end !== undefined ? { end: m.end } : {}) } : m)), ...(b.stages ? { stages: b.stages.map((s) => withoutLight(s, id)) } : {}) }, id));
   // Groups (#518): a track's panel puts it into one; the group's head in the lanes renames or removes it.
   const groupActions = (trackId: string) => ({
-    groups: body.groups ?? [],
+    groups: ownGroups(body),
+    theirs: body.groups?.find((g) => g.from && g.tracks.includes(trackId))?.name,
     onGroup: (id: string | null) => change((b) => (id === "new" ? addGroup(b, newId(), [trackId]) : setTrackGroup(b, trackId, id))),
     onRename: (id: string, name: string) => change((b) => renameGroup(b, id, name)),
     onRemoveGroup: (id: string) => change((b) => removeGroup(b, id)),
@@ -571,7 +574,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
       <PropertyList>
         {stageSel.lights.length > 0 && <PropertySection title={`${count(stageSel.lights.length, "light")}${stageSel.ids.length ? ` and ${count(stageSel.ids.length, "drawing")}` : ""}`} icon="light-fixture"><p className="dr-note">{body.tracks.filter((t) => stageSel.lights.includes(t.id)).map((t) => t.name).join(", ")}</p>{!stageSel.ids.length && <p className="dr-note">{keyFor("flows", "pickStage")} adds drawings: together they can become a composition.</p>}</PropertySection>}
         {compSel && put.section(compSel)}
-        {compSel && isLit(compSel.file, read) && <PropertySection title="In this flow" icon="light-fixture"><PropertyRow label="Tracks" value={String(tracksFrom(body.tracks, compSel.file!).filter((t) => !t.gone).length)} /><p className="dr-note">Its drawing, its lights and their devices are set in the composition. Here they are programmed and muted.</p></PropertySection>}
+        {compSel && isLit(compSel.file, read) && <PropertySection title="In this flow" icon="light-fixture"><PropertyRow label="Tracks" value={String(tracksFrom(body.tracks, compSel.file!).filter((t) => !t.gone).length)} /><p className="dr-note">Its drawing, its lights and their groups are set in the composition. Here they are programmed and muted, and a track can get another device.</p></PropertySection>}
         <DrawInspector draw={draw} />
         {stageSel.ids.length > 0 && put.makeBar(stageSel.ids)}
       </PropertyList>
@@ -633,7 +636,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
       onRenameGroup={(id, name) => change((b) => renameGroup(b, id, name))} onRemoveGroup={(id) => change((b) => removeGroup(b, id))}
       onHeight={(id, h) => setHeights((x) => ({ ...x, [id]: h }))}
       onMarkerAdd={addMarker} onMarkerPick={(id) => pickMarker(id)} onMarkerResize={(id, edge, at) => patchMarker(id, (m) => ({ ...m, [edge]: at }))} marked={lightSel}
-      nameOf={(id) => { const x = map.get(id) ?? gone.get(id); return x ? labelOf(x) : "Missing file"; }} slate={compositionSlate} chosen={stage.objects.flatMap((o) => (stageSel.ids.includes(o.id) && o.file ? [o.file] : []))} folded={folded} onFold={(id) => setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id])}
+      nameOf={fileName} slate={compositionSlate} chosen={stage.objects.flatMap((o) => (stageSel.ids.includes(o.id) && o.file ? [o.file] : []))} folded={folded} onFold={(id) => setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id])}
       onPickComposition={(id) => { const at = stage.objects.find((o) => o.file === id); if (at) { showStage(); pickOnStage({ lights: [], ids: [at.id] }); } }} onOpenComposition={(id) => { const x = map.get(id); if (x) openFile(x, map); }}
       onMuteAll={(id, on) => change((b) => muteAll(b, id, on))} onForget={(id) => void askForget(id)}>{below}</Lanes>
   );
@@ -716,7 +719,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
       { id: "passive", label: "Passive: this flow's lights at 0", icon: "moon", checked: passive, disabled: off, run: () => setPassive(!passive) },
       { id: "drive", label: "Drive from here", icon: "bulb", disabled: mine || runActive, button: { draw: () => (mine ? null : <Button size="sm" disabled={runActive} title={runActive ? "The device runs a flow: stop it first" : "Live, Play, Passive and Run on device go to this flow"} onClick={() => void driveFromHere()}>Drive from here</Button>) }, run: () => void driveFromHere() }, "-",
       { id: "reconnect", label: "Reconnect all devices", icon: "refresh", disabled: !proxy, run: () => { askProxy({ type: "reconnect" }); toast("Reconnecting, one device at a time"); } },
-      { id: "light-groups", label: "Light groups…", icon: "group", run: () => openDialog((shut) => <GroupsDialog body={() => liveBody(latest.current, readNow())} nameOf={(id) => devices.find((d) => d.id === id)?.name} close={shut} />) },
+      { id: "light-groups", label: "Light groups…", icon: "group", run: () => openDialog((shut) => <GroupsDialog body={() => liveBody(latest.current, readNow())} nameOf={(id) => devices.find((d) => d.id === id)?.name} fileName={fileName} close={shut} />) },
     ] },
     { id: "playback", label: "Playback", entries: [
       { id: "play", label: stops ? "Stop" : "Play from the playhead", icon: stops ? "stop" : "play", kbd: key("play"), run: play, button: { draw: () => <><span className="fl-time">{fmtClock(runsThis ? runAt : playhead)} / {fmtSeconds(flow.durationMs)}</span><Button size="sm" variant={stops ? "secondary" : "primary"} icon={stops ? "stop" : "play"} title={playing ? `${tip("Stop and go back", "flows", "play")}; ${key("stopHere")} stops here` : proxy && !off ? tip("Play from the playhead", "flows", "play") : `${tip("Play from the playhead", "flows", "play")}: on the stage only, no light is driven`} onClick={play}>{stops ? "Stop" : "Play"}</Button></> } },

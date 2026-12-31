@@ -89,7 +89,7 @@ export function readSeed(dir, { today = new Date() } = {}) {
       return { body, refs: sketchRefs(photo ?? null, body.objects) };
     },
     composition(e) {
-      const lights = e.lights ? { ext: { flows: { lights: e.lights } } } : {};
+      const lights = e.lights ? { ext: { flows: { lights: e.lights, ...(e.groups ? { groups: e.groups } : {}) } } } : {};
       const body = e.of ? { of: e.of, values: e.set ?? {} } : { objects: objects(e.objects, e.key, { aspect: 1, wide: 1000 }), ...(e.exposed ? { exposed: e.exposed } : {}), ...lights };
       const refs = compositionRefs(body);
       drawn.set(idOf(e.key), { type: typeOf(e.key), body, refs });
