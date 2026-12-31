@@ -3,7 +3,7 @@
 // way to a changed preset: Duplicate opens it filled in with another preset's values.
 import { useState } from "preact/hooks";
 import { Banner, Button, Dialog, FormField, Icon, NumberInput, Segmented, Select, Slider, TextInput, cx } from "@openclapper/design";
-import { DELIVERIES, FORMATS, opticsFrame, opticsView, PRIMES, SQUEEZES, type Optics } from "@openclapper/fov-math";
+import { DELIVERIES, FORMATS, opticsFrame, opticsView, PRIMES, ratioText, SQUEEZES, type Optics } from "@openclapper/fov-math";
 import { focalsOf, presetError, type Lenses, type PresetBody } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { create } from "./files";
@@ -105,7 +105,7 @@ export function PresetFlow({ projectId, files, container, start, title = "New op
             <Segmented label="Preview" value={view} onChange={(x) => setView(x as "on" | "sees")} options={[{ value: "on", label: "On the photo" }, { value: "sees", label: "What it sees" }]} />
           </div>
           <OpticsPreview example={example} optics={optics(mm)} mode={view} />
-          <div className="pf-facts"><strong>{mm} mm</strong><span>{v.horizontal.toFixed(0)}° × {v.vertical.toFixed(0)}°</span><span>like {v.fullFrame.toFixed(0)} mm on full frame</span>{d.delivery && <span>delivers {DELIVERIES.find((x) => x.ratio === d.delivery)?.label ?? `${d.delivery}:1`}</span>}{Math.max(fr.w, fr.h) > 1 && <span className="pf-bad"><Icon name="expand" size={12} /> wider than this example</span>}</div>
+          <div className="pf-facts"><strong>{mm} mm</strong><span>{v.horizontal.toFixed(0)}° × {v.vertical.toFixed(0)}°</span><span>like {v.fullFrame.toFixed(0)} mm on full frame</span>{d.delivery && <span>delivers {DELIVERIES.find((x) => x.ratio === d.delivery)?.label ?? ratioText(d.delivery)}</span>}{Math.max(fr.w, fr.h) > 1 && <span className="pf-bad"><Icon name="expand" size={12} /> wider than this example</span>}</div>
           {d.lenses === "zoom" && d.zoom[1] > d.zoom[0] && <div className="pf-zoom"><Slider min={d.zoom[0]} max={d.zoom[1]} step={1} value={mm} onChange={setFocal} /><b className="oc-num">{mm} mm</b></div>}
           <div className="pf-strip">{stops.map((f) => <button type="button" key={f} className={cx(f === mm && "is-on")} onClick={() => setFocal(f)}><OpticsPreview example={example} optics={optics(f)} mode="sees" small /><span>{f} mm</span></button>)}</div>
           {Math.max(fr.w, fr.h) > 1 && view === "on" && <Banner tone="info">At {mm} mm this preset sees more than the example shows; the hatched area is beyond it.</Banner>}

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { PixelRatio, View } from "react-native";
 import { Image } from "expo-image";
+import { sizeText } from "@openclapper/fov-math";
 import { describePhotoFrame, framesOf, pictureIn, TAKEN, throughFrame, type FramedPhoto, type FrameRect, type PhotoFrame, type PhotoThrough } from "@openclapper/model";
 import { useCanCall } from "../api";
 import { useLibraryMap, usePresets } from "../media/library";
@@ -60,7 +61,7 @@ function metaOf(f: PhotoFrame, photo: FramedPhoto, presetName: (id: string) => s
   if (f.id === TAKEN) return "When taken";
   const what = describePhotoFrame(f, photo, presetName);
   if (!f.name.includes(what)) return what;
-  return f.kind === "aspect" ? "Aspect ratio" : f.kind === "free" ? `Free-form · ${f.format?.[0]} × ${f.format?.[1]} mm` : undefined;
+  return f.kind === "aspect" ? "Aspect ratio" : f.kind === "free" ? `Free-form${f.format ? ` · ${sizeText(f.format)}` : ""}` : undefined;
 }
 
 /** The section of a photo's page: how it is looked at, its frames to pick from, and the way to change them. */

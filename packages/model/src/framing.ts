@@ -3,7 +3,7 @@
  * photo through that frame". A frame is what a camera with a lens would see of the picture, an aspect ratio cut out
  * of it, or a rectangle drawn on it. Pure: the Studio, the phone and the server share it.
  */
-import { aspectFrame, opticsFrame, opticsView, type PhotoView } from "@openclapper/fov-math";
+import { aspectFrame, opticsFrame, opticsView, ratioText, type PhotoView } from "@openclapper/fov-math";
 import { frameOptics, frameValuesError, type CaptureFrame, type FrameValues, type PresetBody } from "./optics.ts";
 import type { Colour } from "./properties.ts";
 
@@ -63,8 +63,6 @@ export function photoFramesError(v: unknown): string | null {
   for (const f of v) { const e = photoFrameError(f, ids); if (e) return e; }
   return null;
 }
-
-const ratioText = (n: number) => `${Number(n.toFixed(2))}:1`;
 
 /** What a frame stands for, in a few words: "Alexa 35 · 35 mm", "35 mm, upright", "2.39:1", "1200 × 800 px". */
 export function describePhotoFrame(f: Omit<PhotoFrame, "id" | "name" | "color" | "cx" | "cy" | "visible"> & { presetName?: string }, photo: Pick<FramedPhoto, "width" | "height">, presetName?: (id: string) => string | undefined): string {
