@@ -76,10 +76,12 @@ export function MenuBar({ menus, folded, active = true, ruler }: MenuBarProps) {
     };
     const up = (e: KeyboardEvent) => { if (e.key !== "Alt" || !alone) return; alone = false; e.preventDefault(); go(); };
     const not = () => { alone = false; }, press = () => { alone = false; held = true; }, release = () => { alone = false; held = false; };
-    view.addEventListener("keydown", down); view.addEventListener("keyup", up); view.addEventListener("blur", not); view.addEventListener("wheel", not, { passive: true });
+    // Seen before what keeps the key for itself (Alt with an arrow moves an item of a list).
+    const other = (e: KeyboardEvent) => { if (e.key !== "Alt") alone = false; };
+    view.addEventListener("keydown", other, true); view.addEventListener("keydown", down); view.addEventListener("keyup", up); view.addEventListener("blur", not); view.addEventListener("wheel", not, { passive: true });
     view.addEventListener("pointerdown", press, true); view.addEventListener("pointerup", release, true); view.addEventListener("pointercancel", release, true);
     return () => {
-      view.removeEventListener("keydown", down); view.removeEventListener("keyup", up); view.removeEventListener("blur", not); view.removeEventListener("wheel", not);
+      view.removeEventListener("keydown", other, true); view.removeEventListener("keydown", down); view.removeEventListener("keyup", up); view.removeEventListener("blur", not); view.removeEventListener("wheel", not);
       view.removeEventListener("pointerdown", press, true); view.removeEventListener("pointerup", release, true); view.removeEventListener("pointercancel", release, true);
     };
   }, [active, view]);

@@ -9,6 +9,7 @@ import { Frame } from "../Frame";
 import { useProjects } from "../projects";
 import { AccountPage, useWorkspaceList, WorkspacePage, WorkspacesPage } from "./AccountPage";
 import { PROJECT_TABS, ProjectPage, type ProjectTab } from "./ProjectApp";
+import { usePropertiesView } from "./project/graph/view";
 import { appSlate, type AppProps } from "./registry";
 import type { ResourceRef } from "../wm/wm";
 
@@ -75,11 +76,12 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
         { label: "This project", items: [{ id: "general", label: "General", icon: "slate" }, { id: "properties", label: "Properties", icon: "tag" }, { id: "naming", label: "Naming patterns", icon: "edit" }, { id: "extensions", label: "Extensions", icon: "extension" }, { id: "customizations", label: "Customizations", icon: "sliders" }] },
         { label: "All projects", items: [{ id: "projects", label: "Projects", icon: "files" }] },
       ];
+  const properties = usePropertiesView();
   const pages = sections.map((x): Command => (x.items.length === 1 ? { id: `page-${x.items[0].id}`, label: x.items[0].label, button: false, run: () => setTab(x.items[0].id as Tab) } : { id: `pages-${x.label}`, label: x.label, button: false, value: tab, pick: (t) => setTab(t as Tab), options: x.items.map((i) => ({ value: i.id, label: i.label })) }));
   return (
-    <Frame app="settings" slate={appSlate("settings")} name={`Settings · ${titleOf(tab)}`} menus={[{ id: "view", label: "View", entries: pages }]}><SettingsLayout value={tab} onChange={(id) => setTab(id as Tab)} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
+    <Frame app="settings" slate={appSlate("settings")} name={`Settings · ${titleOf(tab)}`} menus={[{ id: "view", label: "View", entries: tab === "properties" ? [...properties.entries, ...pages] : pages }]}><SettingsLayout value={tab} onChange={(id) => setTab(id as Tab)} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
       sections={sections}>
-      {(PROJECT_TABS as readonly string[]).includes(tab) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} />}
+      {(PROJECT_TABS as readonly string[]).includes(tab) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} properties={properties} />}
       {tab === "appearance" && (
         <>
           <SettingsGroup title="Theme">

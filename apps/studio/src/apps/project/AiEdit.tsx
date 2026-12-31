@@ -13,7 +13,7 @@ import { toast, toastError } from "../../hosts";
 import { copyText } from "../../pages";
 import { createDefinition, heldValues, PROPERTY_TYPES, saveDefinition, type Definition } from "../../props";
 import { FieldPreview, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
-import { usesOf } from "./Properties";
+import { usesOf } from "./changes";
 import { keyLabel } from "../../shortcuts";
 
 type Mode = "add" | "change";

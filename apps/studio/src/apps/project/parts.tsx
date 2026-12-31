@@ -9,6 +9,9 @@ import { kindOf } from "../../fileKinds";
 export const FIELD_ICON: Record<FieldType, IconName> = { text: "note", long: "notes", number: "ruler", yesno: "check", choice: "tag", multi: "tag", date: "calendar", reference: "link", position: "pin", light: "sun", composed: "stencil" };
 export const fieldLabel = (f: FieldType) => FIELD_LABELS[f];
 
+/** A property's field type in words: what a reference refers to, how many options a choice has. */
+export const typeText = (d: PropertyDef): string => `${fieldLabel(d.field)}${d.field === "reference" ? ` → ${d.targets?.length ? d.targets.map((t) => kindOf(t).plural).join(", ") : "any file"}` : ""}${d.options ? ` · ${d.options.length}` : ""}${d.dependsOn ? " · depends" : ""}`;
+
 /** The file types a property is on, as their icons; hidden ones dimmed. */
 export const OnIcons = ({ def }: { def: Pick<PropertyDef, "attached"> }) => (
   <span className="pc-row__on">{def.attached.map((a) => { const k = kindOf(a.type); return <AppIcon key={a.type} kind="file" glyph={k.glyph} color={k.color} size={20} label={`${k.plural}${a.hidden ? " (hidden)" : ""}`} off={a.hidden} />; })}</span>

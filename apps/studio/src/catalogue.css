@@ -8,9 +8,10 @@
 /* The list gives way to the editor down to 240px, the editor to 300px; narrower than both, they stand one above the other. */
 .pc-props { min-width: 0; min-height: 0; container-type: inline-size; }
 .pc-split { display: flex; height: 100%; min-height: 0; border-top: var(--border-w) solid var(--border-divider); }
-.pc-list { flex: 1 0 240px; box-sizing: border-box; min-width: 0; container-type: inline-size; overflow: auto; padding: var(--space-5) var(--space-6); }
+.pc-main { flex: 1 0 240px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.pc-list { flex: 1; min-height: 0; box-sizing: border-box; min-width: 0; container-type: inline-size; overflow: auto; padding: var(--space-5) var(--space-6); }
 .pc-editpanel { flex: 0 1 auto; min-width: 300px; }
-.pc-listhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-bottom: var(--space-5); }
+.pc-listhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); }
 .pc-group { margin-bottom: var(--space-6); }
 .pc-group h3 { display: flex; align-items: center; gap: var(--space-3); margin: 0 0 var(--space-3); color: var(--text-secondary); font: var(--weight-medium, 500) var(--font-size-2xs)/1.4 var(--font-sans); text-transform: uppercase; letter-spacing: .04em; }
 .pc-row { display: grid; grid-template-columns: 20px minmax(120px, 1fr) minmax(120px, 1fr) 96px; align-items: center; gap: var(--space-5); width: 100%; min-height: 32px; padding: 2px var(--space-4); border: var(--border-w) solid transparent; border-bottom-color: var(--border-divider); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -29,7 +30,7 @@
 }
 @container (max-width: 540px) {
   .pc-split { flex-direction: column; }
-  .pc-list { flex: 1 1 80px; min-height: 0; }
+  .pc-main { flex: 2 1 80px; min-height: 0; }
   .pc-split > .pc-editpanel { flex: 2 1 150px; width: auto !important; min-width: 0; border-left: 0; border-top: var(--border-w) solid var(--border-divider); }
   .pc-editpanel > .oc-grip { display: none; }
 }

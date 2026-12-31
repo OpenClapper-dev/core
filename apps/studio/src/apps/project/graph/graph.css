@@ -1,0 +1,86 @@
+/* The properties' graph (docs/features/properties.md, "The graph"): the ground, the nodes, the edges and what lies over them. */
+.gv { position: relative; flex: 1; min-width: 0; min-height: 0; }
+.gv-ground { position: absolute; inset: 0; overflow: clip; background: var(--surface-sunken); cursor: grab; user-select: none; font: var(--weight-regular) var(--font-size-sm)/1.3 var(--font-sans); }
+/* From the middle of the ground (`useDrawView`). */
+.gv-world { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-origin: 0 0; }
+.gv-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.gv-none { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: var(--text-secondary); pointer-events: none; }
+
+/* A reference is a full line; "depends on" is dashed, "made from" dotted, both in the secondary colour. */
+.gv-edge { color: var(--text-secondary); cursor: pointer; pointer-events: stroke; }
+.gv-edge__line, .gv-legend path { fill: none; stroke: currentColor; stroke-width: 1.5; pointer-events: none; }
+.gv-edge__hit { fill: none; stroke: transparent; stroke-width: 12; pointer-events: stroke; }
+.gv-edge--ref { color: var(--text); }
+.gv-edge--ref .gv-edge__line { opacity: .62; }
+.gv-edge--dep .gv-edge__line, .gv-legend path.gv-legend__dep { stroke-dasharray: 5 4; }
+.gv-edge--made .gv-edge__line, .gv-legend path.gv-legend__made { stroke-dasharray: 1.5 4; stroke-linecap: round; }
+.gv-edge.is-hidden .gv-edge__line { opacity: .3; }
+.gv-edge.is-hover .gv-edge__line { opacity: 1; stroke-width: 2; }
+.gv-edge.is-current { color: var(--accent); }
+.gv-edge.is-current .gv-edge__line { opacity: 1; stroke-width: 2; }
+.gv-band { fill: none; stroke: var(--accent); stroke-width: 2; stroke-dasharray: 6 4; }
+
+.gv-label { position: absolute; translate: -50% -50%; display: inline-flex; align-items: center; gap: 3px; margin: 0; padding: 1px 6px; border: var(--border-w) solid transparent; border-radius: var(--radius-pill); background: var(--surface-sunken); color: var(--text); font: var(--weight-medium) var(--font-size-2xs)/1.4 var(--font-sans); white-space: nowrap; cursor: pointer; }
+.gv-label--start { translate: 0 -50%; }
+.gv-label--light { color: var(--text-secondary); font-weight: var(--weight-regular); font-style: italic; }
+@media (hover: hover) { .gv-label:hover { background: var(--surface-hover); border-color: var(--border-control); } }
+.gv-label.is-hover { background: var(--surface-hover); border-color: var(--border-control); }
+.gv-label:active { background: var(--surface-pressed); }
+.gv-label.is-current { background: var(--selection); border-color: var(--selection-border); }
+@media (hover: hover) { .gv-label.is-current:hover { background: var(--selection-hover); } }
+.gv-label.is-current:active { background: var(--selection-pressed); }
+
+/* The end of the selected reference, and the port a new one is drawn from: on the edge of a head, there when the head is pointed at or has the keyboard. */
+.gv-grip, .gv-port { position: absolute; width: 13px; height: 13px; box-sizing: border-box; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
+.gv-grip { translate: -50% -50%; cursor: grab; }
+.gv-port { right: -7px; top: 50%; translate: 0 -50%; opacity: 0; cursor: crosshair; }
+/* A finger or a hurried pointer hits beside it. */
+.gv-grip::after, .gv-port::after { content: ""; position: absolute; inset: -7px; border-radius: 50%; }
+@media (hover: hover) { .gv-node__head:hover .gv-port { opacity: 1; } .gv-grip:hover, .gv-port:hover { background: var(--accent); } }
+.gv-node__head:focus-within .gv-port { opacity: 1; }
+@media (hover: none) { .gv-port { opacity: 1; } }
+.gv-grip:active, .gv-port:active { background: var(--accent-pressed); }
+
+/* A node: a file type and the properties on it. */
+.gv-node { position: absolute; box-sizing: border-box; border-radius: var(--radius-card); background: var(--surface); box-shadow: 0 0 0 var(--border-w) var(--border-control), var(--shadow-xs); cursor: default; }
+.gv-node--bare { box-shadow: 0 0 0 var(--border-w) var(--border-divider); }
+.gv-node--other { box-shadow: none; outline: var(--border-w) dashed var(--border-control); }
+/* A type without properties, and the properties without a type. */
+.gv-node.is-orphan { box-shadow: none; outline: var(--border-w-strong) dashed var(--warning); }
+.gv-node.is-orphan .gv-node__foot, .gv-node.is-orphan .gv-node__head > .oc-icon { color: var(--warning); }
+.gv-node.is-drop { background: var(--marquee); outline: var(--border-w-strong) dashed var(--accent); outline-offset: 1px; }
+.gv-node__head { position: relative; display: flex; align-items: center; gap: var(--space-3); height: 36px; box-sizing: border-box; padding: 0 var(--space-2) 0 var(--space-3); border-radius: var(--radius-card); font-weight: var(--weight-bold); cursor: grab; }
+.gv-node__head:focus-visible { outline: 0; box-shadow: var(--ring); }
+.gv-node__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-node__head .oc-btn { opacity: .55; }
+@media (hover: hover) { .gv-node__head:hover .oc-btn { opacity: 1; } }
+.gv-node__head:focus-within .oc-btn { opacity: 1; }
+.gv-node__foot { display: flex; align-items: center; width: 100%; height: 22px; margin: 0; padding: 0 var(--space-4); box-sizing: border-box; border: 0; background: transparent; color: var(--text-secondary); font: var(--font-size-2xs)/1 var(--font-sans); text-align: left; }
+button.gv-node__foot { cursor: pointer; }
+@media (hover: hover) { button.gv-node__foot:hover { color: var(--text); text-decoration: underline; } }
+
+.gv-rows { position: relative; }
+.gv-sec { display: flex; align-items: center; height: 20px; box-sizing: border-box; padding: 0 var(--space-4); overflow: hidden; color: var(--text-secondary); font: var(--weight-medium) 10px/1 var(--font-sans); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
+.gv-row { position: relative; display: flex; align-items: center; gap: var(--space-3); height: 26px; box-sizing: border-box; margin: 0 2px; padding: 0 var(--space-3); border: var(--border-w) solid transparent; border-radius: var(--radius-sm); color: var(--text); cursor: pointer; }
+.gv-row > .oc-icon { flex: none; color: var(--text-secondary); }
+.gv-row__name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gv-row__type { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.gv-row > .oc-nameedit { flex: 1; min-width: 0; }
+@media (hover: hover) { .gv-row:hover { background: var(--wash-hover); } }
+.gv-row:active:not(:has(input:active)) { background: var(--wash-pressed); }
+.gv-row.is-current { border-color: var(--selection-border); background: var(--selection); }
+@media (hover: hover) { .gv-row.is-current:hover { background: var(--selection-hover); } }
+.gv-row.is-current:active { background: var(--selection-pressed); }
+.gv-row.is-hidden .gv-row__name { color: var(--text-secondary); text-decoration: line-through; }
+.gv-row.is-lit { border-color: var(--border-control); border-style: dashed; }
+.gv-row:focus-visible { outline: 0; box-shadow: var(--ring-inset); }
+.gv-row--lifted { margin: 0; border-color: var(--border-control); background: var(--surface-raised); font: var(--weight-regular) var(--font-size-sm)/1.3 var(--font-sans); }
+/* It depends on another property, or is made from one, or the other way round: there before it is selected. */
+.gv-ring { position: absolute; left: -3px; top: 50%; translate: -50% -50%; width: 7px; height: 7px; box-sizing: border-box; border: 1.5px solid var(--text-secondary); border-radius: 50%; background: var(--surface); pointer-events: none; }
+
+.gv-over { position: absolute; bottom: var(--space-4); }
+.gv-over--left { left: var(--space-4); display: grid; gap: var(--space-3); justify-items: start; max-width: calc(100% - 150px); }
+.gv-over--right { right: var(--space-4); padding: 2px; border: var(--border-w) solid var(--border-control); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: var(--shadow-xs); }
+.gv-legend { display: flex; align-items: center; gap: var(--space-3); padding: 3px var(--space-4); border-radius: var(--radius-control); background: var(--surface-raised); box-shadow: 0 0 0 var(--border-w) var(--border-divider); color: var(--text-secondary); font: var(--font-size-2xs)/1.6 var(--font-sans); }
+.gv-legend svg + svg, .gv-legend svg:not(:first-child) { margin-left: var(--space-4); }
+.gv-legend > .oc-icon { flex: none; color: var(--warning); }

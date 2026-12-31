@@ -152,7 +152,39 @@ Evaluated by the clients on what they loaded (`evaluate`), the same code everywh
 
 ## In the Studio: Settings, the project's pages (`apps/studio/src/apps/project/`)
 
-**Properties** (`Properties.tsx`): the catalogue in its sections, narrowed by file type (then also listing the system properties and the type's read-only facts), with each property's field type, option count and the file types it is on. "New property" starts a text property on the type the list is narrowed to. The editor beside it (resizable; under the list in a narrow window) saves every change at once, a text (name, unit, an option's name) when its field is left or on Enter (Esc puts the stored one back, and so does an empty name) and a colour when the picker is let go ([fields that save](../design.md#fields-that-save)): name, field type, unit, what a reference refers to and whether it holds several, options (colour from the design system's chooser, rename, abbreviation, reorder, remove, add), what a single choice depends on and which of its options each parent option allows, a light's fixed values, a composed property's pattern ([below](#the-pattern-editor)), the file types it is on with hide, the section (pick or type a new one), and Delete (to the recycle bin with its values). A project without properties says so; there is no default set to add.
+**Properties** (`Properties.tsx`): the catalogue as a **list** in its sections or as a [**graph**](#the-graph) (a switch on the page and in the View menu, kept with the account), both narrowed by file type and by section; switching keeps what is selected and the editor beside it. The list has each property's field type, option count and the file types it is on; narrowed to a type it also lists the system properties and the type's read-only facts. "New property" starts a text property on the type, and in the section, the page is narrowed to. The list, the graph and the editor save through one hook (`changes.tsx`), so each change is tried, asked about and told in the same way. The editor beside it (resizable; under the list in a narrow window) saves every change at once, a text (name, unit, an option's name) when its field is left or on Enter (Esc puts the stored one back, and so does an empty name) and a colour when the picker is let go ([fields that save](../design.md#fields-that-save)): name, field type, unit, what a reference refers to and whether it holds several, options (colour from the design system's chooser, rename, abbreviation, reorder, remove, add), what a single choice depends on and which of its options each parent option allows, a light's fixed values, a composed property's pattern ([below](#the-pattern-editor)), the file types it is on with hide, the section (pick or type a new one), and Delete (to the recycle bin with its values). A project without properties says so; there is no default set to add.
+
+<a id="the-graph"></a>**The graph** (#731, `graph/`; Studio only). File types are nodes that list the properties on them, in the catalogue's order; a reference is an edge from its row to the type it refers to, with its name. It shows the catalogue, not the files.
+
+| | |
+| --- | --- |
+| Which file types | Those that carry a property or are referred to. **View › In the graph › Orphaned file types and properties** adds the rest and marks what is orphaned with a dashed amber outline: a file type without any property says "No properties", and the properties on no file type stand in a node of their own, "On no file type", from where a row is dragged onto a type. While that is off, a line at the lower left counts the properties on no file type, with a button that shows them. Off while the page is narrowed |
+| An edge's text | The name, and "several" where it holds several files; "one" too with View › In the graph. An edge of a property the app brings has the extension mark, as its row has |
+| Several, any, its own type | One line that parts on the way (one per side when the types stand on both; a line for each type with View); a node "Any file"; a loop at the node's right |
+| "Depends on" (dashed), "made from" (dotted) | Shown with the property that is selected or pointed at, either end; a small ring at a row's left says that it has one |
+| Rows | The field type's glyph and the name; with the field type in words, or under their sections, with View. Hidden on the type: struck through, with the eye |
+| Folded | The arrow in a node's head leaves its references, with "5 more" below |
+
+**What one can do**, each also without a drag:
+
+| | With the pointer | In a menu | Key |
+| --- | --- | --- | --- |
+| New reference | From the round port at the right of a type's head onto a type: "New reference to sets" | The type › New reference to | |
+| Onto another type too | The row onto the type: "Add to sets" | The row › Add to | |
+| Refer to another type | The end of the selected reference onto a type: "Refer to locations instead" | The row › Refers to | |
+| Another place | The row inside its node | The row › Move up, Move down | Alt + ↑, Alt + ↓ |
+| New property | + in the head | The type › New property, by field type | |
+| Rename | Double click | The row › Rename | F2 |
+| Hide, remove from the type, delete | | The row's menu | Del |
+| Move a type, fold it | Its head; its arrow | The type › Only its references | Alt + an arrow, ↵ on the head |
+| Zoom | Ctrl + wheel; the wheel alone and a drag of the ground move the view | View | +, -, 0, 1 |
+
+- **What a new property is called**: a new reference after the type it refers to, with a number when that is taken; its name is open for typing.
+- **The order** is the property's place in the whole catalogue (`order`), on every type and in the list, which has no way of its own to change it. A property moved past another takes a number right beside it, so it passes as few as possible of those that are not on this type (`reorder` in `graph/rules.ts`). Under their sections a row moves inside its section; another section is set in the editor.
+- **The app's own properties**: what is fixed on them is off here too (Refers to, Remove from their own type, Delete, the grip at the end of the edge).
+- **Where the types stand**: the first time in columns from left to right along the references, from then on where they were. The places and the folded types are kept with the project, for everyone in it (`graph` in the body of its settings page Properties, [data model](../data-model.md); `graph/usePlaces.ts`). A change of the catalogue moves nothing: a type that is new to the graph goes to a free place, and one that grew over the next pushes it down for as long as it is that tall. Only **Arrange** lays all of them out afresh. Someone who may only read the project moves them for themselves, until the graph is closed.
+- **Narrowed** to a type or a section the graph has a layout of its own, which is not kept.
+- Layout and edges are worked out from the catalogue alone, by hand and without a library (`graph/layout.ts`, tested).
 
 <a id="the-pattern-editor"></a>**The pattern editor** (`PatternEditor.tsx`): one field with the texts and the parts as chips. "Insert a part" puts one at the caret; typed braces become one too (`{Scene}`, `{Set → Code}` or `{Set > Code}`, `{Name}`, `{Counter}`; a property wins over a fact of the same name). Backspace and Delete next to a chip, or on it, remove it. A chip clicked shows its settings below: where a reference reads, the counter's kind, group, order and when it shows, the format, and what stands in if it is empty; also earlier, later and remove. "Should be unique" is a switch. "What it gives" shows it on up to six files, those with a value first, as it is typed, and counts the repeats. A name that is nothing, a brace without its partner and a way back to itself are said and not saved; a part whose property is gone is marked. Properties that would lead back are not offered.
 

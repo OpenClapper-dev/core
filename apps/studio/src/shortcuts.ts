@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "composition" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "flows";
+export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "composition" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "properties" | "flows";
 
 export interface Scope {
   label: string;
@@ -38,6 +38,7 @@ export const SCOPES: Record<ScopeId, Scope> = {
   start: { label: "Start screens (an app opened without a file)", with: [] },
   tracks: { label: "Timeline and progression (play and the zoom also in the Master timeline)", with: ["shot"] },
   shot: { label: "Shot, set and location", with: ["tracks"] },
+  properties: { label: "Properties (Settings, as a graph)", with: [] },
   flows: { label: "Flows (extension)", with: [] },
 };
 
@@ -392,6 +393,22 @@ export const SHORTCUTS = [
 
   // ---- A shot, a set, a location (docs/features/shots.md)
   { scope: "shot", action: "rename", keys: ["F2"], label: "Rename the focused item of the content in place (a file made inside the shot, set or location)" },
+
+  // ---- Settings › Properties, as a graph
+  { scope: "properties", action: "rename", keys: ["F2"], label: "Rename the property in place (or double-click it)" },
+  { scope: "properties", action: "remove", keys: ["Delete"], label: "Delete the property" },
+  { scope: "properties", action: "zoomIn", keys: ["+", "="], display: "+", label: "Zoom in" },
+  { scope: "properties", action: "zoomOut", keys: ["-"], label: "Zoom out" },
+  { scope: "properties", action: "fit", keys: ["0"], label: "Show everything" },
+  { scope: "properties", action: "full", keys: ["1"], label: "Zoom to 100 %" },
+  { scope: "properties", action: "zoomWheel", keys: ["Mod+Wheel"], info: true, label: "Zoom at the pointer; the wheel alone moves the view, with Shift sideways" },
+  { scope: "properties", action: "walk", keys: ["ArrowUp", "ArrowDown"], info: true, label: "From the head of a file type into its properties, and through them" },
+  { scope: "properties", action: "follow", keys: ["ArrowRight"], info: true, label: "On a reference: to the file type it refers to" },
+  { scope: "properties", action: "select", keys: ["Enter", " "], info: true, label: "Select the property; on the head of a file type (Enter): only its references, and back" },
+  { scope: "properties", action: "place", keys: ["Alt+ArrowUp", "Alt+ArrowDown"], info: true, label: "Move the property up or down among those of its file type" },
+  { scope: "properties", action: "nudge", keys: ["Alt+Arrows"], display: "Alt+← → ↑ ↓", info: true, label: "On the head of a file type: move it" },
+  { scope: "properties", action: "drag", keys: ["Drag"], info: true, label: "A property: to another place, or onto another file type · the round port of a file type: a new reference · the end of the selected reference: to another file type · a head: move the file type" },
+  { scope: "properties", action: "menu", keys: ["Right-click"], info: true, label: "On a property or a file type: everything a drag does, and more" },
 
   // ---- Flows (docs/features/flows.md)
   { scope: "flows", action: "play", keys: [" "], display: "Space", label: "Play from the playhead; again: stop and go back to where play started" },

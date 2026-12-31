@@ -412,6 +412,7 @@ One way per kind of drag (#539). The utilities are in `packages/design/src/drag`
 | **A border** | The border itself, live | `useGrip` (a panel, a split), `dragBorder` (anything else with a border) |
 | **A rectangle** | The rectangle; what it touches is selected live | `useMarquee` |
 | **Along time** on tracks: a clip, its edge, a keyframe | The thing itself; a line marks what holds it, the others make room live | `startDrag` with `autoScroll` (`tracks/TracksPanel.tsx`): every move works out the whole body from the one the drag began with |
+| **A line** to a target: a reference drawn in the properties' graph, its end moved | A dashed line from where it begins, at the pointer the small card with its label | `dragThing`; the surface draws the line itself (`apps/studio/src/apps/project/graph/Graph.tsx`) |
 | **Moving freely** on a surface, **scrubbing** a value | The thing itself | On a drawing surface `draw.drag` of the drawing module ([below](#drawing-surfaces)); elsewhere each its own for now |
 
 **A drag says what a drop does** (#709). Under whatever follows the pointer, a card or a lifted item, hangs a dark label (`DragLabel`): what a drop **here** does with the keys as they are.
