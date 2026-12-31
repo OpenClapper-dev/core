@@ -106,6 +106,23 @@ test("a burst of changes is read once", async () => {
   w.stop();
 });
 
+test("who only listens to a root hears what changed, and nothing of it is read", async () => {
+  const heard: (string[] | null)[] = [], stop = store.watch({ project: "quiet" }, (files) => heard.push(files));
+  const socket = Socket.open.at(-1)!;
+  calls = [];
+  socket.onopen?.();
+  socket.say({ type: "changed", files: ["x"] });
+  await later();
+  socket.say({ type: "changed", files: ["x"] });
+  socket.say({ type: "changed" });
+  await later();
+  // Null when the socket opens (what was missed before) and for a change that names no files.
+  assert.deepEqual(heard, [null, ["x"], null]);
+  assert.deepEqual(calls, []);
+  stop();
+  assert.equal(Socket.open.includes(socket), false);
+});
+
 test("a change that names no files reads the root, and covers the named ones heard with it", async () => {
   const w = await watched();
   w.socket.say({ type: "changed", files: [w.id("a")] });

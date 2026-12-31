@@ -140,23 +140,29 @@ export const duplicate = (f: FileRec, more: { name?: string; container?: string 
 // only their own records changed (#599), and those are read again; without, the root is (once for a burst). A change
 // this window made itself is heard too, and skipped when the read after it already began. After a drop it reconnects
 // and reads the root again, for what it missed meanwhile.
-interface Watch { users: number; ws: WebSocket | null; retry?: ReturnType<typeof setTimeout>; soon?: ReturnType<typeof setTimeout>; /** Heard and not read yet: the whole root (when), files (each when). */ root: number | null; files: Map<string, number> }
+interface Watch { users: number; ws: WebSocket | null; retry?: ReturnType<typeof setTimeout>; soon?: ReturnType<typeof setTimeout>; /** Heard and not read yet: the whole root (when), files (each when). */ root: number | null; files: Map<string, number>; /** Told of every change heard, by the files named (null: anything may have changed, also while the socket was not open). */ heard: Set<Heard> }
+export type Heard = (files: string[] | null) => void;
 const watches = new Map<string, Watch>();
 /** Reads what a root's socket said changed, unless a read that began after it was said has it already. */
 function readHeard(r: Root, w: Watch) {
   const x = readsOf(rootKey(r));
   const root = w.root !== null && w.root >= x.rootAt;
   const files = [...w.files].filter(([id, at]) => at >= Math.max(x.rootAt, x.fileAt.get(id) ?? 0)).map(([id]) => id);
+  const named = w.root === null ? [...w.files.keys()] : null;
   w.root = null; w.files.clear();
+  for (const cb of w.heard) cb(named);
+  // Nobody reads this root (the preferences only listen to the home): there is no copy to bring up to date.
+  if (!x.rootAt) return;
   if (root) void loadRoot(r);
   else if (files.length) void loadFiles(r, files);
 }
-/** Keeps a root's socket open while someone shows the root (`useRoot`); the answer lets go of it. */
-export function watch(r: Root): () => void {
+/** Keeps a root's socket open while someone shows the root (`useRoot`) or listens to it (`heard`); the answer lets go of it. */
+export function watch(r: Root, heard?: Heard): () => void {
   const key = rootKey(r);
   let w = watches.get(key);
-  if (w) { w.users++; return () => unwatch(key); }
-  w = { users: 1, ws: null, root: null, files: new Map() };
+  const stop = () => { if (heard) watches.get(key)?.heard.delete(heard); unwatch(key); };
+  if (w) { w.users++; if (heard) w.heard.add(heard); return stop; }
+  w = { users: 1, ws: null, root: null, files: new Map(), heard: new Set(heard && [heard]) };
   watches.set(key, w);
   const entry = w;
   const open = (again: boolean) => {
@@ -164,7 +170,7 @@ export function watch(r: Root): () => void {
     const q = r === "home" ? "home=1" : `project_id=${r.project}`;
     const ws = new WebSocket(`${location.origin.replace(/^http/, "ws")}/api/live/root?${q}`);
     entry.ws = ws;
-    ws.onopen = () => { if (again) void loadRoot(r); };
+    ws.onopen = () => { for (const cb of entry.heard) cb(null); if (again && readsOf(key).rootAt) void loadRoot(r); };
     ws.onmessage = (e) => {
       let m: { type?: unknown; files?: unknown };
       try { m = JSON.parse(String(e.data)) as typeof m; } catch { return; }
@@ -178,7 +184,7 @@ export function watch(r: Root): () => void {
     ws.onclose = () => { if (entry.ws === ws) entry.ws = null; if (entry.users > 0) entry.retry = setTimeout(() => open(true), 3000); };
   };
   open(false);
-  return () => unwatch(key);
+  return stop;
 }
 function unwatch(key: string) {
   const w = watches.get(key);
