@@ -1,8 +1,8 @@
 // Compositions on a flow's stages (docs/features/flows.md, "Compositions in a flow"; #616). A placed composition is an
 // object of the stage's drawing; each of its lights is a track of the flow, which keeps the programming and asks the
 // composition for the rest. The body stores such a track with `from`; the editors, the player and the stage work on the
-// live body, in which it has its light's name, model, colour and device (`liveBody`), and what they change is put back
-// (`storedBody`). So a flow follows its compositions: a light that came is an empty track until the flow does something
+// live body, in which it has its light's name, model, colour and device, or the device the flow chose for it (`liveBody`),
+// and what they change is put back (`storedBody`). So a flow follows its compositions: a light that came is an empty track until the flow does something
 // with it, and the track of one that went is kept.
 import { roomOf, seated, seatMark, type Drawing, type Drawings, type DrawObject, type Mark, type Ref } from "@openclapper/model";
 import { START_KEYFRAME, startKeyframe, type FlowTrack } from "./flow.ts";
@@ -35,7 +35,18 @@ export function placedTrackId(composition: string, light: string): string {
 /** The start of a light nothing is programmed for: on at 0 %, so it is dark until a keyframe lights it. */
 const darkStart = (model: string) => ({ ...startKeyframe(fixtureKind(model)), intensity: 0 });
 
-const asLight = (t: FlowTrack, m: Mark): FlowTrack => { const { color: _c, gone: _g, on: _o, ...rest } = t, l = m.data as LightData; return { ...rest, name: l.name, model: l.model, device: l.device, ...(l.color !== undefined ? { color: l.color } : {}), ...(m.on ? { on: m.on } : {}) }; };
+/** The device the flow itself chose for a composition's light, of a stored track or a live one (which has `base`); null: as the composition. */
+const choiceOf = (t: FlowTrack): string | null => (t.base === undefined ? t.device : t.picked) ?? null;
+/** The same of a live track, only where it differs from what the composition has now. */
+export const ownDevice = (t: Pick<FlowTrack, "picked" | "base">): string | null => (t.picked && t.picked !== t.base ? t.picked : null);
+/** A track given a device; null: none, and for a composition's light the composition's again, as with that very device. The choice is the flow's: the composition is not touched. */
+export function setTrackDevice(t: FlowTrack, device: string | null): FlowTrack {
+  if (!t.from) return { ...t, device };
+  const { picked: _p, ...rest } = t, own = device && device !== t.base ? device : null;
+  return { ...rest, device: own ?? t.base ?? null, ...(own ? { picked: own } : {}) };
+}
+
+const asLight = (t: FlowTrack, m: Mark): FlowTrack => { const { color: _c, gone: _g, on: _o, picked: _p, ...rest } = t, l = m.data as LightData, own = choiceOf(t); return { ...rest, name: l.name, model: l.model, device: own ?? l.device, base: l.device, ...(own ? { picked: own } : {}), ...(l.color !== undefined ? { color: l.color } : {}), ...(m.on ? { on: m.on } : {}) }; };
 const freshTrack = (composition: string, m: Mark): FlowTrack => {
   const l = m.data as LightData;
   return { ...asLight({ id: placedTrackId(composition, m.id), name: l.name, model: l.model, device: null, keyframes: [darkStart(l.model)], from: { composition, light: m.id } }, m), fresh: true };
@@ -44,8 +55,8 @@ const freshTrack = (composition: string, m: Mark): FlowTrack => {
 /** The nested composition a light is on, as its id says it: all but the light's own. */
 const holder = (light: string) => light.slice(0, light.lastIndexOf(".") + 1);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-/** A composition's track that holds nothing: no keyframe but the dark start, no mute, solo, offset or lock. */
-export const isBlank = (t: FlowTrack): boolean => !t.muted && !t.solo && !t.offset && !t.locked?.length && same(t.keyframes, [darkStart(t.model)]);
+/** A composition's track that holds nothing: no keyframe but the dark start, no mute, solo, offset, lock or device of the flow's choice. */
+export const isBlank = (t: FlowTrack): boolean => !(t.from && choiceOf(t)) && !t.muted && !t.solo && !t.offset && !t.locked?.length && same(t.keyframes, [darkStart(t.model)]);
 
 /**
  * The flow as it is with its compositions now. A composition's tracks stand together, in the order of its lights, where the
@@ -60,7 +71,7 @@ export function liveBody(b: FlowBody, read: Reader): FlowBody {
     const there = marks.map((m) => { const t = mine.get(m.id); mine.delete(m.id); return t ? asLight(t, m) : freshTrack(id, m); });
     // One that went from a nested composition says which it was on, by the lights that are still there on it.
     const onOf = (light: string) => marks.find((m) => holder(m.id) === holder(light))?.on;
-    return [...there, ...[...mine.values()].filter((t) => !isBlank(t)).map((t) => { const on = onOf(t.from!.light); return { ...t, device: null, gone: true as const, ...(on ? { on } : {}) }; })];
+    return [...there, ...[...mine.values()].filter((t) => !isBlank(t)).map((t) => { const on = onOf(t.from!.light), own = choiceOf(t); return { ...t, device: null, base: null, ...(own ? { picked: own } : {}), gone: true as const, ...(on ? { on } : {}) }; })];
   };
   const done = new Set<string>(), tracks = b.tracks.flatMap((t) => {
     const id = t.from?.composition;
@@ -75,8 +86,8 @@ export function liveBody(b: FlowBody, read: Reader): FlowBody {
 /** Nothing was done with a light that came: its track is as it arrived. */
 const untouched = (t: FlowTrack, b: FlowBody) => !!t.fresh && isBlank(t) && !b.markers?.some((m) => m.trackId === t.id);
 /**
- * What is stored of a live body: a composition's track without its device, with its light's name, model and colour as they
- * were last (to show it once the light is gone); nothing of a light the flow has done nothing with; and no track of a
+ * What is stored of a live body: a composition's track with the device the flow chose (null: the composition's), and its
+ * light's name, model and colour as they were last (to show it once the light is gone); nothing of a light the flow has done nothing with; and no track of a
  * composition that stands on no stage any more. A marker on a track that went is the flow's.
  */
 export function storedBody(live: FlowBody): FlowBody {
@@ -84,8 +95,8 @@ export function storedBody(live: FlowBody): FlowBody {
   const tracks = live.tracks.flatMap((t): FlowTrack[] => {
     if (!t.from) return [t];
     if (!on.has(t.from.composition) || untouched(t, live)) return [];
-    const { fresh: _f, gone: _g, on: _o, ...rest } = t;
-    return [{ ...rest, device: null }];
+    const { fresh: _f, gone: _g, on: _o, base: _b, picked: _p, ...rest } = t;
+    return [{ ...rest, device: choiceOf(t) }];
   });
   if (tracks.length === live.tracks.length && tracks.every((t, i) => t === live.tracks[i])) return live;
   const ids = new Set(tracks.map((t) => t.id));
@@ -141,7 +152,7 @@ export function detachPlaced(live: FlowBody, composition: string, read: Reader, 
   const mine = new Map(tracksFrom(live.tracks, composition).map((t) => [t.from!.light, t.id]));
   return {
     ...live,
-    tracks: live.tracks.flatMap((t) => { if (t.from?.composition !== composition) return [t]; if (t.gone) return []; const { from: _from, fresh: _f, on: _o, ...rest } = t; return [rest]; }),
+    tracks: live.tracks.flatMap((t) => { if (t.from?.composition !== composition) return [t]; if (t.gone) return []; const { from: _from, fresh: _f, on: _o, base: _b, picked: _p, ...rest } = t; return [rest]; }),
     stages: live.stages?.map((s) => {
       const here = s.objects.filter((o) => o.kind === "file" && o.file === composition);
       if (!here.length) return s;
@@ -159,12 +170,12 @@ export function lightsForComposition(live: FlowBody, s: FlowStage, trackIds: rea
     return t ? [[t.id, { id: newId("l"), name: t.name, model: t.model, ...(t.color !== undefined ? { color: t.color } : {}), x, y, rot: l.rot, ...(l.mount ? { mount: l.mount } : {}), ...(l.angle !== undefined ? { angle: l.angle } : {}), device: t.device }] as const] : [];
   }));
 }
-/** The tracks of lights that went into a new composition come from it now, with their keyframes; they stand on the stages where it does. */
+/** The tracks of lights that went into a new composition, which has their devices, come from it now, with their keyframes; they stand on the stages where it does. */
 export function handOver(live: FlowBody, composition: string, lights: ReadonlyMap<string, CompLight>): FlowBody {
   const groups = live.groups?.map((g) => ({ ...g, tracks: g.tracks.filter((id) => !lights.has(id)) })).filter((g) => g.tracks.length), { groups: _was, ...rest } = live;
   return {
     ...rest, ...(groups?.length ? { groups } : {}),
-    tracks: live.tracks.map((t) => (lights.has(t.id) ? { ...t, from: { composition, light: lights.get(t.id)!.id } } : t)),
+    tracks: live.tracks.map((t) => (lights.has(t.id) ? { ...t, device: null, from: { composition, light: lights.get(t.id)!.id } } : t)),
     ...(live.stages ? { stages: live.stages.map((s) => ({ ...s, lights: s.lights.filter((l) => !lights.has(l.track)) })) } : {}),
   };
 }

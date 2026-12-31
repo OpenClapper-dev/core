@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawings, showCompositionParts, type CompositionFile, type DrawObject } from "@openclapper/model";
 import {
-  addKeyframe, adopt, changeLive, detachPlaced, driven, emptyStage, FLOW, flowError, flowRefs, handOver, isLit, lightsForComposition, liveBody, moveTracks, mutedOf, muteAll, placedLights, silences, storedBody, tracksOfLight,
+  addKeyframe, adopt, changeLive, detachPlaced, driven, emptyStage, FLOW, flowError, flowRefs, handOver, isLit, lightsForComposition, liveBody, moveTracks, mutedOf, muteAll, ownDevice, placedLights, setTrackDevice, silences, storedBody, tracksOfLight,
   type CompLight, type FlowBody, type FlowTrack, type Reader,
 } from "./index.ts";
 
@@ -110,14 +110,37 @@ test("two tracks on one device: from two compositions, or one and the flow's own
   assert.equal(flowError(b as never, flowRefs(b)), null);
 });
 
-test("what is stored is checked: no device, one track per light, no place of its own; a copy and what is gone for good follow", () => {
+test("a flow picks another device for a composition's light: kept in the flow, the composition's again when taken back; it resolves a conflict", () => {
+  const read = reader({ [CAR]: comp([light("a", { device: D1 }), light("b", { device: D1 }), light("c")]) }), stored = flow([put("car", CAR)]);
+  const pick = (b: FlowBody, i: number, d: string | null, r = read) => { const id = liveBody(b, r).tracks[i].id; return changeLive(b, r, (x) => ({ ...x, tracks: x.tracks.map((t) => (t.id === id ? setTrackDevice(t, d) : t)) })); };
+  const b = pick(stored, 1, D2), live = liveBody(b, read);
+  assert.deepEqual(b.tracks.map((t) => [t.name, t.device]), [["L b", D2]], "stored although nothing else is done with it");
+  assert.equal(flowError(b as never, flowRefs(b)), null);
+  assert.deepEqual(live.tracks.map((t) => [t.name, t.device, t.base, ownDevice(t)]), [["L a", D1, D1, null], ["L b", D2, D1, D2], ["L c", null, null, null]]);
+  assert.deepEqual(driven(live.tracks).map((t) => t.device), [D1, D2]);
+  assert.deepEqual(changeLive(b, read, (x) => ({ ...liveBody(x, read), loop: true })).tracks, b.tracks, "read live twice, the composition's device does not become a choice");
+  // As the composition: by taking it back, or by picking the very device it has.
+  for (const d of [null, D1]) assert.deepEqual([pick(b, 1, d).tracks[0].device, liveBody(pick(b, 1, d), read).tracks[1].device], [null, D1]);
+  assert.equal(liveBody(pick(stored, 2, D2), read).tracks[2].device, D2, "a light the composition gives none");
+  // The choice stays while the composition changes, and while the light is gone.
+  const other = reader({ [CAR]: comp([light("b", { device: D2 })]) }), without = reader({ [CAR]: comp([light("a")]) });
+  assert.deepEqual(liveBody(b, other).tracks.map((t) => [t.device, ownDevice(t)]), [[D2, null]]);
+  assert.deepEqual(liveBody(b, without).tracks.filter((t) => t.gone).map((t) => t.device), [null]);
+  assert.equal(liveBody(changeLive(b, without, (x) => muteAll(x, CAR, true)), read).tracks.find((t) => t.name === "L b")!.device, D2);
+  // Detached, the track keeps what drives it.
+  const own = changeLive(b, read, (x) => detachPlaced(x, CAR, read, () => []));
+  assert.deepEqual(own.tracks.map((t) => [t.name, t.device]), [["L a", D1], ["L b", D2], ["L c", null]]);
+  assert.equal(flowError(own as never, flowRefs(own)), null);
+});
+
+test("what is stored is checked: one track per light, no place of its own; a copy and what is gone for good follow", () => {
   const from = { composition: CAR, light: "a" }, t = { ...own("c1"), from }, ok = flow([put("car", CAR)], [t]);
   assert.equal(flowError(ok as never, flowRefs(ok)), null);
   const bad = (tracks: unknown[], stage = {}) => flowError({ ...ok, tracks, stages: [{ ...ok.stages![0], ...stage }] } as never, flowRefs(ok));
-  assert.match(bad([{ ...t, device: D1 }])!, /set in the composition/);
+  assert.equal(bad([{ ...t, device: D1 }]), null, "the flow's own choice of a device");
   assert.match(bad([t, { ...t, id: "c2" }])!, /one track/);
   assert.match(bad([{ ...t, from: { composition: "x", light: "a" } }])!, /names a composition/);
-  assert.match(bad([{ ...t, fresh: true }])!, /not stored/);
+  for (const live of [{ fresh: true }, { base: null }, { picked: D1 }]) assert.match(bad([{ ...t, ...live }])!, /not stored/);
   assert.match(bad([t], { lights: [{ track: "c1", x: 0, y: 0, rot: 0 }] })!, /stands with the composition/);
   const copy = FLOW.remap!(ok as never, new Map([[CAR, SET]])) as unknown as FlowBody;
   assert.deepEqual([copy.stages![0].objects[0].file, copy.tracks[0].from!.composition], [SET, SET]);

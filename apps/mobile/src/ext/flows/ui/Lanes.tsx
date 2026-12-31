@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { PanResponder, Pressable, ScrollView, Text, useWindowDimensions, View, type GestureResponderEvent, type LayoutChangeEvent } from "react-native";
 import Svg, { Polygon, Polyline } from "react-native-svg";
 import { effectName, modelOf, type LinkGlance, type PowerGlance } from "@openclapper/ext-hardware";
-import { clashes, fmtOffset, fmtSeconds, mutedOf, silences, graphLine, groupLinks, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowGroup, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type Silence } from "@openclapper/ext-flows";
+import { ownDevice, clashes, fmtOffset, fmtSeconds, mutedOf, silences, graphLine, groupLinks, keyframeLevel, lightColour, playedKeyframes, runShapes, sampleTrack, shortLabel, snap, snapLevel, START_KEYFRAME, type FlowBody, type FlowGroup, type FlowMarker, type FlowTrack, type FlowView, type Keyframe, type KeyframeSize, type Silence } from "@openclapper/ext-flows";
 import { catColor, Icon, IconButton, makeStyles, num, type, useTheme } from "../../../ui";
 import { GROUP_H, laneRows, type Row } from "./rows";
 
@@ -115,7 +115,7 @@ export function Lanes({ body, zoom, mode, playhead, pick, locked, view, kfSize, 
           : (
             <View style={s.devRow} accessibilityLabel={g ? `${deviceName(t.device)}: ${g.link.label}${g.power.kind === "battery" ? `, battery ${charge === undefined ? "not known" : `${Math.round(charge)} %`}` : g.power.kind === "socket" ? ", on a socket" : ""}` : undefined}>
               {tone && <View style={[s.devDot, { backgroundColor: tone }]} />}
-              <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.on ? `${nameOf(t.on)} · ` : ""}{t.from && !t.device ? (wide && !t.on ? "No device: set in the composition" : "No device") : `${no === "muted" && wide ? "Muted · " : ""}${deviceName(t.device)}`}</Text>
+              <Text style={[s.dim, s.devName]} numberOfLines={1}>{t.on ? `${nameOf(t.on)} · ` : ""}{no === "muted" && wide && t.device ? "Muted · " : ""}{deviceName(t.device)}{ownDevice(t) ? " · set here" : ""}</Text>
               {g?.power.kind === "battery" && (wide || charge !== undefined) && <><Icon name={g.power.plugged ? "battery-charging" : "battery"} size={14} color={batCol} /><Text style={[s.dim, s.devNum, { color: batCol }]}>{charge === undefined ? "–" : `${Math.round(charge)}`}</Text></>}
               {g?.power.kind === "socket" && <Icon name="plug" size={14} color={c.textDim} />}
             </View>
