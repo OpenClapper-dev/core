@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import type { BarChoice, DockLayout } from "@openclapper/design";
-import { knownPreferences, TEXT_SIZE } from "@openclapper/model";
+import { hadPreferences, isOlderAnswer, knownPreferences, sameContent, TEXT_SIZE, withUnsaved, type HadPreferences } from "@openclapper/model";
 import { get, putFile, type FileRec } from "./api";
+import { watch } from "./files";
 import { saveInOrder } from "./saving";
 import { main } from "./pages";
 import { getTheme, onTheme, setTheme, type Theme } from "./theme";
@@ -11,6 +12,8 @@ import { getTheme, onTheme, setTheme, type Theme } from "./theme";
  * are one file of the type `preferences` in the person's account home; this module is the only
  * place that knows. A copy is kept in the browser per account, so the desktop draws at once and
  * what was changed without a connection is not lost: it is saved when the server answers again.
+ * The account's file stays in step while the Studio is open (#709): the home's socket says when it changed, on a phone or
+ * in another browser, and a save reads it first, so it writes only the keys changed here over the others as they are now.
  */
 export type Edge = "bottom" | "top" | "left" | "right";
 
@@ -67,42 +70,76 @@ export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };
 let userId: string | null = null;
 let fileId: string | null = null;
+/** Which answer of the server is here, and the keys changed since that are not saved. */
+let had: HadPreferences | null = null;
+const unsaved = new Set<string>();
+let unwatch: (() => void) | null = null;
 let state: PrefsState = "local";
 /** A page inside the phone app (embed.tsx) shows that device's theme: the account's is neither shown nor changed there. */
 let hosted = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 const listeners = new Set<() => void>();
 const loaded = new Set<() => void>();
-/** Told each time preferences arrive (this browser's copy, then the account's), not when one is changed here. */
+/** Told when someone's preferences arrive at sign-in (this browser's copy, then the account's), not when one is changed here or elsewhere later. */
 export const onPrefsLoaded = (cb: () => void): (() => void) => { loaded.add(cb); return () => { loaded.delete(cb); }; };
 const notify = () => { for (const cb of listeners) cb(); };
 const cacheKey = () => `prefs.${userId ?? "none"}`;
 
-function cache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ fileId, prefs })); } catch { /* private mode: kept for this session */ } }
-function readCache(): { fileId: string | null; prefs: Partial<Prefs> } | null {
-  try { const raw = localStorage.getItem(cacheKey()); return raw ? (JSON.parse(raw) as { fileId: string | null; prefs: Partial<Prefs> }) : null; } catch { return null; }
+function cache() { try { localStorage.setItem(cacheKey(), JSON.stringify({ fileId, prefs, unsaved: [...unsaved] })); } catch { /* private mode: kept for this session */ } }
+interface Cached { fileId: string | null; prefs: Partial<Prefs>; unsaved?: string[] }
+function readCache(): Cached | null {
+  try { const raw = localStorage.getItem(cacheKey()); return raw ? (JSON.parse(raw) as Cached) : null; } catch { return null; }
 }
-function take(next: Prefs) {
+function show(next: Prefs) {
   prefs = next;
   if (!hosted && getTheme() !== prefs.theme) setTheme(prefs.theme);
   notify();
-  for (const cb of loaded) cb();
 }
 
-async function save() {
+/** The account's file. One per account; were two made at once (two browsers, first sign-in), the older one counts. */
+async function fetchOwn(): Promise<FileRec | null> {
+  const { files } = await get<{ files: FileRec[] }>("/api/files?home=1&type=preferences&body=1");
+  return [...files].sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
+}
+/** Takes the server's answer, unless a newer one is here: every key but those changed here and not saved. */
+function take(file: FileRec) {
+  if (isOlderAnswer(file, had)) return;
+  fileId = file.id; had = hadPreferences(file);
+  const next = withUnsaved({ ...DEFAULT_PREFS, ...(file.body as Partial<Prefs>) }, prefs, unsaved);
+  if (!sameContent(next, prefs)) show(next);
+  cache();
+}
+
+/** `closing`: the page is going away, so the save goes out at once, without reading first. */
+async function save(closing = false) {
   if (!userId) return;
   const mine = userId;
   state = "saving"; notify();
   try {
+    if (!closing) {
+      const file = await fetchOwn();
+      if (userId !== mine) return;
+      if (file) take(file);
+    }
     fileId ??= crypto.randomUUID();
     const id = fileId, sent = prefs;
-    await saveInOrder(`file:${id}:`, { body: knownPreferences(sent as unknown as Record<string, unknown>) }, (c) => putFile(id, { type: "preferences", home: true, name: "Preferences", ...c }));
+    const file = await saveInOrder(`file:${id}:`, { body: knownPreferences(sent as unknown as Record<string, unknown>) }, (c) => putFile(id, { type: "preferences", home: true, name: "Preferences", ...c }));
     if (userId !== mine) return;
+    if (!isOlderAnswer(file, had)) had = hadPreferences(file);
     // Changed again meanwhile: that is still to be saved, also when the page closes now.
-    state = prefs === sent ? "saved" : "unsaved";
+    for (const k of [...unsaved]) if (prefs[k as keyof Prefs] === sent[k as keyof Prefs]) unsaved.delete(k);
+    state = unsaved.size ? "unsaved" : "saved";
     cache();
   } catch { if (userId === mine) state = "unsaved"; }
   notify();
+}
+
+/** The home's socket says what changed: the preferences are read again when they may be among it, and what waited for a connection is saved. */
+async function heard(files: string[] | null) {
+  if (!userId || (files && fileId && !files.includes(fileId))) return;
+  const mine = userId;
+  if (state === "unsaved") { clearTimeout(timer); void save(); return; }
+  try { const file = await fetchOwn(); if (file && userId === mine) take(file); } catch { /* said again when the socket is back */ }
 }
 
 /**
@@ -111,26 +148,33 @@ async function save() {
  * the phone app, which keeps the theme it was opened with.
  */
 export async function loadPrefs(id: string, inApp = false): Promise<void> {
-  userId = id; hosted = inApp;
+  unwatch?.(); unwatch = null;
+  userId = id; hosted = inApp; had = null;
   const cached = readCache();
   fileId = cached?.fileId ?? null;
+  unsaved.clear();
+  for (const k of cached?.unsaved ?? []) unsaved.add(k);
   state = "loading";
-  take({ ...DEFAULT_PREFS, theme: hosted ? DEFAULT_PREFS.theme : getTheme(), ...cached?.prefs });
+  show({ ...DEFAULT_PREFS, theme: hosted ? DEFAULT_PREFS.theme : getTheme(), ...cached?.prefs });
+  for (const cb of loaded) cb();
   try {
-    const { files } = await get<{ files: FileRec[] }>("/api/files?home=1&type=preferences&body=1");
+    const file = await fetchOwn();
     if (userId !== id) return;
-    // One file per account; were two made at once (two browsers, first sign-in), the older one counts.
-    const file = [...files].sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
-    if (file) { fileId = file.id; take({ ...DEFAULT_PREFS, ...(file.body as Partial<Prefs>) }); state = "saved"; cache(); }
-    else { fileId = null; await save(); }
+    if (file) { take(file); for (const cb of loaded) cb(); }
+    if (file && !unsaved.size) state = "saved";
+    else { if (!file) fileId = null; await save(); }
   } catch { if (userId === id) state = "unsaved"; }
   notify();
+  // An editor in the phone app is open for a short while, over an app that follows the preferences itself.
+  if (userId === id && !hosted) unwatch ??= watch("home", (files) => void heard(files));
 }
 
 /** Nobody is signed in any more: back to the defaults, keeping the theme this browser shows. */
 export function forgetPrefs() {
   clearTimeout(timer);
-  userId = null; fileId = null; state = "local";
+  unwatch?.(); unwatch = null;
+  userId = null; fileId = null; had = null; state = "local";
+  unsaved.clear();
   prefs = { ...DEFAULT_PREFS, theme: getTheme() };
   notify();
 }
@@ -139,13 +183,13 @@ export const getPrefs = () => prefs;
 export function setPrefs(change: Partial<Prefs>) {
   prefs = { ...prefs, ...change };
   if (change.theme && getTheme() !== change.theme) setTheme(change.theme);
-  if (userId) { cache(); state = "unsaved"; clearTimeout(timer); timer = setTimeout(() => void save(), 600); }
+  if (userId) { for (const k of Object.keys(change)) unsaved.add(k); cache(); state = "unsaved"; clearTimeout(timer); timer = setTimeout(() => void save(), 600); }
   notify();
 }
 // The theme has switches of its own (the taskbar, the palette); whatever sets it, it is a preference.
 onTheme((t) => { if (!hosted && prefs.theme !== t) setPrefs({ theme: t }); });
 // A change made just before the page closes is sent on its way.
-main?.addEventListener("pagehide", () => { if (state === "unsaved") { clearTimeout(timer); void save(); } });
+main?.addEventListener("pagehide", () => { if (state === "unsaved") { clearTimeout(timer); void save(true); } });
 
 export function usePrefs(): Prefs {
   const [, tick] = useState(0);

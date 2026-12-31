@@ -1,5 +1,5 @@
 import { randomUUID } from "expo-crypto";
-import { knownPreferences } from "@openclapper/model";
+import { hadPreferences, isOlderAnswer, knownPreferences, sameContent, type HadPreferences } from "@openclapper/model";
 import { canCall, listFiles, putFile, type FileRec } from "./api";
 import { signedInUserId } from "./auth";
 import { log } from "./log";
@@ -31,8 +31,8 @@ export interface Prefs {
 export const DEFAULT_PREFS: Prefs = { theme: "auto", collectionMark: "bar", searchMark: "accent", lensNames: "phone", askCollectionName: "never", lightParamsHidden: {}, keyframeFieldsHidden: [] };
 
 const PREFERENCES = "preferences";
-/** The account's preferences as the server had them last. */
-const cache = persisted<{ userId: string | null; prefs: Partial<Prefs> }>("prefs.v3", { userId: null, prefs: {} });
+/** The account's preferences as the server had them last, and which answer that was. */
+const cache = persisted<{ userId: string | null; prefs: Partial<Prefs>; had?: HadPreferences | null }>("prefs.v3", { userId: null, prefs: {} });
 
 const pick = (body: Record<string, unknown> | undefined): Partial<Prefs> => {
   const out: Partial<Prefs> = {};
@@ -56,21 +56,36 @@ async function fetchFile(): Promise<FileRec | null> {
   const files = await listFiles({ home: true }, { type: "preferences", body: true });
   return [...files].sort((a, b) => a.created_at.localeCompare(b.created_at))[0] ?? null;
 }
-const take = (file: FileRec | null) => cache.set({ userId: signedInUserId(), prefs: pick(file?.body) });
+/** Takes the server's answer, unless a newer one is here; what waits in the outbox is laid over it (`getPrefs`). Nothing is drawn again when it says the same. */
+function take(file: FileRec | null) {
+  const was = cache.get(), userId = signedInUserId(), prefs = pick(file?.body);
+  if (file && was.userId === userId && isOlderAnswer(file, was.had)) return;
+  cache.set({ userId, prefs, had: file && hadPreferences(file) }, was.userId === userId && sameContent(was.prefs, prefs));
+}
 // The phone may not know the file's id, or there may be none yet. Keys this version no longer knows are dropped, or the server would refuse the file (#426).
 addSender({ takes: (op) => op.id === PREFERENCES, find: fetchFile, orMake: () => putFile(randomUUID(), { type: "preferences", home: true, name: "Preferences", body: {} }), body: knownPreferences });
 onSettled((op, file) => { if (op.id === PREFERENCES && file) take(file); });
 
-let reading: Promise<void> | null = null;
+let reading: Promise<void> | null = null, more = false;
 /** Takes the account's preferences (what was changed here goes with the outbox). Another account signing in starts from its own, in the theme that is on. */
 export function syncPrefs(): Promise<void> {
-  reading ??= (async () => {
-    const user = signedInUserId();
-    if (!user || !canCall()) return;
-    if (cache.get().userId !== null && cache.get().userId !== user) cache.set({ userId: null, prefs: { theme: getPrefs().theme } });
-    try { take(await fetchFile()); } catch (e) { log("warn", "prefs sync failed", e); }
+  // Asked for while a read is under way: that one may have missed what is asked about, so another follows.
+  if (reading) { more = true; return reading; }
+  reading = (async () => {
+    do {
+      more = false;
+      const user = signedInUserId();
+      if (!user || !canCall()) return;
+      if (cache.get().userId !== null && cache.get().userId !== user) cache.set({ userId: null, prefs: { theme: getPrefs().theme } });
+      try { const file = await fetchFile(); if (signedInUserId() === user) take(file); } catch (e) { log("warn", "prefs sync failed", e); }
+    } while (more);
   })().finally(() => { reading = null; });
   return reading;
+}
+/** The home's socket named what changed (sync.ts): the preferences are read again when they may be among it. */
+export function prefsHeard(files: string[] | null) {
+  const id = cache.get().had?.id;
+  if (!files || !id || files.includes(id)) void syncPrefs();
 }
 
 /** Whether preferences changed here still wait to be saved to the account. */
