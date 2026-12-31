@@ -82,11 +82,14 @@ export interface FlowTrack {
   locked?: LockParam[];
   /**
    * The light of a placed composition it is the track of (placed.ts, #616): `light` is its id, with the nested compositions
-   * it lies in before it. Its device is the composition's and never stored here; name, model and colour are as last seen.
+   * it lies in before it. Stored, `device` is what the flow chose instead of the composition's (null: as the composition);
+   * name, model and colour are as last seen.
    */
   from?: { composition: string; light: string };
   /** Live only, never stored: its light came and the flow has done nothing with it yet; or its light is not there. */
   fresh?: true; gone?: true;
+  /** Live only, on a composition's light, where `device` is what the track drives: the composition's device, and what the flow chose instead. */
+  base?: string | null; picked?: string;
   /** Live only: the composition its light is on, when that is one nested in the placed one. */
   on?: string;
 }
@@ -630,11 +633,11 @@ export function parseFlowTracks(v: unknown, durationMs: number, isKind: (id: str
     if (t.from != null) {
       const s = t.from as Record<string, unknown>;
       if (typeof s !== "object" || typeof s.composition !== "string" || !UUID.test(s.composition) || typeof s.light !== "string" || !LIGHT_PATH.test(s.light) || Object.keys(s).length !== 2) return { error: `${where}.from names a composition and a light on it` };
-      if (camera || t.device != null) return { error: `${where}: the device of a composition's light is set in the composition` };
+      if (camera) return { error: `${where}: a composition has lights only` };
       if (tracks.some((x) => x.from?.composition === s.composition && x.from?.light === s.light)) return { error: `${where}: a composition's light has one track` };
       from = { composition: s.composition, light: s.light };
     }
-    if (t.fresh !== undefined || t.gone !== undefined || t.on !== undefined) return { error: `${where}: what a track is live is not stored` };
+    if (t.fresh !== undefined || t.gone !== undefined || t.on !== undefined || t.base !== undefined || t.picked !== undefined) return { error: `${where}: what a track is live is not stored` };
     tracks.push({ id: t.id, name: t.name.trim(), model: t.model, device: (t.device as string | null | undefined) ?? null, ...(t.muted === true ? { muted: true } : {}), ...(t.solo === true ? { solo: true } : {}), ...(t.offset ? { offset: t.offset as number } : {}), ...(t.color != null ? { color: t.color as number } : {}), keyframes, ...(locked ? { locked } : {}), ...(from ? { from } : {}) });
   }
   return { tracks };

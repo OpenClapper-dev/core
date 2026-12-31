@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { CURVES, EFFECT_OPTIONS, effectHolds, effectLightKind, effectName, effectOptions, holdEffect, effectSettingsOf, fixtureKind, formatValue, hsiCss, modelOf, optionShown, type Control, type Curve, type EffectId, type Value } from "@openclapper/ext-hardware";
-import { clashes, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, setTrackFlag, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
+import { ownDevice, setTrackDevice, clashes, FLOW_CAMERA_CONTROLS, fmtOffset, fmtSeconds, setOffset, setTrackFlag, shownLevel, heldLight, LIGHT_PARAMS, LIGHT_SUBLOCKS, LOCK_LABELS, LOCK_PARAMS, type LockParam, MARKER_NAME_MAX, NATIVE_FADES, snap, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type FlowMarker, type FlowTrack, type Keyframe, type LightParam, NO_HIDES, type PanelHides, groupable, GROUP_NAME_MAX, type FlowGroup } from "@openclapper/ext-flows";
 import { Banner, Button, catColor, Chip, Hint, HueSatField, Input, makeStyles, Seg, Slider, Toggle, type, useTheme } from "../../../ui";
 import type { HardwareDevice } from "../../hardware/library";
 
@@ -263,17 +263,22 @@ export function TrackInspect({ t, called, tracks, readout, devices, onChange, on
   const s = useStyles();
   const { c } = useTheme();
   const m = modelOf(t.model);
-  const fits = devices.filter((d) => d.body.model === t.model);
+  const fits = devices.filter((d) => d.body.model === t.model), own = ownDevice(t), nameOf = (id: string) => devices.find((d) => d.id === id)?.name ?? "a device that is gone";
   const mine = group.groups.find((g) => g.tracks.includes(t.id)), other = clashes(tracks).get(t.id)?.[0];
   return (
     <View style={s.wrap}>
       {other && <Banner kind="warn" title={`${devices.find((d) => d.id === t.device)?.name ?? "Its device"} is also on ${called(other)}`} meta="Neither track drives it until one is muted or gets another device." />}
       {t.from ? <Text style={s.label}>{called(t)}</Text> : <Part label="Name"><Input value={t.name} maxLength={60} onChangeText={(name) => onChange((x) => ({ ...x, name }))} /></Part>}
       <Text style={s.note}>{m ? `${m.brand} ${m.model}` : t.model}</Text>
-      {t.from ? <Hint>A light of a composition: its name, colour and device are set there, in the Studio.</Hint> : <Part label="Drives">
-        <Choices value={t.device ?? ""} onChange={(id) => onChange((x) => ({ ...x, device: id || null }))} options={[{ value: "", label: "Nothing yet" }, ...fits.map((d) => { const by = tracks.find((x) => x.id !== t.id && x.device === d.id && !x.muted); return { value: d.id, label: by ? `${d.name} · on ${called(by)}` : d.name, disabled: !!by && d.id !== t.device }; })]} />
+      {t.from && <Hint>A light of a composition: its name and colour are set there, in the Studio.</Hint>}
+      <Part label="Drives">
+        {/* A composition's light: the composition's device until this flow picks another one, for itself only (#709). */}
+        <Choices value={(t.from ? own : t.device) ?? ""} onChange={(id) => onChange((x) => setTrackDevice(x, id || null))} options={[{ value: "", label: !t.from ? "Nothing yet" : t.base ? `As the composition (${nameOf(t.base)})` : "As the composition (no device)" },
+          ...(own && !fits.some((d) => d.id === own) ? [{ value: own, label: nameOf(own) }] : []),
+          ...fits.filter((d) => !t.from || d.id !== t.base).map((d) => { const by = tracks.find((x) => x.id !== t.id && x.device === d.id && !x.muted); return { value: d.id, label: by ? `${d.name} · on ${called(by)}` : d.name, disabled: !!by && d.id !== t.device }; })]} />
         {!fits.length && <Hint>No device of this model yet: add one in Hardware.</Hint>}
-      </Part>}
+        {own && <Hint>Picked in this flow only: the composition and other flows keep theirs.</Hint>}
+      </Part>
       <Toggle label="Muted" meta="Left out of playback and Live; its device is free for another track" value={!!t.muted} onChange={(on) => onChange((x) => setTrackFlag(x, "muted", on))} />
       <Toggle label="Solo" meta="Only soloed tracks are driven, the flow's other lights are dark" value={!!t.solo} onChange={(on) => onChange((x) => setTrackFlag(x, "solo", on))} />
       {m?.type === "light" && <>

@@ -6,7 +6,7 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { AppIcon, Badge, BatteryBar, Button, ConnectionMark, Icon, Popover, Select, cx, useMarquee, useView, type Slate } from "@openclapper/design";
 import { compareNames, effectName, fixtureKind, linkGlance, modelOf, powerGlance, type FixtureLive } from "@openclapper/ext-hardware";
-import { clashes, effectRuns, fmtOffset, fmtSeconds, ownLevel, setTrackFlag, silences, groupLinks, moveTracks, mutedOf, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep, type Silence } from "@openclapper/ext-flows";
+import { ownDevice, setTrackDevice, clashes, effectRuns, fmtOffset, fmtSeconds, ownLevel, setTrackFlag, silences, groupLinks, moveTracks, mutedOf, type TrackMove, GROUP_NAME_MAX, NATIVE_FADES, playedKeyframes, sampleTrack, snap, snapLevel, SNAP_MS, START_KEYFRAME, TRACK_COLORS, type Flow, type FlowGroup, type FlowMarker, type FlowTrack, type Keyframe, type LevelStep, type Silence } from "@openclapper/ext-flows";
 import type { FileRec } from "../../api";
 import { graphPoints, keyframeLevel, lightColour, runShapes, shortLabel, type FlowView } from "./view";
 import { Draft } from "./draft";
@@ -430,6 +430,10 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
   const taken = new Set(flow.tracks.filter((t) => t.id !== tr.id && t.device && !t.muted).map((t) => t.device!));
   const options = p.devices.filter((d) => (d.body as { model?: unknown }).model === tr.model && !taken.has(d.id)).sort((a, b) => compareNames(a.name, b.name)).map((d) => ({ value: d.id, label: d.name }));
   const missing = tr.device && !options.some((o) => o.value === tr.device) ? [{ value: tr.device, label: p.devices.find((d) => d.id === tr.device)?.name ?? "A device that is gone" }] : [];
+  // A composition's light has the composition's device until the flow picks another one, for this flow only (#709).
+  const own = ownDevice(tr), baseName = tr.base ? p.devices.find((d) => d.id === tr.base)?.name ?? "a device that is gone" : null;
+  const listed = tr.from ? [{ value: "", label: baseName ? `${baseName} · as the composition` : "No device in the composition" }, ...[...missing, ...options].filter((o) => o.value !== tr.base)]
+    : [{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options];
   // The device at a glance (#426): its connection, and the battery it runs on or the socket.
   const dev = tr.device ? p.devices.find((d) => d.id === tr.device) : undefined;
   const link = dev ? linkGlance(dev, p.liveOf(dev.id), p.proxy) : null;
@@ -483,9 +487,8 @@ function TrackRow(p: LanesProps & { tr: FlowTrack; pos: (t: number) => string; l
             <MuteSolo tr={tr} locked={p.locked} onTrack={(fn) => p.onTrack(tr.id, fn)} />
           </div>
           <button type="button" className="fl-label__kind" title="Open the track's panel" onClick={() => p.onPickTrack(tr.id)}>{model ? `${model.brand} ${model.model}` : tr.model}{tr.on ? ` · ${p.nameOf(tr.on)}` : ""}{onStages(flow, tr.id)}<Icon name="chevron-right" size={10} /></button>
-          {tr.from ? <span className="fl-label__device">{tr.device ? dev?.name ?? "Device gone" : <><Icon name="ban" size={12} />No device: set in the composition</>}</span> : <Select size="sm" aria-label={`Device for ${tr.name}`} value={tr.device ?? ""} disabled={p.locked}
-            onChange={(id: string) => p.onTrack(tr.id, (t) => ({ ...t, device: id || null }))}
-            options={[{ value: "", label: model ? `No ${model.model} assigned` : "Not assigned" }, ...missing, ...options]} />}
+          <Select size="sm" aria-label={`Device for ${tr.name}`} value={(tr.from ? own : tr.device) ?? ""} disabled={p.locked} onChange={(id: string) => p.onTrack(tr.id, (t) => setTrackDevice(t, id || null))} options={listed} />
+          {own && <span className="fl-label__device" title={`This flow has its own device for it. The composition has ${baseName ?? "none"}.`}><span>Only here</span><Button size="sm" variant="quiet" icon="undo" disabled={p.locked} onClick={() => p.onTrack(tr.id, (t) => setTrackDevice(t, null))}>As the composition</Button></span>}
           {p.clash && <span className="fl-clash" title="Mute one of them, or give one another device"><Icon name="warning" size={12} />{dev?.name ?? "Its device"} is also on {p.clash.map((t) => `“${t.name}”${t.from && placeOf(t) !== placeOf(tr) ? ` of “${p.nameOf(placeOf(t)!)}”` : ""}`).join(", ")}: not driven</span>}
           {link && power && <span className="fl-label__state">
             <ConnectionMark tone={link.tone} label={link.label} />
