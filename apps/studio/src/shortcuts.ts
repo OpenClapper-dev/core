@@ -68,6 +68,7 @@ export const SHORTCUTS = [
   { scope: "global", action: "back", keys: ["Escape"], info: true, label: "Close or back out one level; cancel a drag" },
   { scope: "global", action: "openPicker", keys: ["Alt+ArrowDown"], info: true, label: "In a date or time field: open the calendar or the times" },
   { scope: "global", action: "reorder", keys: ["Alt+Arrows"], display: "Alt+← → ↑ ↓", info: true, label: "Move the focused item of a list one place (cards that wrap also a row up or down)" },
+  { scope: "global", action: "rowMenu", keys: ["Shift+F10", "ContextMenu"], display: "Shift+F10", info: true, label: "The menu of the selected row, card or icon, as a right-click on it (the menu key too)" },
 
   // ---- Windows (the desktop shell)
   { scope: "wm", action: "next", keys: ["Mod+`", "Mod+Alt+PageDown"], label: "Next window" },
@@ -126,6 +127,7 @@ export const SHORTCUTS = [
   { scope: "bin", action: "all", keys: ["Mod+a"], label: "Select everything listed" },
   { scope: "bin", action: "restore", keys: ["r"], label: "Restore the selected entries (or double-click one)" },
   { scope: "bin", action: "purge", keys: ["Delete"], label: "Delete the selected entries for good" },
+  { scope: "bin", action: "menu", keys: ["Right-click"], info: true, label: "On an entry: restore, delete for good" },
 
   // ---- Photo
   { scope: "photo", action: "prev", keys: ["ArrowLeft"], label: "Previous photo" },

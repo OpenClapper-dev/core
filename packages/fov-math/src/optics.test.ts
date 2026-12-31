@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { aspectFrame, opticsFrame, opticsView } from "./optics.ts";
+import { aspectFrame, opticsFrame, opticsView, ratioText, sizeText } from "./optics.ts";
 
 const close = (a: number, b: number, eps = 0.01) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
 
@@ -47,4 +47,9 @@ test("an aspect frame keeps its ratio on the photo and stays inside", () => {
   close((a.w * 4 / 3) / a.h, 2.39);
   const tall = aspectFrame(1 / 2, 1, 16 / 9);
   close(tall.h, 1);
+});
+
+test("a ratio and a size read with two decimals at most, without zeros at the end", () => {
+  assert.deepEqual([16 / 9, 4 / 3, 2, 2.39, 1.85, 2.3999, 1.996].map(ratioText), ["1.78:1", "1.33:1", "2:1", "2.39:1", "1.85:1", "2.4:1", "2:1"]);
+  assert.equal(sizeText([23.1, 12.99375]), "23.1 × 12.99 mm");
 });

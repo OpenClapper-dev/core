@@ -16,6 +16,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Esc | Close or back out one level; cancel a drag |
 | Alt + ↓ | In a date or time field: open the calendar or the times |
 | Alt + ← → ↑ ↓ | Move the focused item of a list one place (cards that wrap also a row up or down) |
+| Shift + F10 | The menu of the selected row, card or icon, as a right-click on it (the menu key too) |
 
 ## Windows (always live, like Everywhere)
 
@@ -112,6 +113,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + A | Select everything listed |
 | R | Restore the selected entries (or double-click one) |
 | Del | Delete the selected entries for good |
+| Right-click | On an entry: restore, delete for good |
 
 ## Photo
 

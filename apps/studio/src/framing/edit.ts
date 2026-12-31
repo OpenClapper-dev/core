@@ -1,6 +1,6 @@
 // What the framing mode does to a frame (docs/features/media.md, "Framing"): new ones, moving, resizing, naming. Pure.
 // Boxes are in px of the photo, as the drawing module calculates; frames are stored in fractions of it.
-import { DELIVERIES, type PhotoView } from "@openclapper/fov-math";
+import { DELIVERIES, ratioText, type PhotoView } from "@openclapper/fov-math";
 import { keepOnPhoto, MIN_FRAME, photoAspect, throughFrame, type FramedPhoto, type PhotoFrame, type PresetBody } from "@openclapper/model";
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -14,7 +14,7 @@ export const resizable = (f: PhotoFrame) => f.kind === "aspect" || f.kind === "r
 
 /** The name a frame gets by itself: it goes on following what the frame is until somebody names it. */
 export const autoName = (f: Pick<PhotoFrame, "kind" | "focal" | "aspect">): string =>
-  f.kind === "rect" ? "Rectangle" : f.kind === "aspect" ? DELIVERIES.find((d) => Math.abs(d.ratio - (f.aspect ?? 0)) < 0.001)?.label ?? `${Number((f.aspect ?? 1).toFixed(2))}:1` : `${f.focal} mm`;
+  f.kind === "rect" ? "Rectangle" : f.kind === "aspect" ? DELIVERIES.find((d) => Math.abs(d.ratio - (f.aspect ?? 0)) < 0.001)?.label ?? ratioText(f.aspect ?? 1) : `${f.focal} mm`;
 
 /** A frame with some of its values changed; its name follows while it is the automatic one. */
 export function changed(photo: Photo, f: PhotoFrame, c: Partial<PhotoFrame>, presets: Presets): PhotoFrame {

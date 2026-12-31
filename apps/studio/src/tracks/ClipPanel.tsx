@@ -4,6 +4,7 @@
 import type { ComponentChildren } from "preact";
 import { AppIcon, Button, Checkbox, ColorChooser, colorCss, cx, NumberInput, NumberSlider, Popover, PropertyLine, PropertySection, Segmented, Select, Switch, TextInput } from "@openclapper/design";
 import { ColourButton, DrawInspector } from "@openclapper/draw";
+import { ratioText } from "@openclapper/fov-math";
 import { chaptersOf, clipOf, CLIP_MS, CLIP_SIZE, describePhotoFrame, endOf, framesOf, keyAt, keysOf, keyTimes, lengthOf, partLabel, roomOf, trackOf, trimClip, valueAt, type Clip, type Colour, type KeyProp } from "@openclapper/model";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
@@ -92,7 +93,7 @@ function StageSection({ ed }: { ed: Editor }) {
   const set = (v: Partial<typeof ed.body.stage>) => ed.doc.change((b) => ({ ...b, stage: { ...b.stage, ...v } }));
   return (
     <PropertySection title="Stage" icon="aspect">
-      <PropertyLine label="Shape"><Select size="sm" disabled={off} value={known ? String(known[1]) : "own"} onChange={(v) => { if (v !== "own") set({ aspect: Number(v) }); }} options={[...(known ? [] : [{ value: "own", label: `${Math.round(aspect * 100) / 100}:1` }]), ...ASPECTS.map(([label, v]) => ({ value: String(v), label }))]} /><NumberInput size="sm" className="dr-px" commitOnBlur disabled={off} unit=":1" aria-label="Width over height" value={Math.round(aspect * 1000) / 1000} min={0.1} max={10} step={0.05} onChange={(v) => set({ aspect: v })} /></PropertyLine>
+      <PropertyLine label="Shape"><Select size="sm" disabled={off} value={known ? String(known[1]) : "own"} onChange={(v) => { if (v !== "own") set({ aspect: Number(v) }); }} options={[...(known ? [] : [{ value: "own", label: ratioText(aspect) }]), ...ASPECTS.map(([label, v]) => ({ value: String(v), label }))]} /><NumberInput size="sm" className="dr-px" commitOnBlur disabled={off} unit=":1" aria-label="Width over height" value={Math.round(aspect * 1000) / 1000} min={0.1} max={10} step={0.05} onChange={(v) => set({ aspect: v })} /></PropertyLine>
       <PropertyLine label="Behind"><span inert={off || undefined}><ColourButton value={color} label="Colour behind everything" draw={ed.draw} onChange={(c) => set({ color: c })} /></span></PropertyLine>
       <PropertyLine label="Lasts"><span className="oc-num">{time(lengthOf(ed.body))}</span></PropertyLine>
     </PropertySection>

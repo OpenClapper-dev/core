@@ -38,12 +38,12 @@ export function DeviceBadge({ icon, color, size = 20, label, className }: { icon
  * One device across the full width (U6, Devices as cards): who it is with its type's colour, its connection and
  * battery, and beside that what it exposes, ready to use (`children`). `off`: asleep or not reachable.
  */
-export function DeviceCard({ icon, color, name, sub, connection, battery, off, selected, onOpen, actions, children, className }: {
+export function DeviceCard({ icon, color, name, sub, connection, battery, off, selected, onOpen, onContextMenu, actions, children, className }: {
   icon: IconName; color: number; name: ComponentChildren; sub?: ComponentChildren; connection: ComponentChildren; battery?: ComponentChildren;
-  off?: boolean; selected?: boolean; onOpen?: () => void; actions?: ComponentChildren; children?: ComponentChildren; className?: string;
+  off?: boolean; selected?: boolean; onOpen?: () => void; /** The card's menu: what `actions` offers. */ onContextMenu?: (e: MouseEvent) => void; actions?: ComponentChildren; children?: ComponentChildren; className?: string;
 }) {
   return (
-    <section className={cx("oc-device", off && "is-off", selected && "is-current", className)} style={{ "--c": `var(--cat-${color})` }}>
+    <section className={cx("oc-device", off && "is-off", selected && "is-current", className)} style={{ "--c": `var(--cat-${color})` }} onContextMenu={onContextMenu}>
       <div className="oc-device__who" onClick={onOpen} role={onOpen ? "button" : undefined} tabIndex={onOpen ? 0 : undefined} onKeyDown={(e) => { if (onOpen && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onOpen(); } }}>
         <DeviceBadge icon={icon} color={color} size={32} />
         <span className="oc-device__name"><strong>{name}</strong>{sub && <small>{sub}</small>}</span>

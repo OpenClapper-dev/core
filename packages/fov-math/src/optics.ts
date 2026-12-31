@@ -84,6 +84,12 @@ export const FORMATS: readonly { group: string; name: string; w: number; h: numb
 export const PRIMES: readonly number[] = [12, 14, 16, 18, 20, 21, 24, 25, 27, 28, 32, 35, 40, 50, 65, 75, 85, 90, 100, 135];
 /** Squeeze factors on offer; free entry allowed. */
 export const SQUEEZES: readonly number[] = [1, 1.25, 1.33, 1.5, 1.6, 1.8, 2];
+/** A measure or factor of the optics as text: two decimals at most, without zeros at the end ("23.1", "1.33"). */
+export const figureText = (n: number): string => String(Number(n.toFixed(2)));
+/** A ratio of width to height as text ("1.78:1", "2:1"): every place that shows one uses this. */
+export const ratioText = (n: number): string => `${figureText(n)}:1`;
+/** A format's size as text: "23.1 × 12.99 mm". */
+export const sizeText = ([w, h]: readonly [number, number]): string => `${figureText(w)} × ${figureText(h)} mm`;
 /** Delivery aspects on offer; free entry allowed. */
 export const DELIVERIES: readonly { label: string; ratio: number }[] = [
   { label: "2.39:1", ratio: 2.39 }, { label: "2:1", ratio: 2 }, { label: "1.85:1", ratio: 1.85 }, { label: "16:9", ratio: 16 / 9 }, { label: "4:3", ratio: 4 / 3 }, { label: "1:1", ratio: 1 },

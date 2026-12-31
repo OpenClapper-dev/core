@@ -2,7 +2,7 @@
 import { useState } from "preact/hooks";
 import { Button, colorCss, cx, Icon, moved, NameEdit, NumberInput, NumberSlider, PropertyLine, PropertyRow, PropertySection, Segmented, Select, Switch, TextInput, useNameClick, useSort, type MenuItemData } from "@openclapper/design";
 import { ColourButton } from "@openclapper/draw";
-import { DELIVERIES, FORMATS, PRIMES, SQUEEZES } from "@openclapper/fov-math";
+import { DELIVERIES, figureText, FORMATS, PRIMES, ratioText, sizeText, SQUEEZES } from "@openclapper/fov-math";
 import { describePhotoFrame, focalsOf, takenFrameOf, TAKEN, throughFrame, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import { contextMenu } from "../hosts";
 import type { Preset } from "../optics";
@@ -47,7 +47,7 @@ export function FramesPanel({ photo, draft, frames, presets, sel, naming, acts, 
   const sort = useSort("y", (from, to) => draft.change((d) => ({ ...d, frames: moved(d.frames, from, to) })));
   const click = useNameClick((id) => { if (id !== TAKEN) acts.rename(id); });
   const row = (f: PhotoFrame) => {
-    const t = throughFrame(photo, f, map), taken = f.id === TAKEN, what = taken ? "When taken" : f.kind === "preset" && f.preset ? nameOf(f.preset) ?? "A preset that is gone" : f.kind === "free" ? `Free-form · ${f.format?.[0]} × ${f.format?.[1]} mm` : f.kind === "rect" ? describePhotoFrame(f, photo) : "Aspect ratio";
+    const t = throughFrame(photo, f, map), taken = f.id === TAKEN, what = taken ? "When taken" : f.kind === "preset" && f.preset ? nameOf(f.preset) ?? "A preset that is gone" : f.kind === "free" ? `Free-form${f.format ? ` · ${sizeText(f.format)}` : ""}` : f.kind === "rect" ? describePhotoFrame(f, photo) : "Aspect ratio";
     return (
       <div className={cx("dr-row fr-row", sel === f.id && "is-current", (!f.visible || !t) && "is-hidden")} onClick={(e) => { click(e, f.id, sel === f.id); acts.pick(f.id); }} onContextMenu={(e) => frameMenu(e, f, acts)}>
         {taken ? <Icon name="camera" /> : <i className="fr-dot" style={{ background: colorCss(f.color) }} />}
@@ -72,7 +72,7 @@ export function FramesPanel({ photo, draft, frames, presets, sel, naming, acts, 
   );
 }
 
-const optics = (b: Pick<PresetBody, "format" | "multiplier" | "squeeze" | "delivery">) => `${b.format[0]} × ${b.format[1]} mm${b.multiplier !== 1 ? ` · ×${b.multiplier}` : ""}${b.squeeze > 1 ? ` · ${b.squeeze}× squeeze` : ""}${b.delivery ? ` · ${Number(b.delivery.toFixed(2))}:1` : ""}`;
+const optics = (b: Pick<PresetBody, "format" | "multiplier" | "squeeze" | "delivery">) => `${sizeText(b.format)}${b.multiplier !== 1 ? ` · ×${figureText(b.multiplier)}` : ""}${b.squeeze > 1 ? ` · ${figureText(b.squeeze)}× squeeze` : ""}${b.delivery ? ` · ${ratioText(b.delivery)}` : ""}`;
 
 /** The selected frame, to change it; the one the photo was taken with to read. */
 export function FrameProperties({ photo, f, presets, acts, draft }: { photo: Photo; f: PhotoFrame; presets: readonly Preset[]; acts: FrameActs; draft: FramesDraft }) {
@@ -132,7 +132,7 @@ export function FrameProperties({ photo, f, presets, acts, draft }: { photo: Pho
           <PropertyRow label="Primes"><Focals list={PRIMES} now={f.focal} onPick={(focal) => set({ focal })} /></PropertyRow>
           <PropertyRow label="Multiplier"><NumberInput size="sm" aria-label="Multiplier" value={f.multiplier ?? 1} step={0.01} min={0.2} max={5} commitOnBlur onChange={(multiplier) => set({ multiplier })} /></PropertyRow>
           <PropertyRow label="Squeeze"><Select size="sm" value={String(f.squeeze ?? 1)} onChange={(v) => set({ squeeze: Number(v) })} options={[...new Set([...SQUEEZES, f.squeeze ?? 1])].map((s) => ({ value: String(s), label: s === 1 ? "Spherical" : `${s}×` }))} /></PropertyRow>
-          <PropertyRow label="Delivery"><Select size="sm" value={f.delivery ? String(f.delivery) : ""} onChange={(v) => set({ delivery: v ? Number(v) : null })} options={[{ value: "", label: "As the camera sees" }, ...DELIVERIES.map((a) => ({ value: String(a.ratio), label: a.label })), ...(f.delivery && !DELIVERIES.some((a) => a.ratio === f.delivery) ? [{ value: String(f.delivery), label: `${Number(f.delivery.toFixed(2))}:1` }] : [])]} /></PropertyRow>
+          <PropertyRow label="Delivery"><Select size="sm" value={f.delivery ? String(f.delivery) : ""} onChange={(v) => set({ delivery: v ? Number(v) : null })} options={[{ value: "", label: "As the camera sees" }, ...DELIVERIES.map((a) => ({ value: String(a.ratio), label: a.label })), ...(f.delivery && !DELIVERIES.some((a) => a.ratio === f.delivery) ? [{ value: String(f.delivery), label: ratioText(f.delivery) }] : [])]} /></PropertyRow>
         </>
       )}
       {f.kind === "aspect" && (

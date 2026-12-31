@@ -21,7 +21,7 @@ export interface ListRowProps extends Omit<JSX.HTMLAttributes<HTMLLIElement>, "i
 
 export function ListRow({ icon, leading, meta, trailing, chevron, selected, cursor, disabled, size = "md", children, className, ...rest }: ListRowProps) {
   return (
-    <li role="option" aria-selected={!!selected} aria-disabled={disabled || undefined} tabIndex={disabled ? undefined : -1}
+    <li role="option" aria-selected={!!selected} aria-disabled={disabled || undefined} tabIndex={disabled ? undefined : -1} data-menurow={rest.onContextMenu ? "" : undefined}
       className={cx("oc-row", size !== "md" && "oc-row--" + size, selected && "is-selected", cursor && "is-cursor", className)} {...rest}>
       {leading}{icon && <Icon name={icon} />}
       <span className="oc-row__main">{children}</span>

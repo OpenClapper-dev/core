@@ -75,7 +75,7 @@ export function FileCard({ name, own: ownName, query = "", meta, art, picture, b
   };
   const shown = scrub && over ? over.at(scrub.k) : scrub && stack ? <img src={stack.srcs[scrub.i]} alt="" draggable={false} /> : art;
   return (
-    <div role="option" tabIndex={0} aria-selected={!!selected}
+    <div role="option" tabIndex={0} aria-selected={!!selected} data-menurow={rest.onContextMenu ? "" : undefined}
       className={cx("oc-filecard", selected && "is-selected", dropTarget && "is-drop", stack && "is-stack", tint && `oc-filecard--${mark}`, className)}
       style={tint ? { ...(typeof style === "object" ? style : {}), "--oc-coll": tint } : style} onDblClick={onOpen} {...rest}>
       <span className={cx("oc-filecard__art", picture && "oc-filecard__art--picture")} onMouseMove={move} onMouseLeave={() => setScrub(null)}>

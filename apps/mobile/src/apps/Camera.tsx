@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { Camera as VisionCamera, CommonResolutions, useCameraDevices, useCameraPermission, usePhotoOutput } from "react-native-vision-camera";
-import { DELIVERIES, FORMATS, PRIMES, opticsFrame } from "@openclapper/fov-math";
+import { DELIVERIES, FORMATS, PRIMES, opticsFrame, ratioText, sizeText } from "@openclapper/fov-math";
 import { CONTROLS, focalsOf, REFERENCE_STEPS, type Bar, type ControlId, type Distribution, type Edge, type LayoutBody, type LayoutItem, type PresetBody } from "@openclapper/model";
 import { measureCamera, useLensSet } from "../device";
 import type { Lens } from "../lenses";
@@ -155,7 +155,7 @@ function Camera({ active }: { active: boolean }) {
     switch (c) {
       case "read-project": return project ? { text: project.name } : null;
       case "read-lens": return lens ? { text: lens.focal35 ? `${lensLabel(lens)}${names === "focal" ? " mm" : ""} · ${Math.round(lens.focal35)} mm eq.` : lensLabel(lens) } : null;
-      case "read-frame": return frame ? { text: frame.kind === "aspect" ? `${Number(frame.aspect.toFixed(2))}:1` : `${frame.kind === "preset" ? `${libraryFile(frame.preset)?.name ?? "Preset"} · ` : ""}${frame.focal} mm${tg.upright ? " · upright" : ""}` } : null;
+      case "read-frame": return frame ? { text: frame.kind === "aspect" ? ratioText(frame.aspect) : `${frame.kind === "preset" ? `${libraryFile(frame.preset)?.name ?? "Preset"} · ` : ""}${frame.focal} mm${tg.upright ? " · upright" : ""}` } : null;
       case "read-fov": return view ? { text: `${Math.round(view.horizontal)}° × ${Math.round(view.vertical)}°` } : null;
       case "read-collection": return mode ? { text: `${mode.name} · ${mode.count}` } : null;
       case "read-folder": return { text: folder ? libraryFile(folder) ? fileNames.label(libraryFile(folder)!) : "A folder" : "Top level" };
@@ -371,7 +371,7 @@ function FrameSheet({ project, current, presets, onClose }: { project: string; c
       <SheetList>
         {current && <ListRow icon="close" title="No frame" trailing={null} onPress={() => pick(null)} />}
         {tab === "preset" && (live.length ? live.map(([id, b]) => (
-          <ListRow key={id} icon="lens" title={libraryFile(id)?.name ?? "Preset"} meta={`${b.format[0]} × ${b.format[1]} mm · ${b.lenses.kind === "primes" ? b.lenses.primes.join(", ") : `${b.lenses.from}–${b.lenses.to}`} mm`} selected={current?.kind === "preset" && current.preset === id} trailing={null}
+          <ListRow key={id} icon="lens" title={libraryFile(id)?.name ?? "Preset"} meta={`${sizeText(b.format)} · ${b.lenses.kind === "primes" ? b.lenses.primes.join(", ") : `${b.lenses.from}–${b.lenses.to}`} mm`} selected={current?.kind === "preset" && current.preset === id} trailing={null}
             onPress={() => pick({ kind: "preset", preset: id, focal: current?.kind === "preset" && current.preset === id ? current.focal : focalsOf(b.lenses)[0] })} />
         )) : <Block><Hint>No optics presets in this project yet. They are made in the Studio (Optics presets).</Hint></Block>)}
         {tab === "free" && (

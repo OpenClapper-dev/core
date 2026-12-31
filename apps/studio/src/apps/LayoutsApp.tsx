@@ -4,8 +4,9 @@
 // or over it. Controls are dragged within a bar and across bars, in the preview and in the Bars panel. A connected
 // phone can show the layout live while it is changed (the phone link's `layout` channel).
 import "../layouts/layouts.css";
+import type { RefObject } from "preact";
 import { createPortal } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import {
   BAR_GAP, Banner, Badge, Button, CameraButton, Checkbox, DropdownMenu, Icon, List, ListRow, PropertyList, PropertyRow, PropertySection, SavedMark, Segmented, Select, Shutter, Spinner, Switch, TextInput,
   cx, dragKind, dragThing, insertAt, layerOf, useDropTargets, type DockPanel, type Dragged, type IconName,
@@ -20,7 +21,8 @@ import type { FileRec } from "../api";
 import { kindOf } from "../fileKinds";
 import * as store from "../files";
 import { confirm, contextMenu, toastError } from "../hosts";
-import { fileCommands, Frame } from "../Frame";
+import { fileCommands, Frame, useRowMenu } from "../Frame";
+import { useNaming } from "../naming";
 import { usePanels } from "../panels";
 import { useAppView } from "../prefs";
 import { sendLink, usePhoneLink } from "../phoneLink";
@@ -44,16 +46,18 @@ export function LayoutsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const { files } = store.useRoot("home");
   const [cur, setCur] = useState<string>(() => win.resource?.id ?? "viewfinder");
   useEffect(() => { setTitle("Camera layouts"); setRoute(cur); }, [cur]);
+  // Here, not in the editor: that one is built anew for the layout a right-click selects.
+  const rows = useRowMenu(), list = useRef<HTMLDivElement>(null), naming = useNaming(list, useMemo(() => store.byId(files ?? []), [files]), () => {});
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
   const layouts = files.filter((f) => f.type === "layout").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   // Phones and tablets only: the hardware extension's lights and transmitters are device files too, without a camera (#426).
   const devices = files.filter((f) => f.type === "device" && ["phone", "tablet"].includes(String((f.body as { kind?: unknown }).kind)));
   const file = isBuiltinLayout(cur) ? null : layouts.find((l) => l.id === cur) ?? null;
   const id = isBuiltinLayout(cur) || file ? cur : "viewfinder";
-  return <Editor key={id} id={id} file={file} layouts={layouts} devices={devices} onPick={setCur} projectId={projectId} />;
+  return <Editor key={id} id={id} file={file} layouts={layouts} devices={devices} onPick={setCur} projectId={projectId} rows={rows} list={list} naming={naming} />;
 }
 
-function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string; file: FileRec | null; layouts: FileRec[]; devices: FileRec[]; onPick: (id: string) => void; projectId: string }) {
+function Editor({ id, file, layouts, devices, onPick, projectId, rows, list, naming }: { rows: ReturnType<typeof useRowMenu>; list: RefObject<HTMLDivElement>; naming: ReturnType<typeof useNaming>; id: string; file: FileRec | null; layouts: FileRec[]; devices: FileRec[]; onPick: (id: string) => void; projectId: string }) {
   const builtin = isBuiltinLayout(id) ? BUILTIN_LAYOUTS[id] : null;
   const locked = !!builtin;
   const [body, setBody] = useState<LayoutBody>(() => (builtin ? copyLayout(builtin.body) : (file!.body as unknown as LayoutBody)));
@@ -254,10 +258,10 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const dockPanels: DockPanel[] = [
     { id: "list", title: "Layouts", icon: "camera-layout", actions: <div className="lay-pad lay-row"><Button size="sm" icon="plus" onClick={() => void duplicate(BUILTIN_LAYOUTS.viewfinder.body, "Viewfinder")}>New layout</Button></div>, body: (
       <>
-        <List>
-          {(["camera", "viewfinder"] as const).map((b) => <ListRow key={b} size="lg" icon="lock" selected={id === b} meta="Built in" onClick={() => onPick(b)}>{BUILTIN_LAYOUTS[b].name}</ListRow>)}
-          {layouts.map((l) => <ListRow key={l.id} size="lg" icon="camera-layout" selected={id === l.id} meta={devices.find((d) => d.id === (l.body as unknown as LayoutBody | undefined)?.device)?.name ?? "Any device"} onClick={() => onPick(l.id)}>{l.name}</ListRow>)}
-        </List>
+        <div ref={list}><List>
+          {(["camera", "viewfinder"] as const).map((b) => <ListRow key={b} size="lg" icon="lock" selected={id === b} meta="Built in" onClick={() => onPick(b)} onContextMenu={(e) => rows.open(e, () => onPick(b))}>{BUILTIN_LAYOUTS[b].name}</ListRow>)}
+          {layouts.map((l) => <ListRow key={l.id} size="lg" icon="camera-layout" selected={id === l.id} meta={devices.find((d) => d.id === (l.body as unknown as LayoutBody | undefined)?.device)?.name ?? "Any device"} data-file-id={l.id} onClick={() => onPick(l.id)} onContextMenu={(e) => rows.open(e, () => onPick(l.id))}>{naming.edit(l) ?? l.name}</ListRow>)}
+        </List></div>
         <p className="lay-note">Yours in every project. A device picks its layout on the phone or in Devices.</p>
       </>
     ) },
@@ -302,7 +306,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
   const as = [{ value: "", label: ownDevice }, ...devices.filter((d) => d.id !== body.device).map((d) => ({ value: d.id, label: d.name }))], withs = [{ value: "", label: "Sample focal lengths" }, ...presets.map((p) => ({ value: p.id, label: p.name }))];
   const menus: CommandMenu[] = [
     { id: "file", label: "File", entries: [
-      { id: "reset", label: "Reset to the Viewfinder", icon: "undo", disabled: locked, run: () => change({ ...copyLayout(BUILTIN_LAYOUTS.viewfinder.body), device: body.device }) },
+      { id: "reset", label: "Reset to the Viewfinder", icon: "undo", disabled: locked, row: true, run: () => change({ ...copyLayout(BUILTIN_LAYOUTS.viewfinder.body), device: body.device }) },
       ...fileCommands({ duplicate: () => void duplicate(body, name), bin: locked ? undefined : () => void remove() }),
     ] },
     { id: "edit", label: "Edit", entries: EDGES.map(([e, x]) => ({ id: `bar-${e}`, label: `Add a bar at the ${x.toLowerCase()}`, disabled: locked, run: () => addBar(e) })) },
@@ -323,7 +327,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId }: { id: string;
     </span>
   );
   return (
-    <Frame app="layouts" slate={{ kind: "file", ...kindOf("layout") }} name={name} onRename={file ? (to) => store.rename(file, to) : undefined} menus={menus}
+    <Frame app="layouts" slate={{ kind: "file", ...kindOf("layout") }} name={name} onRename={file ? (to) => store.rename(file, to) : undefined} menus={menus} rows={{ ...rows, rename: file ? () => naming.rename(file) : undefined }}
       lock={locked ? <Badge icon="lock">Built in, read-only</Badge> : undefined}
       saved={locked ? undefined : <SavedMark state={status === "invalid" ? "unsaved" : status === "waiting" ? "changed" : "saved"} />}
       bar={["as", "with", "grid", BAR_GAP, "turned", "live"]}

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { BAR_GAP, colorCss, commandsOf, cx, dockShow, EmptyState, PropertyList, SavedMark, Segmented, type Command, type CommandMenu, type DockSheets, type MenuEntry } from "@openclapper/design";
 import { newId } from "@openclapper/draw";
+import { ratioText } from "@openclapper/fov-math";
 import { focalsOf, framesOf, keepOnPhoto, photoAspect, TAKEN, type PhotoFrame, type PresetBody } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { count } from "../count";
@@ -184,7 +185,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
             panes.length ? <div className="fr-compare" style={{ "--cols": cols }}>
               {panes.map((t) => (
                 <button type="button" key={t.frame.id} className={cx("fr-pane", sel === t.frame.id && "is-current")} aria-pressed={sel === t.frame.id} onClick={() => pick(sel === t.frame.id ? null : t.frame.id)}>
-                  <header><i className="fr-dot" style={{ background: colorCss(t.frame.color) }} /><strong>{t.frame.name}</strong>{(t.view || t.frame.kind === "rect") && <small>{t.view ? `${t.view.horizontal.toFixed(0)}° × ${t.view.vertical.toFixed(0)}°` : `${Number(t.aspect.toFixed(2))}:1`}</small>}</header>
+                  <header><i className="fr-dot" style={{ background: colorCss(t.frame.color) }} /><strong>{t.frame.name}</strong>{(t.view || t.frame.kind === "rect") && <small>{t.view ? `${t.view.horizontal.toFixed(0)}° × ${t.view.vertical.toFixed(0)}°` : ratioText(t.aspect)}</small>}</header>
                   <span className="fr-pane__fit"><CropView src={src} through={t} /></span>
                 </button>
               ))}

@@ -38,7 +38,7 @@ export function FileTile({ name, own, kind = "file", view = "icon", icon, src, m
   // Not a button meanwhile: a button takes the space bar from a field inside it.
   if (nameEdit) return <div className={cx(cls, "is-edited")}>{picture}{nameEdit}</div>;
   return (
-    <button type="button" aria-pressed={selected == null ? undefined : !!selected} className={cls} {...rest}>
+    <button type="button" aria-pressed={selected == null ? undefined : !!selected} className={cls} data-menurow={rest.onContextMenu ? "" : undefined} {...rest}>
       {picture}
       <span className="oc-file__name" data-filename title={own ? `${name} · ${own}` : name}>{name}</span>
       {meta && <span className="oc-file__meta">{meta}</span>}
