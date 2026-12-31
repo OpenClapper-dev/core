@@ -6,7 +6,7 @@ import { L } from "../../kit";
 const LABELS: Partial<Record<IconName, string>> = {
   "framing": "Frame lines, framing guide", "sensor-size": "Sensor size, crop", "focal-reducer": "Focal reducer, adapter",
   "light-fixture": "Light fixture on stand", "camera-layout": "Camera layout, control bars", "slate": "Slate, take",
-  "zebra": "Zebra, overexposure", "tracks": "Timeline: clips on two tracks", "keyframes": "Flow: keyframes and their curve", "collection": "Collection: photos one behind the other",
+  "zebra": "Zebra, overexposure", "tracks": "Timeline: clips on two tracks", "keyframes": "Flow: keyframes and their curve", "graph": "Graph: boxes and the lines between them", "collection": "Collection: photos one behind the other",
   "anamorphic": "Anamorphic desqueeze",
 };
 const CUSTOM = (Object.keys(GLYPHS) as IconName[]).filter((n) => GLYPHS[n][0] === "custom");

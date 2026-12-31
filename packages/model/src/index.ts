@@ -11,6 +11,7 @@ export * from "./exif.ts";
 export * from "./dates.ts";
 export * from "./properties.ts";
 export * from "./propertyChange.ts";
+export * from "./propertyGraph.ts";
 export * from "./filters.ts";
 export * from "./optics.ts";
 export * from "./objects.ts";

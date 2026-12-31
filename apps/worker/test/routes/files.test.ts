@@ -75,6 +75,18 @@ describe("settings pages (#426)", () => {
     await post(`/api/files/${page}/duplicate`, { id: uuid() }, 400);
   });
 
+  test("the page Properties keeps how the graph is laid out, and nothing else of a page changes (#731)", async () => {
+    await newProject();
+    const pages = (await ok<{ files: (FileOut & { body: { page: string } })[] }>(api(u.token, "GET", `/api/files?project_id=${project}&body=1&type=settings`))).files;
+    const idOf = (page: string) => pages.find((f) => f.body.page === page)!.id, id = idOf("properties"), graph = { at: { shot: { x: 12, y: -4 } }, folded: ["shot"] };
+    await put(id, { body: { page: "properties", graph } }, 200);
+    expect((await ok<{ file: { body: unknown; name: string } }>(api(u.token, "GET", `/api/files/${id}`))).file).toMatchObject({ name: "Properties", body: { page: "properties", graph } });
+    expect((await put(id, { body: { page: "general" } }, 400)).error).toMatch(/stays the page/);
+    expect((await put(id, { name: "Mine", body: { page: "properties" } }, 400)).error).toMatch(/kept by the server/);
+    expect((await put(id, { body: { page: "properties", graph: { at: { shot: 1 }, folded: [] } } }, 400)).error).toMatch(/graph\.at/);
+    expect((await put(idOf("general"), { body: { page: "general", graph } }, 400)).error).toMatch(/no "graph"/);
+  });
+
   test("a home gets its Settings folder and pages when it is first listed, once", async () => {
     const someone = await newUser();
     const list = async () => (await ok<{ files: (FileOut & { body: { page: string } })[] }>(api(someone.token, "GET", "/api/files?home=1&body=1"))).files;
