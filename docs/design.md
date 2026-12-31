@@ -81,6 +81,7 @@ Decided in #709. The glyphs are `packages/design/src/core/glyphs.ts`: Tabler's o
 | --- | --- | --- |
 | `tracks` (ours) | The timeline: app, file, master timeline, Tracks panel, clips | |
 | `keyframes` (ours) | A flow: app and file | |
+| `graph` (ours) | A graph as a view: the properties' in Settings | |
 | `collection` (ours) | A collection, and grouping into one | |
 | `bulb` | A light: "any light" of a shot list, Drive from here | Flows, Edit with AI… |
 | `layers` | The Layers panel | Collections |

@@ -16,6 +16,7 @@ import { BUILTIN_LAYOUTS, copyLayout, layoutError } from "./layout.ts";
 import { BREAKDOWN_LABELS, BREAKDOWN_TYPES, ELEMENT_TYPES } from "./breakdown.ts";
 import { emptyScript, forgetInScript, remapScript, scriptError, scriptRefs, type ScriptBody } from "./script.ts";
 import { defaultPattern, definitionError, MAX_DIGITS } from "./properties.ts";
+import { propertyGraphError } from "./propertyGraph.ts";
 import { deviceKind } from "./extensions.ts";
 import { emptyShotList, SHOT_ENTRIES, shotListError } from "./shotlist.ts";
 
@@ -167,14 +168,16 @@ export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "Gen
  * Customizations) in its Settings folder, a person's (Appearance, Account, Shortcuts) in their home's. The property
  * definitions and naming patterns stay files of their own in the Settings folder; the browser lists the pages only. It names its page; what the page sets
  * lives where it always did (the project, the preferences file, the account), so the file is how a
- * page is found, opened and pinned. Made by the server with the folder; never renamed or deleted.
+ * page is found, opened and pinned. Only Properties keeps something itself, how the project's graph is laid out
+ * (`graph`, propertyGraph.ts): the one part of a page a client changes. Made by the server with the folder; never renamed or deleted.
  */
 export const SETTINGS: FileType = {
   type: "settings", label: "Settings page", plural: "Settings pages", roots: ["project", "home"], onlyIn: "settings", made: "system", version: 1,
   empty: () => ({ page: "general" }),
   check(body) {
-    for (const k of Object.keys(body)) if (k !== "page") return `a settings page has no "${k}"`;
-    return typeof body.page === "string" && body.page in SETTINGS_PAGES ? null : "page is not a settings page";
+    for (const k of Object.keys(body)) if (k !== "page" && !(k === "graph" && body.page === "properties")) return `a settings page has no "${k}"`;
+    if (typeof body.page !== "string" || !(body.page in SETTINGS_PAGES)) return "page is not a settings page";
+    return body.graph === undefined ? null : propertyGraphError(body.graph);
   },
 };
 registerFileType(SETTINGS);

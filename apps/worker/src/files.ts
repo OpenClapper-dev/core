@@ -467,7 +467,9 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const stored = await findFile(ctx, fid, "editor");
     if (stored?.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     const t = typeOf(stored?.type ?? b.type);
-    if (t.made === "system") throw new HttpError(400, `a ${t.label.toLowerCase()} is made and kept by the server`);
+    // A settings page is the server's; only what the page keeps in its body changes (the graph of the properties).
+    const page = stored?.type === "settings" && b.body !== undefined && [b.name, b.container, b.refs].every((v) => v === undefined) ? parseBody(stored).page : undefined;
+    if (t.made === "system" && page === undefined) throw new HttpError(400, `a ${t.label.toLowerCase()} is made and kept by the server`);
     if (t.made && !stored) throw new HttpError(400, `a ${t.label.toLowerCase()} is made by ${t.made === "upload" ? "uploading it" : "registering itself"}`);
     if (t.made === "upload" && (b.body !== undefined || b.refs !== undefined)) throw new HttpError(400, `what a ${t.label.toLowerCase()} stores about itself cannot be changed`);
     if (stored && b.type !== undefined && b.type !== stored.type) throw new HttpError(400, "a file's type never changes");
@@ -514,6 +516,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
       if (!checked.ok) throw new HttpError(400, checked.error);
       save = { body: checked.body, version: checked.version, refs: b.refs !== undefined || !stored ? checked.refs : null };
     }
+    if (page !== undefined && save?.body.page !== page) throw new HttpError(400, "a settings page stays the page it is");
     if (save) await letGo(env, root, t, save);
     // Some references point only at certain types (a progression shows pictures only); a missing target is accepted.
     if (save?.refs && t.refTargets) await assertRefTargets(env, root, t, save.refs);
