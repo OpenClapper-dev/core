@@ -387,6 +387,25 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | --- | --- |
 | F2 | Rename the focused item of the content in place (a file made inside the shot, set or location) |
 
+## Properties (Settings, as a graph)
+
+| Keys | What |
+| --- | --- |
+| F2 | Rename the property in place (or double-click it) |
+| Del | Delete the property |
+| + | Zoom in |
+| - | Zoom out |
+| 0 | Show everything |
+| 1 | Zoom to 100 % |
+| Ctrl + wheel | Zoom at the pointer; the wheel alone moves the view, with Shift sideways |
+| ↑ / ↓ | From the head of a file type into its properties, and through them |
+| → | On a reference: to the file type it refers to |
+| ↵ / Space | Select the property; on the head of a file type (Enter): only its references, and back |
+| Alt + ↑ / Alt + ↓ | Move the property up or down among those of its file type |
+| Alt + ← → ↑ ↓ | On the head of a file type: move it |
+| Drag | A property: to another place, or onto another file type · the round port of a file type: a new reference · the end of the selected reference: to another file type · a head: move the file type |
+| Right-click | On a property or a file type: everything a drag does, and more |
+
 ## Flows (extension)
 
 | Keys | What |

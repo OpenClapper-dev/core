@@ -8,6 +8,7 @@ import { useUser } from "../user";
 import { useCatalogue } from "../props";
 import { NamingPage } from "./project/Naming";
 import { PropertiesPage } from "./project/Properties";
+import type { PropertiesView } from "./project/graph/view";
 import { ExtensionsPage } from "./project/Extensions";
 import "../catalogue.css";
 
@@ -23,7 +24,7 @@ const nameTaken = (e: unknown) => e instanceof ApiError && e.status === 409;
  * switching and managing projects; the property catalogue and the naming patterns
  * (docs/features/properties.md); the extensions switched on for it (docs/rewrite/08-extensions.md).
  */
-export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId: string; projectId: string }) {
+export function ProjectPage({ tab, winId, projectId, properties }: { tab: ProjectTab; winId: string; projectId: string; properties: PropertiesView }) {
   const { list } = useProjects();
   const user = useUser();
   const projects = list ?? [];
@@ -70,7 +71,7 @@ export function ProjectPage({ tab, winId, projectId }: { tab: ProjectTab; winId:
 
   return (
     <>
-      {tab === "properties" && <PropertiesPage projectId={projectId} files={catalogue.files} defs={catalogue.defs} />}
+      {tab === "properties" && <PropertiesPage key={projectId} projectId={projectId} files={catalogue.files} defs={catalogue.defs} view={properties} />}
       {tab === "naming" && <NamingPage projectId={projectId} patterns={catalogue.patterns} defs={catalogue.defs} />}
       {tab === "extensions" && current && <ExtensionsPage project={current} />}
       {/* Customizations (#426): how this project behaves for everyone in it; user policies join here later. */}
