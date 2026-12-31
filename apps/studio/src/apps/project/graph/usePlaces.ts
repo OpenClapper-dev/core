@@ -14,7 +14,7 @@ const NOTHING: PropertyGraph = { at: {}, folded: [] };
 export function usePlaces(files: readonly FileRec[] | null, narrowed: string | null) {
   const page = files?.find((f) => f.type === "settings" && f.body?.page === "properties");
   const [kept, change] = usePending((page?.body?.graph as PropertyGraph | undefined) ?? NOTHING);
-  // Places this window knows and the project does not (yet): those of a narrowed graph, and of someone who may not save.
+  // Places this window knows and the project does not (yet): those of a narrowed graph, and the first layout for someone who may not save it.
   const key = narrowed ?? "", [here, setHere] = useState<{ key: string; at: Places }>({ key, at: {} }), mine = here.key === key ? here.at : NOTHING.at;
   const at = useMemo(() => (narrowed === null ? { ...mine, ...kept.at } : mine), [mine, kept, narrowed]);
   const folded = useMemo(() => new Set(kept.folded), [kept]);
