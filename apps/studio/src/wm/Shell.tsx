@@ -9,6 +9,7 @@ import { ShortcutList } from "../apps/SettingsApp";
 import { clearFiles } from "../files";
 import { drawLeftBehind } from "../composition/pictures";
 import { contextMenu, Hosts, prompt, toastError, type MenuEntry } from "../hosts";
+import { startRowKeys } from "../rowKeys";
 import { envOf, useInstance } from "../instance";
 import { bind, useKeys } from "../keys";
 import { eachPage, main, type Page } from "../pages";
@@ -137,6 +138,7 @@ function SignedIn() {
     setReady(valid);
   }, [valid]);
   useEffect(() => (ready ? startRouteBridge() : undefined), [!!ready]);
+  useEffect(startRowKeys, []);
   useEffect(() => (ready ? startOsWindows() : undefined), [!!ready]);
   useStartUp(!list ? (error ? "over" : "Projects") : !valid ? "over" : ready === valid ? "clap" : "Desktop");
   useEffect(() => {

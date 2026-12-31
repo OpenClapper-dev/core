@@ -2,7 +2,7 @@
 // chosen controls of the account's devices. A list, the remote's panes (a device and its controls each, in order),
 // and the remote itself beside them, live: it works from here too. Saved a moment after each change.
 import "./hardware.css";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BAR_GAP, Button, Checkbox, Dialog, EmptyState, Icon, List, ListRow, Popover, SavedMark, Select, Spinner, TextArea, TextInput, cx, mayDrag, startDrag, useLift, type Command, type CommandMenu, type DockLayout, type DockPanel } from "@openclapper/design";
 import {
   OUTPUTS, REMOTE_ITEMS_MAX, REMOTE_OFF_MAX, REMOTE_PANES_MAX, REMOTE_PICK_MAX, REMOTE_TOOLS, emptyRemote, formatRemoteFile, importChoices, mapPanes, modelName, paneWithDevice, parseRemoteFile, uniqueRemoteName, modelOf, remoteControls, remoteError, remoteHasTools, offSwitches, remoteSwitches, switchKey, switchLabel, toolLabel,
@@ -13,9 +13,10 @@ import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
 import { fileSlate } from "../../fileKinds";
 import * as store from "../../files";
-import { fileCommands, Frame } from "../../Frame";
+import { fileCommands, Frame, useRowMenu, type FrameProps } from "../../Frame";
 import { confirm, toast, toastError } from "../../hosts";
 import { copyText, download } from "../../pages";
+import { useNaming } from "../../naming";
 import { usePanels } from "../../panels";
 import { RemoteView } from "./RemoteView";
 import { claim, useHardware } from "./link";
@@ -36,6 +37,8 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
   const remotes = (files ?? []).filter((f) => f.type === "remote").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const file = remotes.find((r) => r.id === cur) ?? remotes[0] ?? null;
   useEffect(() => { setTitle(file ? `Remotes · ${file.name}` : "Remotes"); setRoute(file?.id ?? ""); }, [file?.id, file?.name]);
+  // Here, not in the editor: that one is built anew for the remote a right-click selects.
+  const rows = useRowMenu(), pane = useRef<HTMLDivElement>(null), naming = useNaming(pane, useMemo(() => store.byId(files ?? []), [files]), () => {});
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
   const devices = files.filter(isHardware).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const create = async () => {
@@ -61,7 +64,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
     ),
     body: (
       <>
-        <List>{remotes.map((r) => <ListRow key={r.id} icon="device-remote" selected={r.id === file?.id} onClick={() => setCur(r.id)} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{r.name}</ListRow>)}</List>
+        <div ref={pane}><List>{remotes.map((r) => <ListRow key={r.id} icon="device-remote" selected={r.id === file?.id} data-file-id={r.id} onClick={() => setCur(r.id)} onContextMenu={(e) => rows.open(e, () => setCur(r.id))} meta={`${(r.body as unknown as RemoteBody).panes?.length ?? 0} pane${(r.body as unknown as RemoteBody).panes?.length === 1 ? "" : "s"}`}>{naming.edit(r) ?? r.name}</ListRow>)}</List></div>
         <p className="hw-note hw-remotes__about">Build a remote from your devices' controls. Open it on the tablet beside a flow.</p>
       </>
     ),
@@ -71,7 +74,7 @@ export function RemotesApp({ win, setTitle, setRoute }: AppProps) {
   const count = `${remotes.length} remote${remotes.length === 1 ? "" : "s"}`;
   return (
     <>
-      {file ? <Editor key={file.id} file={file} devices={devices} list={list} adds={adds} dock={dock} count={count} onGone={() => setCur(null)} />
+      {file ? <Editor key={file.id} file={file} devices={devices} list={list} adds={adds} dock={dock} count={count} rows={{ ...rows, rename: () => naming.rename(file) }} onGone={() => setCur(null)} />
         : (
           <Frame app="remotes" menus={[{ id: "file", label: "File", entries: adds }]} slate={appSlate("remotes")} name="Remotes" dock={{ ...dock, zoneSizes: ZONES, panels: [list] }} status={count}>
             <div className="hw-remotes__none"><EmptyState icon="device-remote" title="No remote yet"><Button variant="primary" icon="plus" onClick={() => void create()}>New remote</Button></EmptyState></div>
@@ -147,9 +150,9 @@ function ImportDialog({ devices, onImport, onClose }: { devices: FileRec[]; onIm
 }
 
 /** What the window hands the open remote for its frame: the arrangement (kept above, so it outlives the switch to another remote) and the list. */
-interface EditorProps { file: FileRec; /** New and Import, first in File. */ adds: Command[]; devices: FileRec[]; list: DockPanel; dock: { layout: DockLayout; onLayoutChange: (l: DockLayout) => void; onReset: () => void }; count: string; onGone: () => void }
+interface EditorProps { file: FileRec; /** New and Import, first in File. */ adds: Command[]; devices: FileRec[]; list: DockPanel; dock: { layout: DockLayout; onLayoutChange: (l: DockLayout) => void; onReset: () => void }; count: string; /** The menu of the list's rows: what this window's File menu offers. */ rows: FrameProps["rows"]; onGone: () => void }
 
-function Editor({ file, adds, devices, list, dock, count, onGone }: EditorProps) {
+function Editor({ file, adds, devices, list, dock, count, rows, onGone }: EditorProps) {
   const [body, setBody] = useState<RemoteBody>(() => ({ panes: [], ...(file.body as unknown as Partial<RemoteBody>) }));
   const [status, setStatus] = useState<"saved" | "waiting">("saved");
   const latest = useRef(body);
@@ -234,7 +237,7 @@ function Editor({ file, adds, devices, list, dock, count, onGone }: EditorProps)
 
   const menus: CommandMenu[] = [
     { id: "file", label: "File", entries: [
-      ...adds, { id: "export", label: "Export", items: [
+      ...adds, { id: "export", label: "Export", row: true, items: [
         { id: "export-copy", label: "Copy as JSON", icon: "copy", run: () => void exportRemote(file.name, latest.current, devices, "copy") },
         { id: "export-file", label: "Download as a file", icon: "download", run: () => void exportRemote(file.name, latest.current, devices, "file") },
       ] },
@@ -243,7 +246,7 @@ function Editor({ file, adds, devices, list, dock, count, onGone }: EditorProps)
     { id: "edit", label: "Edit", entries: [{ id: "add-pane", label: "Add a pane", icon: "plus", disabled: body.panes.length >= REMOTE_PANES_MAX, button: { text: true }, run: () => change({ panes: [...body.panes, { id: uid(), device: null, items: [] }] }) }] },
   ];
   return (
-    <Frame app="remotes" slate={fileSlate(file)} name={file.name} onRename={(to) => store.rename(file, to)} menus={menus} bar={[BAR_GAP, "add-pane"]}
+    <Frame app="remotes" slate={fileSlate(file)} name={file.name} onRename={(to) => store.rename(file, to)} menus={menus} rows={rows} bar={[BAR_GAP, "add-pane"]}
       saved={<SavedMark state={status === "waiting" ? "changed" : "saved"} />}
       dock={{ ...dock, zoneSizes: ZONES, panels: [list, { id: "live", title: "The remote, live", icon: "eye", body: (
         <div className="hw-remotes__live">

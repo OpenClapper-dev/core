@@ -14,6 +14,7 @@
 .oc-nav__item:active{background:var(--wash-pressed)}
 .oc-nav__item[aria-current="true"]{background:var(--surface-pressed);font-weight:var(--weight-bold)}
 .oc-nav__item:focus-visible{outline:0;box-shadow:var(--ring-inset)}
+.oc-nav__text.is-edited{flex:1;overflow:visible}
 .oc-nav__text{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .oc-nav__count{color:var(--text-secondary);font:var(--weight-regular) var(--font-size-2xs)/1 var(--font-mono)}
 .oc-nav__item[aria-current="true"] .oc-nav__count{color:inherit}

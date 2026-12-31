@@ -4,7 +4,7 @@
 import "./hardware.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  Banner, BatteryBar, Button, ConnectionMark, DeviceBadge, DeviceCard, Dialog, DropdownMenu, EmptyState, Highlight, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, type IconName, type Tone,
+  Banner, BatteryBar, Button, ConnectionMark, DeviceBadge, DeviceCard, Dialog, DropdownMenu, EmptyState, Highlight, List, ListRow, PropertyList, PropertyRow, Select, Spinner, Switch, TextInput, cx, runEntry, type IconName, type MenuEntry, type Tone,
   type Command, type CommandMenu,
 } from "@openclapper/design";
 import {
@@ -13,7 +13,7 @@ import {
 } from "@openclapper/ext-hardware";
 import { ApiError, putFile, send, type FileRec } from "../../api";
 import * as store from "../../files";
-import { confirm, openDialog, toast, toastError } from "../../hosts";
+import { cardMenu, confirm, openDialog, toast, toastError } from "../../hosts";
 import type { DeviceCells, DeviceFilter, DeviceSection } from "../../devices";
 import { usePrefs } from "../../prefs";
 import { ControlView, useHeld } from "./Controls";
@@ -103,9 +103,8 @@ export function cells(d: FileRec, all: FileRec[], ctx: HardwareCtx): DeviceCells
 }
 
 /** A device across the width: who it is, its connection and battery, its first controls; Open shows everything. */
-export function Card({ d, all, ctx, query }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; query?: string }) {
-  const b = bodyOf(d), m = modelOf(b.model)!;
-  const [open, setOpen] = useState(false);
+export function Card({ d, all, ctx, query, onOpen }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; query?: string; onOpen: () => void }) {
+  const b = bodyOf(d), m = modelOf(b.model)!, entries = menu(d, all, ctx, onOpen);
   const l = liveOf(ctx, d.id), link = linkOf(d, ctx), ch = chargeOf(d, all, ctx);
   const held = useHeld();
   // What the account hides of this model (#426, View › Light parameters…).
@@ -114,31 +113,30 @@ export function Card({ d, all, ctx, query }: { d: FileRec; all: FileRec[]; ctx: 
   const quick = first?.controls.filter((c) => c.kind !== "outputs" && c.kind !== "effect").slice(0, m.type === "camera" ? 2 : 5) ?? [];
   const ready = l?.link === "ready" && !isBusy(d.id);
   return (
-    <>
-      <DeviceCard icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} name={<Highlight text={d.name} query={query ?? ""} />} sub={modelName(m)} off={b.asleep || (!ready && m.transport !== "wifi")} onOpen={() => setOpen(true)}
-        connection={<ConnectionMark tone={link.tone} label={link.label} />} battery={ch.known ? <BatteryBar charge={ch.charge} minutes={ch.minutes} label={ch.from ? `Battery ${ch.from}` : "Charge"} /> : undefined}
-        actions={<DeviceMenu d={d} all={all} ctx={ctx} onOpen={() => setOpen(true)} />}>
-        {quick.map((c) => <ControlView key={c.id} m={m} c={c} live={l} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} />)}
-        {isBusy(d.id) && <span className="hw-note">A flow drives it now</span>}
-        <KeepOn d={d} live={l} />
-        {m.type === "camera" && l?.telemetry?.camera?.timecode && <span className="hw-tc">{l.telemetry.camera.timecode}</span>}
-        {m.feeds.length > 0 && <span className="hw-note">{m.feeds.map((f) => `${f.label}: on the phone only`).join(" · ")}</span>}
-        {m.type === "battery" && <span className="hw-note">{powerText(d, all)}</span>}
-        {(m.takesBattery || m.powers) && m.type !== "battery" && <span className="hw-note">{powerText(d, all)}</span>}
-      </DeviceCard>
-      {open && <Panel d={d} all={all} ctx={ctx} onClose={() => setOpen(false)} />}
-    </>
+    <DeviceCard icon={TYPE_LOOK[m.type].icon} color={TYPE_LOOK[m.type].color} name={<Highlight text={d.name} query={query ?? ""} />} sub={modelName(m)} off={b.asleep || (!ready && m.transport !== "wifi")} onOpen={onOpen} onContextMenu={(e) => cardMenu(e, entries)}
+      connection={<ConnectionMark tone={link.tone} label={link.label} />} battery={ch.known ? <BatteryBar charge={ch.charge} minutes={ch.minutes} label={ch.from ? `Battery ${ch.from}` : "Charge"} /> : undefined}
+      actions={<DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={entries} onSelect={(id) => runEntry(entries, id)} />}>
+      {quick.map((c) => <ControlView key={c.id} m={m} c={c} live={l} held={held} disabled={!ready} send={(cmd) => command(d.id, cmd)} />)}
+      {isBusy(d.id) && <span className="hw-note">A flow drives it now</span>}
+      <KeepOn d={d} live={l} />
+      {m.type === "camera" && l?.telemetry?.camera?.timecode && <span className="hw-tc">{l.telemetry.camera.timecode}</span>}
+      {m.feeds.length > 0 && <span className="hw-note">{m.feeds.map((f) => `${f.label}: on the phone only`).join(" · ")}</span>}
+      {m.type === "battery" && <span className="hw-note">{powerText(d, all)}</span>}
+      {(m.takesBattery || m.powers) && m.type !== "battery" && <span className="hw-note">{powerText(d, all)}</span>}
+    </DeviceCard>
   );
 }
 
-function DeviceMenu({ d, all, ctx, onOpen }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; onOpen: () => void }) {
-  const b = bodyOf(d);
-  const re = reconnectOf(d, all, ctx);
-  return (
-    <DropdownMenu size="sm" variant="quiet" icon="more" align="end"
-      items={[{ id: "open", label: "Open", icon: "external" }, ...(re ? [{ id: "reconnect", label: re.label, icon: "refresh" as const }] : []), { id: "sleep", label: b.asleep ? "Wake" : "Sleep", icon: b.asleep ? "sun" : "moon" }, { separator: true }, { id: "remove", label: "Delete…", icon: "trash", danger: true }]}
-      onSelect={(x) => { if (x === "open") onOpen(); else if (x === "reconnect") re?.run(); else if (x === "sleep") void sleep(d, ctx); else void remove(d); }} />
-  );
+/** What can be done with a device: the card's ⋯, and the right-click on its card or its row in the table. */
+export function menu(d: FileRec, all: FileRec[], ctx: HardwareCtx, onOpen: () => void): MenuEntry[] {
+  const { asleep } = bodyOf(d), re = reconnectOf(d, all, ctx);
+  return [
+    { id: "open", label: "Open", icon: "external", run: onOpen },
+    ...(re ? [{ id: "reconnect", label: re.label, icon: "refresh" as const, run: re.run }] : []),
+    { id: "sleep", label: asleep ? "Wake" : "Sleep", icon: asleep ? "sun" : "moon", run: () => void sleep(d, ctx) },
+    { separator: true },
+    { id: "remove", label: "Delete…", icon: "trash", danger: true, run: () => void remove(d) },
+  ];
 }
 
 /** The list by kind, filtered (#520, `groupDevices`): connected is what the connection mark calls Connected. */
@@ -168,7 +166,7 @@ async function remove(d: FileRec) {
 }
 
 /** Everything a device exposes, its readings, pairing, power, sleep, name. */
-function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; onClose: () => void }) {
+export function Panel({ d, all, ctx, onClose }: { d: FileRec; all: FileRec[]; ctx: HardwareCtx; onClose: () => void }) {
   const b = bodyOf(d), m = modelOf(b.model)!;
   const l = liveOf(ctx, d.id), link = linkOf(d, ctx);
   const ready = l?.link === "ready" && !isBusy(d.id);

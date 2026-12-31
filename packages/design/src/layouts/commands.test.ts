@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { barOf, flip, BAR_GAP, menuEntries, menusFold, RENAME, toolsOf, windowMenus, type Command, type CommandMenu } from "./commands.ts";
+import { barOf, flip, BAR_GAP, menuEntries, menusFold, RENAME, rowCommands, toolsOf, windowMenus, type Command, type CommandMenu } from "./commands.ts";
 
 const run = () => {};
 const act = (id: string, more: Partial<Command> = {}): Command => ({ id, label: id, icon: "copy", run, ...more });
@@ -61,4 +61,18 @@ test("the menus fold when the row beside the name no longer fits", () => {
   assert.equal(menusFold(500, 120, 380), false);
   assert.equal(menusFold(499, 120, 380), true);
   assert.equal(menusFold(100, 120, 0), false);
+});
+
+test("a row's menu: what the menus say of the selected row, with the lines between; Rename where the row stands", () => {
+  const menus: CommandMenu[] = [
+    { id: "file", label: "File", entries: [act("new"), "-", { id: RENAME, label: "Rename", row: true }, act("copy", { row: true }), "-", act("bin", { row: true, disabled: true })] },
+    { id: "view", label: "View", entries: [act("grid"), "-"] },
+  ];
+  let named = 0;
+  const list = menuEntries(rowCommands(menus, () => { named++; }));
+  assert.deepEqual(list.map((e) => ("id" in e ? [e.id, !!e.disabled] : "-")), [["rename", false], ["copy", false], "-", ["bin", true]]);
+  (list[0] as { run: () => void }).run();
+  assert.equal(named, 1);
+  // Nothing to name (a built-in one): off.
+  assert.equal((menuEntries(rowCommands(menus))[0] as { disabled?: boolean }).disabled, true);
 });

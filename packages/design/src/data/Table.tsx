@@ -153,7 +153,7 @@ export function Table({ columns = [], rows: flat = [], groups, sort, onSort, sel
       emit(clickSelect(rows.map(x => x.id), selected, cursor ?? null, r.id, e)); onCursor?.(r.id);
     };
     return (
-      <tr key={r.id} {...more} data-row-id={r.id} aria-selected={sel} className={cx(cursor === r.id && "is-cursor", rowClass as string | undefined)} onClick={click} onDblClick={onOpen ? () => onOpen(r.id) : undefined}>
+      <tr key={r.id} {...more} data-row-id={r.id} data-menurow={more.onContextMenu ? "" : undefined} aria-selected={sel} className={cx(cursor === r.id && "is-cursor", rowClass as string | undefined)} onClick={click} onDblClick={onOpen ? () => onOpen(r.id) : undefined}>
         {cells(r, i)}
       </tr>
     );

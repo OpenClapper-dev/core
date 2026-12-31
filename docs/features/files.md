@@ -70,7 +70,7 @@ The Files browser itself, docked in a window that gathers files: a [shot, a set,
 - **Every delete bins** and says so in a toast with **Undo**. A folder goes with its contents, a file with its internal files; the recycle bin shows one entry with how many went along.
 - **The list:** newest first, with the type, where the entry was, when it was deleted and how many days it stays. Search by name, what matched marked.
 - **Restore** (`R`, double-click, the button) puts entries back where they were, with everything that went along, and back everywhere they were used; when the folder is gone or still binned they come back at the top level, and the toast says so.
-- **Delete permanently** (`Del`) and **Empty the recycle bin**, both in File, ask once.
+- **Delete permanently** (`Del`) and **Empty the recycle bin**, both in File, ask once. A right-click on an entry has Restore and Delete permanently, for all that are selected when it is one of them (#709).
 - **Where it is:** the Recycle bin app (launcher, Ctrl + K), Files' side bar, and an icon on the desktop (Settings › Appearance; on by default). The icon is a drop target, shows its count, and its menu has Open, Empty the recycle bin and "Remove the recycle bin from the desktop".
 - After 30 days the Worker's daily cron purges an entry.
 

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from "preact/hooks";
-import { BAR_GAP, EmptyState, Highlight, PropertyList, PropertyRow, PropertySection, SearchInput, Table, type AppFrameProps, type CommandMenu } from "@openclapper/design";
+import { BAR_GAP, EmptyState, Highlight, PropertyList, PropertyRow, PropertySection, SearchInput, Table, menuEntries, type AppFrameProps, type CommandEntry, type CommandMenu } from "@openclapper/design";
 import { binDaysLeft, matchesSearch } from "@openclapper/model";
 import type { FileRec, Root } from "../api";
 import { useFileArt } from "../fileArt";
@@ -7,7 +7,7 @@ import { kindOf } from "../fileKinds";
 import { cameOrWent } from "../fileOps";
 import { Frame } from "../Frame";
 import * as store from "../files";
-import { confirm, toast, toastError } from "../hosts";
+import { confirm, contextMenu, toast, toastError } from "../hosts";
 import { count } from "../count";
 import { bind, useKeys } from "../keys";
 import { keyFor } from "../shortcuts";
@@ -72,6 +72,15 @@ export function useBin(root: Root, shown: boolean): { frame: BinFrame; list: pre
 
   const wasIn = (f: FileRec) => (f.internal_of ? "Inside another file" : f.container ? live.get(f.container)?.name ?? "A folder that is gone" : "Top level");
   const stays = (f: FileRec) => { const days = binDaysLeft(f.deleted_at!); return days === 0 ? "due" : `${days} d`; };
+  /** What can be done with entries: in File for what is selected, and in a row's context menu. */
+  const acts = (ids: string[]): CommandEntry[] => [
+    { id: "restore", label: "Restore", icon: "history", kbd: keyFor("bin", "restore"), disabled: !ids.length, button: { text: true }, run: () => void restore(ids) }, "-",
+    { id: "purge", label: "Delete permanently…", icon: "trash", kbd: keyFor("bin", "purge"), danger: true, disabled: !ids.length, run: () => void purge(ids) },
+  ];
+  const rowMenu = (id: string, e: MouseEvent) => {
+    if (!chosen.includes(id)) { setSel([id]); setCur(id); }
+    contextMenu(e, menuEntries(acts(chosen.includes(id) ? chosen : [id])));
+  };
   const one = chosen.length === 1 ? entries.find((f) => f.id === chosen[0]) : undefined;
   return {
     restart: () => { setQ(""); setSel([]); setCur(null); },
@@ -80,8 +89,7 @@ export function useBin(root: Root, shown: boolean): { frame: BinFrame; list: pre
       search: <span ref={search}><SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 170 }} /></span>,
       menus: [
         { id: "file", label: "File", entries: [
-          { id: "restore", label: "Restore", icon: "history", kbd: keyFor("bin", "restore"), disabled: !chosen.length, button: { text: true }, run: () => void restore(chosen) }, "-",
-          { id: "purge", label: "Delete permanently…", icon: "trash", kbd: keyFor("bin", "purge"), danger: true, disabled: !chosen.length, run: () => void purge(chosen) },
+          ...acts(chosen),
           { id: "empty", label: "Empty the recycle bin…", danger: true, disabled: !(bin ?? []).length, run: () => void emptyBin(root, (bin ?? []).length) },
         ] },
         { id: "edit", label: "Edit", entries: [{ id: "all", label: "Select everything listed", icon: "check", kbd: keyFor("bin", "all"), disabled: !entries.length, run: () => setSel(entries.map((f) => f.id)) }] },
@@ -101,7 +109,7 @@ export function useBin(root: Root, shown: boolean): { frame: BinFrame; list: pre
     list: (
       <div className="st-scroll">
         {!bin ? null : !entries.length ? <EmptyState icon={q ? "search" : "trash"} title={q ? `Nothing matches “${q}”` : "The recycle bin is empty"}>{q ? "" : "What is deleted stays here for 30 days."}</EmptyState> : (
-          <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => void restore([id])}
+          <Table selectable selected={sel} onSelect={setSel} cursor={cur ?? undefined} onCursor={setCur} onOpen={(id) => void restore([id])} rowProps={(id) => ({ onContextMenu: (e: MouseEvent) => rowMenu(id, e) })}
             columns={[{ key: "name", label: "Name" }, { key: "type", label: "Type" }, { key: "was", label: "Was in" }, { key: "when", label: "Deleted", mono: true }, { key: "left", label: "Stays", numeric: true }]}
             rows={entries.map((f) => {
               return {

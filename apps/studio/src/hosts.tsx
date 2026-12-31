@@ -94,6 +94,10 @@ export function prompt(q: { title: string; label: string; value?: string; confir
   return new Promise((done) => put({ kind: "prompt", page: activePage(), value: "", confirmLabel: "Save", ...q, done }));
 }
 
+/** Whether a context menu was asked for with a key (Shift + F10, the menu key; Chrome names no button then): the menu takes the focus. */
+export const byKey = (e: MouseEvent) => e.button < 0;
+/** Where the menu a right-click or a key asked for opens. */
+export const menuAt = (e: MouseEvent) => ({ x: e.clientX, y: e.clientY, keyboard: byKey(e) });
 /** Open a menu at the pointer (a right-click), or at a point (below a button, with its right edge for opening leftwards). Entries that are false are left out. */
 export function contextMenu(at: MouseEvent | { x: number; y: number; right?: number; keyboard?: boolean }, items: (MenuEntry | false | null | undefined)[]) {
   // Not `instanceof Event`: an event of another OS window is one of that window's.
@@ -101,9 +105,11 @@ export function contextMenu(at: MouseEvent | { x: number; y: number; right?: num
   const list = items.filter((i): i is MenuEntry => !!i);
   if (!list.length) return;
   const page = activePage();
-  menu = "clientX" in at ? { page, x: at.clientX, y: at.clientY, items: list } : { page, x: at.x, y: at.y, right: at.right, keyboard: at.keyboard, items: list };
+  menu = "clientX" in at ? { page, ...menuAt(at), items: list } : { page, x: at.x, y: at.y, right: at.right, keyboard: at.keyboard, items: list };
   notify();
 }
+/** The same on a card with fields in it: a text field keeps the browser's own menu (paste, spelling). */
+export function cardMenu(e: MouseEvent, items: MenuEntry[]) { if (!(e.target as Element).closest("input:not([type=range], [type=checkbox]), textarea, select, [contenteditable]")) contextMenu(e, items); }
 export const closeMenu = () => { if (menu) { menu = null; notify(); } };
 
 function MenuHost({ m }: { m: OpenMenu }) {

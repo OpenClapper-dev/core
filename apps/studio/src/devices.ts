@@ -2,7 +2,7 @@
 // core draws phones and tablets; an extension that brings device kinds registers how its devices show (a card,
 // table cells, toolbar parts) and which of its apps a phone can show as a tab. Nothing here imports an extension.
 import type { ComponentChildren, ComponentType } from "preact";
-import type { Command, CommandMenu, IconName } from "@openclapper/design";
+import type { Command, CommandMenu, IconName, MenuEntry } from "@openclapper/design";
 import type { FileRec } from "./api";
 
 /** What a table row shows of a device. */
@@ -20,7 +20,11 @@ export interface DeviceView<Ctx = unknown> {
   /** Called once per render of the Devices app, always (a hook): the live state the parts below read. */
   useContext(files: FileRec[]): Ctx;
   /** `query`: the search on the name, to mark in the card's name. */
-  Card: ComponentType<{ d: FileRec; all: FileRec[]; ctx: Ctx; query?: string }>;
+  Card: ComponentType<{ d: FileRec; all: FileRec[]; ctx: Ctx; query?: string; onOpen: () => void }>;
+  /** Everything a device exposes, opened from its card or its menu. */
+  Panel: ComponentType<{ d: FileRec; all: FileRec[]; ctx: Ctx; onClose: () => void }>;
+  /** What can be done with a device: its card's ⋯, and the right-click on its card or row. */
+  menu(d: FileRec, all: FileRec[], ctx: Ctx, onOpen: () => void): MenuEntry[];
   cells(d: FileRec, all: FileRec[], ctx: Ctx): DeviceCells;
   /** Its devices as the list shows them (#520): those that pass the filter, by group, in the order the groups go. */
   arrange(devices: FileRec[], all: FileRec[], ctx: Ctx, filter: DeviceFilter): DeviceSection[];

@@ -34,6 +34,8 @@ export interface Command {
   options?: readonly CommandOption[]; value?: string | null; pick?: (value: string) => void;
   /** Two or three ways stand in the list itself, without a submenu. */
   inline?: boolean;
+  /** It is about the file or row that is selected: a right-click on the row offers it too (`rowCommands`). */
+  row?: boolean;
   /** Whether it can be a button of the bar, and how it looks there. Left out: when it has an icon, or `options`. */
   button?: CommandButton | boolean;
 }
@@ -72,6 +74,9 @@ export function menuEntries(entries: readonly CommandEntry[]): MenuEntry[] {
 
 /** Entries of a context menu as commands: a window's menu offers the same. */
 export const commandsOf = (entries: readonly MenuEntry[]): CommandEntry[] => entries.map((e): CommandEntry => (e.separator ? "-" : e.heading != null ? { heading: e.heading } : e.items ? { ...e, items: commandsOf(e.items) } : e));
+
+/** What a window's menus can do with the row that is selected (`row`), with the lines between them: that row's context menu. `rename` edits the name where the row stands. */
+export const rowCommands = (menus: readonly CommandMenu[], rename?: () => void): CommandEntry[] => menus.flatMap((m): CommandEntry[] => ["-", ...m.entries.flatMap((e): CommandEntry[] => (e === "-" ? [e] : !isCommand(e) || !e.row ? [] : [e.id === RENAME ? { ...e, disabled: e.disabled || !rename, run: rename } : e]))]);
 
 /** Every command that can be a button, those in submenus too, in the order of the menus. */
 export function toolsOf(menus: readonly CommandMenu[]): Tool[] {

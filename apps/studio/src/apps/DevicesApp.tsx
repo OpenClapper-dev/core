@@ -9,7 +9,7 @@
 import "../layouts/layouts.css";
 import { useEffect, useState } from "preact/hooks";
 import {
-  BAR_GAP, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, cx, moved, useSort, type CommandMenu, type IconName,
+  BAR_GAP, Badge, Button, Checkbox, Chip, ConnectionMark, DeviceBadge, DeviceCard, DropdownMenu, EmptyState, Highlight, Icon, SearchInput, Segmented, Select, Spinner, Table, TextInput, cx, moved, runEntry, useSort, type CommandMenu, type IconName, type MenuEntry,
 } from "@openclapper/design";
 import { BUILTIN_LAYOUTS, extensionDef, matchesSearch } from "@openclapper/model";
 import type { FileRec } from "../api";
@@ -18,7 +18,7 @@ import * as store from "../files";
 import { Frame } from "../Frame";
 import { useAppView } from "../prefs";
 import { usePending } from "../saving";
-import { confirm, toast, toastError } from "../hosts";
+import { cardMenu, confirm, contextMenu, toast, toastError } from "../hosts";
 import { sendLink, usePhoneLink } from "../phoneLink";
 import { type AppProps, appSlate, extensionOn } from "./registry";
 
@@ -43,6 +43,8 @@ export function DevicesApp({ setTitle }: AppProps) {
   const fold = (key: string) => setFoldedState((f) => { const next = f.includes(key) ? f.filter((x) => x !== key) : [...f, key]; remember("devices.folded", next); return next; });
   const [asked, setFilter] = useState<DeviceFilter>({});
   const [busy, setBusy] = useState<string | null>(null);
+  // The row of the table that was clicked, and the device whose panel is open.
+  const [sel, setSel] = useState<string | null>(null), [opened, setOpened] = useState<string | null>(null);
   useEffect(() => { setTitle("Devices"); }, []);
   const all = (files ?? []).filter((f) => f.type === "device").sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }));
   // Every registered view's hook runs on every render, in the same order (the registry is fixed at start).
@@ -101,8 +103,15 @@ export function DevicesApp({ setTitle }: AppProps) {
     const x = viewOf(d);
     if (!x) return null;
     const C = x.v.Card;
-    return <C key={d.id} d={d} all={all} ctx={x.ctx} query={filter.query} />;
+    return <C key={d.id} d={d} all={all} ctx={x.ctx} query={filter.query} onOpen={() => setOpened(d.id)} />;
   };
+  /** A row's context menu: what the device's card has under ⋯. */
+  const rowMenu = (id: string, e: MouseEvent) => {
+    const d = all.find((f) => f.id === id)!, x = viewOf(d);
+    setSel(id);
+    contextMenu(e, x ? x.v.menu(d, all, x.ctx, () => setOpened(id)) : phoneMenu(d, connected(d)));
+  };
+  const openedAt = all.find((d) => d.id === opened), openedIn = openedAt && viewOf(openedAt), Opened = openedIn?.v.Panel;
   const columns = [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 150 }, { key: "model", label: "Model" }, { key: "link", label: "Connection", width: 190 }, { key: "battery", label: "Battery", width: 140 }, { key: "power", label: "Power or layout" }];
   const adds = shown.flatMap((x) => (x.on && x.v.commands ? [x.v.commands(all, x.ctx)] : [])), link_ = filter.link ?? "all", sleep = filter.sleep ?? "all";
   const groups = <Segmented label="Show" value={filter.group ?? "all"} onChange={(v) => setFilter((f) => ({ ...f, group: v === "all" ? undefined : v }))}
@@ -135,7 +144,7 @@ export function DevicesApp({ setTitle }: AppProps) {
         {hidden.length > 0 && <p className="dev-hidden">{hidden.map((x) => `${x.devices.length} device${x.devices.length === 1 ? "" : "s"} need${x.devices.length === 1 ? "s" : ""} the ${extensionDef(x.v.extension)?.name ?? x.v.extension} extension, which this project has off.`).join(" ")}</p>}
         {!devices.length ? <EmptyState icon="mobile" title="No devices yet">Sign in to the app on a phone or tablet and it appears here.</EmptyState>
           : !visible.length ? <EmptyState icon="search" title="No device matches" action={<Button size="sm" variant="secondary" icon="close" onClick={() => setFilter({})}>Clear the filters</Button>}>{filtering ? "" : "Nothing to show."}</EmptyState>
-          : view === "table" ? <Table columns={columns} groups={sections.map((g) => ({ id: g.key, head: head(g), rows: g.devices.map(rowOf), collapsed: isFolded(g), onToggle: filter.group ? undefined : () => fold(g.key) }))} />
+          : view === "table" ? <Table selected={sel ? [sel] : []} onSelect={([id]) => setSel(id)} rowProps={(id) => ({ onContextMenu: (e: MouseEvent) => rowMenu(id, e) })} columns={columns} groups={sections.map((g) => ({ id: g.key, head: head(g), rows: g.devices.map(rowOf), collapsed: isFolded(g), onToggle: filter.group ? undefined : () => fold(g.key) }))} />
           : sections.map((g) => (
             <section key={g.key} className={cx("dev-group", isFolded(g) && "is-folded")}>
               <header className={cx("dev-group__head", !filter.group && "is-foldable")} onClick={filter.group ? undefined : (e) => { if (!(e.target as Element).closest("button") || (e.target as Element).closest(".dev-group__fold")) fold(g.key); }}>
@@ -145,12 +154,23 @@ export function DevicesApp({ setTitle }: AppProps) {
               {!isFolded(g) && <div className="dev-cards">{g.devices.map(cardOf)}</div>}
             </section>
           ))}
+        {Opened && <Opened d={openedAt!} all={all} ctx={openedIn!.ctx} onClose={() => setOpened(null)} />}
       </div>
     </Frame>
   );
 }
 
 const layoutName = (id: string | undefined, layouts: FileRec[]) => (id === "camera" || id === "viewfinder" ? BUILTIN_LAYOUTS[id].name : layouts.find((l) => l.id === id)?.name ?? (id ? "A layout that is gone (Viewfinder)" : "Viewfinder"));
+
+async function removePhone(d: FileRec) {
+  if (!(await confirm({ danger: true, title: `Delete “${d.name}”?`, message: "It goes to the recycle bin. When the app runs on it again, it registers again with its tabs and layout as they were.", confirmLabel: "Delete" }))) return;
+  try { await store.bin("home", [d.id]); } catch (e) { toastError(e); }
+}
+/** What can be done with a phone or tablet: the card's ⋯, and the right-click on its card or its row in the table. */
+const phoneMenu = (d: FileRec, connected: boolean): MenuEntry[] => [
+  { id: "readout", label: "Read out again", icon: "refresh", disabled: !connected, run: () => sendLink({ ch: "link", type: "readout" }) }, { separator: true },
+  { id: "remove", label: "Delete…", icon: "trash", danger: true, run: () => void removePhone(d) },
+];
 
 /** A phone or tablet: what it reported, its tabs and its camera layout. */
 function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: FileRec[]; layouts: FileRec[]; connected: boolean }) {
@@ -167,17 +187,13 @@ function PhoneCard({ d, devices, layouts, connected }: { d: FileRec; devices: Fi
   const labelOf = (t: string) => offered.find(([id]) => id === t)?.[1] ?? t;
   const others = devices.filter((x) => x.id !== d.id);
   const take = (from: FileRec) => { const fb = from.body as unknown as DeviceBody; save({ tabs: fb.tabs, layout: fb.layout ?? "viewfinder" }); toast(`“${d.name}” has the tabs and camera layout of “${from.name}” now`, { tone: "info" }); };
-  const remove = async () => {
-    if (!(await confirm({ danger: true, title: `Delete “${d.name}”?`, message: "It goes to the recycle bin. When the app runs on it again, it registers again with its tabs and layout as they were.", confirmLabel: "Delete" }))) return;
-    try { await store.bin("home", [d.id]); } catch (e) { toastError(e); }
-  };
+  const menu = phoneMenu(d, connected);
   return (
-    <DeviceCard icon={b.kind === "tablet" ? "tablet" : "mobile"} color={PHONE_COLOR}
+    <DeviceCard onContextMenu={(e) => cardMenu(e, menu)} icon={b.kind === "tablet" ? "tablet" : "mobile"} color={PHONE_COLOR}
       name={<TextInput size="sm" value={d.name} required aria-label="Name" maxLength={120} onCommit={(to) => store.rename(d, to).catch(toastError)} />}
       sub={`${b.kind === "tablet" ? "Tablet" : "Phone"} · ${b.make} ${b.model} · app ${b.app || "?"}`}
       connection={<ConnectionMark tone={connected ? "ok" : "off"} label={connected ? "Connected" : "Registered"} />}
-      actions={<DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[{ id: "readout", label: "Read out again", icon: "refresh", disabled: !connected }, { separator: true }, { id: "remove", label: "Delete…", icon: "trash", danger: true }]}
-        onSelect={(x) => (x === "readout" ? sendLink({ ch: "link", type: "readout" }) : void remove())} />}>
+      actions={<DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={menu} onSelect={(id) => runEntry(menu, id)} />}>
       <div className="dev-part">
         <h4>What it reported</h4>
         <p className="dev-fact">Screen {b.screen ? `${b.screen.portrait.w} × ${b.screen.portrait.h}` : "unknown"}{b.camera ? ` · camera area ${b.camera.portrait.w} × ${b.camera.portrait.h}` : ""}</p>

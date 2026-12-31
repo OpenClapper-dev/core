@@ -13,6 +13,7 @@
 .oc-row[aria-disabled="true"]{color:var(--text-disabled);pointer-events:none}
 /* The padding is room for a mark's ground and line (Highlight), which are taller than the line and would be cut off. */
 .oc-row__main{flex:1;min-width:0;padding-block:3px;overflow:hidden;text-overflow:ellipsis}
+.oc-row__main:has(.oc-nameedit){overflow:visible}
 .oc-row__meta{color:var(--text-secondary);font:var(--weight-regular) var(--font-size-sm)/1 var(--font-mono)}
 .oc-row>.oc-icon:last-child{color:var(--text-secondary)}
 .oc-table{width:100%;border-collapse:collapse;color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans)}
