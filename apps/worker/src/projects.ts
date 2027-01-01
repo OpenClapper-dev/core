@@ -4,11 +4,11 @@ import { extensionsError, fileType, masterError } from "@openclapper/model";
 import { peekName } from "./properties.ts";
 import type { Ctx } from "./index.ts";
 import { assertBodySize, imageSize, sniffImageType } from "./images.ts";
-import { accessIfExists, assertAccess, assertRank, defaultWorkspace, inWorkspaces, touch } from "./tenancy.ts";
+import { assertProject, assertWorkspace, defaultWorkspace, maybeReached, projectIfExists, roleIn, roleOf, touch, type Tenant } from "./tenancy.ts";
 
 interface ProjectRow { id: string; name: string; workspace_id: string; created_at: string; updated_at: string | null; file_count: number; live: string; master: string; extensions: string; description: string; picture_at: string | null }
-/** A project as the API gives it: the master timeline as a list. */
-const out = (p: ProjectRow) => ({ ...p, master: JSON.parse(p.master || "[]") as string[], extensions: JSON.parse(p.extensions || "[]") as string[] });
+/** A project as the API gives it: the master timeline as a list, what the caller is in it, and whether they were let into it alone (`outside`: no member of its workspace). */
+const out = (p: ProjectRow, t: Tenant) => ({ ...p, master: JSON.parse(p.master || "[]") as string[], extensions: JSON.parse(p.extensions || "[]") as string[], role: roleOf(t, p), outside: !t.workspaces.has(p.workspace_id) });
 
 /** A project with how many live files it holds; its fixed folders, what is in Settings and internal files are not counted. */
 const LIST_SQL = `SELECT pr.id, pr.name, pr.workspace_id, pr.created_at, pr.updated_at, pr.live, pr.master, pr.extensions, pr.description, CASE WHEN pr.picture_type IS NULL THEN NULL ELSE pr.picture_at END AS picture_at,
@@ -17,17 +17,17 @@ const LIST_SQL = `SELECT pr.id, pr.name, pr.workspace_id, pr.created_at, pr.upda
 
 /**
  * A project is a root of files and belongs to a workspace (docs/rewrite/07-organisation.md).
- * Client-owned UUIDs with upsert semantics. Lists hold the projects of all the caller's workspaces.
+ * Client-owned UUIDs with upsert semantics. Lists hold every project the caller reaches.
  */
 export function registerProjectRoutes(r: Router<Ctx>) {
   r.on("GET", "/api/projects", async ({ env, tenant }) => {
-    const { results } = await env.DB.prepare(`${LIST_SQL} WHERE ${inWorkspaces("pr.workspace_id", 1)} ORDER BY pr.name COLLATE NOCASE`)
-      .bind(tenant.wsList).all<ProjectRow>();
-    return json({ projects: results.map(out) });
+    const maybe = maybeReached(tenant, "pr", 1);
+    const { results } = await env.DB.prepare(`${LIST_SQL} WHERE ${maybe.sql} ORDER BY pr.name COLLATE NOCASE`).bind(...maybe.binds).all<ProjectRow>();
+    return json({ projects: results.filter((p) => roleOf(tenant, p)).map((p) => out(p, tenant)) });
   });
 
   // Names are unique case-insensitively within a workspace: a clash answers 409 + existing_id so the
-  // client can adopt that project. A new project goes to `workspace_id` (default: the caller's own
+  // client can adopt that project (without the id where the caller does not reach it). A new project goes to `workspace_id` (default: the caller's own
   // workspace) and gets its fixed folders and settings pages (no properties); an existing one never changes workspace.
   r.on("PUT", "/api/projects/:id", async (ctx, { id }) => {
     const { env, request, tenant } = ctx;
@@ -36,11 +36,12 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     const name = assertString(b.name, "name", 80);
     // How watchers of a sketch see it change: realtime (a Durable Object) or gradual (reading D1). Absent: kept.
     const live = b.live === undefined ? null : b.live === "realtime" || b.live === "gradual" ? b.live : (() => { throw new HttpError(400, "live must be realtime or gradual"); })();
-    const stored = await accessIfExists(ctx, "project", pid, "editor");
-    const ws = stored ?? (b.workspace_id == null ? await defaultWorkspace(ctx) : assertRank(ctx, assertUuid(b.workspace_id, "workspace_id"), "editor", "workspace not found"));
-    const clash = await env.DB.prepare("SELECT id FROM projects WHERE workspace_id = ?3 AND name = ?1 COLLATE NOCASE AND id != ?2")
-      .bind(name, pid, ws).first<{ id: string }>();
-    if (clash) return json({ error: "a project with this name already exists", existing_id: clash.id }, 409);
+    const stored = await projectIfExists(ctx, pid, "editor");
+    const ws = stored?.workspace_id ?? (b.workspace_id == null ? await defaultWorkspace(ctx) : assertUuid(b.workspace_id, "workspace_id"));
+    if (!stored) assertWorkspace(tenant, ws, "editor");
+    const clash = await env.DB.prepare("SELECT id, workspace_id FROM projects WHERE workspace_id = ?3 AND name = ?1 COLLATE NOCASE AND id != ?2")
+      .bind(name, pid, ws).first<{ id: string; workspace_id: string }>();
+    if (clash) return json({ error: "a project with this name already exists", ...(roleOf(tenant, clash) ? { existing_id: clash.id } : {}) }, 409);
     const now = new Date().toISOString();
     // The master timeline: an order of timeline ids (those that are gone are skipped where it is shown).
     const wrongMaster = b.master === undefined ? null : masterError(b.master);
@@ -59,13 +60,17 @@ export function registerProjectRoutes(r: Router<Ctx>) {
         ...(on.length ? makeDefaultFolders(env, pid, tenant.userId, on) : [])]);
       if (on.length) touch(ctx, pid, "editor");
     } else {
+      // Who reaches only the projects they are added to is added to the one they make.
+      const mine = tenant.workspaces.get(ws)!, added = !roleIn({ workspace: mine.role, all: mine.all, here: null });
+      if (added) tenant.projects.set(pid, "editor");
       await env.DB.batch([
         env.DB.prepare("INSERT INTO projects (id, name, workspace_id, created_at, live, master, extensions, description) VALUES (?1, ?2, ?3, ?4, coalesce(?5, 'realtime'), coalesce(?6, '[]'), coalesce(?7, '[]'), coalesce(?8, ''))").bind(pid, name, ws, now, live, master, ext, description),
+        ...(added ? [env.DB.prepare("INSERT INTO project_members (project_id, user_id, role) VALUES (?1, ?2, 'editor')").bind(pid, tenant.userId)] : []),
         ...fixedFolders(env, pid, tenant.userId, on),
       ]);
     }
     const row = await env.DB.prepare(`${LIST_SQL} WHERE pr.id = ?1`).bind(pid).first<ProjectRow>();
-    return json({ project: out(row!) }, stored ? 200 : 201);
+    return json({ project: out(row!, ctx.tenant) }, stored ? 200 : 201);
   });
 
   // Only a project without live files can be deleted; its recycle bin is emptied with it. Live
@@ -73,7 +78,7 @@ export function registerProjectRoutes(r: Router<Ctx>) {
   r.on("DELETE", "/api/projects/:id", async (ctx, { id }) => {
     const { env } = ctx;
     const pid = assertUuid(id, "id");
-    await assertAccess(ctx, "project", pid, "editor");
+    await assertProject(ctx, pid, "editor");
     const used = await liveFiles(env, pid);
     if (used > 0) throw new HttpError(409, `the project still has ${used} ${used === 1 ? "file; delete it" : "files; delete them"} first`);
     await clearProject(env, pid);
@@ -89,7 +94,7 @@ export function registerProjectRoutes(r: Router<Ctx>) {
   r.on("PUT", "/api/projects/:id/picture", async (ctx, { id }) => {
     const { env, request } = ctx;
     const pid = assertUuid(id, "id");
-    await assertAccess(ctx, "project", pid, "editor");
+    await assertProject(ctx, pid, "editor");
     assertBodySize(request, PICTURE_MAX_BYTES);
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (!bytes.byteLength) throw new HttpError(400, "the picture is empty");
@@ -102,23 +107,23 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     await env.SHOTS_BUCKET.put(pictureKey(pid), bytes, { httpMetadata: { contentType: type } });
     await env.DB.prepare("UPDATE projects SET picture_type = ?2, picture_at = ?3 WHERE id = ?1").bind(pid, type, new Date().toISOString()).run();
     const row = await env.DB.prepare(`${LIST_SQL} WHERE pr.id = ?1`).bind(pid).first<ProjectRow>();
-    return json({ project: out(row!) });
+    return json({ project: out(row!, ctx.tenant) });
   });
 
   r.on("DELETE", "/api/projects/:id/picture", async (ctx, { id }) => {
     const { env } = ctx;
     const pid = assertUuid(id, "id");
-    await assertAccess(ctx, "project", pid, "editor");
+    await assertProject(ctx, pid, "editor");
     await env.SHOTS_BUCKET.delete(pictureKey(pid));
     await env.DB.prepare("UPDATE projects SET picture_type = NULL, picture_at = NULL WHERE id = ?1").bind(pid).run();
     const row = await env.DB.prepare(`${LIST_SQL} WHERE pr.id = ?1`).bind(pid).first<ProjectRow>();
-    return json({ project: out(row!) });
+    return json({ project: out(row!, ctx.tenant) });
   });
 
   r.on("GET", "/api/projects/:id/picture", async (ctx, { id }) => {
     const { env } = ctx;
     const pid = assertUuid(id, "id");
-    await assertAccess(ctx, "project", pid, "viewer");
+    await assertProject(ctx, pid, "viewer");
     const obj = await env.SHOTS_BUCKET.get(pictureKey(pid));
     if (!obj) throw new HttpError(404, "the project has no picture");
     return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "image/jpeg", "cache-control": "private, max-age=31536000, immutable" } });
@@ -127,7 +132,7 @@ export function registerProjectRoutes(r: Router<Ctx>) {
   /** The name a new file of `?type=` would get from the project's naming pattern, without using up a number (#548). */
   r.on("GET", "/api/projects/:id/next-name", async (ctx, { id }) => {
     const pid = assertUuid(id, "id");
-    await assertAccess(ctx, "project", pid, "editor");
+    await assertProject(ctx, pid, "editor");
     const type = new URL(ctx.request.url).searchParams.get("type") ?? "";
     if (!fileType(type)) throw new HttpError(400, "type must be a file type");
     return json({ name: await peekName(ctx.env, pid, type) });

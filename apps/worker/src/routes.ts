@@ -17,6 +17,7 @@ import type { Ctx } from "./index.ts";
 import { registerPhotoRoutes } from "./photos.ts";
 import { registerLinkRoutes } from "./link.ts";
 import { registerLiveRoutes } from "./live.ts";
+import { registerMemberRoutes } from "./members.ts";
 import { registerProjectRoutes } from "./projects.ts";
 import { registerPropertyRoutes } from "./properties.ts";
 import { registerWorkspaceRoutes } from "./workspaces.ts";
@@ -56,6 +57,7 @@ router.on("GET", "/api/me", async ({ env, identity }) => {
   return json({ user, workspaces: results.map((w) => ({ ...w, personal: w.personal === 1 })) });
 });
 registerProjectRoutes(router);
+registerMemberRoutes(router);
 registerFileRoutes(router);
 registerEntryRoutes(router);
 registerPropertyRoutes(router);

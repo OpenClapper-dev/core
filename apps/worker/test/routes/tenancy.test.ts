@@ -44,6 +44,9 @@ const ROUTES: Record<string, Case> = {
   "GET /api/projects/:id/picture": { kind: "exempt", why: "the owner's project has no picture here (404 like a refusal); projects.test.ts checks another workspace gets 404 for one that has" },
   "DELETE /api/projects/:id/picture": { kind: "id", path: (a) => `/api/projects/${a.project}/picture` },
   "GET /api/projects/:id/next-name": { kind: "id", path: (a) => `/api/projects/${a.project}/next-name?type=shot` },
+  "GET /api/projects/:id/members": { kind: "id", path: (a) => `/api/projects/${a.project}/members` },
+  "POST /api/projects/:id/members": { kind: "id", path: (a) => `/api/projects/${a.project}/members`, body: (a) => ({ email: a.memberEmail, role: "viewer" }) },
+  "DELETE /api/projects/:id/members/:user": { kind: "id", path: (a) => `/api/projects/${a.project}/members/${a.member}` },
 
   "GET /api/files": { kind: "id", path: (a) => `/api/files?project_id=${a.project}` },
   "GET /api/files/:id": { kind: "id", path: (a) => `/api/files/${a.folder}` },
@@ -153,6 +156,66 @@ describe("another workspace's resources", () => {
     const ownText = own.headers.get("content-type")?.includes("json") ? await own.text() : `(${(await own.arrayBuffer()).byteLength} bytes)`;
     expect(c.ownerStatus ?? [200, 201], `the owner's own request: ${own.status} ${ownText}`).toContain(own.status);
   });
+
+  /**
+   * The same requests by people who know the workspace but not this project (#748): one world each, since a refused
+   * request changes nothing. Left out are the routes about the workspace itself, which a member of it may ask, and what
+   * is an account's own (covered above: nobody else's membership matters there).
+   */
+  const ofProject = idCases.filter(([route]) => !/\/api\/(workspaces|hardware)/.test(route));
+  let c: User;
+  /** Somebody new for each case, so that no case lets them into another one's world. */
+  const someone = async () => { c = await newUser(); };
+  const member = (w: World, role: string, extra = {}) => ok(api(a.token, "POST", `/api/workspaces/${w.workspace}/members`, { email: c.email, role, ...extra }));
+  const inProject = (project: string, role: string) => ok(api(a.token, "POST", `/api/projects/${project}/members`, { email: c.email, role }));
+  const KEPT_OUT: [string, (w: World) => Promise<unknown>][] = [
+    ["an editor of the workspace without access to the project", async (w) => { await member(w, "editor"); await inProject(w.project, "none"); }],
+    ["an editor who reaches only the projects they are added to", (w) => member(w, "editor", { all_projects: false })],
+    ["someone let into another project of the workspace", async (w) => {
+      const other = uuid();
+      await ok(api(a.token, "PUT", `/api/projects/${other}`, { name: `Other ${other}`, workspace_id: w.workspace }), 201);
+      await inProject(other, "admin");
+    }],
+    ["a member who was removed, with a role in the project until then", async (w) => {
+      await member(w, "viewer"); await inProject(w.project, "editor");
+      await ok(api(c.token, "GET", `/api/files/${w.folder}`));
+      await ok(api(a.token, "DELETE", `/api/workspaces/${w.workspace}/members/${c.id}`));
+    }],
+  ];
+  test.each(KEPT_OUT)("every route of a project: refused for %s", async (_who, make) => {
+    const w = await fresh();
+    await someone();
+    await make(w);
+    const before = await snapshot();
+    for (const [route, r] of ofProject) {
+      const path = r.path(w), res = await api(c.token, route.split(" ")[0], path, r.body?.(w, bWorld)), text = await res.text();
+      expect(r.refused ?? [404], `${route}: ${res.status} ${text}`).toContain(res.status);
+      expect(leaks(text, path), route).toEqual([]);
+    }
+    // The workspace they may know; nothing of the project.
+    expect(leaks(await (await api(c.token, "GET", "/api/projects")).text(), w.workspace)).toEqual([]);
+    expect(await snapshot(), "a refused request changed rows or R2 objects").toBe(before);
+  }, 30_000);
+
+  const LOOKING: [string, (w: World) => Promise<unknown>][] = [
+    ["a viewer of the workspace", (w) => member(w, "viewer")],
+    ["an editor of the workspace who is a viewer here", async (w) => { await member(w, "editor"); await inProject(w.project, "viewer"); }],
+    ["someone let in as a viewer", (w) => inProject(w.project, "viewer")],
+  ];
+  test.each(LOOKING)("every route of a project: reads answer and changes are refused for %s", async (_who, make) => {
+    const w = await fresh();
+    await someone();
+    await make(w);
+    const before = await snapshot();
+    for (const [route, r] of ofProject) {
+      // Letting go of a lock one does not hold changes nothing and is open to whoever may look.
+      if (route === "DELETE /api/files/:id/lock") continue;
+      const [method] = route.split(" "), res = await api(c.token, method, r.path(w), r.body?.(w, bWorld)), text = await res.text();
+      // The next name is for who makes the file.
+      expect(method === "GET" && !route.endsWith("next-name") ? r.ownerStatus ?? [200] : [403], `${route}: ${res.status} ${text}`).toContain(res.status);
+    }
+    expect(await snapshot(), "a refused request changed rows or R2 objects").toBe(before);
+  }, 30_000);
 
   const listCases = Object.entries(ROUTES).filter((e): e is [string, ListCase] => e[1].kind === "list");
   test.each(listCases)("%s: lists nothing of another workspace", async (_route, c) => {

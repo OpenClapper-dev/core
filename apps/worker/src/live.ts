@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { assertUuid, HttpError, type Router } from "@openclapper/service-kit";
 import { fileType } from "@openclapper/model";
 import { accessFile } from "./files.ts";
-import { assertAccess } from "./tenancy.ts";
+import { assertProject, loadTenant } from "./tenancy.ts";
 import type { Ctx, Env } from "./index.ts";
 
 /**
@@ -23,6 +23,11 @@ import type { Ctx, Env } from "./index.ts";
  * The lock itself is live in every project (#426): the lock routes tell the room when it is taken, renewed or let
  * go, a save tells it `saved`, and an alarm at the lock's end says when it ran out, so who edits is never stale on
  * any client, the device's Flows editor included. Only the content (`doc`, `draft`) waits for a realtime project.
+ *
+ * Who may listen is not settled by connecting (#748): whoever loses access while connected hears nothing more. A change
+ * of members tells the rooms (`accessChanged`), which ask again at once; whatever else takes access away (the admin
+ * plane, a project in another workspace) is noticed within ACCESS_MS, before the next message goes out. A socket whose
+ * account lost access, or may not edit any more, is closed with 4003.
  */
 
 /** Larger messages are dropped: the editor then sends none and viewers read the sketch from the API after each save. */
@@ -45,10 +50,10 @@ export function registerLiveRoutes(r: Router<Ctx>) {
     const project = url.searchParams.get("project_id");
     let key: string;
     if (url.searchParams.get("home") === "1") key = `home:${tenant.userId}`;
-    else if (project) { const pid = assertUuid(project, "project_id"); await assertAccess(ctx, "project", pid, "viewer"); key = pid; }
+    else if (project) { const pid = assertUuid(project, "project_id"); await assertProject(ctx, pid, "viewer"); key = pid; }
     else throw new HttpError(400, "name a root: project_id, or home");
     const to = new URL(request.url);
-    to.search = new URLSearchParams({ role: "viewer", user: tenant.userId, holder: "root-watcher" }).toString();
+    to.search = new URLSearchParams({ role: "viewer", user: tenant.userId, holder: "root-watcher", root: key }).toString();
     return env.LIVE.get(env.LIVE.idFromName(`root:${key}`)).fetch(new Request(to, request));
   });
 
@@ -64,7 +69,7 @@ export function registerLiveRoutes(r: Router<Ctx>) {
     if (!row) throw new HttpError(404, "file not found");
     const editor = row.lock_by === tenant.userId && row.lock_holder === holder && !!row.lock_until && row.lock_until > new Date().toISOString();
     const to = new URL(request.url);
-    to.search = new URLSearchParams({ role: editor ? "editor" : "viewer", user: tenant.userId, holder }).toString();
+    to.search = new URLSearchParams({ role: editor ? "editor" : "viewer", user: tenant.userId, holder, file: f.id }).toString();
     return env.LIVE.get(env.LIVE.idFromName(f.id)).fetch(new Request(to, request));
   });
 }
@@ -92,17 +97,67 @@ export async function rootChanged(env: Env, root: string, files: string[] | null
   } catch (e) { console.warn("live: root not told", root, e); }
 }
 
+/** So many rooms are told at once that members changed; the others find out by themselves (ACCESS_MS). */
+const MAX_TOLD = 40;
+/** Who may do what in these projects changed: the rooms of files being edited there (what is drawn goes through them) and the projects' own ask again who may listen. */
+export async function accessChanged(env: Env, projects: readonly string[]) {
+  if (!projects.length) return;
+  const { results } = await env.DB.prepare("SELECT id FROM files WHERE lock_until > ?2 AND project_id IN (SELECT value FROM json_each(?1)) LIMIT ?3")
+    .bind(JSON.stringify(projects), new Date().toISOString(), MAX_TOLD).all<{ id: string }>();
+  await Promise.all([...results.map((f) => f.id), ...projects.map((p) => `root:${p}`)].slice(0, MAX_TOLD).map(async (room) => {
+    try { await env.LIVE.get(env.LIVE.idFromName(room)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "access" }) })); }
+    catch (e) { console.warn("live: room not told of new members", room, e); }
+  }));
+}
+
 type Role = "editor" | "viewer";
-interface Who { user: string; holder: string }
+/** A socket: whose it is, and what it watches, a file or a root. */
+interface Who { user: string; holder: string; file?: string; root?: string }
+/** How long a room goes by what it found out about who may listen. */
+export const ACCESS_MS = 10_000;
+
+/** Whether the account may still be on this socket, as the routes would decide it now. */
+async function mayStay(env: Env, who: Who, role: Role): Promise<boolean> {
+  const active = await env.DB.prepare("SELECT 1 FROM users WHERE id = ?1 AND status = 'active'").bind(who.user).first();
+  if (!active) return false;
+  const a = { env, tenant: await loadTenant(env, who.user) };
+  try {
+    if (who.file) await accessFile(a, who.file, role);
+    else if (who.root?.startsWith("home:")) return who.root === `home:${who.user}`;
+    else if (who.root) await assertProject(a, who.root, "viewer");
+    else return false;
+    return true;
+  } catch (e) { if (e instanceof HttpError) return false; throw e; }
+}
 
 export class LiveRoom extends DurableObject<Env> {
+  /** When the room last asked who may listen; 0: it has to before anything goes out (also after it slept). */
+  private asked = 0;
+
+  /** Closes every socket whose account may not be on it any more; before each message, and at once when members changed. */
+  private async admit(now = false): Promise<void> {
+    if (!now && Date.now() - this.asked < ACCESS_MS) return;
+    // Nothing else is handled meanwhile, so messages keep their order and none slips out before the answer.
+    await this.ctx.blockConcurrencyWhile(async () => {
+      if (!now && Date.now() - this.asked < ACCESS_MS) return;
+      const known = new Map<string, Promise<boolean>>();
+      await Promise.all((["editor", "viewer"] as const).flatMap((role) => this.open(role).map(async (w) => {
+        const who = w.deserializeAttachment() as Who, key = `${role} ${who.user}`;
+        if (!known.has(key)) known.set(key, mayStay(this.env, who, role).catch((e) => { console.warn("live: access not checked", e); return false; }));
+        if (!(await known.get(key))) { try { w.close(4003, "no access any more"); } catch { /* gone */ } }
+      })));
+      this.asked = Date.now();
+    });
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname === "/notify") return this.notify(await request.json());
     const q = url.searchParams;
     const role = q.get("role") === "editor" ? "editor" : "viewer";
-    const who: Who = { user: q.get("user") ?? "", holder: q.get("holder") ?? "" };
+    const who: Who = { user: q.get("user") ?? "", holder: q.get("holder") ?? "", ...(q.get("file") ? { file: q.get("file")! } : {}), ...(q.get("root") ? { root: q.get("root")! } : {}) };
     const { 0: client, 1: server } = new WebSocketPair();
+    await this.admit();
     // One lock, one editor: a socket left from an editor that lost the lock is closed.
     if (role === "editor") for (const w of this.open("editor")) { try { w.close(4000, "another window edits now"); } catch { /* gone */ } }
     this.ctx.acceptWebSocket(server, [role]);
@@ -120,6 +175,8 @@ export class LiveRoom extends DurableObject<Env> {
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
     if (this.ctx.getTags(ws)[0] !== "editor") return;
+    await this.admit();
+    if (ws.readyState !== WebSocket.OPEN) return;
     const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
     if (text.length > MAX_LIVE_BYTES) return;
     let msg: { type?: unknown; body?: unknown; base?: unknown; refs?: unknown; draft?: unknown };
@@ -140,6 +197,8 @@ export class LiveRoom extends DurableObject<Env> {
 
   /** From the lock routes and saves: every socket hears who edits now; a lock's end is watched with an alarm. */
   private async notify(m: { file: string; type: string; by?: string | null; until?: string | null; holder?: string; files?: string[] }): Promise<Response> {
+    await this.admit(m.type === "access");
+    if (m.type === "access") return new Response(null, { status: 204 });
     if (m.type === "saved" || m.type === "changed") { this.sendAll({ type: m.type, ...(m.files ? { files: m.files } : {}) }); return new Response(null, { status: 204 }); }
     await this.ctx.storage.put("file", m.file);
     this.sendAll({ type: "editor", by: m.by ?? null, ...(m.by && m.until ? { until: m.until } : {}), ...(m.by && m.holder ? { holder: m.holder } : {}) });
@@ -156,6 +215,7 @@ export class LiveRoom extends DurableObject<Env> {
     const until = row?.lock_until ? new Date(row.lock_until).getTime() : 0;
     if (row?.lock_by && until > Date.now()) { await this.ctx.storage.setAlarm(until + 1000); return; }
     await this.ctx.storage.delete("lock");
+    await this.admit();
     this.sendAll({ type: "editor", by: null });
   }
 
