@@ -132,6 +132,9 @@ describe("settings pages (#426)", () => {
     expect((await put(id, { name: "Mine", body: { page: "properties" } }, 400)).error).toMatch(/kept by the server/);
     expect((await put(id, { body: { page: "properties", graph: { at: { shot: 1 }, folded: [] } } }, 400)).error).toMatch(/graph\.at/);
     expect((await put(idOf("general"), { body: { page: "general", graph } }, 400)).error).toMatch(/no "graph"/);
+    // General keeps what the crew list shows (#743).
+    await put(idOf("general"), { body: { page: "general", crewList: { title: "Unit list", groups: ["crew"] } } }, 200);
+    expect((await put(idOf("general"), { body: { page: "general", crewList: { columns: ["rate"] } } }, 400)).error).toMatch(/crewList/);
   });
 
   test("a home gets its Settings folder and pages when it is first listed, once", async () => {

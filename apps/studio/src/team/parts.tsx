@@ -7,6 +7,8 @@ import { openFile } from "../fileOps";
 import { thumbOf } from "../photoParts";
 import { labelOf, labelTip, readerOf, starterOf, teamIn } from "../props";
 
+/** What a list counts a group with. */
+export const many = (label: string): string => (label === "Extra" ? "Extras" : label);
 /** What somebody is, in a line: the position with the roles they play. */
 export function roleLine(files: readonly FileRec[] | null, f: FileRec): string {
   const team = teamIn(files);

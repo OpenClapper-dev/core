@@ -53,6 +53,7 @@ import { usePlaying } from "../tracks/clock";
 import { Editing } from "./SketchApp";
 import { StartScreen } from "./StartScreen";
 import { count } from "../count";
+import { printCrewList } from "../team/CrewList";
 import { NeedsSection } from "../team/Needs";
 import { PersonHead } from "../team/parts";
 import { useAppView, usePrefs } from "../prefs";
@@ -506,6 +507,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
         progs.length > 1 && { id: "progression-now", label: "Which", inline: true, button: false, value: progFile?.id, pick: pickProgression, options: progs.map((x) => ({ value: x.id, label: x.name })) }, "-",
         ...(progFile ? progressionCommands(progFile) : []),
       ] },
+      ...(person ? [{ id: "crew-list", label: "Print the crew list…", icon: "printer" as const, run: () => printCrewList(projectId) }] : []),
       ...fileCommands({ duplicate: () => void flush().then(() => duplicateFile(f)), bin: () => void binIt() }),
     ] },
     ...(shot ? [{ id: "edit", label: "Edit", entries: tk.edit }] : []),

@@ -10,7 +10,8 @@ import { placeRoot } from "../place";
 import { TeamOffer } from "../propertyEditors";
 import { readerOf, setValues, starterOf, teamIn } from "../props";
 import { useRoot } from "../files";
-import { roleLine } from "../team/parts";
+import { printCrewList } from "../team/CrewList";
+import { many, roleLine } from "../team/parts";
 import { ShotView } from "./ShotApp";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
@@ -18,8 +19,6 @@ import type { AppProps } from "./registry";
 export function TeamApp(p: AppProps) { return p.resource ? <ShotView {...p} /> : <Team {...p} />; }
 
 const ALL = "all";
-/** What a list counts a group with. */
-const many = (label: string) => (label === "Extra" ? "Extras" : label);
 
 function Team({ win, projectId, setTitle, setRoute }: AppProps) {
   const { files } = useRoot(placeRoot(projectId)), team = teamIn(files), defs = readerOf(files).defs;
@@ -32,7 +31,7 @@ function Team({ win, projectId, setTitle, setRoute }: AppProps) {
   const made = (f: FileRec) => { if (group && shown !== ALL) void setValues(projectId, [f.id], { [group.id]: shown }).catch(toastError); };
   useEffect(() => { if (files && kept !== shown) setShown(ALL); }, [files, kept, shown]);
   return (
-    <StartScreen winId={win.id} projectId={projectId} type="person" setTitle={setTitle} setRoute={setRoute} every={{
+    <StartScreen winId={win.id} projectId={projectId} type="person" setTitle={setTitle} setRoute={setRoute} adds={[{ id: "crew-list", label: "Print the crew list…", icon: "printer", disabled: !team.people.length, button: { text: "Crew list" }, run: () => printCrewList(projectId) }]} every={{
       name: "Team", only: (all) => (shown === ALL ? all : all.filter((f) => team.groupOf(f) === shown || (team.groupOf(f) === null && f.created_at > since))), group: starterOf(files, "department")?.id,
       visible: columns.length ? columns : undefined, meta: (f) => roleLine(files, f), made, reset: () => setShown(ALL),
       counts: shown === ALL && groups.some((o) => number(o.id)) && <> · {groups.filter((o) => number(o.id)).map((o) => `${number(o.id)} ${many(o.label).toLowerCase()}`).join(", ")}</>,

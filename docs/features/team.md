@@ -61,3 +61,11 @@ Where it shows (`team/Needs.tsx`):
 - **A character's Properties** have "Played by": add somebody of the team, take somebody out, or type a name nobody has, which makes a person of the cast. It changes that person's Plays.
 - **A scene's and a shot's Properties** have "Cast": each character with who plays it ("nobody yet"), each extra with its head count and who is named.
 - **A shot list** has the panel **People** (the cast with the shots they are needed for, "Not cast" where nobody plays a role; the extras; the crew, folded) and the column **Cast**, a face per role. The column is there once somebody is cast, in place of the shots' first property; the header row's menu and View › Columns show and hide it. The status bar counts both.
+
+## The crew list
+
+**File › Print the crew list…** in the Team app (also the button "Crew list", and a person's File menu) shows the list as it prints, page by page, and hands it to the browser's print dialog, which also saves a PDF (`team/CrewList.tsx`; what stands on it and where its pages break: `packages/model/src/crewList.ts`, tested). It is a view, not a file.
+
+- **The crew** by department in the job list's order (or by name) with position, name, phone and e-mail; **the cast** on a page of its own with role, name, contact, the agency and its phone; **the extras** under it if they are asked for. The project, the title and the day stand on top of every page, its number and "Confidential: for the team of this production only." below. Paper is white in both themes.
+- **Options**: which groups, which columns, portraits, the title, A4 or Letter, the order. They are kept for the project, in the body of its settings page "General" (`crewList`), so everybody prints the same list; who may only look at the project changes them for the moment.
+- Who is in no group is on no list; the dialog says how many that are.

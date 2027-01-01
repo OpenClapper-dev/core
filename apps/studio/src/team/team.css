@@ -16,3 +16,33 @@
 .pe-person small { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); }
 .pe-faces { display: inline-flex; align-items: center; gap: var(--space-2); vertical-align: middle; }
 .pe-faces > span { display: inline-flex; }
+
+/* The crew list: its options, and paper that is white in both themes. What a sheet is made of prints as it stands here. */
+.cl-dialog { width: min(1180px, calc(100% - 32px)); height: calc(100% - 32px); }
+.cl-dialog > .oc-dialog__body { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.cl-says { flex: 1; align-self: center; }
+.cl { flex: 1; min-width: 0; display: flex; gap: var(--space-6); }
+.cl-options { flex: none; width: 250px; overflow: auto; color: var(--text); }
+.cl-options > * + * { margin-top: var(--space-6); }
+.cl-options .oc-checkbox { display: flex; }
+.cl-pages { position: relative; flex: 1; min-width: 0; overflow: auto; border: var(--border-w) solid var(--border-divider); border-radius: var(--radius-card); background: var(--surface-sunken); }
+.cl-pages > .st-note { padding: var(--space-6); }
+.cl-stack { display: grid; justify-content: center; gap: var(--space-5); padding: var(--space-5); }
+.cl-stack:empty { display: none; }
+.cl-measure { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: hidden; visibility: hidden; }
+.cl-sheet { display: flex; flex-direction: column; box-sizing: border-box; padding: 15mm 16mm 10mm; border: var(--border-w) solid var(--border-divider); background: var(--surface); color: var(--text); font: var(--weight-regular) var(--font-size-sm)/1.35 var(--font-sans); }
+.cl-sheet--a4 { width: 210mm; height: 297mm; }
+.cl-sheet--letter { width: 8.5in; height: 11in; }
+.cl-sheet.is-open { height: auto; }
+.cl-sheet > header, .cl-sheet > footer { flex: none; display: flex; justify-content: space-between; gap: var(--space-6); }
+.cl-sheet > header { margin-bottom: var(--space-6); padding-bottom: var(--space-4); border-bottom: 2px solid var(--text); }
+.cl-sheet > header strong { font-size: var(--font-size-xl); }
+.cl-sheet > header > span:last-child, .cl-sheet > footer > span:last-child { flex: none; text-align: right; }
+.cl-sheet > footer { padding-top: var(--space-4); border-top: var(--border-w) solid var(--border-divider); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+.cl-sheet__body { flex: 1; min-height: 0; overflow: hidden; }
+.cl-table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+.cl-table th, .cl-table td { padding: 4px var(--space-4) 4px 0; border-bottom: var(--border-w) solid var(--border-divider); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.cl-table thead th { color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1.3 var(--font-mono); }
+.cl-table .cl-section > th { padding-top: var(--space-5); border-bottom-color: var(--text); font-weight: var(--weight-bold); }
+.cl-name { display: inline-flex; align-items: center; gap: var(--space-3); }
+.cl-name > i { flex: none; width: 20px; height: 20px; }

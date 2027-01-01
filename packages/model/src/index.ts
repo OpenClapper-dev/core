@@ -37,6 +37,7 @@ export * from "./pattern.ts";
 export * from "./values.ts";
 export * from "./relations.ts";
 export * from "./people.ts";
+export * from "./crewList.ts";
 export * from "./browse.ts";
 export * from "./breakdown.ts";
 export * from "./heading.ts";
