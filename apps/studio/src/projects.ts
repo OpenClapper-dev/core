@@ -42,11 +42,10 @@ export const clearProjects = () => put({ list: null, error: null });
 
 const byName = (a: Project, b: Project) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
-type Change = Omit<Parameters<typeof putProject>[1], "name"> & { name?: string };
-/** Saves a change of a project after the ones before it; the server's answer replaces it in the list, unless a newer change is on its way. */
-async function save(id: string, change: Change): Promise<Project> {
+/** Saves a change of a project, only what changed, after the ones before it; the server's answer replaces it in the list, unless a newer change is on its way. */
+async function save(id: string, change: Parameters<typeof putProject>[1]): Promise<Project> {
   const line = `project:${id}`;
-  const next = await saveInOrder(line, change, (c) => putProject(id, { ...c, name: c.name ?? getProjects().find((x) => x.id === id)?.name ?? "" }));
+  const next = await saveInOrder(line, change, (c) => putProject(id, c));
   if (!saveUnderWay(line)) put({ list: [...getProjects().filter((x) => x.id !== next.id), next].sort(byName), error: null });
   return next;
 }

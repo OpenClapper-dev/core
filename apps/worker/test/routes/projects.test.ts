@@ -26,6 +26,9 @@ describe("a project's description and picture", () => {
     const made = await ok<{ project: { description: string; picture_at: string | null } }>(api(u.token, "PUT", `/api/projects/${id}`, { name: `P ${id}`, description: "Night train, two weeks in March" }), 201);
     expect(made.project).toMatchObject({ description: "Night train, two weeks in March", picture_at: null });
     const renamed = await ok<{ project: { description: string } }>(api(u.token, "PUT", `/api/projects/${id}`, { name: `Q ${id}` }));
+    // A save of something else leaves the name as somebody made it meanwhile (#775); a new project needs one.
+    expect(await ok(api(u.token, "PUT", `/api/projects/${id}`, { live: "gradual" }))).toMatchObject({ project: { name: `Q ${id}`, live: "gradual" } });
+    await ok(api(u.token, "PUT", `/api/projects/${uuid()}`, { live: "gradual" }), 400);
     expect(renamed.project.description).toBe("Night train, two weeks in March");
     await ok(api(u.token, "PUT", `/api/projects/${id}`, { name: `Q ${id}`, description: "x".repeat(2001) }), 400);
 

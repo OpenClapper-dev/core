@@ -36,13 +36,14 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     const { env, request, tenant } = ctx;
     const pid = assertUuid(id, "id");
     const b = await readObject(request);
-    const name = assertString(b.name, "name", 80);
     // How watchers of a sketch see it change: realtime (a Durable Object) or gradual (reading D1). Absent: kept.
     const live = b.live === undefined ? null : b.live === "realtime" || b.live === "gradual" ? b.live : (() => { throw new HttpError(400, "live must be realtime or gradual"); })();
     const stored = await projectIfExists(ctx, pid, "editor");
+    // A save changes only what it names: one of something else must not put back a name that was changed meanwhile.
+    const name = stored && b.name === undefined ? null : assertString(b.name, "name", 80);
     const ws = stored?.workspace_id ?? (b.workspace_id == null ? await defaultWorkspace(ctx) : assertUuid(b.workspace_id, "workspace_id"));
     if (!stored) assertWorkspace(tenant, ws, "editor");
-    const clash = await env.DB.prepare("SELECT id, workspace_id FROM projects WHERE workspace_id = ?3 AND name = ?1 COLLATE NOCASE AND id != ?2")
+    const clash = name !== null && await env.DB.prepare("SELECT id, workspace_id FROM projects WHERE workspace_id = ?3 AND name = ?1 COLLATE NOCASE AND id != ?2")
       .bind(name, pid, ws).first<{ id: string; workspace_id: string }>();
     if (clash) return json({ error: "a project with this name already exists", ...(roleOf(tenant, clash) ? { existing_id: clash.id } : {}) }, 409);
     const now = new Date().toISOString();
@@ -63,7 +64,7 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     // What the project is about (#426): plain text, shown on its card and in General. Absent: kept.
     const description = b.description === undefined ? null : typeof b.description === "string" && b.description.length <= DESCRIPTION_MAX ? b.description.trim() : (() => { throw new HttpError(400, `description is text of at most ${DESCRIPTION_MAX} characters`); })();
     if (stored) {
-      await env.DB.batch([env.DB.prepare("UPDATE projects SET name = ?2, updated_at = ?3, live = coalesce(?4, live), master = coalesce(?5, master), extensions = coalesce(?6, extensions), description = coalesce(?7, description) WHERE id = ?1").bind(pid, name, now, live, master, ext, description),
+      await env.DB.batch([env.DB.prepare("UPDATE projects SET name = coalesce(?2, name), updated_at = ?3, live = coalesce(?4, live), master = coalesce(?5, master), extensions = coalesce(?6, extensions), description = coalesce(?7, description) WHERE id = ?1").bind(pid, name, now, live, master, ext, description),
         // An extension brings its types' default folders; they stay when it is switched off.
         ...(on.length ? makeDefaultFolders(env, pid, tenant.userId, on) : [])]);
       if (on.length) touch(ctx, pid, "editor");
