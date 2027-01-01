@@ -7,4 +7,4 @@ import { registerApp } from "../../apps/registry";
 import "./run";
 import { FlowsApp } from "./ui/FlowsApp";
 
-registerApp({ id: "flows", label: "Flows", icon: TYPE_GLYPHS.flow, needsProject: true, extension: "flows", Screen: FlowsApp });
+registerApp({ id: "flows", label: "Flows", icon: TYPE_GLYPHS.flow, lives: "project", extension: "flows", Screen: FlowsApp });

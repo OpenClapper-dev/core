@@ -12,19 +12,26 @@ export interface HeadAction { icon: IconName; label: string; onPress: () => void
 
 /**
  * The header of a screen, 64 dp, taller for a title of two lines: back when there is somewhere to go back to, title and subtitle,
- * actions at the right. The offline banner pins under it whenever the server cannot be reached.
+ * actions at the right. `place`: where one is, under the title of a tab; the title and it lead to the other places. The offline banner pins under it whenever the server cannot be reached.
  */
-export function Header({ title, sub, onBack, actions = [], offline = true }: { title: string; sub?: string; onBack?: () => void; actions?: (HeadAction | null | false)[]; offline?: boolean }) {
+export function Header({ title, sub, place, onBack, actions = [], offline = true }: { title: string; sub?: string; place?: { icon: IconName; label: string; onPress: () => void }; onBack?: () => void; actions?: (HeadAction | null | false)[]; offline?: boolean }) {
   const s = useStyles();
   const online = useOnline();
   return (
     <View>
       <View style={s.header}>
         {onBack && <IconButton plain icon="arrow-left" label="Back" onPress={onBack} />}
-        <View style={{ flex: 1, minWidth: 0, paddingLeft: onBack ? 0 : 4 }}>
-          <Text style={s.title} numberOfLines={2}>{title}</Text>
-          {!!sub && <Text style={s.sub} numberOfLines={1}>{sub}</Text>}
-        </View>
+        {place ? (
+          <Pressable onPress={place.onPress} accessibilityRole="button" accessibilityLabel={`${title}, in ${place.label}. Go to another place`} style={({ pressed }) => [s.place, { paddingLeft: onBack ? 0 : 4 }, pressed && { opacity: 0.6 }]}>
+            <Text style={s.title} numberOfLines={2}>{title}</Text>
+            <View style={s.placeRow}><Icon name={place.icon} size={14} /><Text style={[s.sub, { flexShrink: 1 }]} numberOfLines={1}>{place.label}</Text><Icon name="chevron-down" size={14} /></View>
+          </Pressable>
+        ) : (
+          <View style={{ flex: 1, minWidth: 0, paddingLeft: onBack ? 0 : 4 }}>
+            <Text style={s.title} numberOfLines={2}>{title}</Text>
+            {!!sub && <Text style={s.sub} numberOfLines={1}>{sub}</Text>}
+          </View>
+        )}
         {actions.filter((a): a is HeadAction => !!a).map((a) => <IconButton key={a.label} plain icon={a.icon} label={a.label} onPress={a.onPress} />)}
       </View>
       {offline && !online && (isOfflineMode()
@@ -132,6 +139,8 @@ const useStyles = makeStyles((c) => ({
   screen: { flex: 1, backgroundColor: c.bg },
   header: { minHeight: SIZE.header, paddingVertical: 4, flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, backgroundColor: c.surface, borderBottomWidth: 1, borderBottomColor: c.borderSubtle },
   title: { ...type("title", "bold"), color: c.text },
+  place: { flex: 1, minWidth: 0, minHeight: 48, justifyContent: "center" },
+  placeRow: { flexDirection: "row", alignItems: "center", gap: 5 },
   sub: { ...type("small"), color: c.textDim, ...num },
   badge: { position: "absolute", top: -6, right: -6, minWidth: 22, height: 22, paddingHorizontal: 5, borderRadius: 11, overflow: "hidden", backgroundColor: c.warn, color: c.onWarn, textAlign: "center", ...type("caption", "heavy"), fontSize: 12, lineHeight: 22 },
   offline: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 16, paddingVertical: 6, backgroundColor: c.archive, borderBottomWidth: BORDER.control, borderBottomColor: c.border },

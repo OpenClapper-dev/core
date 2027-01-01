@@ -5,7 +5,7 @@ import { canCall, reach, type FileRec } from "../api";
 import { log } from "../log";
 import { checkServer } from "../net";
 import { positionOf } from "../places/position";
-import { activeProject } from "../projects";
+import { activePlace } from "../projects";
 import { addRestartCheck } from "../shell/restart";
 import { hasForecast, refreshForecast } from "../shotlist/store";
 import { persisted } from "../store";
@@ -148,7 +148,7 @@ export function unmake(id: string) {
   const ids = (libraryOf(id)?.files ?? []).map((f) => f.id);
   store.set((all) => { const { [id]: _gone, ...rest } = all; return rest; });
   removeKept(ids);
-  if (id !== activeProject.get()) forgetProject(id);
+  if (id !== activePlace.get()) forgetProject(id);
   tick();
 }
 
@@ -157,6 +157,6 @@ export const megabytes = (bytes: number) => (bytes >= 1e9 ? `${(bytes / 1e9).toF
 export function availabilityLine(a: Availability, online: boolean): string {
   if (!a.asked) return a.toCome ? `Not available offline · about ${megabytes(a.toCome)} to fetch` : "Not available offline";
   const size = megabytes(a.bytes);
-  if (a.running) return !a.loaded || !a.all ? (online ? "Reading the project’s files…" : "Goes on once there is a connection") : `${a.here} of ${a.all} · ${size}${online ? "" : " · goes on once there is a connection"}`;
+  if (a.running) return !a.loaded || !a.all ? (online ? "Reading the files…" : "Goes on once there is a connection") : `${a.here} of ${a.all} · ${size}${online ? "" : " · goes on once there is a connection"}`;
   return a.missing.length ? `${a.missing.length} of ${a.all} missing · ${size}` : `Available offline · ${size}`;
 }

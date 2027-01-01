@@ -4,7 +4,7 @@ import { useKeepAwake } from "expo-keep-awake";
 import { showMoment } from "@openclapper/model";
 import { useCanCall } from "../api";
 import { availabilityLine, makeAvailable, megabytes, stopMaking, unmake, useAvailability, type Availability } from "../media/available";
-import { projects, useProject, type ProjectEntry } from "../projects";
+import { HOME_ENTRY, projects, usePlace, type ProjectEntry } from "../projects";
 import { Block, Button, confirm, Hint, makeStyles, num, RADIUS, SectionLabel, toast, type } from "../ui";
 import { addOfflineSection } from "./Setup";
 
@@ -47,13 +47,12 @@ function Bar({ a }: { a: Availability }) {
 function StayOn() { useKeepAwake(); return null; }
 
 function ProjectsOffline() {
-  const all = projects.use(), active = useProject();
-  const list = [...all].sort((a, b) => Number(b.id === active?.id) - Number(a.id === active?.id));
+  const all = projects.use(), active = usePlace();
+  const list = [HOME_ENTRY, ...all].sort((a, b) => Number(b.id === active?.id) - Number(a.id === active?.id));
   return (
     <Block>
-      <SectionLabel>Projects on this device</SectionLabel>
-      <Hint>Fetches the project’s files, the pictures of its photos, sketches, boards and progressions, and the forecasts of its coming shot lists. The photos’ originals stay on the server. Keep this page open until it is done.</Hint>
-      {!list.length && <Hint>No project yet.</Hint>}
+      <SectionLabel>Home and projects on this device</SectionLabel>
+      <Hint>Fetches its files, the pictures of its photos, sketches, boards and progressions, and the forecasts of its coming shot lists. The photos’ originals stay on the server. Keep this page open until it is done.</Hint>
       {list.map((p) => <ProjectOffline key={p.id} p={p} active={p.id === active?.id} />)}
     </Block>
   );

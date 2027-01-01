@@ -11,8 +11,9 @@ import { useLiveProject } from "../media/live";
 import { useNames, usePropertyReader } from "../media/values";
 import { make as makeFile } from "../outbox/outbox";
 import { coverOf } from "../places/cover";
-import { useProject } from "../projects";
+import { usePlace } from "../projects";
 import { useBack } from "../shell/back";
+import { usePlaceHead } from "../shell/places";
 import { onOpen, openApp } from "../shell/nav";
 import { EditSheet, type ListHead } from "../shotlist/EditSheet";
 import { ListScreen } from "../shotlist/ListScreen";
@@ -26,7 +27,7 @@ interface Listed { f: FileRec; doc: ShotListDoc; date: string }
 
 function ShotListApp({ active, over }: { active: boolean; over?: { id: string; back: () => void } }) {
   const { c } = useTheme();
-  const project = useProject(), files = useLibraryMap(), names = useNames(), defs = usePropertyReader().defs;
+  const project = usePlace(), head = usePlaceHead(), files = useLibraryMap(), names = useNames(), defs = usePropertyReader().defs;
   const today = localDate();
   const lists = [...files.values()].filter((f) => f.type === "shotlist" && !f.deleted_at && f.project_id === project?.id).map((f): Listed => { const doc = docOf(f); return { f, doc, date: doc.date }; }).sort((a, b) => a.f.name.localeCompare(b.f.name, undefined, { numeric: true }));
   // What was opened or left today (null: the lists); until then the day's own list stands open, on a shooting day: of two the one opened last.
@@ -75,7 +76,7 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
   const add = <Button icon="plus" label="New shot list" onPress={() => setMaking(true)} />;
   return (
     <Layers>
-      <Screen scroll={false} header={<Header title="Shot list" sub={project?.name} actions={[lists.length > 0 && search.action, { icon: "plus", label: "New shot list", onPress: () => setMaking(true) }]} />}>
+      <Screen scroll={false} header={<Header title="Shot list" place={head} actions={[lists.length > 0 && search.action, { icon: "plus", label: "New shot list", onPress: () => setMaking(true) }]} />}>
         {search.field}
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} keyboardShouldPersistTaps="handled" refreshControl={refresh}>
           {coming.length > 0 && <SectionHeading>Coming</SectionHeading>}
@@ -93,4 +94,4 @@ function ShotListApp({ active, over }: { active: boolean; over?: { id: string; b
   );
 }
 
-registerApp({ id: "shotlist", label: "Shot list", icon: TYPE_GLYPHS.shotlist, needsProject: true, Screen: ShotListApp });
+registerApp({ id: "shotlist", label: "Shot list", icon: TYPE_GLYPHS.shotlist, lives: "project", Screen: ShotListApp });

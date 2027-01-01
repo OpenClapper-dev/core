@@ -3,7 +3,8 @@ import type { RunState } from "@openclapper/ext-flows";
 import { useCanCall } from "../../../api";
 import { loadLibrary, refreshLibrary } from "../../../media/library";
 import { onCopied } from "../../../outbox/outbox";
-import { useProject } from "../../../projects";
+import { usePlace } from "../../../projects";
+import { usePlaceHead } from "../../../shell/places";
 import { onOpen } from "../../../shell/nav";
 import { Banner, Block, Button, Empty, Header, ListRow, Screen, toast } from "../../../ui";
 import { useHardware } from "../../hardware/proxy";
@@ -19,7 +20,7 @@ const secs = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
  * Where another device is the proxy, a saved flow can run there, as the Studio's Run on device does: that needs one.
  */
 export function FlowsApp({ active }: { active: boolean }) {
-  const project = useProject();
+  const project = usePlace(), head = usePlaceHead();
   const flows = useFlows(project?.id);
   const [open, setOpen] = useState<string | null>(null);
   const run = useRun();
@@ -34,7 +35,7 @@ export function FlowsApp({ active }: { active: boolean }) {
   if (current) return <FlowEditor key={current.id} flow={current} back={() => setOpen(null)} />;
   const make = () => { if (project) setOpen(newFlow(project.id, flows.length)); };
   return (
-    <Screen header={<Header title="Flows" sub={project?.name} actions={[{ icon: "plus", label: "New flow", onPress: make }]} />} onRefresh={refreshLibrary}>
+    <Screen header={<Header title="Flows" place={head} actions={[{ icon: "plus", label: "New flow", onPress: make }]} />} onRefresh={refreshLibrary}>
       <RunBanner run={run} />
       {!flows.length ? <Block><Empty icon="keyframes" title="No flows yet" body="Tracks of lights and cameras, keyframes on them, played from this device or the Studio." /><Button icon="plus" label="New flow" onPress={make} /></Block>
         : flows.map((f) => <FlowRow key={f.id} f={f} proxy={running ? "here" : state?.proxy ? "there" : null} run={run} onOpen={() => setOpen(f.id)} />)}

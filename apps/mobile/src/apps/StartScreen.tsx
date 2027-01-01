@@ -6,9 +6,11 @@ import { BrowseRow, Listing, useLibraryRefresh, useSearch, useShelf, viewAction 
 import { useListView } from "../browse/views";
 import { loadLibrary } from "../media/library";
 import { make as makeFile, sent } from "../outbox/outbox";
-import { useProject } from "../projects";
+import { rootAt } from "../place";
+import { usePlace } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
+import { usePlaceHead } from "../shell/places";
 import { Empty, Header, Layers, Screen, toast } from "../ui";
 import { SketchWeb } from "./SketchView";
 import { FilePage } from "./FilePage";
@@ -25,7 +27,7 @@ const APP: Record<string, string> = { shot: "shots", set: "sets", location: "loc
  */
 export function StartScreen({ type, body, active }: { type: string; /** What a new file starts with. */ body?: () => Record<string, unknown>; active: boolean }) {
   const app = APP[type], kind = kindOf(type), one = kind.label.toLowerCase(), plural = kind.plural.toLowerCase();
-  const project = useProject();
+  const project = usePlace(), head = usePlaceHead();
   const shelf = useShelf();
   const [view, setView] = useListView(app);
   const [open, setOpen] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   const make = async () => {
     if (!project) return;
     if (drawn && !online) { toast(`A new ${one} is drawn in its editor, which needs a connection`, "neutral"); return; }
-    const f = makeFile({ project_id: project.id }, type, body ? { body: body() } : {});
+    const f = makeFile(rootAt(project.id), type, body ? { body: body() } : {});
     try { if (drawn) await sent(f.id); } catch (e) { toast(`The editor cannot open yet: ${(e as Error).message}`, "danger"); return; }
     setMade(f.id); show(f.id);
     const at = f.container ? shelf.map.get(f.container) : undefined;
@@ -59,7 +61,7 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
   const close = () => { setOpen(null); setMade(null); };
   return (
     <Layers>
-      <Screen scroll={false} header={<Header title={appOf(app)!.label} sub={project?.name} actions={[search.action, viewAction(view, setView), { icon: "plus", label: drawn && !online ? `New ${one} (needs a connection)` : `New ${one}`, onPress: () => void make() }]} />}>
+      <Screen scroll={false} header={<Header title={appOf(app)!.label} place={head} actions={[search.action, viewAction(view, setView), { icon: "plus", label: drawn && !online ? `New ${one} (needs a connection)` : `New ${one}`, onPress: () => void make() }]} />}>
         {search.field}
         <Listing items={items} shelf={shelf} view={view} query={search.q} refresh={refresh} onPress={(f) => show(f.id)}
           foot={!search.q && <BrowseRow n={all.length} type={type} onPress={() => { if (!openApp("files", type)) setBrowsing(true); }} />}

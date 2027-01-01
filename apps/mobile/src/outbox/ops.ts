@@ -1,10 +1,11 @@
+import type { Root } from "../place.ts";
 import { fieldOf, sameContent, withFields, type Changes, type ChangedField, type Doc, type FieldsFile } from "@openclapper/model";
 
 /**
  * The outbox's rules, apart from the phone so they can be tested (docs/features/offline.md, "The outbox"): what waits to
  * be sent, in which order, what may go now, and how it lies over the files the phone shows. outbox.ts keeps and sends it.
  */
-export type Root = { project_id: string } | { home: true };
+export type { Root };
 interface Common {
   /** Its place in the order things were done. */
   n: number;
@@ -96,7 +97,7 @@ export function nextOp(ops: readonly Op[], g: Gate): Op | null {
 }
 /** The moves to one place that follow the first one directly, so many photos go in one request. */
 export function movesFrom(ops: readonly Op[], first: Op, g: Gate): Edit[] {
-  const move = (o: Op | undefined): o is Edit => o?.kind === "edit" && "project_id" in o.root && "container" in o.fields && Object.keys(o.fields).length === 1 && !o.error;
+  const move = (o: Op | undefined): o is Edit => o?.kind === "edit" && "container" in o.fields && Object.keys(o.fields).length === 1 && !o.error;
   if (!move(first)) return [];
   const out: Edit[] = [], ids = new Set<string>();
   for (let i = ops.indexOf(first); i < ops.length; i++) {

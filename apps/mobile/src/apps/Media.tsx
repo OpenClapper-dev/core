@@ -8,9 +8,10 @@ import { BrowseRow, Listing, PHOTO_CARDS, useLibraryRefresh, useSearch, useShelf
 import { useListView } from "../browse/views";
 import { importPictures } from "../media/importPictures";
 import { loadLibrary, makeCollection } from "../media/library";
-import { useProject } from "../projects";
+import { usePlace } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
+import { usePlaceHead } from "../shell/places";
 import { persisted } from "../store";
 import { Block, Button, Empty, Header, Layers, Screen, Seg, toast } from "../ui";
 import { FilePage } from "./FilePage";
@@ -29,7 +30,7 @@ const spreadOut = persisted<boolean>("mediaSpread.v1", false);
 interface Open { id: string; list?: string[] }
 
 function Media({ active }: { active: boolean }) {
-  const project = useProject();
+  const project = usePlace();
   const shelf = useShelf();
   const [stack, setStack] = useState<Open[]>([]);
   const [picked, setPicked] = useState<string[] | null>(null);
@@ -59,7 +60,8 @@ function Media({ active }: { active: boolean }) {
 
 /** Every photo, or those of a collection. */
 function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: { shelf: Shelf; active: boolean; here: FileRec | null; picked: string[] | null; setPicked: (p: string[] | null) => void; open: (o: Open) => void; back?: () => void; browse: () => void }) {
-  const project = useProject();
+  const project = usePlace();
+  const head = usePlaceHead();
   const [view, setView] = useListView("media");
   const spread = spreadOut.use();
   const refresh = useLibraryRefresh();
@@ -81,10 +83,10 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
     else open({ id: f.id, list: f.type === "photo" ? list : undefined });
   };
   const title = picked ? `${picked.length} selected` : here ? shelf.names.label(here) : "Media";
-  const sub = picked ? "Tap photos to select them" : here ? shelf.names.line(here, `Collection · ${countOf(photos.length, "photo")}`) : project?.name;
+  const sub = picked ? "Tap photos to select them" : here ? shelf.names.line(here, `Collection · ${countOf(photos.length, "photo")}`) : undefined;
   return (
     <Screen scroll={false}
-      header={<Header title={title} sub={sub} onBack={picked ? () => setPicked(null) : back}
+      header={<Header title={title} sub={sub} place={picked || here ? undefined : head} onBack={picked ? () => setPicked(null) : back}
         actions={[search.action, viewAction(view, setView), !picked && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id); } }]} />}
       footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="collection" label="New collection" disabled={!picked.length} onPress={make} /></> : undefined}>
       {search.field}
@@ -98,4 +100,4 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
   );
 }
 
-registerApp({ id: "media", label: "Media", icon: TYPE_GLYPHS.photo, needsProject: true, Screen: Media });
+registerApp({ id: "media", label: "Media", icon: TYPE_GLYPHS.photo, lives: "place", Screen: Media });

@@ -2,12 +2,13 @@ import { aspectFrame, opticsFrame, photoAov } from "@openclapper/fov-math";
 import { localDate, type CaptureFrame, type PresetBody } from "@openclapper/model";
 import { defaultPlaceOf, makeCollection, projectFiles, rename } from "../media/library";
 import { make } from "../outbox/outbox";
+import { rootAt } from "../place";
 import { settings } from "../settings";
 import { persisted } from "../store";
 
 /**
- * What the camera keeps between photos (docs/features/camera-layouts.md): the frame chosen per project (an optics
- * preset of the project with a focal length, free-form values, an aspect ratio, or none), the switches on the
+ * What the camera keeps between photos (docs/features/camera-layouts.md): the frame chosen per place (an optics
+ * preset of the project or of one's own with a focal length, free-form values, an aspect ratio, or none), the switches on the
  * frame (zoom to frame, blackout, upright, the reference frame), collection mode and the folder for new photos.
  */
 export type FrameChoice =
@@ -62,13 +63,13 @@ export function placeForNew(project: string, chosen: string | null): string | un
   if (chosen) return chosen;
   if (!settings.get().dayFolders || !photos) return photos;
   const name = localDate();
-  return projectFiles().find((f) => f.type === "folder" && f.container === photos && f.name === name)?.id ?? make({ project_id: project }, "folder", { name, container: photos }).id;
+  return projectFiles().find((f) => f.type === "folder" && f.container === photos && f.name === name)?.id ?? make(rootAt(project), "folder", { name, container: photos }).id;
 }
 
-/** Collection mode on: a new collection (named by the project's pattern) where new photos go. */
-export function startCollection(project: string, folder: string | null, name?: string) {
+/** Collection mode on (`key`: what the camera keeps about the place goes by it, `keyAt`): a new collection (named by the project's pattern) where new photos go. */
+export function startCollection(project: string, key: string, folder: string | null, name?: string) {
   const f = makeCollection(project, [], placeForNew(project, folder), name);
-  collecting.set({ project, id: f.id, name: f.name, count: 0 });
+  collecting.set({ project: key, id: f.id, name: f.name, count: 0 });
 }
 /** Collection mode off: the collection stays as it is (renamed when the person was asked for a name at the end). */
 export function endCollection(name?: string) {

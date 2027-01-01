@@ -12,14 +12,15 @@ import { AtkinsonHyperlegibleNext_800ExtraBold } from "@expo-google-fonts/atkins
 import "./src/apps";
 import "./src/extensions";
 import { ChangesHost } from "./src/apps/Changes";
-import { appOf, usableApp, type PhoneApp } from "./src/apps/registry";
+import { appOf, needsPlace, usableApp, type PhoneApp } from "./src/apps/registry";
 import { device } from "./src/device";
 import { usePrefs } from "./src/prefs";
 import { showCompositionParts } from "@openclapper/model";
-import { useExtensionsOn, useProject } from "./src/projects";
+import { usePlace, useWhere } from "./src/projects";
 import { apply as applySettings, settings } from "./src/settings";
 import { handleBack } from "./src/shell/back";
-import { LoginForm, ProjectGate, SignInGate } from "./src/shell/Gates";
+import { LoginForm, PlaceGate, SignInGate } from "./src/shell/Gates";
+import { PlacesHost } from "./src/shell/places";
 import { useHeld } from "./src/shell/hold";
 import { VersionGate } from "./src/shell/VersionGate";
 import { initialLogin, login as loginState, skipped } from "./src/shell/signin";
@@ -71,14 +72,14 @@ function StartUp({ ready, onDone }: { ready: boolean; onDone: () => void }) {
   );
 }
 
-/** The tabs this device shows: its choice, without apps this build does not have or whose extension is off, and Settings always last. */
+/** The tabs this device shows: its choice, without apps this build does not have, that do not work in the place one is in or whose extension is off, and Settings always last. */
 function useTabs(): PhoneApp[] {
   const dev = device.use();
-  const on = useExtensionsOn();
-  // What the project's extensions put on compositions (lights) is read from here on, by whatever draws one.
+  const where = useWhere(), { on } = where;
+  // What the place's extensions put on compositions (lights) is read from here on, by whatever draws one.
   showCompositionParts(on);
-  const key = `${dev.tabs.join(",")}|${on.join(",")}`;
-  return useMemo(() => [...dev.tabs.filter((t) => t !== "setup").map((t) => usableApp(t, on)).filter((a): a is PhoneApp => !!a), appOf("setup")!], [key]);
+  const key = dev.tabs.join(",");
+  return useMemo(() => [...dev.tabs.filter((t) => t !== "setup").map((t) => usableApp(t, where)).filter((a): a is PhoneApp => !!a), appOf("setup")!], [key, where]);
 }
 
 function App() {
@@ -92,7 +93,7 @@ function App() {
   const login = loginState.use();
   // The server is on another release: its gate stands in place of everything, once a photo that is being taken is kept.
   const other = useOtherRelease(), held = useHeld(), blocked = !!other && !held;
-  const project = useProject();
+  const place = usePlace();
   const os = useColorScheme();
   const prefs = usePrefs();
   const themeName = resolveTheme(prefs.theme, os);
@@ -153,12 +154,13 @@ function App() {
       <View style={{ flex: 1, backgroundColor: bg.bg, paddingTop: portrait ? insets.top : 0, paddingLeft: portrait ? 0 : insets.left }}>
         {tabs.filter((t) => opened.includes(t.id) || t.id === current.id).map((t) => (
           <View key={t.id} style={[{ flex: 1 }, t.id !== current.id && { display: "none" }]}>
-            {t.needsProject && !project ? <ProjectGate app={t.label} /> : <t.Screen active={t.id === current.id} />}
+            {needsPlace(t) && !place ? <PlaceGate app={t.label} /> : <t.Screen active={t.id === current.id} />}
           </View>
         ))}
       </View>
       <TabBar tabs={tabs} value={current.id} onChange={go} side={!portrait} pad={bar} />
       <ChangesHost off={current.id === "camera"} />
+      <PlacesHost />
       <ToastHost bottom={portrait ? SIZE.tabBar + bar : 16 + insets.bottom} />
       <ConfirmHost />
     </View>

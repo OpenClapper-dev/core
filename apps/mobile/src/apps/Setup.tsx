@@ -10,7 +10,7 @@ import { device, lenses, lensesOff, renameDevice, reportedModel, setLensOff, set
 import { clearLog, logCount, logText } from "../log";
 import { isAsked } from "../media/available";
 import { setPrefs, usePrefs, usePrefsPending, type Prefs } from "../prefs";
-import { useExtensionsOn, useProject } from "../projects";
+import { usePlace, useWhere } from "../projects";
 import { setSettings, settings } from "../settings";
 import { ProjectList } from "../shell/Gates";
 import { useBack } from "../shell/back";
@@ -20,7 +20,8 @@ import { startSignIn } from "../shell/signin";
 import { syncAll } from "../sync";
 import { APP_VERSION } from "../version";
 import { Block, Button, confirm, ErrorText, FieldRow, Header, Hint, Icon, Input, ListRow, makeStyles, num, PasswordInput, ReorderList, Screen, SectionLabel, Seg, Sheet, toast, Toggle, type, useDragScroll, useTheme, type IconName } from "../ui";
-import { appOf, catalogue, registerApp, usableApp } from "./registry";
+import { appOf, catalogue, offeredApp, registerApp } from "./registry";
+import { placeIcon } from "../shell/places";
 
 /**
  * Settings (docs/rewrite/09-shells.md): always a tab and never removable, because the tabs are chosen
@@ -72,23 +73,23 @@ async function restart() {
 
 function Hub({ open }: { open: (p: Page | string) => void }) {
   const s = useStyles();
-  const project = useProject();
+  const project = usePlace();
   const email = useEmail();
   const dev = device.use();
   const prefs = usePrefs();
   const local = settings.use();
   // The rows are fixed once the app is loaded, so these hooks run in the same order every time.
   const extraMetas = extraRows.map((r) => ({ r, meta: r.useMeta() }));
-  const tabCount = dev.tabs.filter((t) => appOf(t)).length + (dev.tabs.includes("setup") ? 0 : 1);
+  const where = useWhere(), tabCount = dev.tabs.filter((t) => t !== "setup" && offeredApp(t, where)).length + 1;
   const rows: { id: string; icon: IconName; label: string; meta: string; open?: () => void }[] = [
-    { id: "project", icon: "reel", label: "Project", meta: project?.name ?? "None selected" },
+    { id: "project", icon: placeIcon(project), label: "Place", meta: project?.name ?? "None chosen" },
     { id: "account", icon: "user", label: "Account", meta: email ?? "Not signed in" },
     { id: "device", icon: "mobile", label: "This device", meta: dev.file?.name ?? reportedModel() },
     { id: "tabs", icon: "apps", label: "Tabs on this device", meta: `${tabCount} tabs` },
     ...extraMetas.map(({ r, meta }) => ({ id: r.id, icon: r.icon, label: r.label, meta, open: r.open })),
     { id: "camera", icon: "camera", label: "Camera", meta: prefs.lensNames === "phone" ? "Lenses by the phone's names" : "Lenses by focal length" },
     { id: "look", icon: "palette", label: "Appearance", meta: prefs.theme === "auto" ? "Theme follows the device" : prefs.theme === "dark" ? "Dark" : "Light" },
-    { id: "offline", icon: "cloud-off", label: "Offline", meta: [local.offlineMode && "Offline mode is on", project && (isAsked(project.id) ? "Project available offline" : "Project not available offline")].filter(Boolean).join(" · ") || "Off" },
+    { id: "offline", icon: "cloud-off", label: "Offline", meta: [local.offlineMode && "Offline mode is on", project && `${project.name} ${isAsked(project.id) ? "available" : "not available"} offline`].filter(Boolean).join(" · ") || "Off" },
     { id: "log", icon: "notes", label: "Debug log", meta: local.logging ? "Recording" : "Off" },
   ];
   return (
@@ -102,7 +103,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
 
 function ProjectPage({ back }: { back: () => void }) {
   return (
-    <Screen header={<Header title="Project" onBack={back} />} onRefresh={syncAll}>
+    <Screen header={<Header title="Where to?" onBack={back} />} onRefresh={syncAll}>
       <Block><Hint>New photos go into the selected one.</Hint></Block>
       <ProjectList onPicked={back} />
     </Screen>
@@ -203,30 +204,31 @@ function TabsPage({ back }: { back: () => void }) {
   const s = useStyles();
   const { c } = useTheme();
   const dev = device.use();
-  const on = useExtensionsOn();
-  const shown = dev.tabs.filter((t) => t !== "setup" && usableApp(t, on));
-  const all = catalogue().filter((a) => !a.extension || on.includes(a.extension));
+  const where = useWhere();
+  const shown = dev.tabs.filter((t) => t !== "setup" && offeredApp(t, where));
+  const all = catalogue().filter((a) => offeredApp(a.id, where));
   const drag = useDragScroll();
   // The device's own order, with apps of other builds kept where they were.
   const move = (from: number, to: number) => {
     const next = [...shown]; next.splice(to, 0, ...next.splice(from, 1));
-    setTabs([...next, ...dev.tabs.filter((t) => t !== "setup" && !usableApp(t, on))]);
+    setTabs([...next, ...dev.tabs.filter((t) => t !== "setup" && !offeredApp(t, where))]);
   };
   const toggle = (id: string, on: boolean) => setTabs(on ? [...dev.tabs.filter((t) => t !== "setup"), id] : dev.tabs.filter((t) => t !== id && t !== "setup"));
   return (
     <Screen header={<Header title="Tabs on this device" onBack={back} />} drag={drag}>
-      <Block><Hint>Kept with the device, not the account.</Hint></Block>
+      <Block><Hint>Kept with the device, not the account. At home, the tabs that work in projects only wait.</Hint></Block>
       <ReorderList items={shown} keyOf={(id) => id} enabled={shown.length > 1} scroll={drag} onMove={move} render={(id, _i, grip, lifted) => { const a = appOf(id)!; return (
         <View style={[s.tabRow, lifted && { backgroundColor: c.surfaceSunken }]}>
           {grip}
           <Icon name={a.icon} />
           <Text style={s.tabLabel}>{a.label}</Text>
+          {a.lives === "project" && <Text style={s.meta}>In projects</Text>}
           <Pressable onPress={() => toggle(id, false)} hitSlop={8} accessibilityRole="switch" accessibilityState={{ checked: true }} accessibilityLabel={`${a.label} is a tab`} style={s.check}><Icon name="check" color={c.onAccent} /></Pressable>
         </View>
       ); }} />
       <ListRow icon="settings" title="Settings" meta="Always there: tabs are chosen here" trailing={<Icon name="lock" color={c.textDim} />} />
       <Block><SectionLabel>Not a tab on this device</SectionLabel></Block>
-      {all.filter((a) => !shown.includes(a.id)).map((a) => <ListRow key={a.id} icon={a.icon} title={a.label} trailing={<Icon name="plus" />} onPress={() => toggle(a.id, true)} />)}
+      {all.filter((a) => !shown.includes(a.id)).map((a) => <ListRow key={a.id} icon={a.icon} title={a.label} meta={a.lives === "project" ? "In projects" : undefined} trailing={<Icon name="plus" />} onPress={() => toggle(a.id, true)} />)}
       <Block><Hint>Also set in the Studio, under Devices.</Hint></Block>
     </Screen>
   );
@@ -338,7 +340,7 @@ function OfflinePage({ back }: { back: () => void }) {
 function LogPage({ back }: { back: () => void }) {
   const local = settings.use();
   const [entries, setEntries] = useState(() => logCount());
-  const project = useProject();
+  const project = usePlace();
   const dev = device.use();
   const share = async () => {
     const text = logText({
@@ -379,4 +381,4 @@ const useStyles = makeStyles((c) => ({
   check: { width: 40, height: 40, borderRadius: 8, backgroundColor: c.accent, alignItems: "center", justifyContent: "center", marginLeft: 4 },
 }));
 
-registerApp({ id: "setup", label: "Settings", icon: TYPE_GLYPHS.settings, needsProject: false, Screen: Setup });
+registerApp({ id: "setup", label: "Settings", icon: TYPE_GLYPHS.settings, lives: "any", Screen: Setup });
