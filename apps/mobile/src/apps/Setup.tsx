@@ -81,7 +81,7 @@ function Hub({ open }: { open: (p: Page | string) => void }) {
   const extraMetas = extraRows.map((r) => ({ r, meta: r.useMeta() }));
   const tabCount = dev.tabs.filter((t) => appOf(t)).length + (dev.tabs.includes("setup") ? 0 : 1);
   const rows: { id: string; icon: IconName; label: string; meta: string; open?: () => void }[] = [
-    { id: "project", icon: "slate", label: "Project", meta: project?.name ?? "None selected" },
+    { id: "project", icon: "reel", label: "Project", meta: project?.name ?? "None selected" },
     { id: "account", icon: "user", label: "Account", meta: email ?? "Not signed in" },
     { id: "device", icon: "mobile", label: "This device", meta: dev.file?.name ?? reportedModel() },
     { id: "tabs", icon: "apps", label: "Tabs on this device", meta: `${tabCount} tabs` },

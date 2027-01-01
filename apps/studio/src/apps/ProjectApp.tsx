@@ -124,7 +124,7 @@ export function ProjectPage({ tab, winId, projectId, properties }: { tab: Projec
             {editable.length > 1 && <Select size="sm" value={newWs || editable.find((w) => w.personal)?.id || editable[0].id} onChange={setNewWs} options={editable.map((w) => ({ value: w.id, label: w.name }))} aria-label="Workspace of the new project" />}
             <Button variant="primary" icon="plus" disabled={editable.length === 0} onClick={() => void create()}>New project</Button>
           </span>
-          {projects.length === 0 ? <EmptyState icon="slate" title="No project yet" /> : workspaces.filter((w) => projects.some((p) => p.workspace_id === w.id)).map((w) => (
+          {projects.length === 0 ? <EmptyState icon="reel" title="No project yet" /> : workspaces.filter((w) => projects.some((p) => p.workspace_id === w.id)).map((w) => (
             <section key={w.id} className="st-pgroup">
               <h3 className="st-pgroup__head">{w.name}{w.personal && <Badge>Personal</Badge>}<span className="st-note">{projects.filter((p) => p.workspace_id === w.id).length} project{projects.filter((p) => p.workspace_id === w.id).length === 1 ? "" : "s"}</span></h3>
               <div className="st-pcards">
@@ -145,7 +145,7 @@ function ProjectCard({ p, open, onOpen, onRename, onDelete }: { p: Project; open
   const pic = projectPictureUrl(p);
   return (
     <article className={`st-pcard${open ? " is-open" : ""}`} onDblClick={open ? undefined : onOpen}>
-      <div className="st-pcard__pic">{pic ? <img src={pic} alt="" loading="lazy" /> : <AppIcon kind="file" glyph="slate" color={2} size={40} />}</div>
+      <div className="st-pcard__pic">{pic ? <img src={pic} alt="" loading="lazy" /> : <AppIcon kind="file" glyph="reel" color={2} size={40} />}</div>
       <div className="st-pcard__body">
         <span className="st-inline"><strong className="st-pcard__name">{p.name}</strong>{open && <Badge tone="accent">Open</Badge>}</span>
         {p.description ? <p className="st-pcard__desc">{p.description}</p> : <p className="st-note">No description</p>}
@@ -174,7 +174,7 @@ function ProjectLook({ p }: { p: Project }) {
   };
   return (
     <div className="st-plook">
-      <div className="st-pcard__pic st-plook__pic">{pic ? <img src={pic} alt="" /> : <AppIcon kind="file" glyph="slate" color={2} size={48} />}</div>
+      <div className="st-pcard__pic st-plook__pic">{pic ? <img src={pic} alt="" /> : <AppIcon kind="file" glyph="reel" color={2} size={48} />}</div>
       <div className="st-plook__side">
         <span className="st-inline">
           <label className="oc-btn oc-btn--secondary oc-btn--sm st-plook__upload">{busy ? "Uploading…" : pic ? "Replace picture…" : "Upload a picture…"}<input type="file" accept="image/jpeg,image/png,image/webp" hidden disabled={busy} onChange={choose} /></label>

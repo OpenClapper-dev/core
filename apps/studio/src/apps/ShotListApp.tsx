@@ -221,7 +221,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     const x = shotOf(r), prob = problemOf(r), set = shotFacts(x, read, (id) => map.get(id)).set, second = [x && ownNameOf(x), set].filter(Boolean).join(" · ");
     return (
       <span className="sl-name">
-        <span className="sl-thumb">{x && coverOf(x, map) ? <CoverArt f={x} files={map} fill /> : <Icon name={x ? "slate" : "warning"} size={12} />}</span>
+        <span className="sl-thumb">{x && coverOf(x, map) ? <CoverArt f={x} files={map} fill /> : <Icon name={x ? "film-frame" : "warning"} size={12} />}</span>
         <strong title={x ? labelOf(x) : undefined}>{x ? labelOf(x) : "A shot that is gone"}</strong>
         {prob ? <span className="slp-prob" title={prob}><Icon name="warning" size={12} />{prob}</span> : second && <span className="sl-second">{second}</span>}
       </span>
@@ -318,7 +318,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   const locations = files.filter((x) => x.type === "location" && !x.deleted_at && !x.internal_of).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
   const says = sorted && (SAYS[sorted.key] ?? [columns.find((c) => c.key === sorted.key)?.label ?? "a property", "A to Z", "Z to A"]);
   const empty = !rows.length
-    ? <EmptyState icon="slate" title="No shots in this list" action={<Button size="sm" icon="plus" onClick={showFiles}>Add shots</Button>}>Drag shots here from Files.</EmptyState>
+    ? <EmptyState icon="film-frame" title="No shots in this list" action={<Button size="sm" icon="plus" onClick={showFiles}>Add shots</Button>}>Drag shots here from Files.</EmptyState>
     : filter === "left" ? <EmptyState icon="check" title="Nothing left" action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>}>{n.done} done · {n.skipped} skipped</EmptyState>
     : <EmptyState icon="filter" title={`No shot is ${FILTER_LABELS[filter].toLowerCase()}`} action={<Button size="sm" onClick={() => pickFilter("all")}>Show all</Button>} />;
   const alone = chosen.length === 1 ? chosen[0] : null, none = !chosen.length, keysOf = () => chosen.map(rowKey), hold = chosen.some((r) => r.kind === "block"), lit = shotRows(chosen).map((r) => r.shot).filter((id) => live(id));

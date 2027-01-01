@@ -118,7 +118,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
   const list = view === "cards" && !arrange ? cards()
     : <ReorderList items={shown} keyOf={rowKey} enabled={arrange || (wide && filter === "all")} scroll={drag} onMove={(from, to) => change({ rows: moved(rows, from, to) })} render={(r, _i, grip, lifted) => item(r, grip, lifted)} />;
   const empty = !rows.length
-    ? <Empty icon="slate" title="No shots in this list" body="Add the shots of this day, then put them in the order they are shot."><Button icon="plus" label="Add shots" onPress={() => setSheet("add")} /></Empty>
+    ? <Empty icon="film-frame" title="No shots in this list" body="Add the shots of this day, then put them in the order they are shot."><Button icon="plus" label="Add shots" onPress={() => setSheet("add")} /></Empty>
     : <Empty icon={filter === "skipped" ? "skip-forward" : "check"} title={filter === "left" ? "Nothing left" : filter === "done" ? "Nothing done yet" : "Nothing skipped"} body={filter === "left" ? `${n.done} done · ${n.skipped} skipped` : undefined}><Button kind="secondary" label="Show all" onPress={() => keepFilter(f.id, "all")} /></Empty>;
 
   // ---- The head and the filter: folded, the head stands above the rows with the filter; whole, it scrolls away and the filter stays.
@@ -164,7 +164,7 @@ export function ListScreen({ f, active, back, onOpened }: { f: FileRec; active: 
       {menu !== null && menuRow && (
         <Sheet visible title={menuRow.kind === "block" ? called(menuRow) : `${short(menuRow)} · ${called(menuRow)}`} onClose={() => setMenu(null)} doneLabel={null}>
           <SheetList>
-            {menuRow.kind === "shot" && <ListRow icon="slate" title="Open the shot" onPress={() => { setMenu(null); setShotOpen(menuRow.shot); }} />}
+            {menuRow.kind === "shot" && <ListRow icon="film-frame" title="Open the shot" onPress={() => { setMenu(null); setShotOpen(menuRow.shot); }} />}
             <ListRow icon="hourglass" title={menuRow.kind === "shot" ? "How long it takes" : "Name and duration"} onPress={() => { setMenu(null); setDur(menu); }} />
             <ListRow icon="plus" title="Add a block after this" trailing={null} onPress={() => { setMenu(null); addBlock(menu); }} />
             {at.get(menu)! > 0 && (arrange || filter === "all") && <ListRow icon="arrow-up" title="Move to the top" trailing={null} onPress={() => { setMenu(null); change({ rows: moved(rows, at.get(menu)!, 0) }); }} />}

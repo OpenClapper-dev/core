@@ -249,7 +249,7 @@ function FolderPicker({ files, rootLabel, skip, title, onPick, close }: { files:
   const [sel, setSel] = useState("root");
   return (
     <Dialog fixed title={title} onClose={close} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" onClick={() => { close(); onPick(sel === "root" ? null : sel); }}>Move here</Button></>}>
-      <Tree className="st-picker" nodes={[{ id: "root", label: rootLabel, icon: "slate", children: folderNodes(files, null, skip) }]} defaultExpanded={["root"]} selected={sel} onSelect={setSel} />
+      <Tree className="st-picker" nodes={[{ id: "root", label: rootLabel, icon: "reel", children: folderNodes(files, null, skip) }]} defaultExpanded={["root"]} selected={sel} onSelect={setSel} />
     </Dialog>
   );
 }

@@ -15,7 +15,7 @@ import "./tracks.css";
 
 const pct = (v: number) => `${v * 100}%`;
 
-const NONE = { placeholder: ["hourglass", "Something is still missing here"], missing: ["warning", "The clip keeps its place"], empty: ["slate", "This shot has no picture yet"] } as const;
+const NONE = { placeholder: ["hourglass", "Something is still missing here"], missing: ["warning", "The clip keeps its place"], empty: ["film-frame", "This shot has no picture yet"] } as const;
 /** What a clip shows, filling its box. `local`: how far into the clip it is. */
 export function ClipPicture({ c, s, local, world, small, at: spot }: { c: Clip; s: Shown; local: number; world: World; small?: boolean; /** Where its keyframes have it now. */ at?: Pick<Placement, "size" | "rot"> }) {
   if (s.none) { const [icon, says] = NONE[s.none]; return <span className={cx("tk-none", s.none === "missing" && "is-missing")}>{!small && <span><Icon name={icon} size={20} /><strong>{s.label}</strong><small>{says}</small></span>}</span>; }

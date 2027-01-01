@@ -62,7 +62,7 @@ export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
 function SceneShots({ scene, map }: { scene: FileRec; map: ReadonlyMap<string, FileRec> }) {
   const shots = inNameOrder(pointingAt(scene, "shot", readerOf(store.getRoot(store.rootOf(scene)).files).defs, map));
   return (
-    <PropertySection title={`Shots · ${shots.length}`} icon="slate">
+    <PropertySection title={`Shots · ${shots.length}`} icon="film-frame">
       <span className="st-tags">
         {shots.map((x) => <button key={x.id} type="button" className="st-tag" title={`Open ${labelTip(x)}`} onClick={() => ops.openFile(x, map)}><AppIcon {...fileSlate(x)} size={16} />{labelOf(x)}</button>)}
         <Button size="sm" icon="plus" onClick={() => void ops.newShotIn(scene)}>New shot</Button>

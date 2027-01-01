@@ -136,7 +136,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   const project = projects.find((p) => p.id === projectId);
   const projectMenu = (e: MouseEvent) => contextMenu(below(e), [
     { heading: "Project" },
-    ...projects.map((p): MenuEntry => ({ id: p.id, label: p.name, checked: p.id === projectId ? true : undefined, icon: "slate", run: () => { if (p.id !== projectId) void switchProject(p.id).then((ok) => ok && toast(`Now working on ${p.name}`)); } })),
+    ...projects.map((p): MenuEntry => ({ id: p.id, label: p.name, checked: p.id === projectId ? true : undefined, icon: "reel", run: () => { if (p.id !== projectId) void switchProject(p.id).then((ok) => ok && toast(`Now working on ${p.name}`)); } })),
     { separator: true },
     { id: "manage", label: "Manage projects…", icon: "settings", run: () => { launch({ app: "settings", state: { tab: "projects" } }); } },
   ]);
@@ -188,7 +188,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
         </>}
         {!extra && env !== "production" && <EnvMarker env={env} className="st-env" />}
         {!extra && canOpen && !hide.has("windows") && <TaskbarButton icon="external" label="OS windows" count={shown.size || undefined} onClick={(e) => contextMenu(below(e), osWindowMenu().slice(1))} />}
-        {!extra && !hide.has("project") && <TaskbarButton icon="slate" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
+        {!extra && !hide.has("project") && <TaskbarButton icon="reel" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
         {!hide.has("search") && <TaskbarButton icon="search" label={tip("Search", "global", "palette")} onClick={() => openOverlay("palette")} />}
         {!extra && !hide.has("theme") && <TaskbarButton icon={theme === "auto" ? "desktop" : theme === "light" ? "sun" : "moon"} label={`${THEME_LABEL[theme]} (click for ${next === "auto" ? "the system's" : next})`} onClick={() => setTheme(next)} />}
         {!extra && !hide.has("account") && <TaskbarButton icon="user" label={me ? `Account · ${me.email}` : "Account"} onClick={userMenu} />}

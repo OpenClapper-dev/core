@@ -9,7 +9,7 @@ const ITEMS: MenuItemData[] = [{ id: "open", label: "Open", icon: "external", kb
 const NESTED: MenuItemData[] = [
   { id: "import", label: "Import photos…", icon: "upload" },
   { id: "new", label: "New", icon: "plus", items: [
-    { id: "folder", label: "Folder", icon: "folder-plus", kbd: "Shift + N" }, { id: "shot", label: "Shot", icon: "slate" }, { id: "sketch", label: "Sketch", icon: "brush" },
+    { id: "folder", label: "Folder", icon: "folder-plus", kbd: "Shift + N" }, { id: "shot", label: "Shot", icon: "film-frame" }, { id: "sketch", label: "Sketch", icon: "brush" },
     { id: "breakdown", label: "Breakdown", icon: "script", items: [{ id: "scene", label: "Scene", icon: "scene" }, { id: "character", label: "Character", icon: "character" }, { id: "prop", label: "Prop", icon: "key" }] },
   ] },
   { id: "sort", label: "Order", icon: "arrow-up", items: [{ id: "name", label: "By name", checked: true }, { id: "date", label: "By date", checked: false }] },

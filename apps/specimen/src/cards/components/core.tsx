@@ -11,12 +11,12 @@ function Found({ look, title }: { look: "accent" | "amber"; title: string }) {
     <div data-match={look}>
       <L>{title}</L>
       <List>
-        {FOUND.map((name, i) => <ListRow key={name} selected={i === 1} leading={<AppIcon kind="file" glyph="slate" color={1} size={20} />}><Highlight text={name} query={q} /></ListRow>)}
-        <ListRow leading={<AppIcon kind="file" glyph="slate" color={1} size={20} />}>Stairs, up <span style={{ color: "var(--text-secondary)" }}>· Set: <Highlight text="Side wing" query={q} /></span></ListRow>
+        {FOUND.map((name, i) => <ListRow key={name} selected={i === 1} leading={<AppIcon kind="file" glyph="film-frame" color={1} size={20} />}><Highlight text={name} query={q} /></ListRow>)}
+        <ListRow leading={<AppIcon kind="file" glyph="film-frame" color={1} size={20} />}>Stairs, up <span style={{ color: "var(--text-secondary)" }}>· Set: <Highlight text="Side wing" query={q} /></span></ListRow>
       </List>
       <div className="r" style={{ marginTop: 6 }}>
-        <FileCard style={{ width: 130 }} name={FOUND[0]} query={q} meta="Shot" art={<AppIcon kind="file" glyph="slate" color={1} size={40} />} />
-        <FileCard style={{ width: 130 }} selected name={FOUND[1]} query={q} meta="Shot" art={<AppIcon kind="file" glyph="slate" color={1} size={40} />} />
+        <FileCard style={{ width: 130 }} name={FOUND[0]} query={q} meta="Shot" art={<AppIcon kind="file" glyph="film-frame" color={1} size={40} />} />
+        <FileCard style={{ width: 130 }} selected name={FOUND[1]} query={q} meta="Shot" art={<AppIcon kind="file" glyph="film-frame" color={1} size={40} />} />
       </div>
     </div>
   );

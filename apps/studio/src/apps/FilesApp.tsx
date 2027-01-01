@@ -253,7 +253,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       !many && { id: "open", label: "Open", icon: "external", kbd: keyFor("files", "open"), run: () => open(f) },
       !many && kindOf(f.type).holds && { id: "window", label: "Open in a new window", icon: "window", kbd: keyFor("files", "newWindow"), run: () => windowOf.place(f.id, f.home) },
       !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it opens", icon: "folder-open", run: () => { go({ folder: t.file.container }); b.selectOnly(t.file.id); } },
-      !many && f.type === "scene" && !home && { id: "shot", label: "New shot", icon: "slate", run: () => void ops.newShotIn(f) },
+      !many && f.type === "scene" && !home && { id: "shot", label: "New shot", icon: "film-frame", run: () => void ops.newShotIn(f) },
       !many && f.type === "photo" && !home && { id: "framing", label: "Open in framing", icon: "frame", run: () => ops.openFraming(f) },
       !many && f.type === "photo" && !home && { id: "sketch", label: "Make a sketch", icon: "brush", run: () => void ops.sketchFromPhoto(f, map) },
       !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { download(imageUrl(f.id, "original"), f.name); } },
@@ -345,7 +345,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
         })} />
     );
   };
-  const projectTree = tree("root", project?.name ?? "Project", "slate", false);
+  const projectTree = tree("root", project?.name ?? "Project", "reel", false);
   const total = all.filter((f) => f.type === (media ? "photo" : only) && !f.internal_of).length;
   const goMode = (id: string) => { if (id.startsWith("coll:")) go({ folder: id.slice(5) }); else go({ folder: null, mode: id as Mode }); };
   const allNav = { id: "all", label: `All ${plural.toLowerCase()}`, icon: media ? "image" as const : only ? kindOf(only).glyph : "file" as const, count: total };
@@ -404,7 +404,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       { id: "from", label: "Make from it", disabled: !one, items: [
         { id: "make-sketch", label: "Sketch", icon: "brush", disabled: !is("photo") || home, run: () => { if (one) void ops.sketchFromPhoto(one, map); } },
         { id: "make-frames", label: "Framing", icon: "frame", disabled: !is("photo") || home, run: () => { if (one) ops.openFraming(one); } },
-        { id: "make-shot", label: "Shot of the scene", icon: "slate", disabled: !is("scene") || home, run: () => { if (one) void ops.newShotIn(one); } },
+        { id: "make-shot", label: "Shot of the scene", icon: "film-frame", disabled: !is("scene") || home, run: () => { if (one) void ops.newShotIn(one); } },
         { id: "make-folder", label: "Folder inside", icon: "folder-plus", disabled: !is("folder") || !one || !makeableIn(one, home).some((m) => m.type === "folder"), run: () => { if (one) void newInside(one); } },
         { id: "make-shortcut", label: "Shortcut on the desktop", icon: "shortcut", disabled: home || !desktop || !one || is("shortcut"), run: () => { if (one && desktop) void ops.makeShortcut(root, all, { file: one }, desktop.id); } },
       ] }, "-",
