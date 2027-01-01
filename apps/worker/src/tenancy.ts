@@ -1,3 +1,4 @@
+import { readFeatures, shutFor, type Feature, type Shut } from "@openclapper/model";
 import { HttpError } from "@openclapper/service-kit";
 
 /**
@@ -30,6 +31,11 @@ export function roleIn(s: Standing): Role | null {
 
 export interface Tenant {
   userId: string;
+  /** Not blocked (a request of a blocked account never gets here; a live room asks). */
+  active: boolean;
+  /** The features the account was given in the admin plane, and what is not there for it without the others (gate.ts). */
+  features: Feature[];
+  shut: Shut | null;
   /** Workspace id → the caller's role there, and whether it reaches every project of it. */
   workspaces: Map<string, { role: Role; all: boolean }>;
   /** Project id → what that project says about the caller. */
@@ -41,12 +47,14 @@ export interface Tenant {
  * so it is not cached. (A live room looks again while it is open: live.ts.)
  */
 export async function loadTenant(env: { DB: D1Database }, userId: string): Promise<Tenant> {
-  const [ws, pr] = await env.DB.batch([
+  const [ws, pr, me] = await env.DB.batch([
     env.DB.prepare("SELECT workspace_id, role, all_projects FROM workspace_members WHERE user_id = ?1").bind(userId),
     env.DB.prepare("SELECT project_id, role FROM project_members WHERE user_id = ?1").bind(userId),
-  ]) as [D1Result<{ workspace_id: string; role: Role; all_projects: number }>, D1Result<{ project_id: string; role: ProjectRole }>];
+    env.DB.prepare("SELECT status, features FROM users WHERE id = ?1").bind(userId),
+  ]) as [D1Result<{ workspace_id: string; role: Role; all_projects: number }>, D1Result<{ project_id: string; role: ProjectRole }>, D1Result<{ status: string; features: string }>];
+  const features = readFeatures(me.results[0]?.features);
   return {
-    userId,
+    userId, active: me.results[0]?.status === "active", features, shut: shutFor(features),
     workspaces: new Map(ws.results.map((m) => [m.workspace_id, { role: m.role, all: m.all_projects === 1 }])),
     projects: new Map(pr.results.map((m) => [m.project_id, m.role])),
   };

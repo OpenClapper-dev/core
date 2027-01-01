@@ -11,6 +11,7 @@ import {
 } from "@openclapper/model";
 import { findCheckpoint, scriptOf } from "./checkpoints.ts";
 import { fixedOf, inBin, outOfBin } from "./files.ts";
+import { hidden } from "./gate.ts";
 import type { Ctx, Env } from "./index.ts";
 import { definitions, propertyRefs, valuesOf, writeValues } from "./properties.ts";
 import { systemStatements } from "./system.ts";
@@ -31,9 +32,9 @@ const equal = (a: unknown, b: unknown) => (isEmptyValue(a) && isEmptyValue(b)) |
 const ofBreakdown = (type: string) => type === "set" || isBreakdownType(type);
 
 interface Known { id: string; type: string; name: string; project_id: string | null; deleted_at: string | null; deleted_with: string | null }
-async function filesById(env: Env, ids: Iterable<string>): Promise<Map<string, Known>> {
+async function filesById({ env, tenant }: Ctx, ids: Iterable<string>): Promise<Map<string, Known>> {
   const all = [...new Set(ids)], out = new Map<string, Known>();
-  for (let i = 0; i < all.length; i += 2000) for (const f of (await env.DB.prepare("SELECT id, type, name, project_id, deleted_at, deleted_with FROM files WHERE id IN (SELECT value FROM json_each(?1))").bind(list(all.slice(i, i + 2000))).all<Known>()).results) out.set(f.id, f);
+  for (let i = 0; i < all.length; i += 2000) for (const f of (await env.DB.prepare(`SELECT f.id, f.type, f.name, f.project_id, f.deleted_at, f.deleted_with FROM files f WHERE f.id IN (SELECT value FROM json_each(?1)) AND NOT ${hidden("f", tenant.shut)}`).bind(list(all.slice(i, i + 2000))).all<Known>()).results) out.set(f.id, f);
   return out;
 }
 
@@ -63,7 +64,7 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
 
     // ---------- Against the project as it is ----------
     const problems: Problem[] = [], made = new Map(p.make.map((m) => [m.id, m])), bin = new Set(p.bin), restore = new Set(p.restore);
-    const files = await filesById(env, [...made.keys(), ...p.rename.map((x) => x.id), ...p.bin, ...p.restore, ...Object.keys(p.values), ...Object.values(p.values).flatMap((v) => Object.values(v).flatMap((x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : [])))]);
+    const files = await filesById(ctx, [...made.keys(), ...p.rename.map((x) => x.id), ...p.bin, ...p.restore, ...Object.keys(p.values), ...Object.values(p.values).flatMap((v) => Object.values(v).flatMap((x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : [])))]);
     const here = (x: string) => { const k = files.get(x); return k?.project_id === projectId ? k : undefined; };
     const live = (x: string) => { const k = here(x); return k && !k.deleted_at ? k : undefined; };
     const not = (file: string, reason: string) => { if (!problems.some((x) => x.file === file && x.reason === reason)) problems.push({ file, name: made.get(file)?.name ?? here(file)?.name ?? "A file", reason }); };
@@ -130,7 +131,7 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
     const { env } = ctx, f = await scriptOf(ctx, id, "editor"), row = await lastOf(env, f.id);
     if (!row || row.id !== assertUuid(breakdown, "breakdown")) throw new HttpError(409, "only the last breakdown can be undone");
     const u = JSON.parse(row.undo!) as Undo, at = new Date().toISOString();
-    const files = await filesById(env, [...u.made, ...u.renamed.map((x) => x.id), ...u.binned, ...u.restored, ...Object.keys(u.values)]), live = (x: string) => { const k = files.get(x); return !!k && !k.deleted_at; };
+    const files = await filesById(ctx, [...u.made, ...u.renamed.map((x) => x.id), ...u.binned, ...u.restored, ...Object.keys(u.values)]), live = (x: string) => { const k = files.get(x); return !!k && !k.deleted_at; };
     const again = u.binned.filter((x) => { const k = files.get(x); return !!k?.deleted_at && !k.deleted_with; });
     const renamed = u.renamed.filter((x) => files.get(x.id)?.name === x.to.trim()), now = await valuesOf(env, Object.keys(u.values));
     const defs = new Set((await definitions(env, f.project_id!)).map((d) => d.id)), write = new Map<string, Map<string, unknown>>(), back = new Set<string>(renamed.map((x) => x.id)), left = new Set<string>(u.renamed.filter((x) => files.has(x.id) && !renamed.includes(x)).map((x) => x.id));

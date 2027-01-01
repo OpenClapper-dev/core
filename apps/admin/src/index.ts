@@ -7,6 +7,7 @@
 import {
   AccessError, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, readJson, Router, targetIterations, verifyAccessJwt,
 } from "@openclapper/service-kit";
+import { isFeature, readFeatures } from "@openclapper/model";
 import { auditEntry, listAudit, type AuditAction } from "./audit.ts";
 import { configured, MAX_DAYS, overlay, snapshotCloudflare } from "./cloudflare.ts";
 import { marksStatement, parseMarks, readMarks, storageReport } from "./storage.ts";
@@ -82,13 +83,13 @@ router.on("GET", "/api/overview", async ({ env }) => {
 
 router.on("GET", "/api/users", async ({ env }) => {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.status, u.created_at, u.password_hash = '!' AS no_password,
+    `SELECT u.id, u.email, u.name, u.status, u.features, u.created_at, u.password_hash = '!' AS no_password,
        (SELECT count(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?1) AS sessions,
        (SELECT max(s.last_used_at) FROM sessions s WHERE s.user_id = u.id) AS last_seen,
        (SELECT count(*) FROM workspace_members m WHERE m.user_id = u.id) AS workspaces
      FROM users u ORDER BY u.created_at`,
-  ).bind(new Date().toISOString()).all<{ no_password: number }>();
-  return json({ users: results.map((u) => ({ ...u, no_password: u.no_password === 1 })) });
+  ).bind(new Date().toISOString()).all<{ no_password: number; features: string }>();
+  return json({ users: results.map((u) => ({ ...u, no_password: u.no_password === 1, features: readFeatures(u.features) })) });
 });
 
 /** Loose on purpose: the address is only a sign-in name, nothing is mailed to it. */
@@ -114,7 +115,11 @@ router.on("POST", "/api/users", async (ctx) => {
   return json({ user: { id, email, name }, password }, 201);
 });
 
-/** JSON { email?, name?, status? }. Blocking ends every session at once (and the next sign-in is refused). */
+/**
+ * JSON { email?, name?, status?, features? }. Blocking ends every session at once (and the next sign-in is refused).
+ * `features`: all the account is to have (packages/model, features.ts); this is the only place they are given. Taking one
+ * away deletes nothing: what hangs on it is not there for the account until it is given again.
+ */
 router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
   const { env, request } = ctx;
   const uid = assertUuid(id, "id");
@@ -142,9 +147,15 @@ router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
     if (status === "blocked") stmts.push(env.DB.prepare("DELETE FROM sessions WHERE user_id = ?1").bind(uid));
     changes.status = status;
   }
+  if (b.features !== undefined) {
+    if (!Array.isArray(b.features) || !b.features.every(isFeature) || new Set(b.features).size !== b.features.length) throw new HttpError(400, "features is a list of features, each once");
+    stmts.push(env.DB.prepare("UPDATE users SET features = ?2, updated_at = ?3 WHERE id = ?1").bind(uid, JSON.stringify(b.features), now));
+    changes.features = b.features;
+  }
   if (!stmts.length) throw new HttpError(400, "nothing to update");
   await env.DB.batch([...stmts, audit(ctx, "user.update", { userId: uid, email: was }, changes)]);
-  return json({ user: await env.DB.prepare("SELECT id, email, name, status FROM users WHERE id = ?1").bind(uid).first() });
+  const user = (await env.DB.prepare("SELECT id, email, name, status, features FROM users WHERE id = ?1").bind(uid).first<{ features: string }>())!;
+  return json({ user: { ...user, features: readFeatures(user.features) } });
 });
 
 /** A new temporary password (comes back once); every session of the account ends. */

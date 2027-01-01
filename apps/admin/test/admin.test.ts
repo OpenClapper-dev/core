@@ -190,6 +190,21 @@ describe("audit trail", () => {
     expect(all).not.toContain(password);
   });
 
+  test("features are given and taken here, all at once, and each change is in the trail (#748)", async () => {
+    const op = await jwt({ email: "op@example.test" });
+    const { user } = await json<{ user: { id: string } }>(call(configured, "POST", "/api/users", { jwt: op, body: { email: "features@test.invalid" } }), 201);
+    const listed = async () => (await json<{ users: { id: string; features: string[] }[] }>(call(configured, "GET", "/api/users", { jwt: op }), 200)).users.find((u) => u.id === user.id)!.features;
+    expect(await listed()).toEqual([]);
+    const set = (features: unknown, status = 200) => json<{ user: { features: string[] } }>(call(configured, "PATCH", `/api/users/${user.id}`, { jwt: op, body: { features } }), status);
+    expect((await set(["flows-hardware"])).user.features).toEqual(["flows-hardware"]);
+    for (const wrong of ["flows-hardware", ["everything"], ["flows-hardware", "flows-hardware"], null]) await set(wrong, 400);
+    expect(await listed()).toEqual(["flows-hardware"]);
+    await set([]);
+    expect(await listed()).toEqual([]);
+    const { results } = await env.DB.prepare("SELECT detail, operator_email FROM admin_audit WHERE target_user_id = ?1 AND action = 'user.update' ORDER BY at, rowid").bind(user.id).all<{ detail: string; operator_email: string }>();
+    expect(results.map((r) => [JSON.parse(r.detail), r.operator_email])).toEqual([[{ features: ["flows-hardware"] }, "op@example.test"], [{ features: [] }, "op@example.test"]]);
+  });
+
   test("a refused action writes nothing", async () => {
     const before = await count();
     await json(call(bypass, "POST", "/api/users", { body: { email: "not an email" } }), 400);

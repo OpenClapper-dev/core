@@ -6,9 +6,10 @@
  * server (they move between installations only as a key file, #516).
  */
 import { checkFile, fileType } from "@openclapper/model";
-import { MESH_UNICAST_MAX, modelOf, newHardware, type HardwareBody } from "@openclapper/ext-hardware";
+import { HARDWARE, MESH_UNICAST_MAX, modelOf, newHardware, type HardwareBody } from "@openclapper/ext-hardware";
 import { assertNumber, assertString, assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import { fileOut } from "../../files.ts";
+import { assertOpen } from "../../gate.ts";
 import type { Ctx } from "../../index.ts";
 
 interface NetworkRow { id: string; name: string; iv_index: number; next_unicast: number; holder: string | null; seq_floor: number; created_at: string; updated_at: string | null }
@@ -50,7 +51,9 @@ async function devices(ctx: Ctx): Promise<{ id: string; body: HardwareBody }[]> 
   return results.map((r) => ({ id: r.id, body: JSON.parse(r.body) as HardwareBody })).filter((d) => !!modelOf(d.body.model));
 }
 
-export function registerHardwareRoutes(r: Router<Ctx>) {
+export function registerHardwareRoutes(router: Router<Ctx>) {
+  // All of them are for accounts with the feature only; for anybody else there are no such addresses (gate.ts).
+  const r: Pick<Router<Ctx>, "on"> = { on: (method, path, handler) => router.on(method, path, async (ctx, params) => { assertOpen(ctx, HARDWARE.id); return handler(ctx, params); }) };
   /**
    * Adds a device (pairing): JSON { id, model, address, name? }. Client-owned id; the same id again answers the
    * device as it is (a retry). Strict: the model must be in the catalogue and the address fit its transport.
@@ -62,7 +65,7 @@ export function registerHardwareRoutes(r: Router<Ctx>) {
     const existing = await env.DB.prepare("SELECT id, home_of FROM files WHERE id = ?1").bind(id).first<{ id: string; home_of: string | null }>();
     if (existing) {
       if (existing.home_of !== tenant.userId) throw new HttpError(409, "id is taken");
-      return json({ file: await fileOut(env, id) });
+      return json({ file: await fileOut(ctx, id) });
     }
     const model = modelOf(b.model);
     if (!model) throw new HttpError(400, "model is not in the catalogue");
@@ -72,7 +75,7 @@ export function registerHardwareRoutes(r: Router<Ctx>) {
     const name = b.name == null ? `${model.brand} ${model.model}` : assertString(b.name, "name", 120).trim() || model.model;
     await env.DB.prepare("INSERT INTO files (id, home_of, type, name, created_by, created_at, body, body_version) VALUES (?1, ?2, 'device', ?3, ?2, ?4, ?5, 1)")
       .bind(id, tenant.userId, name, new Date().toISOString(), JSON.stringify(checked.body)).run();
-    return json({ file: await fileOut(env, id) }, 201);
+    return json({ file: await fileOut(ctx, id) }, 201);
   });
 
   /**
@@ -94,7 +97,7 @@ export function registerHardwareRoutes(r: Router<Ctx>) {
     }
     stmts.push(saveBody(ctx, light.id, { ...light.body, poweredBy: battery }, at));
     await ctx.env.DB.batch(stmts);
-    return json({ file: await fileOut(ctx.env, light.id) });
+    return json({ file: await fileOut(ctx, light.id) });
   });
 
   /**
@@ -114,7 +117,7 @@ export function registerHardwareRoutes(r: Router<Ctx>) {
       if (taken) throw new HttpError(409, "another device has that unicast address in this network");
     }
     await saveBody(ctx, dev.id, { ...dev.body, mesh }, new Date().toISOString()).run();
-    return json({ file: await fileOut(ctx.env, dev.id) });
+    return json({ file: await fileOut(ctx, dev.id) });
   });
 
   r.on("GET", "/api/hardware/mesh-networks", async (ctx) => {

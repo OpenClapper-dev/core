@@ -15,6 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@openclapper/model": "workspace:*",
     "@openclapper/service-kit": "workspace:*",
     "@openclapper/design": "workspace:*",
     "preact": "^10.27.0"

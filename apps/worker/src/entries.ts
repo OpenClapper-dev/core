@@ -79,7 +79,7 @@ export function registerEntryRoutes(r: Router<Ctx>) {
       env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(f.id, at),
     ]);
     changedOnly(ctx, f.id);
-    const file = await fileOut(env, f.id);
+    const file = await fileOut(ctx, f.id);
     const there = new Set([...file.refs.filter((x) => x.kind === list.ref).map((x) => x.to), ...(list.own ? ((file.body?.[list.own.list] ?? []) as { id: string }[]).map((x) => list.own!.prefix + x.id) : [])]);
     const asked = changes.flatMap((c) => [...c.files, ...c.own.map((x) => list.own!.prefix + x)]);
     return json({ file, missing: [...new Set(asked)].filter((k) => !there.has(k)) });

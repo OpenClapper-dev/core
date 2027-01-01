@@ -64,6 +64,8 @@ export interface FileType {
   label: string;
   plural: string;
   roots: readonly RootKind[];
+  /** The extension that brings it. Absent: the core. */
+  extension?: string;
   /** A container: any type, or the listed ones. Absent: it holds no files. */
   holds?: "any" | readonly string[];
   /** It lives only in this fixed folder, and that folder takes only such types. */

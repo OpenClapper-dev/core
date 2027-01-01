@@ -42,4 +42,4 @@ pnpm -C "$root/apps/worker" migrate:local
 # The phone always signs in (epic #107); locally a user of its own gets a
 # known login. Local database only.
 echo "Local sign-in: dev@localhost / openclapper-local-dev"
-OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email dev@localhost --name Dev --iterations 10000 >/dev/null
+OPENCLAPPER_PASSWORD="openclapper-local-dev" node "$root/scripts/user.mjs" --email dev@localhost --name Dev --features flows-hardware --iterations 10000 >/dev/null

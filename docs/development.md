@@ -81,7 +81,7 @@ T=$(curl -s localhost:8787/api/auth/login -H 'content-type: application/json' -d
 curl -H "Authorization: Bearer $T" localhost:8787/api/projects
 ```
 
-More accounts: `node scripts/user.mjs --email you@example.com` (password from `OPENCLAPPER_PASSWORD` or asked).
+More accounts: `node scripts/user.mjs --email you@example.com` (password from `OPENCLAPPER_PASSWORD` or asked). `--features flows-hardware` gives the account Flows and hardware ([accounts](features/accounts.md#features)); `make init` gives it to `dev@localhost`. A database from before has accounts without: run `make init` again, or use the local admin plane.
 
 Worker tests (unit and route tests, see [testing](testing.md)): `pnpm -C apps/worker test`.
 

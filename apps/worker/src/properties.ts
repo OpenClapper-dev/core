@@ -13,6 +13,7 @@ import {
   type HeldValue, type PropertyDef, type PropertyFile, type ShownAs,
 } from "@openclapper/model";
 import { accessFile, changedOnly } from "./files.ts";
+import { hidden } from "./gate.ts";
 import type { Ctx, Env } from "./index.ts";
 
 interface Def { id: string; name: string; def: PropertyDef; deleted: boolean }
@@ -91,12 +92,13 @@ async function patternOf(env: Env, projectId: string, type: string): Promise<{ p
  * What search looks at for each file: its name and its values as text, read as the clients read them. A composed
  * value can depend on any file of the project (its siblings, the files it refers to), so a project that has one is
  * read whole; else the files that references name are enough (with their values, when files are shown as a property).
+ * A file that is not there for the caller (gate.ts) is not read: nothing is found by its name.
  */
-export async function searchTexts(env: Env, projectId: string | null, files: readonly { id: string; name: string; type: string; created_at: string; ph_taken_at?: string | null }[]): Promise<Map<string, string[]>> {
+export async function searchTexts({ env, tenant }: Ctx, projectId: string | null, files: readonly { id: string; name: string; type: string; created_at: string; ph_taken_at?: string | null }[]): Promise<Map<string, string[]>> {
   if (!projectId || !files.length) return new Map(files.map((f) => [f.id, [f.name]]));
   const shownAs = await shownAsOf(env, projectId), defs = (await definitions(env, projectId)).filter((d) => !d.deleted), byId = new Map(defs.map((d) => [d.id, d.def]));
   type Row = { id: string; name: string; type: string; created_at: string; taken_at: string | null };
-  const read = (where: string, bind: string) => env.DB.prepare(`SELECT f.id, f.name, f.type, f.created_at, ph.taken_at FROM files f LEFT JOIN photos ph ON ph.file_id = f.id WHERE f.deleted_at IS NULL AND ${where}`).bind(bind).all<Row>().then((r) => r.results);
+  const read = (where: string, bind: string) => env.DB.prepare(`SELECT f.id, f.name, f.type, f.created_at, ph.taken_at FROM files f LEFT JOIN photos ph ON ph.file_id = f.id WHERE f.deleted_at IS NULL AND NOT ${hidden("f", tenant.shut)} AND ${where}`).bind(bind).all<Row>().then((r) => r.results);
   const whole = defs.some((d) => d.def.field === "composed") ? await read("f.project_id = ?1", projectId) : null;
   const found = files.map((f): Row => ({ id: f.id, name: f.name, type: f.type, created_at: f.created_at, taken_at: f.ph_taken_at ?? null }));
   const values = await valuesOf(env, [...new Set([...(whole ?? []), ...found].map((f) => f.id))]);
@@ -167,22 +169,26 @@ export function writeValues(env: Env, defId: string, changed: ReadonlyMap<string
  * cleared unasked, not even one the client does not see (a file in the recycle bin, a value set meanwhile).
  * Choices that depend on this one keep what the parent's new value allows, as when a parent is changed on a file.
  */
-export async function changeDefinition(env: Env, projectId: string, d: { id: string; name: string }, was: PropertyDef, to: PropertyDef, resolved: unknown): Promise<{ conflicts: Conflict[]; stmts: D1PreparedStatement[] }> {
+export async function changeDefinition({ env, tenant }: Ctx, projectId: string, d: { id: string; name: string }, was: PropertyDef, to: PropertyDef, resolved: unknown): Promise<{ conflicts: Conflict[]; stmts: D1PreparedStatement[] }> {
   if (resolved !== undefined && (typeof resolved !== "object" || resolved === null || Array.isArray(resolved))) throw new HttpError(400, "values must be an object of file ids to values");
   const given = new Map(Object.entries((resolved ?? {}) as Record<string, unknown>).map(([k, v]) => [assertUuid(k, "a file id"), isEmptyValue(v) ? null : v]));
   if (given.size) {
     const { n } = (await env.DB.prepare("SELECT count(*) AS n FROM files WHERE project_id = ?1 AND id IN (SELECT value FROM json_each(?2))").bind(projectId, JSON.stringify([...given.keys()])).first<{ n: number }>())!;
     if (n !== given.size) throw new HttpError(400, `"${d.name}": a file with a new value is not in this project`);
   }
+  // A file that is not there for the caller is not named in a conflict, and keeps its value: the change is refused.
+  const unseen = new Set<string>();
   const held = async (defId: string, parentId: string | undefined) => (await env.DB.prepare(
-    `SELECT v.file_id, v.value, p.value AS parent, f.name, f.type, f.deleted_at FROM property_values v JOIN files f ON f.id = v.file_id
+    `SELECT v.file_id, v.value, p.value AS parent, f.name, f.type, f.deleted_at, ${hidden("f", tenant.shut)} AS shut FROM property_values v JOIN files f ON f.id = v.file_id
      LEFT JOIN property_values p ON p.file_id = v.file_id AND p.definition_id = ?2 WHERE v.definition_id = ?1 ORDER BY f.name COLLATE NOCASE, f.id`,
-  ).bind(defId, parentId ?? "").all<{ file_id: string; value: string; parent: string | null; name: string; type: string; deleted_at: string | null }>()).results
-    .map((r): Conflict => ({ id: r.file_id, name: r.name, type: r.type, binned: r.deleted_at !== null, value: JSON.parse(r.value) as unknown, ...(r.parent === null ? {} : { parent: JSON.parse(r.parent) as unknown }) }));
+  ).bind(defId, parentId ?? "").all<{ file_id: string; value: string; parent: string | null; name: string; type: string; deleted_at: string | null; shut: number }>()).results
+    .map((r) => { if (r.shut) unseen.add(r.file_id); return r; }).map((r): Conflict => ({ id: r.file_id, name: r.name, type: r.type, binned: r.deleted_at !== null, value: JSON.parse(r.value) as unknown, ...(r.parent === null ? {} : { parent: JSON.parse(r.parent) as unknown }) }));
 
   const own = await held(d.id, to.dependsOn?.property);
   const { values, conflicts } = planChange(was, to, own.filter((h) => !given.has(h.id)));
-  if (conflicts.length) return { conflicts, stmts: [] };
+  const shown = conflicts.filter((c) => !unseen.has(c.id));
+  if (shown.length) return { conflicts: shown, stmts: [] };
+  if (conflicts.length || [...given.keys()].some((id) => unseen.has(id))) throw new HttpError(409, `"${d.name}": a file this account does not see has a value that does not fit the change`);
   const next = new Map<string, unknown>(values);
   // A file that lost its value meanwhile needs no new one.
   for (const h of own) if (given.has(h.id)) {
@@ -191,7 +197,7 @@ export async function changeDefinition(env: Env, projectId: string, d: { id: str
     if (wrong) throw new HttpError(400, `"${d.name}" on "${h.name}": ${wrong}`);
     next.set(h.id, v);
   }
-  if (to.field === "reference") await assertNamed(env, projectId, d.name, to, own.filter((h) => given.has(h.id)).flatMap((h) => filesNamed(to, next.get(h.id))));
+  if (to.field === "reference") await assertNamed({ env, tenant }, projectId, d.name, to, own.filter((h) => given.has(h.id)).flatMap((h) => filesNamed(to, next.get(h.id))));
 
   const changed = new Map(own.map((h) => [h.id, next.get(h.id) ?? null, h.value] as const).filter(([, v, old]) => JSON.stringify(v) !== JSON.stringify(old)).map(([id, v]) => [id, v]));
   const stmts = writeValues(env, d.id, changed);
@@ -220,11 +226,11 @@ function readChange(v: unknown): Change {
   return out;
 }
 
-/** Refuses a reference to anything but live files of the project, of a type the property allows. */
-async function assertNamed(env: Env, projectId: string, name: string, def: PropertyDef, ids: readonly string[]) {
+/** Refuses a reference to anything but live files of the project, of a type the property allows; `had`: named before, so one that is not there for the caller may stay. */
+async function assertNamed({ env, tenant }: Pick<Ctx, "env" | "tenant">, projectId: string, name: string, def: PropertyDef, ids: readonly string[], had: ReadonlySet<string> = new Set()) {
   const named = [...new Set(ids)];
   if (!named.length) return;
-  const { results } = await env.DB.prepare("SELECT id, type FROM files WHERE project_id = ?2 AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?1))").bind(JSON.stringify(named), projectId).all<{ id: string; type: string }>();
+  const { results } = await env.DB.prepare(`SELECT f.id, f.type FROM files f WHERE f.project_id = ?2 AND f.deleted_at IS NULL AND f.id IN (SELECT value FROM json_each(?1)) AND (f.id IN (SELECT value FROM json_each(?3)) OR NOT ${hidden("f", tenant.shut)})`).bind(JSON.stringify(named), projectId, JSON.stringify([...had])).all<{ id: string; type: string }>();
   if (results.length !== named.length) throw new HttpError(400, `"${name}": a file it names is not in this project`);
   const targets = def.targets ?? [];
   if (targets.length && results.some((r) => !targets.includes(r.type))) throw new HttpError(400, `"${name}" points at ${targets.join(" or ")} only`);
@@ -243,14 +249,14 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
   if (!projectId || files.some((f) => f.project_id !== projectId)) throw new HttpError(400, "properties are set on files of one project");
   const binned = files.find((f) => f.deleted_at);
   if (binned) throw new HttpError(409, `"${binned.name}" is in the recycle bin; restore it first`);
-  const defs = new Map((await definitions(env, projectId)).filter((d) => !d.deleted).map((d) => [d.id, d]));
+  const defs = new Map((await definitions(env, projectId)).filter((d) => !d.deleted).map((d) => [d.id, d])), current = await valuesOf(env, ids);
   for (const [id, v] of Object.entries(change)) {
     const d = defs.get(id);
     if (!d) throw new HttpError(400, `no property ${id} in this project`);
     for (const f of files) if (!attachedTo(d.def, f.type)) throw new HttpError(400, `"${d.name}" is not a property of ${fileType(f.type)?.plural.toLowerCase() ?? f.type}`);
-    if (v !== null) await assertNamed(env, projectId, d.name, d.def, filesNamed(d.def, v));
+    // Only what every one of the files had already counts as named before.
+    if (v !== null) await assertNamed(ctx, projectId, d.name, d.def, filesNamed(d.def, v), new Set(filesNamed(d.def, v).filter((x) => ids.every((f) => filesNamed(d.def, current.get(f)?.[id]).includes(x)))));
   }
-  const current = await valuesOf(env, ids);
   const stmts: D1PreparedStatement[] = [];
   const at = new Date().toISOString();
   for (const f of files) {

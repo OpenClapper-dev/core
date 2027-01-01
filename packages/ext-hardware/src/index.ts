@@ -9,7 +9,7 @@ export const HARDWARE: ExtensionDef = {
   id: "hardware",
   name: "Hardware",
   about: "Lights, batteries, cameras and video transmitters, controlled through your phone",
-  needs: [],
+  needs: [], feature: "flows-hardware", apps: ["hardware", "remotes"],
   brings: ["Device types: light, battery, camera, video transmitter", "Apps: Devices across types, Hardware on the phone", "Camera control: Hardware"],
 };
 

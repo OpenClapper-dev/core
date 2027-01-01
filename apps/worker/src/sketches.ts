@@ -169,7 +169,7 @@ export function registerSketchRoutes(r: Router<Ctx>) {
       env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(f.id, at),
     ]);
     changedOnly(ctx, f.id);
-    return json({ file: await fileOut(env, f.id) }, 201);
+    return json({ file: await fileOut(ctx, f.id) }, 201);
   });
 
   /**
