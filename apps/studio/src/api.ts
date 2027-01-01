@@ -134,7 +134,7 @@ export const putPhotoFrames = (id: string, b: { frames: readonly PhotoFrame[]; t
 export const fetchFile = (id: string) => get<{ file: FileRec }>(`/api/files/${id}`).then((x) => x.file);
 export const fetchBin = (r: Root) => get<{ files: FileRec[] }>(`/api/files?${rootQuery(r)}&bin=1&values=1`).then((x) => x.files);
 /** Make an internal file a file of its root (one-way): at the top level, or in a container. */
-export const releaseFile = (id: string, container: string | null = null) => send<{ file: FileRec }>("POST", `/api/files/${id}/release`, { container }).then((x) => x.file);
+export const releaseFile = (id: string) => send<{ file: FileRec }>("POST", `/api/files/${id}/release`, {}).then((x) => x.file);
 export const fetchUses = (id: string) => get<{ uses: FileUse[] }>(`/api/files/${id}/uses`).then((x) => x.uses);
 export const putFile = (id: string, body: Record<string, unknown>) => send<{ file: FileRec }>("PUT", `/api/files/${id}`, body).then((x) => x.file);
 export const createFile = (r: Root, id: string, body: Record<string, unknown>) => putFile(id, { ...rootBody(r), ...body });

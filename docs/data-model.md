@@ -15,6 +15,7 @@ D1 (SQLite) database `openclapper-db`, schema in `apps/worker/migrations/`. Stor
 | `0006_checkpoints.sql` | The table `checkpoints` (#619) |
 | `0007_breakdowns.sql` | The table `breakdowns` (#619) |
 | `0008_shot_lists.sql` | Deletes the shot lists of the interim (#617) with the shortcuts to them: their shots were done or not, now they are left, done or skipped (#633) |
+| `0009_default_folders.sql` | `fixed` holds the keys of the default folders too, and existing projects get those folders (#746); nothing is moved into them |
 
 A new numbered file for every change; an applied one is never edited.
 
@@ -33,7 +34,7 @@ A new numbered file for every change; an applied one is never edited.
 | `name` | Free text, not unique |
 | `container` | The folder or collection it sits in; null at the top level. Cleared when the container is purged, so a file binned on its own inside it restores to the top level |
 | `internal_of` | The file it was made inside; never together with `container`. Purged with its parent |
-| `fixed` | `desktop` or `settings`: a project's fixed folders, made with the project, one of each; a home's `settings` folder, made when the home is first listed (`ensureHome`; migrations 0010 and 0011 add the project pages, one per settings tab) |
+| `fixed` | The key of a fixed folder, one of each per project: `desktop`, `settings`, and the [default folders](features/files.md#default-folders) by the type that starts there (`photo`, `shot`, … `scene`, `character` inside `breakdown`, `flow` once its extension is on; the list is `defaultFolders()` in `packages/model`, so the column has no check). Made with the project, or when the extension is switched on; a home's `settings` folder, made when the home is first listed (`ensureHome`; migrations 0010 and 0011 add the project pages, one per settings tab) |
 | `deleted_at`, `deleted_with` | The recycle bin. `deleted_with` names the file whose binning took this one along (a folder's contents, a file's internal files); null for the file the user binned |
 | `lock_by`, `lock_holder`, `lock_until` | One editor at a time: the user, the editing window's own token, and until when. Written from step B5 |
 | `body`, `body_version` | The type's own document, saved whole and checked by `packages/model` on every save, and the version of its shape. A change of shape raises the version and upgrades stored bodies when they are read; it needs no migration |

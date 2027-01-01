@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flowRefs } from "../../packages/ext-flows/src/index.ts";
 import {
-  boardRefs, canTag, checkFile, compare, compositionRefs, drawings, entryValuesError, fileLayout, fileType, middleOf, paperSize, placedAt, readFountain, reviewOf, SHOT_ENTRIES, sketchRefs, STAGE_SQUARE,
+  boardRefs, canTag, checkFile, compare, compositionRefs, defaultFolders, defaultKeyOf, drawings, entryValuesError, fileLayout, fileType, middleOf, paperSize, placedAt, readFountain, reviewOf, SHOT_ENTRIES, sketchRefs, STAGE_SQUARE,
   SYSTEM_PROPERTIES, textHeight, tracksRefs, valueError, photoFramesError,
 } from "../../packages/model/src/index.ts";
 import { SeedError, uuid } from "./client.mjs";
@@ -133,7 +133,9 @@ export function readSeed(dir, { today = new Date() } = {}) {
   build.template = build.composition;
   build.timeline = build.progression;
 
-  const place = (e) => (e.inside ? { internal_of: ref(e.inside, e.key) } : { container: e.in === "desktop" || e.in === "settings" ? e.in : e.in ? ref(e.in, e.key) : null });
+  /** The keys of the project's fixed folders: the server makes those, `in` names them by their key. Without `in` a file lies in its type's default folder. */
+  const fixed = new Set(["desktop", "settings", ...defaultFolders().map((d) => d.key)]);
+  const place = (e) => (e.inside ? { internal_of: ref(e.inside, e.key) } : { container: !e.in ? defaultKeyOf(typeOf(e.key)) : fixed.has(e.in) ? e.in : ref(e.in, e.key) });
   const at = (e) => { const type = typeOf(e.key), i = ORDER.indexOf(type === "template" ? "composition" : type); return i < 0 ? wrong(e.key, `the seed makes no file of the type "${type}"`) : i; };
   const defs = new Map(entries.filter((e) => typeOf(e.key) === "property").map((e) => [e.key, resolved(e.body, e.key)]));
   for (const p of SYSTEM_PROPERTIES) defs.set(p.key, { ...p.def, order: 0 });

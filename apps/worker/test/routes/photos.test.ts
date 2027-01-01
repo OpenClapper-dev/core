@@ -41,12 +41,15 @@ describe("adding a photo", () => {
   });
 
   test("a folder or collection that is gone is dropped, not refused (never lose a capture)", async () => {
-    const coll = uuid(), gone = uuid();
+    const coll = uuid(), gone = uuid(), photos = (await ok<{ files: { id: string; fixed: string | null }[] }>(api(u.token, "GET", `/api/files?project_id=${project}&type=folder`))).files.find((f) => f.fixed === "photo")!.id;
     await ok(api(u.token, "PUT", `/api/files/${coll}`, { type: "collection", project_id: project, name: "Day 1" }), 201);
     expect((await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${uuid()}`, meta({ container: coll })), 201)).file.container).toBe(coll);
-    expect((await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${uuid()}`, meta({ container: gone })), 201)).file.container).toBeNull();
+    expect((await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${uuid()}`, meta({ container: gone })), 201)).file.container).toBe(photos);
     await ok(api(u.token, "POST", "/api/files/bin", { ids: [coll] }));
-    expect((await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${uuid()}`, meta({ container: coll })), 201)).file.container).toBeNull();
+    expect((await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${uuid()}`, meta({ container: coll })), 201)).file.container).toBe(photos);
+    // Without a place it starts there too; null is the top level, for a client that means it.
+    expect((await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${uuid()}`, meta()), 201)).file.container).toBe(photos);
+    expect((await ok<{ file: PhotoFile }>(api(u.token, "PUT", `/api/photos/${uuid()}`, meta({ container: null })), 201)).file.container).toBeNull();
   });
 
   test("the frame it was taken with is kept as a fact; one that does not fit is dropped, the photo kept", async () => {

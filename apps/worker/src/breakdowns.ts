@@ -6,18 +6,18 @@
  */
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import {
-  attachedTo, fileType, filesNamed, isBreakdownType, isEmptyValue, planError, valueError,
+  attachedTo, defaultKeyOf, fileType, filesNamed, isBreakdownType, isEmptyValue, planError, valueError,
   type BreakdownPlan, type BreakdownState,
 } from "@openclapper/model";
 import { findCheckpoint, scriptOf } from "./checkpoints.ts";
-import { inBin, outOfBin } from "./files.ts";
+import { fixedOf, inBin, outOfBin } from "./files.ts";
 import type { Ctx, Env } from "./index.ts";
 import { definitions, propertyRefs, valuesOf, writeValues } from "./properties.ts";
 import { systemStatements } from "./system.ts";
 
 interface Row { id: string; checkpoint_id: string | null; at: string; by: string | null; state: string; undo?: string }
 /** What a breakdown changed, to go back: values as [before, after] by scene and definition. */
-interface Undo { made: string[]; folder: string | null; renamed: BreakdownPlan["rename"]; binned: string[]; restored: string[]; values: Record<string, Record<string, [unknown, unknown]>> }
+interface Undo { made: string[]; renamed: BreakdownPlan["rename"]; binned: string[]; restored: string[]; values: Record<string, Record<string, [unknown, unknown]>> }
 interface Problem { file: string; name: string; reason: string }
 /** How many breakdowns of a script are kept. */
 const KEEP = 20;
@@ -63,17 +63,16 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
 
     // ---------- Against the project as it is ----------
     const problems: Problem[] = [], made = new Map(p.make.map((m) => [m.id, m])), bin = new Set(p.bin), restore = new Set(p.restore);
-    const files = await filesById(env, [...made.keys(), ...p.rename.map((x) => x.id), ...p.bin, ...p.restore, ...(p.folder ? [p.folder.id] : []), ...Object.keys(p.values), ...Object.values(p.values).flatMap((v) => Object.values(v).flatMap((x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : [])))]);
+    const files = await filesById(env, [...made.keys(), ...p.rename.map((x) => x.id), ...p.bin, ...p.restore, ...Object.keys(p.values), ...Object.values(p.values).flatMap((v) => Object.values(v).flatMap((x) => (Array.isArray(x) ? x.filter((y) => typeof y === "string") : [])))]);
     const here = (x: string) => { const k = files.get(x); return k?.project_id === projectId ? k : undefined; };
     const live = (x: string) => { const k = here(x); return k && !k.deleted_at ? k : undefined; };
     const not = (file: string, reason: string) => { if (!problems.some((x) => x.file === file && x.reason === reason)) problems.push({ file, name: made.get(file)?.name ?? here(file)?.name ?? "A file", reason }); };
     for (const m of made.keys()) if (files.has(m)) throw new HttpError(409, "a new file's id is taken");
-    if (p.folder && (p.folder.name !== undefined ? files.has(p.folder.id) : live(p.folder.id)?.type !== "folder")) not(p.folder.id, "is no folder of this project");
     for (const x of p.rename) { const k = live(x.id); if (!k || !ofBreakdown(k.type)) not(x.id, "is gone"); else if (k.name !== x.from) not(x.id, "was renamed meanwhile"); }
     for (const x of bin) { const k = live(x); if (!k || !isBreakdownType(k.type)) not(x, "is gone"); }
     for (const x of restore) { const k = here(x); if (!k?.deleted_at || k.deleted_with || !ofBreakdown(k.type)) not(x, "is not in the recycle bin any more"); }
     const changing = Object.keys(p.values), now = await valuesOf(env, changing.filter((x) => !made.has(x)));
-    const undo: Undo = { made: [...made.keys()], folder: p.folder?.name !== undefined ? p.folder.id : null, renamed: p.rename, binned: [...bin], restored: [...restore], values: {} };
+    const undo: Undo = { made: [...made.keys()], renamed: p.rename, binned: [...bin], restored: [...restore], values: {} };
     const write = new Map<string, Map<string, unknown>>();
     /** The type a file has once the plan is applied; undefined when it is not there then. */
     const typeAfter = (x: string) => made.get(x)?.type ?? (bin.has(x) ? undefined : restore.has(x) ? here(x)?.type : live(x)?.type) ?? (x === f.id ? "script" : undefined);
@@ -98,13 +97,12 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
     if (problems.length) return json({ error: "the project was changed since the review", problems }, 409);
 
     // ---------- All of it, or nothing ----------
-    const inside = p.folder?.id ?? null, stmts: D1PreparedStatement[] = [];
-    if (p.folder?.name !== undefined) stmts.push(env.DB.prepare("INSERT INTO files (id, project_id, type, name, created_by, created_at, body, body_version) VALUES (?1, ?2, 'folder', ?3, ?4, ?5, ?6, ?7)").bind(inside, projectId, p.folder.name, tenant.userId, at, JSON.stringify(fileType("folder")!.empty()), fileType("folder")!.version));
-    const rows = p.make.map((m) => { const t = fileType(m.type)!; return [m.id, m.type, m.name.trim(), JSON.stringify(t.empty()), t.version]; });
+    const into = await fixedOf(env, projectId), stmts: D1PreparedStatement[] = [];
+    const rows = p.make.map((m) => { const t = fileType(m.type)!; return [m.id, m.type, m.name.trim(), JSON.stringify(t.empty()), t.version, into.get(defaultKeyOf(m.type) ?? "") ?? null]; });
     for (let i = 0; i < rows.length; i += 1000) stmts.push(env.DB.prepare(
       `INSERT INTO files (id, project_id, type, name, container, created_by, created_at, body, body_version)
-       SELECT json_extract(value, '$[0]'), ?2, json_extract(value, '$[1]'), json_extract(value, '$[2]'), ?3, ?4, ?5, json_extract(value, '$[3]'), json_extract(value, '$[4]') FROM json_each(?1)`,
-    ).bind(list(rows.slice(i, i + 1000)), projectId, inside, tenant.userId, at));
+       SELECT json_extract(value, '$[0]'), ?2, json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[5]'), ?3, ?4, json_extract(value, '$[3]'), json_extract(value, '$[4]') FROM json_each(?1)`,
+    ).bind(list(rows.slice(i, i + 1000)), projectId, tenant.userId, at));
     if (restore.size) stmts.push(...outOfBin(env, [...restore], at));
     stmts.push(...names(env, p.rename.map((x) => [x.id, x.to.trim()]), at));
     for (const [def, of] of write) stmts.push(...writeValues(env, def, of));
@@ -151,8 +149,6 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
     for (const [def, of] of write) stmts.push(...writeValues(env, def, of));
     stmts.push(...valued(env, Object.keys(u.values).filter((x) => back.has(x)), at));
     if (toBin.length) stmts.push(inBin(env, toBin, at));
-    // Its folder too, unless something else lies in it by now.
-    if (u.folder) stmts.push(env.DB.prepare("UPDATE files SET deleted_at = ?2, deleted_with = NULL WHERE id = ?1 AND deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM files x WHERE x.container = ?1 AND x.deleted_at IS NULL)").bind(u.folder, at));
     stmts.push(env.DB.prepare("DELETE FROM breakdowns WHERE id = ?1").bind(row.id));
     await env.DB.batch(stmts);
     const last = await lastOf(env, f.id);

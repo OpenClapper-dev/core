@@ -179,13 +179,13 @@ It takes the text's place in the script's window: the rows at the left, the chec
 
 One request with the reviewed plan, done in one D1 batch: **all of it or nothing**. The server checks the plan against the project as it is now; what changed since the review is named ("“BEN” was renamed meanwhile"), nothing is applied, and the review compares again. So no half-done state exists that would need a repair. Sent twice (its answer was lost) it is done once. It needs no edit lock, since the text is not touched.
 
-New files go into the folder "‹script› – breakdown", made with the first breakdown; they can be moved anywhere, and later ones are still made there.
+New files go into their types' [default folders](files.md#default-folders): Breakdown › Scenes, Characters, Props and so on, a set into Sets. They can be moved anywhere.
 
-**Undo**, in the line after applying and in the checkpoint's menu while it is the last one broken down: what was made goes to the recycle bin (the folder too, if nothing else is in it), what was binned comes back, names and values are as before. What a person changed since stays, and so does **what is in use by now**: a file it made that another one points at (a scene a shot names, a prop on a board), with what that one names in turn (its set, its characters). The next breakdown finds those by their names, in the folder they lie in. The breakdown before it is the last again.
+**Undo**, in the line after applying and in the checkpoint's menu while it is the last one broken down: what was made goes to the recycle bin, what was binned comes back, names and values are as before. What a person changed since stays, and so does **what is in use by now**: a file it made that another one points at (a scene a shot names, a prop on a board), with what that one names in turn (its set, its characters). The next breakdown finds those by their names, in the folder they lie in. The breakdown before it is the last again.
 
 ### What is remembered, and where
 
-In the table `breakdowns` ([data model](../data-model.md)), beside the script and not in its text: the file of each scene and name, what was settled, the folder, what was skipped. So editing, undo and a **roll back** leave it alone: after rolling back to an older checkpoint, breaking that one down shows the way back from the last breakdown. A copy of a script starts without any. The checkpoint broken down last cannot be deleted, since the next is compared with it.
+In the table `breakdowns` ([data model](../data-model.md)), beside the script and not in its text: the file of each scene and name, what was settled, what was skipped. So editing, undo and a **roll back** leave it alone: after rolling back to an older checkpoint, breaking that one down shows the way back from the last breakdown. A copy of a script starts without any. The checkpoint broken down last cannot be deleted, since the next is compared with it.
 
 ### What the script is linked to
 

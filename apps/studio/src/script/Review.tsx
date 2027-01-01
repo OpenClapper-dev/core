@@ -20,7 +20,7 @@ import "./review.css";
 /** The checkpoint a review is open for. */
 export interface Reviewing { c: Checkpoint; body: ScriptBody }
 /** What an application did, for the window to say. */
-export interface Applied { id: string; counts: Review["counts"]; folder: string | null }
+export interface Applied { id: string; counts: Review["counts"] }
 type Show = "changes" | "conflicts" | "all";
 
 /** The state of a review: the comparison, the choices, and applying it. Null while none is open. */
@@ -53,7 +53,7 @@ export function useReview(f: FileRec, files: FileRec[], last: Breakdown | null |
     counts.current = review.counts;
     try {
       await api.breakDown(f.id, on.c.id, review.plan);
-      onDone({ id: review.plan.id, counts: review.counts, folder: review.plan.folder?.id ?? null });
+      onDone({ id: review.plan.id, counts: review.counts });
     } catch (e) {
       const list = e instanceof api.ApiError && e.status === 409 && Array.isArray(e.body.problems) ? (e.body.problems as Problem[]) : null;
       const why = e instanceof Error ? e.message : String(e);
@@ -62,7 +62,7 @@ export function useReview(f: FileRec, files: FileRec[], last: Breakdown | null |
   };
   // Applied, though the answer never came: the script's last breakdown is this one.
   const sent = !!on && !!last && last.id === ids.current.id;
-  useEffect(() => { if (sent && !busy && counts.current) onDone({ id: last!.id, counts: counts.current, folder: last!.state.folder }); }, [sent, busy]);
+  useEffect(() => { if (sent && !busy && counts.current) onDone({ id: last!.id, counts: counts.current }); }, [sent, busy]);
   return on ? { on, review, choices, choose: (more: Choices) => setChoices((c) => ({ ...c, ...more })), unchoose: (keys: string[]) => setChoices((c) => Object.fromEntries(Object.entries(c).filter(([k]) => !keys.includes(k)))), show, setShow, busy, problems, dismiss: () => setProblems(null), apply, files, last: last ?? null } : null;
 }
 export type OpenReview = NonNullable<ReturnType<typeof useReview>>;

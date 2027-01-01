@@ -210,7 +210,7 @@ export function useRoot(r: Root): RootFiles {
 // ---------- Reading the tree ----------
 
 export const byId = (files: readonly FileRec[]) => new Map(files.map((f) => [f.id, f]));
-export const fixedFolder = (files: readonly FileRec[], which: "desktop" | "settings") => files.find((f) => f.fixed === which) ?? null;
+export const fixedFolder = (files: readonly FileRec[], which: string) => files.find((f) => f.fixed === which) ?? null;
 /** The containers from the top level down to a file's own container (empty at the top level). */
 export function pathOf(files: readonly FileRec[], containerId: string | null): FileRec[] {
   const m = byId(files);

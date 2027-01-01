@@ -51,7 +51,7 @@ export function projectFiles(files: readonly FileRec[], bin: readonly FileRec[])
   const defs = definitionsAmong(files), keys = new Map(defs.flatMap((d) => (d.def.system ? [[d.id, d.def.system] as const] : []))), ofShot = systemDef(defs, "shot.scene")?.id, shots = new Map<string, number>();
   const as = (f: FileRec, binned: boolean): ProjectFile[] => {
     if (f.type === "shot" && ofShot && !binned) for (const s of (f.values?.[ofShot] as string[] | undefined) ?? []) shots.set(s, (shots.get(s) ?? 0) + 1);
-    if (!isBreakdownType(f.type) && f.type !== "set" && f.type !== "folder") return [];
+    if (!isBreakdownType(f.type) && f.type !== "set") return [];
     const label = binned ? f.name : labelOf(f);
     return [{ id: f.id, type: f.type, name: f.name, ...(label !== f.name ? { label } : {}), ...(binned ? { binned } : {}), ...(f.type === "scene" ? { values: Object.fromEntries(Object.entries(f.values ?? {}).flatMap(([k, v]) => { const key = keys.get(k); return key ? [[key, v]] : []; })) } : {}) }];
   };

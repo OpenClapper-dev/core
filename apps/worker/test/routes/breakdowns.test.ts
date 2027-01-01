@@ -40,12 +40,12 @@ beforeEach(async () => {
   await put(script, { type: "script", project_id: project, name: "S" }, 201);
 });
 
-test("a first breakdown makes the files in a folder with their values, and is remembered", async () => {
+test("a first breakdown makes the files in their types' default folders with their values, and is remembered", async () => {
   const cp = await write(FIRST), r = await review(cp);
   const { breakdown } = await apply(cp, r.plan);
   expect(breakdown).toMatchObject({ id: r.plan.id, checkpoint: cp });
-  const all = await files(), folder = all.find((f) => f.name === "S – breakdown")!;
-  expect(all.filter((f) => f.container === folder.id).map((f) => `${f.type} ${f.name}`).sort()).toEqual(["character ANNA", "character BEN", "prop Rope", "scene EXT. QUAY - DAWN", "scene INT. HALL - DAY", "set HALL", "set QUAY"]);
+  const all = await files(), folders = new Map(all.filter((f) => f.type === "folder").map((f) => [f.id, f.name]));
+  expect(all.filter((f) => r.plan.make.some((m) => m.id === f.id)).map((f) => `${folders.get(f.container ?? "")}: ${f.name}`).sort()).toEqual(["Characters: ANNA", "Characters: BEN", "Props: Rope", "Scenes: EXT. QUAY - DAWN", "Scenes: INT. HALL - DAY", "Sets: HALL", "Sets: QUAY"]);
   const scene = await byName("EXT. QUAY - DAWN"), quay = await byName("QUAY");
   expect([scene.values[await def("scene.number")], scene.values[await def("scene.side")], scene.values[await def("scene.set")]]).toEqual(["1", "ext", [quay.id]]);
   const { uses } = await ok<{ uses: { id: string }[] }>(api(u.token, "GET", `/api/files/${quay.id}/uses`));
@@ -102,9 +102,9 @@ test("undo: what was made is in the bin, the rest as before, and what a person c
   const all = (await files()).map((f) => f.name);
   expect(["ANNA", "INT. HALL - DAY", "Rope"].every((n) => all.includes(n))).toBe(true);
   expect(["PIER", "Lamp", "ANNE"].some((n) => all.includes(n))).toBe(false);
-  // The first one too: nothing is left of it, the folder neither.
+  // The first one too: nothing is left of it.
   expect(await undo(one.id)).toMatchObject({ binned: 7, breakdown: null });
-  expect((await files()).filter((f) => f.type !== "property" && f.type !== "settings").map((f) => f.name).sort()).toEqual(["Desktop", "S", "Settings"]);
+  expect((await files()).filter((f) => f.type !== "property" && f.type !== "settings" && f.type !== "folder").map((f) => f.name)).toEqual(["S"]);
 });
 
 test("undo keeps what something else uses by now, with what that names, and the next breakdown finds it again", async () => {
@@ -115,13 +115,12 @@ test("undo keeps what something else uses by now, with what that names, and the 
   await values(shot, { [await def("shot.scene")]: [scene.id] });
   expect(await undo(one.id)).toMatchObject({ binned: 3, kept: 4, breakdown: null });
   const all = (await files()).map((f) => f.name);
-  expect(["EXT. QUAY - DAWN", "QUAY", "ANNA", "Rope", "S – breakdown"].every((n) => all.includes(n))).toBe(true);
+  expect(["EXT. QUAY - DAWN", "QUAY", "ANNA", "Rope"].every((n) => all.includes(n))).toBe(true);
   expect(["INT. HALL - DAY", "HALL", "BEN"].some((n) => all.includes(n))).toBe(false);
   const again = await review(cp);
   expect(again.counts).toMatchObject({ made: 3, conflicts: 0 });
   expect(again.rows.find((r) => r.title === "EXT. QUAY - DAWN")).toMatchObject({ kind: "link", file: scene.id });
   await apply(cp, again.plan);
-  expect((await files("&type=folder")).filter((f) => f.name === "S – breakdown").length).toBe(1);
 });
 
 test("the checkpoint broken down last stays; others go, and a roll back leaves what was settled", async () => {

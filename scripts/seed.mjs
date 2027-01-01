@@ -34,8 +34,8 @@ async function run() {
   const { project, photos, files, script } = seed, { id: project_id } = project, was = await go(`/api/projects/${project_id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: project.name, description: project.description, extensions: project.extensions, live: project.live }) });
   if (was.status === 409) throw new SeedError(`There is another project "${project.name}" here. Rename it, or start with an empty local database (docs/development.md).`);
   if (!was.ok) throw new SeedError(`the project: ${was.status} ${await was.text()}`);
-  const { files: fixed } = await get(`/api/files?project_id=${project_id}&type=folder`), fixedId = (which) => fixed.find((f) => f.fixed === which).id;
-  const container = (c) => (c === "desktop" || c === "settings" ? fixedId(c) : c);
+  const { files: fixed } = await get(`/api/files?project_id=${project_id}&type=folder`), fixedId = new Map(fixed.filter((f) => f.fixed).map((f) => [f.fixed, f.id]));
+  const container = (c) => fixedId.get(c) ?? c;
   const put = (f, more) => send("PUT", `/api/files/${f.id}`, { type: f.type, project_id, name: f.name, ...(f.internal_of ? { internal_of: f.internal_of } : { container: container(f.container) }), ...more }, f.key);
 
   console.log(`Seeding "${project.name}" into ${api}: ${photos.length} photos, ${files.length} files, a script.`);
@@ -67,7 +67,7 @@ async function run() {
   if (script) {
     const { file } = await get(`/api/files/${script.id}`), broken = file && (await get(`/api/files/${script.id}/breakdown`)).breakdown;
     if (broken) console.log("The script was broken down before: it is left as it is.");
-    else if (await put({ ...script, type: "script", container: null }, { body: script.body, refs: [] })) {
+    else if (await put({ ...script, type: "script", container: "script" }, { body: script.body, refs: [] })) {
       await send("PUT", `/api/files/${script.id}/checkpoints/${script.checkpointId}`, { name: script.checkpoint }, script.key);
       await send("POST", `/api/files/${script.id}/checkpoints/${script.checkpointId}/breakdown`, script.plan, script.key);
     }

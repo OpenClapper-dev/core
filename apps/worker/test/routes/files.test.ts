@@ -5,7 +5,7 @@
  * names files, references of its own), so those paths are tested before a real type needs them.
  */
 import { env } from "cloudflare:workers";
-import { MAX_BODY_BYTES, registerFileType, type FileType } from "@openclapper/model";
+import { defaultFolders, isDefaultFolder, MAX_BODY_BYTES, registerFileType, type FileType } from "@openclapper/model";
 import { beforeAll, describe, expect, test } from "vitest";
 import { api, folderBody, newUser, ok, runCron, shortcutBody, uuid, type User } from "./helpers.ts";
 
@@ -36,12 +36,59 @@ async function newProject(): Promise<string> {
 const put = (id: string, body: unknown, status: number | number[] = [200, 201]) => ok<{ file: FileOut; error: string }>(api(u.token, "PUT", `/api/files/${id}`, body), status);
 const folder = async (name: string, container: string | null = null) => { const id = uuid(); await put(id, folderBody({ project_id: project }, name, { container }), 201); return id; };
 const note = async (name: string, extra: Record<string, unknown> = {}) => { const id = uuid(); await put(id, { type: "t-note", project_id: project, name, ...extra }, 201); return id; };
-// The property definitions and settings pages every new project starts with sit in Settings; these tests are about the other files.
-const files = async (query = "") => (await ok<{ files: FileOut[] }>(api(u.token, "GET", `/api/files?project_id=${project}${query}`))).files.filter((f) => f.type !== "property" && f.type !== "settings");
+// The property definitions, settings pages and default folders every new project starts with; most of these tests are about the other files.
+const everything = async (query = "") => (await ok<{ files: FileOut[] }>(api(u.token, "GET", `/api/files?project_id=${project}${query}`))).files;
+const files = async (query = "") => (await everything(query)).filter((f) => f.type !== "property" && f.type !== "settings" && !isDefaultFolder(f.fixed));
 const names = async (query = "") => (await files(query)).map((f) => f.name);
 const one = async (id: string) => (await ok<{ file: FileOut }>(api(u.token, "GET", `/api/files/${id}`))).file;
 const post = (path: string, body: unknown, status: number | number[] = 200) => ok<Record<string, unknown> & { error: string }>(api(u.token, "POST", path, body), status);
-const fixedOf = async (which: string) => (await files()).find((f) => f.fixed === which)!.id;
+const fixedOf = async (which: string) => (await everything()).find((f) => f.fixed === which)!.id;
+
+describe("default folders (#746)", () => {
+  test("a project has one per type one makes, Breakdown's inside Breakdown, Flows once its extension is on", async () => {
+    await newProject();
+    const shape = async () => { const all = await everything("&type=folder"), at = new Map(all.map((f) => [f.id, f.fixed])); return all.filter((f) => isDefaultFolder(f.fixed)).map((f) => `${f.container ? at.get(f.container) : ""}/${f.fixed} ${f.name}`).sort(); };
+    const want = (ext: string[]) => defaultFolders().filter((d) => !d.extension || ext.includes(d.extension)).map((d) => `${d.in ?? ""}/${d.key} ${d.name}`).sort();
+    expect(await shape()).toEqual(want([]));
+    expect(await shape()).toContain("breakdown/character Characters");
+    const name = { name: `P ${project}` };
+    await ok(api(u.token, "PUT", `/api/projects/${project}`, { ...name, extensions: ["hardware", "flows"] }));
+    expect(await shape()).toEqual(want(["flows"]));
+    expect(await shape()).toContain("/flow Flows");
+    // Switched off it stays; switched on again there is still one.
+    await ok(api(u.token, "PUT", `/api/projects/${project}`, { ...name, extensions: [] }));
+    await ok(api(u.token, "PUT", `/api/projects/${project}`, { ...name, extensions: ["hardware", "flows"] }));
+    expect(await shape()).toEqual(want(["flows"]));
+  });
+
+  test("fixed: not renamed, moved, binned or copied; not binding: any file goes in and out", async () => {
+    await newProject();
+    const shots = await fixedOf("shot"), props = await fixedOf("prop"), mine = await folder("Mine", shots);
+    for (const id of [shots, props]) {
+      expect((await put(id, { name: "Other" }, 400)).error).toMatch(/cannot be renamed or moved/);
+      expect((await post("/api/files/move", { ids: [id], container: null }, 400)).error).toMatch(/cannot be moved/);
+      expect((await post("/api/files/bin", { ids: [id] }, 400)).error).toMatch(/cannot be deleted/);
+      await post(`/api/files/${id}/duplicate`, { id: uuid() }, 400);
+    }
+    const n = await note("N", { container: shots });
+    await post("/api/files/move", { ids: [n], container: mine });
+    await post("/api/files/move", { ids: [n], container: null });
+    expect((await one(n)).container).toBeNull();
+  });
+
+  test("a new file that names no place starts in its type's folder; null is the top", async () => {
+    await newProject();
+    const make = async (type: string, more: Record<string, unknown> = {}) => (await put(uuid(), { type, project_id: project, ...more }, 201)).file;
+    const shot = await make("shot"), coll = await make("collection"), own = await make("folder");
+    expect([shot.container, coll.container, own.container]).toEqual([await fixedOf("shot"), await fixedOf("photo"), null]);
+    expect((await make("shot", { container: null })).container).toBeNull();
+    expect((await make("scene")).container).toBe(await fixedOf("scene"));
+    // What is made inside another file lies in no folder, and with the others of its type once it is released.
+    const inside = await make("sketch", { internal_of: shot.id });
+    expect(inside.container).toBeNull();
+    expect((await post(`/api/files/${inside.id}/release`, {}) as unknown as { file: FileOut }).file.container).toBe(await fixedOf("sketch"));
+  });
+});
 
 describe("a project's fixed folders", () => {
   test("a new project has Desktop and Settings; they cannot be renamed, moved, binned or copied", async () => {

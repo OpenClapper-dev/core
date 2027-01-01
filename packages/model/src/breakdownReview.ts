@@ -121,12 +121,10 @@ export interface BreakdownState {
   scenes: Record<string, SceneLink>;
   /** By `nameKey`. */
   names: Record<string, NameLink>;
-  /** The folder its files are made in. */
-  folder: string | null;
   /** The rows that were skipped, by id. */
   skipped: string[];
 }
-export const NO_STATE: BreakdownState = { scenes: {}, names: {}, folder: null, skipped: [] };
+export const NO_STATE: BreakdownState = { scenes: {}, names: {}, skipped: [] };
 
 /** The properties of a scene that the script owns, besides the lists. */
 export const OWNED = ["scene.number", "scene.side", "scene.time", "scene.set", "scene.synopsis", "scene.script"] as const;
@@ -340,8 +338,7 @@ export interface BreakdownPlan {
   id: string;
   /** The breakdown it was compared with; another one meanwhile refuses this. */
   after: string | null;
-  /** The folder new files are made in; `name` when it is made too. */
-  folder: { id: string; name?: string } | null;
+  /** New files: each lies in its type's default folder (defaultFolders.ts). */
   make: { id: string; type: string; name: string }[];
   rename: { id: string; from: string; to: string }[];
   bin: string[];
@@ -379,7 +376,7 @@ export function reviewOf(cmp: Comparison, choices: Choices, newId: (key: string)
   const { input, live, binned } = cmp, skippedBefore = new Set(cmp.state.skipped);
   const rows: ReviewRow[] = [], make: BreakdownPlan["make"] = [], rename: BreakdownPlan["rename"] = [], bin = new Set<string>(), restore = new Set<string>();
   const values: PlanValues = {}, saw: PlanValues = {}, skipped: string[] = [];
-  const next: BreakdownState = { scenes: { ...cmp.state.scenes }, names: { ...cmp.state.names }, folder: cmp.state.folder && live.has(cmp.state.folder) ? cmp.state.folder : null, skipped };
+  const next: BreakdownState = { scenes: { ...cmp.state.scenes }, names: { ...cmp.state.names }, skipped };
   const allowed = (type: string, options: readonly string[], c: string) => options.includes(c) || (c.startsWith("file:") && live.get(c.slice(5))?.type === type);
   const pick = (id: string, type: string, options: string[], standard: string): string => {
     const c = choices[id] !== undefined && allowed(type, options, choices[id]) ? choices[id] : standard;
@@ -521,22 +518,13 @@ export function reviewOf(cmp: Comparison, choices: Choices, newId: (key: string)
     rows.push({ id: "renumber", group: "scene", kind: "renumber", title: "", at: null, choice, options: ["take", "skip"], file: null, makes: false, changes: [], numbers, ...(again ? { again } : {}) });
   }
 
-  let folder: BreakdownPlan["folder"] = null;
-  if (make.length) {
-    if (next.folder) folder = { id: next.folder };
-    else {
-      // One of that name is there already where an undone breakdown left files behind.
-      const tail = " – breakdown", name = `${input.script.name.slice(0, MAX_FILE_NAME - tail.length)}${tail}`, there = input.files.find((f) => f.type === "folder" && !f.binned && f.name === name);
-      next.folder = there?.id ?? newId("folder"); folder = there ? { id: there.id } : { id: next.folder, name };
-    }
-  }
   // A file that goes to the bin needs no other change.
   for (const id of bin) { delete values[id]; delete saw[id]; }
   const changed = new Set([...rename.map((r) => r.id), ...Object.keys(values)].filter((id) => !made.has(id)));
   const groups = ["scene", ...NAME_TYPES], sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => groups.indexOf(a.r.group) - groups.indexOf(b.r.group) || a.i - b.i).map((x) => x.r);
   return {
     rows: sorted,
-    plan: { ...ids, folder, make, rename, bin: [...bin], restore: [...restore], values, saw, state: next },
+    plan: { ...ids, make, rename, bin: [...bin], restore: [...restore], values, saw, state: next },
     counts: { made: make.length, changed: changed.size, binned: bin.size, restored: restore.size, skipped: skipped.length, conflicts: rows.filter((r) => r.kind === "conflict").length },
   };
 }
@@ -554,7 +542,7 @@ const MADE = new Set<unknown>(["scene", ...NAME_TYPES]);
 
 /** Null when a state is one. */
 export function stateError(s: unknown): string | null {
-  if (!isObj(s) || !isObj(s.scenes) || !isObj(s.names) || !(s.folder === null || isId(s.folder)) || !Array.isArray(s.skipped) || s.skipped.some((x) => typeof x !== "string")) return "state has scenes, names, a folder and what was skipped";
+  if (!isObj(s) || !isObj(s.scenes) || !isObj(s.names) || !Array.isArray(s.skipped) || s.skipped.some((x) => typeof x !== "string")) return "state has scenes, names and what was skipped";
   for (const l of Object.values(s.scenes)) if (!isObj(l) || !isId(l.file) || typeof l.sign !== "string" || typeof l.name !== "string" || !isObj(l.seen) || !(l.kept === undefined || isObj(l.kept)) || !GONE.includes(l.gone as string)) return "state: a scene has a file, a name and what was seen";
   for (const l of Object.values(s.names)) if (!isObj(l) || !isId(l.file) || typeof l.name !== "string" || !GONE.includes(l.gone as string)) return "state: a name has a file";
   return new TextEncoder().encode(JSON.stringify(s)).byteLength > MAX_BODY_BYTES ? "state is too large" : null;
@@ -563,9 +551,8 @@ export function stateError(s: unknown): string | null {
 export function planError(p: unknown): string | null {
   if (!isObj(p)) return "expected a plan";
   if (!isId(p.id) || !(p.after === null || isId(p.after))) return "id names this breakdown, after the one before it or null";
-  if (!(p.folder === null || (isObj(p.folder) && isId(p.folder.id) && (p.folder.name === undefined || nameError(p.folder.name) === null)))) return "folder is an id, with a name when it is made";
   if (!Array.isArray(p.make) || p.make.length > MAX_BREAKDOWN || !p.make.every((m) => isObj(m) && isId(m.id) && MADE.has(m.type) && nameError(m.name) === null)) return "make lists files with an id, a type of the breakdown and a name";
-  if (new Set([...p.make.map((m) => (m as { id: string }).id), ...(isObj(p.folder) ? [p.folder.id] : [])]).size !== p.make.length + (p.folder ? 1 : 0)) return "make names an id twice";
+  if (new Set(p.make.map((m) => (m as { id: string }).id)).size !== p.make.length) return "make names an id twice";
   if (!Array.isArray(p.rename) || p.rename.length > MAX_BREAKDOWN || !p.rename.every((r) => isObj(r) && isId(r.id) && typeof r.from === "string" && nameError(r.to) === null)) return "rename lists files with their old and new names";
   if (!ids(p.bin, MAX_BREAKDOWN) || !ids(p.restore, MAX_BREAKDOWN)) return "bin and restore are lists of file ids";
   for (const part of ["values", "saw"] as const) {
