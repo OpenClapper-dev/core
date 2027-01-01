@@ -13,6 +13,7 @@ import { registerDeviceRoutes } from "./devices.ts";
 import { registerEntryRoutes } from "./entries.ts";
 import { registerExtensionRoutes } from "./extensions.ts";
 import { registerFileRoutes } from "./files.ts";
+import { registerCopyRoutes } from "./copyto.ts";
 import type { Ctx } from "./index.ts";
 import { registerPhotoRoutes } from "./photos.ts";
 import { registerLinkRoutes } from "./link.ts";
@@ -59,6 +60,7 @@ router.on("GET", "/api/me", async ({ env, identity, tenant }) => {
 registerProjectRoutes(router);
 registerMemberRoutes(router);
 registerFileRoutes(router);
+registerCopyRoutes(router);
 registerEntryRoutes(router);
 registerPropertyRoutes(router);
 registerSketchRoutes(router);

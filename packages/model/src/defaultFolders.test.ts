@@ -12,12 +12,21 @@ test("one folder per type one makes, in the launcher's order, Breakdown's inside
 });
 
 test("a type's folder; a collection lies with the photos, a folder and a shortcut have none", () => {
-  assert.deepEqual(["shot", "collection", "character", "folder", "shortcut", "progression", "preset"].map(defaultKeyOf), ["shot", "photo", "character", null, null, null, null]);
+  assert.deepEqual(["shot", "collection", "character", "folder", "shortcut", "progression", "preset"].map((t) => defaultKeyOf(t)), ["shot", "photo", "character", null, null, null, null]);
   assert.deepEqual(["breakdown", "photo", "collection", "desktop", "settings", null].map(isDefaultFolder), [true, true, false, false, false, false]);
   assert.equal(defaultKeyOf("t-flow"), null);
   registerDefaultFolder("t-flow", "t-ext");
   assert.equal(defaultKeyOf("t-flow"), "t-flow");
   assert.equal(defaultFolders().at(-1)?.extension, "t-ext");
+});
+
+test("a home has one per type one makes there, and the folders are found in either root", () => {
+  assert.deepEqual(defaultFolders("home").map((d) => d.name), ["Photos", "Sketches", "Compositions", "Templates", "Boards", "Scripts", "Optics presets", "Camera layouts"]);
+  assert.deepEqual(["photo", "collection", "preset", "layout", "shot", "device", "t-flow"].map((t) => defaultKeyOf(t, "home")), ["photo", "photo", "preset", "layout", null, null, null]);
+  registerDefaultFolder("t-remote", "t-ext", "home");
+  assert.deepEqual([defaultKeyOf("t-remote"), defaultKeyOf("t-remote", "home"), defaultFolders("home").at(-1)?.extension], [null, "t-remote", "t-ext"]);
+  assert.deepEqual(["preset", "layout", "t-remote", "device"].map(isDefaultFolder), [true, true, true, false]);
+  assert.ok(fixedRank("script") < fixedRank("preset") && fixedRank("layout") < fixedRank("desktop"));
 });
 
 const f = (id: string, container: string | null = null, fixed: string | null = null) => ({ id, container, fixed });

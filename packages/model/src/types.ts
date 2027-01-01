@@ -40,7 +40,7 @@ const APP_ID = /^[a-z][a-z0-9-]{0,39}$/;
  * It names an app in its body, or keeps one "target" reference: exactly one of the two.
  */
 export const SHORTCUT: FileType = {
-  type: "shortcut", label: "Shortcut", plural: "Shortcuts", roots: ["project"], refs: ["target"], version: 1,
+  type: "shortcut", label: "Shortcut", plural: "Shortcuts", roots: ["project", "home"], refs: ["target"], version: 1,
   empty: () => ({ app: null }),
   check(body, refs: readonly Ref[]) {
     for (const k of Object.keys(body)) if (k !== "app") return `a shortcut has no "${k}"`;
@@ -216,7 +216,7 @@ const HEX = /^#[0-9a-f]{6}$/i;
  * frames (framing.ts): `frames`, and `takenHidden` when the frame it was taken with is not drawn.
  */
 export const PHOTO: FileType = {
-  type: "photo", label: "Photo", plural: "Photos", roots: ["project"], version: 1, made: "upload",
+  type: "photo", label: "Photo", plural: "Photos", roots: ["project", "home"], version: 1, made: "upload",
   empty: () => ({ exif: {}, readout: {} }),
   check(body) {
     for (const k of Object.keys(body)) if (!["exif", "readout", "frames", "takenHidden"].includes(k)) return `a photo has no "${k}"`;
@@ -235,7 +235,7 @@ export const PHOTO: FileType = {
  * random when it is made, and an order for the media library: by time taken, or set by hand.
  */
 export const COLLECTION: FileType = {
-  type: "collection", label: "Collection", plural: "Collections", roots: ["project"], holds: ["photo"], version: 1,
+  type: "collection", label: "Collection", plural: "Collections", roots: ["project", "home"], holds: ["photo"], version: 1,
   empty: () => ({ color: 1, order: "time" }),
   check(body) {
     for (const k of Object.keys(body)) if (!["color", "order", "manual"].includes(k)) return `a collection has no "${k}"`;
@@ -345,7 +345,7 @@ export const NAMING: FileType = {
 
 /** A saved query over the project's files (filters.ts); opening it lists what matches now. */
 export const FILTER: FileType = {
-  type: "filter", label: "Filter", plural: "Filters", roots: ["project"], version: 1,
+  type: "filter", label: "Filter", plural: "Filters", roots: ["project", "home"], version: 1,
   empty: () => ({ match: "all", rules: [] }),
   check: (body) => filterError(body),
 };
@@ -404,7 +404,7 @@ registerFileType(LOCATION);
  * compositions placed in it. One editor at a time.
  */
 export const SKETCH: FileType = {
-  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project"], refs: ["base", "placed"], version: 1, lockable: true, rendered: true,
+  type: "sketch", label: "Sketch", plural: "Sketches", roots: ["project", "home"], refs: ["base", "placed"], version: 1, lockable: true, rendered: true,
   refTargets: { placed: ["composition"] },
   empty: () => emptySketch() as unknown as Body,
   check: (body, refs) => sketchError(body, refs),
@@ -417,7 +417,7 @@ export const SKETCH: FileType = {
  * ("placed" references), or an instance of a template (its "target" reference) that sets only what the template exposes.
  */
 export const COMPOSITION: FileType = {
-  type: "composition", label: "Composition", plural: "Compositions", roots: ["project"], refs: ["placed", "target"], version: 1, lockable: true, rendered: true,
+  type: "composition", label: "Composition", plural: "Compositions", roots: ["project", "home"], refs: ["placed", "target"], version: 1, lockable: true, rendered: true,
   refTargets: { placed: ["composition"], target: ["template"] },
   empty: () => emptyComposition() as unknown as Body,
   check: (body, refs) => compositionError(body, refs),
@@ -426,7 +426,7 @@ export const COMPOSITION: FileType = {
 };
 /** A template (composition.ts, #616): drawn like a composition, it says what each of its instances sets itself. It is not placed: its instances are. */
 export const TEMPLATE: FileType = {
-  type: "template", label: "Template", plural: "Templates", roots: ["project"], refs: ["placed"], version: 1, lockable: true, rendered: true,
+  type: "template", label: "Template", plural: "Templates", roots: ["project", "home"], refs: ["placed"], version: 1, lockable: true, rendered: true,
   refTargets: { placed: ["composition"] },
   empty: () => emptyTemplate() as unknown as Body,
   check: (body, refs) => templateError(body, refs),
@@ -439,7 +439,7 @@ export const TEMPLATE: FileType = {
  * references), with everything one can draw, and areas that stand for a file ("target" references, #590). A board is not placed on a board, so none can end up showing itself.
  */
 export const BOARD: FileType = {
-  type: "board", label: "Board", plural: "Boards", roots: ["project"], refs: ["placed", "target"], version: 1, lockable: true, rendered: true,
+  type: "board", label: "Board", plural: "Boards", roots: ["project", "home"], refs: ["placed", "target"], version: 1, lockable: true, rendered: true,
   refTargets: { placed: PLACEABLE },
   empty: () => emptyBoard() as unknown as Body,
   check: (body, refs) => boardError(body, refs),
@@ -453,7 +453,7 @@ export const BOARD: FileType = {
  * checks that against the frames of the project).
  */
 export const PRESET: FileType = {
-  type: "preset", label: "Optics preset", plural: "Optics presets", roots: ["project"], version: 1,
+  type: "preset", label: "Optics preset", plural: "Optics presets", roots: ["project", "home"], version: 1,
   empty: () => ({ format: [36, 24], formatName: "Full frame (135)", multiplier: 1, squeeze: 1, delivery: null, lenses: { kind: "primes", primes: [24, 35, 50, 85] }, archived: false }),
   check: (body) => presetError(body),
 };
@@ -483,7 +483,7 @@ registerFileType(PRESET);
  * is written, with checkpoints to go back to. Its "target" references are the files its tags are linked to.
  */
 export const SCRIPT: FileType = {
-  type: "script", label: "Script", plural: "Scripts", roots: ["project"], refs: ["target"], version: 1, lockable: true,
+  type: "script", label: "Script", plural: "Scripts", roots: ["project", "home"], refs: ["target"], version: 1, lockable: true,
   refTargets: { target: ELEMENT_TYPES },
   checkpoints: { refs: (body) => scriptRefs(body as unknown as ScriptBody) },
   empty: () => emptyScript() as unknown as Body,

@@ -26,6 +26,7 @@ Epic [#107](https://github.com/OpenClapper-dev/core/issues/107). OpenClapper has
 - **What belongs where:**
   - Projects and rigs belong to a workspace. Everything inside a project follows its project.
   - Devices and viewfinder layouts belong to a user. A phone is a person's; a phone signed in to another account takes its device row over.
+  - Photos, sketches, boards, scripts, optics presets and the like can be a person's own too, in their home ([files](files.md#at-home)).
   - Shots, timelines and days never move to a project of another workspace.
 - **Lists** (projects, shots, locations, …) cover everything the caller reaches, so the phone and the Studio need no workspace picker. What you do not reach answers like a missing one (404). The rules are in [api](../api.md#sign-in-authn-epic-107).
 

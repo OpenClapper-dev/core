@@ -59,6 +59,10 @@ const ROUTES: Record<string, Case> = {
   "POST /api/files/purge": { kind: "id", path: () => "/api/files/purge", body: (a) => ({ ids: [a.binned] }) },
   "DELETE /api/bin": { kind: "id", path: (a) => `/api/bin?project_id=${a.project}` },
   "POST /api/files/:id/duplicate": { kind: "id", path: (a) => `/api/files/${a.folder}/duplicate`, body: () => ({ id: uuid() }) },
+  // A file of A's home into the sender's own project: refused on the file, whatever the project.
+  "GET /api/files/:id/copy-to": { kind: "id", path: (a) => `/api/files/${a.home}/copy-to` },
+  "POST /api/files/:id/copy-to": { kind: "id", path: (a) => `/api/files/${a.home}/copy-to`, body: (_a, actor) => ({ id: uuid(), project_id: actor.project }) },
+  "GET /api/home/next-name": { kind: "list", paths: () => ["/api/home/next-name?type=sketch"] },
   "GET /api/files/:id/checkpoints": { kind: "id", path: (a) => `/api/files/${a.script}/checkpoints` },
   "GET /api/files/:id/checkpoints/:checkpoint": { kind: "id", path: (a) => `/api/files/${a.script}/checkpoints/${a.checkpoint}` },
   "PUT /api/files/:id/checkpoints/:checkpoint": { kind: "id", path: (a) => `/api/files/${a.script}/checkpoints/${a.checkpoint}`, body: (a) => ({ name: named(a, "checkpoint") }) },
@@ -162,7 +166,7 @@ describe("another workspace's resources", () => {
    * request changes nothing. Left out are the routes about the workspace itself, which a member of it may ask, and what
    * is an account's own (covered above: nobody else's membership matters there).
    */
-  const ofProject = idCases.filter(([route]) => !/\/api\/(workspaces|hardware)/.test(route));
+  const ofProject = idCases.filter(([route]) => !/\/api\/(workspaces|hardware)|copy-to/.test(route));
   let c: User;
   /** Somebody new for each case, so that no case lets them into another one's world. */
   const someone = async () => { c = await newUser(); };
@@ -280,6 +284,10 @@ describe("another workspace's resources", () => {
       ["A's binned file purged along with B's", "POST", "/api/files/purge", (w) => ({ ids: [bWorld.binned, w.binned] })],
       ["B's file copied into A's folder", "POST", "/api/files/{b.folder}/duplicate", (w) => ({ id: uuid(), container: w.folder })],
       ["B's copy under the id of A's file", "POST", "/api/files/{b.folder}/duplicate", (w) => ({ id: w.folder })],
+      ["B's home file copied into A's project", "POST", "/api/files/{b.home}/copy-to", (w) => ({ id: uuid(), project_id: w.project })],
+      ["B's home file copied into A's folder", "POST", "/api/files/{b.home}/copy-to", (w) => ({ id: uuid(), project_id: bWorld.project, container: w.folder })],
+      ["B's home file copied under the id of A's file", "POST", "/api/files/{b.home}/copy-to", (w) => ({ id: w.folder, project_id: bWorld.project })],
+      ["B's photo in A's home", "PUT", "/api/photos/{new}", (w) => ({ home: true, project_id: w.project, origin: "import", width: 10, height: 10 })],
       ["B's internal file released into A's folder", "POST", "/api/files/{b.internal}/release", (w) => ({ container: w.folder })],
     ];
     test.each(cases)("%s: refused, nothing changes", async (_name, method, pattern, body) => {

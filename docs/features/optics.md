@@ -1,5 +1,7 @@
 # Optics and optics presets
 
+**One's own presets** (#748): a preset lives in a project or in an account's home. A frame on a photo of a project always names a preset of that project: used with one of one's own, on the camera or on a photo, the project gets a copy of it once (`apps/worker/src/presets.ts`), which is the project's from then on and can be renamed there. A lens added at home later is added to the copy when it is used. Nobody else's home is ever looked into.
+
 > Specification: [02 optics](../rewrite/02-optics.md), [U2](../rewrite/ux-2-canvas.md). Used by the viewfinder's frame on the phone ([capture](capture.md)), the frame recorded with a photo and the [framing mode](media.md#framing) of the Photo app.
 
 ## Optics (`packages/fov-math/src/optics.ts`)

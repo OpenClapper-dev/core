@@ -165,6 +165,20 @@ describe("accounts", () => {
   });
 });
 
+test("deleting an account removes the images only its home has; one a project's copy shares stays (#748)", async () => {
+  const { user } = await json<{ user: { id: string } }>(call(bypass, "POST", "/api/users", { body: { email: "images@test.invalid" } }), 201);
+  const keeper = crypto.randomUUID(), ws = crypto.randomUUID(), project = crypto.randomUUID(), file = (id: string, home: boolean) => env.DB.prepare("INSERT INTO files (id, project_id, home_of, type, name) VALUES (?1, ?2, ?3, 'photo', 'P')").bind(id, home ? null : project, home ? user.id : null);
+  const photo = (id: string, object: string) => env.DB.prepare("INSERT INTO photos (file_id, object_id, origin, media_type, taken_at, width, height) VALUES (?1, ?2, 'import', 'image/jpeg', '2026-11-01T10:00:00Z', 1, 1)").bind(id, object);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id, email, password_hash) VALUES (?1, 'keeper@test.invalid', '!')").bind(keeper), env.DB.prepare("INSERT INTO workspaces (id, name, owner_user_id) VALUES (?1, 'K', ?2)").bind(ws, keeper),
+    env.DB.prepare("INSERT INTO projects (id, workspace_id, name) VALUES (?1, ?2, 'K')").bind(project, ws),
+    file("own", true), photo("own", "own"), file("shared", true), photo("shared", "shared"), file("copy", false), photo("copy", "shared"), env.DB.prepare("INSERT INTO renders (file_id, part, type, bytes, at) VALUES ('own', 'render', 'image/png', 1, '')"),
+  ]);
+  for (const key of ["photos/own/original.jpg", "photos/own/preview.jpg", "photos/shared/original.jpg", "renders/own/render"]) await env.SHOTS_BUCKET.put(key, "x");
+  await json(call(bypass, "DELETE", `/api/users/${user.id}`), 200);
+  expect((await env.SHOTS_BUCKET.list()).objects.map((o) => o.key)).toEqual(["photos/shared/original.jpg"]);
+});
+
 describe("audit trail", () => {
   interface Entry { id: string; at: string; operator_email: string; action: string; target_user_id: string | null; target_email: string | null; detail: Record<string, unknown> }
   const rowsFor = (id: string) => env.DB.prepare("SELECT action, operator_email, target_email, detail FROM admin_audit WHERE target_user_id = ?1 ORDER BY at, rowid").bind(id)

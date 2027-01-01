@@ -68,7 +68,7 @@ test("where a file may sit", () => {
   assert.equal(placementError(FOLDER, null, "project"), null);
   assert.equal(placementError(FOLDER, folder, "home"), null);
   assert.equal(placementError(SHORTCUT, desktop, "project"), null);
-  assert.match(placementError(SHORTCUT, null, "home")!, /belongs to a project/);
+  assert.match(placementError(PHOTO, null, "home")!, /belongs to a project/);
   assert.match(placementError(FOLDER, { type: "shortcut", fixed: null }, "project")!, /cannot contain files/);
   assert.equal(placementError(PHOTO, { type: "t-collection", fixed: null }, "project"), null);
   assert.match(placementError(FOLDER, { type: "t-collection", fixed: null }, "project")!, /holds only photos/);

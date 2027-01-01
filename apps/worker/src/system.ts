@@ -3,12 +3,10 @@
  * its first file that needs them. Their ids follow from the project, so two files made at once make them once.
  */
 import { bringsSystem, SYSTEM_PROPERTIES } from "@openclapper/model";
+import { idFrom } from "./ids.ts";
 import type { Env } from "./index.ts";
 
-async function idOf(projectId: string, key: string): Promise<string> {
-  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(`openclapper:${projectId}:${key}`)))].map((x) => x.toString(16).padStart(2, "0")).join("");
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
-}
+const idOf = (projectId: string, key: string) => idFrom(`openclapper:${projectId}:${key}`);
 
 /** What a new file of this type needs made before it: the statements for its own batch, none when all are there. */
 export async function systemStatements(env: Env, projectId: string | null, type: string, userId: string, at: string): Promise<D1PreparedStatement[]> {

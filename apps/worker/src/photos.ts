@@ -1,13 +1,13 @@
 import { photoAov } from "@openclapper/fov-math";
-import { MAX_FILE_NAME, captureFrameError, containerTypes, fileType, photoFramesError, placementError, type PhotoFrame } from "@openclapper/model";
+import { MAX_FILE_NAME, captureFrameError, containerTypes, fileType, photoFramesError, placementError, type CaptureFrame, type PhotoFrame } from "@openclapper/model";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import { frameStatements } from "./sketches.ts";
-import { accessFile, changedOnly, defaultPlace, fileOut, pointedAt } from "./files.ts";
+import { accessFile, changedOnly, defaultPlace, fileOut, inRoot, pointedAt, rootFrom } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
 import { hidden } from "./gate.ts";
 import type { Ctx, Env } from "./index.ts";
+import { ownPresets } from "./presets.ts";
 import { nextName } from "./properties.ts";
-import { assertProjectRef } from "./tenancy.ts";
 
 /**
  * Photos (docs/rewrite/01-media.md). A photo is a file that is made by uploading it: first what is
@@ -67,6 +67,24 @@ export function copyPhotos(env: Env, map: string): D1PreparedStatement {
   ).bind(map);
 }
 
+/**
+ * The rows of photos copied into another root (old id → copy, as JSON). One that is stored whole shares its images, as any
+ * copy does: they never change any more. One that still misses some gets images of its own, a copy of those there are, so
+ * that nobody of the other root ever adds an image to this one's.
+ */
+export async function copyPhotosAcross(env: Env, map: ReadonlyMap<string, string>): Promise<D1PreparedStatement[]> {
+  const rows = (await env.DB.prepare(
+    "SELECT file_id, object_id, media_type, original_bytes, preview_bytes, preview_type, thumbnail_bytes, thumbnail_type FROM photos WHERE file_id IN (SELECT value FROM json_each(?1)) AND (original_bytes IS NULL OR preview_bytes IS NULL OR thumbnail_bytes IS NULL)",
+  ).bind(JSON.stringify([...map.keys()])).all<PhotoRow>()).results;
+  for (const p of rows) for (const part of PARTS) {
+    if (p[`${part}_bytes`] === null) continue;
+    const type = typeOf(p, part), obj = await env.SHOTS_BUCKET.get(keyOf(p.object_id, part, type)), to = map.get(p.file_id)!;
+    if (obj) await env.SHOTS_BUCKET.put(keyOf(to, part, type), await obj.arrayBuffer(), { httpMetadata: { contentType: type }, customMetadata: { object_id: to, part } });
+  }
+  const own = JSON.stringify(rows.map((p) => map.get(p.file_id)));
+  return [copyPhotos(env, JSON.stringify(Object.fromEntries(map))), env.DB.prepare("UPDATE photos SET object_id = file_id WHERE file_id IN (SELECT value FROM json_each(?1))").bind(own)];
+}
+
 /** The stored images of the photos among `ids` (JSON array), to remove once their rows are gone. */
 export async function objectsOf(env: Env, ids: string): Promise<PhotoRow[]> {
   return (await env.DB.prepare(
@@ -90,10 +108,11 @@ export async function removeOrphans(env: Env, gone: PhotoRow[]): Promise<void> {
 
 export function registerPhotoRoutes(r: Router<Ctx>) {
   /**
-   * Add a photo, or say again that it exists: JSON { project_id, origin, media_type, taken_at, width,
+   * Add a photo, or say again that it exists: JSON { project_id | home, origin, media_type, taken_at, width,
    * height, name?, container?, internal_of?, exif?, readout?, device_id?, frame? }. `internal_of`: the file it is made
    * inside (an image pasted on a board, #590); it then sits in no container. `frame`: the frame it was taken with
-   * (frame values, a preset's factors copied with its name); one that does not fit is left out, never refused. Sent again for a photo that exists it
+   * (frame values, a preset's factors copied with its name); one that does not fit is left out, never refused. In a project, a
+   * frame of one of the caller's own presets names the project's copy of it, made if there is none (presets.ts). Sent again for a photo that exists it
    * changes nothing and answers with the photo as it is. The angle of view is computed here from the
    * EXIF tags, one rule for every client (packages/fov-math).
    */
@@ -110,8 +129,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
       changedOnly(ctx, pid);
       return json({ file: await fileOut(ctx, pid) });
     }
-    const projectId = assertUuid(b.project_id, "project_id");
-    await assertProjectRef(ctx, projectId);
+    const root = await rootFrom(ctx, b.project_id, b.home, "editor", true);
     if (b.origin !== "capture" && b.origin !== "import") throw new HttpError(400, "origin must be capture or import");
     const width = pixels(b.width, "width"), height = pixels(b.height, "height");
     const mediaType = typeof b.media_type === "string" && MEDIA_TYPES.includes(b.media_type) ? b.media_type : "image/jpeg";
@@ -121,29 +139,31 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const deviceId = typeof b.device_id === "string" && /^[0-9a-f-]{36}$/i.test(b.device_id) ? b.device_id.toLowerCase() : null;
     // Without a name, the project's naming pattern for photos gives one; its photo tokens read the device and the lens.
     const name = typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, MAX_FILE_NAME)
-      : await nextName(env, projectId, "photo", { device: readout.model ?? null, focal: typeof exif.FocalLengthIn35mmFilm === "number" ? exif.FocalLengthIn35mmFilm : null });
+      : await nextName(env, root, "photo", { device: readout.model ?? null, focal: typeof exif.FocalLengthIn35mmFilm === "number" ? exif.FocalLengthIn35mmFilm : null });
     // The folder or collection it was taken into may be gone meanwhile: then it lies with the photos, as one that names no place.
     let container: string | null = null, internalOf: string | null = null;
-    // So may the file it is made inside: then it is a photo of the project.
+    // So may the file it is made inside: then it is a photo of its root.
     if (typeof b.internal_of === "string" && /^[0-9a-f-]{36}$/i.test(b.internal_of)) {
-      internalOf = (await env.DB.prepare(`SELECT f.id FROM files f WHERE f.id = ?1 AND f.project_id = ?2 AND f.deleted_at IS NULL AND f.internal_of IS NULL AND f.type NOT IN (SELECT value FROM json_each(?3)) AND NOT ${hidden("f", tenant.shut)}`)
-        .bind(b.internal_of.toLowerCase(), projectId, JSON.stringify(containerTypes())).first<{ id: string }>())?.id ?? null;
+      internalOf = (await env.DB.prepare(`SELECT f.id FROM files f WHERE f.id = ?1 AND ${inRoot("f", 2)} AND f.deleted_at IS NULL AND f.internal_of IS NULL AND f.type NOT IN (SELECT value FROM json_each(?4)) AND NOT ${hidden("f", tenant.shut)}`)
+        .bind(b.internal_of.toLowerCase(), root.projectId, root.userId, JSON.stringify(containerTypes())).first<{ id: string }>())?.id ?? null;
     }
     if (!internalOf && typeof b.container === "string" && /^[0-9a-f-]{36}$/i.test(b.container)) {
-      const c = await env.DB.prepare(`SELECT f.type, f.fixed FROM files f WHERE f.id = ?1 AND f.project_id = ?2 AND f.deleted_at IS NULL AND f.internal_of IS NULL AND NOT ${hidden("f", tenant.shut)}`).bind(b.container.toLowerCase(), projectId).first<{ type: string; fixed: string | null }>();
-      if (c && !placementError(fileType("photo")!, c, "project")) container = b.container.toLowerCase();
+      const c = await env.DB.prepare(`SELECT f.type, f.fixed FROM files f WHERE f.id = ?1 AND ${inRoot("f", 2)} AND f.deleted_at IS NULL AND f.internal_of IS NULL AND NOT ${hidden("f", tenant.shut)}`).bind(b.container.toLowerCase(), root.projectId, root.userId).first<{ type: string; fixed: string | null }>();
+      if (c && !placementError(fileType("photo")!, c, root.kind)) container = b.container.toLowerCase();
     }
-    if (!container && !internalOf && b.container !== null) container = await defaultPlace(env, projectId, "photo");
+    if (!container && !internalOf && b.container !== null) container = await defaultPlace(ctx, root, "photo");
     // An upload is taken leniently: a frame that does not fit the rules is dropped, the photo is kept.
-    const frame = b.frame !== undefined && b.frame !== null && !captureFrameError(b.frame) ? JSON.stringify(b.frame) : null;
-    const now = new Date().toISOString();
+    const taken_with = b.frame !== undefined && b.frame !== null && !captureFrameError(b.frame) ? (b.frame as CaptureFrame) : null;
+    const now = new Date().toISOString(), own = await ownPresets(ctx, root.projectId, taken_with ? [taken_with] : [], now);
+    const frame = taken_with && JSON.stringify(own.of(taken_with));
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO files (id, project_id, type, name, container, created_by, created_at, body, body_version, internal_of) VALUES (?1, ?2, 'photo', ?3, ?4, ?5, ?6, ?7, 1, ?8)")
-        .bind(pid, projectId, name, container, tenant.userId, now, JSON.stringify({ exif, readout }), internalOf),
+      ...own.stmts,
+      env.DB.prepare("INSERT INTO files (id, project_id, home_of, type, name, container, created_by, created_at, body, body_version, internal_of) VALUES (?1, ?2, ?9, 'photo', ?3, ?4, ?5, ?6, ?7, 1, ?8)")
+        .bind(pid, root.projectId, name, container, tenant.userId, now, JSON.stringify({ exif, readout }), internalOf, root.userId),
       env.DB.prepare("INSERT INTO photos (file_id, object_id, origin, media_type, taken_at, width, height, aov_horizontal, aov_vertical, aov_source, device_id, frame) VALUES (?1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)")
         .bind(pid, b.origin, mediaType, taken, width, height, aov?.horizontal ?? null, aov?.vertical ?? null, aov?.source ?? null, deviceId, frame),
     ]);
-    if (!(await pointedAt(env, pid))) changedOnly(ctx, pid);
+    if (!(await pointedAt(env, pid))) changedOnly(ctx, pid, ...own.changed);
     return json({ file: await fileOut(ctx, pid) }, 201);
   });
 
@@ -163,12 +183,14 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const wrong = photoFramesError(b.frames);
     if (wrong) throw new HttpError(400, wrong);
     if (b.taken_hidden !== undefined && typeof b.taken_hidden !== "boolean") throw new HttpError(400, "taken_hidden is yes or no");
+    const at = new Date().toISOString(), own = await ownPresets(ctx, file.project_id, b.frames as PhotoFrame[], at), frames = (b.frames as PhotoFrame[]).map(own.of);
     await env.DB.batch([
+      ...own.stmts,
       env.DB.prepare(`UPDATE files SET body = json_set(body, '$.frames', json(?2)${b.taken_hidden === undefined ? "" : `, '$.takenHidden', json('${b.taken_hidden}')`}), updated_at = ?3 WHERE id = ?1`)
-        .bind(pid, JSON.stringify(b.frames), new Date().toISOString()),
-      ...frameStatements(env, pid, b.frames as PhotoFrame[]),
+        .bind(pid, JSON.stringify(frames), at),
+      ...frameStatements(env, pid, frames),
     ]);
-    changedOnly(ctx, pid);
+    changedOnly(ctx, pid, ...own.changed);
     return json({ file: await fileOut(ctx, pid) });
   });
 

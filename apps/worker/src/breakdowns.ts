@@ -98,7 +98,7 @@ export function registerBreakdownRoutes(r: Router<Ctx>) {
     if (problems.length) return json({ error: "the project was changed since the review", problems }, 409);
 
     // ---------- All of it, or nothing ----------
-    const into = await fixedOf(env, projectId), stmts: D1PreparedStatement[] = [];
+    const into = await fixedOf(env, { projectId, userId: null }), stmts: D1PreparedStatement[] = [];
     const rows = p.make.map((m) => { const t = fileType(m.type)!; return [m.id, m.type, m.name.trim(), JSON.stringify(t.empty()), t.version, into.get(defaultKeyOf(m.type) ?? "") ?? null]; });
     for (let i = 0; i < rows.length; i += 1000) stmts.push(env.DB.prepare(
       `INSERT INTO files (id, project_id, type, name, container, created_by, created_at, body, body_version)

@@ -440,8 +440,8 @@ describe("the account home", () => {
     expect(made.file).toMatchObject({ project_id: null, home: true });
     const home = (await ok<{ files: FileOut[] }>(api(u.token, "GET", "/api/files?home=1"))).files;
     expect(home.map((f) => f.id)).toContain(mine);
-    expect(home.filter((f) => f.fixed).map((f) => f.name)).toEqual(["Settings"]);
-    expect((await put(uuid(), { type: "shortcut", home: true, body: { app: "files" } }, 400)).error).toMatch(/belongs to a project/);
+    expect(home.filter((f) => f.fixed).map((f) => f.name)).toEqual(["Boards", "Camera layouts", "Compositions", "Desktop", "Optics presets", "Photos", "Remotes", "Scripts", "Settings", "Sketches", "Templates"]);
+    expect((await put(uuid(), { type: "shot", home: true }, 400)).error).toMatch(/belongs to a project/);
     await post("/api/files/bin", { ids: [mine] });
     expect(await ok(api(u.token, "DELETE", "/api/bin?home=1"))).toEqual({ purged: 1 });
   });
