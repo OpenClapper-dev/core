@@ -57,8 +57,16 @@ export function sendUnder(id: string, holder: string) {
   schedule(0);
 }
 
-/** A new file, here at once; answers it as it is shown until the server has it (without a name it gets the project's pattern's there). */
-export function make(where: { project_id: string } | { home: true }, type: string, file: Make["file"] = {}): FileRec {
+let defaultPlace: (project: string, type: string) => string | undefined = () => undefined;
+/** Where a new file starts that names no place, as the phone knows the project (the library says it: media/library.ts). */
+export const setDefaultPlace = (of: typeof defaultPlace) => { defaultPlace = of; };
+
+/**
+ * A new file, here at once; answers it as it is shown until the server has it (without a name it gets the project's pattern's
+ * there). Without a container it starts in its type's default folder (#746); while the phone does not know that one, the server puts it there.
+ */
+export function make(where: { project_id: string } | { home: true }, type: string, given: Make["file"] = {}): FileRec {
+  const at = "project_id" in where && given.container === undefined && !given.internal_of ? defaultPlace(where.project_id, type) : undefined, file = at ? { ...given, container: at } : given;
   const id = randomUUID(), label = fileType(type)?.label.toLowerCase() ?? type;
   const op = { ...common({ id, type, name: file.name ?? `New ${label}`, project_id: "project_id" in where ? where.project_id : null }), file };
   store.set((ops) => addMake(ops, op));
@@ -142,7 +150,8 @@ async function sendMake(op: Make, s: Sender | undefined) {
     const req = { type: op.type, ...rootBody(op), ...op.file };
     try { file = s?.make ? await s.make(op) : await putFile(op.id, req); } catch (e) {
       if (!op.file.container || !placeGone(e)) throw e;
-      file = await putFile(op.id, { ...req, container: null });
+      // Left out, the server puts it into its type's default folder.
+      file = await putFile(op.id, { ...req, container: undefined });
       tell(op, "top");
     }
   }

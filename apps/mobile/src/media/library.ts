@@ -1,8 +1,8 @@
 import { useMemo, useSyncExternalStore } from "react";
-import { BREAKDOWN_TYPES, byTime, definitionsAmong, sameContent, type Changes, type Named, type PresetBody } from "@openclapper/model";
+import { BREAKDOWN_TYPES, byTime, defaultFolderOf, definitionsAmong, sameContent, type Changes, type Named, type PresetBody } from "@openclapper/model";
 import { canCall, getFile, listFiles, reach, type FileRec, type PhotoFacts } from "../api";
 import { log } from "../log";
-import { change, flush as sendChanges, make, onSettled, outbox, recordOf, remove } from "../outbox/outbox";
+import { change, flush as sendChanges, make, onSettled, outbox, recordOf, remove, setDefaultPlace } from "../outbox/outbox";
 import { overlaid, type Op } from "../outbox/ops";
 import { signedInUserId } from "../auth";
 import { activeProject, currentProject, projects } from "../projects";
@@ -119,14 +119,14 @@ export function loadProject(id: string): Promise<boolean> {
       // Shot lists and flows the same way, so they open and change offline; and compositions and templates, which a stage draws from their bodies.
       // Boards by name too: their page shows their picture. Timelines without their bodies, so Files and a shot's content name them offline; a shortcut with what it opens.
       // So are scripts, and what their breakdown makes: that is a name and values and nothing else (#619).
-      // Of the fixed folders the Desktop only: files lie in it. What lies in Settings is not browsed here.
+      // The fixed folders too, but Settings: what lies in it is not browsed here.
       const [photos, holders, places, named] = await Promise.all([
         listFiles(root, { type: "photo,sketch", values: true, refs: true, internal: true }),
         listFiles(root, { type: "folder,collection,property,naming,preset,filter,shortcut", body: true, refs: true, values: true }),
         listFiles(root, { type: WHOLE.join(), body: true, refs: true, values: true, internal: true }),
         listFiles(root, { type: `timeline,board,script,${BREAKDOWN_TYPES.join()}`, values: true }),
       ]);
-      const list = [...holders.filter((f) => !f.fixed || f.fixed === "desktop"), ...photos, ...places, ...named], had = mapOf(libraryOf(id)?.files ?? NONE), got = new Set(list.map((f) => f.id));
+      const list = [...holders.filter((f) => f.fixed !== "settings"), ...photos, ...places, ...named], had = mapOf(libraryOf(id)?.files ?? NONE), got = new Set(list.map((f) => f.id));
       // An answer that came in while the list was on its way knows better than the list.
       const since = (f: FileRec) => (takenAt.get(f.id) ?? 0) >= asked;
       // What did not change stays the very same record, and nothing changed the very same list: nothing on a screen is drawn again for it.
@@ -190,9 +190,12 @@ export function edit(id: string, changes: Changes, o?: Parameters<typeof change>
 export const rename = (id: string, name: string) => { const n = name.trim().slice(0, 120); if (n) edit(id, { name: n }); };
 /** Puts files into a collection or folder (null: the top level). */
 export const place = (ids: readonly string[], container: string | null) => { for (const id of ids) edit(id, { container }); };
-/** Makes a collection of these photos, in a random one of the eight colours; the server names it from the project's pattern (#548). */
-export function makeCollection(project: string, ids: readonly string[], container: string | null = null, name?: string): FileRec {
-  const file = make({ project_id: project }, "collection", { container, ...(name ? { name } : {}), body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
+/** The default folder of a type (#746) in a project, as the phone knows it; undefined while it does not. */
+export const defaultPlaceOf = (project: string, type: string): string | undefined => defaultFolderOf(libraryOf(project)?.files ?? [], type)?.id;
+setDefaultPlace(defaultPlaceOf);
+/** Makes a collection of these photos, in Photos unless a container is given, in a random one of the eight colours; the server names it from the project's pattern (#548). */
+export function makeCollection(project: string, ids: readonly string[], container?: string, name?: string): FileRec {
+  const file = make({ project_id: project }, "collection", { ...(container ? { container } : {}), ...(name ? { name } : {}), body: { color: 1 + Math.floor(Math.random() * 8), order: "time" } });
   place(ids, file.id);
   return file;
 }

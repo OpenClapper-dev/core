@@ -14,6 +14,8 @@ export interface LocalSettings {
   serverAway?: boolean;
   /** How large the camera's buttons are on this device (#426): small on a phone, large on a tablet. */
   cameraButtons?: CameraButtonSize;
+  /** Photos taken with this device go into a folder per day in Photos (#746), unless another folder is chosen in the camera. */
+  dayFolders?: boolean;
   /** How the app turns while the Camera tab is open (#426): as the device is held, or always landscape or portrait. */
   cameraOrientation?: "auto" | "landscape" | "portrait";
 }

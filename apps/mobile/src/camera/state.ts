@@ -1,6 +1,8 @@
 import { aspectFrame, opticsFrame, photoAov } from "@openclapper/fov-math";
-import type { CaptureFrame, PresetBody } from "@openclapper/model";
-import { makeCollection, rename } from "../media/library";
+import { localDate, type CaptureFrame, type PresetBody } from "@openclapper/model";
+import { defaultPlaceOf, makeCollection, projectFiles, rename } from "../media/library";
+import { make } from "../outbox/outbox";
+import { settings } from "../settings";
 import { persisted } from "../store";
 
 /**
@@ -51,9 +53,21 @@ export function captureFact(f: FrameChoice | null, presets: ReadonlyMap<string, 
   return { kind: "preset", preset: f.preset, focal: f.focal, portrait: upright, format: p.format, multiplier: p.multiplier, squeeze: p.squeeze, delivery: p.delivery, presetName: presetNames.get(f.preset) };
 }
 
+/**
+ * Where a photo taken now goes: the folder chosen in the camera, else Photos, or with "A folder per day in Photos" the
+ * day's folder in it, made with the first photo of the day (also offline). Undefined: the phone does not know Photos yet, the server does.
+ */
+export function placeForNew(project: string, chosen: string | null): string | undefined {
+  const photos = defaultPlaceOf(project, "photo");
+  if (chosen) return chosen;
+  if (!settings.get().dayFolders || !photos) return photos;
+  const name = localDate();
+  return projectFiles().find((f) => f.type === "folder" && f.container === photos && f.name === name)?.id ?? make({ project_id: project }, "folder", { name, container: photos }).id;
+}
+
 /** Collection mode on: a new collection (named by the project's pattern) where new photos go. */
 export function startCollection(project: string, folder: string | null, name?: string) {
-  const f = makeCollection(project, [], folder, name);
+  const f = makeCollection(project, [], placeForNew(project, folder), name);
   collecting.set({ project, id: f.id, name: f.name, count: 0 });
 }
 /** Collection mode off: the collection stays as it is (renamed when the person was asked for a name at the end). */

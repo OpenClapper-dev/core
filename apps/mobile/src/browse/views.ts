@@ -12,10 +12,10 @@ export function useListView(app: string): [View, (v: View) => void] {
   return [view, (v) => kept.set((all) => ({ ...all, [app]: v }))];
 }
 
-/** Whether Files shows a type in its folders or all of it in one list: the last choice, per type. */
+/** Whether Files shows a type in its folders or all of it in one list, which is what one asks for with a type: the last choice, per type. */
 export type Mode = "folders" | "all";
 const modes = persisted<Record<string, Mode>>("filesModes.v1", {}, isMap);
 export function useMode(type: string | null): [Mode, (m: Mode) => void] {
   const all = modes.use();
-  return [(type && all[type]) || "folders", (m) => { if (type) modes.set((x) => ({ ...x, [type]: m })); }];
+  return [!type ? "folders" : all[type] ?? "all", (m) => { if (type) modes.set((x) => ({ ...x, [type]: m })); }];
 }

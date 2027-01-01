@@ -1,4 +1,5 @@
 import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
+import { isDefaultFolder } from "@openclapper/model";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { FileRec } from "../api";
@@ -16,7 +17,7 @@ import { FilePage } from "./FilePage";
 import { hasPage } from "./pages";
 import { appOf, registerApp } from "./registry";
 
-/** What Files can be narrowed to, as the Studio's Quick access: the types that open on the phone. */
+/** What Files can be filtered to, wherever it lies in the project: the types that open on the phone. */
 const TYPES = ["photo", "shot", "set", "location", "sketch", "composition", "template", "board", "shotlist"];
 
 /** A folder, a collection or a file opened over the list; a photo with the photos it was among. */
@@ -34,7 +35,8 @@ export function FilesScreen({ active, type: first = null, onClose }: { active: b
   const [at, setAt] = useState<{ type: string | null; seq: number }>({ type: first, seq: 0 });
   const [stack, setStack] = useState<Open[]>([]);
   const start = (type: string | null) => { setStack([]); setAt((x) => ({ type, seq: x.seq + 1 })); };
-  useEffect(() => (onClose ? undefined : onOpen("files", start)), []);
+  // Asked for a type, or for a folder with a file to see in it ("in:<folder>").
+  useEffect(() => (onClose ? undefined : onOpen("files", (arg) => { const folder = arg.startsWith("in:") ? arg.slice(3) : null; start(folder ? null : arg); if (folder) setStack([{ id: folder }]); })), []);
   useEffect(() => { if (active) void loadLibrary(); }, [active, project?.id]);
   const of = useRef(project?.id);
   useEffect(() => { if (of.current !== project?.id) { of.current = project?.id; start(null); } }, [project?.id]);
@@ -92,10 +94,10 @@ function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf
   const flat = mode === "all" && !here;
   const items = listed(shelf.files, { folder: here?.id ?? null, type, flat, matches: search.q ? shelf.matches(search.q) : null, order: shelf.names.order });
   const photos = items.filter((f) => f.type === "photo").map((f) => f.id);
-  const sub = !here ? project?.name : shelf.names.line(here, here.type === "collection" ? `Collection · ${countOf(shelf.photos(here.id).length, "photo")}` : kind ? `Folder · ${kind.plural}` : "Folder");
+  const sub = !here ? project?.name : shelf.names.line(here, here.type === "collection" ? `Collection · ${countOf(shelf.photos(here.id).length, "photo")}` : kind ? `Folder · ${kind.plural}` : isDefaultFolder(here.fixed) ? "Default folder" : "Folder");
   return (
     <Screen scroll={false} header={<Header title={here ? shelf.names.label(here) : "Files"} sub={sub} onBack={back}
-      actions={[(!type || type === "photo") && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id ?? null); } }, search.action, viewAction(view, setView)]} />}>
+      actions={[(!type || type === "photo") && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id); } }, search.action, viewAction(view, setView)]} />}>
       {search.field}
       <Listing items={items} shelf={shelf} view={view} query={search.q} typed={!type || type === "photo"} where={flat || !!search.q} here={here?.id} refresh={refresh}
         head={onType && <>

@@ -129,7 +129,7 @@ export function flush(): Promise<void> {
       // A project made on the phone must be on the server before its photos (the sync creates it first).
       const ready = new Set(projects.get().filter((x) => x.synced).map((x) => x.id));
       for (const p of queue.get().filter((x) => !x.stuck && ready.has(x.meta.project_id))) {
-        // It goes into a folder or a collection made here: that one first, or the photo would land at the top level.
+        // It goes into a folder or a collection made here: that one first, or the photo would land in Photos.
         if (nextStep(p.step) === "meta" && p.meta.container && isUnsent(p.meta.container)) continue;
         if ((await send(p)) === "wait") return;
       }

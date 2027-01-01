@@ -16,6 +16,12 @@ test("a place lists what lies in it, folders first; nothing internal, no setting
   assert.deepEqual(ids({ folder: "Night" }), ["Coll", "Deep"]);
 });
 
+test("the default folders stand before one's own, in their own order", () => {
+  const at = (id: string, fixed: string, container: string | null = null): Listed => ({ ...f(id, "folder", container), fixed });
+  const files = [f("Boats", "folder"), at("Shots", "shot"), at("Desktop", "desktop"), at("Photos", "photo"), at("Breakdown", "breakdown"), f("Loose", "shot")];
+  assert.deepEqual(listed(files, { folder: null }).map((x) => x.id), ["Photos", "Shots", "Breakdown", "Desktop", "Boats", "Loose"]);
+});
+
 test("narrowed to a type only the folders that hold it at any depth are left", () => {
   assert.deepEqual(ids({ folder: null, type: "shot" }), ["Night", "Shot 2"]);
   assert.deepEqual(ids({ folder: "Night", type: "shot" }), ["Deep"]);

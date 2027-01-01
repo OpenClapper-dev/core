@@ -24,7 +24,7 @@ The phone takes photos. A capture is one photo: queued at once, visible in Media
 
 The angle of view is computed by the server from the EXIF ([api](../api.md#photos-photosts)).
 
-**Import** (Media, the download button) runs the same pipeline on pictures picked with `expo-document-picker` (JPEG, PNG, WebP, HEIC): the original copied untouched, its time from EXIF (else the file's), no device, its readout from EXIF, its name from the file name. Imported inside a collection or folder, the photos go there. Whether a picker hands over the camera's unmodified file depends on where it is picked from (Files keeps it; a gallery app may not).
+**Import** (Media, the download button) runs the same pipeline on pictures picked with `expo-document-picker` (JPEG, PNG, WebP, HEIC): the original copied untouched, its time from EXIF (else the file's), no device, its readout from EXIF, its name from the file name. Imported inside a collection or folder, the photos go there, else into Photos. Whether a picker hands over the camera's unmodified file depends on where it is picked from (Files keeps it; a gallery app may not).
 
 ## Upload queue (`src/media/queue.ts`, rules in `steps.ts`, tested)
 

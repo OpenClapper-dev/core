@@ -40,7 +40,7 @@ const SAYS: Record<Notice["kind"], (n: Notice) => string> = {
   row: () => "The row is no longer in the list; the change was not saved",
   place: () => "The folder it was moved into is gone; it stays where it was",
   copied: (n) => `Changed elsewhere too; this device's version is saved as “${n.as}”`,
-  top: () => "The folder it was made in is gone; it is at the top level",
+  top: () => "The folder it was made in is gone; it lies where new files of its kind start",
 };
 function NoticeLines({ n, look }: { n: Notice; look: Look }) {
   const s = useStyles();
