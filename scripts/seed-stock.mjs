@@ -67,7 +67,7 @@ for (let n = 0; n < COUNT; n++) {
   const [w, h] = upright ? [3000, 4000] : [4000, 3000];
   const cam = pick(CAMERAS), focal = pick(cam.f);
   const when = new Date(Date.UTC(2026, 10, 1 + Math.floor(n / 6), 7 + (n % 6) * 2, n * 7 % 60));
-  const container = n % 8 === 0 ? units[(n * 5) % units.length] : n % 4 === 0 ? null : collections[n % collections.length].id;
+  const container = n % 8 === 0 ? units[(n * 5) % units.length] : n % 4 === 0 ? undefined : collections[n % collections.length].id;
   const res = await go(`/api/photos/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({
     project_id: project, origin: n % 3 ? "import" : "capture", media_type: "image/jpeg", width: w, height: h, name: `IMG_${String(1000 + n)}`, container,
     taken_at: when.toISOString(), exif: { Make: cam.make, Model: cam.model, FocalLength: focal, FocalLengthIn35mmFilm: Math.round(focal * cam.crop) }, readout: { make: cam.make, model: cam.model },

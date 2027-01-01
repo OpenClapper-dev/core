@@ -9,7 +9,7 @@
     ]
   },
   {
-    "key": "template:wreck", "name": "Wreck", "in": "folder:cars",
+    "key": "template:wreck", "name": "Wreck",
     "objects": [
       { "id": "body", "kind": "rect", "name": "Body", "x": 0, "y": 0, "w": 0.4, "h": 0.16, "fill": "#8c8c8e", "stroke": "#3a2c22" },
       { "id": "bonnet", "kind": "line", "name": "Bonnet", "x": 0.29, "y": 0.012, "w": 0.001, "h": 0.136, "pts": [0, 0, 0, 1], "stroke": "#3a2c22" },

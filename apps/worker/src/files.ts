@@ -1,5 +1,5 @@
 import {
-  BIN_RETENTION_DAYS, canBeInternal, checkFile, containerTypes, copyName, copyStem, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
+  BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
   insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { tellRoom } from "./live.ts";
@@ -272,12 +272,28 @@ export function writeRefs(env: Env, id: string, refs: Ref[]): D1PreparedStatemen
 /** The settings pages of one kind of root (#426). */
 const pagesOf = (root: "project" | "home") => (Object.keys(SETTINGS_PAGES) as SettingsPage[]).filter((p) => SETTINGS_PAGES[p] === root);
 
+/** A project's fixed folders by their keys. */
+export const fixedOf = async (env: Env, projectId: string): Promise<Map<string, string>> =>
+  new Map((await env.DB.prepare("SELECT fixed, id FROM files WHERE project_id = ?1 AND fixed IS NOT NULL").bind(projectId).all<{ fixed: string; id: string }>()).results.map((f) => [f.fixed, f.id]));
+/** Where a new file starts that names no place (#746): in its type's default folder; null, the top, where the type has none. */
+export async function defaultPlace(env: Env, projectId: string | null, type: string): Promise<string | null> {
+  const key = defaultKeyOf(type);
+  return key && projectId ? (await fixedOf(env, projectId)).get(key) ?? null : null;
+}
+/** Makes the default folders a project does not have: all of them with the project, an extension's when it is switched on. */
+export const makeDefaultFolders = (env: Env, projectId: string, userId: string, extensions: readonly string[]): D1PreparedStatement[] =>
+  // The folder another one lies in is looked up in the statement: it may be made in this very batch.
+  defaultFolders().filter((d) => !d.extension || extensions.includes(d.extension)).map((d) => env.DB.prepare(
+    "INSERT OR IGNORE INTO files (id, project_id, type, name, container, fixed, created_by) VALUES (?1, ?2, 'folder', ?3, (SELECT f.id FROM files f WHERE f.project_id = ?2 AND f.fixed = ?4), ?5, ?6)",
+  ).bind(crypto.randomUUID(), projectId, d.name, d.in, d.key, userId));
+
 /** The fixed folders of a new project, and its settings pages, in the batch that creates it. */
-export function fixedFolders(env: Env, projectId: string, userId: string): D1PreparedStatement[] {
+export function fixedFolders(env: Env, projectId: string, userId: string, extensions: readonly string[]): D1PreparedStatement[] {
   const ids = Object.fromEntries(Object.keys(FIXED_FOLDERS).map((k) => [k, crypto.randomUUID()]));
   return [
     ...Object.entries(FIXED_FOLDERS).map(([fixed, name]) =>
       env.DB.prepare("INSERT INTO files (id, project_id, type, name, fixed, created_by) VALUES (?1, ?2, 'folder', ?3, ?4, ?5)").bind(ids[fixed], projectId, name, fixed, userId)),
+    ...makeDefaultFolders(env, projectId, userId, extensions),
     ...pagesOf("project").map((page) =>
       env.DB.prepare("INSERT INTO files (id, project_id, type, name, container, created_by, body, body_version) VALUES (?1, ?2, 'settings', ?3, ?4, ?5, ?6, 1)")
         .bind(crypto.randomUUID(), projectId, SETTINGS_PAGE_NAMES[page], ids.settings, userId, JSON.stringify({ page }))),
@@ -457,7 +473,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
   /**
    * Upsert a file: JSON { type, project_id | home (both on create only), name?, container?,
    * internal_of? (create only), body?, body_version?, refs? }. What is absent is kept; a new file
-   * gets its type's default name and empty body. `container` null is the top level. `refs`, when
+   * gets its type's default name and empty body, and starts in its type's default folder (#746). `container` null is the top level. `refs`, when
    * sent, replaces the file's references; what a list's entries carry stays (entries.ts). A file's type and root never change.
    */
   r.on("PUT", "/api/files/:id", async (ctx, { id }) => {
@@ -483,7 +499,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const name = b.name !== undefined ? (b.name as string).trim() : stored ? stored.name : root.projectId ? await nextName(env, root.projectId, t.type) : defaultName(t);
     if (stored && b.internal_of !== undefined && b.internal_of !== stored.internal_of) throw new HttpError(400, "internal_of is set when a file is made; release it to make it a project file");
     const internalOf = stored ? stored.internal_of : b.internal_of == null ? null : assertUuid(b.internal_of, "internal_of");
-    const container = b.container === undefined ? stored?.container ?? null : b.container === null ? null : assertUuid(b.container, "container");
+    const container = b.container === undefined ? (stored ? stored.container : internalOf ? null : await defaultPlace(env, root.projectId, t.type)) : b.container === null ? null : assertUuid(b.container, "container");
     if (internalOf && container) throw new HttpError(400, "an internal file sits in no container");
     if (stored?.fixed && (name !== stored.name || container !== stored.container)) throw new HttpError(400, `the ${stored.name} folder cannot be renamed or moved`);
     // One editor at a time: a file someone else holds is read-only (sketches.ts). A file without a lock of its
@@ -739,7 +755,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (!f.internal_of) throw new HttpError(400, "this is not an internal file");
     const t = typeOf(f.type);
     if (t.insideOf) throw new HttpError(400, `a ${t.label.toLowerCase()} lives inside its ${(fileType(t.insideOf[0])?.label ?? "file").toLowerCase()}`);
-    const container = b.container == null ? null : assertUuid(b.container, "container");
+    const container = b.container === undefined ? await defaultPlace(env, f.project_id, f.type) : b.container === null ? null : assertUuid(b.container, "container");
     await assertPlace(env, rootOf(f), container, [{ id: f.id, type: typeOf(f.type) }]);
     await env.DB.prepare("UPDATE files SET internal_of = NULL, container = ?2, updated_at = ?3 WHERE id = ?1").bind(f.id, container, now()).run();
     return json({ file: await fileOut(env, f.id) });

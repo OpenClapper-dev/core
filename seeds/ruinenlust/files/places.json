@@ -1,11 +1,11 @@
 [
-  { "key": "folder:scouting", "name": "Scouting" },
+  { "key": "folder:scouting", "name": "Scouting", "in": "photo" },
   { "key": "folder:front", "name": "front", "in": "folder:scouting" },
   { "key": "folder:yellow-car", "name": "yellow car", "in": "folder:scouting" },
   { "key": "folder:blue-car", "name": "blue car", "in": "folder:scouting" },
   { "key": "folder:orange-car", "name": "orange car", "in": "folder:scouting" },
   { "key": "folder:back", "name": "back", "in": "folder:scouting" },
-  { "key": "folder:cars", "name": "Cars, from above" },
+  { "key": "folder:cars", "name": "Cars, from above", "in": "composition" },
 
   { "key": "collection:selects", "name": "Selects", "body": { "color": 2, "order": "time" } },
   { "key": "collection:yellow-to-blue", "name": "Yellow to blue", "in": "folder:yellow-car", "body": { "color": 6, "order": "time" } },

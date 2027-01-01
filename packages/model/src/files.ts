@@ -14,7 +14,7 @@ import type { EntryList } from "./entries.ts";
 export const ROOT_KINDS = ["project", "home"] as const;
 export type RootKind = (typeof ROOT_KINDS)[number];
 
-/** The folders every project has: they cannot be renamed, moved or binned. */
+/** The two folders every project has besides the default ones (defaultFolders.ts). All of them are fixed: found by their key, never renamed, moved, copied or binned. */
 export const FIXED_FOLDERS = { desktop: "Desktop", settings: "Settings" } as const;
 export type Fixed = keyof typeof FIXED_FOLDERS;
 /** Fixed folders that take only the types bound to them (`onlyIn`); the Desktop takes anything. */

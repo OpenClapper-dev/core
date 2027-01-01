@@ -115,7 +115,7 @@ Without them the seed says so and writes nothing. Nothing else reads them: lint,
 | `script.fountain` | The script. Its first breakdown makes the scenes, characters, props … |
 | `files/*.json` | Everything else, a list per file; which file an entry is in means nothing |
 
-An entry is a file of the project: `key` (`<type>:<slug>`, it gives the id, so a new key is a new file), `name`, and where needed `in` (the folder or collection; `desktop`, `settings`), `inside` (the file it is internal to), `content` (keys, in order) and `values` by property. `"@<key>"` anywhere stands for that file; what the breakdown makes has keys too (`@scene:5`, by its number; `@character:inka`, `@prop:car-key`). Then what its type holds:
+An entry is a file of the project: `key` (`<type>:<slug>`, it gives the id, so a new key is a new file), `name`, and where needed `in` (the folder or collection, or a fixed folder by its key: `desktop`, `settings`, `photo`, `shot`; left out, a file lies in its type's [default folder](features/files.md#default-folders)), `inside` (the file it is internal to), `content` (keys, in order) and `values` by property. `"@<key>"` anywhere stands for that file; what the breakdown makes has keys too (`@scene:5`, by its number; `@character:inka`, `@prop:car-key`). Then what its type holds:
 
 | Type | Fields |
 | --- | --- |

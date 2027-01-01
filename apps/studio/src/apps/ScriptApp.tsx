@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Banner, Button, Dialog, dockShow, EmptyState, FindInput, FormField, BAR_GAP, LockControl, PropertyList, PropertyRow, PropertySection, SavedMark, Select, Spinner, TextArea, TextInput, ToolbarSpacer, useView, type CommandMenu, type DockLayout } from "@openclapper/design";
 import {
-  BREAKDOWN_LABELS, caret, charactersOf, findText, hitAt, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
+  BREAKDOWN_FOLDER, BREAKDOWN_LABELS, caret, charactersOf, findText, hitAt, lockNumbers, MAX_TITLE_TEXT, unlockNumbers, moveScene, placesOf, scenesOf, scriptRefs, SCRIPT_ELEMENTS, SCRIPT_LABELS, scriptLength, setType, showMoment, tagPlaces, TITLE_FIELDS,
   type ElementType, type Pos, type Scene, type ScriptBody, type ScriptType, type Span, type TitleField, type TitlePage,
 } from "@openclapper/model";
 import * as api from "../api";
@@ -275,7 +275,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       <div className="sc-app">
         {applied && !review && <Banner tone="success" onDismiss={() => setApplied(null)} action={<>
           {editing && !scenesFixed && <Button size="sm" icon="lock" title="A scene put between two is then 12A, and the others keep their numbers" onClick={() => numbers(lockNumbers)}>Lock the scene numbers</Button>}
-          {applied.folder && <Button size="sm" icon="folder-open" onClick={() => openFolder(applied.folder)}>Show in Files</Button>}
+          {applied.counts.made > 0 && <Button size="sm" icon="folder-open" onClick={() => openFolder(store.fixedFolder(files, BREAKDOWN_FOLDER)?.id ?? null)}>Show in Files</Button>}
           {last?.id === applied.id && <Button size="sm" icon="undo" onClick={() => void undoBreakdown(applied.id, false)}>Undo</Button>}
         </>}>Broken down: {doneWords(applied.counts)}{applied.counts.skipped ? `, ${applied.counts.skipped} left for later` : ""}</Banner>}
         {review && <ReviewBody r={review} label={checkpointLabel(review.on.c)} />}

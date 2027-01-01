@@ -20,7 +20,6 @@ class Project {
   apply(now: ScriptBody, choices: Choices = {}): Review {
     const r = this.review(now, choices), p = r.plan;
     assert.equal(planError(JSON.parse(JSON.stringify(p))), null);
-    if (p.folder?.name) this.files.set(p.folder.id, { id: p.folder.id, type: "folder", name: p.folder.name, values: {} });
     for (const m of p.make) { assert.ok(!this.files.has(m.id)); this.files.set(m.id, { ...m, values: {} }); }
     for (const x of p.rename) { assert.equal(this.files.get(x.id)!.name, x.from); this.files.get(x.id)!.name = x.to; }
     for (const id of p.restore) this.files.get(id)!.binned = false;
@@ -54,7 +53,7 @@ test("the first breakdown makes a file of everything the script names", () => {
   const p = new Project(), r = p.apply(body(...BASE));
   assert.deepEqual(said(r), ["new 1", "new 2", "new 3", "new set QUAY", "new set BREWERY", "new character ANNA", "new character BEN", "new prop Rope", "new vehicle Boat"]);
   assert.deepEqual(r.counts, { made: 9, changed: 0, binned: 0, restored: 0, skipped: 0, conflicts: 0 });
-  assert.deepEqual([r.plan.folder?.name, r.plan.saw], ["The quay – breakdown", {}]);
+  assert.deepEqual(r.plan.saw, {});
   const one = p.named("EXT. QUAY - DAWN").values;
   assert.deepEqual([one["scene.number"], one["scene.side"], one["scene.time"], one["scene.synopsis"], one["scene.script"]], ["1", "ext", "dawn", "Anna waits.", [SCRIPT]]);
   assert.deepEqual([p.names("EXT. QUAY - DAWN", "scene.set"), p.names("EXT. QUAY - NIGHT", "scene.set")], [["QUAY"], ["QUAY"]]);

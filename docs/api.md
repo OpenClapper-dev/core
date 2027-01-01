@@ -29,7 +29,7 @@ Who a request is (`index.ts` `identify`): a session (bearer header, else cookie;
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/api/projects` | `{ projects: [{ id, name, workspace_id, created_at, updated_at, file_count, live, master, extensions }] }` of all the caller's workspaces. `file_count`: live files, without the two fixed folders and internal files |
+| GET | `/api/projects` | `{ projects: [{ id, name, workspace_id, created_at, updated_at, file_count, live, master, extensions }] }` of all the caller's workspaces. `file_count`: live files, without the fixed folders and internal files |
 | PUT | `/api/projects/:id` | `{ name, workspace_id?, live?, master?, description?, extensions? }`. `extensions`: the extensions switched on, a list of ids, each once, with every extension one of them needs (else `400`); ids this build does not know are kept; left out, it stays ([extensions](features/extensions.md)). `master`: the master timeline, a list of timeline ids, each once (else `400`); left out, it stays. `live` (`realtime` or `gradual`, else `400`): how watchers of the project's sketches see them change ([sketch](features/sketch.md)); left out, it stays. A new project (`201`) goes to `workspace_id` (default: the caller's personal workspace) and gets its fixed folders, Desktop and Settings; an existing one is renamed and never changes workspace. A name taken in the workspace (any case) is `409` with `existing_id` |
 | DELETE | `/api/projects/:id` | Only a project without live files: `409` otherwise. Its recycle bin is emptied with it |
 | PUT | `/api/projects/:id/picture` | The project's picture (#426): the image bytes, JPEG, PNG or WebP, at most 5 MB and 2048² pixels (read from the header; `413` above, `415` another type) → `{ project }`. Stored in R2 at `projects/<id>/picture`; not a file of the project |
@@ -51,7 +51,7 @@ A file as the API gives it:
 | `name` | Free text, up to 120 characters, not unique |
 | `container` | The folder or collection it sits in; `null` at the top level |
 | `internal_of` | The file it was made inside ([internal files](rewrite/i1-interjection.md)); such a file sits in no container and is left out of lists unless asked for (`internal=1`, `internal_of`) |
-| `fixed` | `desktop` or `settings` for a project's fixed folders, else `null` |
+| `fixed` | The key of a fixed folder (`desktop`, `settings`, or a [default folder's](features/files.md#default-folders): `photo`, `shot`, `breakdown`, `character` …), else `null` |
 | `created_at`, `updated_at`, `created_by`, `deleted_at` | System properties; `deleted_at` is set while the file is in the recycle bin |
 | `lock` | `{ by, until }` while someone edits it, else `null`. The routes that take and release it are [below](#sketches-and-the-edit-lock-sketchests) |
 | `body_version`, `body` | The type's own document and the version of its shape. `body` is in single-file answers, and in lists only with `body=1`; a script's (its whole text) in single-file answers only |
@@ -115,6 +115,8 @@ A `composed` definition ([properties](features/properties.md#definitions-package
 
 A `reference` definition is refused the same way when a label would be made from itself through it. A `naming` file's `shownAs` ([shown as](features/properties.md#shown-as)) must name a live property of the project, a `text` or `composed` one on the type in `for`, whose value is not made from that label (`400`); one stored before may stay when its property is gone since. Leave `shownAs` out to show the name.
 
+A new project has its [default folders](features/files.md#default-folders) from the start; switching an extension on makes those of its types. A new file that names no `container` starts in its type's default folder, so does a photo whose folder is gone and an internal file that is released; `container: null` is the top level. The fixed folders are refused (`400`) where a file is renamed, moved, binned or copied.
+
 A new project (`PUT /api/projects/:id`) starts without property definitions (#426); the clients add them to its Settings folder. Definitions are not counted in `file_count` and do not keep a project from being deleted.
 
 ## Sketches and the edit lock (`sketches.ts`)
@@ -150,7 +152,7 @@ A checkpoint of a script broken down ([script](features/script.md#the-breakdown)
 | Method | Path | What |
 | --- | --- | --- |
 | GET | `/api/files/:id/breakdown` | `{ breakdown }`: the last one, `{ id, checkpoint, at, by, state }`, null before the first. `checkpoint` is null when it was deleted since |
-| POST | `/api/files/:id/checkpoints/:checkpoint/breakdown` | A `BreakdownPlan`: `{ id, after, folder, make, rename, bin, restore, values, saw, state }`. Applied in one batch, all or nothing (`201`); the same `id` again answers as before (`200`). `after` is the breakdown it was compared with, `saw` the values the review saw, `rename` has the old name: where the project is not like that any more, `409` with `problems: [{ file, name, reason }]` and nothing changed. `values` takes the app's own properties of scenes only, by their key |
+| POST | `/api/files/:id/checkpoints/:checkpoint/breakdown` | A `BreakdownPlan`: `{ id, after, make, rename, bin, restore, values, saw, state }`. Applied in one batch, all or nothing (`201`); the same `id` again answers as before (`200`). `after` is the breakdown it was compared with, `saw` the values the review saw, `rename` has the old name: where the project is not like that any more, `409` with `problems: [{ file, name, reason }]` and nothing changed. `values` takes the app's own properties of scenes only, by their key |
 | DELETE | `/api/files/:id/breakdown/:breakdown` | Undoes the last one: `{ breakdown, binned, restored, changed, left, kept }`, the one that is last now and how many files were moved to the recycle bin, restored, put back as before, left because they were changed since, or kept because another file points at them by now. Another than the last: `409` |
 
 ## Photos (`photos.ts`)

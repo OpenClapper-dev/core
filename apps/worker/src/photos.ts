@@ -2,7 +2,7 @@ import { photoAov } from "@openclapper/fov-math";
 import { MAX_FILE_NAME, captureFrameError, containerTypes, fileType, photoFramesError, placementError, type PhotoFrame } from "@openclapper/model";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import { frameStatements } from "./sketches.ts";
-import { accessFile, changedOnly, fileOut, pointedAt } from "./files.ts";
+import { accessFile, changedOnly, defaultPlace, fileOut, pointedAt } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
 import type { Ctx, Env } from "./index.ts";
 import { nextName } from "./properties.ts";
@@ -121,7 +121,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     // Without a name, the project's naming pattern for photos gives one; its photo tokens read the device and the lens.
     const name = typeof b.name === "string" && b.name.trim() ? b.name.trim().slice(0, MAX_FILE_NAME)
       : await nextName(env, projectId, "photo", { device: readout.model ?? null, focal: typeof exif.FocalLengthIn35mmFilm === "number" ? exif.FocalLengthIn35mmFilm : null });
-    // The folder or collection it was taken into may be gone meanwhile: then it comes in at the top level.
+    // The folder or collection it was taken into may be gone meanwhile: then it lies with the photos, as one that names no place.
     let container: string | null = null, internalOf: string | null = null;
     // So may the file it is made inside: then it is a photo of the project.
     if (typeof b.internal_of === "string" && /^[0-9a-f-]{36}$/i.test(b.internal_of)) {
@@ -132,6 +132,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
       const c = await env.DB.prepare("SELECT type, fixed FROM files WHERE id = ?1 AND project_id = ?2 AND deleted_at IS NULL AND internal_of IS NULL").bind(b.container.toLowerCase(), projectId).first<{ type: string; fixed: string | null }>();
       if (c && !placementError(fileType("photo")!, c, "project")) container = b.container.toLowerCase();
     }
+    if (!container && !internalOf && b.container !== null) container = await defaultPlace(env, projectId, "photo");
     // An upload is taken leniently: a frame that does not fit the rules is dropped, the photo is kept.
     const frame = b.frame !== undefined && b.frame !== null && !captureFrameError(b.frame) ? JSON.stringify(b.frame) : null;
     const now = new Date().toISOString();

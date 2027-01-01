@@ -3,7 +3,7 @@
  * Hardware extension's devices expose, today's light sequences grown to cameras. A flow is a file of a project,
  * edited by one person at a time; it plays from the Studio through the proxy phone or on the phone itself.
  */
-import { registerExtension, registerFileType, type ExtensionDef, type FileType, type Ref } from "@openclapper/model";
+import { registerDefaultFolder, registerExtension, registerFileType, type ExtensionDef, type FileType, type Ref } from "@openclapper/model";
 import { EFFECTS, modelOf } from "@openclapper/ext-hardware";
 import { FLOW_MAX_MS, parseFlowMarkers, parseFlowTracks, type Flow, locksFromV2 } from "./flow.ts";
 import { parseFlowGroups } from "./groups.ts";
@@ -77,6 +77,7 @@ export function flowBodyOf(body: unknown, version?: number): FlowBody {
   return (version !== undefined && version < FLOW.version ? FLOW.upgrade!(b, version) : b) as unknown as FlowBody;
 }
 registerFileType(FLOW);
+registerDefaultFolder(FLOW.type, FLOWS.id);
 
 export * from "./flow.ts";
 export * from "./drive.ts";
