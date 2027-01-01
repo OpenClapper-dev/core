@@ -73,16 +73,21 @@ export function crewListOf<F extends TeamFile>(team: Team<F>, read: PropertyRead
 export type CrewPage<F> = CrewTable<F>[];
 /**
  * The tables on pages of a height. `heightOf` says what a part takes: a table's head, a section's heading, a person's row.
- * A table starts on a new page, a heading never stands at the foot of one, and a section that goes on says so.
+ * A table starts on a new page. A section stays whole where a page can hold it, else its heading never stands at the foot
+ * of one and the part that goes on says so. Would fewer than `FEW` rows stand alone on a table's last page, the sections
+ * before them come along, as long as the page they leave keeps as many.
  */
+const FEW = 3;
 export function crewPages<F>(tables: readonly CrewTable<F>[], room: number, heightOf: (table: CrewTable<F>, section?: CrewSection<F>, row?: CrewRow<F>) => number): CrewPage<F>[] {
-  const pages: CrewPage<F>[] = [];
+  const pages: CrewPage<F>[] = [], count = (x: CrewTable<F>) => x.sections.reduce((n, s) => n + s.rows.length, 0);
   for (const t of tables) {
     let left = 0, page: CrewTable<F> | null = null;
-    const turn = () => { page = { ...t, sections: [] }; pages.push([page]); left = room - heightOf(t); };
+    const first = pages.length, turn = () => { page = { ...t, sections: [] }; pages.push([page]); left = room - heightOf(t); };
+    const whole = (s: CrewSection<F>) => (s.label ? heightOf(t, s) : 0) + s.rows.reduce((h, r) => h + heightOf(t, s, r), 0);
     turn();
     for (const s of t.sections) {
       let part: CrewSection<F> | null = null;
+      if (page!.sections.length && whole(s) > left && whole(s) <= room - heightOf(t)) turn();
       for (const r of s.rows) {
         const h = heightOf(t, s, r), head = s.label ? heightOf(t, s) : 0;
         if (h + (part ? 0 : head) > left && page!.sections.length) { turn(); part = null; }
@@ -90,6 +95,16 @@ export function crewPages<F>(tables: readonly CrewTable<F>[], room: number, heig
         part.rows.push(r);
         left -= h;
       }
+    }
+    if (pages.length - first < 2) continue;
+    const before = pages.at(-2)![0];
+    while (count(page!) < FEW && before.sections.length > 1) {
+      const s = before.sections.at(-1)!;
+      // One section on both pages is as even as it gets.
+      if (s.id === page!.sections[0].id || whole(s) > left || count(before) - s.rows.length < FEW) break;
+      before.sections.pop();
+      page!.sections.unshift(s);
+      left -= whole(s);
     }
   }
   return pages;

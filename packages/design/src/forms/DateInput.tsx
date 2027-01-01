@@ -11,12 +11,15 @@ export type DateInputProps = PickerProps & PickerValue & {
   marks?: readonly string[];
   /** What the dot says, e.g. "has a shot list". */
   markLabel?: string;
+  /** Without the weekday ("22 Dec 2026"), where two stand side by side in a panel; the tooltip has it. */
+  short?: boolean;
 };
+const showShort = (v: string) => showDate(v).slice(4);
 
-export function DateInput({ marks, markLabel, className = "", placeholder = "No date", onCommit, ...p }: DateInputProps) {
+export function DateInput({ marks, markLabel, className = "", placeholder = "No date", onCommit, short, ...p }: DateInputProps) {
   return (
-    <PickerField {...p} className={`oc-date ${className}`} placeholder={placeholder} onCommit={onCommit as (v: string | null) => unknown}
-      read={(t) => readDate(t, localDate())} show={showDate} step={(v, by, big) => addDays(v, by * (big ? 7 : 1))} icon="calendar" picker="Calendar">
+    <PickerField title={short && p.value ? showDate(p.value) : undefined} {...p} className={`oc-date ${className}`} placeholder={placeholder} onCommit={onCommit as (v: string | null) => unknown}
+      read={(t) => readDate(t, localDate())} show={short ? showShort : showDate} step={(v, by, big) => addDays(v, by * (big ? 7 : 1))} icon="calendar" picker="Calendar">
       {(at) => <Calendar {...at} min={p.min} max={p.max} marks={marks} markLabel={markLabel} clearable={!p.required} />}
     </PickerField>
   );

@@ -164,7 +164,7 @@ function PartSettings({ part, defs, onChange }: { part: PatternPart; defs: Defin
         <FormField label="If empty">
           <Select size="sm" value={!fallback ? "" : "text" in fallback ? "text" : fallback.property} onChange={(v) => onChange({ ...part, fallback: !v ? undefined : v === "text" ? { text: "?" } : { property: v } })}
             options={[{ value: "", label: "Leave it out" }, { value: "text", label: "A text" }, ...named(defs.filter((x) => x !== d))]} />
-          {fallback && "text" in fallback && <TextInput size="sm" aria-label="Text if empty" required maxLength={40} value={fallback.text} check={(t) => !/[{}]/.test(t)} onCommit={(t) => onChange({ ...part, fallback: { text: t } })} />}
+          {fallback && "text" in fallback && <TextInput size="sm" aria-label="Text if empty" required maxLength={40} value={fallback.text} check={(t) => (/[{}]/.test(t) ? "Without { and }" : null)} onCommit={(t) => onChange({ ...part, fallback: { text: t } })} />}
         </FormField>
       )}
     </div>

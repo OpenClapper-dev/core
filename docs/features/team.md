@@ -8,7 +8,7 @@ A file of the type `person` ("Person", "People"), **in a project only**: there i
 
 - **Crew, cast or extra is a property**, not a type, so somebody can change from one to the other and a project can name its groups differently.
 - **Contact details are seen by everyone who can open the project**, viewers too.
-- **Somebody who works on another project too** is copied there: [Copy to a project](files.md#at-home). The pictures in their content go along, and their values as far as the other project has the same properties; the starters it lacks are made there. Plays, the account, files that are no pictures, and values of a property the other project does not have stay behind, and the copy says which.
+- **Somebody who works on another project too** is copied there: [Copy to a project](files.md#at-home). The pictures in their content go along, and their values as far as the other project has the same properties; the starters it lacks are made there. Plays, the account, files that are no pictures, and values of a property the other project does not have stay behind; the dialog names the properties and the account before the copy is made.
 
 ## The starter properties
 
@@ -46,7 +46,7 @@ A project starts without any (as for [every property](properties.md)); the Team 
 
 A person may be linked to an account that reaches the project (`account` in the file's body, [data model](../data-model.md)). The link says that the two are the same human and **grants nothing**: who may open the project is set in Settings › Members. It stays when the account loses its access.
 
-In the Studio it is the section **Account** of a person's Properties (`team/Account.tsx`): an account with the person's own e-mail address is offered, with one click to link them, and never linked by itself; any other member of the project can be picked. An account that is somebody else's already is not offered. The phone does not show it.
+In the Studio it is the section **Account** of a person's Properties (`team/Account.tsx`): an account with the person's own e-mail address is offered, with one click to link them, and never linked by itself; any other member of the project can be picked. An account that is somebody else's already is not offered; where none is left, the section says so. The phone does not show it.
 
 ## In the Studio: the Team app (`apps/studio/src/apps/TeamApp.tsx`)
 
@@ -68,7 +68,7 @@ Where it shows (`team/Needs.tsx`):
 
 **File › Print the crew list…** in the Team app (also the button "Crew list", and a person's File menu) shows the list as it prints, page by page, and hands it to the browser's print dialog, which also saves a PDF (`team/CrewList.tsx`; what stands on it and where its pages break: `packages/model/src/crewList.ts`, tested). It is a view, not a file.
 
-- **The crew** by department in the job list's order (or by name) with position, name, phone and e-mail; **the cast** on a page of its own with role, name, contact, the agency and its phone; **the extras** under it if they are asked for. The project, the title and the day stand on top of every page, its number and "Confidential: for the team of this production only." below. Paper is white in both themes.
+- **The crew** by department in the job list's order (or by name) with position, name, phone and e-mail; **the cast** on a page of its own with role, name, contact, the agency and its phone; **the extras** under it if they are asked for. The project, the title and the day stand on top of every page, its number and "Confidential: for the team of this production only." below. A department stays whole where a page can hold it, and one or two people alone on the last page get the department before them along. Paper is white in both themes.
 - **Options**: which groups, which columns, portraits, the title, A4 or Letter, the order. They are kept for the project, in the body of its settings page "General" (`crewList`), so everybody prints the same list; who may only look at the project changes them for the moment.
 - Who is in no group is on no list; the dialog says how many that are.
 

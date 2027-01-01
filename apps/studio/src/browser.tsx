@@ -361,7 +361,7 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
   const valueCell = (d: Definition, f: FileRec) => {
     const v = read.value(f, d);
     if (v === undefined) return <span className="st-note">–</span>;
-    if (d.def.field === "choice" || d.def.field === "multi") return <span className="st-tags">{(Array.isArray(v) ? v : [v]).map((id) => { const o = d.def.options?.find((x) => x.id === id); return o ? <span key={o.id} className="st-tag st-tag--static"><i style={{ background: colorCss(o.color) }} /><Highlight text={o.label} query={q} /></span> : null; })}</span>;
+    if (d.def.field === "choice" || d.def.field === "multi") return <span className="st-tags">{(Array.isArray(v) ? v : [v]).map((id) => { const o = d.def.options?.find((x) => x.id === id); return o ? <span key={o.id} className="st-tag st-tag--static" title={o.label}><i style={{ background: colorCss(o.color) }} /><span><Highlight text={o.label} query={q} /></span></span> : null; })}</span>;
     if (d.def.field === "periods") return <span title={read.text(f, d)}>{periodsCount(v as Period[])}</span>;
     const text = <Highlight text={read.text(f, d)} query={q} />;
     if (d.def.field === "phone" || d.def.field === "email") return <ContactLink field={d.def.field} value={String(v)}>{text}</ContactLink>;

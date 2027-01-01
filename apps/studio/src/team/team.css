@@ -47,5 +47,7 @@
 .cl-table th, .cl-table td { padding: 4px var(--space-4) 4px 0; border-bottom: var(--border-w) solid var(--border-divider); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
 .cl-table thead th { color: var(--text-secondary); font: var(--weight-medium) var(--font-size-2xs)/1.3 var(--font-mono); }
 .cl-table .cl-section > th { padding-top: var(--space-5); border-bottom-color: var(--text); font-weight: var(--weight-bold); }
+/* Over the names, past the portraits. */
+.cl-table thead .cl-faced { padding-left: calc(20px + var(--space-3)); }
 .cl-name { display: inline-flex; align-items: center; gap: var(--space-3); }
 .cl-name > i { flex: none; width: 20px; height: 20px; }

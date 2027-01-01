@@ -230,7 +230,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
       <span className="sl-name">
         <span className="sl-thumb">{x && coverOf(x, map) ? <CoverArt f={x} files={map} fill /> : <Icon name={x ? "film-frame" : "warning"} size={12} />}</span>
         <strong title={x ? labelOf(x) : undefined}>{x ? labelOf(x) : "A shot that is gone"}</strong>
-        {prob ? <span className="slp-prob" title={prob}><Icon name="warning" size={12} />{prob}</span> : second && <span className="sl-second">{second}</span>}
+        {prob ? <span className="slp-prob" title={prob}><Icon name="warning" size={12} /><span>{prob}</span></span> : second && <span className="sl-second">{second}</span>}
       </span>
     );
   };
@@ -365,7 +365,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
           options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, defs) ? labelOf(l) : `${labelOf(l)} (no Position)` })), ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
       </>}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, onSqueezed: setSqueezed, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
-      status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>}{needs.cast.length > 0 && <> · {needs.cast.length} cast</>}{needs.extras.length > 0 && <>, {count(teamIn(files).heads(needs.extras), "extra")}</>} · crew call {doc.call ?? "not set"}{plan && <> · {span(plan.total)} planned, wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong>, {plan.out} out of the light</strong>}</>}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
+      status={<span>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>}{needs.cast.length > 0 && <> · {needs.cast.length} cast</>}{needs.extras.length > 0 && <>, {count(teamIn(files).heads(needs.extras), "extra")}</>} · crew call {doc.call ?? "not set"}{plan && <> · {span(plan.total)} planned, wrap {clockOf(plan.wrap)}{plan.out > 0 && <>, <strong>{plan.out} out of the light</strong></>}</>}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</span>}>
       <div className="sl-mid">
         {sorted && says && (
           <Banner tone="info" icon="sort" className="sl-sorted" title={`Sorted by ${says[0]}, ${says[sorted.dir === "asc" ? 1 : 2]}`}

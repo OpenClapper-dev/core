@@ -78,7 +78,8 @@ body.wm-gesture { user-select: none; }
 /* Small pieces the apps share. */
 .st-inline { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
 .st-inline > .oc-input { flex: 0 1 auto; min-width: 0; }
-.st-contact > .oc-input { flex: 1; }
+.st-inline > .oc-checked { flex: 1; }
+.st-inline:has(> .oc-checked) { align-items: flex-start; }
 .st-inline--end { justify-content: flex-end; }
 .st-periods { display: grid; gap: var(--space-4); justify-items: start; width: 100%; }
 .st-offer { padding: var(--space-2) var(--space-5) var(--space-3) var(--space-6); border-bottom: var(--border-w) solid var(--border-divider); }
@@ -147,7 +148,10 @@ body.wm-gesture { user-select: none; }
 .st-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0 4px 0 6px; border: var(--border-w) solid var(--border-divider); border-radius: 10px; background: transparent; color: var(--text); font: inherit; font-size: var(--font-size-2xs); line-height: 18px; white-space: nowrap; cursor: pointer; }
 @media (hover: hover) { .st-tag:hover { border-color: var(--border-control); background: var(--wash-hover); } }
 .st-tag:active { background: var(--wash-pressed); }
-.st-tag--static { cursor: default; padding-right: 6px; }
+.st-tag--static { box-sizing: border-box; min-width: 0; cursor: default; padding-right: 6px; }
+.st-tag--static > span { overflow: hidden; text-overflow: ellipsis; }
+/* In a cell a pill is never wider than the cell. */
+.oc-table .st-tags { display: flex; }
 /* A reference: the chip opens the file, its cross takes it out of the value. */
 .st-tag--ref { padding: 0; gap: 0; cursor: default; }
 .st-tag--ref button { display: inline-flex; align-items: center; gap: 5px; height: 18px; padding: 0 4px 0 6px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; cursor: pointer; }

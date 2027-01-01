@@ -58,10 +58,10 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
     );
     case "date": return <DateInput size="sm" aria-label={name} value={isDate(v) ? v : null} placeholder={hint ?? "–"} onCommit={onChange} />;
     case "phone": case "email": {
-      const field = def.field, fits = field === "phone" ? isPhone : isEmail;
+      const field = def.field, wrong = (t: string) => (field === "phone" ? (isPhone(t) ? null : "No phone number: at least three digits, no letters") : isEmail(t) ? null : "No e-mail address: one @ with something before and after it, no spaces");
       return (
         <span className="st-inline st-contact">
-          <TextInput size="sm" type={field === "phone" ? "tel" : "email"} aria-label={name} value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} check={fits} onCommit={(t) => onChange(t || null)} />
+          <TextInput size="sm" type={field === "phone" ? "tel" : "email"} aria-label={name} value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} check={wrong} onCommit={(t) => onChange(t || null)} />
           {typeof v === "string" && <ContactButton field={field} value={v} />}
         </span>
       );
@@ -72,7 +72,7 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
       // Typed (or pasted from a map link), or placed on a map.
       return (
         <span className="st-inline">
-          <TextInput size="sm" value={p ? `${p.lat}, ${p.lng}` : ""} placeholder={hint ?? "Latitude, longitude or a map link"} check={(t) => !!parsePosition(t)} onCommit={(t) => onChange(t ? parsePosition(t) : null)} />
+          <TextInput size="sm" value={p ? `${p.lat}, ${p.lng}` : ""} placeholder={hint ?? "Latitude, longitude or a map link"} check={(t) => (parsePosition(t) ? null : "No position: latitude and longitude as 52.52, 13.405, or a map link with them")} onCommit={(t) => onChange(t ? parsePosition(t) : null)} />
           <Button size="sm" variant="quiet" icon="pin" label={p ? "Move the pin on a map" : "Place a pin on a map"} onClick={() => openDialog((close) => <PinDialog title="Position on the map" value={mixed ? null : p} onSave={(at) => { close(); onChange(at); }} onClose={close} />)} />
         </span>
       );

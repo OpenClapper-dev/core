@@ -1,6 +1,7 @@
 .oc-input{display:inline-flex;align-items:center;gap:var(--space-3);height:var(--control-h);min-width:0;padding:0 10px;box-sizing:border-box;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--field);box-shadow:var(--shadow-xs);color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans);transition:border-color var(--dur-fast) var(--ease)}
 .oc-input>.oc-icon{color:var(--text-secondary)}
 .oc-input__el{flex:1;min-width:0;width:100%;height:100%;padding:0;border:0;outline:0;background:transparent;color:inherit;font:inherit}
+.oc-input__el:not(:focus){text-overflow:ellipsis}
 .oc-input__el::placeholder{color:var(--text-secondary);opacity:1}
 .oc-input.is-hover{border-color:var(--text)}@media (hover:hover){.oc-input:hover{border-color:var(--text)}}
 .oc-input:focus-within,.oc-input.is-focus{border-color:var(--focus);outline:0;box-shadow:var(--ring)}
@@ -39,8 +40,13 @@
 @media (hover:hover){.oc-textarea.is-invalid:hover{border-color:var(--text)}}
 .oc-textarea.is-invalid:focus-visible{border-color:var(--danger);box-shadow:var(--ring)}
 .oc-textarea:disabled{border-style:dashed;border-color:var(--border-control);background:transparent;color:var(--text-disabled)}
+/* A field that says why a text was refused: the reason under it, as wide as the field. */
+.oc-checked{display:inline-flex;flex-direction:column;gap:var(--space-2);min-width:0;white-space:normal}
+.oc-checked>.oc-field__error{line-height:1.35}
+.oc-checked>.oc-field__error>.oc-icon{flex:none}
 .oc-combo{position:relative;display:inline-flex}
 .oc-combo>.oc-input{width:100%}
+.oc-combo>.oc-input>.oc-icon{flex:none}
 .oc-listbox{position:absolute;top:calc(100% + var(--space-1));left:0;z-index:var(--z-menu);min-width:100%;max-height:200px;margin:0;padding:var(--space-2);box-sizing:border-box;overflow:auto;list-style:none;border:var(--border-w) solid var(--border-control);border-radius:var(--radius-control);background:var(--surface-raised);box-shadow:var(--shadow-menu)}
 .oc-option{display:flex;align-items:center;gap:var(--space-3);height:var(--control-h);padding:0 var(--space-4) 0 var(--space-3);border-radius:var(--radius-sm);color:var(--text);font:var(--weight-regular) var(--font-size-md)/1 var(--font-sans);white-space:nowrap;cursor:default}
 .oc-option__check{visibility:hidden}
