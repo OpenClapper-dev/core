@@ -10,7 +10,9 @@ import { CoverArt } from "../shots/Cover";
 import { coverOf } from "../shots/progression";
 import { BLOCK_NAMES, span } from "./plan";
 
-export function RowProperties({ chosen, n, doc, plan, place, files, map, projectId, short, problem, onMinutes, onState, onName, onOpen, onRemove, onBlockAfter }: {
+export function RowProperties({ list, chosen, n, doc, plan, place, files, map, projectId, short, problem, onMinutes, onState, onName, onOpen, onRemove, onBlockAfter }: {
+  /** The list itself: its own properties show while no row is selected. */
+  list: FileRec;
   chosen: ShotListRow[]; n: Record<ListFilter, number>; doc: ShotListDoc; plan: Plan | null; place: string | null; files: FileRec[]; map: ReadonlyMap<string, FileRec>; projectId: string;
   /** What a row is called in one word. */
   short: (r: ShotListRow) => string;
@@ -30,6 +32,7 @@ export function RowProperties({ chosen, n, doc, plan, place, files, map, project
           {plan && <PropertyRow label="Planned" value={span(plan.total)} />}
           {plan && <PropertyRow label="Wrap" value={clockOf(plan.wrap)} />}
         </PropertySection>
+        <PropertySections projectId={projectId} targets={[list]} defs={readerOf(files).defs} files={files} />
       </PropertyList>
     );
   }
