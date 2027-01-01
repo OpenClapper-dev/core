@@ -23,12 +23,13 @@ import { usePanels } from "../panels";
 import { MapView, positionOf } from "../places/map";
 import { setPrefs, usePrefs, type Pin } from "../prefs";
 import { useProjects } from "../projects";
-import { useUser } from "../user";
+import { isHome } from "../place";
 import { pinsOf, togglePin as togglePinIn } from "../wm/Taskbar";
 import * as wm from "../wm/wm";
 import { templateFilters } from "../composition/facts";
 import { BIN_BAR, useBin } from "./BinView";
 import { appSlate, launch, type AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 /** `folder`: a folder or a collection; `show`: a file to select in it; `types`: narrowed to these from the start, wherever they lie. */
 interface Launch { folder?: string | null; show?: string; home?: boolean; bin?: boolean; filter?: string; types?: string[] }
@@ -52,18 +53,17 @@ export function filesFromRoute(rest: string): { state: Launch } {
  */
 export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const asked = win.state as Launch | undefined;
-  const [home, setHome] = useState(!!asked?.home);
+  // The window shows the place one is in (#748). In a project it can look at the home's folders (`guest`): what it does with files is the home's own then.
+  const inHome_ = isHome(projectId), [asks, setHome] = useState(!!asked?.home), home = inHome_ || asks, guest = home && !inHome_;
   const [folder, setFolder] = useState<string | null>(asked?.folder ?? null);
   const [nav, setNav] = useState<"all" | "bin">(asked?.bin ? "bin" : "all");
 
-  const root: Root = home ? "home" : { project: projectId };
+  const root: Root = home ? "home" : placeRoot(projectId);
   const { files, bin, error } = store.useRoot(root), inBin = nav === "bin", trash = useBin(root, inBin);
   const uploads = useUploads();
-  const user = useUser();
-  const me = user.status === "signed-in" ? user.me.user : null;
   const project = useProjects().list?.find((p) => p.id === projectId);
   const prefs = usePrefs();
-  const homeLabel = `${me?.name ?? me?.email ?? "My"}’s home`;
+  const homeLabel = "Home";
   const rootLabel = home ? homeLabel : project?.name ?? "Project";
 
   const all = files ?? [];
@@ -74,7 +74,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const here = at && kindOf(at.type).holds ? at.id : null;
   useEffect(() => { if (files && folder && !here) setFolder(null); }, [files, folder, here]);
   /** The default folder the window stands in, at any depth, and the type it is for: what is listed is mostly of it. */
-  const inside = home ? null : defaultFolderAt(map, here), about = openColl ? "photo" : inside && inside.fixed !== BREAKDOWN_FOLDER ? inside.fixed : null;
+  const inside = defaultFolderAt(map, here), about = openColl ? "photo" : inside && inside.fixed !== BREAKDOWN_FOLDER ? inside.fixed : null;
   const keep = about ?? "files";
 
   const [lanes, setLanes] = useRemembered<LanesLayout>(`${keep}.lanes`, LANES_DEFAULT);
@@ -85,7 +85,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   /** Scenes stand in the script's order until another is chosen. */
   const byNumber = about === "scene" ? systemDef(definitionsAmong(all), "scene.number")?.id : undefined;
   const b = useBrowser({
-    root, keep, columns: home ? "home" : keep, offer: null, mostly: about, folder: here, ordered: !!openColl, filter: asked?.filter, types: asked?.types, ready: about === "composition" ? templateFilters(store.byId(all)) : undefined,
+    root, keep, columns: keep, offer: null, mostly: about, folder: here, ordered: !!openColl, filter: asked?.filter, types: asked?.types, ready: about === "composition" ? templateFilters(store.byId(all)) : undefined,
     // A collection's photos in its own order.
     own: openColl ? () => photosOf(openColl, all) : undefined, laneBy: lanes.by, first: about === "photo" ? { view: "cards", sort: { key: "taken", dir: "desc" } } : byNumber ? { sort: { key: `p:${byNumber}`, dir: "asc" } } : undefined, onOpen: (f) => open(f),
   });
@@ -111,7 +111,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const bar = useBar("files", ["filter", BAR_GAP, "collections", "view", "import", "new"]), binToolbar = useBar("bin", BIN_BAR);
   useEffect(() => {
     setTitle(place);
-    setRoute(inBin ? "bin" : b.saved ? `filter/${b.saved.id}` : [home && "home", here].filter(Boolean).join("/"));
+    setRoute(inBin ? "bin" : b.saved ? `filter/${b.saved.id}` : [guest && "home", here].filter(Boolean).join("/"));
   }, [nav, home, here, rootLabel, here && map.get(here)?.name, b.saved?.name]);
 
   // ---- Going somewhere.
@@ -155,7 +155,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   // In a default folder its own type comes first.
   const makeable = [...canMake.filter((m) => m.type === about), ...canMake.filter((m) => m.type !== about)];
   /** Where what is made or imported at the top of the project goes: to its type's default folder, unless the person wants it here (Settings › Files). */
-  const startsIn = (type: string) => (here || home || prefs.newAtTop ? here : defaultFolderOf(all, type)?.id ?? null);
+  const startsIn = (type: string) => (here || prefs.newAtTop ? here : defaultFolderOf(all, type)?.id ?? null);
   /** Makes one and names it in place; the window goes along to its type's default folder. */
   const make = async (type: string, container = startsIn(type)) => {
     if (container !== here && !go({ folder: container })) {
@@ -195,7 +195,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   // ---- Import: image files dropped from the computer, or chosen with Import, go into what is open, at the top of the
   // project into their type's default folder, after a look in the import dialog (#521), where that can be changed.
   const importAll = (list: FileList | File[], container = here) => {
-    if (home) { toast("Open a project to import files", { tone: "info" }); return; }
+    if (guest) { toast("Go to Home to import files there", { tone: "info" }); return; }
     // Screenplays become scripts, everything else is taken as a photo; a script does not lie in a collection.
     const given = [...list], scripts = given.filter(isScriptFile), at_ = container ? map.get(container) : undefined;
     const into = (type: string) => (at_ ?? null) ? container : prefs.newAtTop ? null : defaultFolderOf(all, type)?.id ?? null;
@@ -207,7 +207,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   // ---- Menus.
   const collectionEntries = (list: FileRec[]): (MenuEntry | false)[] => {
     const photos = photosIn(list);
-    if (home || !photos.length) return [];
+    if (!photos.length) return [];
     return [
       { separator: true },
       { id: "group", label: photos.length > 1 ? `Group ${photos.length} into a collection…` : "New collection with it…", icon: "collection", run: () => void groupInto(root, all, photos).then(b.clear) },
@@ -225,8 +225,8 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       !many && kindOf(f.type).holds && { id: "window", label: "Open in a new window", icon: "window", kbd: keyFor("files", "newWindow"), run: () => windowOf(f.id, f.home) },
       !many && f.type === "shortcut" && t && "file" in t && { id: "reveal", label: "Show what it opens", icon: "folder-open", run: () => { go({ folder: t.file.container }); b.selectOnly(t.file.id); } },
       !many && f.type === "scene" && !home && { id: "shot", label: "New shot", icon: "film-frame", run: () => void ops.newShotIn(f) },
-      !many && f.type === "photo" && !home && { id: "framing", label: "Open in framing", icon: "frame", run: () => ops.openFraming(f) },
-      !many && f.type === "photo" && !home && { id: "sketch", label: "Make a sketch", icon: "brush", run: () => void ops.sketchFromPhoto(f, map) },
+      !many && f.type === "photo" && !guest && { id: "framing", label: "Open in framing", icon: "frame", run: () => ops.openFraming(f) },
+      !many && f.type === "photo" && !guest && { id: "sketch", label: "Make a sketch", icon: "brush", run: () => void ops.sketchFromPhoto(f, map) },
       !many && f.type === "photo" && !!f.photo?.stored.original && { id: "orig", label: "Download the original", icon: "download", run: () => { download(imageUrl(f.id, "original"), f.name); } },
       !many && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("files", "rename"), disabled: !!f.fixed, title: why, run: () => b.naming.rename(f) },
       !many && { id: "copy", label: "Duplicate", icon: "copy", disabled: !!f.fixed, title: why, run: () => void ops.duplicateFile(f) },
@@ -236,10 +236,10 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
       { separator: true },
       { id: "move", label: "Move to…", icon: "folder", disabled: !free.length, title: why, run: () => ops.moveFilesTo(root, all, list, rootLabel) },
       { id: "top", label: "Move to the top level", icon: "arrow-up", disabled: free.every((x) => x.container === null), title: why, run: () => void ops.moveFiles(root, all, list, null) },
-      !home && desktop && { id: "desk", label: "Move to the desktop", icon: "desktop", disabled: free.every((x) => x.container === desktop.id), title: why, run: () => void ops.moveFiles(root, all, list, desktop.id) },
-      !home && desktop && !many && f.type !== "shortcut" && { id: "short", label: "New shortcut on the desktop", icon: "shortcut", run: () => void ops.makeShortcut(root, all, { file: f }, desktop.id) },
-      !home && !many && kindOf(f.type).holds && { id: "side", label: kept.includes(f.id) ? "Unpin from the side bar" : "Pin to the side bar", icon: kept.includes(f.id) ? "pinned" : "pin", run: () => toggleSide(f) },
-      !home && !many && { id: "pin", label: pinned ? "Unpin from taskbar" : "Pin to taskbar", icon: pinned ? "pinned" : "pin", run: () => togglePin(f) },
+      desktop && { id: "desk", label: "Move to the desktop", icon: "desktop", disabled: free.every((x) => x.container === desktop.id), title: why, run: () => void ops.moveFiles(root, all, list, desktop.id) },
+      desktop && !many && f.type !== "shortcut" && { id: "short", label: "New shortcut on the desktop", icon: "shortcut", run: () => void ops.makeShortcut(root, all, { file: f }, desktop.id) },
+      !guest && !many && kindOf(f.type).holds && { id: "side", label: kept.includes(f.id) ? "Unpin from the side bar" : "Pin to the side bar", icon: kept.includes(f.id) ? "pinned" : "pin", run: () => toggleSide(f) },
+      !guest && !many && { id: "pin", label: pinned ? "Unpin from taskbar" : "Pin to taskbar", icon: pinned ? "pinned" : "pin", run: () => togglePin(f) },
       { separator: true },
       { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: keyFor("files", "remove"), disabled: !free.length, title: why, run: () => { void ops.binFiles(root, list); b.clear(); } },
     ]);
@@ -247,7 +247,7 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const emptyMenu = (e: MouseEvent) => {
     if ((e.target as HTMLElement).closest("tr, .oc-filecard, .oc-browser__fold")) return;
     contextMenu(e, [
-      !home && { id: "import", label: openColl ? "Import photos…" : "Import photos or a script…", icon: "upload", run: () => picker.current?.click() },
+      !guest && { id: "import", label: openColl ? "Import photos…" : "Import photos or a script…", icon: "upload", run: () => picker.current?.click() },
       ...newSubmenu(news),
       { separator: true },
       { id: "all", label: "Select everything listed", icon: "check", kbd: keyFor("files", "all"), disabled: !b.ids.length, run: () => b.setSel(b.ids) },
@@ -266,9 +266,9 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
         takes: (d, mode) => ops.dropSays(root, map, taken(d, mode), container, mode, rootLabel),
         onDrop: (d, _e, _el, mode) => void ops.dropFiles(root, map, taken(d, mode), container, mode).then((there) => { if (there.length && mode === "move") b.clear(); }),
       }),
-      onDragOver: (e: DragEvent) => { if (!fromComputer(e) || toHome) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = "copy"; if (dropOn !== key) setDropOn(key); },
+      onDragOver: (e: DragEvent) => { if (!fromComputer(e) || (toHome && !inHome_)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer!.dropEffect = "copy"; if (dropOn !== key) setDropOn(key); },
       onDragLeave: (e: DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropOn((d) => (d === key ? null : d)); },
-      onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setDropOn(null); if (fromComputer(e) && !toHome) importAll(e.dataTransfer!.files, container); },
+      onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setDropOn(null); if (fromComputer(e) && (!toHome || inHome_)) importAll(e.dataTransfer!.files, container); },
     };
   };
   // A collection opened with its order set by hand: its photos are reordered by dragging them.
@@ -302,32 +302,32 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const filterNav = b.filters.length ? [{ label: "Filters", items: b.filters.map((f) => ({ id: `filter:${f.id}`, label: labelOf(f), icon: "filter" as const })) }] : [];
   const filterAt = b.saved ? `filter:${b.saved.id}` : undefined;
   const pickFilter = (id: string) => { showFilter(id.slice(7)); setNav("all"); };
-  const projectFiles = store.getRoot({ project: projectId }).files ?? [], pinnedHere = kept.map((id) => projectFiles.find((f) => f.id === id)).filter((f): f is FileRec => !!f);
+  const projectFiles = store.getRoot(placeRoot(projectId)).files ?? [], pinnedHere = kept.map((id) => projectFiles.find((f) => f.id === id)).filter((f): f is FileRec => !!f);
   const goPinned = (id: string) => go({ home: false, folder: id });
-  const pinnedNav = pinnedHere.length > 0 && <SidebarNav value={inBin || home ? undefined : here ?? undefined} onChange={goPinned} sections={[{ label: "Pinned", items: pinnedHere.map((f) => ({ id: f.id, label: labelOf(f), icon: <AppIcon {...fileSlate(f)} size={16} /> })) }]}
-    itemProps={(id) => ({ ...sidePlace(() => goPinned(id), () => windowOf(id, false), { id: "unpin", label: "Unpin from the side bar", icon: "pinned", run: () => toggleSide(pinnedHere.find((f) => f.id === id)!) }), ...(home ? {} : { ...dropTarget(`pin-${id}`, id), className: on(`pin-${id}`) ? "is-drop" : undefined }) })} />;
+  const pinnedNav = pinnedHere.length > 0 && <SidebarNav value={inBin || guest ? undefined : here ?? undefined} onChange={goPinned} sections={[{ label: "Pinned", items: pinnedHere.map((f) => ({ id: f.id, label: labelOf(f), icon: <AppIcon {...fileSlate(f)} size={16} /> })) }]}
+    itemProps={(id) => ({ ...sidePlace(() => goPinned(id), () => windowOf(id, inHome_), { id: "unpin", label: "Unpin from the side bar", icon: "pinned", run: () => toggleSide(pinnedHere.find((f) => f.id === id)!) }), ...(guest ? {} : { ...dropTarget(`pin-${id}`, id), className: on(`pin-${id}`) ? "is-drop" : undefined }) })} />;
   /** A folder tree with its root; one of them is this window's (`inHome` is where the window stands), the other keeps its folders in sight. */
   const tree = (top: string, label: string, icon: IconName, inHome: boolean) => {
     const mine = inHome === home, to = (id: string) => (id === top ? null : id);
     return (
-      <Tree nodes={[{ id: top, label, icon, children: mine ? b.tree : ops.folderNodes(store.getRoot(inHome ? "home" : { project: projectId }).files ?? [], null) }]} defaultExpanded={mine ? [top] : []} expanded={mine ? [top, ...path.map((f) => f.id)] : []}
+      <Tree nodes={[{ id: top, label, icon, children: mine ? b.tree : ops.folderNodes(store.getRoot(inHome ? "home" : placeRoot(projectId)).files ?? [], null) }]} defaultExpanded={mine ? [top] : []} expanded={mine ? [top, ...path.map((f) => f.id)] : []}
         selected={!inBin && mine ? here ?? top : undefined} onSelect={(id) => go({ home: inHome, folder: to(id) })}
         rowProps={(id) => {
           const f = mine ? map.get(id) : inHome ? undefined : projectFiles.find((x) => x.id === id);
           return {
-            ...sidePlace(() => go({ home: inHome, folder: to(id) }), () => windowOf(to(id), inHome), f && !inHome ? { id: "side", label: kept.includes(id) ? "Unpin from the side bar" : "Pin to the side bar", icon: kept.includes(id) ? "pinned" : "pin", run: () => toggleSide(f) } : undefined),
+            ...sidePlace(() => go({ home: inHome, folder: to(id) }), () => windowOf(to(id), inHome), f && (!inHome || inHome_) ? { id: "side", label: kept.includes(id) ? "Unpin from the side bar" : "Pin to the side bar", icon: kept.includes(id) ? "pinned" : "pin", run: () => toggleSide(f) } : undefined),
             ...(mine ? { ...dropTarget(`tree-${id}`, to(id)), className: on(`tree-${id}`) ? "is-drop" : undefined, ...(f ? { onPointerDown: (e: PointerEvent) => ops.dragFiles(e, map, () => [f]) } : {}) } : {}),
           };
         }} />
     );
   };
-  const projectTree = tree("root", project?.name ?? "Project", "reel", false);
+  const projectTree = !inHome_ && tree("root", project?.name ?? "Project", "reel", false);
   const goBin = () => { trash.restart(); setNav("bin"); b.clear(); };
   const sidebar = (
     <Places className="st-side">
       {pinnedNav}
       {projectTree}
-      {tree("home", homeLabel, "user", true)}
+      {(inHome_ || guest || prefs.homeInFiles) && tree("home", homeLabel, "home", true)}
       <SidebarNav value={inBin ? "bin" : filterAt} onChange={(id) => (id === "bin" ? goBin() : pickFilter(id))} sections={[...filterNav, { items: [{ id: "bin", label: "Recycle bin", icon: "trash" as const, count: bin?.length || undefined }] }]} />
     </Places>
   );
@@ -364,33 +364,33 @@ export function FilesApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const menus: CommandMenu[] = [
     { id: "file", label: "File", entries: [
       { id: "new", label: "New", icon: "plus", disabled: !news.length, button: { text: true, primary: true }, items: commandsOf(news) },
-      { id: "import", label: openColl ? "Import photos…" : "Import photos or a script…", icon: "upload", disabled: home, button: { text: "Import" }, run: () => picker.current?.click() }, "-",
+      { id: "import", label: openColl ? "Import photos…" : "Import photos or a script…", icon: "upload", disabled: guest, button: { text: "Import" }, run: () => picker.current?.click() }, "-",
       { id: "open", label: "Open", icon: "external", kbd: key("open"), disabled: !one, run: () => { if (one) open(one); } },
       { id: "open-window", label: "Open in a new window", icon: "window", kbd: key("newWindow"), disabled: !one || !kindOf(one.type).holds, run: () => { if (one) windowOf(one.id, one.home); } },
       { id: "from", label: "Make from it", disabled: !one, items: [
-        { id: "make-sketch", label: "Sketch", icon: "brush", disabled: !is("photo") || home, run: () => { if (one) void ops.sketchFromPhoto(one, map); } },
-        { id: "make-frames", label: "Framing", icon: "frame", disabled: !is("photo") || home, run: () => { if (one) ops.openFraming(one); } },
+        { id: "make-sketch", label: "Sketch", icon: "brush", disabled: !is("photo") || guest, run: () => { if (one) void ops.sketchFromPhoto(one, map); } },
+        { id: "make-frames", label: "Framing", icon: "frame", disabled: !is("photo") || guest, run: () => { if (one) ops.openFraming(one); } },
         { id: "make-shot", label: "Shot of the scene", icon: "film-frame", disabled: !is("scene") || home, run: () => { if (one) void ops.newShotIn(one); } },
         { id: "make-folder", label: "Folder inside", icon: "folder-plus", disabled: !is("folder") || !one || !makeableIn(one, home).some((m) => m.type === "folder"), run: () => { if (one) void newInside(one); } },
-        { id: "make-shortcut", label: "Shortcut on the desktop", icon: "shortcut", disabled: home || !desktop || !one || is("shortcut"), run: () => { if (one && desktop) void ops.makeShortcut(root, all, { file: one }, desktop.id); } },
+        { id: "make-shortcut", label: "Shortcut on the desktop", icon: "shortcut", disabled: !desktop || !one || is("shortcut"), run: () => { if (one && desktop) void ops.makeShortcut(root, all, { file: one }, desktop.id); } },
       ] }, "-",
       { id: "file-rename", label: "Rename", icon: "edit", kbd: key("rename"), disabled: !one || !!one.fixed, title: why, run: () => { if (one) b.naming.rename(one); } },
       { id: "duplicate", label: "Duplicate", icon: "copy", disabled: !one || !!one.fixed, title: why, run: () => { if (one) void ops.duplicateFile(one); } },
       { id: "move", label: "Move", disabled: !free.length, items: [
         { id: "move-to", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, all, chosen, rootLabel) },
         { id: "move-top", label: "To the top level", icon: "arrow-up", disabled: chosen.every((x) => x.container === null), run: () => void ops.moveFiles(root, all, chosen, null) },
-        { id: "move-desktop", label: "To the desktop", icon: "desktop", disabled: home || !desktop || chosen.every((x) => x.container === desktop.id), run: () => { if (desktop) void ops.moveFiles(root, all, chosen, desktop.id); } },
+        { id: "move-desktop", label: "To the desktop", icon: "desktop", disabled: !desktop || chosen.every((x) => x.container === desktop.id), run: () => { if (desktop) void ops.moveFiles(root, all, chosen, desktop.id); } },
       ] },
-      { id: "side", label: "Pinned to the side bar", checked: !!one && kept.includes(one.id), disabled: home || !one || !kindOf(one.type).holds, run: () => { if (one) toggleSide(one); } },
-      { id: "pin", label: "Pinned to the taskbar", icon: "pin", checked: pinned, disabled: home || !one, run: () => { if (one) togglePin(one); } },
+      { id: "side", label: "Pinned to the side bar", checked: !!one && kept.includes(one.id), disabled: guest || !one || !kindOf(one.type).holds, run: () => { if (one) toggleSide(one); } },
+      { id: "pin", label: "Pinned to the taskbar", icon: "pin", checked: pinned, disabled: guest || !one, run: () => { if (one) togglePin(one); } },
       { id: "original", label: "Download the original", icon: "download", disabled: !is("photo") || !one?.photo?.stored.original, run: () => { if (one) download(imageUrl(one.id, "original"), one.name); } }, "-",
       { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: key("remove"), disabled: !free.length, title: why, run: () => { void ops.binFiles(root, chosen); b.clear(); } },
     ] },
     { id: "edit", label: "Edit", entries: [
       { id: "all", label: "Select everything listed", icon: "check", kbd: key("all"), disabled: !b.ids.length, run: () => b.setSel(b.ids) }, { id: "none", label: "Clear the selection", kbd: key("clear"), disabled: none, run: b.clear }, "-",
-      { id: "collect", label: "Group into a collection…", icon: "collection", disabled: home || !photos.length, run: () => void groupInto(root, all, photos).then(b.clear) },
-      { id: "add-to", label: "Add to collection…", icon: "plus", disabled: home || !photos.length, run: () => addToCollection(root, all, photos) },
-      { id: "take-out", label: "Remove from the collection", icon: "arrow-up", disabled: home || !photos.some((x) => collectionOf(x, map)), run: () => void takeOut(root, all, photos).then(b.clear) },
+      { id: "collect", label: "Group into a collection…", icon: "collection", disabled: !photos.length, run: () => void groupInto(root, all, photos).then(b.clear) },
+      { id: "add-to", label: "Add to collection…", icon: "plus", disabled: !photos.length, run: () => addToCollection(root, all, photos) },
+      { id: "take-out", label: "Remove from the collection", icon: "arrow-up", disabled: !photos.some((x) => collectionOf(x, map)), run: () => void takeOut(root, all, photos).then(b.clear) },
       { id: "ungroup", label: "Ungroup", disabled: !is("collection"), run: () => { if (one) void ungroup(root, all, one); } },
     ] },
     { id: "view", label: "View", entries: [

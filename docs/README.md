@@ -48,6 +48,7 @@ Reference documentation for the whole app. Start with [architecture](architectur
 | [features/offline.md](features/offline.md) | The phone and the tablet without a connection: whether the server is there, making a project available offline, the outbox every change of a file goes through, what happens when both sides changed something |
 | [features/phone-app.md](features/phone-app.md) | Phone shell: 5 tabs, gates, pushed screens, header and sync state, Settings hub, shared components |
 | [features/files.md](features/files.md) | Files on the desktop: folders, the Desktop folder, the Files app, desktop icons and selection, the recycle bin |
+| [features/home.md](features/home.md) | The account's Home as a desktop of its own: the places and the way between them, what lives where, one's own apps in a project, settings by scope |
 | [features/desktop.md](features/desktop.md) | The Studio desktop: startup and projects, windows and the side-by-side split, workspaces and task view, taskbar and pins, launcher, the apps, URL and keys, the Gallery (grid/list/map, filters, views) |
 | [shortcuts.md](shortcuts.md) | Every Studio keyboard shortcut, generated from `apps/studio/src/shortcuts.ts` |
 | [features/lights.md](features/lights.md) | Lights: pairing NEEWER and Aputure fixtures and the NEEWER battery over Bluetooth, the connection manager, the synced list (epic #206) |

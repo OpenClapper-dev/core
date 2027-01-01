@@ -3,9 +3,9 @@ import type { BreakdownPlan, BreakdownState, EntryChange, FrameValues, PhotoFram
 import { LocksLeft, pageShown } from "./lockLeft.ts";
 import { main } from "./pages.ts";
 
-export interface Me { user: { id: string; email: string; name: string | null }; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
+export interface Me { user: { id: string; email: string; name: string | null }; /** What the operator gave the account (packages/model, features.ts). */ features: string[]; workspaces: { id: string; name: string; role: WorkspaceRole; personal: boolean }[] }
 export type WorkspaceRole = "owner" | "admin" | "editor" | "viewer";
-export interface Project { id: string; name: string; workspace_id: string; created_at: string; updated_at: string | null; file_count: number; live: LiveUpdates; /** The master timeline: the order of the project's timelines. */ master: string[]; /** The extensions switched on (docs/rewrite/08-extensions.md). */ extensions: string[]; /** What it is about (#426). */ description: string; /** When its picture was set; null: none. */ picture_at: string | null }
+export interface Project { id: string; name: string; workspace_id: string; /** What one is in it. */ role: WorkspaceRole; /** Let into it alone, no member of its workspace. */ outside: boolean; /** Who made it, and switches its extensions. */ created_by: string | null; created_at: string; updated_at: string | null; file_count: number; live: LiveUpdates; /** The master timeline: the order of the project's timelines. */ master: string[]; /** The extensions switched on (docs/rewrite/08-extensions.md). */ extensions: string[]; /** What it is about (#426). */ description: string; /** When its picture was set; null: none. */ picture_at: string | null }
 /** How watchers of a sketch see it change while someone edits it: at once, or every few seconds. */
 export type LiveUpdates = "realtime" | "gradual";
 export interface ServerBuild { version: string; commit: string; instance: string }
@@ -60,7 +60,7 @@ export const send = <T>(method: string, path: string, body?: unknown) =>
 export const fetchServerBuild = () => get<ServerBuild & { ok: true }>("/api/ping");
 
 /** The name the project's naming pattern would give the next file of a type; looking uses up no number. */
-export const nextName = (projectId: string, type: string) => get<{ name: string }>(`/api/projects/${projectId}/next-name?type=${encodeURIComponent(type)}`).then((r) => r.name);
+export const nextName = (root: Root, type: string) => get<{ name: string }>(`/api/${root === "home" ? "home" : `projects/${root.project}`}/next-name?type=${encodeURIComponent(type)}`).then((r) => r.name);
 
 /** Who this browser is, or null when nobody is signed in. */
 export async function fetchMe(): Promise<Me | null> {
@@ -120,7 +120,7 @@ export interface FileUse { id: string; type: string; name: string; internal_of: 
 /** A root of files: a project, or the signed-in person's account home. */
 export type Root = { project: string } | "home";
 export const rootQuery = (r: Root) => (r === "home" ? "home=1" : `project_id=${r.project}`);
-const rootBody = (r: Root) => (r === "home" ? { home: true } : { project_id: r.project });
+export const rootBody = (r: Root) => (r === "home" ? { home: true } : { project_id: r.project });
 
 /** Every live file of a root, internal files too (each list shows them only inside their parent). */
 export const fetchFiles = (r: Root) => get<{ files: FileRec[] }>(`/api/files?${rootQuery(r)}&body=1&refs=1&values=1&internal=1`).then((x) => x.files);

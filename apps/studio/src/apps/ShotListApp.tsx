@@ -20,7 +20,7 @@ import { useRemembered, type BrowserSession } from "../browser";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
 import { FILES, openFile } from "../fileOps";
-import { bin, byId, copyNameOf, create, rename, useRoot } from "../files";
+import { bin, byId, copyNameOf, create, rename, rootOf, useRoot } from "../files";
 import { FilesPanel, type FilesTarget } from "../FilesPanel";
 import { confirm, contextMenu, toast, toastError, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
@@ -39,13 +39,14 @@ import { IdPill, LIGHT_ICON, LightTag, lightLabel, span, type StripItem } from "
 import { useList } from "../shotlist/useList";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 /** Copies a list for the day after: its rows with their durations, everything left again. */
 async function duplicateForNext(f: FileRec): Promise<void> {
   const id = crypto.randomUUID(), { doc } = listOf(f);
   const fresh = { ...doc, date: addDays(doc.date, 1), rows: doc.rows.map((r) => ({ ...r, state: "left" as const })) };
   try {
-    await create({ project: f.project_id! }, "shotlist", { id, name: copyNameOf(f), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown>, refs: shotListRefs(fresh) });
+    await create(rootOf(f), "shotlist", { id, name: copyNameOf(f), container: f.container, body: shotListBody(fresh) as unknown as Record<string, unknown>, refs: shotListRefs(fresh) });
     toast("Duplicated for the day after");
   } catch (e) { toastError(e); }
 }
@@ -67,7 +68,7 @@ export function ShotListApp(p: AppProps) {
 }
 
 function ListFile({ id, ...p }: AppProps & { id: string }) {
-  const { files } = useRoot({ project: p.projectId });
+  const { files } = useRoot(placeRoot(p.projectId));
   const f = files?.find((x) => x.id === id);
   useEffect(() => { p.setTitle(f ? f.name : "Shot list"); p.setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="st-center"><Spinner /></div>;
@@ -173,7 +174,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   const enter = (key: string) => { const r = rowOf(key); if (r.kind === "shot") openShot(r.shot); else setNaming(key); };
   const remove = async () => {
     if (!(await confirm({ title: `Move “${f.name}” to the recycle bin?`, message: "Its shots stay in the project; the list can be restored from the recycle bin for 30 days.", confirmLabel: "Move to the recycle bin", danger: true }))) return;
-    try { await bin({ project: projectId }, [f.id]); close(); } catch (e) { toastError(e); }
+    try { await bin(placeRoot(projectId), [f.id]); close(); } catch (e) { toastError(e); }
   };
 
   // ---- Columns: what an entry carries stands in its place, the shots' own properties are picked in the header row's menu.

@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { hadPreferences, isOlderAnswer, withUnsaved } from "./preferences.ts";
+import { fileType } from "./files.ts";
+import "./types.ts";
 
 const file = (updated_at: string | null, id = "a") => ({ id, created_at: "2026-01-01T00:00:00.000Z", updated_at });
 
@@ -19,4 +21,12 @@ test("what comes from the account leaves the keys changed here and not saved alo
   const theirs = { theme: "dark", keyframeFieldsHidden: ["at"], lensNames: "focal" }, here = { theme: "light", keyframeFieldsHidden: [] as string[], lensNames: "phone" };
   assert.deepEqual(withUnsaved(theirs, here, ["keyframeFieldsHidden"]), { theme: "dark", keyframeFieldsHidden: [], lensNames: "focal" });
   assert.deepEqual(withUnsaved(theirs, here, []), theirs);
+});
+
+test("pins, icons and side pins are kept per place: a project, or Home", () => {
+  const project = "3f2504e0-4f89-41d3-9a0c-0305e82c3301", check = (b: Record<string, unknown>) => fileType("preferences")!.check(b, []);
+  for (const place of [project, "home"]) assert.equal(check({ pins: { [place]: [{ app: "files" }] }, icons: { [place]: { bin: { c: 0, r: 0 } } }, sidePins: { [place]: [project] } }), null);
+  assert.match(check({ pins: { elsewhere: [] } })!, /pins/);
+  assert.equal(check({ startAt: "ask", homeInFiles: true }), null);
+  assert.match(check({ startAt: "nowhere" })!, /startAt/);
 });

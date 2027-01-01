@@ -18,6 +18,7 @@ import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
 import { FileLabel } from "../labels";
 import { labelOf, namesOf, ownNameOf } from "../props";
+import { placeRoot } from "../place";
 
 const CELL = { w: 92, h: 96 };
 const PAD = 12;
@@ -49,13 +50,13 @@ function ShortcutPicker({ files, onPick, close }: { files: readonly FileRec[]; o
 }
 
 /**
- * The desktop's icons: the files of the project's Desktop folder (real files and folders, and
+ * The desktop's icons: the files of the place's Desktop folder (real files and folders, and
  * shortcuts to apps and to files elsewhere) and the recycle bin. Where each icon sits is a
- * preference of the account, per project. `shellMenu` is what the shell adds to the desktop's own
+ * preference of the account, per place. `shellMenu` is what the shell adds to the desktop's own
  * right-click menu.
  */
 export function DesktopIcons({ projectId, shellMenu }: { projectId: string; shellMenu: MenuEntry[] }) {
-  const root: Root = { project: projectId };
+  const root: Root = placeRoot(projectId);
   const { files, bin } = store.useRoot(root);
   const prefs = usePrefs();
   const focused = wm.useFocusedId(), front = wm.useFront();

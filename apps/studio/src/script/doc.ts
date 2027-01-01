@@ -12,6 +12,7 @@ import { toastError } from "../hosts";
 import type { EditLock } from "../lock";
 import { keepScript } from "./rescue";
 import type { ScriptSurface } from "./surface";
+import { placeRoot } from "../place";
 
 /** Saved this long after the last change, and while one goes on writing at least this often. */
 const SAVE_AFTER_MS = 1200, SAVE_AT_LEAST_MS = 8000;
@@ -54,7 +55,7 @@ export function useScriptDoc(f: FileRec, text: ScriptBody, projectId: string, lo
       try {
         await store.saveFile(f.id, { body: b, refs: scriptRefs(b) as { kind: string; to: string }[] }, lock.holder);
         setSaved(waits.current.save ? "changed" : "saved");
-        void store.loadFiles({ project: projectId }, [f.id]);
+        void store.loadFiles(placeRoot(projectId), [f.id]);
       } catch (e) { setSaved("unsaved"); if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); }
     }));
   };

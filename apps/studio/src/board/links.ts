@@ -13,9 +13,10 @@ import * as store from "../files";
 import { toast, toastError } from "../hosts";
 import { labelOf, readerOf, setValues } from "../props";
 import { contentEditor } from "../shots/open";
+import { placeRoot } from "../place";
 
 /** The project's files as they are now. */
-const filesOf = (projectId: string) => store.getRoot({ project: projectId }).files ?? [];
+const filesOf = (projectId: string) => store.getRoot(placeRoot(projectId)).files ?? [];
 const worldOf = (projectId: string): LinkWorld => { const files = filesOf(projectId); return { files: store.byId(files), defs: readerOf(files).defs }; };
 
 // ---------- Words ----------
@@ -86,7 +87,7 @@ async function saveContent(projectId: string, id: string, edit: ContentEdit): Pr
       if (list.join() !== had.join()) await store.saveFile(id, { refs: list.map((to) => ({ kind: "content", to })) }, holder);
       return back;
     });
-  } finally { if (locked) await store.loadFiles({ project: projectId }, [id]); }
+  } finally { if (locked) await store.loadFiles(placeRoot(projectId), [id]); }
 }
 /** Sets values, the files that get the same one together. */
 async function saveValues(projectId: string, values: readonly { file: string; property: string; to: unknown }[]): Promise<void> {

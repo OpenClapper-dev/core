@@ -145,6 +145,10 @@
 .oc-launcher__app:active{background:var(--wash-pressed)}
 .oc-launcher__app:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-launcher__app.is-off{color:var(--text-secondary)}
+.oc-launcher__heading:has(.oc-placemark){display:flex;align-items:center;gap:var(--space-3)}
+.oc-launcher__art{position:relative;line-height:0}
+.oc-launcher__mark{position:absolute;right:-4px;bottom:-4px;box-shadow:0 0 0 1.5px var(--surface-raised)}
+.oc-placemark{flex:none;display:inline-grid;place-items:center;border-radius:50%;background:var(--accent);color:var(--text-on-accent);line-height:0}
 .oc-launcher__off{color:var(--text-secondary);font:var(--weight-medium) var(--font-size-2xs)/1 var(--font-mono)}
 .oc-taskview{position:absolute;inset:0;z-index:var(--z-launcher);display:flex;flex-direction:column;background:var(--bg-desktop);color:var(--text);font:var(--weight-regular) var(--font-size-sm)/1.2 var(--font-sans);outline:0}
 .oc-taskview__desks{flex:none;display:flex;justify-content:center;gap:var(--space-5);padding:var(--space-5);overflow-x:auto;border-bottom:var(--border-w) solid var(--border-window);background:var(--surface-sunken)}
@@ -185,6 +189,8 @@
 .oc-boot__brand{font-size:var(--font-size-xl);font-weight:var(--weight-bold);letter-spacing:-.01em}
 .oc-boot__sub{margin:calc(var(--space-4) * -1) 0 0;color:var(--text-secondary)}
 .oc-boot__list{margin:0 calc(var(--space-4) * -1);border-top:var(--border-w) solid var(--border-divider);border-bottom:var(--border-w) solid var(--border-divider);max-height:200px;overflow:auto}
+.oc-boot__label{list-style:none;padding:var(--space-4) var(--space-4) var(--space-2);color:var(--text-secondary);font:var(--weight-medium) var(--font-size-2xs)/1.3 var(--font-mono)}
+.oc-boot__none{list-style:none;padding:var(--space-3) var(--space-4);color:var(--text-secondary)}
 .oc-boot__foot{display:flex;align-items:center;justify-content:space-between;gap:var(--space-4)}
 .oc-taskbar--left .oc-taskbar__clock,.oc-taskbar--right .oc-taskbar__clock{width:100%;padding:var(--space-2) 0;box-sizing:border-box;font-size:var(--font-size-2xs);line-height:1.3;text-align:center;white-space:normal}
 

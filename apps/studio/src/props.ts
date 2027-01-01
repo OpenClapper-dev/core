@@ -4,6 +4,7 @@ import type { FileRec } from "./api";
 import { inParts } from "./bulk";
 import { create, fixedFolder, getRoot, loadFiles, loadRoot, rootOf, saveBody, saveFile, useRoot } from "./files";
 import { saveInOrder } from "./saving";
+import { placeRoot } from "./place";
 
 /**
  * The project's property catalogue and naming patterns in the Studio (docs/features/properties.md):
@@ -50,7 +51,7 @@ export const labelTip = (f: FileRec): string => [labelOf(f), ownNameOf(f)].filte
 export const namesOf = (f: FileRec): string[] => [labelOf(f), f.name];
 
 export function useCatalogue(projectId: string) {
-  const root = useRoot({ project: projectId });
+  const root = useRoot(placeRoot(projectId));
   const defs = readerOf(root.files).defs as Definition[];
   const patterns = (root.files ?? []).filter((f) => f.type === "naming" && f.body);
   return { files: root.files, defs, patterns, loaded: root.files !== null };
@@ -62,7 +63,7 @@ const settingsOf = (files: readonly FileRec[] | null) => fixedFolder(files ?? []
 export async function createDefinition(projectId: string, files: readonly FileRec[] | null, name: string, def: Omit<PropertyDef, "order">, order?: number): Promise<string> {
   const id = crypto.randomUUID();
   const last = definitionsIn(files).reduce((m, d) => Math.max(m, d.def.order), -1);
-  await create({ project: projectId }, "property", { id, name, container: settingsOf(files), body: { ...def, order: order ?? last + 1 } });
+  await create(placeRoot(projectId), "property", { id, name, container: settingsOf(files), body: { ...def, order: order ?? last + 1 } });
   return id;
 }
 
@@ -95,12 +96,12 @@ export function patternOf(patterns: readonly FileRec[], type: string): { file: F
 /** Saves how a type's files are named (`shownAs` null: by their name): changes its file, or makes one in Settings. In line, so two quick changes do not make two. */
 export const saveNaming = (projectId: string, type: string, change: { pattern?: string; digits?: number; shownAs?: string | null }) =>
   saveInOrder(`naming:${projectId}:${type}`, change, async (c) => {
-    const files = getRoot({ project: projectId }).files;
+    const files = getRoot(placeRoot(projectId)).files;
     const cur = patternOf((files ?? []).filter((f) => f.type === "naming" && f.body), type);
     const shownAs = c.shownAs === undefined ? cur.shownAs : c.shownAs;
     const body = { for: type, pattern: c.pattern ?? cur.pattern, digits: c.digits ?? cur.digits, ...(shownAs ? { shownAs } : {}) };
     if (cur.file) await saveBody(cur.file, body);
-    else await create({ project: projectId }, "naming", { name: `Names of ${type}`, container: settingsOf(files), body });
+    else await create(placeRoot(projectId), "naming", { name: `Names of ${type}`, container: settingsOf(files), body });
   });
 
 /**
@@ -111,5 +112,5 @@ export async function setValues(projectId: string, ids: string[], values: Record
   // In line per property only: values that belong together (a choice and what depends on it) must not arrive as one.
   const line = `values:${ids.join()}:${Object.keys(values).join()}`;
   try { await saveInOrder(line, values, async (v): Promise<void> => { if (ids.length === 1) await api.putValues(ids[0], v); else for (const part of inParts(ids, MAX_BULK)) await api.setValuesOn(part, v); }); }
-  finally { await loadFiles({ project: projectId }, ids); }
+  finally { await loadFiles(placeRoot(projectId), ids); }
 }

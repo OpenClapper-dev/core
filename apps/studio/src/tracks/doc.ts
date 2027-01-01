@@ -14,6 +14,7 @@ import { toastError } from "../hosts";
 import type { EditLock } from "../lock";
 import { renderTracks } from "./render";
 import { looksOf, seenOn, worldOf, type World } from "./shown";
+import { placeRoot } from "../place";
 
 const SAVE_AFTER_MS = 600, PICTURE_AFTER_MS = 2000;
 /** The longer side of the picture and of its thumbnail, in px. */
@@ -67,7 +68,7 @@ export function useTracksDoc(f: FileRec | undefined, projectId: string, world: W
         await store.saveFile(id, { body: b, refs: tracksRefs(b) as { kind: string; to: string }[] }, l.holder);
         setSaved(waits.current.save ? "changed" : "saved");
         const inside = seen.current.files.get(id)?.internal_of;
-        await store.loadFiles({ project: projectId }, [id, ...(inside ? [inside] : [])]);
+        await store.loadFiles(placeRoot(projectId), [id, ...(inside ? [inside] : [])]);
       } catch (e) { setSaved("unsaved"); failed(e); }
     });
   };
@@ -78,7 +79,7 @@ export function useTracksDoc(f: FileRec | undefined, projectId: string, world: W
       if (!id || !l?.held() || !hasClips(b)) return;
       try {
         await storeStage(id, page.current ?? document, b, seen.current, l.holder);
-        await store.loadFiles({ project: projectId }, [id]);
+        await store.loadFiles(placeRoot(projectId), [id]);
       } catch (e) { failed(e); }
     });
   };

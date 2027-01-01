@@ -37,10 +37,10 @@ export async function groupInto(root: Root, files: readonly FileRec[], photos: F
   const list = photos.filter((f) => f.type === "photo");
   if (!list.length) return;
   // Prefilled with the name the pattern gives next (#548); kept as it is, the server names it, so the counter moves only when one is made.
-  const suggested = root === "home" ? "Collection" : await nextName(root.project, "collection").catch(() => "Collection");
+  const suggested = await nextName(root, "collection").catch(() => "Collection");
   const typed = await prompt({ title: "New collection", label: "Name", value: suggested, confirmLabel: "Create" });
   if (!typed?.trim()) return;
-  const name = root !== "home" && typed.trim() === suggested ? undefined : typed.trim();
+  const name = typed.trim() === suggested ? undefined : typed.trim();
   const map = store.byId(files);
   const places = new Set(list.map((f) => { const c = f.container ? map.get(f.container) : undefined; return c?.type === "collection" ? c.container : f.container; }));
   const container = places.size === 1 ? [...places][0] : null;

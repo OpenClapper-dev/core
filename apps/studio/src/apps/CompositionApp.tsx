@@ -20,12 +20,13 @@ import { fileCommands } from "../Frame";
 import { prompt, toast, toastError } from "../hosts";
 import { useEditLock } from "../lock";
 import { usePeople } from "../people";
-import { useProjects } from "../projects";
+import { useLive } from "../projects";
 import { labelOf } from "../props";
 import { useUser } from "../user";
 import * as wm from "../wm/wm";
 import { StartScreen } from "./StartScreen";
-import type { AppProps } from "./registry";
+import { activeExtensions, type AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 const SAVE_AFTER_MS = 700, PICTURE_AFTER_MS = 1500;
 type AnyBody = CompositionBody | TemplateBody;
@@ -46,7 +47,7 @@ async function newFrom(t: FileRec, projectId: string, files: ReadonlyMap<string,
 }
 
 function Start({ win, projectId, setTitle, setRoute }: AppProps) {
-  const root = { project: projectId }, { files } = store.useRoot(root), map = useMemo(() => store.byId(files ?? []), [files]);
+  const root = placeRoot(projectId), { files } = store.useRoot(root), map = useMemo(() => store.byId(files ?? []), [files]);
   const templates = (files ?? []).filter((f) => f.type === "template"), open = (f: FileRec) => wm.setResource(win.id, { type: f.type, id: f.id });
   const from = (t: FileRec) => void newFrom(t, projectId, map).then((f) => { if (f) open(f); });
 
@@ -62,7 +63,7 @@ function Start({ win, projectId, setTitle, setRoute }: AppProps) {
 }
 
 function CompositionView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
-  const id = win.resource?.id ?? "", { files, bin } = store.useRoot({ project: projectId });
+  const id = win.resource?.id ?? "", { files, bin } = store.useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Compositions"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="st-center"><Spinner /></div>;
@@ -73,9 +74,9 @@ function CompositionView({ win, projectId, setTitle, setRoute, focused, close }:
 const bodyOf = (f: Pick<FileRec, "type" | "body">): AnyBody => (isInstance(f.body) ? f.body : { ...(f.type === "template" ? emptyTemplate() : emptyComposition()), ...(f.body as Partial<DrawnBody> | undefined) });
 
 function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; close?: () => void }) {
-  const root = { project: projectId };
+  const root = placeRoot(projectId);
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId), extensions = project?.extensions ?? [], people = usePeople(project?.workspace_id);
+  const liveNow = useLive(projectId), extensions = activeExtensions(), people = usePeople(projectId);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const [body, setBody] = useState(() => bodyOf(f));
   const map = useMemo(() => store.byId(files), [files]), gone = useMemo(() => store.byId(bin), [bin]);
@@ -88,7 +89,7 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
   const [remote, setRemote] = useState<Draft | null>(null), [saved, setSaved] = useState<SavedState>("saved");
   const page = useRef<Document | null>(null), waits = useRef<{ save?: ReturnType<typeof setTimeout>; picture?: ReturnType<typeof setTimeout> }>({}), under = useRef<Promise<unknown>>(Promise.resolve());
   const lock = useEditLock(f, nameOf, (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => flush(),
-    { realtime: project?.live === "realtime", onRemote: (d) => show(bodyOf({ type: f.type, body: d.body })), onDraft: setRemote });
+    { realtime: liveNow === "realtime", onRemote: (d) => show(bodyOf({ type: f.type, body: d.body })), onDraft: setRemote });
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); };
   const inTurn = (fn: () => Promise<void>) => (under.current = (api.goingAway() ? Promise.resolve() : under.current).then(fn));
   const save = () => {

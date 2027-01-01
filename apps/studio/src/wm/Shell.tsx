@@ -3,22 +3,26 @@ import { createPortal } from "preact/compat";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { BootClapper, Button, Desktop, Dialog, EmptyState, PanelsOutContext, ProjectPicker, SignIn, Spinner, useView, ViewContext } from "@openclapper/design";
 import { ApiError } from "../api";
-import { appDef, launch, extensionOn, setActiveExtensions } from "../apps/registry";
+
+import { appDef, launch, extensionOn, homeExtensions, setActiveExtensions, worksHere } from "../apps/registry";
+import { FirstHome } from "./FirstHome";
+import { makeProject } from "./placeMenu";
 import { NeedsExtension } from "./NeedsExtension";
 import { ShortcutList } from "../apps/SettingsApp";
 import { clearFiles } from "../files";
 import { openDefaultFolder } from "../fileOps";
 import { drawLeftBehind } from "../composition/pictures";
-import { contextMenu, Hosts, prompt, toastError, type MenuEntry } from "../hosts";
+import { contextMenu, Hosts, toast, type MenuEntry } from "../hosts";
 import { startRowKeys } from "../rowKeys";
 import { envOf, useInstance } from "../instance";
 import { bind, useKeys } from "../keys";
 import { eachPage, main, type Page } from "../pages";
-import { forgetPrefs, loadPrefs, taskbarOf, usePrefs } from "../prefs";
-import { setProjectId, useProjectId } from "../project";
-import { clearProjects, loadProjects, saveProject, useProjects } from "../projects";
+import { forgetPrefs, loadPrefs, taskbarOf, usePrefs, usePrefsState } from "../prefs";
+import { HOME, isHome } from "../place";
+import { lastPlace, setProjectId, switchProject, useProjectId } from "../project";
+import { clearProjects, loadProjects, refreshProjects, useProjects } from "../projects";
 import { THEMES, setTheme, useTheme } from "../theme";
-import { boot, signIn, signOut, useUser } from "../user";
+import { boot, featuresOf, signIn, signOut, useUser } from "../user";
 import { requestClose, setCloser } from "./closeGuards";
 import { DesktopIcons } from "./DesktopIcons";
 import * as desktopState from "./desktopState";
@@ -35,17 +39,18 @@ import { TaskView } from "./TaskView";
 import { Window } from "./Window";
 import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
+import { placeRoot } from "../place";
 
 // The keys of a detached panel are its window's.
 setFocusSource(() => wm.ownerOf(wm.getFocusedId()));
 
-/** The project whose desktop the wm store holds right now; saves go there. */
+/** The place whose desktop the wm store holds right now; saves go there. */
 let desktopOf: string | null = null;
 wm.subscribe(() => { if (desktopOf) desktopState.save(desktopOf, wm.snapshot()); });
 
 /**
- * Swap the wm store to a project's desktop: write out the old one, restore the new one as it was
- * left (windows of apps this build does not know are dropped; min sizes come from the registry).
+ * Swap the wm store to a place's desktop: write out the old one, restore the new one as it was
+ * left (windows of apps this build does not know, or that do not work there, are dropped; min sizes come from the registry).
  */
 function showDesktop(projectId: string) {
   closeOsWindows();
@@ -53,7 +58,8 @@ function showDesktop(projectId: string) {
   desktopOf = projectId;
   const stored = desktopState.load(projectId);
   // A restored window opens where it was: its route (a tab, a folder) is read back as its launch state.
-  if (stored) wm.hydrate({ ...stored, windows: stored.windows.filter((w) => appDef(w.app)).map((w) => { if (w.panel) return w; const def = appDef(w.app)!; return { ...w, min: def.minSize, state: w.route ? def.fromRoute?.(w.route).state : undefined }; }) });
+  const here = (app: string) => { const d = appDef(app); return !!d && worksHere(d); };
+  if (stored) wm.hydrate({ ...stored, windows: stored.windows.filter((w) => here(w.app)).map((w) => { if (w.panel) return w; const def = appDef(w.app)!; return { ...w, min: def.minSize, state: w.route ? def.fromRoute?.(w.route).state : undefined }; }) });
   else wm.reset();
 }
 
@@ -120,16 +126,38 @@ function ShellBody() {
   return <div className="st-root"><SignIn env={envOf(instance)} error={wrong ?? undefined} loading={busy} onSubmit={(v) => void submit(v)} /><Hosts /></div>;
 }
 
-/** Loads the projects, asks for one when none is chosen, then shows that project's desktop. */
+/**
+ * Loads the projects and shows the desktop of a place (#748): the one this tab was in before a reload, else where the
+ * person wants to start: the place used last, Home, or asked each time. Home also when the place is out of reach.
+ */
 function SignedIn() {
   const { list, error } = useProjects();
   const projectId = useProjectId();
   const user = useUser();
   const instance = useInstance();
-  const valid = list && projectId && list.some((p) => p.id === projectId) ? projectId : null;
-  const [ready, setReady] = useState<string | null>(null);
+  const prefs = usePrefs(), settled = !["local", "loading"].includes(usePrefsState());
+  const reached = (id: string | null): id is string => isHome(id) || !!list?.some((p) => p.id === id);
+  const valid = list && reached(projectId) ? projectId : null;
+  const [ready, setReady] = useState<string | null>(null), [asks, setAsks] = useState(false);
 
   useEffect(() => { clearProjects(); clearFiles(); void loadProjects(); }, []);
+  // The start, once it is known what the person wants and what they reach; later, a place that is out of reach gives way to Home.
+  useEffect(() => {
+    if (!list || valid || asks || !settled) return;
+    if (projectId) { setProjectId(HOME); toast("The project you were in is gone, or you do not reach it any more", { tone: "info" }); return; }
+    if (prefs.startAt === "ask") { setAsks(true); return; }
+    const last = lastPlace();
+    setProjectId(prefs.startAt === "last" && reached(last) ? last : HOME);
+  }, [list, valid, asks, settled]);
+  // What one reaches changes without one's doing: looked at again when the Studio is.
+  useEffect(() => {
+    const look = () => {
+      if (main.document.visibilityState !== "visible") return;
+      void refreshProjects().then((came) => { for (const p of came) toast(`You were added to ${p.name}`, { tone: "success", action: { label: "Open", onClick: () => void switchProject(p.id) } }); });
+    };
+    main.document.addEventListener("visibilitychange", look);
+    return () => main.document.removeEventListener("visibilitychange", look);
+  }, []);
   useEffect(() => {
     if (!valid) return;
     const first = ready === null;
@@ -141,7 +169,7 @@ function SignedIn() {
   useEffect(() => (ready ? startRouteBridge() : undefined), [!!ready]);
   useEffect(startRowKeys, []);
   useEffect(() => (ready ? startOsWindows() : undefined), [!!ready]);
-  useStartUp(!list ? (error ? "over" : "Projects") : !valid ? "over" : ready === valid ? "clap" : "Desktop");
+  useStartUp(!list ? (error ? "over" : "Projects") : asks && !valid ? "over" : ready && ready === valid ? "clap" : "Desktop");
   useEffect(() => {
     const flush = () => { const as = beforeQuit(); if (as && desktopOf) desktopState.save(desktopOf, as); desktopState.flush(); };
     main.addEventListener("pagehide", flush);
@@ -150,18 +178,13 @@ function SignedIn() {
 
   if (!list) return <Boot>{error ? <EmptyState icon="cloud-off" title="Could not load" action={<Button onClick={() => void loadProjects()}>Try again</Button>}>{error}</EmptyState> : <Spinner />}</Boot>;
   if (!valid) {
+    if (!asks) return <Boot><Spinner /></Boot>;
     const me = user.status === "signed-in" ? user.me : null;
     const wsName = (id: string) => me?.workspaces.find((w) => w.id === id)?.name ?? "";
-    const create = async () => {
-      const name = await prompt({ title: "New project", label: "Name", confirmLabel: "Create" });
-      if (!name) return;
-      try { setProjectId((await saveProject(crypto.randomUUID(), name)).id); }
-      catch (e) { if (e instanceof ApiError && e.status === 409 && typeof e.body.existing_id === "string") setProjectId(e.body.existing_id); else toastError(e); }
-    };
     return (
       <div className="st-root">
-        <ProjectPicker env={envOf(instance)} user={me?.user.name ?? me?.user.email} projects={list.map((p) => ({ id: p.id, name: p.name, meta: `${wsName(p.workspace_id)} · ${p.file_count} file${p.file_count === 1 ? "" : "s"}` }))}
-          onPick={setProjectId} onNew={() => void create()} onSignOut={() => void signOut()} />
+        <ProjectPicker home={{ id: HOME, name: "Home", meta: "Yours alone" }} env={envOf(instance)} user={me?.user.name ?? me?.user.email} projects={list.map((p) => ({ id: p.id, name: p.name, meta: [wsName(p.workspace_id), `${p.file_count} file${p.file_count === 1 ? "" : "s"}`].filter(Boolean).join(" · ") }))}
+          onPick={setProjectId} onNew={() => void makeProject()} onSignOut={() => void signOut()} />
         <Hosts />
       </div>
     );
@@ -199,6 +222,7 @@ function SurfaceView({ surface, projectId, icons }: { surface: string; projectId
           {overlay === "sheet" && <Dialog fixed data-overlay className="st-sheet" title="Keyboard shortcuts" onClose={closeOverlay}><ShortcutList /></Dialog>}
         </>}>
         {!icons && <ExtraGround />}
+        {icons && isHome(projectId) && <FirstHome />}
         <div ref={area} className="st-windows" />
         <SplitGrip surface={surface} />
       </Desktop>
@@ -240,9 +264,9 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
   const [theme] = useTheme();
   // How Highlight marks what a search found: on the root element, so menus and dialogs in the body follow it too.
   useEffect(() => eachPage(({ view }) => { view.document.documentElement.dataset.match = prefs.searchMark; }), [prefs.searchMark]);
-  const { list } = useProjects();
-  // The project's extensions decide which apps are offered (set before the taskbar and the windows render).
-  setActiveExtensions(list?.find((p) => p.id === projectId)?.extensions ?? []);
+  const { list } = useProjects(), features = featuresOf(useUser());
+  // The project's extensions decide which apps are offered, at home the account's features (set before the taskbar and the windows render).
+  setActiveExtensions(isHome(projectId) ? homeExtensions(features) : list?.find((p) => p.id === projectId)?.extensions ?? []);
   // A closed window fades first (the frame's own animation), then leaves the store.
   const [closing, setClosing] = useState<string[]>([]);
   // Pictures that show a composition as it was: drawn again once the project has been open for a moment.
@@ -261,8 +285,8 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
     palette: () => openOverlay("palette"),
     sheet: () => openOverlay("sheet"),
     goFiles: open("files"),
-    goMedia: () => openDefaultFolder({ project: projectId }, "photo"),
-    goProject: open("settings", { tab: "general" }),
+    goMedia: () => openDefaultFolder(placeRoot(projectId), "photo"),
+    goProject: open("settings", { tab: isHome(projectId) ? "projects" : "general" }),
     goSettings: open("settings"),
   }));
   useKeys(bind("wm", {

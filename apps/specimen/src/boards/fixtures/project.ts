@@ -11,7 +11,7 @@ const id = (n: number) => `5e1d0c4a-0b0a-4d00-8000-${String(n).padStart(12, "0")
 
 export const PROJECT: Project = {
   id: id(1), name: "Harbour film", workspace_id: id(2), created_at: at, updated_at: at, file_count: 8, live: "gradual",
-  master: [], extensions: [], description: "A short film at the old harbour: two nights, one day.", picture_at: null,
+  master: [], extensions: [], description: "A short film at the old harbour: two nights, one day.", picture_at: null, role: "owner", outside: false, created_by: null,
 };
 
 const ref = (kind: RefKind, to: string, data: Record<string, unknown> | null = null): FileRef => ({ kind, to, data });

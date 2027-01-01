@@ -4,6 +4,7 @@ export * from "./Desktop";
 export * from "./EnvMarker";
 export * from "./FileTile";
 export * from "./Launcher";
+export * from "./PlaceMark";
 export * from "./ProjectPicker";
 export * from "./SignIn";
 export * from "./TaskView";

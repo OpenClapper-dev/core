@@ -1,21 +1,22 @@
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, EnvMarker, Launcher, Taskbar as Bar, TaskbarButton, TaskbarClock, insertAt, moved, useDropTargets, useView, viewOf, type Dragged } from "@openclapper/design";
-import { appDef, apps, appSlate, launch } from "../apps/registry";
+import { appDef, apps, appSlate, homeApps, launch, worksHere } from "../apps/registry";
 import { count } from "../count";
 import { lookOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
-import { byKey, contextMenu, toast, type MenuEntry } from "../hosts";
+import { byKey, contextMenu, type MenuEntry } from "../hosts";
 import { envOf, useInstance } from "../instance";
 import { samePin, setPrefs, taskbarOf, usePrefs, type Pin } from "../prefs";
-import { switchProject } from "../project";
-import { useProjects } from "../projects";
+import { isHome, placeRoot } from "../place";
+import { usePlaceName } from "../projects";
 import { THEMES, THEME_LABEL, useTheme } from "../theme";
 import { signOut, useUser } from "../user";
 import { barWindows } from "./barWindows";
 import { requestClose } from "./closeGuards";
 import { askScreens, bringHere, canOpen, closeOsWindow, mayAskScreens, newOsWindow, reopen } from "./osWindows";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
+import { placeMenu } from "./placeMenu";
 import { windowMenu, WinIcon } from "./Window";
 import { keyFor, tip } from "../shortcuts";
 import * as wm from "./wm";
@@ -29,7 +30,7 @@ function useClock(): string {
   return t;
 }
 
-/** What a project's taskbar starts with. */
+/** What a place's taskbar starts with. */
 export const DEFAULT_PINS: Pin[] = [{ app: "files" }, { app: "settings" }];
 const pinId = (p: Pin) => ("app" in p ? `app:${p.app}` : `file:${p.file}`);
 
@@ -64,7 +65,7 @@ export function osWindowMenu(): MenuEntry[] {
 /**
  * The taskbar of a surface, on any edge: the launcher, the task view, the pins, the windows (`barWindows`:
  * as a rule those of this desktop that stand here),
- * then project, Search, theme, account and clock. A single-window app's pin and its window are one
+ * then Search, theme, account and clock. The place one is in stands beside the launcher, and its menu is the way to another (#748). A single-window app's pin and its window are one
  * button; every window of an app with one window per file or folder has a button of its own (#426),
  * and pins and buttons are reordered by dragging, each among themselves. An extra OS window's bar has the
  * launcher, the task view, the pins, its own windows and Search; project, theme, account and clock are the main one's.
@@ -82,14 +83,13 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   const noteOf = (w: Win) => (w.desk !== active ? desks.find((d) => d.id === w.desk)?.name : w.surface !== surface ? wm.surfaceName(w.surface) : undefined);
   const withPins = !extra || rule.extraPins;
   const [theme, setTheme] = useTheme();
-  const { list } = useProjects();
-  const user = useUser();
+  const user = useUser(), placeIs = usePlaceName(projectId);
   const instance = useInstance();
   const clock = useClock();
-  const { files } = store.useRoot({ project: projectId });
+  const { files } = store.useRoot(placeRoot(projectId));
   const fileMap = store.byId(files ?? []);
   // A pin whose app this build does not have, or whose file is gone, is not shown (it comes back with it).
-  const pins = pinsOf(projectId, prefs.pins).filter((p) => ("app" in p ? appDef(p.app) : !files || fileMap.has(p.file)));
+  const pins = pinsOf(projectId, prefs.pins).filter((p) => ("app" in p ? appDef(p.app) && worksHere(appDef(p.app)!) : !files || fileMap.has(p.file)));
   // Two groups in the bar (#709): the apps, then the files.
   const appPins = pins.filter((p) => "app" in p), filePins = pins.filter((p) => "file" in p);
   const pinned = (app: string) => appPins.some((p) => p.app === app);
@@ -148,14 +148,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
     onDrop: (d, e, bar) => { const order = [...filePins]; order.splice(indexAt(bar, e), 0, ...newPins(d).map((id) => ({ file: id }))); setPins(projectId, prefs.pins, [...appPins, ...order]); },
   });
 
-  const projects = list ?? [];
-  const project = projects.find((p) => p.id === projectId);
-  const projectMenu = (e: MouseEvent) => contextMenu(below(e), [
-    { heading: "Project" },
-    ...projects.map((p): MenuEntry => ({ id: p.id, label: p.name, checked: p.id === projectId ? true : undefined, icon: "reel", run: () => { if (p.id !== projectId) void switchProject(p.id).then((ok) => ok && toast(`Now working on ${p.name}`)); } })),
-    { separator: true },
-    { id: "manage", label: "Manage projects…", icon: "settings", run: () => { launch({ app: "settings", state: { tab: "projects" } }); } },
-  ]);
+
   const me = user.status === "signed-in" ? user.me.user : null;
   const userMenu = (e: MouseEvent) => me && contextMenu(below(e), [
     { heading: me.name ? `${me.name} · ${me.email}` : me.email },
@@ -202,8 +195,9 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   return (
     <>
       <Bar edge={prefs.taskbarEdge} align={prefs.taskbarAlign} launcherOpen={launcherOpen} onLauncher={() => openOverlay(launcherOpen ? null : "launcher")}
-        leading={<TaskbarButton icon="task-view" label={`${tip("Task view", "wm", "taskView")} · ${desks.find((d) => d.id === active)?.name ?? ""}`} active={overlay === "taskview"} count={desks.length > 1 ? desks.findIndex((d) => d.id === active) + 1 : undefined}
-          onClick={() => openOverlay(overlay === "taskview" ? null : "taskview")} onContextMenu={deskMenu} />}
+        leading={<>{!extra && !hide.has("project") && <TaskbarButton className="oc-task st-placebutton" icon={isHome(projectId) ? "home" : "reel"} label={`Switch place · ${placeIs}`} aria-haspopup="menu" onClick={(e) => contextMenu(below(e), placeMenu(projectId))}>{placeIs}</TaskbarButton>}
+          <TaskbarButton icon="task-view" label={`${tip("Task view", "wm", "taskView")} · ${desks.find((d) => d.id === active)?.name ?? ""}`} active={overlay === "taskview"} count={desks.length > 1 ? desks.findIndex((d) => d.id === active) + 1 : undefined}
+          onClick={() => openOverlay(overlay === "taskview" ? null : "taskview")} onContextMenu={deskMenu} /></>}
         onPinMove={(from, to) => setPins(projectId, prefs.pins, [...moved(appPins, from, to), ...filePins])} onFileMove={(from, to) => setPins(projectId, prefs.pins, [...appPins, ...moved(filePins, from, to)])}
         onTaskOrder={wm.reorder} onForward={wm.focus} onTaskClose={(id) => void requestClose(id)} onGroupMenu={onGroupMenu} rule={rule} holds={(d) => rule.hold && !!ops.FILES.in(d)} onContextMenu={barMenu}
         pinAt={pinAt} groupProps={withPins ? pinTarget : undefined} onTask={onTask} onTaskMenu={onTaskMenu}
@@ -220,7 +214,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
         </>}
         {!extra && env !== "production" && <EnvMarker env={env} className="st-env" />}
         {!extra && canOpen && !hide.has("windows") && <TaskbarButton icon="external" label="OS windows" count={shown.size || undefined} onClick={(e) => contextMenu(below(e), osWindowMenu().slice(1))} />}
-        {!extra && !hide.has("project") && <TaskbarButton icon="reel" label={`Switch project · ${project?.name ?? ""}`} onClick={projectMenu}>{project?.name ?? "—"}</TaskbarButton>}
+
         {!hide.has("search") && <TaskbarButton icon="search" label={tip("Search", "global", "palette")} onClick={() => openOverlay("palette")} />}
         {!extra && !hide.has("theme") && <TaskbarButton icon={theme === "auto" ? "desktop" : theme === "light" ? "sun" : "moon"} label={`${THEME_LABEL[theme]} (click for ${next === "auto" ? "the system's" : next})`} onClick={() => setTheme(next)} />}
         {!extra && !hide.has("account") && <TaskbarButton icon="user" label={me ? `Account · ${me.email}` : "Account"} onClick={userMenu} />}
@@ -230,6 +224,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
         <div className="st-launcher" data-overlay data-edge={prefs.taskbarEdge} data-align={prefs.taskbarAlign} onPointerDown={(e) => { if (e.target === e.currentTarget) closeOverlay(); }}>
           <Launcher apps={apps().filter((a) => a.tier !== "extension").map((a) => ({ id: a.id, label: a.name, glyph: a.glyph, color: a.color }))}
             extensions={apps().filter((a) => a.tier === "extension").map((a) => ({ id: a.id, label: a.name, glyph: a.glyph, color: a.color }))}
+            from={{ label: "From your Home", mark: "home", apps: homeApps().map((a) => ({ id: a.id, label: a.name, glyph: a.glyph, color: a.color })) }}
             onOpen={(id) => { closeOverlay(); launch({ app: id }); }}
             onMenu={(id, e) => contextMenu(e, [
               { id: "open", label: "Open", icon: "external", run: () => { closeOverlay(); launch({ app: id }); } },

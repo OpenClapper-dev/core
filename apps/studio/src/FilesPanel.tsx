@@ -15,7 +15,7 @@ import * as store from "./files";
 import { contextMenu, toast } from "./hosts";
 import { bind, keysIn } from "./keys";
 import { withPhotos } from "./picking";
-import { useProjects } from "./projects";
+import { usePlaceName } from "./projects";
 import { PropertySections } from "./propertyEditors";
 import { labelOf, ownNameOf, readerOf } from "./props";
 import { Pic } from "./shots/Pic";
@@ -24,6 +24,7 @@ import { keyFor } from "./shortcuts";
 import { coverOf } from "./shots/progression";
 import { worldOf } from "./tracks/shown";
 import { Player } from "./tracks/StageView";
+import { isHome, placeRoot } from "./place";
 
 /** One place files go to: a content list, a progression, a timeline. */
 export interface FilesTarget {
@@ -78,7 +79,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   const [folder, setFolder] = useRemembered<string | null>(`${keep}.folder.${projectId}`, useMemo(() => { const type = targets[0]?.takes[0] ?? "", at = defaultFolderOf(files, type); return at && files.some((f) => f.type === type && f.container === at.id) ? at.id : null; }, []));
   const [tree, setTree] = useRemembered(`${keep}.tree`, !alone && !columns);
   const [size, setSize] = useRemembered(`${keep}.preview`, 300);
-  const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";
+  const project = usePlaceName(projectId);
   const map = useMemo(() => store.byId(files), [files]);
   const at = folder ? map.get(folder) : undefined, here = at && kindOf(at.type).holds ? at.id : null;
   const main = targets[0];
@@ -120,7 +121,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     return !n ? null : t.again ? <Badge key={t.id} count title={`${n} × ${isIn(t)}`}>{n}×</Badge> : <span key={t.id} className="st-used" role="img" aria-label={isInUp(t)} title={isInUp(t)}><Icon name="check" size={12} /></span>;
   };
   const b = useBrowser({
-    root: { project: projectId }, keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], tag, session, onOpen: enter,
+    root: placeRoot(projectId), keep, columns: keep, offer, folder: here, about: about.id, ready, visible: columns ?? [], tag, session, onOpen: enter,
     mark: (f) => (f.type === "folder" ? null : <>
       {targets.map((t) => usedMark(t, f))}
       {fresh(mainOf(f), [f]).length > 0 && <Button size="sm" variant="quiet" icon="plus" label={mainOf(f).act ? `${mainOf(f).act}: ${labelOf(f)}` : `Add ${labelOf(f)} to ${mainOf(f).where}`} disabled={disabled} data-nodrag onDblClick={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); add(mainOf(f), [f]); }} />}
@@ -162,7 +163,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     <div className="st-filespanel" tabIndex={-1} onKeyDown={keys}>
       <FileBrowser {...b.listing} item={item} empty={empty} tools={b.tools} views={<>{b.groupMenu}{b.collectionSwitch}{b.viewSwitch()}</>}
         frame={{ kind: "panel", places: tree, onPlaces: setTree, previewSize: size, onPreviewSize: setSize, scroll: session.current!.scroll }}
-        places={<Places><Tree nodes={[{ id: "root", label: project, icon: "reel", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} /></Places>}
+        places={<Places><Tree nodes={[{ id: "root", label: project, icon: isHome(projectId) ? "home" : "reel", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} /></Places>}
         path={{ items: [{ id: "root", label: project }, ...path.map((f) => ({ id: f.id, label: labelOf(f) }))], onNavigate: (id) => go(id === "root" ? null : id) }}
         inspector={shown.length ? <Preview key={shown.map((f) => f.id).join()} b={b} shown={shown} wide={tree || !!alone} projectId={projectId} targets={targets} disabled={disabled} alone={alone} fresh={fresh} used={usedOf} add={add} /> : null}
         status={<>{count(b.items.length, "file")}{b.scope}{takes && <> · {takes}</>}{b.sel.length > 1 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />

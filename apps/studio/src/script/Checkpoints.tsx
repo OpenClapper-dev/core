@@ -25,7 +25,8 @@ export function Checkpoints({ f, list, load, editing, looking, naming, onNaming,
   naming: string | null; onNaming: (id: string | null) => void;
   onLook: (c: Checkpoint | null) => void; onBack: (c: Checkpoint) => void; onSet: () => void;
   /** Opens the review of what a checkpoint would change in the project. */
-  onBreak: (c: Checkpoint) => void;
+  /** Absent at home: a script is broken down in a project. */
+  onBreak?: (c: Checkpoint) => void;
   /** Takes the last breakdown back. */
   onUndo: () => void; who: (id: string | null) => string;
 }) {
@@ -37,7 +38,7 @@ export function Checkpoints({ f, list, load, editing, looking, naming, onNaming,
   if (!list) return <div className="st-center"><Spinner /></div>;
   if (!list.length) return <EmptyState icon="flag" title="No checkpoints yet" action={editing ? <Button size="sm" variant="primary" icon="flag" onClick={onSet}>Set a checkpoint</Button> : undefined}>A checkpoint keeps the script as it is now, to go back to, and to break down.</EmptyState>;
   const menu = (c: Checkpoint, e: MouseEvent) => contextMenu(e, [
-    { id: "break", label: "Break down…", icon: "files", run: () => onBreak(c) },
+    onBreak && { id: "break", label: "Break down…", icon: "files", run: () => onBreak(c) },
     c.last && { id: "undo", label: "Undo its breakdown…", icon: "undo", run: onUndo },
     { separator: true },
     { id: "look", label: "Look at it", icon: "eye", run: () => onLook(c) },
@@ -58,7 +59,7 @@ export function Checkpoints({ f, list, load, editing, looking, naming, onNaming,
             <small>{c.name || c.auto ? `${showMoment(c.created_at)} · ` : ""}{who(c.created_by)}</small>
             {c.broken_down && <span title={showMoment(c.broken_down)}><Badge tone={c.last ? "accent" : "neutral"} icon="files">{c.last ? "Broken down last" : "Broken down"}</Badge></span>}
           </span>
-          {n === 0 && naming !== c.id && !c.last && <Button size="sm" onClick={(e) => { e.stopPropagation(); onBreak(c); }}>Break down</Button>}
+          {onBreak && n === 0 && naming !== c.id && !c.last && <Button size="sm" onClick={(e) => { e.stopPropagation(); onBreak(c); }}>Break down</Button>}
           <Button size="sm" variant="quiet" icon="more" label={`More for ${checkpointLabel(c)}`} onClick={(e) => { e.stopPropagation(); menu(c, e); }} />
         </li>
       ))}

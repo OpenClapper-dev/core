@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { readExif, readoutOf, takenAt, type Exif } from "@openclapper/model";
-import { ApiError, send, type Root } from "./api";
+import { ApiError, rootBody, send, type Root } from "./api";
 import * as store from "./files";
 import { main } from "./pages";
 
@@ -127,7 +127,7 @@ async function run(j: Job): Promise<void> {
       // The bitmap is already upright (createImageBitmap applies the EXIF orientation): its size is the photo's as shown.
       const width = bmp.width, height = bmp.height;
       await send("PUT", `/api/photos/${j.id}`, {
-        project_id: j.root === "home" ? null : j.root.project, origin: "import", media_type: j.file.type, width, height, name: j.name, container: j.container, internal_of: j.inside,
+        ...rootBody(j.root), origin: "import", media_type: j.file.type, width, height, name: j.name, container: j.container, internal_of: j.inside,
         taken_at: takenAt(exif) ?? (j.file.lastModified ? new Date(j.file.lastModified).toISOString() : undefined), exif, readout: readoutOf(exif),
       });
       j.step = 1;

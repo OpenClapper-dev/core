@@ -34,6 +34,7 @@ import { keyFor } from "../shortcuts";
 import { asCompositions, makeInstance, placing, type Placing } from "./placing";
 import { partUis, withPart } from "./partUi";
 import { circleIn, drawingOf, fitted, instanceName, instancesOf, PLACES, placesOf, sizeText, type Files } from "./read";
+import { placeRoot } from "../place";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT }, ZOOM = { min: 0.02, max: 8 } as const;
 const EVERYWHERE = { x: -1e6, y: -1e6, w: 2e6, h: 2e6 };
@@ -336,7 +337,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zoneSizes: { left: 440, right: 340 }, panels: dock }}
       status={<>{count(drawn, "drawn object")}{nested > 0 && <> · {count(nested, "composition")}</>}{added.map((a) => a.status && <> · {a.status}</>)} · {sizeText(whole)}{isTemplate && <> · {count(instances.length, "instance")}</>}{draw.ids.length > 0 && <> · <strong>{draw.ids.length} selected</strong></>}{props.status}</>}>
       {gone ? (
-        <EmptyState icon="warning" title="Its template is missing" action={inst.of && bin.has(inst.of) ? <Button size="sm" icon="undo" onClick={() => void restoreFiles({ project: projectId }, [bin.get(inst.of!)!]).catch(toastError)}>Restore “{labelOf(bin.get(inst.of)!)}”</Button> : undefined}>{inst.of && bin.has(inst.of) ? "It is in the recycle bin. What is set here is kept." : "It was deleted for good, and the drawing with it."}</EmptyState>
+        <EmptyState icon="warning" title="Its template is missing" action={inst.of && bin.has(inst.of) ? <Button size="sm" icon="undo" onClick={() => void restoreFiles(placeRoot(projectId), [bin.get(inst.of!)!]).catch(toastError)}>Restore “{labelOf(bin.get(inst.of)!)}”</Button> : undefined}>{inst.of && bin.has(inst.of) ? "It is in the recycle bin. What is set here is kept." : "It was deleted for good, and the drawing with it."}</EmptyState>
       ) : (
         <div ref={view.fit} className={cx("bd-view dr-view", inst && "is-instance", drops.over === "surface" && "is-drop")} onClick={pick} {...view.props} {...onto}>
           <div className="bd-zero" style={{ transform: `translate(${view.view.x}px, ${view.view.y}px) scale(${z})`, "--inv": 1 / z }}>

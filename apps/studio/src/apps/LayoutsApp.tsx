@@ -27,6 +27,7 @@ import { usePanels } from "../panels";
 import { useAppView } from "../prefs";
 import { sendLink, usePhoneLink } from "../phoneLink";
 import { activeExtensions, extensionOn, type AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 /** A control on its way to a place in a bar. */
 const CONTROL = dragKind<ControlId>("layout-control");
@@ -147,7 +148,7 @@ function Editor({ id, file, layouts, devices, onPick, projectId, rows, list, nam
   // ---------- The preview: the device's camera with the bars around the picture ----------
   // The device shown: the one picked for the preview, else the one showing the live preview, else the one the layout is designed for.
   const dev = devices.find((d) => d.id === (asDevice || (previewing ? phone?.id : null) || body.device));
-  const project = store.useRoot({ project: projectId });
+  const project = store.useRoot(placeRoot(projectId));
   const presets = presetsIn(project.files ?? []);
   const preset = presets.find((p) => p.id === withPreset);
   const db = (dev?.body ?? {}) as DeviceBody;

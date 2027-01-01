@@ -13,10 +13,11 @@ import { useBar } from "../Frame";
 import { contextMenu, type MenuEntry } from "../hosts";
 import { bind, useKeys } from "../keys";
 import { usePanels } from "../panels";
-import { useProjects } from "../projects";
+import { usePlaceName } from "../projects";
 import { keyFor } from "../shortcuts";
 import * as wm from "../wm/wm";
 import { appFor, appSlate, launch } from "./registry";
+import { placeRoot } from "../place";
 
 const changed = (f: FileRec) => f.updated_at ?? f.created_at;
 
@@ -41,8 +42,8 @@ export function StartScreen({ winId, projectId, type, also = [], setTitle, setRo
   /** What the app adds to the menu of one file. */
   more?: (f: FileRec) => MenuEntry[];
 }) {
-  const root: Root = { project: projectId }, kind = kindOf(type), app = appFor(type)?.id ?? "", plural = kind.plural.toLowerCase();
-  const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";
+  const root: Root = placeRoot(projectId), kind = kindOf(type), app = appFor(type)?.id ?? "", plural = kind.plural.toLowerCase();
+  const project = usePlaceName(projectId);
   const [panels, setPanels, resetPanels] = usePanels(app, { right: { tabs: ["info"] } }, "start");
   const [busy, setBusy] = useState(false);
   const { files } = store.useRoot(root);

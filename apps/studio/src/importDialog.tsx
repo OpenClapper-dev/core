@@ -8,9 +8,10 @@ import type { Root } from "./api";
 import { fileSlate } from "./fileKinds";
 import { FolderTree } from "./fileOps";
 import * as store from "./files";
+import { rootKey } from "./files";
 import { endTaskToast, openDialog, taskToast, toast } from "./hosts";
 import { batchProgress, forgetBatch, importBatch, onUploads, refusalOf, retryUploads, useBatch, type BatchFileState } from "./media";
-import { useProjects } from "./projects";
+import { usePlaceName } from "./projects";
 import { labelOf } from "./props";
 
 const bytes = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
@@ -48,10 +49,10 @@ interface Picked { key: number; file: File; url: string | null; why: string | nu
 
 function ImportDialog({ root, files, container: asked, close }: { root: Root; files: File[]; container: string | null; close: () => void }) {
   const [container, setContainer] = useState(asked), [choosing, setChoosing] = useState<string | null>(null);
-  const all = store.useRoot(root).files ?? [], into = container ? all.find((f) => f.id === container) : undefined, rootLabel = useProjects().list?.find((p) => root !== "home" && p.id === root.project)?.name ?? "Project";
+  const all = store.useRoot(root).files ?? [], into = container ? all.find((f) => f.id === container) : undefined, rootLabel = usePlaceName(rootKey(root));
   /** Where they go, with the folder's icon. */
-  const where = <span className="st-name">{into ? <AppIcon {...fileSlate(into)} size={20} /> : <Icon name="reel" size={20} />}<strong>{into ? labelOf(into) : rootLabel}</strong></span>;
-  const chosen = choosing === null || choosing === "root" ? null : all.find((f) => f.id === choosing) ?? null, no = placementError(fileType("photo")!, chosen && { type: chosen.type, fixed: chosen.fixed }, "project");
+  const where = <span className="st-name">{into ? <AppIcon {...fileSlate(into)} size={20} /> : <Icon name={root === "home" ? "home" : "reel"} size={20} />}<strong>{into ? labelOf(into) : rootLabel}</strong></span>;
+  const chosen = choosing === null || choosing === "root" ? null : all.find((f) => f.id === choosing) ?? null, no = placementError(fileType("photo")!, chosen && { type: chosen.type, fixed: chosen.fixed }, root === "home" ? "home" : "project");
   // Thumbnails straight from the files (object URLs), each revoked when it is taken out or the dialog goes.
   const [picked, setPicked] = useState<Picked[]>(() => files.map((file, key) => { const why = refusalOf(file); return { key, file, why, url: why ? null : URL.createObjectURL(file) }; }));
   const urls = useRef(picked.map((p) => p.url));

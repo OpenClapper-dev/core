@@ -25,7 +25,7 @@ type Show = "changes" | "conflicts" | "all";
 
 /** The state of a review: the comparison, the choices, and applying it. Null while none is open. */
 export function useReview(f: FileRec, files: FileRec[], last: Breakdown | null | undefined, on: Reviewing | null, onDone: (a: Applied) => void) {
-  const root = { project: f.project_id! }, bin = store.useRoot(root).bin;
+  const root = store.rootOf(f), bin = store.useRoot(root).bin;
   const [choices, setChoices] = useState<Choices>({}), [show, setShow] = useState<Show>("changes"), [busy, setBusy] = useState(false), [problems, setProblems] = useState<{ text: string; list: Problem[] } | null>(null);
   // The text the last breakdown was made from; null when there is none, or its checkpoint is gone.
   const [was, setWas] = useState<{ of: string | null; body: ScriptBody | null } | null>(null);

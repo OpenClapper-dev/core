@@ -7,18 +7,23 @@ import { THEMES, useTheme, type Theme } from "../theme";
 import * as store from "../files";
 import { Frame } from "../Frame";
 import { useProjects } from "../projects";
+import { isHome } from "../place";
+import { featuresOf, useUser } from "../user";
 import { AccountPage, useWorkspaceList, WorkspacePage, WorkspacesPage } from "./AccountPage";
 import { PROJECT_TABS, ProjectPage, type ProjectTab } from "./ProjectApp";
 import { usePropertiesView } from "./project/graph/view";
 import { TaskbarPage } from "./TaskbarPage";
-import { appSlate, type AppProps } from "./registry";
+import { appSlate, launch, YOUR_PAGES, type AppProps } from "./registry";
 import type { ResourceRef } from "../wm/wm";
+import { placeRoot } from "../place";
 
 const TABS = ["appearance", "files", "taskbar", "account", "shortcuts", "about", "workspaces", ...PROJECT_TABS] as const;
 /** A fixed page, or one workspace's page (`ws:<id>`). */
 type Tab = (typeof TABS)[number] | `ws:${string}`;
 const isTab = (v: unknown): v is Tab => typeof v === "string" && (TABS.includes(v as (typeof TABS)[number]) || v.startsWith("ws:"));
 const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", shortcuts: "Keyboard shortcuts", about: "About", general: "General", customizations: "Customizations", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", projects: "All projects" };
+/** The entry of a project's Settings that opens one's own. */
+const YOURS = "yours";
 /** A settings page file's page, as a tab (#426: one file per page; "project" is the General page). */
 const PAGE_TAB: Record<string, Tab> = { general: "general", properties: "properties", naming: "naming", customizations: "customizations", extensions: "extensions", appearance: "appearance", files: "files", taskbar: "taskbar", account: "account", shortcuts: "shortcuts" };
 
@@ -36,15 +41,17 @@ export function ShortcutList() {
 }
 
 /**
- * Settings (docs/rewrite/09-shells.md, #426): the person's pages (appearance, files, taskbar, account, shortcuts),
- * the project's (Project, properties, naming patterns, extensions) and all projects. Each page is a
- * file in its root's Settings folder; opening one (or a property, a naming pattern, the preferences)
- * shows its page here.
+ * Settings (docs/rewrite/09-shells.md, #426), by scope (#748): in a project the project's pages (General, properties, naming
+ * patterns, extensions with the feature) and the way to one's own; at home one's own (appearance, files, taskbar, account,
+ * shortcuts), the workspaces and all projects, which a project shows in a window of its own ("Your settings", the app
+ * `yours`). Each page is a file in its root's Settings folder; opening one (or a property, a naming pattern, the
+ * preferences) shows its page.
  */
 export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
-  const st = win.state as { tab?: string; open?: ResourceRef } | undefined;
+  const st = win.state as { tab?: string; open?: ResourceRef } | undefined, own = win.app === "yours" || isHome(projectId), first: Tab = own ? "appearance" : "general";
+  const fits = (t: Tab | null): t is Tab => !!t && (YOUR_PAGES.includes(t) || t.startsWith("ws:")) === own;
   const asked = st?.tab;
-  const { files } = store.useRoot({ project: projectId });
+  const { files } = store.useRoot(placeRoot(projectId));
   const home = store.useRoot("home");
   const tabOf = (r: ResourceRef | null): Tab | null => {
     if (!r) return null;
@@ -54,33 +61,37 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
     const f = [...(files ?? []), ...(home.files ?? [])].find((x) => x.id === r.id);
     return PAGE_TAB[(f?.body as { page?: string } | undefined)?.page ?? ""] ?? null;
   };
-  const named = (): Tab => tabOf(st?.open ?? null) ?? (isTab(asked) ? asked : "appearance");
+  const named = (): Tab => { const t = tabOf(st?.open ?? null) ?? (isTab(asked) ? asked : first); return fits(t) ? t : first; };
   const [tab, setTab] = useState<Tab>(named);
   // Launched again (a link, a page file opened): the page it names, or the first one; a file's page once the files are there.
   useEffect(() => { if (win.stateSeq) setTab(named()); }, [win.stateSeq]);
-  useEffect(() => { const t = tabOf(st?.open ?? null); if (t) setTab(t); }, [!!files, !!home.files]);
+  useEffect(() => { const t = tabOf(st?.open ?? null); if (fits(t)) setTab(t); }, [!!files, !!home.files]);
   const project = useProjects().list?.find((p) => p.id === projectId);
   const wsList = useWorkspaceList();
   const wsOpen = tab.startsWith("ws:") ? wsList.list?.find((w) => w.id === tab.slice(3)) : undefined;
   const titleOf = (t: Tab) => (t === "general" ? project?.name ?? "Project" : t.startsWith("ws:") ? wsOpen?.name ?? "Workspace" : TITLE[t as (typeof TABS)[number]]);
-  useEffect(() => { setTitle(`Settings · ${titleOf(tab)}`); setRoute(tab === "appearance" ? "" : tab); }, [tab, project?.name, wsOpen?.name]);
+  const title = `${win.app === "yours" ? "Your settings" : "Settings"} · ${titleOf(tab)}`;
+  useEffect(() => { setTitle(title); setRoute(tab === first ? "" : tab); }, [tab, title]);
   const [theme, setTheme] = useTheme();
   const prefs = usePrefs();
   const saved = usePrefsState();
-  const instance = useInstance();
-  const sections: { label: string; items: { id: string; label: string; icon: IconName }[] }[] = [
+  const instance = useInstance(), granted = featuresOf(useUser()).length > 0;
+  const sections: { label: string; items: { id: string; label: string; icon: IconName }[] }[] = own ? [
         { label: "You", items: [{ id: "appearance", label: "Appearance", icon: "palette" }, { id: "files", label: "Files", icon: "folder" }, { id: "taskbar", label: "Taskbar", icon: "taskbar" }, { id: "account", label: "Account", icon: "user" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "about", label: "About", icon: "info" }] },
         { label: "Workspaces", items: [{ id: "workspaces", label: "All workspaces", icon: "users" }, ...(wsList.list ?? []).map((w) => ({ id: `ws:${w.id}`, label: w.name, icon: (w.personal ? "user" : "users") as "user" | "users" }))] },
-        { label: "This project", items: [{ id: "general", label: "General", icon: "reel" }, { id: "properties", label: "Properties", icon: "tag" }, { id: "naming", label: "Naming patterns", icon: "edit" }, { id: "extensions", label: "Extensions", icon: "extension" }, { id: "customizations", label: "Customizations", icon: "sliders" }] },
-        { label: "All projects", items: [{ id: "projects", label: "Projects", icon: "files" }] },
+        { label: "Projects", items: [{ id: "projects", label: "All projects", icon: "files" }] },
+      ] : [
+        { label: project?.name ?? "This project", items: [{ id: "general", label: "General", icon: "reel" }, { id: "properties", label: "Properties", icon: "tag" }, { id: "naming", label: "Naming patterns", icon: "edit" }, ...(granted ? [{ id: "extensions", label: "Extensions", icon: "extension" as const }] : []), { id: "customizations", label: "Customizations", icon: "sliders" }] },
+        { label: "Yours", items: [{ id: YOURS, label: "Your settings", icon: "home" }] },
       ];
+  const go = (id: string) => { if (id === YOURS) launch({ app: "yours" }); else setTab(id as Tab); };
   const properties = usePropertiesView();
-  const pages = sections.map((x): Command => (x.items.length === 1 ? { id: `page-${x.items[0].id}`, label: x.items[0].label, button: false, run: () => setTab(x.items[0].id as Tab) } : { id: `pages-${x.label}`, label: x.label, button: false, value: tab, pick: (t) => setTab(t as Tab), options: x.items.map((i) => ({ value: i.id, label: i.label })) }));
+  const pages = sections.map((x): Command => (x.items.length === 1 ? { id: `page-${x.items[0].id}`, label: x.items[0].label, button: false, run: () => go(x.items[0].id) } : { id: `pages-${x.label}`, label: x.label, button: false, value: tab, pick: (t) => setTab(t as Tab), options: x.items.map((i) => ({ value: i.id, label: i.label })) }));
   const note = <p className="st-note">{saved === "unsaved" ? "Not saved to your account yet: the server could not be reached. It is kept in this browser and saved when it answers again." : "Saved with your account. Window layouts stay with this browser."}</p>;
   return (
-    <Frame app="settings" slate={appSlate("settings")} name={`Settings · ${titleOf(tab)}`} menus={[{ id: "view", label: "View", entries: tab === "properties" ? [...properties.entries, ...pages] : pages }]}><SettingsLayout value={tab} onChange={(id) => setTab(id as Tab)} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
+    <Frame app={win.app} slate={appSlate("settings")} name={title} menus={[{ id: "view", label: "View", entries: tab === "properties" ? [...properties.entries, ...pages] : pages }]}><SettingsLayout value={tab} onChange={go} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
       sections={sections}>
-      {(PROJECT_TABS as readonly string[]).includes(tab) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} properties={properties} />}
+      {(PROJECT_TABS as readonly string[]).includes(tab) && (tab !== "extensions" || granted) && <ProjectPage tab={tab as ProjectTab} winId={win.id} projectId={projectId} properties={properties} />}
       {tab === "appearance" && (
         <>
           <SettingsGroup title="Theme">
@@ -98,6 +109,9 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
           <SettingsGroup title="Media">
             <FormField label="Collection mark"><span><Segmented label="Collection mark" value={prefs.collectionMark} onChange={(v) => setPrefs({ collectionMark: v as typeof prefs.collectionMark })} options={[{ value: "bar", label: "Bar below" }, { value: "barleft", label: "Bar left" }, { value: "dot", label: "Dot" }, { value: "frame", label: "Frame" }]} /></span></FormField>
           </SettingsGroup>
+          <SettingsGroup title="Start">
+            <FormField label="When the Studio starts" hint="A page that is loaded again stays where it was."><span><Segmented label="When the Studio starts" value={prefs.startAt} onChange={(v) => setPrefs({ startAt: v as typeof prefs.startAt })} options={[{ value: "last", label: "The place used last" }, { value: "home", label: "Home" }, { value: "ask", label: "Ask" }]} /></span></FormField>
+          </SettingsGroup>
           <SettingsGroup title="Desktop">
             <Switch checked={prefs.binOnDesktop} onChange={(v) => setPrefs({ binOnDesktop: v })}>Recycle bin on the desktop</Switch>
           </SettingsGroup>
@@ -107,9 +121,12 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
         <>
           {note}
           <SettingsGroup title="New files">
-            <FormField label="Made or imported at the top of a project" hint="What is made inside a folder stays there.">
-              <span><Segmented label="New files at the top of a project" value={prefs.newAtTop ? "top" : "default"} onChange={(v) => setPrefs({ newAtTop: v === "top" })} options={[{ value: "default", label: "Go to their default folder" }, { value: "top", label: "Stay at the top" }]} /></span>
+            <FormField label="Made or imported at the top" hint="Of a project or of your Home. What is made inside a folder stays there.">
+              <span><Segmented label="New files at the top" value={prefs.newAtTop ? "top" : "default"} onChange={(v) => setPrefs({ newAtTop: v === "top" })} options={[{ value: "default", label: "Go to their default folder" }, { value: "top", label: "Stay at the top" }]} /></span>
             </FormField>
+          </SettingsGroup>
+          <SettingsGroup title="In a project">
+            <Switch checked={prefs.homeInFiles} onChange={(v) => setPrefs({ homeInFiles: v })}>Show Home under the project's folders</Switch>
           </SettingsGroup>
         </>
       )}
