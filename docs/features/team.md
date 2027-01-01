@@ -69,3 +69,16 @@ Where it shows (`team/Needs.tsx`):
 - **The crew** by department in the job list's order (or by name) with position, name, phone and e-mail; **the cast** on a page of its own with role, name, contact, the agency and its phone; **the extras** under it if they are asked for. The project, the title and the day stand on top of every page, its number and "Confidential: for the team of this production only." below. Paper is white in both themes.
 - **Options**: which groups, which columns, portraits, the title, A4 or Letter, the order. They are kept for the project, in the body of its settings page "General" (`crewList`), so everybody prints the same list; who may only look at the project changes them for the moment.
 - Who is in no group is on no list; the dialog says how many that are.
+
+## On the phone and the tablet: the Team tab (`apps/mobile/src/apps/Team.tsx`, `src/team/`)
+
+A tab a device can be given (Settings › Tabs on the device, or Devices in the Studio); a new device does not have it. It works in a project only.
+
+- **A contact list** by department with the portrait, what somebody is, and a **call button in every row**. The filter of the groups stands above it, a search looks through names and every value. The plus makes a person, in the group that is shown, and opens the form.
+- **A person**: the portrait, the position, **Call** and **E-mail**, then what is filled in, in its sections; "Show … more, not set" adds the rest. A tap on a number opens the dialler with it, on an address the mail app: nothing is called or sent by itself. A device without such an app says so.
+- **The pencil** opens the touch form that shots, sets and locations have too: the name, the photos (the first one is the portrait) and the properties. Periods are entered in a sheet, with the phone's date and time pickers. Changing the group or the department clears what no longer fits below it at once, as the server does.
+- **A tablet** shows the list and the person side by side.
+- **Without a connection** all of it works: the list is the project's own copy, every change goes through the [outbox](offline.md).
+- **A shot's sheet** in a [shot list](shot-list.md) names its characters with who plays them, and its extras.
+
+The properties for people are added in the Studio; the crew list is printed there.

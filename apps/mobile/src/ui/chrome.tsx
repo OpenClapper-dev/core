@@ -100,7 +100,7 @@ export function Badge({ n, stuck, accent }: { n: number; stuck?: boolean; accent
 }
 
 /** A setting as a 64 dp row: label (dim) over the value (bold; a placeholder when empty), an error line, a chevron. */
-export function FieldRow({ icon, label, value, placeholder = "Not set", error, warning, onPress, trailing }: { icon?: IconName; label: string; value: string | null | undefined; placeholder?: string; error?: string | null; warning?: string | null; onPress?: () => void; trailing?: ReactNode }) {
+export function FieldRow({ icon, label, value, placeholder = "Not set", lines = 2, error, warning, onPress, trailing }: { icon?: IconName; label: string; value: string | null | undefined; placeholder?: string; /** How many lines of the value show. */ lines?: number; error?: string | null; warning?: string | null; onPress?: () => void; trailing?: ReactNode }) {
   const s = useStyles();
   const { c } = useTheme();
   const empty = !value;
@@ -110,7 +110,7 @@ export function FieldRow({ icon, label, value, placeholder = "Not set", error, w
       {icon && <View style={{ width: 24, alignItems: "center" }}><Icon name={icon} color={error ? c.danger : c.text} /></View>}
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={s.fieldLabel}>{label}</Text>
-        <Text style={[s.fieldValue, empty && s.fieldEmpty]} numberOfLines={2}>{empty ? placeholder : value}</Text>
+        <Text style={[s.fieldValue, empty && s.fieldEmpty]} numberOfLines={lines}>{empty ? placeholder : value}</Text>
         {!!error && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
             <Icon name="error" size={16} color={c.danger} />

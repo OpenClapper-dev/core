@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { allowedOptions, definitionError, fitValue, fold, matchesSearch, matchingValue, matchRanges, optionId, patternProblems, renderName, STARTERS, valueError, type PropertyDef } from "./properties.ts";
+import { allowedOptions, definitionError, fitValue, fold, matchesSearch, matchingValue, matchRanges, optionId, patternProblems, renderName, STARTERS, valueError, withDependents, type PropertyDef } from "./properties.ts";
 import { valueText } from "./values.ts";
 
 const PARENT = "0b8e5e3e-6f3a-4c1e-9a2b-1c2d3e4f5a6b";
@@ -51,6 +51,14 @@ test("a dependent choice offers what its parent's value allows", () => {
   assert.equal(valueError(station, "nolle", "u4"), null);
   assert.ok(valueError(station, "nolle", "u1"));
   assert.equal(fitValue(station, "nolle", "u1"), null, "a parent change clears what no longer fits");
+});
+
+test("a choice that changed takes what depends on it along, to the end of the chain", () => {
+  const on = (property: string, map: Record<string, string[]>, ...ids: string[]): PropertyDef => ({ field: "choice", options: ids.map((id) => ({ id, label: id, color: 0 })), attached: [], order: 0, dependsOn: { property, map } });
+  const defs = [{ id: "c", def: on("b", { x: ["p"], y: ["q"] }, "p", "q") }, { id: "b", def: on("a", { u1: ["x"], u4: ["y", "x"] }, "x", "y") }, { id: "a", def: line }], values = { a: "u4", b: "y", c: "q" };
+  assert.deepEqual(withDependents(defs, values, "a", "u1"), { a: "u1", b: null, c: null });
+  assert.deepEqual(withDependents(defs, { ...values, b: "x", c: "p" }, "a", "u1"), { a: "u1" });
+  assert.deepEqual(withDependents(defs, values, "c", null), { c: null });
 });
 
 test("fitting a value to a changed definition keeps what still fits", () => {

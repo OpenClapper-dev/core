@@ -5,6 +5,7 @@ import "./Media";
 import "./Sketches";
 import "./Boards";
 import "./Places";
+import "./Team";
 import "./ShotList";
 import "./Setup";
 import "./Uploads";

@@ -18,7 +18,7 @@ import { FilesScreen } from "./Files";
 import { appOf } from "./registry";
 
 /** The app each type opens in. */
-const APP: Record<string, string> = { shot: "shots", set: "sets", location: "locations", sketch: "sketch", board: "board" };
+const APP: Record<string, string> = { shot: "shots", set: "sets", location: "locations", person: "team", sketch: "sketch", board: "board" };
 
 /**
  * What an app of one type opens on, as the Studio's start screens (#573, #597): its files changed last, a search
