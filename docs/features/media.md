@@ -23,11 +23,11 @@ On the phone: Media and import in [phone app](phone-app.md#media-srcappsmediatsx
 - **Where an upload stands** shows as a badge on its tile and its row: waiting, preview sent (the original follows), stuck. A step the server refuses as wrong stays stuck; anything else (no connection, a server error) is tried again by itself, waiting longer each time. The status bar counts running and stuck uploads, with Try again and Remove. Closing the page while uploads run asks first.
 - The name of a new photo is the file's name without its extension (naming patterns come with step B4).
 
-## Photos in Files (`apps/FilesApp.tsx`, quick access "Photos", route `#/files/photos[/<folderId>]`)
+## Photos in Files (`apps/FilesApp.tsx`)
 
-The one file browser, set to photos ([09 · shells](../rewrite/09-shells.md)). Everything of [Files](files.md) holds (clicking and selecting, the properties panel, context menus, keys, panels); in addition:
+The [default folder](files.md#default-folders) Photos, the folders in it and every collection ([09 · shells](../rewrite/09-shells.md)). Everything of [Files](files.md) holds (clicking and selecting, the properties panel, context menus, keys, panels); in addition:
 
-- **Side bar:** the folders that hold photos or collections, All photos, Collections, Not in a collection, and each collection with its count. It starts with the folders, or with All photos when that was used last.
+- **Photos elsewhere** in the project are found with the filter (Type: Photo), which lists them with the folder they are in.
 - **Cards** (the default) and **list**; sorted by time taken, newest first (or by name). A collection sits among the photos by its newest photo.
 - **A collection is one stacked tile** that can be **scrubbed**: moving the pointer across it shows each photo in turn under a red line, with "n / count" in the corner. The switch next to the views spreads collections out into their photos ([files](files.md)).
 - **The collection mark:** a photo of a collection carries its colour, drawn as a bar below (the default), a bar to the left, a dot or a thin frame (a stack's tiles behind take the colour too). How it is drawn is a preference of the account (Settings › Appearance › Media). The list shows the collection as a coloured tag.

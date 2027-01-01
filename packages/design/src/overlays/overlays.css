@@ -5,6 +5,8 @@
 .oc-menu__item:focus-visible{outline:0;box-shadow:var(--ring-inset)}
 .oc-menu__item--danger{color:var(--danger)}
 .oc-menu__item:disabled{color:var(--text-disabled);pointer-events:none}
+/* One that says why it is off is pointed at, and does nothing. */
+.oc-menu__item:disabled[title]{pointer-events:auto;cursor:default;background:transparent}
 .oc-menu__item[aria-checked="true"]{font-weight:var(--weight-bold)}
 .oc-menu__slot{flex:none;width:16px;height:16px}
 .oc-menu__label{flex:1}

@@ -176,7 +176,7 @@ export function useTracksEditor(o: EditorInput) {
     const os: DrawObject[] = one_ ? [shapeAt(one_, middle)] : objects.filter((x) => ids.includes(x.id)).map(({ clip: _c, locked: _l, ...x }) => { const c = clipOf(doc.now(), x.id)!, view = viewOf(c, shown(c)); return { ...x, locked: false, ...(view ? { file: c.file, view } : {}) }; });
     const g = gathered(os, STAGE_PX, stage), body_: DrawnBody = { objects: g.objects.map((x) => toStore(toEdit(x), BOARD_REACH)) };
     try {
-      const f = await store.create({ project: o.projectId }, "composition", { name, container: null, body: body_ as unknown as Record<string, unknown>, refs: compositionRefs(body_) as { kind: string; to: string }[] });
+      const f = await store.create({ project: o.projectId }, "composition", { name, body: body_ as unknown as Record<string, unknown>, refs: compositionRefs(body_) as { kind: string; to: string }[] });
       const id_ = newClip(), from = Math.min(...cs.map((c) => c.at)), end = Math.max(...cs.map(endOf)), first = body_.objects[0], base = { id: id_, kind: "file" as const, file: f.id };
       command((b) => {
         if (one_) return patchClip(b, one_.id, ({ drawn: _d, name: _n, ...c }) => ({ ...c, ...base, mid: [first.x + first.w / 2, first.y + first.h / 2] }));

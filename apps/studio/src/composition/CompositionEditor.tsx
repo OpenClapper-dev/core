@@ -329,7 +329,7 @@ export function CompositionEditor(props: CompositionEditorProps) {
     ...(inst ? [] : [{ ...tools, entries: [...tools.entries, "-" as const, ...added.map((a) => a.adds)] }]),
   ];
   return (
-    <Frame app="composition" slate={fileSlate(f)} name={f.name} onRename={props.onRename} menus={menus}
+    <Frame app="composition" file={f} slate={fileSlate(f)} name={f.name} onRename={props.onRename} menus={menus}
       lock={<>{inst && <Badge icon="template">Instance of “{template ? labelOf(template) : "Missing file"}”</Badge>}<LockControl what={what} {...access} /></>} saved={<SavedMark state={props.saved} />}
       bar={drawBar(false, inst ? [] : [...added.flatMap((a) => a.adds?.id ?? []), BAR_GAP, "snap"])}
       options={locked || inst ? undefined : <DrawOptions draw={draw} />}

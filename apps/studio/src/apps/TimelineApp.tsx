@@ -7,7 +7,7 @@ import "../timeline/timeline.css";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { BAR_GAP, AppIcon, Badge, Banner, Button, cx, dockCollapse, dockShow, EmptyState, Icon, LockControl, PropertyList, PropertySection, SavedMark, Spinner, type CommandMenu, type DockLayout, type DockPanel } from "@openclapper/design";
 import { DrawOptions } from "@openclapper/draw";
-import { allClips, chaptersOf, lengthOf, type Clip, type TracksBody } from "@openclapper/model";
+import { allClips, chaptersOf, lengthOf, placeBeside, type Clip, type TracksBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec, FileUse } from "../api";
 import type { BrowserSession } from "../browser";
@@ -115,7 +115,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   const drawOn = async (c: Clip, photo: FileRec) => {
     try {
       const id = crypto.randomUUID(), inside = photo.container ? map.get(photo.container) : undefined;
-      await api.createFile({ project: projectId }, id, { type: "sketch", container: inside?.type === "collection" ? inside.container : photo.container, ...sketchOn(photo) });
+      await api.createFile({ project: projectId }, id, { type: "sketch", container: placeBeside(map, inside?.type === "collection" ? inside.container : photo.container, "sketch"), ...sketchOn(photo) });
       await store.loadRoot({ project: projectId });
       ed.showIn(c.id, id); setEditing(id);
     } catch (e) { toastError(e); }
@@ -183,7 +183,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
     tk.clip, tk.playback,
   ];
   return (
-    <Frame app="timeline" slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.holder)} menus={menus}
+    <Frame app="timeline" file={f} slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.holder)} menus={menus}
       lock={<LockControl what="timeline" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await doc.flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
       saved={readonly ? undefined : <SavedMark state={doc.saved} />}
       bar={["undo", "redo", "stage-zoom-out", "stage-fit", "stage-zoom-in", BAR_GAP, "stage", "master"]}

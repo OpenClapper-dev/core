@@ -284,6 +284,13 @@ body.wm-gesture { user-select: none; }
 /* The import dialog (#521): the photos as they are on the computer, then how far each one is. */
 .st-import.oc-dialog { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 64px); }
 .st-import .oc-dialog__body { display: grid; gap: var(--space-4); align-content: start; }
+.st-place { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); height: 100%; margin-left: auto; padding: 0 var(--space-3); border: 0; border-radius: var(--radius-xs); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+@media (hover: hover) { .st-place:hover { background: var(--wash-hover); color: var(--text); } }
+.st-place:active { background: var(--wash-pressed); }
+.st-place:focus-visible { outline: 0; box-shadow: var(--ring-inset); }
+.st-import__into { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--text-secondary); }
+.st-import__into strong { color: var(--text); }
+.st-name__at { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .st-import__sum { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); color: var(--text); }
 .st-import__grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--space-4); }
 .st-import__grid li { position: relative; display: grid; gap: var(--space-2); min-width: 0; }

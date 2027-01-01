@@ -1,16 +1,23 @@
 // A Studio window's frame (docs/design.md, "Windows"): the design system's `AppFrame`, with the buttons of its bar as the
 // account has them, and what every file's File menu holds.
 import { useContext, useLayoutEffect, useState } from "preact/hooks";
-import { AppFrame, RENAME, WindowBarContext, type AppFrameProps, type BarChoice, menuEntries, rowCommands, type Command, type CommandEntry } from "@openclapper/design";
-import { nameCheck } from "./fileOps";
+import { AppFrame, AppIcon, RENAME, WindowBarContext, type AppFrameProps, type BarChoice, menuEntries, rowCommands, type Command, type CommandEntry, type CommandMenu } from "@openclapper/design";
+import type { FileRec } from "./api";
+import { fileSlate } from "./fileKinds";
+import { moveFilesTo, nameCheck, showInFiles } from "./fileOps";
+import * as store from "./files";
 import { contextMenu, menuAt } from "./hosts";
 import { getPrefs, setPrefs, usePrefs } from "./prefs";
+import { useProjects } from "./projects";
+import { labelOf } from "./props";
 
 export interface FrameProps extends Omit<AppFrameProps, "toolbar"> {
   /** The app's id: its bar is kept under it. An editor in the phone app has a bar of its own, kept apart. */
   app: string;
   /** The buttons the bar starts with: ids of commands, in their order, `BAR_GAP` before those at the right. */
   bar?: readonly string[];
+  /** The project's file the window shows: its status bar says where it lies, and its File menu moves it (#746). */
+  file?: FileRec;
   /** The context menu of the rows of the window's list (`useRowMenu`); `rename` edits the name in the row. */
   rows?: RowMenu & { rename?: () => void };
 }
@@ -35,7 +42,20 @@ export function useRowMenu(): RowMenu {
   const [asked, setAsked] = useState<RowMenu["asked"]>(null);
   return { asked, open: (e, select) => { e.preventDefault(); select(); setAsked({ at: menuAt(e), done: false }); } };
 }
-export function Frame({ app, bar = [], rows, ...frame }: FrameProps) {
+/** Where the open file lies, at the end of the status bar; a click shows it in Files. */
+function Place({ f }: { f: FileRec }) {
+  const files = store.useRoot(store.rootOf(f)).files ?? [], at = f.container ? files.find((x) => x.id === f.container) : undefined;
+  return <button type="button" className="st-place" title="Show in Files" onClick={() => showInFiles(f, store.byId(files))}>{at ? <><AppIcon {...fileSlate(at)} size={16} />In {labelOf(at)}</> : "At the top of the project"}</button>;
+}
+/** The File menu with "Move to…", after Rename and Duplicate. */
+const withMove = (menus: readonly CommandMenu[], move: () => void): CommandMenu[] => menus.map((m) => {
+  const isAt = (id: string) => m.entries.findIndex((e) => typeof e === "object" && !!e && "id" in e && e.id === id), after = Math.max(isAt(RENAME), isAt("duplicate"));
+  return m.id !== "file" || after < 0 ? m : { ...m, entries: [...m.entries.slice(0, after + 1), { id: "move-to", label: "Move to…", icon: "folder", run: move }, ...m.entries.slice(after + 1)] };
+});
+export function Frame({ app, bar = [], rows, file, ...given }: FrameProps) {
+  // What is internal to another file lies in no folder; a page in the phone app has no Files beside it.
+  const own = useContext(WindowBarContext) && file?.project_id && !file.internal_of ? file : null, project = useProjects().list?.find((p) => p.id === own?.project_id)?.name ?? "Project";
+  const frame = !own ? given : { ...given, status: <>{given.status}<Place f={own} /></>, menus: withMove(given.menus, () => { const root = store.rootOf(own); moveFilesTo(root, store.getRoot(root).files ?? [], [own], project); }) };
   const asked = rows?.asked;
   useLayoutEffect(() => { if (asked && !asked.done) { asked.done = true; contextMenu(asked.at, menuEntries(rowCommands(frame.menus, rows?.rename))); } }, [asked]);
   return <AppFrame checkName={nameCheck} {...frame} toolbar={useBar(app, bar)} />;

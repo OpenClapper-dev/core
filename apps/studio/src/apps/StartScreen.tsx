@@ -16,7 +16,6 @@ import { usePanels } from "../panels";
 import { useProjects } from "../projects";
 import { keyFor } from "../shortcuts";
 import * as wm from "../wm/wm";
-import { entryOf } from "./FilesApp";
 import { appFor, appSlate, launch } from "./registry";
 
 const changed = (f: FileRec) => f.updated_at ?? f.created_at;
@@ -42,7 +41,7 @@ export function StartScreen({ winId, projectId, type, also = [], setTitle, setRo
   /** What the app adds to the menu of one file. */
   more?: (f: FileRec) => MenuEntry[];
 }) {
-  const root: Root = { project: projectId }, kind = kindOf(type), app = appFor(type)?.id ?? "", entry = entryOf(type), plural = kind.plural.toLowerCase();
+  const root: Root = { project: projectId }, kind = kindOf(type), app = appFor(type)?.id ?? "", plural = kind.plural.toLowerCase();
   const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";
   const [panels, setPanels, resetPanels] = usePanels(app, { right: { tabs: ["info"] } }, "start");
   const [busy, setBusy] = useState(false);
@@ -59,8 +58,8 @@ export function StartScreen({ winId, projectId, type, also = [], setTitle, setRo
   const create = async (type: string) => {
     setBusy(true);
     b.setQ("");
-    const f = await b.naming.make(root, type, null);
-    if (f) b.selectOnly(f.id);
+    const f = await b.naming.make(root, type);
+    if (f) { b.selectOnly(f.id); ops.landed(f); }
     setBusy(false);
   };
   const remove = (list: FileRec[]) => { void ops.binFiles(root, list); b.clear(); };
@@ -108,7 +107,8 @@ export function StartScreen({ winId, projectId, type, also = [], setTitle, setRo
     { id: "edit", label: "Edit", entries: [{ id: "all", label: "Select everything listed", icon: "check", kbd: keyFor("start", "all"), disabled: !b.ids.length, run: () => b.setSel(b.ids) }] },
     { id: "view", label: "View", entries: [...b.viewCommands(), "-",
       { id: "search", label: "Search", icon: "search", kbd: keyFor("start", "search"), button: false, run: () => b.search.current?.querySelector("input")?.focus() },
-      entry && { id: "browse", label: "Browse in Files", icon: "folder-open", button: { text: true }, run: () => { launch({ app: "files", state: { entry } }); } }] },
+      // All of them wherever they lie: Files with the types as its filter.
+      { id: "browse", label: "Browse in Files", icon: "folder-open", button: { text: true }, run: () => { launch({ app: "files", state: { types: [type, ...also] } }); } }] },
   ];
   /** How many of each type there are, where the app lists more than one. */
   const each = [type, ...also].map((t) => { const k = kindOf(t), m = mine.filter((f) => f.type === t).length; return count(m, k.label.toLowerCase(), k.plural.toLowerCase()); }).join(" · ");

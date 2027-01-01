@@ -304,7 +304,7 @@ export function SketchEditor(props: SketchEditorProps) {
   return (
     <div ref={root} className={cx("sk", props.hosted && "sk--hosted")}>
       <div className="sk-work">
-        <Frame app="sketch" className="sk-editor" slate={fileSlate(around.f)} name={around.f.name} onRename={props.onRename} menus={menus}
+        <Frame app="sketch" className="sk-editor" file={around.f} slate={fileSlate(around.f)} name={around.f.name} onRename={props.onRename} menus={menus}
           lock={<LockControl what="sketch" {...access} />} saved={!locked && props.saved && <SavedMark state={props.saved} />}
           bar={alone && locked ? ["zoom-fit", "comments"] : drawBar(alone, [BAR_GAP, ...(alone ? [] : ["snap"]), "comments"])}
           options={locked || alone ? undefined : drawOptions}

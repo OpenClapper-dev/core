@@ -731,7 +731,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     ] },
   ];
   return (
-    <Frame app="flows" slate={fileSlate(f)} name={f.name} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined} menus={menus}
+    <Frame app="flows" file={f} slate={fileSlate(f)} name={f.name} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined} menus={menus}
       lock={<LockControl what="flow" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
       saved={lock.editing ? <SavedMark state={status} /> : undefined}
       bar={["undo", "redo", "click", "live", "passive", "drive", BAR_GAP, "stage", "to-start", "run", "play"]}

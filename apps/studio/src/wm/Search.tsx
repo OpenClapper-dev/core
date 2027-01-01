@@ -1,5 +1,6 @@
 import { useMemo } from "preact/hooks";
 import { AppIcon, CommandPalette, type PaletteItem } from "@openclapper/design";
+import { isDefaultFolder } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { appDef, apps, appSlate, launch } from "../apps/registry";
 import * as store from "../files";
@@ -36,7 +37,7 @@ export function Search({ projectId, onClose }: { projectId: string; onClose: () 
     return { id: `file-${f.id}`, group: "Files", label: labelOf(f), also: own ?? undefined, meta: where(f, inHome), values: inHome ? [] : readerOf(project.files).texts(f), art: art.icon(f, 24) };
   };
   const items: PaletteItem[] = useMemo(() => {
-    const listed = (list: FileRec[]) => list.filter((f) => !f.internal_of && !f.fixed && !["preferences", "property", "naming"].includes(f.type)).sort((a, b) => (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
+    const listed = (list: FileRec[]) => list.filter((f) => !f.internal_of && (!f.fixed || isDefaultFolder(f.fixed)) && !["preferences", "property", "naming"].includes(f.type)).sort((a, b) => Number(!!a.fixed) - Number(!!b.fixed) || (b.updated_at ?? b.created_at).localeCompare(a.updated_at ?? a.created_at));
     return [
       ...windows.filter((w) => w.desk === desk && !w.off).map((w): PaletteItem => { const d = appDef(w.app); return { id: `win-${w.id}`, group: "Open windows", label: w.title, meta: w.surface === wm.MAIN ? d?.name : `${d?.name} · ${wm.surfaceName(w.surface)}`, art: <AppIcon {...appSlate(w.app)} size={24} /> }; }),
       ...apps().map((a): PaletteItem => ({ id: `app-${a.id}`, group: "Apps", label: a.name, meta: a.about, art: <AppIcon {...appSlate(a.id)} size={24} /> })),

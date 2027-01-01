@@ -31,6 +31,10 @@ export interface Prefs {
   pins: Record<string, Pin[]>;
   /** Where each desktop icon sits, per project: a file's id (or "bin") to its cell of the icon grid. */
   icons: Record<string, Record<string, { c: number; r: number }>>;
+  /** What is made at the top of a project in Files stays there; off: it goes to its type's default folder (#746). */
+  newAtTop: boolean;
+  /** Folders and collections pinned to the side bar of Files, per project, in order. */
+  sidePins: Record<string, string[]>;
   /** The recycle bin has an icon on the desktop. */
   binOnDesktop: boolean;
   /** Taskbar items hidden (#426); the launcher and the task view always stay. */
@@ -77,7 +81,7 @@ export type ViewValue = string | number | boolean;
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project" | "windows";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], taskbar: {}, theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
+export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], taskbar: {}, theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, newAtTop: false, sidePins: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };

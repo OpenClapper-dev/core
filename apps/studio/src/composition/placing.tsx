@@ -2,7 +2,7 @@
 // how a selection becomes one. The same on every surface of the drawing module; a board gives its places a frame.
 import { AppIcon, Button, PropertyLine, PropertySection, Switch } from "@openclapper/design";
 import { newId, toEdit, toStore, type DrawMenuEntry, type Obj, type P, type Paper } from "@openclapper/draw";
-import { BOARD_REACH, compositionRefs, detached, gathered, MARK_LETTERS, MARK_ON_PAPER, markingAt, partLabel, placedAt, REACH, roomOf, seatMark, takeParts, templateOf, TEXT_SIZE, type CompositionParts, type Drawing, type DrawObject, type Marking, type DrawnBody, type Spot } from "@openclapper/model";
+import { BOARD_REACH, compositionRefs, detached, gathered, MARK_LETTERS, MARK_ON_PAPER, markingAt, partLabel, placeBeside, placedAt, REACH, roomOf, seatMark, takeParts, templateOf, TEXT_SIZE, type CompositionParts, type Drawing, type DrawObject, type Marking, type DrawnBody, type Spot } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { count } from "../count";
 import { opensHere } from "../elsewhere";
@@ -68,7 +68,7 @@ export async function asCompositions(ids: readonly string[], projectId: string, 
 }
 /** A new instance of a template, with its picture. */
 export async function makeInstance(t: FileRec, projectId: string, files: Files, name: string, container: string | null): Promise<FileRec> {
-  const body = { of: t.id, values: {} }, f = await store.create({ project: projectId }, "composition", { name, container, body, refs: compositionRefs(body) as { kind: string; to: string }[] });
+  const body = { of: t.id, values: {} }, f = await store.create({ project: projectId }, "composition", { name, container: placeBeside(files, container, "composition"), body, refs: compositionRefs(body) as { kind: string; to: string }[] });
   void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles({ project: projectId }, [f.id])).catch(() => {});
   return f;
 }
@@ -144,7 +144,7 @@ export function placing(s: Surface) {
     const ext = s.extra?.count ? s.extra.parts(([x, y]) => [in_.view[0] + ((x - in_.x) / in_.w) * in_.view[2], in_.view[1] + ((y - in_.y) / in_.h) * in_.view[3]]) : undefined;
     const body: DrawnBody = { objects: g.objects.map((o) => toStore(toEdit(o), BOARD_REACH)), ...(ext ? { ext } : {}) };
     try {
-      const f = await store.create({ project: s.projectId }, "composition", { name: as, container: s.f.container, body: body as unknown as Record<string, unknown>, refs: compositionRefs(body) as { kind: string; to: string }[] });
+      const f = await store.create({ project: s.projectId }, "composition", { name: as, container: placeBeside(s.files, s.f.container, "composition"), body: body as unknown as Record<string, unknown>, refs: compositionRefs(body) as { kind: string; to: string }[] });
       // Members of a group that stays: the composition is one in their place.
       const gone = new Set(still.map((x) => x.id)), top = still[still.length - 1], inside = top.group && !gone.has(top.group) && still.every((x) => x.group === top.group) ? { group: top.group } : {};
       const { view, ...at } = g.place, o = round(placed(f.id, s.frame ? s.frame.around(at) : { ...at, view }, inside));

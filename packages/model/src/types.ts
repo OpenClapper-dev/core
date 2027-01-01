@@ -118,6 +118,10 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   cardMark: (v) => oneOf(v, ["s", "m", "l"]),
   // How the text a search found is marked (#592), in the Studio and on the phone.
   searchMark: (v) => oneOf(v, ["accent", "amber"]),
+  // What is made at the top of a project in Files stays there, instead of going to its type's default folder (#746).
+  newAtTop: (v) => typeof v === "boolean",
+  // Folders and collections pinned to the side bar of Files, per project (#746).
+  sidePins: (v) => isRecord(v) && Object.entries(v).every(([project, list]) => UUID.test(project) && Array.isArray(list) && list.length <= 60 && list.every((id) => typeof id === "string" && UUID.test(id))),
   // The camera's lenses by the phone's own names (0.5×, 1×) or by focal length (docs/rewrite/ux-5-phone.md).
   lensNames: (v) => oneOf(v, ["phone", "focal"]),
   // Collection mode asks for a name when a collection starts, when it ends, or never.
@@ -178,14 +182,14 @@ export function knownPreferences(body: Record<string, unknown>): Record<string, 
 }
 
 /** The settings pages and the root each lives in: one file per page (#426). */
-export const SETTINGS_PAGES = { general: "project", properties: "project", naming: "project", extensions: "project", customizations: "project", appearance: "home", taskbar: "home", account: "home", shortcuts: "home" } as const;
+export const SETTINGS_PAGES = { general: "project", properties: "project", naming: "project", extensions: "project", customizations: "project", appearance: "home", files: "home", taskbar: "home", account: "home", shortcuts: "home" } as const;
 export type SettingsPage = keyof typeof SETTINGS_PAGES;
 /** Their names, as the server makes them. */
-export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "General", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", customizations: "Customizations", appearance: "Appearance", taskbar: "Taskbar", account: "Account", shortcuts: "Shortcuts" };
+export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "General", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", customizations: "Customizations", appearance: "Appearance", files: "Files", taskbar: "Taskbar", account: "Account", shortcuts: "Shortcuts" };
 
 /**
  * A settings page as a file (#426): one per tab, the project's (General, Properties, Naming patterns, Extensions,
- * Customizations) in its Settings folder, a person's (Appearance, Account, Shortcuts) in their home's. The property
+ * Customizations) in its Settings folder, a person's (Appearance, Files, Taskbar, Account, Shortcuts) in their home's. The property
  * definitions and naming patterns stay files of their own in the Settings folder; the browser lists the pages only. It names its page; what the page sets
  * lives where it always did (the project, the preferences file, the account), so the file is how a
  * page is found, opened and pinned. Only Properties keeps something itself, how the project's graph is laid out

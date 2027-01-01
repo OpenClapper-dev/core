@@ -91,7 +91,7 @@ An **area** is a region with a title bar (tool F: drawn as a box, or a click for
 - **The grid** shows every fifth line from far away, and nothing snaps to it then.
 - **Editing and watching** are as for a sketch ([the lock](sketch.md#in-the-studio-the-sketch-app-appsstudiosrcappssketchapptsx-sketch)): one window edits, the others see every change and the stroke being drawn (`useEditLock`), Stop editing, Edit, Take over.
 - **Saving** 0.7 s after the last change; undo and redo as in a sketch.
-- **Boards in Files**: Quick access, New (Enter on the new name opens it), the naming pattern and its counter ("Board 001"), properties, a start screen.
+- **Boards in Files**: their default folder, New (Enter on the new name opens it), the naming pattern and its counter ("Board 001"), properties, a start screen.
 
 ## Its picture (`apps/studio/src/board/render.ts`)
 

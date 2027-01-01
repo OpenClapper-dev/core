@@ -348,7 +348,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     ] },
   ];
   return (
-    <Frame app="shotlist" slate={fileSlate(f)} name={f.name} onRename={(to) => rename(f, to)} menus={menus} bar={["shown", BAR_GAP, "add-shots"]} optionsLabel="The day: date, crew call, location"
+    <Frame app="shotlist" file={f} slate={fileSlate(f)} name={f.name} onRename={(to) => rename(f, to)} menus={menus} bar={["shown", BAR_GAP, "add-shots"]} optionsLabel="The day: date, crew call, location"
       options={<>
         <DateInput size="sm" aria-label="Date" value={doc.date} required onCommit={(date) => save({ date: date! })} />
         <span className="slp-crew">Crew call<TimeInput size="sm" aria-label="Crew call" value={doc.call} onCommit={(call) => save({ call })} /></span>

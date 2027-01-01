@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { sketchOn } from "./sketch/base";
 import { AppIcon, Button, Dialog, Icon, Tree, dragKind, dragThing, type DropMode, type TreeNodeData } from "@openclapper/design";
-import { MAX_FILE_NAME, fileType, isCompositionType, placementError, systemDef } from "@openclapper/model";
+import { MAX_FILE_NAME, defaultFolderOf, fileType, fixedRank, isCompositionType, isDefaultFolder, placeBeside, placementError, systemDef } from "@openclapper/model";
 import { drawFollowers } from "./composition/pictures";
 import { instancesOf } from "./composition/read";
 import * as api from "./api";
@@ -11,6 +11,7 @@ import { getOutside } from "./elsewhere";
 import { fileSlate, hasWindow, kindOf, lookOf, startOf, targetOf } from "./fileKinds";
 import * as store from "./files";
 import { confirm, openDialog, prompt, toast, toastError } from "./hosts";
+import { getPrefs } from "./prefs";
 import { labelOf, readerOf, setValues } from "./props";
 import { offerCues } from "./script/cues";
 
@@ -73,31 +74,43 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
 /** A photo in the Photo app's framing mode (docs/features/media.md, "Framing"). */
 export const openFraming = (f: FileRec) => { launch({ app: "photo", resource: { type: "photo", id: f.id }, title: f.name, state: { framing: true } }); };
 
-/** A new file with what its type starts with, named by the server from its type's pattern. The view it was asked in then opens its name (`useNaming`). */
-export async function newFile(root: Root, type: string, container: string | null): Promise<FileRec | null> {
+/** Why a fixed folder is not renamed, moved, copied or deleted: on its menu's entries that are off; undefined for any other file. */
+export const fixedWhy = (f: FileRec | null | undefined): string | undefined => (f?.fixed ? `${f.name} is a ${isDefaultFolder(f.fixed) ? "default" : "fixed"} folder: it keeps its name and its place` : undefined);
+/** The default folder of a type (#746), in a window of its own. */
+export const openDefaultFolder = (root: Root, type: string) => openFolder(defaultFolderOf(store.getRoot(root).files ?? [], type)?.id ?? null);
+/** Says where a new file lies that was made out of sight of its folder (#746): "… is in Shots", with the way there. */
+export function landed(f: FileRec) {
+  const files = store.byId(store.getRoot(store.rootOf(f)).files ?? []), at = files.get(f.container ?? "");
+  if (at?.fixed) toast(`“${labelOf(f)}” is in ${at.name}`, { tone: "success", action: { label: "Show in Files", onClick: () => showInFiles(store.getRoot(store.rootOf(f)).files?.find((x) => x.id === f.id) ?? f, files) } });
+}
+
+/** A new file with what its type starts with, named by the server from its type's pattern; without a container in its type's default folder (null: the top level). The view it was asked in then opens its name (`useNaming`). */
+export async function newFile(root: Root, type: string, container?: string | null): Promise<FileRec | null> {
   try { return await store.create(root, type, { container, ...startOf(type)?.(store.getRoot(root).files ?? []) }); } catch (e) { toastError(e); return null; }
 }
 
-/** A new shot of a scene: its Scene is set, it lies at the top level as one made in Shots does, and its window opens. */
+/** A new shot of a scene: its Scene is set, it lies in Shots, and its window opens. */
 export async function newShotIn(scene: FileRec): Promise<void> {
   const root = store.rootOf(scene), def = systemDef(readerOf(store.getRoot(root).files).defs, "shot.scene");
   if (root === "home" || !def) return;
-  const shot = await newFile(root, "shot", null);
+  const shot = await newFile(root, "shot");
   if (!shot) return;
   try { await setValues(root.project, [shot.id], { [def.id]: [scene.id] }); } catch (e) { toastError(e); }
   launch({ app: "shot", resource: { type: "shot", id: shot.id }, title: shot.name });
+  landed(shot);
 }
 
 /**
- * A sketch with a photo as its base, opened at once (docs/rewrite/05-composition.md): where the photo
- * is, or next to its collection (a collection holds photos only).
+ * A sketch with a photo as its base, opened at once (docs/rewrite/05-composition.md): beside the photo in a folder of
+ * one's own (next to its collection, which holds photos only), else in Sketches (`placeBeside`).
  */
 export async function sketchFromPhoto(photo: FileRec, files: ReadonlyMap<string, FileRec>): Promise<void> {
   try {
     const id = crypto.randomUUID(), at = photo.container ? files.get(photo.container) : undefined;
-    const container = at?.type === "collection" ? at.container : photo.container;
+    const container = placeBeside(files, at?.type === "collection" ? at.container : photo.container, "sketch");
     const f = await store.create(store.rootOf(photo), "sketch", { id, container, ...sketchOn(photo) });
     launch({ app: "sketch", resource: { type: "sketch", id }, title: f.name });
+    landed(f);
   } catch (e) { toastError(e); }
 }
 
@@ -129,7 +142,7 @@ async function askTemplates(root: Root, list: readonly FileRec[]): Promise<boole
 /** To the recycle bin, with Undo. Fixed folders stay. Returns whether they went. */
 export async function binFiles(root: Root, list: FileRec[]): Promise<boolean> {
   const ok = list.filter((f) => !f.fixed);
-  if (!ok.length) { if (list.length) toast(`The ${list[0].name} folder cannot be deleted`, { tone: "info" }); return false; }
+  if (!ok.length) return false;
   if (!(await askTemplates(root, ok))) return false;
   const ids = ok.map((f) => f.id);
   try {
@@ -159,9 +172,9 @@ export function moveError(files: readonly FileRec[], list: FileRec[], container:
   return null;
 }
 
-/** Move files into a container (null: the top level); what is there already is left out. Returns whether anything moved. */
+/** Move files into a container (null: the top level); what is there already is left out, and so are fixed folders among them. Returns whether anything moved. */
 export async function moveFiles(root: Root, files: readonly FileRec[], list: FileRec[], container: string | null): Promise<boolean> {
-  const moving = list.filter((f) => f.container !== container && f.id !== container);
+  const moving = list.filter((f) => !f.fixed && f.container !== container && f.id !== container);
   if (!moving.length) return false;
   const wrong = moveError(files, moving, container, root);
   if (wrong) { toast(wrong, { tone: "warning" }); return false; }
@@ -176,27 +189,30 @@ export async function moveFiles(root: Root, files: readonly FileRec[], list: Fil
   } catch (e) { toastError(e); return false; }
 }
 
+/** A fixed folder is never moved or copied: a drag of one makes a shortcut, with any key (#746), and so does one of files it is among. */
+const wayOf = (list: readonly FileRec[], mode: DropMode): DropMode => (list.some((f) => f.fixed) ? "link" : mode);
 /** The files a drop on a container (null: the top level) takes, by what the keys make of it: a move, a copy, a shortcut there. */
-function droppable(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, mode: DropMode): FileRec[] {
-  const mine = list.filter((f) => !f.internal_of && f.id !== container), into = container ? files.get(container) : null;
+function droppable(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, asked: DropMode): FileRec[] {
+  const mode = wayOf(list, asked), mine = list.filter((f) => !f.internal_of && f.id !== container), into = container ? files.get(container) : null;
   if (!mine.length || (container && !into)) return [];
   if (mode === "link") {
     const t = fileType("shortcut");
-    return t && !placementError(t, into ? { type: into.type, fixed: into.fixed } : null, root === "home" ? "home" : "project") ? mine.filter((f) => targetOf(f, files)) : [];
+    return t && !placementError(t, into ? { type: into.type, fixed: into.fixed } : null, root === "home" ? "home" : "project") ? mine.filter((f) => targetOf(f, files) && !(f.fixed && f.container === container)) : [];
   }
   const to = mode === "move" ? mine.filter((f) => f.container !== container) : mine;
   return moveError([...files.values()], to, container, root) ? [] : to;
 }
 /** What dropping files on a container does, for the drag's label; null: it takes none of them, or not this way. One rule for Files, its tree and path, and the desktop. */
-export function dropSays(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, mode: DropMode, rootLabel: string): string | null {
+export function dropSays(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, asked: DropMode, rootLabel: string): string | null {
+  const mode = wayOf(list, asked);
   if (!droppable(root, files, list, container, mode).length) return null;
   const into = container ? files.get(container) : null, where = into ? labelOf(into) : rootLabel;
   if (mode === "link") return `Link ${into?.fixed === "desktop" ? "on" : "in"} ${where}`;
   return mode === "copy" ? `Copy to ${where}` : `${into?.type === "collection" ? "Add" : "Move"} to ${where}`;
 }
 /** Drops files on a container, as `dropSays` said. Returns the ids of what stands there now for it, in the files' order; none when nothing did. */
-export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, mode: DropMode): Promise<string[]> {
-  const all = [...files.values()], taken = droppable(root, files, list, container, mode), made: FileRec[] = [];
+export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>, list: readonly FileRec[], container: string | null, asked: DropMode): Promise<string[]> {
+  const mode = wayOf(list, asked), all = [...files.values()], taken = droppable(root, files, list, container, mode), made: FileRec[] = [];
   if (!taken.length) return [];
   if (mode === "move") return (await moveFiles(root, all, taken, container)) ? taken.map((f) => f.id) : [];
   const had = new Set(files.keys());
@@ -219,7 +235,7 @@ export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>,
 /** Makes an internal file a file of the project, after asking. Returns whether it is one now. */
 export async function releaseFile(f: FileRec): Promise<boolean> {
   if (!(await confirm({ title: `Make “${labelOf(f)}” a project file?`, message: "It appears in Files and in search, and other files can use it. This cannot be undone.", confirmLabel: "Make it a project file" }))) return false;
-  try { await api.releaseFile(f.id); await store.loadRoot(store.rootOf(f)); toast(`“${labelOf(f)}” is now a file of the project`, { tone: "info" }); return true; } catch (e) { toastError(e); return false; }
+  try { await api.releaseFile(f.id); await store.loadRoot(store.rootOf(f)); toast(`“${labelOf(f)}” is now a file of the project`, { tone: "info" }); const now = store.getRoot(store.rootOf(f)).files?.find((x) => x.id === f.id); if (now) landed(now); return true; } catch (e) { toastError(e); return false; }
 }
 
 export async function duplicateFile(f: FileRec): Promise<void> {
@@ -238,24 +254,34 @@ export async function makeShortcut(root: Root, files: readonly FileRec[], target
   } catch (e) { toastError(e); return null; }
 }
 
-/** The folders of a root as tree nodes; `skip` leaves out folders that cannot be a target (what is being moved). */
-export function folderNodes(files: readonly FileRec[], parent: string | null, skip: ReadonlySet<string> = new Set()): TreeNodeData[] {
-  return files.filter((f) => kindOf(f.type).holds && f.container === parent && !f.internal_of && !skip.has(f.id))
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }))
-    .map((f) => ({ id: f.id, label: labelOf(f), icon: <AppIcon {...fileSlate(f)} size={16} />, children: folderNodes(files, f.id, skip) }));
+/**
+ * The folders of a root as tree nodes: the fixed ones first in their own order, a line, then one's own by name; or all by
+ * name (`defaultsFirst` false). `skip` leaves out folders that cannot be a target (what is being moved).
+ */
+export function folderNodes(files: readonly FileRec[], parent: string | null, o: { skip?: ReadonlySet<string>; defaultsFirst?: boolean } = {}): TreeNodeData[] {
+  const { skip, defaultsFirst = getPrefs().views.files?.defaultsFirst !== false } = o, rank = (f: FileRec) => (defaultsFirst && f.fixed ? fixedRank(f.fixed) : Infinity);
+  const here = files.filter((f) => kindOf(f.type).holds && f.container === parent && !f.internal_of && !skip?.has(f.id))
+    .sort((a, b) => (rank(a) === rank(b) ? a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" }) : rank(a) - rank(b)));
+  return here.map((f, i) => ({ id: f.id, label: labelOf(f), icon: <AppIcon {...fileSlate(f)} size={16} />, apart: defaultsFirst && i > 0 && !f.fixed && !!here[i - 1].fixed, children: folderNodes(files, f.id, o) }));
 }
 
+/** The folders of a root to choose one from; "root" is the top level. */
+export const FolderTree = ({ files, rootLabel, skip, value, onChange }: { files: readonly FileRec[]; rootLabel: string; skip?: ReadonlySet<string>; value: string; onChange: (id: string) => void }) => (
+  <Tree className="st-picker" nodes={[{ id: "root", label: rootLabel, icon: "reel", children: folderNodes(files, null, { skip }) }]} defaultExpanded={["root"]} expanded={store.pathOf(files, value).map((f) => f.id)} selected={value} onSelect={onChange} />
+);
 function FolderPicker({ files, rootLabel, skip, title, onPick, close }: { files: readonly FileRec[]; rootLabel: string; skip: ReadonlySet<string>; title: string; onPick: (container: string | null) => void; close: () => void }) {
   const [sel, setSel] = useState("root");
   return (
     <Dialog fixed title={title} onClose={close} footer={<><Button onClick={close}>Cancel</Button><Button variant="primary" onClick={() => { close(); onPick(sel === "root" ? null : sel); }}>Move here</Button></>}>
-      <Tree className="st-picker" nodes={[{ id: "root", label: rootLabel, icon: "reel", children: folderNodes(files, null, skip) }]} defaultExpanded={["root"]} selected={sel} onSelect={setSel} />
+      <FolderTree files={files} rootLabel={rootLabel} skip={skip} value={sel} onChange={setSel} />
     </Dialog>
   );
 }
 
 /** Ask where to, then move. */
-export function moveFilesTo(root: Root, files: readonly FileRec[], list: FileRec[], rootLabel: string) {
+export function moveFilesTo(root: Root, files: readonly FileRec[], asked: FileRec[], rootLabel: string) {
+  const list = asked.filter((f) => !f.fixed);
+  if (!list.length) return;
   const skip = new Set(list.flatMap((f) => [...store.subtree(files, f.id)]));
   openDialog((close) => <FolderPicker files={files} rootLabel={rootLabel} skip={skip} close={close} title={list.length === 1 ? `Move “${labelOf(list[0])}” to…` : `Move ${count(list.length)} to…`} onPick={(c) => void moveFiles(root, files, list, c)} />);
 }

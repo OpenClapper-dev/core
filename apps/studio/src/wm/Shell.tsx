@@ -7,6 +7,7 @@ import { appDef, launch, extensionOn, setActiveExtensions } from "../apps/regist
 import { NeedsExtension } from "./NeedsExtension";
 import { ShortcutList } from "../apps/SettingsApp";
 import { clearFiles } from "../files";
+import { openDefaultFolder } from "../fileOps";
 import { drawLeftBehind } from "../composition/pictures";
 import { contextMenu, Hosts, prompt, toastError, type MenuEntry } from "../hosts";
 import { startRowKeys } from "../rowKeys";
@@ -260,7 +261,7 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
     palette: () => openOverlay("palette"),
     sheet: () => openOverlay("sheet"),
     goFiles: open("files"),
-    goMedia: open("files", { entry: "media" }),
+    goMedia: () => openDefaultFolder({ project: projectId }, "photo"),
     goProject: open("settings", { tab: "general" }),
     goSettings: open("settings"),
   }));

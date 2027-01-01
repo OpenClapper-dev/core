@@ -26,6 +26,8 @@ export interface Command {
   kbd?: string;
   /** It applies at other times. What can never apply in this window is left out. */
   disabled?: boolean;
+  /** Why it is off, where the pointer rests on its entry. */
+  title?: string;
   danger?: boolean;
   run?: () => void;
   /** Set or not. A check mark stands where the icon would, so the icon is its button's only. */
@@ -65,10 +67,10 @@ export function menuEntries(entries: readonly CommandEntry[]): MenuEntry[] {
     if (!e) return [];
     if (e === "-") return [{ separator: true }];
     if (!isCommand(e)) return [e];
-    const { id, label, icon, kbd, disabled, danger, checked } = e;
+    const { id, label, icon, kbd, disabled, danger, checked, title } = e;
     if (e.options) return e.inline ? waysOf(e) : [{ id, label, icon, disabled, items: waysOf(e) }];
     if (e.items) { const items = menuEntries(e.items); return [{ id, label, icon, disabled: disabled || !items.length, items }]; }
-    return [{ id, label, icon: checked == null ? icon : undefined, kbd, disabled, danger, checked, run: () => e.run?.() }];
+    return [{ id, label, icon: checked == null ? icon : undefined, kbd, disabled, danger, checked, ...(title ? { title } : {}), run: () => e.run?.() }];
   }));
 }
 

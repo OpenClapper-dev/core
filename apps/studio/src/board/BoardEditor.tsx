@@ -476,7 +476,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
 
   const n = objs.filter((o) => o.kind === "file").length, areas = objs.filter((o) => o.kind === "area").length, drawn = objs.filter((o) => o.kind !== "group").length - n - areas;
   return (
-    <Frame app="board" slate={fileSlate(f)} name={f.name} onRename={onRename} menus={menus}
+    <Frame app="board" file={f} slate={fileSlate(f)} name={f.name} onRename={onRename} menus={menus}
       lock={<LockControl what="board" {...access} />} saved={!(hosted && locked) && <SavedMark state={saved} />}
       // Who only watches in the phone app needs the room to read who edits.
       bar={hosted && locked ? ["zoom-fit"] : drawBar(hosted, hosted ? ["image"] : [BAR_GAP, "snap"])}

@@ -4,7 +4,7 @@
 import "./shots/shots.css";
 import { useMemo, useState } from "preact/hooks";
 import { Badge, Button, Chip, cx, EmptyState, FileBrowser, Icon, Places, PropertyList, Tree, TYPE_GLYPHS } from "@openclapper/design";
-import { belongings, editTargets, isCompositionType, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
+import { belongings, defaultFolderOf, editTargets, isCompositionType, stateInList, tracksOf, type OwnerType } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { useBrowser, useRemembered, type Browser, type BrowserScope, type BrowserSession, type ReadyFilter } from "./browser";
 import { targetsLine } from "./bulk";
@@ -74,7 +74,8 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
   session: { current: BrowserSession | null };
 }) {
   const keep = `panel-${about.type}`;
-  const [folder, setFolder] = useRemembered<string | null>(`${keep}.folder.${projectId}`, null);
+  // The first time it opens where most of what it takes lies: in that type's default folder, once one is there.
+  const [folder, setFolder] = useRemembered<string | null>(`${keep}.folder.${projectId}`, useMemo(() => { const type = targets[0]?.takes[0] ?? "", at = defaultFolderOf(files, type); return at && files.some((f) => f.type === type && f.container === at.id) ? at.id : null; }, []));
   const [tree, setTree] = useRemembered(`${keep}.tree`, !alone && !columns);
   const [size, setSize] = useRemembered(`${keep}.preview`, 300);
   const project = useProjects().list?.find((p) => p.id === projectId)?.name ?? "Project";

@@ -2,23 +2,29 @@
 // dialog with the photos as they are on the computer; Upload sends them through the queue (media.ts) and the dialog
 // follows them. It can be left while they upload: a toast then shows the overall progress until they are done.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { Badge, Button, Dialog, Icon, ProgressBar, Spinner } from "@openclapper/design";
+import { AppIcon, Badge, Button, Dialog, Icon, ProgressBar, Spinner } from "@openclapper/design";
+import { fileType, placementError } from "@openclapper/model";
 import type { Root } from "./api";
+import { fileSlate } from "./fileKinds";
+import { FolderTree } from "./fileOps";
+import * as store from "./files";
 import { endTaskToast, openDialog, taskToast, toast } from "./hosts";
 import { batchProgress, forgetBatch, importBatch, onUploads, refusalOf, retryUploads, useBatch, type BatchFileState } from "./media";
+import { useProjects } from "./projects";
+import { labelOf } from "./props";
 
 const bytes = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / (1024 * 1024)).toFixed(1)} MB`);
 const photos = (n: number) => `${n} photo${n === 1 ? "" : "s"}`;
 const STATE_LABEL: Record<BatchFileState, string> = { waiting: "Waiting", uploading: "Uploading", done: "Uploaded", failed: "Failed" };
 
 /**
- * Open the import dialog for files from the computer, to land in `container` of `root` (a folder, a collection or the
- * top level); `where` names it for the person. Nothing is sent before Upload.
+ * Open the import dialog for files from the computer, to land in `container` of `root` (a folder, a collection or null, the
+ * top level), which can be changed there. Nothing is sent before Upload.
  */
-export function previewImport(root: Root, files: Iterable<File>, container: string | null, where: string) {
+export function previewImport(root: Root, files: Iterable<File>, container: string | null) {
   const list = [...files];
   if (!list.length) return;
-  openDialog((close) => <ImportDialog root={root} files={list} container={container} where={where} close={close} />);
+  openDialog((close) => <ImportDialog root={root} files={list} container={container} close={close} />);
 }
 
 /** A batch left uploading: a toast with the overall progress until every photo is stored or stuck, then how it ended. */
@@ -40,7 +46,12 @@ function followInToast(id: number) {
 
 interface Picked { key: number; file: File; url: string | null; why: string | null }
 
-function ImportDialog({ root, files, container, where, close }: { root: Root; files: File[]; container: string | null; where: string; close: () => void }) {
+function ImportDialog({ root, files, container: asked, close }: { root: Root; files: File[]; container: string | null; close: () => void }) {
+  const [container, setContainer] = useState(asked), [choosing, setChoosing] = useState<string | null>(null);
+  const all = store.useRoot(root).files ?? [], into = container ? all.find((f) => f.id === container) : undefined, rootLabel = useProjects().list?.find((p) => root !== "home" && p.id === root.project)?.name ?? "Project";
+  /** Where they go, with the folder's icon. */
+  const where = <span className="st-name">{into ? <AppIcon {...fileSlate(into)} size={20} /> : <Icon name="reel" size={20} />}<strong>{into ? labelOf(into) : rootLabel}</strong></span>;
+  const chosen = choosing === null || choosing === "root" ? null : all.find((f) => f.id === choosing) ?? null, no = placementError(fileType("photo")!, chosen && { type: chosen.type, fixed: chosen.fixed }, "project");
   // Thumbnails straight from the files (object URLs), each revoked when it is taken out or the dialog goes.
   const [picked, setPicked] = useState<Picked[]>(() => files.map((file, key) => { const why = refusalOf(file); return { key, file, why, url: why ? null : URL.createObjectURL(file) }; }));
   const urls = useRef(picked.map((p) => p.url));
@@ -79,7 +90,7 @@ function ImportDialog({ root, files, container, where, close }: { root: Root; fi
           : <Button onClick={leave}>Hide, keep uploading</Button>}>
         <div className="st-import__sum">
           <span>{done} of {n} done{failed ? ` · ${failed} failed` : ""}</span>
-          <span className="st-note">into {where}</span>
+          <span className="st-import__into">Into {where}</span>
         </div>
         <ProgressBar value={done} max={n} label="Photos uploaded" />
         <ul className="st-import__list">
@@ -98,12 +109,19 @@ function ImportDialog({ root, files, container, where, close }: { root: Root; fi
     );
   }
 
+  if (choosing !== null) {
+    return (
+      <Dialog fixed title="Import into…" onClose={() => setChoosing(null)} footer={<><Button onClick={() => setChoosing(null)}>Back</Button><Button variant="primary" disabled={!!no} title={no ?? undefined} onClick={() => { setContainer(chosen?.id ?? null); setChoosing(null); }}>Choose it</Button></>}>
+        <FolderTree files={all} rootLabel={rootLabel} value={choosing} onChange={setChoosing} />
+      </Dialog>
+    );
+  }
   return (
     <Dialog fixed className="st-import" title={ok.length === 1 ? "Upload a photo" : `Upload ${photos(ok.length)}`} onClose={leave}
       footer={<><Button onClick={leave}>Cancel</Button><Button variant="primary" icon="upload" disabled={!ok.length} onClick={upload}>{ok.length > 1 ? `Upload ${ok.length}` : "Upload"}</Button></>}>
       <div className="st-import__sum">
         <span><Badge>{photos(ok.length)}</Badge> {bytes(total)}</span>
-        <span className="st-note">into {where}</span>
+        <span className="st-import__into">Into {where}<Button size="sm" onClick={() => setChoosing(container ?? "root")}>Change…</Button></span>
       </div>
       {!ok.length && <p className="st-note">Nothing left to upload.</p>}
       <ul className="st-import__grid">
