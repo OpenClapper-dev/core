@@ -12,6 +12,7 @@ import { switchProject } from "../project";
 import { useProjects } from "../projects";
 import { THEMES, THEME_LABEL, useTheme } from "../theme";
 import { signOut, useUser } from "../user";
+import { barWindows } from "./barWindows";
 import { requestClose } from "./closeGuards";
 import { askScreens, bringHere, canOpen, closeOsWindow, mayAskScreens, newOsWindow, reopen } from "./osWindows";
 import { closeOverlay, openOverlay, useOverlay } from "./overlays";
@@ -61,20 +62,25 @@ export function osWindowMenu(): MenuEntry[] {
 }
 
 /**
- * The taskbar of a surface, on any edge: the launcher, the task view, the pins, the active desktop's windows,
+ * The taskbar of a surface, on any edge: the launcher, the task view, the pins, the windows (`barWindows`:
+ * as a rule those of this desktop that stand here),
  * then project, Search, theme, account and clock. A single-window app's pin and its window are one
  * button; every window of an app with one window per file or folder has a button of its own (#426),
  * and pins and buttons are reordered by dragging, each among themselves. An extra OS window's bar has the
  * launcher, the task view, the pins, its own windows and Search; project, theme, account and clock are the main one's.
  */
 export function Taskbar({ projectId, surface }: { projectId: string; surface: string }) {
-  const windows = wm.useWindows(surface), extra = surface !== wm.MAIN;
+  const extra = surface !== wm.MAIN, every = wm.useAllWindows();
   const surfaces = wm.useSurfaces(), shown = wm.useShown(), waiting = surfaces.filter((s) => !shown.has(s.id));
   const focusedId = wm.useFocusedId();
   const desks = wm.useDesks();
   const active = wm.useActiveDesk();
   const prefs = usePrefs();
   const overlay = useOverlay(surface), rule = taskbarOf(prefs);
+  const windows = barWindows(every, { surface, desk: active, shown }, rule);
+  /** Where a window stands, when that is not here. */
+  const noteOf = (w: Win) => (w.desk !== active ? desks.find((d) => d.id === w.desk)?.name : w.surface !== surface ? wm.surfaceName(w.surface) : undefined);
+  const withPins = !extra || rule.extraPins;
   const [theme, setTheme] = useTheme();
   const { list } = useProjects();
   const user = useUser();
@@ -88,7 +94,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   const appPins = pins.filter((p) => "app" in p), filePins = pins.filter((p) => "file" in p);
   const pinned = (app: string) => appPins.some((p) => p.app === app);
   // Only a single-window app's pin is also its window's button; per-file apps' windows stand on their own.
-  const absorbs = (app: string) => pinned(app) && !!appDef(app)?.singleton;
+  const absorbs = (app: string) => withPins && pinned(app) && !!appDef(app)?.singleton;
   const winsOf = (p: Pin) => ("app" in p && absorbs(p.app) ? windows.filter((w) => w.app === p.app && !w.panel) : []);
   const running = windows.filter((w) => w.panel || !absorbs(w.app)); // the windows' order: z churn must not shuffle the tasks
   const isActive = (w: Win) => w.id === focusedId && w.mode !== "min";
@@ -198,13 +204,13 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
           onClick={() => openOverlay(overlay === "taskview" ? null : "taskview")} onContextMenu={deskMenu} />}
         onPinMove={(from, to) => setPins(projectId, prefs.pins, [...moved(appPins, from, to), ...filePins])} onFileMove={(from, to) => setPins(projectId, prefs.pins, [...appPins, ...moved(filePins, from, to)])}
         onTaskOrder={wm.reorder} onForward={wm.focus} onTaskClose={(id) => void requestClose(id)} onGroupMenu={onGroupMenu} rule={rule} holds={(d) => rule.hold && !!ops.FILES.in(d)} onContextMenu={barMenu}
-        pinAt={pinAt} groupProps={pinTarget} onTask={onTask} onTaskMenu={onTaskMenu}
-        pinned={appPins.map((p) => {
+        pinAt={pinAt} groupProps={withPins ? pinTarget : undefined} onTask={onTask} onTaskMenu={onTaskMenu}
+        pinned={(withPins ? appPins : []).map((p) => {
           const wins = winsOf(p);
           return { id: pinId(p), title: wins.length > 1 ? `${appDef(p.app)?.name} · ${wins.length} windows` : wins[0]?.title ?? appDef(p.app)?.name ?? "", icon: <AppIcon {...appSlate(p.app)} size={20} />, state: wins.some(isActive) ? "active" as const : wins.length ? "running" as const : undefined, count: wins.length };
         })}
-        files={filePins.flatMap((p) => { const f = fileMap.get(p.file); return f ? [{ id: pinId(p), title: labelOf(f), icon: <AppIcon {...lookOf(f, fileMap).slate} size={20} /> }] : []; })}
-        tasks={running.map((w) => ({ id: w.id, title: w.title, app: w.app, appName: appDef(w.app)?.name, used: w.z, opened: w.opened, marked: !!w.mark, icon: <WinIcon win={w} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
+        files={(withPins ? filePins : []).flatMap((p) => { const f = fileMap.get(p.file); return f ? [{ id: pinId(p), title: labelOf(f), icon: <AppIcon {...lookOf(f, fileMap).slate} size={20} /> }] : []; })}
+        tasks={running.map((w) => ({ id: w.id, title: w.title, app: w.app, appName: appDef(w.app)?.name, used: w.z, opened: w.opened, marked: !!w.mark, note: noteOf(w), icon: <WinIcon win={w} size={20} />, state: isActive(w) ? "active" as const : w.mode === "min" ? "minimized" as const : "running" as const }))}>
         {extra && <TaskbarButton icon="window" label={`${wm.surfaceName(surface)}: closing it sends its windows to the main window`} onClick={(e) => contextMenu(below(e), osWindowMenu().slice(1))}>{wm.surfaceName(surface)}</TaskbarButton>}
         {!extra && canOpen && waiting.length > 0 && <>
           <TaskbarButton icon="restore" className="st-reopen" label={`${waiting.map((s) => wm.surfaceName(s.id)).join(", ")} of this desktop: open again`} onClick={reopen}>Reopen {count(waiting.length, "OS window")}</TaskbarButton>

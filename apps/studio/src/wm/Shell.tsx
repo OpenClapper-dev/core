@@ -13,7 +13,7 @@ import { startRowKeys } from "../rowKeys";
 import { envOf, useInstance } from "../instance";
 import { bind, useKeys } from "../keys";
 import { eachPage, main, type Page } from "../pages";
-import { forgetPrefs, loadPrefs, usePrefs } from "../prefs";
+import { forgetPrefs, loadPrefs, taskbarOf, usePrefs } from "../prefs";
 import { setProjectId, useProjectId } from "../project";
 import { clearProjects, loadProjects, saveProject, useProjects } from "../projects";
 import { THEMES, setTheme, useTheme } from "../theme";
@@ -191,7 +191,7 @@ function SurfaceView({ surface, projectId, icons }: { surface: string; projectId
   const snapPreview: JSX.CSSProperties | undefined = zone === "max" ? { inset: 0 } : zone === "left" ? { left: 0, top: 0, bottom: 0, width: pct(split) } : zone === "right" ? { right: 0, top: 0, bottom: 0, width: pct(1 - split) } : undefined;
   return (
     <div ref={root} className="st-root">
-      <Desktop taskbarEdge={prefs.taskbarEdge} snapPreview={snapPreview} taskbar={<Taskbar projectId={projectId} surface={surface} />} icons={icons}
+      <Desktop taskbarEdge={prefs.taskbarEdge} snapPreview={snapPreview} taskbar={icons || taskbarOf(prefs).extraBar ? <Taskbar projectId={projectId} surface={surface} /> : undefined} icons={icons}
         overlay={<>
           {overlay === "taskview" && <TaskView onClose={closeOverlay} />}
           {overlay === "palette" && <Search projectId={projectId} onClose={closeOverlay} />}
@@ -205,9 +205,13 @@ function SurfaceView({ surface, projectId, icons }: { surface: string; projectId
     </div>
   );
 }
-/** The ground of an extra OS window: no icons, a click takes the focus from its windows. */
+/** The ground of an extra OS window: no icons, a click takes the focus from its windows. Its menu holds what its taskbar does, which may be off. */
 function ExtraGround() {
-  return <div className="st-desk" onPointerDown={(e) => { if (e.button === 0) wm.focusDesktop(); }} onContextMenu={(e) => contextMenu(e, [...osWindowMenu()])} />;
+  return <div className="st-desk" onPointerDown={(e) => { if (e.button === 0) wm.focusDesktop(); }} onContextMenu={(e) => contextMenu(e, [
+    { id: "taskview", label: "Task view", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
+    ...osWindowMenu(), { separator: true },
+    { id: "taskbar", label: "Taskbar settings", icon: "settings", run: () => { launch({ app: "settings", state: { tab: "taskbar" } }); } },
+  ])} />;
 }
 /** Draws a surface into the page of its OS window. */
 function OsWindow({ page, projectId }: { page: Page; projectId: string }) {

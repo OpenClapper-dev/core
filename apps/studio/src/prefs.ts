@@ -5,6 +5,7 @@ import { get, putFile, type FileRec } from "./api";
 import { watch } from "./files";
 import { saveInOrder } from "./saving";
 import { main } from "./pages";
+import type { BarRule } from "./wm/barWindows";
 import { getTheme, onTheme, setTheme, type Theme } from "./theme";
 
 /**
@@ -63,11 +64,13 @@ export interface Prefs {
   keyframeFieldsHidden: string[];
 }
 /** What the taskbar does with its windows (Settings › Taskbar): the design system's rule, and what the Studio adds. */
-export interface TaskbarPrefs extends TaskbarRule {
+export interface TaskbarPrefs extends TaskbarRule, BarRule {
   /** A file held over a window's button brings that window forward; over "»" it opens the list. */
   hold: boolean;
+  /** The pins stand on an extra OS window's taskbar, too. */
+  extraPins: boolean;
 }
-export const TASKBAR_DEFAULTS: TaskbarPrefs = { ...TASKBAR_RULE, hold: true };
+export const TASKBAR_DEFAULTS: TaskbarPrefs = { ...TASKBAR_RULE, hold: true, extraBar: true, extraWindows: "own", extraPins: true, desks: "this" };
 export const taskbarOf = (p: Prefs): TaskbarPrefs => ({ ...TASKBAR_DEFAULTS, ...p.taskbar });
 export const setTaskbar = (change: Partial<TaskbarPrefs>) => setPrefs({ taskbar: { ...prefs.taskbar, ...change } });
 export type ViewValue = string | number | boolean;

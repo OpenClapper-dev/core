@@ -11,7 +11,7 @@ export function TaskbarPage({ note }: { note: ComponentChildren }) {
   const pick = <K extends keyof TaskbarPrefs>(label: string, k: K, options: [TaskbarPrefs[K] & string, string][], hint?: string) => (
     <FormField label={label} hint={hint}><span><Segmented label={label} value={bar[k] as string} onChange={(v) => setTaskbar({ [k]: v } as Partial<TaskbarPrefs>)} options={options.map(([value, text]) => ({ value, label: text }))} /></span></FormField>
   );
-  const flag = (label: string, k: "keepActive" | "activeName" | "hold") => <Switch checked={bar[k]} onChange={(v) => setTaskbar({ [k]: v })}>{label}</Switch>;
+  const flag = (label: string, k: "keepActive" | "activeName" | "hold" | "extraBar" | "extraPins", disabled?: boolean) => <Switch checked={bar[k]} disabled={disabled} onChange={(v) => setTaskbar({ [k]: v })}>{label}</Switch>;
   const hidden = prefs.taskbarHide;
   return (
     <>
@@ -36,6 +36,12 @@ export function TaskbarPage({ note }: { note: ComponentChildren }) {
       </SettingsGroup>
       <SettingsGroup title="Dragging">
         {flag("A file held over a button brings its window forward, over “»” it opens the list", "hold")}
+      </SettingsGroup>
+      <SettingsGroup title="Desktops and extra OS windows">
+        {pick("Windows on the taskbar", "desks", [["this", "Of this desktop only"], ["all", "Of all desktops"]])}
+        {flag("An extra OS window has a taskbar of its own", "extraBar")}
+        {pick("A window of an extra OS window has its button", "extraWindows", [["own", "Where the window is"], ["main", "On the main taskbar too"], ["all", "On every taskbar"]], bar.extraBar ? undefined : "Without a taskbar there, its windows are on the main one.")}
+        {flag("Pinned apps and files there, too", "extraPins", !bar.extraBar)}
       </SettingsGroup>
       {note}
     </>

@@ -30,7 +30,8 @@ The Studio is a desktop scoped to one project: apps in windows, a taskbar, virtu
 A desktop can stand in more than one window of the computer: on a second monitor, or beside the main one. An extra OS window is a second piece of the desktop, a **surface**: windows float, snap, overlap and minimise in it as in the main window, and it has a taskbar of its own. In words: project → desktop → surfaces (the main window and any number of extra ones) → windows.
 
 - **Opening one:** a window's menu (title bar or taskbar button) has **Move to › New OS window**, the other OS windows and the main window. An empty one comes from the taskbar's OS windows button, the task view button's menu or the desktop's menu.
-- **Its taskbar** has the launcher, the task view, the pins, the buttons of its own windows, its name (with the menu to close it) and Search. Project, theme, account and clock, and the desktop's icons, are the main window's only.
+- **Its taskbar** has the launcher, the task view, the pins, the buttons of its own windows, its name (with the menu to close it) and Search. Project, theme, account and clock, and the desktop's icons, are the main window's only. Settings › Taskbar says whether it has one, whether the pins stand there, and which bars have a window's button (#735).
+- **Without a taskbar of its own** the windows of an extra OS window have their buttons on the main one, so a minimised window comes back from there. Search, the task view and every window key work in it as before. It closes as any window of the computer, from the main taskbar's OS windows button, or from the menu of its ground, which also has Task view and Taskbar settings.
 - **Dragging between them:** a window by its title bar over another OS window goes there (its bar over an empty frame shows where; the edges snap as usual), and files are dragged from one to the other as within one: from Files into a timeline, onto a board, the desktop, the taskbar. The windows need not touch.
 - **What is opened** (launcher, a double click, Search) opens in the OS window one works in. What is open already comes to the front where it stands, and its OS window with it. An address (`#/…`) opens in the main window, and the address bar shows the main window's focused window.
 - **Closing it** sends its windows to the main window. Closing the main window closes the extra ones.
@@ -65,13 +66,14 @@ One app draws into all of them; nothing is synced.
 | `wm/osWindows.ts` | Opens (`window.open`), takes and closes them, copies the styles, follows the desktop |
 | `wm/screens.ts` | Pure: the place that is kept, and where it is with the monitors there are now (`screens.test.ts`) |
 | `wm/places.ts` | Every window is drawn into a box of its own that is put into the area of the surface it stands on; a hidden one waits in the main window |
+| `wm/barWindows.ts` | Pure: which windows a taskbar has buttons for (`barWindows.test.ts`) |
 | `wm/wm.ts` | The surfaces in the store: size, split, focus and windows of each (`surfaces.test.ts`) |
 
 Rules for code that may stand in another OS window: [design](../design.md#drag-and-drop), "Several OS windows".
 
 ## Desktops and task view
 
-- **Desktops** are virtual desktops ("workspace" now means only the tenancy unit): every window sits on one. The taskbar, Show desktop and window cycling work on the active one. Windows of the other desktops stay mounted (hidden), so their apps keep their state.
+- **Desktops** are virtual desktops ("workspace" now means only the tenancy unit): every window sits on one. The taskbar (unless it is set to show all desktops' windows), Show desktop and window cycling work on the active one. Windows of the other desktops stay mounted (hidden), so their apps keep their state.
 - **Task view** (`wm/TaskView.tsx` on the design system's `TaskView`; the taskbar button next to the launcher, Ctrl + Alt + V, or Ctrl + K): the desktops as tiles with a miniature of their windows, and the windows of the tile under the pointer as cards with a picture of what they show (a copy of the window's content, scaled down and `inert`; `wm/windowPreview.ts`). Click a tile to go there, a card to bring that window up (`Enter` too; arrows move between cards, `Delete` closes one); drag a card onto a tile (or onto New desktop) to move the window (a small card follows, Esc puts it back). A tile shows the main window; what stands in an extra OS window has a card with that one's name; double-click a name to rename; × deletes a desktop (its windows go to the one before). Esc leaves.
 - The taskbar button carries the active desktop's number once there are two; right-click it for the list and New desktop.
 - **Keys:** Ctrl + Alt + V task view, Ctrl + Alt + N new desktop (and go there), Ctrl + Alt + Shift + ←/→ previous/next, Ctrl + Alt + 1–9 go to desktop n, Ctrl + Alt + Shift + 1–9 move the focused window there. Digits are matched by their physical key.
@@ -97,6 +99,10 @@ Rules for code that may stand in another OS window: [design](../design.md#drag-a
     | Its count | In the corner · As text (in the corner at a side) · None |
     | The list | In the bar's order · Headings per app |
     | A file held over a button | Brings the window forward, opens the list · Nothing |
+    | Windows on the taskbar | Of this desktop only · Of all desktops: the others' are on the main taskbar, named with their desktop; a click goes there |
+    | An extra OS window has a taskbar of its own | On · Off ([extra OS windows](#extra-os-windows-567)) |
+    | A window of an extra OS window has its button | Where the window is · On the main taskbar too · On every taskbar (then the main window's windows are on all of them as well). Away from its window a button says where it is ("OS window 2") |
+    | Pinned apps and files there, too | On · Off |
   - **The list** behind » has a row per window in the bar's order: icon, name, app, "Minimised"; the active one is marked. A click goes there, the middle button, the row's ✕ or `Del` closes the window and leaves the list open, a right-click is the window's menu. `↑` `↓`, `Home`, `End`, a letter, `Enter`, `Esc` ([shortcuts](../shortcuts.md)). Pins that gave way stand under "Pinned". Sorting is for the buttons in the bar; the list follows.
   - **A file held over a window's button** for half a second brings that window forward, so it can be dropped in there; over » it opens the list, where a row does the same. Nothing is dropped on a button itself.
   - **Pins** are apps, folders and files: a single-window app's pin is also the button of its window, with a bar under it while it is open; an app with one window per file or folder (Files, Photo, Shot, Sketch, …) launches from its pin and each of its windows keeps a button of its own (#426); a folder or file pin opens it. **Pinned files stand in a group of their own** after the apps (#709), each with the arrow a shortcut has on the desktop, since a pin is a link to the file; each group has an order of its own. Pin from the launcher or a window's taskbar menu (apps), from a file's menu in Files, or by dragging files from Files or icons from the desktop onto the taskbar (a line shows where they land); reorder by dragging, or Alt with an arrow along the bar. Pins are a preference, kept per project (`prefs.ts`). A project starts with Files and Settings.
