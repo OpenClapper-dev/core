@@ -87,7 +87,7 @@ export function targetOf(f: FileRec, files: ReadonlyMap<string, FileRec>): Targe
   return file ? { file } : null;
 }
 
-const PAGE_GLYPH: Record<string, IconName> = { general: "reel", properties: "tag", naming: "edit", customizations: "sliders", extensions: "extension", appearance: "palette", account: "user", shortcuts: "keyboard" };
+const PAGE_GLYPH: Record<string, IconName> = { general: "reel", properties: "tag", naming: "edit", customizations: "sliders", extensions: "extension", appearance: "palette", taskbar: "taskbar", account: "user", shortcuts: "keyboard" };
 
 /** A file's icon: plain, in its type's glyph and colour; a fixed folder and a settings page have glyphs of their own. A collection has its type's colour like any file: its own is a dot beside it (#709). */
 export function fileSlate(f: FileRec): Slate {

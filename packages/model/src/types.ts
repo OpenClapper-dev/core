@@ -81,11 +81,27 @@ const dockNode = (n: unknown, depth = 0): boolean => {
 /** How many of the stencils used last an account keeps (#553). */
 export const STENCILS_KEPT = 10;
 
+/** How the Studio's taskbar behaves (#735): what a person set, each by its name; what is not in it is the Studio's default. The phone has none. */
+const TASKBAR_RULES: Record<string, (v: unknown) => boolean> = {
+  names: (v) => oneOf(v, ["room", "always", "never"]),
+  nameMin: (v) => v === 64 || v === 88 || v === 120,
+  combine: (v) => oneOf(v, ["never", "full", "always"]),
+  first: (v) => oneOf(v, ["used", "opened", "end"]),
+  keepActive: (v) => typeof v === "boolean",
+  activeName: (v) => typeof v === "boolean",
+  pins: (v) => oneOf(v, ["last", "never"]),
+  more: (v) => oneOf(v, ["end", "start"]),
+  count: (v) => oneOf(v, ["corner", "text", "none"]),
+  headings: (v) => typeof v === "boolean",
+  hold: (v) => typeof v === "boolean",
+};
+
 /** What a person's preferences may hold; every key is optional, a missing one means the default. */
 const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   theme: (v) => oneOf(v, ["auto", "light", "dark"]),
   taskbarEdge: (v) => oneOf(v, ["bottom", "top", "left", "right"]),
   taskbarAlign: (v) => oneOf(v, ["start", "center"]),
+  taskbar: (v) => isRecord(v) && Object.entries(v).every(([k, x]) => Object.hasOwn(TASKBAR_RULES, k) && TASKBAR_RULES[k](x)),
   binOnDesktop: (v) => typeof v === "boolean",
   // Taskbar items the person hides (#426); the launcher and the task view always stay.
   taskbarHide: (v) => Array.isArray(v) && v.length <= 6 && new Set(v).size === v.length && v.every((x) => oneOf(x, ["clock", "account", "theme", "search", "project", "windows"])),
@@ -158,10 +174,10 @@ export function knownPreferences(body: Record<string, unknown>): Record<string, 
 }
 
 /** The settings pages and the root each lives in: one file per page (#426). */
-export const SETTINGS_PAGES = { general: "project", properties: "project", naming: "project", extensions: "project", customizations: "project", appearance: "home", account: "home", shortcuts: "home" } as const;
+export const SETTINGS_PAGES = { general: "project", properties: "project", naming: "project", extensions: "project", customizations: "project", appearance: "home", taskbar: "home", account: "home", shortcuts: "home" } as const;
 export type SettingsPage = keyof typeof SETTINGS_PAGES;
 /** Their names, as the server makes them. */
-export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "General", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", customizations: "Customizations", appearance: "Appearance", account: "Account", shortcuts: "Shortcuts" };
+export const SETTINGS_PAGE_NAMES: Record<SettingsPage, string> = { general: "General", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", customizations: "Customizations", appearance: "Appearance", taskbar: "Taskbar", account: "Account", shortcuts: "Shortcuts" };
 
 /**
  * A settings page as a file (#426): one per tab, the project's (General, Properties, Naming patterns, Extensions,

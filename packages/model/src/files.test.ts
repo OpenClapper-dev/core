@@ -110,6 +110,9 @@ test("preferences: known keys with valid values, in an account home", async () =
   // How files with a picture are drawn (#578): rows and cards apart.
   assert.equal(err(checkFile(PREFERENCES, { rowArt: "icon", cardArt: "picture", cardMark: "l" }, 1, null)), null);
   assert.match(err(checkFile(PREFERENCES, { rowArt: "thumbnail" }, 1, null))!, /rowArt is not valid/);
+  assert.equal(err(checkFile(PREFERENCES, { taskbar: { names: "always", nameMin: 64, combine: "full", hold: false } }, 1, null)), null);
+  assert.match(err(checkFile(PREFERENCES, { taskbar: { nameMin: 70 } }, 1, null))!, /taskbar/);
+  assert.match(err(checkFile(PREFERENCES, { taskbar: { toString: true } }, 1, null))!, /taskbar/);
   assert.equal(err(checkFile(PREFERENCES, { stencils: ["car", "slate"] }, 1, null)), null);
   for (const stencils of [["car", "car"], [""], "car", Array.from({ length: 11 }, (_, i) => `s${i}`)]) assert.match(err(checkFile(PREFERENCES, { stencils }, 1, null))!, /stencils is not valid/);
   assert.match(err(checkFile(PREFERENCES, { cardArt: true }, 1, null))!, /cardArt is not valid/);

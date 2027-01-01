@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import type { BarChoice, DockLayout } from "@openclapper/design";
+import { TASKBAR_RULE, type BarChoice, type DockLayout, type TaskbarRule } from "@openclapper/design";
 import { hadPreferences, isOlderAnswer, knownPreferences, sameContent, TEXT_SIZE, withUnsaved, type HadPreferences } from "@openclapper/model";
 import { get, putFile, type FileRec } from "./api";
 import { watch } from "./files";
@@ -24,6 +24,8 @@ export interface Prefs {
   theme: Theme;
   taskbarEdge: Edge;
   taskbarAlign: "start" | "center";
+  /** How the taskbar behaves (#735): only what the person set; the rest is `TASKBAR_DEFAULTS`. */
+  taskbar: Partial<TaskbarPrefs>;
   /** The taskbar's pins per project, in order. A project without an entry gets the default pins. */
   pins: Record<string, Pin[]>;
   /** Where each desktop icon sits, per project: a file's id (or "bin") to its cell of the icon grid. */
@@ -60,11 +62,19 @@ export interface Prefs {
   /** What every flow keyframe's panel leaves out (#426): its time, margins, parameters. */
   keyframeFieldsHidden: string[];
 }
+/** What the taskbar does with its windows (Settings › Taskbar): the design system's rule, and what the Studio adds. */
+export interface TaskbarPrefs extends TaskbarRule {
+  /** A file held over a window's button brings that window forward; over "»" it opens the list. */
+  hold: boolean;
+}
+export const TASKBAR_DEFAULTS: TaskbarPrefs = { ...TASKBAR_RULE, hold: true };
+export const taskbarOf = (p: Prefs): TaskbarPrefs => ({ ...TASKBAR_DEFAULTS, ...p.taskbar });
+export const setTaskbar = (change: Partial<TaskbarPrefs>) => setPrefs({ taskbar: { ...prefs.taskbar, ...change } });
 export type ViewValue = string | number | boolean;
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project" | "windows";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
+export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], taskbar: {}, theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };
