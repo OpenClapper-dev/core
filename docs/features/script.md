@@ -241,3 +241,5 @@ The app brings the properties a breakdown fills, as [properties of its own](prop
 **New shot**, in the menu of a scene in Files, under **Shots** in its properties and in the script's list of scenes, makes a shot with its Scene set and opens it (`newShotIn`). Scenes are called by number and name, and stand by number ([shown as](properties.md#shown-as)); a shot plays in its scene's set ([shots](shots.md#the-files-packagesmodelsrcshotts-typests)).
 
 **Belongs to**: a shot belongs to its scene, a scene to its set, and what a scene names (a prop, a character) to that scene ([filters](properties.md#filters-packagesmodelsrcfiltersts)).
+
+Who plays a character is set on its file ("Played by") or on the person: [Team](team.md#who-is-needed).

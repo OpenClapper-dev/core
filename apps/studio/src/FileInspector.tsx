@@ -18,6 +18,7 @@ import { usePeople } from "./people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "./photoParts";
 import { PropertySections } from "./propertyEditors";
 import { inNameOrder, labelOf, labelTip, readerOf } from "./props";
+import { NeedsSection, PlayedBy } from "./team/Needs";
 import { useUser } from "./user";
 
 export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
@@ -91,6 +92,8 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
           </PropertySection>
         )}
         {props}
+        {(f.type === "scene" || f.type === "shot") && f.project_id && <NeedsSection f={f} files={files} map={map} projectId={f.project_id} />}
+        {f.type === "character" && f.project_id && <PlayedBy f={f} files={files} map={map} projectId={f.project_id} />}
         {f.type === "scene" && <SceneShots scene={f} map={map} />}
         <PropertySection title="System" icon="clock" defaultOpen={f.type !== "photo"}>
           <PropertyRow label="In" value={where} overflow="truncate" />

@@ -53,6 +53,7 @@ import { usePlaying } from "../tracks/clock";
 import { Editing } from "./SketchApp";
 import { StartScreen } from "./StartScreen";
 import { count } from "../count";
+import { NeedsSection } from "../team/Needs";
 import { PersonHead } from "../team/parts";
 import { useAppView, usePrefs } from "../prefs";
 import type { AppProps } from "./registry";
@@ -307,6 +308,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
       </header>}
       <PropertyList key={f.id}>
         <PropertySections projectId={projectId} targets={[f]} defs={defs} files={files} />
+        {shot && <NeedsSection f={f} files={files} map={map} projectId={projectId} />}
         {f.type === "set" && <PropertySection title={`Shots that play here · ${pointsHere.length}`} icon="film-frame">{pointsHere.length ? <div className="sh-chips">{pointsHere.map((x) => <Chip key={x.id} f={x} onOpen={open} />)}</div> : !pointers("shot").length && !systemDef(defs, "shot.scene") ? offer("set", "Set") : <p className="sh-note">No shot plays here yet: none names this set{systemDef(defs, "shot.scene") ? ", or a scene that plays here" : ""}.</p>}</PropertySection>}
         {f.type === "location" && <PropertySection title={`Sets filmed here · ${pointsHere.length}`} icon="home">{pointsHere.length ? <div className="sh-chips">{pointsHere.map((x) => <Chip key={x.id} f={x} onOpen={open} />)}</div> : !pointers("set").length ? offer("locations", "Locations") : <p className="sh-note">No set names this location yet. A set's {pointers("set").map((d) => d.name).join(" or ")} property points here.</p>}</PropertySection>}
         {internal.length > 0 && (

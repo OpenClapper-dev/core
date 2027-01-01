@@ -14,7 +14,7 @@ import { placeRoot } from "./place";
 export interface Definition { id: string; name: string; def: PropertyDef; file: FileRec }
 
 /** File types a property can be attached to, in the order the catalogue offers them. */
-export const PROPERTY_TYPES = ["shot", "photo", "collection", "sketch", "board", "set", "location", "person", "timeline", "script", ...BREAKDOWN_TYPES, "folder"];
+export const PROPERTY_TYPES = ["shot", "photo", "collection", "sketch", "board", "set", "location", "person", "timeline", "shotlist", "script", ...BREAKDOWN_TYPES, "folder"];
 /** File types a naming pattern exists for. */
 export const NAMED_TYPES = ["shot", "photo", "collection", "folder", "sketch", "board", "set", "location", "person", "timeline", "script", ...BREAKDOWN_TYPES, "filter"];
 

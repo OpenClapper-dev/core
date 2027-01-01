@@ -28,13 +28,14 @@ import { fileCommands, Frame } from "../Frame";
 import { usePanels } from "../panels";
 import { positionOf } from "../places/map";
 import { setPrefs, usePrefs } from "../prefs";
-import { labelOf, ownNameOf, readerOf, setValues, type Definition } from "../props";
+import { labelOf, ownNameOf, readerOf, setValues, type Definition, teamIn } from "../props";
 import { keyFor } from "../shortcuts";
 import { CoverArt } from "../shots/Cover";
 import { coverOf } from "../shots/progression";
 import { DayPanel, useNow } from "../shotlist/day";
 import { listLine, listOf } from "../shotlist/facts";
 import { RowProperties } from "../shotlist/properties";
+import { CastCell, PeoplePanel } from "../team/Needs";
 import { IdPill, LIGHT_ICON, LightTag, lightLabel, span, type StripItem } from "../shotlist/plan";
 import { useList } from "../shotlist/useList";
 import { StartScreen } from "./StartScreen";
@@ -183,9 +184,11 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
   // Only where a shot of the list has a value: an empty column would take its room from the names.
   const filled = (d: Definition) => rows.some((r) => { const x = shotOf(r); return x && read.value(x, d) !== undefined; });
   const usual = offered.filter((d) => ["choice", "yesno", "number"].includes(d.def.field) && filled(d)).slice(0, FIRST_PROPS).map((d) => `p:${d.id}`);
-  const picked = setup.visible ?? usual, propCols = offered.filter((d) => picked.includes(`p:${d.id}`));
+  // Who is needed, read from the scenes of the shots and the people's Plays. Its column stands in place of a property once somebody is cast: names need the room.
+  const needs = teamIn(files).needs(f), CAST = "cast", someone = needs.cast.some((c) => c.people.length);
+  const picked = setup.visible ?? (someone ? [CAST] : usual), propCols = offered.filter((d) => picked.includes(`p:${d.id}`));
   const setVisible = (visible: string[] | undefined) => setPrefs({ columns: { ...prefs.columns, [COLUMNS]: { ...setup, visible } } });
-  const [panels, setPanels, resetPanels] = usePanels("shotlist", { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props"] }, bottom: { tabs: ["day"] } });
+  const [panels, setPanels, resetPanels] = usePanels("shotlist", { left: { tabs: ["files"], collapsed: true }, right: { tabs: ["props", "people"] }, bottom: { tabs: ["day"] } });
   // Open in the layout is not enough: in a window too narrow for both sides the other one may have folded it.
   const [squeezed, setSqueezed] = useState<string[]>([]), filesOpen = dockShown(panels, "files") && !squeezed.includes("files");
   const columns: TableColumn[] = [
@@ -199,14 +202,17 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
     // Beside the open Files panel the list keeps its own columns only.
     ...(filesOpen ? [] : propCols.map((d) => ({ key: `p:${d.id}`, label: d.name, sortable: true, width: 104, numeric: d.def.field === "number" }))),
   ];
+  if (!filesOpen && picked.includes(CAST)) columns.push({ key: CAST, label: "Cast", width: 120 });
   /** What the columns need: the grip, theirs, and some for the name. */
   const tableWidth = 28 + 190 + columns.reduce((w, c) => w + ((c.width as number | undefined) ?? 0), 0);
   const sortBy = (to: SortBy) => setSorted(sorted?.key === to.key && sorted.dir === "desc" ? null : to);
-  const toggleProp = (d: Definition) => setVisible(offered.map((x) => `p:${x.id}`).filter((k) => (k === `p:${d.id}` ? !picked.includes(k) : picked.includes(k))));
+  const toggleColumn = (key: string) => setVisible([...offered.map((x) => `p:${x.id}`), CAST].filter((k) => (k === key ? !picked.includes(k) : picked.includes(k))));
+  const toggleProp = (d: Definition) => toggleColumn(`p:${d.id}`);
   const headerMenu = (p: HeaderMenuAt, key: string | null) => contextMenu(p, [
-    !!key && { id: "asc", label: "Sort ascending", icon: "arrow-up", checked: sorted?.key === key && sorted.dir === "asc" ? true : undefined, run: () => setSorted({ key, dir: "asc" }) },
-    !!key && { id: "desc", label: "Sort descending", icon: "arrow-down", checked: sorted?.key === key && sorted.dir === "desc" ? true : undefined, run: () => setSorted({ key, dir: "desc" }) },
+    !!key && key !== CAST && { id: "asc", label: "Sort ascending", icon: "arrow-up", checked: sorted?.key === key && sorted.dir === "asc" ? true : undefined, run: () => setSorted({ key, dir: "asc" }) },
+    !!key && key !== CAST && { id: "desc", label: "Sort descending", icon: "arrow-down", checked: sorted?.key === key && sorted.dir === "desc" ? true : undefined, run: () => setSorted({ key, dir: "desc" }) },
     !!sorted && { id: "none", label: "Back to the shooting order", icon: "list", run: () => setSorted(null) },
+    { heading: "Who is needed" }, { id: CAST, label: "Cast", checked: picked.includes(CAST), run: () => toggleColumn(CAST) },
     { heading: "Properties of the shots" },
     ...offered.map((d): MenuEntry => ({ id: d.id, label: d.name, checked: picked.includes(`p:${d.id}`), run: () => toggleProp(d) })),
     { separator: true },
@@ -245,6 +251,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
       minutes: <span onClick={own} onDblClick={own}><NumberInput className="sl-min" size="sm" unit="min" step={5} min={0} max={MAX_MINUTES} commitOnBlur aria-label="Minutes" placeholder="–" value={r.minutes} onChange={(m) => setMinutes([key], Math.round(m))} onClear={() => setMinutes([key], null)} /></span>,
       state: <span onClick={own} onDblClick={own}>{r.kind === "block" ? <Checkbox checked={r.state === "done"} aria-label="Done" onChange={(v) => setState([key], v ? "done" : "left")} />
         : <Segmented className={cx("sl-state", `sl-state--${r.state}`)} label="State" value={r.state} onChange={(v) => setState([key], v as ShotState)} options={SHOT_STATES.map((v) => ({ value: v, icon: STATE_ICON[v], title: STATE_LABELS[v] }))} />}</span>,
+      [CAST]: r.kind === "shot" ? <CastCell shot={x} files={files} map={map} /> : null,
       ...Object.fromEntries(propCols.map((d) => [`p:${d.id}`, r.kind === "shot" ? propCell(d, x) : null])),
     };
   };
@@ -302,8 +309,9 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
 
   const dockPanels: DockPanel[] = [
     { id: "files", title: "Files", icon: "folder", body: <FilesPanel about={f} files={files} projectId={projectId} targets={[target]} takes="shots only" columns={["lists"]} tag={idOf} session={session} /> },
-    { id: "props", title: "Properties", icon: "info", body: <RowProperties chosen={chosen} n={n} doc={doc} plan={plan} place={location ? labelOf(location) : null} files={files} map={map} projectId={projectId} short={short} problem={problemOf}
+    { id: "props", title: "Properties", icon: "info", body: <RowProperties list={f} chosen={chosen} n={n} doc={doc} plan={plan} place={location ? labelOf(location) : null} files={files} map={map} projectId={projectId} short={short} problem={problemOf}
       onMinutes={setMinutes} onState={setState} onName={nameBlock} onOpen={openShot} onRemove={removeRows} onBlockAfter={addBlock} /> },
+    { id: "people", title: "People", icon: "crew-pass", body: <PeoplePanel list={f} files={files} map={map} projectId={projectId} short={(id) => { const r = rows.find((y) => y.kind === "shot" && y.shot === id); return r ? short(r) : ""; }} /> },
     { id: "day", title: "Day", icon: "sun", body: day },
   ];
   const step = (d: 1 | -1) => () => { const i = cur ? order.indexOf(cur) : d > 0 ? -1 : order.length; if (order.length) only(order[Math.min(order.length - 1, Math.max(0, i + d))]); };
@@ -345,7 +353,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
         { id: "sort-by", label: "Sort by", inline: true, button: false, value: sorted?.key ?? "", pick: (x) => setSorted(x ? { key: x, dir: sorted?.dir ?? "asc" } : null), options: [{ value: "", label: "The shooting order" }, ...columns.filter((c) => c.sortable && c.key !== "place").map((c) => ({ value: c.key, label: String(c.label) }))] }, "-",
         { id: "sort-dir", label: "Direction", inline: true, button: false, disabled: !sorted, value: sorted?.dir ?? null, pick: (dir) => { if (sorted) setSorted({ key: sorted.key, dir: dir as SortBy["dir"] }); }, options: [{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }] },
       ] },
-      { id: "columns", label: "Columns", disabled: !offered.length, items: [...offered.map((d): Command => ({ id: `column-${d.id}`, label: d.name, checked: picked.includes(`p:${d.id}`), button: false, run: () => toggleProp(d) })), "-", { id: "columns-reset", label: "Reset columns", icon: "refresh", button: false, run: () => setVisible(undefined) }] },
+      { id: "columns", label: "Columns", items: [{ id: "column-cast", label: "Cast", checked: picked.includes(CAST), button: false, run: () => toggleColumn(CAST) }, "-", ...offered.map((d): Command => ({ id: `column-${d.id}`, label: d.name, checked: picked.includes(`p:${d.id}`), button: false, run: () => toggleProp(d) })), "-", { id: "columns-reset", label: "Reset columns", icon: "refresh", button: false, run: () => setVisible(undefined) }] },
     ] },
   ];
   return (
@@ -357,7 +365,7 @@ function ListWindow({ f, files, projectId, open, close }: AppProps & { f: FileRe
           options={[{ value: "", label: "No location" }, ...locations.map((l) => ({ value: l.id, label: positionOf(l, defs) ? labelOf(l) : `${labelOf(l)} (no Position)` })), ...(doc.location && !location ? [{ value: doc.location, label: "A location that is gone" }] : [])]} />
       </>}
       dock={{ panels: dockPanels, layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: tableWidth, onSqueezed: setSqueezed, zoneSizes: { left: 480, right: 300, bottom: 300 } }}
-      status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>} · crew call {doc.call ?? "not set"}{plan && <> · {span(plan.total)} planned, wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong>, {plan.out} out of the light</strong>}</>}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
+      status={<>{fmtDate(doc.date, today, true)} ({fmtAhead(doc.date, today)}) · {count(n.all, "shot")}{n.all > 0 && <> · {n.done} done · {n.skipped} skipped</>}{needs.cast.length > 0 && <> · {needs.cast.length} cast</>}{needs.extras.length > 0 && <>, {count(teamIn(files).heads(needs.extras), "extra")}</>} · crew call {doc.call ?? "not set"}{plan && <> · {span(plan.total)} planned, wrap {clockOf(plan.wrap)}{plan.out > 0 && <strong>, {plan.out} out of the light</strong>}</>}{sel.length > 0 && <> · <strong>{sel.length} selected</strong></>}</>}>
       <div className="sl-mid">
         {sorted && says && (
           <Banner tone="info" icon="sort" className="sl-sorted" title={`Sorted by ${says[0]}, ${says[sorted.dir === "asc" ? 1 : 2]}`}

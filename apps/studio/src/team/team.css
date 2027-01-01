@@ -3,3 +3,16 @@
 .pe-head > img { flex: none; width: 72px; height: 72px; border-radius: var(--radius-control); object-fit: cover; }
 .pe-head > span { min-width: 0; overflow-wrap: anywhere; }
 .pe-head small { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.pe-mini { flex: none; width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
+.st-tag__open > small { color: var(--text-secondary); font-size: inherit; }
+.pe-needs, .pe-list { display: grid; gap: var(--space-3); width: 100%; margin: 0; padding: 0; list-style: none; }
+.pe-needs > li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--space-3); min-width: 0; }
+.pe-list { gap: 0; }
+.pe-person { display: flex; align-items: center; gap: var(--space-4); width: 100%; min-width: 0; box-sizing: border-box; padding: var(--space-2) var(--space-5) var(--space-2) var(--space-7); border: 0; background: transparent; color: var(--text); font: inherit; line-height: 1.35; text-align: left; cursor: pointer; }
+@media (hover: hover) { .pe-person:hover { background: var(--wash-hover); } }
+.pe-person:active { background: var(--wash-pressed); }
+.pe-person:focus-visible { outline: 0; box-shadow: var(--ring-inset); }
+.pe-person > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pe-person small { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.pe-faces { display: inline-flex; align-items: center; gap: var(--space-2); vertical-align: middle; }
+.pe-faces > span { display: inline-flex; }

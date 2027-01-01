@@ -39,6 +39,7 @@ A project starts without any (as for [every property](properties.md)); the Team 
 
 - **Played by**: the people whose Plays names a character. Several are possible (a child and a grown-up, a double).
 - **A scene** needs the characters and extras it names, **a shot** those of its scene, unless a property of the shot's own that refers to characters (or extras) has a value: then those count. **A shot list** needs those of its shots, without the ones skipped that day.
+- **The crew of a day** is everyone of the group Crew, or, where the project has a property on shot lists that refers to people, those it names.
 - **An extra** keeps its head count and may name people; those not named are only counted.
 
 ## The account
@@ -54,3 +55,9 @@ A person may be linked to an account that reaches the project (`account` in the 
 - **A person's window** is their content, as cards or rows, with the Properties beside it and the Files panel to gather from. The first photo is marked as the portrait; "Use as the portrait" in a photo's menu moves it to the front.
 - **Periods** read as lines with a small calendar; "Edit the periods" opens the rows. Settings › Properties says per property what its periods mean and whether they can have times.
 - **Copy to a project…** in a person's menus says what goes along and what stays.
+
+Where it shows (`team/Needs.tsx`):
+
+- **A character's Properties** have "Played by": add somebody of the team, take somebody out, or type a name nobody has, which makes a person of the cast. It changes that person's Plays.
+- **A scene's and a shot's Properties** have "Cast": each character with who plays it ("nobody yet"), each extra with its head count and who is named.
+- **A shot list** has the panel **People** (the cast with the shots they are needed for, "Not cast" where nobody plays a role; the extras; the crew, folded) and the column **Cast**, a face per role. The column is there once somebody is cast, in place of the shots' first property; the header row's menu and View › Columns show and hide it. The status bar counts both.

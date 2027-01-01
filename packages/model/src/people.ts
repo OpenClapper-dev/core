@@ -110,6 +110,8 @@ export interface Team<F extends TeamFile> {
   playedBy(character: string): F[];
   /** Whom a shot, a scene or a shot list needs, in the order its scenes name them; a shot that is skipped that day needs nobody. Nothing for other files. */
   needs(file: F): Needs<F>;
+  /** The crew of a shooting day: who a property of the shot list's own that refers to people names, else everyone of the group Crew. */
+  crewOf(list: F): F[];
   /** How many extras a list of needs comes to: the head counts, and the named people where there is none or more of them. */
   heads(extras: readonly Pick<ExtraNeed<F>, "count" | "people">[]): number;
 }
@@ -155,6 +157,10 @@ export function teamOf<F extends TeamFile>(read: PropertyReader, files: Iterable
         for (const x of namedIn(s, "extra")) { const had = extras.get(x.id), n = headcount && read.value(x, headcount); if (had) had.shots.push(s); else extras.set(x.id, { extra: x, count: typeof n === "number" ? n : null, people: filesIn(x, named), shots: [s] }); }
       }
       return { cast: [...cast.values()], extras: [...extras.values()] };
+    },
+    crewOf(list) {
+      const own = defs.filter((x) => x.def.field === "reference" && x.def.targets?.length === 1 && x.def.targets[0] === "person" && shownOn(x.def, "shotlist")).flatMap((x) => filesIn(list, x));
+      return own.length ? [...new Set(own)] : people.filter((p) => groupOf(p) === "crew");
     },
     heads: (list) => list.reduce((n, x) => n + Math.max(x.count ?? 0, x.people.length), 0),
   };

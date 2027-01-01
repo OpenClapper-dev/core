@@ -87,6 +87,13 @@ test("a shot that names its characters itself is asked before its scene", () => 
   assert.deepEqual(t.needs(list.find((f) => f.id === "a")!).cast.map((c) => c.character.id), ["jakob"]);
 });
 
+test("the crew of a day: everyone of it, or those the shot list names", () => {
+  assert.deepEqual(names(team.crewOf(of("day"))), ["Jonas"]);
+  const own: Named = { id: "crew", name: "Crew", def: { field: "reference", targets: ["person"], many: true, attached: [{ type: "shotlist" }], order: 999 } };
+  const list = files.map((f) => (f.id === "day" ? { ...f, values: { crew: ["henrik"] } } : f)), t = teamOf(propertyReader([...defs, own], list), list);
+  assert.deepEqual(names(t.crewOf(list.find((f) => f.id === "day")!)), ["Henrik"]);
+});
+
 test("a project without any of the properties has people all the same", () => {
   const t = teamOf(propertyReader([], files), files);
   assert.equal(t.people.length, 4);
