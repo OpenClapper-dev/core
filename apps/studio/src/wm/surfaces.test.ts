@@ -167,3 +167,22 @@ test("a panel nobody draws is not to be seen; restored, it waits for its window,
   wm.hydrate({ ...snap, windows: snap.windows.filter((w) => w.id !== t) });
   assert.equal(wm.getAllWindows().length, 0);
 });
+
+test("moved from afar a window leaves the focus where it is, and a minimised one stays so (#742)", () => {
+  fresh();
+  const a = openApp("files"), b = openApp("shot"), tm = openApp("tasks"), s = extra();
+  wm.minimize(b);
+  wm.moveToSurface(a, s, undefined, true); wm.moveToSurface(b, s, undefined, true);
+  assert.deepEqual([get(a).surface, get(b).surface, get(b).mode, wm.getFocusedId(), wm.getFront()], [s, s, "min", tm, wm.MAIN]);
+  wm.restore(b);
+  assert.deepEqual([get(b).mode, wm.getFocusedId()], ["normal", tm]);
+});
+
+test("a window that is asked for where one is comes along, from another desktop and OS window", () => {
+  fresh();
+  const tm = openApp("tasks"), s = extra();
+  wm.moveToSurface(tm, s);
+  const d = wm.addDesk({ go: true });
+  wm.bringTo(tm);
+  assert.deepEqual([get(tm).desk, get(tm).surface, wm.getActiveDesk(), wm.getFocusedId()], [d, wm.MAIN, d, tm]);
+});

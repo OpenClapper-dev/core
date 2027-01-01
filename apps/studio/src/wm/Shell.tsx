@@ -275,6 +275,7 @@ function DesktopShell({ projectId, ready }: { projectId: string; ready: boolean 
     snapRight: snapTo("right"),
     desktop: () => wm.toggleDesktop(),
     taskView: () => openOverlay("taskview"),
+    tasks: open("tasks"),
     deskNext: () => wm.switchDesk(1),
     deskPrev: () => wm.switchDesk(-1),
     deskNew: () => { wm.addDesk({ go: true }); },

@@ -285,6 +285,14 @@ export function minimize(id: string) {
   notify();
 }
 
+/** A minimised window as it was, without the focus: from the task manager, on any desktop. */
+export function restore(id: string) {
+  const w = windows.find((x) => x.id === id);
+  if (w?.mode !== "min") return;
+  patch(id, { mode: w.wasMode ?? "normal", wasMode: undefined });
+  notify();
+}
+
 export function toggleMax(id: string) {
   const w = windows.find((x) => x.id === id);
   if (!w) return;
@@ -400,6 +408,8 @@ export const getSurfaces = (): Surface[] => {
   if (extrasOf?.surfaces !== surfaces || extrasOf.active !== active) { extras = surfaces.filter((s) => s.desk === active); extrasOf = { surfaces, active }; }
   return extras;
 };
+/** The extra surfaces of every desktop. */
+export const getAllSurfaces = (): readonly Surface[] => surfaces;
 /** Any surface, whichever desktop it is of. */
 export const getSurface = (id: string) => surfaces.find((s) => s.id === id);
 export const getShown = () => shown;
@@ -457,14 +467,25 @@ export function removeSurface(surface: string) {
   if (front === MAIN) focused = topmost()?.id ?? null;
   notify();
 }
-/** Move a window to another surface of its desktop, to a place there or like a new one; it has the focus then, if it can be seen. */
-export function moveToSurface(id: string, surface: string, at?: { x: number; y: number }) {
+/**
+ * Move a window to another surface of its desktop, to a place there or like a new one; it has the focus then, if it can be
+ * seen. `quiet`: moved from afar (the task manager): what has the focus keeps it, and a minimised window stays so.
+ */
+export function moveToSurface(id: string, surface: string, at?: { x: number; y: number }, quiet = false) {
   const w = windows.find((x) => x.id === id);
   if (!w || w.surface === surface || (surface !== MAIN && !surfaces.some((s) => s.id === surface && s.desk === w.desk))) return;
   const bounds = clampBounds(at ? { ...w.bounds, ...at } : place({ w: w.bounds.w, h: w.bounds.h }, surface), w.min, surface);
-  patch(id, { surface, bounds, ...(w.mode === "min" ? { mode: w.wasMode ?? "normal", wasMode: undefined } : null) });
+  patch(id, { surface, bounds, ...(w.mode === "min" && !quiet ? { mode: w.wasMode ?? "normal", wasMode: undefined } : null) });
   if (focused === id) focused = topmost()?.id ?? null;
-  if (w.desk === active && isShown(surface)) focus(id); else notify();
+  if (!quiet && w.desk === active && isShown(surface)) focus(id); else notify();
+}
+/** A window comes to the surface in use, from any desktop, with the focus: one asks for it where one is, not to be taken to it. */
+export function bringTo(id: string) {
+  const w = windows.find((x) => x.id === id);
+  if (!w || w.panel) return;
+  if (w.desk !== active) moveToDesk(id, active);
+  moveToSurface(id, front);
+  focus(id);
 }
 
 // ---------- Desktops (virtual desktops, epic #90) ----------
@@ -613,6 +634,7 @@ export const useFocusedId = () => useWm(getFocusedId);
 export const useSnapPreview = (surface = MAIN) => useWm(() => getSnapPreview(surface), surface);
 /** The active desktop's extra surfaces, and which of them stand in an OS window. */
 export const useSurfaces = () => useWm(getSurfaces);
+export const useAllSurfaces = () => useWm(getAllSurfaces);
 export const useShown = () => useWm(getShown);
 export const useFront = () => useWm(getFront);
 

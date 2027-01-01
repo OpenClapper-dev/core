@@ -32,6 +32,7 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + Alt + D | Show the desktop (again: bring the windows back) |
 | Alt / F10 | To the window's menus, and back (Alt: pressed and let go alone); arrows, a letter, Enter and Esc from there |
 | Ctrl + Alt + V | Task view: every desktop and its windows |
+| Ctrl + Alt + T | Task manager: every window, to go to, move or close |
 | Ctrl + Alt + Shift + → | Next desktop |
 | Ctrl + Alt + Shift + ← | Previous desktop |
 | Ctrl + Alt + N | New desktop (and go there) |
@@ -94,6 +95,25 @@ The same list is in the app: `?`, and Settings › Shortcuts. Single keys never 
 | Ctrl + A | Select everything listed |
 | Esc | Clear the selection |
 | Drag | Onto the content, the progression, the timeline or the stage: add there |
+
+## Task manager
+
+| Keys | What |
+| --- | --- |
+| / | Focus the search |
+| ↓ | The row below |
+| ↑ | The row above |
+| Shift + ↑ ↓ | Select the next window too |
+| ← | Fold a desktop or an OS window; on a window, go to what it stands in |
+| → | Open it again |
+| ↵ | Go to it (or a double-click): its desktop is shown, its OS window and the window come forward |
+| Del | Close what is selected; a window with changes that are not saved asks first |
+| F2 | Rename the selected desktop in its row |
+| Ctrl + A | Select every window in sight (Ctrl + click selects one more, Shift + click a range) |
+| Esc | Clear the selection |
+| Middle-click | Close that window |
+| Right-click / Shift + F10 | On a row: what can be done with it |
+| Drag | Windows onto a desktop or an OS window: move them there |
 
 ## Desktop icons
 

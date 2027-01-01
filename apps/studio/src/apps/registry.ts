@@ -17,6 +17,7 @@ import { DevicesApp } from "./DevicesApp";
 import { PresetsApp } from "./PresetsApp";
 import { SettingsApp } from "./SettingsApp";
 import { ShotListApp } from "./ShotListApp";
+import { TasksApp } from "./TasksApp";
 
 /**
  * The Studio's app catalogue (docs/rewrite/09-shells.md): an app is a program that opens one or more
@@ -49,6 +50,8 @@ export interface AppDef {
   extension?: string;
   /** One window for the whole app; other apps have one window per file. */
   singleton: boolean;
+  /** Its one window comes to the desktop and the OS window one asks for it on (the task manager), where others take one to theirs. */
+  follows?: boolean;
   /** Launching it without a file makes a new window each time (Files, #594); other apps have one start window. */
   multi?: boolean;
   /** The file types a double-click opens in this app. */
@@ -91,6 +94,7 @@ const APPS: AppDef[] = [
   { id: "shotlist", name: "Shot list", glyph: TYPE_GLYPHS.shotlist, color: 11, tier: "standard", singleton: false, opens: ["shotlist"], defaultSize: { w: 1360, h: 860 }, minSize: { w: 720, h: 480 }, component: ShotListApp,
     fromRoute: (rest) => ({ resource: rest ? { type: "shotlist", id: rest } : null }), about: "Shooting days: their shots in order, the light and the forecast" },
   { id: "bin", name: "Recycle bin", glyph: "trash", color: 12, tier: "core", singleton: true, defaultSize: { w: 900, h: 560 }, minSize: { w: 520, h: 320 }, component: BinApp, about: "What was deleted, for 30 days" },
+  { id: "tasks", name: "Task manager", glyph: "activity", color: 12, tier: "core", singleton: true, follows: true, defaultSize: { w: 820, h: 640 }, minSize: { w: 340, h: 280 }, component: TasksApp, about: "Every window on every desktop: go to it, move it, close it" },
   { id: "settings", name: "Settings", glyph: TYPE_GLYPHS.settings, color: 0, tier: "core", singleton: true, opens: ["settings", "preferences", "property", "naming"], defaultSize: { w: 900, h: 640 }, minSize: { w: 480, h: 360 }, component: SettingsApp,
     fromRoute: (rest) => ({ state: { tab: rest } }), about: "Yours, the project's and all projects: appearance, account, shortcuts, properties, naming, extensions" },
 ];
@@ -118,5 +122,7 @@ export const appFor = (fileType: string): AppDef | undefined => APPS.find((a) =>
 export function launch(intent: OpenIntent): string | null {
   const d = appDef(intent.app);
   if (!d) return null;
+  const there = d.follows && wm.getAllWindows().find((w) => w.app === d.id && !w.panel);
+  if (there) { wm.bringTo(there.id); return there.id; }
   return wm.open({ app: d.id, resource: intent.resource ?? null, title: intent.title ?? d.name, singleton: d.singleton, multi: d.multi, size: d.defaultSize, minSize: d.minSize, state: intent.state });
 }

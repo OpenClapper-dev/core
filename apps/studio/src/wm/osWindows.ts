@@ -126,12 +126,24 @@ function awaitPage(id: string, view: PageView) {
 let told = false;
 const blocked = (n: number) => toast(n === 1 ? "Chrome blocked an OS window. Allow pop-ups for this site to open several at once" : `Chrome blocked ${n} OS windows. Allow pop-ups for this site to open them at once`, { tone: "warning" });
 
-/** A new OS window, with a window in it or empty. */
-export function newOsWindow(winId?: string) {
+/** A new OS window, with a window in it or empty. Returns its surface, null when Chrome did not open it. */
+export function newOsWindow(winId?: string): string | null {
   const w = winId ? wm.getAllWindows().find((x) => x.id === winId) : undefined;
   const id = wm.addSurface(w ? { w: Math.max(DEFAULT.w, w.bounds.w + 80), h: Math.max(DEFAULT.h, w.bounds.h + 80) } : DEFAULT), s = wm.getSurfaces().find((x) => x.id === id)!;
-  if (!openFor(s)) { wm.removeSurface(id); toast("Chrome blocked the OS window. Allow pop-ups for this site", { tone: "warning" }); return; }
+  if (!openFor(s)) { wm.removeSurface(id); toast("Chrome blocked the OS window. Allow pop-ups for this site", { tone: "warning" }); return null; }
   if (w) wm.moveToSurface(w.id, id);
+  return id;
+}
+/**
+ * An OS window comes to the monitor of the main one: for one that got lost where no monitor is any more. One of another
+ * desktop, or that is not open, stands here the next time it opens.
+ */
+export function bringOsWindow(id: string) {
+  const s = wm.getSurface(id), view = open.get(id), { w, h } = s?.place ?? s?.size ?? DEFAULT, by = 48;
+  if (!s) return;
+  const place = kept({ x: main.screenX + by, y: main.screenY + by, w, h }, monitors());
+  wm.setPlace(id, place);
+  if (view && !view.closed && pageOf(id)) { stand(view, { ...s, place }); raise(id); } else if (s.desk === wm.getActiveDesk() && !openFor({ ...s, place })) blocked(1);
 }
 /** Opens the OS windows of the desktop that are not there; with a click Chrome opens at least one. */
 export function reopen() {
