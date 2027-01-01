@@ -1,0 +1,34 @@
+/* The task manager (#742): rows by desktop and OS window, with a column of what is to say of a window; narrow, that is icons. */
+.tm { height: 100%; overflow: auto; outline: 0; container-type: inline-size; background: var(--surface); color: var(--text); font: var(--weight-regular) var(--font-size-md)/1 var(--font-sans); user-select: none; }
+.tm-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--space-3); min-height: var(--row-h-lg); padding: 0 var(--space-5); border-bottom: var(--border-w) solid var(--border-control); background: var(--surface); color: var(--text-secondary); font: var(--weight-medium) var(--font-size-sm)/1 var(--font-sans); }
+.tm-head > span:first-child { flex: 1; min-width: 0; }
+.tm-head > .tm-state { margin-right: 24px; }
+.tm-row { gap: var(--space-3); min-height: 30px; outline: 0; }
+.tm-row:focus-visible { box-shadow: var(--ring-inset); }
+.tm-row--head { min-height: var(--row-h-lg); margin-top: var(--space-2); border-bottom: var(--border-w) solid var(--border-divider); background: var(--surface-sunken); }
+.tm-head + .tm-row--head { margin-top: 0; }
+.tm-row--head.is-selected { background: var(--selection); }
+.tm-name { min-width: 0; padding-block: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-row:not(.tm-row--head, .tm-row--os) > .tm-name { flex: 1; }
+.tm-name > small { color: var(--text-secondary); font-size: var(--font-size-sm); font-weight: var(--weight-regular); }
+.tm-row.is-min > .tm-name { color: var(--text-secondary); }
+.tm-count { flex: none; color: var(--text-secondary); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.tm-app, .tm-opened { flex: none; width: 110px; overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+.tm-opened { width: 60px; text-align: right; font-variant-numeric: tabular-nums; }
+.tm-state { flex: none; display: flex; align-items: center; gap: var(--space-5); box-sizing: border-box; width: 280px; padding-left: var(--space-4); overflow: hidden; color: var(--text-secondary); font-size: var(--font-size-sm); white-space: nowrap; }
+.tm-row--head > .tm-state, .tm-row--os > .tm-state { margin-left: auto; margin-right: 24px; }
+.tm-state > span { display: inline-flex; align-items: center; gap: var(--space-2); }
+.tm-state i { font-style: normal; }
+.tm-state > .is-warn { color: var(--text); font-weight: var(--weight-bold); }
+.tm-state > .is-warn > .oc-icon { color: var(--warn); }
+.tm-x { flex: none; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--radius-xs); background: transparent; color: var(--text-secondary); cursor: pointer; visibility: hidden; }
+.tm-row.is-selected > .tm-x { visibility: visible; }
+@media (hover: hover) { .tm-row:hover > .tm-x { visibility: visible; } .tm-x:hover { background: var(--danger); color: var(--surface); } }
+.tm-x:active { background: var(--danger-pressed); color: var(--surface); }
+.tm-row.is-drop { background: var(--marquee); box-shadow: inset 0 0 0 1px var(--accent); }
+.tm-empty { display: flex; align-items: center; min-height: 30px; padding-left: 52px; color: var(--text-secondary); font-size: var(--font-size-sm); }
+@container (max-width: 620px) {
+  .tm-head > .tm-state, .tm-app, .tm-opened { display: none; }
+  .tm-state { width: auto; gap: var(--space-3); }
+  .tm-row:not(.tm-row--head, .tm-row--os) .tm-state i, .tm-row--os > .tm-state { display: none; }
+}

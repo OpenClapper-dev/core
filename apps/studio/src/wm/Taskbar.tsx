@@ -169,6 +169,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
     { separator: true },
     { id: "new", label: "New desktop", icon: "plus", kbd: keyFor("wm", "deskNew"), run: () => { wm.addDesk({ go: true }); } },
     { id: "view", label: "Task view…", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
+    { id: "tasks", label: "Task manager", icon: "activity", kbd: keyFor("wm", "tasks"), run: () => { launch({ app: "tasks" }); } },
     ...osWindowMenu(),
   ]);
 
@@ -180,6 +181,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
     const r = button?.getBoundingClientRect();
     contextMenu(r ? { x: r.left, right: r.right, y: r.top < view.innerHeight / 2 ? r.bottom + 4 : r.top - 4, keyboard: true } : e, [
       { id: "view", label: "Task view…", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
+      { id: "tasks", label: "Task manager", icon: "activity", kbd: keyFor("wm", "tasks"), run: () => { launch({ app: "tasks" }); } },
       { id: "desktop", label: "Show the desktop", icon: "desktop", kbd: keyFor("wm", "desktop"), run: wm.toggleDesktop },
       { separator: true },
       { id: "settings", label: "Taskbar settings", icon: "settings", run: () => { launch({ app: "settings", state: { tab: "taskbar" } }); } },

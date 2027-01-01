@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "taskbar" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "composition" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "properties" | "flows";
+export type ScopeId = "global" | "wm" | "taskbar" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "composition" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "properties" | "flows" | "tasks";
 
 export interface Scope {
   label: string;
@@ -28,6 +28,7 @@ export const SCOPES: Record<ScopeId, Scope> = {
   files: { label: "Files", with: [] },
   shotlist: { label: "Shot list", with: [] },
   panel: { label: "Files panel in a shot, set, location, timeline, sketch, composition, board or shot list (after a click in it)", with: [] },
+  tasks: { label: "Task manager", with: [] },
   desktop: { label: "Desktop icons", with: [] },
   bin: { label: "Recycle bin", with: [] },
   photo: { label: "Photo", with: ["framing"] },
@@ -84,6 +85,7 @@ export const SHORTCUTS = [
   { scope: "wm", action: "menus", keys: ["Alt", "F10"], info: true, label: "To the window's menus, and back (Alt: pressed and let go alone); arrows, a letter, Enter and Esc from there" },
   // ---- Desktops (virtual desktops)
   { scope: "wm", action: "taskView", keys: ["Mod+Alt+v"], label: "Task view: every desktop and its windows" },
+  { scope: "wm", action: "tasks", keys: ["Mod+Alt+t"], label: "Task manager: every window, to go to, move or close" },
   { scope: "wm", action: "deskNext", keys: ["Mod+Alt+Shift+ArrowRight"], label: "Next desktop" },
   { scope: "wm", action: "deskPrev", keys: ["Mod+Alt+Shift+ArrowLeft"], label: "Previous desktop" },
   { scope: "wm", action: "deskNew", keys: ["Mod+Alt+n"], label: "New desktop (and go there)" },
@@ -320,6 +322,20 @@ export const SHORTCUTS = [
   { scope: "script", action: "checkpoint", keys: ["Mod+S"], label: "Set a checkpoint" },
   { scope: "script", action: "undo", keys: ["Mod+z"], label: "Undo" },
   { scope: "script", action: "redo", keys: ["Mod+Z", "Mod+y"], display: "Mod+Shift+z", label: "Redo" },
+  { scope: "tasks", action: "search", keys: ["/"], label: "Focus the search" },
+  { scope: "tasks", action: "down", keys: ["ArrowDown"], label: "The row below" },
+  { scope: "tasks", action: "up", keys: ["ArrowUp"], label: "The row above" },
+  { scope: "tasks", action: "more", keys: ["Shift+ArrowDown", "Shift+ArrowUp"], display: "Shift+↑ ↓", label: "Select the next window too" },
+  { scope: "tasks", action: "left", keys: ["ArrowLeft"], label: "Fold a desktop or an OS window; on a window, go to what it stands in" },
+  { scope: "tasks", action: "right", keys: ["ArrowRight"], label: "Open it again" },
+  { scope: "tasks", action: "open", keys: ["Enter"], label: "Go to it (or a double-click): its desktop is shown, its OS window and the window come forward" },
+  { scope: "tasks", action: "close", keys: ["Delete"], label: "Close what is selected; a window with changes that are not saved asks first" },
+  { scope: "tasks", action: "rename", keys: ["F2"], label: "Rename the selected desktop in its row" },
+  { scope: "tasks", action: "all", keys: ["Mod+a"], label: "Select every window in sight (Ctrl + click selects one more, Shift + click a range)" },
+  { scope: "tasks", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
+  { scope: "tasks", action: "middle", keys: ["Middle-click"], info: true, label: "Close that window" },
+  { scope: "tasks", action: "menu", keys: ["Right-click", "Shift+F10"], info: true, label: "On a row: what can be done with it" },
+  { scope: "tasks", action: "drag", keys: ["Drag"], info: true, label: "Windows onto a desktop or an OS window: move them there" },
   { scope: "start", action: "search", keys: ["/"], label: "Focus the search" },
   { scope: "start", action: "down", keys: ["j", "ArrowDown"], label: "Next file" },
   { scope: "start", action: "up", keys: ["k", "ArrowUp"], label: "Previous file" },

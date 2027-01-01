@@ -93,6 +93,7 @@ Decided in #709. The glyphs are `packages/design/src/core/glyphs.ts`: Tabler's o
 | `film-frame` (ours) | A shot: app, file, the phone's tab Shots, New shot | `slate` |
 | `slate` (ours) | Kept for the product | The shot, the project; Break down…: `files`, since it makes files |
 | `sparkles` | Edit with AI… | |
+| `activity` | The task manager | |
 
 `kind: "app" | "file" | "folder"` is required on `AppIcon` and in `AppFrame`'s `slate`, with no default, so every use says which it is. In the Studio a listed file comes from `useFileArt` (above); elsewhere take the whole icon from `appSlate(id)`, `fileSlate(file)` or, where a shortcut may show, `lookOf(file, files).slate`. The phone app and the admin board use no slates, only plain glyphs; the phone draws the folders (`FolderIcon`), in the same shape and colours.
 
