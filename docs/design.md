@@ -39,7 +39,8 @@ The slate icons of the Studio (`AppIcon` of `@openclapper/design`, #536) follow 
 
 - **Striped = an app.** The launcher, taskbar pins and tasks, the task view, apps found by a search, a shortcut to an app, the title bar of a window while no file is open (a start screen). Three stripes from 24 px, two wider ones below.
 - **Plain = a file.** List rows, cards, reference chips, desktop files, files found by a search, crumbs and content lists, lists of file types, the title bar of a window with a file open, a file pinned to the taskbar.
-- **Colour = the app.** A file type has the colour of the app that opens it (`COLOR` in `fileKinds.ts` against `apps/registry.ts`). A type without an app of its own (filter, progression) has its own colour, a collection the photo's; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
+- **A folder is a folder, and a glyph on it means a fixed one** (#746). `AppIcon` with `kind="folder"` draws the shape all over in its colour, the back and the tab darker. A **default folder** ([files](features/files.md#default-folders)) has the colour of its type and the type's glyph, dark on the front; the Desktop and Settings have the shape too, in the system's grey. A **folder of one's own** is the same shape in the folders' blue, plain. Nothing else in a list is coloured all over, so a folder is told from a file of its type at 16 px. `folderLook(fixed)` in `glyphs.ts` says glyph and colour for both clients; no padlock marks a fixed folder.
+- **Colour = the app.** A file type has the colour of the app that opens it (`TYPE_COLORS` in `glyphs.ts`, for both clients, against `apps/registry.ts`). A type without an app of its own (filter, progression) has its own colour, a collection the photo's; the eleven a script's breakdown makes have the Script app's and are told apart by the glyph. The app Compositions shares Sketch's colour, since every app colour is taken; its two types have a glyph each (`composition`, `template`).
 - **Device types** (phone, tablet, light, battery, camera, transmitter) are hardware, neither app nor file: `DeviceBadge`, the glyph in the tile's dark colour on a round badge of the type's colour. The file that stands for a device in Files is a file like any other.
 
 **A file with a picture keeps its type** (#578). It has a picture when it is a photo, a sketch, a board with something on it, a shot, set or location with a cover, a shot list (its first shot with one), or a collection (its first photo); a folder never has one.
@@ -63,7 +64,8 @@ Special cases:
 | Master timeline | The Timeline app's own icon: a view of that app |
 | Collection | A file in the photo's colour, like any other (#709). The colour the person gave it is a **dot**: beside its name in a list (its own row and its photos'), in the Collection column where that shows, and on cards the mark chosen in Settings, Appearance (a bar, a dot, a frame) |
 | Project, property, naming pattern, settings page, preferences | Files |
-| Fixed folder (Desktop, Settings) | A file in the system's grey, with its own glyph |
+| Folder in a tree | Its icon at 16 px (`TreeNodeData.icon` takes one), as in a list; a thin line (`apart`) stands between the fixed folders and one's own |
+| A shortcut to a folder | The folder's icon with the arrow, as for any file |
 | Extension that is off, broken shortcut | The dashed outline (`off`) |
 
 ### Glyphs
@@ -92,7 +94,7 @@ Decided in #709. The glyphs are `packages/design/src/core/glyphs.ts`: Tabler's o
 | `slate` (ours) | Kept for the product | The shot, the project; Break down…: `files`, since it makes files |
 | `sparkles` | Edit with AI… | |
 
-`kind: "app" | "file"` is required on `AppIcon` and in `AppFrame`'s `slate`, with no default, so every use says which it is. In the Studio a listed file comes from `useFileArt` (above); elsewhere take the whole icon from `appSlate(id)`, `fileSlate(file)` or, where a shortcut may show, `lookOf(file, files).slate`. The phone app and the admin board use no slates, only plain glyphs.
+`kind: "app" | "file" | "folder"` is required on `AppIcon` and in `AppFrame`'s `slate`, with no default, so every use says which it is. In the Studio a listed file comes from `useFileArt` (above); elsewhere take the whole icon from `appSlate(id)`, `fileSlate(file)` or, where a shortcut may show, `lookOf(file, files).slate`. The phone app and the admin board use no slates, only plain glyphs; the phone draws the folders (`FolderIcon`), in the same shape and colours.
 
 ## Windows
 

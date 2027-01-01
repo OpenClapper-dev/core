@@ -18,7 +18,7 @@ function Demo() {
   const save = (id: string) => (to: string) => new Promise<void>((done, no) => setTimeout(() => { if (to.toLowerCase() === "taken") no(new Error("this name is taken")); else { setNames((n) => ({ ...n, [id]: to })); done(); } }, 300));
   const edit = (key: string, id: string): ComponentChildren => (at === key ? <NameEdit name={names[id]} check={(v) => (v.length > 40 ? "At most 40 characters" : null)} onSave={save(id)} onDone={() => setAt(null)} /> : undefined);
   const on = (key: string) => ({ onClick: (e: MouseEvent) => { click(e, key, sel === key); setSel(key); }, onKeyDown: (e: KeyboardEvent) => { if (e.key === "F2") { e.preventDefault(); setAt(key); } } });
-  const icon = (f: (typeof FILES)[number], size: number) => <AppIcon kind="file" glyph={f.glyph} color={f.color} size={size} />;
+  const icon = (f: (typeof FILES)[number], size: number) => <AppIcon kind={f.glyph === "folder" ? "folder" : "file"} glyph={f.glyph} color={f.color} size={size} />;
   const inRow = (art: ComponentChildren, name: ComponentChildren) => <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>{art}{name}</span>;
   return (
     <div>

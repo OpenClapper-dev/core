@@ -1,23 +1,8 @@
-import { fixedGlyph, typeGlyph, type IconName, type MenuEntry, type Slate } from "@openclapper/design";
+import { folderLook, typeColor, typeGlyph, type IconName, type MenuEntry, type Slate } from "@openclapper/design";
 import { fileType, isBreakdownType, placementError, BREAKDOWN_TYPES } from "@openclapper/model";
 import type { FileRec } from "./api";
 import { appDef, appSlate, extensionOn } from "./apps/registry";
 
-/**
- * The colour of each file type in the Studio (the app icon colours: 0 light grey, 1 to 8 categorical, 9 to 13 the extra ones).
- * A type has the colour of the app that opens it (#536, docs/design.md "Icons"); one that no app of its own opens (a collection, a filter, a progression) has its own.
- * Its glyph is the shared one of both clients (`TYPE_GLYPHS`), its name the shared model's; a type without an entry still shows, as a plain file.
- */
-const COLOR: Record<string, number> = {
-  folder: 5, shortcut: 0, preferences: 0, settings: 0, device: 9, layout: 10, photo: 4, collection: 4, shot: 1, filter: 8, property: 0, naming: 0,
-  // One app opens composition and template; they share Sketch's colour, since every app colour is taken, and are told apart by the glyph.
-  sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, timeline: 6, progression: 10, shotlist: 11,
-};
-/** The Script app's colour: what a script's breakdown makes has it too, told apart by the glyph. */
-const SCRIPT = 14;
-for (const type of ["script", ...BREAKDOWN_TYPES]) COLOR[type] = SCRIPT;
-/** The colour of an extension's file type (from its extensions.ts entry). */
-export function registerFileColor(type: string, color: number) { COLOR[type] = color; }
 /** Something a type's files say of themselves, read from their bodies: a column in lists of that type, a line of its properties. */
 export interface TypeFact {
   key: string; label: string; width?: number; numeric?: boolean;
@@ -39,11 +24,12 @@ export const startOf = (type: string): Start | undefined => STARTS[type];
 /** Labels of types later steps register, so a property can be attached to them before they exist. */
 const LATER: Record<string, [string, string]> = { timeline: ["Timeline", "Timelines"] };
 
+/** How a file type shows: glyph and colour are those of both clients (`TYPE_GLYPHS`, `TYPE_COLORS`), its name the shared model's; an unknown one still shows, as a plain file. */
 export interface Kind { label: string; plural: string; glyph: IconName; color: number; holds: boolean }
 
 export function kindOf(type: string): Kind {
   const t = fileType(type);
-  return { label: t?.label ?? LATER[type]?.[0] ?? type, plural: t?.plural ?? LATER[type]?.[1] ?? type, holds: !!t?.holds, glyph: typeGlyph(type), color: COLOR[type] ?? 0 };
+  return { label: t?.label ?? LATER[type]?.[0] ?? type, plural: t?.plural ?? LATER[type]?.[1] ?? type, holds: !!t?.holds, glyph: typeGlyph(type), color: typeColor(type) };
 }
 
 /** A type a person makes with New. */
@@ -89,9 +75,9 @@ export function targetOf(f: FileRec, files: ReadonlyMap<string, FileRec>): Targe
 
 const PAGE_GLYPH: Record<string, IconName> = { general: "reel", properties: "tag", naming: "edit", customizations: "sliders", extensions: "extension", appearance: "palette", taskbar: "taskbar", account: "user", shortcuts: "keyboard" };
 
-/** A file's icon: plain, in its type's glyph and colour; a fixed folder and a settings page have glyphs of their own. A collection has its type's colour like any file: its own is a dot beside it (#709). */
+/** A file's icon: plain, in its type's glyph and colour; a folder is one, with a glyph when it is fixed (`folderLook`); a settings page has a glyph of its own. A collection has its type's colour like any file: its own is a dot beside it (#709). */
 export function fileSlate(f: FileRec): Slate {
-  if (f.fixed && f.type === "folder") return { kind: "file", glyph: fixedGlyph(f.fixed), color: 0 };
+  if (f.type === "folder") return { kind: "folder", ...folderLook(f.fixed) };
   const { glyph, color } = kindOf(f.type);
   if (f.type === "settings") return { kind: "file", glyph: PAGE_GLYPH[(f.body as { page?: string } | undefined)?.page ?? ""] ?? glyph, color };
   return { kind: "file", glyph, color };

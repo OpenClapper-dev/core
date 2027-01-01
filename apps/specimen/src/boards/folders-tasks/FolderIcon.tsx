@@ -1,5 +1,6 @@
 // Candidates for a default folder's icon (#746): a folder that carries its type's glyph and colour, in the language of
-// the slates (`AppIcon`: a dark board, the colour on top, the glyph on the board). They stay here until one is chosen.
+// the slates (`AppIcon`: a dark board, the colour on top, the glyph on the board). B was chosen and is drawn by the design
+// system (`AppIcon` with `kind="folder"`); the others stay for as long as the board does.
 import { AppIcon, Icon, cx, type IconName } from "@openclapper/design";
 import "./folders-tasks.css";
 
@@ -23,6 +24,7 @@ export interface FolderIconProps { design: Design; glyph?: IconName; color?: num
 /** A default folder's icon in one of the candidate designs. Without a glyph: the plain folder of that design. */
 export function FolderIcon({ design, glyph, color = 5, size = 32, className, shortcut }: FolderIconProps) {
   const arrow = shortcut && <span className="ft-link" style={{ width: Math.max(8, Math.round(size * 0.34)), height: Math.max(8, Math.round(size * 0.34)) }}><Icon name="shortcut" size={Math.max(6, Math.round(size * 0.26))} /></span>;
+  if (design === "b") return <span className={cx("ft-folder", className)} style={{ width: size, height: size }}><AppIcon kind="folder" glyph={glyph ?? "folder"} color={color} size={size} />{arrow}</span>;
   if (design === "c") {
     const b = Math.max(9, 2 * Math.round(size * 0.25)), g = Math.max(7, b - (size >= 32 ? 6 : size >= 24 ? 4 : 2));
     return (

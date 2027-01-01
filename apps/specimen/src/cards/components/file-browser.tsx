@@ -36,7 +36,7 @@ function useFiles(start: { grouped?: boolean; view?: "list" | "cards"; sel?: str
   ].filter((s) => s.ids.length).map((s) => ({ ...s, folded: folded.includes(s.id) }));
   const path: F[] = [];
   for (let c = at ? byId(at) : undefined; c; c = c.in ? byId(c.in) : undefined) path.unshift(c);
-  const node = (x: F): TreeNodeData => ({ id: x.id, label: x.name, icon: "folder", children: FILES.filter((y) => y.in === x.id && y.type === "Folder").map(node) });
+  const node = (x: F): TreeNodeData => ({ id: x.id, label: x.name, icon: <AppIcon kind="folder" glyph="folder" color={5} size={16} />, children: FILES.filter((y) => y.in === x.id && y.type === "Folder").map(node) });
   const one = selected.length === 1 ? byId(selected[0]) : null;
   const props: Omit<FileBrowserProps, "frame" | "inspector"> = {
     tools: <SearchInput size="sm" value={q} onChange={setQ} placeholder="Names" style={{ width: 120 }} />,
@@ -49,8 +49,8 @@ function useFiles(start: { grouped?: boolean; view?: "list" | "cards"; sel?: str
     status: <>{list.length} files{selected.length > 0 && <> · <strong>{selected.length} selected</strong></>}</>,
     view, sections, onFold: (id) => setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]),
     list: { columns: [{ key: "name", label: "Name" }, { key: "type", label: "Type", width: 90 }] },
-    row: (id) => { const x = byId(id); return { name: <span style={{ display: "flex", alignItems: "center", gap: 8 }}><AppIcon kind="file" glyph={x.glyph} color={x.color} size={20} />{x.name}</span>, type: x.type }; },
-    card: (id) => { const x = byId(id); return { name: x.name, query: q, meta: x.type, art: <AppIcon kind="file" glyph={x.glyph} color={x.color} size={48} /> }; },
+    row: (id) => { const x = byId(id); return { name: <span style={{ display: "flex", alignItems: "center", gap: 8 }}><AppIcon kind={x.type === "Folder" ? "folder" : "file"} glyph={x.glyph} color={x.color} size={20} />{x.name}</span>, type: x.type }; },
+    card: (id) => { const x = byId(id); return { name: x.name, query: q, meta: x.type, art: <AppIcon kind={x.type === "Folder" ? "folder" : "file"} glyph={x.glyph} color={x.color} size={48} /> }; },
     selected, onSelect, cursor, onCursor, onOpen: (id) => { if (byId(id).type === "Folder") go(id); },
     onReorder: grouped || q ? undefined : (from, to) => { const shown = moved(ids(list), from, to); let n = 0; setOrder(order.map((id) => (list.some((x) => x.id === id) ? shown[n++] : id))); },
   };

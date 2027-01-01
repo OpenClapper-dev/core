@@ -1,20 +1,21 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
-import type { IconName } from "../core/glyphs";
+import { FOLDER_SHAPE, glyphOn, type IconName } from "../core/glyphs";
 import { cx } from "../util";
 
 /** What a slate shows, as one value to hand on (AppFrame's `slate`). */
 export interface Slate {
-  /** An app's stick is striped, a file's plain, at every size (#536, docs/design.md "Icons"): required, so every use says which it is. */
-  kind: "app" | "file";
+  /** An app's stick is striped, a file's plain, at every size (#536, docs/design.md "Icons"); a folder is a folder in its colour (#746). Required, so every use says which it is. */
+  kind: "app" | "file" | "folder";
+  /** On a folder only a fixed one's shows: with `folder` it is the plain folder of one's own (`folderLook`). */
   glyph: IconName;
   color: number;
   /** A stick colour of its own, any CSS colour; wins over `color`. No file has one: a collection's colour is a dot beside its icon (#709). */
   stick?: string;
 }
 
-/** App and file icon: a small clapperboard after the OpenClapper mark, the same in both themes. Striped = an app, plain = a file. */
+/** App, file and folder icon, the same in both themes. Striped clapperboard = an app, plain = a file, a folder in the type's colour with its glyph = a default folder, without one = a folder of one's own. */
 export interface AppIconProps extends Omit<JSX.HTMLAttributes<HTMLSpanElement>, "color" | "size" | "label" | "style"> {
   kind: Slate["kind"];
   /** UI glyph name, drawn on the board. */
@@ -56,13 +57,22 @@ export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, p
       </span>
     );
   }
-  // The glyph takes about 53 % of the tile and sits in the middle of the board below the stick; the space left over
-  // across is kept even so it is centred on whole pixels.
-  const g = size <= 16 ? 10 : size <= 20 ? 12 : (() => { const e = 2 * Math.round((size * 0.53) / 2); return (size - e) % 2 === 0 ? e : e - 1; })();
-  const bar = (size * 9) / 32;
-  const top = Math.round(bar + (size - bar - g) / 2);
   const c = color >= 0 && color <= 14 ? Math.round(color) : 0;
   const tint = { "--oc-stick": stick ?? `var(--app-${c})` };
+  if (kind === "folder") {
+    const g = glyphOn(size, (size * FOLDER_SHAPE.top) / 32, (size * FOLDER_SHAPE.bottom) / 32, 0.5);
+    return (
+      <span {...a11y} className={cx("oc-appicon", "oc-appicon--folder", className)} style={{ width: size, height: size, ...tint, ...style }} {...rest}>
+        <svg className="oc-appicon__tile" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true">
+          <path className="oc-appicon__back" d={FOLDER_SHAPE.back} />
+          <path d={FOLDER_SHAPE.front} fill="var(--oc-stick)" stroke="var(--app-rim)" stroke-width={32 / size} />
+        </svg>
+        {glyph !== "folder" && <Icon className="oc-appicon__glyph" name={glyph} size={g.size} style={{ left: g.left, top: g.top }} />}
+      </span>
+    );
+  }
+  // The glyph takes about 53 % of the tile and sits in the middle of the board below the stick.
+  const bar = (size * 9) / 32, { size: g, left, top } = glyphOn(size, bar, size, 0.53);
   // The stick ends on a whole pixel, so no line of the ground shows between it and the picture.
   const cut = Math.round(bar);
   const pictured = !!picture && size >= 20, plain = !pictured || failed;
@@ -76,7 +86,7 @@ export function AppIcon({ kind, glyph = "window", color = 0, stick, size = 32, p
         {kind === "app" && <path d={size >= 24 ? STRIPES : STRIPES_SMALL} fill="var(--app-body)" />}
         <rect x={16 / size} y={16 / size} width={32 - 32 / size} height={32 - 32 / size} rx={7 - 16 / size} fill="none" stroke="var(--app-rim)" stroke-width={32 / size} />
       </svg>}
-      {plain && <Icon className="oc-appicon__glyph" name={glyph} size={g} style={{ left: (size - g) / 2, top }} />}
+      {plain && <Icon className="oc-appicon__glyph" name={glyph} size={g} style={{ left, top }} />}
     </span>
   );
 }

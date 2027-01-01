@@ -4,7 +4,6 @@ import { TYPE_GLYPHS } from "@openclapper/design";
 import { HARDWARE_TYPES } from "@openclapper/ext-hardware";
 import { registerApp } from "../../apps/registry";
 import { registerDeviceView, registerPhoneTab } from "../../devices";
-import { registerFileColor } from "../../fileKinds";
 import { RemotesApp } from "./RemotesApp";
 import { Card, Panel, arrange, commands, cells, menu, setAsleep, useContext } from "./view";
 
@@ -17,4 +16,3 @@ registerApp({
   defaultSize: { w: 1180, h: 760 }, minSize: { w: 820, h: 480 }, component: RemotesApp,
   fromRoute: (rest) => ({ resource: rest ? { type: "remote", id: rest } : null }), about: "Remote controls built from your devices' controls",
 });
-registerFileColor("remote", 9);

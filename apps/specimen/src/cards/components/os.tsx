@@ -1,5 +1,5 @@
 // Port of components/os/os.card.html.
-import { AppIcon, AppWindow, Button, EnvMarker, FileTile, Launcher, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, type Task, type TaskbarRule, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
+import { AppIcon, AppWindow, Button, EnvMarker, FileTile, folderLook, Launcher, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, type Task, type TaskbarRule, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
 import { Fragment } from "preact";
 import { L, Pair } from "../../kit";
 
@@ -23,7 +23,7 @@ function Demo() {
       </div>
       <L>taskbar · pinned apps, pinned files apart with the shortcut's arrow, windows (active, running, minimised), system area</L>
       <div style={{ position: "relative", height: "var(--taskbar-h)", marginBottom: 10 }}>
-        <Taskbar style={{ position: "absolute" }} pinned={[{ id: "pf", title: "Files", icon: <AppIcon kind="app" glyph="folder" color={5} size={20} /> }]} files={[{ id: "f1", title: "Harbour", icon: <AppIcon kind="file" glyph="folder" color={5} size={20} /> }, { id: "f2", title: "First cut", icon: <AppIcon kind="file" glyph="tracks" color={6} size={20} /> }]} tasks={[{ id: "f", title: "Files", icon: ai("folder", 5), state: "active" }, { id: "i", title: "Inspector", icon: ai("lens", 6), state: "running" }, { id: "t", title: "Timeline", icon: ai("tracks", 8), state: "minimized" }]}>
+        <Taskbar style={{ position: "absolute" }} pinned={[{ id: "pf", title: "Files", icon: <AppIcon kind="app" glyph="folder" color={5} size={20} /> }]} files={[{ id: "f1", title: "Harbour", icon: <AppIcon kind="folder" glyph="folder" color={5} size={20} /> }, { id: "f2", title: "First cut", icon: <AppIcon kind="file" glyph="tracks" color={6} size={20} /> }]} tasks={[{ id: "f", title: "Files", icon: ai("folder", 5), state: "active" }, { id: "i", title: "Inspector", icon: ai("lens", 6), state: "running" }, { id: "t", title: "Timeline", icon: ai("tracks", 8), state: "minimized" }]}>
           <EnvMarker env="staging" /><TaskbarClock>14:32</TaskbarClock>
         </Taskbar>
       </div>
@@ -54,6 +54,9 @@ function Demo() {
           <div className="r"><EnvMarker /><EnvMarker env="staging" /><EnvMarker env="development" /></div>
           <L>a collection: the photo's colour, its own is a dot beside it · an extension that is off</L>
           <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="file" glyph="collection" color={4} size={s} />)}<AppIcon kind="app" glyph="sun" size={32} off /></div>
+          <L>a folder of one's own is plain; a glyph on it means a fixed one: a default folder in its type's colour, the Desktop and Settings in grey</L>
+          <div className="r">{SIZES.map((s) => <AppIcon key={s} kind="folder" {...folderLook(null)} size={s} />)}{SIZES.map((s) => <AppIcon key={`s${s}`} kind="folder" {...folderLook("shot")} size={s} />)}</div>
+          <div className="r">{["photo", "set", "location", "sketch", "board", "shotlist", "timeline", "script", "breakdown", "character", "flow", "desktop", "settings"].map((k) => <AppIcon key={k} kind="folder" {...folderLook(k)} size={32} label={k} />)}</div>
           <L>app icon colours 0 to 12</L>
           <div className="r">{Array.from({ length: 14 }, (_, i) => <AppIcon key={i} kind="app" glyph="camera" color={i} size={32} label={`colour ${i}`} />)}</div>
         </div>

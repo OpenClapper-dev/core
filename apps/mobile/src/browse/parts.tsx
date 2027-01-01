@@ -1,4 +1,3 @@
-import { fixedGlyph } from "@openclapper/design/glyphs";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { FlatList, Pressable, Text, useWindowDimensions, View } from "react-native";
 import { Image } from "expo-image";
@@ -12,7 +11,7 @@ import { useNames, usePropertyReader } from "../media/values";
 import { coverOf } from "../places/cover";
 import { Picture, useSeen } from "../places/picture";
 import { usePrefs, type Prefs } from "../prefs";
-import { BORDER, catColor, FIXED, Highlight, Icon, ListRow, makeStyles, num, RADIUS, SearchStrip, type, useLayoutSize, useRefreshControl, useTheme, type HeadAction } from "../ui";
+import { BORDER, catColor, FIXED, FolderIcon, Highlight, Icon, ListRow, makeStyles, num, RADIUS, SearchStrip, type, useLayoutSize, useRefreshControl, useTheme, type HeadAction } from "../ui";
 import { countOf, kindOf } from "./kinds";
 import { browsable, photosIn, takenOf } from "./listing";
 import { UPLOAD_STATE } from "./uploads";
@@ -86,12 +85,10 @@ function PlaceArt({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: 
   const seen = useSeen(cover?.to ?? null, shelf.map);
   return cover ? <Picture seen={seen} width={w} height={h} /> : <Glyph f={f} w={w} h={h} />;
 }
-/** The Desktop is no folder of one's own: it has its glyph, as in the Studio. */
-const glyphOf = (f: FileRec) => (f.fixed ? fixedGlyph(f.fixed) : kindOf(f.type).glyph);
-/** Without a picture: the type's glyph, on a card in its upper part, clear of the name. */
+/** Without a picture: the type's glyph, a folder its icon; on a card in its upper part, clear of the name. */
 function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
   const s = useStyles();
-  return <View style={[s.none, { width: w, height: h }, h > THUMB.h && { justifyContent: "flex-start", paddingTop: h * 0.16 }]}><Icon name={glyphOf(f)} size={28} color={FIXED.white} /></View>;
+  return <View style={[s.none, { width: w, height: h }, h > THUMB.h && { justifyContent: "flex-start", paddingTop: h * 0.16 }]}>{f.type === "folder" ? <FolderIcon fixed={f.fixed} size={Math.min(64, Math.round(h * 0.4))} /> : <Icon name={kindOf(f.type).glyph} size={28} color={FIXED.white} />}</View>;
 }
 
 /** A file's picture filling a box: its own, a collection's first, a shot's cover; the type's glyph without one. */
@@ -139,7 +136,7 @@ const Row = memo(function Row({ f, shelf, query, typed, where, here, picked, tag
   const color = f.type === "collection" ? catColor(c, colorOf(f)) : null;
   return (
     <ListRow tag={by?.body(query)} title={shelf.names.label(f)} query={query} onPress={() => onPress(f)} onLongPress={onLongPress && (() => onLongPress(f))} selected={picked ?? undefined}
-      art={f.type === "folder" ? <View style={s.folder}><Icon name={glyphOf(f)} size={28} /></View> : <View style={s.thumb}><Art key={f.updated_at} f={f} shelf={shelf} w={THUMB.w} h={THUMB.h} /><View style={[s.frame, s.edge, color ? { borderWidth: BORDER.control, borderColor: color } : null]} />{up && <Upload state={up.state} />}</View>}
+      art={f.type === "folder" ? <View style={s.folder}><FolderIcon fixed={f.fixed} size={36} /></View> : <View style={s.thumb}><Art key={f.updated_at} f={f} shelf={shelf} w={THUMB.w} h={THUMB.h} /><View style={[s.frame, s.edge, color ? { borderWidth: BORDER.control, borderColor: color } : null]} />{up && <Upload state={up.state} />}</View>}
       meta={<>{own && <><Highlight text={own} query={query} />{DOT}</>}{found && <>{found.label}: <Highlight text={found.text} query={query} />{DOT}</>}{shelf.facts(f, typed)}{at && `${DOT}in “${shelf.names.label(at)}”`}</>}
       trailing={picked === null ? undefined : null} />
   );
