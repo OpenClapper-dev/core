@@ -2,6 +2,7 @@ import { Button, Chip, List, ListRow, Popover, type IconName } from "@openclappe
 import type { FilterField, FilterGroup } from "@openclapper/model";
 import type { FileRec } from "./api";
 import type { ReadyFilter } from "./browser";
+import { kindOf } from "./fileKinds";
 import { count } from "./count";
 import { FilterBuilder, ruleCount } from "./FilterBuilder";
 import { labelOf } from "./props";
@@ -45,7 +46,7 @@ export function FilterMenu({ filter, fields, types, ready = [], filters, matchin
   const { group, saved, changed } = filter, rules = ruleCount(group), on = rules > 0 || filter.types.length > 0 || !!saved;
   // Picked from the menu or built the same by hand: it has the ready one's name as long as its rules are those.
   const as = saved || filter.types.length ? undefined : ready.find((r) => JSON.stringify(r.group) === JSON.stringify(group));
-  const name = as ? as.label : saved ? `${labelOf(saved)}${changed ? " · changed" : ""}` : [rules && count(rules, "rule"), filter.types.length && count(filter.types.length, "type")].filter(Boolean).join(" · ");
+  const name = as ? as.label : saved ? `${labelOf(saved)}${changed ? " · changed" : ""}` : [rules && count(rules, "rule"), filter.types.length === 1 ? `Type: ${kindOf(filter.types[0]).label}` : filter.types.length && count(filter.types.length, "type")].filter(Boolean).join(" · ");
   const row = (id: string, icon: IconName, label: string, on: boolean, pick: () => void, sub?: string) => {
     const go = () => { pick(); setOpen(false); };
     return <ListRow key={id} icon={icon} meta={sub} selected={on} tabIndex={0} onClick={go} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); go(); } }}>{label}</ListRow>;

@@ -47,7 +47,7 @@ export function ScriptApp(p: AppProps) {
   const picker = useRef<HTMLInputElement>(null);
   if (p.win.resource?.type === "script") return <ScriptView {...p} />;
   const open = (f: FileRec) => wm.setResource(p.win.id, { type: "script", id: f.id });
-  const field = <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts({ project: p.projectId }, files, null, open); }} />;
+  const field = <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts({ project: p.projectId }, files, undefined, open); }} />;
   return <StartScreen winId={p.win.id} projectId={p.projectId} type="script" adds={[{ id: "import", label: "Import a Fountain or text file…", icon: "upload", button: { text: "Import…" }, run: () => picker.current?.click() }]} setTitle={p.setTitle} setRoute={p.setRoute}>{field}</StartScreen>;
 }
 
@@ -258,7 +258,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
   ];
   const goPlace = (i: number, from: number, to: number) => { const s = surface(); if (!s) return; s.select({ from: { i, at: from }, to: { i, at: to } }, { focus: !looking && lock.editing, scroll: false }); s.reveal({ i, at: from }, true); };
   return (
-    <Frame app="script" slate={fileSlate(f)} name={f.name} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined} menus={menus}
+    <Frame app="script" file={f} slate={fileSlate(f)} name={f.name} onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined} menus={menus}
       lock={<LockControl what="script" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await doc.flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} />}
       saved={lock.editing ? <SavedMark state={doc.saved} /> : undefined}
       second={review ? <><ReviewBar r={review} /><ToolbarSpacer /><Button size="sm" onClick={() => setReviewing(null)}>Cancel</Button><Button size="sm" variant="primary" icon="check" loading={review.busy} disabled={!review.review || review.busy} onClick={() => void review.apply()}>Apply</Button></> : undefined}

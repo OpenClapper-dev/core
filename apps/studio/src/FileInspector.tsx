@@ -3,7 +3,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { AppIcon, Button, EmptyState, Icon, PropertyList, PropertyRow, PropertySection, TextInput } from "@openclapper/design";
-import { editTargets, pointingAt } from "@openclapper/model";
+import { editTargets, isDefaultFolder, pointingAt } from "@openclapper/model";
 import { fetchUses, type FileRec, type FileUse, type Root } from "./api";
 import { day, type Browser } from "./browser";
 import { targetsLine } from "./bulk";
@@ -48,8 +48,8 @@ export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
             <div className="st-info__acts">
               {!home && photos.length > 0 && <Button size="sm" icon="collection" onClick={() => void groupInto(root, all, photos).then(b.clear)}>Group into a collection…</Button>}
               {!home && photos.length > 0 && <Button size="sm" icon="plus" onClick={() => addToCollection(root, all, photos)}>Add to collection…</Button>}
-              <Button size="sm" icon="folder" onClick={() => ops.moveFilesTo(root, all, chosen, rootLabel)}>Move to…</Button>
-              <Button size="sm" variant="danger" icon="trash" onClick={() => { void ops.binFiles(root, chosen); b.clear(); }}>To the recycle bin</Button>
+              <Button size="sm" icon="folder" disabled={chosen.every((f) => !!f.fixed)} onClick={() => ops.moveFilesTo(root, all, chosen, rootLabel)}>Move to…</Button>
+              <Button size="sm" variant="danger" icon="trash" disabled={chosen.every((f) => !!f.fixed)} onClick={() => { void ops.binFiles(root, chosen); b.clear(); }}>To the recycle bin</Button>
             </div>
             {!home && <PropertyList><PropertySections projectId={projectId} targets={chosen} defs={b.defs} files={all} /></PropertyList>}
           </>
@@ -82,7 +82,7 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
       <header className="st-info__head">
         {thumb ? <img className="st-info__pic" src={thumb} alt="" onDblClick={onOpen} /> : <span className="st-info__icon">{icon}</span>}
         <TextInput value={f.name} required disabled={!!f.fixed} aria-label="Name" maxLength={120} onCommit={(to) => ops.rename(f, to).catch(toastError)} />
-        <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{k.label}{f.fixed && " · fixed folder"}<span style={{ flex: 1 }} />{hasWindow(f.type) && <Button size="sm" variant="quiet" onClick={onOpen}>Open</Button>}</span>
+        <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{isDefaultFolder(f.fixed) ? "Default folder" : f.fixed ? "Fixed folder" : k.label}<span style={{ flex: 1 }} />{hasWindow(f.type) && <Button size="sm" variant="quiet" onClick={onOpen}>Open</Button>}</span>
       </header>
       <PropertyList>
         {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : hasWindow(f.type) && (

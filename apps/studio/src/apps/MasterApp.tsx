@@ -12,7 +12,7 @@ import * as api from "../api";
 import type { FileRec } from "../api";
 import { count } from "../count";
 import { fileSlate } from "../fileKinds";
-import { openFile } from "../fileOps";
+import { landed, openFile } from "../fileOps";
 import * as store from "../files";
 import { Frame, useRowMenu } from "../Frame";
 import { contextMenu, toastError } from "../hosts";
@@ -108,7 +108,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
       <span className="tk-bar__zoom" title={tip("Zoom", "tracks", "zoom")}><Icon name="zoom-out" size={12} /><Slider aria-label="Zoom" min={1} max={160} step={1} value={Math.round(scale)} onChange={setScale} /><Icon name="zoom-in" size={12} /></span>
     </div>
   );
-  const newTimeline = async () => { try { const id = crypto.randomUUID(); await store.create({ project: project.id }, "timeline", { id }); save([...order, id]); } catch (e) { toastError(e); } };
+  const newTimeline = async () => { try { const id = crypto.randomUUID(); const f = await store.create({ project: project.id }, "timeline", { id }); save([...order, id]); landed(f); } catch (e) { toastError(e); } };
   const timelinesBody = (
     <>
       <ul className="tl-files">

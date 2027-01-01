@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { EmptyState, Spinner, type SavedState } from "@openclapper/design";
 import { History, type Draft, type Steps } from "@openclapper/draw";
-import { compositionRefs, emptyComposition, emptyTemplate, isInstance, splitParts, type CompositionBody, type DrawnBody, type TemplateBody } from "@openclapper/model";
+import { compositionRefs, emptyComposition, emptyTemplate, isInstance, placeBeside, splitParts, type CompositionBody, type DrawnBody, type TemplateBody } from "@openclapper/model";
 import * as api from "../api";
 import type { FileRec } from "../api";
 import { CompositionEditor } from "../composition/CompositionEditor";
@@ -143,7 +143,7 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
     if (!name || isInstance(b) || !lock.held()) return;
     const { ext, ...drawing } = b, { template, instance } = splitParts(ext), t: TemplateBody = { ...drawing, exposed: [], ...(template ? { ext: template } : {}) };
     try {
-      const made = await store.create(root, "template", { name, container: f.container, body: t as unknown as Record<string, unknown>, refs: compositionRefs(t) as { kind: string; to: string }[] });
+      const made = await store.create(root, "template", { name, container: placeBeside(around.current, f.container, "template"), body: t as unknown as Record<string, unknown>, refs: compositionRefs(t) as { kind: string; to: string }[] });
       steps.begin(); change({ of: made.id, values: {}, ...(instance ? { ext: instance } : {}) }); steps.end();
       void storePicture(made.id, new Map(around.current).set(made.id, made), document).then(() => store.loadFiles(root, [made.id])).catch(() => {});
       const after = latest.current;

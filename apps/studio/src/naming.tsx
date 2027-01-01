@@ -4,7 +4,7 @@ import { NameEdit, useNameClick } from "@openclapper/design";
 import type { FileRec, Root } from "./api";
 import { kindOf, opensWhen } from "./fileKinds";
 import * as ops from "./fileOps";
-import { toast, toastError } from "./hosts";
+import { toastError } from "./hosts";
 
 /**
  * Naming files where they are shown (#587, docs/design.md "Naming"): one per view that lists files (Files, a start
@@ -18,7 +18,8 @@ export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<strin
   /** Named with a key just now: sorted into its new place, it is brought back into sight. */
   const placed = useRef<string | null>(null);
   const rename = (f: FileRec) => {
-    if (f.fixed) { toast(`The ${f.name} folder cannot be renamed`, { tone: "info" }); return; }
+    // A fixed folder keeps its name: its entry in the menus says so, the key does nothing.
+    if (f.fixed) return;
     setAt({ id: f.id, made: false });
   };
   useEffect(() => {
@@ -37,8 +38,8 @@ export function useNaming(pane: RefObject<HTMLElement>, files: ReadonlyMap<strin
     /** The file being named: the view keeps it in its list whatever is searched or filtered. */
     id: at?.id ?? null,
     rename,
-    /** Makes a file and opens its name, or the file itself where its type opens once made; the view selects what it answers. */
-    make: async (root: Root, type: string, container: string | null): Promise<FileRec | null> => {
+    /** Makes a file (without a container: in its type's default folder) and opens its name, or the file itself where its type opens once made; the view selects what it answers. */
+    make: async (root: Root, type: string, container?: string | null): Promise<FileRec | null> => {
       const f = await ops.newFile(root, type, container);
       if (f && opensWhen(type) === "made") open(f);
       else if (f) setAt({ id: f.id, made: true });

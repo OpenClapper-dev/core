@@ -16,8 +16,8 @@ async function textOf(file: File): Promise<string> {
   try { return new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return new TextDecoder("windows-1252").decode(bytes); }
 }
 
-/** Makes a script of each file, in `container`; the summary offers to open it (`open`). */
-export async function importScripts(root: Root, files: Iterable<File>, container: string | null, open: (f: FileRec) => void) {
+/** Makes a script of each file, in `container` (left out: in Scripts; null: at the top level); the summary offers to open it (`open`). */
+export async function importScripts(root: Root, files: Iterable<File>, container: string | null | undefined, open: (f: FileRec) => void) {
   const made: { file: FileRec; read: Imported }[] = [];
   for (const file of files) {
     try {

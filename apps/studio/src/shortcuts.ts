@@ -107,7 +107,7 @@ export const SHORTCUTS = [
   { scope: "files", action: "newFolder", keys: ["Shift+N"], label: "New folder here" },
   { scope: "files", action: "all", keys: ["Mod+a"], label: "Select everything listed (Ctrl + click selects one more file, Shift + click a range)" },
   { scope: "files", action: "clear", keys: ["Escape"], pass: true, label: "Clear the selection" },
-  { scope: "files", action: "newWindow", keys: ["Mod+Click", "Middle-click"], info: true, label: "On a Quick access entry, a folder or a collection: open it in a new window" },
+  { scope: "files", action: "newWindow", keys: ["Mod+Click", "Middle-click"], info: true, label: "On a folder or a collection: open it in a new window" },
   { scope: "files", action: "drag", keys: ["Drag"], info: true, label: "Onto a folder, a collection, the tree or the path: move there · onto the desktop: into the Desktop folder · onto the recycle bin: delete · onto the taskbar: pin · onto a progression's track: items · image files from the computer: import" },
   { scope: "files", action: "copyDrag", keys: ["Mod+Drag"], info: true, label: "Copy to where it is dropped (also pressed on the way)" },
   { scope: "files", action: "linkDrag", keys: ["Alt+Drag"], info: true, label: "Make a shortcut where it is dropped (also pressed on the way)" },

@@ -171,7 +171,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
   const zooms = hosted ? ["zoom-fit"] : ["zoom-out", "zoom-fit", "zoom-in", "zoom-full"], frameBar = framing ? ["undo", "redo", "frame-new"] : [];
   return (
     <>
-      <Frame app="photo" slate={fileSlate(f)} name={f.name} onRename={(to) => store.rename(f, to)} menus={menus}
+      <Frame app="photo" file={f} slate={fileSlate(f)} name={f.name} onRename={(to) => store.rename(f, to)} menus={menus}
         saved={framing || draft.state !== "saved" ? <SavedMark state={draft.state} /> : undefined}
         bar={[...(list ? ["prev", "next"] : []), ...zooms, ...frameBar, BAR_GAP, ...(framing ? ["compare", "shown"] : []), "mode", ...(framing ? [] : ["make-sketch"])]}
         options={drawing ? <span className="oc-meta">Drag a rectangle on the photo</span> : undefined}

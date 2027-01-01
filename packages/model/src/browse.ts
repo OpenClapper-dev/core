@@ -135,10 +135,9 @@ export function editTargets<F extends Typed>(selected: readonly F[], photosOf: (
  * What a list shows of its files where collections are among them, each photo once: a collection as one card, or
  * (`spread`) its photos in its place. One card stands for all its photos, so whoever acts on it acts on them: where only
  * some of them match, or they do not belong `together` (in one lane, in one group), the matching ones stand on their own.
- * `whole`: a list of collections, which shows no photos of a collection that does not match.
  */
-export function stackCollections<F extends Typed>(files: readonly F[], { photosOf, matches, spread = false, whole = false, together = () => true }: {
-  photosOf: (collection: F) => readonly F[]; matches: (f: F) => boolean; spread?: boolean; whole?: boolean; together?: (photos: readonly F[]) => boolean;
+export function stackCollections<F extends Typed>(files: readonly F[], { photosOf, matches, spread = false, together = () => true }: {
+  photosOf: (collection: F) => readonly F[]; matches: (f: F) => boolean; spread?: boolean; together?: (photos: readonly F[]) => boolean;
 }): F[] {
   const out: F[] = [], seen = new Set<string>();
   const add = (f: F) => { if (!seen.has(f.id)) { seen.add(f.id); out.push(f); } };
@@ -146,7 +145,7 @@ export function stackCollections<F extends Typed>(files: readonly F[], { photosO
     if (c.type !== "collection") continue;
     const photos = photosOf(c), fits = matches(c) || (photos.length > 0 && photos.every(matches));
     if (fits && (!photos.length || (!spread && together(photos)))) { add(c); for (const p of photos) seen.add(p.id); }
-    else if (!whole || fits) photos.filter(matches).forEach(add);
+    else photos.filter(matches).forEach(add);
   }
   for (const f of files) if (f.type !== "collection" && matches(f)) add(f);
   return out;

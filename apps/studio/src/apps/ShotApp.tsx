@@ -505,7 +505,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     ...(shot ? [tk.clip, tk.playback] : []),
   ];
   return (
-    <Frame app={f.type} slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined)} menus={menus}
+    <Frame app={f.type} file={f} slate={fileSlate(f)} name={f.name} onRename={readonly ? undefined : (to) => store.rename(f, to, lock.editing && shot ? lock.holder : undefined)} menus={menus}
       lock={shot ? <LockControl what="shot" editing={lock.editing} by={lock.by} onStop={() => void lock.stop(async () => { await flush(); })} onEdit={() => void lock.edit()} onTakeOver={() => void lock.takeOver()} /> : undefined}
       saved={shot && progFile && lock.editing ? <SavedMark state={tracks.saved} /> : undefined}
       bar={shot ? ["undo", "redo", "stage-zoom-out", "stage-fit", "stage-zoom-in", BAR_GAP, "stage"] : ["add-files", "new-sketch"]}

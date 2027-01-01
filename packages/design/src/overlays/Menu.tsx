@@ -14,6 +14,8 @@ import { useStepBack } from "./stepBack";
 /** What one can choose in a menu. An `id` is its own in the whole menu, the submenus included. */
 export interface MenuItem {
   id: string; label: string; icon?: IconName; kbd?: string; danger?: boolean; disabled?: boolean; checked?: boolean;
+  /** Shown where the pointer rests on it: why the entry is off. */
+  title?: string;
   /** One of several, with `checked`: choosing it is done with, where a plain check mark is set among others. */
   radio?: boolean;
   /** A submenu: it opens beside the item, which does nothing by itself. */
@@ -76,7 +78,7 @@ export function Menu({ items = [], onSelect, cursor, onInto, menuRef, className,
         if (it.heading != null) return <div key={i} className="oc-menu__heading">{it.heading}</div>;
         const shown = open?.id === it.id && !!it.items, list = `${name}-${it.id}`;
         return (
-          <button key={it.id} type="button" role={it.radio ? "menuitemradio" : it.checked != null ? "menuitemcheckbox" : "menuitem"} aria-checked={it.checked != null ? !!it.checked : undefined} disabled={it.disabled}
+          <button key={it.id} type="button" role={it.radio ? "menuitemradio" : it.checked != null ? "menuitemcheckbox" : "menuitem"} aria-checked={it.checked != null ? !!it.checked : undefined} disabled={it.disabled} title={it.title}
             aria-haspopup={it.items ? "menu" : undefined} aria-expanded={it.items ? shown : undefined} aria-controls={shown ? list : undefined}
             className={cx("oc-menu__item", it.danger && "oc-menu__item--danger", (cursor === it.id || shown) && "is-cursor")}
             onPointerEnter={(e) => { if (e.pointerType !== "touch") on(it, true); }} onFocus={() => on(it, false)}

@@ -108,7 +108,6 @@ test("a list shows a collection as one card or as its photos, each photo once", 
   assert.deepEqual(ids({ spread: true }), ["p1", "p2", "empty", "p9"], "an empty one has nothing to spread");
   assert.deepEqual(ids({ matches: (f) => f.id === "p1" || f.id === "p2" }), ["c1"], "all of its photos match");
   assert.deepEqual(ids({ matches: (f) => f.id === "p1" }), ["p1"], "one card would stand for a photo that does not match");
-  assert.deepEqual(ids({ matches: (f) => f.id === "p1", whole: true }), ["p1"], "listed itself; the collection adds nothing");
   assert.deepEqual(ids({ matches: (f) => f.id === "c1" }), ["c1"], "found by its own name");
   assert.deepEqual(ids({ together: () => false }), ["p1", "p2", "empty", "p9"]);
 });

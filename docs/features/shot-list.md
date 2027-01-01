@@ -67,7 +67,7 @@ The Studio fetches again after an hour and keeps answers per tab. The tablet kee
 
 ## Studio
 
-A shot list is a file like the others: made with New in Files or on the start screen, renamed, moved, duplicated, found in Files under **Shot lists** (quick access) with its date, location and how many shots are in it, done and skipped as columns.
+A shot list is a file like the others: made with New in Files or on the start screen, renamed, moved, duplicated, found in Files under **Shot lists** (its default folder) with its date, location and how many shots are in it, done and skipped as columns.
 
 **A new list** opens at once, in the start screen's window or, made in Files, in one of its own: today, named by the pattern, at the location of the list made last (the newest one with a location that is still there, `lastLocation`; the phone's form for a new list starts with the same). Name, date, crew call and location are set in its bar.
 
