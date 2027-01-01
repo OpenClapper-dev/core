@@ -1,4 +1,5 @@
 import type { ComponentChildren, JSX } from "preact";
+import { useId, useState } from "preact/hooks";
 import { Icon } from "../core/Icon";
 import type { IconName } from "../core/glyphs";
 import { cx } from "../util";
@@ -24,18 +25,30 @@ export interface TextInputProps extends PlainProps {
    * `value` back, and so does a blank text when the field is `required`. A promise as the answer keeps the text until it settles.
    */
   onCommit?: (text: string) => unknown;
-  /** With `onCommit`: whether a text can be saved. One that cannot is marked while it is typed, and `value` comes back. */
-  check?: (text: string) => boolean;
+  /**
+   * With `onCommit`: why a text cannot be saved, or null when it can. One that cannot is marked while it is typed; on blur
+   * and Enter it stays in the field with the reason under it, until it is changed or Esc puts `value` back.
+   */
+  check?: (text: string) => string | null;
 }
 
 export function TextInput({ onCommit, check, ...rest }: TextInputProps) {
   return onCommit ? <CommitInput onCommit={onCommit} check={check} {...rest} /> : <PlainInput {...rest} />;
 }
 
-function CommitInput({ value, onCommit, check, invalid, ...rest }: PlainProps & { onCommit: (text: string) => unknown; check?: (text: string) => boolean }) {
-  const c = useCommit({ value: String(value ?? ""), onCommit, read: readLine(!!rest.required, check) });
-  const typed = c.text.trim();
-  return <PlainInput {...rest} {...c.field} invalid={invalid || (!!check && c.typed && typed !== "" && !check(typed))} />;
+function CommitInput({ value, onCommit, check, invalid, ...rest }: PlainProps & { onCommit: (text: string) => unknown; check?: (text: string) => string | null }) {
+  const c = useCommit({ value: String(value ?? ""), onCommit, read: readLine(!!rest.required, check && ((t) => check(t) === null)) });
+  // Said once one is done with the text, not while it is still being typed.
+  const [refused, setRefused] = useState(false), id = useId();
+  const typed = c.text.trim(), wrong = check && c.typed && typed !== "" ? check(typed) : null;
+  if (!check) return <PlainInput {...rest} {...c.field} invalid={invalid} />;
+  return (
+    <span className="oc-checked">
+      <PlainInput {...rest} {...c.field} invalid={invalid || wrong !== null} aria-describedby={refused && wrong ? id : undefined}
+        onInput={(e) => { setRefused(false); c.field.onInput(e); }} onBlur={() => { if (wrong === null) c.field.onBlur(); else setRefused(true); }} />
+      {refused && wrong && <span id={id} className="oc-field__error" role="alert"><Icon name="warning" size={12} />{wrong}</span>}
+    </span>
+  );
 }
 
 function PlainInput({ size = "md", icon, suffix, invalid, disabled, className, style, ...rest }: PlainProps) {

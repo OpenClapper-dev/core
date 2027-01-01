@@ -30,9 +30,9 @@ export function PeriodsInput({ value, onChange, times = true, label }: PeriodsIn
         return (
           <div key={i} className="oc-periods__row">
             <div className="oc-periods__days">
-              <DateInput size="sm" required aria-label={`Period ${i + 1}: first day`} value={p.from} onCommit={(from) => change(i, { from })} />
+              <DateInput size="sm" short required aria-label={`Period ${i + 1}: first day`} value={p.from} onCommit={(from) => change(i, { from })} />
               <span>–</span>
-              <DateInput size="sm" required aria-label={`Period ${i + 1}: last day`} value={p.to} min={p.from} onCommit={(to) => change(i, { to })} />
+              <DateInput size="sm" short required aria-label={`Period ${i + 1}: last day`} value={p.to} min={p.from} onCommit={(to) => change(i, { to })} />
             </div>
             {open && <div className="oc-periods__days">
               <TimeInput size="sm" aria-label={`Period ${i + 1}: from this time on the first day`} placeholder="From the start" value={p.start ?? null} onCommit={(t) => change(i, { start: t ?? undefined })} />

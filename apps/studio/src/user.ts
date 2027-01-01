@@ -1,10 +1,11 @@
 import { useEffect, useState } from "preact/hooks";
 import { fetchMe, setUnauthorizedHandler, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./api";
+import { main } from "./pages";
 
 /**
  * Who is signed in (epic #107). The shell shows the sign-in page until this knows a user; any API
  * call answering 401 later (session expired, signed out elsewhere) brings it back. Windows and
- * their layout are kept per browser, so signing in again returns to the same desktop.
+ * their layout are kept per browser and account, so signing in again returns to the same desktop.
  */
 export type UserState =
   | { status: "checking" }
@@ -39,6 +40,8 @@ export async function signIn(email: string, password: string): Promise<void> {
 
 export async function signOut(): Promise<void> {
   await apiSignOut().catch(() => {});
+  // The address is the window this account had in front, which is nothing of whoever signs in next.
+  main.history.replaceState(main.history.state, "", main.location.pathname + main.location.search);
   put({ status: "signed-out" });
 }
 

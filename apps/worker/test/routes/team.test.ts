@@ -97,11 +97,11 @@ describe("a person copied to another project", () => {
     await set(id, { [at("department")]: "cast", [at("position")]: "lead" });
     const said = await ok<{ along: { type: string }[]; left: string[] }>(api(u.token, "GET", `/api/files/${id}/copy-to?project_id=${to}`));
     expect(said).toMatchObject({ along: [{ type: "photo" }] });
-    expect(said.left.sort()).toEqual(["Diet", "Plays"]);
+    expect(said.left.sort()).toEqual(["Account", "Diet", "Plays"]);
     expect((await all(to)).some((f) => f.type === "property")).toBe(false);
 
     const made = await copy(id, to), there = await all(to), by = (k: TeamStarter) => there.find((f) => f.body.starter === k);
-    expect(made.left.sort()).toEqual(["Diet", "Plays"]);
+    expect(made.left.sort()).toEqual(["Account", "Diet", "Plays"]);
     const copied = there.find((f) => f.id === made.file.id)!;
     expect(copied).toMatchObject({ name: "Mara", body: {}, container: there.find((f) => f.fixed === "person")!.id });
     expect(copied.refs.map((r) => r.to)).toEqual(there.filter((f) => f.type === "photo").map((f) => f.id));

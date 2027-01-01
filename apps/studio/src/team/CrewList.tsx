@@ -58,7 +58,7 @@ function TableOf({ t, portraits, files, map }: { t: Table; portraits: boolean; f
   return (
     <table className="cl-table">
       <colgroup>{t.columns.map((c) => <col key={c.key} style={{ width: `${(SHARE[c.key] / all) * 100}%` }} />)}</colgroup>
-      <thead data-h={t.id}><tr>{t.columns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+      <thead data-h={t.id}><tr>{t.columns.map((c) => <th key={c.key} className={portraits && c.key === "name" ? "cl-faced" : undefined}>{c.label}</th>)}</tr></thead>
       {t.sections.map((s) => (
         <tbody key={s.id}>
           {s.label && <tr className="cl-section" data-h={`${t.id}:${s.id}`}><th colSpan={t.columns.length}>{s.label}</th></tr>}

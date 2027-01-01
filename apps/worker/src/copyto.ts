@@ -103,15 +103,17 @@ async function valuesAcross(ctx: Ctx, from: string, to: string, ids: ReadonlyMap
   if (rows.length) stmts.push(env.DB.prepare("INSERT INTO property_values (file_id, definition_id, value) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?1)").bind(JSON.stringify(rows)), ...propertyRefs(env, [...new Set(rows.map((r) => r[0]))]));
   return { stmts, left: [...left] };
 }
+/** What of a person is no value and stays behind too, named like the section it stands in: their account may be nobody in the other project. */
+const accountLeft = async ({ env }: Ctx, id: string): Promise<string[]> => ((await env.DB.prepare("SELECT 1 FROM files WHERE id = ?1 AND json_extract(body, '$.account') IS NOT NULL").bind(id).first()) ? ["Account"] : []);
 const checkpointsOf = async (ctx: Ctx, ids: readonly string[]) => (await ctx.env.DB.prepare("SELECT id FROM checkpoints WHERE file_id IN (SELECT value FROM json_each(?1))").bind(list(ids)).all<{ id: string }>()).results.map((c) => c.id);
 
 const typesOf = (files: ReadonlyMap<string, Row>) => new Map([...files].map(([id, f]) => [id, f.type]));
 
 export function registerCopyRoutes(r: Router<Ctx>) {
-  /** What a copy would take along, to say before it is made: { along: [{ id, type, name }], checkpoints, left }; `left`: the properties whose values `?project_id=` has no place for. */
+  /** What a copy would take along, to say before it is made: { along: [{ id, type, name }], checkpoints, left }; `left`: the properties whose values `?project_id=` has no place for, and "Account" when the person is linked to one. */
   r.on("GET", "/api/files/:id/copy-to", async (ctx, { id }) => {
     const f = await source(ctx, id), files = await belongings(ctx, f), to = ctx.url.searchParams.get("project_id");
-    const left = f.project_id && to ? (await valuesAcross(ctx, f.project_id, (await assertProjectRef(ctx, assertUuid(to, "project_id"))).id, new Map([...files.keys()].map((x) => [x, x])), typesOf(files), "")).left : [];
+    const left = f.project_id && to ? (await valuesAcross(ctx, f.project_id, (await assertProjectRef(ctx, assertUuid(to, "project_id"))).id, new Map([...files.keys()].map((x) => [x, x])), typesOf(files), "")).left.concat(await accountLeft(ctx, f.id)) : [];
     return json({ along: along(files, f.id), checkpoints: (await checkpointsOf(ctx, [...files.keys()])).length, left });
   });
 
@@ -175,7 +177,7 @@ export function registerCopyRoutes(r: Router<Ctx>) {
       stmts.push(env.DB.prepare("UPDATE files SET body = '{}' WHERE id = ?1").bind(copyId));
       const values = await valuesAcross(ctx, src.project_id, project, ids, typesOf(files), at);
       stmts.push(...values.stmts);
-      left = values.left;
+      left = values.left.concat(await accountLeft(ctx, src.id));
     }
     // Photos, with the presets their frames name: those that go along are the copies, one's others get into the project as with a photo taken there.
     const photos = [...files.values()].filter((f) => f.type === "photo");

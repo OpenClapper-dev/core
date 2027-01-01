@@ -47,5 +47,10 @@ test("pages: a heading never ends one, a section that goes on says so, a table s
   // A page of 100 with a head of 10: four rows of 20, or a heading of 15 and three.
   const pages = crewPages([table("crew", ["A", 3], ["B", 5]), table("cast", ["C", 1])], 100, (_t, s, r) => (r ? 20 : s ? 15 : 10));
   assert.deepEqual(pages.map((p) => p[0].sections.map((s) => [s.label, s.rows.length])), [[["A", 3]], [["B", 3]], [["B, continued", 2]], [["C", 1]]]);
+  const few = (...s: [string, number][]) => crewPages([table("crew", ...s)], 100, (_t, x, r) => (r ? 10 : x ? 10 : 10)).map((p) => p[0].sections.map((x) => [x.label, x.rows.length]));
+  // A page of 90: nine lines, a heading and a row each one.
+  assert.deepEqual(few(["A", 5], ["B", 3]), [[["A", 5]], [["B", 3]]], "a section that fits on a page is not split");
+  assert.deepEqual(few(["A", 3], ["B", 3], ["C", 1]), [[["A", 3]], [["B", 3], ["C", 1]]], "one row alone on the last page takes the section before it along");
+  assert.deepEqual(few(["A", 1], ["B", 5], ["C", 1]), [[["A", 1], ["B", 5]], [["C", 1]]], "not where the page before would be left nearly empty");
   assert.equal(crewPages([table("crew", ["A", 2])], 5, () => 20).length, 2, "what fits nowhere still gets a page");
 });
