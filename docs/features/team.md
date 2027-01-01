@@ -46,6 +46,8 @@ A project starts without any (as for [every property](properties.md)); the Team 
 
 A person may be linked to an account that reaches the project (`account` in the file's body, [data model](../data-model.md)). The link says that the two are the same human and **grants nothing**: who may open the project is set in Settings › Members. It stays when the account loses its access.
 
+In the Studio it is the section **Account** of a person's Properties (`team/Account.tsx`): an account with the person's own e-mail address is offered, with one click to link them, and never linked by itself; any other member of the project can be picked. An account that is somebody else's already is not offered. The phone does not show it.
+
 ## In the Studio: the Team app (`apps/studio/src/apps/TeamApp.tsx`)
 
 - **The list** has everyone, grouped by **Department** in the job list's order (the cast and the extras last), with position, phone, e-mail, the roles and how many periods of "Not available" there are. It is a [start screen](desktop.md) on the file browser: search, filters, columns, sorting, grouping, List, Cards (with the portrait and what somebody is) and **Lanes** (by department until another property is picked; empty ones left out; a drop sets the value).

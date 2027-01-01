@@ -3,6 +3,9 @@
 .pe-head > img { flex: none; width: 72px; height: 72px; border-radius: var(--radius-control); object-fit: cover; }
 .pe-head > span { min-width: 0; overflow-wrap: anywhere; }
 .pe-head small { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); }
+.pe-account { display: flex; align-items: center; gap: var(--space-4); width: 100%; min-width: 0; }
+.pe-account > span:not([class]) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pe-account small { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); }
 .pe-mini { flex: none; width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
 .st-tag__open > small { color: var(--text-secondary); font-size: inherit; }
 .pe-needs, .pe-list { display: grid; gap: var(--space-3); width: 100%; margin: 0; padding: 0; list-style: none; }

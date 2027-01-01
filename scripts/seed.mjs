@@ -17,6 +17,8 @@ import { imageOf, readPictures, sizeOf } from "./seed/pictures.mjs";
 
 /** The second local account (scripts/dev-init.sh). */
 const GUEST = "lena@localhost";
+/** Who that is in the team of the project (#743). */
+const GUEST_IS = "person:lena-ortiz";
 
 async function run() {
   const dir = fileURLToPath(new URL("../seeds/ruinenlust", import.meta.url)), api = localApi();
@@ -86,6 +88,8 @@ async function run() {
     const r = await go(`/api/projects/${project_id}/members`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: GUEST, role: "editor" }) });
     console.log(r.ok ? `${GUEST} is an editor of it.` : `${GUEST} is not let into it (${r.status}): make init makes the account.`);
   }
+  const guest = (await get(`/api/projects/${project_id}/members`)).members.find((m) => m.email === GUEST && m.role), person = files.find((f) => f.key === GUEST_IS);
+  if (guest && person) await send("PUT", `/api/files/${person.id}`, { type: "person", body: { account: guest.user_id } }, person.key);
   for (const [why, list] of [["In the recycle bin", binned], ["Being edited in the Studio", open]]) if (list.length) console.log(`${why}, left as it is: ${[...new Set(list)].join(", ")}.`);
   console.log(`"${project.name}" is ready. Compositions, boards and what shows a composition get their pictures when the project is opened in the Studio.`);
 }
