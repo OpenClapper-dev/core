@@ -1,5 +1,19 @@
 import { byTime, filesBelow, fixedRank, holdersOf, sortFiles, stackCollections } from "@openclapper/model";
 
+/** Where a folder's icon sits on a card of this height, and how large it is. */
+export const folderArt = (h: number) => ({ top: Math.round(h * 0.1), size: Math.min(64, Math.round(h * 0.4)) });
+/**
+ * How many lines of a folder's card its name and its count get, so that the text never runs over the icon (#748): one each
+ * where there is room, then a second one for the count, which is the longer text, then for the name. `name`, `count`: the
+ * heights of a line as the device's font size makes them; without room for both the count goes.
+ */
+export function cardLines(h: number, name: number, count: number): { name: number; count: number } {
+  const { top, size } = folderArt(h), room = h - top - size - CARD_PAD, fits = (n: number, m: number) => n * name + m * count <= room;
+  return !fits(1, 1) ? { name: 1, count: 0 } : !fits(1, 2) ? { name: 1, count: 1 } : { name: fits(2, 2) ? 2 : 1, count: 2 };
+}
+/** What the text's bar has above and below its lines, and the gap to the icon. */
+const CARD_PAD = 10;
+
 /**
  * What the phone's Files lists (docs/features/phone-app.md, "Files"), put together from the shared browser's rules
  * (`browse.ts` of the model). Pure, so `listing.test.ts` covers it.

@@ -13,7 +13,7 @@ import { Picture, useSeen } from "../places/picture";
 import { usePrefs, type Prefs } from "../prefs";
 import { BORDER, catColor, FIXED, FolderIcon, Highlight, Icon, ListRow, makeStyles, num, RADIUS, SearchStrip, type, useLayoutSize, useRefreshControl, useTheme, type HeadAction } from "../ui";
 import { countOf, kindOf } from "./kinds";
-import { browsable, photosIn, takenOf } from "./listing";
+import { browsable, cardLines, folderArt, photosIn, takenOf } from "./listing";
 import { UPLOAD_STATE } from "./uploads";
 import type { View as ListView } from "./views";
 
@@ -88,7 +88,7 @@ function PlaceArt({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: 
 /** Without a picture: the type's glyph, a folder its icon; on a card in its upper part, clear of the name. */
 function Glyph({ f, w, h }: { f: FileRec; w: number; h: number }) {
   const s = useStyles();
-  return <View style={[s.none, { width: w, height: h }, h > THUMB.h && { justifyContent: "flex-start", paddingTop: h * 0.16 }]}>{f.type === "folder" ? <FolderIcon fixed={f.fixed} size={Math.min(64, Math.round(h * 0.4))} /> : <Icon name={kindOf(f.type).glyph} size={28} color={FIXED.white} />}</View>;
+  return <View style={[s.none, { width: w, height: h }, h > THUMB.h && { justifyContent: "flex-start", paddingTop: f.type === "folder" ? folderArt(h).top : h * 0.16 }]}>{f.type === "folder" ? <FolderIcon fixed={f.fixed} size={folderArt(h).size} /> : <Icon name={kindOf(f.type).glyph} size={28} color={FIXED.white} />}</View>;
 }
 
 /** A file's picture filling a box: its own, a collection's first, a shot's cover; the type's glyph without one. */
@@ -151,6 +151,9 @@ const Card = memo(function Card({ f, shelf, query, typed, picked, onPress, onLon
   const coll = shelf.collection(f), color = f.type === "collection" ? catColor(c, colorOf(f)) : null;
   // A photo speaks for itself; its name shows once it was searched for.
   const named = f.type !== "photo" || !!query, second = found ? null : own ?? (f.type === "folder" ? shelf.facts(f) : null);
+  // A folder's text keeps clear of its icon, whatever the device's font size.
+  const { fontScale } = useWindowDimensions(), line = (step: "small" | "caption") => (type(step).lineHeight ?? 18) * fontScale;
+  const lines = f.type === "folder" ? cardLines(h, line("small"), line("caption")) : { name: 2, count: 1 };
   const n = f.type === "collection" ? shelf.photos(f.id).length : null;
   return (
     <Pressable onPress={() => onPress(f)} onLongPress={onLongPress && (() => onLongPress(f))} accessibilityRole="button" accessibilityState={{ selected: !!picked }} accessibilityHint={onLongPress && picked === null ? "Press and hold to select photos for a collection" : undefined}
@@ -162,8 +165,8 @@ const Card = memo(function Card({ f, shelf, query, typed, picked, onPress, onLon
         <View style={s.nameBar}>
           {typed && f.type !== "folder" && <Icon name={kind.glyph} size={14} color={FIXED.white} />}
           <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={s.nameText} numberOfLines={2}><Highlight text={label} query={query} /></Text>
-            {found ? <Text style={s.ownText} numberOfLines={1}>{found.label}: <Highlight text={found.text} query={query} /></Text> : second && <Text style={s.ownText} numberOfLines={f.type === "folder" ? 2 : 1}><Highlight text={second} query={own ? query : ""} /></Text>}
+            <Text style={s.nameText} numberOfLines={lines.name}><Highlight text={label} query={query} /></Text>
+            {found ? <Text style={s.ownText} numberOfLines={1}>{found.label}: <Highlight text={found.text} query={query} /></Text> : second && lines.count > 0 && <Text style={s.ownText} numberOfLines={lines.count}><Highlight text={second} query={own ? query : ""} /></Text>}
           </View>
         </View>
       )}

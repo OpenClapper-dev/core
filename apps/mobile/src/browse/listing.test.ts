@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browsable, listed, type Listed } from "./listing.ts";
+import { browsable, cardLines, folderArt, listed, type Listed } from "./listing.ts";
 
 const f = (id: string, type: string, container: string | null = null, taken?: string, internal_of: string | null = null): Listed => ({ id, type, name: id, container, internal_of, created_at: "2026-12-01T00:00:00Z", photo: taken ? { taken_at: `2026-12-${taken}T00:00:00Z` } : null });
 const FILES = browsable([
@@ -41,4 +41,13 @@ test("a search looks through everything below the place", () => {
   assert.deepEqual(ids({ folder: "Night", type: "shot", matches: find("Shot") }), ["Shot 10"]);
   assert.deepEqual(ids({ folder: "Notes", matches: find("Shot") }), []);
   assert.deepEqual(ids({ folder: null, matches: find("p1") }), ["p1"]);
+});
+
+test("a folder's text never reaches its icon, whatever the card's size and the font's", () => {
+  for (const h of [90, 110, 124, 150, 190, 240]) for (const scale of [0.85, 1, 1.3, 1.6, 2]) {
+    const name = 18 * scale, count = 16 * scale, l = cardLines(h, name, count), { top, size } = folderArt(h);
+    assert.ok(l.name >= 1);
+    if (l.count) assert.ok(top + size + l.name * name + l.count * count <= h, `${h} at ${scale}`);
+  }
+  assert.deepEqual([cardLines(240, 18, 16), cardLines(150, 23.4, 20.8), cardLines(110, 18, 16), cardLines(90, 36, 32)], [{ name: 2, count: 2 }, { name: 1, count: 2 }, { name: 1, count: 1 }, { name: 1, count: 0 }]);
 });
