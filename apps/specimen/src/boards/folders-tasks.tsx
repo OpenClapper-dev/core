@@ -114,7 +114,7 @@ export default defineBoard({
       note: <>
         <p>A window of its own, one at a time (#742): <strong>Desktop › OS window › window</strong>, a detached panel under the window it belongs to. The state here: three desktops, two extra OS windows on the second monitor and one that is closed with its desktop, twenty windows, three detached panels.</p>
         <p><strong>It runs.</strong> Click into a frame: select (Ctrl, Shift, ↑ ↓), close with ✕ or Del (“First cut” is not saved and asks), double-click to go to a window, fold a desktop, type in the search, pick an app, and <strong>drag a window onto a desktop or an OS window</strong>.</p>
-        <p><strong>Recommended:</strong> the name “Task manager”; the key Ctrl + Alt + T (Ctrl + Shift + Esc never reaches a page, see the last row); two columns, Name and State; an OS window gets a row only where a desktop has several. It complements the task view (pictures, for switching) and does not replace it.</p>
+        <p><strong>Recommended:</strong> the name “Task manager”; the key Ctrl + Alt + T (Ctrl + Shift + Esc is Windows’ own, see the last row); two columns, Name and State; an OS window gets a row only where a desktop has several. It complements the task view (pictures, for switching) and does not replace it.</p>
         <p><strong>Would be View options:</strong> grouped by desktop, app or nothing; OS windows always or never as rows; leaving out detached panels or minimised windows; App and Opened as columns.</p>
       </>,
       frames: [

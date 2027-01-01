@@ -250,7 +250,7 @@ function KeysIn() {
         <K k="Middle-click">Close that window</K>
       </tbody></table>
       <h4>Why not Ctrl + Shift + Esc</h4>
-      <p>Windows keeps Ctrl + Shift + Esc for its own task manager and Chrome keeps Shift + Esc for its own: neither reaches a page. Ctrl + Alt + T follows the shell's other keys (Ctrl + Alt + V task view, D desktop, N new desktop, W close) and is free in the shortcut table.</p>
+      <p>Windows opens its own task manager with Ctrl + Shift + Esc and Chrome its own with Shift + Esc, so neither is expected to reach a page; that was not tried in a browser on Windows and is to be checked when it is built. Ctrl + Alt + T follows the shell's other keys (Ctrl + Alt + V task view, D desktop, N new desktop, W close) and is free in the shortcut table.</p>
     </div>
   );
 }
