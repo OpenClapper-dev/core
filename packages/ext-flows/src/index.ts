@@ -14,7 +14,7 @@ export const FLOWS: ExtensionDef = {
   id: "flows",
   name: "Flows",
   about: "Timed programmes for lights and cameras, played from the Studio or the phone",
-  needs: ["hardware"],
+  needs: ["hardware"], feature: "flows-hardware", apps: ["flows"],
   brings: ["File type: flow", "Apps: Flows in the Studio, on the phone and tablet"],
 };
 registerExtension(FLOWS);
@@ -48,7 +48,7 @@ export const emptyFlow = (): FlowBody => ({ durationMs: 30_000, loop: false, tra
  * Version 3 (#426): the light's locks became a hierarchy (locksFromV2).
  */
 export const FLOW: FileType = {
-  type: "flow", label: "Flow", plural: "Flows", roots: ["project"], version: 3, lockable: true,
+  type: "flow", extension: "flows", label: "Flow", plural: "Flows", roots: ["project"], version: 3, lockable: true,
   empty: () => emptyFlow() as unknown as Record<string, unknown>,
   check: flowError,
   refs: ["placed"], refTargets: { placed: ["composition"] },

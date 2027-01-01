@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
-import { layoutError } from "@openclapper/model";
+import { extensionOpen, layoutError } from "@openclapper/model";
 import { HttpError, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
+import { loadTenant } from "./tenancy.ts";
 
 /**
  * The phone link (docs/rewrite/08-extensions.md, "One live link, with channels"): one connection between a
@@ -17,7 +18,8 @@ import type { Ctx, Env } from "./index.ts";
  *   `{ type: "exit" }` (the person left the preview on the phone). The last Studio tab gone ends a preview.
  *
  * Any other channel is an extension's: its messages go unread from the Studio to the phones, and from a phone to the
- * Studio tabs and the other phones (a tablet controls hardware through the phone that holds it), at most 64 KiB each. The class keeps its first name (PreviewRoom): renaming a Durable Object class is a migration.
+ * Studio tabs and the other phones (a tablet controls hardware through the phone that holds it), at most 64 KiB each; only
+ * of an extension that is there for the account (#748), which the room asks again every FEATURES_MS. The class keeps its first name (PreviewRoom): renaming a Durable Object class is a migration.
  */
 type Role = "phone" | "studio";
 interface Hello { id: string; name: string }
@@ -35,13 +37,37 @@ export function registerLinkRoutes(r: Router<Ctx>) {
     const role = url.searchParams.get("role");
     if (role !== "phone" && role !== "studio") throw new HttpError(400, "role must be phone or studio");
     // One room per signed-in person: their phones and their Studio tabs find each other without pairing.
-    return env.PREVIEW.get(env.PREVIEW.idFromName(identity.userId)).fetch(request);
+    const to = new URL(request.url);
+    to.search = new URLSearchParams({ role, user: identity.userId }).toString();
+    return env.PREVIEW.get(env.PREVIEW.idFromName(identity.userId)).fetch(new Request(to, request));
   });
 }
 
+/** How long the room goes by the features it read: taken away in the admin plane, they stop working in an open link within this time. */
+const FEATURES_MS = 10_000;
+
 export class PreviewRoom extends DurableObject<Env> {
+  private read: { at: number; features: string[] } | null = null;
+
+  /** Whether an extension's messages are carried: it is there for the account, and the account is not blocked. */
+  private async carries(channel: string): Promise<boolean> {
+    if (!this.read || Date.now() - this.read.at > FEATURES_MS) {
+      const user = await this.ctx.storage.get<string>("user");
+      // One after the other, so messages keep their order while it is read.
+      await this.ctx.blockConcurrencyWhile(async () => {
+        if (this.read && Date.now() - this.read.at <= FEATURES_MS) return;
+        try { const t = user ? await loadTenant(this.env, user) : null; this.read = { at: Date.now(), features: t?.active ? t.features : [] }; }
+        catch (e) { console.warn("link: features not read", e); this.read = { at: Date.now(), features: [] }; }
+      });
+    }
+    return extensionOpen(channel, this.read!.features);
+  }
+
   async fetch(request: Request): Promise<Response> {
-    const role = new URL(request.url).searchParams.get("role") as Role;
+    const q = new URL(request.url).searchParams, role = q.get("role") as Role;
+    if (q.get("user")) await this.ctx.storage.put("user", q.get("user"));
+    // A new connection asks anew: a feature given meanwhile works at once.
+    this.read = null;
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [role]);
     const current = await this.ctx.storage.get<Preview>("preview");
@@ -80,7 +106,7 @@ export class PreviewRoom extends DurableObject<Env> {
       return;
     }
     // An extension's channel: carried to the other side, unread.
-    if (!CHANNEL.test(msg.ch)) return;
+    if (!CHANNEL.test(msg.ch) || !(await this.carries(msg.ch))) return;
     if (from === "studio") this.send("phone", msg);
     else { this.send("studio", msg); this.send("phone", msg, undefined, ws); }
   }

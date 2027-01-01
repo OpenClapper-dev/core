@@ -148,7 +148,7 @@ export function remoteError(input: object): string | null {
 
 export const emptyRemote = (): RemoteBody => ({ panes: [] });
 export const REMOTE: FileType = {
-  type: "remote", label: "Remote", plural: "Remotes", roots: ["home"], version: 1,
+  type: "remote", extension: "hardware", label: "Remote", plural: "Remotes", roots: ["home"], version: 1,
   empty: () => emptyRemote() as unknown as Record<string, unknown>,
   check: (body) => remoteError(body),
 };

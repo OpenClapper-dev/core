@@ -45,6 +45,16 @@ A role in the workspace holds in every project of it, unless the project says ot
 - **At once, also in open windows:** the next request goes by it, and the [live rooms](sketch.md) close the sockets of whoever lost access. Access taken away past the app's own routes (a blocked account) is noticed by a room within ten seconds, before it sends anything more.
 - **What stays:** images a browser or a phone had loaded before may still lie in its own cache.
 
+## Features
+
+Some of the app is for accounts that were given it (#748). Today that is one feature, **Flows and hardware** (`flows-hardware`, `packages/model/src/features.ts`): the [extensions](extensions.md) Hardware and Flows, with remotes. An operator gives it in the admin plane ([admin](admin.md)), and each change is in its audit trail.
+
+- **With it** an account has lights, cameras, batteries and remotes in its home, and switches the extensions of the projects **it made**. In a project somebody else made it uses what is on.
+- **Without it** nothing of them is there, also in a project that has them on: no flow and no folder Flows, no shortcut to either, no remote, light or camera at home, no lights on compositions, no Extensions page. The project says it has no extensions. The server holds to it on every route, list, search, reference and live room (`apps/worker/src/gate.ts`), not only the clients.
+- **What is not seen is not lost by it.** Who does not see them saves a composition and its lights stay; bins or purges a folder and the flows in it stay (they go to the folder Flows, or stay in the recycle bin); cannot delete a project that holds some. An ordinary file that lies in the folder Flows is shown to them at the top of the project.
+- **Taken away, everything is kept** and shows again with the feature. Open live windows follow within ten seconds.
+- **What still shows:** the stored picture of a composition, or of a board or sketch it is placed in, as whoever saved it drew it; a property or a naming pattern of the project that is about flows keeps the word.
+
 ## Studio
 
 - **Sign-in page** (the design system's `SignIn`): shown by the shell (`wm/Shell.tsx`) while `user.ts` knows no user; an eye button in the password field shows what was typed. Signing in as another account starts from fresh data. Window layouts are per browser and project, so they come back; preferences are the account's ([desktop](desktop.md#preferences-prefsts-themets)).

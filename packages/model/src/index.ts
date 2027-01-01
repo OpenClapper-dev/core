@@ -26,6 +26,7 @@ export * from "./shot.ts";
 export * from "./tracks.ts";
 export * from "./layout.ts";
 export * from "./extensions.ts";
+export * from "./features.ts";
 export * from "./daylight.ts";
 export * from "./weather.ts";
 export * from "./shotlist.ts";

@@ -48,13 +48,13 @@ router.on("GET", "/health", async ({ env, identity }) => {
 });
 
 /** The signed-in user and their workspaces; the clients' "am I signed in" probe. */
-router.on("GET", "/api/me", async ({ env, identity }) => {
+router.on("GET", "/api/me", async ({ env, identity, tenant }) => {
   const user = await env.DB.prepare("SELECT id, email, name FROM users WHERE id = ?1").bind(identity.userId).first();
   const { results } = await env.DB.prepare(
     `SELECT w.id, w.name, m.role, (w.kind = 'personal' AND w.owner_user_id = ?1) AS personal FROM workspace_members m JOIN workspaces w ON w.id = m.workspace_id
      WHERE m.user_id = ?1 ORDER BY personal DESC, w.created_at`,
   ).bind(identity.userId).all<{ id: string; name: string; role: string; personal: number }>();
-  return json({ user, workspaces: results.map((w) => ({ ...w, personal: w.personal === 1 })) });
+  return json({ user, features: tenant.features, workspaces: results.map((w) => ({ ...w, personal: w.personal === 1 })) });
 });
 registerProjectRoutes(router);
 registerMemberRoutes(router);

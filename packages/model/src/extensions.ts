@@ -15,6 +15,10 @@ export interface ExtensionDef {
   needs: readonly string[];
   /** What it brings, as short phrases for the project's switch (device types, apps, file types, camera controls). */
   brings: readonly string[];
+  /** The feature an account needs to see anything of it (features.ts). Absent: everybody. */
+  feature?: string;
+  /** The ids of the apps it brings in any client: a shortcut can name one. */
+  apps?: readonly string[];
 }
 
 const registry = new Map<string, ExtensionDef>();

@@ -125,6 +125,6 @@ export function registerCheckpointRoutes(r: Router<Ctx>) {
     ]);
     if (t.lockable) await tellRoom(env, f.id, { type: "saved" });
     changedOnly(ctx, f.id);
-    return json({ file: await fileOut(env, f.id), kept: same ? null : kept });
+    return json({ file: await fileOut(ctx, f.id), kept: same ? null : kept });
   });
 }

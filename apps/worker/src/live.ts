@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { assertUuid, HttpError, type Router } from "@openclapper/service-kit";
-import { fileType } from "@openclapper/model";
+import { fileType, isCompositionType, shutFor, withoutShut, type Body, type Shut } from "@openclapper/model";
 import { accessFile } from "./files.ts";
 import { assertProject, loadTenant } from "./tenancy.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -27,7 +27,8 @@ import type { Ctx, Env } from "./index.ts";
  * Who may listen is not settled by connecting (#748): whoever loses access while connected hears nothing more. A change
  * of members tells the rooms (`accessChanged`), which ask again at once; whatever else takes access away (the admin
  * plane, a project in another workspace) is noticed within ACCESS_MS, before the next message goes out. A socket whose
- * account lost access, or may not edit any more, is closed with 4003.
+ * account lost access, or may not edit any more, is closed with 4003. What is not there for a listener without a feature
+ * (gate.ts) is left out for them: changed files are not named, and a composition comes without its lights.
  */
 
 /** Larger messages are dropped: the editor then sends none and viewers read the sketch from the API after each save. */
@@ -53,7 +54,7 @@ export function registerLiveRoutes(r: Router<Ctx>) {
     else if (project) { const pid = assertUuid(project, "project_id"); await assertProject(ctx, pid, "viewer"); key = pid; }
     else throw new HttpError(400, "name a root: project_id, or home");
     const to = new URL(request.url);
-    to.search = new URLSearchParams({ role: "viewer", user: tenant.userId, holder: "root-watcher", root: key }).toString();
+    to.search = new URLSearchParams({ role: "viewer", user: tenant.userId, holder: "root-watcher", root: key, features: tenant.features.join() }).toString();
     return env.LIVE.get(env.LIVE.idFromName(`root:${key}`)).fetch(new Request(to, request));
   });
 
@@ -69,7 +70,7 @@ export function registerLiveRoutes(r: Router<Ctx>) {
     if (!row) throw new HttpError(404, "file not found");
     const editor = row.lock_by === tenant.userId && row.lock_holder === holder && !!row.lock_until && row.lock_until > new Date().toISOString();
     const to = new URL(request.url);
-    to.search = new URLSearchParams({ role: editor ? "editor" : "viewer", user: tenant.userId, holder, file: f.id }).toString();
+    to.search = new URLSearchParams({ role: editor ? "editor" : "viewer", user: tenant.userId, holder, file: f.id, type: f.type, features: tenant.features.join() }).toString();
     return env.LIVE.get(env.LIVE.idFromName(f.id)).fetch(new Request(to, request));
   });
 }
@@ -89,11 +90,12 @@ export const MAX_NAMED = 16;
 
 /**
  * A root's files changed (#426): its room ("root:<project id>" or "root:home:<user id>") tells every open client.
- * `files`: the only files whose records changed, when the write knows that (#599); null: anything may have.
+ * `files`: the only files whose records changed, when the write knows that (#599); null: anything may have. `quiet`: those
+ * of them that are named only to who has every feature.
  */
-export async function rootChanged(env: Env, root: string, files: string[] | null = null) {
+export async function rootChanged(env: Env, root: string, files: string[] | null = null, quiet: string[] = []) {
   try {
-    await env.LIVE.get(env.LIVE.idFromName(`root:${root}`)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "changed", ...(files ? { files } : {}) }) }));
+    await env.LIVE.get(env.LIVE.idFromName(`root:${root}`)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "changed", ...(files ? { files } : {}), ...(quiet.length ? { quiet } : {}) }) }));
   } catch (e) { console.warn("live: root not told", root, e); }
 }
 
@@ -111,23 +113,22 @@ export async function accessChanged(env: Env, projects: readonly string[]) {
 }
 
 type Role = "editor" | "viewer";
-/** A socket: whose it is, and what it watches, a file or a root. */
-interface Who { user: string; holder: string; file?: string; root?: string }
+/** A socket: whose it is, with which features, and what it watches, a file (of a type) or a root. */
+interface Who { user: string; holder: string; features: string[]; file?: string; type?: string; root?: string }
 /** How long a room goes by what it found out about who may listen. */
 export const ACCESS_MS = 10_000;
 
-/** Whether the account may still be on this socket, as the routes would decide it now. */
-async function mayStay(env: Env, who: Who, role: Role): Promise<boolean> {
-  const active = await env.DB.prepare("SELECT 1 FROM users WHERE id = ?1 AND status = 'active'").bind(who.user).first();
-  if (!active) return false;
+/** Whether the account may still be on this socket, as the routes would decide it now: with the features it has, or null when not. */
+async function mayStay(env: Env, who: Who, role: Role): Promise<string[] | null> {
   const a = { env, tenant: await loadTenant(env, who.user) };
+  if (!a.tenant.active) return null;
   try {
     if (who.file) await accessFile(a, who.file, role);
-    else if (who.root?.startsWith("home:")) return who.root === `home:${who.user}`;
+    else if (who.root?.startsWith("home:")) { if (who.root !== `home:${who.user}`) return null; }
     else if (who.root) await assertProject(a, who.root, "viewer");
-    else return false;
-    return true;
-  } catch (e) { if (e instanceof HttpError) return false; throw e; }
+    else return null;
+    return a.tenant.features;
+  } catch (e) { if (e instanceof HttpError) return null; throw e; }
 }
 
 export class LiveRoom extends DurableObject<Env> {
@@ -140,11 +141,13 @@ export class LiveRoom extends DurableObject<Env> {
     // Nothing else is handled meanwhile, so messages keep their order and none slips out before the answer.
     await this.ctx.blockConcurrencyWhile(async () => {
       if (!now && Date.now() - this.asked < ACCESS_MS) return;
-      const known = new Map<string, Promise<boolean>>();
+      const known = new Map<string, Promise<string[] | null>>();
       await Promise.all((["editor", "viewer"] as const).flatMap((role) => this.open(role).map(async (w) => {
         const who = w.deserializeAttachment() as Who, key = `${role} ${who.user}`;
-        if (!known.has(key)) known.set(key, mayStay(this.env, who, role).catch((e) => { console.warn("live: access not checked", e); return false; }));
-        if (!(await known.get(key))) { try { w.close(4003, "no access any more"); } catch { /* gone */ } }
+        if (!known.has(key)) known.set(key, mayStay(this.env, who, role).catch((e) => { console.warn("live: access not checked", e); return null; }));
+        const features = await known.get(key);
+        if (!features) { try { w.close(4003, "no access any more"); } catch { /* gone */ } }
+        else w.serializeAttachment({ ...who, features } satisfies Who);
       })));
       this.asked = Date.now();
     });
@@ -155,7 +158,7 @@ export class LiveRoom extends DurableObject<Env> {
     if (url.pathname === "/notify") return this.notify(await request.json());
     const q = url.searchParams;
     const role = q.get("role") === "editor" ? "editor" : "viewer";
-    const who: Who = { user: q.get("user") ?? "", holder: q.get("holder") ?? "", ...(q.get("file") ? { file: q.get("file")! } : {}), ...(q.get("root") ? { root: q.get("root")! } : {}) };
+    const who: Who = { user: q.get("user") ?? "", holder: q.get("holder") ?? "", features: (q.get("features") ?? "").split(",").filter(Boolean), ...(q.get("file") ? { file: q.get("file")!, type: q.get("type") ?? "" } : {}), ...(q.get("root") ? { root: q.get("root")! } : {}) };
     const { 0: client, 1: server } = new WebSocketPair();
     await this.admit();
     // One lock, one editor: a socket left from an editor that lost the lock is closed.
@@ -183,7 +186,10 @@ export class LiveRoom extends DurableObject<Env> {
     try { msg = JSON.parse(text) as typeof msg; } catch { return; }
     // The room checks the shape only: what a viewer shows is drawn by the editor's own code, and nothing is stored.
     if (msg.type === "doc" && msg.body && typeof msg.body === "object" && (msg.base === undefined || msg.base === null || typeof msg.base === "string") && (msg.refs === undefined || Array.isArray(msg.refs))) {
-      this.send("viewer", { type: "doc", body: msg.body, ...(msg.base !== undefined ? { base: msg.base } : {}), ...(msg.refs !== undefined ? { refs: msg.refs } : {}) });
+      const who = ws.deserializeAttachment() as Who, body = msg.body as Body, type = who.type ?? "";
+      // An editor who does not see all of a composition sends it without the rest (`partial`): who has that keeps what they show of it.
+      const partial = isCompositionType(type) && shutFor(who.features) ? { partial: true } : {};
+      this.send("viewer", (shut) => ({ type: "doc", body: withoutShut(type, body, shut), ...partial, ...(msg.base !== undefined ? { base: msg.base } : {}), ...(msg.refs !== undefined ? { refs: msg.refs } : {}) }));
     }
     else if (msg.type === "draft" && (msg.draft === null || typeof msg.draft === "object")) this.send("viewer", { type: "draft", draft: msg.draft });
     else if (msg.type === "saved") this.send("viewer", { type: "saved" });
@@ -196,10 +202,14 @@ export class LiveRoom extends DurableObject<Env> {
   }
 
   /** From the lock routes and saves: every socket hears who edits now; a lock's end is watched with an alarm. */
-  private async notify(m: { file: string; type: string; by?: string | null; until?: string | null; holder?: string; files?: string[] }): Promise<Response> {
+  private async notify(m: { file: string; type: string; by?: string | null; until?: string | null; holder?: string; files?: string[]; quiet?: string[] }): Promise<Response> {
     await this.admit(m.type === "access");
     if (m.type === "access") return new Response(null, { status: 204 });
-    if (m.type === "saved" || m.type === "changed") { this.sendAll({ type: m.type, ...(m.files ? { files: m.files } : {}) }); return new Response(null, { status: 204 }); }
+    if (m.type === "saved") { this.sendAll({ type: "saved" }); return new Response(null, { status: 204 }); }
+    if (m.type === "changed") {
+      this.send("viewer", (shut) => { const files = shut && m.files ? m.files.filter((f) => !m.quiet?.includes(f)) : m.files; return files && !files.length ? null : { type: "changed", ...(files ? { files } : {}) }; });
+      return new Response(null, { status: 204 });
+    }
     await this.ctx.storage.put("file", m.file);
     this.sendAll({ type: "editor", by: m.by ?? null, ...(m.by && m.until ? { until: m.until } : {}), ...(m.by && m.holder ? { holder: m.holder } : {}) });
     if (m.by && m.until) { await this.ctx.storage.put("lock", { by: m.by, until: m.until }); await this.ctx.storage.setAlarm(new Date(m.until).getTime() + 1000); }
@@ -219,7 +229,7 @@ export class LiveRoom extends DurableObject<Env> {
     this.sendAll({ type: "editor", by: null });
   }
 
-  private sendAll(msg: unknown) { this.send("viewer", msg); this.send("editor", msg); }
+  private sendAll(msg: object) { this.send("viewer", msg); this.send("editor", msg); }
 
   async webSocketError(ws: WebSocket) {
     await this.webSocketClose(ws, 1011);
@@ -229,8 +239,14 @@ export class LiveRoom extends DurableObject<Env> {
     return this.ctx.getWebSockets(role).filter((w) => w !== closing && w.readyState === WebSocket.OPEN);
   }
 
-  private send(role: Role, msg: unknown) {
-    const data = JSON.stringify(msg);
-    for (const w of this.open(role)) { try { w.send(data); } catch { /* gone */ } }
+  /** One message to everybody, or one made for what is shut for each (null: they get none). */
+  private send(role: Role, msg: object | ((shut: Shut | null) => object | null)) {
+    const made = new Map<string, string | null>();
+    for (const w of this.open(role)) {
+      const { features } = w.deserializeAttachment() as Who, key = features.join();
+      if (!made.has(key)) { const m = typeof msg === "function" ? msg(shutFor(features)) : msg; made.set(key, m && JSON.stringify(m)); }
+      const data = made.get(key);
+      if (data) { try { w.send(data); } catch { /* gone */ } }
+    }
   }
 }

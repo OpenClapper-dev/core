@@ -1,7 +1,8 @@
 import {
   BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
-  insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, keepGuarded } from "@openclapper/model";
+  insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
+import { hidden, notForThisAccount, shutFolders } from "./gate.ts";
 import { tellRoom } from "./live.ts";
 import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
@@ -15,7 +16,8 @@ import { assertProject, assertProjectRef, assertRole, touch, type Access, type R
  * Files (docs/rewrite/07-organisation.md, 10-conclusion.md): one set of routes for every type. A
  * file is one row with the same columns whatever it is, plus its body, which `@openclapper/model`
  * checks on every save. A file belongs to a project (access by the caller's role there, tenancy.ts)
- * or to the caller's account home (only theirs).
+ * or to the caller's account home (only theirs). What of a root is not there for an account without a feature is in
+ * gate.ts: every list leaves it out (`hidden`), every check answers as if it did not exist.
  *
  * The recycle bin: binning marks a file and takes along everything inside it and its internal
  * files (`deleted_with`); restoring brings them back together. References are left alone, so a
@@ -25,6 +27,7 @@ import { assertProject, assertProjectRef, assertRole, touch, type Access, type R
 interface FileRow {
   id: string; project_id: string | null; home_of: string | null; type: string; name: string; container: string | null; internal_of: string | null;
   fixed: string | null; created_at: string; updated_at: string | null; created_by: string | null; deleted_at: string | null; deleted_with: string | null;
+  /** Not there for the caller (gate.ts). */ shut?: number;
   lock_by: string | null; lock_until: string | null; body_version: number; body?: string; ws?: string | null; binned_with?: number; /** When its picture was stored, '' before; null for a type without one. */ rendered?: string | null; /** A script's last breakdown. */ breakdown?: string | null;
   // A photo's facts (LEFT JOIN photos); all null for any other file.
   ph_origin?: string | null; ph_media_type?: string | null; ph_taken_at?: string | null; ph_width?: number | null; ph_height?: number | null;
@@ -56,14 +59,15 @@ const now = () => new Date().toISOString();
 const list = (ids: readonly string[]) => JSON.stringify(ids);
 const parseBody = (f: FileRow): Body => JSON.parse(f.body ?? "{}") as Body;
 
-function toApi(f: FileRow, withBody: boolean) {
+/** A file as the caller gets it; `folders`: those that are not there for them (`shutFolders`), a file in one is shown at the top. */
+function toApi(a: Access, f: FileRow, withBody: boolean, folders: ReadonlySet<string>) {
   const locked = f.lock_until !== null && f.lock_until > now();
   return {
-    id: f.id, project_id: f.project_id, home: f.home_of !== null, type: f.type, name: f.name, container: f.container, internal_of: f.internal_of, fixed: f.fixed,
+    id: f.id, project_id: f.project_id, home: f.home_of !== null, type: f.type, name: f.name, container: f.container && folders.has(f.container) ? null : f.container, internal_of: f.internal_of, fixed: f.fixed,
     created_at: f.created_at, updated_at: f.updated_at, created_by: f.created_by, deleted_at: f.deleted_at,
     lock: locked ? { by: f.lock_by, until: f.lock_until } : null,
     body_version: f.body_version,
-    ...(withBody ? { body: parseBody(f) } : {}),
+    ...(withBody ? { body: withoutShut(f.type, parseBody(f), a.tenant.shut) } : {}),
     // A sketch, a board, a composition, a template, a progression or a timeline: whether an editor stored its picture and thumbnail, and when they were made.
     ...(f.rendered != null ? { rendered: !!f.rendered } : {}), ...(f.rendered ? { rendered_at: f.rendered } : {}),
     // A script: its last breakdown, so whoever shows it knows when there is another.
@@ -90,7 +94,7 @@ function toApi(f: FileRow, withBody: boolean) {
 
 /** A file's row when the caller may see it with at least `min`; another root's file answers like a missing one. */
 function checkAccess(a: Access, f: FileRow | null, min: Role): FileRow {
-  if (!f) throw new HttpError(404, "file not found");
+  if (!f || f.shut) throw new HttpError(404, "file not found");
   if (f.home_of) {
     if (f.home_of !== a.tenant.userId) throw new HttpError(404, "file not found");
   } else assertRole(a.tenant, f.ws ? { id: f.project_id!, workspace_id: f.ws } : null, min, "file not found");
@@ -98,25 +102,25 @@ function checkAccess(a: Access, f: FileRow | null, min: Role): FileRow {
   return f;
 }
 
-const ONE = `SELECT ${COLS}, f.body, p.workspace_id AS ws, ${PHOTO_COLS} FROM files f LEFT JOIN projects p ON p.id = f.project_id ${PHOTO_JOIN} WHERE f.id = ?1`;
+const one = (shut: Shut | null) => `SELECT ${COLS}, ${hidden("f", shut)} AS shut, f.body, p.workspace_id AS ws, ${PHOTO_COLS} FROM files f LEFT JOIN projects p ON p.id = f.project_id ${PHOTO_JOIN} WHERE f.id = ?1`;
 
 /** A file's row for the routes of one type (photos): as loadFile. */
 export const accessFile = (a: Access, id: string, min: Role): Promise<FileRow> => loadFile(a, id, min);
 
 async function loadFile(a: Access, id: string, min: Role): Promise<FileRow> {
-  return checkAccess(a, await a.env.DB.prepare(ONE).bind(id).first<FileRow>(), min);
+  return checkAccess(a, await a.env.DB.prepare(one(a.tenant.shut)).bind(id).first<FileRow>(), min);
 }
 
 /** For upserts: null when there is no such file yet, else as loadFile (a PUT never takes over another root's file). */
 async function findFile(a: Access, id: string, min: Role): Promise<FileRow | null> {
-  const row = await a.env.DB.prepare(ONE).bind(id).first<FileRow>();
+  const row = await a.env.DB.prepare(one(a.tenant.shut)).bind(id).first<FileRow>();
   return row ? checkAccess(a, row, min) : null;
 }
 
 /** The rows of a bulk request: every id must exist, be the caller's to change, and all be of one root. */
 async function loadFiles(a: Access, ids: string[]): Promise<{ rows: FileRow[]; root: Root }> {
   const { results } = await a.env.DB.prepare(
-    `SELECT ${COLS}, p.workspace_id AS ws FROM files f LEFT JOIN projects p ON p.id = f.project_id WHERE f.id IN (SELECT value FROM json_each(?1))`,
+    `SELECT ${COLS}, ${hidden("f", a.tenant.shut)} AS shut, p.workspace_id AS ws FROM files f LEFT JOIN projects p ON p.id = f.project_id WHERE f.id IN (SELECT value FROM json_each(?1))`,
   ).bind(list(ids)).all<FileRow>();
   const byId = new Map(results.map((r) => [r.id, r]));
   const rows = ids.map((id) => checkAccess(a, byId.get(id) ?? null, "editor"));
@@ -160,11 +164,11 @@ const typeOf = (name: unknown): FileType => {
  * for containers the tree's own: nothing goes inside itself, and containers nest at most
  * MAX_CONTAINER_DEPTH deep. Three queries however many files.
  */
-async function assertPlace(env: Env, root: Root, containerId: string | null, files: { id: string; type: FileType; isNew?: boolean }[]): Promise<void> {
+async function assertPlace({ env, tenant }: Ctx, root: Root, containerId: string | null, files: { id: string; type: FileType; isNew?: boolean }[]): Promise<void> {
   let facts: { type: string; fixed: string | null } | null = null;
   if (containerId) {
-    const c = await env.DB.prepare("SELECT f.type, f.fixed, f.project_id, f.home_of, f.deleted_at, f.internal_of FROM files f WHERE f.id = ?1").bind(containerId).first<FileRow>();
-    if (!c || c.deleted_at || c.internal_of || !sameRoot(rootOf(c), root)) throw new HttpError(400, "container: no such folder or collection here");
+    const c = await env.DB.prepare(`SELECT f.type, f.fixed, f.project_id, f.home_of, f.deleted_at, f.internal_of, ${hidden("f", tenant.shut)} AS shut FROM files f WHERE f.id = ?1`).bind(containerId).first<FileRow>();
+    if (!c || c.shut || c.deleted_at || c.internal_of || !sameRoot(rootOf(c), root)) throw new HttpError(400, "container: no such folder or collection here");
     facts = { type: c.type, fixed: c.fixed };
   }
   for (const f of files) {
@@ -194,10 +198,10 @@ async function assertPlace(env: Env, root: Root, containerId: string | null, fil
 }
 
 /** Refuses references of a kind that points only at certain types, where the file pointed at is here and of another type. */
-async function assertRefTargets(env: Env, root: { projectId: string | null; userId: string | null }, t: FileType, refs: readonly Ref[]): Promise<void> {
+async function assertRefTargets({ env, tenant }: Ctx, root: { projectId: string | null; userId: string | null }, t: FileType, refs: readonly Ref[]): Promise<void> {
   const want = refs.filter((r) => t.refTargets?.[r.kind]);
   if (!want.length) return;
-  const { results } = await env.DB.prepare(`SELECT t.id, t.type FROM files t WHERE t.id IN (SELECT value FROM json_each(?1)) AND t.deleted_at IS NULL AND ${inRoot("t", 2)}`)
+  const { results } = await env.DB.prepare(`SELECT t.id, t.type FROM files t WHERE t.id IN (SELECT value FROM json_each(?1)) AND t.deleted_at IS NULL AND ${inRoot("t", 2)} AND NOT ${hidden("t", tenant.shut)}`)
     .bind(JSON.stringify([...new Set(want.map((r) => r.to))]), root.projectId, root.userId).all<{ id: string; type: string }>();
   const types = new Map(results.map((r) => [r.id, r.type]));
   for (const r of want) {
@@ -233,18 +237,19 @@ export async function letGo(env: Env, root: { projectId: string | null; userId: 
   if (gone.size) { save.body = t.forget(save.body, gone); save.refs = save.refs.filter((r) => !gone.has(r.to)); }
 }
 
-/** A file's own references in their order; `missing` when what one points at is gone, binned or not of this root. */
-async function refsOf(env: Env, f: FileRow): Promise<(Ref & { missing: boolean })[]> {
+/** A file's own references in their order; `missing` when what one points at is gone, binned, not of this root or not there for the caller. */
+async function refsOf({ env, tenant }: Access, f: FileRow): Promise<(Ref & { missing: boolean })[]> {
   const { results } = await env.DB.prepare(
-    `SELECT r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)}) AS missing
+    `SELECT r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)} AND NOT ${hidden("t", tenant.shut)}) AS missing
      FROM refs r WHERE r.from_file = ?1 AND r.kind != 'property' ORDER BY r.position`,
   ).bind(f.id, f.project_id, f.home_of).all<{ kind: Ref["kind"]; to_file: string; data: string | null; missing: number }>();
   return results.map((r) => ({ kind: r.kind, to: r.to_file, data: r.data ? (JSON.parse(r.data) as Record<string, unknown>) : null, missing: r.missing === 1 }));
 }
 
-export async function fileOut(env: Env, id: string) {
-  const f = (await env.DB.prepare(ONE).bind(id).first<FileRow>())!;
-  return { ...toApi(f, true), refs: await refsOf(env, f) };
+/** A file as the caller gets it after a write: with its body and references, without what is not there for them. */
+export async function fileOut(a: Access, id: string) {
+  const f = (await a.env.DB.prepare(one(a.tenant.shut)).bind(id).first<FileRow>())!;
+  return { ...toApi(a, f, true, await shutFolders(a, [f.container])), refs: await refsOf(a, f) };
 }
 
 /**
@@ -379,10 +384,24 @@ export async function purgeExpired(env: Env, at = Date.now()): Promise<number> {
 /** Not in the project's Settings folder: its definitions and patterns are not files a person counts. */
 export const NOT_SETTINGS = (alias: string) => `(${alias}.container IS NULL OR ${alias}.container NOT IN (SELECT s.id FROM files s WHERE s.project_id = ${alias}.project_id AND s.fixed = 'settings'))`;
 
-/** Before a project is deleted: how many live files it holds besides its fixed folders and their settings. */
-export async function liveFiles(env: Env, projectId: string): Promise<number> {
-  return (await env.DB.prepare(`SELECT count(*) AS n FROM files WHERE project_id = ?1 AND deleted_at IS NULL AND fixed IS NULL AND ${NOT_SETTINGS("files")}`).bind(projectId).first<{ n: number }>())?.n ?? 0;
+/** Before a project is deleted: how many live files the caller sees in it besides its fixed folders and their settings. */
+export async function liveFiles({ env, tenant }: Access, projectId: string): Promise<number> {
+  return (await env.DB.prepare(`SELECT count(*) AS n FROM files f WHERE f.project_id = ?1 AND f.deleted_at IS NULL AND f.fixed IS NULL AND ${NOT_SETTINGS("f")} AND NOT ${hidden("f", tenant.shut)}`).bind(projectId).first<{ n: number }>())?.n ?? 0;
 }
+/** Whether it holds any, in the recycle bin too, that are not there for the caller. */
+export async function unseenFiles({ env, tenant }: Access, projectId: string): Promise<boolean> {
+  return !!tenant.shut && !!(await env.DB.prepare(`SELECT 1 FROM files f WHERE f.project_id = ?1 AND f.fixed IS NULL AND f.type != 'settings' AND ${hidden("f", tenant.shut)} LIMIT 1`).bind(projectId).first());
+}
+
+/**
+ * Before somebody bins or purges what holds files that are not there for them (gate.ts): those stay. A live one goes to
+ * its type's default folder (none: the top), one in the recycle bin becomes an entry of its own there. What is internal
+ * to another file goes with that.
+ */
+const spare = (env: Env, shut: Shut, ids: readonly string[], where: "live" | "bin"): D1PreparedStatement => (where === "live"
+  ? env.DB.prepare(`${DOWN} UPDATE files SET container = (SELECT d.id FROM files d WHERE d.project_id IS files.project_id AND d.home_of IS files.home_of AND d.fixed = files.type)
+      WHERE deleted_at IS NULL AND container IS NOT NULL AND id IN (SELECT f.id FROM files f JOIN down ON down.id = f.id WHERE ${hidden("f", shut)})`)
+  : env.DB.prepare(`UPDATE files SET deleted_with = NULL WHERE internal_of IS NULL AND id IN (SELECT f.id FROM files f WHERE f.deleted_with IN (SELECT value FROM json_each(?1)) AND ${hidden("f", shut)})`)).bind(list(ids));
 
 /** Empties a project's bin and removes its fixed folders: what is left of an empty project before its row goes. */
 export async function clearProject(env: Env, projectId: string): Promise<void> {
@@ -405,8 +424,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const q = url.searchParams;
     const root = await rootFrom(ctx, q.get("project_id"), q.get("home"), "viewer", false);
     if (root.kind === "home" && root.userId) await ensureHome(env, root.userId);
-    const binds: unknown[] = [root.projectId, root.userId];
-    const where = [inRoot("f", 1)];
+    const binds: unknown[] = [root.projectId, root.userId], { shut } = ctx.tenant;
+    const where = [inRoot("f", 1), ...(shut ? [`NOT ${hidden("f", shut)}`] : [])];
     const bind = (v: unknown) => `?${binds.push(v)}`;
     const bin = q.get("bin") === "1";
     if (bin) where.push("f.deleted_at IS NOT NULL AND (f.deleted_with IS NULL OR NOT EXISTS (SELECT 1 FROM files t WHERE t.id = f.deleted_with AND t.deleted_at IS NOT NULL))");
@@ -417,7 +436,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
       if (internalOf) where.push(`f.internal_of = ${bind(assertUuid(internalOf, "internal_of"))}`);
       else if (q.get("internal") !== "1") where.push("f.internal_of IS NULL");
       const container = q.get("container");
-      if (container === "top") where.push("f.container IS NULL");
+      if (container === "top") where.push(shut ? `(f.container IS NULL OR EXISTS (SELECT 1 FROM files c WHERE c.id = f.container AND ${hidden("c", shut)}))` : "f.container IS NULL");
       else if (container) where.push(`f.container = ${bind(assertUuid(container, "container"))}`);
     }
     const types = q.get("type");
@@ -430,23 +449,24 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const offset = Math.max(0, Number(q.get("offset")) || 0);
     const page = limit === null || text ? "" : ` LIMIT ${limit + 1} OFFSET ${offset}`;
     const { results: all } = await env.DB.prepare(
-      `SELECT ${COLS}, ${PHOTO_COLS}${withBody ? ", CASE WHEN f.type = 'script' THEN NULL ELSE f.body END AS body" : ""}${bin ? ", (SELECT count(*) FROM files x WHERE x.deleted_with = f.id AND x.deleted_at IS NOT NULL) AS binned_with" : ""}
+      `SELECT ${COLS}, ${PHOTO_COLS}${withBody ? ", CASE WHEN f.type = 'script' THEN NULL ELSE f.body END AS body" : ""}${bin ? `, (SELECT count(*) FROM files x WHERE x.deleted_with = f.id AND x.deleted_at IS NOT NULL AND NOT ${hidden("x", shut)}) AS binned_with` : ""}
        FROM files f ${PHOTO_JOIN} WHERE ${where.join(" AND ")} ORDER BY ${bin ? "f.deleted_at DESC, f.id" : "f.name COLLATE NOCASE, f.id"}${page}`,
     ).bind(...binds).all<FileRow>();
     let found = all;
     if (text) {
-      const texts = await searchTexts(env, root.projectId, all);
+      const texts = await searchTexts(ctx, root.projectId, all);
       found = all.filter((f) => matchesSearch(text, texts.get(f.id) ?? [f.name]));
       if (limit !== null) found = found.slice(offset, offset + limit + 1);
     }
     const more = limit !== null && found.length > limit;
     const results = more ? found.slice(0, limit) : found;
     const values = q.get("values") === "1" ? await valuesOf(env, results.map((f) => f.id)) : null;
-    const out = (f: FileRow) => { const x = toApi(f, withBody && f.type !== "script"); return values ? { ...x, values: values.get(f.id) ?? {} } : x; };
+    const folders = await shutFolders(ctx, results.map((f) => f.container));
+    const out = (f: FileRow) => { const x = toApi(ctx, f, withBody && f.type !== "script", folders); return values ? { ...x, values: values.get(f.id) ?? {} } : x; };
     if (q.get("refs") !== "1") return json({ files: results.map(out), more });
     // One query for the references of everything listed, whatever the count.
     const refs = (await env.DB.prepare(
-      `SELECT r.from_file, r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)}) AS missing
+      `SELECT r.from_file, r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)} AND NOT ${hidden("t", shut)}) AS missing
        FROM refs r WHERE r.kind != 'property' AND r.from_file IN (SELECT value FROM json_each(?1)) ORDER BY r.from_file, r.position`,
     ).bind(list(results.map((f) => f.id)), root.projectId, root.userId).all<{ from_file: string; kind: Ref["kind"]; to_file: string; data: string | null; missing: number }>()).results;
     const byFile = new Map<string, unknown[]>();
@@ -457,7 +477,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
   /** One file with its body and its references. A binned file answers too: the bin shows what it holds. */
   r.on("GET", "/api/files/:id", async (ctx, { id }) => {
     const f = await loadFile(ctx, assertUuid(id, "id"), "viewer");
-    return json({ file: { ...toApi(f, true), refs: await refsOf(ctx.env, f), values: (await valuesOf(ctx.env, [f.id])).get(f.id) ?? {} } });
+    return json({ file: { ...toApi(ctx, f, true, await shutFolders(ctx, [f.container])), refs: await refsOf(ctx, f), values: (await valuesOf(ctx.env, [f.id])).get(f.id) ?? {} } });
   });
 
   /** Where a file is used: the live files of its root that point at it, and for what. */
@@ -465,7 +485,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const f = await loadFile(ctx, assertUuid(id, "id"), "viewer");
     const { results } = await ctx.env.DB.prepare(
       `SELECT DISTINCT u.id, u.type, u.name, u.internal_of, r.kind FROM refs r JOIN files u ON u.id = r.from_file
-       WHERE r.to_file = ?1 AND u.deleted_at IS NULL AND ${inRoot("u", 2)} ORDER BY u.name COLLATE NOCASE, u.id`,
+       WHERE r.to_file = ?1 AND u.deleted_at IS NULL AND ${inRoot("u", 2)} AND NOT ${hidden("u", ctx.tenant.shut)} ORDER BY u.name COLLATE NOCASE, u.id`,
     ).bind(f.id, f.project_id, f.home_of).all();
     return json({ uses: results });
   });
@@ -482,7 +502,10 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const b = await readObject(request);
     const stored = await findFile(ctx, fid, "editor");
     if (stored?.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
-    const t = typeOf(stored?.type ?? b.type);
+    const t = typeOf(stored?.type ?? b.type), { shut } = tenant;
+    if (!stored && shut?.types.includes(t.type)) throw notForThisAccount();
+    // A file lying in a folder that is not there for the caller is at the top for them: sent back as such it stays where it is.
+    if (b.container === null && stored?.container && (await shutFolders(ctx, [stored.container])).size) delete b.container;
     // A settings page is the server's; only what the page keeps in its body changes (the graph of the properties).
     const page = stored?.type === "settings" && b.body !== undefined && [b.name, b.container, b.refs].every((v) => v === undefined) ? parseBody(stored).page : undefined;
     if (t.made === "system" && page === undefined) throw new HttpError(400, `a ${t.label.toLowerCase()} is made and kept by the server`);
@@ -505,37 +528,46 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // One editor at a time: a file someone else holds is read-only (sketches.ts). A file without a lock of its
     // own made inside one with a lock (a shot's progression) is edited under its parent's lock.
     if (stored) await assertNotLocked(ctx, fid, t.type);
-    const parent = internalOf ? await env.DB.prepare("SELECT f.id, f.type, f.project_id, f.home_of, f.deleted_at FROM files f WHERE f.id = ?1").bind(internalOf).first<FileRow>() : null;
+    const parent = internalOf ? await env.DB.prepare(`SELECT f.id, f.type, f.project_id, f.home_of, f.deleted_at, ${hidden("f", shut)} AS shut FROM files f WHERE f.id = ?1`).bind(internalOf).first<FileRow>() : null;
     const underParent = !!parent && !t.lockable && !!fileType(parent.type)?.lockable;
     if (underParent) await assertNotLocked(ctx, parent!.id, parent!.type);
 
     if (!stored && internalOf) {
       if (!canBeInternal(t) || !t.roots.includes(root.kind)) throw new HttpError(400, `a ${t.label.toLowerCase()} cannot be an internal file`);
-      if (!parent || parent.deleted_at || !sameRoot(rootOf(parent), root)) throw new HttpError(400, "internal_of: no such file here");
+      if (!parent || parent.shut || parent.deleted_at || !sameRoot(rootOf(parent), root)) throw new HttpError(400, "internal_of: no such file here");
       const inside = insideError(t, parent.type);
       if (inside) throw new HttpError(400, inside);
     } else if (!stored || container !== stored.container) {
       const inside = stored ? null : insideError(t, null);
       if (inside) throw new HttpError(400, inside);
-      await assertPlace(env, root, container, [{ id: fid, type: t, isNew: !stored }]);
+      await assertPlace(ctx, root, container, [{ id: fid, type: t, isNew: !stored }]);
     }
 
     // The body and the references are checked together, so whichever was not sent is read back.
     let save: { body: Body; version: number; refs: Ref[] | null } | null = null;
+    // What of a new template's body comes from the composition it was made from, where its maker does not see it (keepShut).
+    let slots: { file: string; ext: Record<string, unknown> } | null = null;
     if (!stored || b.body !== undefined || b.refs !== undefined) {
       let body = b.body !== undefined ? b.body : stored ? parseBody(stored) : t.empty();
       // A device keeps its kind, and what only its extension's routes set (08-extensions.md).
       if (t.type === "device" && stored && b.body !== undefined && body && typeof body === "object" && !Array.isArray(body)) body = keepGuarded(parseBody(stored), body as Body);
+      if (shut && b.body !== undefined && body && typeof body === "object" && !Array.isArray(body)) {
+        const was = stored ? parseBody(stored) : null, from = was && isInstance(was) && was.of ? await env.DB.prepare(`SELECT f.body FROM files f WHERE f.id = ?1 AND ${inRoot("f", 2)}`).bind(was.of, root.projectId, root.userId).first<{ body: string }>() : null;
+        const kept = keepShut(t.type, was, body as Body, shut, from && (JSON.parse(from.body) as Body));
+        body = kept.body;
+        if (kept.template && isInstance(body) && body.of) slots = { file: body.of, ext: kept.template };
+      }
       const version = b.body !== undefined ? b.body_version : stored ? stored.body_version : t.version;
-      const refs = b.refs !== undefined ? b.refs : stored ? await refsOf(env, stored) : [];
+      const refs = b.refs !== undefined ? b.refs : stored ? await refsOf(ctx, stored) : [];
       const checked = checkFile(t, body, version, refs);
       if (!checked.ok) throw new HttpError(400, checked.error);
       save = { body: checked.body, version: checked.version, refs: b.refs !== undefined || !stored ? checked.refs : null };
+      if (shut && t.type === "shortcut" && shut.apps.includes(String(save.body.app))) throw notForThisAccount();
     }
     if (page !== undefined && save?.body.page !== page) throw new HttpError(400, "a settings page stays the page it is");
     if (save) await letGo(env, root, t, save);
     // Some references point only at certain types (a progression shows pictures only); a missing target is accepted.
-    if (save?.refs && t.refTargets) await assertRefTargets(env, root, t, save.refs);
+    if (save?.refs && t.refTargets) await assertRefTargets(ctx, root, t, save.refs);
     if (save?.refs) await assertNoCircle(env, fid, t, save.refs);
     // An optics preset changes additively only: lenses frames use stay.
     if (t.type === "preset" && stored && save && b.body !== undefined) await assertPresetChange(env, fid, parseBody(stored) as unknown as PresetBody, save.body as unknown as PresetBody);
@@ -547,7 +579,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // A changed definition takes the values it has along, in the same batch; one that would lose something stops the save.
     const redefined = t.type === "property" && stored && save && b.body !== undefined && root.projectId;
     if (b.values !== undefined && !redefined) throw new HttpError(400, "values go with the changed body of a property");
-    const fitted = redefined ? await changeDefinition(env, root.projectId!, { id: fid, name }, parseBody(stored) as unknown as PropertyDef, save!.body as unknown as PropertyDef, b.values) : null;
+    const fitted = redefined ? await changeDefinition(ctx, root.projectId!, { id: fid, name }, parseBody(stored) as unknown as PropertyDef, save!.body as unknown as PropertyDef, b.values) : null;
     if (fitted?.conflicts.length) {
       const n = fitted.conflicts.length;
       return json({ error: `"${name}": ${n === 1 ? "1 file has a value that does" : `${n} files have values that do`} not fit the change`, conflicts: fitted.conflicts }, 409);
@@ -569,13 +601,15 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // What changes inside a file under its parent's lock changes the parent: its watchers read it again.
     if (underParent) stmts.push(env.DB.prepare("UPDATE files SET updated_at = ?2 WHERE id = ?1").bind(parent!.id, at));
     if (fitted) stmts.push(...fitted.stmts);
+    // The template just made from this composition gets its lights as slots, unless it has some: its maker sent it without them, not seeing any.
+    if (slots) stmts.push(env.DB.prepare(`UPDATE files SET body = json_set(body, '$.ext', json(?2)) WHERE id = ?1 AND ${inRoot("files", 3)} AND type = 'template' AND created_by = ?5 AND json_type(body, '$.ext') IS NULL`).bind(slots.file, JSON.stringify(slots.ext), root.projectId, root.userId, tenant.userId));
     await env.DB.batch(stmts);
     // Whoever watches a lockable file hears at once that it was saved (#426: from any client, the device's too).
     if (stored && t.lockable) await tellRoom(env, fid, { type: "saved" });
     if (underParent) await tellRoom(env, parent!.id, { type: "saved" });
     // The root's watchers read this file only, unless the write reached others: a definition's values, references to a new file.
     if (!redefined && !system.length && (stored || !(await pointedAt(env, fid)))) changedOnly(ctx, fid, ...(underParent ? [parent!.id] : []));
-    return json({ file: await fileOut(env, fid) }, stored ? 200 : 201);
+    return json({ file: await fileOut(ctx, fid) }, stored ? 200 : 201);
   });
 
   /** Move files into a folder or collection of their root, or to its top level: JSON { ids, container: id | null }. All or none. */
@@ -590,14 +624,17 @@ export function registerFileRoutes(r: Router<Ctx>) {
       if (kept(f)) throw new HttpError(400, `${keptName(f)} cannot be moved`);
       if (f.internal_of) throw new HttpError(400, `"${f.name}" is an internal file; make it a project file first`);
     }
-    await assertPlace(env, root, container, rows.filter((f) => f.container !== container).map((f) => ({ id: f.id, type: typeOf(f.type) })));
-    await env.DB.prepare("UPDATE files SET container = ?2, updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?1))").bind(list(ids), container, now()).run();
+    await assertPlace(ctx, root, container, rows.filter((f) => f.container !== container).map((f) => ({ id: f.id, type: typeOf(f.type) })));
+    // Moved to the top, a file that only the caller sees there stays in the folder it lies in.
+    const unseen = container === null ? await shutFolders(ctx, rows.map((f) => f.container)) : new Set<string>();
+    await env.DB.prepare("UPDATE files SET container = ?2, updated_at = ?3 WHERE id IN (SELECT value FROM json_each(?1))").bind(list(rows.filter((f) => !f.container || !unseen.has(f.container)).map((f) => f.id)), container, now()).run();
     return json({ moved: ids, container });
   });
 
   /**
    * Move files to the recycle bin: JSON { ids }. Each takes along what is inside it and its
-   * internal files. A file that is binned already is left as it is, so a repeated request is harmless.
+   * internal files. A file that is binned already is left as it is, so a repeated request is harmless. Files inside that
+   * are not there for the caller stay (`spare`).
    */
   r.on("POST", "/api/files/bin", async (ctx) => {
     const { env, request } = ctx;
@@ -618,9 +655,12 @@ export function registerFileRoutes(r: Router<Ctx>) {
        SELECT start, max(n) AS depth FROM up GROUP BY start ORDER BY depth`,
     ).bind(list(ids)).all<{ start: string }>();
     const at = now();
-    await env.DB.batch(results.map((x) => env.DB.prepare(
-      `${DOWN} UPDATE files SET deleted_at = ?2, deleted_with = CASE WHEN id = ?3 THEN NULL ELSE ?3 END WHERE deleted_at IS NULL AND id IN (SELECT id FROM down)`,
-    ).bind(list([x.start]), at, x.start)));
+    await env.DB.batch([
+      ...(ctx.tenant.shut ? [spare(env, ctx.tenant.shut, ids, "live")] : []),
+      ...results.map((x) => env.DB.prepare(
+        `${DOWN} UPDATE files SET deleted_at = ?2, deleted_with = CASE WHEN id = ?3 THEN NULL ELSE ?3 END WHERE deleted_at IS NULL AND id IN (SELECT id FROM down)`,
+      ).bind(list([x.start]), at, x.start)),
+    ]);
     return json({ binned: ids });
   });
 
@@ -664,6 +704,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const { rows } = await loadFiles(ctx, ids);
     const liveOne = rows.find((f) => !f.deleted_at);
     if (liveOne) throw new HttpError(400, `"${liveOne.name}" is not in the recycle bin`);
+    if (ctx.tenant.shut) await spare(env, ctx.tenant.shut, ids, "bin").run();
     await purge(env, "f.id IN (SELECT value FROM json_each(?1))", [list(ids)]);
     return json({ purged: ids });
   });
@@ -672,9 +713,14 @@ export function registerFileRoutes(r: Router<Ctx>) {
   r.on("DELETE", "/api/bin", async (ctx) => {
     const q = ctx.url.searchParams;
     const root = await rootFrom(ctx, q.get("project_id"), q.get("home"), "editor", false);
-    const n = await purge(ctx.env, `f.deleted_with IS NULL AND ${inRoot("f", 1)}`, [root.projectId, root.userId]);
+    const { shut } = ctx.tenant, seen = `${inRoot("f", 1)} AND NOT ${hidden("f", shut)}`;
+    if (shut) {
+      const bin = await ctx.env.DB.prepare(`SELECT f.id FROM files f WHERE f.deleted_at IS NOT NULL AND ${seen}`).bind(root.projectId, root.userId).all<{ id: string }>();
+      await spare(ctx.env, shut, bin.results.map((f) => f.id), "bin").run();
+    }
+    const n = await purge(ctx.env, `f.deleted_with IS NULL AND ${seen}`, [root.projectId, root.userId]);
     // What is left went to the bin with a file that is gone already.
-    await ctx.env.DB.prepare(`DELETE FROM files AS f WHERE f.deleted_at IS NOT NULL AND ${inRoot("f", 1)}`).bind(root.projectId, root.userId).run();
+    await ctx.env.DB.prepare(`DELETE FROM files WHERE id IN (SELECT f.id FROM files f WHERE f.deleted_at IS NOT NULL AND ${seen})`).bind(root.projectId, root.userId).run();
     return json({ purged: n });
   });
 
@@ -689,7 +735,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const src = await loadFile(ctx, assertUuid(id, "id"), "editor");
     const b = await readObject(request);
     const copyId = assertUuid(b.id, "id");
-    if (await findFile(ctx, copyId, "editor")) return json({ file: await fileOut(env, copyId) });
+    if (await findFile(ctx, copyId, "editor")) return json({ file: await fileOut(ctx, copyId) });
     if (src.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
     if (kept(src)) throw new HttpError(400, `${keptName(src)} cannot be copied`);
     await assertNoSystem(env, [src.id], "copied");
@@ -698,10 +744,11 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const container = b.container === undefined ? src.container : b.container === null ? null : assertUuid(b.container, "container");
     if (src.internal_of && container) throw new HttpError(400, "an internal file sits in no container");
     const t = typeOf(src.type);
-    if (container !== src.container) await assertPlace(env, rootOf(src), container, [{ id: src.id, type: t }]);
+    if (container !== src.container) await assertPlace(ctx, rootOf(src), container, [{ id: src.id, type: t }]);
     const name = b.name === undefined ? copyName(src.name, await namesBeside(env, src, container)) : (b.name as string).trim();
 
-    const tree = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type FROM files f WHERE f.id IN (SELECT id FROM down)`).bind(list([src.id])).all<{ id: string; type: string }>()).results;
+    // What is not there for the caller is not copied.
+    const tree = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type FROM files f WHERE f.id IN (SELECT id FROM down) AND NOT ${hidden("f", tenant.shut)}`).bind(list([src.id])).all<{ id: string; type: string }>()).results;
     if (tree.length > MAX_BULK) throw new HttpError(400, `at most ${MAX_BULK} files in one copy; this one has ${tree.length}`);
     const ids = new Map(tree.map((f) => [f.id, f.id === src.id ? copyId : crypto.randomUUID()]));
     const map = JSON.stringify(Object.fromEntries(ids));
@@ -740,7 +787,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     await env.DB.batch(stmts);
     const rendered = tree.filter((f) => fileType(f.type)?.rendered);
     if (rendered.length) await copyRenders(env, new Map(rendered.map((f) => [f.id, ids.get(f.id)!])));
-    return json({ file: await fileOut(env, copyId) }, 201);
+    return json({ file: await fileOut(ctx, copyId) }, 201);
   });
 
   /**
@@ -756,8 +803,8 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const t = typeOf(f.type);
     if (t.insideOf) throw new HttpError(400, `a ${t.label.toLowerCase()} lives inside its ${(fileType(t.insideOf[0])?.label ?? "file").toLowerCase()}`);
     const container = b.container === undefined ? await defaultPlace(env, f.project_id, f.type) : b.container === null ? null : assertUuid(b.container, "container");
-    await assertPlace(env, rootOf(f), container, [{ id: f.id, type: typeOf(f.type) }]);
+    await assertPlace(ctx, rootOf(f), container, [{ id: f.id, type: typeOf(f.type) }]);
     await env.DB.prepare("UPDATE files SET internal_of = NULL, container = ?2, updated_at = ?3 WHERE id = ?1").bind(f.id, container, now()).run();
-    return json({ file: await fileOut(env, f.id) });
+    return json({ file: await fileOut(ctx, f.id) });
   });
 }

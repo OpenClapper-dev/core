@@ -34,7 +34,7 @@ export function registerDeviceRoutes(r: Router<Ctx>) {
         env.DB.prepare("UPDATE files SET body = ?2, updated_at = ?3, deleted_at = NULL, deleted_with = NULL WHERE id = ?1").bind(known.file_id, JSON.stringify(checked.body), now),
         env.DB.prepare("UPDATE devices SET seen_at = ?2 WHERE file_id = ?1").bind(known.file_id, now),
       ]);
-      return json({ file: await fileOut(env, known.file_id), restored: !!known.deleted_at });
+      return json({ file: await fileOut(ctx, known.file_id), restored: !!known.deleted_at });
     }
     const id = crypto.randomUUID();
     const name = (typeof b.model === "string" && b.model.trim() ? b.model.trim() : "Phone").slice(0, 120);
@@ -42,6 +42,6 @@ export function registerDeviceRoutes(r: Router<Ctx>) {
       env.DB.prepare("INSERT INTO files (id, home_of, type, name, created_by, created_at, body, body_version) VALUES (?1, ?2, 'device', ?3, ?2, ?4, ?5, 1)").bind(id, tenant.userId, name, now, JSON.stringify(checked.body)),
       env.DB.prepare("INSERT INTO devices (file_id, user_id, fingerprint, seen_at) VALUES (?1, ?2, ?3, ?4)").bind(id, tenant.userId, fp, now),
     ]);
-    return json({ file: await fileOut(env, id) }, 201);
+    return json({ file: await fileOut(ctx, id) }, 201);
   });
 }

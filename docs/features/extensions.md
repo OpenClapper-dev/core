@@ -2,11 +2,11 @@
 
 Rebuild step B9 ([#381](https://github.com/OpenClapper-dev/core/issues/381)); the model is [08 · Extensions](../rewrite/08-extensions.md).
 
-An **extension** is a package of expert features that is off until a project switches it on. Switched off, the core behaves as if the code were not there; nothing an extension made is deleted.
+An **extension** is a package of expert features that is off until a project switches it on. Switched off, the core behaves as if the code were not there; nothing an extension made is deleted. An extension can need a **feature of the account** (`ExtensionDef.feature`, #748): without it the extension is not there for that account anywhere, whatever a project has on ([accounts](accounts.md#features)). Both extensions of this build need "Flows and hardware".
 
 ## Switching
 
-- **Settings › Extensions** (the project's Extensions settings page): one switch per extension, with what it brings. Everyone in the project sees the same.
+- **Settings › Extensions** (the project's Extensions settings page): one switch per extension, with what it brings. Only who made the project switches them, and only with the feature (the server refuses anybody else); everyone in the project who has the feature sees the same.
 - An extension can need another (Flows needs Hardware): switching it on switches on what it needs, switching that off switches it off too.
 - The phone reads the project's switches with the project list (at each sync).
 
@@ -40,7 +40,7 @@ What depends on the switch:
 | Channels on the phone link | Any channel name other than `link` and `layout` is carried unread ([camera layouts](camera-layouts.md), "The device link") |
 | Worker routes and tables | `registerExtensionRoutes` (`apps/worker/src/extensions.ts`); tables of its own, no column on a core table |
 
-The Worker registers every extension whatever the projects switch: an extension's routes work for the account, the switch governs what the clients offer.
+The Worker registers every extension whatever the projects switch: an extension's routes work for an account that has its feature (they are `404` for any other), the project's switch governs what the clients offer.
 
 ## Extensions of this build
 

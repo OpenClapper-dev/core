@@ -3,6 +3,8 @@
  * Every request except signing in needs a user: a session from the auth provider
  * (`@openclapper/auth-provider`, first-party.ts by default). The routes are in routes.ts.
  */
+import { shutFor } from "@openclapper/model";
+import { hiddenAmong } from "./gate.ts";
 import { MAX_NAMED, rootChanged } from "./live.ts";
 import { provider } from "@openclapper/auth-provider";
 import { HttpError, json } from "@openclapper/service-kit";
@@ -79,7 +81,9 @@ export default {
       // few) is told with them (#599).
       if (request.method !== "GET" && request.method !== "HEAD" && res.status < 400 && touched.size && !url.pathname.endsWith("/lock")) {
         const files = touched.size === 1 && only.size > 0 && only.size <= MAX_NAMED ? [...only] : null;
-        await Promise.all([...touched].map((root) => rootChanged(env, root, files)));
+        // Those that are not there for everybody are said to be, so the room names them only to who sees them.
+        const quiet = files ? await hiddenAmong(env, files, shutFor([])) : [];
+        await Promise.all([...touched].map((root) => rootChanged(env, root, files, quiet)));
       }
       return res;
     } catch (err) {

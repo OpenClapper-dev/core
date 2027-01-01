@@ -14,12 +14,12 @@ const BASE = "http://openclapper.test";
 
 export interface User { id: string; email: string; password: string; workspace: string; token: string }
 
-/** A user with a personal workspace, as the admin plane makes one (apps/admin/src/index.ts), signed in as the phone. */
-export async function newUser(opts: { status?: "active" | "blocked"; signIn?: boolean } = {}): Promise<User> {
+/** A user with a personal workspace, as the admin plane makes one (apps/admin/src/index.ts), signed in as the phone; with every feature (#748), so that what is refused is refused for another reason, unless `features` says otherwise. */
+export async function newUser(opts: { status?: "active" | "blocked"; signIn?: boolean; features?: string[] } = {}): Promise<User> {
   const id = uuid(), workspace = uuid();
   const email = `u-${id.slice(0, 8)}@test.invalid`, password = `pw-${id}`;
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO users (id, email, password_hash, status) VALUES (?1, ?2, ?3, ?4)").bind(id, email, await hashPassword(password, 10_000), opts.status ?? "active"),
+    env.DB.prepare("INSERT INTO users (id, email, password_hash, status, features) VALUES (?1, ?2, ?3, ?4, ?5)").bind(id, email, await hashPassword(password, 10_000), opts.status ?? "active", JSON.stringify(opts.features ?? ["flows-hardware"])),
     env.DB.prepare("INSERT INTO workspaces (id, name, owner_user_id, kind) VALUES (?1, 'Personal', ?2, 'personal')").bind(workspace, id),
     env.DB.prepare("INSERT INTO workspace_members (workspace_id, user_id, role) VALUES (?1, ?2, 'owner')").bind(workspace, id),
   ]);

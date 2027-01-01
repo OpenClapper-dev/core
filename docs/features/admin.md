@@ -47,7 +47,7 @@ Every change an operator makes (account created, changed, blocked or unblocked, 
 | GET | `/api/overview` | `{ users, blocked, active_30d, workspaces, projects, shots, photos, bytes, unsized }` |
 | GET | `/api/users` | Every account with status, sessions, last seen, workspaces (never a password hash) |
 | POST | `/api/users` | `{ email, name? }` → `{ user, password }` (201); `409` for a taken email |
-| PATCH | `/api/users/:id` | `{ email?, name?, status? }`; `400` for an email without `@`, `409` for a taken one |
+| PATCH | `/api/users/:id` | `{ email?, name?, status?, features? }`; `400` for an email without `@`, `409` for a taken one. `features`: all the account is to have, a list of ids (today `flows-hardware`, [accounts](accounts.md#features)), the only place they are given |
 | POST | `/api/users/:id/password` | → `{ password }` |
 | DELETE | `/api/users/:id` | `409` while its workspaces hold projects, `400` for the bootstrap user |
 | GET | `/api/workspaces` | Every workspace with owner, counts and storage |

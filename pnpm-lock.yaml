@@ -29,6 +29,9 @@ importers:
       '@openclapper/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@openclapper/model':
+        specifier: workspace:*
+        version: link:../../packages/model
       '@openclapper/service-kit':
         specifier: workspace:*
         version: link:../../packages/service-kit

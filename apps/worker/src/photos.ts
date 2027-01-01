@@ -4,6 +4,7 @@ import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper
 import { frameStatements } from "./sketches.ts";
 import { accessFile, changedOnly, defaultPlace, fileOut, pointedAt } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
+import { hidden } from "./gate.ts";
 import type { Ctx, Env } from "./index.ts";
 import { nextName } from "./properties.ts";
 import { assertProjectRef } from "./tenancy.ts";
@@ -107,7 +108,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
       await accessFile(ctx, pid, "editor");
       if (existing.type !== "photo") throw new HttpError(409, "this id is another file's");
       changedOnly(ctx, pid);
-      return json({ file: await fileOut(env, pid) });
+      return json({ file: await fileOut(ctx, pid) });
     }
     const projectId = assertUuid(b.project_id, "project_id");
     await assertProjectRef(ctx, projectId);
@@ -125,11 +126,11 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     let container: string | null = null, internalOf: string | null = null;
     // So may the file it is made inside: then it is a photo of the project.
     if (typeof b.internal_of === "string" && /^[0-9a-f-]{36}$/i.test(b.internal_of)) {
-      internalOf = (await env.DB.prepare("SELECT id FROM files WHERE id = ?1 AND project_id = ?2 AND deleted_at IS NULL AND internal_of IS NULL AND type NOT IN (SELECT value FROM json_each(?3))")
+      internalOf = (await env.DB.prepare(`SELECT f.id FROM files f WHERE f.id = ?1 AND f.project_id = ?2 AND f.deleted_at IS NULL AND f.internal_of IS NULL AND f.type NOT IN (SELECT value FROM json_each(?3)) AND NOT ${hidden("f", tenant.shut)}`)
         .bind(b.internal_of.toLowerCase(), projectId, JSON.stringify(containerTypes())).first<{ id: string }>())?.id ?? null;
     }
     if (!internalOf && typeof b.container === "string" && /^[0-9a-f-]{36}$/i.test(b.container)) {
-      const c = await env.DB.prepare("SELECT type, fixed FROM files WHERE id = ?1 AND project_id = ?2 AND deleted_at IS NULL AND internal_of IS NULL").bind(b.container.toLowerCase(), projectId).first<{ type: string; fixed: string | null }>();
+      const c = await env.DB.prepare(`SELECT f.type, f.fixed FROM files f WHERE f.id = ?1 AND f.project_id = ?2 AND f.deleted_at IS NULL AND f.internal_of IS NULL AND NOT ${hidden("f", tenant.shut)}`).bind(b.container.toLowerCase(), projectId).first<{ type: string; fixed: string | null }>();
       if (c && !placementError(fileType("photo")!, c, "project")) container = b.container.toLowerCase();
     }
     if (!container && !internalOf && b.container !== null) container = await defaultPlace(env, projectId, "photo");
@@ -143,7 +144,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
         .bind(pid, b.origin, mediaType, taken, width, height, aov?.horizontal ?? null, aov?.vertical ?? null, aov?.source ?? null, deviceId, frame),
     ]);
     if (!(await pointedAt(env, pid))) changedOnly(ctx, pid);
-    return json({ file: await fileOut(env, pid) }, 201);
+    return json({ file: await fileOut(ctx, pid) }, 201);
   });
 
   /**
@@ -168,7 +169,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
       ...frameStatements(env, pid, b.frames as PhotoFrame[]),
     ]);
     changedOnly(ctx, pid);
-    return json({ file: await fileOut(env, pid) });
+    return json({ file: await fileOut(ctx, pid) });
   });
 
   /**
@@ -183,7 +184,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const file = await accessFile(ctx, pid, "editor");
     const photo = file.type === "photo" ? await photoRow(env, pid) : null;
     if (!photo) throw new HttpError(404, "photo not found");
-    if (photo[`${which}_bytes`] !== null) { changedOnly(ctx, pid); return json({ file: await fileOut(env, pid), already: true }); }
+    if (photo[`${which}_bytes`] !== null) { changedOnly(ctx, pid); return json({ file: await fileOut(ctx, pid), already: true }); }
     assertBodySize(request, LIMIT[which].bytes);
     const bytes = new Uint8Array(await request.arrayBuffer());
     if (bytes.byteLength === 0) throw new HttpError(400, "the image is empty");
@@ -196,7 +197,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     await env.DB.prepare(`UPDATE photos SET ${set} WHERE object_id = ?1 AND ${which}_bytes IS NULL`).bind(photo.object_id, bytes.byteLength, type).run();
     const sharing = await env.DB.prepare("SELECT file_id FROM photos WHERE object_id = ?1").bind(photo.object_id).all<{ file_id: string }>();
     changedOnly(ctx, ...sharing.results.map((r) => r.file_id));
-    return json({ file: await fileOut(env, pid) }, 201);
+    return json({ file: await fileOut(ctx, pid) }, 201);
   });
 
   /**

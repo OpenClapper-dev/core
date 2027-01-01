@@ -3,8 +3,10 @@
 // the email is new. The password is hashed here, in the same format as apps/worker/src/authn/password.ts,
 // so it never reaches the database or a shell history in clear.
 //
-//   node scripts/user.mjs --email you@example.com [--name "You"] [--remote] [--iterations 100000]
+//   node scripts/user.mjs --email you@example.com [--name "You"] [--features flows-hardware] [--remote] [--iterations 100000]
 //
+// --features   what the account is given (packages/model, features.ts; comma-separated, "" takes all away); without it
+//              they stay as they are. Deployed, they are given in the admin plane, which notes it in its audit trail.
 // --remote     the deployed database (default: the local one of `wrangler dev`); needs the deployment's
 //              settings exported, the same variables as scripts/deploy-config.mjs, whose config it uses.
 //              Usually not needed: accounts are made in the admin plane.
@@ -20,12 +22,18 @@ const { values: opts } = parseArgs({
   options: {
     email: { type: "string" },
     name: { type: "string" },
+    features: { type: "string" },
     remote: { type: "boolean", default: false },
     iterations: { type: "string", default: "100000" },
   },
 });
 if (!opts.email || !opts.email.includes("@")) {
   console.error("usage: node scripts/user.mjs --email you@example.com [--name \"You\"] [--remote] [--iterations 100000]");
+  process.exit(2);
+}
+const features = opts.features?.split(",").map((f) => f.trim()).filter(Boolean);
+if (features?.some((f) => !/^[a-z-]+$/.test(f)) || (features && opts.remote)) {
+  console.error(opts.remote ? "--features is for the local database; deployed, use the admin plane" : "--features is a comma-separated list of features");
   process.exit(2);
 }
 const iterations = Number(opts.iterations);
@@ -64,7 +72,8 @@ const sql = `UPDATE users SET password_hash = ${q(hash)}, failed_logins = 0, loc
     INSERT INTO users (id, email, name, password_hash) SELECT ${uid}, ${email}, ${q(opts.name)}, ${q(hash)}
       WHERE NOT EXISTS (SELECT 1 FROM users WHERE email = ${email} COLLATE NOCASE);
     INSERT INTO workspaces (id, name, owner_user_id, kind) SELECT ${wid}, 'Personal', ${uid}, 'personal' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid});
-    INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ${wid}, ${uid}, 'owner' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid});`;
+    INSERT INTO workspace_members (workspace_id, user_id, role) SELECT ${wid}, ${uid}, 'owner' WHERE EXISTS (SELECT 1 FROM users WHERE id = ${uid});
+    ${features ? `UPDATE users SET features = ${q(JSON.stringify(features))} WHERE email = ${email} COLLATE NOCASE;` : ""}`;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const worker = join(root, "apps", "worker");
