@@ -42,6 +42,11 @@ export async function signOut(): Promise<void> {
   put({ status: "signed-out" });
 }
 
+/** The features the operator gave this account (packages/model, features.ts). */
+export const featuresOf = (s: UserState = state): readonly string[] => (s.status === "signed-in" ? s.me.features ?? [] : []);
+/** Whether it has one; without a name: nothing to have. */
+export function useFeature(feature: string | undefined): boolean { const s = useUser(); return !feature || featuresOf(s).includes(feature); }
+
 export function useUser(): UserState {
   const [s, set] = useState(state);
   useEffect(() => { listeners.add(set); set(state); return () => { listeners.delete(set); }; }, []);

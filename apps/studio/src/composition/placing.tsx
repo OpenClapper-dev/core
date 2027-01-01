@@ -14,6 +14,7 @@ import { labelOf } from "../props";
 import { DrawingArt } from "./Art";
 import { storePicture } from "./pictures";
 import { circleIn, fitted, instanceName, readerIn, type Files } from "./read";
+import { placeRoot } from "../place";
 
 /** What a surface says about itself. */
 export interface Surface {
@@ -68,8 +69,8 @@ export async function asCompositions(ids: readonly string[], projectId: string, 
 }
 /** A new instance of a template, with its picture. */
 export async function makeInstance(t: FileRec, projectId: string, files: Files, name: string, container: string | null): Promise<FileRec> {
-  const body = { of: t.id, values: {} }, f = await store.create({ project: projectId }, "composition", { name, container: placeBeside(files, container, "composition"), body, refs: compositionRefs(body) as { kind: string; to: string }[] });
-  void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles({ project: projectId }, [f.id])).catch(() => {});
+  const body = { of: t.id, values: {} }, f = await store.create(placeRoot(projectId), "composition", { name, container: placeBeside(files, container, "composition"), body, refs: compositionRefs(body) as { kind: string; to: string }[] });
+  void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles(placeRoot(projectId), [f.id])).catch(() => {});
   return f;
 }
 
@@ -98,7 +99,7 @@ export function placing(s: Surface) {
     const ok = ids.filter((id) => { const f = files.get(id), no = f && (circleIn(f, s.f, files) ?? s.refuse?.(f)); if (no) toast(no, { tone: "warning" }); return f && !no; });
     if (!ok.length) return;
     try {
-      const made = await asCompositions(ok, s.projectId, files, s.f.container), now = store.byId(store.getRoot({ project: s.projectId }).files ?? []), fresh = readerIn(now);
+      const made = await asCompositions(ok, s.projectId, files, s.f.container), now = store.byId(store.getRoot(placeRoot(s.projectId)).files ?? []), fresh = readerIn(now);
       const spots = made.map((id) => placedAt(fresh.of(id)?.box ?? null, at, s.paper.w, aspect)), gap = 24 / s.paper.w, wide = spots.reduce((a, x) => a + x.w + gap, -gap);
       let x = at[0] - wide / 2;
       const os = spots.map((p, i) => { const o = round(placed(made[i], { ...p, x })); x += p.w + gap; return o; });
@@ -144,7 +145,7 @@ export function placing(s: Surface) {
     const ext = s.extra?.count ? s.extra.parts(([x, y]) => [in_.view[0] + ((x - in_.x) / in_.w) * in_.view[2], in_.view[1] + ((y - in_.y) / in_.h) * in_.view[3]]) : undefined;
     const body: DrawnBody = { objects: g.objects.map((o) => toStore(toEdit(o), BOARD_REACH)), ...(ext ? { ext } : {}) };
     try {
-      const f = await store.create({ project: s.projectId }, "composition", { name: as, container: placeBeside(s.files, s.f.container, "composition"), body: body as unknown as Record<string, unknown>, refs: compositionRefs(body) as { kind: string; to: string }[] });
+      const f = await store.create(placeRoot(s.projectId), "composition", { name: as, container: placeBeside(s.files, s.f.container, "composition"), body: body as unknown as Record<string, unknown>, refs: compositionRefs(body) as { kind: string; to: string }[] });
       // Members of a group that stays: the composition is one in their place.
       const gone = new Set(still.map((x) => x.id)), top = still[still.length - 1], inside = top.group && !gone.has(top.group) && still.every((x) => x.group === top.group) ? { group: top.group } : {};
       const { view, ...at } = g.place, o = round(placed(f.id, s.frame ? s.frame.around(at) : { ...at, view }, inside));
@@ -156,8 +157,8 @@ export function placing(s: Surface) {
       }, undefined, f.id);
       s.select([o.id]);
       s.onPlaced?.(before, [o.id]);
-      void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles({ project: s.projectId }, [f.id])).catch(() => {});
-      offerUndo(`“${as}” is a composition now`, () => void store.bin({ project: s.projectId }, [f.id]).catch(toastError));
+      void storePicture(f.id, new Map(files).set(f.id, f), document).then(() => store.loadFiles(placeRoot(s.projectId), [f.id])).catch(() => {});
+      offerUndo(`“${as}” is a composition now`, () => void store.bin(placeRoot(s.projectId), [f.id]).catch(toastError));
     } catch (e) { toastError(e); }
   };
 
@@ -193,7 +194,7 @@ export function placing(s: Surface) {
         <div className="dr-bar dr-bar--wraps">
           {f && opensHere(f.type) && <Button size="sm" icon="external" onClick={() => open(o)}>Open</Button>}
           {d && roomOf(d) && <Button size="sm" variant="quiet" icon="scissors" disabled={s.locked} title="Plain drawings here, which do not follow the composition any more" onClick={() => detach(o.id)}>Detach</Button>}
-          {was && <Button size="sm" icon="undo" onClick={() => void restoreFiles({ project: s.projectId }, [was]).catch(toastError)}>Restore it</Button>}
+          {was && <Button size="sm" icon="undo" onClick={() => void restoreFiles(placeRoot(s.projectId), [was]).catch(toastError)}>Restore it</Button>}
         </div>
       </PropertySection>
     );

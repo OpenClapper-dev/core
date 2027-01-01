@@ -27,6 +27,7 @@ import { worldOf, type World } from "../tracks/shown";
 import { PlayedTime, StageView, useImages } from "../tracks/StageView";
 import { clock as time } from "../tracks/time";
 import { appSlate, type AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 /** A timeline in the master: what is on it, where it starts and how long it lasts. */
 interface Reel { file: FileRec; body: TracksBody; start: number; len: number }
@@ -34,7 +35,7 @@ const COLOURS = [6, 2, 4, 3, 7, 1, 5, 8];
 const PAD = 16;
 
 export function MasterApp({ projectId, setTitle, setRoute, focused }: AppProps) {
-  const { files, bin } = store.useRoot({ project: projectId });
+  const { files, bin } = store.useRoot(placeRoot(projectId));
   const project = useProjects().list?.find((p) => p.id === projectId);
   useEffect(() => { setTitle("Master timeline"); setRoute("master"); }, []);
   if (!files || !project) return <div className="oc-app st-center"><Spinner /></div>;
@@ -108,7 +109,7 @@ function Master({ files, bin, project, active }: { files: FileRec[]; bin: FileRe
       <span className="tk-bar__zoom" title={tip("Zoom", "tracks", "zoom")}><Icon name="zoom-out" size={12} /><Slider aria-label="Zoom" min={1} max={160} step={1} value={Math.round(scale)} onChange={setScale} /><Icon name="zoom-in" size={12} /></span>
     </div>
   );
-  const newTimeline = async () => { try { const id = crypto.randomUUID(); const f = await store.create({ project: project.id }, "timeline", { id }); save([...order, id]); landed(f); } catch (e) { toastError(e); } };
+  const newTimeline = async () => { try { const id = crypto.randomUUID(); const f = await store.create(placeRoot(project.id), "timeline", { id }); save([...order, id]); landed(f); } catch (e) { toastError(e); } };
   const timelinesBody = (
     <>
       <ul className="tl-files">

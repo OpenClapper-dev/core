@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import * as api from "../api";
 import type { FileRec } from "../api";
-import { loadFiles, saveFile } from "../files";
+import { loadFiles, rootOf, saveFile } from "../files";
 import { toastError } from "../hosts";
 import type { EditLock } from "../lock";
 
@@ -32,7 +32,7 @@ export function useDoc(f: FileRec, lock?: { current: EditLock | null }) {
     saving.current++;
     try { await saveFile(at.id, { refs: contentRefs(d) }, l?.holder); return true; }
     catch (e) { if (l && e instanceof api.ApiError && e.status === 423) l.lost(); else toastError(e); return false; }
-    finally { await loadFiles({ project: at.project_id! }, [at.id]); saving.current--; }
+    finally { await loadFiles(rootOf(at), [at.id]); saving.current--; }
   };
   useEffect(() => () => { if (pending.current) { clearTimeout(pending.current); void save(); } }, []);
   const change = (next: Doc | ((d: Doc) => Doc)) => {

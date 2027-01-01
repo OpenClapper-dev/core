@@ -10,6 +10,7 @@ import { create } from "./files";
 import { toastError } from "./hosts";
 import { examplesIn, type Example } from "./optics";
 import "./presets.css";
+import { placeRoot } from "./place";
 
 interface Draft { name: string; format: [number, number]; formatName: string | null; multiplier: number; squeeze: number; delivery: number | null; lenses: "primes" | "zoom"; primes: number[]; zoom: [number, number] }
 const EMPTY: Draft = { name: "", format: [24.89, 18.66], formatName: "Super 35, 4-perf", multiplier: 1, squeeze: 1, delivery: null, lenses: "primes", primes: [24, 35, 50, 85], zoom: [18, 35] };
@@ -61,7 +62,7 @@ export function PresetFlow({ projectId, files, container, start, title = "New op
   const known = FORMATS.find((f) => f.w === d.format[0] && f.h === d.format[1]);
   const createIt = async () => {
     setBusy(true);
-    try { const id = crypto.randomUUID(); await create({ project: projectId }, "preset", { id, name: d.name.trim(), container: container ?? null, body: body as unknown as Record<string, unknown> }); onCreated?.(id, body); onClose(); }
+    try { const id = crypto.randomUUID(); await create(placeRoot(projectId), "preset", { id, name: d.name.trim(), container: container ?? null, body: body as unknown as Record<string, unknown> }); onCreated?.(id, body); onClose(); }
     catch (e) { toastError(e); setBusy(false); }
   };
 

@@ -6,7 +6,9 @@ import { drawFollowers } from "./composition/pictures";
 import { instancesOf } from "./composition/read";
 import * as api from "./api";
 import type { FileRec, Root } from "./api";
-import { appDef, appFor, launch } from "./apps/registry";
+import { appDef, appFor, launch, settingsFor } from "./apps/registry";
+import { HOME, isHome } from "./place";
+import { getProjectId, switchProject } from "./project";
 import { getOutside } from "./elsewhere";
 import { fileSlate, hasWindow, kindOf, lookOf, startOf, targetOf } from "./fileKinds";
 import * as store from "./files";
@@ -66,8 +68,13 @@ export function openFile(f: FileRec, files: ReadonlyMap<string, FileRec>) {
   if (f.type === "filter") { launch({ app: "files", state: { filter: f.id } }); return; }
   if (!hasWindow(f.type)) { showInFiles(f, files); return; }
   const app = appFor(f.type);
+  // Seen from a project (its Files can show the home's folders), a file of one's own opens at home, unless its app comes along (#748).
+  if (f.home && !isHome(getProjectId()) && app && app.lives !== "home" && app.id !== "settings") {
+    toast(`“${labelOf(f)}” is in your Home and opens there`, { tone: "info", action: { label: "Go to Home", onClick: () => void switchProject(HOME).then((ok) => { if (ok) openFile(f, files); }) } });
+    return;
+  }
   // An app that is one window in all opens as itself, told which file (`state.open`); any other opens a window for this file.
-  if (app) launch(app.singleton ? { app: app.id, state: { open: { type: f.type, id: f.id } } } : { app: app.id, resource: { type: f.type, id: f.id }, title: f.name });
+  if (app) launch(app.singleton ? { app: app.id === "settings" && f.home ? settingsFor("home") : app.id, state: { open: { type: f.type, id: f.id } } } : { app: app.id, resource: { type: f.type, id: f.id }, title: f.name });
   else toast(`No app opens a ${kindOf(f.type).label.toLowerCase()} yet`, { tone: "info" });
 }
 
@@ -77,7 +84,7 @@ export const openFraming = (f: FileRec) => { launch({ app: "photo", resource: { 
 /** Why a fixed folder is not renamed, moved, copied or deleted: on its menu's entries that are off; undefined for any other file. */
 export const fixedWhy = (f: FileRec | null | undefined): string | undefined => (f?.fixed ? `${f.name} is a ${isDefaultFolder(f.fixed) ? "default" : "fixed"} folder: it keeps its name and its place` : undefined);
 /** The default folder of a type (#746), in a window of its own. */
-export const openDefaultFolder = (root: Root, type: string) => openFolder(defaultFolderOf(store.getRoot(root).files ?? [], type)?.id ?? null);
+export const openDefaultFolder = (root: Root, type: string) => openFolder(defaultFolderOf(store.getRoot(root).files ?? [], type)?.id ?? null, root === "home");
 /** Says where a new file lies that was made out of sight of its folder (#746): "… is in Shots", with the way there. */
 export function landed(f: FileRec) {
   const files = store.byId(store.getRoot(store.rootOf(f)).files ?? []), at = files.get(f.container ?? "");
@@ -155,7 +162,7 @@ export async function binFiles(root: Root, list: FileRec[]): Promise<boolean> {
 /** Back from the recycle bin; the pictures of what shows a composition among them are drawn again. */
 export async function restoreFiles(root: Root, list: readonly FileRec[]): Promise<void> { await store.restore(root, list.map((f) => f.id)); cameOrWent(root, list); }
 /** The stored pictures of what shows these compositions show them no more, or again. */
-export function cameOrWent(root: Root, list: readonly FileRec[]) { if (root !== "home") for (const f of list) if (isCompositionType(f.type)) drawFollowers(root.project, f.id); }
+export function cameOrWent(root: Root, list: readonly FileRec[]) { for (const f of list) if (isCompositionType(f.type)) drawFollowers(store.rootKey(root), f.id); }
 
 /** Why these files cannot go into that container, before asking the server: the same rules, from the shared model. */
 export function moveError(files: readonly FileRec[], list: FileRec[], container: string | null, root: Root): string | null {
@@ -234,8 +241,8 @@ export async function dropFiles(root: Root, files: ReadonlyMap<string, FileRec>,
 
 /** Makes an internal file a file of the project, after asking. Returns whether it is one now. */
 export async function releaseFile(f: FileRec): Promise<boolean> {
-  if (!(await confirm({ title: `Make “${labelOf(f)}” a project file?`, message: "It appears in Files and in search, and other files can use it. This cannot be undone.", confirmLabel: "Make it a project file" }))) return false;
-  try { await api.releaseFile(f.id); await store.loadRoot(store.rootOf(f)); toast(`“${labelOf(f)}” is now a file of the project`, { tone: "info" }); const now = store.getRoot(store.rootOf(f)).files?.find((x) => x.id === f.id); if (now) landed(now); return true; } catch (e) { toastError(e); return false; }
+  if (!(await confirm({ title: `Make “${labelOf(f)}” a file of its own?`, message: "It appears in Files and in search, and other files can use it. This cannot be undone.", confirmLabel: "Make it a file of its own" }))) return false;
+  try { await api.releaseFile(f.id); await store.loadRoot(store.rootOf(f)); toast(`“${labelOf(f)}” is now a file of its own`, { tone: "info" }); const now = store.getRoot(store.rootOf(f)).files?.find((x) => x.id === f.id); if (now) landed(now); return true; } catch (e) { toastError(e); return false; }
 }
 
 export async function duplicateFile(f: FileRec): Promise<void> {
@@ -267,7 +274,7 @@ export function folderNodes(files: readonly FileRec[], parent: string | null, o:
 
 /** The folders of a root to choose one from; "root" is the top level. */
 export const FolderTree = ({ files, rootLabel, skip, value, onChange }: { files: readonly FileRec[]; rootLabel: string; skip?: ReadonlySet<string>; value: string; onChange: (id: string) => void }) => (
-  <Tree className="st-picker" nodes={[{ id: "root", label: rootLabel, icon: "reel", children: folderNodes(files, null, { skip }) }]} defaultExpanded={["root"]} expanded={store.pathOf(files, value).map((f) => f.id)} selected={value} onSelect={onChange} />
+  <Tree className="st-picker" nodes={[{ id: "root", label: rootLabel, icon: rootLabel === "Home" ? "home" : "reel", children: folderNodes(files, null, { skip }) }]} defaultExpanded={["root"]} expanded={store.pathOf(files, value).map((f) => f.id)} selected={value} onSelect={onChange} />
 );
 function FolderPicker({ files, rootLabel, skip, title, onPick, close }: { files: readonly FileRec[]; rootLabel: string; skip: ReadonlySet<string>; title: string; onPick: (container: string | null) => void; close: () => void }) {
   const [sel, setSel] = useState("root");

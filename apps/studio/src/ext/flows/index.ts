@@ -10,7 +10,7 @@ import "./compositionLights";
 import { flowFromRoute, FlowsApp } from "./FlowsApp";
 
 registerApp({
-  id: "flows", name: "Flows", glyph: TYPE_GLYPHS.flow, color: 11, tier: "extension", extension: "flows", singleton: false, opens: ["flow"],
+  id: "flows", lives: "project", name: "Flows", glyph: TYPE_GLYPHS.flow, color: 11, tier: "extension", extension: "flows", singleton: false, opens: ["flow"],
   defaultSize: { w: 1320, h: 820 }, minSize: { w: 760, h: 480 }, component: FlowsApp,
   fromRoute: flowFromRoute, about: "Timed programmes for lights and cameras",
 });

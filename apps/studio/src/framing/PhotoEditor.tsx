@@ -26,6 +26,7 @@ import { usePhotoFrames } from "./frames";
 import { addMenu, FrameProperties, frameMenu, FramesPanel, type FrameActs } from "./FramesPanel";
 import { CropView, Stage, stageOf, type ViewMode } from "./Stage";
 import { usePhotoView } from "./usePhotoView";
+import { placeRoot } from "../place";
 
 const PLAIN = { right: { tabs: ["facts"] } };
 const FRAMING = { right: { dir: "col" as const, kids: [{ tabs: ["frames"] }, { tabs: ["facts"] }], sizes: [1, 1] } };
@@ -149,7 +150,7 @@ export function PhotoEditor({ f, files, map, projectId, active, framing, onFrami
   const addable = addMenu(photo, presets).map((e): MenuEntry => ("id" in e && e.id ? { ...e, items: undefined, run: () => acts.add(e.id) } : (e as MenuEntry)));
   const sketch: Command = { id: "make-sketch", label: "Make a sketch", icon: "brush", button: { text: true }, run: () => void sketchFromPhoto(f, map) };
   const menus: CommandMenu[] = [
-    ...(hosted ? [] : [{ id: "file", label: "File", entries: [sketch, { id: "original", label: "Download the original", icon: "download", disabled: !p.stored.original, run: saveOriginal }, ...fileCommands({ duplicate: () => void duplicateFile(f), bin: () => void binFiles({ project: projectId }, [f]) })] } satisfies CommandMenu]),
+    ...(hosted ? [] : [{ id: "file", label: "File", entries: [sketch, { id: "original", label: "Download the original", icon: "download", disabled: !p.stored.original, run: saveOriginal }, ...fileCommands({ duplicate: () => void duplicateFile(f), bin: () => void binFiles(placeRoot(projectId), [f]) })] } satisfies CommandMenu]),
     { id: "edit", label: "Edit", entries: historyCommands({ can: draft.canUndo, run: () => draft.undo() }, { can: draft.canRedo, run: () => draft.redo() }, { undo: key("undo"), redo: key("redo") }, off) },
     { id: "view", label: "View", entries: [
       !hosted && { id: "mode", label: "Mode", inline: true, value: framing ? "framing" : "photo", pick: (v) => onFraming(v === "framing"), options: [{ value: "photo", label: "Photo" }, { value: "framing", label: "Framing", kbd: eye("framing") }] }, "-",

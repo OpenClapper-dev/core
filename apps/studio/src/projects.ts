@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { switchExtension } from "@openclapper/model";
+import { HOME } from "./place";
 import { saveInOrder, saveUnderWay } from "./saving";
 import { deleteProject, fetchProjects, putProject, type Project, deleteProjectPicture, putProjectPicture } from "./api";
 
@@ -14,9 +15,27 @@ const listeners = new Set<(s: ProjectsState) => void>();
 function put(s: ProjectsState) { state = s; for (const cb of listeners) cb(s); }
 
 export const getProjects = () => state.list ?? [];
+/** How watchers in a place see a file change while somebody edits it: in a project as it is set there, at home at once. */
+export const liveOf = (place: string): Project["live"] | undefined => (place === HOME ? "realtime" : getProjects().find((p) => p.id === place)?.live);
+/** The same as state. */
+export function useLive(place: string): Project["live"] | undefined { useProjects(); return liveOf(place); }
+/** What a place is called. */
+export const placeName = (place: string): string => (place === HOME ? "Home" : getProjects().find((p) => p.id === place)?.name ?? "Project");
+/** The same as state. */
+export function usePlaceName(place: string): string { useProjects(); return placeName(place); }
 
 export async function loadProjects(): Promise<void> {
   try { put({ list: await fetchProjects(), error: null }); } catch (e) { put({ list: state.list, error: (e as Error).message }); }
+}
+/**
+ * Reads the list again while the Studio is open (it is looked at again, the place menu opens): what one reaches changes
+ * without one's doing. Answers the projects that came, none when the list was not read before.
+ */
+export async function refreshProjects(): Promise<Project[]> {
+  const had = state.list;
+  if (!had) return [];
+  await loadProjects();
+  return getProjects().filter((p) => !had.some((x) => x.id === p.id));
 }
 /** Forget the list (another account signed in). */
 export const clearProjects = () => put({ list: null, error: null });

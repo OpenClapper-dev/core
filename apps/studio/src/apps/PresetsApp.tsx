@@ -7,7 +7,7 @@ import { figureText, opticsView, ratioText, sizeText } from "@openclapper/fov-ma
 import { focalsOf, type PresetBody } from "@openclapper/model";
 import { appSlate } from "./registry";
 import { fileSlate } from "../fileKinds";
-import { bin, byId, copyNameOf, rename, saveBody, useRoot } from "../files";
+import { bin, byId, copyNameOf, rename, rootOf, saveBody, useRoot } from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn, usedFocals, type Preset } from "../optics";
 import { Frame, useRowMenu } from "../Frame";
@@ -17,12 +17,13 @@ import { useAppView } from "../prefs";
 import { usePending } from "../saving";
 import { draftOf, PresetFlow } from "../PresetFlow";
 import type { AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 const lensText = (b: PresetBody) => (b.lenses.kind === "primes" ? `${[...b.lenses.primes].sort((x, y) => x - y).join(", ")} mm` : `${b.lenses.from}–${b.lenses.to} mm zoom`);
 const formatText = (b: PresetBody) => `${b.formatName ?? "Own format"} · ${sizeText(b.format)}${b.multiplier !== 1 ? ` · ×${figureText(b.multiplier)}` : ""}${b.squeeze !== 1 ? ` · ${figureText(b.squeeze)}× anamorphic` : ""}${b.delivery ? ` · delivers ${ratioText(b.delivery)}` : ""}`;
 
 export function PresetsApp({ win, projectId, setTitle }: AppProps) {
-  const { files } = useRoot({ project: projectId });
+  const { files } = useRoot(placeRoot(projectId));
   const presets = presetsIn(files);
   const used = useMemo(() => usedFocals(files), [files]);
   const asked = win.resource?.type === "preset" ? win.resource.id : null;
@@ -44,7 +45,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
   const usedHere = about ? used.get(about.id) : undefined;
   const remove = async (p: Preset) => {
     if (!(await confirm({ title: `Delete “${p.name}”?`, message: "No frame uses it. It goes to the recycle bin.", confirmLabel: "Delete", danger: true }))) return;
-    try { await bin({ project: p.file.project_id! }, [p.id]); setCur(null); } catch (e) { toastError(e); }
+    try { await bin(rootOf(p.file), [p.id]); setCur(null); } catch (e) { toastError(e); }
   };
   const archived = presets.filter((p) => p.body.archived).length;
 

@@ -100,6 +100,9 @@ const TASKBAR_RULES: Record<string, (v: unknown) => boolean> = {
   desks: (v) => oneOf(v, ["this", "all"]),
 };
 
+/** A place of the Studio's desktops: a project by its id, or the account's own Home. */
+const isPlace = (v: string) => v === "home" || UUID.test(v);
+
 /** What a person's preferences may hold; every key is optional, a missing one means the default. */
 const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   theme: (v) => oneOf(v, ["auto", "light", "dark"]),
@@ -120,8 +123,12 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   searchMark: (v) => oneOf(v, ["accent", "amber"]),
   // What is made at the top of a project in Files stays there, instead of going to its type's default folder (#746).
   newAtTop: (v) => typeof v === "boolean",
-  // Folders and collections pinned to the side bar of Files, per project (#746).
-  sidePins: (v) => isRecord(v) && Object.entries(v).every(([project, list]) => UUID.test(project) && Array.isArray(list) && list.length <= 60 && list.every((id) => typeof id === "string" && UUID.test(id))),
+  // Where the Studio starts (#748): in the place used last, at Home, or it asks.
+  startAt: (v) => oneOf(v, ["last", "home", "ask"]),
+  // A project's Files shows the home's folders under the project's.
+  homeInFiles: (v) => typeof v === "boolean",
+  // Folders and collections pinned to the side bar of Files, per place (#746).
+  sidePins: (v) => isRecord(v) && Object.entries(v).every(([place, list]) => isPlace(place) && Array.isArray(list) && list.length <= 60 && list.every((id) => typeof id === "string" && UUID.test(id))),
   // The camera's lenses by the phone's own names (0.5×, 1×) or by focal length (docs/rewrite/ux-5-phone.md).
   lensNames: (v) => oneOf(v, ["phone", "focal"]),
   // Collection mode asks for a name when a collection starts, when it ends, or never.
@@ -148,11 +155,11 @@ const PREFERENCE_RULES: Record<string, (v: unknown) => boolean> = {
   // How an app shows its content (#709), set in its View menu: by the app's id, then by the setting.
   views: (v) => isRecord(v) && Object.keys(v).length <= 60 && Object.entries(v).every(([app, s]) => APP_ID.test(app) && isRecord(s) && Object.keys(s).length <= 60
     && Object.entries(s).every(([k, x]) => /^[A-Za-z0-9._-]{1,40}$/.test(k) && (typeof x === "boolean" || (typeof x === "number" && Number.isFinite(x)) || (typeof x === "string" && x.length <= 80)))),
-  // The taskbar's pins per project: apps by id, files by id.
-  pins: (v) => isRecord(v) && Object.entries(v).every(([project, list]) => UUID.test(project) && Array.isArray(list) && list.length <= 60
+  // The taskbar's pins per place: apps by id, files by id.
+  pins: (v) => isRecord(v) && Object.entries(v).every(([place, list]) => isPlace(place) && Array.isArray(list) && list.length <= 60
     && list.every((p) => isRecord(p) && Object.keys(p).length === 1 && (typeof p.app === "string" ? APP_ID.test(p.app) : typeof p.file === "string" && UUID.test(p.file)))),
-  // Where each desktop icon sits, per project: a file's id (or "bin") to its cell of the icon grid.
-  icons: (v) => isRecord(v) && Object.entries(v).every(([project, cells]) => UUID.test(project) && isRecord(cells) && Object.keys(cells).length <= 500
+  // Where each desktop icon sits, per place: a file's id (or "bin") to its cell of the icon grid.
+  icons: (v) => isRecord(v) && Object.entries(v).every(([place, cells]) => isPlace(place) && isRecord(cells) && Object.keys(cells).length <= 500
     && Object.entries(cells).every(([id, c]) => (id === "bin" || UUID.test(id)) && isRecord(c) && Number.isInteger(c.c) && Number.isInteger(c.r) && (c.c as number) >= 0 && (c.r as number) >= 0 && (c.c as number) < 1000 && (c.r as number) < 1000)),
 };
 

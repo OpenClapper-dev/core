@@ -20,6 +20,7 @@ import * as wm from "../wm/wm";
 import type { Win } from "../wm/wm";
 import { appDef, appSlate, type AppProps } from "./registry";
 import "../tasks/tasks.css";
+import { placeRoot } from "../place";
 
 /** Windows dragged in the list: their ids. */
 const WINDOWS = dragKind<string[]>("windows");
@@ -45,7 +46,7 @@ function factsOf(w: Win, notes: WindowNotes | undefined, front: boolean, where: 
 
 export function TasksApp({ win: self, projectId, setTitle, setRoute }: AppProps) {
   const windows = wm.useAllWindows(), desks = wm.useDesks(), active = wm.useActiveDesk(), surfaces = wm.useAllSurfaces(), shown = wm.useShown(), notes = useNotes();
-  const project = store.useRoot({ project: projectId }).files, home = store.useRoot("home").files;
+  const project = store.useRoot(placeRoot(projectId)).files, home = store.useRoot("home").files;
   const files = useMemo(() => store.byId([...(project ?? []), ...(home ?? [])]), [project, home]);
   useEffect(() => { setTitle("Task manager"); setRoute(""); }, []);
 

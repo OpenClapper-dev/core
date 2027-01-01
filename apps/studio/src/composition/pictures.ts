@@ -7,6 +7,7 @@ import * as store from "../files";
 import { followers, leftBehind } from "./follow";
 import { readerIn, type Files } from "./read";
 import { renderComposition } from "./render";
+import { placeRoot } from "../place";
 
 /** The longer side of a composition's picture and of its thumbnail, in px. */
 const LONG = { render: 1600, thumbnail: 400 } as const;
@@ -42,13 +43,13 @@ export function drawFollowers(projectId: string, id: string): void {
 /** Draws the pictures of these files anew, one after the other, as they are when their turn comes. */
 function drawAll(projectId: string, which: (files: Files) => FileRec[]) {
   line = line.then(async () => {
-    const files = store.byId(store.getRoot({ project: projectId }).files ?? []), done: string[] = [];
+    const files = store.byId(store.getRoot(placeRoot(projectId)).files ?? []), done: string[] = [];
     for (const f of which(files)) {
       try { await redraws.get(f.type)!(f, files, document); done.push(f.id); }
       // Somebody else has it open (423), or it went away: not this window's to say.
       catch (e) { if (!(e instanceof api.ApiError)) console.warn("a picture could not be drawn again", e); }
     }
-    if (done.length) await store.loadFiles({ project: projectId }, done);
+    if (done.length) await store.loadFiles(placeRoot(projectId), done);
   }).catch(() => {});
 }
 /**

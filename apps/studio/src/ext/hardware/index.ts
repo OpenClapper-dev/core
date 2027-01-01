@@ -12,7 +12,7 @@ registerPhoneTab({ id: "hardware", label: "Hardware", icon: "light-fixture", ext
 registerPhoneTab({ id: "remotes", label: "Remotes", icon: TYPE_GLYPHS.remote, extension: "hardware" });
 // Remotes (#426): a remote control built from chosen controls of the account's devices; a file of the account home.
 registerApp({
-  id: "remotes", name: "Remotes", glyph: TYPE_GLYPHS.remote, color: 9, tier: "extension", extension: "hardware", singleton: true, opens: ["remote"],
+  id: "remotes", lives: "home", name: "Remotes", glyph: TYPE_GLYPHS.remote, color: 9, tier: "extension", extension: "hardware", singleton: true, opens: ["remote"],
   defaultSize: { w: 1180, h: 760 }, minSize: { w: 820, h: 480 }, component: RemotesApp,
   fromRoute: (rest) => ({ resource: rest ? { type: "remote", id: rest } : null }), about: "Remote controls built from your devices' controls",
 });

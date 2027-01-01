@@ -35,6 +35,10 @@ export interface Prefs {
   newAtTop: boolean;
   /** Folders and collections pinned to the side bar of Files, per project, in order. */
   sidePins: Record<string, string[]>;
+  /** Where the Studio starts (#748): in the place used last, at Home, or it asks. */
+  startAt: "last" | "home" | "ask";
+  /** A project's Files shows the home's folders under the project's. */
+  homeInFiles: boolean;
   /** The recycle bin has an icon on the desktop. */
   binOnDesktop: boolean;
   /** Taskbar items hidden (#426); the launcher and the task view always stay. */
@@ -81,7 +85,7 @@ export type ViewValue = string | number | boolean;
 export type TaskbarItem = "clock" | "account" | "theme" | "search" | "project" | "windows";
 export interface ColumnSetup { visible?: string[]; widths?: Record<string, number>; /** Every column's key in the user's order (#426); absent: the default order. */ order?: string[] }
 
-export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], taskbar: {}, theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, newAtTop: false, sidePins: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
+export const DEFAULT_PREFS: Prefs = { panels: {}, toolbars: {}, views: {}, lightParamsHidden: {}, keyframeFieldsHidden: [], columns: {}, taskbarHide: [], taskbar: {}, theme: "auto", taskbarEdge: "bottom", taskbarAlign: "start", pins: {}, icons: {}, newAtTop: false, startAt: "last", homeInFiles: false, sidePins: {}, binOnDesktop: true, collectionMark: "bar", rowArt: "picture", cardArt: "picture", cardMark: "m", searchMark: "accent", clipHoldMs: 2000, textSize: TEXT_SIZE, stencils: [] };
 export type PrefsState = "local" | "loading" | "saved" | "saving" | "unsaved";
 
 let prefs: Prefs = { ...DEFAULT_PREFS, theme: getTheme() };

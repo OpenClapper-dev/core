@@ -15,6 +15,7 @@ import { createDefinition, heldValues, PROPERTY_TYPES, saveDefinition, type Defi
 import { FieldPreview, FIELD_ICON, fieldLabel, OnIcons } from "./parts";
 import { usesOf } from "./changes";
 import { keyLabel } from "../../shortcuts";
+import { placeRoot } from "../../place";
 
 type Mode = "add" | "change";
 interface Entry { remove?: boolean; id?: string; name?: string; type?: string; options?: unknown[]; on?: string[]; section?: string; target?: string; many?: boolean }
@@ -168,14 +169,14 @@ export function AiEdit({ projectId, files, defs, onClose }: { projectId: string;
       for (const i of take) {
         if (i.kind === "new") await createDefinition(projectId, files, i.name, i.after, order++);
         else if (i.kind === "changed") await saveDefinition(i.before!, { name: i.name, def: i.after, values: i.values });
-        else await bin({ project: projectId }, [i.before!.id]);
+        else await bin(placeRoot(projectId), [i.before!.id]);
         done++;
       }
       const c = take.filter((i) => i.kind === "changed").length, n = take.filter((i) => i.kind === "new").length, r = take.filter((i) => i.kind === "removed").length;
       toast(`Properties: ${[n && `${n} added`, c && `${c} changed`, r && `${r} deleted`].filter(Boolean).join(", ")}`);
       onClose();
     } catch (e) { toastError(e); if (done) toast(`${done} of ${take.length} were applied before the error`, { tone: "warning" }); }
-    finally { setBusy(false); await loadRoot({ project: projectId }); }
+    finally { setBusy(false); await loadRoot(placeRoot(projectId)); }
   };
   const toggle = (key: string) => setSkip(skip.includes(key) ? skip.filter((k) => k !== key) : [...skip, key]);
 

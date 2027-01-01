@@ -90,6 +90,8 @@ Decided in #709. The glyphs are `packages/design/src/core/glyphs.ts`: Tabler's o
 | `layers` | The Layers panel | Collections |
 | `sliders` | Customize and options | Remotes: `device-remote` |
 | `reel` (ours) | The project: the taskbar's switcher, the roots of the trees, its page in Settings, the cards and rows of projects, the phone's readout | `slate` |
+| `home` | One's own Home: the place button, the roots of its trees, the mark "From your Home" (`PlaceMark`) | The set: `stage` |
+| `stage` (ours) | A set: app and file | |
 | `film-frame` (ours) | A shot: app, file, the phone's tab Shots, New shot | `slate` |
 | `slate` (ours) | Kept for the product | The shot, the project; Break down…: `files`, since it makes files |
 | `sparkles` | Edit with AI… | |

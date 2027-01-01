@@ -29,7 +29,7 @@ import { useEditLock } from "../../lock";
 import { usePanels } from "../../panels";
 import { usePeople } from "../../people";
 import { setPrefs, usePrefs } from "../../prefs";
-import { useProjects } from "../../projects";
+import { useLive } from "../../projects";
 import { useUser } from "../../user";
 import { claim as claimDevices, command as sendCommand, dropCommands, request as askProxy, setBusyDevices, useHardware } from "../hardware/link";
 import { drive, driveIfFree, getDriver, letGo, sourceOf, tellDriver, useDriver } from "./driving";
@@ -49,6 +49,7 @@ import { imageUrl } from "../../media";
 import { PropertySections } from "../../propertyEditors";
 import { labelOf, readerOf } from "../../props";
 import * as wm from "../../wm/wm";
+import { placeRoot } from "../../place";
 
 const SAVE_AFTER_MS = 400;
 const TRACK_MODELS = CATALOGUE.filter((m) => m.type === "light" || m.type === "camera");
@@ -60,7 +61,7 @@ export function FlowsApp(p: AppProps) {
 }
 
 function FlowView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
-  const id = win.resource?.id ?? "", { files, bin } = store.useRoot({ project: projectId });
+  const id = win.resource?.id ?? "", { files, bin } = store.useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Flow"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
@@ -87,8 +88,8 @@ function GroupsDialog({ body, nameOf, fileName, close }: { body: () => FlowBody;
 function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; winId: string; active: boolean; close: () => void }) {
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId);
-  const people = usePeople(project?.workspace_id);
+  const liveNow = useLive(projectId);
+  const people = usePeople(projectId);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const { files: home } = store.useRoot("home");
   const devices = useMemo(() => (home ?? []).filter((d) => d.type === "device" && modelOf((d.body as Partial<HardwareBody> | undefined)?.model)), [home]);
@@ -103,7 +104,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   latest.current = kept;
   /** The flow, and the files, as they are at this moment, also between two draws. */
   const filesNow = useRef({ list: files, map });
-  const readNow = () => { const list = store.getRoot({ project: projectId }).files ?? files; if (list !== filesNow.current.list) filesNow.current = { list, map: store.byId(list) }; return readerIn(filesNow.current.map); };
+  const readNow = () => { const list = store.getRoot(placeRoot(projectId)).files ?? files; if (list !== filesNow.current.list) filesNow.current = { list, map: store.byId(list) }; return readerIn(filesNow.current.map); };
   const gone = useMemo(() => store.byId(bin), [bin]);
   const now = () => liveBody(latest.current, readNow());
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -111,7 +112,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   const history = (hist.current ??= new History<FlowBody>());
   const [status, setStatus] = useState<SavedState>("saved");
   const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setKept(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
-    { realtime: project?.live === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setKept(b); } });
+    { realtime: liveNow === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setKept(b); } });
   async function save(): Promise<string | null> {
     pending.current = null;
     if (!lock.held()) return null;
@@ -119,7 +120,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
     try {
       const rec = await store.saveFile(f.id, { body: latest.current, refs: flowRefs(latest.current) as { kind: string; to: string }[] }, lock.holder);
       setStatus(pending.current ? "changed" : "saved");
-      void store.loadFiles({ project: projectId }, [f.id]);
+      void store.loadFiles(placeRoot(projectId), [f.id]);
       return rec.updated_at ?? null;
     } catch (e) {
       setStatus("unsaved");
@@ -678,7 +679,7 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   const drawing = stageLayout.on && !readonly, wide = (z: number) => setZoom(Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z))), tall = (h: number) => { setHeights({}); setTrackHeight(Math.min(HEIGHT_MAX, Math.max(HEIGHT_MIN, h))); };
   const onDrawing = (id: "front" | "forward" | "backward" | "back" | "duplicate" | "group" | "ungroup", label: string, icon: IconName | undefined, run: () => void): Command => ({ id: `stage-${id}`, label, icon, kbd: hint(id), disabled: !drawing || !draw.can(id), run });
   const menus: CommandMenu[] = [
-    { id: "file", label: "File", entries: fileCommands({ duplicate: () => void flush().then(() => duplicateFile(f)), bin: () => void flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close(); }) }) },
+    { id: "file", label: "File", entries: fileCommands({ duplicate: () => void flush().then(() => duplicateFile(f)), bin: () => void flush().then(() => binFiles(placeRoot(projectId), [f])).then((gone) => { if (gone) close(); }) }) },
     { id: "edit", label: "Edit", entries: [
       ...historyCommands({ can: history.canUndo, run: () => undo() }, { can: history.canRedo, run: () => redo() }, { undo: key("undo"), redo: key("redo") }, readonly), "-",
       { id: "all", label: "Select every keyframe and marker", kbd: key("all"), run: selectAll },

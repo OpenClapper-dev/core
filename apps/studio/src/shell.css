@@ -310,3 +310,11 @@ body.wm-gesture { user-select: none; }
 /* A shot's state in another shot list (the browser's column). */
 .st-tags:has(> .st-inlist) { flex-wrap: nowrap; }
 .st-inlist { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text-secondary); font-size: var(--font-size-2xs); }
+
+/* The place one is in, beside the launcher (#748): always in sight, and the way to another one. */
+.oc-task.st-placebutton { max-width: 220px; padding: 0 var(--space-5); box-shadow: inset 0 0 0 var(--border-w) var(--border-control); font-weight: var(--weight-bold); }
+.oc-taskbar--left .st-placebutton, .oc-taskbar--right .st-placebutton { max-width: 100%; padding: var(--space-2); }
+.st-first { position: absolute; left: 50%; top: 44%; translate: -50% -50%; width: min(520px, calc(100% - 48px)); padding: var(--space-6); box-sizing: border-box; border: var(--border-w) solid var(--border-window); border-radius: var(--radius-window); background: var(--surface); box-shadow: var(--shadow-window); }
+.st-first__join { display: flex; align-items: center; gap: var(--space-3); margin: var(--space-5) 0 0; padding-top: var(--space-5); border-top: var(--border-w) solid var(--border-divider); color: var(--text-secondary); font-size: var(--font-size-sm); }
+.st-first__join > .oc-icon { flex: none; }
+.st-first__join strong { color: var(--text); }

@@ -234,7 +234,7 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
     const fact = said.find((x) => `f:${x.key}` === sort.key);
     const key = (f: FileRec): SortKey | null => (fact ? fact.sort(f) : by ? read.sort(f, by) : sort.key === "type" ? kindOf(f.type).label : sort.key === "created" ? f.created_at : sort.key === "changed" ? f.updated_at ?? f.created_at
       // A collection is as old as its newest photo, so it sits among them by time.
-      : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosIn(f).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : home ? f.name : read.nameOrder(f));
+      : sort.key === "taken" ? (f.type === "folder" ? null : f.type === "collection" ? photosIn(f).map(takenOf).sort().pop() ?? f.created_at : takenOf(f)) : read.nameOrder(f));
     // Folders first, whatever the order: a folder is where one goes, not what one looks for.
     const place = (f: FileRec) => kindOf(f.type).holds && !offer?.includes(f.type), dir = sort.dir === "asc" ? 1 : -1;
     // The fixed folders keep their own order, whatever the list's is: one is found by its place.
@@ -384,13 +384,13 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
   const fields = useMemo(() => filterFields(defs, all), [files]);
   const pickable = useMemo(() => (photosOnly || offer?.length === 1 ? [] : fileTypes().filter((t) => !SETTINGS_TYPES.includes(t.type) && visible.some((f) => f.type === t.type && !f.fixed && offered(f)))), [visible, offers]);
   /** The project's saved filters. */
-  const filters = useMemo(() => (home ? [] : visible.filter((f) => f.type === "filter").sort(byName)), [visible]);
+  const filters = useMemo(() => visible.filter((f) => f.type === "filter").sort(byName), [visible]);
   const here = folder ? map.get(folder) : undefined;
   const searchBox = <span ref={search} className="st-search"><SearchInput size="sm" value={q} onChange={setQ} placeholder={here ? `Search in ${labelOf(here)}` : home ? "Names" : "Names and properties"} style={{ width: "100%" }} /></span>;
   const [filterOpen, setFilterOpen] = useState(false);
   const filterMenu = (
       <FilterMenu open={filterOpen} onOpen={setFilterOpen} filter={{ group: rules, types, saved, changed, savable: saved ? changed : filtering || types.length > 0 || q !== "" }} fields={fields} types={pickable} ready={ready} filters={filters} matching={items.length}
-        onGroup={setRules} onTypes={setTypes} onPick={openFilter} onReady={(r) => { setFilterFile(null); setQ(""); setTypes([]); setRules(r.group); clear(); }} onClear={clearFilter} onSave={home ? undefined : () => void saveFilter()} />
+        onGroup={setRules} onTypes={setTypes} onPick={openFilter} onReady={(r) => { setFilterFile(null); setQ(""); setTypes([]); setRules(r.group); clear(); }} onClear={clearFilter} onSave={() => void saveFilter()} />
   );
   const tools = <>{searchBox}{filterMenu}</>;
   const groupMenu = groupDefs.length > 0 && (view === "list" || view === "cards") && (
@@ -421,7 +421,7 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
         { id: "sort-dir", label: "Direction", inline: true, button: false, value: sort.dir, pick: (dir) => setSort({ key: sort.key, dir: dir as Sort["dir"] }), options: [{ value: "asc", label: "Ascending" }, { value: "desc", label: "Descending" }] },
       ] },
       groupDefs.length > 0 && { id: "group", label: "Group by", icon: "rows", disabled: view !== "list" && view !== "cards", value: groupBy?.id ?? "", pick: (id) => setGroup(id || null), options: [{ value: "", label: "Nothing" }, ...groupDefs.map((d) => ({ value: d.id, label: d.name }))], button: { draw: () => groupMenu || null } },
-      !home && { id: "defaults-first", label: "Default folders first", checked: defaultsFirst, button: false, run: () => setDefaultsFirst(!defaultsFirst) },
+      { id: "defaults-first", label: "Default folders first", checked: defaultsFirst, button: false, run: () => setDefaultsFirst(!defaultsFirst) },
       hasCollections && { id: "collections", label: "Collections", disabled: view === "map", value: keptSpread ? "spread" : "stack", pick: (v) => { setSpread(v === "spread"); clear(); }, options: [{ value: "stack", icon: "collection", label: "As one card" }, { value: "spread", icon: "image", label: "Spread out" }] },
       view === "list" && allCols.length > 1 && { id: "columns", label: "Columns", items: [...allCols.filter((c) => c.key !== "name").map((c): CommandEntry => ({ id: `column-${c.key}`, label: c.label, checked: shown.has(c.key), button: false, run: () => toggleColumn(c.key) })), "-", { id: "columns-reset", label: "Reset columns", icon: "refresh", button: false, run: () => { const { [columns]: _was, ...others } = prefs.columns; setPrefs({ columns: others }); } }] },
       { id: "filter", label: "Filter…", icon: "filter", run: () => setFilterOpen(true), button: { draw: () => filterMenu } },

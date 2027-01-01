@@ -7,7 +7,7 @@ import { EmptyState, sheetsFor, Spinner, stepBack, type DockSheets } from "@open
 import * as api from "./api";
 import { Editing as EditingBoard } from "./apps/BoardApp";
 import { Editing } from "./apps/SketchApp";
-import { setActiveExtensions } from "./apps/registry";
+import { homeExtensions, setActiveExtensions } from "./apps/registry";
 import { openMessage, setOutside } from "./elsewhere";
 import { byId, useRoot } from "./files";
 import { saveFrames } from "./framing/frames";
@@ -19,7 +19,8 @@ import { usePeople } from "./people";
 import { loadPrefs } from "./prefs";
 import { loadProjects, useProjects } from "./projects";
 import { setTheme } from "./theme";
-import { boot, useUser } from "./user";
+import { boot, featuresOf, useUser } from "./user";
+import { isHome, placeOf, placeRoot } from "./place";
 
 export const embedOf = (hash: string): { kind: string; id: string; theme: string | null; opens: string[] } | null => {
   const m = /^#\/embed\/([a-z][a-z0-9-]{1,39})\/([0-9a-f-]{36})(?:\?(.*))?$/i.exec(hash), q = new URLSearchParams(m?.[3] ?? "");
@@ -39,8 +40,8 @@ export function EmbedFile({ kind, id, theme }: { kind: string; id: string; theme
   useEffect(() => { if (user.status === "signed-in") void api.get<{ file: api.FileRec }>(`/api/files/${id}`).then((r) => setFile(r.file), () => setFile("gone")); }, [user.status]);
   if (user.status === "checking" || (user.status === "signed-in" && file === null)) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open it from the app again.</EmptyState>;
-  if (!embeds.has(kind) || file === "gone" || !file || file.type !== kind || !file.project_id) return <EmptyState icon="file" title="This file is gone">It was deleted, or it is not yours to open.</EmptyState>;
-  return embeds.get(kind)!({ file, projectId: file.project_id });
+  if (!embeds.has(kind) || file === "gone" || !file || file.type !== kind) return <EmptyState icon="file" title="This file is gone">It was deleted, or it is not yours to open.</EmptyState>;
+  return embeds.get(kind)!({ file, projectId: placeOf(file) });
 }
 
 /** The app takes the page away 10 s after it asked it to close (SketchView.tsx): what still uploads has as long. */
@@ -70,17 +71,17 @@ export function EmbedEditor({ kind, id, theme, opens }: { kind: CoreKind; id: st
     if (user.status !== "signed-in") return;
     void api.get<{ file: api.FileRec }>(`/api/files/${id}`).then((r) => setFile(r.file), () => setFile("gone"));
   }, [user.status]);
-  const projectId = file && file !== "gone" ? file.project_id : null;
+  const projectId = file && file !== "gone" ? placeOf(file) : null, features = featuresOf(user);
   const { list, error } = useProjects(), project = list?.find((p) => p.id === projectId);
   // As the desktop does: what the project's extensions add to a drawing (the lights of a placed composition) is drawn here too, and is in the picture this editor stores.
-  setActiveExtensions(project?.extensions ?? []);
+  setActiveExtensions(isHome(projectId) ? homeExtensions(features) : project?.extensions ?? []);
   useEffect(() => { if (projectId) void loadProjects(); }, [projectId]);
   if (user.status === "checking" || (user.status === "signed-in" && (file === null || (projectId && !list && !error)))) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   if (user.status !== "signed-in") return <EmptyState icon="lock" title="Not signed in">Open the {kind} from the app again.</EmptyState>;
   if (file === "gone" || !file || file.type !== kind || !projectId) return <EmptyState icon={kind === "photo" ? "image" : kind === "board" ? "board" : "brush"} title={`This ${kind} is gone`}>It was deleted, or it is not yours to open.</EmptyState>;
   if (file.type === "photo") return <EmbeddedPhoto file={file} projectId={projectId} sheets={sheets} />;
   if (file.type === "board") return <EmbeddedBoard file={file} projectId={projectId} sheets={sheets} />;
-  return <Embedded file={file} projectId={projectId} workspaceId={project?.workspace_id} live={project?.live} me={user.me.user} sheets={sheets} />;
+  return <Embedded file={file} projectId={projectId} live={project?.live} me={user.me.user} sheets={sheets} />;
 }
 
 declare global { interface Window { /** For the app around the page: closes the editor, then posts "closed". */ openclapperClose?: () => void; /** Android's back: closes the innermost thing that is open here and posts "stepped", or posts "back" when nothing is. */ openclapperBack?: () => void; ReactNativeWebView?: { postMessage: (data: string) => void } } }
@@ -99,14 +100,14 @@ function useClosing(last: () => Promise<unknown>): boolean {
 }
 
 function EmbeddedPhoto({ file, projectId, sheets }: { file: api.FileRec; projectId: string; sheets: DockSheets | undefined }) {
-  const { files } = useRoot({ project: projectId });
+  const { files } = useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === file.id), closing = useClosing(() => saveFrames(file.id));
   if (!files || !f?.photo || closing) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   return <div className="fr-standalone"><PhotoEditor hosted sheets={sheets} f={f} files={files} map={byId(files)} projectId={projectId} active framing onFraming={() => {}} /><Hosts /></div>;
 }
 
 function EmbeddedBoard({ file, projectId, sheets }: { file: api.FileRec; projectId: string; sheets: DockSheets | undefined }) {
-  const { files, bin } = useRoot({ project: projectId });
+  const { files, bin } = useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === file.id), closing = useClosing(() => Promise.all([api.locksLeft.gone(file.id), allUploaded(UPLOADS_MS)]));
   if (closing || !files) return <div className="st-center" style={{ height: "100vh" }}><Spinner /></div>;
   // Moved to the recycle bin meanwhile, here or elsewhere.
@@ -114,9 +115,9 @@ function EmbeddedBoard({ file, projectId, sheets }: { file: api.FileRec; project
   return <div className="bd-standalone"><EditingBoard hosted sheets={sheets} f={f} files={files} bin={bin ?? []} projectId={projectId} active /><Hosts /></div>;
 }
 
-function Embedded({ file, projectId, workspaceId, live, me, sheets }: { file: api.FileRec; projectId: string; workspaceId: string | undefined; live: api.LiveUpdates | undefined; me: api.Me["user"]; sheets: DockSheets | undefined }) {
-  const { files, bin } = useRoot({ project: projectId });
-  const people = usePeople(workspaceId);
+function Embedded({ file, projectId, live, me, sheets }: { file: api.FileRec; projectId: string; live: api.LiveUpdates | undefined; me: api.Me["user"]; sheets: DockSheets | undefined }) {
+  const { files, bin } = useRoot(placeRoot(projectId));
+  const people = usePeople(projectId);
   const current = files?.find((f) => f.id === file.id) ?? null;
   // The last change is saved and the lock let go (lockLeft.ts) before the app hears that it is closed.
   const closing = useClosing(() => api.locksLeft.gone(file.id));

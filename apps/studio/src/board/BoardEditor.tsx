@@ -38,6 +38,7 @@ import { areaLook, AreaView, barOf, linkText } from "./area";
 import { busyKey, type Links } from "./links";
 import { usePasted, type PlacedImage } from "./pasted";
 import { FileView, placedObject, placedOf, type Placed, type Placing } from "./placed";
+import { placeRoot } from "../place";
 
 const PLANE = { w: BOARD_UNIT, h: BOARD_UNIT };
 const ZOOM = { min: 0.02, max: 4 } as const;
@@ -436,7 +437,7 @@ export function BoardEditor({ f, files, projectId, body, onChange, steps: histor
       {own.map((x) => { const n = timesOf(x.id); return (
         <div key={x.id} className="dr-bar"><span className="bd-of dr-grow" title={labelTip(x)}><AppIcon {...fileSlate(x)} size={20} /><span className="bd-own">{labelOf(x)}{!n && <small>Not used any more</small>}</span></span>
           <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[...(n ? [] : [{ id: "place", label: "Place it", icon: "plus" as const }]), { id: "release", label: "Make it a project file…", icon: "external" as const }, { id: "delete", label: "Delete", icon: "trash" as const, danger: true, disabled: n > 0 }]}
-            onSelect={(a) => (a === "place" ? place([x.id], middle()) : a === "release" ? void releaseFile(x) : void store.bin({ project: projectId }, [x.id]).catch(toastError))} /></div>
+            onSelect={(a) => (a === "place" ? place([x.id], middle()) : a === "release" ? void releaseFile(x) : void store.bin(placeRoot(projectId), [x.id]).catch(toastError))} /></div>
       ); })}
     </PropertySection>
   );

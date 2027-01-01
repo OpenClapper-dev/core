@@ -24,7 +24,7 @@ import { useEditLock, type EditLock } from "../lock";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
 import { PhotoFactsSections } from "../photoParts";
-import { useProjects } from "../projects";
+import { liveOf, useProjects } from "../projects";
 import { labelOf, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
 import { ChapterList, ClipPanel } from "../tracks/ClipPanel";
@@ -43,6 +43,7 @@ import { MasterApp } from "./MasterApp";
 import { type AppProps, launch } from "./registry";
 import { Editing } from "./SketchApp";
 import { StartScreen } from "./StartScreen";
+import { placeRoot } from "../place";
 
 /** `#/timeline/<id>?t=12.5`: the timeline and where the playhead was. */
 export function timelineFromRoute(rest: string) {
@@ -67,7 +68,7 @@ export const MASTER = { type: "master", id: "master" } as const;
 const PANELS: DockLayout = { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files", "used", "chapters"], collapsed: true }], sizes: [1, 1] }, right: { tabs: ["props"] }, bottom: { tabs: ["tracks"] } };
 
 function TimelineView({ win, resource, projectId, setTitle, setRoute, focused, close }: AppProps) {
-  const id = resource?.id ?? "", { files, bin } = store.useRoot({ project: projectId });
+  const id = resource?.id ?? "", { files, bin } = store.useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Timeline"); }, [f?.name]);
   if (!files) return <div className="oc-app st-center"><Spinner /></div>;
@@ -77,13 +78,13 @@ function TimelineView({ win, resource, projectId, setTitle, setRoute, focused, c
 
 function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; start: number; setRoute: (r: string) => void; close?: () => void }) {
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
+  const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(projectId);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]), world = useMemo(() => worldOf(files, map), [files, map]);
   const art = useFileArt(files, map);
 
   const lockRef = useRef<EditLock | null>(null), late = useRef<{ show: (b: unknown) => void; flush: () => Promise<unknown> } | null>(null);
-  const lock = useEditLock(f, nameOf, (x) => late.current?.show(x.body), () => late.current?.flush(), { realtime: project?.live === "realtime", onRemote: (d) => late.current?.show(d.body) });
+  const lock = useEditLock(f, nameOf, (x) => late.current?.show(x.body), () => late.current?.flush(), { realtime: liveOf(projectId) === "realtime", onRemote: (d) => late.current?.show(d.body) });
   lockRef.current = lock;
   const readonly = !lock.editing;
   const doc = useTracksDoc(f, projectId, world, lockRef, lock.editing, (b: TracksBody) => lock.send(() => ({ body: b as unknown as Record<string, unknown> })));
@@ -115,8 +116,8 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   const drawOn = async (c: Clip, photo: FileRec) => {
     try {
       const id = crypto.randomUUID(), inside = photo.container ? map.get(photo.container) : undefined;
-      await api.createFile({ project: projectId }, id, { type: "sketch", container: placeBeside(map, inside?.type === "collection" ? inside.container : photo.container, "sketch"), ...sketchOn(photo) });
-      await store.loadRoot({ project: projectId });
+      await api.createFile(placeRoot(projectId), id, { type: "sketch", container: placeBeside(map, inside?.type === "collection" ? inside.container : photo.container, "sketch"), ...sketchOn(photo) });
+      await store.loadRoot(placeRoot(projectId));
       ed.showIn(c.id, id); setEditing(id);
     } catch (e) { toastError(e); }
   };
@@ -152,7 +153,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   );
   const props = (
     <PropertyList>
-      {file?.deleted_at && <Banner tone="warning" action={<Button size="sm" variant="quiet" onClick={() => void store.restore({ project: projectId }, [file.id]).catch(toastError)}>Restore</Button>}>The file is in the recycle bin. The clip keeps its place.</Banner>}
+      {file?.deleted_at && <Banner tone="warning" action={<Button size="sm" variant="quiet" onClick={() => void store.restore(placeRoot(projectId), [file.id]).catch(toastError)}>Restore</Button>}>The file is in the recycle bin. The clip keeps its place.</Banner>}
       <ClipPanel ed={ed} onFill={() => setPanels(dockShow(panels, "files"))}>
         {live && <>
           {live.type === "photo" && !readonly && <div className="dr-bar"><Button size="sm" icon="brush" title="The clip shows a new sketch on this photo" onClick={() => void drawOn(ed.one!, live)}>Draw on this photo</Button></div>}
@@ -176,7 +177,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
   const menus: CommandMenu[] = [
     { id: "file", label: "File", entries: [
       { id: "master", label: "Open the master timeline", icon: "tracks", button: { text: inMaster }, run: () => { launch({ app: "timeline", resource: MASTER, title: "Master timeline" }); } },
-      ...fileCommands({ duplicate: () => void doc.flush().then(() => duplicateFile(f)), bin: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close?.(); }) }),
+      ...fileCommands({ duplicate: () => void doc.flush().then(() => duplicateFile(f)), bin: () => void doc.flush().then(() => binFiles(placeRoot(projectId), [f])).then((gone) => { if (gone) close?.(); }) }),
     ] },
     { id: "edit", label: "Edit", entries: tk.edit },
     { id: "view", label: "View", entries: [stage, "-", ...tk.zoom] },
@@ -200,7 +201,7 @@ function Timeline({ f, files, bin, projectId, active, start, setRoute, close }: 
             {elsewhere.length > 0 && !readonly && <Button size="sm" variant="quiet" icon="copy" title="This timeline shows a copy, which is edited here; the sketch stays as it is" onClick={() => void editCopy(editFile!)}>Edit a copy instead</Button>}
             <Button size="sm" variant="primary" icon="check" onClick={() => setEditing(null)}>Done</Button>
           </div>
-          <Editing key={editFile!.id} file={editFile!} files={files} projectId={projectId} active={active} hosted live={project?.live} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
+          <Editing key={editFile!.id} file={editFile!} files={files} projectId={projectId} active={active} hosted live={liveOf(projectId)} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
         </div>
       ) : <StageSplit mode={mode} name="Master" source={<Source key={look ?? ""} x={looked && !looked.deleted_at ? looked : null} files={files} map={map} into="the timeline" onOpen={open} add={readonly || !looked || !ed.takes.includes(looked.type) && looked.type !== "collection" ? undefined : (id) => ed.insertFiles([id])}
         acts={looked && !looked.deleted_at && <Button size="sm" variant="quiet" icon="external" title={`Open in ${kindOf(looked.type).label}`} onClick={() => open(looked)}>Open</Button>} />}><EditStage ed={ed} /></StageSplit>}

@@ -27,6 +27,7 @@ import { applyStage, localOf, objectsAt, under, type ClipObject } from "./onStag
 import { shownBy, viewOf, type World } from "./shown";
 import { onStep, STEP_MS } from "./time";
 import { ClipPicture, useImages } from "./StageView";
+import { placeRoot } from "../place";
 
 let serial = 0;
 const id = (p: string) => `${p}${Date.now().toString(36)}${(++serial).toString(36)}`;
@@ -64,7 +65,7 @@ const standing = (world: World, c: Clip): Clip => { const s = shownBy(c, world, 
 /** Files for the stage, with an instance made of each template among them, and the world that has those. */
 export async function forStage(world: World, ids: readonly string[], projectId: string, container: string | null): Promise<{ ids: string[]; world: World }> {
   const made = await asCompositions(ids, projectId, world.files, container);
-  return { ids: made, world: made.some((id) => !world.files.has(id)) ? { ...world, files: new Map([...world.files, ...store.byId(store.getRoot({ project: projectId }).files ?? [])]) } : world };
+  return { ids: made, world: made.some((id) => !world.files.has(id)) ? { ...world, files: new Map([...world.files, ...store.byId(store.getRoot(placeRoot(projectId)).files ?? [])]) } : world };
 }
 
 /** Files as clips one after the other; what is put on an empty stage first gives it its shape. A shot lasts as long as what it plays. */
@@ -176,7 +177,7 @@ export function useTracksEditor(o: EditorInput) {
     const os: DrawObject[] = one_ ? [shapeAt(one_, middle)] : objects.filter((x) => ids.includes(x.id)).map(({ clip: _c, locked: _l, ...x }) => { const c = clipOf(doc.now(), x.id)!, view = viewOf(c, shown(c)); return { ...x, locked: false, ...(view ? { file: c.file, view } : {}) }; });
     const g = gathered(os, STAGE_PX, stage), body_: DrawnBody = { objects: g.objects.map((x) => toStore(toEdit(x), BOARD_REACH)) };
     try {
-      const f = await store.create({ project: o.projectId }, "composition", { name, body: body_ as unknown as Record<string, unknown>, refs: compositionRefs(body_) as { kind: string; to: string }[] });
+      const f = await store.create(placeRoot(o.projectId), "composition", { name, body: body_ as unknown as Record<string, unknown>, refs: compositionRefs(body_) as { kind: string; to: string }[] });
       const id_ = newClip(), from = Math.min(...cs.map((c) => c.at)), end = Math.max(...cs.map(endOf)), first = body_.objects[0], base = { id: id_, kind: "file" as const, file: f.id };
       command((b) => {
         if (one_) return patchClip(b, one_.id, ({ drawn: _d, name: _n, ...c }) => ({ ...c, ...base, mid: [first.x + first.w / 2, first.y + first.h / 2] }));
@@ -184,8 +185,8 @@ export function useTracksEditor(o: EditorInput) {
         return addOver(removeClips(b, ids, false), track, c, newTrack);
       });
       select([id_]);
-      void storePicture(f.id, new Map(world.files).set(f.id, f), document).then(() => store.loadFiles({ project: o.projectId }, [f.id])).catch(() => {});
-      offerUndo(`“${name}” is a composition now`, () => void store.bin({ project: o.projectId }, [f.id]).catch(toastError));
+      void storePicture(f.id, new Map(world.files).set(f.id, f), document).then(() => store.loadFiles(placeRoot(o.projectId), [f.id])).catch(() => {});
+      offerUndo(`“${name}” is a composition now`, () => void store.bin(placeRoot(o.projectId), [f.id]).catch(toastError));
     } catch (e) { toastError(e); }
   };
   const makeEntry = (ids: readonly string[], no: boolean): DrawMenuEntry[] => (!no && !readonly && gatherable(ids) ? [{ id: "make", label: "Make a composition of it…", icon: "composition", run: () => void makeComposition(ids) }] : []);

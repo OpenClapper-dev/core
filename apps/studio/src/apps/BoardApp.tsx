@@ -22,10 +22,11 @@ import { useEditLock } from "../lock";
 import { presetsIn } from "../optics";
 import { usePeople } from "../people";
 import { readerOf, type Definition } from "../props";
-import { useProjects } from "../projects";
+import { useLive } from "../projects";
 import { useUser } from "../user";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 const SAVE_AFTER_MS = 700;
 /** Its picture is drawn once the board rests: with many files on it that takes a moment, and nobody looks at it meanwhile. */
@@ -56,7 +57,7 @@ export function BoardApp(p: AppProps) {
 }
 
 function BoardView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
-  const id = win.resource?.id ?? "", { files, bin } = store.useRoot({ project: projectId });
+  const id = win.resource?.id ?? "", { files, bin } = store.useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Board"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="st-center"><Spinner /></div>;
@@ -86,7 +87,7 @@ function useBinnedAlong(body: BoardBody, files: FileRec[], bin: FileRec[]): Read
 /** A board being edited or watched. `hosted`: alone in the phone app's web view (embed.tsx), on a small screen with its panels as `sheets`. */
 export function Editing({ f, files, bin, projectId, active, close, hosted, sheets }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean; close?: () => void; hosted?: boolean; sheets?: DockSheets }) {
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
+  const liveNow = useLive(projectId), people = usePeople(projectId);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const [body, setBody] = useState(() => bodyOf(f));
   const along = useBinnedAlong(body, files, bin);
@@ -104,7 +105,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
   /** What is on its way to the server: one save or picture after the other. */
   const under = useRef<Promise<unknown>>(Promise.resolve());
   const lock = useEditLock(f, nameOf, (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => leave(),
-    { realtime: project?.live === "realtime", onRemote: (d) => show(bodyOf(d)), onDraft: setRemote });
+    { realtime: liveNow === "realtime", onRemote: (d) => show(bodyOf(d)), onDraft: setRemote });
 
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); };
   const inTurn = (fn: () => Promise<void>) => (under.current = (api.goingAway() ? Promise.resolve() : under.current).then(fn));
@@ -117,7 +118,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
       try {
         await store.saveFile(f.id, { body: b, refs: boardRefs(b) as { kind: string; to: string }[] }, lock.holder);
         setSaved(waits.current.save ? "changed" : "saved");
-        void store.loadFiles({ project: projectId }, [f.id]);
+        void store.loadFiles(placeRoot(projectId), [f.id]);
       } catch (e) { setSaved("unsaved"); failed(e); }
     });
   };
@@ -128,7 +129,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
       const input = { page: page.current ?? document, body: latest.current, placed: (o: Parameters<typeof placedOf>[0]) => placedOf(o, held.current), area: (o: Parameters<typeof areaLook>[0]) => areaLook(o, held.current) };
       try {
         await storeBoard(f.id, input, lock.holder);
-        void store.loadFiles({ project: projectId }, [f.id]);
+        void store.loadFiles(placeRoot(projectId), [f.id]);
       } catch (e) { failed(e); }
     });
   };
@@ -175,7 +176,7 @@ export function Editing({ f, files, bin, projectId, active, close, hosted, sheet
       access={lock.editing ? { editing: true, onStop: () => void lock.stop(async () => { await flush(); }) } : { editing: false, by: lock.by, onEdit: () => void lock.edit(), onTakeOver: () => void lock.takeOver() }}
       undo={{ can: history.canUndo, run: undo }} redo={{ can: history.canRedo, run: redo }} links={links}
       onRename={lock.editing ? (to) => store.rename(f, to, lock.holder) : undefined}
-      file={{ duplicate: () => void flush().then(() => duplicateFile(f)), bin: hosted ? undefined : () => void flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close?.(); }) }}
+      file={{ duplicate: () => void flush().then(() => duplicateFile(f)), bin: hosted ? undefined : () => void flush().then(() => binFiles(placeRoot(projectId), [f])).then((gone) => { if (gone) close?.(); }) }}
       saved={saved} onDraft={lock.sendDraft} remoteDraft={lock.editing ? null : remote}
       status={lock.editing ? "" : lock.live ? " · read-only, live" : " · read-only, read again every 5 s"} />
   );

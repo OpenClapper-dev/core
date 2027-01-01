@@ -28,7 +28,7 @@ import { usePeople } from "../people";
 import { PhotoFactsSections } from "../photoParts";
 import { addStarter, labelOf, labelTip, ownNameOf, readerOf } from "../props";
 import { PropertySections } from "../propertyEditors";
-import { useProjects } from "../projects";
+import { useLive } from "../projects";
 import { keyFor } from "../shortcuts";
 import { useUser } from "../user";
 import { useEditLock, type EditLock } from "../lock";
@@ -56,6 +56,7 @@ import { count } from "../count";
 import { useAppView, usePrefs } from "../prefs";
 import type { AppProps } from "./registry";
 import { FileLabel } from "../labels";
+import { placeRoot } from "../place";
 
 /** Folded until files are added: the panel is wide, and most of the time a shot is only looked at. */
 const PANELS: DockLayout = { left: { dir: "row", kids: [{ tabs: ["tools"] }, { tabs: ["files"], collapsed: true }], sizes: [1, 1] }, right: { tabs: ["props"] }, bottom: { dir: "row", kids: [{ tabs: ["prog"] }, { tabs: ["content"] }], sizes: [2.2, 1] } };
@@ -69,7 +70,7 @@ export function ShotApp(p: AppProps) {
 
 function ShotView({ win, resource, projectId, setTitle, setRoute, focused }: AppProps) {
   const id = resource?.id ?? "";
-  const { files, bin } = store.useRoot({ project: projectId });
+  const { files, bin } = store.useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? kindOf(resource?.type ?? "shot").label); setRoute(id); }, [f?.name, id]);
   void win;
@@ -92,13 +93,13 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const progFile = progs.find((x) => x.id === activeId) ?? progs[0];
   const user = useUser();
   const me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId);
-  const people = usePeople(project?.workspace_id);
+  const liveNow = useLive(projectId);
+  const people = usePeople(projectId);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   // A shot is edited by one window at a time (one lock per file, whichever window edits it), its progressions under the
   // same lock; others watch.
   const flushing = useRef<() => Promise<unknown>>(async () => {});
-  const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot({ project: projectId }); }, () => flushing.current(), { off: !shot, realtime: project?.live === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
+  const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot(placeRoot(projectId)); }, () => flushing.current(), { off: !shot, realtime: liveNow === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
   lockRef.current = lock;
   const readonly = shot && !lock.editing;
   const tracks = useTracksDoc(progFile, projectId, world, lockRef, shot && lock.editing);
@@ -161,7 +162,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     // A progression lives only inside this shot: it goes with its entry, after asking.
     if (x?.type === "progression" && !x.deleted_at) { void removeProgression(x); return; }
     change({ content }); setPreview(null);
-    if (x && x.internal_of === f.id && !usedHere(id, content)) void store.bin({ project: projectId }, [id]).catch(toastError);
+    if (x && x.internal_of === f.id && !usedHere(id, content)) void store.bin(placeRoot(projectId), [id]).catch(toastError);
   };
   /** A new progression inside this shot, at the end of its content, with these files one after the other; it is opened. */
   const newProgressionFile = async (ids: readonly string[] = []) => {
@@ -170,7 +171,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     while (progs.some((p) => p.name === `Progression ${n}`)) n++;
     await api.putFileLocked(id, { type: "progression", project_id: projectId, internal_of: f.id, name: `Progression ${n}`, body, refs: tracksRefs(body) }, lock.holder);
     change((x) => ({ content: [...x.content, id] }));
-    await store.loadRoot({ project: projectId });
+    await store.loadRoot(placeRoot(projectId));
     pickProgression(id);
     return id;
   };
@@ -187,10 +188,10 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const newSketch = async (photo?: FileRec, afterIndex?: number) => {
     try {
       const id = crypto.randomUUID();
-      await api.createFile({ project: projectId }, id, { type: "sketch", internal_of: f.id, ...(photo ? sketchOn(photo) : {}) });
+      await api.createFile(placeRoot(projectId), id, { type: "sketch", internal_of: f.id, ...(photo ? sketchOn(photo) : {}) });
       const at = afterIndex == null ? doc.content.length : afterIndex + 1;
       change({ content: [...doc.content.slice(0, at), id, ...doc.content.slice(at)] });
-      await store.loadRoot({ project: projectId });
+      await store.loadRoot(placeRoot(projectId));
       setPreview(id); edit(id);
     } catch (e) { toastError(e); }
   };
@@ -199,7 +200,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     await tracks.flush();
     change((x) => ({ content: x.content.filter((c) => c !== p.id) }));
     setActive(null);
-    try { await flushDoc(); await store.bin({ project: projectId }, [p.id]); toast(`“${p.name}” deleted`, { tone: "info" }); } catch (e) { toastError(e); }
+    try { await flushDoc(); await store.bin(placeRoot(projectId), [p.id]); toast(`“${p.name}” deleted`, { tone: "info" }); } catch (e) { toastError(e); }
   };
   // Files made inside this one have no other place to be named (#569): on their card or row in the content, under the
   // lock this window holds, which for a sketch edited here is the editor's own.
@@ -220,7 +221,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
       const id = crypto.randomUUID();
       const copy = await api.duplicateFile(p.id, { id });
       change((x) => ({ content: [...x.content, id] }));
-      await store.loadRoot({ project: projectId });
+      await store.loadRoot(placeRoot(projectId));
       pickProgression(id);
       toast(`“${copy.name}” added`, { tone: "info" });
     } catch (e) { toastError(e); }
@@ -228,7 +229,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   const binIt = async () => {
     if (!(await confirm({ danger: true, title: `Move “${f.name}” to the recycle bin?`, confirmLabel: "Move to the recycle bin", message: internal.length ? `Its ${count(internal.length, "internal file")} (${internal.map(labelOf).join(", ")}) ${internal.length === 1 ? "goes" : "go"} with it. The files in its content stay where they are.` : "The files in its content stay where they are." }))) return;
     await flush();
-    try { await store.bin({ project: projectId }, [f.id]); } catch (e) { toastError(e); }
+    try { await store.bin(placeRoot(projectId), [f.id]); } catch (e) { toastError(e); }
   };
 
   // A content card dragged out of its list onto a track or the stage becomes a clip there, or starts a progression.
@@ -274,7 +275,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
     </EmptyState></div>
   )) : seen.missing ? (
     <div className="sh-stage is-empty"><EmptyState icon="warning" title={seen.file ? `“${labelOf(seen.file)}” is in the recycle bin` : "This file is gone"}
-      action={<span className="sh-bar">{seen.file && <Button icon="history" onClick={() => void store.restore({ project: projectId }, [seen.file!.id]).then(() => toast(`Restored “${labelOf(seen.file!)}”, also everywhere else it was used`, { tone: "info" }), toastError)}>Restore it</Button>}
+      action={<span className="sh-bar">{seen.file && <Button icon="history" onClick={() => void store.restore(placeRoot(projectId), [seen.file!.id]).then(() => toast(`Restored “${labelOf(seen.file!)}”, also everywhere else it was used`, { tone: "info" }), toastError)}>Restore it</Button>}
         {previewing && <Button variant="quiet" icon="close" onClick={() => removeEntry(doc.content.indexOf(previewing))}>Remove the item</Button>}</span>} /></div>
   ) : undefined;
   const source = <Source key={shown ?? ""} x={entry} files={files} map={map} into={progFile?.name ?? ""} add={entry && (isPicture(entry) || entry.type === "collection") ? add : undefined} acts={acts} instead={instead} onOpen={(x) => (x.type === "sketch" ? edit(x.id) : open(x))} />;
@@ -312,7 +313,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
                 {x.type === "sketch" && <Button size="sm" variant="quiet" icon="edit" label={`Edit ${labelOf(x)} here`} onClick={() => edit(x.id)} />}
                 {x.type === "progression" && <Button size="sm" variant="quiet" icon="slideshow" label={`Open ${x.name} in the panel`} onClick={() => pickProgression(x.id)} />}
                 {!readonly && (x.type !== "progression" || !doc.content.includes(x.id)) && <DropdownMenu size="sm" variant="quiet" icon="more" align="end" items={[...(unused(x) ? [{ id: "list", label: "List it in the content", icon: "plus" as const }] : []), ...(x.type === "progression" ? [] : [{ id: "release", label: "Make it a project file…", icon: "external" as const }, { id: "delete", label: "Delete", icon: "trash" as const, danger: true, disabled: !unused(x) }])]}
-                  onSelect={(a) => (a === "list" ? change((c) => ({ content: [...c.content, x.id] })) : a === "release" ? void release(x) : void store.bin({ project: projectId }, [x.id]).catch(toastError))} />}
+                  onSelect={(a) => (a === "list" ? change((c) => ({ content: [...c.content, x.id] })) : a === "release" ? void release(x) : void store.bin(placeRoot(projectId), [x.id]).catch(toastError))} />}
               </li>
             ))}</ul>
             <p className="sh-note">Internal: not in Files or in search; copied and deleted with this {kind.label.toLowerCase()}.</p>
@@ -521,7 +522,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
             <span style={{ flex: 1 }} />
             <Button size="sm" variant="primary" icon="check" onClick={done}>Done</Button>
           </div>
-          <Editing key={editFile.id} holderRef={sketchHolder} file={editFile} files={files} projectId={projectId} active={active} hosted live={project?.live} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
+          <Editing key={editFile.id} holderRef={sketchHolder} file={editFile} files={files} projectId={projectId} active={active} hosted live={liveNow} me={{ id: me?.id ?? "", name: me?.name ?? me?.email ?? "You" }} nameOf={nameOf} />
         </div>
       ) : (
         <StageSplit mode={progFile ? mode : "source"} name={progFile?.name ?? ""} source={<div className={cx("sh-stage", "sh-stage--source", drops.over === "stage" && "is-drop")} {...ontoStage}>{source}</div>}><EditStage ed={ed} /></StageSplit>

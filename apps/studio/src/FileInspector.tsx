@@ -16,7 +16,6 @@ import { toastError } from "./hosts";
 import { imageUrl } from "./media";
 import { usePeople } from "./people";
 import { CollectionSections, PhotoFactsSections, thumbOf } from "./photoParts";
-import { useProjects } from "./projects";
 import { PropertySections } from "./propertyEditors";
 import { inNameOrder, labelOf, labelTip, readerOf } from "./props";
 import { useUser } from "./user";
@@ -31,7 +30,7 @@ export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
 }) {
   const home = root === "home", { chosen, all, map } = b;
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
-  const people = usePeople(useProjects().list?.find((p) => p.id === projectId)?.workspace_id);
+  const people = usePeople(projectId);
   const one = chosen.length === 1 ? chosen[0] : null, targets = editTargets(chosen, b.photosIn), photos = chosen.filter((f) => f.type === "photo");
   return (
     <div className="st-info">
@@ -46,8 +45,8 @@ export function FileInspector({ b, root, projectId, rootLabel, title, open }: {
               {!home && targets.collections.length > 0 && <span className="st-note">{targetsLine(targets)}</span>}
             </header>
             <div className="st-info__acts">
-              {!home && photos.length > 0 && <Button size="sm" icon="collection" onClick={() => void groupInto(root, all, photos).then(b.clear)}>Group into a collection…</Button>}
-              {!home && photos.length > 0 && <Button size="sm" icon="plus" onClick={() => addToCollection(root, all, photos)}>Add to collection…</Button>}
+              {photos.length > 0 && <Button size="sm" icon="collection" onClick={() => void groupInto(root, all, photos).then(b.clear)}>Group into a collection…</Button>}
+              {photos.length > 0 && <Button size="sm" icon="plus" onClick={() => addToCollection(root, all, photos)}>Add to collection…</Button>}
               <Button size="sm" icon="folder" disabled={chosen.every((f) => !!f.fixed)} onClick={() => ops.moveFilesTo(root, all, chosen, rootLabel)}>Move to…</Button>
               <Button size="sm" variant="danger" icon="trash" disabled={chosen.every((f) => !!f.fixed)} onClick={() => { void ops.binFiles(root, chosen); b.clear(); }}>To the recycle bin</Button>
             </div>

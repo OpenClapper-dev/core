@@ -10,6 +10,7 @@ import { toast } from "../hosts";
 import { overlayOpen } from "../keys";
 import { dropStuck, importFiles, refusalOf, retryUploads, uploaded, useUploads } from "../media";
 import { isRedrawn, onlyImageLink, pastedNames, type Incoming } from "./paste";
+import { placeRoot } from "../place";
 
 /** Between images that come together, in px of the board. */
 const GAP = 24;
@@ -67,7 +68,7 @@ export function usePasted({ f, files, projectId, off, active, host, at, middle, 
     if (!read.length) return;
     const names = pastedNames(files.filter((x) => x.internal_of === f.id).map((x) => x.name).concat(kept.current.map((w) => w.name)), read.length);
     const named = read.map((r, i) => (pasted ? new File([r.file], names[i], { type: r.file.type, lastModified: r.file.lastModified }) : r.file));
-    const { queued } = importFiles({ project: projectId }, named, null, f.id), sizes = read.map((r) => placedSize(r.aspect)), spots = inRows(sizes, point, GAP / BOARD_UNIT), n = ++batch.current;
+    const { queued } = importFiles(placeRoot(projectId), named, null, f.id), sizes = read.map((r) => placedSize(r.aspect)), spots = inRows(sizes, point, GAP / BOARD_UNIT), n = ++batch.current;
     setWaiting((was) => [...was, ...queued.map((file, i): Waiting => ({ file, x: spots[i][0], y: spots[i][1], ...sizes[i], url: URL.createObjectURL(named[i]), name: named[i].name, batch: n }))]);
   };
   /** Takes what came in; false when nothing of it is for the board. */

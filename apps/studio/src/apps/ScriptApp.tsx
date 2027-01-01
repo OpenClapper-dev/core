@@ -18,7 +18,7 @@ import { bind, useKeys } from "../keys";
 import { useEditLock, type EditLock } from "../lock";
 import { usePanels } from "../panels";
 import { usePeople } from "../people";
-import { useProjects } from "../projects";
+import { useLive } from "../projects";
 import { PropertySections } from "../propertyEditors";
 import { labelOf, readerOf } from "../props";
 import { checkpointLabel, Checkpoints, useCheckpoints } from "../script/Checkpoints";
@@ -38,6 +38,7 @@ import { useUser } from "../user";
 import * as wm from "../wm/wm";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
+import { placeRoot } from "../place";
 
 const PANELS: DockLayout = { left: { tabs: ["scenes", "elements"] }, right: { tabs: ["checkpoints", "props"] } };
 const TITLE_LABELS: Record<TitleField, string> = { title: "Title", credit: "Credit", author: "Author", source: "Source", draft: "Draft", contact: "Contact" };
@@ -47,12 +48,12 @@ export function ScriptApp(p: AppProps) {
   const picker = useRef<HTMLInputElement>(null);
   if (p.win.resource?.type === "script") return <ScriptView {...p} />;
   const open = (f: FileRec) => wm.setResource(p.win.id, { type: "script", id: f.id });
-  const field = <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts({ project: p.projectId }, files, undefined, open); }} />;
+  const field = <input ref={picker} type="file" accept={SCRIPT_FILES} multiple hidden onChange={(e) => { const t = e.currentTarget, files = [...(t.files ?? [])]; t.value = ""; void importScripts(placeRoot(p.projectId), files, undefined, open); }} />;
   return <StartScreen winId={p.win.id} projectId={p.projectId} type="script" adds={[{ id: "import", label: "Import a Fountain or text file…", icon: "upload", button: { text: "Import…" }, run: () => picker.current?.click() }]} setTitle={p.setTitle} setRoute={p.setRoute}>{field}</StartScreen>;
 }
 
 function ScriptView({ win, projectId, setTitle, setRoute, focused, close }: AppProps) {
-  const id = win.resource?.id ?? "", { files } = store.useRoot({ project: projectId });
+  const id = win.resource?.id ?? "", { files } = store.useRoot(placeRoot(projectId));
   const f = files?.find((x) => x.id === id);
   useEffect(() => { setTitle(f?.name ?? "Script"); setRoute(id); }, [f?.name, id]);
   if (!files) return <div className="st-center"><Spinner /></div>;
@@ -98,10 +99,10 @@ function TitleDialog({ title, onSave, close }: { title: TitlePage; onSave: (t: T
 
 function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /** What it is opened with. */ text: ScriptBody; files: FileRec[]; projectId: string; active: boolean; close: () => void }) {
   const user = useUser(), me = user.status === "signed-in" ? user.me.user : null;
-  const project = useProjects().list?.find((p) => p.id === projectId), people = usePeople(project?.workspace_id);
+  const liveNow = useLive(projectId), people = usePeople(projectId);
   const nameOf = (u: string) => (u === me?.id ? "You" : people.get(u) ?? "Someone");
   const lockRef = useRef<EditLock | null>(null), doc = useScriptDoc(f, text, projectId, lockRef);
-  const lock = useEditLock(f, nameOf, doc.fresh, () => doc.flush(), { realtime: project?.live === "realtime", onRemote: (d) => doc.show(bodyOf(d)) });
+  const lock = useEditLock(f, nameOf, doc.fresh, () => doc.flush(), { realtime: liveNow === "realtime", onRemote: (d) => doc.show(bodyOf(d)) });
   lockRef.current = lock;
   const [panels, setPanels, resetPanels] = usePanels("script", PANELS);
 
@@ -186,7 +187,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       setLooking(null);
       doc.change(bodyOf(r.file), true);
       await points.load();
-      void store.loadFiles({ project: projectId }, [f.id]);
+      void store.loadFiles(placeRoot(projectId), [f.id]);
       toast(r.kept ? `Rolled back to “${checkpointLabel(c)}”. What was there before is a checkpoint too.` : `Rolled back to “${checkpointLabel(c)}”`);
     } catch (e) { toastError(e); }
   };
@@ -201,7 +202,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       const parts = [r.binned && `${count(r.binned, "file")} moved to the recycle bin`, r.restored && `${r.restored} restored`, r.changed && `${r.changed} as before`, r.left && `${r.left} left as changed since`, r.kept && `${r.kept} kept, in use by now`].filter(Boolean);
       toast(`The breakdown is undone${parts.length ? `: ${parts.join(", ")}` : ""}`, { tone: "success" });
     } catch (e) { toastError(e); }
-    await Promise.all([store.loadRoot({ project: projectId }), points.load()]);
+    await Promise.all([store.loadRoot(placeRoot(projectId)), points.load()]);
   };
   const fixed = scenes.filter((s) => doc.body.elements[s.at]?.number).length, scenesFixed = scenes.length > 0 && fixed === scenes.length;
   const numbers = (to: typeof lockNumbers) => { doc.apply({ elements: to(doc.now.current.body.elements), sel: doc.now.current.sel }, "", false); doc.settle(); };
@@ -235,7 +236,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
       { id: "checkpoint", label: "Set a checkpoint", icon: "flag", kbd: key("checkpoint"), disabled: off, button: { text: true, primary: true }, run: () => void checkpoint() },
       { id: "save", label: "Save now", icon: "save", kbd: key("save"), disabled: off, run: () => void doc.flush() }, "-",
       { id: "title-page", label: "Title page…", icon: "file-text", disabled: off, run: titlePage },
-      ...fileCommands({ duplicate: () => void doc.flush().then(() => duplicateFile(f)), bin: () => void doc.flush().then(() => binFiles({ project: projectId }, [f])).then((gone) => { if (gone) close(); }) }),
+      ...fileCommands({ duplicate: () => void doc.flush().then(() => duplicateFile(f)), bin: () => void doc.flush().then(() => binFiles(placeRoot(projectId), [f])).then((gone) => { if (gone) close(); }) }),
     ] },
     { id: "edit", label: "Edit", entries: [
       ...historyCommands(doc.undo, doc.redo, { undo: key("undo"), redo: key("redo") }, off), "-",
@@ -267,7 +268,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
         tips={{ find: tip("Find", "script", "find"), prev: tip("Previous match", "script", "findPrev"), next: tip("Next match", "script", "findNext") }} /></span>}
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, oneSide: true, zones: review ? [] : undefined, zoneSizes: { left: 260, right: 300, bottom: 220 }, panels: [
         { id: "scenes", title: "Scenes", icon: "scene", body: <Scenes scenes={scenes} current={current} marks={links.broken ? links.marks : undefined} onMenu={links.broken ? (s, e) => { const file = links.sceneFile(s.id), set = s.heading.place ? links.fileOf("set", s.heading.place) : null; contextMenu(e, [file && { id: "file", label: "Show the scene in Files", icon: "folder-open", run: () => showInFiles(file, links.map) }, file && { id: "shot", label: "New shot", icon: "film-frame", run: () => void newShotIn(file) }, set && { id: "set", label: `Open “${labelOf(set)}”`, icon: "home", run: () => openFile(set, links.map) }]); } : undefined} onGo={go} onMove={editing ? (a, b) => { const now = doc.now.current.body.elements, to = moveScene(now, a, b), i = to.findIndex((e) => e.id === scenes[a].id); doc.apply({ elements: to, sel: caret(Math.max(0, i), 0) }, "", false); doc.settle(); doc.surface.current?.reveal({ i, at: 0 }, true); } : undefined} /> },
-        { id: "checkpoints", title: "Checkpoints", icon: "flag", body: <Checkpoints f={f} {...points} editing={lock.editing} looking={looking?.c.id ?? null} naming={naming} onNaming={setNaming} onLook={(c) => void look(c)} onBack={(c) => void back(c)} onSet={() => void checkpoint()} onBreak={(c) => void breakDown(c)} onUndo={() => { if (last) void undoBreakdown(last.id, true); }} who={(id) => (id ? nameOf(id) : "Someone")} /> },
+        { id: "checkpoints", title: "Checkpoints", icon: "flag", body: <Checkpoints f={f} {...points} editing={lock.editing} looking={looking?.c.id ?? null} naming={naming} onNaming={setNaming} onLook={(c) => void look(c)} onBack={(c) => void back(c)} onSet={() => void checkpoint()} onBreak={f.home ? undefined : (c) => void breakDown(c)} onUndo={() => { if (last) void undoBreakdown(last.id, true); }} who={(id) => (id ? nameOf(id) : "Someone")} /> },
         { id: "elements", title: "Elements", icon: "tag", body: <Elements links={links} onGo={(p) => goPlace(p.i, p.from, p.to)} onTag={editing ? (at) => { const now = doc.now.current.body.elements; doc.apply({ elements: tagPlaces(now, at.filter((m) => now[m.i] === els[m.i]), "character"), sel: doc.now.current.sel }, "", false); doc.settle(); } : undefined} /> },
         { id: "props", title: "Properties", icon: "info", body: facts },
       ] }}
@@ -279,7 +280,7 @@ function Editing({ f, text, files, projectId, active, close }: { f: FileRec; /**
           {last?.id === applied.id && <Button size="sm" icon="undo" onClick={() => void undoBreakdown(applied.id, false)}>Undo</Button>}
         </>}>Broken down: {doneWords(applied.counts)}{applied.counts.skipped ? `, ${applied.counts.skipped} left for later` : ""}</Banner>}
         {review && <ReviewBody r={review} label={checkpointLabel(review.on.c)} />}
-        {looking && !review && <Banner tone="info" action={<><Button size="sm" variant="primary" icon="files" onClick={() => void breakDown(looking.c)}>Break down…</Button>{lock.editing && <Button size="sm" icon="history" onClick={() => void back(looking.c)}>Roll back to it</Button>}<Button size="sm" onClick={() => setLooking(null)}>Back to the script</Button></>}>The checkpoint “{checkpointLabel(looking.c)}”</Banner>}
+        {looking && !review && <Banner tone="info" action={<>{!f.home && <Button size="sm" variant="primary" icon="files" onClick={() => void breakDown(looking.c)}>Break down…</Button>}{lock.editing && <Button size="sm" icon="history" onClick={() => void back(looking.c)}>Roll back to it</Button>}<Button size="sm" onClick={() => setLooking(null)}>Back to the script</Button></>}>The checkpoint “{checkpointLabel(looking.c)}”</Banner>}
         {looking && !review && <ReadText key={looking.c.id} body={looking.body} surface={read} />}
         {/* Kept, out of sight, while a checkpoint is looked at: the caret and what is typed stay. */}
         <div className="sc-app__text" hidden={!!looking || !!review}><ScriptText id={f.id} doc={doc} editing={lock.editing} links={links} current={looking ? null : at.id} keys={tags} onTitle={titlePage} onCaret={moved} /></div>

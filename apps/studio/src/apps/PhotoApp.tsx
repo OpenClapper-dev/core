@@ -7,6 +7,7 @@ import * as wm from "../wm/wm";
 import { StartScreen } from "./StartScreen";
 import type { AppProps } from "./registry";
 import { labelOf } from "../props";
+import { placeRoot } from "../place";
 
 /** What a photo is opened with: the list to step through, and whether in the framing mode. */
 export interface PhotoLaunch { list?: string[]; framing?: boolean }
@@ -21,7 +22,7 @@ export function PhotoApp(p: AppProps) {
  * the list it was opened from (or its collection, else its folder).
  */
 function PhotoView({ win, resource, projectId, focused, setTitle, setRoute }: AppProps) {
-  const { files } = store.useRoot({ project: projectId });
+  const { files } = store.useRoot(placeRoot(projectId));
   const all = files ?? [];
   const map = store.byId(all);
   const asked = win.state as PhotoLaunch | undefined;
