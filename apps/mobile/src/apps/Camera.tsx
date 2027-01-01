@@ -7,7 +7,7 @@ import { measureCamera, useLensSet } from "../device";
 import type { Lens } from "../lenses";
 import { leavePreview, previewLayout } from "../link";
 import { log } from "../log";
-import { libraryFile, useLibrary, usePresets } from "../media/library";
+import { defaultPlaceOf, libraryFile, useLibrary, usePresets } from "../media/library";
 import { make } from "../outbox/outbox";
 import { useNames } from "../media/values";
 import { addCapture } from "../media/pipeline";
@@ -21,10 +21,10 @@ import { holdScreen } from "../shell/hold";
 import { openApp } from "../shell/nav";
 import { persisted } from "../store";
 import { allLayouts, chooseLayout, useLayout } from "../camera/layouts";
-import { captureFact, collecting, endCollection, frameBox, frames, liveView, nextFolder, startCollection, toggles, type FrameChoice } from "../camera/state";
-import { Button, Empty, FIXED, Hint, Icon, ListRow, makeStyles, num, RADIUS, SectionLabel, Seg, Sheet, SheetList, SIZE, Slider, toast, type, useTheme, Block, type IconName } from "../ui";
+import { captureFact, collecting, endCollection, frameBox, frames, liveView, nextFolder, placeForNew, startCollection, toggles, type FrameChoice } from "../camera/state";
+import { Button, Empty, FIXED, FolderIcon, Hint, Icon, ListRow, makeStyles, num, RADIUS, SectionLabel, Seg, Sheet, SheetList, SIZE, Slider, toast, type, useTheme, Block, type IconName } from "../ui";
 import { registerApp } from "./registry";
-import { useCameraButtons } from "../settings";
+import { settings, useCameraButtons } from "../settings";
 
 /**
  * The camera (docs/features/camera-layouts.md, docs/rewrite/03-capture.md): the phone takes photos; everything else
@@ -118,7 +118,7 @@ function Camera({ active }: { active: boolean }) {
       setBusy(false);
       const names = new Map([...presets.keys()].map((id) => [id, libraryFile(id)?.name ?? ""]));
       const fact = box && frame ? captureFact(frame, presets, names, tg.upright, picAspect) : null;
-      await addCapture(projectId, bytes, size, lens, { container: mode?.id ?? folder, frame: fact as Record<string, unknown> | null });
+      await addCapture(projectId, bytes, size, lens, { container: mode?.id ?? placeForNew(projectId, folder), frame: fact as Record<string, unknown> | null });
       if (mode) collecting.set({ ...mode, count: mode.count + 1 });
     } catch (e) {
       log("error", "capture failed", e);
@@ -158,7 +158,7 @@ function Camera({ active }: { active: boolean }) {
       case "read-frame": return frame ? { text: frame.kind === "aspect" ? ratioText(frame.aspect) : `${frame.kind === "preset" ? `${libraryFile(frame.preset)?.name ?? "Preset"} · ` : ""}${frame.focal} mm${tg.upright ? " · upright" : ""}` } : null;
       case "read-fov": return view ? { text: `${Math.round(view.horizontal)}° × ${Math.round(view.vertical)}°` } : null;
       case "read-collection": return mode ? { text: `${mode.name} · ${mode.count}` } : null;
-      case "read-folder": return { text: folder ? libraryFile(folder) ? fileNames.label(libraryFile(folder)!) : "A folder" : "Top level" };
+      case "read-folder": return { text: folder ? libraryFile(folder) ? fileNames.label(libraryFile(folder)!) : "A folder" : "Photos" };
       case "read-warnings": {
         const w = container ? "Frame wider than the lens" : opticsWithoutView ? "This lens reports no focal length: no optics frame" : !project ? "No project" : null;
         return w ? { text: w, warn: true } : null;
@@ -390,17 +390,17 @@ function FrameSheet({ project, current, presets, onClose }: { project: string; c
   );
 }
 
-/** The folder for new photos: the top level of the project (the default), a folder, or a new one. It stays until changed. */
+/** The folder for new photos: Photos (the default), a folder of one's own, or a new one, made in Photos. It stays until changed. */
 function FolderSheet({ project, current, folders, onClose }: { project: string; current: string | null; folders: { id: string; name: string }[]; onClose: () => void }) {
-  const names = useNames();
+  const names = useNames(), local = settings.use();
   const [name, setName] = useState("");
   const set = (id: string | null) => { nextFolder.set((f) => ({ ...f, [project]: id })); onClose(); };
-  const create = () => set(make({ project_id: project }, "folder", { name: name.trim().slice(0, 120) || "Photos" }).id);
+  const create = () => set(make({ project_id: project }, "folder", { name: name.trim().slice(0, 120) || "New folder", container: defaultPlaceOf(project, "photo") ?? null }).id);
   return (
     <Sheet visible title="New photos go to" onClose={onClose}>
       <SheetList>
-        <ListRow icon="folder" title="The top level of the project" selected={!current} trailing={null} onPress={() => set(null)} />
-        {folders.map((f) => <ListRow key={f.id} icon="folder" title={names.label(f)} meta={names.own(f)} selected={current === f.id} trailing={null} onPress={() => set(f.id)} />)}
+        <ListRow art={<FolderIcon fixed="photo" size={28} />} title="Photos" meta={local.dayFolders ? "In a folder per day" : undefined} selected={!current} trailing={null} onPress={() => set(null)} />
+        {folders.map((f) => <ListRow key={f.id} art={<FolderIcon fixed={null} size={28} />} title={names.label(f)} meta={names.own(f)} selected={current === f.id} trailing={null} onPress={() => set(f.id)} />)}
         <Block><SectionLabel>A new folder</SectionLabel><NameInput value={name} onChange={setName} placeholder="Name" /><Button kind="secondary" icon="plus" label="Create and use it" onPress={create} /></Block>
       </SheetList>
     </Sheet>

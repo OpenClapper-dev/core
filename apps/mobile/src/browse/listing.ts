@@ -1,10 +1,10 @@
-import { byTime, filesBelow, holdersOf, sortFiles, stackCollections } from "@openclapper/model";
+import { byTime, filesBelow, fixedRank, holdersOf, sortFiles, stackCollections } from "@openclapper/model";
 
 /**
  * What the phone's Files lists (docs/features/phone-app.md, "Files"), put together from the shared browser's rules
  * (`browse.ts` of the model). Pure, so `listing.test.ts` covers it.
  */
-export interface Listed { id: string; type: string; name: string; container: string | null; internal_of?: string | null; created_at: string; photo?: { taken_at: string | null } | null }
+export interface Listed { id: string; type: string; name: string; container: string | null; internal_of?: string | null; fixed?: string | null; created_at: string; photo?: { taken_at: string | null } | null }
 
 /** Records that belong to the project's settings: never among the files. */
 const HIDDEN = ["property", "naming", "settings"];
@@ -20,7 +20,8 @@ export const photosIn = <F extends Listed>(files: readonly F[], collection: stri
 
 /**
  * The files at one place. `type`: narrowed to it, with only the folders that hold something of it. `flat`: all of the
- * type without folders. `matches`: a search is on, which looks through everything below the place. Folders stand first;
+ * type without folders. `matches`: a search is on, which looks through everything below the place. Folders stand first,
+ * the default ones before one's own and in their own order, as in the Studio;
  * by name (`order`: what a name counts as there, a scene's number), photos by when they were taken, the newest first.
  */
 export function listed<F extends Listed>(files: readonly F[], { folder, type = null, flat = false, matches, order = (f) => f.name }: { folder: string | null; type?: string | null; flat?: boolean; matches?: ((f: F) => boolean) | null; order?: (f: F) => string }): F[] {
@@ -33,5 +34,6 @@ export function listed<F extends Listed>(files: readonly F[], { folder, type = n
   const byTime = type === "photo" || inCollection, place = (f: F) => f.type === "folder" || (!type && f.type === "collection");
   // A collection is as old as its newest photo, so it sits among them by time.
   const taken = (f: F) => (f.type === "collection" ? photosIn(files, f.id).map(takenOf).pop() ?? f.created_at : takenOf(f));
-  return [...sortFiles(out.filter(place), (f) => f.name), ...(byTime ? sortFiles(out.filter((f) => !place(f)), taken, -1) : sortFiles(out.filter((f) => !place(f)), order))];
+  const fixed = out.filter((f) => f.fixed).sort((a, b) => fixedRank(a.fixed!) - fixedRank(b.fixed!));
+  return [...fixed, ...sortFiles(out.filter((f) => place(f) && !f.fixed), (f) => f.name), ...(byTime ? sortFiles(out.filter((f) => !place(f)), taken, -1) : sortFiles(out.filter((f) => !place(f)), order))];
 }

@@ -25,6 +25,7 @@ Every project has one real folder per type of file one makes (#746): Photos, Sho
 - **Said where one would not see it:** a file made from a start screen, from a scene, a photo or the master timeline says "“Shot 15” is in Shots", with Show in Files. The window of a file says at the end of its status bar where it lies (a click shows it there), and its File menu has Move to…
 - **An import** without a folder open goes to Photos (a screenplay to Scripts); the import dialog says "Into: Photos" with Change….
 - **On the desktop** a file made there lies on the desktop: that is a folder one is in.
+- **On the phone** the same: New in an app, an import and the camera ([camera layouts](camera-layouts.md)). While the phone does not know a project's folders yet, the server puts the file there.
 - **No default folder** have folders, shortcuts, saved filters and optics presets: they lie at the top unless made in a folder. What is internal to another file lies in none.
 
 ## The store (`files.ts`, `fileOps.tsx`)

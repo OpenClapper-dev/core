@@ -85,7 +85,7 @@ function Photos({ shelf, active, here, picked, setPicked, open, back, browse }: 
   return (
     <Screen scroll={false}
       header={<Header title={title} sub={sub} onBack={picked ? () => setPicked(null) : back}
-        actions={[search.action, viewAction(view, setView), !picked && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id ?? null); } }]} />}
+        actions={[search.action, viewAction(view, setView), !picked && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id); } }]} />}
       footer={picked ? <><Button style={{ flex: 1 }} kind="secondary" label="Cancel" onPress={() => setPicked(null)} /><Button style={{ flex: 1 }} icon="collection" label="New collection" disabled={!picked.length} onPress={make} /></> : undefined}>
       {search.field}
       <Listing items={items} shelf={shelf} view={view} cards={PHOTO_CARDS} query={search.q} typed where={!here} picked={picked} refresh={refresh}

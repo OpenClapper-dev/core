@@ -192,6 +192,7 @@ export function Listing({ items, shelf, view, cards = CARDS, query = "", typed =
   onPress: (f: FileRec) => void; onLongPress?: (f: FileRec) => void;
   head?: ReactNode; foot?: ReactNode; empty: ReactElement; refresh: ReturnType<typeof useRefreshControl>;
 }) {
+  const s = useStyles();
   const [box, onLayout] = useLayoutSize();
   const { width } = useWindowDimensions();
   const room = box.width || width;
@@ -207,7 +208,8 @@ export function Listing({ items, shelf, view, cards = CARDS, query = "", typed =
       <FlatList key={cols} data={items} numColumns={cols} windowSize={7} keyExtractor={(f) => f.id} refreshControl={refresh} keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}
         columnWrapperStyle={cols > 1 ? { gap: GAP, paddingHorizontal: GAP, marginBottom: GAP } : undefined}
         ListHeaderComponent={<>{head}</>} ListFooterComponent={<>{foot}</>} ListEmptyComponent={empty}
-        renderItem={({ item: f }) => (view === "list" ? <Row {...item(f)} /> : <Card {...item(f)} w={w} h={h} />)} />
+        // A line between the fixed folders and what people made.
+        renderItem={({ item: f, index }) => (view !== "list" ? <Card {...item(f)} w={w} h={h} /> : !f.fixed && items[index - 1]?.fixed ? <><View style={s.gap} /><Row {...item(f)} /></> : <Row {...item(f)} />)} />
     </View>
   );
 }
@@ -218,6 +220,7 @@ export const BrowseRow = ({ n, type: t, onPress }: { n: number; type: string; on
 const useStyles = makeStyles((c) => ({
   none: { alignItems: "center", justifyContent: "center", backgroundColor: FIXED.photoBg },
   thumb: { width: THUMB.w, height: THUMB.h, borderRadius: RADIUS.xs, overflow: "hidden", backgroundColor: c.surfaceSunken },
+  gap: { height: 8, backgroundColor: c.surfaceSunken, borderBottomWidth: 1, borderColor: c.borderSubtle },
   folder: { width: THUMB.w, height: THUMB.h, alignItems: "center", justifyContent: "center" },
   card: { overflow: "hidden", backgroundColor: c.surfaceSunken },
   frame: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderWidth: BORDER.selected },

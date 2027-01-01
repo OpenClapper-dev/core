@@ -51,6 +51,8 @@ export function StartScreen({ type, body, active }: { type: string; /** What a n
     const f = makeFile({ project_id: project.id }, type, body ? { body: body() } : {});
     try { if (drawn) await sent(f.id); } catch (e) { toast(`The editor cannot open yet: ${(e as Error).message}`, "danger"); return; }
     setMade(f.id); show(f.id);
+    const at = f.container ? shelf.map.get(f.container) : undefined;
+    if (at) toast(`“${f.name}” is in ${at.name}`, "ok", { label: "Show in Files", run: () => { if (!openApp("files", `in:${at.id}`)) toast("Files is not a tab on this device (Settings › Tabs)", "neutral"); } });
   };
   const all = shelf.files.filter((f) => f.type === type);
   const items = search.q ? changedLast(all.filter(shelf.matches(search.q))) : changedLast(all).slice(0, START_FILES);

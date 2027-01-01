@@ -3,7 +3,7 @@
 // selects, several at once; Add puts them at the end of the list in the order they were selected.
 import { useMemo, useState } from "react";
 import { ScrollView, View } from "react-native";
-import { belongings, entriesIn, evaluate, shotId, STATE_LABELS, stateInList, type FilterBody, type FilterGroup, type ShotState } from "@openclapper/model";
+import { belongings, defaultFolderOf, entriesIn, evaluate, shotId, STATE_LABELS, stateInList, type FilterBody, type FilterGroup, type ShotState } from "@openclapper/model";
 import type { FileRec } from "../api";
 import { countOf } from "../browse/kinds";
 import { listed } from "../browse/listing";
@@ -15,7 +15,7 @@ import { Block, Chip, Empty, Hint, ListRow, SearchStrip, Sheet } from "../ui";
 
 export function AddShots({ have, onAdd, onClose }: { /** The shots in the list. */ have: ReadonlySet<string>; onAdd: (ids: string[]) => void; onClose: () => void }) {
   const shelf = useShelf(), all = useProjectFiles(), read = usePropertyReader(), refresh = useLibraryRefresh();
-  const [q, setQ] = useState(""), [folder, setFolder] = useState<string | null>(null), [picked, setPicked] = useState<string[]>([]);
+  const [q, setQ] = useState(""), [folder, setFolder] = useState<string | null>(() => { const at = defaultFolderOf(shelf.files, "shot"); return at && shelf.files.some((f) => f.type === "shot" && f.container === at.id) ? at.id : null; }), [picked, setPicked] = useState<string[]>([]);
   /** A state in a shot list (any, or one), or a saved filter. */
   const [state, setState] = useState<ShotState | null>(null), [list, setList] = useState<string | null>(null), [saved, setSaved] = useState<string | null>(null);
   const files = useMemo(() => shelf.files.filter((f) => f.type !== "shot" || !have.has(f.id)), [shelf.files, have]);

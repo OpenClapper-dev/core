@@ -265,6 +265,7 @@ function CameraPage({ back }: { back: () => void }) {
         <Seg accessibilityLabel="Camera orientation" block value={local.cameraOrientation ?? "auto"} onChange={(v) => setSettings({ cameraOrientation: v })} options={[{ id: "auto", label: "As held" }, { id: "landscape", label: "Landscape" }, { id: "portrait", label: "Portrait" }]} />
         <Hint>Only while the Camera tab is open.</Hint>
       </Block>
+      <Toggle icon="folder" label="A folder per day in Photos" meta="New photos of a day lie together, unless the camera has another folder chosen" value={!!local.dayFolders} onChange={(v) => setSettings({ dayFolders: v })} />
       <Block><SectionLabel>Camera layout on this device</SectionLabel></Block>
       {allLayouts().map((l) => <ListRow key={l.id} icon={l.builtin ? "lock" : "camera-layout"} title={l.name} meta={l.builtin ? "Built in" : undefined} selected={layout.id === l.id} trailing={null} onPress={() => chooseLayout(l.id)} />)}
       <Block><Hint>{own.length ? "Its controls are arranged in the Studio (Camera layouts)." : "Layouts of your own are made in the Studio (Camera layouts)."}</Hint></Block>
