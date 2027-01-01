@@ -33,7 +33,7 @@ The app works only with a server on **exactly its own version**: what one of the
 
 ## Make available offline (`src/media/available.ts`, the page `src/apps/Offline.tsx`)
 
-Settings › Offline lists every project of the account with a button, the open one first (#634). **Nothing is fetched ahead unless it is pressed.** One press fetches:
+Settings › Offline lists Home and every project of the account with a button, the place one is in first (#634, #748). **Nothing is fetched ahead unless it is pressed.** One press fetches:
 
 - the project's files again, with the contents of shots, sets, locations, shot lists, progressions, flows, compositions and templates, and all property values;
 - the thumbnail and the preview of every photo (the originals stay on the server);

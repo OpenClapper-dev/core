@@ -2,6 +2,9 @@ import { Directory, File } from "expo-file-system";
 import { canCall, isRejection, putPhoto, putPhotoPart, type PhotoMeta } from "../api";
 import { kv, dataDir } from "../kv";
 import { log } from "../log";
+import { randomUUID } from "expo-crypto";
+import { signedInUserId } from "../auth";
+import { isOwn, placeOf } from "../place";
 import { onProjectRemap, projects } from "../projects";
 import { persisted } from "../store";
 import { addNotYet, isUnsent, onSettled } from "../outbox/outbox";
@@ -30,6 +33,8 @@ export interface QueuedPhoto {
   stuck: boolean;
   error: string | null;
   added: string;
+  /** Taken at home: whose home that is; null, before anyone signed in. */
+  user?: string | null;
 }
 
 /** What a queued photo is called until the server names it. */
@@ -68,6 +73,23 @@ export function discard(id: string) {
   queue.set((q) => q.filter((x) => x.id !== id));
   log("info", "discarded", { id });
 }
+
+/**
+ * Into one's Home instead of a project that does not take it any more (#748: one may only look there now, or not even
+ * that): a photo never depends on somebody else's project to get off the phone. What the project has of it already stays
+ * there, so it starts anew.
+ */
+export function sendHome(id: string) {
+  queue.set((q) => q.map((x) => {
+    if (x.id !== id) return x;
+    const { project_id: _from, container: _in, ...meta } = x.meta;
+    return { ...x, id: nextStep(x.step) === "meta" ? x.id : randomUUID(), meta: { ...meta, home: true }, user: signedInUserId(), step: "meta", stuck: false, rejections: 0, error: null };
+  }));
+  log("info", "sent home", { id });
+  void flush();
+}
+/** Whether a photo waits for a project this account does not reach (any more), or reaches to look only. */
+export const isStranded = (x: QueuedPhoto) => { if (x.meta.home) return false; const p = projects.get().find((y) => y.id === x.meta.project_id); return !p || p.role === "viewer"; };
 
 /** A project made on the phone turned out to exist on the server: its photos go there. */
 onProjectRemap((from, to) => queue.set((q) => q.map((x) => (x.meta.project_id === from ? { ...x, meta: { ...x.meta, project_id: to } } : x))));
@@ -128,7 +150,7 @@ export function flush(): Promise<void> {
       if (!canCall()) return;
       // A project made on the phone must be on the server before its photos (the sync creates it first).
       const ready = new Set(projects.get().filter((x) => x.synced).map((x) => x.id));
-      for (const p of queue.get().filter((x) => !x.stuck && ready.has(x.meta.project_id))) {
+      for (const p of queue.get().filter((x) => !x.stuck && (x.meta.home ? isOwn({ home: true, user: x.user }, signedInUserId()) : ready.has(placeOf(x.meta))))) {
         // It goes into a folder or a collection made here: that one first, or the photo would land in Photos.
         if (nextStep(p.step) === "meta" && p.meta.container && isUnsent(p.meta.container)) continue;
         if ((await send(p)) === "wait") return;

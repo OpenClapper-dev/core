@@ -2,19 +2,23 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { Camera as VisionCamera, CommonResolutions, useCameraDevices, useCameraPermission, usePhotoOutput } from "react-native-vision-camera";
 import { DELIVERIES, FORMATS, PRIMES, opticsFrame, ratioText, sizeText } from "@openclapper/fov-math";
-import { CONTROLS, focalsOf, REFERENCE_STEPS, type Bar, type ControlId, type Distribution, type Edge, type LayoutBody, type LayoutItem, type PresetBody } from "@openclapper/model";
+import { CONTROLS, focalsOf, REFERENCE_STEPS, type Bar, type ControlId, type Distribution, type Edge, type LayoutBody, type LayoutItem } from "@openclapper/model";
 import { measureCamera, useLensSet } from "../device";
 import type { Lens } from "../lenses";
 import { leavePreview, previewLayout } from "../link";
 import { log } from "../log";
-import { defaultPlaceOf, libraryFile, useLibrary, usePresets } from "../media/library";
+import { defaultPlaceOf, libraryFile, useLibrary } from "../media/library";
 import { make } from "../outbox/outbox";
 import { useNames } from "../media/values";
 import { addCapture } from "../media/pipeline";
 import { imageSource } from "../media/cache";
 import { queue, queuedUri, useQueueCounts } from "../media/queue";
 import { usePrefs } from "../prefs";
-import { useExtensionsOn, useProject } from "../projects";
+import { signedInUserId } from "../auth";
+import { useCameraPresets, type Offered } from "../camera/presets";
+import { isHome, keyAt, placeOf, rootAt } from "../place";
+import { useExtensionsOn, usePlace } from "../projects";
+import { openPlaces } from "../shell/places";
 import { cameraControlView } from "../camera/controls";
 import { isBlocked } from "../net";
 import { holdScreen } from "../shell/hold";
@@ -41,13 +45,14 @@ function Camera({ active }: { active: boolean }) {
   // The tab's own orientation (this device's setting) and a Studio preview's turn the whole screen: App.tsx locks it.
   const s = useStyles();
   const { width, height } = useWindowDimensions();
-  const project = useProject();
+  // What the camera keeps per place goes by `key`: a home's is its account's.
+  const project = usePlace(), key = project ? keyAt(project.id, signedInUserId()) : "";
   const prefs = usePrefs();
   const perm = useCameraPermission();
   const devices = useCameraDevices();
   const set = useLensSet();
   const chosen = lensChoice.use();
-  const presets = usePresets();
+  const offeredPresets = useCameraPresets(), presets = offeredPresets.bodies;
   const lib = useLibrary();
   const { layout, preview, orientation } = useLayout();
   const grid = !!previewLayout.use()?.grid;
@@ -77,14 +82,14 @@ function Camera({ active }: { active: boolean }) {
   const [viewBox, setViewBox] = useState({ w: 0, h: 0 });
   const counts = useQueueCounts();
   const q = queue.use();
-  const last = [...q].reverse().find((x) => x.meta.project_id === project?.id);
+  const last = [...q].reverse().find((x) => !!project && placeOf(x.meta) === project.id);
   const tg = toggles.use();
   const frameOf = frames.use();
   const coll = collecting.use(), fileNames = useNames();
   const folders = nextFolder.use();
-  const frame = (project && frameOf[project.id]) ?? null;
-  const folder = (project && folders[project.id]) ?? null;
-  const mode = coll && coll.project === project?.id ? coll : null;
+  const frame = frameOf[key] ?? null;
+  const folder = folders[key] ?? null;
+  const mode = coll && coll.project === key ? coll : null;
 
   useEffect(() => { const sub = AppState.addEventListener("change", (st) => setForeground(st === "active")); return () => sub.remove(); }, []);
   useEffect(() => { if (active && !perm.hasPermission && perm.canRequestPermission) void perm.requestPermission(); }, [active, perm.hasPermission, perm.canRequestPermission]);
@@ -104,7 +109,12 @@ function Camera({ active }: { active: boolean }) {
   const ref = placed.has("reference") && tg.reference && view ? opticsFrame({ format: [36, 24], multiplier: 1, squeeze: 1, delivery: null, focal: tg.reference, portrait: !landscape }, view) : null;
 
   // Taken is kept: the version guard's gate waits until the photo is in the queue.
-  const shoot = () => { if (ready && !busy && project && !preview && !isBlocked()) void holdScreen(() => take(project.id)); };
+  const shoot = () => {
+    if (!ready || busy || !project || preview || isBlocked()) return;
+    // The server would refuse it: said before it is taken, not after.
+    if (project.role === "viewer") { toast(`You can only look in ${project.name}: choose another place for photos`, "danger", { label: "Places", run: openPlaces }); return; }
+    void holdScreen(() => take(project.id));
+  };
   /** One photo: the camera's JPEG is in hand within a moment; making the preview and queuing runs on behind. */
   async function take(projectId: string) {
     setBusy(true);
@@ -116,8 +126,7 @@ function Camera({ active }: { active: boolean }) {
       try { bytes = new Uint8Array(await photo.getFileDataAsync()); size = { width: photo.width, height: photo.height }; } finally { photo.dispose(); }
       log("info", "photo taken", { ms: Date.now() - t0, size, bytes: bytes.length, lens: lens?.name });
       setBusy(false);
-      const names = new Map([...presets.keys()].map((id) => [id, libraryFile(id)?.name ?? ""]));
-      const fact = box && frame ? captureFact(frame, presets, names, tg.upright, picAspect) : null;
+      const fact = box && frame ? captureFact(frame, presets, offeredPresets.names, tg.upright, picAspect) : null;
       await addCapture(projectId, bytes, size, lens, { container: mode?.id ?? placeForNew(projectId, folder), frame: fact as Record<string, unknown> | null });
       if (mode) collecting.set({ ...mode, count: mode.count + 1 });
     } catch (e) {
@@ -140,7 +149,7 @@ function Camera({ active }: { active: boolean }) {
   // ---------- The controls ----------
   const preset = frame?.kind === "preset" ? presets.get(frame.preset) : undefined;
   const focals = frame?.kind === "preset" && preset ? focalsOf(preset.lenses) : frame?.kind === "free" ? [...PRIMES] : [];
-  const setFocal = (mm: number) => project && frame && frame.kind !== "aspect" && frames.set((f) => ({ ...f, [project.id]: { ...frame, focal: mm } as FrameChoice }));
+  const setFocal = (mm: number) => project && frame && frame.kind !== "aspect" && frames.set((f) => ({ ...f, [key]: { ...frame, focal: mm } as FrameChoice }));
   const cycleRef = () => {
     const r = body.options.reference;
     if (r.mode === "toggle") toggles.set((t) => ({ ...t, reference: t.reference ? null : r.mm }));
@@ -149,18 +158,17 @@ function Camera({ active }: { active: boolean }) {
   const collectionTap = () => {
     if (!project) return;
     if (mode) { if (prefs.askCollectionName === "end") setSheet("name-end"); else endCollection(); return; }
-    if (prefs.askCollectionName === "start") setSheet("name-start"); else startCollection(project.id, folder);
+    if (prefs.askCollectionName === "start") setSheet("name-start"); else startCollection(project.id, key, folder);
   };
   const readout = (c: ControlId): { text: string; warn?: boolean } | null => {
     switch (c) {
-      case "read-project": return project ? { text: project.name } : null;
       case "read-lens": return lens ? { text: lens.focal35 ? `${lensLabel(lens)}${names === "focal" ? " mm" : ""} · ${Math.round(lens.focal35)} mm eq.` : lensLabel(lens) } : null;
-      case "read-frame": return frame ? { text: frame.kind === "aspect" ? ratioText(frame.aspect) : `${frame.kind === "preset" ? `${libraryFile(frame.preset)?.name ?? "Preset"} · ` : ""}${frame.focal} mm${tg.upright ? " · upright" : ""}` } : null;
+      case "read-frame": return frame ? { text: frame.kind === "aspect" ? ratioText(frame.aspect) : `${frame.kind === "preset" ? `${offeredPresets.names.get(frame.preset) ?? "Preset"} · ` : ""}${frame.focal} mm${tg.upright ? " · upright" : ""}` } : null;
       case "read-fov": return view ? { text: `${Math.round(view.horizontal)}° × ${Math.round(view.vertical)}°` } : null;
       case "read-collection": return mode ? { text: `${mode.name} · ${mode.count}` } : null;
       case "read-folder": return { text: folder ? libraryFile(folder) ? fileNames.label(libraryFile(folder)!) : "A folder" : "Photos" };
       case "read-warnings": {
-        const w = container ? "Frame wider than the lens" : opticsWithoutView ? "This lens reports no focal length: no optics frame" : !project ? "No project" : null;
+        const w = container ? "Frame wider than the lens" : opticsWithoutView ? "This lens reports no focal length: no optics frame" : project?.role === "viewer" ? "You can only look here" : null;
         return w ? { text: w, warn: true } : null;
       }
       default: return null;
@@ -170,6 +178,8 @@ function Camera({ active }: { active: boolean }) {
     const c = CONTROLS[i.control];
     // Unknown here (a newer layout), or an extension's control while the project has it off: left out.
     if (!c || (c.extension && !extensionsOn.includes(c.extension))) return null;
+    // The place is also the way to another one (#748); not while the Studio previews the layout.
+    if (i.control === "read-project") return project && <Pressable key={i.control} onPress={openPlaces} disabled={preview} hitSlop={{ top: 12, bottom: 12, left: 8, right: 8 }} accessibilityRole="button" accessibilityLabel={`In ${project.name}. Go to another place`} style={({ pressed }) => [s.place, pressed && { opacity: 0.6 }]}><Icon name={isHome(project.id) ? "home" : "reel"} size={14} color={FIXED.white} /><Text style={s.placeText} numberOfLines={1}>{project.name}</Text></Pressable>;
     if (c.kind === "readout") { const r = readout(i.control); return r ? <Text key={i.control} style={[s.tag, r.warn && s.tagWarn]} numberOfLines={1}>{r.text}</Text> : null; }
     if (c.kind === "shutter") return (
       <Pressable key="shutter" accessibilityRole="button" accessibilityLabel="Take a photo" disabled={!ready || busy || preview} onPress={shoot}
@@ -263,12 +273,12 @@ function Camera({ active }: { active: boolean }) {
         {landscape ? at("bottom") : at("right")}
       </View>
       {landscape ? at("right") : at("bottom")}
-      {sheet === "frame" && project && <FrameSheet project={project.id} current={frame} presets={presets} onClose={() => setSheet(null)} />}
-      {sheet === "folder" && project && <FolderSheet project={project.id} current={folder} folders={lib.holders.filter((h) => h.type === "folder" && !h.fixed)} onClose={() => setSheet(null)} />}
+      {sheet === "frame" && project && <FrameSheet at={key} current={frame} project={offeredPresets.project} own={offeredPresets.own} onClose={() => setSheet(null)} />}
+      {sheet === "folder" && project && <FolderSheet project={project.id} at={key} current={folder} folders={lib.holders.filter((h) => h.type === "folder" && !h.fixed)} onClose={() => setSheet(null)} />}
       {sheet === "layout" && <LayoutSheet current={layout.id} onClose={() => setSheet(null)} />}
       {extOpen && (() => { const V = cameraControlView(extOpen)?.Sheet; return V ? <V onClose={() => setExtOpen(null)} /> : null; })()}
       {(sheet === "name-start" || sheet === "name-end") && project && <NameSheet title={sheet === "name-start" ? "A name for the new collection" : `A name for “${mode?.name ?? "the collection"}”`} initial={sheet === "name-end" ? mode?.name ?? "" : ""}
-        onClose={() => setSheet(null)} onDone={(n) => { setSheet(null); if (sheet === "name-start") startCollection(project.id, folder, n || undefined); else endCollection(n); }} />}
+        onClose={() => setSheet(null)} onDone={(n) => { setSheet(null); if (sheet === "name-start") startCollection(project.id, key, folder, n || undefined); else endCollection(n); }} />}
     </View>
   );
 }
@@ -359,21 +369,21 @@ function Stepped({ vertical, value, label, onStep }: { vertical: boolean; value:
   );
 }
 
-/** The frame on the camera: a preset of the project and its focal length, free-form values, an aspect ratio, or none (kept per project). */
-function FrameSheet({ project, current, presets, onClose }: { project: string; current: FrameChoice | null; presets: ReadonlyMap<string, PresetBody>; onClose: () => void }) {
+/** The frame on the camera: a preset, the project's or one's own, and its focal length, free-form values, an aspect ratio, or none (kept per place, `at`). */
+function FrameSheet({ at, current, project, own, onClose }: { at: string; current: FrameChoice | null; project: Offered[]; own: Offered[]; onClose: () => void }) {
   const [tab, setTab] = useState<"preset" | "free" | "aspect">(current?.kind ?? "preset");
   const [free, setFree] = useState(current?.kind === "free" ? current : { kind: "free" as const, format: [24.89, 13.87] as [number, number], multiplier: 1, squeeze: 1, delivery: null as number | null, focal: 35 });
-  const pick = (f: FrameChoice | null) => { frames.set((all) => ({ ...all, [project]: f })); onClose(); };
-  const live = [...presets.entries()].filter(([, b]) => !b.archived);
+  const pick = (f: FrameChoice | null) => { frames.set((all) => ({ ...all, [at]: f })); onClose(); };
+  const groups = [{ label: "This project's", icon: "reel" as const, list: project }, { label: "Yours", icon: "home" as const, list: own }].map((g) => ({ ...g, list: g.list.filter((p) => !p.body.archived) })).filter((g) => g.list.length);
   return (
     <Sheet visible title="Frame" sub="What the camera shows on the picture" onClose={onClose}>
       <Block><Seg block options={[{ id: "preset", label: "Preset" }, { id: "free", label: "Free" }, { id: "aspect", label: "Aspect" }]} value={tab} onChange={setTab} accessibilityLabel="Kind of frame" /></Block>
       <SheetList>
         {current && <ListRow icon="close" title="No frame" trailing={null} onPress={() => pick(null)} />}
-        {tab === "preset" && (live.length ? live.map(([id, b]) => (
-          <ListRow key={id} icon="lens" title={libraryFile(id)?.name ?? "Preset"} meta={`${sizeText(b.format)} · ${b.lenses.kind === "primes" ? b.lenses.primes.join(", ") : `${b.lenses.from}–${b.lenses.to}`} mm`} selected={current?.kind === "preset" && current.preset === id} trailing={null}
+        {tab === "preset" && (groups.length ? groups.flatMap((g) => [<Block key={g.label} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><Icon name={g.icon} size={16} /><SectionLabel>{g.label}</SectionLabel></Block>, ...g.list.map(({ id, name, body: b }) => (
+          <ListRow key={id} icon="lens" title={name} meta={`${sizeText(b.format)} · ${b.lenses.kind === "primes" ? b.lenses.primes.join(", ") : `${b.lenses.from}–${b.lenses.to}`} mm`} selected={current?.kind === "preset" && current.preset === id} trailing={null}
             onPress={() => pick({ kind: "preset", preset: id, focal: current?.kind === "preset" && current.preset === id ? current.focal : focalsOf(b.lenses)[0] })} />
-        )) : <Block><Hint>No optics presets in this project yet. They are made in the Studio (Optics presets).</Hint></Block>)}
+        ))]) : <Block><Hint>No optics presets here yet. They are made in the Studio (Optics presets), in a project or in your Home.</Hint></Block>)}
         {tab === "free" && (
           <>
             <Block><SectionLabel>Format</SectionLabel></Block>
@@ -391,11 +401,11 @@ function FrameSheet({ project, current, presets, onClose }: { project: string; c
 }
 
 /** The folder for new photos: Photos (the default), a folder of one's own, or a new one, made in Photos. It stays until changed. */
-function FolderSheet({ project, current, folders, onClose }: { project: string; current: string | null; folders: { id: string; name: string }[]; onClose: () => void }) {
+function FolderSheet({ project, at, current, folders, onClose }: { project: string; at: string; current: string | null; folders: { id: string; name: string }[]; onClose: () => void }) {
   const names = useNames(), local = settings.use();
   const [name, setName] = useState("");
-  const set = (id: string | null) => { nextFolder.set((f) => ({ ...f, [project]: id })); onClose(); };
-  const create = () => set(make({ project_id: project }, "folder", { name: name.trim().slice(0, 120) || "New folder", container: defaultPlaceOf(project, "photo") ?? null }).id);
+  const set = (id: string | null) => { nextFolder.set((f) => ({ ...f, [at]: id })); onClose(); };
+  const create = () => set(make(rootAt(project), "folder", { name: name.trim().slice(0, 120) || "New folder", container: defaultPlaceOf(project, "photo") ?? null }).id);
   return (
     <Sheet visible title="New photos go to" onClose={onClose}>
       <SheetList>
@@ -421,7 +431,7 @@ function NameSheet({ title, initial, onClose, onDone }: { title: string; initial
   const [name, setName] = useState(initial);
   return (
     <Sheet visible title={title} onClose={onClose} doneLabel="OK" onDone={() => onDone(name.trim())}>
-      <Block><NameInput value={name} onChange={setName} placeholder="Leave empty for the project's pattern" /></Block>
+      <Block><NameInput value={name} onChange={setName} placeholder="Leave empty: it gets a name by itself" /></Block>
     </Sheet>
   );
 }
@@ -467,6 +477,8 @@ const useStyles = makeStyles(() => ({
   over_left: { left: 0, top: 0, bottom: 0, flexDirection: "row" },
   over_right: { right: 0, top: 0, bottom: 0, flexDirection: "row" },
   tag: { ...type("caption", "bold"), color: FIXED.white, backgroundColor: FIXED.glass, paddingHorizontal: 8, paddingVertical: 3, borderRadius: RADIUS.xs, overflow: "hidden", ...num },
+  place: { flexDirection: "row", alignItems: "center", gap: 5, maxWidth: 220, minHeight: 26, paddingHorizontal: 8, borderRadius: RADIUS.xs, backgroundColor: FIXED.glass },
+  placeText: { ...type("caption", "bold"), color: FIXED.white, flexShrink: 1 },
   tagWarn: { backgroundColor: FIXED.record },
   strip: { flexDirection: "row", gap: 8, alignItems: "center" },
   stripV: { flexDirection: "column" },
@@ -492,4 +504,4 @@ const useStyles = makeStyles(() => ({
   input: { ...type("body"), minHeight: 48, borderWidth: 2, borderRadius: RADIUS.sm, paddingHorizontal: 14, marginVertical: 8 },
 }));
 
-registerApp({ id: "camera", label: "Camera", icon: "camera", needsProject: true, Screen: Camera });
+registerApp({ id: "camera", label: "Camera", icon: "camera", lives: "place", Screen: Camera });

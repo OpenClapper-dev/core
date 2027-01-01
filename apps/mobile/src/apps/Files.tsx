@@ -1,5 +1,5 @@
 import { TYPE_GLYPHS } from "@openclapper/design/glyphs";
-import { isDefaultFolder } from "@openclapper/model";
+import { fileType, isDefaultFolder } from "@openclapper/model";
 import { useEffect, useRef, useState } from "react";
 import { ScrollView, View } from "react-native";
 import type { FileRec } from "../api";
@@ -9,15 +9,17 @@ import { Listing, useLibraryRefresh, useSearch, useShelf, viewAction, type Shelf
 import { useListView, useMode, type Mode } from "../browse/views";
 import { importPictures } from "../media/importPictures";
 import { loadLibrary } from "../media/library";
-import { useProject } from "../projects";
+import { isHome } from "../place";
+import { usePlace } from "../projects";
 import { useBack } from "../shell/back";
 import { onOpen, openApp } from "../shell/nav";
+import { usePlaceHead } from "../shell/places";
 import { Block, Chip, Empty, Header, Layers, Screen, Seg, toast } from "../ui";
 import { FilePage } from "./FilePage";
 import { hasPage } from "./pages";
 import { appOf, registerApp } from "./registry";
 
-/** What Files can be filtered to, wherever it lies in the project: the types that open on the phone. */
+/** What Files can be filtered to, wherever it lies in the place: the types that open on the phone, at home those a home has. */
 const TYPES = ["photo", "shot", "set", "location", "sketch", "composition", "template", "board", "shotlist"];
 
 /** A folder, a collection or a file opened over the list; a photo with the photos it was among. */
@@ -29,7 +31,7 @@ interface Open { id: string; list?: string[] }
  * what it was opened from. A tab of its own, or over an app's start screen (`onClose`) where Files is no tab.
  */
 export function FilesScreen({ active, type: first = null, onClose }: { active: boolean; type?: string | null; onClose?: () => void }) {
-  const project = useProject();
+  const project = usePlace();
   const shelf = useShelf();
   // `seq`: asked for again from an app, the list starts anew.
   const [at, setAt] = useState<{ type: string | null; seq: number }>({ type: first, seq: 0 });
@@ -68,12 +70,13 @@ export function FilesScreen({ active, type: first = null, onClose }: { active: b
 
 /** The choice of a type. The chips are wider than a phone: the one chosen, also from an app's Browse in Files, is brought into view. */
 function TypeChips({ type, onType }: { type: string | null; onType: (t: string | null) => void }) {
+  const home = isHome(usePlace()?.id), types = TYPES.filter((t) => !home || fileType(t)?.roots.includes("home"));
   const row = useRef<ScrollView>(null), places = useRef(new Map<string | null, number>());
   const reveal = () => { const x = places.current.get(type); if (x !== undefined) row.current?.scrollTo({ x: Math.max(0, x - 56), animated: false }); };
   useEffect(reveal, [type]);
   return (
     <ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" onContentSizeChange={reveal} contentContainerStyle={{ gap: 8, paddingHorizontal: 16, paddingVertical: 12 }}>
-      {[null, ...TYPES].map((t) => (
+      {[null, ...types].map((t) => (
         <View key={t ?? "all"} onLayout={(e) => { places.current.set(t, e.nativeEvent.layout.x); if (t === type) reveal(); }}>
           <Chip label={t ? kindOf(t).plural : "All files"} icon={t ? kindOf(t).glyph : "folder"} check={false} selected={type === t} onPress={() => onType(t)} />
         </View>
@@ -84,7 +87,7 @@ function TypeChips({ type, onType }: { type: string | null; onType: (t: string |
 
 /** One place: the top level (with the choice of a type), a folder or a collection. */
 function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf; active: boolean; type: string | null; onType?: (t: string | null) => void; here: FileRec | null; back?: () => void; open: (f: FileRec, list?: string[]) => void }) {
-  const project = useProject();
+  const project = usePlace();
   const [view, setView] = useListView("files");
   const [mode, setMode] = useMode(type);
   const refresh = useLibraryRefresh();
@@ -94,9 +97,9 @@ function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf
   const flat = mode === "all" && !here;
   const items = listed(shelf.files, { folder: here?.id ?? null, type, flat, matches: search.q ? shelf.matches(search.q) : null, order: shelf.names.order });
   const photos = items.filter((f) => f.type === "photo").map((f) => f.id);
-  const sub = !here ? project?.name : shelf.names.line(here, here.type === "collection" ? `Collection · ${countOf(shelf.photos(here.id).length, "photo")}` : kind ? `Folder · ${kind.plural}` : isDefaultFolder(here.fixed) ? "Default folder" : "Folder");
+  const head = usePlaceHead(), sub = !here ? undefined : shelf.names.line(here, here.type === "collection" ? `Collection · ${countOf(shelf.photos(here.id).length, "photo")}` : kind ? `Folder · ${kind.plural}` : isDefaultFolder(here.fixed) ? "Default folder" : "Folder");
   return (
-    <Screen scroll={false} header={<Header title={here ? shelf.names.label(here) : "Files"} sub={sub} onBack={back}
+    <Screen scroll={false} header={<Header title={here ? shelf.names.label(here) : "Files"} sub={sub} place={here ? undefined : head} onBack={back}
       actions={[(!type || type === "photo") && { icon: "upload", label: "Import from the phone", onPress: () => { if (project) void importPictures(project.id, here?.id); } }, search.action, viewAction(view, setView)]} />}>
       {search.field}
       <Listing items={items} shelf={shelf} view={view} query={search.q} typed={!type || type === "photo"} where={flat || !!search.q} here={here?.id} refresh={refresh}
@@ -111,4 +114,4 @@ function Place({ shelf, active, type, onType, here, back, open }: { shelf: Shelf
   );
 }
 
-registerApp({ id: "files", label: "Files", icon: TYPE_GLYPHS.folder, needsProject: true, Screen: FilesScreen });
+registerApp({ id: "files", label: "Files", icon: TYPE_GLYPHS.folder, lives: "place", Screen: FilesScreen });

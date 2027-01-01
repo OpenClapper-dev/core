@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { ApiError, signIn } from "../api";
-import { createProject, activeProject, projects as projectStore } from "../projects";
+import { isHome } from "../place";
+import { activePlace, createProject, HOME_ENTRY, projects as projectStore, type ProjectEntry } from "../projects";
 import { ActionBar, Banner, Button, Header, Hint, Input, ListRow, makeStyles, Mark, PasswordInput, SectionLabel, Sheet, type } from "../ui";
 import { useBack } from "./back";
 
@@ -61,34 +62,51 @@ export function LoginForm({ onDone, onCancel }: { onDone: () => void; onCancel: 
   );
 }
 
-/** The projects to choose from, and a new one (works offline and without an account). */
-export function ProjectList({ onPicked }: { onPicked?: () => void }) {
+/** What one should know of a project before going there. */
+const about = (p: ProjectEntry) => (p.refused ? `Not made: ${p.refused}` : !p.synced ? "Not on the server yet" : p.role === "viewer" ? "You can only look" : undefined);
+
+/** The places to choose from: Home, the projects, and a new one (works offline and without an account). `onNew`: where the list stands in a sheet already, which makes room for the new project's. */
+export function ProjectList({ onPicked, onNew }: { onPicked?: () => void; onNew?: () => void }) {
   const list = projectStore.use();
-  const active = activeProject.use();
-  const [naming, setNaming] = useState<string | null>(null);
+  const active = activePlace.use();
+  const [naming, setNaming] = useState(false);
+  const go = (id: string) => { activePlace.set(id); onPicked?.(); };
   return (
     <>
-      {list.map((p) => <ListRow key={p.id} icon="reel" title={p.name} meta={p.synced ? undefined : "Not on the server yet"} selected={p.id === active} trailing={null} onPress={() => { activeProject.set(p.id); onPicked?.(); }} />)}
-      <ListRow icon="plus" title="New project" meta="Also works offline" trailing={null} onPress={() => setNaming("")} />
-      <Sheet visible={naming !== null} title="New project" onClose={() => setNaming(null)} doneLabel="Create" onDone={() => { if (naming?.trim()) { createProject(naming); setNaming(null); onPicked?.(); } }}>
-        <SectionLabel>Name</SectionLabel>
-        <Input value={naming ?? ""} onChangeText={setNaming} autoFocus returnKeyType="done" onSubmitEditing={() => { if (naming?.trim()) { createProject(naming); setNaming(null); onPicked?.(); } }} />
-        <Hint>Created on the server once this device is online. If a project of that name exists there, its photos go into that one.</Hint>
-      </Sheet>
+      <ListRow icon="home" title="Home" meta="Yours alone" selected={isHome(active)} trailing={null} onPress={() => go(HOME_ENTRY.id)} />
+      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}><SectionLabel>Projects</SectionLabel></View>
+      {!list.length && <View style={{ paddingHorizontal: 16, paddingBottom: 8 }}><Hint>No project yet. One that somebody adds you to shows here by itself.</Hint></View>}
+      {list.map((p) => <ListRow key={p.id} icon="reel" title={p.name} meta={about(p)} selected={p.id === active} trailing={null} onPress={() => go(p.id)} />)}
+      <ListRow icon="plus" title="New project" meta="Also works offline" trailing={null} onPress={onNew ?? (() => setNaming(true))} />
+      {!onNew && <NewProjectSheet visible={naming} onClose={() => setNaming(false)} onMade={onPicked} />}
     </>
   );
 }
 
-/** Shown in place of an app that works inside a project while none is chosen. Settings stays reachable. */
-export function ProjectGate({ app }: { app: string }) {
+/** The name of a new project; made, it is the place one is in. */
+export function NewProjectSheet({ visible, onClose, onMade }: { visible: boolean; onClose: () => void; onMade?: () => void }) {
+  const [name, setName] = useState("");
+  const close = () => { setName(""); onClose(); };
+  const make = () => { if (!name.trim()) return; createProject(name); close(); onMade?.(); };
+  return (
+    <Sheet visible={visible} title="New project" onClose={close} doneLabel="Create" onDone={make}>
+      <SectionLabel>Name</SectionLabel>
+      <Input value={name} onChangeText={setName} autoFocus returnKeyType="done" onSubmitEditing={make} />
+      <Hint>Created on the server once this device is online. If you are in a project of that name there, its photos go into that one.</Hint>
+    </Sheet>
+  );
+}
+
+/** Shown instead of an app that works in a place while none is chosen. Settings stays reachable. */
+export function PlaceGate({ app }: { app: string }) {
   const s = useStyles();
   return (
     <View style={s.root}>
       <Header title={app} />
       <ScrollView>
         <View style={s.body}>
-          <Text style={s.title}>Choose a project</Text>
-          <Text style={s.text}>{app} works inside a project.</Text>
+          <Text style={s.title}>Where to?</Text>
+          <Text style={s.text}>Home is yours alone. A project is shared with everyone in it.</Text>
         </View>
         <ProjectList />
       </ScrollView>

@@ -7,6 +7,7 @@ import { log } from "./log";
 import { checkByClock, checkServer, isOnline, onOnlineChange } from "./net";
 import { flush } from "./outbox/outbox";
 import { prefsHeard, syncPrefs } from "./prefs";
+import { syncFeatures } from "./features";
 import { syncProjects } from "./projects";
 
 /**
@@ -25,7 +26,7 @@ export function syncAll(): Promise<void> {
   if (running) return running;
   running = (async () => {
     if (!(await reach())) return;
-    await syncProjects();
+    await Promise.all([syncProjects(), syncFeatures()]);
     await Promise.all([syncPrefs(), syncDevice()]);
     await flush();
     for (const s of steps) { try { await s(); } catch (e) { log("warn", "sync step failed", e); } }

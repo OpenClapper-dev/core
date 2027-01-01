@@ -5,6 +5,8 @@ import { readExif, readoutOf, takenAt, uprightSize, type Exif } from "@openclapp
 import { device } from "../device";
 import type { Lens } from "../lenses";
 import { log } from "../log";
+import { signedInUserId } from "../auth";
+import { rootAt } from "../place";
 import { defaultPlaceOf } from "./library";
 import { enqueue, queueFile } from "./queue";
 
@@ -57,7 +59,7 @@ function checkEquivalent(lens: Lens | null, exif: Exif) {
 
 /** A photo just taken: the camera's JPEG, its size as delivered, the lens it was taken with. */
 /** `more`: the folder or collection it goes into (collection mode, the folder for new photos) and the frame on the screen as a fact. */
-export async function addCapture(projectId: string, jpeg: Uint8Array, size: { width: number; height: number }, lens: Lens | null, more: { container?: string; frame?: Record<string, unknown> | null } = {}): Promise<string> {
+export async function addCapture(place: string, jpeg: Uint8Array, size: { width: number; height: number }, lens: Lens | null, more: { container?: string; frame?: Record<string, unknown> | null } = {}): Promise<string> {
   const id = randomUUID();
   const original = queueFile(`${id}-original.jpg`);
   original.write(jpeg);
@@ -67,11 +69,12 @@ export async function addCapture(projectId: string, jpeg: Uint8Array, size: { wi
   const readout = readoutOf(exif);
   enqueue({
     id, original: original.name, preview: d.preview, thumbnail: d.thumbnail, step: "meta", rejections: 0, stuck: false, error: null, added: new Date().toISOString(),
+    user: signedInUserId(),
     meta: {
-      project_id: projectId, origin: "capture", media_type: "image/jpeg", taken_at: new Date().toISOString(), width: d.upright.width, height: d.upright.height,
+      ...rootAt(place), origin: "capture", media_type: "image/jpeg", taken_at: new Date().toISOString(), width: d.upright.width, height: d.upright.height,
       // No name: the server gives one from the project's naming pattern when the photo arrives.
       // Without one it goes to Photos, here or, while the phone does not know that folder, on the server.
-      container: more.container ?? defaultPlaceOf(projectId, "photo"), exif,
+      container: more.container ?? defaultPlaceOf(place, "photo"), exif,
       ...(more.frame ? { frame: more.frame } : {}),
       readout: { ...readout, ...(lens ? { lens: `${lens.name}${lens.focal35 ? ` · ${lens.focal35} mm` : ""}` } : {}) },
       device_id: device.get().file?.id ?? null,
@@ -84,7 +87,7 @@ const EXT: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "
 const TYPE_OF: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heic" };
 
 /** Pictures from the phone's gallery or files: the same pipeline, with their own time and no device. */
-export async function addImports(projectId: string, picked: { uri: string; name: string; mimeType?: string | null; lastModified?: number | null }[], container: string | undefined = defaultPlaceOf(projectId, "photo")): Promise<{ added: number; failed: string[] }> {
+export async function addImports(place: string, picked: { uri: string; name: string; mimeType?: string | null; lastModified?: number | null }[], container: string | undefined = defaultPlaceOf(place, "photo")): Promise<{ added: number; failed: string[] }> {
   let added = 0;
   const failed: string[] = [];
   for (const a of picked) {
@@ -99,8 +102,9 @@ export async function addImports(projectId: string, picked: { uri: string; name:
       const d = await derivatives(id, original, await sizeOf(original.uri, exif));
       enqueue({
         id, original: original.name, preview: d.preview, thumbnail: d.thumbnail, step: "meta", rejections: 0, stuck: false, error: null, added: new Date().toISOString(),
+        user: signedInUserId(),
         meta: {
-          project_id: projectId, origin: "import", media_type: type, width: d.upright.width, height: d.upright.height,
+          ...rootAt(place), origin: "import", media_type: type, width: d.upright.width, height: d.upright.height,
           taken_at: takenAt(exif) ?? (a.lastModified ? new Date(a.lastModified).toISOString() : new Date().toISOString()),
           ...(a.name.replace(/\.[^.]+$/, "").trim() ? { name: a.name.replace(/\.[^.]+$/, "").trim().slice(0, 120) } : {}), container, exif, readout: readoutOf(exif), device_id: null,
         },

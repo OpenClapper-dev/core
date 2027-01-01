@@ -4,6 +4,7 @@ import { ApiError, binFiles, canCall, getFile, isRejection, listFiles, moveFiles
 import { signedInUserId } from "../auth";
 import { kv } from "../kv";
 import { log } from "../log";
+import { placeOf } from "../place";
 import { onProjectRemap, projects } from "../projects";
 import { openApp } from "../shell/nav";
 import { persisted } from "../store";
@@ -66,7 +67,7 @@ export const setDefaultPlace = (of: typeof defaultPlace) => { defaultPlace = of;
  * there). Without a container it starts in its type's default folder (#746); while the phone does not know that one, the server puts it there.
  */
 export function make(where: { project_id: string } | { home: true }, type: string, given: Make["file"] = {}): FileRec {
-  const at = "project_id" in where && given.container === undefined && !given.internal_of ? defaultPlace(where.project_id, type) : undefined, file = at ? { ...given, container: at } : given;
+  const at = given.container === undefined && !given.internal_of ? defaultPlace(placeOf(where), type) : undefined, file = at ? { ...given, container: at } : given;
   const id = randomUUID(), label = fileType(type)?.label.toLowerCase() ?? type;
   const op = { ...common({ id, type, name: file.name ?? `New ${label}`, project_id: "project_id" in where ? where.project_id : null }), file };
   store.set((ops) => addMake(ops, op));
@@ -257,7 +258,7 @@ async function sendEdit(op: Edit, s: Sender | undefined) {
 
 /** Many files into one place in one request (photos into a new collection). */
 async function sendMoves(ops: Edit[]) {
-  const root = ops[0].root as { project_id: string }, to = ops[0].fields.container.to as string | null;
+  const root = ops[0].root, to = ops[0].fields.container.to as string | null;
   /** Out of the outbox; one that was moved on meanwhile goes on from here. */
   const moved = (op: Edit) => store.set((all) => all.flatMap((o): Op[] => (o.n !== op.n || o.kind !== "edit" ? [o] : o.fields.container.to !== to ? [{ ...o, fields: { ...o.fields, container: { from: to, to: o.fields.container.to } } }] : withoutFields([o], o.n, ["container"]))));
   const there = new Map((await listFiles(root, { type: [...new Set(ops.map((o) => o.type))].join(), values: true, refs: true })).map((f) => [f.id, f])), go: { op: Edit; now: FileRec }[] = [];

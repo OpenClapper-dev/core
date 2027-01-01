@@ -26,6 +26,15 @@ Devices, Camera layouts, Remotes (while the project has Hardware on) and **Your 
 
 In a project Settings has the project's pages and the entry **Your settings**, which opens one's own in a window of its own. At home it has You (Appearance, Files, Taskbar, Account, Shortcuts, About), the workspaces and All projects. A link to a page opens the window its scope has where one is.
 
+## On the phone and the tablet
+
+Home is the first of the [places](phone-app.md#shell-appsmobileapptsx-srcshell), and the tabs go by the place.
+
+- **The camera works at home**: photos go to Home › Photos, with collections, folders, the day's folder and frames as in a project. Its readout names the place and leads to the others. Where one may only look it takes no photo and says why.
+- **Frames**: the sheet lists "This project's" presets and "Yours"; at home yours only. A photo taken in a project with one of yours puts a copy of the preset into the project, once ([optics](optics.md)). Presets are made in the Studio.
+- **What waits is one account's**: photos taken at home, and what is made there, go only to the home of the account they were made with; made before anyone signed in, to whoever signs in first. Another account on the same device sees none of it.
+- Devices, camera layouts and remotes have pages of their own there, so Files at home leaves their folders out.
+
 ## Files
 
 Files shows the place one is in. Settings › Files can show Home under a project's folders; a home file opened from there opens at home, after asking. In Search the home's files are found in a project only then.

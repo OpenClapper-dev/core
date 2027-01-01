@@ -1,7 +1,8 @@
 import { useEffect } from "react";
-import { useCanCall } from "../api";
+import { rootQuery, useCanCall } from "../api";
 import { followRoot } from "../liveRoot";
-import { useProject } from "../projects";
+import { rootAt } from "../place";
+import { usePlace } from "../projects";
 import { loadLibrary, rereadFile } from "./library";
 
 /**
@@ -11,9 +12,9 @@ import { loadLibrary, rereadFile } from "./library";
  * are opened.
  */
 export function useLiveProject(on: boolean) {
-  const id = useProject()?.id, online = useCanCall();
+  const id = usePlace()?.id, online = useCanCall();
   useEffect(() => {
     if (!on || !id || !online) return;
-    return followRoot(`project_id=${id}`, (files) => { if (!files) void loadLibrary(); else for (const x of files) void rereadFile(x); }).stop;
+    return followRoot(rootQuery(rootAt(id)), (files) => { if (!files) void loadLibrary(); else for (const x of files) void rereadFile(x); }).stop;
   }, [on, id, online]);
 }

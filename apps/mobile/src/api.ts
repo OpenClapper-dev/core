@@ -1,3 +1,4 @@
+import type { Root } from "./place";
 import { useSyncExternalStore } from "react";
 import { File, UploadType } from "expo-file-system";
 import { getSession, getToken, onAuthChange, setSession } from "./auth";
@@ -110,12 +111,12 @@ export async function signOut(): Promise<void> {
   if (session && isConfigured) await wire((signal) => fetch(`${API_URL}/api/auth/logout`, { signal, method: "POST", headers: { Authorization: `Bearer ${session.token}` } })).catch(() => {});
 }
 
-export interface Me { user: { id: string; email: string; name: string }; workspaces: { id: string; name: string; role: string; personal: boolean }[] }
+export interface Me { user: { id: string; email: string; name: string }; /** What the account was given (#748; docs/features/accounts.md, "Features"). */ features?: string[]; workspaces: { id: string; name: string; role: string; personal: boolean }[] }
 export const me = () => call<Me>("/api/me");
 
 // ---------- Projects ----------
 
-export interface Project { id: string; name: string; workspace_id: string; created_at: string; updated_at: string; file_count: number; extensions?: string[] }
+export interface Project { id: string; name: string; workspace_id: string; created_at: string; updated_at: string; file_count: number; extensions?: string[]; role?: string }
 export const listProjects = () => call<{ projects: Project[] }>("/api/projects").then((r) => r.projects);
 /** A new project (or a rename). A name taken in the workspace is a 409 with `existing_id`. */
 export const putProject = (id: string, name: string) => call<{ project: Project }>(`/api/projects/${id}`, { method: "PUT", body: { name } });
@@ -149,8 +150,8 @@ export interface FileRec {
   /** Made on this phone, and the server does not have it yet (outbox/outbox.ts). */
   unsent?: boolean;
 }
-export type Root = { project_id: string } | { home: true };
-const rootQuery = (r: Root) => ("home" in r ? "home=1" : `project_id=${encodeURIComponent(r.project_id)}`);
+export type { Root };
+export const rootQuery = (r: Root) => ("home" in r ? "home=1" : `project_id=${encodeURIComponent(r.project_id)}`);
 
 /** The live files of a root, every page of them. */
 export async function listFiles(root: Root, q: { type?: string; container?: string; body?: boolean; values?: boolean; refs?: boolean; internal?: boolean } = {}): Promise<FileRec[]> {
@@ -185,7 +186,7 @@ export const binFiles = (ids: string[]) => call<unknown>("/api/files/bin", { met
 
 export type ImageSize = "thumbnail" | "preview" | "original";
 export interface PhotoMeta {
-  project_id: string; origin: "capture" | "import"; media_type?: string; taken_at?: string; width: number; height: number;
+  project_id?: string; /** Into the account's home instead (#748). */ home?: true; origin: "capture" | "import"; media_type?: string; taken_at?: string; width: number; height: number;
   name?: string; container?: string | null; exif?: Record<string, unknown>; readout?: Record<string, string>; device_id?: string | null;
   /** The frame on the screen when it was taken (a fact of the photo). */
   frame?: Record<string, unknown>;

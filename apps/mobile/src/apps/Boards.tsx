@@ -9,4 +9,4 @@ import { registerApp } from "./registry";
  */
 const empty = () => emptyBoard() as unknown as Record<string, unknown>;
 const Boards = ({ active }: { active: boolean }) => <StartScreen type="board" body={empty} active={active} />;
-registerApp({ id: "board", label: "Board", icon: TYPE_GLYPHS.board, needsProject: true, Screen: Boards });
+registerApp({ id: "board", label: "Board", icon: TYPE_GLYPHS.board, lives: "place", Screen: Boards });
