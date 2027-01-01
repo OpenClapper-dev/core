@@ -199,9 +199,9 @@ export const undoBreakdown = (id: string, breakdown: string) => send<{ breakdown
 
 export interface Lock { by: string; until: string }
 /** Takes or renews the edit lock for an editing window; null when someone else holds it (with who). */
-export async function takeLock(id: string, holder: string, takeOver = false): Promise<{ ok: true; lock: Lock } | { ok: false; lock: Lock }> {
-  try { return { ok: true, lock: (await send<{ lock: Lock }>("POST", `/api/files/${id}/lock`, { holder, ...(takeOver ? { take_over: true } : {}) })).lock }; }
-  catch (e) { if (e instanceof ApiError && e.status === 423) return { ok: false, lock: e.body.lock as Lock }; throw e; }
+export async function takeLock(id: string, holder: string, takeOver = false): Promise<{ ok: boolean; /** It was this window's until now, without a gap in which somebody else could edit. */ renewed: boolean; lock: Lock }> {
+  try { return { ok: true, ...(await send<{ lock: Lock; renewed: boolean }>("POST", `/api/files/${id}/lock`, { holder, ...(takeOver ? { take_over: true } : {}) })) }; }
+  catch (e) { if (e instanceof ApiError && e.status === 423) return { ok: false, renewed: false, lock: e.body.lock as Lock }; throw e; }
 }
 /** Lets go of the lock; sent with keepalive so it also goes out while the page closes. */
 export const releaseLock = (id: string, holder: string) =>

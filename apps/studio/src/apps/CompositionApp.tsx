@@ -88,7 +88,7 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
   const hist = useRef<History<AnyBody> | null>(null), history = (hist.current ??= new History<AnyBody>());
   const [remote, setRemote] = useState<Draft | null>(null), [saved, setSaved] = useState<SavedState>("saved");
   const page = useRef<Document | null>(null), waits = useRef<{ save?: ReturnType<typeof setTimeout>; picture?: ReturnType<typeof setTimeout> }>({}), under = useRef<Promise<unknown>>(Promise.resolve());
-  const lock = useEditLock(f, nameOf, (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => flush(),
+  const lock = useEditLock(f, nameOf, () => ({ body: latest.current, refs: compositionRefs(latest.current) as { kind: string; to: string }[] }), (x) => { history.clear(); show(bodyOf(x)); setRemote(null); }, () => flush(),
     { realtime: liveNow === "realtime", onRemote: (d) => show(bodyOf({ type: f.type, body: d.partial && isInstance(d.body) === isInstance(latest.current) ? { ...d.body, ...(latest.current.ext ? { ext: latest.current.ext } : {}) } : d.body })), onDraft: setRemote });
   const failed = (e: unknown) => { if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e); };
   const inTurn = (fn: () => Promise<void>) => (under.current = (api.goingAway() ? Promise.resolve() : under.current).then(fn));
@@ -96,13 +96,12 @@ function Editing({ f, files, bin, projectId, active, close }: { f: FileRec; file
     clearTimeout(waits.current.save); waits.current.save = undefined;
     return inTurn(async () => {
       if (!lock.held()) return;
-      const b = latest.current;
       setSaved("saving");
       try {
-        await store.saveFile(f.id, { body: b, refs: compositionRefs(b) as { kind: string; to: string }[] }, lock.holder);
+        await lock.save();
         setSaved(waits.current.save ? "changed" : "saved");
         void store.loadFiles(root, [f.id]);
-      } catch (e) { setSaved("unsaved"); failed(e); }
+      } catch (e) { setSaved("unsaved"); toastError(e); }
     });
   };
   const picture = () => {

@@ -89,7 +89,7 @@ export function ShotView({ win, resource, projectId, setTitle, setRoute, focused
 function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: FileRec[]; bin: FileRec[]; projectId: string; active: boolean }) {
   const shot = f.type === "shot", person = f.type === "person", kind = kindOf(f.type), clipMs = usePrefs().clipHoldMs;
   const lockRef = useRef<EditLock | null>(null);
-  const { doc, change, flush: flushDoc, reset } = useDoc(f, shot ? lockRef : undefined);
+  const { doc, change, flush: flushDoc, reset, mine } = useDoc(f, shot ? lockRef : undefined);
   const map = useMemo(() => new Map([...bin, ...files].map((x) => [x.id, x])), [files, bin]);
   const world = useMemo(() => worldOf(files, map), [files, map]);
   const contentRefs = doc.content.map((to) => ({ kind: "content", to, data: null }));
@@ -105,7 +105,7 @@ function ShotWindow({ f, files, bin, projectId, active }: { f: FileRec; files: F
   // A shot is edited by one window at a time (one lock per file, whichever window edits it), its progressions under the
   // same lock; others watch.
   const flushing = useRef<() => Promise<unknown>>(async () => {});
-  const lock = useEditLock(f, nameOf, (x) => { reset(x); void store.loadRoot(placeRoot(projectId)); }, () => flushing.current(), { off: !shot, realtime: liveNow === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
+  const lock = useEditLock(f, nameOf, mine, (x) => { reset(x); void store.loadRoot(placeRoot(projectId)); }, () => flushing.current(), { off: !shot, realtime: liveNow === "realtime", onRemote: (d) => reset({ body: d.body, refs: d.refs as FileRec["refs"] }) });
   lockRef.current = lock;
   const readonly = shot && !lock.editing;
   const tracks = useTracksDoc(progFile, projectId, world, lockRef, shot && lock.editing);

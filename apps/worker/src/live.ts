@@ -14,7 +14,7 @@ import type { Ctx, Env } from "./index.ts";
  * still go to D1 through the lock, a viewer that connects reads the sketch from the API, and the room
  * sleeps (hibernation) between messages.
  *
- * Editor → room: `{ type: "doc", body, base?, refs? }` (the file after a change, throttled by the editor),
+ * Editor → room: `{ type: "doc", body, refs? }` (the file after a change, throttled by the editor),
  * `{ type: "draft", draft }` (a stroke being drawn; null when it ends), `{ type: "held" }` (after each renewal),
  * `{ type: "saved" }` (after a save, when the sketch was too large to send).
  * Room → viewers: the same `doc`, `draft` and `saved`, and `{ type: "editor", by, until?, holder? }` when an editor
@@ -202,15 +202,15 @@ export class LiveRoom extends DurableObject<Env> {
     if (ws.readyState !== WebSocket.OPEN) return;
     const text = typeof raw === "string" ? raw : new TextDecoder().decode(raw);
     if (text.length > MAX_LIVE_BYTES) return;
-    let msg: { type?: unknown; body?: unknown; base?: unknown; refs?: unknown; draft?: unknown };
+    let msg: { type?: unknown; body?: unknown; refs?: unknown; draft?: unknown };
     try { msg = JSON.parse(text) as typeof msg; } catch { return; }
     // The room checks the shape only: what a viewer shows is drawn by the editor's own code, and nothing is stored.
-    if (msg.type === "doc" && msg.body && typeof msg.body === "object" && (msg.base === undefined || msg.base === null || typeof msg.base === "string") && (msg.refs === undefined || Array.isArray(msg.refs))) {
+    if (msg.type === "doc" && msg.body && typeof msg.body === "object" && (msg.refs === undefined || Array.isArray(msg.refs))) {
       const who = ws.deserializeAttachment() as Who, body = msg.body as Body, type = who.type ?? "";
       // An editor who does not see all of a composition sends it without the rest (`partial`): who has that keeps what they show of it.
       const partial = isCompositionType(type) && shutFor(who.features) ? { partial: true } : {};
       const refs = msg.refs as unknown[] | undefined, open = refs && (await this.openRefs(refs));
-      this.send("viewer", (shut) => ({ type: "doc", body: withoutShut(type, body, shut), ...partial, ...(msg.base !== undefined ? { base: msg.base } : {}), ...(refs ? { refs: shut ? open : refs } : {}) }));
+      this.send("viewer", (shut) => ({ type: "doc", body: withoutShut(type, body, shut), ...partial, ...(refs ? { refs: shut ? open : refs } : {}) }));
     }
     else if (msg.type === "draft" && (msg.draft === null || typeof msg.draft === "object")) this.send("viewer", { type: "draft", draft: msg.draft });
     else if (msg.type === "saved") this.send("viewer", { type: "saved" });

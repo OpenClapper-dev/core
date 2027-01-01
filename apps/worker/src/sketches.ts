@@ -132,8 +132,10 @@ export async function copyRenders(env: Env, ids: ReadonlyMap<string, string>): P
 
 export function registerSketchRoutes(r: Router<Ctx>) {
   /**
-   * Take or renew the edit lock: JSON { holder, take_over? } → { lock: { by, until } }. Taken when nobody holds
-   * it, it ran out, or the same window holds it; else `423` with who has it. `take_over` also takes it from
+   * Take or renew the edit lock: JSON { holder, take_over? } → { lock: { by, until }, renewed }. Taken when nobody
+   * holds it, it ran out, or the same window holds it; else `423` with who has it. `renewed`: this window held it until now.
+   * False for one that ran out and is asked for again: somebody may have edited in between, so the window reads the file
+   * before it saves (#775). `take_over` also takes it from
    * another window of the same person (#556: one left open somewhere); never from someone else.
    */
   r.on("POST", "/api/files/:id/lock", async (ctx, { id }) => {
@@ -145,15 +147,17 @@ export function registerSketchRoutes(r: Router<Ctx>) {
     const holder = readHolder(b.holder);
     const takeOver = b.take_over === true ? 1 : 0;
     const until = new Date(Date.now() + LOCK_MS).toISOString();
-    // One statement takes it only if free, run out or ours: two windows asking at once cannot both win.
-    const took = await env.DB.prepare(
-      `UPDATE files SET lock_by = ?2, lock_holder = ?3, lock_until = ?4
-       WHERE id = ?1 AND (lock_until IS NULL OR lock_until <= ?5 OR (lock_by = ?2 AND (lock_holder = ?3 OR ?6 = 1)))`,
-    ).bind(f.id, tenant.userId, holder, until, now(), takeOver).run();
+    // A lock that is still this window's is renewed; else one statement takes it only if free, run out or ours: two windows
+    // asking at once cannot both win.
+    const at = now(), set = "UPDATE files SET lock_by = ?2, lock_holder = ?3, lock_until = ?4 WHERE id = ?1 AND";
+    const [kept, took] = await env.DB.batch([
+      env.DB.prepare(`${set} lock_by = ?2 AND lock_holder = ?3 AND lock_until > ?5`).bind(f.id, tenant.userId, holder, until, at),
+      env.DB.prepare(`${set} (lock_until IS NULL OR lock_until <= ?5 OR (lock_by = ?2 AND (lock_holder = ?3 OR ?6 = 1)))`).bind(f.id, tenant.userId, holder, until, at, takeOver),
+    ]);
     const row = await env.DB.prepare("SELECT lock_by, lock_until FROM files WHERE id = ?1").bind(f.id).first<{ lock_by: string; lock_until: string }>();
     if (!took.meta.changes) return json({ error: "someone else is editing this file", lock: { by: row!.lock_by, until: row!.lock_until } }, 423);
     await tellRoom(env, f.id, { type: "lock", by: row!.lock_by, until: row!.lock_until, holder });
-    return json({ lock: { by: row!.lock_by, until: row!.lock_until } });
+    return json({ lock: { by: row!.lock_by, until: row!.lock_until }, renewed: kept.meta.changes > 0 });
   });
 
   /** Let go of the lock: JSON { holder }. Only its holder can; anyone else's call changes nothing. Always `204`. */

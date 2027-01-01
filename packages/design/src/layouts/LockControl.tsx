@@ -23,7 +23,7 @@ export function LockControl({ what, editing, by, onStop, onEdit, onTakeOver }: L
       <Icon name="eye" size={14} />
       <span>{own ? "Editing in another window of yours" : by ? `${by} is editing` : "Nobody is editing"}</span>
       {own && onTakeOver
-        ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and loses what it has not saved yet" onClick={onTakeOver}>Take over</Button>
+        ? <Button size="sm" variant="primary" icon="edit" title="Edit here: the other window stops editing and offers what it had not saved yet" onClick={onTakeOver}>Take over</Button>
         : <Button size="sm" variant="primary" icon="edit" disabled={!!by} title={by ? `Only one can edit a ${what} at a time` : `Edit the ${what}: others see it read-only meanwhile`} onClick={onEdit}>Edit</Button>}
     </span>
   );

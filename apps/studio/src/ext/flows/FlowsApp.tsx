@@ -13,7 +13,6 @@ import { DrawInspector, DrawLayers, freeOf, History, newId as newDrawId, toEdit,
 import { detached, roomOf, seated } from "@openclapper/model";
 import { CATALOGUE, fixtureKind, groupsGlance, modelOf, type HardwareBody } from "@openclapper/ext-hardware";
 import { groupPlace, groupsForComposition, ownGroups, type CompGroup, adopt, changeLive, detachPlaced, driven, flowClaim, flowRefs, FLOW_TRACKS_MAX, handOver, isLit, LIGHTS_PART, lightsForComposition, liveBody, muteAll, placedIn, placedLights, programmed, tracksFrom, type CompLight, addKeyframe as addKeyframeTo, batchOffer, shiftIntensity, silences, widgetState, copyStage, resizeStage, emptyStage, nextStageName, setLock, stageOf, STAGES_MAX, STAGE_DRAW_COLOUR, STAGE_NAME_MAX, stageScale, withoutLight, FlowPlayer, FLOW_MAX_MS, fmtClock, fmtSeconds, inFade, LEVEL_STEPS, moveKeyframes, setKeyframe, setMargin, setRun, snap, SNAP_MS, START_KEYFRAME, revisionOf, startKeyframe, TRACK_COLORS, addGroup, groupsWithout, groupTracks, moveTracks, removeGroup, renameGroup, setTrackGroup, type Flow, type FlowBody, type FlowMarker, type FlowTrack, type FlowStage, type Keyframe, type LevelStep, type SendLight } from "@openclapper/ext-flows";
-import * as api from "../../api";
 import type { FileRec } from "../../api";
 import type { AppProps } from "../../apps/registry";
 import { StartScreen } from "../../apps/StartScreen";
@@ -111,20 +110,20 @@ function FlowEditor({ f, files, bin, projectId, winId, active, close }: { f: Fil
   const hist = useRef<History<FlowBody> | null>(null);
   const history = (hist.current ??= new History<FlowBody>());
   const [status, setStatus] = useState<SavedState>("saved");
-  const lock = useEditLock(f, nameOf, (x) => { const b = bodyOf(x); latest.current = b; setKept(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
+  const lock = useEditLock(f, nameOf, () => ({ body: latest.current, refs: flowRefs(latest.current) as { kind: string; to: string }[] }), (x) => { const b = bodyOf(x); latest.current = b; setKept(b); history.clear(); }, () => { if (pending.current) { clearTimeout(pending.current); return save(); } },
     { realtime: liveNow === "realtime", onRemote: (d) => { const b = { ...bodyOf(f), ...(d.body as Partial<FlowBody>) }; latest.current = b; setKept(b); } });
   async function save(): Promise<string | null> {
     pending.current = null;
     if (!lock.held()) return null;
     setStatus("saving");
     try {
-      const rec = await store.saveFile(f.id, { body: latest.current, refs: flowRefs(latest.current) as { kind: string; to: string }[] }, lock.holder);
+      const rec = await lock.save();
       setStatus(pending.current ? "changed" : "saved");
       void store.loadFiles(placeRoot(projectId), [f.id]);
-      return rec.updated_at ?? null;
+      return rec?.updated_at ?? null;
     } catch (e) {
       setStatus("unsaved");
-      if (e instanceof api.ApiError && e.status === 423) lock.lost(); else toastError(e);
+      toastError(e);
       return null;
     }
   }
