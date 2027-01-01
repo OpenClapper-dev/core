@@ -179,6 +179,20 @@ export function allowedOptions(def: PropertyDef, parent?: unknown): ChoiceOption
   return all.filter((o) => ok.has(o.id));
 }
 
+/** A value set on a file with what it takes along: the choices that depend on it, and on those, lose what no longer fits. What a client shows before the server answers, which does the same. */
+export function withDependents(defs: readonly { id: string; def: PropertyDef }[], values: Readonly<Record<string, unknown>>, id: string, value: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = { [id]: value };
+  for (const at = [id]; at.length;) {
+    const parent = at.pop()!;
+    for (const d of defs) {
+      if (d.def.dependsOn?.property !== parent || d.id in out || isEmptyValue(values[d.id])) continue;
+      const fit = fitValue(d.def, values[d.id], out[parent]);
+      if (JSON.stringify(fit) !== JSON.stringify(values[d.id])) { out[d.id] = fit; at.push(d.id); }
+    }
+  }
+  return out;
+}
+
 /** An empty value: no row. */
 export const isEmptyValue = (v: unknown) => v === null || v === undefined || v === "" || (Array.isArray(v) && v.length === 0);
 

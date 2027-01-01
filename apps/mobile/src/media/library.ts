@@ -83,7 +83,7 @@ const dropFile = (project: string, id: string) => storeOf(project).set((l) => (l
 onSettled((op, file) => { if (file && !file.deleted_at) takeFile(file); else dropFile(placeOf(op.root), op.id); });
 
 /** The types the library holds whole, which `GET /api/files/:id` can replace one by one (the others are kept without their bodies). */
-const WHOLE = ["shot", "set", "location", "progression", "shotlist", "composition", "template", "flow"];
+const WHOLE = ["shot", "set", "location", "person", "progression", "shotlist", "composition", "template", "flow"];
 /** Reads a file again that was changed elsewhere (live.ts); one the library does not know brings the whole library. */
 export async function rereadFile(id: string): Promise<void> {
   const had = libraryFile(id);

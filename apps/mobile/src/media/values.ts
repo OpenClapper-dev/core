@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { definitionsAmong, propertyReader, shownAsAmong, type PropertyReader } from "@openclapper/model";
 import type { FileRec } from "../api";
-import { edit, useLibraryMap, useProjectFiles } from "./library";
+import { useLibraryMap, useProjectFiles } from "./library";
 
 /**
  * Property values on the phone (docs/features/properties.md): read from the files as they are shown, so a value set here
@@ -9,7 +9,6 @@ import { edit, useLibraryMap, useProjectFiles } from "./library";
  * property changed meanwhile) stays here and is listed under Settings › Changes.
  */
 export const useValues = (id: string): Record<string, unknown> => useLibraryMap().get(id)?.values ?? {};
-export const setValue = (fileId: string, defId: string, value: unknown) => edit(fileId, { [`value:${defId}`]: value });
 
 const readers = new WeakMap<readonly FileRec[], PropertyReader>();
 /** Reads the property values of the project's files, composed ones too: everything that shows, finds or orders by a value asks it. One until something changed. */

@@ -100,7 +100,7 @@ function Art({ f, shelf, w, h }: { f: FileRec; shelf: Shelf; w: number; h: numbe
   if (photo && !away) return <Image source={source} onError={onError} style={{ width: w, height: h }} contentFit="cover" recyclingKey={photo.id} cachePolicy="disk" />;
   // On transparent paper a drawing needs a ground to be seen on.
   if (drawn && !away) return <Image source={source} style={{ width: w, height: h, backgroundColor: c.surface }} contentFit={isCompositionType(f.type) ? "contain" : "cover"} recyclingKey={f.id} cachePolicy="disk" onError={onError} />;
-  if (["shot", "set", "location"].includes(f.type)) return <PlaceArt f={f} shelf={shelf} w={w} h={h} />;
+  if (["shot", "set", "location", "person"].includes(f.type)) return <PlaceArt f={f} shelf={shelf} w={w} h={h} />;
   return <Glyph f={f} w={w} h={h} />;
 }
 

@@ -11,6 +11,7 @@ import { useNames } from "../media/values";
 import { coverOf } from "../places/cover";
 import { ProgressionControls, ProgressionPicture, useProgression } from "../places/progression";
 import { openApp } from "../shell/nav";
+import { useTeam } from "../team/team";
 import { BORDER, Button, FIXED, Icon, IconButton, makeStyles, RADIUS, toast, type, useTheme } from "../ui";
 import { live, STATE_ICON, Thumb } from "./rows";
 import { IdPill, Stepper } from "./timing";
@@ -37,6 +38,7 @@ export function ShotSheet({ doc, shotId, files, read, wide, name, pending, planL
   const body = useRef<ScrollView>(null);
   const shots = shotRows(doc.rows), at = shots.findIndex((r) => r.shot === shotId), r: ShotRow = shots[at];
   const shot = live(files, shotId), facts = shotFacts(shot, read, (id) => files.get(id)), called = name(shotId);
+  const team = useTeam(), needs = shot ? team.needs(shot) : { cast: [], extras: [] };
   const prev = shots[at - 1], next = shots[at + 1];
   // The shot's content in order; its photos, sketches and progressions are its pictures. A progression is shown by its
   // stage and plays as the big picture.
@@ -104,6 +106,12 @@ export function ShotSheet({ doc, shotId, files, read, wide, name, pending, planL
                 <View style={s.fact}><Text style={s.factName}>Set</Text><Text style={s.factValue}>{facts.set ?? "–"}</Text></View>
                 {facts.all.map((x) => <View key={x.name} style={s.fact}><Text style={s.factName}>{x.name}</Text><Text style={s.factValue}>{x.text}</Text></View>)}
               </View>
+              {(needs.cast.length > 0 || needs.extras.length > 0) && (
+                <View style={s.facts}>
+                  {needs.cast.map((x) => <View key={x.character.id} style={s.fact}><Text style={s.factName}>{read.label(x.character)}</Text><Text style={s.factValue}>{x.people.map((p) => read.label(p)).join(", ") || "Nobody yet"}</Text></View>)}
+                  {needs.extras.map((x) => <View key={x.extra.id} style={s.fact}><Text style={s.factName}>{read.label(x.extra)}</Text><Text style={s.factValue}>{[x.count !== null && `${x.count} extras`, x.people.map((p) => read.label(p)).join(", ")].filter(Boolean).join(" · ") || "Extras"}</Text></View>)}
+                </View>
+              )}
               {facts.notes.map((x) => <View key={x.name} style={s.note}><Text style={s.factName}>{x.name}</Text><Text style={s.noteText}>{x.text}</Text></View>)}
               {content.length > 0 && (
                 <View>

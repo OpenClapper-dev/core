@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { allowedOptions, isDate, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, sortFiles, valueError, valueText, type ChoiceOption, type PropertyDef } from "@openclapper/model";
-import { useProjectFiles } from "../media/library";
-import { setValue, useNames, usePropertyReader, useValues } from "../media/values";
-import { Block, catColor, DateSheet, FieldRow, Hint, Icon, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useSaveOnLeave, useTheme } from "../ui";
+import { allowedOptions, isDate, isEmail, isPhone, LIGHT_LABELS, LIGHTS, partName, patternParts, REPEATED_VALUE, shownOn, sortFiles, valueError, valueText, withDependents, type ChoiceOption, type Period, type PropertyDef } from "@openclapper/model";
+import { edit, useProjectFiles } from "../media/library";
+import { reachOut } from "../team/contact";
+import { PeriodsSheet } from "../team/PeriodsSheet";
+import { useNames, usePropertyReader, useValues } from "../media/values";
+import { Block, catColor, DateSheet, FieldRow, Hint, Icon, IconButton, ListRow, makeStyles, RADIUS, SectionLabel, Seg, Sheet, SheetList, type, useSaveOnLeave, useTheme } from "../ui";
 
 /**
  * A photo's project properties on the phone (docs/features/properties.md): the same catalogue as in
@@ -16,6 +18,7 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
   const defs = read.defs.filter((d) => shownOn(d.def, fileType));
   const values = useValues(fileId);
   const [open, setOpen] = useState<string | null>(null);
+  const set = (id: string, v: unknown) => edit(fileId, Object.fromEntries(Object.entries(withDependents(read.defs, values, id, v)).map(([k, x]) => [`value:${k}`, x])));
   if (!defs.length) return null;
   const sections = [...new Set(defs.map((d) => d.def.section ?? ""))];
   const editing = defs.find((d) => d.id === open) ?? null;
@@ -28,13 +31,14 @@ export function PhotoProperties({ fileId, type: fileType }: { fileId: string; ty
             // A composed value is read, not typed: it follows its parts.
             d.def.field === "composed" ? <FieldRow key={d.id} label={`${d.name} · composed from ${[...new Set(patternParts(d.def.pattern).map((p) => partName(p, read.defs)))].join(", ") || "nothing yet"}`} value={file && read.text(file, d)} placeholder="No value"
               warning={file && read.repeated(file, d) ? REPEATED_VALUE : null} trailing={<Icon name="stencil" />} /> : <Row key={`${fileId} ${d.id}`} id={d.id} name={d.name} def={d.def} value={values[d.id]} parent={d.def.dependsOn ? values[d.def.dependsOn.property] : undefined}
-              onOpen={() => setOpen(d.id)} onChange={(v) => setValue(fileId, d.id, v)} />
+              onOpen={() => setOpen(d.id)} onChange={(v) => set(d.id, v)} />
           ))}
         </View>
       ))}
-      {editing?.def.field === "date" ? <DateSheet title={editing.name} value={isDate(values[editing.id]) ? (values[editing.id] as string) : null} clearable onClose={() => setOpen(null)} onPick={(v) => setValue(fileId, editing.id, v)} />
+      {editing?.def.field === "date" ? <DateSheet title={editing.name} value={isDate(values[editing.id]) ? (values[editing.id] as string) : null} clearable onClose={() => setOpen(null)} onPick={(v) => set(editing.id, v)} />
+        : editing?.def.field === "periods" ? <PeriodsSheet name={editing.name} value={Array.isArray(values[editing.id]) ? (values[editing.id] as Period[]) : []} times={editing.def.times !== false} onChange={(v) => set(editing.id, v)} onClose={() => setOpen(null)} />
         : editing && <ChoiceSheet name={editing.name} def={editing.def} value={values[editing.id]} parent={editing.def.dependsOn ? values[editing.def.dependsOn.property] : undefined}
-        onClose={() => setOpen(null)} onChange={(v) => setValue(fileId, editing.id, v)} />}
+        onClose={() => setOpen(null)} onChange={(v) => set(editing.id, v)} />}
     </>
   );
 }
@@ -54,6 +58,8 @@ function Row({ name, def, value, parent, onOpen, onChange }: { id: string; name:
       );
     case "date":
       return <FieldRow label={name} value={valueText(def, value)} onPress={onOpen} trailing={<Icon name="calendar" />} />;
+    case "periods":
+      return <FieldRow label={name} lines={6} value={valueText(def, value).replaceAll("; ", "\n")} placeholder="None" onPress={onOpen} trailing={<Icon name="calendar" />} />;
     case "light":
       return <FieldRow label={name} value={valueText(def, value)} placeholder="Any time" onPress={onOpen} />;
     case "composed": return null;
@@ -95,9 +101,11 @@ function TypedRow({ name, def, value, onChange }: { name: string; def: PropertyD
   return (
     <Block style={{ paddingVertical: 8 }}>
       <Text style={s.label}>{name}{def.unit ? ` (${def.unit})` : ""}</Text>
-      <TextInput value={text} onChangeText={setText} onEndEditing={commit} multiline={def.field === "long"} returnKeyType={def.field === "long" ? "default" : "done"}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><TextInput value={text} onChangeText={setText} onEndEditing={commit} multiline={def.field === "long"} returnKeyType={def.field === "long" ? "default" : "done"}
         keyboardType={def.field === "number" ? "decimal-pad" : def.field === "phone" ? "phone-pad" : def.field === "email" ? "email-address" : "default"} autoCapitalize={def.field === "email" ? "none" : undefined} placeholder={def.field === "position" ? "Latitude, longitude" : "Not set"} placeholderTextColor={c.textDim}
-        style={[s.input, def.field === "long" && { minHeight: 96, textAlignVertical: "top" }, !!wrong && { borderColor: c.danger }]} />
+        style={[s.input, def.field === "long" && { minHeight: 96, textAlignVertical: "top" }, !!wrong && { borderColor: c.danger }, { flex: 1 }]} />
+        {def.field === "phone" && isPhone(value) && <IconButton plain icon="phone" label={`Call ${value}`} onPress={() => void reachOut("phone", value)} />}
+        {def.field === "email" && isEmail(value) && <IconButton plain icon="mail" label={`Write to ${value}`} onPress={() => void reachOut("email", value)} />}</View>
       {!!wrong && <Hint>{`Not saved: ${wrong}.`}</Hint>}
     </Block>
   );
