@@ -147,12 +147,23 @@ export const purgeFiles = (ids: string[]) => send<unknown>("POST", "/api/files/p
 export const emptyBin = (r: Root) => send<{ purged: number }>("DELETE", `/api/bin?${rootQuery(r)}`);
 export const duplicateFile = (id: string, body: { id: string; name?: string; container?: string | null }) => send<{ file: FileRec }>("POST", `/api/files/${id}/duplicate`, body).then((x) => x.file);
 
-export interface Workspace { id: string; name: string; role: WorkspaceRole; personal: boolean; member_count: number; project_count: number; created_at: string }
-export interface Member { user_id: string; email: string; name: string | null; role: WorkspaceRole; created_at: string }
+export interface Workspace { id: string; name: string; role: WorkspaceRole; personal: boolean; member_count: number; project_count: number; /** Who is added reaches every project of it. */ new_members_all: boolean; created_at: string }
+/** What a project says about an account: a role here, or no access. */
+export type ProjectRole = "viewer" | "editor" | "admin" | "none";
+interface Said { project_id: string; role: ProjectRole }
+export interface Member { user_id: string; email: string; name: string | null; role: WorkspaceRole; created_at: string; /** Their role reaches every project, not only those they are added to. */ all_projects: boolean; /** Where projects say otherwise; for admins only. */ projects?: Said[] }
+/** An account that is in single projects of a workspace only. */
+export interface Outsider { user_id: string; email: string; name: string | null; projects: Said[] }
+/** Somebody in a project (docs/api.md): `role` what they are here, null without access; `workspace_role` null or absent: not of its workspace. */
+export interface ProjectMember { user_id: string; email: string; name: string | null; role: WorkspaceRole | null; workspace_role?: WorkspaceRole | null; project_role: ProjectRole | null }
+export const fetchProjectMembers = (id: string) => get<{ members: ProjectMember[]; can_manage: boolean }>(`/api/projects/${id}/members`);
+export const putProjectMember = (id: string, email: string, role: ProjectRole) => send<unknown>("POST", `/api/projects/${id}/members`, { email, role });
+/** The project says nothing about them any more: the workspace's role again, or out. */
+export const deleteProjectMember = (id: string, userId: string) => send<unknown>("DELETE", `/api/projects/${id}/members/${userId}`);
 export const fetchWorkspaces = () => get<{ workspaces: Workspace[] }>("/api/workspaces").then((r) => r.workspaces);
-export const putWorkspace = (id: string, name: string) => send<unknown>("PUT", `/api/workspaces/${id}`, { name });
-export const fetchMembers = (workspaceId: string) => get<{ members: Member[] }>(`/api/workspaces/${workspaceId}/members`).then((r) => r.members);
-export const putMember = (workspaceId: string, email: string, role: Exclude<WorkspaceRole, "owner">) => send<unknown>("POST", `/api/workspaces/${workspaceId}/members`, { email, role });
+export const putWorkspace = (id: string, change: { name?: string; new_members_all?: boolean }) => send<unknown>("PUT", `/api/workspaces/${id}`, change);
+export const fetchMembers = (workspaceId: string) => get<{ members: Member[]; outside?: Outsider[] }>(`/api/workspaces/${workspaceId}/members`);
+export const putMember = (workspaceId: string, email: string, role: Exclude<WorkspaceRole, "owner">, allProjects?: boolean) => send<unknown>("POST", `/api/workspaces/${workspaceId}/members`, { email, role, ...(allProjects === undefined ? {} : { all_projects: allProjects }) });
 export const deleteMember = (workspaceId: string, userId: string) => send<unknown>("DELETE", `/api/workspaces/${workspaceId}/members/${userId}`);
 /** 204 on success; a wrong current password is 403 (not 401, which would read as signed out). */
 export const changePassword = (current: string, password: string) => send<unknown>("POST", "/api/auth/password", { current, password });

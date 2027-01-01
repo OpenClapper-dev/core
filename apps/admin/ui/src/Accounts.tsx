@@ -1,6 +1,7 @@
 /** The Accounts section (issue #116): every account, create, edit, reset the password, block, delete. */
 import { useState } from "preact/hooks";
-import { Badge, Button, Dialog, FormField, Table, TextInput } from "@openclapper/design";
+import { Badge, Button, Dialog, FormField, Switch, Table, TextInput } from "@openclapper/design";
+import { FEATURES, type Feature } from "@openclapper/model";
 import { createUser, deleteUser, patchUser, resetPassword, type AdminUser } from "./api";
 import { confirm } from "./hosts";
 import { day, Section } from "./shared";
@@ -47,11 +48,12 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
         <Button type="submit" size="sm" variant="primary" icon="plus" disabled={!email.trim()}>New account</Button>
       </form>
       <div className="adm-scroll">
-        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 110 }, { key: "sessions", label: "Sessions", numeric: true, width: 90 }, { key: "seen", label: "Last seen", width: 130 }, { key: "ws", label: "Workspaces", numeric: true, width: 110 }, { key: "created", label: "Created", width: 130 }, { key: "act", label: "", width: 380 }]}
+        <Table columns={[{ key: "who", label: "Account" }, { key: "status", label: "Status", width: 110 }, { key: "features", label: "Features", width: 180 }, { key: "sessions", label: "Sessions", numeric: true, width: 90 }, { key: "seen", label: "Last seen", width: 130 }, { key: "ws", label: "Workspaces", numeric: true, width: 110 }, { key: "created", label: "Created", width: 130 }, { key: "act", label: "", width: 380 }]}
           rows={users.map((u) => ({
             id: u.id,
             who: <span className="adm-who"><strong>{u.name ?? u.email}</strong>{u.name && <span className="adm-meta">{u.email}</span>}{u.no_password && <Badge>No password</Badge>}</span>,
             status: u.status === "blocked" ? <Badge tone="danger" icon="ban">Blocked</Badge> : "Active",
+            features: u.features.length ? u.features.map((f) => <Badge key={f} icon="extension">{FEATURES[f as Feature] ?? f}</Badge>) : <span className="adm-meta">None</span>,
             sessions: u.sessions, seen: day(u.last_seen), ws: u.workspaces, created: day(u.created_at),
             act: (
               <span className="adm-act">
@@ -68,14 +70,17 @@ export function Users({ users, act }: { users: AdminUser[]; act: Act }) {
   );
 }
 
-/** Email and name of an account (issue #148). The email is what they sign in with from now on; their sessions stay. */
+/** What a feature gives, as the operator reads it. */
+const GIVES: Record<Feature, string> = { "flows-hardware": "They can switch on Hardware and Flows in projects they make, and have lights, cameras and remotes in their Home. Accounts without it see none of this, also in those projects. Taken away, nothing is deleted." };
+/** Email, name (issue #148) and features (#748) of an account. The email is what they sign in with from now on; their sessions stay. */
 function EditUser({ user, onSaved, onClose }: { user: AdminUser; onSaved: (email: string) => void; onClose: () => void }) {
   const [email, setEmail] = useState(user.email);
-  const [name, setName] = useState(user.name ?? "");
+  const [name, setName] = useState(user.name ?? ""), [features, setFeatures] = useState(user.features);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const save = async () => {
-    const patch: { email?: string; name?: string | null } = {};
+    const patch: { email?: string; name?: string | null; features?: string[] } = {};
+    if ([...features].sort().join() !== [...user.features].sort().join()) patch.features = features;
     if (email.trim() !== user.email) patch.email = email.trim();
     if ((name.trim() || null) !== user.name) patch.name = name.trim() || null;
     if (!Object.keys(patch).length) { onClose(); return; }
@@ -91,6 +96,9 @@ function EditUser({ user, onSaved, onClose }: { user: AdminUser; onSaved: (email
           <TextInput id="adm-email" type="email" autoFocus value={email} disabled={busy} invalid={!!error} onInput={(e) => { setEmail(e.currentTarget.value); setError(null); }} />
         </FormField>
         <FormField label="Name" htmlFor="adm-name"><TextInput id="adm-name" value={name} maxLength={80} placeholder="Optional" disabled={busy} onInput={(e) => setName(e.currentTarget.value)} /></FormField>
+        {(Object.keys(FEATURES) as Feature[]).map((f) => (
+          <FormField key={f} label="Features" hint={GIVES[f]}><Switch checked={features.includes(f)} disabled={busy} onChange={(on) => setFeatures(on ? [...features, f] : features.filter((x) => x !== f))}>{FEATURES[f]}</Switch></FormField>
+        ))}
         <button type="submit" hidden />
       </form>
     </Dialog>

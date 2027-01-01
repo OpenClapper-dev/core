@@ -1,6 +1,7 @@
 /** The Audit tab (issue #224): every change an operator made in the admin plane, newest first, read-only. */
 import { useEffect, useState } from "preact/hooks";
 import { Badge, Button, EmptyState, Spinner, Table, type IconName } from "@openclapper/design";
+import { FEATURES, type Feature } from "@openclapper/model";
 import { fetchAudit, type AuditEntry } from "./api";
 import { bytes, Section } from "./shared";
 
@@ -25,6 +26,7 @@ function detail(e: AuditEntry): string {
   if ("email" in d) parts.push(`email → ${String(d.email)}`);
   if ("name" in d) parts.push(d.name ? `name → ${String(d.name)}` : e.action === "user.create" ? "" : "name removed");
   if ("status" in d) parts.push(d.status === "blocked" ? "blocked" : "unblocked");
+  if (Array.isArray(d.features)) parts.push(d.features.length ? `features: ${d.features.map((f) => FEATURES[f as Feature] ?? String(f)).join(", ")}` : "no features");
   return parts.filter(Boolean).join(" · ") || "—";
 }
 

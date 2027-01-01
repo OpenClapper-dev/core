@@ -1,8 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
-import { Avatar, Badge, Button, Dialog, FormField, PasswordInput, Select, SettingsGroup, Spinner, TextInput, useView } from "@openclapper/design";
-import { changePassword, deleteMember, fetchMembers, fetchWorkspaces, putMember, putWorkspace, type Member, type Workspace, type WorkspaceRole } from "../api";
+import { Avatar, Badge, Button, Dialog, FormField, PasswordInput, Select, SettingsGroup, Spinner, Switch, TextInput, useView } from "@openclapper/design";
+import { changePassword, deleteMember, fetchMembers, fetchWorkspaces, putMember, putWorkspace, type Member, type Outsider, type Workspace, type WorkspaceRole } from "../api";
+import { Who } from "./project/Members";
 import { confirm, openDialog, prompt, toast, toastError } from "../hosts";
-import { saveProject } from "../projects";
+import { saveProject, useProjects } from "../projects";
 import { boot, signOut, useUser } from "../user";
 
 const RANK: Record<WorkspaceRole, number> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
@@ -56,11 +57,11 @@ function PasswordDialog({ email, close }: { email: string; close: () => void }) 
 }
 
 function WorkspaceCard({ ws, meId, onChanged }: { ws: Workspace; meId: string; onChanged: () => void }) {
-  const [members, setMembers] = useState<Member[] | null>(null);
+  const [members, setMembers] = useState<Member[] | null>(null), [outside, setOutside] = useState<Outsider[]>([]), projects = useProjects().list ?? [];
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<Assignable>("editor");
   const [busy, setBusy] = useState(false);
-  const reload = () => fetchMembers(ws.id).then(setMembers, toastError);
+  const reload = () => fetchMembers(ws.id).then((r) => { setMembers(r.members); setOutside(r.outside ?? []); }, toastError);
   useEffect(() => { void reload(); }, [ws.id]);
   const admin = RANK[ws.role] >= RANK.admin;
 
@@ -76,7 +77,14 @@ function WorkspaceCard({ ws, meId, onChanged }: { ws: Workspace; meId: string; o
   };
   const rename = async () => {
     const name = await prompt({ title: "Rename workspace", label: "Name", value: ws.name, confirmLabel: "Rename" });
-    if (name && name !== ws.name) await run(() => putWorkspace(ws.id, name));
+    if (name && name !== ws.name) await run(() => putWorkspace(ws.id, { name }));
+  };
+  const projectName = (id: string) => projects.find((p) => p.id === id)?.name ?? "a project";
+  /** Where a member is something else than their role here, in a few words; only an admin is told. */
+  const differs = (m: Member): string | null => {
+    const said = m.projects ?? [], none = said.filter((x) => x.role === "none"), role = said.filter((x) => x.role !== "none");
+    if (!m.all_projects) return said.length ? `Only ${role.map((x) => `${projectName(x.project_id)} (${ROLE_LABEL[x.role as WorkspaceRole]})`).join(", ") || "no project"}` : "Only projects they are added to";
+    return [...role.map((x) => `${ROLE_LABEL[x.role as WorkspaceRole]} in ${projectName(x.project_id)}`), ...(none.length ? [`No access to ${projectName(none[0].project_id)}${none.length > 1 ? ` and ${none.length - 1} more` : ""}`] : [])].join(" · ") || null;
   };
   const newProject = async () => {
     const name = await prompt({ title: `New project in ${ws.name}`, label: "Name", confirmLabel: "Create" });
@@ -93,14 +101,16 @@ function WorkspaceCard({ ws, meId, onChanged }: { ws: Workspace; meId: string; o
           {admin && !ws.personal && <Button size="sm" variant="quiet" icon="edit" onClick={() => void rename()}>Rename</Button>}
         </span>
       </header>
+      <p className="st-note">A role holds in every project of {ws.name}, unless the project says otherwise (its Settings › Members).</p>
       <div className="st-ws__members">
         {!members && <Spinner />}
         {members?.map((m) => (
-          <div key={m.user_id} className="st-ws__member">
-            <span className="st-ws__who">{m.name ? <><strong>{m.name}</strong> <span className="st-note">{m.email}</span></> : m.email}{m.user_id === meId && <span className="st-note"> (you)</span>}</span>
+          <div key={m.user_id} className="st-member">
+            <Who m={m} me={meId} />
+            <span className="st-member__how">{differs(m) ? <Badge icon="reel">{differs(m)}</Badge> : admin && <span className="st-note">Every project</span>}</span>
             {canManage(ws.role, m.role, "viewer") && canManage(ws.role, m.role, m.role)
               ? <Select size="sm" aria-label={`Role of ${m.email}`} value={m.role} style={{ width: 230 }} options={ROLE_OPTIONS.filter((o) => canManage(ws.role, m.role, o.value))} onChange={(v) => void run(() => putMember(ws.id, m.email, v as Assignable))} />
-              : <span className="st-note">{ROLE_LABEL[m.role]}</span>}
+              : <span className="st-note st-member__fixed">{ROLE_LABEL[m.role]}</span>}
             {m.role !== "owner" && (m.user_id === meId || canManage(ws.role, m.role, null))
               ? <Button size="sm" variant="quiet" icon={m.user_id === meId ? "logout" : "close"} label={m.user_id === meId ? `Leave ${ws.name}` : `Remove ${m.email}`} disabled={busy} onClick={() => void remove(m)} />
               : <span className="st-ws__gap" />}
@@ -113,6 +123,12 @@ function WorkspaceCard({ ws, meId, onChanged }: { ws: Workspace; meId: string; o
           <Select size="sm" aria-label="Role for the new member" value={role} style={{ width: 230 }} options={ROLE_OPTIONS.filter((o) => canManage(ws.role, null, o.value))} onChange={(v) => setRole(v as Assignable)} />
           <Button size="sm" type="submit" icon="plus" disabled={busy || !email.trim()}>Add</Button>
         </form>
+      )}
+      {admin && <Switch checked={ws.new_members_all} disabled={busy} onChange={(v) => void run(() => putWorkspace(ws.id, { new_members_all: v }))}>New members reach every project. Off, only those they are added to; who is a member already keeps what they have</Switch>}
+      {outside.length > 0 && (
+        <SettingsGroup title={`In single projects · ${outside.length}`}>
+          {outside.map((o) => <div key={o.user_id} className="st-member"><Who m={o} me={meId} /><span className="st-member__how"><Badge icon="reel">{o.projects.map((x) => `${projectName(x.project_id)} · ${ROLE_LABEL[x.role as WorkspaceRole] ?? "No access"}`).join(", ")}</Badge></span><span className="st-note st-member__fixed">Not a member</span><span className="st-ws__gap" /></div>)}
+        </SettingsGroup>
       )}
     </section>
   );
@@ -157,7 +173,7 @@ export function WorkspacesPage({ list, error, reload, onOpen }: { list: Workspac
     const name = await prompt({ title: "New workspace", label: "Name", confirmLabel: "Create" });
     if (!name) return;
     // The list of one's workspaces is part of who is signed in: read that again too.
-    try { const id = crypto.randomUUID(); await putWorkspace(id, name); reload(); void boot(); onOpen(id); } catch (e) { toastError(e); }
+    try { const id = crypto.randomUUID(); await putWorkspace(id, { name }); reload(); void boot(); onOpen(id); } catch (e) { toastError(e); }
   };
   return (
     <SettingsGroup title="Your workspaces">
@@ -181,5 +197,5 @@ export function WorkspacesPage({ list, error, reload, onOpen }: { list: Workspac
 export function WorkspacePage({ ws, onChanged }: { ws: Workspace; onChanged: () => void }) {
   const user = useUser();
   if (user.status !== "signed-in") return null;
-  return <WorkspaceCard ws={ws} meId={user.me.user.id} onChanged={onChanged} />;
+  return <div className="st-widepage"><WorkspaceCard ws={ws} meId={user.me.user.id} onChanged={onChanged} /></div>;
 }
