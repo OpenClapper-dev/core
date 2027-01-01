@@ -21,7 +21,7 @@ export function ProjectPicker({ projects = [], user, env, onPick, onNew, onSignO
       <div className="oc-boot__panel">
         <div className="oc-boot__head"><span className="oc-boot__brand">Projects</span>{env && env !== "production" && <EnvMarker env={env} />}</div>
         <ul role="listbox" className="oc-list oc-boot__list">
-          {projects.map((p) => <ListRow key={p.id} size="lg" icon="slate" meta={p.meta} chevron onClick={() => onPick && onPick(p.id)}>{p.name}</ListRow>)}
+          {projects.map((p) => <ListRow key={p.id} size="lg" icon="reel" meta={p.meta} chevron onClick={() => onPick && onPick(p.id)}>{p.name}</ListRow>)}
         </ul>
         <div className="oc-boot__foot">
           <span style={{ display: "inline-flex", alignItems: "center", gap: "var(--space-3)" }}>{user && <Avatar name={user} size="sm" />}{user}{onSignOut && <Button variant="quiet" size="sm" onClick={onSignOut}>Sign out</Button>}</span>

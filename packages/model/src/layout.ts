@@ -30,7 +30,7 @@ const CORE_CONTROLS = {
   uploads: { label: "Uploads", icon: "cloud-upload", short: "Uploads", kind: "button" },
   last: { label: "Last photo", icon: "image", short: "Last", kind: "button" },
   layout: { label: "Layout", icon: "camera-layout", short: "Layout", kind: "button" },
-  "read-project": { label: "Project", icon: "slate", kind: "readout" },
+  "read-project": { label: "Project", icon: "reel", kind: "readout" },
   "read-lens": { label: "Lens in use", icon: "lens", kind: "readout" },
   "read-frame": { label: "Preset and focal length", icon: "frame", kind: "readout" },
   "read-fov": { label: "Angle of view", icon: "crosshair", kind: "readout" },

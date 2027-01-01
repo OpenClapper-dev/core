@@ -68,7 +68,7 @@ export function ProjectList({ onPicked }: { onPicked?: () => void }) {
   const [naming, setNaming] = useState<string | null>(null);
   return (
     <>
-      {list.map((p) => <ListRow key={p.id} icon="slate" title={p.name} meta={p.synced ? undefined : "Not on the server yet"} selected={p.id === active} trailing={null} onPress={() => { activeProject.set(p.id); onPicked?.(); }} />)}
+      {list.map((p) => <ListRow key={p.id} icon="reel" title={p.name} meta={p.synced ? undefined : "Not on the server yet"} selected={p.id === active} trailing={null} onPress={() => { activeProject.set(p.id); onPicked?.(); }} />)}
       <ListRow icon="plus" title="New project" meta="Also works offline" trailing={null} onPress={() => setNaming("")} />
       <Sheet visible={naming !== null} title="New project" onClose={() => setNaming(null)} doneLabel="Create" onDone={() => { if (naming?.trim()) { createProject(naming); setNaming(null); onPicked?.(); } }}>
         <SectionLabel>Name</SectionLabel>

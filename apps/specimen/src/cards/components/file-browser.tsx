@@ -8,7 +8,7 @@ interface F { id: string; name: string; type: string; glyph: IconName; color: nu
 const f = (id: string, name: string, type: string, glyph: IconName, color: number, inside: string | null = null, light?: F["light"]): F => ({ id, name, type, glyph, color, in: inside, light });
 const FILES: F[] = [
   f("scout", "Scouting", "Folder", "folder", 5), f("old", "Older", "Folder", "folder", 5, "scout"),
-  f("s1", "Harbour, wide", "Shot", "slate", 1, null, "day"), f("s2", "Harbour, close", "Shot", "slate", 1, null, "night"), f("s3", "Pier", "Shot", "slate", 1, null, "day"), f("s4", "Quay", "Shot", "slate", 1),
+  f("s1", "Harbour, wide", "Shot", "film-frame", 1, null, "day"), f("s2", "Harbour, close", "Shot", "film-frame", 1, null, "night"), f("s3", "Pier", "Shot", "film-frame", 1, null, "day"), f("s4", "Quay", "Shot", "film-frame", 1),
   f("c1", "Floor plan", "Sketch", "brush", 7, "scout"), f("c2", "Lighting", "Sketch", "brush", 7, "scout"), f("c3", "First idea", "Sketch", "brush", 7, "old"),
 ];
 const LIGHT = [{ id: "day", label: "Day", color: "var(--cat-2)" }, { id: "night", label: "Night", color: "var(--cat-1)" }];
@@ -44,7 +44,7 @@ function useFiles(start: { grouped?: boolean; view?: "list" | "cards"; sel?: str
       <Button size="sm" variant="quiet" icon="rows" selected={grouped} onClick={() => setGrouped(!grouped)}>Group</Button>
       <Segmented label="View" value={view} onChange={(v) => setView(v as "list" | "cards")} options={[{ value: "list", icon: "list", title: "List" }, { value: "cards", icon: "grid", title: "Cards" }]} />
     </>,
-    places: <Tree nodes={[{ id: "root", label: "Night pier", icon: "slate", children: FILES.filter((x) => !x.in && x.type === "Folder").map(node) }]} defaultExpanded={["root"]} expanded={["root", ...path.map((x) => x.id)]} selected={at ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} />,
+    places: <Tree nodes={[{ id: "root", label: "Night pier", icon: "reel", children: FILES.filter((x) => !x.in && x.type === "Folder").map(node) }]} defaultExpanded={["root"]} expanded={["root", ...path.map((x) => x.id)]} selected={at ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} />,
     path: { items: [{ id: "root", label: "Night pier" }, ...path.map((x) => ({ id: x.id, label: x.name }))], onNavigate: (id) => go(id === "root" ? null : id) },
     status: <>{list.length} files{selected.length > 0 && <> · <strong>{selected.length} selected</strong></>}</>,
     view, sections, onFold: (id) => setFolded(folded.includes(id) ? folded.filter((x) => x !== id) : [...folded, id]),

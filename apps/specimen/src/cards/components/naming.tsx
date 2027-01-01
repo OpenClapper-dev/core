@@ -4,7 +4,7 @@ import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
 import { L, Pair } from "../../kit";
 
-const FILES: { id: string; name: string; glyph: IconName; color: number }[] = [{ id: "a", name: "Scouting", glyph: "folder", color: 5 }, { id: "b", name: "Shot 012", glyph: "slate", color: 1 }, { id: "c", name: "Harbour at dawn, wide", glyph: "brush", color: 7 }];
+const FILES: { id: string; name: string; glyph: IconName; color: number }[] = [{ id: "a", name: "Scouting", glyph: "folder", color: 5 }, { id: "b", name: "Shot 012", glyph: "film-frame", color: 1 }, { id: "c", name: "Harbour at dawn, wide", glyph: "brush", color: 7 }];
 
 /** The field with an error, standing still: a real one has the focus, and a page has only one. */
 const Refused = ({ children }: { children: string }) => <span className="oc-nameedit is-invalid"><input className="oc-nameedit__el" aria-label="Refused name" value={children} readOnly tabIndex={-1} /></span>;

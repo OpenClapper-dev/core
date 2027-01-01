@@ -5,7 +5,7 @@ import { L } from "../../kit";
 
 const LABELS: Partial<Record<IconName, string>> = {
   "framing": "Frame lines, framing guide", "sensor-size": "Sensor size, crop", "focal-reducer": "Focal reducer, adapter",
-  "light-fixture": "Light fixture on stand", "camera-layout": "Camera layout, control bars", "slate": "Slate, take",
+  "light-fixture": "Light fixture on stand", "camera-layout": "Camera layout, control bars", "slate": "Clapperboard: kept for the product", "reel": "Project: the film on its reel", "film-frame": "Shot: one frame of the strip",
   "zebra": "Zebra, overexposure", "tracks": "Timeline: clips on two tracks", "keyframes": "Flow: keyframes and their curve", "graph": "Graph: boxes and the lines between them", "collection": "Collection: photos one behind the other",
   "anamorphic": "Anamorphic desqueeze",
 };

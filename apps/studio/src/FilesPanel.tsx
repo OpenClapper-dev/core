@@ -161,7 +161,7 @@ export function FilesPanel({ about, files, projectId, targets, takes, disabled, 
     <div className="st-filespanel" tabIndex={-1} onKeyDown={keys}>
       <FileBrowser {...b.listing} item={item} empty={empty} tools={b.tools} views={<>{b.groupMenu}{b.collectionSwitch}{b.viewSwitch()}</>}
         frame={{ kind: "panel", places: tree, onPlaces: setTree, previewSize: size, onPreviewSize: setSize, scroll: session.current!.scroll }}
-        places={<Places><Tree nodes={[{ id: "root", label: project, icon: "slate", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} /></Places>}
+        places={<Places><Tree nodes={[{ id: "root", label: project, icon: "reel", children: b.tree }]} defaultExpanded={["root"]} expanded={["root", ...path.map((f) => f.id)]} selected={here ?? "root"} onSelect={(id) => go(id === "root" ? null : id)} /></Places>}
         path={{ items: [{ id: "root", label: project }, ...path.map((f) => ({ id: f.id, label: labelOf(f) }))], onNavigate: (id) => go(id === "root" ? null : id) }}
         inspector={shown.length ? <Preview key={shown.map((f) => f.id).join()} b={b} shown={shown} wide={tree || !!alone} projectId={projectId} targets={targets} disabled={disabled} alone={alone} fresh={fresh} used={usedOf} add={add} /> : null}
         status={<>{count(b.items.length, "file")}{b.scope}{takes && <> · {takes}</>}{b.sel.length > 1 && <> · <strong>{b.sel.length} selected</strong> <Chip icon="close" onToggle={b.clear}>Clear</Chip></>}</>} />

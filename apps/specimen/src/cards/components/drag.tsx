@@ -34,12 +34,12 @@ function Onto() {
       {...drops.target(name, { takes: (d, mode) => (locked || !SHOT.in(d) ? null : `${{ move: "Move to", copy: "Copy to", link: "Link in" }[mode]} ${name}`), onDrop: (d) => { setWhere((w) => ({ ...w, ...Object.fromEntries(SHOT.in(d)!.map((id) => [id, name])) })); setSel([]); } })} />
   );
   const gap = (host: HTMLElement, e: PointerEvent) => insertAt(host, [...host.querySelectorAll(".sd-item")], e, "x");
-  const thing = (f: string): Dragged => { const ids = sel.includes(f) ? sel : [f]; return SHOT.of(ids, { icon: ids.length > 1 ? <Icon name="files" /> : <AppIcon kind="file" glyph="slate" color={1} size={20} />, name: ids.length > 1 ? `${ids.length} files` : f, count: ids.length }); };
+  const thing = (f: string): Dragged => { const ids = sel.includes(f) ? sel : [f]; return SHOT.of(ids, { icon: ids.length > 1 ? <Icon name="files" /> : <AppIcon kind="file" glyph="film-frame" color={1} size={20} />, name: ids.length > 1 ? `${ids.length} files` : f, count: ids.length }); };
   return (
     <>
       <div className="sd-files">
         {folder("Hall")}{folder("Locked", true)}
-        {files.map((f) => <FileCard key={f} name={f} meta="Shot" selected={sel.includes(f)} art={<AppIcon kind="file" glyph="slate" color={1} size={36} />}
+        {files.map((f) => <FileCard key={f} name={f} meta="Shot" selected={sel.includes(f)} art={<AppIcon kind="file" glyph="film-frame" color={1} size={36} />}
           onClick={(e) => setSel((s) => (e.ctrlKey || e.metaKey ? (s.includes(f) ? s.filter((x) => x !== f) : [...s, f]) : [f]))} onPointerDown={(e) => dragThing(e, () => thing(f))} />)}
       </div>
       <div className={cx("sd-lane", drops.over === "lane" && "is-drop")} {...drops.target("lane", {

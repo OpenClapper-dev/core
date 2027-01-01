@@ -77,7 +77,7 @@ export function ShotSheet({ doc, shotId, files, read, wide, name, pending, planL
               <Text style={s.name} numberOfLines={2}>{shot ? read.label(shot) : "A shot that is gone"}</Text>
               <Text style={s.sub} numberOfLines={1}>{own && `${own} · `}{called.no} of {shots.length} · {facts.set ?? "No set"}</Text>
             </View>
-            {wide && shot && <Button kind="secondary" icon="slate" label="Edit in Shots" onPress={edit} />}
+            {wide && shot && <Button kind="secondary" icon="film-frame" label="Edit in Shots" onPress={edit} />}
             <IconButton plain icon="close" label="Close" onPress={onClose} />
           </View>
           {word}
@@ -111,7 +111,7 @@ export function ShotSheet({ doc, shotId, files, read, wide, name, pending, planL
                   {content.map((id, k) => <ContentRow key={id + k} id={id} files={files} shot={shot} pic={live(files, id) && PICTURES.includes(live(files, id)!.type) ? entryPic(id) : null} on={!!shown?.prog && shown.id === id} onPress={openEntry} />)}
                 </View>
               )}
-              {!wide && shot && <Button kind="secondary" icon="slate" label="Edit in Shots" onPress={edit} />}
+              {!wide && shot && <Button kind="secondary" icon="film-frame" label="Edit in Shots" onPress={edit} />}
             </View>
           </ScrollView>
           <View style={s.foot}>

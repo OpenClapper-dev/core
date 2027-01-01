@@ -49,7 +49,7 @@ export function AddShots({ have, onAdd, onClose }: { /** The shots in the list. 
           {here && !narrowed && <ListRow icon="arrow-left" title={here.container && shelf.map.has(here.container) ? shelf.names.label(shelf.map.get(here.container)!) : "All folders"} onPress={() => setFolder(here.container)} trailing={null} />}
         </>}
         foot={have.size > 0 && <Block><Hint>{countOf(have.size, "shot")} already in this list {have.size === 1 ? "is" : "are"} not shown.</Hint></Block>}
-        empty={<View>{narrowed ? <Empty icon="search" title="Nothing matches" /> : <Empty icon="slate" title={have.size ? "Every shot is in this list" : "No shots yet"} />}</View>} />
+        empty={<View>{narrowed ? <Empty icon="search" title="Nothing matches" /> : <Empty icon="film-frame" title={have.size ? "Every shot is in this list" : "No shots yet"} />}</View>} />
     </Sheet>
   );
 }

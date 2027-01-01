@@ -21,7 +21,7 @@ export function Thumb({ shot, files, w, h, pic, dim, fill }: { shot: FileRec | u
   const pw = fill && seen ? Math.max(w, h * seen.aspect) : w, ph = fill && seen ? pw / seen.aspect : h;
   return (
     <View style={[s.pic, { width: w, height: h }]}>
-      <View style={dim && { opacity: 0.4 }}>{id ? <Picture seen={seen} width={pw} height={ph} /> : <Icon name={shot ? "slate" : "alert"} size={Math.min(32, h / 2)} color={FIXED.white} />}</View>
+      <View style={dim && { opacity: 0.4 }}>{id ? <Picture seen={seen} width={pw} height={ph} /> : <Icon name={shot ? "film-frame" : "alert"} size={Math.min(32, h / 2)} color={FIXED.white} />}</View>
     </View>
   );
 }

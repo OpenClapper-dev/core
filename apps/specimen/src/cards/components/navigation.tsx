@@ -9,8 +9,8 @@ function PlacesDemo() {
   return (
     <div style={{ width: 200, height: 130, overflow: "auto", border: "1px solid var(--border-divider)" }}>
       <Places>
-        <SidebarNav value={at} onChange={setAt} sections={[{ items: [{ id: "long", label: "Folders", icon: "folder" }, { id: "photos", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "slate" }] }]} />
-        <Tree defaultExpanded={["r"]} nodes={[{ id: "r", label: "Night pier", icon: "slate", children: Array.from({ length: at === "long" ? 12 : 1 }, (_, i) => ({ id: `d${i}`, label: `Day ${i + 1}`, icon: "folder" as const })) }]} />
+        <SidebarNav value={at} onChange={setAt} sections={[{ items: [{ id: "long", label: "Folders", icon: "folder" }, { id: "photos", label: "Photos", icon: "image" }, { id: "shots", label: "Shots", icon: "film-frame" }] }]} />
+        <Tree defaultExpanded={["r"]} nodes={[{ id: "r", label: "Night pier", icon: "reel", children: Array.from({ length: at === "long" ? 12 : 1 }, (_, i) => ({ id: `d${i}`, label: `Day ${i + 1}`, icon: "folder" as const })) }]} />
       </Places>
     </div>
   );

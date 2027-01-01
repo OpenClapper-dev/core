@@ -236,6 +236,8 @@ export const GLYPHS = {
   "light-fixture": ["custom","<path d=\"M5 6a2 2 0 0 1 2 -2h6a2 2 0 0 1 2 2v4a2 2 0 0 1 -2 2h-6a2 2 0 0 1 -2 -2z\"/><path d=\"M15 5l4 -2v10l-4 -2\"/><path d=\"M10 12v5\"/><path d=\"M10 17l-4 4\"/><path d=\"M10 17l4 4\"/>"],
   "camera-layout": ["custom","<path d=\"M2 7a2 2 0 0 1 2 -2h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2z\"/><path d=\"M17 5v14\"/><path d=\"M2 15h15\"/><path d=\"M19.5 12h.01\"/>"],
   "slate": ["custom","<path d=\"M4 11h16v7a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z\"/><path d=\"M4 11l15.6 -3.1l-.5 -2.9a1 1 0 0 0 -1.2 -.8l-13.7 2.7a1 1 0 0 0 -.8 1.2z\"/><path d=\"M8.6 6.9l2.4 3\"/><path d=\"M13.6 5.9l2.4 3\"/>"],
+  "reel": ["custom","<path d=\"M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0\"/><path d=\"M11 19h10\"/><path d=\"M11 6.5h.01\"/><path d=\"M15.5 11h.01\"/><path d=\"M11 15.5h.01\"/><path d=\"M6.5 11h.01\"/>"],
+  "film-frame": ["custom","<path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z\"/><path d=\"M7 8.5h.01\"/><path d=\"M12 8.5h.01\"/><path d=\"M17 8.5h.01\"/><path d=\"M7 15.5h.01\"/><path d=\"M12 15.5h.01\"/><path d=\"M17 15.5h.01\"/>"],
   "zebra": ["custom","<path d=\"M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z\"/><path d=\"M7 5l-4 4\"/><path d=\"M15 5l-12 12\"/><path d=\"M21 7l-12 12\"/><path d=\"M21 15l-4 4\"/>"],
   "anamorphic": ["custom","<path d=\"M3 8a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z\"/><path d=\"M8 12h8\"/><path d=\"M10 10l-2 2l2 2\"/><path d=\"M14 10l2 2l-2 2\"/>"]
 } as const satisfies Record<string, readonly [string, string]>;
@@ -249,7 +251,7 @@ export type IconName = keyof typeof GLYPHS;
  */
 export const TYPE_GLYPHS = {
   folder: "folder", shortcut: "shortcut", photo: "image", collection: "collection", filter: "filter",
-  shot: "slate", progression: "slideshow", set: "home", location: "location", timeline: "tracks", shotlist: "list",
+  shot: "film-frame", progression: "slideshow", set: "home", location: "location", timeline: "tracks", shotlist: "list",
   sketch: "brush", composition: "composition", template: "template", board: "board",
   script: "script", scene: "scene", character: "character", extra: "crowd", prop: "key", vehicle: "car", costume: "shirt", makeup: "perfume", animal: "paw", sound: "volume", effect: "wand", dressing: "armchair",
   preset: "lens", layout: "camera-layout", device: "mobile", property: "tag", naming: "edit", settings: "settings", preferences: "settings",
