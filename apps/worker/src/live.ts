@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { assertUuid, HttpError, type Router } from "@openclapper/service-kit";
 import { fileType, isCompositionType, shutFor, withoutShut, type Body, type Shut } from "@openclapper/model";
 import { accessFile } from "./files.ts";
+import { hiddenAmong } from "./gate.ts";
 import { assertProject, loadTenant } from "./tenancy.ts";
 import type { Ctx, Env } from "./index.ts";
 
@@ -26,9 +27,10 @@ import type { Ctx, Env } from "./index.ts";
  *
  * Who may listen is not settled by connecting (#748): whoever loses access while connected hears nothing more. A change
  * of members tells the rooms (`accessChanged`), which ask again at once; whatever else takes access away (the admin
- * plane, a project in another workspace) is noticed within ACCESS_MS, before the next message goes out. A socket whose
+ * plane, a project in another workspace, a room that could not be told) is noticed within ACCESS_MS, before the next message goes out. A socket whose
  * account lost access, or may not edit any more, is closed with 4003. What is not there for a listener without a feature
- * (gate.ts) is left out for them: changed files are not named, and a composition comes without its lights.
+ * (gate.ts) is left out for them: changed files are not named, a composition comes without its lights, a body without its
+ * references to such files.
  */
 
 /** Larger messages are dropped: the editor then sends none and viewers read the sketch from the API after each save. */
@@ -99,14 +101,18 @@ export async function rootChanged(env: Env, root: string, files: string[] | null
   } catch (e) { console.warn("live: root not told", root, e); }
 }
 
-/** So many rooms are told at once that members changed; the others find out by themselves (ACCESS_MS). */
-const MAX_TOLD = 40;
-/** Who may do what in these projects changed: the rooms of files being edited there (what is drawn goes through them) and the projects' own ask again who may listen. */
+/** So many rooms are told at the same time that members changed; all of them are, one lot after the other. */
+const TOLD_AT_ONCE = 40;
+/**
+ * Who may do what in these projects changed: the projects' own rooms, first and every one, and those of the files being
+ * edited there (what is drawn goes through them) ask again who may listen.
+ */
 export async function accessChanged(env: Env, projects: readonly string[]) {
   if (!projects.length) return;
-  const { results } = await env.DB.prepare("SELECT id FROM files WHERE lock_until > ?2 AND project_id IN (SELECT value FROM json_each(?1)) LIMIT ?3")
-    .bind(JSON.stringify(projects), new Date().toISOString(), MAX_TOLD).all<{ id: string }>();
-  await Promise.all([...results.map((f) => f.id), ...projects.map((p) => `root:${p}`)].slice(0, MAX_TOLD).map(async (room) => {
+  const { results } = await env.DB.prepare("SELECT id FROM files WHERE lock_until > ?2 AND project_id IN (SELECT value FROM json_each(?1))")
+    .bind(JSON.stringify(projects), new Date().toISOString()).all<{ id: string }>();
+  const rooms = [...projects.map((p) => `root:${p}`), ...results.map((f) => f.id)];
+  for (let i = 0; i < rooms.length; i += TOLD_AT_ONCE) await Promise.all(rooms.slice(i, i + TOLD_AT_ONCE).map(async (room) => {
     try { await env.LIVE.get(env.LIVE.idFromName(room)).fetch(new Request("https://room/notify", { method: "POST", body: JSON.stringify({ type: "access" }) })); }
     catch (e) { console.warn("live: room not told of new members", room, e); }
   }));
@@ -134,6 +140,20 @@ async function mayStay(env: Env, who: Who, role: Role): Promise<string[] | null>
 export class LiveRoom extends DurableObject<Env> {
   /** When the room last asked who may listen; 0: it has to before anything goes out (also after it slept). */
   private asked = 0;
+  /** Which of the references last sent are to files that are not there for everybody; asked again with other references, or after ACCESS_MS. */
+  private quiet: { at: number; of: string; ids: Set<string> } = { at: 0, of: "", ids: new Set() };
+
+  /** The references for a listener for whom something is shut, without those to what is not there for them. */
+  private async openRefs(refs: unknown[]): Promise<unknown[]> {
+    if (!this.open("viewer").some((w) => shutFor((w.deserializeAttachment() as Who).features))) return refs;
+    const to = (r: unknown) => String((r as { to?: unknown } | null)?.to ?? "").toLowerCase(), ids = [...new Set(refs.map(to))].filter(Boolean), of = ids.join();
+    if (this.quiet.of !== of || Date.now() - this.quiet.at > ACCESS_MS) await this.ctx.blockConcurrencyWhile(async () => {
+      // Not known: none goes out to them, which a viewer reads as missing until the next save.
+      try { this.quiet = { at: Date.now(), of, ids: new Set(await hiddenAmong(this.env, ids, shutFor([]))) }; }
+      catch (e) { console.warn("live: references not checked", e); this.quiet = { at: 0, of, ids: new Set(ids) }; }
+    });
+    return refs.filter((r) => !this.quiet.ids.has(to(r)));
+  }
 
   /** Closes every socket whose account may not be on it any more; before each message, and at once when members changed. */
   private async admit(now = false): Promise<void> {
@@ -189,7 +209,8 @@ export class LiveRoom extends DurableObject<Env> {
       const who = ws.deserializeAttachment() as Who, body = msg.body as Body, type = who.type ?? "";
       // An editor who does not see all of a composition sends it without the rest (`partial`): who has that keeps what they show of it.
       const partial = isCompositionType(type) && shutFor(who.features) ? { partial: true } : {};
-      this.send("viewer", (shut) => ({ type: "doc", body: withoutShut(type, body, shut), ...partial, ...(msg.base !== undefined ? { base: msg.base } : {}), ...(msg.refs !== undefined ? { refs: msg.refs } : {}) }));
+      const refs = msg.refs as unknown[] | undefined, open = refs && (await this.openRefs(refs));
+      this.send("viewer", (shut) => ({ type: "doc", body: withoutShut(type, body, shut), ...partial, ...(msg.base !== undefined ? { base: msg.base } : {}), ...(refs ? { refs: shut ? open : refs } : {}) }));
     }
     else if (msg.type === "draft" && (msg.draft === null || typeof msg.draft === "object")) this.send("viewer", { type: "draft", draft: msg.draft });
     else if (msg.type === "saved") this.send("viewer", { type: "saved" });

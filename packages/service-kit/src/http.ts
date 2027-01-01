@@ -37,6 +37,13 @@ export async function readJson<T>(request: Request): Promise<T> {
   }
 }
 
+/** The JSON object of a request; anything else (null, a list, a text) is the client's mistake (400). */
+export async function readObject(request: Request): Promise<Record<string, unknown>> {
+  const b = await readJson<unknown>(request);
+  if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
+  return b as Record<string, unknown>;
+}
+
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function assertUuid(v: unknown, field: string): string {
   if (typeof v !== "string" || !UUID_RE.test(v)) throw new HttpError(400, `${field} must be a UUID`);

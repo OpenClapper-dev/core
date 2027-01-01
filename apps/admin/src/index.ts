@@ -5,7 +5,7 @@
  * so this is where accounts are made. Same D1 as the app, whose migrations it never runs.
  */
 import {
-  AccessError, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, readJson, Router, targetIterations, verifyAccessJwt,
+  AccessError, assertEnum, assertNumber, assertString, assertUuid, BUILD, hashPassword, HttpError, json, readObject, Router, targetIterations, verifyAccessJwt,
 } from "@openclapper/service-kit";
 import { isFeature, readFeatures } from "@openclapper/model";
 import { auditEntry, listAudit, type AuditAction } from "./audit.ts";
@@ -98,7 +98,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+$/;
 /** A new account with its personal workspace: JSON { email, name? }. The temporary password comes back once. */
 router.on("POST", "/api/users", async (ctx) => {
   const { env, request } = ctx;
-  const b = await readJson<Record<string, unknown>>(request);
+  const b = await readObject(request);
   const email = assertString(b.email, "email", 320);
   if (!EMAIL.test(email)) throw new HttpError(400, "email is not an email address");
   const name = b.name === undefined || b.name === null || b.name === "" ? null : assertString(b.name, "name", 80);
@@ -123,7 +123,7 @@ router.on("POST", "/api/users", async (ctx) => {
 router.on("PATCH", "/api/users/:id", async (ctx, { id }) => {
   const { env, request } = ctx;
   const uid = assertUuid(id, "id");
-  const b = await readJson<Record<string, unknown>>(request);
+  const b = await readObject(request);
   const was = await userEmail(env, uid);
   if (was === null) throw new HttpError(404, "user not found");
   const stmts: D1PreparedStatement[] = [];
@@ -233,7 +233,7 @@ router.on("GET", "/api/settings", async ({ env }) => json({ storage_marks: await
 /** JSON { storage_marks: [{ bytes, label }] }: the whole list, at most MAX_MARKS, validated strictly. */
 router.on("PUT", "/api/settings", async (ctx) => {
   const { env, request } = ctx;
-  const b = await readJson<Record<string, unknown>>(request);
+  const b = await readObject(request);
   if (b.storage_marks === undefined) throw new HttpError(400, "nothing to update");
   const marks = parseMarks(b.storage_marks);
   await env.DB.batch([marksStatement(env.DB, marks, ctx.admin), audit(ctx, "settings.update", {}, { storage_marks: marks })]);

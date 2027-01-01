@@ -3,7 +3,7 @@
  * For every type that says so in the model (`checkpoints`; so far a script). A checkpoint is always made here from what
  * is stored, never from a body a client sends, so it is a state the file really had.
  */
-import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { checkFile, fileType, MAX_AUTO_CHECKPOINTS, MAX_CHECKPOINTS, MAX_FILE_NAME, type FileType } from "@openclapper/model";
 import { accessFile, changedOnly, fileOut, letGo, writeRefs } from "./files.ts";
 import type { Ctx, Env } from "./index.ts";
@@ -76,7 +76,7 @@ export function registerCheckpointRoutes(r: Router<Ctx>) {
    */
   r.on("PUT", "/api/files/:id/checkpoints/:checkpoint", async (ctx, { id, checkpoint }) => {
     const { env, tenant } = ctx, { f } = await fileWith(ctx, id, "editor"), cid = assertUuid(checkpoint, "checkpoint");
-    const b = await readJson<Record<string, unknown>>(ctx.request), name = b.name === undefined ? undefined : readName(b.name);
+    const b = await readObject(ctx.request), name = b.name === undefined ? undefined : readName(b.name);
     const had = await env.DB.prepare(`SELECT ${COLS} FROM checkpoints WHERE id = ?1`).bind(cid).first<Row>();
     if (had && had.file_id !== f.id) throw new HttpError(404, "checkpoint not found");
     if (!had || (had.auto && name)) {
@@ -109,7 +109,7 @@ export function registerCheckpointRoutes(r: Router<Ctx>) {
    */
   r.on("POST", "/api/files/:id/checkpoints/:checkpoint/restore", async (ctx, { id, checkpoint }) => {
     const { env, tenant } = ctx, { f, t } = await fileWith(ctx, id, "editor");
-    const kept = assertUuid((await readJson<Record<string, unknown>>(ctx.request)).id, "id");
+    const kept = assertUuid((await readObject(ctx.request)).id, "id");
     await assertNotLocked(ctx, f.id, f.type);
     const row = await find(env, f.id, checkpoint), save = bodyOf(t, row), at = new Date().toISOString();
     await letGo(env, { projectId: f.project_id, userId: f.home_of }, t, save);

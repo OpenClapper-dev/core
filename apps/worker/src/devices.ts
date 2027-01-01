@@ -1,5 +1,5 @@
 import { checkFile, fileType } from "@openclapper/model";
-import { HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { fileOut } from "./files.ts";
 import type { Ctx } from "./index.ts";
 
@@ -14,8 +14,7 @@ export const DEFAULT_TABS = ["camera", "media", "shots", "setup"];
 export function registerDeviceRoutes(r: Router<Ctx>) {
   r.on("POST", "/api/devices/register", async (ctx) => {
     const { env, request, tenant } = ctx;
-    const b = await readJson<Record<string, unknown>>(request);
-    if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
+    const b = await readObject(request);
     const fp = typeof b.fingerprint === "string" ? b.fingerprint.trim() : "";
     if (!/^[A-Za-z0-9._:-]{8,128}$/.test(fp)) throw new HttpError(400, "fingerprint must be 8 to 128 letters, digits or . _ : -");
     // Only phones and tablets register themselves; other hardware is added through its extension.

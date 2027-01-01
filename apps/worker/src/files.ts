@@ -2,13 +2,13 @@ import {
   BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
   insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
-import { hidden, notForThisAccount, shutFolders } from "./gate.ts";
+import { hidden, hiddenId, notForThisAccount, shutFolders } from "./gate.ts";
 import { tellRoom } from "./live.ts";
-import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import type { Ctx, Env } from "./index.ts";
 import { assertNotLocked, assertPresetChange, assertPresetsFree, copyFrames, copyRenders, removeRenders, renderKeys } from "./sketches.ts";
 import { copyPhotos, objectsOf, removeOrphans } from "./photos.ts";
-import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, valuesOf } from "./properties.ts";
+import { assertComposed, assertShownAs, changeDefinition, nextName, searchTexts, seenValues, valuesOf } from "./properties.ts";
 import { systemStatements } from "./system.ts";
 import { assertProject, assertProjectRef, assertRole, touch, type Access, type Role } from "./tenancy.ts";
 
@@ -129,12 +129,6 @@ async function loadFiles(a: Access, ids: string[]): Promise<{ rows: FileRow[]; r
   return { rows, root };
 }
 
-/** The JSON object of a request; anything else (an array, a string) is the client's mistake. */
-async function readObject(request: Request): Promise<Record<string, unknown>> {
-  const b = await readJson<unknown>(request);
-  if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
-  return b as Record<string, unknown>;
-}
 
 function assertIds(v: unknown): string[] {
   if (!Array.isArray(v) || v.length === 0) throw new HttpError(400, "ids must be a non-empty array");
@@ -237,13 +231,29 @@ export async function letGo(env: Env, root: { projectId: string | null; userId: 
   if (gone.size) { save.body = t.forget(save.body, gone); save.refs = save.refs.filter((r) => !gone.has(r.to)); }
 }
 
-/** A file's own references in their order; `missing` when what one points at is gone, binned, not of this root or not there for the caller. */
-async function refsOf({ env, tenant }: Access, f: FileRow): Promise<(Ref & { missing: boolean })[]> {
+/** A file's own references in their order; `missing` when what one points at is gone, binned or not of this root, `unseen` when it is not there for the caller. */
+async function storedRefs({ env, tenant }: Access, f: FileRow): Promise<(Ref & { missing: boolean; unseen: boolean })[]> {
   const { results } = await env.DB.prepare(
-    `SELECT r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)} AND NOT ${hidden("t", tenant.shut)}) AS missing
+    `SELECT r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)}) AS missing, ${hiddenId("r.to_file", tenant.shut)} AS unseen
      FROM refs r WHERE r.from_file = ?1 AND r.kind != 'property' ORDER BY r.position`,
-  ).bind(f.id, f.project_id, f.home_of).all<{ kind: Ref["kind"]; to_file: string; data: string | null; missing: number }>();
-  return results.map((r) => ({ kind: r.kind, to: r.to_file, data: r.data ? (JSON.parse(r.data) as Record<string, unknown>) : null, missing: r.missing === 1 }));
+  ).bind(f.id, f.project_id, f.home_of).all<{ kind: Ref["kind"]; to_file: string; data: string | null; missing: number; unseen: number }>();
+  return results.map((r) => ({ kind: r.kind, to: r.to_file, data: r.data ? (JSON.parse(r.data) as Record<string, unknown>) : null, missing: r.missing === 1, unseen: r.unseen === 1 }));
+}
+/** Those the caller gets: one to what is not there for them is left out, a save keeps it (`withUnseen`). */
+const refsOf = async (a: Access, f: FileRow): Promise<(Ref & { missing: boolean })[]> => (await storedRefs(a, f)).filter((r) => !r.unseen).map(({ unseen: _u, ...r }) => r);
+/**
+ * References as they were sent by somebody who was not given all of them, with the unseen ones back, each behind the one it
+ * stood behind. Where the body names its files, one it does not name any more is gone with its place.
+ */
+function withUnseen(stored: readonly (Ref & { unseen: boolean })[], sent: unknown, t: FileType, body: unknown): unknown {
+  if (!Array.isArray(sent) || !stored.some((r) => r.unseen)) return sent;
+  const out = [...(sent as Ref[])], text = t.forget ? JSON.stringify(body).toLowerCase() : null, at = (r: Ref) => out.findIndex((x) => x?.kind === r.kind && String(x.to).toLowerCase() === r.to);
+  for (const [i, r] of stored.entries()) {
+    if (!r.unseen || at(r) >= 0 || (text !== null && r.kind !== "base" && !text.includes(r.to))) continue;
+    const before = stored.slice(0, i).map(at).filter((n) => n >= 0);
+    out.splice(before.length ? before[before.length - 1] + 1 : 0, 0, { kind: r.kind, to: r.to, data: r.data });
+  }
+  return out;
 }
 
 /** A file as the caller gets it after a write: with its body and references, without what is not there for them. */
@@ -398,14 +408,30 @@ export async function unseenFiles({ env, tenant }: Access, projectId: string): P
 }
 
 /**
- * Before somebody bins or purges what holds files that are not there for them (gate.ts): those stay. A live one goes to
- * its type's default folder (none: the top), one in the recycle bin becomes an entry of its own there. What is internal
- * to another file goes with that.
+ * Before somebody bins what holds files that are not there for them (gate.ts): those stay, in their type's default folder
+ * (none: the top). One that is internal to a binned file goes with that, and is spared when it is purged.
  */
-const spare = (env: Env, shut: Shut, ids: readonly string[], where: "live" | "bin"): D1PreparedStatement => (where === "live"
-  ? env.DB.prepare(`${DOWN} UPDATE files SET container = (SELECT d.id FROM files d WHERE d.project_id IS files.project_id AND d.home_of IS files.home_of AND d.fixed = files.type)
-      WHERE deleted_at IS NULL AND container IS NOT NULL AND id IN (SELECT f.id FROM files f JOIN down ON down.id = f.id WHERE ${hidden("f", shut)})`)
-  : env.DB.prepare(`UPDATE files SET deleted_with = NULL WHERE internal_of IS NULL AND id IN (SELECT f.id FROM files f WHERE f.deleted_with IN (SELECT value FROM json_each(?1)) AND ${hidden("f", shut)})`)).bind(list(ids));
+const spareLive = (env: Env, shut: Shut, ids: readonly string[]): D1PreparedStatement =>
+  env.DB.prepare(`${DOWN} UPDATE files SET container = (SELECT d.id FROM files d WHERE d.project_id IS files.project_id AND d.home_of IS files.home_of AND d.fixed = files.type)
+      WHERE deleted_at IS NULL AND container IS NOT NULL AND id IN (SELECT f.id FROM files f JOIN down ON down.id = f.id WHERE ${hidden("f", shut)})`).bind(list(ids));
+/**
+ * Before somebody purges binned files: what is not there for them and would go too, because it was binned along or is
+ * internal to one of them, becomes an entry of its own in the bin, with its internal files. The purge is not refused: that
+ * would tell them there is something.
+ */
+async function spareBinned(env: Env, shut: Shut, ids: readonly string[]): Promise<void> {
+  const rows = (await env.DB.prepare(
+    `WITH RECURSIVE goes(id) AS (SELECT value FROM json_each(?1) UNION SELECT w.id FROM files w WHERE w.deleted_with IN (SELECT value FROM json_each(?1))
+       UNION SELECT i.id FROM files i JOIN goes ON i.internal_of = goes.id)
+     SELECT f.id, f.internal_of FROM files f JOIN goes ON goes.id = f.id WHERE ${hidden("f", shut)}`,
+  ).bind(list(ids)).all<{ id: string; internal_of: string | null }>()).results;
+  const unseen = new Map(rows.map((r) => [r.id, r.internal_of])), top = (id: string): string => { const up = unseen.get(id); return up && unseen.has(up) ? top(up) : id; };
+  if (!rows.length) return;
+  await env.DB.prepare(
+    `UPDATE files SET deleted_with = nullif(json_extract(j.value, '$[1]'), files.id), internal_of = CASE WHEN json_extract(j.value, '$[1]') = files.id THEN NULL ELSE files.internal_of END,
+       deleted_at = coalesce(files.deleted_at, ?2) FROM json_each(?1) j WHERE files.id = json_extract(j.value, '$[0]')`,
+  ).bind(JSON.stringify(rows.map((r) => [r.id, top(r.id)])), now()).run();
+}
 
 /** Empties a project's bin and removes its fixed folders: what is left of an empty project before its row goes. */
 export async function clearProject(env: Env, projectId: string): Promise<void> {
@@ -449,9 +475,14 @@ export function registerFileRoutes(r: Router<Ctx>) {
     // it filters in the Worker, so the list is read whole and paged afterwards.
     const text = q.get("q")?.trim().slice(0, 200);
     const withBody = q.get("body") === "1";
-    const limit = q.has("limit") ? Math.min(MAX_PAGE, Math.max(1, Number(q.get("limit")) || MAX_PAGE)) : null;
-    const offset = Math.max(0, Number(q.get("offset")) || 0);
-    const page = limit === null || text ? "" : ` LIMIT ${limit + 1} OFFSET ${offset}`;
+    const whole = (name: string, min: number, max: number): number | null => {
+      const v = q.get(name);
+      if (v === null) return null;
+      if (!/^\d{1,9}$/.test(v) || Number(v) < min || Number(v) > max) throw new HttpError(400, `${name} must be a whole number from ${min} to ${max}`);
+      return Number(v);
+    };
+    const limit = whole("limit", 1, MAX_PAGE), offset = whole("offset", 0, 999_999_999) ?? 0;
+    const page = limit === null || text ? "" : ` LIMIT ${bind(limit + 1)} OFFSET ${bind(offset)}`;
     const { results: all } = await env.DB.prepare(
       `SELECT ${COLS}, ${PHOTO_COLS}${withBody ? ", CASE WHEN f.type = 'script' THEN NULL ELSE f.body END AS body" : ""}${bin ? `, (SELECT count(*) FROM files x WHERE x.deleted_with = f.id AND x.deleted_at IS NOT NULL AND NOT ${hidden("x", shut)}) AS binned_with` : ""}
        FROM files f ${PHOTO_JOIN} WHERE ${where.join(" AND ")} ORDER BY ${bin ? "f.deleted_at DESC, f.id" : "f.name COLLATE NOCASE, f.id"}${page}`,
@@ -464,14 +495,14 @@ export function registerFileRoutes(r: Router<Ctx>) {
     }
     const more = limit !== null && found.length > limit;
     const results = more ? found.slice(0, limit) : found;
-    const values = q.get("values") === "1" ? await valuesOf(env, results.map((f) => f.id)) : null;
+    const values = q.get("values") === "1" ? await seenValues(ctx, await valuesOf(env, results.map((f) => f.id))) : null;
     const folders = await shutFolders(ctx, results.map((f) => f.container));
     const out = (f: FileRow) => { const x = toApi(ctx, f, withBody && f.type !== "script", folders); return values ? { ...x, values: values.get(f.id) ?? {} } : x; };
     if (q.get("refs") !== "1") return json({ files: results.map(out), more });
     // One query for the references of everything listed, whatever the count.
     const refs = (await env.DB.prepare(
-      `SELECT r.from_file, r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)} AND NOT ${hidden("t", shut)}) AS missing
-       FROM refs r WHERE r.kind != 'property' AND r.from_file IN (SELECT value FROM json_each(?1)) ORDER BY r.from_file, r.position`,
+      `SELECT r.from_file, r.kind, r.to_file, r.data, NOT EXISTS (SELECT 1 FROM files t WHERE t.id = r.to_file AND t.deleted_at IS NULL AND ${inRoot("t", 2)}) AS missing
+       FROM refs r WHERE r.kind != 'property' AND NOT ${hiddenId("r.to_file", shut)} AND r.from_file IN (SELECT value FROM json_each(?1)) ORDER BY r.from_file, r.position`,
     ).bind(list(results.map((f) => f.id)), root.projectId, root.userId).all<{ from_file: string; kind: Ref["kind"]; to_file: string; data: string | null; missing: number }>()).results;
     const byFile = new Map<string, unknown[]>();
     for (const r of refs) byFile.set(r.from_file, [...(byFile.get(r.from_file) ?? []), { kind: r.kind, to: r.to_file, data: r.data ? JSON.parse(r.data) : null, missing: r.missing === 1 }]);
@@ -481,7 +512,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
   /** One file with its body and its references. A binned file answers too: the bin shows what it holds. */
   r.on("GET", "/api/files/:id", async (ctx, { id }) => {
     const f = await loadFile(ctx, assertUuid(id, "id"), "viewer");
-    return json({ file: { ...toApi(ctx, f, true, await shutFolders(ctx, [f.container])), refs: await refsOf(ctx, f), values: (await valuesOf(ctx.env, [f.id])).get(f.id) ?? {} } });
+    return json({ file: { ...toApi(ctx, f, true, await shutFolders(ctx, [f.container])), refs: await refsOf(ctx, f), values: (await seenValues(ctx, await valuesOf(ctx.env, [f.id]))).get(f.id) ?? {} } });
   });
 
   /** Where a file is used: the live files of its root that point at it, and for what. */
@@ -562,7 +593,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
         if (kept.template && isInstance(body) && body.of) slots = { file: body.of, ext: kept.template };
       }
       const version = b.body !== undefined ? b.body_version : stored ? stored.body_version : t.version;
-      const refs = b.refs !== undefined ? b.refs : stored ? await refsOf(ctx, stored) : [];
+      const had = stored ? await storedRefs(ctx, stored) : [], refs = b.refs !== undefined ? withUnseen(had, b.refs, t, body) : had;
       const checked = checkFile(t, body, version, refs);
       if (!checked.ok) throw new HttpError(400, checked.error);
       save = { body: checked.body, version: checked.version, refs: b.refs !== undefined || !stored ? checked.refs : null };
@@ -638,7 +669,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
   /**
    * Move files to the recycle bin: JSON { ids }. Each takes along what is inside it and its
    * internal files. A file that is binned already is left as it is, so a repeated request is harmless. Files inside that
-   * are not there for the caller stay (`spare`).
+   * are not there for the caller stay (`spareLive`).
    */
   r.on("POST", "/api/files/bin", async (ctx) => {
     const { env, request } = ctx;
@@ -660,7 +691,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     ).bind(list(ids)).all<{ start: string }>();
     const at = now();
     await env.DB.batch([
-      ...(ctx.tenant.shut ? [spare(env, ctx.tenant.shut, ids, "live")] : []),
+      ...(ctx.tenant.shut ? [spareLive(env, ctx.tenant.shut, ids)] : []),
       ...results.map((x) => env.DB.prepare(
         `${DOWN} UPDATE files SET deleted_at = ?2, deleted_with = CASE WHEN id = ?3 THEN NULL ELSE ?3 END WHERE deleted_at IS NULL AND id IN (SELECT id FROM down)`,
       ).bind(list([x.start]), at, x.start)),
@@ -708,7 +739,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const { rows } = await loadFiles(ctx, ids);
     const liveOne = rows.find((f) => !f.deleted_at);
     if (liveOne) throw new HttpError(400, `"${liveOne.name}" is not in the recycle bin`);
-    if (ctx.tenant.shut) await spare(env, ctx.tenant.shut, ids, "bin").run();
+    if (ctx.tenant.shut) await spareBinned(env, ctx.tenant.shut, ids);
     await purge(env, "f.id IN (SELECT value FROM json_each(?1))", [list(ids)]);
     return json({ purged: ids });
   });
@@ -720,7 +751,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const { shut } = ctx.tenant, seen = `${inRoot("f", 1)} AND NOT ${hidden("f", shut)}`;
     if (shut) {
       const bin = await ctx.env.DB.prepare(`SELECT f.id FROM files f WHERE f.deleted_at IS NOT NULL AND ${seen}`).bind(root.projectId, root.userId).all<{ id: string }>();
-      await spare(ctx.env, shut, bin.results.map((f) => f.id), "bin").run();
+      await spareBinned(ctx.env, shut, bin.results.map((f) => f.id));
     }
     const n = await purge(ctx.env, `f.deleted_with IS NULL AND ${seen}`, [root.projectId, root.userId]);
     // What is left went to the bin with a file that is gone already.

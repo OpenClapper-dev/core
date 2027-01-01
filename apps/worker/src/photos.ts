@@ -1,6 +1,6 @@
 import { photoAov } from "@openclapper/fov-math";
 import { MAX_FILE_NAME, captureFrameError, containerTypes, fileType, photoFramesError, placementError, type CaptureFrame, type PhotoFrame } from "@openclapper/model";
-import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { frameStatements } from "./sketches.ts";
 import { accessFile, changedOnly, defaultPlace, fileOut, inRoot, pointedAt, rootFrom } from "./files.ts";
 import { assertBodySize, imageExt, preconditionFailed, sniffImageType, type ImageType } from "./images.ts";
@@ -120,8 +120,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const { env, request, tenant } = ctx;
     const pid = assertUuid(id, "id");
     assertBodySize(request, MAX_META_BYTES);
-    const b = await readJson<Record<string, unknown>>(request);
-    if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
+    const b = await readObject(request);
     const existing = await env.DB.prepare("SELECT type FROM files WHERE id = ?1").bind(pid).first<{ type: string }>();
     if (existing) {
       await accessFile(ctx, pid, "editor");
@@ -178,8 +177,7 @@ export function registerPhotoRoutes(r: Router<Ctx>) {
     const file = await accessFile(ctx, pid, "editor");
     if (file.type !== "photo") throw new HttpError(404, "photo not found");
     if (file.deleted_at) throw new HttpError(409, "the file is in the recycle bin; restore it first");
-    const b = await readJson<Record<string, unknown>>(request);
-    if (typeof b !== "object" || b === null || Array.isArray(b)) throw new HttpError(400, "expected a JSON object");
+    const b = await readObject(request);
     const wrong = photoFramesError(b.frames);
     if (wrong) throw new HttpError(400, wrong);
     if (b.taken_hidden !== undefined && typeof b.taken_hidden !== "boolean") throw new HttpError(400, "taken_hidden is yes or no");

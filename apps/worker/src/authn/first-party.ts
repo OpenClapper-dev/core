@@ -1,4 +1,4 @@
-import { HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { burnVerification, hashPassword, passwordProblem, targetIterations, verifyPassword } from "@openclapper/service-kit";
 import type { AuthProvider, PublicCtx } from "./provider.ts";
 import { CLEAR_COOKIE, createSession, deleteSession, requestToken, resolveSession, sessionCookie, sha256Hex, type SessionClient } from "./sessions.ts";
@@ -32,7 +32,7 @@ export const provider: AuthProvider = {
     // `client: "mobile"` gets the token in the body (the phone keeps it in secure storage);
     // the Studio gets it only as an HttpOnly cookie, out of reach of page scripts.
     r.on("POST", "/api/auth/login", async ({ request, env }) => {
-      const b = await readJson<Record<string, unknown>>(request);
+      const b = await readObject(request);
       const email = typeof b.email === "string" ? b.email.trim() : "";
       const password = typeof b.password === "string" ? b.password : "";
       // `dashboard` = the Studio: the value `sessions.client` has held since migration 0021.
@@ -73,7 +73,7 @@ export const provider: AuthProvider = {
       const token = requestToken(request);
       const me = token ? await resolveSession(env, token) : null;
       if (!token || !me) throw new HttpError(401, "unauthorized");
-      const b = await readJson<Record<string, unknown>>(request);
+      const b = await readObject(request);
       const current = typeof b.current === "string" ? b.current : "";
       if (!current) throw new HttpError(400, "current is required");
       const problem = passwordProblem(b.password);

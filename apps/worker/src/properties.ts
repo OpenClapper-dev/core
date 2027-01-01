@@ -7,13 +7,13 @@
  * (data: the definition), so "where is this file used" counts it; those rows are rewritten from the
  * values whenever a file's values change.
  */
-import { assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import {
   attachedTo, composedProblems, defaultPattern, fileType, filesNamed, fitValue, isEmptyValue, MAX_BULK, partReads, patternParts, patternProblems, planChange, propertyReader, renderName, shownAsAmong, shownAsProblem, valueError,
   type HeldValue, type PropertyDef, type PropertyFile, type ShownAs,
 } from "@openclapper/model";
 import { accessFile, changedOnly } from "./files.ts";
-import { hidden } from "./gate.ts";
+import { hidden, hiddenAmong } from "./gate.ts";
 import type { Ctx, Env } from "./index.ts";
 
 interface Def { id: string; name: string; def: PropertyDef; deleted: boolean }
@@ -41,6 +41,17 @@ export async function valuesOf(env: Env, ids: readonly string[]): Promise<Map<st
     for (const r of results) out.set(r.file_id, { ...out.get(r.file_id), [r.definition_id]: JSON.parse(r.value) });
   }
   return out;
+}
+
+const listed = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x) => typeof x === "string") : []);
+/** Which files named in these values are not there for the caller (gate.ts). */
+const unseenIn = async ({ env, tenant }: Pick<Ctx, "env" | "tenant">, values: Iterable<unknown>): Promise<Set<string>> => new Set(tenant.shut ? await hiddenAmong(env, [...new Set([...values].flatMap(listed))], tenant.shut) : []);
+const without = (v: unknown, unseen: ReadonlySet<string>): unknown => (listed(v).some((x) => unseen.has(x)) ? (v as string[]).filter((x) => !unseen.has(x)) : v);
+/** Values as the caller gets them: a reference to a file that is not there for them is left out, and a value with nothing else. What they set keeps it (setValues). */
+export async function seenValues(ctx: Pick<Ctx, "env" | "tenant">, values: Map<string, Record<string, unknown>>): Promise<Map<string, Record<string, unknown>>> {
+  const unseen = await unseenIn(ctx, [...values.values()].flatMap((v) => Object.values(v)));
+  if (!unseen.size) return values;
+  return new Map([...values].map(([file, v]) => [file, Object.fromEntries(Object.entries(v).map(([d, x]) => [d, without(x, unseen)] as const).filter(([, x]) => !isEmptyValue(x)))]));
 }
 
 /** Rewrites the "property" references of files from their reference values. */
@@ -186,11 +197,12 @@ export async function changeDefinition({ env, tenant }: Ctx, projectId: string, 
   ).bind(defId, parentId ?? "").all<{ file_id: string; value: string; parent: string | null; name: string; type: string; deleted_at: string | null; shut: number }>()).results
     .map((r) => { if (r.shut) unseen.add(r.file_id); return r; }).map((r): Conflict => ({ id: r.file_id, name: r.name, type: r.type, binned: r.deleted_at !== null, value: JSON.parse(r.value) as unknown, ...(r.parent === null ? {} : { parent: JSON.parse(r.parent) as unknown }) }));
 
-  const own = await held(d.id, to.dependsOn?.property);
+  const own = await held(d.id, to.dependsOn?.property), names = await unseenIn({ env, tenant }, was.field === "reference" ? own.map((h) => h.value) : []);
+  const refuse = () => { throw new HttpError(409, `"${d.name}": something this account does not see has a value that does not fit the change`); };
   const { values, conflicts } = planChange(was, to, own.filter((h) => !given.has(h.id)));
-  const shown = conflicts.filter((c) => !unseen.has(c.id));
+  const shown = conflicts.filter((c) => !unseen.has(c.id) && !listed(c.value).some((x) => names.has(x)));
   if (shown.length) return { conflicts: shown, stmts: [] };
-  if (conflicts.length || [...given.keys()].some((id) => unseen.has(id))) throw new HttpError(409, `"${d.name}": a file this account does not see has a value that does not fit the change`);
+  if (conflicts.length || [...given.keys()].some((id) => unseen.has(id))) refuse();
   const next = new Map<string, unknown>(values);
   // A file that lost its value meanwhile needs no new one.
   for (const h of own) if (given.has(h.id)) {
@@ -202,6 +214,7 @@ export async function changeDefinition({ env, tenant }: Ctx, projectId: string, 
   if (to.field === "reference") await assertNamed({ env, tenant }, projectId, d.name, to, own.filter((h) => given.has(h.id)).flatMap((h) => filesNamed(to, next.get(h.id))));
 
   const changed = new Map(own.map((h) => [h.id, next.get(h.id) ?? null, h.value] as const).filter(([, v, old]) => JSON.stringify(v) !== JSON.stringify(old)).map(([id, v]) => [id, v]));
+  for (const h of own) if (changed.has(h.id) && listed(h.value).some((x) => names.has(x) && !listed(changed.get(h.id)).includes(x))) refuse();
   const stmts = writeValues(env, d.id, changed);
   if (was.field === "reference" || to.field === "reference") stmts.push(...parts([...changed.keys()]).flatMap((p) => propertyRefs(env, JSON.parse(p) as string[])));
   for (const x of await definitions(env, projectId)) {
@@ -228,11 +241,11 @@ function readChange(v: unknown): Change {
   return out;
 }
 
-/** Refuses a reference to anything but live files of the project, of a type the property allows; `had`: named before, so one that is not there for the caller may stay. */
-async function assertNamed({ env, tenant }: Pick<Ctx, "env" | "tenant">, projectId: string, name: string, def: PropertyDef, ids: readonly string[], had: ReadonlySet<string> = new Set()) {
+/** Refuses a reference to anything but live files of the project that are there for the caller, of a type the property allows. */
+async function assertNamed({ env, tenant }: Pick<Ctx, "env" | "tenant">, projectId: string, name: string, def: PropertyDef, ids: readonly string[]) {
   const named = [...new Set(ids)];
   if (!named.length) return;
-  const { results } = await env.DB.prepare(`SELECT f.id, f.type FROM files f WHERE f.project_id = ?2 AND f.deleted_at IS NULL AND f.id IN (SELECT value FROM json_each(?1)) AND (f.id IN (SELECT value FROM json_each(?3)) OR NOT ${hidden("f", tenant.shut)})`).bind(JSON.stringify(named), projectId, JSON.stringify([...had])).all<{ id: string; type: string }>();
+  const { results } = await env.DB.prepare(`SELECT f.id, f.type FROM files f WHERE f.project_id = ?2 AND f.deleted_at IS NULL AND f.id IN (SELECT value FROM json_each(?1)) AND NOT ${hidden("f", tenant.shut)}`).bind(JSON.stringify(named), projectId).all<{ id: string; type: string }>();
   if (results.length !== named.length) throw new HttpError(400, `"${name}": a file it names is not in this project`);
   const targets = def.targets ?? [];
   if (targets.length && results.some((r) => !targets.includes(r.type))) throw new HttpError(400, `"${name}" points at ${targets.join(" or ")} only`);
@@ -242,7 +255,8 @@ async function assertNamed({ env, tenant }: Pick<Ctx, "env" | "tenant">, project
  * Sets values on files of one project: each property must be live, of this project and attached to
  * the file's type; each value must fit (strictly: an interactive edit). null removes a value. A
  * dependent choice whose parent changed loses a value that no longer fits. A reference must name
- * live files of the project of a type it allows.
+ * live files of the project of a type it allows. What a value names that is not there for the caller stays in it: they
+ * were not given it (`seenValues`); where only one file fits, such a value is not changed (409).
  */
 async function setValues(ctx: Ctx, ids: string[], change: Change) {
   const { env } = ctx;
@@ -256,15 +270,18 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
     const d = defs.get(id);
     if (!d) throw new HttpError(400, `no property ${id} in this project`);
     for (const f of files) if (!attachedTo(d.def, f.type)) throw new HttpError(400, `"${d.name}" is not a property of ${fileType(f.type)?.plural.toLowerCase() ?? f.type}`);
-    // Only what every one of the files had already counts as named before.
-    if (v !== null) await assertNamed(ctx, projectId, d.name, d.def, filesNamed(d.def, v), new Set(filesNamed(d.def, v).filter((x) => ids.every((f) => filesNamed(d.def, current.get(f)?.[id]).includes(x)))));
+    if (v !== null) await assertNamed(ctx, projectId, d.name, d.def, filesNamed(d.def, v));
   }
+  const unseen = await unseenIn(ctx, [...current.values()].flatMap((v) => Object.keys(change).map((id) => v[id])));
   const stmts: D1PreparedStatement[] = [];
   const at = new Date().toISOString();
   for (const f of files) {
     const now: Record<string, unknown> = { ...current.get(f.id), ...change };
-    for (const [id, v] of Object.entries(change)) {
-      const d = defs.get(id)!;
+    for (const id of Object.keys(change)) {
+      const d = defs.get(id)!, stays = filesNamed(d.def, current.get(f.id)?.[id]).filter((x) => unseen.has(x));
+      if (stays.length && !d.def.many && !isEmptyValue(now[id])) throw new HttpError(409, `"${d.name}": its value names something this account does not see and cannot be changed`);
+      if (stays.length) now[id] = [...filesNamed(d.def, now[id]), ...stays];
+      const v = now[id];
       if (v !== null && !isEmptyValue(v)) {
         const parent = d.def.dependsOn ? now[d.def.dependsOn.property] : undefined;
         const wrong = valueError(d.def, v, parent);
@@ -289,14 +306,14 @@ async function setValues(ctx: Ctx, ids: string[], change: Change) {
   await env.DB.batch(stmts);
   // Values are the file's own: its watchers read the files that got them.
   changedOnly(ctx, ...ids);
-  const after = await valuesOf(env, ids);
+  const after = await seenValues(ctx, await valuesOf(env, ids));
   return { at, values: Object.fromEntries(ids.map((id) => [id, after.get(id) ?? {}])) };
 }
 
 export function registerPropertyRoutes(r: Router<Ctx>) {
   /** Values of one file: JSON { values: { <property id>: value | null } } → { values, updated_at } (all of the file's values after, and its new version). */
   r.on("PUT", "/api/files/:id/properties", async (ctx, { id }) => {
-    const b = await readJson<Record<string, unknown>>(ctx.request);
+    const b = await readObject(ctx.request);
     const fid = assertUuid(id, "id");
     const out = await setValues(ctx, [fid], readChange(b.values));
     return json({ values: out.values[fid], updated_at: out.at });
@@ -304,7 +321,7 @@ export function registerPropertyRoutes(r: Router<Ctx>) {
 
   /** The same values on many files at once (bulk edit): JSON { ids, values } → { values: { <file id>: values } }. All or none. */
   r.on("POST", "/api/properties/set", async (ctx) => {
-    const b = await readJson<Record<string, unknown>>(ctx.request);
+    const b = await readObject(ctx.request);
     if (!Array.isArray(b.ids) || !b.ids.length || b.ids.length > MAX_BULK) throw new HttpError(400, `ids must be a list of 1 to ${MAX_BULK} file ids`);
     const ids = [...new Set(b.ids.map((x) => assertUuid(x, "ids")))];
     return json({ values: (await setValues(ctx, ids, readChange(b.values))).values });

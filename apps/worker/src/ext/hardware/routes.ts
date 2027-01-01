@@ -7,7 +7,7 @@
  */
 import { checkFile, fileType } from "@openclapper/model";
 import { HARDWARE, MESH_UNICAST_MAX, modelOf, newHardware, type HardwareBody } from "@openclapper/ext-hardware";
-import { assertNumber, assertString, assertUuid, HttpError, json, readJson, type Router } from "@openclapper/service-kit";
+import { assertNumber, assertString, assertUuid, HttpError, json, readObject, type Router } from "@openclapper/service-kit";
 import { fileOut } from "../../files.ts";
 import { assertOpen } from "../../gate.ts";
 import type { Ctx } from "../../index.ts";
@@ -60,7 +60,7 @@ export function registerHardwareRoutes(router: Router<Ctx>) {
    */
   r.on("POST", "/api/hardware/devices", async (ctx) => {
     const { env, request, tenant } = ctx;
-    const b = await readJson<Record<string, unknown>>(request);
+    const b = await readObject(request);
     const id = assertUuid(b.id, "id");
     const existing = await env.DB.prepare("SELECT id, home_of FROM files WHERE id = ?1").bind(id).first<{ id: string; home_of: string | null }>();
     if (existing) {
@@ -85,7 +85,7 @@ export function registerHardwareRoutes(router: Router<Ctx>) {
   r.on("PUT", "/api/hardware/devices/:id/power", async (ctx, { id }) => {
     const light = await ownDevice(ctx, assertUuid(id, "id"));
     if (!modelOf(light.body.model)!.takesBattery) throw new HttpError(400, "only a light without its own battery can be given one");
-    const b = await readJson<Record<string, unknown>>(ctx.request);
+    const b = await readObject(ctx.request);
     const battery = b.battery == null ? null : assertUuid(b.battery, "battery");
     const at = new Date().toISOString();
     const stmts = [];
@@ -107,7 +107,7 @@ export function registerHardwareRoutes(router: Router<Ctx>) {
   r.on("PUT", "/api/hardware/devices/:id/mesh", async (ctx, { id }) => {
     const dev = await ownDevice(ctx, assertUuid(id, "id"));
     if (modelOf(dev.body.model)!.transport !== "mesh") throw new HttpError(400, "the device is not paired through a mesh");
-    const b = await readJson<Record<string, unknown>>(ctx.request);
+    const b = await readObject(ctx.request);
     let mesh: HardwareBody["mesh"] = null;
     if (b.network != null) {
       const net = assertUuid(b.network, "network");
@@ -133,7 +133,7 @@ export function registerHardwareRoutes(router: Router<Ctx>) {
   r.on("PUT", "/api/hardware/mesh-networks/:id", async (ctx, { id }) => {
     const { env, request, tenant } = ctx;
     const nid = assertUuid(id, "id");
-    const b = await readJson<Record<string, unknown>>(request);
+    const b = await readObject(request);
     const name = assertString(b.name, "name", 60);
     const iv = assertInt(b.iv_index ?? 0, "iv_index", 0, 0xffffffff);
     const next = assertInt(b.next_unicast ?? 2, "next_unicast", 1, MESH_UNICAST_MAX + 1);
@@ -155,7 +155,7 @@ export function registerHardwareRoutes(router: Router<Ctx>) {
   r.on("POST", "/api/hardware/mesh-networks/:id/claim", async (ctx, { id }) => {
     const nid = assertUuid(id, "id");
     await ownNetwork(ctx, nid);
-    const b = await readJson<Record<string, unknown>>(ctx.request);
+    const b = await readObject(ctx.request);
     const holder = assertUuid(b.holder, "holder");
     await ctx.env.DB.prepare("UPDATE hw_mesh_networks SET holder = ?2, updated_at = ?3 WHERE id = ?1").bind(nid, holder, new Date().toISOString()).run();
     return json({ mesh_network: await network(ctx, nid) });

@@ -173,12 +173,80 @@ describe("what is not seen is not lost", () => {
     expect((await list(maker, w.project, "&q=chase&type=sketch")).map((f) => f.id)).toEqual([sketch]);
     expect(await list(plain, w.project, "&q=chase")).toEqual([]);
     await set(plain, other, [w.flow], 400);
-    await set(plain, sketch, [w.flow, other]);
+    // Given without the flow, changed and emptied, the value keeps it.
+    const value = async (u: User) => (await ok<{ file: F }>(api(u.token, "GET", `/api/files/${sketch}`))).file.values?.[def];
+    expect([await value(plain), (await list(plain, w.project)).find((f) => f.id === sketch)!.values]).toEqual([undefined, {}]);
+    const answered = await ok<{ values: Record<string, unknown> }>(api(plain.token, "PUT", `/api/files/${sketch}/properties`, { values: { [def]: [other] } }));
+    expect([answered.values[def], await value(maker)]).toEqual([[other], [other, w.flow]]);
+    await ok(api(plain.token, "PUT", `/api/files/${sketch}/properties`, { values: { [def]: null } }));
+    expect(await value(maker)).toEqual([w.flow]);
+    await set(maker, w.inMine, [other]);
+    await set(maker, sketch, [w.flow, other]);
     // Narrowed to sketches, the value of a flow would be lost: refused, and the flow is not named.
     await set(maker, w.flow, [w.inMine]);
     const res = await api(plain.token, "PUT", `/api/files/${def}`, { body: { ...body(["sketch"]), field: "text", targets: undefined, many: undefined } }), text = await res.text();
     expect(res.status, text).toBe(409);
-    expect(text.replaceAll(w.flow, "")).not.toContain(SECRET);
+    expect(text).not.toContain(SECRET);
+    expect(text).not.toContain(w.flow);
+    expect(await value(maker)).toEqual([w.flow, other]);
+  });
+});
+
+describe("files internal to another", () => {
+  const inside = async (w: Awaited<ReturnType<typeof place>>, type: string, parent: string, name: string) => { const id = uuid(); await put(maker, id, { type, ...w.p, name, internal_of: parent }); return id; };
+
+  test("what is internal to a flow is not there either, however deep", async () => {
+    const w = await place(), plan = await inside(w, "sketch", w.flow, `${SECRET} plan`), deep = await inside(w, "composition", plan, `${SECRET} rig`), seen = `/api/files?project_id=${w.project}`;
+    for (const path of [`${seen}&internal=1`, `${seen}&internal_of=${w.flow}`, `${seen}&internal_of=${plan}`, `${seen}&internal=1&q=rig`]) {
+      const text = await (await api(plain.token, "GET", path)).text();
+      for (const id of [plan, deep, SECRET, ...(path.includes(w.flow) ? [] : [w.flow])]) expect(text.includes(id) && !path.includes(id), `${path} ${id}`).toBe(false);
+    }
+    for (const id of [plan, deep]) {
+      await ok(api(plain.token, "GET", `/api/files/${id}`), 404);
+      await put(plain, id, { name: "Mine" }, 404);
+      for (const what of ["bin", "purge"]) await ok(api(plain.token, "POST", `/api/files/${what}`, { ids: [id] }), 404);
+    }
+    expect((await get(maker, deep)).name).toBe(`${SECRET} rig`);
+    // A folder that held the flow purged: the flow stays in the bin with what is internal to it.
+    const kept = await inside(w, "sketch", w.inMine, `${SECRET} kept`);
+    await ok(api(maker.token, "POST", "/api/files/bin", { ids: [w.mine] }));
+    await ok(api(plain.token, "POST", "/api/files/purge", { ids: [w.mine] }));
+    await ok(api(maker.token, "POST", "/api/files/restore", { ids: [w.inMine] }));
+    expect(await get(maker, kept)).toMatchObject({ internal_of: w.inMine });
+    expect((await list(maker, w.project)).some((f) => f.id === kept)).toBe(true);
+  });
+
+  test.each(["purge", "empty"])("a flow internal to an ordinary file outlives it: %s", async (how) => {
+    const w = await place(), flow = await inside(w, "flow", w.comp, `${SECRET} inside`), plan = await inside(w, "sketch", flow, `${SECRET} plan`);
+    await ok(api(plain.token, "POST", "/api/files/bin", { ids: [w.comp] }));
+    await ok(how === "purge" ? api(plain.token, "POST", "/api/files/purge", { ids: [w.comp] }) : api(plain.token, "DELETE", `/api/bin?project_id=${w.project}`));
+    await ok(api(maker.token, "GET", `/api/files/${w.comp}`), 404);
+    await ok(api(maker.token, "POST", "/api/files/restore", { ids: [flow] }));
+    expect([(await get(maker, flow)).name, await get(maker, plan)]).toMatchObject([`${SECRET} inside`, { internal_of: flow }]);
+    expect((await list(maker, w.project)).filter((f) => [flow, plan].includes(f.id)).length).toBe(2);
+  });
+});
+
+describe("references to what is not there", () => {
+  test("are left out, and kept by a save: in a list of contents, and where the body names the files", async () => {
+    const w = await place(), set = uuid(), a = uuid(), b = uuid(), content = (...ids: string[]) => ids.map((to) => ({ kind: "content", to }));
+    for (const id of [a, b]) await put(maker, id, { type: "sketch", ...w.p });
+    await put(maker, set, { type: "set", ...w.p, refs: content(a, w.flow, b) });
+    const to = async (u: User) => (await get(u, set)).refs.map((r) => r.to);
+    expect([await to(plain), (await list(plain, w.project)).find((f) => f.id === set)!.refs.map((r) => r.to)]).toEqual([[a, b], [a, b]]);
+    expect((await put(plain, set, { refs: content(b, a) })).refs.map((r) => r.to)).toEqual([b, a]);
+    expect(await to(maker)).toEqual([b, a, w.flow]);
+    await put(plain, set, { name: "Kitchen" });
+    await put(plain, set, { refs: [] });
+    expect([await to(plain), await to(maker)]).toEqual([[], [w.flow]]);
+
+    const comp = uuid(), rig = uuid(), placed = (id: string, file: string | null) => ({ id, kind: "file", name: "", file, x: 0, y: 0, w: 0.3, h: 0.3, stroke: 0, width: 0, opacity: 1, visible: true, locked: false });
+    await put(maker, rig, { type: "composition", ...w.p, name: `${SECRET} rig`, internal_of: w.flow });
+    await put(maker, comp, { type: "composition", ...w.p, body: { objects: [placed("a", rig), placed("b", w.comp)] }, refs: [rig, w.comp].map((x) => ({ kind: "placed", to: x })) });
+    const given = await get(plain, comp);
+    expect(given.refs.map((r) => r.to)).toEqual([w.comp]);
+    await put(plain, comp, { body: given.body, refs: given.refs.map(({ kind, to: x }) => ({ kind, to: x })) });
+    expect((await get(maker, comp)).refs.map((r) => r.to)).toEqual([rig, w.comp]);
   });
 });
 
@@ -239,7 +307,7 @@ describe("rooms", () => {
     await put(maker, w.flow, { name: `${SECRET} again` });
     await put(maker, w.comp, { name: "Car 2" });
     await settle();
-    expect(a.got.filter((m) => m.type === "changed").map((m) => m.files)).toEqual([[w.flow], [w.comp]]);
+    await expect.poll(() => a.got.filter((m) => m.type === "changed").map((m) => m.files), { timeout: 4000 }).toEqual([[w.flow], [w.comp]]);
     expect(b.got.filter((m) => m.type === "changed").map((m) => m.files)).toEqual([[w.comp]]);
     a.ws.close(1000); b.ws.close(1000);
   });
@@ -260,7 +328,7 @@ describe("rooms", () => {
     await put(maker, w.flow, { name: `${SECRET} once more` });
     edits.ws.send(JSON.stringify({ type: "doc", body: lit() }));
     await settle();
-    expect([flow.closed, flow.got.filter((m) => m.type === "saved").length, doc(sees).length, doc(sees)[1]]).toEqual([[4003], 0, 2, [{ objects: [] }, undefined]]);
+    await expect.poll(() => [flow.closed, flow.got.filter((m) => m.type === "saved").length, doc(sees).length, doc(sees)[1]], { timeout: 4000 }).toEqual([[4003], 0, 2, [{ objects: [] }, undefined]]);
     edits.ws.close(1000); sees.ws.close(1000); not.ws.close(1000);
 
     // Edited by who does not see the lights, it says that something is missing in it.
@@ -270,8 +338,21 @@ describe("rooms", () => {
     const by = await join(plain, `/api/files/${w.comp}/live?holder=wplain000002`), watches = await join(maker, `/api/files/${w.comp}/live?holder=wmaker000002`);
     by.ws.send(JSON.stringify({ type: "doc", body: { objects: [] } }));
     await settle();
-    expect(doc(watches)).toEqual([[{ objects: [] }, true]]);
+    await expect.poll(() => doc(watches), { timeout: 4000 }).toEqual([[{ objects: [] }, true]]);
     by.ws.close(1000); watches.ws.close(1000);
+  });
+
+  test("a file edited live comes without its references to a flow", async () => {
+    const w = await place(), board = uuid(), third = await newUser(), refs = [w.flow, w.comp].map((to) => ({ kind: "target", to }));
+    await ok(api(maker.token, "POST", `/api/workspaces/${w.ws}/members`, { email: third.email, role: "viewer" }));
+    await put(maker, board, { type: "board", ...w.p });
+    await ok(api(maker.token, "POST", `/api/files/${board}/lock`, { holder: "wmaker000003" }));
+    const edits = await join(maker, `/api/files/${board}/live?holder=wmaker000003`), sees = await join(third, `/api/files/${board}/live?holder=wthird000003`), not = await join(plain, `/api/files/${board}/live?holder=wplain000003`);
+    for (let i = 0; i < 2; i++) edits.ws.send(JSON.stringify({ type: "doc", body: {}, refs }));
+    await settle();
+    const got = (x: { got: Msg[] }) => x.got.filter((m) => m.type === "doc").map((m) => m.refs);
+    expect([got(sees), got(not)]).toEqual([[refs, refs], [[refs[1]], [refs[1]]]]);
+    for (const s of [edits, sees, not]) s.ws.close(1000);
   });
 
   test("the phone link carries an extension's channel only with the feature, also once it is taken away", async () => {
