@@ -4,7 +4,7 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact
 import { useView } from "../core/view";
 import { layerOf, viewOf } from "../drag/session";
 import { cx } from "../util";
-import { EDGE, floatLeft } from "./place.ts";
+import { EDGE, floatBeside, floatLeft } from "./place.ts";
 import { useStepBack } from "./stepBack";
 
 /**
@@ -19,6 +19,8 @@ export interface FloatingProps {
   anchor: RefObject<HTMLElement>;
   /** The edge of the anchor it lines up with when both fit; the other one is taken when only that fits. */
   align?: "start" | "end";
+  /** Stands at that side of the anchor instead of above or below it: from a taskbar at the screen's side. */
+  beside?: "left" | "right";
   /** At least as wide as the anchor (lists of selects and comboboxes). */
   matchWidth?: boolean;
   /** Called on a press outside the anchor, the surface and every surface opened from inside it. */
@@ -31,7 +33,7 @@ export interface FloatingProps {
 export const FloatOwner = createContext<((el: HTMLElement) => () => void) | null>(null);
 
 interface Place { left: number; top?: number; bottom?: number; minWidth?: number; maxWidth: number; maxHeight: number }
-export function Floating({ anchor, align = "start", matchWidth, onDismiss, className, children }: FloatingProps) {
+export function Floating({ anchor, align = "start", beside, matchWidth, onDismiss, className, children }: FloatingProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<Place | null>(null);
   const outer = useContext(FloatOwner);
@@ -44,6 +46,7 @@ export function Floating({ anchor, align = "start", matchWidth, onDismiss, class
     if (!a) return;
     const win = viewOf(a);
     const r = a.getBoundingClientRect(), gap = 2, below = win.innerHeight - r.bottom - 8, above = r.top - 8;
+    if (beside) { const size = { w: ref.current?.offsetWidth ?? 0, h: ref.current?.offsetHeight ?? 0 }, to = floatBeside(r, size, { w: win.innerWidth, h: win.innerHeight }, beside); setPlace({ left: to.left, top: to.top, maxWidth: win.innerWidth - 2 * EDGE, maxHeight: win.innerHeight - 2 * EDGE }); return; }
     const want = Math.min(ref.current?.scrollHeight ?? 220, 320);
     const up = below < want && above > below;
     setPlace({

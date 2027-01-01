@@ -9,7 +9,7 @@
  * then, so a page's own letter never swallows a section jump.
  */
 
-export type ScopeId = "global" | "wm" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "composition" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "properties" | "flows";
+export type ScopeId = "global" | "wm" | "taskbar" | "files" | "panel" | "desktop" | "bin" | "photo" | "framing" | "sketch" | "composition" | "board" | "script" | "start" | "tracks" | "shot" | "shotlist" | "properties" | "flows";
 
 export interface Scope {
   label: string;
@@ -24,6 +24,7 @@ export interface Scope {
 export const SCOPES: Record<ScopeId, Scope> = {
   global: { label: "Everywhere", with: [] },
   wm: { label: "Windows (always live, like Everywhere)", with: [] },
+  taskbar: { label: "Taskbar, and the lists of windows that open from it", with: [] },
   files: { label: "Files", with: [] },
   shotlist: { label: "Shot list", with: [] },
   panel: { label: "Files panel in a shot, set, location, timeline, sketch, composition, board or shot list (after a click in it)", with: [] },
@@ -88,6 +89,12 @@ export const SHORTCUTS = [
   { scope: "wm", action: "deskNew", keys: ["Mod+Alt+n"], label: "New desktop (and go there)" },
   { scope: "wm", action: "deskGo", keys: ["Mod+Alt+1", "Mod+Alt+2", "Mod+Alt+3", "Mod+Alt+4", "Mod+Alt+5", "Mod+Alt+6", "Mod+Alt+7", "Mod+Alt+8", "Mod+Alt+9"], display: "Mod+Alt+1–9", label: "Go to desktop 1–9" },
   { scope: "wm", action: "deskMove", keys: ["Mod+Alt+Shift+1", "Mod+Alt+Shift+2", "Mod+Alt+Shift+3", "Mod+Alt+Shift+4", "Mod+Alt+Shift+5", "Mod+Alt+Shift+6", "Mod+Alt+Shift+7", "Mod+Alt+Shift+8", "Mod+Alt+Shift+9"], display: "Mod+Alt+Shift+1–9", label: "Move the window to desktop 1–9" },
+
+  // Taskbar: handled by the design system's Taskbar and its TaskList.
+  { scope: "taskbar", action: "open", keys: ["ArrowUp", "ArrowDown"], info: true, label: "On “»” or an app's button: open the list (on a bar at the side ← →) · in the list: the window above or below" },
+  { scope: "taskbar", action: "letter", keys: ["A letter"], info: true, label: "In the list: the next window whose name starts with it (several typed quickly count together)" },
+  { scope: "taskbar", action: "go", keys: ["Enter"], info: true, label: "In the list: go to the window" },
+  { scope: "taskbar", action: "close", keys: ["Delete", "Middle-click"], info: true, label: "In the list: close the window (the middle button also on a window's button)" },
 
   // ---- Files
   { scope: "files", action: "search", keys: ["/"], label: "Focus the search" },

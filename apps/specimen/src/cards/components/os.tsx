@@ -1,5 +1,5 @@
 // Port of components/os/os.card.html.
-import { AppIcon, AppWindow, Button, EnvMarker, FileTile, Launcher, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
+import { AppIcon, AppWindow, Button, EnvMarker, FileTile, Launcher, ProjectPicker, SignIn, SnapGrip, StatusBar, TaskView, Taskbar, TaskbarClock, type Task, type TaskbarRule, Toolbar, ToolbarSpacer, type IconName } from "@openclapper/design";
 import { Fragment } from "preact";
 import { L, Pair } from "../../kit";
 
@@ -8,6 +8,8 @@ const SIZES = [16, 20, 24, 32, 48];
 const KINDS: [string, string, IconName, number][] = [["Files", "Folder", "folder", 5], ["Shot", "Shot 012", "film-frame", 1], ["Sketch", "Sketch 019", "brush", 7], ["Timeline", "Day 1", "tracks", 6], ["Settings", "Naming", "settings", 0], ["Recycle bin", "", "trash", 12]];
 
 const ai = (g: IconName, c: number, s?: number) => <AppIcon kind="app" glyph={g} color={c} size={s || 16} />;
+
+const MANY: Task[] = [["First cut", "Timeline", "tracks", 6], ["12A, wide", "Shot", "film-frame", 1], ["12B, over the shoulder", "Shot", "film-frame", 1], ["Scouting", "Files", "folder", 5], ["Harbour", "Files", "folder", 5], ["13, the gate closes", "Shot", "film-frame", 1]].map(([title, app, g, c], i) => ({ id: `m${i}`, title: title as string, app: app as string, appName: app as string, used: i, opened: i, icon: ai(g as IconName, c as number, 20), state: i === 1 ? "active" : i === 3 ? "minimized" : "running" }));
 
 function Demo() {
   return (
@@ -25,6 +27,12 @@ function Demo() {
           <EnvMarker env="staging" /><TaskbarClock>14:32</TaskbarClock>
         </Taskbar>
       </div>
+      <L>taskbar · more windows than room: the names shrink, then icons, then the rest behind » (click it); a button with the windows of one app</L>
+      {([[700, {}], [460, {}], [330, {}], [330, { combine: "always" }], [330, { names: "always", count: "text" }]] as [number, Partial<TaskbarRule>][]).map(([w, rule], i) => (
+        <div key={i} style={{ position: "relative", width: w, maxWidth: "100%", height: "var(--taskbar-h)", marginBottom: 6 }}>
+          <Taskbar style={{ position: "absolute" }} rule={rule} pinned={[{ id: "pf", title: "Files", icon: ai("folder", 5, 20) }]} tasks={MANY}><TaskbarClock>14:32</TaskbarClock></Taskbar>
+        </div>
+      ))}
       <L>app icons at 16, 20, 24, 32, 48 px · an app is striped (two stripes under 24 px), its file plain</L>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, max-content)", gap: "4px 32px", marginBottom: 10, fontSize: 12 }}>
         {KINDS.map(([app, file, g, c]) => (

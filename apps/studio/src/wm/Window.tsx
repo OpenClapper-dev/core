@@ -14,9 +14,9 @@ import { keyFor } from "../shortcuts";
 import * as wm from "./wm";
 import type { Win } from "./wm";
 
-/** Where a window shrinks to when minimised: its own taskbar button, else its app's pin. */
+/** Where a window shrinks to when minimised: the taskbar button it is behind (its own, its app's, "»"), else its app's pin. */
 function taskButton(win: Win, page: Document): DOMRect | undefined {
-  const el = page.querySelector(`[data-task-id="${win.id}"]`) ?? page.querySelector(`[data-pin-id="app:${win.app}"]`);
+  const el = page.querySelector(`[data-task-id~="${win.id}"]`) ?? page.querySelector(`[data-pin-id="app:${win.app}"]`);
   return el?.getBoundingClientRect();
 }
 
