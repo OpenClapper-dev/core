@@ -120,7 +120,7 @@ export function Taskbar({ edge = "bottom", launcherOpen, onLauncher, pinned = []
   });
   const rowOf = (t: Task): TaskRow => ({ id: t.id, title: t.title, icon: t.icon, app: t.appName, state: t.state, note: t.note });
   const pinRow = (t: { id: string; title: string; icon: ComponentChildren }, link: boolean, state?: TaskRow["state"]): TaskRow => ({ id: t.id, title: t.title, icon: link ? linked(t.icon) : t.icon, state, pin: true });
-  const rows = many ? many.map(rowOf) : [...listed(gone, rule.headings).map(rowOf), ...pinned.slice(apps.length).map((t) => pinRow(t, false, t.state)), ...files.slice(links.length).map((t) => pinRow(t, true))];
+  const rows = many ? many.map((t) => ({ ...rowOf(t), app: undefined })) : [...listed(gone, rule.headings).map(rowOf), ...pinned.slice(apps.length).map((t) => pinRow(t, false, t.state)), ...files.slice(links.length).map((t) => pinRow(t, true))];
 
   // ---------- A drag that rests ----------
   const drops = useDropTargets();

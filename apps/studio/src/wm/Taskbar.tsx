@@ -5,9 +5,9 @@ import { count } from "../count";
 import { lookOf } from "../fileKinds";
 import * as ops from "../fileOps";
 import * as store from "../files";
-import { contextMenu, toast, type MenuEntry } from "../hosts";
+import { byKey, contextMenu, toast, type MenuEntry } from "../hosts";
 import { envOf, useInstance } from "../instance";
-import { samePin, setPrefs, usePrefs, type Pin } from "../prefs";
+import { samePin, setPrefs, taskbarOf, usePrefs, type Pin } from "../prefs";
 import { switchProject } from "../project";
 import { useProjects } from "../projects";
 import { THEMES, THEME_LABEL, useTheme } from "../theme";
@@ -74,7 +74,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
   const desks = wm.useDesks();
   const active = wm.useActiveDesk();
   const prefs = usePrefs();
-  const overlay = useOverlay(surface);
+  const overlay = useOverlay(surface), rule = taskbarOf(prefs);
   const [theme, setTheme] = useTheme();
   const { list } = useProjects();
   const user = useUser();
@@ -166,6 +166,20 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
     ...osWindowMenu(),
   ]);
 
+  /** On an empty place of the bar, and with the menu key on a button without a menu of its own. */
+  const barMenu = (e: MouseEvent) => {
+    const button = (e.target as Element).closest<HTMLElement>("button");
+    if (e.defaultPrevented || (button && !byKey(e))) return;
+    e.preventDefault();
+    const r = button?.getBoundingClientRect();
+    contextMenu(r ? { x: r.left, right: r.right, y: r.top < view.innerHeight / 2 ? r.bottom + 4 : r.top - 4, keyboard: true } : e, [
+      { id: "view", label: "Task view…", icon: "task-view", kbd: keyFor("wm", "taskView"), run: () => openOverlay("taskview") },
+      { id: "desktop", label: "Show the desktop", icon: "desktop", kbd: keyFor("wm", "desktop"), run: wm.toggleDesktop },
+      { separator: true },
+      { id: "settings", label: "Taskbar settings", icon: "settings", run: () => { launch({ app: "settings", state: { tab: "taskbar" } }); } },
+    ]);
+  };
+
   const launcherOpen = overlay === "launcher", view = useView();
   // Esc closes the launcher wherever the focus went meanwhile (a menu opened from it takes the focus away).
   useEffect(() => {
@@ -183,7 +197,7 @@ export function Taskbar({ projectId, surface }: { projectId: string; surface: st
         leading={<TaskbarButton icon="task-view" label={`${tip("Task view", "wm", "taskView")} · ${desks.find((d) => d.id === active)?.name ?? ""}`} active={overlay === "taskview"} count={desks.length > 1 ? desks.findIndex((d) => d.id === active) + 1 : undefined}
           onClick={() => openOverlay(overlay === "taskview" ? null : "taskview")} onContextMenu={deskMenu} />}
         onPinMove={(from, to) => setPins(projectId, prefs.pins, [...moved(appPins, from, to), ...filePins])} onFileMove={(from, to) => setPins(projectId, prefs.pins, [...appPins, ...moved(filePins, from, to)])}
-        onTaskOrder={wm.reorder} onForward={wm.focus} onTaskClose={(id) => void requestClose(id)} onGroupMenu={onGroupMenu} holds={(d) => !!ops.FILES.in(d)}
+        onTaskOrder={wm.reorder} onForward={wm.focus} onTaskClose={(id) => void requestClose(id)} onGroupMenu={onGroupMenu} rule={rule} holds={(d) => rule.hold && !!ops.FILES.in(d)} onContextMenu={barMenu}
         pinAt={pinAt} groupProps={pinTarget} onTask={onTask} onTaskMenu={onTaskMenu}
         pinned={appPins.map((p) => {
           const wins = winsOf(p);

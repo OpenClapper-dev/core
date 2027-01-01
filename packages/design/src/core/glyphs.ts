@@ -10,6 +10,7 @@ export const GLYPHS = {
   // A composition: shapes that make one piece; a template: the one piece its instances are made from.
   "composition": ["custom", "<path d=\"M10 14h-5a1 1 0 0 1 -1 -1v-8a1 1 0 0 1 1 -1h8a1 1 0 0 1 1 1v5\"/> <path d=\"M10 15a5 5 0 1 0 10 0a5 5 0 1 0 -10 0\"/>"],
   "template": ["custom", "<path d=\"M9 6l3 3l3 -3l-3 -3z\"/> <path d=\"M3 12l3 3l3 -3l-3 -3z\"/> <path d=\"M15 12l3 3l3 -3l-3 -3z\"/> <path d=\"M9 18l3 3l3 -3l-3 -3z\"/>"],
+  "taskbar": ["layout-bottombar", "<path d=\"M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2l0 -12\"/> <path d=\"M4 15l16 0\"/>"],
   // The windows a taskbar has no room for: on along the bar, at the side on downwards (#735).
   "more-along": ["chevrons-right", "<path d=\"M7 7l5 5l-5 5\"/> <path d=\"M13 7l5 5l-5 5\"/>"],
   "more-down": ["chevrons-down", "<path d=\"M7 7l5 5l5 -5\"/> <path d=\"M7 13l5 5l5 -5\"/>"],

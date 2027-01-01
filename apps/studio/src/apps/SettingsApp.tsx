@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
-import { Checkbox, FormField, Kbd, Segmented, SettingsGroup, SettingsLayout, Switch, type Command, type IconName } from "@openclapper/design";
+import { FormField, Kbd, Segmented, SettingsGroup, SettingsLayout, Switch, type Command, type IconName } from "@openclapper/design";
 import { useInstance } from "../instance";
-import { setPrefs, usePrefs, usePrefsState, type Edge, type TaskbarItem } from "../prefs";
+import { setPrefs, usePrefs, usePrefsState } from "../prefs";
 import { SCOPES, keysLabel, shortcutsOf, type ScopeId } from "../shortcuts";
 import { THEMES, useTheme, type Theme } from "../theme";
 import * as store from "../files";
@@ -10,19 +10,17 @@ import { useProjects } from "../projects";
 import { AccountPage, useWorkspaceList, WorkspacePage, WorkspacesPage } from "./AccountPage";
 import { PROJECT_TABS, ProjectPage, type ProjectTab } from "./ProjectApp";
 import { usePropertiesView } from "./project/graph/view";
+import { TaskbarPage } from "./TaskbarPage";
 import { appSlate, type AppProps } from "./registry";
 import type { ResourceRef } from "../wm/wm";
 
-const TABS = ["appearance", "account", "shortcuts", "about", "workspaces", ...PROJECT_TABS] as const;
+const TABS = ["appearance", "taskbar", "account", "shortcuts", "about", "workspaces", ...PROJECT_TABS] as const;
 /** A fixed page, or one workspace's page (`ws:<id>`). */
 type Tab = (typeof TABS)[number] | `ws:${string}`;
 const isTab = (v: unknown): v is Tab => typeof v === "string" && (TABS.includes(v as (typeof TABS)[number]) || v.startsWith("ws:"));
-const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces", appearance: "Appearance", account: "Account", shortcuts: "Keyboard shortcuts", about: "About", general: "General", customizations: "Customizations", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", projects: "All projects" };
+const TITLE: Record<(typeof TABS)[number], string> = { workspaces: "Workspaces", appearance: "Appearance", taskbar: "Taskbar", account: "Account", shortcuts: "Keyboard shortcuts", about: "About", general: "General", customizations: "Customizations", properties: "Properties", naming: "Naming patterns", extensions: "Extensions", projects: "All projects" };
 /** A settings page file's page, as a tab (#426: one file per page; "project" is the General page). */
-const PAGE_TAB: Record<string, Tab> = { general: "general", properties: "properties", naming: "naming", customizations: "customizations", extensions: "extensions", appearance: "appearance", account: "account", shortcuts: "shortcuts" };
-
-/** Taskbar items one can hide (#426), in the order they sit. */
-const TASKBAR_ITEMS: [TaskbarItem, string][] = [["project", "Switch project"], ["windows", "OS windows"], ["search", "Search"], ["theme", "Theme"], ["account", "Account"], ["clock", "Clock"]];
+const PAGE_TAB: Record<string, Tab> = { general: "general", properties: "properties", naming: "naming", customizations: "customizations", extensions: "extensions", appearance: "appearance", taskbar: "taskbar", account: "account", shortcuts: "shortcuts" };
 
 /** Every shortcut of the registry, scope by scope: the same list as the `?` sheet and docs/shortcuts.md. */
 export function ShortcutList() {
@@ -38,7 +36,7 @@ export function ShortcutList() {
 }
 
 /**
- * Settings (docs/rewrite/09-shells.md, #426): the person's pages (appearance, account, shortcuts),
+ * Settings (docs/rewrite/09-shells.md, #426): the person's pages (appearance, taskbar, account, shortcuts),
  * the project's (Project, properties, naming patterns, extensions) and all projects. Each page is a
  * file in its root's Settings folder; opening one (or a property, a naming pattern, the preferences)
  * shows its page here.
@@ -71,13 +69,14 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
   const saved = usePrefsState();
   const instance = useInstance();
   const sections: { label: string; items: { id: string; label: string; icon: IconName }[] }[] = [
-        { label: "You", items: [{ id: "appearance", label: "Appearance", icon: "palette" }, { id: "account", label: "Account", icon: "user" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "about", label: "About", icon: "info" }] },
+        { label: "You", items: [{ id: "appearance", label: "Appearance", icon: "palette" }, { id: "taskbar", label: "Taskbar", icon: "taskbar" }, { id: "account", label: "Account", icon: "user" }, { id: "shortcuts", label: "Shortcuts", icon: "keyboard" }, { id: "about", label: "About", icon: "info" }] },
         { label: "Workspaces", items: [{ id: "workspaces", label: "All workspaces", icon: "users" }, ...(wsList.list ?? []).map((w) => ({ id: `ws:${w.id}`, label: w.name, icon: (w.personal ? "user" : "users") as "user" | "users" }))] },
         { label: "This project", items: [{ id: "general", label: "General", icon: "reel" }, { id: "properties", label: "Properties", icon: "tag" }, { id: "naming", label: "Naming patterns", icon: "edit" }, { id: "extensions", label: "Extensions", icon: "extension" }, { id: "customizations", label: "Customizations", icon: "sliders" }] },
         { label: "All projects", items: [{ id: "projects", label: "Projects", icon: "files" }] },
       ];
   const properties = usePropertiesView();
   const pages = sections.map((x): Command => (x.items.length === 1 ? { id: `page-${x.items[0].id}`, label: x.items[0].label, button: false, run: () => setTab(x.items[0].id as Tab) } : { id: `pages-${x.label}`, label: x.label, button: false, value: tab, pick: (t) => setTab(t as Tab), options: x.items.map((i) => ({ value: i.id, label: i.label })) }));
+  const note = <p className="st-note">{saved === "unsaved" ? "Not saved to your account yet: the server could not be reached. It is kept in this browser and saved when it answers again." : "Saved with your account. Window layouts stay with this browser."}</p>;
   return (
     <Frame app="settings" slate={appSlate("settings")} name={`Settings · ${titleOf(tab)}`} menus={[{ id: "view", label: "View", entries: tab === "properties" ? [...properties.entries, ...pages] : pages }]}><SettingsLayout value={tab} onChange={(id) => setTab(id as Tab)} title={titleOf(tab)} wide={tab === "properties" || tab === "naming"}
       sections={sections}>
@@ -87,12 +86,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
           <SettingsGroup title="Theme">
             <FormField label="Colours"><span><Segmented label="Theme" value={theme} onChange={(v) => setTheme(v as Theme)} options={THEMES.map((t) => ({ value: t, label: t === "auto" ? "As the system" : t === "light" ? "Light" : "Dark", icon: t === "auto" ? "desktop" : t === "light" ? "sun" : "moon" }))} /></span></FormField>
           </SettingsGroup>
-          <SettingsGroup title="Taskbar">
-            <FormField label="Position"><span><Segmented label="Taskbar position" value={prefs.taskbarEdge} onChange={(v) => setPrefs({ taskbarEdge: v as Edge })} options={[{ value: "bottom", label: "Bottom" }, { value: "top", label: "Top" }, { value: "left", label: "Left" }, { value: "right", label: "Right" }]} /></span></FormField>
-            <FormField label="Apps and windows" hint="Along a side bar, the start is its top."><span><Segmented label="Taskbar alignment" value={prefs.taskbarAlign} onChange={(v) => setPrefs({ taskbarAlign: v as "start" | "center" })} options={[{ value: "start", label: "At the start" }, { value: "center", label: "Centred" }]} /></span></FormField>
-            <FormField label="Shown" hint="The launcher and the task view always stay."><span className="st-checks">{TASKBAR_ITEMS.map(([id, label]) => <Checkbox key={id} checked={!(prefs.taskbarHide ?? []).includes(id)} onChange={() => setPrefs({ taskbarHide: (prefs.taskbarHide ?? []).includes(id) ? prefs.taskbarHide.filter((x) => x !== id) : [...(prefs.taskbarHide ?? []), id] })}>{label}</Checkbox>)}</span></FormField>
-          </SettingsGroup>
-          <p className="st-note">{saved === "unsaved" ? "Not saved to your account yet: the server could not be reached. It is kept in this browser and saved when it answers again." : "Saved with your account. Window layouts stay with this browser."}</p>
+          {note}
           <SettingsGroup title="Files with a picture">
             <FormField label="In lists"><span><Segmented label="Files in lists" value={prefs.rowArt} onChange={(v) => setPrefs({ rowArt: v as typeof prefs.rowArt })} options={[{ value: "picture", label: "Picture in the type's slate" }, { value: "icon", label: "Icon only" }]} /></span></FormField>
             <FormField label="On cards"><span><Segmented label="Files on cards" value={prefs.cardArt} onChange={(v) => setPrefs({ cardArt: v as typeof prefs.cardArt })} options={[{ value: "picture", label: "Picture with the type's mark" }, { value: "icon", label: "Icon only" }]} /></span></FormField>
@@ -109,6 +103,7 @@ export function SettingsApp({ win, projectId, setTitle, setRoute }: AppProps) {
           </SettingsGroup>
         </>
       )}
+      {tab === "taskbar" && <TaskbarPage note={note} />}
       {tab === "account" && <AccountPage />}
       {tab === "workspaces" && <WorkspacesPage list={wsList.list} error={wsList.error} reload={wsList.reload} onOpen={(id) => setTab(`ws:${id}`)} />}
       {wsOpen && <WorkspacePage ws={wsOpen} onChanged={wsList.reload} />}
