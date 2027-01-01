@@ -144,7 +144,13 @@ export function registerProjectRoutes(r: Router<Ctx>) {
     await assertProject(ctx, pid, "editor");
     const type = new URL(ctx.request.url).searchParams.get("type") ?? "";
     if (!fileType(type) || ctx.tenant.shut?.types.includes(type)) throw new HttpError(400, "type must be a file type");
-    return json({ name: await peekName(ctx.env, pid, type) });
+    return json({ name: await peekName(ctx.env, { projectId: pid, userId: null }, type) });
+  });
+  /** The same in the caller's home. */
+  r.on("GET", "/api/home/next-name", async (ctx) => {
+    const type = new URL(ctx.request.url).searchParams.get("type") ?? "";
+    if (!fileType(type)?.roots.includes("home") || ctx.tenant.shut?.types.includes(type)) throw new HttpError(400, "type must be a type of file an account home has");
+    return json({ name: await peekName(ctx.env, { projectId: null, userId: ctx.tenant.userId }, type) });
   });
 }
 

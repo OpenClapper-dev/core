@@ -4,7 +4,7 @@
  * file of the account home, like the devices it controls and a camera layout. It has panes; a pane is one device
  * with the controls picked from its catalogue model, in the owner's order. Made and edited in the Studio.
  */
-import { registerFileType, type FileType } from "@openclapper/model";
+import { registerDefaultFolder, registerFileType, type FileType } from "@openclapper/model";
 import { CCU_TYPE, type CameraTelemetry } from "./cameraControl.ts";
 import { OUTPUT_ROWS, OUTPUTS, controlCommand, controlValue, outputBits, type Control, type Model } from "./catalogue.ts";
 import type { FixtureLive, LightCommand } from "./lightProxy.ts";
@@ -153,6 +153,7 @@ export const REMOTE: FileType = {
   check: (body) => remoteError(body),
 };
 registerFileType(REMOTE);
+registerDefaultFolder(REMOTE.type, "hardware", "home");
 
 /** What a pane can take from a model: its controls (not the outputs table, which comes as tools), and for a camera with one the tools. */
 export const remoteControls = (m: Model) => m.controls.filter((c) => c.kind !== "outputs");

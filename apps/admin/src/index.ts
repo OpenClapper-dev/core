@@ -176,7 +176,8 @@ router.on("POST", "/api/users/:id/password", async (ctx, { id }) => {
 
 /**
  * Delete an account. Refused while a workspace it owns has projects (their data would go with it;
- * move or delete those first). Its account home and its empty workspaces go with it.
+ * move or delete those first). Its account home and its empty workspaces go with it, with the images only its home has
+ * (a photo copied into a project shares them, and the copy stays).
  */
 router.on("DELETE", "/api/users/:id", async (ctx, { id }) => {
   const { env } = ctx;
@@ -187,11 +188,18 @@ router.on("DELETE", "/api/users/:id", async (ctx, { id }) => {
     "SELECT count(*) AS n FROM projects WHERE workspace_id IN (SELECT id FROM workspaces WHERE owner_user_id = ?1)",
   ).bind(uid).first<{ n: number }>();
   if (owned && owned.n > 0) throw new HttpError(409, `the account's workspaces still hold ${owned.n} ${owned.n === 1 ? "project; delete it" : "projects; delete them"} first`);
+  const { results: stored } = await env.DB.prepare(
+    `SELECT DISTINCT 'photos/' || ph.object_id || '/' AS at FROM photos ph JOIN files f ON f.id = ph.file_id WHERE f.home_of = ?1
+       AND NOT EXISTS (SELECT 1 FROM photos o JOIN files g ON g.id = o.file_id WHERE o.object_id = ph.object_id AND g.home_of IS NOT ?1)
+     UNION SELECT DISTINCT 'renders/' || r.file_id || '/' FROM renders r JOIN files f ON f.id = r.file_id WHERE f.home_of = ?1`,
+  ).bind(uid).all<{ at: string }>();
   await env.DB.batch([
     env.DB.prepare("DELETE FROM workspaces WHERE owner_user_id = ?1").bind(uid),
     env.DB.prepare("DELETE FROM users WHERE id = ?1").bind(uid),
     audit(ctx, "user.delete", { userId: uid, email }),
   ]);
+  // After the rows, so a failure here leaves images without a file, never a file without its images.
+  for (const { at } of stored) { const keys = (await env.SHOTS_BUCKET.list({ prefix: at })).objects.map((o) => o.key); if (keys.length) await env.SHOTS_BUCKET.delete(keys); }
   return json({ deleted: uid });
 });
 
@@ -205,8 +213,8 @@ router.on("GET", "/api/workspaces", async ({ env }) => {
        (SELECT count(*) FROM files f JOIN projects p ON p.id = f.project_id WHERE p.workspace_id = w.id AND f.type = 'photo' AND f.deleted_at IS NULL) AS photos,
        coalesce(ph.bytes, 0) AS bytes, 0 AS unsized
      FROM workspaces w LEFT JOIN users o ON o.id = w.owner_user_id LEFT JOIN (SELECT ws, count(*) AS photos, coalesce(sum(bytes), 0) AS bytes, sum(bytes IS NULL) AS unsized FROM (
-         SELECT pr.workspace_id AS ws, ph.object_id, max(coalesce(ph.original_bytes, 0) + coalesce(ph.preview_bytes, 0) + coalesce(ph.thumbnail_bytes, 0)) AS bytes
-         FROM photos ph JOIN files f ON f.id = ph.file_id JOIN projects pr ON pr.id = f.project_id GROUP BY pr.workspace_id, ph.object_id
+         SELECT coalesce(pr.workspace_id, hw.id) AS ws, ph.object_id, max(coalesce(ph.original_bytes, 0) + coalesce(ph.preview_bytes, 0) + coalesce(ph.thumbnail_bytes, 0)) AS bytes
+         FROM photos ph JOIN files f ON f.id = ph.file_id LEFT JOIN projects pr ON pr.id = f.project_id LEFT JOIN workspaces hw ON hw.owner_user_id = f.home_of AND hw.kind = 'personal' GROUP BY coalesce(pr.workspace_id, hw.id), ph.object_id
        ) GROUP BY ws) ph ON ph.ws = w.id ORDER BY w.created_at`,
   ).all();
   return json({ workspaces: results });

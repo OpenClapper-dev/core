@@ -28,6 +28,15 @@ Every project has one real folder per type of file one makes (#746): Photos, Sho
 - **On the phone** the same: New in an app, an import and the camera ([camera layouts](camera-layouts.md)). While the phone does not know a project's folders yet, the server puts the file there.
 - **No default folder** have folders, shortcuts, saved filters and optics presets: they lie at the top unless made in a folder. What is internal to another file lies in none.
 
+## At home
+
+An account's home holds more than settings (#748): photos, collections, sketches, compositions, templates, boards, scripts (writing only, without a breakdown), optics presets, filters, shortcuts and folders live in a project **or** at home; devices, camera layouts, remotes and preferences at home only; everything that plans a shoot, properties, naming patterns and flows in a project only (`roots` of each type, `packages/model`). A file never lies in both, and never moves from one to the other.
+
+- **Default folders at home:** Photos, Sketches, Compositions, Templates, Boards, Scripts, Optics presets, Camera layouts, and Remotes with the feature ([accounts](accounts.md#features)). Presets and camera layouts have one here, unlike presets in a project: at home they are what one keeps. Devices have none. Besides them Desktop and Settings. Existing files stay where they are.
+- **Names** come from the types' default patterns, counted per home; a home has no patterns of its own.
+- **Copy to a project** (`apps/worker/src/copyto.ts`): a detached copy of a home file in a project one may change, in its type's default folder or the one that was picked. It takes along what it needs: what lies in it, what is placed in it, the photo under a sketch, the template of an instance, a script's checkpoints, the pictures, and the presets its photos' frames name. What is in the recycle bin stays behind, and the copy says that it is missing. Camera layouts, remotes, devices and shortcuts are not copied. Copied again it is a second file ("Mood copy"). The other way, out of a project, there is none yet.
+- **Storage:** a whole photo shares its images with its copy, in whichever root; they go with the last photo that has them. They count with the account's personal workspace.
+
 ## The store (`files.ts`, `fileOps.tsx`)
 
 `files.ts` holds one copy of each root's files and bin for every window, so a change in one place shows in all. A change goes to the server first and the root is read again. `fileOps.tsx` holds what a person does with files (open, make a new file, rename, move with the model's placement rules checked first, copy, shortcut, bin with Undo, the folder picker); the views call it and keep no rules of their own. `naming.tsx` (`useNaming`) names files where a view shows them.

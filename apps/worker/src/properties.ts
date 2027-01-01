@@ -57,14 +57,14 @@ export const propertyRefs = (env: Env, fileIds: readonly string[]): D1PreparedSt
 // ---------- Names ----------
 
 /**
- * The name of a new file of a project from its type's naming pattern (04-shots.md, "Names"): the
- * project's pattern file for the type, else the default; a pattern with a problem is not used. The
- * counter is raised in the same statement that reads it.
+ * The name of a new file from its type's naming pattern (04-shots.md, "Names"): the project's pattern file for the type,
+ * else the default, which a home always uses (#748); a pattern with a problem is not used. The counter, one per type and
+ * root, is raised in the same statement that reads it.
  */
-export async function nextName(env: Env, projectId: string, type: string, facts: { device?: string | null; focal?: number | null } = {}): Promise<string> {
-  const p = await patternOf(env, projectId, type);
-  const counter = (await env.DB.prepare("INSERT INTO name_counters (project_id, type, next) VALUES (?1, ?2, 1) ON CONFLICT (project_id, type) DO UPDATE SET next = next + 1 RETURNING next")
-    .bind(projectId, type).first<{ next: number }>())!.next;
+export async function nextName(env: Env, root: NamedRoot, type: string, facts: { device?: string | null; focal?: number | null } = {}): Promise<string> {
+  const p = await patternOf(env, root.projectId, type);
+  const counter = (await env.DB.prepare(`INSERT INTO ${root.projectId ? "name_counters (project_id" : "home_name_counters (user_id"}, type, next) VALUES (?1, ?2, 1) ON CONFLICT DO UPDATE SET next = next + 1 RETURNING next`)
+    .bind(root.projectId ?? root.userId, type).first<{ next: number }>())!.next;
   return renderName(p.pattern, p.digits, { type, label: fileType(type)?.label ?? type, counter, at: new Date(), ...facts });
 }
 
@@ -72,15 +72,17 @@ export async function nextName(env: Env, projectId: string, type: string, facts:
  * The name the next file of the type would get, without raising the counter: a prompt shows it, and a
  * cancelled prompt uses up no number. Another file made meanwhile can take it; the file then gets the next one.
  */
-export async function peekName(env: Env, projectId: string, type: string): Promise<string> {
-  const p = await patternOf(env, projectId, type);
-  const row = await env.DB.prepare("SELECT next FROM name_counters WHERE project_id = ?1 AND type = ?2").bind(projectId, type).first<{ next: number }>();
+export async function peekName(env: Env, root: NamedRoot, type: string): Promise<string> {
+  const p = await patternOf(env, root.projectId, type);
+  const row = await env.DB.prepare(`SELECT next FROM ${root.projectId ? "name_counters WHERE project_id" : "home_name_counters WHERE user_id"} = ?1 AND type = ?2`).bind(root.projectId ?? root.userId, type).first<{ next: number }>();
   return renderName(p.pattern, p.digits, { type, label: fileType(type)?.label ?? type, counter: (row?.next ?? 0) + 1, at: new Date() });
 }
 
+/** A project, or the home of an account: what names are counted in. */
+type NamedRoot = { projectId: string | null; userId: string | null };
 /** The project's pattern for the type, else the default; a pattern with a problem is not used. */
-async function patternOf(env: Env, projectId: string, type: string): Promise<{ pattern: string; digits: number }> {
-  const row = await env.DB.prepare("SELECT body FROM files WHERE project_id = ?1 AND type = 'naming' AND deleted_at IS NULL AND json_extract(body, '$.for') = ?2 ORDER BY created_at, id LIMIT 1")
+async function patternOf(env: Env, projectId: string | null, type: string): Promise<{ pattern: string; digits: number }> {
+  const row = projectId && await env.DB.prepare("SELECT body FROM files WHERE project_id = ?1 AND type = 'naming' AND deleted_at IS NULL AND json_extract(body, '$.for') = ?2 ORDER BY created_at, id LIMIT 1")
     .bind(projectId, type).first<{ body: string }>();
   if (row) { const b = JSON.parse(row.body) as { pattern: string; digits: number }; if (!patternProblems(b.pattern, type).length) return b; }
   return defaultPattern(type);

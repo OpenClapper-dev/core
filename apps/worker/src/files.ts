@@ -1,5 +1,5 @@
 import {
-  BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, defaultName, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
+  BIN_RETENTION_DAYS, canBeInternal, defaultFolders, defaultKeyOf, checkFile, containerTypes, copyName, copyStem, matchesSearch, FIXED_FOLDERS, fileType, SETTINGS_PAGE_NAMES, SETTINGS_PAGES, type SettingsPage, fileTypes, isCompositionType, MAX_BULK, MAX_CONTAINER_DEPTH,
   insideError, nameError, placementError, siblingNames, type Body, type FileType, type PresetBody, type PropertyDef, type Ref, type RootKind, type Shut, keepGuarded, keepShut, withoutShut, isInstance } from "@openclapper/model";
 import { keptOwn, writeEntryRefs } from "./entries.ts";
 import { hidden, notForThisAccount, shutFolders } from "./gate.ts";
@@ -39,15 +39,15 @@ const COLS = "f.id, f.project_id, f.home_of, f.type, f.name, f.container, f.inte
 const PHOTO_COLS = "ph.origin AS ph_origin, ph.media_type AS ph_media_type, ph.taken_at AS ph_taken_at, ph.width AS ph_width, ph.height AS ph_height, ph.original_bytes AS ph_original, ph.preview_bytes AS ph_preview, ph.thumbnail_bytes AS ph_thumbnail, ph.aov_horizontal AS ph_aov_h, ph.aov_vertical AS ph_aov_v, ph.aov_source AS ph_aov_source, ph.device_id AS ph_device, ph.frame AS ph_frame, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.frames') END AS ph_frames, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.takenHidden') END AS ph_taken_hidden, CASE WHEN ph.file_id IS NOT NULL THEN json_extract(f.body, '$.readout') END AS ph_readout";
 const PHOTO_JOIN = "LEFT JOIN photos ph ON ph.file_id = f.id";
 
-interface Root { kind: RootKind; projectId: string | null; userId: string | null }
+export interface Root { kind: RootKind; projectId: string | null; userId: string | null }
 const rootOf = (f: FileRow): Root => ({ kind: f.home_of ? "home" : "project", projectId: f.project_id, userId: f.home_of });
 const sameRoot = (a: Root, b: Root) => a.projectId === b.projectId && a.userId === b.userId;
 /** SQL: the row is of the root bound at ?n and ?n+1 (`IS` also matches the NULL of the other kind). */
-const inRoot = (alias: string, n: number) => `${alias}.project_id IS ?${n} AND ${alias}.home_of IS ?${n + 1}`;
+export const inRoot = (alias: string, n: number) => `${alias}.project_id IS ?${n} AND ${alias}.home_of IS ?${n + 1}`;
 
 /** The names a copy of a file must differ from, in the place it goes to: those that begin like it are read, the shared rule says which of them count. */
-async function namesBeside(env: Env, f: FileRow, container: string | null): Promise<string[]> {
-  const root = rootOf(f), stem = copyStem(f.name).slice(0, 100);
+export async function namesBeside(env: Env, f: Pick<FileRow, "name" | "type" | "internal_of">, root: Root, container: string | null): Promise<string[]> {
+  const stem = copyStem(f.name).slice(0, 100);
   const { results } = await env.DB.prepare(`SELECT f.name, f.type, f.container, f.internal_of FROM files f WHERE ${inRoot("f", 1)} AND f.deleted_at IS NULL AND substr(f.name, 1, ?4) = ?3 COLLATE NOCASE`)
     .bind(root.projectId, root.userId, stem, stem.length).all<{ name: string; type: string; container: string | null; internal_of: string | null }>();
   return siblingNames(results, { type: f.type, container, internal_of: f.internal_of });
@@ -143,7 +143,7 @@ function assertIds(v: unknown): string[] {
 }
 
 /** The root a list or a new file names: `project_id`, or `home` for the caller's account home. */
-async function rootFrom(ctx: Ctx, projectId: unknown, home: unknown, min: Role, inBody: boolean): Promise<Root> {
+export async function rootFrom(ctx: Ctx, projectId: unknown, home: unknown, min: Role, inBody: boolean): Promise<Root> {
   const wantsHome = home === true || home === "1" || home === "true";
   if ((projectId == null) === !wantsHome) throw new HttpError(400, "name a root: project_id, or home");
   if (wantsHome) { touch(ctx, `home:${ctx.tenant.userId}`, min); return { kind: "home", projectId: null, userId: ctx.tenant.userId }; }
@@ -164,7 +164,7 @@ const typeOf = (name: unknown): FileType => {
  * for containers the tree's own: nothing goes inside itself, and containers nest at most
  * MAX_CONTAINER_DEPTH deep. Three queries however many files.
  */
-async function assertPlace({ env, tenant }: Ctx, root: Root, containerId: string | null, files: { id: string; type: FileType; isNew?: boolean }[]): Promise<void> {
+export async function assertPlace({ env, tenant }: Ctx, root: Root, containerId: string | null, files: { id: string; type: FileType; isNew?: boolean }[]): Promise<void> {
   let facts: { type: string; fixed: string | null } | null = null;
   if (containerId) {
     const c = await env.DB.prepare(`SELECT f.type, f.fixed, f.project_id, f.home_of, f.deleted_at, f.internal_of, ${hidden("f", tenant.shut)} AS shut FROM files f WHERE f.id = ?1`).bind(containerId).first<FileRow>();
@@ -277,13 +277,15 @@ export function writeRefs(env: Env, id: string, refs: Ref[]): D1PreparedStatemen
 /** The settings pages of one kind of root (#426). */
 const pagesOf = (root: "project" | "home") => (Object.keys(SETTINGS_PAGES) as SettingsPage[]).filter((p) => SETTINGS_PAGES[p] === root);
 
-/** A project's fixed folders by their keys. */
-export const fixedOf = async (env: Env, projectId: string): Promise<Map<string, string>> =>
-  new Map((await env.DB.prepare("SELECT fixed, id FROM files WHERE project_id = ?1 AND fixed IS NOT NULL").bind(projectId).all<{ fixed: string; id: string }>()).results.map((f) => [f.fixed, f.id]));
+/** A root's fixed folders by their keys. */
+export const fixedOf = async (env: Env, root: Pick<Root, "projectId" | "userId">): Promise<Map<string, string>> =>
+  new Map((await env.DB.prepare(`SELECT f.fixed, f.id FROM files f WHERE ${inRoot("f", 1)} AND f.fixed IS NOT NULL`).bind(root.projectId, root.userId).all<{ fixed: string; id: string }>()).results.map((f) => [f.fixed, f.id]));
 /** Where a new file starts that names no place (#746): in its type's default folder; null, the top, where the type has none. */
-export async function defaultPlace(env: Env, projectId: string | null, type: string): Promise<string | null> {
-  const key = defaultKeyOf(type);
-  return key && projectId ? (await fixedOf(env, projectId)).get(key) ?? null : null;
+export async function defaultPlace(ctx: Ctx, root: Root, type: string): Promise<string | null> {
+  const key = defaultKeyOf(type, root.kind);
+  if (!key) return null;
+  if (root.kind === "home") await ensureHome(ctx);
+  return (await fixedOf(ctx.env, root)).get(key) ?? null;
 }
 /** Makes the default folders a project does not have: all of them with the project, an extension's when it is switched on. */
 export const makeDefaultFolders = (env: Env, projectId: string, userId: string, extensions: readonly string[]): D1PreparedStatement[] =>
@@ -306,22 +308,24 @@ export function fixedFolders(env: Env, projectId: string, userId: string, extens
 }
 
 /**
- * A person's home has a Settings folder with their settings pages (#426). Made when the home is first
- * listed, so it needs no hook where accounts are made (the admin board, scripts, the seed).
+ * The caller's home has a Desktop, a default folder per type one makes there (#748; an extension's with its feature) and
+ * a Settings folder with their settings pages (#426). Made when the home is first listed or something goes into it, so it
+ * needs no hook where accounts are made (the admin board, scripts, the seed). Two requests at once make each of them once.
  */
-export async function ensureHome(env: Env, userId: string): Promise<void> {
-  const have = await env.DB.prepare(
-    "SELECT (SELECT id FROM files WHERE home_of = ?1 AND fixed = 'settings') AS folder, (SELECT json_group_array(json_extract(body, '$.page')) FROM files WHERE home_of = ?1 AND type = 'settings' AND deleted_at IS NULL) AS pages",
-  ).bind(userId).first<{ folder: string | null; pages: string }>();
-  const pages = new Set(JSON.parse(have?.pages ?? "[]") as string[]);
-  const missing = pagesOf("home").filter((p) => !pages.has(p));
-  if (have?.folder && !missing.length) return;
-  const folder = have?.folder ?? crypto.randomUUID();
-  await env.DB.batch([
-    ...(have?.folder ? [] : [env.DB.prepare("INSERT INTO files (id, home_of, type, name, fixed, created_by) VALUES (?1, ?2, 'folder', 'Settings', 'settings', ?2)").bind(folder, userId)]),
-    ...missing.map((page) => env.DB.prepare("INSERT INTO files (id, home_of, type, name, container, created_by, body, body_version) VALUES (?1, ?2, 'settings', ?3, ?4, ?2, ?5, 1)")
-      .bind(crypto.randomUUID(), userId, SETTINGS_PAGE_NAMES[page], folder, JSON.stringify({ page }))),
-  ]);
+export async function ensureHome({ env, tenant }: Ctx): Promise<void> {
+  const userId = tenant.userId, have = await env.DB.prepare(
+    "SELECT (SELECT json_group_array(fixed) FROM files WHERE home_of = ?1 AND fixed IS NOT NULL) AS folders, (SELECT json_group_array(json_extract(body, '$.page')) FROM files WHERE home_of = ?1 AND type = 'settings' AND deleted_at IS NULL) AS pages",
+  ).bind(userId).first<{ folders: string; pages: string }>();
+  const folders = new Set(JSON.parse(have?.folders ?? "[]") as string[]), pages = new Set(JSON.parse(have?.pages ?? "[]") as string[]);
+  const wanted = [...defaultFolders("home").filter((d) => !d.extension || !tenant.shut?.extensions.includes(d.extension)).map((d): [string, string] => [d.key, d.name]), ...Object.entries(FIXED_FOLDERS)];
+  const stmts = [
+    ...wanted.filter(([key]) => !folders.has(key)).map(([key, name]) => env.DB.prepare("INSERT OR IGNORE INTO files (id, home_of, type, name, fixed, created_by) VALUES (?1, ?2, 'folder', ?3, ?4, ?2)").bind(crypto.randomUUID(), userId, name, key)),
+    ...pagesOf("home").filter((p) => !pages.has(p)).map((page) => env.DB.prepare(
+      `INSERT INTO files (id, home_of, type, name, container, created_by, body, body_version)
+       SELECT ?1, ?2, 'settings', ?3, s.id, ?2, ?4, 1 FROM files s WHERE s.home_of = ?2 AND s.fixed = 'settings' AND NOT EXISTS (SELECT 1 FROM files p WHERE p.home_of = ?2 AND p.type = 'settings' AND p.deleted_at IS NULL AND json_extract(p.body, '$.page') = ?5)`,
+    ).bind(crypto.randomUUID(), userId, SETTINGS_PAGE_NAMES[page], JSON.stringify({ page }), page)),
+  ];
+  if (stmts.length) await env.DB.batch(stmts);
 }
 
 /** A fixed folder or a settings page: made by the server, never renamed, moved, copied or deleted. */
@@ -423,7 +427,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const { env, url } = ctx;
     const q = url.searchParams;
     const root = await rootFrom(ctx, q.get("project_id"), q.get("home"), "viewer", false);
-    if (root.kind === "home" && root.userId) await ensureHome(env, root.userId);
+    if (root.kind === "home") await ensureHome(ctx);
     const binds: unknown[] = [root.projectId, root.userId], { shut } = ctx.tenant;
     const where = [inRoot("f", 1), ...(shut ? [`NOT ${hidden("f", shut)}`] : [])];
     const bind = (v: unknown) => `?${binds.push(v)}`;
@@ -493,7 +497,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
   /**
    * Upsert a file: JSON { type, project_id | home (both on create only), name?, container?,
    * internal_of? (create only), body?, body_version?, refs? }. What is absent is kept; a new file
-   * gets its type's default name and empty body, and starts in its type's default folder (#746). `container` null is the top level. `refs`, when
+   * gets its type's next name and empty body, and starts in its type's default folder (#746). `container` null is the top level. `refs`, when
    * sent, replaces the file's references; what a list's entries carry stays (entries.ts). A file's type and root never change.
    */
   r.on("PUT", "/api/files/:id", async (ctx, { id }) => {
@@ -518,11 +522,11 @@ export function registerFileRoutes(r: Router<Ctx>) {
     const root = stored ? rootOf(stored) : await rootFrom(ctx, b.project_id, b.home, "editor", true);
     const wrongName = b.name === undefined ? null : nameError(b.name);
     if (wrongName) throw new HttpError(400, wrongName);
-    // A new file of a project without a name gets one from its type's naming pattern (04-shots.md).
-    const name = b.name !== undefined ? (b.name as string).trim() : stored ? stored.name : root.projectId ? await nextName(env, root.projectId, t.type) : defaultName(t);
+    // A new file without a name gets one from its type's naming pattern (04-shots.md).
+    const name = b.name !== undefined ? (b.name as string).trim() : stored ? stored.name : await nextName(env, root, t.type);
     if (stored && b.internal_of !== undefined && b.internal_of !== stored.internal_of) throw new HttpError(400, "internal_of is set when a file is made; release it to make it a project file");
     const internalOf = stored ? stored.internal_of : b.internal_of == null ? null : assertUuid(b.internal_of, "internal_of");
-    const container = b.container === undefined ? (stored ? stored.container : internalOf ? null : await defaultPlace(env, root.projectId, t.type)) : b.container === null ? null : assertUuid(b.container, "container");
+    const container = b.container === undefined ? (stored ? stored.container : internalOf ? null : await defaultPlace(ctx, root, t.type)) : b.container === null ? null : assertUuid(b.container, "container");
     if (internalOf && container) throw new HttpError(400, "an internal file sits in no container");
     if (stored?.fixed && (name !== stored.name || container !== stored.container)) throw new HttpError(400, `the ${stored.name} folder cannot be renamed or moved`);
     // One editor at a time: a file someone else holds is read-only (sketches.ts). A file without a lock of its
@@ -745,7 +749,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (src.internal_of && container) throw new HttpError(400, "an internal file sits in no container");
     const t = typeOf(src.type);
     if (container !== src.container) await assertPlace(ctx, rootOf(src), container, [{ id: src.id, type: t }]);
-    const name = b.name === undefined ? copyName(src.name, await namesBeside(env, src, container)) : (b.name as string).trim();
+    const name = b.name === undefined ? copyName(src.name, await namesBeside(env, src, rootOf(src), container)) : (b.name as string).trim();
 
     // What is not there for the caller is not copied.
     const tree = (await env.DB.prepare(`${DOWN} SELECT f.id, f.type FROM files f WHERE f.id IN (SELECT id FROM down) AND NOT ${hidden("f", tenant.shut)}`).bind(list([src.id])).all<{ id: string; type: string }>()).results;
@@ -802,7 +806,7 @@ export function registerFileRoutes(r: Router<Ctx>) {
     if (!f.internal_of) throw new HttpError(400, "this is not an internal file");
     const t = typeOf(f.type);
     if (t.insideOf) throw new HttpError(400, `a ${t.label.toLowerCase()} lives inside its ${(fileType(t.insideOf[0])?.label ?? "file").toLowerCase()}`);
-    const container = b.container === undefined ? await defaultPlace(env, f.project_id, f.type) : b.container === null ? null : assertUuid(b.container, "container");
+    const container = b.container === undefined ? await defaultPlace(ctx, rootOf(f), f.type) : b.container === null ? null : assertUuid(b.container, "container");
     await assertPlace(ctx, rootOf(f), container, [{ id: f.id, type: typeOf(f.type) }]);
     await env.DB.prepare("UPDATE files SET internal_of = NULL, container = ?2, updated_at = ?3 WHERE id = ?1").bind(f.id, container, now()).run();
     return json({ file: await fileOut(ctx, f.id) });

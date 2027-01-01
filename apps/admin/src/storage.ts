@@ -61,8 +61,8 @@ export async function storageReport(db: D1Database, days: number): Promise<Stora
     // Stored photos per workspace (copies share their images and count once), binned ones included.
     db.prepare(
       `WITH ph AS (SELECT ws, count(*) AS photos, coalesce(sum(bytes), 0) AS bytes, sum(bytes IS NULL) AS unsized FROM (
-         SELECT pr.workspace_id AS ws, ph.object_id, max(coalesce(ph.original_bytes, 0) + coalesce(ph.preview_bytes, 0) + coalesce(ph.thumbnail_bytes, 0)) AS bytes
-         FROM photos ph JOIN files f ON f.id = ph.file_id JOIN projects pr ON pr.id = f.project_id GROUP BY pr.workspace_id, ph.object_id
+         SELECT coalesce(pr.workspace_id, hw.id) AS ws, ph.object_id, max(coalesce(ph.original_bytes, 0) + coalesce(ph.preview_bytes, 0) + coalesce(ph.thumbnail_bytes, 0)) AS bytes
+         FROM photos ph JOIN files f ON f.id = ph.file_id LEFT JOIN projects pr ON pr.id = f.project_id LEFT JOIN workspaces hw ON hw.owner_user_id = f.home_of AND hw.kind = 'personal' GROUP BY coalesce(pr.workspace_id, hw.id), ph.object_id
        ) GROUP BY ws)
        SELECT w.id, w.name, w.kind, o.email AS owner_email, coalesce(ph.photos, 0) AS photos, coalesce(ph.bytes, 0) AS bytes, coalesce(ph.unsized, 0) AS unsized
        FROM workspaces w LEFT JOIN users o ON o.id = w.owner_user_id LEFT JOIN ph ON ph.ws = w.id ORDER BY bytes DESC, w.created_at`,
