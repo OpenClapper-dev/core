@@ -30,7 +30,7 @@ function Onto() {
   const drops = useDropTargets();
   const files = SHOTS.slice(0, 4).filter((f) => !where[f]);
   const folder = (name: string, locked = false) => (
-    <FileCard key={name} name={name} meta={locked ? "Takes nothing" : `${Object.values(where).filter((x) => x === name).length} shots`} art={<AppIcon kind="file" glyph={locked ? "lock" : "folder"} color={locked ? 12 : 5} size={36} />} dropTarget={drops.over === name}
+    <FileCard key={name} name={name} meta={locked ? "Takes nothing" : `${Object.values(where).filter((x) => x === name).length} shots`} art={<AppIcon kind="folder" glyph={locked ? "lock" : "folder"} color={locked ? 12 : 5} size={36} />} dropTarget={drops.over === name}
       {...drops.target(name, { takes: (d, mode) => (locked || !SHOT.in(d) ? null : `${{ move: "Move to", copy: "Copy to", link: "Link in" }[mode]} ${name}`), onDrop: (d) => { setWhere((w) => ({ ...w, ...Object.fromEntries(SHOT.in(d)!.map((id) => [id, name])) })); setSel([]); } })} />
   );
   const gap = (host: HTMLElement, e: PointerEvent) => insertAt(host, [...host.querySelectorAll(".sd-item")], e, "x");

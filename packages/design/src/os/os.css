@@ -1,6 +1,9 @@
 .oc-appicon{position:relative;flex:none;display:inline-block;color:var(--app-glyph)}
 .oc-appicon__tile{position:absolute;inset:0;display:block}
 .oc-appicon__glyph{position:absolute}
+/* A folder (#746): the front in its colour, the back and the tab behind it darker, the glyph dark on the front. */
+.oc-appicon--folder{color:var(--app-body)}
+.oc-appicon__back{fill:color-mix(in srgb,var(--oc-stick) 58%,var(--app-body))}
 /* A picture on the board (#578): the stick and the picture, no body, no rim; the tile's corners cut both. No ground behind the picture: it would show as a dark line along the round corners. */
 .oc-appicon--picture{overflow:hidden}
 .oc-appicon__stick{position:absolute;inset:0 0 auto;background:var(--oc-stick)}

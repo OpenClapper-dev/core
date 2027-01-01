@@ -30,7 +30,7 @@ function Media() {
         <FileCard name="IMG_0142" meta="Morning walk" art={<img src={srcs[1]} alt="" />} picture tint={tint} mark={mark} />
         <FileCard name="IMG_0143" meta="Preview sent" art={<img src={srcs[2]} alt="" />} picture upload="preview" />
         <FileCard name="IMG_0144" meta="Stuck" art={<img src={srcs[3]} alt="" />} picture upload="stuck" selected />
-        <FileCard name="Scouting" meta="12 items" art={<AppIcon kind="file" glyph="folder" color={5} size={48} />} />
+        <FileCard name="Scouting" meta="12 items" art={<AppIcon kind="folder" glyph="folder" color={5} size={48} />} />
       </FileGrid>
       <L>the type's mark over a card's picture · S 20, M 28 (the default), L 36 px · icon only</L>
       <FileGrid style={{ marginBottom: 12, padding: 0 }}>

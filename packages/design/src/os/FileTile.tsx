@@ -4,7 +4,7 @@ import { cx } from "../util";
 import { AppIcon, type Slate } from "./AppIcon";
 
 const FILE_KIND: Record<string, Slate> = {
-  folder: { kind: "file", glyph: "folder", color: 5 }, file: { kind: "file", glyph: "file", color: 0 },
+  folder: { kind: "folder", glyph: "folder", color: 5 }, file: { kind: "file", glyph: "file", color: 0 },
   bin: { kind: "app", glyph: "trash", color: 12 }, app: { kind: "app", glyph: "window", color: 6 },
 };
 

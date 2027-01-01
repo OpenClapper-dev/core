@@ -262,9 +262,44 @@ export const TYPE_GLYPHS = {
   flow: "keyframes", remote: "device-remote",
 } as const satisfies Record<string, IconName>;
 export const typeGlyph = (type: string): IconName => (TYPE_GLYPHS as Record<string, IconName>)[type] ?? "file";
-/** The fixed folders' own glyphs: a first-class folder like an OS's Desktop, not a padlock (#426). */
-const FIXED_GLYPHS: Record<string, IconName> = { desktop: "desktop", settings: "settings" };
-export const fixedGlyph = (fixed: string): IconName => FIXED_GLYPHS[fixed] ?? "folder";
+/** The Script app's colour: what a script's breakdown makes has it too, told apart by the glyph. */
+const SCRIPT = 14;
+/**
+ * The colour of every file type (`--app-0` to `--app-14`), extensions' included: that of the app that opens it (#536,
+ * docs/design.md, "Icons"); one that no app of its own opens (a collection, a filter, a progression) has its own. Compositions
+ * and templates share Sketch's, since every app colour is taken, and are told apart by the glyph.
+ */
+export const TYPE_COLORS: Record<string, number> = {
+  folder: 5, shortcut: 0, preferences: 0, settings: 0, device: 9, layout: 10, photo: 4, collection: 4, shot: 1, filter: 8, property: 0, naming: 0,
+  sketch: 7, composition: 7, template: 7, board: 13, preset: 8, set: 2, location: 3, timeline: 6, progression: 10, shotlist: 11, flow: 11, remote: 9,
+  script: SCRIPT, scene: SCRIPT, character: SCRIPT, extra: SCRIPT, prop: SCRIPT, vehicle: SCRIPT, costume: SCRIPT, makeup: SCRIPT, animal: SCRIPT, sound: SCRIPT, effect: SCRIPT, dressing: SCRIPT,
+};
+export const typeColor = (type: string): number => TYPE_COLORS[type] ?? 0;
+
+/**
+ * What a folder's icon shows (#746): a fixed one the glyph and the colour of the type whose files start in it, the Desktop
+ * and Settings theirs in the system's grey. A folder of one's own (`fixed` null) is plain: the folders' blue and the glyph
+ * `folder`, which is not drawn on it. So a glyph on a folder means a fixed one.
+ */
+export function folderLook(fixed: string | null | undefined): { glyph: IconName; color: number } {
+  if (!fixed) return { glyph: "folder", color: TYPE_COLORS.folder };
+  if (fixed === "breakdown") return { glyph: "files", color: SCRIPT };
+  return { glyph: fixed === "desktop" ? "desktop" : typeGlyph(fixed), color: typeColor(fixed) };
+}
+/** The folder on a 32 grid, for both clients: a tab and the back behind it, the front over both; the glyph stands in the middle of the front. */
+export const FOLDER_SHAPE = {
+  back: "M0 6a4 4 0 0 1 4-4h7.6a3 3 0 0 1 2.3 1.1L16.3 6H28a4 4 0 0 1 4 4v6H0z",
+  front: "M0 12.5A3.5 3.5 0 0 1 3.5 9h25a3.5 3.5 0 0 1 3.5 3.5V26a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5z",
+  /** Where the front starts and ends. */
+  top: 9, bottom: 31,
+  /** How much of the colour the back has; the rest is the tile's dark. */
+  shade: 0.58,
+} as const;
+/** The size of the glyph on a tile or folder of this size, and how far it stands from the top of the area it is centred in, on whole pixels. */
+export function glyphOn(size: number, from: number, to: number, share: number): { size: number; left: number; top: number } {
+  const even = 2 * Math.round((size * share) / 2), g = size <= 16 ? 10 : size <= 20 ? 12 : (size - even) % 2 === 0 ? even : even - 1;
+  return { size: g, left: (size - g) / 2, top: Math.round(from + (to - from - g) / 2) };
+}
 
 /** A glyph's drawing as path data on the 24 grid: what is stroked, and what is filled (left out when nothing is). */
 export function glyphPaths(markup: string): { path: string; solid?: string } {
