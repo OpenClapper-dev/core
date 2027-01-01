@@ -1,4 +1,4 @@
-// The Optics presets app (docs/features/optics.md, docs/rewrite/02-optics.md): the project's presets, a
+// The Optics presets app (docs/features/optics.md, docs/rewrite/02-optics.md): the presets of the place one is in, a
 // new one with the create flow, and what may change on one: the name, more lenses, archiving. What
 // shapes the picture never changes; Duplicate opens the create flow with a preset's values.
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -6,7 +6,9 @@ import { BAR_GAP, RENAME, type CommandMenu, Badge, Button, EmptyState, FormField
 import { figureText, opticsView, ratioText, sizeText } from "@openclapper/fov-math";
 import { focalsOf, type PresetBody } from "@openclapper/model";
 import { appSlate } from "./registry";
+import { copyOutEntry } from "../CopyToProject";
 import { fileSlate } from "../fileKinds";
+import { isHome } from "../place";
 import { bin, byId, copyNameOf, rename, rootOf, saveBody, useRoot } from "../files";
 import { confirm, toast, toastError } from "../hosts";
 import { presetsIn, usedFocals, type Preset } from "../optics";
@@ -56,6 +58,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
       // The open preset is renamed in the title, one that is only selected in its row.
       one ? { id: RENAME, label: "Rename", icon: "edit", row: true } : { id: "row-rename", label: "Rename", icon: "edit", button: false, disabled: !about, row: true, run: () => { if (about) naming.rename(about.file); } },
       { id: "duplicate", label: "Duplicate as a new preset…", icon: "copy", disabled: !about, row: true, run: () => { if (about) setFlow({ start: draftOf(copyNameOf(about.file), about.body), title: "Duplicate as a new preset" }); } },
+      copyOutEntry(about?.file),
       { id: "archive", label: about?.body.archived ? "Remove from the archive" : "Archive", icon: "archive", disabled: !about, row: true, run: () => { if (about) void saveBody(about.file, { ...about.body, archived: !about.body.archived }).catch(toastError); } }, "-",
       { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, disabled: !about || !!usedHere?.size, row: true, run: () => { if (about) void remove(about); } },
     ] },
@@ -70,7 +73,7 @@ export function PresetsApp({ win, projectId, setTitle }: AppProps) {
       dock={{ layout: panels, onLayoutChange: setPanels, onReset: resetPanels, zoneSizes: { left: 220 }, panels: [{ id: "list", title: "Presets", icon: "lens", body: (
         <div ref={side}><SidebarNav value={cur ?? "all"} onChange={(id) => open(id === "all" ? null : id)} itemProps={(id) => (id === "all" ? undefined : { onContextMenu: (e: MouseEvent) => rows.open(e, () => open(id)) })} sections={[{ items: [{ id: "all", label: "All presets", icon: "list" }] }, ...(shown.length ? [{ label: "Presets", items: shown.map((p) => ({ id: p.id, label: p.name, icon: "lens" as const, nameEdit: one ? naming.edit(p.file) : undefined })) }] : [])]} /></div>
       ) }] }}
-      status={<>{presets.length} preset{presets.length === 1 ? "" : "s"}{archived > 0 && ` · ${archived} archived`}{about && (usedHere?.size ? ` · frames use it at ${[...usedHere].sort((x, y) => x - y).join(", ")} mm` : " · no frame uses it")}</>}>
+      status={<>{presets.length} preset{presets.length === 1 ? "" : "s"} · {isHome(projectId) ? "yours" : "this project's"}{archived > 0 && ` · ${archived} archived`}{about && (usedHere?.size ? ` · frames use it at ${[...usedHere].sort((x, y) => x - y).join(", ")} mm` : " · no frame uses it")}</>}>
       <div className="st-scroll">
         {!presets.length && files ? (
           <EmptyState icon="lens" title="No optics presets yet" action={<Button variant="primary" icon="plus" onClick={() => setFlow({})}>New preset</Button>}>A camera with its lenses. Frames on photos use it.</EmptyState>

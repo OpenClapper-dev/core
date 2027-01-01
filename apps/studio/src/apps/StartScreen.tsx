@@ -4,6 +4,7 @@ import { BAR_GAP, Button, Chip, commandsOf, type Command, type CommandMenu, Empt
 import { changedLast, START_FILES } from "@openclapper/model";
 import { day, useBrowser, type BrowserScope } from "../browser";
 import { FileInspector } from "../FileInspector";
+import { copyOutEntry } from "../CopyToProject";
 import { count } from "../count";
 import type { FileRec, Root } from "../api";
 import { kindOf } from "../fileKinds";
@@ -74,6 +75,7 @@ export function StartScreen({ winId, projectId, type, also = [], setTitle, setRo
       one && { id: "rename", label: "Rename", icon: "edit", kbd: keyFor("start", "rename"), run: () => b.naming.rename(f) },
       one && { id: "copy", label: "Duplicate", icon: "copy", run: () => void ops.duplicateFile(f) },
       ...(one && more ? more(f) : []),
+      one && copyOutEntry(f),
       one && { separator: true },
       { id: "move", label: "Move to…", icon: "folder", run: () => ops.moveFilesTo(root, b.all, list, project) },
       { separator: true },
@@ -101,7 +103,7 @@ export function StartScreen({ winId, projectId, type, also = [], setTitle, setRo
       { id: "open-window", label: "Open in a new window", icon: "window", disabled: !one, run: () => { if (one) ops.openFile(one, b.map); } }, "-",
       { id: "file-rename", label: "Rename", icon: "edit", kbd: keyFor("start", "rename"), disabled: !one, run: () => { if (one) b.naming.rename(one); } },
       { id: "duplicate", label: "Duplicate", icon: "copy", disabled: !one, run: () => { if (one) void ops.duplicateFile(one); } },
-      ...commandsOf(one && more ? more(one) : []),
+      ...commandsOf(one && more ? more(one) : []), copyOutEntry(one),
       { id: "move", label: "Move to…", icon: "folder", disabled: none, run: () => ops.moveFilesTo(root, b.all, chosen, project) }, "-",
       { id: "bin", label: "Move to the recycle bin", icon: "trash", danger: true, kbd: keyFor("start", "remove"), disabled: none, run: () => remove(chosen) },
     ] },

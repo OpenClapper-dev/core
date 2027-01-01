@@ -5,6 +5,7 @@ import { useContext, useEffect, useLayoutEffect, useState } from "preact/hooks";
 import { AppFrame, AppIcon, Badge, LockControl, RENAME, SavedMark, WindowBarContext, type AppFrameProps, type BarChoice, menuEntries, rowCommands, type Command, type CommandEntry, type CommandMenu } from "@openclapper/design";
 import type { FileRec } from "./api";
 import { fromHome } from "./apps/registry";
+import { copyOutEntry } from "./CopyToProject";
 import { fileSlate } from "./fileKinds";
 import { moveFilesTo, nameCheck, showInFiles } from "./fileOps";
 import * as store from "./files";
@@ -64,17 +65,17 @@ function Place({ f }: { f: FileRec }) {
   const files = store.useRoot(store.rootOf(f)).files ?? [], at = f.container ? files.find((x) => x.id === f.container) : undefined;
   return <button type="button" className="st-place" title="Show in Files" onClick={() => showInFiles(f, store.byId(files))}>{at ? <><AppIcon {...fileSlate(at)} size={16} />In {labelOf(at)}</> : f.home ? "At the top of your Home" : "At the top of the project"}</button>;
 }
-/** The File menu with "Move to…", after Rename and Duplicate. */
-const withMove = (menus: readonly CommandMenu[], move: () => void): CommandMenu[] => menus.map((m) => {
+/** The File menu with "Move to…", after Rename and Duplicate; of a file of one's own also "Copy to a project…". */
+const withMove = (menus: readonly CommandMenu[], f: FileRec, move: () => void): CommandMenu[] => menus.map((m) => {
   const isAt = (id: string) => m.entries.findIndex((e) => typeof e === "object" && !!e && "id" in e && e.id === id), after = Math.max(isAt(RENAME), isAt("duplicate"));
-  return m.id !== "file" || after < 0 ? m : { ...m, entries: [...m.entries.slice(0, after + 1), { id: "move-to", label: "Move to…", icon: "folder", run: move }, ...m.entries.slice(after + 1)] };
+  return m.id !== "file" || after < 0 ? m : { ...m, entries: [...m.entries.slice(0, after + 1), copyOutEntry(f), { id: "move-to", label: "Move to…", icon: "folder", run: move }, ...m.entries.slice(after + 1)] };
 });
 export function Frame({ app, bar = [], rows, file, ...given }: FrameProps) {
   // What is internal to another file lies in no folder; a page in the phone app has no Files beside it.
   const desk = useContext(WindowBarContext), own = desk && file && !file.internal_of ? file : null, project = usePlaceName(own ? placeOf(own) : "");
   // What is the account's says so while one is in a project.
   const mark = desk && fromHome(app) && <Badge icon="home" title="These files are your own, not the project's">From your Home</Badge>;
-  const frame = !own ? { ...given, ...(mark ? { lock: <>{mark}{given.lock}</> } : {}) } : { ...given, status: <>{given.status}<Place f={own} /></>, menus: withMove(given.menus, () => { const root = store.rootOf(own); moveFilesTo(root, store.getRoot(root).files ?? [], [own], project); }) };
+  const frame = !own ? { ...given, ...(mark ? { lock: <>{mark}{given.lock}</> } : {}) } : { ...given, status: <>{given.status}<Place f={own} /></>, menus: withMove(given.menus, own, () => { const root = store.rootOf(own); moveFilesTo(root, store.getRoot(root).files ?? [], [own], project); }) };
   // What the title bar says of the file, for the task manager.
   const id = useContext(WindowIdContext), state = markOf(given.saved, SavedMark)?.state, lock = markOf(given.lock, LockControl), saved = state === "changed" || state === "unsaved" ? state : undefined, lockedBy = (!lock?.editing && lock?.by) || undefined;
   useEffect(() => { if (id) setNotes(id, { saved, lockedBy }); }, [id, saved, lockedBy]);

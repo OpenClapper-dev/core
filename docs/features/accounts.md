@@ -61,7 +61,7 @@ Some of the app is for accounts that were given it (#748). Today that is one fea
 - **What is internal to a flow** (a sketch under its stage) is not there either.
 - **Who made a project** switches its extensions. For projects from before this was kept, that is who made their Settings folder, else the workspace's owner.
 - **What still shows:**
-  - the stored picture of a composition, or of a board or sketch it is placed in, as whoever saved it drew it, with its lights;
+
   - that there is something: a project that holds unseen files is not deleted, and a property whose change would touch an unseen value is not changed; both say so without a name;
   - an id in the body of a file that names a flow (an area of a board): it opens nothing;
   - that something changed, where a write does not name its files (a flow moved or binned): open windows read the project again and find nothing new;
