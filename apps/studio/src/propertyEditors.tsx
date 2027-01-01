@@ -1,16 +1,19 @@
 // Property values in the Studio's properties panel (docs/features/properties.md): one control per field
 // type, for one file or several ticked at once (bulk edit), saved as soon as a value is committed. The
 // shared rules check every value; the server checks again.
-import { AppIcon, Button, Combobox, colorCss, DateInput, DropdownMenu, Icon, NumberInput, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
-import { allowedOptions, editTargets, isDate, isEmptyValue, LIGHT_LABELS, LIGHTS, shownOn, type PropertyDef } from "@openclapper/model";
+import { AppIcon, Banner, Button, Combobox, colorCss, DateInput, DropdownMenu, Icon, NumberInput, PeriodsInput, PeriodsList, PeriodsStrip, PropertyBlock, PropertyRow, PropertySection, Select, TextArea, TextInput } from "@openclapper/design";
+import { allowedOptions, editTargets, isDate, isEmail, isEmptyValue, isPhone, LIGHT_LABELS, LIGHTS, localDate, nextPeriod, shownOn, startersFor, TEAM_STARTERS, type Period, type PropertyDef, type TeamStarter } from "@openclapper/model";
 import type { FileRec } from "./api";
+import { launch } from "./apps/registry";
 import { counted } from "./bulk";
 import { photosOf } from "./collections";
+import { ContactButton } from "./contact";
 import { fileSlate, kindOf } from "./fileKinds";
 import { openFile } from "./fileOps";
 import { openDialog, toastError } from "./hosts";
 import { PinDialog } from "./places/map";
-import { inNameOrder, labelOf, labelTip, ownNameOf, setValues, type Definition } from "./props";
+import { addStarters, inNameOrder, labelOf, labelTip, ownNameOf, setValues, type Definition } from "./props";
+import { useState } from "preact/hooks";
 import { usePending } from "./saving";
 import { ComposedValue } from "./composed";
 
@@ -54,6 +57,16 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
       </span>
     );
     case "date": return <DateInput size="sm" aria-label={name} value={isDate(v) ? v : null} placeholder={hint ?? "–"} onCommit={onChange} />;
+    case "phone": case "email": {
+      const field = def.field, fits = field === "phone" ? isPhone : isEmail;
+      return (
+        <span className="st-inline st-contact">
+          <TextInput size="sm" type={field === "phone" ? "tel" : "email"} aria-label={name} value={typeof v === "string" ? v : ""} placeholder={hint ?? "–"} check={fits} onCommit={(t) => onChange(t || null)} />
+          {typeof v === "string" && <ContactButton field={field} value={v} />}
+        </span>
+      );
+    }
+    case "periods": return <PeriodsField name={name} def={def} value={v} mixed={mixed} onChange={onChange} />;
     case "position": {
       const p = v as { lat: number; lng: number } | null;
       // Typed (or pasted from a map link), or placed on a map.
@@ -117,6 +130,48 @@ export function PropertyEditor({ name, def, value, mixed, parent, files, onChang
   }
 }
 
+/** Periods in the panel: as they read, with the small calendar; the rows to change them open in their place. */
+function PeriodsField({ name, def, value, mixed, onChange }: Pick<EditorProps, "name" | "def" | "value" | "mixed" | "onChange">) {
+  const list = Array.isArray(value) ? (value as Period[]) : [], [editing, setEditing] = useState(false);
+  const add = () => { setEditing(true); onChange([nextPeriod([], localDate())]); };
+  return (
+    <div className="st-periods">
+      {editing && list.length > 0 ? <PeriodsInput label={name} value={list} times={def.times !== false} onChange={onChange} /> : mixed ? <span className="st-note">Mixed</span> : list.length > 0 && <PeriodsList value={list} />}
+      {list.length > 0 && <PeriodsStrip value={list} means={def.means} />}
+      {!list.length ? <Button size="sm" variant="quiet" icon="plus" title={mixed ? "Takes the place of what each has" : undefined} onClick={add}>Add a period</Button>
+        : <Button size="sm" variant="quiet" icon={editing ? "check" : "edit"} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit the periods"}</Button>}
+    </div>
+  );
+}
+/** Values that take the width of the panel, under their label. */
+const WIDE: readonly PropertyDef["field"][] = ["periods"];
+
+/**
+ * What a file type is offered of the team's starters (docs/features/team.md) and does not have: people, a location's
+ * "Not available", the head count of an extra. Quiet, under the properties; a project that wants none leaves it there.
+ */
+function StarterOffer({ projectId, type, defs, files }: { projectId: string; type: string; defs: readonly Definition[]; files: readonly FileRec[] }) {
+  const open = startersFor(type, defs), [busy, setBusy] = useState(false);
+  if (!open.length) return null;
+  const add = (keys: TeamStarter[]) => { setBusy(true); void addStarters(projectId, files, type, keys).catch(toastError).finally(() => setBusy(false)); };
+  return (
+    <div className="st-offer">
+      <DropdownMenu size="sm" variant="quiet" icon="plus" disabled={busy} label="Add a property" onSelect={(id) => (id === "own" ? void launch({ app: "settings", state: { tab: "properties" } }) : add(id === "all" ? open : [id as TeamStarter]))}
+        items={[...(open.length > 1 ? [{ id: "all", label: `All of these`, icon: "plus" as const }, { separator: true as const }] : []), ...open.map((k) => ({ id: k, label: TEAM_STARTERS[k].name, icon: "tag" as const })), { separator: true as const }, { id: "own", label: "Your own, in Settings › Properties", icon: "settings" as const }]} />
+    </div>
+  );
+}
+/** Over a list of people without any of the properties one sorts them by: what they are, and the one click that adds them. */
+export function TeamOffer({ projectId, defs, files }: { projectId: string; defs: readonly Definition[]; files: readonly FileRec[] }) {
+  const open = startersFor("person", defs), [busy, setBusy] = useState(false);
+  if (open.length < Object.values(TEAM_STARTERS).filter((s) => s.def.attached.some((a) => a.type === "person")).length) return null;
+  return (
+    <Banner icon="tag" title="People have no properties yet" action={<Button size="sm" variant="primary" icon="plus" loading={busy} onClick={() => { setBusy(true); void addStarters(projectId, files, "person", open).catch(toastError).finally(() => setBusy(false)); }}>Add them</Button>}>
+      Group, department and position with the usual jobs of a set, phone and e-mail, the agency, the roles somebody plays, when they are not available. Each can be changed or deleted afterwards in Settings › Properties.
+    </Banner>
+  );
+}
+
 /**
  * The project's properties of the given files, in their sections: those shown on every one of their
  * types. One file, or several (bulk edit: a value set here goes to all; differing values show "Mixed").
@@ -132,6 +187,7 @@ export function PropertySections({ targets, ...p }: Omit<SectionsProps, "title">
   return (
     <>
       {n > 0 && <Sections key={files.map((f) => f.id).join()} {...p} targets={files} title={(s) => (title ? [title, s].filter(Boolean).join(" · ") : s || (n > 1 ? `Properties · ${counted(files)}` : "Properties"))} />}
+      {targets.length === 1 && !collections.length && <StarterOffer projectId={p.projectId} type={targets[0].type} defs={p.defs} files={p.files} />}
       {collections.length > 0 && <Sections key={`own:${collections.map((f) => f.id).join()}`} {...p} targets={collections} title={(s) => [own, s].filter(Boolean).join(" · ")} />}
     </>
   );
@@ -160,10 +216,11 @@ function Sections({ projectId, targets, defs, files, title }: SectionsProps) {
         <PropertySection key={s || "none"} title={title(s)} icon="tag">
           {shown.filter((d) => (d.def.section ?? "") === s).map((d) => {
             const parent = d.def.dependsOn ? valueOf(d.def.dependsOn.property) : undefined;
+            const Place = WIDE.includes(d.def.field) ? PropertyBlock : PropertyRow;
             return (
-              <PropertyRow key={d.id} label={d.name}>
+              <Place key={d.id} label={d.name}>
                 {d.def.field === "composed" ? <ComposedValue d={d} targets={targets} files={files} /> : <PropertyEditor name={d.name} def={d.def} value={valueOf(d.id)} mixed={valueOf(d.id) === MIXED} parent={parent === MIXED ? undefined : parent} files={files} onChange={(v) => set(d, v)} />}
-              </PropertyRow>
+              </Place>
             );
           })}
         </PropertySection>

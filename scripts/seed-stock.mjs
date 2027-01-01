@@ -11,13 +11,13 @@
 // shot lists: one for today with shots in every state, a block with a time and one without, one of three days ago, one of next week; a sketch and
 // a board get their picture when they are first saved in the editor. And compositions: a floor plan, a car as a template with three
 // instances, a set that holds the plan and two of the cars, and one car on the board, in a sketch and in a progression of the shot
-// "Playback check". A folder "Scouting archive" with 24 days of two units each and a sketch per day, so the folder trees scroll. The car carries three lights, slots in the template; the instances name the account's own Aputure MCs (none:
+// "Playback check". Six people of the crew and the cast. A folder "Scouting archive" with 24 days of two units each and a sketch per day, so the folder trees scroll. The car carries three lights, slots in the template; the instances name the account's own Aputure MCs (none:
 // they stay without a device), Car 1 and Car 2 one of them both. Two flows: "Quay night" with that set on its stage, lights of its
 // own, one of them soloed, one muted, one with an intensity offset, and "Rooftop, dusk". Ids come from the seed names, so a re-run adds
 // nothing twice. Needs `pnpm dev:worker` running and a local user (`make init`).
 //   pnpm dev:seed:stock [count]        (default 30 photos)
 import { flowRefs } from "../packages/ext-flows/src/index.ts";
-import { boardRefs, compare, compositionRefs, drawings, fileLayout, middleOf, placedAt, placedSize, readFountain, reviewOf, sketchRefs } from "../packages/model/src/index.ts";
+import { boardRefs, compare, compositionRefs, drawings, fileLayout, middleOf, placedAt, placedSize, planStarters, readFountain, reviewOf, sketchRefs, startersFor } from "../packages/model/src/index.ts";
 import { localApi, SeedError, signIn, uuid } from "./seed/client.mjs";
 
 const fail = (e) => { if (!(e instanceof SeedError)) throw e; console.error(e.message); process.exit(1); };
@@ -249,6 +249,18 @@ if (COUNT > 13) {
   await list("shotlist:today", "Harbour day 1", 0, day.map((r) => (Array.isArray(r) ? [r[0], r[6], r[7]] : r)), "07:45");
   await list("shotlist:before", "Night pier", -3, [["shot:boat", 40, "skipped"], ["shot:lamp", 20, "done"], ["shot:stairs", 15, "done"]], "16:00");
   await list("shotlist:next", "Pickups", 7, [["shot:stairs", 20], ["shot:keys"]], "09:00");
+}
+
+// ---------- People (#743), invented, with addresses nobody can have ----------
+{
+  const { files: folders } = await (await go(`/api/files?project_id=${project}&type=folder`)).json(), settings = folders.find((f) => f.fixed === "settings").id, made = startersFor("person", []), id = (k) => uuid(`property:team-${k}`);
+  let n = 0;
+  for (const m of planStarters("person", made, [], () => id(made[n++])).make) await api("PUT", `/api/files/${m.id}`, { type: "property", project_id: project, name: m.name, container: settings, body: { ...m.def, order: 20 + made.findIndex((k) => id(k) === m.id) } });
+  const people = [["ida", "Ida Marek", "crew", "direction", "director"], ["jonas", "Jonas Brandt", "crew", "camera", "director-of-photography"], ["priya", "Priya Nair", "crew", "lighting", "gaffer"], ["nora", "Nora Lind", "crew", "sound", "production-sound-mixer"], ["mara", "Mara Lindqvist", "cast", "cast", "lead"], ["david", "David Acheampong", "cast", "cast", "supporting"]];
+  for (const [i, [key, name, group, department, position]] of people.entries()) {
+    await file(`person:${key}`, "person", name);
+    await api("PUT", `/api/files/${uuid(`person:${key}`)}/properties`, { values: Object.fromEntries(Object.entries({ group, department, position, phone: `+49 170 555010${i}`, email: `${key}@harbour.example` }).map(([k, v]) => [id(k), v])) });
+  }
 }
 
 // ---------- Scripts (#619) ----------

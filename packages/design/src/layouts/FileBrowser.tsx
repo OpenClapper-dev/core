@@ -68,6 +68,9 @@ export interface FileBrowserProps {
   inspector: ComponentChildren;
   status: ComponentChildren;
 
+  /** Above the files and always in sight: what the list needs before it is of use. */
+  notice?: ComponentChildren;
+
   view: "list" | "cards";
   sections: BrowserSection[];
   /** A click on a group's heading; without it groups do not fold. */
@@ -138,6 +141,7 @@ function Listing(p: FileBrowserProps) {
         <Breadcrumb {...p.path} />
         {p.pathEnd && <span className="oc-browser__end">{p.pathEnd}</span>}
       </div>}
+      {p.notice}
       <div ref={p.paneRef} className={cx("oc-browser__pane", className as string | undefined)} {...pane} onPointerDown={marquee.onPointerDown}>
         {p.other ? p.other(card) : !sections.some((s) => s.ids.length) ? p.empty : p.view === "list" ? table() : cards()}
         {marquee.band}

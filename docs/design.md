@@ -304,6 +304,8 @@ The card "Overlays" of the specimen app (`#/card/overlays`) shows one with subme
 - **On the phone** the same in a bottom sheet (`apps/mobile/src/ui/pickers.tsx`): a tap on a day picks it, the time is handed on with Done; both can be typed there too. `DateField` and `TimeField` stand in a form; a row that opens a sheet itself uses `DateSheet` or `TimeSheet`.
 - The card "Date and time" of the specimen app (`#/card/dates`) shows every state.
 
+**Periods** (#743) are entered with `PeriodsInput` (a row each: first and last day, times where the property has them, a note), read with `PeriodsList` and seen on `PeriodsStrip`, a small calendar of whole weeks: amber and struck through for "Not available", green for "Available", half a day where only a part is taken. A value that needs the width of the panel stands in a `PropertyBlock`, under its label.
+
 ## Search
 
 **Every list filtered by a typed query marks the matched text with `Highlight`, using the shared rule. A new search without it is incomplete** (#592).

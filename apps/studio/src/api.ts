@@ -148,7 +148,7 @@ export const emptyBin = (r: Root) => send<{ purged: number }>("DELETE", `/api/bi
 export const duplicateFile = (id: string, body: { id: string; name?: string; container?: string | null }) => send<{ file: FileRec }>("POST", `/api/files/${id}/duplicate`, body).then((x) => x.file);
 
 /** A file of one's home into a project (#748): what would go along, and the copy itself. */
-export const fetchCopyTo = (id: string) => get<{ along: { id: string; type: string; name: string }[]; checkpoints: number }>(`/api/files/${id}/copy-to`);
+export const fetchCopyTo = (id: string, project?: string) => get<{ along: { id: string; type: string; name: string }[]; checkpoints: number; /** Properties whose values that project has no place for. */ left: string[] }>(`/api/files/${id}/copy-to${project ? `?project_id=${project}` : ""}`);
 export const copyToProject = (id: string, body: { id: string; project_id: string; container?: string | null }) => send<{ file: FileRec }>("POST", `/api/files/${id}/copy-to`, body).then((x) => x.file);
 
 export interface Workspace { id: string; name: string; role: WorkspaceRole; personal: boolean; member_count: number; project_count: number; /** Who is added reaches every project of it. */ new_members_all: boolean; created_at: string }

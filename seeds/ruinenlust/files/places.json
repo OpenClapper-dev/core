@@ -14,7 +14,7 @@
   { "key": "collection:pan-interior", "name": "Pan interior", "in": "folder:blue-car", "body": { "color": 5, "order": "time" } },
   { "key": "collection:pan-to-orange", "name": "pan to orange", "in": "folder:blue-car", "body": { "color": 8, "order": "time" } },
 
-  { "key": "location:main", "name": "Main", "content": ["sketch:topview"], "values": { "property:position": { "lat": 50.7, "lng": 10.75 } } },
+  { "key": "location:main", "name": "Main", "content": ["sketch:topview"], "values": { "property:position": { "lat": 50.7, "lng": 10.75 }, "property:team-unavailable": [{ "from": "@today+12", "to": "@today+14", "note": "Timber is felled in the wood" }] } },
 
   {
     "key": "set:front", "name": "Front", "values": { "property:locations": ["@location:main"] },

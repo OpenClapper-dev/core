@@ -1,0 +1,5 @@
+/* The Team app and a person (docs/features/team.md). Everything on the tokens. */
+.pe-head { display: flex; align-items: center; gap: var(--space-5); padding: var(--space-5); border-bottom: var(--border-w) solid var(--border-divider); line-height: 1.4; }
+.pe-head > img { flex: none; width: 72px; height: 72px; border-radius: var(--radius-control); object-fit: cover; }
+.pe-head > span { min-width: 0; overflow-wrap: anywhere; }
+.pe-head small { display: block; color: var(--text-secondary); font-size: var(--font-size-sm); }

@@ -59,7 +59,7 @@ const along = (files: ReadonlyMap<string, Row>, id: string) => [...files.values(
 /**
  * Property values of copied files in another project, by what is the same property there: made from the same starter or
  * brought by the app, else of the same name and field type. What a value names goes only as far as it was copied along; a
- * choice by its option's id, else its label. `left`: the properties whose values stay behind, by name.
+ * choice by its option's id, else its label. `left`: the properties of the person whose values stay behind, by name.
  */
 async function valuesAcross(ctx: Ctx, from: string, to: string, ids: ReadonlyMap<string, string>, types: ReadonlyMap<string, string>, at: string): Promise<{ stmts: D1PreparedStatement[]; left: string[] }> {
   const { env, tenant } = ctx, values = await seenValues(ctx, await valuesOf(env, [...ids.keys()])), stmts: D1PreparedStatement[] = [], left = new Set<string>();
@@ -97,7 +97,7 @@ async function valuesAcross(ctx: Ctx, from: string, to: string, ids: ReadonlyMap
     for (const d of theirs) {
       if (set[d.id] === undefined) continue;
       const t = same.get(d.id), v = t && next[t.id];
-      if (t && v !== undefined && !valueError(t.def, v, t.def.dependsOn ? next[t.def.dependsOn.property] : undefined)) rows.push([ids.get(file)!, t.id, JSON.stringify(v)]); else { if (t) delete next[t.id]; left.add(d.name); }
+      if (t && v !== undefined && !valueError(t.def, v, t.def.dependsOn ? next[t.def.dependsOn.property] : undefined)) rows.push([ids.get(file)!, t.id, JSON.stringify(v)]); else { if (t) delete next[t.id]; if (types.get(file) === "person") left.add(d.name); }
     }
   }
   if (rows.length) stmts.push(env.DB.prepare("INSERT INTO property_values (file_id, definition_id, value) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?1)").bind(JSON.stringify(rows)), ...propertyRefs(env, [...new Set(rows.map((r) => r[0]))]));

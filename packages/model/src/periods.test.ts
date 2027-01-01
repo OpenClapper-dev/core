@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { contactLink, isEmail, isPhone } from "./contact.ts";
-import { periodsError, periodsText, showPeriod, type Period } from "./periods.ts";
+import { nextPeriod, periodOn, periodsError, periodsFrom, periodsText, showPeriod, withPart, type Period } from "./periods.ts";
 import { definitionError, valueError, type PropertyDef } from "./properties.ts";
 import { changeRules, convertValue, suggestValue } from "./propertyChange.ts";
 import { bySortKey, propertyReader } from "./values.ts";
@@ -58,4 +58,22 @@ test("changing a field's type: what says the same converts, the rest is asked", 
   const whole = def("periods", { times: false });
   assert.equal(convertValue(def("periods"), whole, P), null, "its times would be lost");
   assert.deepEqual(changeRules(def("periods"), whole)[0].pick(P), [{ from: "2027-04-01", to: "2027-04-05" }, { from: "2027-03-27", to: "2027-03-27", note: "Fitting" }]);
+});
+
+test("entering periods: a new one follows the last, and a changed part takes the others along", () => {
+  assert.deepEqual(nextPeriod([], "2027-03-10"), { from: "2027-03-10", to: "2027-03-10" });
+  assert.deepEqual(nextPeriod([{ from: "2027-03-30", to: "2027-03-31" }], "2027-03-10"), { from: "2027-04-01", to: "2027-04-01" });
+  const p = { from: "2027-03-10", to: "2027-03-12", start: "14:00", end: "09:00" };
+  assert.deepEqual(withPart(p, { from: "2027-03-20" }), { from: "2027-03-20", to: "2027-03-20", start: "14:00" }, "on one day it cannot end before it starts");
+  assert.deepEqual(withPart(p, { to: "2027-03-01" }), { from: "2027-03-01", to: "2027-03-01", start: "14:00" });
+  assert.deepEqual(withPart(p, { start: undefined, end: undefined, note: "" }), { from: "2027-03-10", to: "2027-03-12" });
+  for (const part of [{ from: "2027-03-20" }, { to: "2027-03-01" }, { start: "08:00" }]) assert.equal(periodsError([withPart(p, part)]), null);
+});
+
+test("the small calendar starts with the week of what is next", () => {
+  const v = [{ from: "2027-04-07", to: "2027-04-08" }, { from: "2027-03-10", to: "2027-03-26" }];
+  assert.equal(periodsFrom(v, "2027-01-01"), "2027-03-08");
+  assert.equal(periodsFrom(v, "2027-03-24"), "2027-03-22", "one that is on: this week");
+  assert.equal(periodsFrom(v, "2027-06-01"), "2027-04-05", "all over: the last one");
+  assert.equal(periodOn(v, "2027-04-08")?.from, "2027-04-07");
 });

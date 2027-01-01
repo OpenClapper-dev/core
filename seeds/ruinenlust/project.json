@@ -4,6 +4,7 @@
   "description": "Three wrecks along a wall in a wood, by day and by night.",
   "extensions": ["hardware", "flows"],
   "live": "gradual",
+  "starters": ["person", "location", "extra"],
   "picture": "photo:orange-side",
   "master": ["timeline:first-cut"],
   "script": {
@@ -11,6 +12,7 @@
     "name": "Ruinenlust",
     "fountain": "script.fountain",
     "checkpoint": "First draft",
+    "values": { "extra:surveyors": { "property:team-headcount": 2, "property:team-people": ["@person:henrik-dahl"] } },
     "tags": {
       "extra": ["surveyors"],
       "prop": ["torch", "car key", "field recorder", "logbook"],

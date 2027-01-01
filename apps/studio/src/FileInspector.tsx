@@ -84,7 +84,7 @@ function OneFile({ f, files, map, facts, where, who, onOpen, icon, props }: { f:
         <span className="st-info__type"><AppIcon {...fileSlate(f)} size={20} />{isDefaultFolder(f.fixed) ? "Default folder" : f.fixed ? "Fixed folder" : k.label}<span style={{ flex: 1 }} />{hasWindow(f.type) && <Button size="sm" variant="quiet" onClick={onOpen}>Open</Button>}</span>
       </header>
       <PropertyList>
-        {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : hasWindow(f.type) && (
+        {f.type === "photo" ? <PhotoFactsSections f={f} map={map} /> : f.type === "collection" ? <CollectionSections c={f} files={files} /> : hasWindow(f.type) && f.type !== "person" && (
           <PropertySection title={k.label} icon="info">
             {typeFacts(f.type).length ? typeFacts(f.type).map((x) => <PropertyRow key={x.key} label={x.label} value={x.text(f, map) + (x.more?.(f) ?? "")} />)
               : <PropertyRow label={k.holds ? "Holds" : f.type === "shortcut" ? "Opens" : "Kind"} value={facts} />}

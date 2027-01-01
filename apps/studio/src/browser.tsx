@@ -10,13 +10,14 @@ import {
   type BrowserScroll, type BrowserSection, type FileBrowserProps, type HeaderMenuAt, type IconName, type TreeNodeData,
 } from "@openclapper/design";
 import {
-  attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, fixedRank, groupFiles, holdersOf, holdsText, isDefaultFolder, isGroup, matchesSearch, matchingValue, ownerOf, sortFiles, stackCollections, STATE_LABELS, templateOf,
-  type FilterBody, type FilterGroup, type ShotState, type SortKey,
+  attachedTo, belongings, canGroup, canLane, entriesIn, evaluate, filesBelow, fileTypes, fixedRank, groupFiles, holdersOf, holdsText, isDefaultFolder, isGroup, matchesSearch, matchingValue, ownerOf, periodsCount, sortFiles, stackCollections, STATE_LABELS, templateOf,
+  type FilterBody, type FilterGroup, type Period, type ShotState, type SortKey,
 } from "@openclapper/model";
 import type { FileRec, Root } from "./api";
 import { appDef } from "./apps/registry";
 import { collectionOf, photosOf, tintOf } from "./collections";
 import { Repeated } from "./composed";
+import { ContactLink } from "./contact";
 import { count } from "./count";
 import { useFileArt } from "./fileArt";
 import { fileSlate, kindOf, lookOf, targetOf, typeFacts, type TypeFact } from "./fileKinds";
@@ -82,7 +83,7 @@ export interface BrowserScope {
   laneBy?: string | null;
   /** The caller's list has an order of its own: it is neither sorted nor grouped. */
   ordered?: boolean;
-  first?: { sort?: Sort; view?: BrowserView };
+  first?: { sort?: Sort; view?: BrowserView; /** The property the list is grouped by until the person picks another, or none. */ group?: string };
   /** A filter file to start with, or types. */
   filter?: string | null;
   types?: readonly string[];
@@ -135,7 +136,7 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
   const sort = keptSort && (!keptSort.key.startsWith("p:") || defs.some((d) => d.id === keptSort.key.slice(2))) ? keptSort : usual;
   const [keptView, setView] = useRemembered<BrowserView>(`${keep}.view`, first?.view ?? "list");
   const view = VIEWS.includes(keptView) ? keptView : first?.view ?? "list";
-  const [group, setGroup] = useRemembered<string | null>(`${keep}.group`, null);
+  const [keptGroup, setGroup] = useRemembered<string | null | undefined>(`${keep}.group`, undefined);
   const [folds, setFolds] = useState<string[]>([]);
   const [keptSpread, setSpread] = useRemembered(`${keep}.spread`, false);
   const was = session?.current;
@@ -216,7 +217,8 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
   const laneDefs = view === "lanes" && !home ? defs.filter((d) => canLane(d.def) && d.def.attached.some((a) => listedTypes.has(a.type) && !a.hidden)) : [];
   const laneBy = laneDefs.find((d) => d.id === askedLanes) ?? laneDefs[0] ?? null;
   const groupDefs = ordered || home ? [] : defs.filter((d) => canGroup(d.def) && (offer ? offer.some((t) => attachedTo(d.def, t)) : d.def.attached.length > 0));
-  const askedGroup = view === "list" || view === "cards" ? groupDefs.find((d) => d.id === group) : undefined;
+  // A property of another project's groups nothing here: then it is as if nobody had chosen.
+  const askedGroup = view === "list" || view === "cards" ? groupDefs.find((d) => d.id === keptGroup) ?? (keptGroup === null ? undefined : groupDefs.find((d) => d.id === first?.group)) : undefined;
   /** The file whose value of a property counts for this one: a collection's first photo, since its photos share the value where it is one card. */
   const standsFor = (f: FileRec, d: Definition) => (f.type === "collection" && attachedTo(d.def, "photo") ? photosIn(f)[0] ?? f : f);
   const parts = laneBy ?? askedGroup;
@@ -360,7 +362,9 @@ export function useBrowser({ root, keep, columns, offer, folder, mostly = null, 
     const v = read.value(f, d);
     if (v === undefined) return <span className="st-note">–</span>;
     if (d.def.field === "choice" || d.def.field === "multi") return <span className="st-tags">{(Array.isArray(v) ? v : [v]).map((id) => { const o = d.def.options?.find((x) => x.id === id); return o ? <span key={o.id} className="st-tag st-tag--static"><i style={{ background: colorCss(o.color) }} /><Highlight text={o.label} query={q} /></span> : null; })}</span>;
+    if (d.def.field === "periods") return <span title={read.text(f, d)}>{periodsCount(v as Period[])}</span>;
     const text = <Highlight text={read.text(f, d)} query={q} />;
+    if (d.def.field === "phone" || d.def.field === "email") return <ContactLink field={d.def.field} value={String(v)}>{text}</ContactLink>;
     return read.repeated(f, d) ? <span className="st-inline">{text}<Repeated /></span> : text;
   };
   const collCell = (f: FileRec) => { const c = f.type === "collection" ? f : collectionOf(f, map); return c ? <CollectionTag tint={tintOf(c)!}>{f.type === "collection" ? count(photosIn(f).length, "photo") : <Highlight text={labelOf(c)} query={q} />}</CollectionTag> : <span className="st-note">–</span>; };

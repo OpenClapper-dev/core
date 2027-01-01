@@ -116,3 +116,10 @@
 .sh-noprog.is-drop { box-shadow: inset 0 0 0 2px var(--accent); background: var(--marquee); }
 /* Around Source: what is dropped on it goes into the content. */
 .sh-stage--source { display: flex; flex-direction: column; }
+
+/* A person's content is the whole window (docs/features/team.md): larger cards, and its row of buttons on top. */
+.sh-whole { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--surface); }
+.sh-whole > .sh-content { flex: 1; min-height: 0; overflow: auto; }
+.sh-whole .sh-strip { gap: var(--space-4); padding: var(--space-5); }
+.sh-whole .sh-tile { width: 168px; }
+.sh-whole .sh-tile__art { height: 168px; }

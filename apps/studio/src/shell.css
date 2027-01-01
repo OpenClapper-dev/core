@@ -77,7 +77,11 @@ body.wm-gesture { user-select: none; }
 
 /* Small pieces the apps share. */
 .st-inline { display: flex; align-items: center; gap: var(--space-4); min-width: 0; }
+.st-inline > .oc-input { flex: 0 1 auto; min-width: 0; }
+.st-contact > .oc-input { flex: 1; }
 .st-inline--end { justify-content: flex-end; }
+.st-periods { display: grid; gap: var(--space-4); justify-items: start; width: 100%; }
+.st-offer { padding: var(--space-2) var(--space-5) var(--space-3) var(--space-6); border-bottom: var(--border-w) solid var(--border-divider); }
 .st-note { margin: 0; color: var(--text-secondary); }
 /* A file's own name after its label (labels.tsx). */
 .st-named { display: inline-flex; align-items: baseline; gap: var(--space-3); min-width: 0; max-width: 100%; vertical-align: bottom; white-space: nowrap; }

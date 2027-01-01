@@ -77,7 +77,7 @@ async function run() {
   }
   // The values last: they name properties of the app that the script brought, and scenes its breakdown made.
   const { files: defs } = await get(`/api/files?project_id=${project_id}&type=property&body=1`), own = new Map(defs.map((f) => [f.body.system, f.id])), ids = new Map(files.map((f) => [f.key, f.id]));
-  for (const f of [...photos, ...files]) if (Object.keys(f.values).length) await send("PUT", `/api/files/${f.id}/properties`, { values: Object.fromEntries(Object.entries(f.values).map(([k, v]) => [ids.get(k) ?? own.get(k), v])) }, f.key);
+  for (const f of [...photos, ...files, ...(script?.made ?? [])]) if (Object.keys(f.values).length) await send("PUT", `/api/files/${f.id}/properties`, { values: Object.fromEntries(Object.entries(f.values).map(([k, v]) => [ids.get(k) ?? own.get(k), v])) }, f.key);
   if (project.picture) await send("PUT", `/api/projects/${project_id}/picture`, pictures.get(project.picture), "the project's picture", "application/octet-stream");
   await send("PUT", `/api/projects/${project_id}`, { name: project.name, master: project.master }, "the master timeline");
   // The second local account (make init) is let into this project alone; one that is in it already keeps its role.

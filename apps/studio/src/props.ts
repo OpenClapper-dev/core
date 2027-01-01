@@ -1,4 +1,4 @@
-import { BREAKDOWN_TYPES, defaultPattern, definitionsAmong, MAX_BULK, optionId, propertyReader, shownAsAmong, sortFiles, STARTERS, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue } from "@openclapper/model";
+import { BREAKDOWN_TYPES, defaultPattern, definitionsAmong, MAX_BULK, optionId, planStarters, propertyReader, shownAsAmong, sortFiles, STARTERS, starterDef, teamOf, type HeldValue, type PropertyDef, type PropertyReader, type PropertyValue, type Team, type TeamStarter } from "@openclapper/model";
 import * as api from "./api";
 import type { FileRec } from "./api";
 import { inParts } from "./bulk";
@@ -14,9 +14,9 @@ import { placeRoot } from "./place";
 export interface Definition { id: string; name: string; def: PropertyDef; file: FileRec }
 
 /** File types a property can be attached to, in the order the catalogue offers them. */
-export const PROPERTY_TYPES = ["shot", "photo", "collection", "sketch", "board", "set", "location", "timeline", "script", ...BREAKDOWN_TYPES, "folder"];
+export const PROPERTY_TYPES = ["shot", "photo", "collection", "sketch", "board", "set", "location", "person", "timeline", "script", ...BREAKDOWN_TYPES, "folder"];
 /** File types a naming pattern exists for. */
-export const NAMED_TYPES = ["shot", "photo", "collection", "folder", "sketch", "board", "set", "location", "timeline", "script", ...BREAKDOWN_TYPES, "filter"];
+export const NAMED_TYPES = ["shot", "photo", "collection", "folder", "sketch", "board", "set", "location", "person", "timeline", "script", ...BREAKDOWN_TYPES, "filter"];
 
 const definitionsIn = (files: readonly FileRec[] | null): Definition[] => definitionsAmong(files ?? []);
 
@@ -33,6 +33,18 @@ export function readerOf(files: readonly FileRec[] | null): PropertyReader<Defin
   if (!r) readers.set(of, r = propertyReader(definitionsIn(of), of, shownAsAmong(of)));
   return r;
 }
+
+const teams = new WeakMap<readonly FileRec[], Team<FileRec>>();
+/** The team of a project's files (`teamOf`): who is who, who plays whom, whom a file needs. One per state of the store's list, as the reader it asks. */
+export function teamIn(files: readonly FileRec[] | null): Team<FileRec> {
+  const of = files ?? NONE;
+  let t = teams.get(of);
+  if (!t) teams.set(of, t = teamOf(readerOf(of), of));
+  return t;
+}
+
+/** The project's property that was made from a starter of the team, whatever it is called now. */
+export const starterOf = (files: readonly FileRec[] | null, key: TeamStarter): Definition | undefined => starterDef(readerOf(files).defs as Definition[], key);
 
 /** What a project's file is called by its reader; one of an account home, where nothing is shown as something else, by its name. */
 const readerFor = (f: FileRec) => (f.project_id ? readerOf(getRoot(rootOf(f)).files) : null);
@@ -83,6 +95,15 @@ export async function saveDefinition(d: Definition, change: { name?: string; def
 /** Adds a property a view needs (a project starts without any), made like "New property" makes one. */
 export const addStarter = (projectId: string, files: readonly FileRec[] | null, which: keyof typeof STARTERS) =>
   createDefinition(projectId, files, STARTERS[which].name, STARTERS[which].def);
+
+/** Adds starters of the team to a file type (people.ts): each is made, or put on the type where another has it already. One after the other, since one can depend on the one before. */
+export async function addStarters(projectId: string, files: readonly FileRec[] | null, type: string, keys: readonly TeamStarter[]): Promise<void> {
+  const defs = definitionsIn(files), plan = planStarters(type, keys, defs, () => crypto.randomUUID()), last = defs.reduce((m, d) => Math.max(m, d.def.order), -1), root = placeRoot(projectId);
+  try {
+    for (const [i, m] of plan.make.entries()) await api.createFile(root, m.id, { type: "property", name: m.name, container: settingsOf(files), body: { ...m.def, order: last + 1 + i } });
+    for (const a of plan.attach) await api.putFile(a.id, { body: a.def });
+  } finally { await loadRoot(root); }
+}
 
 /** A new option for a choice: a free id and the next colour. */
 export const newOption = (def: PropertyDef, label: string) => ({ id: optionId(label, (def.options ?? []).map((o) => o.id)), label, color: ((def.options?.length ?? 0) % 8) + 1 });

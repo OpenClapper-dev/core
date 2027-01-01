@@ -42,6 +42,11 @@ export function PropertyLine({ label, children }: { label?: ComponentChildren; c
   return <div className="oc-props__line">{label != null && <span className="oc-props__linelabel">{label}</span>}<div className="oc-props__linectl">{children}</div></div>;
 }
 
+/** A value that needs the whole width, under its label: a list, a small calendar, several files with something beside each. */
+export function PropertyBlock({ label, children }: { label?: ComponentChildren; children?: ComponentChildren }) {
+  return <div className="oc-props__block">{label != null && <span className="oc-props__label">{label}</span>}{children}</div>;
+}
+
 /** One label–value row of a PropertySection. */
 export interface PropertyRowProps {
   label: ComponentChildren;
