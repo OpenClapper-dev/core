@@ -8,6 +8,7 @@ export interface DesktopProps extends JSX.HTMLAttributes<HTMLDivElement> {
   icons?: ComponentChildren;
   marquee?: { x: number; y: number; w: number; h: number };
   snapPreview?: JSX.CSSProperties;
+  /** Without one the area is the whole desktop. */
   taskbar?: ComponentChildren;
   /** Launcher, task view, toasts. */
   overlay?: ComponentChildren;
@@ -17,7 +18,7 @@ export interface DesktopProps extends JSX.HTMLAttributes<HTMLDivElement> {
 
 export function Desktop({ taskbarEdge = "bottom", icons, marquee, snapPreview, taskbar, overlay, children, className, ...rest }: DesktopProps) {
   return (
-    <div className={cx("oc-desktop", `oc-desktop--${taskbarEdge}`, className)} {...rest}>
+    <div className={cx("oc-desktop", !!taskbar && `oc-desktop--${taskbarEdge}`, className)} {...rest}>
       <div className="oc-desktop__area">
         {icons && <div className="oc-desktop__icons">{icons}</div>}
         {marquee && <div className="oc-marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }} />}

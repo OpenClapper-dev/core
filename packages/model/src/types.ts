@@ -94,6 +94,10 @@ const TASKBAR_RULES: Record<string, (v: unknown) => boolean> = {
   count: (v) => oneOf(v, ["corner", "text", "none"]),
   headings: (v) => typeof v === "boolean",
   hold: (v) => typeof v === "boolean",
+  extraBar: (v) => typeof v === "boolean",
+  extraWindows: (v) => oneOf(v, ["own", "main", "all"]),
+  extraPins: (v) => typeof v === "boolean",
+  desks: (v) => oneOf(v, ["this", "all"]),
 };
 
 /** What a person's preferences may hold; every key is optional, a missing one means the default. */
